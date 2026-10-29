@@ -4,10 +4,10 @@ Owner decision 18 (2026-10-27) sets these rules. Lint L17-L28 and the runner enf
 
 ## 1. The rules
 
-1. **No flaky test exists.** A test that passed and failed on the same tree of develop (or of a merge base) is deleted the same day.
+1. **No flaky test exists.** A test that passed and failed on the same tree is deleted the same day when that tree is one of develop (or of a merge base), or a branch tree whose changes do not touch the code the test runs through (the outcome history's attribution says which).
    - Its ID goes into `scripts/test-verdicts.txt`. Any run that still discovers that ID fails.
    - If its behaviour matters, a new deterministic test is written under a **new name**. The verdict line then gets `replaced-by <new ID>`, filled in only after the new test passed admission and its mutation proof.
-   - A flip seen only on a branch tree blocks that branch; the branch fixes the cause (production race or its own test). It deletes nothing.
+   - A flip seen only on a branch tree whose changes touch the code the test runs through blocks that branch; the branch fixes the cause (production race or its own test). It deletes nothing.
    - Not allowed: retries, rerun alone, longer timeouts, load exemptions, `Test.cancel` on a slow machine.
 2. **No test waits on real time.** Timeouts, intervals, expiries, backoff, debounce and scheduling run on an injected clock that the test advances. This holds for Swift tests and for the Python peers and proxy under `Tests/Peers`.
 3. **Leaks and growth are checked by exact counts** after N operations or N simulated hours (`ResourceCensus`, Activity's live tasks, clock sleepers, rows per table, open files, cache entries). Footprint, heap and slope readings never gate.

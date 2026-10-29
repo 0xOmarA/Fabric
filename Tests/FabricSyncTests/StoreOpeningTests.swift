@@ -40,7 +40,8 @@ struct StoreOpeningTests {
         #expect(after == before)
     }
 
-    /// A reader floor above this build makes the store unreadable, and no reader is opened.
+    /// A reader floor above this build makes the store unreadable, and no reader is opened; the outcome names the
+    /// version the store holds for the refusing module (`search`, at this build's version).
     @Test func readerFloorAboveTheBuildMakesTheStoreUnreadable() throws {
         // Arrange
         let fixture = try SchemaFixture.fresh()
@@ -51,7 +52,7 @@ struct StoreOpeningTests {
             fixture.store, modules: fixture.modules, connections: try ReaderCount(1), profile: .host, sealing: fixture.keys)
 
         // Assert
-        #expect(OpenedStore.summary(outcome) == .unreadable(1))
+        #expect(OpenedStore.summary(outcome) == .unreadable(SearchModule.currentVersion.value))
     }
 
     /// A store an older build created reports the units of schema work the owner still has to run, while its

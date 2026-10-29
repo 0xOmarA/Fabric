@@ -45,6 +45,19 @@ package protocol EvictionParticipant: Sendable {
     /// One maintenance step of the participant's own tables (FabricSearch's FTS `merge`, DC 14.4), run once per
     /// compaction run; returns whether it did any work.
     func maintenanceStep(in txn: inout WriteTransaction) throws(StoreFailure) -> MaintenanceStep
+
+    /// Deletes at most `chunk.limit` of the participant's rows of a forgotten room that name no event by integer and so
+    /// never come with `eventsDeleted` (PN's history records, kept by event ID, those of messages evicted long before
+    /// included); returns how many it deleted, none once the room has no such row left. The forgotten-rooms phase asks
+    /// after a whole pass found no event of the room left and before the room's timeline goes, chunk after chunk, so
+    /// the room stays waiting until these rows are gone and no chunk deletes more than its row bound (Law 11, DC 17).
+    func forgottenRoomRowsDeleted(_ chunk: ForgottenRoomChunk, in txn: inout WriteTransaction) throws(StoreFailure) -> Int
+
+    /// Deletes at most `chunk.limit` of the participant's rows that are kept by count rather than by event, the oldest
+    /// first, beyond the share of `chunk.budget` they may take (PN's history records and suppressed rings, which outlive
+    /// their events); returns how many it deleted. The pruning phase asks every run, with the budget in force, so such
+    /// rows shrink with the budget as events do and the store's residue scales with it (DC 16 "Store budget").
+    func budgetTrimmed(_ chunk: BudgetTrimChunk, in txn: inout WriteTransaction) throws(StoreFailure) -> Int
 }
 
 extension EvictionParticipant {
@@ -83,6 +96,47 @@ extension EvictionParticipant {
     /// Has no maintenance.
     package func maintenanceStep(in txn: inout WriteTransaction) throws(StoreFailure) -> MaintenanceStep {
         .nothingToDo
+    }
+
+    /// Keeps no rows of a room apart from its events.
+    package func forgottenRoomRowsDeleted(_ chunk: ForgottenRoomChunk, in txn: inout WriteTransaction) throws(StoreFailure) -> Int {
+        0
+    }
+
+    /// Keeps no rows by count.
+    package func budgetTrimmed(_ chunk: BudgetTrimChunk, in txn: inout WriteTransaction) throws(StoreFailure) -> Int {
+        0
+    }
+}
+
+/// One chunk's share of a forgotten room's participant rows: the room and the most rows the chunk may delete.
+package struct ForgottenRoomChunk: Sendable, Equatable {
+    /// The room.
+    package let room: RoomId
+    /// Its integer.
+    package let roomNid: RoomNid
+    /// The most rows to delete (at least one: a chunk with no rows left does not ask).
+    package let limit: Int
+
+    /// A chunk from its parts.
+    package init(room: RoomId, roomNid: RoomNid, limit: Int) {
+        self.room = room
+        self.roomNid = roomNid
+        self.limit = limit
+    }
+}
+
+/// One pruning chunk's trim of the rows kept by count: the budget in force and the most rows the chunk may delete.
+package struct BudgetTrimChunk: Sendable, Equatable {
+    /// The store budget of the run (the user's, or the policy's fixed one).
+    package let budget: StoreBytes
+    /// The most rows to delete (at least one: a chunk with no rows left does not ask).
+    package let limit: Int
+
+    /// A chunk from its parts.
+    package init(budget: StoreBytes, limit: Int) {
+        self.budget = budget
+        self.limit = limit
     }
 }
 
