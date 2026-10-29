@@ -1538,6 +1538,8 @@ whose request the module does not list:
 ```swift
 /// What one account may do (FabricPresentation): derived from its registry row's access and the server's facts.
 package struct AccountCapabilities: Sendable, Equatable {
+    /// The capabilities of an account of `access`, whose account actions follow `policy` (CR-W5-18).
+    package init(access: AccountAccess, versions: Knowledge<SupportedVersions>, policy: AccountManagementPolicy)
     /// Whether `action` is offered, or why not.
     package func availability(of action: AccountAction) -> ActionAvailability
 }
@@ -1548,12 +1550,24 @@ package enum ActionAvailability: Sendable, Equatable {
     case offered
     /// Offered only to a full account; the surface explains it and offers "Create Account…".
     case needsFullAccount
+    /// The account's server does not let Fabric do it; the control is not shown (owner decision 15, CR-W5-18).
+    case notOfferedByServer(ServerRefusal)
 }
 ```
 
 `AccountAction` has one case per row below. A member's capabilities offer
-everything the server's facts allow; a guest's follow this table (the spec
-reason in each row is EI S12's list):
+everything the server's facts allow: the display name and its removal, the
+profile photo, the password, contact addresses, signing out everywhere and
+deactivation follow EI's `AccountManagementPolicy` over the stored facts
+(`ActionAvailability.notOfferedByServer(ServerRefusal)` when the server manages
+the field, withholds the capability or sends the action to its OAuth account
+page; the control is then not drawn, owner decision 15), and every other action
+is offered. A guest's follow this table (the spec reason in each row is EI
+S12's list), and what the table offers is then checked against the same policy,
+so a guest whose server manages `displayname` is offered neither the name nor
+its removal, and removal follows the field's editability rather than the version
+alone (CR-W5-18). While the facts are unread the policy withholds nothing; the
+operations ask it again before any request.
 
 | Area | Offered to a guest | Needs a full account |
 |------|--------------------|----------------------|
@@ -4524,14 +4538,14 @@ tests and typed-error tests (weaker oracle, 4.2).
 |------|-----|---------------------|-----------------|
 | `account-data.yaml` | 4 | read (fetch), idempotentWrite (send) | Shared-document editor (DC) for global account data (`getAccountData`, `setAccountData`); `m.marked_unread` written by the `sync.publishMarker` intent (`setAccountDataPerRoom`, DC 11); ES settings for ignored users, recent emoji, image packs, invite permissions. Room account data is read from `/sync` only, so `getAccountDataPerRoom` is implemented but not used by the app (owner decision 16, answer 10) |
 | `account_deactivation.yaml` | 1 | idempotentWrite + UIA (send) | Settings → Accounts → Account Information, Deactivate Account… (DESIGN 3.24.2, W14.13's consent; on OAuth servers the account page instead, and this endpoint is never sent), journal (EI) |
-| `admin.yaml` | 5 | read (fetch), idempotentWrite (send) | Admin UI gated by `m.account_moderation` (ES): whois, lock and suspension state read through EI's `AccountReads`, changes through intent kind `edge.adminModeration` (ES); tuwunel 1.9.3 keys the whois sessions by the empty text, read as sessions not attributed to a device |
+| `admin.yaml` | 5 | read (fetch), idempotentWrite (send) | Admin UI gated by `m.account_moderation` (ES): FabricAppRole's `AdminModeration` adapter (`AccountSettings.moderation`, CR-W5-18) offers lock and suspend each only where the capability grants it and only for users of the account's own server, reads whois, lock and suspension state through EI's `AccountReads` with typed failures (`M_FORBIDDEN` not an administrator, `M_UNRECOGNIZED` not served), and changes them through intent kind `edge.adminModeration` (ES); tuwunel 1.9.3 keys the whois sessions by the empty text, read as sessions not attributed to a device |
 | `administrative_contact.yaml` | 8 | read (fetch); idempotentWrite + UIA and nonIdempotent token requests (send) | Settings → Accounts → Email and phone (DESIGN 3.24.2; `bind3PID` and `unbind3pidFromAccount` for Let people find me, after the identity server's own validation session; both are Admin Contact Information endpoints, so the find-me boxes, like + and −, are drawn only while `m.3pid_changes` is absent or enabled, DESIGN 3.24.1), intent kind `edge.threePid` (ES); `post3PIDs` deprecated, never sent; tuwunel ✗ `post3PIDs`, `bind3PID`, `unbind3pidFromAccount`; MSISDN token routed but fails without an SMS sender |
 | `appservice_ping.yaml` | 1 | nonIdempotent (send) | Appservice-token operation; implemented, not used by a user client |
 | `appservice_room_directory.yaml` | 1 | idempotentWrite (send) | Appservice-token operation; implemented, not used; tuwunel ✗ |
 | `authed-content-repo.yaml` | 5 | read (mediaDownload; `getConfigAuthed` fetch) | `MediaLocator` and `MediaRepository` (ES); `getConfigAuthed` in `ServerFactsJob` |
 | `banning.yaml` | 2 | idempotentWrite (send) | Membership intents (DC); member actions UI (ES) |
-| `capabilities.yaml` | 1 | read (fetch) | `ServerFactsJob` (ES); its stored answer feeds EI's `AccountManagementPolicy` (EI 1.34, CR-W5-12), which gates `account.changePassword` (`m.change_password`), adding and removing contacts in `account.administrativeContact` (`m.3pid_changes`), `edge.profileEdit` per field (`m.profile_fields`, else `m.set_displayname` and `m.set_avatar_url`) and `edge.adminModeration` (`m.account_moderation`) before each request; `m.room_versions` is not read as built |
-| `content-repo.yaml` | 8 | `createContent`, `uploadContent` nonIdempotent, `uploadContentToMXC` idempotentWrite (mediaUpload); deprecated legacy reads (mediaDownload) | `MediaLocator`, `TransferSender` (ES) inside DC's send intent; legacy reads only for servers below v1.11 |
+| `capabilities.yaml` | 1 | read (fetch) | `ServerFactsJob` (ES); its stored answer feeds EI's `AccountManagementPolicy` (EI 1.34, CR-W5-12), which gates `account.changePassword` (`m.change_password`), adding and removing contacts in `account.administrativeContact` (`m.3pid_changes`), `edge.profileEdit` per field and `edge.profilePhoto` (`m.profile_fields`, else `m.set_displayname` and `m.set_avatar_url`) and `edge.adminModeration` (`m.account_moderation`) before each request, and `AccountCapabilities`' account actions (CR-W5-18); `m.room_versions` is not read as built |
+| `content-repo.yaml` | 8 | `createContent`, `uploadContent` nonIdempotent, `uploadContentToMXC` idempotentWrite (mediaUpload); deprecated legacy reads (mediaDownload) | `MediaLocator`, `TransferSender` (ES) inside DC's send intent; the own profile photo (`edge.profilePhoto`, unencrypted: `createContent` then `uploadContentToMXC`, or `uploadContent` when `create` is not recognized; CR-W5-18); legacy reads only for servers below v1.11 |
 | `create_room.yaml` | 1 | nonIdempotent (send) | Room creation intent with idempotency key (DC); create-room and new-DM sheets (ES) |
 | `cross_signing.yaml` | 2 | idempotentWrite + UIA (keys) | EI; reset UI and UIA sheet (ES) |
 | `device_management.yaml` | 5 | read (fetch); idempotentWrite, UIA for deletion (send) | Settings → Accounts → Devices (DESIGN 3.24.3; deletion never sent to an OAuth server), intent kind `edge.deviceManagement` (ES); own-device sign-out is EI's journal |
@@ -4560,7 +4574,7 @@ tests and typed-error tests (weaker oracle, 4.2).
 | `peeking_events.yaml` | 1 | read (pagination) | Previews of world-readable rooms (DC), room preview UI (ES) |
 | `policy_server.yaml` | 1 | read (fetch) | Implemented; no client feature (server-oriented well-known); read anonymously from `https://<hostname of the named server>`, port dropped; tuwunel ✗ |
 | `presence.yaml` | 2 | read (fetch), idempotentWrite (send) | Latest-value presence (DC); own presence setting and indicators (ES). DC's half is built: `sync.setPresence` keeps the choice in `presence_outbox`, intent kind `sync.presence` sends `setPresence`, the app's `/sync` carries the choice as `set_presence` and `EphemeralState` keeps every user's latest report (DC 6.3, 6.4, 12.1, CR-W6-10); `getPresence` is used only by the integration test that reads a choice back. Not built yet: no Settings control submits `sync.setPresence` and no view reads `EphemeralState`; the control and the indicators come with the interface phase |
-| `profile.yaml` | 4 | read with negative cache (fetch), idempotentWrite (send) | Profile editing intent `edge.profileEdit` and profile views (ES) |
+| `profile.yaml` | 4 | read with negative cache (fetch), idempotentWrite (send) | Profile editing intent `edge.profileEdit` (the display name, its removal, removing the photo, `m.tz`) and `edge.profilePhoto` (`avatar_url` after the upload), driven by FabricAppRole's `ProfileSettings` (`AccountSettings.profile`: the own profile read with `GET /profile/{userId}`, the fields the policy lets the user change, "Share my time zone"), and profile views, which also read another user's `m.tz` as their local time (`ServerPeopleDirectory.sharedTimeZone(of:)`, owner decision 7; CR-W5-18) (ES) |
 | `pusher.yaml` | 2 | read (fetch), idempotentWrite (send) | Settings → Notifications → Other apps lists existing pushers and removes one (DESIGN 3.24.5); Fabric registers none (the agent is the delivery path) |
 | `pushrules.yaml` | 9 | read (fetch), idempotentWrite (send) | Shared-document editor (DC), evaluator (PN), notification settings UI (ES) |
 | `read_markers.yaml` | 1 | idempotentWrite (send) | Receipt intents (DC) from PN's `ReceiptGate` over ES's `AttentionFacts` |

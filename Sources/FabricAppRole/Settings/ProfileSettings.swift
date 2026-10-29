@@ -66,7 +66,7 @@ package final class ProfileSettings: Observable {
                 operations: OwnerOperations(
                     owner: owner, readers: readers, feed: feed, context: UIAContext(homeserver: homeserver, user: .user(user.rawValue))),
                 permissions: ServerAccountPermissions(stored: facts, sender: sender, scope: .account(account)), limit: facts,
-                staging: ProfilePhotoStaging(staging: staging), readers: readers, feed: feed, zone: zone))
+                staging: ProfilePhotoStaging(staging: staging), readers: readers, feed: feed, access: access, zone: zone))
     }
 
     /// The user's own profile as the server holds it.
@@ -83,6 +83,9 @@ package final class ProfileSettings: Observable {
 
     /// "Share my time zone": not offered, off, or on with the zone the profile shares.
     package var timeZoneSharing: TimeZoneSharing {
+        guard case .member = parts.access else {
+            return .needsFullAccount
+        }
         switch editability.timeZone {
         case .managedByServer(let refusal): return .notOffered(refusal)
         case .unknown: return .notOffered(.capability(.profileFields))
@@ -135,6 +138,9 @@ package final class ProfileSettings: Observable {
 
     /// Sets the photo to the picture at `file`: rendered, staged and uploaded, then named in `avatar_url`.
     package func setPhoto(_ file: URL) async -> ProfileEditOutcome {
+        guard case .member = parts.access else {
+            return .needsFullAccount
+        }
         if let refusal = await refusal(of: .set(field: ProfileKey.avatarURL, value: .string(""))) {
             return .notPermittedByServer(refusal)
         }
@@ -170,14 +176,20 @@ package final class ProfileSettings: Observable {
 
     /// Removes the photo (`DELETE /profile/{userId}/avatar_url`, v1.16).
     package func removePhoto() async -> ProfileEditOutcome {
-        await edit(.remove(field: ProfileKey.avatarURL))
+        guard case .member = parts.access else {
+            return .needsFullAccount
+        }
+        return await edit(.remove(field: ProfileKey.avatarURL))
     }
 
     /// Turns "Share my time zone" on (writes the Mac's time zone to `m.tz`) or off (removes the field).
     package func shareTimeZone(_ choice: TimeZoneChoice) async -> ProfileEditOutcome {
+        guard case .member = parts.access else {
+            return .needsFullAccount
+        }
         switch choice {
-        case .share: await edit(.set(field: ProfileKey.timeZone, value: .string(parts.zone().identifier)))
-        case .stopSharing: await edit(.remove(field: ProfileKey.timeZone))
+        case .share: return await edit(.set(field: ProfileKey.timeZone, value: .string(parts.zone().identifier)))
+        case .stopSharing: return await edit(.remove(field: ProfileKey.timeZone))
         }
     }
 
@@ -259,13 +271,16 @@ nonisolated package struct ProfileParts: Sendable {
     package let readers: ReaderPool
     /// Its store's feed.
     package let feed: ChangeFeed
+    /// Its access: a guest may change only its display name (`guest_access.md` lists no other profile field).
+    package let access: AccountAccess
     /// The Mac's time zone now.
     package let zone: @Sendable () -> TimeZone
 
     /// Parts of one account.
     package init(
         sender: any RequestSender, account: AccountKey, user: UserId, operations: OwnerOperations, permissions: ServerAccountPermissions,
-        limit: any StoredUploadLimitSource, staging: ProfilePhotoStaging, readers: ReaderPool, feed: ChangeFeed, zone: @escaping @Sendable () -> TimeZone
+        limit: any StoredUploadLimitSource, staging: ProfilePhotoStaging, readers: ReaderPool, feed: ChangeFeed, access: AccountAccess,
+        zone: @escaping @Sendable () -> TimeZone
     ) {
         self.sender = sender
         self.account = account
@@ -276,6 +291,7 @@ nonisolated package struct ProfileParts: Sendable {
         self.staging = staging
         self.readers = readers
         self.feed = feed
+        self.access = access
         self.zone = zone
     }
 
@@ -355,6 +371,8 @@ nonisolated package struct ProfileEditability: Sendable, Equatable {
 nonisolated package enum TimeZoneSharing: Sendable, Equatable {
     /// Not offered: the server does not let the user set `m.tz`.
     case notOffered(ServerRefusal)
+    /// Not offered to a guest, whose token may change only the display name (ES 1.4.7).
+    case needsFullAccount
     /// Offered and off: the profile shares no time zone.
     case off
     /// On: the profile shares this time zone.
@@ -379,6 +397,8 @@ nonisolated package enum ProfileEditOutcome: Sendable, Equatable {
     case tooLarge
     /// The picked file is not an image.
     case unreadableImage
+    /// A guest's token may change only the display name (`guest_access.md`; ES 1.4.7): nothing was sent.
+    case needsFullAccount
     /// It failed.
     case failed(ConnectionNotice)
 

@@ -3150,7 +3150,53 @@ absence grants neither. Each `AccountOperation` states its `permission(under:)`;
 the intent with `TerminalReason.notPermittedByServer`, which the departure counts
 as nothing sent. Identity-server binding and device renaming are not decided by
 the policy. The window reads the same policy through
-`AccountSettings.serverPermissions` to offer only what the server supports.
+`AccountSettings.serverPermissions` to offer only what the server supports,
+and `AccountCapabilities` (FabricPresentation, ES 1.4.7) maps it onto the
+account actions the views offer. A guest's token cannot read `/capabilities`
+(`guest_access.md` does not list it, and ES's facts loop reads none for a
+guest), so `StoredPolicyFacts` for a guest answers them as absent
+(`AccountManagementPolicy.readByGuest()`): the specification's defaults apply,
+the typed guest name is queued at creation and sent, and no request outside
+the module's list goes out (CR-W5-18).
+
+Own profile and server administration (CR-W5-18). `edge.profilePhoto`
+(FabricAccount `ProfilePhotoKind`, `.serial(.accountSecurity)`, so it stays
+ordered with `edge.profileEdit`) sets the user's photo as one durable intent:
+the picture, rendered by FabricMedia's `ProfilePhotoRenderer` to at most 512
+px and below the stored `m.upload.size`, is copied into the account's
+`staging/profile-photo/` folder (named by the intent ID, outside the staged
+message media the DC 12.5 sweep reads) before the intent is written; `prepare`
+asks the policy for `avatar_url` (a withheld change ends
+`notPermittedByServer`) and compares the size with the stored `m.upload.size`
+(a larger file ends `rejected(M_TOO_LARGE)`, nothing sent), then
+`POST /media/v1/create` (`M_UNRECOGNIZED` falls back to a plain upload);
+`upload` sends the bytes unencrypted (a profile photo is public), to the
+created URI so a resend reuses it; `setAvatar` reaches crash point
+`profilePhoto.afterUpload` and writes `avatar_url`; the staged copy is deleted
+when the intent ends. Removing the photo is `edge.profileEdit`'s removal of
+`avatar_url`. FabricAppRole's `ProfileSettings` (`AccountSettings.profile`,
+for W14.9's Accounts form, no views) reads the own profile with
+`GET /profile/{userId}` after every change and when a commit changes the name
+the user's own member events state, exposes the policy's `FieldEditability`
+for `displayname`, `avatar_url` and `m.tz`, and runs `setDisplayName` (an
+empty name removes it where removal is offered), `removeDisplayName`,
+`setPhoto`, `removePhoto` and "Share my time zone" (owner decision 7: off by
+default, offered only where the policy lets the user set `m.tz`; on writes the
+Mac's time zone, which is kept current when the Mac's zone changes or differs
+at a refresh; off removes the field; whether it is on is what the server's
+profile holds, so every Mac of the user agrees) through `OwnerOperations`, each
+ending in a typed `ProfileEditOutcome` (`done`, `notPermittedByServer`,
+`tooLarge`, `unreadableImage`, `needsFullAccount`, `failed(ConnectionNotice)`);
+a guest is offered neither the photo nor the time zone (`guest_access.md` lists
+only `displayname`), and asking sends nothing. Another person's shared `m.tz`
+is read through `AccountSession.sharedTimeZone(of:)` only when the account's
+server advertises v1.16, which defines it (DESIGN [S13]'s decided exception). FabricAppRole's
+`AdminModeration` (`AccountSettings.moderation`, for W14.8's person panel)
+offers lock and suspend each only where `m.account_moderation` grants it and
+only for users of the account's own server, reads their state and whois
+through `AccountReads`, and runs `edge.adminModeration` through
+`OwnerOperations`, with typed failures (`notAnAdministrator` for
+`M_FORBIDDEN`, `notSupportedByServer` for `M_UNRECOGNIZED`).
 
 Account departure (CR-W5-7). `account.deactivate` and `account.logoutAll`
 end this device's session on the server, so the settings flow runs them
@@ -3936,7 +3982,7 @@ From ES:
 | S3 | `WebAuthenticator` for OAuth, SSO, UIA fallback pages and account-management URLs | 1.9 |
 | S4 | UI: SAS emoji with the generated descriptions, decimal, QR display and camera scanning (camera availability reported so EI advertises `m.qr_code.scan.v1` only when possible); recovery entry; verdict banners with their single repair; UTD "why" panel; authenticity decorations and room shields; keys-at-risk and other consent dialogs that construct `DestructiveConsent`; blocked-send actions; sessions list | 1.20 to 1.28 |
 | S5 | FabricMedia decrypts through `AttachmentDecryptor` and exposes plaintext only after `.hashMatches` | 1.29 |
-| S6 | Capability reader (`m.change_password`, `m.3pid_changes`, `m.profile_fields` with `m.set_displayname` and `m.set_avatar_url`, `m.account_moderation`, OAuth metadata): built as `AccountManagementPolicy` and `ServerAccountPermissions` in FabricAccount over ES's stored facts (`StoredPolicyFacts`, CR-W5-12) | `AccountManagement` (1.34) |
+| S6 | Capability reader (`m.change_password`, `m.3pid_changes`, `m.profile_fields` with `m.set_displayname` and `m.set_avatar_url`, `m.account_moderation`, OAuth metadata): built as `AccountManagementPolicy` and `ServerAccountPermissions` in FabricAccount over ES's stored facts (`StoredPolicyFacts`, CR-W5-12; a guest reads the capabilities as absent, CR-W5-18) | `AccountManagement` (1.34) |
 | S7 | `GuestAdmission` with the version that added each entry, and the coordinator's guest rule for requests carrying a guest token (ES 1.2.7, 1.3.7); `TokenAccess` and `CredentialRead.token` with it (FabricAPI); `RegisterRequest.guestAccessToken`; no URL preview for a guest (ES 1.5.8); the sign-in model's guest entry (`SignInOptions.guest`, `SignInModel.continueAsGuest(name:)`, ES 1.4.3); the guest pages, the upgrade sheet, the removal's "Leave conversations" and `AccountCapabilities` (ES 1.4.7) | 1.36 |
 
 ---

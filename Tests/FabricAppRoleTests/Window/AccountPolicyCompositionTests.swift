@@ -5,6 +5,7 @@ import FabricCore
 import FabricPresentation
 import FabricRuntime
 import FabricStore
+import FabricTestScratch
 import FabricTestScratchTesting
 import Foundation
 import Testing
@@ -128,6 +129,79 @@ struct AccountPolicyCompositionTests {
         #expect(offer == .offered([.lock]))
         #expect(outcome == .done)
         #expect(puts == 1)
+    }
+
+    /// A guest's Settings profile offers neither the photo nor "Share my time zone" (`guest_access.md` lists only the
+    /// display name), and asking for them anyway sends nothing.
+    @Test func guestProfileOffersNoPhotoOrTimeZoneAndSendsNothing() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, access: .guest)
+        await open.waitUntilOwned()
+        let transport = open.scene.transport
+        let profile = open.session.settings.profile
+        let picked = try TestScratch.newFolder(named: "picked").appending(path: "picked.png")
+
+        // Act
+        let photo = await profile.setPhoto(picked)
+        let removal = await profile.removePhoto()
+        let timeZone = await profile.shareTimeZone(.share)
+        let sharing = profile.timeZoneSharing
+        let writes = transport.paths(.put, prefix: Self.profilePath) + transport.paths(.post, prefix: "/_matrix/media/")
+        await open.close()
+
+        // Assert
+        #expect([photo, removal, timeZone] == [.needsFullAccount, .needsFullAccount, .needsFullAccount])
+        #expect(sharing == .needsFullAccount)
+        #expect(writes.isEmpty)
+    }
+
+    /// A person's shared time zone is read for their details on a server that advertises v1.16, the version that defines
+    /// `m.tz`.
+    @Test func sharedTimeZoneIsReadOnAVersionOneSixteenServer() async throws {
+        // Arrange
+        let facts = try Self.facts(versions: ["v1.16"])
+        let open = try await OpenWindow.launch(rooms: 1) { scene, account in
+            try await scene.writeAsOwner(of: account.key, projections: false) { txn throws(StoreFailure) in
+                try ServerFactsRecord.record(facts, in: &txn)
+            }
+        }
+        open.scene.transport.answer(.get, "/_matrix/client/v3/profile/@alice:fabric.test", status: 200, body: #"{"m.tz":"Asia/Tokyo"}"#)
+
+        // Act
+        let lookup = await open.session.sharedTimeZone(of: try UserId("@alice:fabric.test"))
+        await open.close()
+
+        // Assert
+        #expect(lookup == .found(.shared(try #require(TimeZone(identifier: "Asia/Tokyo")))))
+    }
+
+    /// Before v1.16 no version defines `m.tz`: the person's time zone is not read and no profile request goes out.
+    @Test func sharedTimeZoneIsNotReadBeforeVersionOneSixteen() async throws {
+        // Arrange
+        let facts = try Self.facts(versions: ["v1.15"])
+        let open = try await OpenWindow.launch(rooms: 1) { scene, account in
+            try await scene.writeAsOwner(of: account.key, projections: false) { txn throws(StoreFailure) in
+                try ServerFactsRecord.record(facts, in: &txn)
+            }
+        }
+        let path = "/_matrix/client/v3/profile/@alice:fabric.test"
+        open.scene.transport.answer(.get, path, status: 200, body: #"{"m.tz":"Asia/Tokyo"}"#)
+
+        // Act
+        let lookup = await open.session.sharedTimeZone(of: try UserId("@alice:fabric.test"))
+        let reads = open.scene.transport.count(.get, path)
+        await open.close()
+
+        // Assert
+        #expect(lookup == .beforeProfileFields)
+        #expect(reads == 0)
+    }
+
+    /// Stored facts of a legacy server advertising `versions`.
+    nonisolated static func facts(versions: [String]) throws -> ServerFacts {
+        ServerFacts(
+            versions: .known(SupportedVersions(versions: versions)), capabilities: .known(ServerCapabilities()), mediaConfig: .unknown(.notYetLoaded),
+            authMetadata: .confirmedAbsent, refreshedAt: try CommitSeq(1))
     }
 
     /// Carol, a user of the account's server.

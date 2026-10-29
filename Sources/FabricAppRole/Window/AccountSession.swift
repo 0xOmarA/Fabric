@@ -172,9 +172,14 @@ package final class AccountSession {
         }
     }
 
-    /// The time zone `user` shares in their profile (`m.tz`, owner decision 7), for their details' local time.
+    /// The time zone `user` shares in their profile (`m.tz`, owner decision 7), for their details' local time: read
+    /// only when the account's server advertises v1.16, the first version that defines `m.tz` (DESIGN [S13]'s decided
+    /// exception to owner decision 15: before it a value under that key comes from an unstable implementation).
     package func sharedTimeZone(of user: UserId) async -> TimeZoneLookup {
-        await surface.admin.profiles.sharedTimeZone(of: user)
+        guard case .known(let versions) = capabilities.current.versions, versions.advertises(atLeast: AccountManagementPolicy.profileFieldsVersion) else {
+            return .beforeProfileFields
+        }
+        return await surface.admin.profiles.sharedTimeZone(of: user)
     }
 
     /// Keeps the capabilities on the stored server facts: the versions decide a guest's version-gated actions (removing

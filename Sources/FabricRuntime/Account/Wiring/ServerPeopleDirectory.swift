@@ -110,4 +110,6 @@ package enum TimeZoneLookup: Sendable, Equatable {
     case failed(FailureClass)
     /// The read was cancelled.
     case cancelled
+    /// Not read: the account's server advertises no v1.16, which defines `m.tz`.
+    case beforeProfileFields
 }
