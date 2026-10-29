@@ -84,7 +84,6 @@ Tests/FabricIntegrationTests/Directory/AliasAndDirectoryTests.swift:listPublicRo
 Tests/FabricIntegrationTests/Directory/AliasJoinIntegrationTests.swift:aliasJoinNoDuplicateAndJoin504StillJoins  # I-QUIRKS: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/Directory/DirectoryJoinRuleIntegrationTests.swift:DirectoryJoinRuleIntegrationTests  # I-QUIRKS: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/Directory/PreviewIntegrationTests.swift:moderationPoliciesBehaveAgainstTuwunel  # I-QUIRKS: per-test time limit; the watchdog is the hang guard
-Tests/FabricIntegrationTests/Directory/PreviewIntegrationTests.swift:mutualRoomsBehavesAgainstTuwunel  # I-QUIRKS: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/Directory/PreviewIntegrationTests.swift:peekingEventsBehavesAgainstTuwunel  # I-QUIRKS: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/Directory/PreviewIntegrationTests.swift:roomInitialSyncBehavesAgainstTuwunel  # I-QUIRKS: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/Directory/PreviewIntegrationTests.swift:roomSummaryBehavesAgainstTuwunel  # I-QUIRKS: per-test time limit; the watchdog is the hang guard

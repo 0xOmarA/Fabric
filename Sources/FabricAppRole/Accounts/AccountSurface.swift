@@ -69,6 +69,9 @@ nonisolated package struct AccountSurface: Sendable {
     /// Any room's notification state and the write of its setting: Hide Alerts, Notify for Every Message and the muted
     /// marks (PN 1.12, DESIGN 3.4, 3.13).
     package let notifications: RoomNotificationBackend
+    /// Requests for a room's whole member list, which the member list and the composer's mention completion make on a
+    /// lazily loaded room (DC 9.3 "fetch on open").
+    package let memberLoading: AccountMemberLoading
     /// Any room's pinned list, Pin and Unpin, and the fetch of the pins the store lacks (DC 9.11; DESIGN 3.8.5, 3.13).
     package let pins: AccountPins
     /// The image packs the account uses in every room (`m.image_pack.rooms`; W14.7, W14.10).
@@ -88,6 +91,19 @@ nonisolated package struct AccountSurface: Sendable {
     @MainActor
     package func makeRoomPreview() -> RoomPreviewModel {
         RoomPreviewModel(source: DirectoryReaderPreviews(reader: links.directory), time: .system)
+    }
+
+    /// The rooms the account shares with `user` (Shared Conversations, ES 1.8.1, `mutual_rooms.md`; R045, R091): the store's
+    /// list at once and the server's pages through the account's directory reader, which asks only a server advertising
+    /// v1.19 and only for an account `capabilities` let ask (a guest sends nothing, ES 1.4.7).
+    package func mutualRooms(capabilities: AccountCapabilities) -> DirectoryReaderMutualRooms {
+        DirectoryReaderMutualRooms(reader: links.directory, readers: readers, account: account.userId, capabilities: capabilities)
+    }
+
+    /// A Shared Conversations model of the rooms the account shares with `user`, over `mutualRooms(capabilities:)`.
+    @MainActor
+    package func makeMutualRooms(with user: UserId, capabilities: AccountCapabilities) -> MutualRoomsModel {
+        MutualRoomsModel(user: user, source: mutualRooms(capabilities: capabilities))
     }
 
     /// Opens the surface of `account` over `process`, or says why its store cannot be read.
@@ -144,6 +160,7 @@ nonisolated package struct AccountSurface: Sendable {
                 ephemeral: environment.ephemeral.relay(for: account.key),
                 presence: AccountPresenceReads(account: account.key, coordinator: process.runtime.coordinator),
                 notifications: RoomNotificationBackend(user: account.userId, readers: readers, commands: commands),
+                memberLoading: AccountMemberLoading(commands: commands),
                 pins: AccountPins(user: account.userId, readers: readers, commands: commands, events: events),
                 imagePacks: ImagePackPreferences(readers: readers, commands: commands),
                 ignoredUsers: IgnoredUsersBackend(ownUser: account.userId, readers: readers, commands: commands),
