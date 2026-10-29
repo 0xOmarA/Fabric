@@ -410,9 +410,10 @@ package actor PresentationReconciler {
         return .stopped
     }
 
-    /// Waits as `next` says, then coalesces commits for 50 ms when a signal ended the wait. While it waits for a
-    /// signal, `parking` says so (`settlement()`). The wait for a trigger or the timed pass is one
-    /// `OpenedClock.wait(for:or:since:)` on awake time, two tracked children of which the first to end decides.
+    /// Waits as `next` says, then coalesces commits for 50 ms when a signal ended the wait; the timed pass (the safety
+    /// pass, a waiting row becoming stale) runs at its instant. While it waits for a signal, `parking` says so
+    /// (`settlement()`). The wait for a trigger or the timed pass is one `OpenedClock.wait(for:or:since:)` on awake
+    /// time, two tracked children of which the first to end decides.
     private func wait(for next: NextPass, since generation: Int, feed: ChangeSubscription) async {
         let timeout: Duration
         switch next {
@@ -427,9 +428,14 @@ package actor PresentationReconciler {
             return
         }
         parking = .awaitingSignal(since: generation, feed: feed, timedPass: awake.elapsed() + timeout)
-        _ = await suspending.wait(for: timeout, or: signal.wake, since: generation)
+        let woken = await suspending.wait(for: timeout, or: signal.wake, since: generation)
         parking = .elsewhere
-        try? await continuous.sleep(for: Self.coalescing)
+        switch woken {
+        case .signalled:
+            try? await continuous.sleep(for: Self.coalescing)
+        case .deadline, .cancelled:
+            return
+        }
     }
 }
 
