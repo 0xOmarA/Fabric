@@ -37,7 +37,7 @@ struct PreparedSessionCheck {
         guard case .known(let now) = context.homeserverClock.now() else {
             return .homeserverTimeUnknown
         }
-        let history = SharePrerequisites.sharedHistory(try context.facts.historyVisibility(of: room, in: txn))
+        let history = HistorySharingRule.sessions(under: try context.facts.historyVisibility(of: room, in: txn))
         if let trigger = OutboundLifecycle.trigger(of: stored, history: history, now: now) {
             return .retire(trigger)
         }

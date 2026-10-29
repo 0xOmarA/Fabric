@@ -177,12 +177,13 @@ package final class NotificationSettingsModel: StateModel<NotificationSettingsSt
     /// account's unless said otherwise).
     package init(
         snapshot: NotificationSettingsSnapshot, controller: any NotificationSettingsControlling, capabilities: LiveCapabilities = LiveCapabilities(.member),
-        clock: any Clock<Duration> = ContinuousClock()
+        time: TimeSource
     ) {
         self.controller = controller
         self.capabilities = capabilities
-        runner = AttemptRunner(clock: clock)
+        runner = AttemptRunner(time: time)
         super.init(NotificationSettingsState(snapshot: snapshot, pending: nil, notice: nil))
+        settles(on: runner)
     }
 
     /// The number of tasks still running (tests and diagnostics).

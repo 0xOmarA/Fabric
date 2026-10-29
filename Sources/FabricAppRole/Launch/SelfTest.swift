@@ -17,7 +17,7 @@ internal import os
 enum SelfTest {
     /// Runs the WebRTC self-test; returns the process's exit status.
     static func webrtc(recording: any LaunchRecording) async -> Int32 {
-        let engine = WebRTCCallEngine(configuration: CallMediaConfiguration(captureAccess: .neverRequest))
+        let engine = WebRTCCallEngine(configuration: CallMediaConfiguration(captureAccess: .neverRequest), time: .system)
         do {
             let session = try await engine.prepare(MediaSessionRequest(iceServers: [], capture: CapturePlan(audio: .receiveOnly, video: .none)))
             _ = try await engine.makeOffer(session, .none)

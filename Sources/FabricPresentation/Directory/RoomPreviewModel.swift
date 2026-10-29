@@ -17,7 +17,7 @@ internal import Observation
 /// in memory: nothing is written to the account store, so a preview never touches the room's membership epochs.
 ///
 /// ```swift
-/// let preview = RoomPreviewModel(source: DirectoryReaderPreviews(reader: reader))
+/// let preview = RoomPreviewModel(source: DirectoryReaderPreviews(reader: reader), time: time)
 /// preview.open(.alias(alias), via: [])
 /// ```
 package final class RoomPreviewModel: Observable {
@@ -29,11 +29,11 @@ package final class RoomPreviewModel: Observable {
     private let tasks = ModelTasks()
     /// The task following the shown room through `GET /events`, cancelled by a newer open and by `close()`.
     private let following = ModelTasks()
-    /// The following tasks that have not returned yet, cancelled ones included (`ModelTasks` forgets a task as soon as
-    /// it is cancelled, while its poll may still be unwinding).
+    /// The following tasks that have not returned yet, cancelled ones included, counted here so that observers of
+    /// `runningTasks` hear when a following starts and when it returns.
     private var followers = 0
     /// Times the pause after a failed poll.
-    private let clock: any Clock<Duration>
+    private let clock: OpenedClock
     /// The sequence of the newest open.
     private var newest: UInt64 = 0
     /// What the pane shows.
@@ -41,10 +41,11 @@ package final class RoomPreviewModel: Observable {
     /// Answers that arrived for an older open and were not shown.
     private var storedDiscarded = 0
 
-    /// A model reading through `source`, pausing after a failed poll on `clock`.
-    package init(source: any RoomPreviewing, clock: any Clock<Duration> = ContinuousClock()) {
+    /// A model reading through `source`, pausing after a failed poll on the continuous clock of `time` (backbone 3.7,
+    /// CR-W13-41).
+    package init(source: any RoomPreviewing, time: TimeSource) {
         self.source = source
-        self.clock = clock
+        clock = .continuous(of: time)
     }
 
     /// What the pane shows.
@@ -168,7 +169,7 @@ package final class RoomPreviewModel: Observable {
                     if pauses.count > 1 {
                         pauses = pauses.dropFirst()
                     }
-                    do {
+                    do throws(CancellationError) {
                         try await clock.sleep(for: pause)
                     } catch {
                         return

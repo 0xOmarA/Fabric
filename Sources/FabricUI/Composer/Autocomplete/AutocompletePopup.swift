@@ -1,7 +1,8 @@
 internal import AppKit
 
 /// The autocomplete popup: a borderless, non-activating panel with a list that never becomes key, so every key
-/// keeps going to the composer, which forwards the popup's keys through `doCommand(by:)` (I18N-03).
+/// keeps going to the composer, which forwards the popup's keys through `doCommand(by:)` (I18N-03). Off screen
+/// (`SurfacePresentation.offscreen`) the panel is filled but never ordered, and the recorder notes each show and close.
 final class AutocompletePopup: NSObject, NSTableViewDataSource, NSTableViewDelegate {
     /// The panel.
     let panel: SuggestionPanel
@@ -9,9 +10,12 @@ final class AutocompletePopup: NSObject, NSTableViewDataSource, NSTableViewDeleg
     private let table = NSTableView()
     /// The titles shown.
     private(set) var titles: [String] = []
+    /// Whether the panel is ordered on screen or recorded.
+    private let presentation: SurfacePresentation
 
-    /// A hidden popup.
-    override init() {
+    /// A hidden popup, shown as `presentation` says.
+    init(presentation: SurfacePresentation) {
+        self.presentation = presentation
         panel = SuggestionPanel(contentRect: NSRect(x: 0, y: 0, width: 280, height: 200), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
         super.init()
         let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("title"))
@@ -35,10 +39,15 @@ final class AutocompletePopup: NSObject, NSTableViewDataSource, NSTableViewDeleg
         self.titles = titles
         table.reloadData()
         select(selected)
-        if let anchor {
-            panel.setFrameTopLeftPoint(NSPoint(x: anchor.minX, y: anchor.minY))
+        switch presentation {
+        case .onScreen:
+            if let anchor {
+                panel.setFrameTopLeftPoint(NSPoint(x: anchor.minX, y: anchor.minY))
+            }
+            panel.orderFront(nil)
+        case .offscreen(let recorder):
+            recorder.recordShown(.autocompletePopup)
         }
-        panel.orderFront(nil)
     }
 
     /// Highlights the row at `index`.
@@ -53,7 +62,14 @@ final class AutocompletePopup: NSObject, NSTableViewDataSource, NSTableViewDeleg
     /// Hides the popup.
     func close() {
         titles = []
-        panel.orderOut(nil)
+        switch presentation {
+        case .onScreen:
+            panel.orderOut(nil)
+        case .offscreen(let recorder):
+            if recorder.isVisible(.autocompletePopup) {
+                recorder.recordHidden(.autocompletePopup)
+            }
+        }
     }
 
     /// The number of suggestions.

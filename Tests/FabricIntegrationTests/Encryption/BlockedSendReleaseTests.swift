@@ -43,7 +43,7 @@ struct BlockedSendReleaseTests {
         board.set(Self.other, joined: [Self.alice, Self.bob])
         var kinds = IntentKindRegistry()
         try kinds.register(GatedSendKind())
-        let context = EncryptionContext(device: own, facts: board, homeserverClock: ObservedHomeserverClock(continuous: TestClock()), time: .system)
+        let context = EncryptionContext(device: own, facts: board, policy: FixedSharingPolicy(.crossSignedOrIdentityless), homeserverClock: ObservedHomeserverClock(continuous: TestClock()), time: .system)
         var handlers = CommandHandlerRegistry()
         try handlers.register(PinCommandHandler(release: BlockedSendRelease(context: context, kinds: kinds)))
         let inbox = try await InboxWriter.open(store.location.paths, profile: ConnectionProfile(.app), sealing: TestSealingKey(), modules: .inbox)
@@ -88,7 +88,7 @@ struct BlockedSendReleaseTests {
         var kinds = IntentKindRegistry()
         try kinds.register(GatedSendKind())
         let release = BlockedSendRelease(
-            context: EncryptionContext(device: own, facts: RoomRecipientsBoard(), homeserverClock: ObservedHomeserverClock(continuous: TestClock()), time: .system),
+            context: EncryptionContext(device: own, facts: RoomRecipientsBoard(), policy: FixedSharingPolicy(.crossSignedOrIdentityless), homeserverClock: ObservedHomeserverClock(continuous: TestClock()), time: .system),
             kinds: kinds)
         let identities = [try TestIdentity(user: Self.carol), try TestIdentity(user: Self.carol)]
         for identity in identities {

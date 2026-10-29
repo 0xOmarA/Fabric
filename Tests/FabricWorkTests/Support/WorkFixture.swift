@@ -218,7 +218,7 @@ enum IntentCounterOverwrite: StoreStatement {
 enum FixtureCreation {
     /// Create the account store.
     case createStore
-    /// Use the store already under the root (a child process).
+    /// Use the store already under the root (a successor opening a root an earlier fixture created).
     case useExisting
 }
 

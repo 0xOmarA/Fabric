@@ -7,17 +7,14 @@ internal import FabricStore
 ///
 /// A sync timeline's `prev_batch` is the same kind of token for the batch's oldest event (spec: the token to pass as
 /// `from` to `/messages` for the events before the batch), and most history arrives by sync, so a live batch records
-/// one too, at most once every `syncSpacing` items of the main sequence: a busy room's one-event batches would
-/// otherwise store one token per event, and eviction removes whole pages anyway. Boundaries are recorded only in the
+/// one too, at most once every `PageBoundarySpacing.items` items of the main sequence (100 in production): a busy
+/// room's one-event batches would otherwise store one token per event, and eviction removes whole pages anyway. Boundaries are recorded only in the
 /// main sequence; an island's boundaries are dropped when the island folds, because folding re-keys its items.
 ///
 /// ```swift
 /// try PageBoundaries.recordPage(batch, end: end, room: slots, in: &txn)
 /// ```
 enum PageBoundaries {
-    /// Main items between two boundaries recorded from sync timelines, at least.
-    static let syncSpacing: Int64 = 100
-
     /// Records a back-pagination page's `end` on the batch's oldest event, when it sits in the main sequence.
     static func recordPage(_ batch: ServerOrderedBatch, end: PaginationToken, slots: TimelineSlots, in txn: inout WriteTransaction)
         throws(StoreFailure)
@@ -29,16 +26,18 @@ enum PageBoundaries {
     }
 
     /// Records a sync timeline's `prev_batch` on the batch's oldest event, unless the newest boundary before it is fewer
-    /// than `syncSpacing` main items away (counting the boundary's own item).
+    /// than `spacing.items` main items away (counting the boundary's own item).
     static func recordSyncBatch(
-        _ batch: ServerOrderedBatch, prevBatch: PaginationToken, slots: TimelineSlots, in txn: inout WriteTransaction
+        _ batch: ServerOrderedBatch, prevBatch: PaginationToken, slots: TimelineSlots, spacing: PageBoundarySpacing,
+        in txn: inout WriteTransaction
     ) throws(StoreFailure) {
         guard let position = try oldestMainPosition(of: batch, slots: slots, in: txn) else {
             return
         }
         if let newest = try txn.query(PageBoundaryNewestQuery.below, Parameters(position.sequence, position.order)).first {
-            let between = try txn.query(PageBoundarySpanQuery.between, Parameters(position.sequence, newest, position.order, syncSpacing)).first ?? 0
-            guard between >= syncSpacing else {
+            let between =
+                try txn.query(PageBoundarySpanQuery.between, Parameters(position.sequence, newest, position.order, spacing.items)).first ?? 0
+            guard between >= spacing.items else {
                 return
             }
         }
@@ -61,6 +60,41 @@ enum PageBoundaries {
         }
         return position
     }
+}
+
+/// How far apart the page boundaries recorded from sync timelines are, at least, in main items (DC 16, CR-W13-37).
+///
+/// Production uses `standard`, 100 items. A test lowers it so that a few dozen events make several pages, rather than
+/// putting hundreds of events through every projection to see two; the initialiser refuses a spacing below one item.
+///
+/// ```swift
+/// _ = try TimelineMerge.apply(batch, at: .liveEnd, evidence: evidence, spacing: try PageBoundarySpacing(items: 10), in: &txn)
+/// ```
+package struct PageBoundarySpacing: Sendable, Hashable {
+    /// The main items between two boundaries recorded from sync timelines, at least.
+    package let items: Int64
+
+    /// DC 16's 100 items.
+    package static let standard = PageBoundarySpacing(validated: 100)
+
+    /// A spacing of `items` main items, which must be positive.
+    package init(items: Int64) throws(PageBoundarySpacingError) {
+        guard items > 0 else {
+            throw .notPositive
+        }
+        self.init(validated: items)
+    }
+
+    /// A spacing known to be positive.
+    private init(validated items: Int64) {
+        self.items = items
+    }
+}
+
+/// Why a page boundary spacing was refused.
+package enum PageBoundarySpacingError: Error, Sendable, Equatable {
+    /// The spacing was zero or negative.
+    case notPositive
 }
 
 /// Writes one boundary.

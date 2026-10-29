@@ -60,7 +60,8 @@ package struct OwnerAssembly: Sendable {
             events: StoredEncryptedEvents(), membership: HistoryVisibilityMembership(account: context.user), relevance: LedgerRelevance(),
             backup: context.access.backupStatus)
         let decryption = DecryptionService(device: context.own, creator: creator, sources: sources, requests: context.access.keyRequests)
-        let encryptionContext = EncryptionContext(device: context.own, facts: facts, homeserverClock: context.homeserverClock, time: lease.time)
+        let encryptionContext = EncryptionContext(
+            device: context.own, facts: facts, policy: sharingPolicy, homeserverClock: context.homeserverClock, time: lease.time)
         let release = BlockedSendRelease(context: encryptionContext, kinds: kinds)
         let room = VerificationRoomSends(account: context.user, creator: creator, chats: context.access.verificationChats)
         let verification = VerificationService(
@@ -166,6 +167,20 @@ package struct OwnerAssembly: Sendable {
             successorWait: .standard, profile: context.access.dataCore)
     }
 
+    /// The sharing policy every lease's encryption applies (EI 1.18, owner decision 15): the stored setting, the room's
+    /// override before the account's choice before `SharingPolicy.accountDefault`, read in each share's transaction.
+    package static let sharingPolicy: any SharingPolicySource = StoredSharingPolicy()
+
+    /// EI's local commands on trust and key sharing (EI 1.34): `e2ee.pin` (acknowledge a changed identity, withdraw a
+    /// verification), whose acknowledgement reopens the sends it unblocks through `release`, and `e2ee.sharingPolicy`
+    /// (`setSharingPolicy`), whose setting the next share of each room reads through `sharingPolicy`.
+    package static func registerTrustCommands(into handlers: inout CommandHandlerRegistry, release: BlockedSendRelease)
+        throws(CommandRegistrationError)
+    {
+        try handlers.register(PinCommandHandler(release: release))
+        try handlers.register(SharingPolicyCommandHandler())
+    }
+
     /// Every command handler over the complete `kinds`.
     private static func handlers(context: AccountContext, lease: LeaseParts, kinds: IntentKindRegistry, services: CryptoServices)
         throws(CompositionFailure) -> CommandHandlerRegistry
@@ -181,7 +196,7 @@ package struct OwnerAssembly: Sendable {
             try handlers.register(RepairRoomCommandHandler(anomalies: RoomAnomalies(kinds: kinds)))
             try AccountManagement.registerHandlers(into: &handlers, kinds: kinds)
             try handlers.register(VerificationCommandHandler(service: services.verification))
-            try handlers.register(PinCommandHandler(release: services.release))
+            try registerTrustCommands(into: &handlers, release: services.release)
             try StorageCommandImport(clock: context.homeserverClock).register(into: &handlers)
             try HeldRoomImport().register(into: &handlers)
         } catch {

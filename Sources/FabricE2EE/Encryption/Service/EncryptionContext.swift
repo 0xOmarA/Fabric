@@ -8,7 +8,9 @@ package import FabricCore
 /// other and a device is not claimed twice within the hour (EI 1.15).
 ///
 /// ```swift
-/// let context = EncryptionContext(device: own, facts: roomFacts, homeserverClock: clock, time: time)
+/// let context = EncryptionContext(
+///     device: own, facts: roomFacts, policy: StoredSharingPolicy(), homeserverClock: clock, time: time
+/// )
 /// try kinds.register(CompleteSharesKind(context: context, creator: IntentCreator(kinds: kinds)))
 /// let service = EncryptionService(context: context, creator: IntentCreator(kinds: kinds))
 /// ```
@@ -26,9 +28,10 @@ package struct EncryptionContext: Sendable {
     /// The waits, claims and deferred notices of this process.
     let waits: ShareWaitRegistry
 
-    /// A context for `device` reading `facts`, with bounds measured on `time`'s continuous clock.
+    /// A context for `device` reading `facts` and applying `policy` (every composition names its policy source, so no
+    /// production path can leave out the stored setting), with bounds measured on `time`'s continuous clock.
     package init(
-        device: OwnDevice, facts: any RoomFactsSource, policy: any SharingPolicySource = DefaultSharingPolicy(),
+        device: OwnDevice, facts: any RoomFactsSource, policy: any SharingPolicySource,
         homeserverClock: any HomeserverClock, time: TimeSource, bounds: ShareBounds = .standard
     ) {
         self.device = device

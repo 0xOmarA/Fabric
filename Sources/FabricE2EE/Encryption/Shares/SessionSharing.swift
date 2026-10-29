@@ -135,14 +135,7 @@ struct SessionSharing {
 
     /// The live device-list query loop, created when none is live, for a completion to follow.
     func queryLoop(in txn: inout WriteTransaction) throws(StoreFailure) -> IntentID {
-        let insertion = try creator.insert(
-            NewIntent<QueryKeysKind>(
-                id: IntentID.random(), payload: QueryKeysPayload(phase: .idle), key: DeviceTracker.loopKey, source: .internalWork,
-                dependencies: [], trace: TraceID.random()),
-            in: &txn)
-        switch insertion {
-        case .inserted(let id), .alreadyLive(let id), .alreadyPresent(let id): return id
-        }
+        try DeviceTracker(creator: creator).queryLoop(in: &txn)
     }
 
     /// Queues a share completion of `session` that runs once each of `after` completed an attempt (none for

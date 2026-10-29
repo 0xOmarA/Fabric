@@ -51,6 +51,15 @@ package enum DataCoreProfile: Sendable, Equatable {
         }
     }
 
+    /// Whether an invite to an encrypted room shares the room's history first (EI 1.30, D7): a guest's invite carries no
+    /// history bundle (D15, EI 1.36).
+    package var inviteHistory: InviteHistorySharing {
+        switch self {
+        case .member: .bundleBeforeInvite
+        case .guest: .noBundle
+        }
+    }
+
     /// Whether a send records its emoji in `m.recent_emoji`.
     package var recentEmoji: RecentEmojiRecord {
         switch self {
@@ -90,4 +99,14 @@ package enum RecentEmojiRecord: Sendable, Equatable {
     case recorded
     /// Nothing is queued: a guest.
     case notRecorded
+}
+
+/// Whether an invite shares the room's encrypted history with the invitee (EI 1.30, D7, D15; spec "Sharing room keys
+/// for past messages").
+package enum InviteHistorySharing: Sendable, Equatable {
+    /// The invite of an encrypted room whose history may be shared depends (`mustAttemptFirst`) on an `e2ee.shareHistory`
+    /// created with it: a full account.
+    case bundleBeforeInvite
+    /// No share is created: a guest.
+    case noBundle
 }

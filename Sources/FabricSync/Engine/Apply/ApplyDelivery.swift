@@ -104,6 +104,6 @@ package struct UnitOutcome: Sendable {
     /// What the to-device step did, when the unit carried head sections.
     package let toDevice: ToDeviceSummary?
     /// The malformed timeline items of the unit's applied rooms (a quarantined room's are in its quarantine row),
-    /// which the caller logs at `error` once the unit committed (`MalformedTimelineItems.log(trace:)`, PN-S15).
+    /// which the caller reports once the unit committed (`MalformedTimelineItems.report(trace:to:log:)`, PN-S15).
     package let malformedTimeline: MalformedTimelineItems
 }

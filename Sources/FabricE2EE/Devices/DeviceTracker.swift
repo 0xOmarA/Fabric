@@ -96,11 +96,21 @@ package struct DeviceTracker: Sendable {
 
     /// Makes sure the query loop is live.
     package func requestQueries(in txn: inout WriteTransaction) throws(StoreFailure) {
-        _ = try creator.insert(
+        _ = try queryLoop(in: &txn)
+    }
+
+    /// The live query loop, created when none is live: work that needs a list the loop is about to fetch depends on
+    /// it with `mustAttemptFirst` and runs after the loop's next answer (a share's late keys, a history bundle's
+    /// notices).
+    package func queryLoop(in txn: inout WriteTransaction) throws(StoreFailure) -> IntentID {
+        let insertion = try creator.insert(
             NewIntent<QueryKeysKind>(
                 id: IntentID.random(), payload: QueryKeysPayload(phase: .idle), key: Self.loopKey, source: .internalWork,
                 dependencies: [], trace: TraceID.random()),
             in: &txn)
+        switch insertion {
+        case .inserted(let id), .alreadyLive(let id), .alreadyPresent(let id): return id
+        }
     }
 
     /// The idempotency key of the one query loop.

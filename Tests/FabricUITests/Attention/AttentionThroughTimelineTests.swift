@@ -4,6 +4,7 @@ import FabricPresentation
 import FabricRuntime
 import FabricSync
 import FabricTestScratchTesting
+import FabricTestTime
 import FabricUI
 import Testing
 
@@ -29,12 +30,13 @@ struct AttentionThroughTimelineTests {
         let store = try await ListsStore.make()
         try await store.join(Self.room, name: "Attention", members: [ListsStore.alice])
         try await store.sync([Self.message("$a0", at: 0), Self.message("$a1", at: 1), Self.message("$a2", at: 2)])
-        let clock = SteppedClock()
+        let time = ManualTimeSource()
+        let clock = TimeSourceInstantClock(time.timeSource)
         let idle = SteppedIdle(clock: clock)
         let writerSource = AttentionSource(idle: idle, time: .system)
         let recorder = DecisionRecorder(clock: clock)
         let driver = ReceiptGateDriver(idle: idle, clock: clock, sink: recorder)
-        let window = TimelineWindow(store: store, clock: clock, sink: AttentionFanOut([writerSource, driver]))
+        let window = TimelineWindow(store: store, time: time, sink: AttentionFanOut([writerSource, driver]))
         let start = clock.now()
         _ = await window.show(Self.room)
         window.publisher.windowChanged(.keyAndVisible)
@@ -43,27 +45,27 @@ struct AttentionThroughTimelineTests {
         let driving = Task { await driver.run() }
 
         // Act
-        clock.advance(by: .seconds(1))
+        await time.advance(by: .seconds(1))
         await recorder.evaluation(atOrAfter: start + .seconds(1))
-        clock.advance(by: .seconds(99))
+        await time.advance(by: .seconds(99))
         try await store.sync([Self.message("$late1", at: 100)])
         await window.run { window.timeline.displayed.contains { $0.id == .item(.event(try! EventId("$late1"))) } && window.scheduler.state == .paused }
         let framesBeforeDwell = window.scheduler.statistics.frames
         let publicationsBeforeDwell = window.publisher.publications
-        clock.advance(by: .seconds(1))
+        await time.advance(by: .seconds(1))
         await recorder.evaluation(atOrAfter: start + .seconds(101))
         let framesAfterDwell = window.scheduler.statistics.frames
         let publicationsAfterDwell = window.publisher.publications
-        clock.advance(by: .seconds(24))
+        await time.advance(by: .seconds(24))
         try await store.sync([Self.message("$late2", at: 125)])
         await window.run { window.timeline.displayed.contains { $0.id == .item(.event(try! EventId("$late2"))) } && window.scheduler.state == .paused }
-        clock.advance(by: .seconds(10))
+        await time.advance(by: .seconds(10))
         await recorder.evaluation(atOrAfter: start + .seconds(130))
         let framesBeforeFocusCheck = window.scheduler.statistics.frames
         let publicationsBeforeFocusCheck = window.publisher.publications
-        clock.advance(by: .seconds(164))
+        await time.advance(by: .seconds(164))
         let focusedAt299 = writerSource.refreshed(at: clock.now()).isFocused(account: ListsStore.account, room: Self.room, thread: .main, at: clock.now())
-        clock.advance(by: .seconds(2))
+        await time.advance(by: .seconds(2))
         let focusedAt301 = writerSource.refreshed(at: clock.now()).isFocused(account: ListsStore.account, room: Self.room, thread: .main, at: clock.now())
         let framesAfterFocusCheck = window.scheduler.statistics.frames
         let publicationsAfterFocusCheck = window.publisher.publications
@@ -95,10 +97,11 @@ struct AttentionThroughTimelineTests {
         let store = try await ListsStore.make()
         try await store.join(Self.room, name: "Reading", members: [ListsStore.alice])
         try await store.sync([Self.message("$r0", at: 0)])
-        let clock = SteppedClock()
+        let time = ManualTimeSource()
+        let clock = TimeSourceInstantClock(time.timeSource)
         let idle = SteppedIdle(clock: clock)
         let writerSource = AttentionSource(idle: idle, time: .system)
-        let window = TimelineWindow(store: store, clock: clock, sink: writerSource)
+        let window = TimelineWindow(store: store, time: time, sink: writerSource)
         _ = await window.show(Self.room)
         window.publisher.windowChanged(.keyAndVisible)
         window.publisher.recordInput()
@@ -106,9 +109,9 @@ struct AttentionThroughTimelineTests {
         let publications = window.publisher.publications
 
         // Act
-        clock.advance(by: .seconds(170))
+        await time.advance(by: .seconds(170))
         idle.inputNow()
-        clock.advance(by: .seconds(10))
+        await time.advance(by: .seconds(10))
         let refreshed = writerSource.refreshed(at: clock.now())
         let focused = refreshed.isFocused(account: ListsStore.account, room: Self.room, thread: .main, at: clock.now())
 
@@ -126,16 +129,17 @@ struct AttentionThroughTimelineTests {
         let store = try await ListsStore.make()
         try await store.join(Self.room, name: "Covered", members: [ListsStore.alice])
         try await store.sync([Self.message("$c0", at: 0)])
-        let clock = SteppedClock()
+        let time = ManualTimeSource()
+        let clock = TimeSourceInstantClock(time.timeSource)
         let sink = RecordingAttentionSink()
-        let window = TimelineWindow(store: store, clock: clock, sink: sink)
+        let window = TimelineWindow(store: store, time: time, sink: sink)
         _ = await window.show(Self.room)
         window.publisher.recordInput()
         await window.run { window.publisher.publications >= 1 && window.scheduler.state == .paused }
         let shownAt = clock.now()
 
         // Act
-        clock.advance(by: .seconds(30))
+        await time.advance(by: .seconds(30))
         window.publisher.windowChanged(.keyAndVisible)
         await window.run { window.scheduler.state == .paused }
         let attendedAt = clock.now()

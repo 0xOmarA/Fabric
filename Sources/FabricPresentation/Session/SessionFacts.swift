@@ -72,10 +72,10 @@ nonisolated package protocol SessionFactsSource: Sendable {
     /// The facts of `account` now.
     func lookup(_ account: AccountKey) async -> SessionLookup
     /// The credential changes of `account` after the call (subscribed before the first read).
-    func credentialChanges(of account: AccountKey) -> AsyncStream<CredentialGeneration>
+    func credentialChanges(of account: AccountKey) -> TrackedStream<CredentialGeneration>
     /// The process's cross-process signals after the call; `accountsChanged` means the registry changed.
     func processSignals() -> TrackedStream<ProcessSignal>
     /// The restriction changes after the call, each naming the account whose restriction changed (subscribed before the
     /// first read).
-    func restrictionChanges() -> AsyncStream<AccountKey>
+    func restrictionChanges() -> TrackedStream<AccountKey>
 }

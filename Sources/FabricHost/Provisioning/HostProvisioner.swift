@@ -12,7 +12,8 @@ internal import FabricWork
 ///
 /// In order: a new account store (`AccountStoreFile.create`, which picks the store ID); the sealing item naming that
 /// store, written to the shared keychain; one fenced transaction writing `identity_binding` (this Mac, this boot
-/// session, the key check); one writing the Olm account with its first key upload queued and the sealed credentials;
+/// session, the key check); one writing the Olm account with its first key upload queued, the sealed credentials and
+/// the sharing policy the line chose (EI 1.18);
 /// then the registry row through `creating(creatingStore)` to `active`, whose `accountsChanged` makes every host of the
 /// root start the account's ownership. Sign-in is the app's (EI 1.9), so the row is written through a registry handle
 /// opened as the app's writer whatever the host's role. Production login (`AccountCreation`) picks the store ID before the store
@@ -100,6 +101,9 @@ struct HostProvisioner: Sendable {
             _ = try await writer.write(.commandImport(TraceID.random()), context: context) { txn throws(StoreFailure) in
                 _ = try keys.createAccount(for: own, in: &txn)
                 try CredentialsRecord.create(NewCredentials(api: .legacy, tokens: request.tokens), in: &txn)
+                if case .chosen(let policy) = request.policy {
+                    try SharingPolicyStore.setAccount(policy, in: &txn)
+                }
             }
         } catch {
             await writer.release()
@@ -172,6 +176,34 @@ struct ProvisionRequest: Sendable {
     let tokens: IssuedTokens
     /// The homeserver the registry row names.
     let homeserver: HomeserverURL
+    /// The account's sharing policy.
+    let policy: ProvisionedSharingPolicy
+}
+
+/// The sharing policy a `provision` line gives the account (EI 1.18).
+enum ProvisionedSharingPolicy: Sendable, Equatable {
+    /// No choice is stored: `SharingPolicy.accountDefault` applies, as for an account the user never changed.
+    case accountDefault
+    /// The account chose this policy.
+    case chosen(SharingPolicy)
+
+    /// The policy the line's `sharingPolicy` member names: `default` for the account default, a `SharingPolicy` name
+    /// for that choice, and no member for `crossSignedOrIdentityless`, the choice the system suites' nio peers need
+    /// (they never cross-sign; owner decision 15). Any other name is refused.
+    init(member: String?) throws(ControlFailure) {
+        switch member {
+        case .none:
+            self = .chosen(.crossSignedOrIdentityless)
+        case "default":
+            self = .accountDefault
+        case .some(let name):
+            do {
+                self = .chosen(try SharingPolicy(name: name))
+            } catch {
+                throw .badRequest("provision has an unknown sharingPolicy: \(name)")
+            }
+        }
+    }
 }
 
 /// The custody the creation transaction's kind registry names: the creation only queues the first key upload and runs

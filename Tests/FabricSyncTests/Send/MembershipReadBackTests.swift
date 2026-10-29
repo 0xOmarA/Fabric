@@ -5,6 +5,7 @@ import FabricJSON
 import FabricStore
 import FabricSync
 import FabricTestScratchTesting
+import FabricTestTime
 import FabricWork
 import Testing
 
@@ -33,15 +34,17 @@ struct MembershipReadBackTests {
         let message = SendRoomEventCommand(
             room: SendHarness.room, transaction: .generate(), eventType: try EventType("m.room.message"), content: SendHarness.content("after the invite"))
         try await harness.submit(message)
-        let clock = ImmediateClock()
+        let time = ManualTimeSource()
+        let waker = SleeperWaker.start(time)
 
         // Act
-        try await harness.withEngine(time: clock.timeSource) {
+        try await harness.withEngine(time: time.timeSource) {
             try await harness.until("the message goes out or the invite fails") {
                 let intents = try await harness.intents()
                 return !harness.server.puts.isEmpty || intents.contains("\(MembershipKind.id.rawValue):\(IntentState.failed.rawValue)")
             }
         }
+        waker.cancel()
         let inviteRow = try await harness.intent(invite)
 
         // Assert
