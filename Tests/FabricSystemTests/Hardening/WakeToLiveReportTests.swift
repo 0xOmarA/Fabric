@@ -143,7 +143,7 @@ enum LargeAccountPeer {
             [
                 "rooms": .array(manifest.encryptedRooms.prefix(encrypted.rooms).map { .string($0.rawValue) }),
                 "per_room": .number(JSONNumber(encrypted.perRoom)), "label": "asleep", "width": 8,
-            ], timeout: .seconds(1_800))
+            ])
         var sends: [SmallRoomSend] = []
         for index in 0..<WakeToLive.smallBacklogRooms {
             let count = index < 400 ? 14 : 13

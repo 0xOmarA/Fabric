@@ -426,8 +426,7 @@ extension DesignCorpus {
             try await device.syncOnce()
             return try await device.peer.send(
                 "ext_sync_send_withheld",
-                ["room": .string(room.rawValue), "count": 1, "user_id": .string(me.userID.rawValue), "device_id": .string(fabric.deviceIdentifier), "bodies": ["Did everyone get the invite?"]],
-                timeout: .seconds(120))
+                ["room": .string(room.rawValue), "count": 1, "user_id": .string(me.userID.rawValue), "device_id": .string(fabric.deviceIdentifier), "bodies": ["Did everyone get the invite?"]])
         }
         let event = try decoded("send_withheld answer") { () throws(JSONDecodingError) -> EventId in
             guard let first = try answer.member("sent").elements().first else {

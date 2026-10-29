@@ -83,7 +83,7 @@ nonisolated package struct AccountMedia: Sendable {
 
     /// Runs the repository's fetches, decodes and cache upkeep, purging decoded images on `memoryPressure`, and follows
     /// the stored server facts, until the calling task is cancelled.
-    package func run(memoryPressure: AsyncStream<MemoryPressure>) async {
+    package func run(memoryPressure: TrackedStream<MemoryPressure>) async {
         let repository = repository
         let follower = follower
         await withDiscardingTaskGroup { group in

@@ -1,3 +1,4 @@
+internal import FabricCore
 internal import FabricProtocol
 
 /// Local ICE candidate batching (spec "ICE Candidate Batching", ES 1.6.4).
@@ -60,7 +61,7 @@ struct CandidateBatcher: Sendable, Equatable {
 
     /// Records that the description was sent with the early candidates embedded except `unplaced`; returns the
     /// batch to send now (when gathering had already completed, everything with the marker).
-    mutating func descriptionSent(unplaced: [SignallingPayload<IceCandidate>], window: Duration, at now: CallInstant)
+    mutating func descriptionSent(unplaced: [SignallingPayload<IceCandidate>], window: Duration, at now: ClockReading)
         -> [SignallingPayload<IceCandidate>]
     {
         switch earlyGathering {
@@ -79,7 +80,7 @@ struct CandidateBatcher: Sendable, Equatable {
     }
 
     /// The end of the current window, when one is open.
-    var deadline: CallInstant? {
+    var deadline: ClockReading? {
         switch stage {
         case .window(_, let until): until
         case .early, .trailing, .finished: nil
@@ -87,7 +88,7 @@ struct CandidateBatcher: Sendable, Equatable {
     }
 
     /// Closes a window that ended by `now`; returns its batch.
-    mutating func due(at now: CallInstant) -> [SignallingPayload<IceCandidate>] {
+    mutating func due(at now: ClockReading) -> [SignallingPayload<IceCandidate>] {
         guard case .window(let collected, let until) = stage, until <= now else {
             return []
         }
@@ -109,7 +110,7 @@ private enum BatchStage: Sendable, Equatable {
     /// Before the description is sent: candidates are embedded in it.
     case early([SignallingPayload<IceCandidate>], gathering: GatheringState)
     /// After it, collecting one batch until the window ends.
-    case window([SignallingPayload<IceCandidate>], until: CallInstant)
+    case window([SignallingPayload<IceCandidate>], until: ClockReading)
     /// After the window: held until gathering completes.
     case trailing([SignallingPayload<IceCandidate>])
     /// The marker was sent.

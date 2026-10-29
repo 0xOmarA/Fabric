@@ -5,6 +5,8 @@ import FabricSearch
 import FabricStore
 import FabricTestScratch
 import FabricTestScratchTesting
+import FabricTestStore
+import FabricTestTime
 import FabricWork
 import Foundation
 import Synchronization
@@ -43,11 +45,12 @@ struct SearchStore {
         try SchemaModuleSet.accountStore([DataCoreModule.self, WorkModule.self, SyncModule.self, SearchModule.self])
     }
 
-    /// A fresh store in a new scratch folder.
+    /// A fresh store in a new scratch folder, cloned from the process's template of these modules (`StoreTemplates`),
+    /// off the cooperative pool.
     static func make(named name: String = "search") async throws -> SearchStore {
         let root = try TestScratch.newFolder(named: name)
         let location = StoreLocation(root: FabricPaths(root: root), account: try AccountKey("0123456789abcdef0123456789abcdef"))
-        _ = try AccountStoreFile.create(location, modules: try modules(), creator: .app)
+        _ = try await StoreTemplates.createAccountStore(location, modules: try modules(), creator: .app)
         return try await open(root: root)
     }
 
@@ -65,8 +68,9 @@ struct SearchStore {
         return SearchStore(root: root, location: location, writer: writer, readers: readers, registry: registry, plaintext: plaintext)
     }
 
-    /// The deferred jobs of FabricSearch.
-    func jobs(sampler: any VerificationSampler = SystemVerificationSampler()) throws -> DeferredJobRegistry {
+    /// The deferred jobs of FabricSearch; the verification job samples from a fixed seed, so a verification run checks
+    /// the same documents on every run.
+    func jobs(sampler: any VerificationSampler = SeededVerificationSampler(seed: 14_8)) throws -> DeferredJobRegistry {
         var jobs = DeferredJobRegistry()
         try jobs.register(SearchIndexJob(plaintext: plaintext, clock: FixedSearchReceiveClock(Self.receiveLimit)))
         try jobs.register(SearchVerificationJob(sampler: sampler))
@@ -180,6 +184,19 @@ struct SearchStore {
         }
     }
 
+    /// Deletes every event of `events` as eviction does, in one transaction, marking `timeline` at each event.
+    func evict(_ events: [TestEvent], in room: RoomId) async throws {
+        try await write { txn throws(StoreFailure) in
+            for event in events {
+                guard case .interned(let target) = try txn.lookup(event.id) else {
+                    continue
+                }
+                try txn.execute(EventEviction.event, target.nid, effect: .changes([.timeline: [.room(room), .event(room, event.id)]]))
+                try txn.execute(EventEviction.effective, target.nid, effect: .changes([.relations: [.event(room, event.id)]]))
+            }
+        }
+    }
+
     /// Makes `top` the first item of `room`'s main sequence.
     func setTop(_ top: TopItem, of room: RoomId) async throws {
         try await write { txn throws(StoreFailure) in
@@ -275,8 +292,11 @@ struct SearchStore {
     /// index job before a rebuild queued work for it, runs again in the next pass, as the runtime's next wakeup
     /// would run it); returns every pass's chunks. Throws `drainDidNotSettle` after `passLimit` passes that all
     /// committed work, so a job that keeps re-creating its own work fails the test instead of hanging it.
+    ///
+    /// The drain runs on a manual clock nobody advances and without jitter: a chunk that fails starts a backoff that
+    /// never ends inside this drain, so the failed job settles for the rest of it, whatever the machine's speed.
     func drain(passLimit: Int = 1_000) async throws -> [JobName] {
-        let drain = JobDrain(writer: writer, readers: readers, jobs: try jobs(), role: .app, time: .system)
+        let drain = JobDrain(writer: writer, readers: readers, jobs: try jobs(), role: .app, time: ManualTimeSource().timeSource, jitter: .none)
         var chunks: [JobName] = []
         for _ in 0..<passLimit {
             let pass = try await drain.drainAvailable()
@@ -423,6 +443,22 @@ final class RequestingDamage: SearchDamageSink {
         _ = try? await store.write { txn throws(StoreFailure) in
             try SearchVerificationJob.requestRebuild(of: target, in: &txn)
         }
+    }
+}
+
+/// A verification sampler drawing from a fixed seed, so every run of a test samples the same documents.
+final class SeededVerificationSampler: VerificationSampler {
+    /// The generator, advanced by every draw.
+    private let generator: Mutex<SeededGenerator>
+
+    /// A sampler starting at `seed`.
+    init(seed: UInt64) {
+        generator = Mutex(SeededGenerator(seed: seed))
+    }
+
+    /// The next seeded value in `range`.
+    func position(in range: ClosedRange<Int64>) -> Int64 {
+        generator.withLock { Int64.random(in: range, using: &$0) }
     }
 }
 

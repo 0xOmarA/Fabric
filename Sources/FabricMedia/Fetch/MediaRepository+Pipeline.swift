@@ -48,9 +48,9 @@ extension MediaRepository {
     /// Runs the fetch until it finishes or its cancellation switch trips, whichever comes first; a tripped
     /// switch cancels the download.
     private nonisolated func fetchUnlessCancelled(_ order: FetchOrder) async -> FetchOutcome {
-        await withTaskGroup(of: FetchOutcome.self) { group in
-            group.addTask { await self.fetchBytes(order) }
-            group.addTask {
+        await withTrackedTaskGroup(in: dependencies.time.activity, of: FetchOutcome.self) { group in
+            group.addTask("media.fetch") { await self.fetchBytes(order) }
+            group.addTask("media.fetch.cancellation") {
                 await order.cancellation.wait()
                 return .cancelled
             }

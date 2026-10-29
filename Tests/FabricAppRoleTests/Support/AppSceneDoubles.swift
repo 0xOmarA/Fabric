@@ -772,8 +772,10 @@ final class ScriptedCallEngine: CallMediaEngine {
     }
 
     /// A stream that ends at once.
-    func events(_ session: MediaSessionID) -> AsyncStream<CallMediaEvent> {
-        AsyncStream { $0.finish() }
+    func events(_ session: MediaSessionID) -> TrackedStream<CallMediaEvent> {
+        let events = TrackedStream<CallMediaEvent>.makeStream()
+        events.continuation.finish()
+        return events.stream
     }
 
     /// Records the end.

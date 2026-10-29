@@ -232,8 +232,10 @@ private final class PlanEngine: CallMediaEngine {
     }
 
     /// A finished stream: the test delivers events through the registry.
-    func events(_ session: MediaSessionID) -> AsyncStream<CallMediaEvent> {
-        AsyncStream { $0.finish() }
+    func events(_ session: MediaSessionID) -> TrackedStream<CallMediaEvent> {
+        let events = TrackedStream<CallMediaEvent>.makeStream()
+        events.continuation.finish()
+        return events.stream
     }
 
     /// Nothing to release.

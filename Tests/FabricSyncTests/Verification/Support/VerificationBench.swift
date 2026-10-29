@@ -64,7 +64,7 @@ struct VerificationBench {
         let clock = SettableHomeserverClock(start)
         let transport = VerificationRoomSends(account: SendHarness.me, creator: creator)
         let release = BlockedSendRelease(
-            context: EncryptionContext(device: own, facts: SyncRoomFacts(account: SendHarness.me), homeserverClock: clock, time: time.timeSource),
+            context: EncryptionContext(device: own, facts: SyncRoomFacts(account: SendHarness.me), policy: FixedSharingPolicy(.crossSignedOrIdentityless), homeserverClock: clock, time: time.timeSource),
             kinds: kinds)
         let service = VerificationService(device: own, creator: creator, clock: clock, room: transport, release: release)
         return VerificationBench(harness: harness, own: own, clock: clock, time: time, transport: transport, service: service)

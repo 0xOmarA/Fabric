@@ -16,7 +16,7 @@ package enum OpenVolumeFiles {
     /// The paths of every file this process has open on the volume mounted at `volume`, in `lsof`'s order. Given a
     /// mount point, `lsof` lists the open files of the whole file system, and `-a -p` narrows them to this process.
     package static func held(on volume: URL) throws(HarnessFailure) -> [String] {
-        let output = try CommandRunner.run(
+        let output = try BlockingCommand.run(
             "/usr/sbin/lsof",
             ["-n", "-P", "-w", "-a", "-p", "\(ProcessInfo.processInfo.processIdentifier)", "-F", "n", volume.path(percentEncoded: false)])
         /* lsof exits 1 when it lists nothing; anything else, or a 1 with output, is a failure of lsof itself. */

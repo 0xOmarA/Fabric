@@ -76,7 +76,7 @@ struct CallRig {
         }
         let reason = "Fabric call test \(UUID().uuidString)"
         let engine = await WebRTCCallEngine(
-            configuration: CallMediaConfiguration(captureAccess: .neverRequest, powerActivityReason: reason))
+            configuration: CallMediaConfiguration(captureAccess: .neverRequest, powerActivityReason: reason), time: .system)
         let sender = PipeSignalSender(peer: peer, ownUser: fabricUser)
         let registry = CallSessionRegistry(
             ownUser: fabric, engine: engine, sender: sender, iceServers: NoIceServers(), time: .system)

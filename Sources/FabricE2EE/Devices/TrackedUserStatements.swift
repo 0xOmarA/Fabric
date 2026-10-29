@@ -6,8 +6,8 @@ struct TrackedUserRow: SQLRowDecodable, Sendable {
     /// The decoded row.
     let record: TrackedUserRecord
 
-    /// Decodes `user_nid, tracking, list_state, dirty_gen, fresh_seq, validated_at, failures`; a `fresh` state
-    /// without its commit is `corruptRow`, although the table's `CHECK` already refuses one.
+    /// Decodes `user_nid, tracking, list_state, dirty_gen, fresh_seq, validated_at, failures, applied_gen`; a `fresh`
+    /// state without its commit is `corruptRow`, although the table's `CHECK` already refuses one.
     init(row: borrowing RowCursor) throws(StoreFailure) {
         let nid = try row.userNid(0)
         let tracking = try row.code(Tracking.self, 1)
@@ -16,11 +16,23 @@ struct TrackedUserRow: SQLRowDecodable, Sendable {
         let freshSeq = try row.optionalInt64(4)
         let validatedAt = try row.optionalInt64(5)
         let failures = try row.count(6)
+        let rawApplied = try row.optionalInt64(7)
         let generation: DirtyGeneration
+        let applied: AppliedListGeneration
         do {
             generation = try DirtyGeneration(rawGeneration)
         } catch {
             throw row.failure(3, .outOfRange)
+        }
+        switch rawApplied {
+        case .none:
+            applied = .neverApplied
+        case .some(let raw):
+            do {
+                applied = .covering(try DirtyGeneration(raw))
+            } catch {
+                throw row.failure(7, .outOfRange)
+            }
         }
         let state: DeviceListState
         switch (code, freshSeq) {
@@ -40,7 +52,7 @@ struct TrackedUserRow: SQLRowDecodable, Sendable {
             throw row.failure(2, .outOfRange)
         }
         record = TrackedUserRecord(
-            nid: nid, tracking: tracking, listState: state, generation: generation,
+            nid: nid, tracking: tracking, listState: state, generation: generation, applied: applied,
             validation: validatedAt.map { .at(ServerInstant(milliseconds: $0)) } ?? .never)
     }
 }
@@ -58,7 +70,7 @@ enum TrackedUserQuery: StoreQuery {
     /// The SQL.
     var sql: StaticString {
         """
-        SELECT user_nid, tracking, list_state, dirty_gen, fresh_seq, validated_at, failures
+        SELECT user_nid, tracking, list_state, dirty_gen, fresh_seq, validated_at, failures, applied_gen
         FROM tracked_user WHERE user_nid = ?
         """
     }

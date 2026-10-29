@@ -160,6 +160,8 @@ package enum StorageClass: Sendable, Hashable, CaseIterable {
         "cross_signing_key": .crypto,
         "identity_pin": .crypto,
         "held_signature_refusal": .crypto,
+        "sharing_policy_account": .crypto,
+        "sharing_policy_room": .crypto,
         "olm_session": .crypto,
         "olm_seen": .crypto,
         "olm_repair": .crypto,

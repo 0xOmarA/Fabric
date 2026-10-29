@@ -1,4 +1,5 @@
 internal import FabricAPI
+internal import FabricCore
 internal import FabricProtocol
 
 /// Everything the repository knows about one resource: one fetch state machine shared by every view of it
@@ -90,7 +91,7 @@ enum FetchPhase {
     /// The last fetch failed.
     case failed(MediaFailure, MediaRetry)
     /// The hourly attempt budget is spent until this instant; the views see the fetch as queued.
-    case deferred(MediaInstant)
+    case deferred(ClockReading)
 }
 
 /// A running fetch.
@@ -132,7 +133,7 @@ struct Subscriber {
     /// Which view it belongs to.
     let consumer: MediaConsumer
     /// Receives its states.
-    let continuation: AsyncStream<MediaFetchState>.Continuation
+    let continuation: TrackedStream<MediaFetchState>.Continuation
     /// Arrival order among the record's subscribers.
     let order: UInt64
 }

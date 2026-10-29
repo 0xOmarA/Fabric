@@ -1,5 +1,5 @@
 package import FabricAPI
-internal import FabricCore
+package import FabricCore
 internal import FabricProtocol
 internal import Foundation
 
@@ -27,13 +27,13 @@ package actor MediaRepository {
     /// What the repository talks to.
     let dependencies: MediaDependencies
     /// Awake time: the attempt budget and retry instants.
-    let awake: MediaClock
+    let awake: OpenedClock
     /// Continuous time: the linger delay and the access flush.
-    let continuous: MediaClock
+    let continuous: OpenedClock
     /// The jobs `run()` executes.
-    private let jobs: AsyncStream<RepositoryJob>
+    private let jobs: TrackedStream<RepositoryJob>
     /// Where jobs are submitted.
-    let jobInput: AsyncStream<RepositoryJob>.Continuation
+    let jobInput: TrackedStream<RepositoryJob>.Continuation
     /// The state machines.
     var records: [MediaResourceKey: FetchRecord] = [:]
     /// The endpoint family: the stored facts' generation, `.legacy` once an unknown server does not recognise the
@@ -52,25 +52,29 @@ package actor MediaRepository {
     /// A repository over `dependencies`.
     package init(_ dependencies: MediaDependencies) {
         self.dependencies = dependencies
-        awake = MediaClock(dependencies.time.suspending)
-        continuous = MediaClock(dependencies.time.continuous)
+        awake = OpenedClock.suspending(of: dependencies.time)
+        continuous = OpenedClock.continuous(of: dependencies.time)
         generation = dependencies.generation
-        (jobs, jobInput) = AsyncStream.makeStream(of: RepositoryJob.self)
+        /// The job queue `run()` reads and its feeding side.
+        let jobPair = TrackedStream<RepositoryJob>.makeStream()
+        jobs = jobPair.stream
+        jobInput = jobPair.continuation
     }
 
     /// Runs every fetch, decode and timer until the calling task is cancelled, flushes the cache's access
-    /// order every 30 s, and purges decoded images on `memoryPressure`.
-    package func run(memoryPressure: AsyncStream<MemoryPressure>) async {
+    /// order every 30 s, and purges decoded images on `memoryPressure`. Every child is a tracked task of the
+    /// time source's activity, so a manual clock sees the repository settle (backbone 3.7).
+    package func run(memoryPressure: TrackedStream<MemoryPressure>) async {
         let decoded = dependencies.decoded
-        await withDiscardingTaskGroup { group in
-            group.addTask { await self.flushPeriodically() }
-            group.addTask {
+        await withTrackedDiscardingTaskGroup(in: dependencies.time.activity) { group in
+            group.addTask("media.flush") { await self.flushPeriodically() }
+            group.addTask("media.memoryPressure") {
                 for await pressure in memoryPressure {
                     await decoded.purge(pressure)
                 }
             }
             for await job in jobs {
-                group.addTask { await self.perform(job) }
+                group.addTask("media.job") { await self.perform(job) }
             }
         }
     }
@@ -78,16 +82,17 @@ package actor MediaRepository {
     /// Starts showing `request` for `consumer`; states arrive on the subscription until `release`.
     package func subscribe(_ request: MediaRequest, for consumer: MediaConsumer) -> MediaSubscription {
         let id = SubscriptionID(value: nextValue())
-        let (states, continuation) = AsyncStream.makeStream(of: MediaFetchState.self, bufferingPolicy: .bufferingNewest(1))
+        let states = TrackedStream<MediaFetchState>.makeStream(bufferingPolicy: .bufferingNewest(1))
         var record = records[request.key] ?? FetchRecord()
-        record.subscribers[id] = Subscriber(request: request, consumer: consumer, continuation: continuation, order: id.value)
+        record.subscribers[id] = Subscriber(
+            request: request, consumer: consumer, continuation: states.continuation, order: id.value)
         record.linger = .none
         if record.targets[request.target] == nil {
             record.targets[request.target] = .pending
         }
         records[request.key] = record
         advance(request.key)
-        return MediaSubscription(id: id, request: request, states: states)
+        return MediaSubscription(id: id, request: request, states: states.stream)
     }
 
     /// Ends a subscription. When nobody else wants the resource, a running download is cancelled after the

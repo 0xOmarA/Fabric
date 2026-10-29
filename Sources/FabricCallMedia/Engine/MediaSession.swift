@@ -28,7 +28,7 @@ final class MediaSession {
     /// The local tracks and their capture.
     let local: LocalMedia
     /// The session's event stream.
-    let continuation: AsyncStream<CallMediaEvent>.Continuation
+    let continuation: TrackedStream<CallMediaEvent>.Continuation
     /// Delivers bridge-style events (renderers, sampler, capture failures) to the engine's domain.
     let deliver: @Sendable (BridgeEvent) -> Void
     /// The reason the power activity is registered under.
@@ -57,16 +57,17 @@ final class MediaSession {
     /// The power activity, from ICE connected until release.
     private(set) var power = PowerActivity.idle
     /// The quality sampler.
-    let sampler = StatisticsSampler()
+    let sampler: StatisticsSampler
     /// The `call.setup` interval.
     private var setup = SetupInterval.notStarted
 
     /// A session over a configured peer connection with its local media.
     init(
         id: MediaSessionID, peerConnection: RTCPeerConnection, bridge: DelegateBridge, local: LocalMedia,
-        continuation: AsyncStream<CallMediaEvent>.Continuation, deliver: @escaping @Sendable (BridgeEvent) -> Void,
-        powerReason: String, offerTransceivers: [RTCRtpTransceiver], stream: String
+        continuation: TrackedStream<CallMediaEvent>.Continuation, deliver: @escaping @Sendable (BridgeEvent) -> Void,
+        powerReason: String, offerTransceivers: [RTCRtpTransceiver], stream: String, sampler: StatisticsSampler
     ) {
+        self.sampler = sampler
         self.id = id
         self.peerConnection = peerConnection
         self.bridge = bridge

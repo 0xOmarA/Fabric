@@ -1,3 +1,4 @@
+internal import FabricE2EE
 package import FabricWork
 
 /// Registers the send pipeline with an account's runtime (DC 12, backbone 10.3): the kinds `sync.stagedMedia`,
@@ -6,7 +7,8 @@ package import FabricWork
 /// the handlers of their commands and of the queue commands (edit, cancel, retry).
 ///
 /// The registry passed to `register(into:)` must already hold EI's kinds the encryption service creates
-/// (`SendToDeviceKind`, `ClaimKeysKind`, `QueryKeysKind`, `CompleteSharesKind`) and the shared-document edit kinds
+/// (`SendToDeviceKind`, `ClaimKeysKind`, `QueryKeysKind`, `CompleteSharesKind`), the history share an invite to an
+/// encrypted room creates for a full account (`ShareHistoryKind`, EI 1.30) and the shared-document edit kinds
 /// `sync.openDM` and an accepted direct invite's `sync.membership` queue their `m.direct` edits through; the handler
 /// registration takes the finished registry. EI's `VerificationService` reaches the pipeline through
 /// `VerificationRoomSends` (its in-room transport) and the context (a sent request's event ID).
@@ -60,7 +62,8 @@ package struct SendPipeline: Sendable {
         try handlers.register(RedactHandler(queue: queue))
         try handlers.register(SetStateHandler(creator: creator))
         try handlers.register(SetRoomPhotoHandler(creator: creator))
-        try handlers.register(MembershipHandler(creator: creator, control: IntentControl(kinds: kinds)))
+        try handlers.register(
+            MembershipHandler(creator: creator, control: IntentControl(kinds: kinds), account: context.device.user, history: profile.inviteHistory))
         try handlers.register(CreateRoomHandler(creator: creator))
         try handlers.register(OpenDMHandler(creator: creator))
     }

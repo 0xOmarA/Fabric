@@ -114,5 +114,8 @@ package protocol CredentialSource: Sendable {
     /// whole wait, and treats a repeated element as one reason to read again, never as a token. This
     /// contract was stated through backbone 10.5 when W3.1's coordinator was found re-subscribing to a
     /// replaying stream and re-reading in a loop while the Keychain stayed locked (ES 1.3.9).
-    func generationChanges(_ account: AccountKey) -> AsyncStream<CredentialGeneration>
+    ///
+    /// The stream is a `TrackedStream` (backbone 3.7, CR-W13-19), so a request parked on it is idle to a manual clock
+    /// and the announcement that wakes it counts it busy first.
+    func generationChanges(_ account: AccountKey) -> TrackedStream<CredentialGeneration>
 }

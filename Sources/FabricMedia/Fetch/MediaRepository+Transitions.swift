@@ -175,7 +175,7 @@ extension MediaRepository {
     }
 
     /// Arms the retry timer of `key` for `instant`.
-    func armTimer(_ key: MediaResourceKey, at instant: MediaInstant, _ record: inout FetchRecord) {
+    func armTimer(_ key: MediaResourceKey, at instant: ClockReading, _ record: inout FetchRecord) {
         let token = FetchToken(value: nextValue())
         record.retryToken = token
         jobInput.yield(.wake(key, at: instant, token: token))

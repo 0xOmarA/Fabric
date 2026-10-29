@@ -1,11 +1,13 @@
 package import FabricAPI
+internal import FabricCore
 internal import Synchronization
 
 /// At most four image decodes at once (ES 1.5.4), the waiting ones admitted by priority and then recency, so
 /// the cells the user just scrolled to decode before the ones scrolled past.
 ///
 /// A lock rather than an actor, because a waiter whose task is cancelled must leave the queue from the
-/// synchronous cancellation handler.
+/// synchronous cancellation handler. A queued waiter parks as a tracked wait, woken by the decode that leaves or by its
+/// own cancellation (backbone 3.7).
 ///
 /// ```swift
 /// guard await gate.enter(.visible) == .admitted else { throw CancellationError() }
@@ -38,17 +40,17 @@ package final class DecodeGate: Sendable {
             return .admitted
         }
         return await withTaskCancellationHandler {
-            await withCheckedContinuation { (continuation: CheckedContinuation<GateEntry, Never>) in
+            await TrackedContinuation.wait { (resumer: TrackedResumer<GateEntry, Never>) in
                 let early = state.withLock { state -> Bool in
                     guard state.cancelledEarly.remove(ticket) == nil else {
                         state.pending.remove(ticket)
                         return true
                     }
-                    state.waiters[ticket] = GateWaiter(priority: priority, continuation: continuation)
+                    state.waiters[ticket] = GateWaiter(priority: priority, resumer: resumer)
                     return false
                 }
                 if early {
-                    continuation.resume(returning: .cancelled)
+                    resumer.resume(returning: .cancelled)
                 }
             }
         } onCancel: {
@@ -62,7 +64,7 @@ package final class DecodeGate: Sendable {
                 }
                 return nil
             }
-            waiter?.continuation.resume(returning: .cancelled)
+            waiter?.resumer.resume(returning: .cancelled)
         }
     }
 
@@ -80,7 +82,7 @@ package final class DecodeGate: Sendable {
             state.pending.remove(chosen.key)
             return chosen.value
         }
-        next?.continuation.resume(returning: .admitted)
+        next?.resumer.resume(returning: .admitted)
     }
 
     /// The decodes running now.
@@ -129,5 +131,5 @@ private struct GateWaiter {
     /// Its priority.
     let priority: RequestPriority
     /// Resumed with the outcome.
-    let continuation: CheckedContinuation<GateEntry, Never>
+    let resumer: TrackedResumer<GateEntry, Never>
 }
