@@ -2,11 +2,14 @@ import FabricAPI
 import FabricAccount
 import FabricCore
 import FabricStore
+import FabricTestTime
 import Foundation
 
 /// A bound, unlocked account store with a `credentials` row as a sign-in left it (legacy API, refresh token
 /// `refresh-0`, a 120 s lifetime issued at server time 1,000,000 ms), an `active` registry row, a scripted
-/// sender, a manual clock and a refresher over all of it: the starting point of the refresher unit tests.
+/// sender, a manual time source and a refresher over all of it: the starting point of the refresher unit tests. The
+/// custodian measures its Keychain deadlines on the same manual time, which the custody check never advances, so
+/// the double's answer always arrives within the launch deadline however busy the machine is.
 struct RefresherFixture {
     /// The custody fixture underneath.
     let custody: CustodyFixture
@@ -14,8 +17,8 @@ struct RefresherFixture {
     let registry: AccountRegistry
     /// The scripted coordinator.
     let sender: ScriptedSender
-    /// The clock of the refresher and the estimate.
-    let clock: ManualClock
+    /// The clocks of the refresher and the estimate.
+    let time: ManualTimeSource
     /// This process's estimate of the homeserver clock.
     let estimate: ServerClockEstimate
     /// The writer the refresher was started over.
@@ -25,7 +28,8 @@ struct RefresherFixture {
 
     /// The fixture with a row holding `state` and the given API.
     static func make(state: RefreshState = .idle, api: CredentialAPI = .legacy) async throws -> RefresherFixture {
-        let custody = try await CustodyFixture.make()
+        let time = ManualTimeSource()
+        let custody = try await CustodyFixture.make(time: time.timeSource)
         _ = await custody.custody.check(custody.account, deadline: .launch)
         let writer = try await custody.writer()
         let tokens = IssuedTokens(
@@ -39,13 +43,12 @@ struct RefresherFixture {
         }
         let registry = try await custody.activeRegistry(as: .app)
         let sender = ScriptedSender()
-        let clock = ManualClock()
-        let estimate = ServerClockEstimate(time: clock.timeSource)
+        let estimate = ServerClockEstimate(time: time.timeSource)
         let refresher = try await TokenRefresher.start(
             writer: writer, account: custody.account, registry: registry, sender: sender, estimate: estimate,
-            time: clock.timeSource)
+            time: time.timeSource)
         return RefresherFixture(
-            custody: custody, registry: registry, sender: sender, clock: clock, estimate: estimate, writer: writer,
+            custody: custody, registry: registry, sender: sender, time: time, estimate: estimate, writer: writer,
             refresher: refresher)
     }
 
@@ -83,9 +86,9 @@ struct RefresherFixture {
     func nextOwner() async throws -> NextOwner {
         await writer.release()
         let next = try await custody.writer()
-        let estimate = ServerClockEstimate(time: clock.timeSource)
+        let estimate = ServerClockEstimate(time: time.timeSource)
         let refresher = try await TokenRefresher.start(
-            writer: next, account: custody.account, registry: registry, sender: sender, estimate: estimate, time: clock.timeSource)
+            writer: next, account: custody.account, registry: registry, sender: sender, estimate: estimate, time: time.timeSource)
         return NextOwner(writer: next, refresher: refresher, estimate: estimate)
     }
 }

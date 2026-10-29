@@ -26,18 +26,18 @@ package protocol HomeserverClock: Sendable {
 /// ```
 package final class ObservedHomeserverClock: HomeserverClock {
     /// Elapsed continuous time since the clock was created.
-    private let elapsed: ElapsedClock
+    private let elapsed: OpenedClock
     /// The newest observation.
     private let latest = Mutex(HomeserverObservation.none)
 
-    /// A clock measuring elapsed time on `continuous`.
+    /// A clock measuring elapsed time on `continuous`. It only reads the clock, so it counts no tasks.
     package init(continuous: any Clock<Duration>) {
-        elapsed = ElapsedClock(continuous)
+        elapsed = OpenedClock(continuous, activity: .untracked)
     }
 
     /// Records the homeserver's `Date` of a response received now.
     package func observe(_ instant: ServerInstant) {
-        let at = elapsed.sinceStart()
+        let at = elapsed.elapsed()
         latest.withLock { observation in
             switch observation {
             case .none:
@@ -52,7 +52,7 @@ package final class ObservedHomeserverClock: HomeserverClock {
 
     /// The newest instant advanced by the time since it was observed.
     package func now() -> Knowledge<ServerInstant> {
-        let at = elapsed.sinceStart()
+        let at = elapsed.elapsed()
         return latest.withLock { observation in
             switch observation {
             case .none: .unknown(.notYetLoaded)
@@ -68,30 +68,4 @@ private enum HomeserverObservation: Sendable {
     case none
     /// The newest instant and when, on the elapsed clock, it was observed.
     case at(ServerInstant, observedAt: Duration)
-}
-
-/// Durations measured on an injected clock from the moment the reader was created (backbone 3.7: in-memory
-/// deadlines use the continuous clock, so tests drive them with a test clock).
-///
-/// `any Clock<Duration>` hides its instant type, so the reader opens it once and keeps a closure that returns
-/// the elapsed duration.
-struct ElapsedClock: Sendable {
-    /// Returns the time elapsed since creation.
-    private let reading: @Sendable () -> Duration
-
-    /// A reader starting now on `clock`.
-    init(_ clock: any Clock<Duration>) {
-        reading = Self.reader(clock)
-    }
-
-    /// The time elapsed since the reader was created.
-    func sinceStart() -> Duration {
-        reading()
-    }
-
-    /// The elapsed-time closure of a concrete clock.
-    private static func reader<C: Clock<Duration>>(_ clock: C) -> @Sendable () -> Duration {
-        let origin = clock.now
-        return { origin.duration(to: clock.now) }
-    }
 }

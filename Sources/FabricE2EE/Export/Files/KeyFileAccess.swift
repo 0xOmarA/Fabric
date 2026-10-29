@@ -55,12 +55,15 @@ package final class KeyFileWriter: Sendable {
 package final class KeyFileReader: Sendable {
     /// The open file.
     private let handle: FileHandle
-
     /// The bytes read per piece.
-    package static let pieceSize = 256 * 1024
+    private let pieceBytes: Int
 
-    /// Opens the file at `url` for reading.
-    package init(opening url: URL) throws(KeyFileError) {
+    /// The bytes an import reads per piece in production (`KeyImportLimits.standard`).
+    package static let standardPieceBytes = 256 * 1024
+
+    /// Opens the file at `url` for reading `pieceBytes` at a time (at least one).
+    package init(opening url: URL, pieceBytes: Int) throws(KeyFileError) {
+        self.pieceBytes = max(pieceBytes, 1)
         do {
             handle = try FileHandle(forReadingFrom: url)
         } catch {
@@ -76,7 +79,7 @@ package final class KeyFileReader: Sendable {
     package func next() throws(KeyFileError) -> [UInt8] {
         let piece: KeyFilePiece = autoreleasepool {
             do {
-                return .bytes(Array(try handle.read(upToCount: Self.pieceSize) ?? Data()))
+                return .bytes(Array(try handle.read(upToCount: pieceBytes) ?? Data()))
             } catch {
                 return .failed
             }

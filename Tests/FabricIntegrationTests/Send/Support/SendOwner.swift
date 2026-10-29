@@ -83,7 +83,7 @@ struct SendOwner: Sendable {
         try kinds.register(SendToDeviceKind(device: own, sender: sender, custody: custody))
         try kinds.register(RequestKeyKind(device: own, sender: sender, custody: custody))
         try kinds.register(RepairChannelKind(device: own, sender: sender, custody: custody, tracker: DeviceTracker(creator: IntentCreator(kinds: kinds))))
-        let encryptionContext = EncryptionContext(device: own, facts: DCRoomFacts(account: me), homeserverClock: LocalHomeserverClock())
+        let encryptionContext = EncryptionContext(device: own, facts: DCRoomFacts(account: me), homeserverClock: LocalHomeserverClock(), time: .system)
         try kinds.register(CompleteSharesKind(context: encryptionContext, creator: IntentCreator(kinds: kinds)))
         let editor = SharedDocumentEditor(account: me, accountKey: net.account, sender: sender)
         try kinds.register(SharedDocumentEditKind<UserDocuments>(editor: editor))
