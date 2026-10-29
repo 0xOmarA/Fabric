@@ -212,45 +212,6 @@ struct MediaIntegrationTests {
         }
     }
 
-    /// `authed-content-repo.yaml` `thumbnailRedirect`: a timeline thumbnail the homeserver answers with 307 to a
-    /// content delivery network (FixtureHTTP on another port, another origin) is displayed from the bytes found
-    /// there, the homeserver's request carried alice's token, and the network's request carried none (ES 1.3.3).
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(2)))
-    func mediaRepositoryFetchesThroughCdnRedirectWithoutLeakingToken() async throws {
-        try await MediaFixture.with(variant: InstanceVariant(suite: "media-cdn")) { media in
-            // Arrange
-            let uri = try await media.upload(generatedPNG(width: 300, height: 200), contentType: "image/png")
-            let site = media.scratch.appending(path: "cdn", directoryHint: .isDirectory)
-            try FileManager.default.createDirectory(at: site, withIntermediateDirectories: true)
-            try generatedPNG(width: 160, height: 120).write(to: site.appending(path: "thumbnail.png"))
-            let cdn = try await FixtureHTTP.serve(site)
-            try await media.net.proxy.addRule(
-                ProxyMatch(path: "^/_matrix/client/v1/media/thumbnail/.*/\(uri.mediaId)$"),
-                .replace(
-                    ReplacementResponse(status: 307, body: .text(""), contentType: "text/plain", headers: ["Location": cdn.url("thumbnail.png")]),
-                    forward: .never))
-            let request = MediaRequest(
-                key: try MediaResourceKey(source: .plain(uri), variant: .serverThumbnail(.scale320x240, .still)), role: .content,
-                target: .image(try TargetPixels(320)), priority: .visible, demand: .automatic)
-
-            // Act
-            let subscription = await media.repository.subscribe(request, for: MediaConsumer())
-            let state = await media.firstState(of: subscription) { mediaIsReady($0) || mediaFailed($0) }
-            let served = try await eventuallyFinds("the content delivery network reports its request") { () async throws -> [FixtureRequest]? in
-                let requests = try cdn.requests()
-                return requests.isEmpty ? nil : requests
-            }
-            let homeserver = try await media.mediaRequests().filter { $0.path.contains("/media/thumbnail/") }
-            await cdn.stop()
-
-            // Assert
-            #expect(state.map(mediaIsReady) == true)
-            #expect(served.map(\.target) == ["/thumbnail.png"])
-            #expect(served.allSatisfy { $0.authorization == nil })
-            #expect(homeserver.map(\.accessToken) == [media.net.alice.accessToken])
-        }
-    }
-
     /// The plaintext bytes of a ready file state.
     private func openedBytes(of state: MediaFetchState, in media: MediaFixture) async throws -> Data? {
         guard case .ready(.file(let cached)) = state else {

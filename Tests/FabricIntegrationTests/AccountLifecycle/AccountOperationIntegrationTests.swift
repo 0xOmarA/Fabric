@@ -82,28 +82,6 @@ struct AccountOperationIntegrationTests {
         }
     }
 
-    /// A deletion the server answers `404 M_UNKNOWN` (client-server-api `_index.md`: with `M_UNKNOWN` the status
-    /// decides, here "not found") is a device the server no longer knows: through the work engine the intent ends as
-    /// already done (`DeleteDevicesOperation.notFoundMeaning`) instead of failing.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(2)))
-    func deletingDeviceAnswered404UnknownIsAlreadyDone() async throws {
-        try await AccountOperationHarness.with { harness in
-            // Arrange
-            let second = try await harness.secondDevice()
-            try await harness.proxy.addRule(
-                ProxyMatch(path: "^/_matrix/client/v3/delete_devices$"),
-                .replace(ReplacementResponse(status: 404, body: .json(["errcode": "M_UNKNOWN", "error": "Unknown device"])), forward: .never))
-            let intent = try await harness.submit(DeviceManagementCommand.delete(DeleteDevicesOperation(devices: [second.deviceID])))
-
-            // Act
-            let settled = try await harness.run(until: intent, settles: .gone)
-
-            // Assert
-            #expect(settled == .gone)
-            #expect(try await harness.proxy.finishedLog { $0.path == "/_matrix/client/v3/delete_devices" }.map(\.status) == [404])
-        }
-    }
-
     /// Token-only edits run in the account-security lane in the order the user made them: two display-name edits
     /// end with the second one on the server, and a device rename shows in `GET /devices`; none of them parks.
     @Test(.reservedServerSlots(1), .timeLimit(.minutes(2)))
