@@ -102,7 +102,7 @@ struct RoomSettingsTests {
     }
 
     /// The recent-emoji orders: last used first as the document lists them, and most used first with ties kept in
-    /// recency order; an entry with a total of 0 conforms to the schema (a non-negative integer below 2^53), so it is
+    /// recency order; an entry with a total of 0 conforms to the schema (a non-negative number below 2^53), so it is
     /// shown, last among the most used, while a negative total is hidden.
     @Test func recentEmojiOrdersByRecencyAndByCountKeepingAZeroTotal() async throws {
         // Arrange
@@ -122,8 +122,9 @@ struct RoomSettingsTests {
     }
 
     /// The picker hides exactly the elements the merge drops as not conforming to the schema (not an object, an emoji
-    /// that is not a string, no total, a fractional total, a total of 2^53 or more), one by one: such an element never
-    /// empties the list, and the entries around it keep their places.
+    /// that is not a string, no total, a negative total, a total of 2^53 or more), one by one: such an element never
+    /// empties the list, and the entries around it keep their places. Totals written as `1.5`, `19.0` and `1e2` conform
+    /// (the schema's `total` is a number), and the frequency order places them by value.
     @Test func recentEmojiOrderSkipsEachNonConformingElementAndKeepsTheRest() async throws {
         // Arrange
         let harness = try await AdminHarness.make()
@@ -131,20 +132,21 @@ struct RoomSettingsTests {
             type: "m.recent_emoji",
             content: #"""
                 {"recent_emoji":[{"emoji":"🙂","total":1},"junk",{"emoji":7,"total":1},{"emoji":"🚀"},{"emoji":"🌈","total":1.5},\#
-                {"emoji":"🔥","total":9007199254740992},{"emoji":"🦄","total":9007199254740991},{"emoji":"🎉","total":0}]}
+                {"emoji":"🔥","total":9007199254740992},{"emoji":"🦄","total":9007199254740991},{"emoji":"🎉","total":0},{"emoji":"🍕","total":19.0},\#
+                {"emoji":"🍩","total":1e2},{"emoji":"💥","total":-3}]}
                 """#)
 
         // Act
         let order = try await harness.read { snapshot throws(StoreFailure) in try RecentEmojiOrder.read(in: snapshot) }
 
         // Assert
-        #expect(order.recent == ["🙂", "🦄", "🎉"])
-        #expect(order.frequent == ["🦄", "🙂", "🎉"])
+        #expect(order.recent == ["🙂", "🌈", "🦄", "🎉", "🍕", "🍩"])
+        #expect(order.frequent == ["🦄", "🍩", "🍕", "🌈", "🙂", "🎉"])
     }
 
     /// Image packs are offered in the specified priority: the globally enabled ones first (in the document's order),
-    /// then the room's own, then the spaces' (each room's packs in state-key order); a pack reachable twice appears once,
-    /// under the first route.
+    /// then the room's own, then its canonical space's (each room's packs in state-key order); a pack reachable twice
+    /// appears once, under the first route.
     @Test func imagePacksComeInSpecifiedPriorityWithoutDuplicates() async throws {
         // Arrange
         let harness = try await AdminHarness.make()
@@ -155,6 +157,7 @@ struct RoomSettingsTests {
             extra: [
                 try Self.state("m.room.image_pack", Self.pack("Cats", ["cat_wave", "Cat-Sit"]), key: "cats", id: "$cats", in: AdminHarness.room),
                 try Self.state("m.room.image_pack", Self.pack("Dogs", ["dog"], usage: "sticker"), key: "dogs", id: "$dogs", in: AdminHarness.room),
+                try Self.state("m.space.parent", #"{"via":["example.org"],"canonical":true}"#, key: space.rawValue, id: "$parent", in: AdminHarness.room),
             ])
         try await harness.join(party, extra: [try Self.state("m.room.image_pack", Self.pack("Party Time", ["confetti"]), key: "party", id: "$party", in: party)])
         try await harness.join(
@@ -169,7 +172,7 @@ struct RoomSettingsTests {
 
         // Act
         let set = try await harness.read { snapshot throws(StoreFailure) in
-            try ImagePacks.available(in: AdminHarness.room, spaces: [space], in: snapshot)
+            try ImagePacks.available(in: AdminHarness.room, in: snapshot)
         }
         let packs = set.packs
 
@@ -180,7 +183,7 @@ struct RoomSettingsTests {
                 ["!space:example.org", "cats"], ["!space:example.org", "space"],
             ])
         #expect(packs.map(\.source) == [.enabledGlobally, .enabledGlobally, .thisRoom, .space(space), .space(space)])
-        #expect(packs.map { $0.name?.revealForDisplay() } == ["Party Time", "Cats", "Dogs", "Space Cats", "Space"])
+        #expect(packs.map(\.name) == ["Party Time", "Cats", "Dogs", "Space Cats", "Space"].map { ImagePackName.declared(UserText($0)) })
         #expect(packs[1].images.map(\.shortcode).sorted() == ["Cat-Sit", "cat_wave"])
         #expect(packs[2].offers(.sticker))
         #expect(!packs[2].offers(.emoticon))
@@ -230,13 +233,13 @@ struct RoomSettingsTests {
         let early = try await harness.read { snapshot throws(StoreFailure) in
             SkeletonAnswers(
                 guests: try RoomGuestAccess.read(of: room, in: snapshot), acl: try ServerACLDisplay.read(of: room, in: snapshot),
-                incomplete: try ImagePacks.available(in: room, spaces: [], in: snapshot).incompleteRooms)
+                incomplete: try ImagePacks.available(in: room, in: snapshot).incompleteRooms)
         }
         try await harness.join(room, extra: [guest])
         let late = try await harness.read { snapshot throws(StoreFailure) in
             SkeletonAnswers(
                 guests: try RoomGuestAccess.read(of: room, in: snapshot), acl: try ServerACLDisplay.read(of: room, in: snapshot),
-                incomplete: try ImagePacks.available(in: room, spaces: [], in: snapshot).incompleteRooms)
+                incomplete: try ImagePacks.available(in: room, in: snapshot).incompleteRooms)
         }
 
         // Assert

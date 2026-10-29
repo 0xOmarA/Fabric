@@ -111,13 +111,19 @@ enum DirectEntries {
 
 /// `ignored_user`, decoded from `m.ignored_user_list` (DC 4.2, 9.9 "Ignored users").
 ///
-/// The rows are the only change: timelines and reaction counts leave an ignored user's events out when they are
-/// read (`TimelineWindows`, `RelationsRead`), so ignoring and unignoring rewrite no event, relation or aggregate.
+/// The rows are the only primary change: timelines and reaction counts leave an ignored user's events out when they
+/// are read (`TimelineWindows`, `RelationsRead`), so ignoring and unignoring rewrite no event, relation or aggregate.
+/// The room list's preview is the one derived output that changes: an ignored user's message is no latest-event
+/// candidate (`LatestEvent`), so the summary projection finds the pointer of every room this write marks again, in the
+/// same commit, by the bounded scan from the newest item (`RoomSummary`, DC 10.3).
 enum IgnoredUserList {
     /// Replaces the rows with the keys of `ignored_users`; each removed or added user marks `accountData` at the
     /// account and at the rooms whose display depends on that user: invites they sent (`RoomListOrder` hides or
-    /// shows them), DMs with them, and the joined rooms they are joined to, whose open timelines read again. Each
-    /// removed user also queues
+    /// shows them), DMs with them, the joined rooms they are joined to, whose open timelines read again, and the
+    /// rooms whose preview they can decide: rooms of the account's where they hold any membership (a user who sent the
+    /// newest message and then left is still the preview), rooms whose preview shows their message (an ignore moves it
+    /// off), and rooms where they have a message newer than the preview, or any message when there is no preview (an
+    /// unignore can bring it back even where the store holds no member event of theirs). Each removed user also queues
     /// `sync.refreshRoomState` for every joined room they are joined to, and for no other room: the server
     /// withheld their events while they were ignored, and a refresh of those rooms is all an unignore costs,
     /// never a resync of the account (DC 9.9, STARTUP-05). A refresh already live for a room is reused.
@@ -143,6 +149,36 @@ enum IgnoredUserList {
             _ = try RefreshRoomStateKind.enqueue(room, creator: creator, trace: trace, in: &txn)
         }
     }
+
+    /// Whether the running transaction wrote the account's `m.ignored_user_list`, so which senders' messages can be a
+    /// room's latest event may have changed (`RoomSummary`'s pointer start).
+    static func written(in txn: borrowing WriteTransaction) throws(StoreFailure) -> Bool {
+        try !txn.query(IgnoreListWrittenQuery.inPendingCommit, NoBindings()).isEmpty
+    }
+}
+
+/// Whether the account's `m.ignored_user_list` was written by the running transaction (hot: once per summarised room;
+/// a primary-key lookup of `account_data`).
+private enum IgnoreListWrittenQuery: StoreQuery {
+    /// Against the pending commit.
+    case inPendingCommit
+
+    /// No parameters.
+    typealias Bindings = NoBindings
+    /// A row exists when the document was written in the pending commit.
+    typealias Row = Int64
+
+    /// The SQL; the global document upsert stamps `updated_commit` with the pending commit.
+    var sql: StaticString {
+        """
+        SELECT 1 FROM account_data
+        WHERE scope = 1 AND room_nid = -1 AND type = 'm.ignored_user_list' AND updated_commit = (SELECT commit_seq + 1 FROM store_meta WHERE id = 1)
+        """
+    }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+    /// Per summarised room.
+    var heat: StatementHeat { .hot }
 }
 
 /// The rooms whose display depends on one user whose ignored state changes.
@@ -153,12 +189,20 @@ private struct IgnoredUserRooms {
     let directs: [RoomId]
     /// Joined rooms the user is joined to.
     let shared: [RoomId]
+    /// Rooms whose latest event the user's ignored state can decide: joined rooms where the user holds any membership,
+    /// rooms whose stored preview is the user's event (what an ignore takes away), and rooms where the user has a placed
+    /// main-sequence event newer than the stored pointer, or any when the room has no pointer (what an unignore can bring
+    /// back, whether or not the store holds the user's member event).
+    let previews: [RoomId]
 
-    /// Reads the three sets.
+    /// Reads the four sets.
     init(of user: UserNid, in txn: borrowing WriteTransaction) throws(StoreFailure) {
         invites = try txn.query(IgnoredUserRoomsQuery.invites, user).compactMap { try? RoomId($0) }
         directs = try txn.query(IgnoredUserRoomsQuery.directs, user).compactMap { try? RoomId($0) }
         shared = try txn.query(IgnoredUserRoomsQuery.shared, user).compactMap { try? RoomId($0) }
+        let deciding = try txn.query(IgnoredUserRoomsQuery.membered, user) + txn.query(IgnoredUserRoomsQuery.previewed, user)
+            + txn.query(IgnoredUserRoomsQuery.newerThanPreview, user)
+        previews = deciding.compactMap { try? RoomId($0) }
     }
 
     /// The marks of the change: `accountData` at the account and at every room. At an invite it is the mark that
@@ -166,7 +210,7 @@ private struct IgnoredUserRooms {
     /// room it marks, and the room list reads again on the entry's `roomListOrder` mark (DC 4.2 "Account-scope
     /// changes", 9.2). No membership changed, so none is marked.
     var effect: StatementEffect {
-        .changes([.accountData: Set([DirtyScope.account] + (invites + directs + shared).map(DirtyScope.room))])
+        .changes([.accountData: Set([DirtyScope.account] + (invites + directs + shared + previews).map(DirtyScope.room))])
     }
 }
 
@@ -305,6 +349,14 @@ private enum IgnoredUserRoomsQuery: StoreQuery {
     case directs
     /// Rooms the account has joined where the user's membership is `join` (`room_member_by_user`).
     case shared
+    /// Rooms the account has joined where the user holds any membership (`room_member_by_user`).
+    case membered
+    /// Rooms whose stored latest event the user sent (one row per summarised room).
+    case previewed
+    /// Rooms where the user has a placed event newer than the stored latest event in its sequence, or, for a room with
+    /// no latest item, anywhere in the main sequence (one row per summarised room; the items after the pointer are read
+    /// through the primary key, so the work is bounded by what follows each pointer).
+    case newerThanPreview
 
     /// The user.
     typealias Bindings = UserNid
@@ -324,6 +376,35 @@ private enum IgnoredUserRoomsQuery: StoreQuery {
             JOIN room_meta AS rm ON rm.room_nid = m.room_nid
             JOIN room_ref AS r ON r.room_nid = m.room_nid
             WHERE m.user_nid = ?1 AND m.membership = 1 AND rm.own_membership = 1
+            """
+        case .membered:
+            """
+            SELECT r.room_id FROM room_member AS m
+            JOIN room_meta AS rm ON rm.room_nid = m.room_nid
+            JOIN room_ref AS r ON r.room_nid = m.room_nid
+            WHERE m.user_nid = ?1 AND rm.own_membership = 1
+            """
+        case .previewed:
+            """
+            SELECT r.room_id FROM room_summary AS s
+            JOIN event AS e ON e.event_nid = s.latest_event_nid
+            JOIN room_ref AS r ON r.room_nid = s.room_nid
+            WHERE e.sender_nid = ?1
+            """
+        case .newerThanPreview:
+            """
+            SELECT r.room_id FROM room_summary AS s
+            JOIN room_ref AS r ON r.room_nid = s.room_nid
+            WHERE (s.latest_kind = 2 AND EXISTS (
+                SELECT 1 FROM timeline_item AS p
+                JOIN timeline_item AS n ON n.sequence_id = p.sequence_id AND n.order_key > p.order_key
+                JOIN event AS e ON e.event_nid = n.event_nid
+                WHERE p.event_nid = s.latest_event_nid AND e.sender_nid = ?1))
+              OR (s.latest_kind = 1 AND EXISTS (
+                SELECT 1 FROM timeline_sequence AS q
+                JOIN timeline_item AS n ON n.sequence_id = q.sequence_id
+                JOIN event AS e ON e.event_nid = n.event_nid
+                WHERE q.room_nid = s.room_nid AND q.role = 1 AND e.sender_nid = ?1))
             """
         }
     }

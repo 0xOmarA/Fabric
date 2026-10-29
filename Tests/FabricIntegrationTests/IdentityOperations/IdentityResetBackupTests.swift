@@ -22,8 +22,7 @@ extension IdentityOperationTests {
             let current = try await scenario.driver.send("get_backup_version").member("version")
             let publicKey = try current.member("auth_data").decode(String.self, at: "public_key")
             try await scenario.driver.send(
-                "upload_backup_keys", ["version": .string(version.rawValue), "public_key": .string(publicKey), "count": 1000, "room": "!backup:fabric.test"],
-                timeout: .seconds(300))
+                "upload_backup_keys", ["version": .string(version.rawValue), "public_key": .string(publicKey), "count": 1000, "room": "!backup:fabric.test"])
             let callsBefore = scenario.device.jobs.recorded.count
             let mark = scenario.device.sender.requests.count
             let reset = try PreparedIdentityOperation.resetIdentity()

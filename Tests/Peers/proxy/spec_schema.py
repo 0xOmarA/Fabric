@@ -34,7 +34,7 @@ class SpecIndex:
         path = Path(path).resolve()
         if path not in self._documents:
             with open(path, encoding="utf-8") as handle:
-                self._documents[path] = yaml.safe_load(handle)
+                self._documents[path] = yaml.load(handle, Loader=yaml.CSafeLoader)
         return self._documents[path]
 
     def operations(self):

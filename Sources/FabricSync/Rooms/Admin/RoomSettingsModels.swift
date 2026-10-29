@@ -39,11 +39,11 @@ package enum InvitePermissionSetting: Sendable, Equatable {
 /// how often each was used.
 ///
 /// The specification asks clients to remove the elements that do not conform to the event schema, and the schema
-/// allows any `total` that is a non-negative integer below 2^53, so an entry with a total of 0 conforms and appears
-/// (last in the frequency order, as the least used); only non-conforming elements (a negative or too large total, a
-/// missing or non-integer total, an emoji that is not a string, an element that is not an object) are hidden, exactly
-/// those the merge drops when it rewrites the array (`RecentEmojiPatch.conformingEntry`). One such element never hides
-/// the others. Entries whose emoji a picker does not know still appear, because the picker decides what it can show
+/// allows any `total` that is a JSON number, non-negative and below 2^53 (`RecentEmojiTotal`), so an entry with a total
+/// of 0 conforms and appears (last in the frequency order, as the least used), and so do `19.0`, `1e2` and `1.5`, placed
+/// by value; only non-conforming elements (a negative or too large total, a missing total or one that is not a number,
+/// an emoji that is not a string, an element that is not an object) are hidden, exactly those the merge drops when it
+/// rewrites the array (`RecentEmojiPatch.conformingEntry`). One such element never hides the others. Entries whose emoji a picker does not know still appear, because the picker decides what it can show
 /// and the document keeps them.
 package struct RecentEmojiOrder: Sendable, Equatable {
     /// The emoji from the most recently used to the least, as the document lists them.
@@ -51,11 +51,16 @@ package struct RecentEmojiOrder: Sendable, Equatable {
     /// The emoji from the most used to the least; equal counts keep their recency order.
     package let frequent: [String]
 
-    /// The orders of `content`, without its entries whose total the schema does not allow.
+    /// The orders of `content`, whose entries' totals the schema allows by construction (`RecentEmojiTotal`); the
+    /// frequency order compares the totals' values, whatever their spelling.
     package init(_ content: RecentEmojiContent) {
-        let valid = content.recentEmoji.filter { RecentEmojiPatch.allows(total: $0.total) }
-        recent = valid.map(\.emoji)
-        frequent = valid.enumerated().sorted { $0.element.total != $1.element.total ? $0.element.total > $1.element.total : $0.offset < $1.offset }
+        let entries = content.recentEmoji
+        recent = entries.map(\.emoji)
+        frequent = entries.enumerated()
+            .sorted { left, right in
+                let (earlier, later) = (left.element.total, right.element.total)
+                return earlier < later || later < earlier ? later < earlier : left.offset < right.offset
+            }
             .map(\.element.emoji)
     }
 
