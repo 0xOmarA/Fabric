@@ -3,11 +3,6 @@
 # is the run-17 package that moves the test onto a ManualTimeSource it advances. `scripts/lint.sh --gate` refuses any
 # entry develop does not have, so the list only shrinks. Converting a site leaves the highest number of its class in
 # that file stale: delete that line.
-Tests/FabricAccountTests/CustodyMirrorTests.swift:task-sleep#1  # U-ACCOUNT: Task.sleep
-Tests/FabricAccountTests/CustodyMirrorTests.swift:task-sleep#2  # U-ACCOUNT: Task.sleep
-Tests/FabricAccountTests/Support/CustodyFixture.swift:clock-now#1  # U-ACCOUNT: real clock read
-Tests/FabricAccountTests/Support/CustodyFixture.swift:default-clock#1  # U-ACCOUNT: real clock as a default
-Tests/FabricAccountTests/Support/CustodyFixture.swift:system-time#1  # U-ACCOUNT: TimeSource.system
 Tests/FabricAgentRoleTests/Support/LifecycleFakes.swift:clock-construction#1  # C-AGENT: real clock constructed
 Tests/FabricAppRoleTests/Accounts/AccountFeedRelayTests.swift:system-time#1  # U-APP-SCENE: TimeSource.system
 Tests/FabricAppRoleTests/Calls/CallWiringTests.swift:system-time#1  # U-APP-SCENE: TimeSource.system
@@ -289,33 +284,6 @@ Tests/FabricStoreTests/Support/StoreFixture.swift:clock-now#1  # U-SEARCH-STORE:
 Tests/FabricStoreTests/WriteTransactionBudgetTests.swift:clock-construction#1  # U-SEARCH-STORE: real clock constructed
 Tests/FabricStoreTests/WriteTransactionBudgetTests.swift:clock-construction#2  # U-SEARCH-STORE: real clock constructed
 Tests/FabricStoreTests/WriteTransactionBudgetTests.swift:clock-construction#3  # U-SEARCH-STORE: real clock constructed
-Tests/FabricSyncTests/Engine/EphemeralPresenceTests.swift:system-time#1  # U-SYNC-ENGINE: TimeSource.system
-Tests/FabricSyncTests/Engine/JoinedRoomsReconciliationTests.swift:system-time#1  # U-SYNC-ENGINE: TimeSource.system
-Tests/FabricSyncTests/Engine/JoinedRoomsReconciliationTests.swift:system-time#2  # U-SYNC-ENGINE: TimeSource.system
-Tests/FabricSyncTests/Engine/OwnMembershipVerificationTests.swift:clock-now#1  # U-SYNC-ENGINE: real clock read
-Tests/FabricSyncTests/Engine/OwnMembershipVerificationTests.swift:clock-now#2  # U-SYNC-ENGINE: real clock read
-Tests/FabricSyncTests/Engine/OwnMembershipVerificationTests.swift:system-time#1  # U-SYNC-ENGINE: TimeSource.system
-Tests/FabricSyncTests/Engine/OwnMembershipVerificationTests.swift:task-sleep#1  # U-SYNC-ENGINE: Task.sleep
-Tests/FabricSyncTests/Engine/Support/LocalEngine.swift:clock-now#1  # U-SYNC-ENGINE: real clock read
-Tests/FabricSyncTests/Engine/Support/LocalEngine.swift:clock-now#2  # U-SYNC-ENGINE: real clock read
-Tests/FabricSyncTests/Engine/Support/LocalEngine.swift:clock-now#3  # U-SYNC-ENGINE: real clock read
-Tests/FabricSyncTests/Engine/Support/LocalEngine.swift:default-clock#1  # U-SYNC-ENGINE: real clock as a default
-Tests/FabricSyncTests/Engine/Support/LocalEngine.swift:default-clock#2  # U-SYNC-ENGINE: real clock as a default
-Tests/FabricSyncTests/Engine/Support/LocalEngine.swift:system-time#1  # U-SYNC-ENGINE: TimeSource.system
-Tests/FabricSyncTests/Engine/Support/LocalEngine.swift:task-sleep#1  # U-SYNC-ENGINE: Task.sleep
-Tests/FabricSyncTests/Engine/SyncEngineActivityTests.swift:system-time#1  # U-SYNC-ENGINE: TimeSource.system
-Tests/FabricSyncTests/Engine/SyncEngineActivityTests.swift:task-sleep#1  # U-SYNC-ENGINE: Task.sleep
-Tests/FabricSyncTests/Engine/SyncEngineMachineReceiptTests.swift:clock-now#1  # U-SYNC-ENGINE: real clock read
-Tests/FabricSyncTests/Engine/SyncEngineMachineReceiptTests.swift:clock-now#2  # U-SYNC-ENGINE: real clock read
-Tests/FabricSyncTests/Engine/SyncEngineMachineReceiptTests.swift:clock-now#3  # U-SYNC-ENGINE: real clock read
-Tests/FabricSyncTests/Engine/SyncEngineMachineReceiptTests.swift:clock-now#4  # U-SYNC-ENGINE: real clock read
-Tests/FabricSyncTests/Engine/SyncEngineMachineReceiptTests.swift:clock-now#5  # U-SYNC-ENGINE: real clock read
-Tests/FabricSyncTests/Engine/SyncEngineYieldTests.swift:clock-now#1  # U-SYNC-ENGINE: real clock read
-Tests/FabricSyncTests/Engine/SyncEngineYieldTests.swift:system-time#1  # U-SYNC-ENGINE: TimeSource.system
-Tests/FabricSyncTests/Engine/SyncPresenceTests.swift:system-time#1  # U-SYNC-ENGINE: TimeSource.system
-Tests/FabricSyncTests/Engine/SyncPresenceTests.swift:system-time#2  # U-SYNC-ENGINE: TimeSource.system
-Tests/FabricSyncTests/Engine/SyncPresenceTests.swift:system-time#3  # U-SYNC-ENGINE: TimeSource.system
-Tests/FabricSyncTests/Fetch/ServerSearchIslandsTests.swift:clock-now#1  # U-SYNC-ENGINE: real clock read
 Tests/FabricSyncTests/MigrationResumeTests.swift:system-time#1  # CR-JOBS: TimeSource.system
 Tests/FabricSyncTests/OwnEphemeral/Support/EphemeralHarness.swift:clock-now#1  # U-SYNC-RECEIPTS-ADMIN: real clock read
 Tests/FabricSyncTests/OwnEphemeral/Support/EphemeralHarness.swift:clock-now#2  # U-SYNC-RECEIPTS-ADMIN: real clock read
