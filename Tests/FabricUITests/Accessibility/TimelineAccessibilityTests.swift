@@ -1,9 +1,11 @@
 import AppKit
 import FabricCore
 import FabricPresentation
+import FabricRuntime
 import FabricSync
 import FabricTextLayout
 import FabricTestScratchTesting
+import FabricTestTime
 import FabricUI
 import Testing
 
@@ -145,7 +147,7 @@ struct TimelineAccessibilityTests {
 
         // Act
         for index in 0..<100 {
-            window.clock.advance(by: .milliseconds(100))
+            await window.time.advance(by: .milliseconds(100))
             let id = "$flood\(index)"
             try await store.sync([Self.event(id, content: #"{"msgtype":"m.text","body":"flood \#(index)"}"#, at: 10 + Int64(index))])
             let announced = window.poster.announcements.count
@@ -154,7 +156,7 @@ struct TimelineAccessibilityTests {
                 instants.append(window.clock.now())
             }
         }
-        window.clock.advance(by: .seconds(5))
+        await window.time.advance(by: .seconds(5))
         await window.poster.untilAnnouncements(window.announcer.announcedCounts.count + 1)
         instants.append(window.clock.now())
         let gaps = zip(instants.dropFirst(), instants).map { $0 - $1 }

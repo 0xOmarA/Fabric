@@ -260,15 +260,16 @@ enum ChunkedRebuilds {
     /// The member whose stored name is deleted.
     static let removed = try! UserId("@u1:server.example")
 
-    /// Rebuilds `room` for `projection` one chunk per transaction with a spent budget, passing the cursor through
-    /// JSON between chunks; returns the number of chunks.
+    /// Rebuilds `room` for `projection` one chunk per transaction with a budget of one key, which every batch spends,
+    /// passing the cursor through JSON between chunks; returns the number of chunks.
     static func run<Chunked: ChunkedRoomRebuild>(_ projection: Chunked, room: RoomId, writer: FencedWriter) async throws -> Int {
+        let budget = try RoomRebuildBudget(keys: 1)
         var position = RoomRebuildPosition<Chunked.RebuildCursor>.start
         var chunks = 0
         while true {
             let from = position
             let result = try await SchemaFixture.write(writer) { txn throws(StoreFailure) in
-                try projection.rebuildChunk(of: room, from: from, within: RoomRebuildBudget(lasting: .zero), in: &txn)
+                try projection.rebuildChunk(of: room, from: from, within: budget, in: &txn)
             }
             chunks += 1
             switch result {

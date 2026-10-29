@@ -87,23 +87,23 @@ package struct ComposerConfiguration {
     package let suggestions: any AutocompleteSource
     /// Fonts and paragraph styles.
     package let typography: ComposerTypography
-    /// How the draft saver waits (`Task.sleep` in the app).
-    package let wait: @Sendable (Duration) async -> Void
-    /// The clock instants composing signals are measured with.
-    package let now: @MainActor () -> ContinuousClock.Instant
+    /// The clocks the draft saver waits on and composing signals are measured with (backbone 3.7, CR-W13-41).
+    package let time: TimeSource
+    /// Whether the autocomplete popup goes on screen or is recorded off screen.
+    package let presentation: SurfacePresentation
 
-    /// A configuration from its parts, waiting with `Task.sleep` and reading the continuous clock by default.
+    /// A configuration from its parts, its draft delay and signal instants on `time`, its popup shown as
+    /// `presentation` says.
     package init(
         model: ComposerModel, draftKey: DraftKey, drafts: any DraftStoring, suggestions: any AutocompleteSource,
-        typography: ComposerTypography = .standard, wait: @escaping @Sendable (Duration) async -> Void = { try? await Task.sleep(for: $0) },
-        now: @escaping @MainActor () -> ContinuousClock.Instant = { ContinuousClock.now }
+        typography: ComposerTypography = .standard, time: TimeSource, presentation: SurfacePresentation
     ) {
         self.model = model
         self.draftKey = draftKey
         self.drafts = drafts
         self.suggestions = suggestions
         self.typography = typography
-        self.wait = wait
-        self.now = now
+        self.time = time
+        self.presentation = presentation
     }
 }
