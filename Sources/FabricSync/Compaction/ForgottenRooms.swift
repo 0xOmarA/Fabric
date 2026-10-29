@@ -17,7 +17,9 @@ internal import FabricWork
 /// room's state (a 300,000-member room's chunks cost what a small room's do). Where a pass stands lives in the run's
 /// memory (`ForgottenScan`): a pass that deleted something is followed by one more from the start, and the timeline
 /// goes only after a whole pass found nothing left, so a chunk whose progress was lost (its commit failed, the run
-/// restarted) or an event stored behind the pass while it ran is still deleted.
+/// restarted) or an event stored behind the pass while it ran is still deleted. Between the last pass and the timeline,
+/// the participants delete their rows of the room that name no event (PN's history records), at most `rows` a chunk,
+/// so the room stays waiting until they are gone and no chunk outgrows its bound.
 ///
 /// ```swift
 /// try ForgottenRooms.schedule(room, in: &txn)
@@ -68,15 +70,48 @@ package enum ForgottenRooms {
             let step = try deleteEvents(of: room, roomNid, from: from, pass: pass, rows: rows, participants: participants, in: &txn)
             scan = ForgottenScan(room: roomNid, stage: step.next)
             return step.work
-        case .timeline:
-            let work = try deleteTimeline(of: room, roomNid, rows: rows, in: &txn)
-            if case .finished = work {
-                try JobMarks.remove(job: CompactionJob.name, item: mark.item, in: &txn)
-                scan = nil
-                return .worked(1)
+        case .participantRows:
+            let deleted = try deleteParticipantRows(
+                ForgottenRoomChunk(room: room, roomNid: roomNid, limit: rows), participants: participants, in: &txn)
+            guard deleted == 0 else {
+                scan = ForgottenScan(room: roomNid, stage: .participantRows)
+                return .worked(deleted)
             }
+            return try timelineChunk(of: room, roomNid, mark: mark.item, rows: rows, scan: &scan, in: &txn)
+        case .timeline:
+            return try timelineChunk(of: room, roomNid, mark: mark.item, rows: rows, scan: &scan, in: &txn)
+        }
+    }
+
+    /// Deletes the room's next timeline items, or its structure and its mark once none is left.
+    private static func timelineChunk(
+        of room: RoomId, _ roomNid: RoomNid, mark: [UInt8], rows: Int, scan: inout ForgottenScan?, in txn: inout WriteTransaction
+    ) throws(StoreFailure) -> ChunkWork {
+        let work = try deleteTimeline(of: room, roomNid, rows: rows, in: &txn)
+        guard case .finished = work else {
+            scan = ForgottenScan(room: roomNid, stage: .timeline)
             return work
         }
+        try JobMarks.remove(job: CompactionJob.name, item: mark, in: &txn)
+        scan = nil
+        return .worked(1)
+    }
+
+    /// Asks the participants in turn to delete their rows of the room that name no event, the chunk's bound shared
+    /// among them; returns how many they deleted.
+    private static func deleteParticipantRows(
+        _ chunk: ForgottenRoomChunk, participants: [any EvictionParticipant], in txn: inout WriteTransaction
+    ) throws(StoreFailure) -> Int {
+        var deleted = 0
+        for participant in participants {
+            let left = chunk.limit &- deleted
+            guard left > 0 else {
+                break
+            }
+            let share = ForgottenRoomChunk(room: chunk.room, roomNid: chunk.roomNid, limit: left)
+            deleted &+= min(max(try participant.forgottenRoomRowsDeleted(share, in: &txn), 0), left)
+        }
+        return deleted
     }
 
     /// Reads the room's next `rows` events from `from` and deletes the non-state ones among them.
@@ -101,7 +136,7 @@ package enum ForgottenRooms {
             passResult = .deletedSome
         }
         guard read.count >= rows, let last = read.last else {
-            let next: ForgottenStage = passResult == .deletedSome ? .events(from: .beginning, pass: .deletedNone) : .timeline
+            let next: ForgottenStage = passResult == .deletedSome ? .events(from: .beginning, pass: .deletedNone) : .participantRows
             return ForgottenStep(work: work, next: next)
         }
         return ForgottenStep(work: work, next: .events(from: .after(ForgottenScanPosition(type: last.type, event: last.event)), pass: passResult))
@@ -139,7 +174,9 @@ struct ForgottenScan: Sendable, Equatable {
 enum ForgottenStage: Sendable, Equatable {
     /// Reads the room's events from a place in `event_room_type` order and deletes the non-state ones.
     case events(from: ForgottenScanStart, pass: ForgottenPass)
-    /// A whole pass found no non-state event: the timeline items and structure go.
+    /// A whole pass found no non-state event: the participants' rows of the room that name no event go.
+    case participantRows
+    /// None of those is left either: the timeline items and structure go.
     case timeline
 }
 

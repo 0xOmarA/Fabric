@@ -55,7 +55,9 @@ struct CompactionStore: Sendable {
             UnreadCounts(account: me, plaintext: plaintext),
             NotificationLedger(
                 configuration: LedgerConfiguration(
-                    account: me, accountKey: account, plaintext: plaintext, homeserverClock: UnknownHomeserverClock(), vocabulary: words)),
+                    account: me, accountKey: account, plaintext: plaintext,
+                    authenticity: StoredMessageAuthenticity(device: OwnDevice(user: me, device: try DeviceId("COMPACT"), account: account)),
+                    homeserverClock: UnknownHomeserverClock(), vocabulary: words)),
             SearchIndex(ownUser: me, plaintext: DecryptedPayloadSearchSource(), clock: FixedSearchReceiveClock(ServerInstant(milliseconds: 1_800_000_000_000))),
         ])
         let lease = try await FileLeaseAcquirer(modules: modules).acquire(store, as: .app, wait: .immediate)
