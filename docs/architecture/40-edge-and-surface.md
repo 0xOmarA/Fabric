@@ -4360,7 +4360,17 @@ only, lint also runs when lint's inputs changed, an unmapped path runs `all`'s s
 wide paths run only their own tests and are reported for the caller's tier rule,
 docs/TESTING.md section 6; CR-W13-45), `cost [suite]` (never part of `all`: the named suite, or every suite
 of `all`, run serially with `--no-parallel` so each test's own duration is measured;
-CR-W13-25), `report flaky|slow|hang [--json]` (reads the outcome history of step
+CR-W13-25), `admit [--base REF]` (admission of the change's new and changed tests,
+docs/TESTING.md section 5: `scripts/affected.py --admit` selects the enclosing suites of the
+tests whose own files changed and the self-tests `scripts/support-self-tests.txt` declares for a
+changed test-support module, never its importers; a repetition pass of 20 iterations
+`--repeat-until fail`, a contention pass of 5 at 4x the CPU count judged on outcomes only, and a
+serial pass of 3 with `--no-parallel` whose own durations judge each new test's median against its
+class target and every test against its ceiling; Budget and LongTests suites are refused before
+the build; judged by `scripts/test-report.py --mode admit` into `build/admission-report.md`;
+CR-W13-47), `gate [--base REF]` (`scripts/lint.sh --gate`, then `admit`, then `all`'s suites,
+one exit status, stopping at the first failed step; CR-W13-47),
+`report flaky|slow|hang [--json]` (reads the outcome history of step
 4b and never writes it: no build, no run folder; CR-W13-33), `tree` (prints the
 tree hash a run of this work tree records its outcomes under; CR-W13-33). There is
 no `long` suite (CR-W13-23). A run whose environment sets
@@ -4370,7 +4380,7 @@ one fault-proxy profile.
 1. Preflight: `.tools/bin/tuwunel` runs; the venv imports `nio`, `vodozemac`,
    `aiortc`, `av`, `aiohttp`, `jsonschema`; WebRTC fetched; for `all` and
    `lint` only, and for `affected` when its selection asks for lint (CR-W13-45),
-   `scripts/lint.sh` passes (a suite run, a one-test `--filter` run above all,
+   `scripts/lint.sh` passes (`gate` runs `scripts/lint.sh --gate`; CR-W13-47) (a suite run, a one-test `--filter` run above all,
    does not lint; CR-W13-23). A missing tool fails the run with its
    name; suites are never skipped silently.
 2. Exports `FABRIC_REPO_ROOT`, `FABRIC_TUWUNEL`, `FABRIC_PYTHON`,
