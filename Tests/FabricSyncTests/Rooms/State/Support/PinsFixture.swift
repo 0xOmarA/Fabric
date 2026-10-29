@@ -4,6 +4,7 @@ import FabricJSON
 import FabricProtocol
 import FabricStore
 import FabricSync
+import FabricTestTime
 import Foundation
 import Synchronization
 
@@ -33,13 +34,13 @@ final class PinsFixture: Sendable {
     let plaintexts: TestPlaintexts
     /// The scripted homeserver of fetches by ID.
     let server: PinnedEventServer
-    /// The clock of the loader's commits and retries.
-    let clock: ManualClock
+    /// The process clocks of the loader's commits and retries, which only the test moves.
+    let clock: ManualTimeSource
     /// A counter that makes each state snapshot's pinned event unique.
     private let snapshots = Mutex(0)
 
     /// A fixture over its parts.
-    private init(schema: SchemaFixture, writer: FencedWriter, readers: ReaderPool, plaintexts: TestPlaintexts, server: PinnedEventServer, clock: ManualClock) {
+    private init(schema: SchemaFixture, writer: FencedWriter, readers: ReaderPool, plaintexts: TestPlaintexts, server: PinnedEventServer, clock: ManualTimeSource) {
         self.schema = schema
         self.writer = writer
         self.readers = readers
@@ -56,15 +57,15 @@ final class PinsFixture: Sendable {
         let lease = try await FileLeaseAcquirer(modules: schema.modules, build: BuildIdentity.buildNumber)
             .acquire(schema.store, as: .app, wait: .immediate)
         let writer = try FencedWriter(store: schema.store, lease: lease, registry: registry, sealing: schema.keys, feed: ChangeFeed())
-        let clock = ManualClock()
+        let clock = ManualTimeSource()
         return PinsFixture(
             schema: schema, writer: writer, readers: try schema.readers(), plaintexts: plaintexts,
-            server: PinnedEventServer(receivedAt: TimeSource(continuous: clock, suspending: clock).continuousNow), clock: clock)
+            server: PinnedEventServer(receivedAt: clock.timeSource.continuousNow), clock: clock)
     }
 
     /// The clocks of the loader.
     var time: TimeSource {
-        TimeSource(continuous: clock, suspending: clock)
+        clock.timeSource
     }
 
     /// Runs `body` on a snapshot.

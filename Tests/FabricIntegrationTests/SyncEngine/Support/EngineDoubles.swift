@@ -103,17 +103,72 @@ struct CoordinatorBytes: ResponseByteSource {
         await coordinator.hasResponseBytes(trace: trace)
     }
 
-    /// The totals of `trace`.
-    func receivedBytes(of trace: TraceID) -> AsyncStream<Int> {
-        let board = coordinator.progress.receivedBytes(of: trace)
-        return AsyncStream { continuation in
-            let task = Task {
-                for await received in board {
-                    continuation.yield(received.total)
+    /// The totals of `trace`, from the coordinator's progress board, read as an external wait (`CoordinatorWait`): the
+    /// board's stream is a plain one until C-NET tracks it. `receive` does not outlive the call: the wait returns only
+    /// once its child has ended.
+    func forwardReceivedBytes(of trace: TraceID, to receive: @Sendable (Int) -> Void) async {
+        let coordinator = coordinator
+        await withoutActuallyEscaping(receive) { receive in
+            await CoordinatorWait.external(on: "net.progress") {
+                for await received in coordinator.progress.receivedBytes(of: trace) {
+                    receive(received.total)
                 }
-                continuation.finish()
             }
-            continuation.onTermination = { _ in task.cancel() }
+        }
+    }
+}
+
+/// The engine's sender over the coordinator (or a recorder in front of it), each request an external wait
+/// (`CoordinatorWait`): the coordinator does not track its exchanges until C-NET does.
+struct CoordinatorSends: RequestSender {
+    /// The sender the requests go to.
+    let base: any RequestSender
+
+    /// Sends through `base` as an external wait on `net.send`.
+    func send<E: Endpoint>(_ endpoint: E, scope: RequestScope, options: SendOptions) async throws(NetworkFailure) -> Received<E.Response> {
+        let base = base
+        let result = await CoordinatorWait.external(on: "net.send") { () async -> Result<Received<E.Response>, NetworkFailure> in
+            do throws(NetworkFailure) {
+                return .success(try await base.send(endpoint, scope: scope, options: options))
+            } catch {
+                return .failure(error)
+            }
+        }
+        return try result.get()
+    }
+
+    /// Reads through `base` as an external wait on `net.send`.
+    func read<E: ReadEndpoint>(_ endpoint: E, scope: RequestScope, options: ReadOptions) async throws(NetworkFailure) -> Received<E.Response> {
+        let base = base
+        let result = await CoordinatorWait.external(on: "net.send") { () async -> Result<Received<E.Response>, NetworkFailure> in
+            do throws(NetworkFailure) {
+                return .success(try await base.read(endpoint, scope: scope, options: options))
+            } catch {
+                return .failure(error)
+            }
+        }
+        return try result.get()
+    }
+}
+
+/// The coordinator's waits, declared external for an engine on the fixture's tracked manual clock (backbone 3.7).
+///
+/// The engine races its request, the byte forwarding and the stop switch in a tracked group, so each child is busy
+/// until it parks at a tracked wait. The coordinator's send and progress board are not tracked waits until C-NET
+/// converts them (its exchange wait becomes an `ExternalWait` on `net.exchange`, its board a `TrackedStream`); until
+/// then a child waiting on them stays busy for as long as the request is outstanding, and every `advance` of the
+/// fixture's clock blocks behind it. Here the wait runs in a child that clears the tracked mark, behind one
+/// `ExternalWait`, so the waiting child is idle and listed under the snapshot's `external`; cancelling the caller
+/// cancels the wait. Drop it once C-NET's coordinator is merged.
+enum CoordinatorWait {
+    /// Runs `operation` as an external wait on `source` and returns its value.
+    static func external<Value: Sendable>(on source: String, _ operation: @escaping @Sendable () async -> Value) async -> Value {
+        await withTrackedTaskGroup(in: .untracked, of: Void.self, returning: Value.self) { group in
+            await ExternalWait.wait(on: source) { (resumer: TrackedResumer<Value, Never>) in
+                group.addTask(source) {
+                    resumer.resume(returning: await operation())
+                }
+            }
         }
     }
 }

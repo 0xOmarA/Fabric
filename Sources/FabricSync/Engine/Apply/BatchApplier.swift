@@ -26,7 +26,7 @@ internal import os
 /// let outcome = try await writer.write(.syncBatch(trace, kind, unit.batchSegment, position: digest), context: context) { txn in
 ///     try applier.apply(unit, delivery: .stream(response), ledger: ledger, prepared: prepared, in: &txn)
 /// }.value
-/// outcome.malformedTimeline.log(trace: response.trace)
+/// outcome.malformedTimeline.report(trace: response.trace, to: parts.observer, log: parts.log)
 /// ```
 package struct BatchApplier: Sendable {
     /// The account.

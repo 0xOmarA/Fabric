@@ -263,10 +263,6 @@ Sources/FabricRuntime/Process/ProcessRuntime.swift:task-group#2  # C-RT-B: raw t
 Sources/FabricRuntime/Process/ProcessRuntime.swift:task-group#3  # C-RT-B: raw task group
 Sources/FabricRuntime/Process/RuntimeNetwork.swift:async-stream#1  # C-RT-B: plain AsyncStream
 Sources/FabricRuntime/Process/RuntimeNetwork.swift:async-stream#2  # C-RT-B: plain AsyncStream
-Sources/FabricRuntime/Process/RuntimeNetwork.swift:async-stream#3  # C-RT-B: plain AsyncStream
-Sources/FabricRuntime/Process/RuntimeNetwork.swift:async-stream#4  # C-RT-B: plain AsyncStream
-Sources/FabricRuntime/Process/RuntimeNetwork.swift:async-stream#5  # C-RT-B: plain AsyncStream
-Sources/FabricRuntime/Process/RuntimeNetwork.swift:async-stream#6  # C-RT-B: plain AsyncStream
 Sources/FabricRuntime/Receipts/ReceiptGateDriver.swift:task-group#1  # C-RT-A: raw task group
 Sources/FabricRuntime/Registration/AgentRegistrar.swift:async-stream#1  # C-RT-B: plain AsyncStream
 Sources/FabricRuntime/Responses/ActivationRelay.swift:task-group#1  # C-RT-B: raw task group
@@ -276,17 +272,6 @@ Sources/FabricRuntime/Supervision/DeliveryWatchdog.swift:task-group#1  # C-RT-B:
 Sources/FabricRuntime/Supervision/LoopSupervisor.swift:task-group#1  # C-RT-B: raw task group
 Sources/FabricRuntime/Supervision/RuntimeBroadcast.swift:async-stream#1  # C-RT-B: plain AsyncStream
 Sources/FabricRuntime/Supervision/RuntimeBroadcast.swift:async-stream#2  # C-RT-B: plain AsyncStream
-Sources/FabricSync/Bootstrap/BootstrapJob.swift:task-group#1  # C-SYNC: raw task group
-Sources/FabricSync/Engine/SyncEngine+Response.swift:task-group#1  # C-SYNC: raw task group
-Sources/FabricSync/Engine/SyncEngine.swift:task-group#1  # C-SYNC: raw task group
-Sources/FabricSync/Engine/SyncEngineParts.swift:async-stream#1  # C-SYNC: plain AsyncStream
-Sources/FabricSync/Engine/SyncEngineParts.swift:async-stream#2  # C-SYNC: plain AsyncStream
-Sources/FabricSync/Engine/SyncEngineParts.swift:async-stream#3  # C-SYNC: plain AsyncStream
-Sources/FabricSync/Engine/SyncStopSwitch.swift:continuation#1  # C-SYNC: raw continuation
-Sources/FabricSync/Fetch/EventLoader.swift:continuation#1  # C-SYNC: raw continuation
-Sources/FabricSync/Pagination/GapFillWork.swift:continuation#1  # C-SYNC: raw continuation
-Sources/FabricSync/Send/Event/SendReadiness.swift:task-group#1  # C-SYNC: raw task group
-Sources/FabricSync/Send/Event/SendReadiness.swift:async-stream#1  # C-SYNC: plain AsyncStream
 Sources/FabricTestDoubles/PN/RecordingPresenter.swift:continuation#1  # C-MEDIA-VOIP-NOTIFY: raw continuation
 Sources/FabricTestDoubles/PN/RecordingPresenter.swift:async-stream#1  # C-MEDIA-VOIP-NOTIFY: plain AsyncStream
 Sources/FabricTestDoubles/PN/RecordingPresenter.swift:async-stream#2  # C-MEDIA-VOIP-NOTIFY: plain AsyncStream
