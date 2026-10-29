@@ -137,7 +137,7 @@ struct AccountOperationIntegrationTests {
     /// device ID, so the session is unattributed). Bob, who is no administrator, gets the typed `M_FORBIDDEN` from the reads and from
     /// the operation's request, which his facts claim `m.account_moderation` grants so that it reaches tuwunel (alice's
     /// operations read tuwunel's own capabilities, which grant her both actions).
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(2)))
+    @Test(.reservedServerSlots(1))
     func adminBehavesAgainstTuwunel() async throws {
         try await AccountOperationHarness.with { harness in
             // Arrange
@@ -152,7 +152,7 @@ struct AccountOperationIntegrationTests {
             var suspensions: [ModerationSwitch] = []
             for action in [ModerationAction.lock(.on), .lock(.off), .suspend(.on), .suspend(.off)] {
                 let intent = try await harness.submit(AccountOperationCommand(AdminModerationOperation(user: bob.userID, action: action)))
-                try await harness.run(until: intent, settles: .gone)
+                _ = try await harness.settle(intent, as: .gone)
                 switch action {
                 case .lock: locks.append(try await reads.lock(of: bob.userID, trace: trace))
                 case .suspend: suspensions.append(try await reads.suspension(of: bob.userID, trace: trace))
@@ -217,7 +217,7 @@ struct AccountOperationIntegrationTests {
     /// with the address in its body. tuwunel itself lists `m.3pid_changes: false`, which withholds both operations
     /// before they are sent (EI 1.34), so the proxy answers `/capabilities` as a server that allows contact changes
     /// for the operations to reach tuwunel's endpoints.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(2)))
+    @Test(.reservedServerSlots(1))
     func contactsListTokenRequestsAddAndDeleteAgainstTuwunel() async throws {
         try await AccountOperationHarness.with { harness in
             // Arrange
@@ -240,10 +240,10 @@ struct AccountOperationIntegrationTests {
             let phone = await netOutcome { () async throws(NetworkFailure) in
                 try await tokens.contactPhone(PhoneNumber(country: "GB", number: "07700900000"), at: homeserver, trace: TraceID.random())
             }
-            try await harness.run(until: add, settles: .gone)
+            _ = try await harness.settle(add, as: .gone)
             let addReason = try await harness.terminalReason(of: add)
             let dismissed = try await harness.dismiss(add)
-            let removed = try await harness.run(until: remove, settles: .gone)
+            let removed = try await harness.settle(remove, as: .gone)
 
             // Assert
             let emailBody = try JSONDocument.parse(harness.sender.requests(.requestTokenTo3PIDEmail).first?.body ?? []).root

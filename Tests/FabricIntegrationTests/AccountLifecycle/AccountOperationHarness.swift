@@ -84,6 +84,31 @@ struct AccountOperationHarness: Sendable {
         return standing
     }
 
+    /// Runs the engine until `intent` settles as `settles` asks (or fails), reading the intent at every commit of the
+    /// store's feed, which the engine's own writes publish: no step polls or keeps a deadline (docs/TESTING.md 2); the
+    /// runner's watchdog is the only hang guard.
+    func settle(_ intent: IntentID, as settles: IntentSettling) async throws -> IntentStanding {
+        let engine = IntentEngine(writer: store.writer, readers: store.readers, feed: store.feed, kinds: kinds, conditions: AlwaysOnline(), time: .system, jitter: .none)
+        let task = Task { try await engine.run() }
+        defer { task.cancel() }
+        let harness = self
+        let standing = await CommitWait.until(feed: store.feed) { () async -> IntentStanding? in
+            guard let now = try? await harness.standing(of: intent) else {
+                return nil
+            }
+            switch (settles, now) {
+            case (.parked, .parked), (.gone, .gone), (_, .failed): return now
+            case (.parked, .running), (.parked, .gone), (.gone, .running), (.gone, .parked): return nil
+            }
+        }
+        task.cancel()
+        _ = await task.result
+        guard let standing else {
+            throw AccountOperationHarnessFailure.notSettled(intent)
+        }
+        return standing
+    }
+
     /// Where `intent` stands in the store.
     func standing(of intent: IntentID) async throws -> IntentStanding {
         let header = try await store.read { txn throws(StoreFailure) in try IntentRecords.header(of: intent, in: txn) }
@@ -269,4 +294,10 @@ struct CrossSigningResetOperation: AccountOperation {
 enum OperationHarnessError: Error {
     /// Something the harness reads was not there.
     case missing(String)
+}
+
+/// Why the harness could not answer.
+enum AccountOperationHarnessFailure: Error {
+    /// The wait for the intent ended (the task was cancelled) before it settled.
+    case notSettled(IntentID)
 }
