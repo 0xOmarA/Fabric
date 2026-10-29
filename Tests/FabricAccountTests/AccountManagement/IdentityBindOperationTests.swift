@@ -2,20 +2,19 @@ import FabricAPI
 import FabricAccount
 import FabricCore
 import FabricJSON
-import FabricTestScratchTesting
 import FabricWork
 import Testing
 
 /// The `account.administrativeContact` bind takes the identity server and its token from the account's identity session
 /// when its request is made (EI 1.37, `bind3PID`), never from its payload.
-@Suite(.scratchDirectory)
+@Suite
 struct IdentityBindOperationTests {
     /// Each refusal of the identity session ends the bind's step with its recorded code before any request: terms to
     /// accept as `M_TERMS_NOT_SIGNED`, no server chosen and a context without a session as not chosen, none wanted as off;
     /// a request failure of the session keeps its classification.
     @Test func sessionRefusalsEndTheBindWithTheirCodeAndSendNothing() async throws {
         // Arrange
-        let fixture = try await OperationKindFixture.make()
+        let fixture = try OperationKindFixture.make()
         let terms = IdentityTermsRequest(server: try IdentityServerURL(validating: "https://example.org"), policies: [])
         let answers: [IdentityAccessFailure] = [.termsRequired(terms), .unanswered, .disabled, .network(.connectivity(.refused))]
         let session = IdentityAccessDouble(.failure(.unanswered))
