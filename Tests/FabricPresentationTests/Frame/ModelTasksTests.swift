@@ -11,7 +11,8 @@ import Testing
 @MainActor
 struct ModelTasksTests {
     /// A cancelled task whose operation is still unwinding stays counted, and the count falls when the operation
-    /// returns.
+    /// returns. The operation waits inside an inner task, which is not cancelled with the outer one, so it goes on
+    /// until the latch opens.
     @Test func cancelledTaskStaysCountedUntilItsOperationReturns() async {
         // Arrange
         let tasks = ModelTasks()
@@ -19,7 +20,6 @@ struct ModelTasksTests {
         let release = EventLatch()
         tasks.spawn {
             started.open()
-            // An inner task is not cancelled with the outer one: the operation goes on until the latch opens.
             _ = await Task { await release.wait() }.value
         }
         await started.wait()
