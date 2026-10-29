@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricCore
 package import FabricRuntime
 package import FabricUI
 package import Foundation
@@ -75,7 +76,7 @@ package struct InterfaceParts {
             frames: frames, presentation: .onScreen, exporter: PlatformLogExporter(), chooser: PanelFileChooser(),
             activator: SystemActivation(), recording: recording, clock: SystemInstantClock(), locale: .autoupdatingCurrent,
             webSessions: SystemWebAuthSessionStarter(), prompts: SheetPrompts(), preferences: DefaultsWindowPreferences(defaults: .standard),
-            calls: WebRTCMedia(), systemSettings: WorkspaceSettingsOpener())
+            calls: WebRTCMedia(time: .system), systemSettings: WorkspaceSettingsOpener())
     }
 }
 

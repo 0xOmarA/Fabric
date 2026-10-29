@@ -202,7 +202,7 @@ or acceptance tests named in that document, written with the document's prefix (
 | C24 Migrations slow or half-applied | 100 ms steps, data jobs after the first frame, newer schema read-only (DC 2.6; BB 3.8) | DC `killMidMigrationResumes`, `newerSchemaOpensReadOnlyWithUnchangedHash` |
 | C25 Token advances without data | Final-segment position, idempotent upserts (BB 2.2; DC 6.4) | BB-A4, BB-A22 |
 | C26 Write failures silent | One classification at the SQLite boundary; absence only from rows (BB 5.2; DC 2.3) | BB-A10, DC `diskFullNeverShowsUnencryptedForEncryptedRoom` |
-| C27 Processes share one store | Section BB 3 (lock, fence, version-keyed caches, checkpoint rule) | BB-A1, BB-A2, BB-A3, BB-A7, DC `truncateCheckpointDefersWhileOtherProcessReads` |
+| C27 Processes share one store | Section BB 3 (lock, fence, version-keyed caches, checkpoint rule) | BB-A1, BB-A2, BB-A3, BB-A7, DC `truncateCheckpointDefersWhileASecondConnectionReads` |
 | C28 Monolithic cache blobs | Normalised schema, delta writes, row cap (DC 3) | DC `twoThousandRoomsColdStartAndIncrementalWriteVolume` |
 | C29 Store keys inaccessible | Key before store, key check, wait states, never wipe (EI 1.6, 1.7; DC 2.4) | EI `keychainUnavailable30sThenOpens`, DC `sealingKeyUnavailableRendersPlaceholdersAndWritesNothing` |
 | C30 Recovery wipes data | `DestructiveConsent`; retirement keeps the store byte-identical (BB 5.4; EI 1.7) | BB-A10, EI `definitiveAuthAndStorageFaultsLeaveStoreAndKeyByteIdentical` |

@@ -152,7 +152,7 @@ extension CallSessionRegistry {
 
     /// The outcome of a share: at once when the engine already answered, otherwise once it does.
     func outcome(of ticket: ShareTicket) async -> ScreenShareOutcome {
-        await withCheckedContinuation { (caller: CheckedContinuation<ScreenShareOutcome, Never>) in
+        await TrackedContinuation.wait { (caller: TrackedResumer<ScreenShareOutcome, Never>) in
             switch shares[ticket] {
             case .finished(let outcome):
                 shares[ticket] = nil
@@ -231,7 +231,7 @@ extension CallSessionRegistry {
     }
 
     /// The wake-up for `deadline` fired.
-    func woke(at deadline: CallInstant) async {
+    func woke(at deadline: ClockReading) async {
         if timer == deadline {
             timer = nil
         }

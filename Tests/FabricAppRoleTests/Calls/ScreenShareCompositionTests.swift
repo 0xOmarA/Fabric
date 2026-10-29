@@ -126,7 +126,7 @@ struct ScreenShareCompositionTests {
     /// nothing is captured.
     @Test func runningAppsPickedScreensAreTheEnginesContent() throws {
         // Arrange
-        let parts = WebRTCMedia().media()
+        let parts = WebRTCMedia(time: .system).media()
         let engine = try #require(parts.engine as? WebRTCCallEngine)
 
         // Act

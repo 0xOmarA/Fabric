@@ -27,11 +27,11 @@ final class LocalMedia {
         self.video = video
     }
 
-    /// Creates the tracks of `plan` and starts their capture; a capture that fails to start throws, with every
-    /// capture already started stopped again.
+    /// Creates the tracks of `plan` and starts their capture, synthetic frames timed on `time`; a capture that fails to
+    /// start throws, with every capture already started stopped again.
     static func start(
         _ plan: CapturePlan, factory: RTCPeerConnectionFactory, screen: (ScreenShareSelection) -> SCContentFilter?,
-        report: @escaping @Sendable (BridgeEvent) -> Void
+        report: @escaping @Sendable (BridgeEvent) -> Void, time: TimeSource
     ) async throws(CallMediaFailure) -> LocalMedia {
         let audio: LocalAudio =
             switch plan.audio {
@@ -48,7 +48,7 @@ final class LocalMedia {
             video = .none
         case .synthetic:
             let source = factory.videoSource()
-            let capture = SyntheticCapture(source: source)
+            let capture = SyntheticCapture(source: source, time: time)
             capture.start()
             video = .synthetic(capture, factory.videoTrack(with: source, trackId: "fabric-video"))
         case .camera(let choice):

@@ -24,7 +24,7 @@ struct EncryptionScenario: Sendable {
     /// Runs `body` against a fresh server, proxy, coordinator and device, and tears everything down; the
     /// device's keys are published before `body` or left to the engine `body` runs, as `keys` says.
     static func with<Result: Sendable>(
-        policy: any SharingPolicySource = DefaultSharingPolicy(), keys: KeyPublication = .beforeTest,
+        policy: any SharingPolicySource = FixedSharingPolicy(.crossSignedOrIdentityless), keys: KeyPublication = .beforeTest,
         _ body: @Sendable (EncryptionScenario) async throws -> Result
     ) async throws -> Result {
         let instance = try await TuwunelInstance.start(InstanceVariant(suite: "e2ee-encryption"))

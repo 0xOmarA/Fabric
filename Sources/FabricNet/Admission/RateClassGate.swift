@@ -1,11 +1,14 @@
 import FabricAPI
+import FabricCore
 internal import Synchronization
 
 /// Concurrency slots per account (or anonymous homeserver) and rate class, the last admission step
 /// (ES 1.3.5).
 ///
 /// A `Mutex`-guarded class, not actor state, because an exchange returns its slot from the transport's
-/// completion callback the moment the answer is in, even when every caller has already left. Waiters are
+/// completion callback the moment the answer is in, even when every caller has already left. A slot wait is a
+/// tracked wait (backbone 3.7): the waiter is idle while it waits, and the release that grants it counts it busy before
+/// resuming it, whatever thread the release runs on. Waiters are
 /// resumed in the class's order: priority then arrival for most classes, arrival only for maintenance and
 /// authentication, and for media downloads priority then the newest interest first, with two extra slots
 /// that only prefetches use and only while no visible download waits.
@@ -42,14 +45,14 @@ final class RateClassGate: Sendable {
     func wait(for ticket: SlotTicket, priority: RequestPriority) async throws(CancellationError) -> SlotGrant {
         let key = ticket.key
         let result = await withTaskCancellationHandler {
-            await withCheckedContinuation { (continuation: CheckedContinuation<SlotWaitResult, Never>) in
+            await TrackedContinuation.wait { (resumer: TrackedResumer<SlotWaitResult, Never>) in
                 let immediate = pools.withLock { pools in
                     pools[key, default: SlotPool(key: key)].arrive(
-                        SlotWaiter(ticket: ticket.number, priority: priority, continuation: continuation),
+                        SlotWaiter(ticket: ticket.number, priority: priority, resumer: resumer),
                         state: Task.isCancelled ? .cancelled : .live)
                 }
                 if let immediate {
-                    continuation.resume(returning: immediate)
+                    resumer.resume(returning: immediate)
                 }
             }
         } onCancel: {
@@ -72,7 +75,7 @@ final class RateClassGate: Sendable {
             pools[grant.key] = pool.isIdle ? nil : pool
             return started
         }
-        started.forEach { $0.continuation.resume(returning: .granted($0.grant)) }
+        started.forEach { $0.resumer.resume(returning: .granted($0.grant)) }
     }
 
     /// The slots of `key` in use, for tests.
@@ -126,7 +129,7 @@ private enum SlotWaitResult: Sendable {
 /// Whether the arriving task was already cancelled when it reached the pool.
 ///
 /// The cancellation handler can run before the waiter arrives; `RateClassGate.wait(for:priority:)` samples
-/// `Task.isCancelled` inside the continuation so a cancelled task never takes a slot it will not use.
+/// `Task.isCancelled` while it registers the wait, so a cancelled task never takes a slot it will not use.
 private enum ArrivalState {
     /// The task is still running and competes for a slot.
     case live
@@ -151,8 +154,8 @@ private struct SlotWaiter {
     let ticket: Int
     /// Its priority.
     let priority: RequestPriority
-    /// How to start it.
-    let continuation: CheckedContinuation<SlotWaitResult, Never>
+    /// How to start it: a tracked wait, counted busy again by whichever task grants or withdraws it.
+    let resumer: TrackedResumer<SlotWaitResult, Never>
 }
 
 /// A waiter that was granted a slot by a release.
@@ -160,7 +163,7 @@ private struct GrantedWaiter {
     /// The grant.
     let grant: SlotGrant
     /// How to start it.
-    let continuation: CheckedContinuation<SlotWaitResult, Never>
+    let resumer: TrackedResumer<SlotWaitResult, Never>
 }
 
 /// One pool's slots and queue.
@@ -208,15 +211,15 @@ private struct SlotPool {
         return nil
     }
 
-    /// A waiter's task was cancelled: its continuation, or a note when it has not arrived yet.
-    mutating func withdraw(_ ticket: Int) -> CheckedContinuation<SlotWaitResult, Never>? {
+    /// A waiter's task was cancelled: its resumer, or a note when it has not arrived yet.
+    mutating func withdraw(_ ticket: Int) -> TrackedResumer<SlotWaitResult, Never>? {
         guard let index = waiters.firstIndex(where: { $0.ticket == ticket }) else {
             if !mainRunning.contains(ticket) && !prefetchRunning.contains(ticket) {
                 withdrawn.insert(ticket)
             }
             return nil
         }
-        return waiters.remove(at: index).continuation
+        return waiters.remove(at: index).resumer
     }
 
     /// Frees `grant`'s slot and grants every waiter that now fits, in the pool's order.
@@ -226,7 +229,7 @@ private struct SlotPool {
         var started: [GrantedWaiter] = []
         while let next = nextEligible() {
             let waiter = waiters.remove(at: next.index)
-            started.append(GrantedWaiter(grant: take(next.lane, ticket: waiter.ticket), continuation: waiter.continuation))
+            started.append(GrantedWaiter(grant: take(next.lane, ticket: waiter.ticket), resumer: waiter.resumer))
         }
         return started
     }

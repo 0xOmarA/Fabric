@@ -41,7 +41,9 @@ package actor CallSessionRegistry {
     /// The ICE servers.
     let iceServers: any IceServerSource
     /// The call clock.
-    let clock: CallClock
+    let clock: OpenedClock
+    /// The tracked tasks `run()`'s children belong to (backbone 3.7).
+    let tasks: Activity
     /// Every session not yet retired, by serial.
     var slots: [SessionSerial: SessionSlot] = [:]
     /// The live session of each room.
@@ -53,23 +55,13 @@ package actor CallSessionRegistry {
     /// The next session serial.
     var nextSerial = SessionSerial(1)
     /// The deadline of the wake-up last requested from `run()`, while any session has one.
-    var timer: CallInstant?
-    /// How far one `shareScreen(_:in:)` call is.
-enum ShareProgress {
-    /// The engine has not answered and nobody waits yet.
-    case running
-    /// The caller waits for the engine's answer.
-    case awaited(CheckedContinuation<ScreenShareOutcome, Never>)
-    /// The engine answered before the caller started waiting.
-    case finished(ScreenShareOutcome)
-}
-
-/// Work for `run()`: event subscriptions and wake-ups, consumed by its one task group.
-    let jobs: AsyncStream<RegistryJob>
+    var timer: ClockReading?
+    /// Work for `run()`: event subscriptions and wake-ups, consumed by its one task group.
+    let jobs: TrackedStream<RegistryJob>
     /// The producing side of `jobs`.
-    let jobSink: AsyncStream<RegistryJob>.Continuation
+    let jobSink: TrackedStream<RegistryJob>.Continuation
     /// Observers of session changes.
-    var observers: [Int: AsyncStream<CallSessionSnapshot>.Continuation] = [:]
+    var observers: [Int: TrackedStream<CallSessionSnapshot>.Continuation] = [:]
     /// The next observer key.
     var nextObserver = 0
     /// Screen shares the engine has not answered yet or whose caller has not collected the answer, by ticket.
@@ -86,27 +78,32 @@ enum ShareProgress {
         self.engine = engine
         self.sender = sender
         self.iceServers = iceServers
-        clock = CallClock(time)
-        (jobs, jobSink) = AsyncStream.makeStream(of: RegistryJob.self)
+        clock = OpenedClock.continuous(of: time)
+        tasks = time.activity
+        /// The job queue `run()` reads and its feeding side.
+        let jobPair = TrackedStream<RegistryJob>.makeStream()
+        jobs = jobPair.stream
+        jobSink = jobPair.continuation
     }
 
     /// Runs the registry's background work until cancelled: follows each prepared media session's event stream
     /// (until the engine finishes it at `end`) and wakes up at the earliest deadline. Run once, by the owner of
-    /// the registry's task tree.
+    /// the registry's task tree. Every child is a tracked task of the time source's activity, so a manual clock sees the
+    /// registry settle (backbone 3.7).
     package func run() async {
         let clock = clock
         let engine = engine
-        await withDiscardingTaskGroup { group in
+        await withTrackedDiscardingTaskGroup(in: tasks) { group in
             for await job in jobs {
                 switch job {
                 case .follow(let session):
-                    group.addTask {
+                    group.addTask("voip.follow") {
                         for await event in engine.events(session) {
                             await self.deliver(event, from: session)
                         }
                     }
                 case .wake(let deadline):
-                    group.addTask {
+                    group.addTask("voip.wake") {
                         do {
                             try await clock.sleep(until: deadline)
                         } catch {
@@ -270,12 +267,12 @@ enum ShareProgress {
 
     /// Every session change from now on, ending with each session's `ended` snapshot; an observer whose stream
     /// was dropped is forgotten at the next change.
-    package func updates() -> AsyncStream<CallSessionSnapshot> {
-        let (stream, continuation) = AsyncStream.makeStream(of: CallSessionSnapshot.self)
+    package func updates() -> TrackedStream<CallSessionSnapshot> {
+        let updates = TrackedStream<CallSessionSnapshot>.makeStream()
         let key = nextObserver
         nextObserver += 1
-        observers[key] = continuation
-        return stream
+        observers[key] = updates.continuation
+        return updates.stream
     }
 
     /// Applies a user action to the room's session.
@@ -322,12 +319,22 @@ struct FinishedCall: Sendable, Equatable {
     let reason: CallEndReason
 }
 
+/// How far one `shareScreen(_:in:)` call is.
+enum ShareProgress {
+    /// The engine has not answered and nobody waits yet.
+    case running
+    /// The caller waits for the engine's answer, a tracked wait (backbone 3.7).
+    case awaited(TrackedResumer<ScreenShareOutcome, Never>)
+    /// The engine answered before the caller started waiting.
+    case finished(ScreenShareOutcome)
+}
+
 /// Background work `run()` carries out.
 enum RegistryJob: Sendable {
     /// Follow a prepared media session's events.
     case follow(MediaSessionID)
     /// Apply the deadlines due at this instant.
-    case wake(CallInstant)
+    case wake(ClockReading)
 }
 
 /// What a registry holds, for diagnostics and tests.
