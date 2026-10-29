@@ -16,10 +16,11 @@ struct IdentityLogoutJournalTests {
     /// logout leaves the journal's outcome as the homeserver's.
     @Test func signingOutLogsOutOfTheIdentityServer() async throws {
         // Arrange
-        let fixture = try await JournalFixture.make()
+        let open = try await JournalFixture.writing()
+        let fixture = open.fixture
         let server = try IdentityServerURL(validating: "https://id.example.org")
         let other = try IdentityServerURL(validating: "https://down.example.org")
-        let writer = try await fixture.custody.writer()
+        let writer = open.writer
         _ = try await writer.write(.commandImport(TraceID.random()), context: CustodyFixture.context) { txn throws(StoreFailure) in
             try IdentitySessionRecord.store(IdentityAccessToken("identity-token"), for: server, in: &txn)
             try IdentitySessionRecord.store(IdentityAccessToken("other-token"), for: other, in: &txn)
