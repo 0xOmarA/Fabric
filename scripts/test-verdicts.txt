@@ -338,9 +338,9 @@ FabricSyncTests.SendPrerequisiteTests/unrecognizedMediaCreateFallsBackToDirectUp
 FabricSyncTests.SendQueueTests/contentAboveTheEventLimitIsBlockedBeforeAnyRequest | wall-clock-wait | e15803ce | pending U-SYNC-SEND
 FabricSyncTests.SendQueueTests/failedHeadBlocksTheRoomUntilRetried | wall-clock-wait | e15803ce | pending U-SYNC-SEND
 FabricSyncTests.SendQueueTests/queuedSendsGoOutOnceInLaneOrderWithTheirTransactionIds | wall-clock-wait | e15803ce | pending U-SYNC-SEND
-FabricSyncTests.SpaceGraphTests/childrenFollowSpecOrderAndClaimsAreNotShown | wall-clock-wait | e15803ce | pending U-SYNC-MODEL
-FabricSyncTests.SpaceGraphTests/spaceClosureStopsAtSixteenLevels | wall-clock-wait | e15803ce | pending U-SYNC-MODEL
-FabricSyncTests.SpaceGraphTests/spaceCycleDoesNotHang | stopwatch-budget | e15803ce | pending U-SYNC-MODEL
+FabricSyncTests.SpaceGraphTests/childrenFollowSpecOrderAndClaimsAreNotShown | wall-clock-wait | e15803ce | replaced-by FabricSyncTests.SpaceGraphClosureTests/childrenShowInSpecOrderWhileEmptyViasAndBareParentClaimsStayHidden
+FabricSyncTests.SpaceGraphTests/spaceClosureStopsAtSixteenLevels | wall-clock-wait | e15803ce | replaced-by FabricSyncTests.SpaceGraphClosureTests/spaceChainOfTwentyIsWalkedSixteenLevelsWithOneEdgeReadPerLevel
+FabricSyncTests.SpaceGraphTests/spaceCycleDoesNotHang | stopwatch-budget | e15803ce | replaced-by FabricSyncTests.SpaceGraphClosureTests/spaceCycleReadsEachSpaceEdgeOnce
 FabricSyncTests.SyncEngineCatchUpBudgetTests/largeCatchUpAppliesInBoundedSegmentsAndResumesAfterKillInOneProcess | stopwatch-budget | e15803ce | replaced-by FabricSyncTests.SyncEngineCatchUpResumeTests/catchUpStoppedAtAUnitBoundaryAndRequestedAgainEqualsTheUninterruptedStore
 FabricSyncTests.SyncEngineLargeRoomTests/deltaKilledBetweenStatePartsResumesWithReferenceMemberCoverage | wall-clock-wait | e15803ce | replaced-by FabricSyncTests.SyncEngineLargeRoomTests/deltaStoppedBetweenStatePartsResumesWithReferenceMemberCoverage
 FabricSyncTests.SyncEngineLargeRoomTests/deltaKilledBetweenStatePartsThenDeliveredWholeRestoresMemberCoverage | wall-clock-wait | e15803ce | replaced-by FabricSyncTests.SyncEngineLargeRoomTests/deltaStoppedBetweenStatePartsThenDeliveredWholeRestoresMemberCoverage
