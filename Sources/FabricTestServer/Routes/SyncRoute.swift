@@ -1,0 +1,192 @@
+import FabricCore
+import FabricJSON
+
+/// `/sync` from the model's stream: every event, to-device message, account-data write and device-list change takes the
+/// next stream position, and `next_batch` is `m<position>`.
+///
+/// For a device and `since` the answer holds what has a later position and concerns the device:
+/// - `rooms.join`: a room joined at `since` gives its later events, with `limited: false`; a room joined since (or
+///   every joined room of an initial sync) gives the last `timelineLimit` events, `limited` when older ones exist, and
+///   the state before them;
+/// - `rooms.invite`: a room the user was invited to since, with stripped `create`, `join_rules`, `name`, the inviter's
+///   membership and the invite;
+/// - `rooms.leave`: a room the user left since, with the events up to the leave (an initial sync lists none);
+/// - `account_data` and each joined room's `account_data`: the latest write of each type;
+/// - `to_device`: the device's queued messages (`content`, `sender`, `type`); a `/sync` from a position acknowledges and
+///   drops the messages up to it, so repeating a `since` delivers its messages again, as tuwunel does;
+/// - `device_lists.changed`: users whose keys changed and who share a joined room with the user (incremental only);
+/// - `device_one_time_keys_count` and `device_unused_fallback_key_types`, always.
+///
+/// An incremental answer with no rooms, account data, to-device messages or device-list changes is not given: the
+/// request is left to the server's long-poll rule, and any later write that concerns the device answers it.
+extension ModelState {
+    /// The `/sync` answer for `device` from `since` (absent for an initial sync), or `nil` when an incremental answer
+    /// would be empty.
+    mutating func sync(for device: DeviceRef, since: Int?) -> ServerResponse? {
+        guard let index = deviceIndex(device) else {
+            return nil
+        }
+        if let since {
+            devices[index].toDevice.removeAll { $0.position <= since }
+        }
+        let user = device.user
+        let from = since ?? 0
+        let rooms = roomSections(for: user, since: since)
+        let accountData = latestAccountData(of: user, room: nil, after: from)
+        let toDevice = devices[index].toDevice.filter { $0.position > from }
+        let changed =
+            since == nil
+            ? [] : Set(deviceListChanges.filter { $0.position > from && sharesRoom(user, with: $0.user) }.map(\.user)).sorted()
+        let empty = rooms.isEmpty && accountData.isEmpty && toDevice.isEmpty && changed.isEmpty
+        if since != nil, empty {
+            return nil
+        }
+        var members = [ModelMember("next_batch", .string("m\(position)"))]
+        if !accountData.isEmpty {
+            members.append(ModelMember("account_data", .members([ModelMember("events", .array(accountData))])))
+        }
+        if !rooms.isEmpty {
+            members.append(ModelMember("rooms", .members(rooms)))
+        }
+        if !toDevice.isEmpty {
+            let events = toDevice.map { message -> JSONValue in
+                .members([
+                    ModelMember("content", message.content), ModelMember("sender", .string(message.sender)),
+                    ModelMember("type", .string(message.type)),
+                ])
+            }
+            members.append(ModelMember("to_device", .members([ModelMember("events", .array(events))])))
+        }
+        if !changed.isEmpty {
+            members.append(
+                ModelMember("device_lists", .members([ModelMember("changed", .array(changed.map { .string($0) }))])))
+        }
+        members.append(ModelMember("device_one_time_keys_count", devices[index].oneTimeKeyCounts))
+        members.append(ModelMember("device_unused_fallback_key_types", devices[index].unusedFallbackTypes))
+        return .ok(.members(members))
+    }
+
+    /// The `join`, `invite` and `leave` sections that have something for `user` after `since`.
+    private func roomSections(for user: String, since: Int?) -> [ModelMember] {
+        var joined: [ModelMember] = []
+        var invited: [ModelMember] = []
+        var left: [ModelMember] = []
+        for id in roomOrder {
+            guard let room = rooms[id], let now = room.membership(of: user) else {
+                continue
+            }
+            let before = since.flatMap { room.membership(of: user, atPosition: $0) }
+            switch now {
+            case "join":
+                if let section = joinedSection(room, user: user, since: before == "join" ? since : nil) {
+                    joined.append(ModelMember(id, section))
+                }
+            case "invite" where before != "invite":
+                invited.append(ModelMember(id, invitedSection(room, user: user)))
+            case "leave", "ban":
+                if let since, ["join", "invite"].contains(before) {
+                    left.append(ModelMember(id, leftSection(room, user: user, since: since)))
+                }
+            default:
+                continue
+            }
+        }
+        var sections: [ModelMember] = []
+        if !invited.isEmpty {
+            sections.append(ModelMember("invite", .members(invited)))
+        }
+        if !joined.isEmpty {
+            sections.append(ModelMember("join", .members(joined)))
+        }
+        if !left.isEmpty {
+            sections.append(ModelMember("leave", .members(left)))
+        }
+        return sections
+    }
+
+    /// A joined room's section: incremental from `since` when the user was joined then, else from the last
+    /// `timelineLimit` events with the state before them; `nil` when an incremental one has nothing.
+    private func joinedSection(_ room: RoomRecord, user: String, since: Int?) -> JSONValue? {
+        let accountData = latestAccountData(of: user, room: room.id, after: since ?? 0)
+        var members: [ModelMember] = []
+        if let since {
+            let events = room.events.filter { $0.position > since }
+            guard !events.isEmpty || !accountData.isEmpty else {
+                return nil
+            }
+            members.append(
+                ModelMember(
+                    "timeline",
+                    .members([
+                        ModelMember("events", .array(events.map { $0.clientEvent(for: user) })),
+                        ModelMember("limited", false), ModelMember("prev_batch", .string("m\(since)")),
+                    ])))
+        } else {
+            let start = max(room.events.count &- timelineLimit, 0)
+            let state = room.events(of: room.state(after: start))
+            members.append(
+                ModelMember("state", .members([ModelMember("events", .array(state.map { $0.clientEvent(for: user) }))])))
+            members.append(
+                ModelMember(
+                    "timeline",
+                    .members([
+                        ModelMember("events", .array(room.events[start...].map { $0.clientEvent(for: user) })),
+                        ModelMember("limited", .bool(start > 0)),
+                        ModelMember("prev_batch", .string("m\(start > 0 ? room.events[start &- 1].position : 0)")),
+                    ])))
+        }
+        if !accountData.isEmpty {
+            members.append(ModelMember("account_data", .members([ModelMember("events", .array(accountData))])))
+        }
+        return .members(members)
+    }
+
+    /// An invited room's section: the stripped state an invitee sees.
+    private func invitedSection(_ room: RoomRecord, user: String) -> JSONValue {
+        let invite = room.state[StateKey(type: "m.room.member", key: user)].map { room.events[$0] }
+        var keys = [StateKey(type: "m.room.create", key: ""), StateKey(type: "m.room.join_rules", key: "")]
+        keys.append(StateKey(type: "m.room.name", key: ""))
+        if let inviter = invite?.sender {
+            keys.append(StateKey(type: "m.room.member", key: inviter))
+        }
+        keys.append(StateKey(type: "m.room.member", key: user))
+        let events = keys.compactMap { room.state[$0] }.map { room.events[$0].stripped }
+        return .members([ModelMember("invite_state", .members([ModelMember("events", .array(events))]))])
+    }
+
+    /// A left room's section: the events after `since` up to and including the user's latest membership change.
+    private func leftSection(_ room: RoomRecord, user: String, since: Int) -> JSONValue {
+        let end = room.state[StateKey(type: "m.room.member", key: user)] ?? (room.events.count &- 1)
+        let events = room.events[...end].filter { $0.position > since }
+        return .members([
+            ModelMember(
+                "timeline",
+                .members([
+                    ModelMember("events", .array(events.map { $0.clientEvent(for: user) })), ModelMember("limited", false),
+                ]))
+        ])
+    }
+
+    /// The latest account data of each type `user` wrote after `position`, global or of `room`, oldest type first.
+    func latestAccountData(of user: String, room: String?, after position: Int) -> [JSONValue] {
+        var latest: [String: AccountDataEntry] = [:]
+        var order: [String] = []
+        for entry in accountData where entry.user == user && entry.room == room && entry.position > position {
+            if latest[entry.type] == nil {
+                order.append(entry.type)
+            }
+            latest[entry.type] = entry
+        }
+        return order.compactMap { latest[$0] }.map { entry in
+            .members([ModelMember("content", entry.content), ModelMember("type", .string(entry.type))])
+        }
+    }
+
+    /// The stream position a `since` token names: `m<position>`, or `nil` for a token the model did not issue.
+    static func position(of token: String) -> Int? {
+        guard token.hasPrefix("m"), let value = Int(token.dropFirst()), value >= 0 else {
+            return nil
+        }
+        return value
+    }
+}
