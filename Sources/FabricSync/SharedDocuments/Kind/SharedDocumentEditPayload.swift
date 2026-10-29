@@ -209,7 +209,7 @@ extension SharedDocumentEdit {
         case .keyBackup, .secretStorageKey, .secret, .defaultKey, .rollbackMarker:
             .identity
         case .direct, .ignoredUsers, .recentEmoji, .invitePermission, .imagePackRooms, .powerLevels, .pinnedEvents, .imagePack, .serverACL,
-            .spaceChild, .topic, .pushRule, .roomTags:
+            .spaceChild, .topic, .pushRule, .roomTags, .identityServer, .acceptedTerms:
             .user
         }
     }

@@ -4169,5 +4169,555 @@
       "errcode": "M_FORBIDDEN",
       "error": "Application service has not registered this user."
     }
+  },
+  {
+    "operationId": "identity.getValidated3pidV2",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+      "medium": "email",
+      "validated_at": 1457622739026,
+      "address": "louise@bobs.burgers"
+    }
+  },
+  {
+    "operationId": "identity.getValidated3pidV2",
+    "kind": "response",
+    "status": 400,
+    "name": "response",
+    "value": {
+      "errcode": "M_SESSION_NOT_VALIDATED",
+      "error": "This validation session has not yet been completed"
+    }
+  },
+  {
+    "operationId": "identity.getValidated3pidV2",
+    "kind": "response",
+    "status": 403,
+    "name": "response",
+    "value": {
+      "errcode": "M_TERMS_NOT_SIGNED",
+      "error": "Please accept our updated terms of service before continuing"
+    }
+  },
+  {
+    "operationId": "identity.getValidated3pidV2",
+    "kind": "response",
+    "status": 404,
+    "name": "response",
+    "value": {
+      "errcode": "M_NO_VALID_SESSION",
+      "error": "No valid session was found matching that sid and client secret"
+    }
+  },
+  {
+    "operationId": "identity.bindV2",
+    "kind": "request",
+    "status": null,
+    "name": "schema.example",
+    "value": {
+      "sid": "1234",
+      "client_secret": "monkeys_are_GREAT",
+      "mxid": "@ears:matrix.org"
+    }
+  },
+  {
+    "operationId": "identity.bindV2",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+      "address": "louise@bobs.burgers",
+      "medium": "email",
+      "mxid": "@ears:matrix.org",
+      "not_before": 1428825849161,
+      "not_after": 4582425849161,
+      "ts": 1428825849161,
+      "signatures": {
+        "matrix.org": {
+          "ed25519:0": "ENiU2YORYUJgE6WBMitU0mppbQjidDLanAusj8XS2nVRHPu+0t42OKA/r6zV6i2MzUbNQ3c3MiLScJuSsOiVDQ"
+        }
+      }
+    }
+  },
+  {
+    "operationId": "identity.bindV2",
+    "kind": "response",
+    "status": 400,
+    "name": "response",
+    "value": {
+      "errcode": "M_SESSION_NOT_VALIDATED",
+      "error": "This validation session has not yet been completed"
+    }
+  },
+  {
+    "operationId": "identity.bindV2",
+    "kind": "response",
+    "status": 403,
+    "name": "response",
+    "value": {
+      "errcode": "M_TERMS_NOT_SIGNED",
+      "error": "Please accept our updated terms of service before continuing"
+    }
+  },
+  {
+    "operationId": "identity.bindV2",
+    "kind": "response",
+    "status": 404,
+    "name": "response",
+    "value": {
+      "errcode": "M_NO_VALID_SESSION",
+      "error": "No valid session was found matching that sid and client secret"
+    }
+  },
+  {
+    "operationId": "identity.unbindV2",
+    "kind": "request",
+    "status": null,
+    "name": "schema.example",
+    "value": {
+      "sid": "1234",
+      "client_secret": "monkeys_are_GREAT",
+      "mxid": "@ears:example.org",
+      "threepid": {
+        "medium": "email",
+        "address": "monkeys_have_ears@example.org"
+      }
+    }
+  },
+  {
+    "operationId": "identity.unbindV2",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+    }
+  },
+  {
+    "operationId": "identity.unbindV2",
+    "kind": "response",
+    "status": 403,
+    "name": "response",
+    "value": {
+      "errcode": "M_FORBIDDEN",
+      "error": "Invalid homeserver signature"
+    }
+  },
+  {
+    "operationId": "identity.registerAccount",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+      "token": "abc123_OpaqueString"
+    }
+  },
+  {
+    "operationId": "identity.getAccount",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+      "user_id": "@alice:example.org"
+    }
+  },
+  {
+    "operationId": "identity.getAccount",
+    "kind": "response",
+    "status": 403,
+    "name": "response",
+    "value": {
+      "errcode": "M_TERMS_NOT_SIGNED",
+      "error": "Please accept our updated terms of service before continuing"
+    }
+  },
+  {
+    "operationId": "identity.logout",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+    }
+  },
+  {
+    "operationId": "identity.logout",
+    "kind": "response",
+    "status": 401,
+    "name": "response",
+    "value": {
+      "errcode": "M_UNKNOWN_TOKEN",
+      "error": "Unrecognised access token"
+    }
+  },
+  {
+    "operationId": "identity.logout",
+    "kind": "response",
+    "status": 403,
+    "name": "response",
+    "value": {
+      "errcode": "M_TERMS_NOT_SIGNED",
+      "error": "Please accept our updated terms of service before continuing"
+    }
+  },
+  {
+    "operationId": "identity.emailRequestTokenV2",
+    "kind": "response",
+    "status": 400,
+    "name": "response",
+    "value": {
+      "errcode": "M_INVALID_EMAIL",
+      "error": "The email address is not valid"
+    }
+  },
+  {
+    "operationId": "identity.emailRequestTokenV2",
+    "kind": "response",
+    "status": 403,
+    "name": "response",
+    "value": {
+      "errcode": "M_TERMS_NOT_SIGNED",
+      "error": "Please accept our updated terms of service before continuing"
+    }
+  },
+  {
+    "operationId": "identity.emailSubmitTokenPostV2",
+    "kind": "request",
+    "status": null,
+    "name": "schema.example",
+    "value": {
+      "sid": "1234",
+      "client_secret": "monkeys_are_GREAT",
+      "token": "atoken"
+    }
+  },
+  {
+    "operationId": "identity.emailSubmitTokenPostV2",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+      "success": true
+    }
+  },
+  {
+    "operationId": "identity.emailSubmitTokenPostV2",
+    "kind": "response",
+    "status": 400,
+    "name": "response",
+    "value": {
+      "errcode": "M_TOKEN_INCORRECT",
+      "error": "The token is incorrect"
+    }
+  },
+  {
+    "operationId": "identity.emailSubmitTokenPostV2",
+    "kind": "response",
+    "status": 403,
+    "name": "response",
+    "value": {
+      "errcode": "M_TERMS_NOT_SIGNED",
+      "error": "Please accept our updated terms of service before continuing"
+    }
+  },
+  {
+    "operationId": "identity.emailSubmitTokenGetV2",
+    "kind": "response",
+    "status": 403,
+    "name": "response",
+    "value": {
+      "errcode": "M_TERMS_NOT_SIGNED",
+      "error": "Please accept our updated terms of service before continuing"
+    }
+  },
+  {
+    "operationId": "identity.blindlySignStuffV2",
+    "kind": "request",
+    "status": null,
+    "name": "schema.example",
+    "value": {
+      "mxid": "@foo:bar.com",
+      "token": "sometoken",
+      "private_key": "base64encodedkey"
+    }
+  },
+  {
+    "operationId": "identity.blindlySignStuffV2",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+      "mxid": "@foo:bar.com",
+      "sender": "@baz:bar.com",
+      "signatures": {
+        "my.id.server": {
+          "ed25519:0": "def987"
+        }
+      },
+      "token": "abc123"
+    }
+  },
+  {
+    "operationId": "identity.blindlySignStuffV2",
+    "kind": "response",
+    "status": 403,
+    "name": "response",
+    "value": {
+      "errcode": "M_TERMS_NOT_SIGNED",
+      "error": "Please accept our updated terms of service before continuing"
+    }
+  },
+  {
+    "operationId": "identity.blindlySignStuffV2",
+    "kind": "response",
+    "status": 404,
+    "name": "response",
+    "value": {
+      "errcode": "M_UNRECOGNIZED",
+      "error": "Didn't recognize token"
+    }
+  },
+  {
+    "operationId": "identity.getHashDetails",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+      "lookup_pepper": "matrixrocks",
+      "algorithms": [
+        "none",
+        "sha256"
+      ]
+    }
+  },
+  {
+    "operationId": "identity.lookupUsersV2",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+      "mappings": {
+        "4kenr7N9drpCJ4AfalmlGQVsOn3o2RHjkADUpXJWZUc": "@alice:example.org"
+      }
+    }
+  },
+  {
+    "operationId": "identity.lookupUsersV2",
+    "kind": "response",
+    "status": 400,
+    "name": "response",
+    "value": {
+      "errcode": "M_INVALID_PEPPER",
+      "error": "Unknown or invalid pepper - has it been rotated?"
+    }
+  },
+  {
+    "operationId": "identity.msisdnRequestTokenV2",
+    "kind": "response",
+    "status": 400,
+    "name": "response",
+    "value": {
+      "errcode": "M_INVALID_ADDRESS",
+      "error": "The phone number is not valid"
+    }
+  },
+  {
+    "operationId": "identity.msisdnRequestTokenV2",
+    "kind": "response",
+    "status": 403,
+    "name": "response",
+    "value": {
+      "errcode": "M_TERMS_NOT_SIGNED",
+      "error": "Please accept our updated terms of service before continuing"
+    }
+  },
+  {
+    "operationId": "identity.msisdnSubmitTokenPostV2",
+    "kind": "request",
+    "status": null,
+    "name": "schema.example",
+    "value": {
+      "sid": "1234",
+      "client_secret": "monkeys_are_GREAT",
+      "token": "atoken"
+    }
+  },
+  {
+    "operationId": "identity.msisdnSubmitTokenPostV2",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+      "success": true
+    }
+  },
+  {
+    "operationId": "identity.msisdnSubmitTokenPostV2",
+    "kind": "response",
+    "status": 400,
+    "name": "response",
+    "value": {
+      "errcode": "M_TOKEN_INCORRECT",
+      "error": "The token is incorrect"
+    }
+  },
+  {
+    "operationId": "identity.msisdnSubmitTokenPostV2",
+    "kind": "response",
+    "status": 403,
+    "name": "response",
+    "value": {
+      "errcode": "M_TERMS_NOT_SIGNED",
+      "error": "Please accept our updated terms of service before continuing"
+    }
+  },
+  {
+    "operationId": "identity.msisdnSubmitTokenGetV2",
+    "kind": "response",
+    "status": 403,
+    "name": "response",
+    "value": {
+      "errcode": "M_TERMS_NOT_SIGNED",
+      "error": "Please accept our updated terms of service before continuing"
+    }
+  },
+  {
+    "operationId": "identity.pingV2",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+    }
+  },
+  {
+    "operationId": "identity.getPubKeyV2",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+      "public_key": "VXuGitF39UH5iRfvbIknlvlAVKgD1BsLDMvBf0pmp7c"
+    }
+  },
+  {
+    "operationId": "identity.getPubKeyV2",
+    "kind": "response",
+    "status": 404,
+    "name": "response",
+    "value": {
+      "errcode": "M_NOT_FOUND",
+      "error": "The public key was not found"
+    }
+  },
+  {
+    "operationId": "identity.isPubKeyValidV2",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+      "valid": true
+    }
+  },
+  {
+    "operationId": "identity.isEphemeralPubKeyValidV2",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+      "valid": true
+    }
+  },
+  {
+    "operationId": "identity.storeInviteV2",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+      "token": "sometoken",
+      "public_keys": [
+        {
+          "public_key": "serverPublicKeyBase64",
+          "key_validity_url": "https://example.com/_matrix/identity/v2/pubkey/isvalid"
+        },
+        {
+          "public_key": "ephemeralPublicKeyBase64",
+          "key_validity_url": "https://example.com/_matrix/identity/v2/pubkey/ephemeral/isvalid"
+        }
+      ],
+      "display_name": "f...@b..."
+    }
+  },
+  {
+    "operationId": "identity.storeInviteV2",
+    "kind": "response",
+    "status": 400,
+    "name": "response",
+    "value": {
+      "errcode": "M_THREEPID_IN_USE",
+      "error": "Binding already known",
+      "mxid": "@alice:example.com"
+    }
+  },
+  {
+    "operationId": "identity.storeInviteV2",
+    "kind": "response",
+    "status": 403,
+    "name": "response",
+    "value": {
+      "errcode": "M_TERMS_NOT_SIGNED",
+      "error": "Please accept our updated terms of service before continuing"
+    }
+  },
+  {
+    "operationId": "identity.getTerms",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+      "policies": {
+        "terms_of_service": {
+          "version": "2.0",
+          "en": {
+            "name": "Terms of Service",
+            "url": "https://example.org/somewhere/terms-2.0-en.html"
+          },
+          "fr": {
+            "name": "Conditions d'utilisation",
+            "url": "https://example.org/somewhere/terms-2.0-fr.html"
+          }
+        },
+        "privacy_policy": {
+          "version": "1.2",
+          "en": {
+            "name": "Privacy Policy",
+            "url": "https://example.org/somewhere/privacy-1.2-en.html"
+          },
+          "fr": {
+            "name": "Politique de confidentialité",
+            "url": "https://example.org/somewhere/privacy-1.2-fr.html"
+          }
+        }
+      }
+    }
+  },
+  {
+    "operationId": "identity.agreeToTerms",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+    }
+  },
+  {
+    "operationId": "identity.getVersions",
+    "kind": "response",
+    "status": 200,
+    "name": "response",
+    "value": {
+      "versions": [
+        "r0.2.0",
+        "r0.2.1",
+        "v1.1"
+      ]
+    }
   }
 ]

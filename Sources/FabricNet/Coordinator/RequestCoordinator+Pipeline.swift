@@ -11,7 +11,7 @@ extension RequestCoordinator: RequestSender {
     package func send<E: Endpoint>(_ endpoint: E, scope: RequestScope, options: SendOptions)
         async throws(NetworkFailure) -> Received<E.Response>
     {
-        let request = PreparedRequest(endpoint, scope: scope, options: options, negativeKey: nil)
+        let request = try PreparedRequest(endpoint, scope: scope, options: options, negativeKey: nil)
         return try await attempt(endpoint, request: request, attempt: 1)
     }
 
@@ -24,7 +24,7 @@ extension RequestCoordinator: RequestSender {
             case .off: nil
             case .key(let key): key
             }
-        let request = PreparedRequest(endpoint, scope: scope, options: options.base, negativeKey: negativeKey)
+        let request = try PreparedRequest(endpoint, scope: scope, options: options.base, negativeKey: negativeKey)
         switch options.retry {
         case .callerOwned:
             return try await attempt(endpoint, request: request, attempt: 1)
@@ -57,17 +57,17 @@ extension RequestCoordinator: RequestSender {
     /// One attempt up to a success answer: admission, credentials (with the recovery of rejected tokens),
     /// the exchange, classification and recording.
     func perform(_ request: PreparedRequest, attempt: Int) async throws(NetworkFailure) -> SuccessAnswer {
-        let homeserver = try await homeserver(of: request.scope)
+        let origin = try await origin(of: request.scope)
         var credentialAttempt = CredentialAttempt.first
         while true {
             let breaker = try await admit(request)
             let authorization = try await authorization(for: request)
             let wire = try await exchange(
-                request, on: homeserver, authorization: authorization, attempt: attempt, breaker: breaker)
+                request, on: origin, authorization: authorization, attempt: attempt, breaker: breaker)
             let verdict = FailureClassifier.classify(
                 wire.outcome,
                 context: ClassificationContext(effect: request.effect, authorization: authorization.used, family: request.family))
-            record(verdict, of: request, on: homeserver, wire: wire)
+            record(verdict, of: request, on: origin, wire: wire)
             switch verdict {
             case .success(let response):
                 return SuccessAnswer(response: response, trace: wire.trace, duty: wire.duty)
@@ -87,23 +87,25 @@ extension RequestCoordinator: RequestSender {
     /// Logs the request and, when this caller holds its exchange's recording duty, applies the verdict to
     /// connectivity, breakers, the negative cache and pauses: once per wire exchange however many callers
     /// single flight joined to it (ES 1.3.5, C51).
-    private func record(_ verdict: Classified, of request: PreparedRequest, on homeserver: HomeserverURL, wire: WireResult) {
+    private func record(_ verdict: Classified, of request: PreparedRequest, on origin: RequestOrigin, wire: WireResult) {
         switch wire.duty {
-        case .records: apply(verdict, of: request, on: homeserver, wire: wire)
+        case .records: apply(verdict, of: request, on: origin, wire: wire)
         case .logsOnly: break
         }
         RequestLog.completed(request, verdict: verdict, wire: wire)
     }
 
     /// Updates connectivity, breakers, the negative cache and pauses from the verdict of one exchange.
-    private func apply(_ verdict: Classified, of request: PreparedRequest, on homeserver: HomeserverURL, wire: WireResult) {
+    private func apply(_ verdict: Classified, of request: PreparedRequest, on origin: RequestOrigin, wire: WireResult) {
         let now = clock.now
         let failure: NetworkFailure? =
             switch verdict {
             case .success: nil
             case .failure(let failure): failure
             }
-        recordConnectivity(wire.outcome, failure: failure, request: request, homeserver: homeserver)
+        if case .homeserver(let homeserver) = origin {
+            recordConnectivity(wire.outcome, failure: failure, request: request, homeserver: homeserver)
+        }
         if case .remoteServer(let server, let pass) = wire.breaker, let result = Self.remoteResult(of: failure) {
             breakers.record(RemoteServerOutcome(server: server, result: result, pass: pass))
             signal.notify()

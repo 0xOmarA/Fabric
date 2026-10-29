@@ -18,8 +18,8 @@ import Testing
 /// changed in or dropped from the module's DDL under an unchanged version shows up as drift.
 @Suite(.serialized, .scratchDirectory)
 struct AccountFixtureSchemaTests {
-    /// `account-v2.sqlite` and `e2ee-v2.sqlite` (and any later fixture recording `account` at this build's
-    /// version) hold exactly the `account` objects the module creates, read through temporary copies so the
+    /// `account-v3.sqlite` (and any later fixture recording `account` at this build's version) holds exactly the
+    /// `account` objects the module creates, read through temporary copies so the
     /// checked-in files gain no side files, and hold no object that no module of this build creates.
     @Test func accountFixturesHoldExactlyTheAccountModulesDDL() throws {
         // Arrange
@@ -32,8 +32,8 @@ struct AccountFixtureSchemaTests {
         let sideFiles = try AccountFixtures.sideFiles()
 
         // Assert
-        #expect(Set(fixtures.map(\.lastPathComponent)).isSuperset(of: ["account-v2.sqlite", "e2ee-v2.sqlite"]))
-        #expect(Set(expected.keys) == ["identity_binding", "credentials", "device_bootstrap", "guest_upgrade"])
+        #expect(Set(fixtures.map(\.lastPathComponent)).isSuperset(of: ["account-v3.sqlite"]))
+        #expect(Set(expected.keys) == ["identity_binding", "credentials", "device_bootstrap", "guest_upgrade", "identity_session"])
         for check in checks {
             #expect(check.drift.isEmpty, "\(check.fixture): \(check.drift)")
         }

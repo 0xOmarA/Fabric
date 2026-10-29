@@ -34,6 +34,10 @@ package enum AuthRequirement: String, Sendable, Hashable, CaseIterable {
     case optionalToken
     /// The access token is required.
     case accessToken
+    /// The identity server's own token is required (identity-service-api.md "Authentication"): sent as
+    /// `Authorization: Bearer` from an `identityServer` scope only, never the homeserver's token and never the
+    /// deprecated `access_token` query parameter.
+    case identityToken
 }
 
 /// The coordinator's concurrency pool a request belongs to (ES 1.3.5); the classes DC's requests use
