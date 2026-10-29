@@ -216,13 +216,20 @@ nonisolated package enum GalleryBand: Sendable, Hashable, CaseIterable {
     /// whole point (rows are a padding apart, so no cell of the row above reaches it); a row's top is below the sheet's
     /// top padding, so both bands have height.
     package func region(in sidecar: GallerySidecar) -> CGRect {
-        let width = CGFloat(sidecar.size.width), height = CGFloat(sidecar.size.height)
-        let tops = Set(sidecar.cells.map { CGFloat($0.frame.y).rounded(.down) }).sorted()
-        let split = tops.first { $0 >= height / 2 } ?? tops.last ?? (height / 2).rounded(.down)
         switch self {
-        case .upper: return CGRect(x: 0, y: 0, width: width, height: split)
-        case .lower: return CGRect(x: 0, y: split, width: width, height: height - split)
+        case .upper: CGRect(x: 0, y: 0, width: sidecar.size.width, height: Self.split(of: sidecar))
+        case .lower: CGRect(x: 0, y: Self.split(of: sidecar), width: sidecar.size.width, height: sidecar.size.height - Self.split(of: sidecar))
         }
+    }
+
+    /// Where the bands of the sheet `sidecar` describes meet, in whole points from its top.
+    private static func split(of sidecar: GallerySidecar) -> Double {
+        rowTops(of: sidecar).first { $0 >= sidecar.size.height / 2 } ?? rowTops(of: sidecar).last ?? (sidecar.size.height / 2).rounded(.down)
+    }
+
+    /// The tops of the sheet's rows of cells, rounded down to whole points, top first.
+    private static func rowTops(of sidecar: GallerySidecar) -> [Double] {
+        Set(sidecar.cells.map { $0.frame.y.rounded(.down) }).sorted()
     }
 }
 

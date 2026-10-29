@@ -363,7 +363,7 @@ struct ComponentGalleryTests {
         var box = InkBox(minX: Int.max, minY: Int.max, maxX: Int.min, maxY: Int.min)
         for y in 0..<grid.height {
             for x in 0..<grid.width {
-                guard grid[x: x, y: y].red > 0.4 else {
+                guard grid.red(x: x, y: y) > 0.4 else {
                     continue
                 }
                 box = InkBox(minX: min(box.minX, x), minY: min(box.minY, y), maxX: max(box.maxX, x), maxY: max(box.maxY, y))

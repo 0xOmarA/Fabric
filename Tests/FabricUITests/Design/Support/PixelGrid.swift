@@ -18,7 +18,7 @@ struct PixelGrid: Equatable {
     /// Bytes from one row's start to the next's.
     private let bytesPerRow: Int
     /// Premultiplied red, green, blue and alpha bytes, row by row from the top.
-    private let bytes: Data
+    private let bytes: [UInt8]
 
     /// The pixels of `rep`, converted into sRGB if it is in another colour space. A render's bitmap
     /// (`GalleryRenderer.blankBitmap`) already has the grid's layout, so its bytes are taken as they are.
@@ -41,7 +41,7 @@ struct PixelGrid: Equatable {
         else {
             return nil
         }
-        self.init(width: image.width, height: image.height, bytesPerRow: image.bytesPerRow, bytes: data)
+        self.init(width: image.width, height: image.height, bytesPerRow: image.bytesPerRow, bytes: [UInt8](data))
     }
 
     /// The pixels of `image`, converted into sRGB if it is in another colour space.
@@ -77,7 +77,7 @@ struct PixelGrid: Equatable {
         else {
             throw .unreadable
         }
-        self.init(width: width, height: height, bytesPerRow: drawn.bytesPerRow, bytes: data)
+        self.init(width: width, height: height, bytesPerRow: drawn.bytesPerRow, bytes: [UInt8](data))
     }
 
     /// The colour at (`x`, `y`) with its alpha, un-premultiplied; transparent black outside the grid.
@@ -85,7 +85,7 @@ struct PixelGrid: Equatable {
         guard x >= 0, y >= 0, x < width, y < height else {
             return SRGBValue(red: 0, green: 0, blue: 0, alpha: 0)
         }
-        let offset = bytes.startIndex + y * bytesPerRow + x * 4
+        let offset = y * bytesPerRow + x * 4
         let alpha = CGFloat(bytes[offset + 3]) / 255
         guard alpha > 0 else {
             return SRGBValue(red: 0, green: 0, blue: 0, alpha: 0)
@@ -100,18 +100,18 @@ struct PixelGrid: Equatable {
         guard width == lower.width else {
             return nil
         }
-        var joined = Data()
+        var joined: [UInt8] = []
         for y in 0..<height {
-            joined.append(row(y))
+            joined.append(contentsOf: row(y))
         }
         for y in 0..<lower.height {
-            joined.append(lower.row(y))
+            joined.append(contentsOf: lower.row(y))
         }
         return PixelGrid(width: width, height: height + lower.height, bytesPerRow: width * 4, bytes: joined)
     }
 
     /// A grid over `bytes` as they are.
-    private init(width: Int, height: Int, bytesPerRow: Int, bytes: Data) {
+    private init(width: Int, height: Int, bytesPerRow: Int, bytes: [UInt8]) {
         self.width = width
         self.height = height
         self.bytesPerRow = bytesPerRow
@@ -127,9 +127,23 @@ struct PixelGrid: Equatable {
     }
 
     /// The bytes of row `y`, padding left out.
-    private func row(_ y: Int) -> Data {
-        let start = bytes.startIndex + y * bytesPerRow
+    private func row(_ y: Int) -> ArraySlice<UInt8> {
+        let start = y * bytesPerRow
         return bytes[start..<(start + width * 4)]
+    }
+
+    /// The red component at (`x`, `y`), un-premultiplied; 0 outside the grid or where nothing is drawn. Cheaper than
+    /// the whole colour, for scans that read one channel of every pixel.
+    func red(x: Int, y: Int) -> CGFloat {
+        guard x >= 0, y >= 0, x < width, y < height else {
+            return 0
+        }
+        let offset = y * bytesPerRow + x * 4
+        let alpha = bytes[offset + 3]
+        guard alpha > 0 else {
+            return 0
+        }
+        return min(1, CGFloat(bytes[offset]) / CGFloat(alpha))
     }
 
     /// The colour at (`x`, `y`) as `0xRRGGBB`, alpha left out.
