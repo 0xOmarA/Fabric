@@ -1,0 +1,2 @@
+# The opt-in suite's gate.
+Tests/FabricAccountTests/KeychainSuiteTests.swift:KeychainSuiteTests  # opt-in keychain suite (scripts/test.sh keychain)

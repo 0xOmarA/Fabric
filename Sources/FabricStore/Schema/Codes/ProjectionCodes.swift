@@ -186,6 +186,15 @@ package enum SearchPendingReason: Int64, PersistedCode, CaseIterable {
     case retry = 3
 }
 
+/// `search_doc.kind`: what a document's event is, for the visibility rules a query applies (DC 14.2, 14.5).
+package enum SearchDocumentKind: Int64, PersistedCode, CaseIterable {
+    /// Any indexed message, sticker or poll.
+    case message = 1
+    /// An `m.room.message` whose effective `msgtype` is `m.server_notice`: listed only in a room carrying the
+    /// `m.server_notice` tag (`ServerNoticeRule`).
+    case serverNotice = 2
+}
+
 /// `search_coverage.reaches_start`: how far a room's stored history reaches (DC 14.7).
 package enum HistoryReach: Int64, PersistedCode, CaseIterable {
     /// Gaps remain.

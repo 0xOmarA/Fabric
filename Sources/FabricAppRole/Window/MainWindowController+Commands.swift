@@ -382,7 +382,8 @@ extension MainWindowController: MenuCommandHandling {
         let readers = session.surface.readers
         let server: SearchServerSide =
             switch session.capabilities.availability(of: .serverSearch) {
-            case .offered: .available(ServerSearchSession(readers: readers, source: session.surface.serverSearch))
+            case .offered:
+                .available(ServerSearchSession(readers: readers, source: session.surface.serverSearch, plaintext: DecryptedPayloadSearchSource()))
             case .needsFullAccount, .notOfferedByServer: .localOnly
             }
         let model = SearchModel(session: session.surface.searches.messageSession(), server: server)
