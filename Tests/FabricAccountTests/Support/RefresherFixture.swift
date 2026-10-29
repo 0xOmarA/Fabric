@@ -7,7 +7,9 @@ import Foundation
 
 /// A bound, unlocked account store with a `credentials` row as a sign-in left it (legacy API, refresh token
 /// `refresh-0`, a 120 s lifetime issued at server time 1,000,000 ms), an `active` registry row, a scripted
-/// sender, a manual time source and a refresher over all of it: the starting point of the refresher unit tests.
+/// sender, a manual time source and a refresher over all of it: the starting point of the refresher unit tests. The
+/// custodian measures its Keychain deadlines on the same manual time, which the custody check never advances, so
+/// the double's answer always arrives within the launch deadline however busy the machine is.
 struct RefresherFixture {
     /// The custody fixture underneath.
     let custody: CustodyFixture
@@ -26,7 +28,8 @@ struct RefresherFixture {
 
     /// The fixture with a row holding `state` and the given API.
     static func make(state: RefreshState = .idle, api: CredentialAPI = .legacy) async throws -> RefresherFixture {
-        let custody = try await CustodyFixture.make()
+        let time = ManualTimeSource()
+        let custody = try await CustodyFixture.make(time: time.timeSource)
         _ = await custody.custody.check(custody.account, deadline: .launch)
         let writer = try await custody.writer()
         let tokens = IssuedTokens(
@@ -40,7 +43,6 @@ struct RefresherFixture {
         }
         let registry = try await custody.activeRegistry(as: .app)
         let sender = ScriptedSender()
-        let time = ManualTimeSource()
         let estimate = ServerClockEstimate(time: time.timeSource)
         let refresher = try await TokenRefresher.start(
             writer: writer, account: custody.account, registry: registry, sender: sender, estimate: estimate,
