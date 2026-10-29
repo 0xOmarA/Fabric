@@ -1417,7 +1417,7 @@ class CatalogEmitter
     out << '    package static func bodyKind(of operation: OperationID) -> RequestBodyKind {'
     out << '        switch operation {'
     @plans.each { |plan| out << "        case .#{esc(plan.operation.case_name)}: .#{BODY_KIND_CASES.fetch(plan.body.kind)}" }
-    OAUTH_OPERATIONS.each { |entry| out << "        case .#{entry[:id]}: .#{entry[:body]}" }
+    ABSOLUTE_OPERATIONS.each { |entry| out << "        case .#{entry[:id]}: .#{entry[:body]}" }
     out << '        }'
     out << '    }'
     out << '}'

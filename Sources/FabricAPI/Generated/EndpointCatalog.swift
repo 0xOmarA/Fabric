@@ -544,6 +544,7 @@ package enum EndpointCatalog {
         case .oauthToken: .form
         case .oauthRevoke: .form
         case .oauthDeviceAuthorization: .form
+        case .submitValidationToken: .json
         }
     }
 }
