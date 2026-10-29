@@ -120,19 +120,25 @@ struct IgnoredSenderPreviewTests {
         #expect(audit.isEmpty, "\(audit)")
     }
 
-    /// A 100-room catch-up segment of 20 messages per room, none from an ignored user, leaves every room's preview at
-    /// its newest message (the gating half of `SummaryBudgetTests`, whose time bound no longer gates; this change reads
-    /// the ignore list in the candidacy those previews come from).
-    @Test func aHundredRoomSegmentLeavesEveryRoomAtItsNewestMessage() async throws {
+    /// One catch-up segment of 20 messages per room across 12 rooms, while the account ignores Spam, leaves every room
+    /// previewing its newest message; in every other room Spam sends a 21st message, which is no candidate, so those
+    /// rooms too stay at "catch-up 19", and the audit finds such a room's incremental pointer equal to a rebuild. This is
+    /// the functional clause of the wall-clock `SummaryBudgetTests` with the ignore list read in the candidacy
+    /// (scripts/coverage-suspended.txt); its 100 rooms become 12, as in `SegmentPreviewTests`, because each room's
+    /// preview is decided on its own, so the count of rooms changes nothing the test checks, while 100 rooms of 20
+    /// messages take over a second in a debug build.
+    @Test func aManyRoomCatchUpLeavesEveryRoomAtItsNewestShownMessage() async throws {
         // Arrange
         let fixture = try await SummaryFixture.make()
-        let rooms = (0..<100).map { RoomID.make("segment\($0)") }
+        let rooms = (0..<12).map { RoomID.make("segment\($0)") }
         for room in rooms {
             try await fixture.join(room, state: try SummaryState.room(room))
         }
         try await Self.setIgnoreList(in: fixture, content: Self.list([Self.spam]))
         let segment = rooms.enumerated().map { index, room in
-            SegmentRoom(room: room, events: (0..<20).map { .message("m\($0)r\(index)", "catch-up \($0)", timestamp: 3_000 + Int64($0)) })
+            let catchUp: [TestEvent] = (0..<20).map { .message("m\($0)r\(index)", "catch-up \($0)", timestamp: 3_000 + Int64($0)) }
+            let ignored: [TestEvent] = index.isMultiple(of: 2) ? [] : [.message("spam\(index)", "from spam", sender: Self.spam, timestamp: 3_100)]
+            return SegmentRoom(room: room, events: catchUp + ignored)
         }
 
         // Act
@@ -148,9 +154,11 @@ struct IgnoredSenderPreviewTests {
             }
             return previews
         }
+        let audit = try await fixture.audit([rooms[1]])
 
         // Assert
-        #expect(previews == Array(repeating: .text(UserText("catch-up 19")), count: 100))
+        #expect(previews == Array(repeating: .text(UserText("catch-up 19")), count: 12))
+        #expect(audit.isEmpty, "\(audit)")
     }
 
     /// The store lists exactly the users of the last synced `m.ignored_user_list`, sorted by user ID, and answers for one
