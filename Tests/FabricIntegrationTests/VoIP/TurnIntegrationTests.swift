@@ -96,8 +96,10 @@ private final class RecordingEngine: CallMediaEngine {
     func shareScreen(_ session: MediaSessionID, _ selection: ScreenShareSelection) async throws(CallMediaFailure) {}
 
     /// A stream that ends at once.
-    func events(_ session: MediaSessionID) -> AsyncStream<CallMediaEvent> {
-        AsyncStream { $0.finish() }
+    func events(_ session: MediaSessionID) -> TrackedStream<CallMediaEvent> {
+        let events = TrackedStream<CallMediaEvent>.makeStream()
+        events.continuation.finish()
+        return events.stream
     }
 
     /// Nothing to release.

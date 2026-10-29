@@ -1,10 +1,11 @@
+internal import FabricCore
 internal import FabricProtocol
 
 /// Deadlines (ES 1.6.4): the signalling deadline, early-candidate and batch windows, invite lifetimes, the
 /// ICE connection timeout and recovery.
 extension CallSession {
     /// Applies every deadline that has passed at `now`.
-    mutating func timersDue(at now: CallInstant, _ out: inout EffectList) {
+    mutating func timersDue(at now: ClockReading, _ out: inout EffectList) {
         if signalling.isLate(at: now) {
             end(.signallingFailed, hangingUp: nil, &out)
             return
@@ -33,7 +34,7 @@ extension CallSession {
 
     /// An interrupted connection restarts ICE after 5 s while the restart is available, and fails 15 s after
     /// the interruption once it was spent.
-    private mutating func recover(_ party: ConnectedParty, _ media: MediaState, at now: CallInstant, _ out: inout EffectList) {
+    private mutating func recover(_ party: ConnectedParty, _ media: MediaState, at now: ClockReading, _ out: inout EffectList) {
         guard case .interrupted(let since) = media.link else {
             return
         }
