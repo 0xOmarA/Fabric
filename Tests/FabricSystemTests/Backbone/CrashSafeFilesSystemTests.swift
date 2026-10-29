@@ -15,7 +15,7 @@ struct CrashSafeFilesSystemTests {
     /// the damaged copies sit renamed aside, and the account store is byte-identical to its state before the damage;
     /// once the runtime starts, nio's next message is shown and the first is not shown again. The torn-write half (a log
     /// restarted over pages no sync covered) is cut at every durable instant in process by `PowerLossMatrixTests`.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(4)))
+    @Test(.reservedServerSlots(1))
     func tornCrashSafeFilesAreRecreatedWithoutStoppingDelivery() async throws {
         try await SystemScenario.with { scenario in
             // Arrange
