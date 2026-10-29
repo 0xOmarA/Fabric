@@ -10,7 +10,7 @@ package import FabricCore
 package enum UIAState: Sendable, Equatable {
     /// The server listed flows; the planner picks the first flow whose stages Fabric supports.
     case challenged(UIAChallenge)
-    /// A stage needs user input (password, token, terms, email, a browser page).
+    /// A stage needs user input (password, token, terms, email, phone number or code, a browser page).
     case awaitingStage(UIAStageRequest)
     /// A request is on its way; waiting for the server's answer.
     case submitting(UIAStageKind)
@@ -78,6 +78,14 @@ package enum UIAAnswer: Sendable, Equatable {
     case emailAddress(String)
     /// The user followed the validation link (`awaitEmailValidation`).
     case emailConfirmed
+    /// The number to validate (`collectPhoneNumber`).
+    case phoneNumber(PhoneNumber)
+    /// The code of the text message (`awaitPhoneValidation` whose code goes to a `submit_url`).
+    case phoneCode(String)
+    /// The user followed the text message (`awaitPhoneValidation` whose server validates on its own).
+    case phoneConfirmed
+    /// Send the text message again (`awaitPhoneValidation`).
+    case resendPhoneCode
     /// The user cancelled.
     case cancel
 }

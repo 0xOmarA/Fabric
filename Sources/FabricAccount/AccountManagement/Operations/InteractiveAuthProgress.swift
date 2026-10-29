@@ -50,7 +50,7 @@ package enum InteractiveAuthProgress: Sendable, Equatable, JSONCodable {
         switch exchange.receive(challenge) {
         case .submit(let auth):
             return .submit(.submitting(InteractiveAuthAttempt(auth: auth, completedBefore: challenge.completed)))
-        case .ask, .openBrowser, .requestEmailToken, .stop:
+        case .ask, .openBrowser, .requestEmailToken, .requestPhoneToken, .submitPhoneCode, .stop:
             return .askUser(.awaitingUser(challenge))
         }
     }
@@ -146,7 +146,7 @@ package struct InteractiveAuthPrompt: Sendable {
         switch exchange.receive(challenge) {
         case .ask:
             return outcome(of: exchange.answer(answer))
-        case .submit, .openBrowser, .requestEmailToken, .stop:
+        case .submit, .openBrowser, .requestEmailToken, .requestPhoneToken, .submitPhoneCode, .stop:
             return .askAgain(request)
         }
     }
@@ -158,7 +158,7 @@ package struct InteractiveAuthPrompt: Sendable {
         switch exchange.receive(challenge) {
         case .openBrowser:
             return outcome(of: exchange.browserClosed())
-        case .submit, .ask, .requestEmailToken, .stop:
+        case .submit, .ask, .requestEmailToken, .requestPhoneToken, .submitPhoneCode, .stop:
             return .askAgain(request)
         }
     }
@@ -172,7 +172,7 @@ package struct InteractiveAuthPrompt: Sendable {
             .askAgain(again)
         case .stop:
             .reply(.cancel)
-        case .openBrowser, .requestEmailToken:
+        case .openBrowser, .requestEmailToken, .requestPhoneToken, .submitPhoneCode:
             .askAgain(request)
         }
     }

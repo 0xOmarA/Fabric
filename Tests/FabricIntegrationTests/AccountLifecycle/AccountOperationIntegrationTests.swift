@@ -222,6 +222,7 @@ struct AccountOperationIntegrationTests {
             let homeserver = harness.context.homeserver
             let add = try await harness.submit(ThreePidCommand(.add(ValidatedContact(sid: "no-such-session", clientSecret: "secret123"))))
             let remove = try await harness.submit(ThreePidCommand(.remove(medium: .email, address: "alice@example.org")))
+            let number = try PhoneNumber(country: "GB", number: "07700900000")
 
             // Act
             let listed = try await reads.contacts(trace: TraceID.random())
@@ -229,7 +230,7 @@ struct AccountOperationIntegrationTests {
                 try await tokens.contactEmail("alice@example.org", at: homeserver, trace: TraceID.random())
             }
             let phone = await netOutcome { () async throws(NetworkFailure) in
-                try await tokens.contactPhone(PhoneNumber(country: "GB", number: "07700900000"), at: homeserver, trace: TraceID.random())
+                try await tokens.contactPhone(number, at: homeserver, trace: TraceID.random())
             }
             try await harness.run(until: add, settles: .gone)
             let addReason = try await harness.terminalReason(of: add)
@@ -288,13 +289,14 @@ struct AccountOperationIntegrationTests {
             // Arrange
             let tokens = ValidationTokens(sender: harness.sender)
             let homeserver = harness.context.homeserver
+            let number = try PhoneNumber(country: "GB", number: "07700900000")
 
             // Act
             let email = await netOutcome { () async throws(NetworkFailure) in
                 try await tokens.passwordResetEmail("alice@example.org", at: homeserver, trace: TraceID.random())
             }
             let phone = await netOutcome { () async throws(NetworkFailure) in
-                try await tokens.passwordResetPhone(PhoneNumber(country: "GB", number: "07700900000"), at: homeserver, trace: TraceID.random())
+                try await tokens.passwordResetPhone(number, at: homeserver, trace: TraceID.random())
             }
 
             // Assert

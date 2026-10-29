@@ -55,6 +55,14 @@ nonisolated package enum AuthCopy {
     package static let tokenField = "Registration token"
     /// Label of the email field.
     package static let emailField = "Email address"
+    /// Label of the phone stage's country field.
+    package static let countryField = "Country code"
+    /// Label of the phone number field.
+    package static let phoneField = "Phone number"
+    /// Label of the text message's code field.
+    package static let phoneCodeField = "Code"
+    /// Button that sends the text message again.
+    package static let resendCodeButton = "Resend Code"
     /// Title of the confirm-address step.
     package static let confirmTitle = "Check the Server Address"
     /// Title of the registration form.
@@ -176,6 +184,12 @@ nonisolated package enum AuthCopy {
         case .collectRegistrationToken: "Enter the registration token the server's administrator gave you."
         case .collectEmailAddress: "Enter the email address to verify."
         case .awaitEmailValidation: "Follow the link in the email, then continue."
+        case .collectPhoneNumber: "Enter the phone number to verify and its two-letter country code."
+        case .awaitPhoneValidation(let pending):
+            switch pending.code {
+            case .submitURL: "Enter the code in the text message sent to \(pending.number.number)."
+            case .serverValidates: "Follow the text message sent to \(pending.number.number), then continue."
+            }
         case .completeInBrowser, .submitDummy, .unsupported: "Continue in the browser."
         case .invalidParameters(.terms): "The server sent terms Fabric can't show, so this can't continue. Try again later or contact the server's administrator."
         }
@@ -185,6 +199,14 @@ nonisolated package enum AuthCopy {
     /// translation or a usable address): the spec says registration stops with an error presented to the user.
     package static let termsUnusable =
         "The server sent terms Fabric can't show, so registration stopped. Try again later or contact the server's administrator."
+
+    /// What to tell the user about a phone number that cannot be sent.
+    package static func phoneNumberProblem(_ problem: PhoneNumberError) -> String {
+        switch problem {
+        case .countryNotTwoLetters: "Enter the two-letter country code, such as GB or US."
+        case .numberEmpty: "Enter a phone number."
+        }
+    }
 
     /// Why the previous attempt of a stage was refused, or nothing when it was not.
     package static func stageRejection(_ request: UIAStageRequest) -> String? {

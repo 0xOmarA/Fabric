@@ -16,19 +16,20 @@ struct UIAPlannerTests {
         try #require(URL(string: text))
     }
 
-    /// The planner skips flows with a stage Fabric cannot complete (MSISDN), prefers the first flow that
+    /// The planner skips flows with a stage it is told it cannot complete, prefers the first flow that
     /// keeps the stages already completed, completes unknown stages through the fallback page and answers
     /// the first remaining stage of the chosen flow.
     @Test func uiaPlannerChoosesSupportedFlow() throws {
         // Arrange
         let user = UserIdentifier.user("@alice:example.org")
         let context = UIAContext(homeserver: try Self.homeserver(), user: user)
+        let passwordAndDummy = SupportedAuthStages(types: [.password, .dummy], unknownStages: .unsupported)
         let skipsUnsupported = try Self.challenge(
-            "{\"session\":\"s1\",\"flows\":[{\"stages\":[\"m.login.msisdn\",\"m.login.dummy\"]},{\"stages\":[\"m.login.password\"]}]}")
+            "{\"session\":\"s1\",\"flows\":[{\"stages\":[\"org.example.captcha\",\"m.login.dummy\"]},{\"stages\":[\"m.login.password\"]}]}")
         let continues = try Self.challenge(
             "{\"session\":\"s2\",\"completed\":[\"m.login.sso\"],\"flows\":[{\"stages\":[\"m.login.password\"]},{\"stages\":[\"m.login.sso\",\"m.login.dummy\"]}]}")
         let unknown = try Self.challenge("{\"session\":\"abc def\",\"flows\":[{\"stages\":[\"org.example.captcha\"]}]}")
-        let unsupported = try Self.challenge("{\"session\":\"s3\",\"flows\":[{\"stages\":[\"m.login.msisdn\"]}]}")
+        let unsupported = try Self.challenge("{\"session\":\"s3\",\"flows\":[{\"stages\":[\"org.example.captcha\"]}]}")
         let terms = try Self.challenge(
             """
             {"session":"s4","completed":["m.login.registration_token"],"flows":[{"stages":["m.login.registration_token","m.login.terms","m.login.dummy"]}],
@@ -36,10 +37,10 @@ struct UIAPlannerTests {
             """)
 
         // Act
-        let first = UIAPlanner.next(for: skipsUnsupported, supported: .fabric, context: context)
+        let first = UIAPlanner.next(for: skipsUnsupported, supported: passwordAndDummy, context: context)
         let second = UIAPlanner.next(for: continues, supported: .fabric, context: context)
         let third = UIAPlanner.next(for: unknown, supported: .fabric, context: context)
-        let fourth = UIAPlanner.next(for: unsupported, supported: .fabric, context: context)
+        let fourth = UIAPlanner.next(for: unsupported, supported: passwordAndDummy, context: context)
         let fifth = UIAPlanner.next(for: terms, supported: .fabric, context: context)
 
         // Assert
@@ -61,6 +62,47 @@ struct UIAPlannerTests {
                             try TermsTranslation(language: "fr", name: "Politique", url: "https://example.org/privacy-1.2-fr.html"),
                         ])
                 ]))
+    }
+
+    /// A flow that needs only a phone number is completed natively where the operation can request a phone token:
+    /// the planner asks for the number, then, once a text went out, for its code.
+    @Test func msisdnOnlyFlowAsksForAPhoneNumber() throws {
+        // Arrange
+        let challenge = try Self.challenge("{\"session\":\"S\",\"flows\":[{\"stages\":[\"m.login.msisdn\"]}]}")
+        let base = UIAContext(homeserver: try Self.homeserver(), user: .user("alice"))
+        let pending = PhoneValidation(
+            number: try PhoneNumber(country: "GB", number: "07700900123"), session: ThreePidValidation(sid: "sid1", clientSecret: "secret"),
+            sendAttempt: 1, code: .submitURL(try EndpointURL("https://matrix.example.org/_matrix/client/unstable/submit")))
+
+        // Act
+        let asking = UIAPlanner.next(for: challenge, supported: .fabric, context: base.with(phone: .native))
+        let waiting = UIAPlanner.next(for: challenge, supported: .fabric, context: base.with(phone: .validating(pending)))
+
+        // Assert
+        #expect(asking == .collectPhoneNumber)
+        #expect(waiting == .awaitPhoneValidation(pending))
+    }
+
+    /// An operation that cannot request a phone token (the default context) completes the phone stage in the
+    /// spec fallback page of `m.login.msisdn` instead of giving up on the flow; without a session there is no
+    /// page to open.
+    @Test func msisdnWithoutAPhoneSourceUsesTheFallbackPage() throws {
+        // Arrange
+        let challenge = try Self.challenge("{\"session\":\"S\",\"flows\":[{\"stages\":[\"m.login.msisdn\"]}]}")
+        let sessionless = try Self.challenge("{\"flows\":[{\"stages\":[\"m.login.msisdn\"]}]}")
+        let context = UIAContext(homeserver: try Self.homeserver(), user: .user("alice"))
+
+        // Act
+        let step = UIAPlanner.next(for: challenge, supported: .fabric, context: context)
+        let withoutSession = UIAPlanner.next(for: sessionless, supported: .fabric, context: context)
+
+        // Assert
+        #expect(
+            step
+                == .completeInBrowser(
+                    try Self.url("https://matrix.example.org/_matrix/client/v3/auth/m.login.msisdn/fallback/web?session=S"),
+                    .fallback(.msisdn)))
+        #expect(withoutSession == .unsupported(sessionless.flows))
     }
 
     /// Whatever the server lists first, a flow that contains the stages already completed is preferred over

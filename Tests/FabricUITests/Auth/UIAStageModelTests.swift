@@ -176,6 +176,62 @@ struct UIAStageModelTests {
         #expect(await secondAnswer == .cancel)
     }
 
+    /// The phone stage is answered with the typed number (country upper-cased, spaces trimmed), the code of the text
+    /// message, the confirmation that the user followed it, or Resend Code.
+    @Test(.timeLimit(.minutes(1))) func phoneNumberCodeConfirmationAndResendAreAnsweredAsTheUserDidThem() async throws {
+        // Arrange
+        let model = UIAStageModel()
+        let number = UIAStageRequest(session: nil, step: .collectPhoneNumber, previousAttempt: .none)
+        let pending = PhoneValidation(
+            number: try PhoneNumber(country: "GB", number: "07700900123"), session: ThreePidValidation(sid: "sid", clientSecret: "secret"),
+            sendAttempt: 1, code: .submitURL(try EndpointURL("https://example.org/submit")))
+        let code = UIAStageRequest(session: nil, step: .awaitPhoneValidation(pending), previousAttempt: .none)
+
+        // Act
+        async let numberAnswer = Self.ask(model, number)
+        _ = await awaitState(of: model) { $0 == .asking(number) }
+        try model.submitPhoneNumber(country: " gb", number: " 07700900123 ")
+        let typedNumber = await numberAnswer
+        async let codeAnswer = Self.ask(model, code)
+        _ = await awaitState(of: model) { $0 == .asking(code) }
+        model.submitPhoneCode(" 123456\n")
+        let typedCode = await codeAnswer
+        async let resendAnswer = Self.ask(model, code)
+        _ = await awaitState(of: model) { $0 == .asking(code) }
+        model.resendPhoneCode()
+        let resend = await resendAnswer
+        async let confirmAnswer = Self.ask(model, code)
+        _ = await awaitState(of: model) { $0 == .asking(code) }
+        model.confirmPhone()
+        let confirmed = await confirmAnswer
+
+        // Assert
+        #expect(typedNumber == .phoneNumber(try PhoneNumber(country: "GB", number: "07700900123")))
+        #expect(typedCode == .phoneCode("123456"))
+        #expect(resend == .resendPhoneCode)
+        #expect(confirmed == .phoneConfirmed)
+    }
+
+    /// A number without a two-letter country is refused before it reaches the exchange, which keeps waiting on the
+    /// same stage.
+    @Test(.timeLimit(.minutes(1))) func phoneNumberWithoutACountryKeepsTheStageWaiting() async throws {
+        // Arrange
+        let model = UIAStageModel()
+        let number = UIAStageRequest(session: nil, step: .collectPhoneNumber, previousAttempt: .none)
+        async let answer = Self.ask(model, number)
+        _ = await awaitState(of: model) { $0 == .asking(number) }
+
+        // Act
+        let refused = Result { () throws(PhoneNumberError) in try model.submitPhoneNumber(country: "United Kingdom", number: "07700900123") }
+        let stillAsking = model.state
+        model.cancel()
+
+        // Assert
+        #expect(refused.failure == .countryNotTwoLetters)
+        #expect(stillAsking == .asking(number))
+        #expect(await answer == .cancel)
+    }
+
     /// An answer with nothing waiting changes nothing.
     @Test func answerWithNoStageWaitingChangesNothing() {
         // Arrange
@@ -187,5 +243,15 @@ struct UIAStageModelTests {
 
         // Assert
         #expect(model.state == .idle)
+    }
+}
+
+extension Result {
+    /// The failure, or `nil` for a success.
+    fileprivate var failure: Failure? {
+        switch self {
+        case .success: nil
+        case .failure(let error): error
+        }
     }
 }
