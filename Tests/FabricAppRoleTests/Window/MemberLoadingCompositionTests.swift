@@ -18,10 +18,11 @@ import Testing
 /// starting a mention in its composer, submits `sync.loadMembers`; the owner reads `GET /members` once and the list
 /// becomes complete with Carol and Dave. Before, it stayed labelled "Loading all members" for good.
 ///
-/// No wait has a clock, and every wait ends whatever the outcome. Each test first waits for the window's ask to be
-/// recorded or not made (the member list's or the autocomplete's own tasks returning). It then submits a barrier
-/// behind it, a storage-settings command the owner applies at import, so once the store holds the barrier's budget the
-/// ask has been imported too. The wait at the account's commits (`CommitWait`) ends when the list is complete, or when
+/// No wait has a clock, and every wait ends whatever the outcome: a room read other than the scripted `/members` is
+/// refused at once, so a loading that asks the wrong room or path fails rather than retrying. Each test first waits for
+/// the window's ask to be recorded or not made (the member list's or the autocomplete's own tasks returning). It then
+/// submits a barrier behind it, a storage-settings command the owner applies at import, so once the store holds the
+/// barrier's budget the ask has been imported too. The wait at the account's commits (`CommitWait`) ends when the list is complete, or when
 /// the barrier is in and no `sync.loadMembers` intent is live: nothing more will load (a window that never asked, an
 /// import that queued nothing, a loading that ended without the list). The member list is then asked to read again, and
 /// frames run until it shows a read at or after the version that ended the wait.
@@ -32,6 +33,9 @@ struct MemberLoadingCompositionTests {
     nonisolated static let room = try! RoomId("!crowd:fabric.test")
     /// The path of its `/members`.
     nonisolated static let membersPath = "/_matrix/client/v3/rooms/!crowd:fabric.test/members"
+    /// Every other room read: refused at once as unknown to the server, so a loading that asks anything but the room's
+    /// `/members` ends failed instead of retrying a missing connection on the system clocks, and the wait still ends.
+    nonisolated static let roomReadsPrefix = "/_matrix/client/v3/rooms/"
     /// Bob, who spoke.
     nonisolated static let bob = try! UserId("@bob:fabric.test")
     /// Carol and Dave, who never spoke.
@@ -104,7 +108,9 @@ struct MemberLoadingCompositionTests {
         #expect(requests == 1)
     }
 
-    /// Launches over the lazily loaded room, with Bob's message in it, and scripts its `/members` answer.
+    /// Launches over the lazily loaded room, with Bob's message in it, and scripts its `/members` answer; every other room
+    /// read is refused (`M_UNRECOGNIZED`), since the transport would otherwise fail it as not connected and the
+    /// loading would stay live, retrying, so the wait would never end.
     static func launch() async throws -> OpenWindow {
         try await OpenWindow.launch(rooms: 0) { scene, account in
             try await scene.join([SceneRoom(room: room, name: "Crowd", others: [bob], members: .lazy)], in: account.key)
@@ -114,6 +120,7 @@ struct MemberLoadingCompositionTests {
                 #"{"event_id":"$crowd-all-\#(index)","room_id":"\#(room.rawValue)","type":"m.room.member","state_key":"\#(user.rawValue)","sender":"\#(user.rawValue)","origin_server_ts":1700000000000,"content":{"membership":"join"}}"#
             }
             scene.transport.answer(.get, membersPath, status: 200, body: #"{"chunk":[\#(events.joined(separator: ","))]}"#)
+            scene.transport.answer(.get, pathPrefix: roomReadsPrefix, status: 404, body: #"{"errcode":"M_UNRECOGNIZED","error":"Unrecognized request"}"#)
         }
     }
 
