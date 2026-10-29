@@ -4393,7 +4393,11 @@ deadline and pauses run on a `clock:` that defaults to `ContinuousClock`, and
 the harness's own tests of polling hand in a clock they drive, CR-W0-13); a
 wait that is no condition to poll (an engine's `outcome()`) goes through
 `withinDeadline`, which fails at its deadline even while the awaited body
-ignores cancellation (CR-W4-8);
+ignores cancellation (CR-W4-8); the harness's process and peer I/O
+(`Sources/FabricTestHarness/Process`, `Peers`, the tuwunel launcher) uses
+neither: lines, answers, events and exits resume their waiters as they arrive,
+with no deadline (1.13.1, 1.13.2; CR-W13-22), and owner decision 18 retires
+the polling helpers for every new test;
 `// Arrange`, `// Act`, `// Assert`; failing tests attach the last 200 lines of
 every server and peer log.
 
