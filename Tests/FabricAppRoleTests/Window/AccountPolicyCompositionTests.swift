@@ -109,7 +109,8 @@ struct AccountPolicyCompositionTests {
     }
 
     /// Settings' moderation on a server whose `m.account_moderation` grants locking: lock is offered for Carol, a user
-    /// of the account's server, and the lock goes out through the owner.
+    /// of the account's server, and the lock goes out through the owner; a user of another server is offered nothing
+    /// and a lock of them sends nothing.
     @Test func settingsModerationWithTheCapabilityLocksThroughTheOwner() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
@@ -119,16 +120,24 @@ struct AccountPolicyCompositionTests {
         transport.answer(.put, Self.carolLockPath, status: 200, body: #"{"locked":true}"#)
         let moderation = open.session.settings.moderation
 
+        let remote = try UserId("@dave:remote.test")
+
         // Act
         let offer = await moderation.availability(for: Self.carol)
         let outcome = await moderation.setLocked(.on, for: Self.carol)
         let puts = transport.count(.put, Self.carolLockPath)
+        let remoteOffer = await moderation.availability(for: remote)
+        let remoteOutcome = await moderation.setLocked(.on, for: remote)
+        let remotePuts = transport.paths(.put, prefix: "/_matrix/client/v1/admin/lock/@dave")
         await open.close()
 
         // Assert
         #expect(offer == .offered([.lock]))
         #expect(outcome == .done)
         #expect(puts == 1)
+        #expect(remoteOffer == .notOffered(.remoteUser))
+        #expect(remoteOutcome == .notPermittedByServer)
+        #expect(remotePuts.isEmpty)
     }
 
     /// A guest's Settings profile offers neither the photo nor "Share my time zone" (`guest_access.md` lists only the

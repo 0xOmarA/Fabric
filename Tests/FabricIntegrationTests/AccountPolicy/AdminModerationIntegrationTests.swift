@@ -80,7 +80,8 @@ struct AdminModerationIntegrationTests {
     }
 
     /// A user who is no administrator is offered nothing (tuwunel lists no `m.account_moderation` for them), nobody is
-    /// offered moderation of a remote user, and neither change sends a `PUT /admin/...`.
+    /// offered moderation of a remote user, neither change sends a `PUT /admin/...`, and the server refuses their whois
+    /// as from someone who is no administrator (`M_FORBIDDEN`).
     @Test func moderationIsNotOfferedToANonAdminOrForARemoteUser() async throws {
         try await AccountPolicyRun.with(separateAdministrator: true) { run in
             // Arrange
@@ -94,6 +95,7 @@ struct AdminModerationIntegrationTests {
             let lockLocal = await moderation.setLocked(.on, for: administrator.userID)
             let lockRemote = await moderation.setLocked(.on, for: remote)
             let puts = try await run.requests { $0.method == "PUT" && $0.path.contains("/admin/") }
+            let whois = await moderation.whois(of: administrator.userID)
 
             // Assert
             #expect(local == .notOffered(.notGranted))
@@ -101,6 +103,7 @@ struct AdminModerationIntegrationTests {
             #expect(lockLocal == .notPermittedByServer)
             #expect(lockRemote == .notPermittedByServer)
             #expect(puts.isEmpty)
+            #expect(whois == .failed(.notAnAdministrator))
         }
     }
 }
