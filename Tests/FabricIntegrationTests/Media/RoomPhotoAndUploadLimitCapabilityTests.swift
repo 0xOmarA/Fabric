@@ -80,22 +80,26 @@ struct RoomPhotoAndUploadLimitCapabilityTests {
 
     /// tuwunel's `max_request_size` of 10 MiB (the smallest it accepts) is served as `m.upload.size`: once the owner
     /// recorded it, the composer refuses a file one byte larger before staging it, and the same file already staged ends
-    /// blocked with the limit; the server is never asked for a media ID.
+    /// blocked with the limit in another room; the server is never asked for a media ID. The two files are in different
+    /// rooms, so a composer's file let through, which then waits for the user at the head of its room's lane, never holds
+    /// the staged one back.
     @Test func fileOverTheServersConfiguredMaximumIsRefusedBeforeUpload() async throws {
         try await AppSurfaceScenario.with(InstanceVariant(suite: "a87-limit", media: .uploadLimit(bytes: Self.limit)), user: "alice") { scenario in
             // Arrange
             let surface = scenario.surface
             let otherDevice = ServerSide(scenario.user, at: scenario.instance.baseURL)
             let room = try await otherDevice.createRoom(inviting: [])
-            let limit = try await Self.untilStored(surface, "the room and the limit") { snapshot throws(StoreFailure) -> UploadLimit? in
-                let joined = try Self.state("m.room.create", of: room, user: scenario.user.userID, in: snapshot) != nil
+            let otherRoom = try await otherDevice.createRoom(inviting: [])
+            let limit = try await Self.untilStored(surface, "the rooms and the limit") { snapshot throws(StoreFailure) -> UploadLimit? in
+                let first = try Self.state("m.room.create", of: room, user: scenario.user.userID, in: snapshot)
+                let second = try Self.state("m.room.create", of: otherRoom, user: scenario.user.userID, in: snapshot)
                 let limit = StoredUploadLimit.limit(of: try ServerFactsRecord.read(in: snapshot))
-                guard joined, case .bytes = limit else {
+                guard first != nil, second != nil, case .bytes = limit else {
                     return nil
                 }
                 return limit
             }
-            let send = try Self.media(try Self.stage(count: Self.limit + 1, into: StoreLocation(root: scenario.process.environment.paths, account: surface.key).paths.staging), in: room)
+            let send = try Self.media(try Self.stage(count: Self.limit + 1, into: StoreLocation(root: scenario.process.environment.paths, account: surface.key).paths.staging), in: otherRoom)
             let logged = try await scenario.proxy.log().count
 
             // Act
