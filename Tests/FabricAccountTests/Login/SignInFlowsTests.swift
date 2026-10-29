@@ -78,9 +78,9 @@ struct SignInFlowsTests {
     func sameDeviceReloginAsksForARefreshTokenThatTheRefresherRenewsWith(_ login: LegacyLogin) async throws {
         // Arrange
         let fixture = try await RefresherFixture.make()
-        let active = try await fixture.custody.registryRow(fixture.registry)
-        _ = try await fixture.registry.transition(fixture.custody.account, from: active.sequence, to: .softLoggedOut(.serverRequested))
-        let account = try await fixture.custody.registryRow(fixture.registry)
+        let active = try await fixture.registryRow()
+        _ = try await fixture.registry.transition(fixture.account, from: active.sequence, to: .softLoggedOut(.serverRequested))
+        let account = try await fixture.registryRow()
         let keys = DeviceIdentityKeys(ed25519: "edKeyOfAlice", curve25519: "curveKeyOfAlice")
         fixture.sender.script(.login, Self.renewableLogin(device: account.deviceId.rawValue))
         fixture.sender.script(.queryKeys, .value(try Self.ownKeys(of: account, keys)))

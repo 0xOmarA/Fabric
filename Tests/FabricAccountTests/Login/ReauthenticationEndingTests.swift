@@ -26,7 +26,7 @@ struct ReauthenticationEndingTests {
         fixture.sender.script(.queryKeys, .value(try Self.keys(device: "ALICEDEVICE", curve: "another-key")))
         fixture.sender.script(.logout, .value(JSONObject()))
         let flows = await Self.flows(fixture, browser: Self.unusableBrowser())
-        let row = try await fixture.custody.registryRow(fixture.registry)
+        let row = try await fixture.registryRow()
 
         // Act
         let outcome = try await flows.reauthenticate(
@@ -51,7 +51,7 @@ struct ReauthenticationEndingTests {
         let fixture = try await Self.softLoggedOut()
         Self.scriptOAuth(fixture.sender, whoami: try Self.owner("@bob:example.org"))
         let flows = await Self.flows(fixture, browser: Self.oauthBrowser())
-        let row = try await fixture.custody.registryRow(fixture.registry)
+        let row = try await fixture.registryRow()
         let metadata = try Self.metadata()
 
         // Act
@@ -77,7 +77,7 @@ struct ReauthenticationEndingTests {
         Self.scriptOAuth(fixture.sender, whoami: try Self.owner())
         fixture.sender.script(.queryKeys, .value(try Self.keys(device: "ALICEDEVICE", curve: "another-key")))
         let flows = await Self.flows(fixture, browser: Self.oauthBrowser())
-        let row = try await fixture.custody.registryRow(fixture.registry)
+        let row = try await fixture.registryRow()
 
         // Act
         let outcome = try await flows.reauthenticate(
@@ -99,7 +99,7 @@ struct ReauthenticationEndingTests {
         Self.scriptOAuth(fixture.sender, whoami: try Self.owner())
         fixture.sender.script(.queryKeys, .failure(.serverUnavailable(status: 503)))
         let flows = await Self.flows(fixture, browser: Self.oauthBrowser())
-        let row = try await fixture.custody.registryRow(fixture.registry)
+        let row = try await fixture.registryRow()
         let metadata = try Self.metadata()
 
         // Act
@@ -123,7 +123,7 @@ struct ReauthenticationEndingTests {
         Self.scriptOAuth(fixture.sender, whoami: try Self.owner())
         fixture.sender.script(.queryKeys, .value(try Self.keys(device: "ALICEDEVICE", curve: "curve-key")))
         let flows = await Self.flows(fixture, browser: Self.oauthBrowser())
-        let row = try await fixture.custody.registryRow(fixture.registry)
+        let row = try await fixture.registryRow()
         let metadata = try Self.metadata()
         await fixture.writer.release()
 
@@ -147,7 +147,7 @@ struct ReauthenticationEndingTests {
         let fixture = try await Self.softLoggedOut()
         Self.scriptOAuth(fixture.sender, whoami: try Self.owner(on: "OTHERDEVICE"))
         let flows = await Self.flows(fixture, browser: Self.oauthBrowser())
-        let row = try await fixture.custody.registryRow(fixture.registry)
+        let row = try await fixture.registryRow()
         let metadata = try Self.metadata()
 
         // Act
@@ -171,7 +171,7 @@ struct ReauthenticationEndingTests {
         let fixture = try await Self.softLoggedOut()
         Self.scriptOAuth(fixture.sender, whoami: .failure(.serverUnavailable(status: 503)))
         let flows = await Self.flows(fixture, browser: Self.oauthBrowser())
-        let row = try await fixture.custody.registryRow(fixture.registry)
+        let row = try await fixture.registryRow()
         let metadata = try Self.metadata()
 
         // Act
@@ -193,8 +193,8 @@ struct ReauthenticationEndingTests {
     /// A refresher fixture whose account the registry holds soft logged out, as a server-requested soft logout leaves it.
     private static func softLoggedOut() async throws -> RefresherFixture {
         let fixture = try await RefresherFixture.make()
-        let active = try await fixture.custody.registryRow(fixture.registry)
-        _ = try await fixture.registry.transition(fixture.custody.account, from: active.sequence, to: .softLoggedOut(.serverRequested))
+        let active = try await fixture.registryRow()
+        _ = try await fixture.registry.transition(fixture.account, from: active.sequence, to: .softLoggedOut(.serverRequested))
         return fixture
     }
 
