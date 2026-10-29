@@ -1,5 +1,5 @@
 package import FabricAPI
-package import FabricCore
+internal import FabricCore
 import FabricJSON
 import Foundation
 
@@ -183,24 +183,4 @@ private enum DownloadAttemptResult {
     case installed(DownloadReceipt)
     /// The answer cannot complete the partial file; only a whole-body request can.
     case restartWholeBody
-}
-
-/// The upload size check of ES 1.3.8, which the uploading intent step runs before any byte is sent (C91).
-package enum UploadPreflight {
-    /// Whether `file` fits the server's `m.upload.size`; an unknown limit lets the server's 413 decide.
-    package static func check(_ file: StagedFile, against config: Knowledge<MediaConfig>) -> UploadFit {
-        guard case .known(let config) = config, let limit = config.uploadSize, file.byteCount > UInt64(clamping: max(limit, 0))
-        else {
-            return .fits
-        }
-        return .tooLarge(.rejected(.tooLarge, status: 413))
-    }
-}
-
-/// The answer of the upload preflight.
-package enum UploadFit: Sendable, Equatable {
-    /// Send it.
-    case fits
-    /// Fail the step with this failure; no byte is sent.
-    case tooLarge(NetworkFailure)
 }

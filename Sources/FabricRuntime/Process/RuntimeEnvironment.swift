@@ -55,8 +55,6 @@ package struct RuntimeEnvironment: Sendable {
     package let vocabulary: ProjectionVocabulary
     /// Where decrypt-for-upload writes temporary plaintext.
     package let temporary: TemporaryPlaintextRoot
-    /// The homeserver's upload limit.
-    package let uploadLimit: any UploadLimitSource
     /// Whether the delivered list survives rebuilds (PN 1.8.5).
     package let deliveredList: DeliveredListMode
     /// Confirms a lock holder before escalation (app only).
@@ -106,7 +104,7 @@ package struct RuntimeEnvironment: Sendable {
         custodian: KeyCustodian, host: any HostIdentitySource, bindings: any BindingSource, signals: any ProcessSignals,
         systemEvents: any SystemEvents, presenter: any NotificationPresenter, authorization: AuthorizationMonitor, board: HealthBoard,
         attention: AttentionSource, time: TimeSource, build: BuildStamp, renderer: NotificationTextRenderer, vocabulary: ProjectionVocabulary,
-        temporary: TemporaryPlaintextRoot, uploadLimit: any UploadLimitSource, deliveredList: DeliveredListMode, probe: any HolderProbe,
+        temporary: TemporaryPlaintextRoot, deliveredList: DeliveredListMode, probe: any HolderProbe,
         resources: ResourceCensus, registrations: RegistrationRelease = .current, activity: any ActivityAssertions = NoActivityAssertions(),
         safetyPasses: any SafetyPassObserver = NoSafetyPassObserver(), migrations: DataMigrationSet = .current,
         boundaryYield: BoundaryYield = .atBoundaries, accountSet: AccountSetReading = .fromRegistry,
@@ -131,7 +129,6 @@ package struct RuntimeEnvironment: Sendable {
         self.renderer = renderer
         self.vocabulary = vocabulary
         self.temporary = temporary
-        self.uploadLimit = uploadLimit
         self.deliveredList = deliveredList
         self.probe = probe
         self.resources = resources
@@ -173,15 +170,4 @@ package struct NoCreationRecoveryObserver: CreationRecoveryObserver {
 
     /// Does nothing.
     package func recovered(_ resolutions: [CreationResolution]) async {}
-}
-
-/// An upload limit nobody has read: sends then rely on the server's own refusal (DC 12.5).
-package struct UnknownUploadLimit: UploadLimitSource {
-    /// The source.
-    package init() {}
-
-    /// Always unknown.
-    package func uploadLimit() -> UploadLimit {
-        .unknown
-    }
 }

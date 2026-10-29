@@ -79,7 +79,7 @@ final class RuntimeUnit: Sendable {
             board: board, attention: attention, time: time, build: BuildStamp(bytes: [9, 1]),
             renderer: NotificationTextRenderer(resolver: L10nResolver(translations: [:])),
             vocabulary: ProjectionVocabulary(spoiler: "spoiler", hiddenSpoiler: "hidden", quote: "quote", codeBlock: "code", listItem: "item"),
-            temporary: TemporaryPlaintextRoot(url: try TestScratch.newFolder(named: "plaintext")), uploadLimit: UnknownUploadLimit(),
+            temporary: TemporaryPlaintextRoot(url: try TestScratch.newFolder(named: "plaintext")),
             deliveredList: .shared, probe: NoHolderProbe(), resources: ResourceCensus(activity: time.activity), activity: activity,
             safetyPasses: safetyPasses, migrations: migrations,
             accountSet: reading)
@@ -119,7 +119,7 @@ final class RuntimeUnit: Sendable {
             signals: base.signals, systemEvents: base.systemEvents, presenter: base.presenter,
             authorization: AuthorizationMonitor(presenter: base.presenter, role: .interface, presence: RecentInput(), time: .system, sink: board),
             board: board, attention: base.attention, time: base.time, build: base.build, renderer: base.renderer, vocabulary: base.vocabulary,
-            temporary: base.temporary, uploadLimit: base.uploadLimit, deliveredList: base.deliveredList, probe: base.probe,
+            temporary: base.temporary, deliveredList: base.deliveredList, probe: base.probe,
             resources: base.resources)
     }
 

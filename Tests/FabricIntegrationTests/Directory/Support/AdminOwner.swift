@@ -94,7 +94,7 @@ struct AdminOwner: Sendable {
                 device: own, creator: IntentCreator(kinds: kinds), clock: LocalHomeserverClock(), room: UnavailableRoomTransport(),
                 release: BlockedSendRelease(context: encryptionContext, kinds: kinds)),
             custody: custody, readers: readers,
-            feed: feed, staging: staging, temporary: setup.temporary, uploadLimit: FixedUploadLimit(limit: setup.uploadLimit))
+            feed: feed, staging: staging, temporary: setup.temporary, uploadLimit: FixedUploadLimit(limit: setup.uploadLimit), homeserverClock: LocalHomeserverClock())
         let pipeline = SendPipeline(context: context)
         try pipeline.register(into: &kinds)
         let administration = RoomAdminPipeline(context: RoomAdminContext(device: own, sender: sender, readers: readers, feed: feed))

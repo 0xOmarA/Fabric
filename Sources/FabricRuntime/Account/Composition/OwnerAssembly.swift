@@ -147,7 +147,7 @@ package struct OwnerAssembly: Sendable {
         SendContext(
             device: context.own, sender: context.sender, transfers: context.transfers, facts: services.facts, encryption: services.encryption,
             verification: services.verification, custody: lease.custody, readers: lease.readers, feed: lease.feed, staging: context.store.paths.staging, temporary: context.temporary,
-            uploadLimit: context.uploadLimit, time: lease.time)
+            uploadLimit: context.uploadLimit, homeserverClock: context.homeserverClock, time: lease.time)
     }
 
     /// The room administration pipeline (`sync.roomAdmin`, `sync.migrateRoomSettings`) of the lease.

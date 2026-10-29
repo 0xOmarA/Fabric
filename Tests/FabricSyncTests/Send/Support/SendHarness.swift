@@ -43,8 +43,12 @@ struct SendHarness {
     /// The account's staging folder.
     let staging: URL
 
-    /// A harness whose room is joined, its writer maintaining `projections`, its pipeline composed for `profile`.
-    static func make(projections: SendProjections = .relations, profile: DataCoreProfile = .member) async throws -> SendHarness {
+    /// A harness whose room is joined, its writer maintaining `projections`, its pipeline composed for `profile`, reading
+    /// the homeserver's time from `homeserverClock` and the server's upload limit from `uploadLimit`.
+    static func make(
+        projections: SendProjections = .relations, profile: DataCoreProfile = .member, homeserverClock: any HomeserverClock = FixedHomeserverClock(),
+        uploadLimit: any UploadLimitSource = UnknownUploadLimit()
+    ) async throws -> SendHarness {
         let schema = try SchemaFixture(
             rootURL: try TestScratch.newFolder(named: "send"), modules: try SchemaModuleSet.accountStore(AccountSchema.dataCoreModules + [E2EEModule.self]))
         let plaintexts = TestPlaintexts()
@@ -77,7 +81,8 @@ struct SendHarness {
         let context = SendContext(
             device: own, sender: server, transfers: server, facts: facts, encryption: encryption, verification: verification, custody: OpenSendCustody(),
             readers: readers, feed: feed,
-            staging: staging, temporary: TemporaryPlaintextRoot(url: try TestScratch.newFolder(named: "plain")), uploadLimit: UnknownUploadLimit())
+            staging: staging, temporary: TemporaryPlaintextRoot(url: try TestScratch.newFolder(named: "plain")), uploadLimit: uploadLimit,
+            homeserverClock: homeserverClock)
         let pipeline = SendPipeline(context: context, profile: profile)
         try pipeline.register(into: &kinds)
         var handlers = CommandHandlerRegistry()
@@ -229,6 +234,16 @@ struct SendHarness {
             throw SendHarnessError.timedOut("no value")
         }
         return found
+    }
+
+    /// Runs the intent engine on the clocks of `time` until it stops by itself (a remote step reported the ownership
+    /// lost, as an injected crash point does), and returns how its run ended; no condition, timer or deadline is
+    /// involved, so a test calls it only where the engine is certain to stop.
+    func runEngineUntilItStops(on time: TimeSource) async -> Result<Void, any Error> {
+        let engine = IntentEngine(writer: writer, readers: readers, feed: feed, kinds: kinds, conditions: AlwaysOnline(), time: time, jitter: .none)
+        let ended = await Task { try await engine.run() }.result
+        server.release()
+        return ended.map { _ in () }
     }
 
     /// Waits until `condition` holds.

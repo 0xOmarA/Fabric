@@ -107,8 +107,11 @@ nonisolated package struct AccountSurface: Sendable {
         let threads = LeaseThreads(device: device, coordinator: process.runtime.coordinator, sender: environment.network.sender, time: environment.time)
         let commands = AccountCommandSubmitter(account: account.key, accounts: accounts)
         let directory = DirectoryReader(device: device, sender: environment.network.sender, versions: .recorded(StoredServerVersions(readers: readers)))
+        let facts = await Self.serverFacts(of: readers)
+        let media = AccountMedia(account: account, environment: environment, readers: readers, feed: feed, facts: facts, shared: process.media)
         let forms = RoomFormBackends(
-            user: account.userId, commands: commands, readers: readers, feed: feed, directory: directory, outcomeClock: environment.time.continuous)
+            user: account.userId, commands: commands, readers: readers, feed: feed, directory: directory, media: media,
+            outcomeClock: environment.time.continuous)
         let links = RoomLinks(directory: directory, user: account.userId, readers: readers, feed: feed, commands: commands)
         let owner = OwnerAccess(
             account: account.key, coordinator: process.runtime.coordinator, attention: process.environment.attention, time: environment.time,
@@ -119,7 +122,6 @@ nonisolated package struct AccountSurface: Sendable {
         let admin = RoomAdminBackends(
             account: account.key, user: account.userId, commands: commands, readers: readers, feed: feed, sender: environment.network.sender,
             owner: owner, time: environment.time, searches: searches)
-        let facts = await Self.serverFacts(of: readers)
         let submissions = OutgoingSubmissions()
         let echoes = await Self.echoes(of: account.key, readers: readers, submissions: submissions, environment: environment)
         return .opened(
@@ -127,7 +129,7 @@ nonisolated package struct AccountSurface: Sendable {
                 account: account, readers: readers, feed: feed, relay: relay, pagination: pagination, events: events, serverSearch: serverSearch,
                 threads: threads, echoes: echoes,
                 sends: SendSubmitter(submitter: commands, submissions: submissions), commands: commands, forms: forms,
-                links: links, media: AccountMedia(account: account, environment: environment, readers: readers, feed: feed, facts: facts, shared: process.media),
+                links: links, media: media,
                 admin: admin,
                 owner: owner, searches: searches, searchDamage: searchDamage, serverFacts: facts,
                 notifications: RoomNotificationBackend(user: account.userId, readers: readers, commands: commands),

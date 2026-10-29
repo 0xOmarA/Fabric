@@ -234,7 +234,7 @@ final class RuntimeScenario: Sendable {
             board: board, attention: AttentionSource(idle: ScenarioInput(), time: clocks), time: clocks, build: BuildStamp(bytes: [9, 1]),
             renderer: NotificationTextRenderer(resolver: L10nResolver(translations: [:])),
             vocabulary: ProjectionVocabulary(spoiler: "spoiler", hiddenSpoiler: "hidden", quote: "quote", codeBlock: "code", listItem: "item"),
-            temporary: TemporaryPlaintextRoot(url: try TestScratch.newFolder(named: "plaintext")), uploadLimit: UnknownUploadLimit(),
+            temporary: TemporaryPlaintextRoot(url: try TestScratch.newFolder(named: "plaintext")),
             deliveredList: .shared, probe: NoHolderProbe(), resources: ResourceCensus(activity: clocks.activity))
         return RuntimeScenario(
             instance: instance, proxy: proxy, coordinator: coordinator, homeserver: homeserver, paths: paths, keychain: keychain,

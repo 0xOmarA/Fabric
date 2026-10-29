@@ -156,21 +156,6 @@ struct FactsAndHelpersTests {
         #expect(agent == [.refreshNow, .notDue, .refreshNow, .notDue])
     }
 
-    /// A file above the known upload limit fails locally with `tooLarge` before any byte; an unknown limit lets
-    /// the server decide (C91).
-    @Test func uploadPreflightRefusesFilesAboveTheKnownLimit() {
-        // Arrange
-        let file = StagedFile(url: URL(filePath: "/staged/big.bin"), byteCount: 20_000_000)
-
-        // Act
-        let known = UploadPreflight.check(file, against: .known(MediaConfig(uploadSize: 10_000_000)))
-        let unknown = UploadPreflight.check(file, against: .unknown(.notYetLoaded))
-
-        // Assert
-        #expect(known == .tooLarge(.rejected(.tooLarge, status: 413)))
-        #expect(unknown == .fits)
-    }
-
     /// The three HTTP date formats parse to the same homeserver instant; malformed dates are refused.
     @Test func httpDatesParseInAllThreeFormats() {
         // Arrange
