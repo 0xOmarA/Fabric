@@ -3707,7 +3707,7 @@ delivered and every event decrypted by EI's ingest, the account's read
 receipt at the newest event) with the jobs an owner drains after its commits
 (`compaction` over its real participants and PN's `notify.prune`, its windows
 lowered), in a `JobDrain` on a manual clock without jitter, a run started
-every day and the newest page kept. After 2 settling days, each of 3
+every day and the newest page kept. After 2 settling days, each of 2
 measured days changes the exact row count of no table but `inbound_megolm`
 (the day's session, kept for good) and that session's pending-evidence mark:
 events, interning, decrypted payloads, the replay guard, candidates, search,

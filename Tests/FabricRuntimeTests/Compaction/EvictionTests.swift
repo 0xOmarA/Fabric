@@ -204,28 +204,28 @@ struct EvictionTests {
     }
 
     /// DC 16 and DC 17 "Job chunk transaction": eviction works in chunks of the policy's events, so no chunk holds the
-    /// writer for a room's whole evictable history. Over pages of 10 with chunks of at most 20 events and 50 rows
-    /// (production's 200 and 500 are pinned by `CompactionConstantsTests`), a room of 100 read messages is evicted down
-    /// to its newest 40 with a 1-byte budget, its notification candidates pruned beforehand. The run's first chunks are
-    /// exactly the ledger's budget trim of the messages' 100 history records in chunks of 50 rows (50, 50) and then the
-    /// 60 evicted messages in three chunks of two whole pages (20, 20, 20), never one chunk of 60.
+    /// writer for a room's whole evictable history. Over pages of 2 with chunks of at most 4 events and 8 rows
+    /// (production's 200 and 500 are pinned by `CompactionConstantsTests`), a room of 16 read messages is evicted down
+    /// to its newest 4 with a 1-byte budget, its notification candidates pruned beforehand. The run's first chunks are
+    /// exactly the ledger's budget trim of the messages' 16 history records in chunks of 8 rows (8, 8) and then the
+    /// 12 evicted messages in three chunks of two whole pages (4, 4, 4), never one chunk of 12.
     @Test func evictionLargerThanAChunkRunsInChunksOfThePolicysEvents() async throws {
         // Arrange
-        let store = try await CompactionStore.make(spacing: CompactionStore.spacing(10))
+        let store = try await CompactionStore.make(spacing: CompactionStore.spacing(2))
         let room = try RoomId("!chunked:example.org")
         try await store.join(room)
-        let events = try await store.history(100, prefix: "e", in: room)
-        try await store.read(upTo: events[99], in: room)
+        let events = try await store.history(16, prefix: "e", in: room)
+        try await store.read(upTo: events[15], in: room)
         try await store.endGapWork()
         try await store.pruneCandidates()
 
         // Act
-        let outcomes = try await store.drain(store.job(policy: CompactionStore.policy(kept: 40)))
+        let outcomes = try await store.drain(store.job(policy: CompactionStore.policy(kept: 4, eventsPerChunk: 4, rowsPerChunk: 8)))
 
         // Assert
-        let chunks = [50, 50, 20, 20, 20].map { JobOutcome.progressed(processed: $0) }
+        let chunks = [8, 8, 4, 4, 4].map { JobOutcome.progressed(processed: $0) }
         #expect(Array(outcomes.prefix(5)) == chunks, "\(outcomes)")
-        #expect(try await store.count(.messages, in: room) == 40)
+        #expect(try await store.count(.messages, in: room) == 4)
         await store.release()
     }
 

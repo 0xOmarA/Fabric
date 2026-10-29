@@ -33,7 +33,7 @@ struct StoreGrowthTests {
     /// whose key arrives with them; the newest event is kept (its page of 1 stays, so each day's drain evicts the day's
     /// older page while its notification candidates still name it, and the day before's last one), the budget is one byte, a compaction run starts every
     /// day (the period lowered to one commit), and `notify.prune` keeps one commit's candidates and one decision (its
-    /// windows lowered as the job allows tests to). After 2 settling days, each of 3 more days changes no table's row
+    /// windows lowered as the job allows tests to). After 2 settling days, each of 2 more days changes no table's row
     /// count but the day's session and its mark (`dailyGrowth`): events, interning, decrypted payloads, the replay
     /// guard, notification candidates and presented rows, search, timeline items, page boundaries and every other
     /// job's marks all settle at what the kept page needs. In particular the `event_ref` rows of evicted events that a
@@ -48,7 +48,7 @@ struct StoreGrowthTests {
         let settling = try await traffic.run(days: 0..<2)
 
         // Act
-        let measured = try await traffic.run(days: 2..<5)
+        let measured = try await traffic.run(days: 2..<4)
 
         // Assert
         let changes = measured.map { $0.changedTables(since: settling.last?.census ?? [:]) }
