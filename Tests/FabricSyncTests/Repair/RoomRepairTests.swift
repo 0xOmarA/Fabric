@@ -130,7 +130,7 @@ struct RoomRepairTests {
             }
             outcomes.append(outcome)
             if case .repairQueued(let intent) = outcome {
-                _ = await fixture.run(intent)
+                _ = try await fixture.run(intent)
             }
             let health = try await fixture.read { snapshot throws(StoreFailure) in try RoomHealthStore.health(of: roomID, in: snapshot) }
             if case .degraded(let record) = health {

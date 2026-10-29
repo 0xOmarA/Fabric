@@ -9,7 +9,7 @@ import Testing
 
 /// The settings readers of the room and account settings surfaces (DC 9.9, 13) over a real store: invite
 /// permission, recent emoji, image packs, guest access and server ACLs, and the glob matching they share.
-@Suite(.scratchDirectory, .timeLimit(.minutes(1)))
+@Suite(.scratchDirectory)
 struct RoomSettingsTests {
     /// A state event of a room with a unique ID.
     private static func state(_ type: String, _ content: String, key: String = "", id: String, in room: RoomId) throws -> Decoded<TimelineEvent> {
@@ -64,7 +64,7 @@ struct RoomSettingsTests {
     /// A room's ACL is read from its state: lists, the literal flag, and nothing for a room without one.
     @Test func roomServerAclIsReadFromState() async throws {
         // Arrange
-        let harness = try await AdminHarness.make()
+        let harness = try await SettingsStoreHarness.make()
         let acl = try Self.state(
             "m.room.server_acl", #"{"allow":["*.example.org"],"deny":["bad.example.org"],"allow_ip_literals":false}"#, id: "$acl", in: AdminHarness.room)
         try await harness.join(AdminHarness.room, extra: [acl])
@@ -83,7 +83,7 @@ struct RoomSettingsTests {
     /// unknown action is shown as it was written.
     @Test func invitePermissionReadsAllowBlockAndUnknown() async throws {
         // Arrange
-        let harness = try await AdminHarness.make()
+        let harness = try await SettingsStoreHarness.make()
         let absent = try await harness.read { snapshot throws(StoreFailure) in try InvitePermissionSetting.read(in: snapshot) }
         try await harness.setGlobalAccountData(type: "m.invite_permission_config", content: #"{"default_action":"block"}"#)
         let blocked = try await harness.read { snapshot throws(StoreFailure) in try InvitePermissionSetting.read(in: snapshot) }
@@ -106,14 +106,14 @@ struct RoomSettingsTests {
     /// shown, last among the most used, while a negative total is hidden.
     @Test func recentEmojiOrdersByRecencyAndByCountKeepingAZeroTotal() async throws {
         // Arrange
-        let harness = try await AdminHarness.make()
+        let harness = try await SettingsStoreHarness.make()
         try await harness.setGlobalAccountData(
             type: "m.recent_emoji",
             content: #"{"recent_emoji":[{"emoji":"🙂","total":2},{"emoji":"🚀","total":0},{"emoji":"🎉","total":9},{"emoji":"👍","total":2},{"emoji":"💥","total":-3}]}"#)
 
         // Act
         let order = try await harness.read { snapshot throws(StoreFailure) in try RecentEmojiOrder.read(in: snapshot) }
-        let empty = try await AdminHarness.make().read { snapshot throws(StoreFailure) in try RecentEmojiOrder.read(in: snapshot) }
+        let empty = try await SettingsStoreHarness.make().read { snapshot throws(StoreFailure) in try RecentEmojiOrder.read(in: snapshot) }
 
         // Assert
         #expect(order.recent == ["🙂", "🚀", "🎉", "👍"])
@@ -126,7 +126,7 @@ struct RoomSettingsTests {
     /// empties the list, and the entries around it keep their places.
     @Test func recentEmojiOrderSkipsEachNonConformingElementAndKeepsTheRest() async throws {
         // Arrange
-        let harness = try await AdminHarness.make()
+        let harness = try await SettingsStoreHarness.make()
         try await harness.setGlobalAccountData(
             type: "m.recent_emoji",
             content: #"""
@@ -147,7 +147,7 @@ struct RoomSettingsTests {
     /// under the first route.
     @Test func imagePacksComeInSpecifiedPriorityWithoutDuplicates() async throws {
         // Arrange
-        let harness = try await AdminHarness.make()
+        let harness = try await SettingsStoreHarness.make()
         let space = try RoomId("!space:example.org")
         let party = try RoomId("!party:example.org")
         try await harness.join(
@@ -192,7 +192,7 @@ struct RoomSettingsTests {
     /// know are each told apart, and only `can_join` lets them in.
     @Test func guestAccessReadsEachValueAndDefaultsToForbidden() async throws {
         // Arrange
-        let harness = try await AdminHarness.make()
+        let harness = try await SettingsStoreHarness.make()
         let open = try RoomId("!open:example.org")
         let closed = try RoomId("!closed:example.org")
         let odd = try RoomId("!odd:example.org")
@@ -221,7 +221,7 @@ struct RoomSettingsTests {
     /// is confirmed absent; once the full state arrives the answers are definite.
     @Test func skeletonCoverageMakesGuestAccessAndPacksUnknownUntilFullState() async throws {
         // Arrange
-        let harness = try await AdminHarness.make()
+        let harness = try await SettingsStoreHarness.make()
         let room = AdminHarness.room
         let guest = try Self.state("m.room.guest_access", #"{"guest_access":"can_join"}"#, id: "$guest", in: room)
         try await harness.joinSkeleton(room)
@@ -267,7 +267,7 @@ struct RoomSettingsTests {
     /// Rooms both users are joined to are listed from the store; a room where the other user left is not.
     @Test func localMutualRoomsAreThoseBothUsersAreJoinedTo() async throws {
         // Arrange
-        let harness = try await AdminHarness.make()
+        let harness = try await SettingsStoreHarness.make()
         let shared = try RoomId("!shared:example.org")
         let left = try RoomId("!left:example.org")
         try await harness.join(shared)
@@ -308,7 +308,7 @@ struct RoomSettingsTests {
     /// alias's server and the servers that answered, each once and at most three.
     @Test func aliasJoinPlansNothingForAJoinedRoomAndAThreeServerRouteOtherwise() async throws {
         // Arrange
-        let harness = try await AdminHarness.make()
+        let harness = try await SettingsStoreHarness.make()
         try await harness.join(AdminHarness.room)
         let alias = try RoomAlias("#plans:example.org")
         let servers = try ["example.org", "one.net", "two.net", "three.net"].map { try ServerName($0) }
