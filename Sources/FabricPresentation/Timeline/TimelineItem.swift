@@ -421,12 +421,25 @@ nonisolated package struct CallItem: Sendable, Equatable {
 nonisolated package enum CallEventKind: Sendable, Hashable {
     /// The sender started a call.
     case invited(CallMedia)
+    /// The sender started a call whose ring was suppressed here, for this reason (spec `voip_events.md` "Invitees": an
+    /// invite whose ringing a client suppresses is still shown and annotated as ignored; CR-W7-21).
+    case ignored(CallMedia, IgnoredCallReason)
     /// The call was answered.
     case answered
     /// The call ended.
     case ended
     /// The call was declined.
     case rejected
+}
+
+/// Why an incoming call did not ring here, as the notification ledger recorded it when it decided the ring (PN 1.9).
+nonisolated package enum IgnoredCallReason: Sendable, Hashable {
+    /// The conversation's join rule was `public` (the spec recommends ignoring such invites).
+    case publicConversation
+    /// The account's notification settings were silent for the call (`.m.rule.call` off, or the conversation muted).
+    case notificationSettings
+    /// The invite was for another member (`invitee`), so it never rang for the user.
+    case forAnotherMember(UserId)
 }
 
 /// A call's media.
