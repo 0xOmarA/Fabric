@@ -22,17 +22,14 @@ import Synchronization
 /// pipeline queues (`m.direct` after a direct invite's join, recent emoji after a reaction) reads its own write back and
 /// ends, instead of looping on a server that never stores it.
 ///
-/// Every wait here is an event a test can await without a clock: a held `PUT` parks at a tracked wait (so a manual time
-/// source's `settle()` and the engine's `runUntilQuiescent()` return while it is held), and `awaitHeld(_:)`,
-/// `awaitPuts(_:)` and `awaitRequest(_:)` resume when the server reaches the count or receives the request, never on a
-/// deadline.
+/// A held `PUT` parks at a tracked wait, so a manual time source's `settle()` and the engine's `runUntilQuiescent()`
+/// return while it is held. `awaitHeld(_:settling:)`, `awaitPuts(_:settling:)` and `awaitRequest(_:settling:)` wait
+/// until the engine's clocks are quiescent and then say whether the server got there: a request that will never come
+/// (the behaviour under test is wrong) ends the wait as `idleWithout` at once instead of leaving the test waiting, and
+/// none of them involves a deadline.
 final class ScriptedSendServer: RequestSender, TransferSender {
     /// The script, the log and the parked `PUT`s.
     private let state = Mutex(SendServerState())
-    /// The room-event `PUT`s received, as a count tests wait on.
-    private let putCount = CountWaiters()
-    /// The `PUT`s parked in `hold()` now, as a count tests wait on.
-    private let heldCount = CountWaiters()
 
     /// An empty script: every request succeeds.
     init() {}
@@ -51,37 +48,30 @@ final class ScriptedSendServer: RequestSender, TransferSender {
     func release() {
         let parked = state.withLock { state -> [TrackedResumer<Void, Never>] in
             state.holding = .none
-            defer {
-                state.parked = []
-                heldCount.update(to: 0)
-            }
+            defer { state.parked = [] }
             return state.parked
         }
         parked.forEach { $0.resume(returning: ()) }
     }
 
-    /// Returns once `count` room-event `PUT`s are parked in `hold()` at the same time.
-    func awaitHeld(_ count: Int) async {
-        await heldCount.wait(atLeast: count)
+    /// Whether `count` room-event `PUT`s are parked in `hold()` once `time`'s tracked tasks have nothing left to do.
+    func awaitHeld(_ count: Int, settling time: ManualTimeSource) async -> ServerWait {
+        await time.settle()
+        return held >= count ? .reached : .idleWithout
     }
 
-    /// Returns once `count` room-event `PUT`s have been received, refused and failed ones included.
-    func awaitPuts(_ count: Int) async {
-        await putCount.wait(atLeast: count)
+    /// Whether `count` room-event `PUT`s (refused and failed ones included) have been received once `time`'s tracked
+    /// tasks have nothing left to do.
+    func awaitPuts(_ count: Int, settling time: ManualTimeSource) async -> ServerWait {
+        await time.settle()
+        return puts.count >= count ? .reached : .idleWithout
     }
 
-    /// Returns once a request whose line (`METHOD path`, as `requests` logs it) is `line` has been received.
-    func awaitRequest(_ line: String) async {
-        let latch = state.withLock { state -> EventLatch in
-            let latch = EventLatch()
-            if state.requests.contains(line) {
-                latch.open()
-            } else {
-                state.requestWaiters.append(RequestWaiter(line: line, latch: latch))
-            }
-            return latch
-        }
-        await latch.wait()
+    /// Whether a request whose line (`METHOD path`, as `requests` logs it) is `line` has been received once `time`'s
+    /// tracked tasks have nothing left to do.
+    func awaitRequest(_ line: String, settling time: ManualTimeSource) async -> ServerWait {
+        await time.settle()
+        return requests.contains(line) ? .reached : .idleWithout
     }
 
     /// The account-data document a `PUT` to `path` stored, if any.
@@ -314,7 +304,6 @@ final class ScriptedSendServer: RequestSender, TransferSender {
         }
         let (transient, refusal) = state.withLock { state -> (Bool, SendRefusal?) in
             state.puts.append(ServedPut(transaction: put.txnId, eventType: put.eventType.rawValue, body: put.content.jsonValue().encoded()))
-            putCount.update(to: state.puts.count)
             if state.transientFailures > 0 {
                 state.transientFailures -= 1
                 return (true, nil)
@@ -333,7 +322,6 @@ final class ScriptedSendServer: RequestSender, TransferSender {
                     return true
                 }
                 state.parked.append(resumer)
-                heldCount.update(to: state.parked.count)
                 return false
             }
             if resumeNow {
@@ -409,17 +397,10 @@ final class ScriptedSendServer: RequestSender, TransferSender {
         throw .localFault(.unbuildableRequest(.invalidURL))
     }
 
-    /// Logs `endpoint` as `METHOD path`, opens the waits for that line and returns the decoded path.
+    /// Logs `endpoint` as `METHOD path` and returns the decoded path.
     private func log<E: Endpoint>(_ endpoint: E) -> String {
         let path = Self.path(of: endpoint)
-        let line = "\(E.method.rawValue) \(path)"
-        let reached = state.withLock { state -> [EventLatch] in
-            state.requests.append(line)
-            let reached = state.requestWaiters.filter { $0.line == line }.map(\.latch)
-            state.requestWaiters.removeAll { $0.line == line }
-            return reached
-        }
-        reached.forEach { $0.open() }
+        state.withLock { $0.requests.append("\(E.method.rawValue) \(path)") }
         return path
     }
 
@@ -523,18 +504,16 @@ private struct SendServerState: Sendable {
     var members: MemberList?
     /// Every request through `send` and `read`, as `METHOD path`.
     var requests: [String] = []
-    /// The tests waiting for a request line not received yet.
-    var requestWaiters: [RequestWaiter] = []
     /// Account-data documents by decoded request path.
     var documents: [String: JSONObject] = [:]
 }
 
-/// A test waiting for one request line.
-private struct RequestWaiter: Sendable {
-    /// The `METHOD path` it waits for.
-    let line: String
-    /// Opened when the line is received.
-    let latch: EventLatch
+/// Whether the server got where a test waited for it to get.
+enum ServerWait: Sendable, Equatable {
+    /// It did.
+    case reached
+    /// Everything on the engine's clocks waits for a stimulus and the server never got there.
+    case idleWithout
 }
 
 /// The member list of `ScriptedSendServer.keepMembers(joiningOnInvite:)`.

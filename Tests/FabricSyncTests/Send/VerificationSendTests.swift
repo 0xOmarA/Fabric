@@ -34,8 +34,8 @@ struct VerificationSendTests {
 
         // Act
         let run = await harness.launch(watching: [messageIntent])
-        await harness.server.awaitHeld(1)
-        await harness.server.awaitPuts(2)
+        try #require(await harness.server.awaitHeld(1, settling: harness.time) == .reached)
+        let readyWent = await harness.server.awaitPuts(2, settling: harness.time)
         let putsWhileHeld = harness.server.puts
         let heldWhileReadyWent = harness.server.held
         harness.server.release()
@@ -48,6 +48,7 @@ struct VerificationSendTests {
         // Assert
         #expect(queuedOutcome == .queued)
         #expect(queued == [VerificationSendRow(kind: OutgoingKind.verification.rawValue, lane: LaneKey.verification(room).encoded)])
+        #expect(readyWent == .reached)
         #expect(heldWhileReadyWent == 1)
         #expect(Set(putsWhileHeld.map(\.eventType)) == ["m.room.message", "m.key.verification.ready"])
         #expect(try verification.map { try JSONDocument.parse($0.body).root.value() } == ready)

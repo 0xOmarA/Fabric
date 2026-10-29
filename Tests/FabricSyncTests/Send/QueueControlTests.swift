@@ -84,7 +84,7 @@ struct QueueControlTests {
 
         // Act
         let run = await harness.launch(watching: [intent])
-        await harness.server.awaitHeld(1)
+        try #require(await harness.server.awaitHeld(1, settling: harness.time) == .reached)
         try await harness.submit(EditOutgoingCommand(room: SendHarness.room, item: send.transaction, content: SendHarness.content("edited"), replacement: replacement))
         harness.server.release()
         try await run.settle()
@@ -196,8 +196,7 @@ struct QueueControlTests {
 
         // Act
         let run = await harness.launch(watching: [intent])
-        await harness.server.awaitRequest(request)
-        try await run.settle()
+        try #require(await harness.server.awaitRequest(request, settling: harness.time) == .reached)
         let firstDeadline = harness.time.nextDeadline?.after
         await harness.time.advance(by: Self.firstBackoff - .nanoseconds(1))
         let beforeTheBackoff = harness.server.redactions.count
