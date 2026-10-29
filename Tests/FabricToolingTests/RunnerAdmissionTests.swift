@@ -121,7 +121,7 @@ struct RunnerAdmissionTests {
 
     /// A pass that ran the changed test fewer times than it asks, with nothing failing (a test that stopped repeating),
     /// refuses the admission.
-    @Test func testThatRanTooFewIterationsIsRefused() throws {
+    @Test func admissionRefusesATestThatRanTooFewIterations() throws {
         // Arrange
         let fixture = try AdmissionFixture.make(change: .newTest)
         let environment = try fixture.streams(

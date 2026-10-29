@@ -911,7 +911,8 @@ def admission_markdown(admission: dict | None) -> list[str]:
     lines += ["## Tests of the changed files", ""]
     for test in admission["tests"]:
         medians = "; ".join(
-            f"{m['suite']}{' ' + m['unit'] if m['unit'] else ''} median {m['seconds']:.3f} s (target {m['target']:g} s)"
+            f"serial pass of {m['suite']}{', ' + m['unit'] if m['unit'] else ''}: median {m['seconds']:.3f} s "
+            f"(target {m['target']:g} s)"
             for m in test["medians"])
         lines.append(f"- {'new' if test['new'] else 'changed'} `{test['fileID']}` {test['name']}"
                      + (f": {medians}" if medians else ""))
