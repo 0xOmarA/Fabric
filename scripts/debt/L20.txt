@@ -86,8 +86,6 @@ Tests/FabricNotifyTests/Support/RankingWorkload.swift:/usr/bin/footprint  # U-NO
 Tests/FabricNotifyTests/Support/RankingWorkload.swift:PeakFootprint  # U-NOTIFY: footprint, heap or rusage reading
 Tests/FabricNotifyTests/Support/RankingWorkload.swift:PeakFootprintError  # U-NOTIFY: footprint, heap or rusage reading
 Tests/FabricNotifyTests/Support/RankingWorkload.swift:RankingFootprintReport  # U-NOTIFY: footprint, heap or rusage reading
-Tests/FabricPresentationTests/Timeline/TimelineFootprintTests.swift:TimelineFootprintTests  # U-PRES: measurement suite name
-Tests/FabricPresentationTests/Timeline/TimelineFootprintTests.swift:openingAndClosing100RoomsReturnsToBaselineFootprint  # U-PRES: footprint, heap or rusage reading
 Tests/FabricPushTests/GlobMatcherBudgetTests.swift:GlobMatcherBudgetTests  # P-STORE-COUNTS: measurement suite name
 Tests/FabricRuntimeTests/Backup/BackupVersionChangeBudgetTests.swift:BackupVersionChangeBudgetTests  # U-RT-STORE: measurement suite name
 Tests/FabricRuntimeTests/Compaction/CompactionChunkBudgetTests.swift:CompactionChunkBudgetTests  # U-RT-STORE: measurement suite name

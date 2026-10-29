@@ -240,7 +240,6 @@ Tests/FabricIntegrationTests/Send/SendDurabilityTests.swift:sendResumesWithSameT
 Tests/FabricIntegrationTests/Send/SendEchoBudgetTests.swift:echoWithin100msDuring300RoomCatchUp  # P-LATENCY-UI: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/Send/TypingTests.swift:typingBehavesAgainstTuwunel  # I-SEND-DOCS: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/SharedDocuments/PerEntryEndpointEditTests.swift:PerEntryEndpointEditTests  # I-SEND-DOCS: per-test time limit; the watchdog is the hang guard
-Tests/FabricIntegrationTests/SharedDocuments/RoomActionsEndpointTests.swift:roomActionsReachTheTagAndMarkerEndpoints  # I-SEND-DOCS: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/Spaces/SpaceHierarchyIntegrationTests.swift:SpaceHierarchyIntegrationTests  # I-QUIRKS: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/SyncEngine/GuestThreadFillIntegrationTests.swift:roomMessagesRouteClosesThreadGapsFromStoredRowsOrFillsThroughMessages  # I-SYNC-ENGINE: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/SyncEngine/SyncEngineBootstrapResumeTests.swift:chunkCancelledAtTheServerMoreTimesThanTheAttemptLimitStillCompletes  # I-SYNC-ENGINE: per-test time limit; the watchdog is the hang guard
@@ -322,7 +321,6 @@ Tests/FabricPresentationTests/Timeline/PolicyStateTileTests.swift:PolicyStateTil
 Tests/FabricPresentationTests/Timeline/ReplyQuoteTests.swift:ReplyQuoteTests  # U-PRES: per-test time limit; the watchdog is the hang guard
 Tests/FabricPresentationTests/Timeline/ServerNoticeTimelineTests.swift:ServerNoticeTimelineTests  # U-PRES: per-test time limit; the watchdog is the hang guard
 Tests/FabricPresentationTests/Timeline/TimelineFocusTests.swift:TimelineFocusTests  # U-PRES: per-test time limit; the watchdog is the hang guard
-Tests/FabricPresentationTests/Timeline/TimelineFootprintTests.swift:TimelineFootprintTests  # U-PRES: per-test time limit; the watchdog is the hang guard
 Tests/FabricPresentationTests/Timeline/TimelineWindowTests.swift:TimelineModelWindowTests  # U-PRES: per-test time limit; the watchdog is the hang guard
 Tests/FabricRuntimeTests/Backup/BackupRowWaiterTests.swift:changedBackupKeyAfterAnUnrelatedCommitEndsThePause  # U-RT-STORE: per-test time limit; the watchdog is the hang guard
 Tests/FabricRuntimeTests/Backup/BackupRowWaiterTests.swift:commitsToAnotherAccountDataTypeLeaveThePauseRunningToItsBound  # U-RT-STORE: per-test time limit; the watchdog is the hang guard
