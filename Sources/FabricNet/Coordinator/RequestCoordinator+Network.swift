@@ -8,14 +8,19 @@ extension RequestCoordinator {
     /// Follows the machine's network until `observations` ends or the caller is cancelled: the runtime runs
     /// this as a child task and feeds it PN's wake and path events. Wakes advance the epoch at once; path
     /// restorations and primary-interface changes after 2 s without further changes. The debounce timers are
-    /// child tasks of this call, so nothing outlives it. Every observation is counted in
+    /// tracked child tasks of this call (backbone 3.7), so nothing outlives it. Every observation is counted in
     /// `networkFollowProgress` once applied, after its epoch advanced or its debounce timer started.
-    package func follow(_ observations: AsyncStream<NetworkObservation>) async {
+    ///
+    /// The loop's own wait for the next observation is whatever `observations` makes it: a `TrackedStream` parks it as a
+    /// tracked wait, so a manual clock sees quiescence between observations.
+    package func follow<Observations: AsyncSequence<NetworkObservation, Never> & Sendable>(
+        _ observations: Observations
+    ) async {
         let clock = clock
-        await withDiscardingTaskGroup { group in
+        await withTrackedDiscardingTaskGroup(in: configuration.time.activity) { group in
             for await observation in observations {
                 if let timer = await observe(observation) {
-                    group.addTask {
+                    group.addTask("net.epoch.debounce") {
                         do {
                             try await clock.sleep(until: timer.due)
                         } catch {
@@ -69,7 +74,7 @@ extension RequestCoordinator {
 
     /// Resets the attempt counts of running retry loops unless that happened less than 60 s ago, so a
     /// flapping path cannot hold backoff at its first step (attack R1-P11).
-    private func resetAttempts(now: NetInstant) {
+    private func resetAttempts(now: ClockReading) {
         guard lastAttemptReset.map({ $0.advanced(by: RetryPolicy.attemptResetInterval) <= now }) ?? true else {
             return
         }
@@ -144,5 +149,5 @@ private struct DebounceTimer: Sendable {
     /// The debouncer's token.
     let token: Int
     /// When it fires.
-    let due: NetInstant
+    let due: ClockReading
 }

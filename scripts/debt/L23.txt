@@ -4,10 +4,6 @@
 # it external (ExternalWait), or moves it to scripts/allow/L23.txt with a reason. `scripts/lint.sh --debt-owner
 # <OWNER>` lists a package's entries; `scripts/lint.sh --gate` refuses any entry develop does not have, so the list
 # only shrinks. Converting a site leaves the highest number of its kind in that file stale: delete that line.
-Sources/FabricAPI/Auth/CredentialSource.swift:async-stream#1  # C-NET: plain AsyncStream
-Sources/FabricAccount/Credentials/CredentialAnnouncements.swift:async-stream#1  # C-NET: plain AsyncStream that CredentialSource.generationChanges (FabricAPI) returns; converts with the protocol
-Sources/FabricAccount/Credentials/CredentialAnnouncements.swift:async-stream#2  # C-NET: plain AsyncStream that CredentialSource.generationChanges (FabricAPI) returns; converts with the protocol
-Sources/FabricAccount/Credentials/CredentialStore.swift:async-stream#1  # C-NET: plain AsyncStream that CredentialSource.generationChanges (FabricAPI) returns; converts with the protocol
 Sources/FabricAgentRole/AgentFeeds.swift:async-stream#1  # C-AGENT: plain AsyncStream
 Sources/FabricAgentRole/AgentFeeds.swift:async-stream#2  # C-AGENT: plain AsyncStream
 Sources/FabricAgentRole/AgentFeeds.swift:async-stream#3  # C-AGENT: plain AsyncStream
@@ -118,34 +114,6 @@ Sources/FabricMCPRelay/Pump/RelayPump.swift:task-group#2  # C-AGENT: raw task gr
 Sources/FabricMCPRelay/Pump/RelayPump.swift:continuation#1  # C-AGENT: raw continuation
 Sources/FabricMCPTesting/ProtocolOnlyHandler.swift:async-stream#1  # C-AGENT: plain AsyncStream
 Sources/FabricMCPTesting/ProtocolOnlyHandler.swift:async-stream#2  # C-AGENT: plain AsyncStream
-Sources/FabricNet/Admission/RateClassGate.swift:continuation#1  # C-NET: raw continuation
-Sources/FabricNet/Coordinator/ChangeSignal.swift:continuation#1  # C-NET: raw continuation
-Sources/FabricNet/Coordinator/ChangeSignal.swift:async-stream#1  # C-NET: plain AsyncStream
-Sources/FabricNet/Coordinator/ChangeSignal.swift:async-stream#2  # C-NET: plain AsyncStream
-Sources/FabricNet/Coordinator/Exchange.swift:continuation#1  # C-NET: raw continuation
-Sources/FabricNet/Coordinator/RequestCoordinator+Admission.swift:task-group#1  # C-NET: raw task group
-Sources/FabricNet/Coordinator/RequestCoordinator+Credentials.swift:async-stream#1  # C-NET: plain AsyncStream
-Sources/FabricNet/Coordinator/RequestCoordinator+Exchanges.swift:async-let#1  # C-NET: async let
-Sources/FabricNet/Coordinator/RequestCoordinator+Network.swift:async-stream#1  # C-NET: plain AsyncStream
-Sources/FabricNet/Coordinator/RequestCoordinator+Network.swift:task-group#1  # C-NET: raw task group
-Sources/FabricNet/Coordinator/RequestCoordinator.swift:async-stream#1  # C-NET: plain AsyncStream
-Sources/FabricNet/Coordinator/RequestCoordinator.swift:async-stream#2  # C-NET: plain AsyncStream
-Sources/FabricNet/Facts/ServerFactsJob.swift:async-let#1  # C-NET: async let
-Sources/FabricNet/Facts/ServerFactsJob.swift:async-let#2  # C-NET: async let
-Sources/FabricNet/Facts/ServerFactsJob.swift:async-let#3  # C-NET: async let
-Sources/FabricNet/Facts/ServerFactsJob.swift:async-let#4  # C-NET: async let
-Sources/FabricNet/Transfers/TransferProgressBoard.swift:async-stream#1  # C-NET: plain AsyncStream
-Sources/FabricNet/Transfers/TransferProgressBoard.swift:async-stream#2  # C-NET: plain AsyncStream
-Sources/FabricNet/Transfers/TransferProgressBoard.swift:async-stream#3  # C-NET: plain AsyncStream
-Sources/FabricNet/Transfers/TransferProgressBoard.swift:async-stream#4  # C-NET: plain AsyncStream
-Sources/FabricNet/Transport/URLSessionTransport.swift:callback#1  # C-NET: system callback outside ExternalWait
-Sources/FabricNet/Transport/URLSessionTransport.swift:callback#2  # C-NET: system callback outside ExternalWait
-Sources/FabricNet/Transport/URLSessionTransport.swift:callback#3  # C-NET: system callback outside ExternalWait
-Sources/FabricNet/Transport/URLSessionTransport.swift:continuation#1  # C-NET: raw continuation
-Sources/FabricNet/Transport/URLSessionTransport.swift:callback#4  # C-NET: system callback outside ExternalWait
-Sources/FabricNet/Transport/URLSessionTransport.swift:callback#5  # C-NET: system callback outside ExternalWait
-Sources/FabricNet/Transport/URLSessionTransport.swift:callback#6  # C-NET: system callback outside ExternalWait
-Sources/FabricNet/Transport/URLSessionTransport.swift:callback#7  # C-NET: system callback outside ExternalWait
 Sources/FabricPlatform/AgentAccess/XPCAccessListener.swift:async-stream#1  # C-APP: plain AsyncStream
 Sources/FabricPlatform/AgentAccess/XPCAccessListener.swift:async-stream#2  # C-APP: plain AsyncStream
 Sources/FabricPlatform/AgentAccess/XPCAccessListener.swift:async-stream#3  # C-APP: plain AsyncStream
@@ -183,15 +151,12 @@ Sources/FabricPlatformProbe/Roles/ProbeRunLoop.swift:async-stream#1  # C-APP: pl
 Sources/FabricPlatformProbe/Roles/ProbeRunLoop.swift:async-stream#2  # C-APP: plain AsyncStream
 Sources/FabricPlatformProbe/Roles/ProbeRunLoop.swift:task-group#1  # C-APP: raw task group
 Sources/FabricPlatformProbe/Roles/ProbeRunLoop.swift:task-group#2  # C-APP: raw task group
-Sources/FabricPresentation/Session/RegistrySessionFacts.swift:async-stream#1  # C-NET: credentialChanges forwards CredentialSource.generationChanges, a plain AsyncStream until C-NET makes it tracked
-Sources/FabricPresentation/Session/RegistrySessionFacts.swift:async-stream#2  # C-RT-B: RestrictionBoard.follow takes AccountRestrictionWatch.signals(), a plain AsyncStream until C-RT-B makes it tracked
-Sources/FabricPresentation/Session/SessionFacts.swift:async-stream#1  # C-NET: the credential change stream follows CredentialSource.generationChanges, a plain AsyncStream until C-NET makes it tracked
+Sources/FabricPresentation/Session/RegistrySessionFacts.swift:async-stream#1  # C-RT-B: RestrictionBoard.follow takes AccountRestrictionWatch.signals(), a plain AsyncStream until C-RT-B makes it tracked
 Sources/FabricRuntime/Account/AccountRuntime+Teardown.swift:task-group#1  # C-RT-A: raw task group
 Sources/FabricRuntime/Account/AccountRuntime+Teardown.swift:task-group#2  # C-RT-A: raw task group
 Sources/FabricRuntime/Account/AccountRuntime+Teardown.swift:task-group#3  # C-RT-A: raw task group
 Sources/FabricRuntime/Account/AccountRuntime.swift:task-group#1  # C-RT-B: raw task group
 Sources/FabricRuntime/Account/AccountWorkConditions.swift:async-stream#1  # C-RT-B: plain AsyncStream
-Sources/FabricRuntime/Account/AccountWorkConditions.swift:async-stream#2  # C-RT-B: plain AsyncStream
 Sources/FabricRuntime/Account/Facts/ServerFactsLoop.swift:async-stream#1  # C-RT-B: plain AsyncStream
 Sources/FabricRuntime/Account/Facts/ServerFactsLoop.swift:task-group#1  # C-RT-B: raw task group
 Sources/FabricRuntime/Account/Operations/OwnerAccess.swift:task-group#1  # C-RT-A: raw task group
