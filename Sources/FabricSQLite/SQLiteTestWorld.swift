@@ -107,6 +107,30 @@ package final class SQLiteTestWorld: Sendable {
         }
     }
 
+    /// Runs `body` now, between two calls, under the world's lock, without killing the world: what it copies is the
+    /// root as a kill at this instant would leave it, and the world goes on writing afterwards. A power-cut matrix
+    /// images the instant after an operation's last call this way (`PowerCutMatrix`, CR-W13-44).
+    package func snapshot<Result, Failure: Error>(
+        _ body: (SQLiteWorldInstant) throws(Failure) -> Result
+    ) throws(Failure) -> Result {
+        try state.withLock { state throws(Failure) -> Result in
+            try body(SQLiteWorldInstant(root: rootPrefix, unsynced: state.unsynced, tracking: tracking))
+        }
+    }
+
+    /// Runs `observer` just before each call whose ordinal is in `ordinals`, on that call's thread under the world's
+    /// lock, with the world as it is before the call, and then lets the call go on (replacing earlier observers).
+    /// One run of an operation then yields the image of every instant a kill there would leave, instead of one run
+    /// per kill (`PowerCutMatrix`, CR-W13-44). Like a kill handler, `observer` must not call back into this world.
+    package func observe(
+        _ ordinals: Set<SQLiteIOOrdinal>, _ observer: @escaping @Sendable (SQLiteIOOrdinal, SQLiteWorldInstant) -> Void
+    ) {
+        state.withLock { state in
+            state.observed = ordinals
+            state.observer = observer
+        }
+    }
+
     /// Cuts the power now: kills the world and copies its root into `destination` as the medium holds it under
     /// `model` (unsynced writes lost, a seeded subset of them lost, or one torn). The successor opens
     /// `destination`.
@@ -123,6 +147,9 @@ package final class SQLiteTestWorld: Sendable {
         state.withLock { state in
             let ordinal = state.nextOrdinal
             state.nextOrdinal = ordinal.next
+            if state.observed.contains(ordinal) {
+                state.observer(ordinal, SQLiteWorldInstant(root: rootPrefix, unsynced: state.unsynced, tracking: tracking))
+            }
             switch state.decide(operation, at: ordinal) {
             case .kill:
                 state.liveness = .killedAt(ordinal)
@@ -278,6 +305,10 @@ struct WorldState: ~Copyable {
     var rules: [SQLiteIOOrdinal: SQLiteIOFault] = [:]
     /// The kill handler.
     var onKill: @Sendable (SQLiteWorldInstant) -> Void = { _ in }
+    /// The calls an observer sees the world before.
+    var observed: Set<SQLiteIOOrdinal> = []
+    /// The observer of those calls.
+    var observer: @Sendable (SQLiteIOOrdinal, SQLiteWorldInstant) -> Void = { _, _ in }
     /// Room on the disk.
     var space = DiskSpace.available
     /// Alive or killed.
