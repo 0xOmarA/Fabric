@@ -98,7 +98,8 @@ package final class AccountSession {
         access = surface.account.access
         self.capabilities = capabilities
         listModel = RoomListModel(
-            account: surface.key, reader: surface.readers, feed: surface.feed, scheduler: services.scheduler, freshness: services.freshness,
+            own: OwnDevice(user: surface.account.userId, device: surface.account.deviceId, account: surface.key), reader: surface.readers, feed: surface.feed,
+            scheduler: services.scheduler, freshness: services.freshness,
             locale: services.locale)
         var opener: (RoomId, OpenOrigin) -> Void = { _, _ in }
         avatars = RepositoryRoomAvatars(repository: surface.media.repository)
