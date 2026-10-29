@@ -3146,7 +3146,8 @@ Optional Xcode layer (Xcode is installed; the core suites stay runnable with
 | Secret store `unavailable`, `absent` | `EphemeralSecretStore` (EI) | PN-S38 |
 | Different build IDs, disk build change | `FabricHost --build-id`, file edit | PN-S35, PN-S36 |
 | Clock jumps (local) | `TestTimeSource` | PN-S34 |
-| Byte flips in a closed `agent.sqlite`, a WAL restart forced over unflushed pages | store-damage helper of BB-A29 | PN-S42 |
+| Byte flips in a closed `agent.sqlite` | store-damage helper of BB-A29 | PN-S42 |
+| A WAL restart over pages no sync covered, a power cut at every durable instant | `PowerCutMatrix` (FabricTestStore, CR-W13-44) | `everyPowerCutLeavesACrashSafeFileOpeningWithAPrefixOfItsCommits` |
 | Quarantine of one room's delta | injected ingest fault (backbone 2.7) | PN-S12a, PN-S46 |
 
 ### 4.4 `FabricHost` (test only, PN)

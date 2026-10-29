@@ -4168,6 +4168,11 @@ rule kills the incarnation by cloning its root under the world lock and dropping
 everything it does afterwards; the successor opens the clone on the same path.
 `CrashMatrix` kills a scenario at every boundary it reaches, once and during
 recovery, and judges each recovered state with the scenario's oracle.
+`PowerCutMatrix` (CR-W13-44) cuts the power at every durable instant of an
+operation instead: one run lists its calls, a second images the world before and
+after each sync, truncate and delete, between steps and after the last call
+(`SQLiteTestWorld.observe` and `snapshot`, which do not kill it), one image per
+distinct power-loss outcome, and a successor reads each distinct image.
 `DiskImage` (64 MB APFS image through `hdiutil`, no root) for disk-full tests;
 `FixtureHTTP` (Python) serving a folder on 127.0.0.1: OpenGraph pages for URL
 previews, and the answers of an application service under
