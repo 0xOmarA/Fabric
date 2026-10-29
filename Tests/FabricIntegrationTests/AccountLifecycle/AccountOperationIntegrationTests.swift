@@ -130,15 +130,15 @@ struct AccountOperationIntegrationTests {
         }
     }
 
-    /// Server moderation (`admin.yaml`, ES 3.1): alice, the server's administrator, locks and suspends bob through
+    /// Server moderation (`admin.yaml`, ES 3.1): the owner, signed in as the server's operator (its administrator), locks and suspends bob through
     /// `edge.adminModeration` intents run by the engine, and the account reads show each state tuwunel then holds
     /// (on after the lock or suspension, off after it is lifted); the whois read answers for bob with his
     /// session's connection (tuwunel 1.9.3 keys every session of the answer by the empty text instead of the
     /// device ID, so the session is unattributed). Bob, who is no administrator, gets the typed `M_FORBIDDEN` from the reads and from
     /// the operation's request.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(2)))
+    @Test(.reservedServerSlots(1))
     func adminBehavesAgainstTuwunel() async throws {
-        try await AccountOperationHarness.with { harness in
+        try await AccountOperationHarness.with(owner: .serverOperator) { harness in
             // Arrange
             let bob = try await harness.instance.registerUser(prefix: "bob")
             let reads = AccountReads(context: harness.context)

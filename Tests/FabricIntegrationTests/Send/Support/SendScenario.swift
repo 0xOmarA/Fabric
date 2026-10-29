@@ -7,11 +7,17 @@ import FabricTestHarness
 import FabricWork
 import Foundation
 
-/// The server's view of a room for the send tests' oracles: tuwunel's own history, read with `/messages` as Alice
-/// and paged to the start (DC 20.2: exactly once, in queue order, identical transaction IDs).
+/// The server's view of a room for the send tests' oracles: tuwunel's own history, read with `/messages` as Alice (or the
+/// operator, for the admin room) and paged to the start (DC 20.2: exactly once, in queue order, identical transaction IDs).
 extension EngineFixture {
     /// Every event of `room` the server holds, oldest first.
     func history(of room: RoomId) async throws -> [ServerEvent] {
+        try await history(of: room, as: net.alice)
+    }
+
+    /// Every event of `room` the server holds, oldest first, read as `reader` (a member of the room: the server's
+    /// operator for its admin room, which Alice never joins).
+    func history(of room: RoomId, as reader: TestAccount) async throws -> [ServerEvent] {
         var collected: [ServerEvent] = []
         var from: String?
         repeat {
@@ -20,7 +26,7 @@ extension EngineFixture {
                 query["from"] = from
             }
             let response = try await net.instance.request(
-                RawAdminRequest(method: .get, path: "/_matrix/client/v3/rooms/\(room.rawValue)/messages", query: query), as: net.alice
+                RawAdminRequest(method: .get, path: "/_matrix/client/v3/rooms/\(room.rawValue)/messages", query: query), as: reader
             ).requiring(status: 200..<300, path: "messages")
             let root = try response.document().root
             collected += try root.member("chunk").elements().map { try ServerEvent(json: $0) }
