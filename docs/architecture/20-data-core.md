@@ -3660,7 +3660,7 @@ EI owns binding, rollback and copy detection (backbone 10.1). DC provides:
 | Notification horizon | Eviction moves the room's `notify_horizon` up to the key of the first kept item in the same transaction (stricter than the newest evicted key, see the table below), so a re-paginated evicted event is never a notification candidate again, and never evicts a range that holds a gap with open `notify_gap_work` (PN 1.7.3). |
 | Notification history and suppressed rings (PN 1.7.1, CR-W7-19, CR-W7-21) | Kept by count, not by event: they outlive their events, so eviction never shrinks them. They take a share of the budget: each compaction run's pruning phase trims them, oldest first and at most 500 rows a chunk, to one history record of each kind per 800,000 bytes and one suppressed ring per 2,000,000 bytes of the budget in force (`EvictionParticipant.budgetTrimmed`), never more than PN's `notify.prune` keeps (5,000 and 2,000, the default budget's counts), so their residue scales with the budget like the events'. |
 | Quarantine | One `quarantine` row per quarantined room and one `quarantine_item` per key (backbone 3.2; 6.9): bounded by the room's keys; deleted only when the room's repair verifies or the room is forgotten. |
-| Interning (`event_ref`) of evicted events (attack R2-PERFORMANCE-07) | Eviction deletes an evicted event's `event_ref` row in the same chunk unless a kept row still references its nid (a receipt or `fully_read` marker, a relation from a kept event, a thread summary, `event_txn` of an own event, a PN candidate not yet pruned, an `event_fetch` row; a PN history record names its event by ID and keeps no integer, CR-W7-19); a later page that brings the event back interns it again. Referenced rows are bounded by the kept rows that reference them, so interning residue no longer grows with all history ever received. `event_txn` rows of evicted own events are deleted with them. |
+| Interning (`event_ref`) of evicted events (attack R2-PERFORMANCE-07) | Eviction deletes an evicted event's `event_ref` row in the same chunk unless a kept row still references its nid (a receipt or `fully_read` marker, a relation from a kept event, a thread summary, `event_txn` of an own event, a PN candidate not yet pruned, an `event_fetch` row; a PN history record names its event by ID and keeps no integer, CR-W7-19); a later page that brings the event back interns it again. A row kept only because such a row named it is recorded as interning residue (a `job_mark` of `compaction.interning`, the integer as its item), and every compaction run's interning-residue phase, after eviction, releases the recorded rows that nothing names any more (the candidate was pruned, the receipt moved on, the fetch record went) at most a chunk's row bound at a time, dropping the record of an integer whose event is stored again (CR-W13-52). Referenced rows are therefore bounded by the kept rows that reference them now, so interning residue no longer grows with all history ever received. `event_txn` rows of evicted own events are deleted with them. |
 | Replay guard (`megolm_index_use`, EI 1.5) of evicted events | EI's table; its residue must be bounded under eviction and it must not pin `event_ref` (EI: keyed by session and index with an event-ID digest, compacted per evicted range). The budget test below fails if it is not. |
 | Intents | Succeeded intents deleted when recorded (backbone 4.2); failed and parked ones remain until the user acts. |
 | `event_fetch` | Negative rows older than 100,000 commits deleted. |
@@ -3679,23 +3679,27 @@ evictable remains: the user keeps all encrypted history, or permanent classes
 alone exceed the budget) records the size it reached as `CompactionRecord.budget` (`BudgetStanding.overBudget(reached:commit:)`), exposed through `StorageReport` and shown in settings with the per-class
 breakdown; the budget trigger fires again only after the store has grown 5%
 past that size (or after 20,000 commits), so it never re-runs without being
-able to make progress (attack R2-PERFORMANCE-07). The budget test
-`simulatedYearStaysUnderTheStoreLimit` runs a simulated year at round one's R1-P13
-volume (50,000 encrypted events a day, eviction on) and asserts the store
-stays under 4 GB with the residue classes above included. As built (W13.1, BB
-CR-W13-3) the year runs at the store level through the production writers
-(sync batches merged at the live end with their page boundaries, Megolm
-sessions rotating every 100 messages delivered and every event decrypted by
-EI's ingest, the account's read receipt at the newest event) with the jobs an
-owner drains after its commits (`compaction` over its real participants and
-PN's `notify.prune`), a drain after every room-day, and the live bytes read
-after every drain. Events, sessions and the budget shrink together, so the
-residue per event does not depend on the scale: the `unit` suite runs one
-thousandth of the volume (one room of 50 events a day, a 4 MB budget, the
-newest 5 events kept), the `long` suite one hundredth, and the full volume
-runs from a release build when `FABRIC_SIMULATED_YEAR=full` asks for it,
-because it takes hours. The test's name avoids the word "Budget", which
-selects the wall-clock suites (PLAN section 0). Storage use per class is
+able to make progress (attack R2-PERFORMANCE-07). The bounded-growth test
+`storeGrowthPerDayIsZeroOnceEvictionSettles` (owner decision 18, docs/TESTING.md
+rule 3; CR-W13-52) replaces round one's simulated year at R1-P13 volume: zero
+growth of a periodic day bounds any number of days, so the store's budget
+holds for a year whatever the volume once every residue class settles. It
+runs at the store level through the production writers (sync batches merged
+at the live end with their page boundaries, a new Megolm session each day
+delivered and every event decrypted by EI's ingest, the account's read
+receipt at the newest event) with the jobs an owner drains after its commits
+(`compaction` over its real participants and PN's `notify.prune`, its windows
+lowered), in a `JobDrain` on a manual clock without jitter, a run started
+every day and the newest page kept. After 3 settling days, each of 7
+measured days changes the exact row count of no table but `inbound_megolm`
+(the day's session, kept for good) and that session's pending-evidence mark:
+events, interning, decrypted payloads, the replay guard, candidates, search,
+timeline items and page boundaries settle at what the kept page needs, so one
+row kept per day shows as a delta of one. The 4 GB trigger arithmetic (the
+limit, free pages, the 5% re-trigger and the commit period) is checked on a
+fake `StoreSpace` (`CompactionConstantsTests`), which also pins this
+section's production numbers; the rule tests run at lowered policies and page
+spacing. Growth is never read as bytes (docs/TESTING.md rule 3). Storage use per class is
 shown in settings. Pages are tracked for eviction by recording, for each
 back-pagination page, its `end` token on the page's oldest item
 (`timeline_page_boundary(sequence_id, order_key, token)`), so an evicted range
@@ -3847,7 +3851,7 @@ mechanism is backbone-wide and DC's part is named.
 | Sync: yield during a response | 6.3 step 5, backbone 3.3. | `yieldMidResponseFinishesFinalSegmentWithoutReRequest` [T P: a yield between segments of a flowing catch-up; the proxy sees that `since` requested once], `yieldBeforeFirstByteCancelsAtOnce` [T P] (attack R3-PERFORMANCE-04), BB-A33 |
 | Sync: oversized encrypted join | 6.4 step 5a, backbone 2.1. | `encryptedJoinOf40000TracksMembersPartByPart` [T N P: every part under 50 ms and 8 MB, at most 2,000 members tracked per transaction, each joined member tracked once; a variant with 64 KB member events splits parts at 2 MiB] (attack R3-PERFORMANCE-06) |
 | Sending: locked keychain | 12.2, 12.4, backbone 4.4. | `encryptedSendTypedWhileKeychainLockedStaysEditable` [T N: the custody mirror held unavailable; the send shows `waiting(.custodyMirrorWritable)`, an edit rewrites it in place and a cancel deletes it with no redaction; after unlock the remaining send goes out once and nothing was parked] (attack R3-INTEGRITY-11) |
-| Storage: unbounded growth | 16. | `simulatedYearStaysUnderTheStoreLimit` (scaled store-level year, 50,000 encrypted events a day for a simulated year with eviction on, residue included), `overLimitCompactionDoesNotRetrigger` |
+| Storage: unbounded growth | 16. | `storeGrowthPerDayIsZeroOnceEvictionSettles` (store-level encrypted days with eviction on: after settling, a day's exact row delta is zero in every table but the day's inbound session, residue included), `fourGigabyteLimitStartsARunPastItAndAgainOnlyFivePercentPastWhereARunStopped`, `overLimitCompactionDoesNotRetrigger`, `evictedEventsReleaseTheirIntegersOnceNoKeptRowNamesThem` |
 | Storage: torn crash-safe files | backbone 2.4, 5.2. | BB-A29, `durabilityPragmasMatchFileKind` (`checkpoint_fullfsync=1` on every file), `eachFileKindsCommitIssuesTheSyncsItsDurabilityPromises` (test VFS ledger: one full WAL sync per power-safe commit, none per crash-safe commit), `checkpointSyncsTheMainFileOnceWithAFullSync` |
 | Storage: orphaned spill files | backbone 2.1; 16. | `spillDirectoryHoldsOneFilePerReaderAcrossFiftyEngineCrashes` [T P, single process: a crash point throws during parsing 50 times, the engine is rebuilt over a fresh lease from `LeaseAcquirer`; at most `sync.json` exists, and it is gone after each acquisition], `crashLoopOnLargeCatchUpKeepsOneSpillFile` [T P, system: the host process is killed during parsing 50 times], `succeededRepairLeavesNoSpillFile` [T] |
 | Storage: scratch read across owners | 6.9 `snapshotMissing`, backbone 2.1. | `repairResumesAfterHandoverBetweenStateChunks` [T: a 20,000-member state snapshot, a kill and a handover after chunk 4 of 10; the new owner refetches, completes, deletes keys absent from the new snapshot and leaves the room healthy], `bootstrapChunkInterruptedByAcquisitionReRunsFromPending` [T] (attacks R3-INTEGRITY-06, R3-PERFORMANCE-03, R3-PERFORMANCE-07) |
