@@ -33,6 +33,8 @@
 #                      E-HISTORY); the flake intake copies the line `scripts/test.sh report flaky` prints and names
 #                      the replacing package. A flip on a branch tree whose changes touch that code blocks the
 #                      branch and deletes nothing
+#   reversed-behaviour the behaviour the test checked was reversed by an owner decision; the replacement, under
+#                      a new name, checks the new behaviour
 FabricAccountTests.AccountDepartureRaceTests/departureAfterTheSessionEndedSendsNothing | wall-clock-wait | e15803ce | replaced-by FabricAccountTests.AccountDepartureHandOffTests/aDepartureForAnAccountWhoseDeviceWasAlreadyRevokedRunsNothingAndNamesTheEnd
 FabricAccountTests.AccountDepartureRaceTests/deviceRemovedWhileNothingCouldTakeEffectEntersNothing | wall-clock-wait | e15803ce | replaced-by FabricAccountTests.AccountDepartureHandOffTests/aDeviceRemovedWhileTheIntentCouldNotHaveTakenEffectEndsElsewhereWithoutTheJournal
 FabricAccountTests.AccountDepartureRaceTests/refusalAfterTheDeviceWasRemovedEntersNothing | wall-clock-wait | e15803ce | replaced-by FabricAccountTests.AccountDepartureHandOffTests/aRefusalEndingTheRunAfterTheDeviceWasRemovedEndsElsewhereWithoutTheJournal
@@ -61,6 +63,7 @@ FabricAccountTests.RegistryJournalTests/runLoopResumesAJournalAnotherProcessAnno
 FabricAccountTests.RegistryJournalTests/serverLogoutRetriesAfterBackoffAndThenCompletes | wall-clock-wait | e15803ce | replaced-by FabricAccountTests.JournalBackoffTests/aServerLogoutThatFailedTransientlyIsSentAgainExactlyWhenItsBackoffEnds
 FabricAccountTests.RegistryJournalTests/unavailableSecretStoreInWipeLeavesTheStepAndTheNextPassFinishes | wall-clock-wait | e15803ce | replaced-by FabricAccountTests.RegistryJournalStepTests/anUnavailableSecretStoreAtTheSealingKeyDeletionLeavesWipingLocalAndTheNextPassFinishes
 FabricAccountTests.RegistryJournalTests/wipeStepUsesProvidedLeaseAndNeverOpensTheLockFile | wall-clock-wait | e15803ce | replaced-by FabricAccountTests.RegistryJournalStepTests/theWipeTakesTheProvidedLeaseRemovesNotificationsUnderItAndNeverOpensTheLockFile
+FabricAccountTests.SignInFlowsTests/passwordSignInAsksForNoRefreshTokenAndNoDevice | reversed-behaviour | 8cf27cac | replaced-by FabricAccountTests.SignInFlowsTests/passwordSignInAsksForARefreshTokenAndNoDevice
 FabricAccountTests.StoreCustodyTests/keychainUnavailableNeverWritesOrDeletes | wall-clock-wait | e15803ce | replaced-by FabricAccountTests.StoreCustodyTests/anUnavailableSecretStoreWritesAndDeletesNothingAndEveryReadReportsItsReason
 FabricAccountTests.TestDoubleWaitTests/clockSleeperWaitReturnsOnlyAfterTheSleeperParks | dead-support | 92743b94 | replaced-by FabricCoreTests.ManualTimeSourceTests/sleepersAtLeastResumesTheWaiterWhenTheNthSleeperParks
 FabricAccountTests.TestDoubleWaitTests/gateArrivalWaitReturnsOnlyAfterTheArrival | dead-support | 92743b94 | replaced-by FabricCoreTests.TestWaitersTests/countWaitersResumeEachWaiterWhenTheCountReachesItsTarget
@@ -179,6 +182,7 @@ FabricIntegrationTests.SharedDocumentIntegrationTests/concurrentDirectEditsAllSu
 FabricIntegrationTests.SharedDocumentIntegrationTests/concurrentPowerLevelEditsBothPersist | wall-clock-wait | e15803ce | pending I-SEND-DOCS
 FabricIntegrationTests.SharedDocumentIntegrationTests/sharedDocumentRetryNeverClobbersForeignEdit | wall-clock-wait | e15803ce | pending I-SEND-DOCS
 FabricIntegrationTests.SharingWaitsIntegrationTests/blackholedClaimDoesNotDelayOtherRecipients | stopwatch-budget | e15803ce | pending I-E2EE
+FabricIntegrationTests.SignInIntegrationTests/passwordSignInGetsAFreshDeviceWithoutRefreshToken | reversed-behaviour | 8cf27cac | replaced-by FabricIntegrationTests.LegacyRenewalIntegrationTests/legacySignInRenewsThroughTheRefresher
 FabricIntegrationTests.SignatureUploadIntegrationTests/droppedSignatureUploadResponseRetriesUntilReadBack | wall-clock-wait | e15803ce | pending I-VERIFICATION
 FabricIntegrationTests.SignatureUploadIntegrationTests/rejectedSignatureShowsTypedFailure | wall-clock-wait | e15803ce | pending I-VERIFICATION
 FabricIntegrationTests.SupervisionIntegrationTests/supervisorRestartsStalledSyncAndReportsIt | wall-clock-wait | e15803ce | pending S-PORT-PN

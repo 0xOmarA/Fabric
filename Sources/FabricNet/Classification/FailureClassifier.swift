@@ -90,16 +90,24 @@ package enum FailureClassifier {
         case 500...599:
             return .failure(.serverUnavailable(status: status))
         case 400...499:
-            return .failure(clientError(status: status, body: body, context: context))
+            return .failure(clientError(status: status, body: body, credentials: response.credentials, context: context))
         default:
             return .failure(.protocolViolation(.malformed(unexpectedStatus(status))))
         }
     }
 
-    /// A 4xx answer: UIA, token rejection, restriction, OAuth grants, then the error code.
-    private static func clientError(status: Int, body: ErrorBodyReader, context: ClassificationContext)
-        -> NetworkFailure
-    {
+    /// A 4xx answer: a refusal by a redirect target that never saw the token, UIA, token rejection, restriction,
+    /// OAuth grants, then the error code.
+    ///
+    /// A 401 or 403 from a server the transport withheld `Authorization` from (a cross-origin redirect, ES 1.3.3)
+    /// says nothing about the account's token or standing, so it is a plain rejection: it can never end the
+    /// session (`tokenRejected`), restrict the account or start interactive authentication.
+    private static func clientError(
+        status: Int, body: ErrorBodyReader, credentials: CredentialDelivery, context: ClassificationContext
+    ) -> NetworkFailure {
+        if credentials == .withheldOnRedirect, status == 401 || status == 403 {
+            return .rejected(body.matrixError.map { kind(of: $0.kind, status: status) } ?? .noMatrixBody, status: status)
+        }
         if status == 401, context.family != .identity, let challenge = body.challenge {
             return .interactiveAuthRequired(challenge)
         }
@@ -132,11 +140,13 @@ package enum FailureClassifier {
         }
     }
 
-    /// A 4xx from a Client-Server endpoint.
+    /// A 4xx from a Client-Server endpoint. The error code decides, except `M_UNKNOWN`, whose status decides
+    /// (`kind(of:status:)`); a 401 `M_UNKNOWN` is therefore `.rejected(.unauthorized, status: 401)`, never a
+    /// rejected token, which only `M_UNKNOWN_TOKEN` and a 401 without a Matrix body are (backbone 5.1).
     private static func matrixError(status: Int, body: ErrorBodyReader, authorization: AuthorizationUsed)
         -> NetworkFailure
     {
-        switch (status, body.matrixError?.kind, authorization) {
+        switch (status, body.matrixError.map { kind(of: $0.kind, status: status) }, authorization) {
         case (_, .some(.userLocked), _):
             return .authentication(.accountRestricted(.locked, reason: body.matrixError?.message))
         case (_, .some(.userSuspended), _):
@@ -162,11 +172,30 @@ package enum FailureClassifier {
         case (.some(let code), _):
             return .rejected(.oauth(code), status: status)
         case (.none, _):
-            if let kind = body.matrixError?.kind {
-                return .rejected(kind, status: status)
+            if let error = body.matrixError {
+                return .rejected(kind(of: error.kind, status: status), status: status)
             }
             return status == 404 || status == 405
                 ? .rejected(.unrecognized, status: status) : .rejected(.noMatrixBody, status: status)
+        }
+    }
+
+    /// The kind a 4xx Matrix error stands for: its error code, except `M_UNKNOWN`, for which the spec tells
+    /// clients to prefer the HTTP status (client-server-api `_index.md`, "Standard error response"; ES 1.3.4).
+    /// Servers answer `404 M_UNKNOWN` ("Not a known room"), and callers that look for "not found" match the
+    /// kind. A 400 and every other 4xx stay `.unknown`: the spec reads a 400 as an invalid request, which no
+    /// narrower kind names. Any other code keeps its kind whatever the status (`400 M_NOT_FOUND` is not found).
+    private static func kind(of kind: MatrixErrorKind, status: Int) -> MatrixErrorKind {
+        guard case .unknown = kind else {
+            return kind
+        }
+        switch status {
+        case 401: return .unauthorized
+        case 403: return .forbidden
+        case 404: return .notFound
+        case 405: return .unrecognized
+        case 413: return .tooLarge
+        default: return .unknown
         }
     }
 
