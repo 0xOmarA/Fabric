@@ -3237,7 +3237,10 @@ asks the policy for `avatar_url` (a withheld change ends
 `upload` sends the bytes unencrypted (a profile photo is public), to the
 created URI so a resend reuses it; `setAvatar` reaches crash point
 `profilePhoto.afterUpload` and writes `avatar_url`; the staged copy is deleted
-when the intent ends. Removing the photo is `edge.profileEdit`'s removal of
+when the intent ends, and never before: a `setPhoto` run that ends while its
+intent stays in the owner (its task cancelled while the intent is queued or in
+flight, or a park other than `accountRestricted`) leaves the picture for the
+intent's upload. Removing the photo is `edge.profileEdit`'s removal of
 `avatar_url`. FabricAppRole's `ProfileSettings` (`AccountSettings.profile`,
 for W14.9's Accounts form, no views) reads the own profile with
 `GET /profile/{userId}` after every change and when a commit changes the name

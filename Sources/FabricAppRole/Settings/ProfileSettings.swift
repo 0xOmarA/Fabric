@@ -165,10 +165,12 @@ package final class ProfileSettings {
             return .failed(.internalFault)
         }
         let end = await parts.operations.run(ProfilePhotoKind.self, id: id, payload: ProfilePhotoPayload(photo))
+        switch StagedPictureUse(after: end) {
+        case .spent: parts.staging.remove(photo)
+        case .stillNeeded: break
+        }
         if case .ended(.succeeded) = end {
             await reload()
-        } else {
-            parts.staging.remove(photo)
         }
         return ProfileEditOutcome(end)
     }
@@ -413,6 +415,34 @@ nonisolated package enum ProfileEditOutcome: Sendable, Equatable {
         case .ended(.parked(.accountRestricted)): self = .failed(.accountRestricted(nil))
         case .ended(.parked): self = .failed(.sessionNeedsAttention)
         case .notOwned, .storeUnreadable: self = .failed(.internalFault)
+        }
+    }
+}
+
+/// Whether a photo intent's staged picture may be deleted once `setPhoto`'s run ended (EI 1.34, CR-W5-18: the staged
+/// copy is deleted when the intent ends, and only then). The run's end is not always the intent's: a run whose task was
+/// cancelled leaves the intent in the owner, queued behind another of `.serial(.accountSecurity)` or heading it, and
+/// a park other than a restriction keeps it until the session or storage is back. Such an intent resumes with its
+/// upload step reading the staged file, so deleting it then would make the intent fail or retry at the head of the lane
+/// with no settings run left to remove it, holding every later account operation behind it.
+nonisolated enum StagedPictureUse: Sendable, Equatable {
+    /// No intent can read the picture again: it ended (the owner run removes a failed or restricted one, and the
+    /// successful recording already deleted the file), it was never written, or this process never reached its owner.
+    case spent
+    /// The intent may still be live and will read the picture when it runs.
+    case stillNeeded
+
+    /// The use of the picture after a run of `ProfilePhotoKind` through `OwnerOperations.run(_:id:payload:)` ended with
+    /// `end`. `notOwned` comes only before the intent is written there (the run never writes to the owner after its
+    /// insert), so nothing names the picture; an unreadable store may have committed the intent, so its picture stays.
+    init(after end: OwnerOperationEnd) {
+        switch end {
+        case .ended(.succeeded), .ended(.cancelled), .ended(.failed), .ended(.parked(.accountRestricted)):
+            self = .spent
+        case .interrupted(.held(.notWritten)), .notOwned:
+            self = .spent
+        case .ended(.parked), .interrupted(.held(.queued)), .interrupted(.held(.awaitingUser)), .interrupted(.mayHaveLeft), .storeUnreadable:
+            self = .stillNeeded
         }
     }
 }

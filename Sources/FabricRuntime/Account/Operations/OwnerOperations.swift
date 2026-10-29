@@ -107,6 +107,9 @@ package struct OwnerOperations: AccountOperationRunner {
     /// Runs an intent of `Kind`, which never asks the user, to its end: `payload` under the ID `id` the caller chose (the
     /// profile photo names its staged picture by it), inserted by the owner's writer and followed through the feed as
     /// `run(_:responder:)` follows an account operation, a failed or restricted one removed once its end was read.
+    /// Nothing is written to the owner after the insert, so `notOwned` means the intent was never written; an
+    /// `interrupted` end other than `.held(.notWritten)`, a park other than `accountRestricted` and an unreadable store
+    /// may leave it live in the owner, where it resumes with `payload` (the profile photo keeps its staged picture).
     package func run<Kind: IntentKind>(_ kind: Kind.Type, id: IntentID, payload: Kind.Payload) async -> OwnerOperationEnd {
         guard let runtime = await owner.runtime() else {
             return .notOwned
