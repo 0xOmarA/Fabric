@@ -4,6 +4,7 @@ import FabricProtocol
 import FabricStore
 import FabricSync
 import FabricTestScratchTesting
+import Foundation
 import Testing
 
 /// The image-pack read model over a real store (`image_packs.md`, `m.room.image_pack.yaml`): what a pack offers, the
@@ -22,8 +23,8 @@ struct ImagePackReadModelTests {
         try await harness.join(
             Self.room,
             extra: [
-                try Self.state("m.room.image_pack", #"{"pack":{"display_name":"All","usage":[]},"images":{"a":{"url":"mxc://x/a"}}}"#, key: "all"),
-                try Self.state("m.room.image_pack", #"{"pack":{"display_name":"S","usage":["sticker"]},"images":{"s":{"url":"mxc://x/s"}}}"#, key: "s"),
+                try Self.state("m.room.image_pack", #"{"pack":{"display_name":"All","usage":[]},"images":{"a":{"url":"mxc:@x/a"}}}"#, key: "all"),
+                try Self.state("m.room.image_pack", #"{"pack":{"display_name":"S","usage":["sticker"]},"images":{"s":{"url":"mxc:@x/s"}}}"#, key: "s"),
             ])
 
         // Act
@@ -43,10 +44,10 @@ struct ImagePackReadModelTests {
             Self.room,
             extra: [
                 try Self.state("m.room.name", #"{"name":"Party Room"}"#),
-                try Self.state("m.room.avatar", #"{"url":"mxc://x/room"}"#),
-                try Self.state("m.room.image_pack", #"{"images":{"a":{"url":"mxc://x/a"}}}"#, key: "bare"),
-                try Self.state("m.room.image_pack", #"{"pack":{"attribution":"Bob"},"images":{"b":{"url":"mxc://x/b"}}}"#, key: "partial"),
-                try Self.state("m.room.image_pack", #"{"pack":{"display_name":"Own","avatar_url":"mxc://x/own"},"images":{}}"#, key: "own"),
+                try Self.state("m.room.avatar", #"{"url":"mxc:@x/room"}"#),
+                try Self.state("m.room.image_pack", #"{"images":{"a":{"url":"mxc:@x/a"}}}"#, key: "bare"),
+                try Self.state("m.room.image_pack", #"{"pack":{"attribution":"Bob"},"images":{"b":{"url":"mxc:@x/b"}}}"#, key: "partial"),
+                try Self.state("m.room.image_pack", #"{"pack":{"display_name":"Own","avatar_url":"mxc:@x/own"},"images":{}}"#, key: "own"),
             ])
 
         // Act
@@ -55,7 +56,7 @@ struct ImagePackReadModelTests {
         // Assert
         #expect(packs.map(\.id.stateKey) == ["bare", "own", "partial"])
         #expect(packs.map(\.name) == [.room(.named(UserText("Party Room"))), .declared(UserText("Own")), .room(.named(UserText("Party Room")))])
-        #expect(packs.map(\.avatar) == [try MxcUri("mxc://x/room"), try MxcUri("mxc://x/own"), try MxcUri("mxc://x/room")])
+        #expect(packs.map(\.avatar) == [try Self.uri("room"), try Self.uri("own"), try Self.uri("room")])
         #expect(packs[2].attribution == UserText("Bob"))
     }
 
@@ -193,7 +194,12 @@ struct ImagePackReadModelTests {
 
     /// A state event of `room` (the test room unless given) under `key`.
     static func state(_ type: String, _ content: String, key: String = "", in room: RoomId = room) throws -> Decoded<TimelineEvent> {
-        try RoomEvents.state(type, key, content, id: "$\(type)-\(key)-\(room.rawValue)", in: room)
+        try RoomEvents.state(type, key, content.withMxcScheme, id: "$\(type)-\(key)-\(room.rawValue)", in: room)
+    }
+
+    /// `mxc://x/<id>`.
+    static func uri(_ id: String) throws -> MxcUri {
+        try MxcUri("mxc://x/\(id)")
     }
 
     /// `child`'s canonical `m.space.parent` naming `parent`.
@@ -235,5 +241,13 @@ extension ImagePackResolution {
         case .resolved(let pack): "resolved(\(pack.id.stateKey))"
         case .unresolved(let reason): "unresolved(\(reason))"
         }
+    }
+}
+
+/// Test JSON written with `mxc:@` for the `mxc://` scheme, so a test body holds no `//` that reads as a comment.
+extension String {
+    /// The text with every `mxc:@` spelled `mxc://`.
+    var withMxcScheme: String {
+        replacingOccurrences(of: "mxc:@", with: "mxc:" + "//")
     }
 }

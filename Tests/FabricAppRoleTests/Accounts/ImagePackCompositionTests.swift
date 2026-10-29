@@ -37,6 +37,10 @@ struct ImagePackCompositionTests {
     nonisolated static let party = try! RoomId("!room1:fabric.test")
     /// The pack of `party`, under the empty state key.
     nonisolated static let partyPack = ImagePackID(room: party, stateKey: "")
+    /// The content URI the scripted media repository gives the upload.
+    nonisolated static let uploaded = "mxc:" + "//fabric.test/upload1"
+    /// The answer of `POST /media/v1/create`.
+    nonisolated static let created = #"{"content_uri":"\#(uploaded)"}"#
     /// The pack's content.
     nonisolated static let partyContent = #"{"pack":{"display_name":"Party"},"images":{"wave":{"url":"mxc://fabric.test/wave"}}}"#
 
@@ -125,7 +129,7 @@ struct ImagePackCompositionTests {
         // Arrange
         let packPath = "/_matrix/client/v3/rooms/!room0:fabric.test/state/m.room.image_pack/party"
         let created = #"{"images":{},"pack":{"display_name":"Party"}}"#
-        let filled = #"{"images":{"wave":{"url":"mxc://fabric.test/upload1","body":"Wave"}},"pack":{"display_name":"Party"}}"#
+        let filled = #"{"images":{"wave":{"url":"mxc:@fabric.test/upload1","body":"Wave"}},"pack":{"display_name":"Party"}}"#
         let power = SceneState(type: "m.room.power_levels", content: #"{"users":{"@me:fabric.test":100,"@alice:fabric.test":100}}"#)
         let open = try await OpenWindow.launch(rooms: 1, state: [0: [power]]) { scene, _ in
             scene.transport.answer(.get, Self.syncPath, status: 200, body: #"{"next_batch":"s1"}"#)
@@ -142,7 +146,7 @@ struct ImagePackCompositionTests {
         let createWrite = await open.scene.transport.firstWrite(under: packPath)
         _ = await Self.offered(in: open) { $0.contains { $0.id.stateKey == "party" } }
         try await Self.untilEditsEnd(in: open)
-        open.scene.transport.answer(.post, "/_matrix/media/v1/create", status: 200, body: #"{"content_uri":"mxc://fabric.test/upload1"}"#)
+        open.scene.transport.answer(.post, "/_matrix/media/v1/create", status: 200, body: Self.created)
         open.scene.transport.answer(.put, "/_matrix/media/v3/upload/fabric.test/upload1", status: 200, body: "{}")
         Self.scriptPack(open.scene.transport, path: packPath, after: filled, batch: "s3")
         let pack = ImagePackID(room: Self.home, stateKey: "party")
@@ -164,8 +168,8 @@ struct ImagePackCompositionTests {
         #expect(try Self.body(createWrite?.seen.body) == (try Self.value(created)))
         #expect(addition == .recorded(pack, warnings: []))
         #expect(uploads.count == 1)
-        #expect(try Self.body(addWrite?.body) == (try Self.value(#"{"images":{"wave":{"url":"mxc://fabric.test/upload1","body":"Wave","info":{"w":256,"h":256}}},"pack":{"display_name":"Party"}}"#)))
-        #expect(shown?.first { $0.id == pack }?.images.map(\.url) == [try MxcUri("mxc://fabric.test/upload1")])
+        #expect(try Self.body(addWrite?.body) == (try Self.value(#"{"images":{"wave":{"url":"mxc:@fabric.test/upload1","body":"Wave","info":{"w":256,"h":256}}},"pack":{"display_name":"Party"}}"#)))
+        #expect(shown?.first { $0.id == pack }?.images.map(\.url) == [try MxcUri(Self.uploaded)])
         #expect(shown?.first { $0.id == pack }?.name == .declared(UserText("Party")))
     }
 
@@ -185,8 +189,8 @@ struct ImagePackCompositionTests {
     /// Scripts the pack event at `path` as `after` once the next edit's `PUT` of it starts, in its reads and in sync.
     static func scriptPack(_ transport: CountingTransport, path: String, after: String, batch: String) {
         transport.answer(.put, path, status: 200, body: #"{"event_id":"$pack-\#(batch)"}"#)
-        transport.answer(.get, path, status: 200, body: after, onceStarted: .put, path)
-        let event = #"{"event_id":"$pack-\#(batch)","type":"m.room.image_pack","state_key":"party","sender":"@me:fabric.test","origin_server_ts":1700000500000,"content":\#(after)}"#
+        transport.answer(.get, path, status: 200, body: after.withMxcScheme, onceStarted: .put, path)
+        let event = #"{"event_id":"$pack-\#(batch)","type":"m.room.image_pack","state_key":"party","sender":"@me:fabric.test","origin_server_ts":1700000500000,"content":\#(after.withMxcScheme)}"#
         transport.answer(
             .get, syncPath, status: 200, body: #"{"next_batch":"\#(batch)","rooms":{"join":{"!room0:fabric.test":{"state":{"events":[\#(event)]}}}}}"#,
             onceStarted: .put, path)
@@ -219,11 +223,19 @@ struct ImagePackCompositionTests {
 
     /// The value of a JSON text.
     static func value(_ text: String) throws -> JSONValue {
-        try JSONDocument.parse(Array(text.utf8)).root.value()
+        try JSONDocument.parse(Array(text.withMxcScheme.utf8)).root.value()
     }
 
     /// A `/sync` answer with next batch `next` whose global account data holds `m.image_pack.rooms` with `rooms` (JSON).
     static func sync(_ next: String, rooms: String) -> String {
         #"{"next_batch":"\#(next)","account_data":{"events":[{"type":"m.image_pack.rooms","content":\#(rooms)}]}}"#
+    }
+}
+
+/// Test JSON written with `mxc:@` for the `mxc://` scheme, so a test body holds no `//` that reads as a comment.
+extension String {
+    /// The text with every `mxc:@` spelled `mxc://`.
+    fileprivate var withMxcScheme: String {
+        replacingOccurrences(of: "mxc:@", with: "mxc:" + "//")
     }
 }

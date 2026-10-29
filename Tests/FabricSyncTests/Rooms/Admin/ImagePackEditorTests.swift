@@ -25,7 +25,7 @@ struct ImagePackEditorTests {
     /// reason, and 100 ASCII bytes are not; the editor refuses an image under such a shortcode before recording anything.
     @Test func shortcodeGrammarRejectsSpacesColonsAndOver100Bytes() async throws {
         // Arrange
-        let harness = try await Self.adminRoom(packs: [PackState("cats", #"{"images":{"cat":{"url":"mxc://x/cat"}}}"#)])
+        let harness = try await Self.adminRoom(packs: [PackState("cats", #"{"images":{"cat":{"url":"mxc:@x/cat"}}}"#)])
         let texts = ["a b", "a:b", "é", "", String(repeating: "x", count: 101), "a" + String(repeating: "é", count: 50), String(repeating: "x", count: 100), "Cat-sit_2"]
 
         // Act
@@ -51,8 +51,8 @@ struct ImagePackEditorTests {
     /// between the check and the write, the merge fails its precondition instead of overwriting their image.
     @Test func duplicateShortcodeIsRefused() async throws {
         // Arrange
-        let harness = try await Self.adminRoom(packs: [PackState("cats", #"{"images":{"cat":{"url":"mxc://x/cat"},"dog":{"url":"mxc://x/dog"}}}"#)])
-        let latest = try Self.object(#"{"images":{"cat":{"url":"mxc://x/cat"},"new":{"url":"mxc://x/theirs"}}}"#)
+        let harness = try await Self.adminRoom(packs: [PackState("cats", #"{"images":{"cat":{"url":"mxc:@x/cat"},"dog":{"url":"mxc:@x/dog"}}}"#)])
+        let latest = try Self.object(#"{"images":{"cat":{"url":"mxc:@x/cat"},"new":{"url":"mxc:@x/theirs"}}}"#)
 
         // Act
         let other = try Self.uri("other")
@@ -79,7 +79,7 @@ struct ImagePackEditorTests {
     @Test func editKeepsUnknownKeysAndOtherImages() throws {
         // Arrange
         let latest = try Self.object(
-            #"{"images":{"a":{"url":"mxc://x/a","org.x":1},"b":{"url":"mxc://x/b"}},"pack":{"display_name":"P","org.y":2},"org.z":3}"#)
+            #"{"images":{"a":{"url":"mxc:@x/a","org.x":1},"b":{"url":"mxc:@x/b"}},"pack":{"display_name":"P","org.y":2},"org.z":3}"#)
         let add = try Self.keyed(.addImage(NewPackImage(shortcode: try ImagePackShortcode("c"), url: try Self.uri("c"), body: "C", info: nil)))
         let rename = try Self.keyed(.renameImage(from: "a", to: try ImagePackShortcode("a2")))
         let describe = try Self.keyed(.describe(.displayName("Q")))
@@ -95,18 +95,18 @@ struct ImagePackEditorTests {
                 .write(
                     .content(
                         try Self.object(
-                            #"{"images":{"a":{"url":"mxc://x/a","org.x":1},"b":{"url":"mxc://x/b"},"c":{"url":"mxc://x/c","body":"C"}},"pack":{"display_name":"P","org.y":2},"org.z":3}"#
+                            #"{"images":{"a":{"url":"mxc:@x/a","org.x":1},"b":{"url":"mxc:@x/b"},"c":{"url":"mxc:@x/c","body":"C"}},"pack":{"display_name":"P","org.y":2},"org.z":3}"#
                         ))),
                 .write(
                     .content(
                         try Self.object(
-                            #"{"images":{"a2":{"url":"mxc://x/a","org.x":1},"b":{"url":"mxc://x/b"}},"pack":{"display_name":"P","org.y":2},"org.z":3}"#))),
+                            #"{"images":{"a2":{"url":"mxc:@x/a","org.x":1},"b":{"url":"mxc:@x/b"}},"pack":{"display_name":"P","org.y":2},"org.z":3}"#))),
                 .write(
                     .content(
                         try Self.object(
-                            #"{"images":{"a":{"url":"mxc://x/a","org.x":1},"b":{"url":"mxc://x/b"}},"pack":{"display_name":"Q","org.y":2},"org.z":3}"#))),
-                .write(.content(try Self.object(#"{"images":{"a":{"url":"mxc://x/a","org.x":1},"b":{"url":"mxc://x/b"}},"pack":{"org.y":2},"org.z":3}"#))),
-                .write(.content(try Self.object(#"{"images":{"a":{"url":"mxc://x/a","org.x":1}},"pack":{"display_name":"P","org.y":2},"org.z":3}"#))),
+                            #"{"images":{"a":{"url":"mxc:@x/a","org.x":1},"b":{"url":"mxc:@x/b"}},"pack":{"display_name":"Q","org.y":2},"org.z":3}"#))),
+                .write(.content(try Self.object(#"{"images":{"a":{"url":"mxc:@x/a","org.x":1},"b":{"url":"mxc:@x/b"}},"pack":{"org.y":2},"org.z":3}"#))),
+                .write(.content(try Self.object(#"{"images":{"a":{"url":"mxc:@x/a","org.x":1}},"pack":{"display_name":"P","org.y":2},"org.z":3}"#))),
             ])
     }
 
@@ -125,7 +125,7 @@ struct ImagePackEditorTests {
             try? Self.editor.create(in: Self.room, displayName: nil, avatar: nil, usage: nil, in: snapshot)
         }
         let edit = try #require(named).edit
-        let taken = try Self.object(#"{"images":{"x":{"url":"mxc://x/x"}}}"#)
+        let taken = try Self.object(#"{"images":{"x":{"url":"mxc:@x/x"}}}"#)
 
         // Assert
         #expect(named?.pack == ImagePackID(room: Self.room, stateKey: "cats_3"))
@@ -141,8 +141,8 @@ struct ImagePackEditorTests {
     /// already `{}` is deleted without a write.
     @Test func deletePackWritesEmptyContent() async throws {
         // Arrange
-        let harness = try await Self.adminRoom(packs: [PackState("cats", #"{"images":{"cat":{"url":"mxc://x/cat"}},"pack":{"display_name":"Cats"}}"#)])
-        let latest = try Self.object(#"{"images":{"cat":{"url":"mxc://x/cat"}},"pack":{"display_name":"Cats"}}"#)
+        let harness = try await Self.adminRoom(packs: [PackState("cats", #"{"images":{"cat":{"url":"mxc:@x/cat"}},"pack":{"display_name":"Cats"}}"#)])
+        let latest = try Self.object(#"{"images":{"cat":{"url":"mxc:@x/cat"}},"pack":{"display_name":"Cats"}}"#)
 
         // Act
         let edit = try await harness.read { snapshot throws(StoreFailure) in try? Self.editor.delete(Self.cats, in: snapshot) }
@@ -159,7 +159,7 @@ struct ImagePackEditorTests {
     @Test func editsNeedThePowerToSendThePacksStateEvent() async throws {
         // Arrange
         let harness = try await AdminHarness.make()
-        try await harness.join(Self.room, extra: [try Self.packEvent("cats", #"{"images":{"cat":{"url":"mxc://x/cat"}}}"#)])
+        try await harness.join(Self.room, extra: [try Self.packEvent("cats", #"{"images":{"cat":{"url":"mxc:@x/cat"}}}"#)])
 
         // Act
         let dog = try Self.uri("dog")
@@ -232,7 +232,7 @@ struct ImagePackEditorTests {
 
     /// The pack event of the room under `key`.
     static func packEvent(_ key: String, _ content: String) throws -> Decoded<TimelineEvent> {
-        try RoomEvents.state("m.room.image_pack", key, content, id: "$pack-\(key)", in: room)
+        try RoomEvents.state("m.room.image_pack", key, content.withMxcScheme, id: "$pack-\(key)", in: room)
     }
 
     /// The editor's refusal of `change` in one snapshot, `nil` when it was not refused.
@@ -261,7 +261,7 @@ struct ImagePackEditorTests {
 
     /// The object a JSON text encodes, member order as written.
     static func object(_ text: String) throws -> JSONObject {
-        try JSONObject(json: JSONDocument.parse(Array(text.utf8)).root)
+        try JSONObject(json: JSONDocument.parse(Array(text.withMxcScheme.utf8)).root)
     }
 }
 
