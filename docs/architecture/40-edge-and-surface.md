@@ -1245,10 +1245,13 @@ package protocol TransferSender: Sendable {
 }
 ```
 
-- Upload preflight: when `ServerFacts.mediaConfig` is `.known(limit)` and the
-  file is larger, the step fails locally with `.rejected(.tooLarge, status:
-  413)` and no byte is sent (C91 test); when unknown, the server's 413 gives the
-  same terminal failure.
+- Upload preflight: the send's `checkLimits` step (DC 12.5) reads
+  `ServerFacts.mediaConfig` from the account's stored facts in its transaction;
+  when it is `.known(limit)` and the file is larger, the item is blocked
+  `fileTooLarge(limit)` and no byte is sent (C91 test), and the composer's
+  `MediaPreparer` reads the same stored facts when it prepares a file, so a file
+  over the limit is refused before it is staged. When unknown, the server's 413
+  gives the terminal failure (CR-W12-86).
 - `PUT /upload/{server}/{mediaId}` from the file with `Content-Length`;
   inactivity deadline 60 s, no total limit; outcome unknown resends to the same
   media ID, and `M_CANNOT_OVERWRITE_MEDIA` on Fabric's own ID means done
@@ -3414,7 +3417,9 @@ with a sheet saying why, as does a refused Decline of an invite
 quick reactions; New Message `sync.openDM` for the Matrix ID typed, whose chat
 opens once created unless the user moved on; New Room `sync.createRoom`; Join
 Room the directory through the account's device and a `sync.membership` join;
-Room Info `sync.setState` per changed setting). New Room and Join Room open
+Room Info `sync.setState` per changed setting, a chosen photo staged as an attachment is and queued as
+`sync.setRoomPhoto`, Remove and Use Monogram `m.room.avatar` with content `{}`; a photo change the room's power levels
+refuse queues nothing, CR-W7-27). New Room and Join Room open
 their forms in a window of their own with a close box (the forms have no
 cancel of their own). Members, Threads, Room Info and Search All Rooms fill the
 inspector and show it; Back and Forward walk the last 100 rooms shown;
@@ -4762,8 +4767,8 @@ persisted metadata (1.2.1).
 | `event_replacements.md` | Edit composer, lossless round trip; the timeline item recognises an edit from its cleartext `m.relates_to` (an encrypted edit too) and shows one the relations index refused as an ordinary message (CR-W14-39) | DC applies edits |
 | `guest_access.md` | Guest sign-in when the server allows guest registration (`SignInFlows.signInAsGuest`, 1.4.3), stored as a guest account (EI 1.36, owner decision 13; the guest mode CR-W12-16 left open); `GuestAdmission` and the coordinator's guest rule (1.2.7, 1.3.7), so a guest token goes only with the module's 26 operations, and the entries the module added later only on servers that advertise their version; offered only on servers that advertise v1.2 or later; `AccountCapabilities`, the guest pages, the explanation sheet, the upgrade sheet, invitations, removals and bans through the listed state write (with the invite sheet's hint for a guest inviting someone on another server), the join failures and the room that stops allowing guests, and the removal's "Leave conversations", withheld while an upgrade is unresolved (1.4.7); no URL previews for a guest (1.5.8); room settings: the form's guest-access switch (`RoomSettings.guests`, `RoomSettingChange.guests`, written with `RoomGuestAccess.command(in:)`), whose change away from `can_join` made by a guest asks first, because the server then removes every guest, the guest included (1.4.7) | DC (9.10), EI (1.36), PN (1.3.7) |
 | `history_visibility.md` | Room settings; "history may be shared" indicator | DC, EI |
-| `ignore_users.md` | Ignore actions and hidden rendering | DC |
-| `image_packs.md` | Composer autocomplete and sticker picker from packs (W14.7 wires both to `ImagePacks`, `ImagePackSuggestions`, `RichInline.customEmote(_:)` and `StickerContent(packImage:)`); inline `img` rendering, with `InlineImageKind.customEmote` exactly when `data-mx-emoticon` is present (1.7.2), each received emote and inline picture fetched as the plain thumbnail of its slot through the account's `MediaRepository`, drawn in its slot over a placeholder and named by its title or alt text in a tooltip (1.7.4; `InlineImageLayoutTests`, `InlineImageTests`, `InlineImageCompositionTests`) | DC account and room data |
+| `ignore_users.md` | Ignore actions and hidden rendering: `AccountSurface.ignoredUsers` (`IgnoredUsersBackend`) records Block and Unblock as `m.ignored_user_list` edits (the account's own user refused, a guest refused through `AccountAction.ignoreUser`) and lists the synced ignored users for Blocked People and a person's Block or Unblock state (CR-W12-83) | DC |
+| `image_packs.md` | Composer autocomplete and sticker picker from packs (W14.7 wires both to `ImagePacks`, `ImagePackSuggestions`, `RichInline.customEmote(_:)` and `StickerContent(packImage:)`); inline `img` rendering, with `InlineImageKind.customEmote` exactly when `data-mx-emoticon` is present (1.7.2), each received emote and inline picture fetched as the plain thumbnail of its slot through the account's `MediaRepository`, drawn in its slot over a placeholder and named by its title or alt text in a tooltip (1.7.4; `InlineImageLayoutTests`, `InlineImageTests`, `InlineImageCompositionTests`); the account's packs for every room (`AccountSurface.imagePacks`, `ImagePackPreferences`: Use in All Conversations and its removal, any reference removable, a left room's included) and the pack editor of Room Settings (`AccountSurface.packEditor`, `ImagePackEditorBackend`: create, describe, add, rename, remove and delete through checked `m.room.image_pack` edits, and an image uploaded through the current lease, `AccountRuntime.uploadMedia`, before it is added); not gated on v1.19, since packs are state and account data (CR-W12-81, CR-W12-82) | DC account and room data |
 | `instant_messaging.md` | `FabricRichText` (HTML subset, spoilers, maths fallback, captions), msgtype cells, Markdown shortcuts | DC content model |
 | `invite_permission.md` | Settings UI for `m.invite_permission_config`; Invite People and `/invite` report `M_INVITE_BLOCKED` once the server answered (CR-W12-68) | DC enforcement in invites |
 | `mentions.md` | Composer pills and `m.mentions` | DC/PN highlight evaluation |

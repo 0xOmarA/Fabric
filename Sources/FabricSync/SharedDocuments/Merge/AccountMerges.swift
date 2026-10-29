@@ -57,11 +57,15 @@ extension IgnorePatch: DocumentRule {
         }
     }
 
-    /// Adds `{user: {}}` or removes the user's key.
+    /// Adds `{user: {}}` or removes the user's key. A user who is already listed keeps their object as it is: another
+    /// client may have written members into it, and the pending overlay applies an add without asking `isApplied`.
     func apply(to document: LatestDocument, policy: UndecodableEntryPolicy) -> ContentChange {
         let object = document.object
         switch (self, object.objectMember(Self.listKey), policy) {
         case (.add(let user), .present(let users), _):
+            guard !users.contains(JSONKey(user.rawValue)) else {
+                return .unchanged
+            }
             return .changed(object.setting(Self.listKey, .object(users.setting(JSONKey(user.rawValue), .object(JSONObject())))))
         case (.add(let user), .absent, _), (.add(let user), .undecodable, .replace):
             return .changed(object.setting(Self.listKey, [JSONKey(user.rawValue): .object(JSONObject())]))
@@ -88,8 +92,6 @@ extension IgnorePatch: DocumentRule {
 extension RecentEmojiPatch: DocumentRule {
     /// The most entries the array keeps (spec recommendation).
     static let maximumEntries = 100
-    /// The largest total the spec allows (below 2^53).
-    static let maximumTotal: Int64 = 9_007_199_254_740_991
 
     /// Every use counts, so merging never finds it applied.
     func isApplied(in document: LatestDocument) -> Bool {
@@ -104,11 +106,12 @@ extension RecentEmojiPatch: DocumentRule {
         return isThisEmoji(first)
     }
 
-    /// Moves the emoji to the front with its total incremented, dropping the elements that do not conform to the
-    /// event schema as the specification asks (`conforms`); elements with an emoji Fabric does not recognise stay.
-    /// An element of this emoji that does not conform is dropped like any other, so the use starts a fresh entry
-    /// with a total of 1 instead of waiting for the user. Only a `recent_emoji` that is not an array is an entry the
-    /// merge cannot decode (C22).
+    /// Moves the emoji to the front with its total incremented (`RecentEmojiTotal.incremented()`: an integral total
+    /// counts on as integer text, a fractional one as its value plus one, and nothing reaches 2^53), dropping the
+    /// elements that do not conform to the event schema as the specification asks (`conforms`); elements with an emoji
+    /// Fabric does not recognise stay, and every element the use does not touch keeps its exact text. An element of this
+    /// emoji that does not conform is dropped like any other, so the use starts a fresh entry with a total of 1 instead
+    /// of waiting for the user. Only a `recent_emoji` that is not an array is an entry the merge cannot decode (C22).
     func apply(to document: LatestDocument, policy: UndecodableEntryPolicy) -> ContentChange {
         let object = document.object
         let entries: [JSONValue]
@@ -123,12 +126,12 @@ extension RecentEmojiPatch: DocumentRule {
             guard case .object(let entry) = kept[index] else { return nil }
             return entry
         }
-        let total: Int64
+        let total: RecentEmojiTotal
         switch previous.map(Self.total(of:)) {
-        case .some(.present(let count)): total = min(count, Self.maximumTotal - 1) + 1
-        case .none, .some(.absent), .some(.undecodable): total = 1
+        case .some(.present(let count)): total = count.incremented()
+        case .none, .some(.absent), .some(.undecodable): total = .once
         }
-        let updated = (previous ?? JSONObject()).setting("emoji", .string(emoji.rawValue)).setting("total", .number(JSONNumber(total)))
+        let updated = (previous ?? JSONObject()).setting("emoji", .string(emoji.rawValue)).setting("total", total.jsonValue())
         let rest = existing.map { index in kept.enumerated().filter { $0.offset != index }.map(\.element) } ?? kept
         let capped = Array(([JSONValue.object(updated)] + rest).prefix(Self.maximumEntries))
         return .changed(object.setting(Self.listKey, .array(capped)))
@@ -140,20 +143,16 @@ extension RecentEmojiPatch: DocumentRule {
     }
 
     /// An array element as the event schema (`recent_emoji.yaml`) allows it: an object whose `emoji` is a string and
-    /// whose `total` is a non-negative integer below 2^53 (0 included), `nil` for any other element. The merge and the
-    /// picker's orders (`RecentEmojiOrder`) share it, so the picker shows exactly the elements a rewrite keeps.
-    /// Members the schema does not name do not matter.
+    /// whose `total` is a JSON number that is non-negative and below 2^53 (`RecentEmojiTotal`: integer, fraction and
+    /// exponent texts alike, 0 included), `nil` for any other element. The merge and the picker's orders
+    /// (`RecentEmojiOrder`) share it, so the picker shows exactly the elements a rewrite keeps. Members the schema does
+    /// not name do not matter.
     static func conformingEntry(_ value: JSONValue) -> FabricProtocol.RecentEmoji? {
         guard case .object(let entry) = value, case .present(let emoji) = entry.stringMember("emoji"), case .present(let total) = total(of: entry)
         else {
             return nil
         }
         return FabricProtocol.RecentEmoji(emoji: emoji, total: total)
-    }
-
-    /// Whether a total is one the schema allows: non-negative and below 2^53.
-    static func allows(total: Int64) -> Bool {
-        total >= 0 && total <= maximumTotal
     }
 
     /// The emoji.
@@ -171,16 +170,16 @@ extension RecentEmojiPatch: DocumentRule {
         return text.utf8.elementsEqual(emoji.rawValue.utf8)
     }
 
-    /// An entry's total when it is a non-negative integer below 2^53.
-    private static func total(of entry: JSONObject) -> MemberShape<Int64> {
+    /// An entry's total when it is a number the schema allows.
+    private static func total(of entry: JSONObject) -> MemberShape<RecentEmojiTotal> {
         switch entry["total"] {
         case .none:
             return .absent
         case .some(.number(let number)):
-            guard let value = try? number.int64(), allows(total: value) else {
+            guard let total = try? RecentEmojiTotal(number) else {
                 return .undecodable
             }
-            return .present(value)
+            return .present(total)
         case .some(.null), .some(.bool), .some(.string), .some(.array), .some(.object):
             return .undecodable
         }
