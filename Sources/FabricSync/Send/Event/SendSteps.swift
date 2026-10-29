@@ -82,7 +82,7 @@ struct SendSteps {
         else {
             return .failed(.localFault)
         }
-        if case .bytes(let limit) = context.uploadLimit.uploadLimit(), uploads.file.staged.size > limit {
+        if case .bytes(let limit) = try context.uploadLimit.uploadLimit(in: txn), uploads.file.staged.size > limit {
             try OutgoingRows.setPhase(.blocked(.fileTooLarge(limit: limit)), of: record, in: &txn)
             return .failed(SendCodes.terminal(SendCodes.tooLarge))
         }

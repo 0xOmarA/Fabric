@@ -73,28 +73,27 @@ struct SendRequests {
         }
     }
 
-    /// `POST /_matrix/media/v1/create`: a media ID reserved for the next file (backbone 4.5). A server that does
-    /// not recognise `create` (`M_UNRECOGNIZED`, or 404/405 without a Matrix body) gets `POST /upload` instead
-    /// (ES 1.3.8), so its answer switches the files to direct uploads rather than failing the send.
+    /// `POST /_matrix/media/v1/create`: a media ID reserved for the next file (backbone 4.5), kept with its
+    /// `unused_expires_at`. A server that does not recognise `create` switches the files to direct uploads (ES 1.3.8)
+    /// rather than failing the send.
     private func createMedia(trace: TraceID) async throws(RemoteFailure) -> SendResponse {
-        do {
-            let received = try await context.sender.send(CreateContent(), scope: context.device.scope, options: SendOptions(trace: trace))
-            return .created(received.value.contentUri)
-        } catch .rejected(.unrecognized, status: _) {
-            return .createUnrecognized
-        } catch {
-            return try Self.refusal(error)
+        switch try await MediaTransfer(context: context).create(trace: trace) {
+        case .created(let reserved): .created(reserved)
+        case .unrecognized: .createUnrecognized
+        case .refused(let failure): .refused(failure)
         }
     }
 
-    /// Uploads the thumbnail; a definitive refusal sends the message without it (C91).
+    /// Uploads the thumbnail; a definitive refusal sends the message without it (C91), and an expired media ID is
+    /// answered `mediaExpired` before that, so the recording reserves a new one instead of dropping the thumbnail (R181).
     private func uploadThumbnail(_ payload: SendRoomEventPayload, trace: TraceID) async throws(RemoteFailure) -> SendResponse {
         guard case .files(let uploads) = payload.media, case .file(let thumbnail) = uploads.thumbnail else {
             throw .classified(.localFault)
         }
         do {
-            switch try await upload(thumbnail, mode: uploads.mode, part: .thumbnail, payload: payload, trace: trace) {
+            switch try await MediaTransfer(context: context).upload(thumbnail, mode: uploads.mode, progress: progress(payload, .thumbnail), trace: trace) {
             case .uploaded(let uri): return .uploaded(uri)
+            case .expired: return .mediaExpired
             case .refused: return .thumbnailSkipped
             }
         } catch .rejected, .classified(.permanent) {
@@ -102,53 +101,21 @@ struct SendRequests {
         }
     }
 
-    /// Uploads the file.
+    /// Uploads the file; an expired media ID is answered `mediaExpired` (R181).
     private func uploadFile(_ payload: SendRoomEventPayload, trace: TraceID) async throws(RemoteFailure) -> SendResponse {
         guard case .files(let uploads) = payload.media else {
             throw .classified(.localFault)
         }
-        switch try await upload(uploads.file, mode: uploads.mode, part: .original, payload: payload, trace: trace) {
+        switch try await MediaTransfer(context: context).upload(uploads.file, mode: uploads.mode, progress: progress(payload, .original), trace: trace) {
         case .uploaded(let uri): return .uploaded(uri)
+        case .expired: return .mediaExpired
         case .refused(let failure): return .refused(failure)
         }
     }
 
-    /// One staged file with a known `Content-Length`: `PUT /_matrix/media/v3/upload/{server}/{mediaId}` to its
-    /// created media ID, or `POST /_matrix/media/v3/upload` when the server does not recognise `create`; the
-    /// ciphertext as-is, or its decryption in a 0600 temporary file deleted when this step ends (DC 12.5).
-    private func upload(
-        _ upload: FileUpload, mode: UploadMode, part: TransferPart, payload: SendRoomEventPayload, trace: TraceID
-    ) async throws(RemoteFailure) -> UploadAnswer {
-        let staged = upload.staged
-        let plaintext: PlaintextUpload?
-        let file: StagedFile
-        switch mode {
-        case .ciphertext:
-            plaintext = nil
-            file = staged.stagedFile(in: context.staging)
-        case .plaintext:
-            let decrypted = try PlaintextUpload.decrypt(staged, from: context.staging, into: context.temporary)
-            plaintext = decrypted
-            file = decrypted.file
-        case .undecided:
-            throw .classified(.localFault)
-        }
-        defer { plaintext?.remove() }
-        let operation: UploadOperation
-        switch upload.state {
-        case .created(let uri): operation = .toCreated(UploadContentToMXC(serverName: uri.server, mediaId: uri.mediaId, file: file))
-        case .direct: operation = .direct(UploadContent(file: file))
-        case .pending, .uploaded: throw .classified(.localFault)
-        }
-        let request = UploadRequest(scope: context.device.scope, operation: operation, options: SendOptions(trace: trace))
-        do {
-            return .uploaded(try await context.transfers.upload(request, progress: TransferID(owner: payload.transaction.rawValue, part: part)).uri)
-        } catch {
-            guard let failure = SendFailure(limitOf: error) else {
-                throw RemoteFailure(error)
-            }
-            return .refused(failure)
-        }
+    /// The transfer board's ID of one part of the item's upload.
+    private func progress(_ payload: SendRoomEventPayload, _ part: TransferPart) -> TransferID {
+        TransferID(owner: payload.transaction.rawValue, part: part)
     }
 
     /// `PUT /rooms/{roomId}/send/{eventType}/{txnId}` with the frozen bytes, after the custody wait. A server that refuses an
@@ -201,14 +168,6 @@ struct SendRequests {
     private static func readOptions(_ trace: TraceID) -> ReadOptions {
         ReadOptions(base: SendOptions(priority: .userInitiated, trace: trace))
     }
-}
-
-/// What one file's upload came to.
-private enum UploadAnswer {
-    /// The file lives at this URI.
-    case uploaded(MxcUri)
-    /// The server refused it for a limit, which the item's failure keeps.
-    case refused(SendFailure)
 }
 
 /// The crash points of the send pipeline (DC 20.3; armed only in debug builds).
