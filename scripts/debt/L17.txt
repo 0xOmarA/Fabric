@@ -300,6 +300,7 @@ Tests/FabricSyncTests/OwnEphemeral/Support/EphemeralHarness.swift:clock-now#1  #
 Tests/FabricSyncTests/OwnEphemeral/Support/EphemeralHarness.swift:clock-now#2  # U-SYNC-RECEIPTS-ADMIN: real clock read
 Tests/FabricSyncTests/OwnEphemeral/Support/EphemeralHarness.swift:system-time#1  # U-SYNC-RECEIPTS-ADMIN: TimeSource.system
 Tests/FabricSyncTests/OwnEphemeral/Support/EphemeralHarness.swift:system-time#2  # U-SYNC-RECEIPTS-ADMIN: TimeSource.system
+Tests/FabricSyncTests/OwnEphemeral/Support/EphemeralHarness.swift:system-time#3  # U-SYNC-RECEIPTS-ADMIN: TimeSource.system
 Tests/FabricSyncTests/OwnEphemeral/Support/EphemeralHarness.swift:task-sleep#1  # U-SYNC-RECEIPTS-ADMIN: Task.sleep
 Tests/FabricSyncTests/Pagination/PaginationControllerTests.swift:clock-now#1  # U-SYNC-RECEIPTS-ADMIN: real clock read
 Tests/FabricSyncTests/Pagination/PaginationControllerTests.swift:clock-now#2  # U-SYNC-RECEIPTS-ADMIN: real clock read
@@ -311,6 +312,7 @@ Tests/FabricSyncTests/Receipts/Support/MarkerHarness.swift:clock-now#1  # U-SYNC
 Tests/FabricSyncTests/Receipts/Support/MarkerHarness.swift:clock-now#2  # U-SYNC-RECEIPTS-ADMIN: real clock read
 Tests/FabricSyncTests/Receipts/Support/MarkerHarness.swift:system-time#1  # U-SYNC-RECEIPTS-ADMIN: TimeSource.system
 Tests/FabricSyncTests/Receipts/Support/MarkerHarness.swift:system-time#2  # U-SYNC-RECEIPTS-ADMIN: TimeSource.system
+Tests/FabricSyncTests/Receipts/Support/MarkerHarness.swift:system-time#3  # U-SYNC-RECEIPTS-ADMIN: TimeSource.system
 Tests/FabricSyncTests/Receipts/Support/MarkerHarness.swift:task-sleep#1  # U-SYNC-RECEIPTS-ADMIN: Task.sleep
 Tests/FabricSyncTests/Repair/Support/RepairDriver.swift:clock-construction#1  # U-SYNC-RECEIPTS-ADMIN: real clock constructed
 Tests/FabricSyncTests/RoomListRekeyMigrationTests.swift:system-time#1  # P-STORE-COUNTS: TimeSource.system
