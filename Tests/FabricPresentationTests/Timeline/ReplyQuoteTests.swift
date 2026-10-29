@@ -11,7 +11,7 @@ import Testing
 /// the store lacks is fetched by ID through DC's `EventLoader` (here over a scripted homeserver), after which the quote
 /// resolves at the next frame; a remembered 404 is never asked for again.
 @MainActor
-@Suite(.scratchDirectory, .timeLimit(.minutes(1)))
+@Suite(.scratchDirectory)
 struct ReplyQuoteTests {
     /// The room.
     static let room = try! RoomId("!replies:example.org")

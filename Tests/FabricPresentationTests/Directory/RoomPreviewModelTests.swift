@@ -12,7 +12,7 @@ import Testing
 /// peek of a world-readable room, then the room followed through `GET /events` from each answer's `end` token, with
 /// the newest open the only one that shows (Law 19).
 @MainActor
-@Suite(.timeLimit(.minutes(1)))
+@Suite
 struct RoomPreviewModelTests {
     /// The first room previewed.
     private static let first = try! RoomId("!first:example.org")
@@ -590,8 +590,8 @@ final class ScriptedPreviews: RoomPreviewing {
         state.withLock { $0.cancelled }
     }
 
-    /// Suspends until `count` polls were asked, or until the test is cancelled (its time limit ran out, which then
-    /// fails on what it asserts).
+    /// Suspends until `count` polls were asked, or until the test is cancelled (which then fails on what it asserts);
+    /// a model that never polls leaves the test parked for the runner's no-progress watchdog.
     func untilPolled(_ count: Int) async {
         let number = state.withLock { state -> Int in
             state.lastWatcher += 1

@@ -19,20 +19,9 @@ func untilChanged<Value: Equatable>(_ read: @escaping @MainActor () -> Value, fr
     }
 }
 
-/// Suspends until `count` returns at most `target`, yielding the main actor between checks so the tasks it counts can
-/// run to their end, or until the test is cancelled (its time limit ran out, which then fails on the count).
-///
-/// A task that ends gives no observation callback, so its end is awaited by yielding rather than by `untilChanged`.
-@MainActor
-func untilAtMost(_ target: Int, _ count: @MainActor () -> Int) async {
-    while count() > target, !Task.isCancelled {
-        await Task.yield()
-    }
-}
-
 /// Suspends until `done` holds, woken by the model's own observation callbacks of what `done` reads rather than by
-/// polling or yielding; cancellation (the test's time limit running out, which then fails on what it asserts) ends the
-/// wait.
+/// polling or yielding; cancellation (which then fails on what the test asserts) ends the wait, and a state that never
+/// comes leaves the test parked for the runner's no-progress watchdog.
 ///
 /// The check and the registration happen on the main actor without a suspension between them, so a change cannot slip
 /// in unobserved.

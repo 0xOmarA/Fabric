@@ -10,7 +10,7 @@ import Testing
 /// event's own sequence, `main` or an island a `/context` answer or a server search left, and asks DC to place an event
 /// the store lacks once, then shows the island the answer commits.
 @MainActor
-@Suite(.scratchDirectory, .timeLimit(.minutes(1)))
+@Suite(.scratchDirectory)
 struct TimelineFocusTests {
     /// The room.
     static let room = try! RoomId("!focus:example.org")
@@ -87,8 +87,9 @@ struct TimelineFocusTests {
 
     /// DC answers that the focused message is not found: the commits that follow ask nothing more, while `refresh()`
     /// and focusing again on the same message each ask once more (DC 7.5: asked once per focus, never by every
-    /// commit). The failed request's task ends before the commit, so the model's task count after the commit's frame
-    /// is its listeners alone unless that read asked again.
+    /// commit). The failed request's task ends before the commit (the test waits for the model's own root to fall back
+    /// to its listeners, an event-driven wait), so the model's task count after the commit's frame is its listeners
+    /// alone unless that read asked again.
     @Test func failedFocusIsAskedAgainOnlyByRefreshOrRefocusNotByCommits() async throws {
         // Arrange
         let store = try await PresentationStore.make()
@@ -99,13 +100,14 @@ struct TimelineFocusTests {
         let model = TimelineModel(context: store.timelineContext(frames: frames, pagination: pagination), room: Self.room, thread: .main)
         await frames.run { model.statistics.applications == 1 }
         let listening = model.runningTasks
+        let ownListening = model.ownTasks
         let old = try EventId("$old")
         model.focus(on: old)
         await frames.run { model.statistics.applications == 2 }
         await pagination.untilWaiting()
         let tasksAsking = model.runningTasks
         pagination.releaseAll(with: .focused(.notFound))
-        await untilAtMost(listening) { model.runningTasks }
+        await model.untilOwnTasks(atMost: ownListening)
 
         // Act
         try await store.sync([TestMessage("$newer", in: Self.room, body: "still newer", at: Self.day + 10_000)])
@@ -117,7 +119,7 @@ struct TimelineFocusTests {
         await pagination.untilWaiting()
         let demandsAfterRefresh = pagination.demands
         pagination.releaseAll(with: .focused(.notFound))
-        await untilAtMost(listening) { model.runningTasks }
+        await model.untilOwnTasks(atMost: ownListening)
         model.focus(on: old)
         await frames.run { model.statistics.applications == 5 }
         await pagination.untilWaiting()
