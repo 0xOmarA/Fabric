@@ -14,7 +14,8 @@ import Testing
 /// `m.room.avatar.yaml`, `content_repo.md`): the staged image goes up as plaintext to a reserved media ID, then
 /// `m.room.avatar` is written with that `url` and the image's `info`; an encrypted room changes nothing about it, a kill
 /// after the upload writes the state once with the same `url`, the server's upload limit and expired media IDs hold as
-/// for attachments, and a removal is a state write of empty content without an upload. Every run stops at a commit
+/// for attachments, a queued photo's staged image outlives the staged-media sweep while an ended photo's does not, and a
+/// removal is a state write of empty content without an upload. Every run stops at a commit
 /// (`SendHarness.runEngine(on:until:)`) or where the engine stops by itself, on a clock nothing moves.
 @Suite(.scratchDirectory)
 struct RoomPhotoSendTests {
@@ -147,6 +148,41 @@ struct RoomPhotoSendTests {
         #expect(harness.server.stateWrites.first?.json == Self.avatar(url: created.last, size: Self.image.count))
     }
 
+    /// The staged-media sweep keeps the image of a photo still queued, which nothing else refers to before its upload's
+    /// recording creates the hold, and deletes the images of a photo refused for good (its intent left the store), a
+    /// succeeded one and a cancelled one.
+    @Test func sweepKeepsAQueuedPhotosImageAndDeletesTheImagesOfEndedPhotos() async throws {
+        // Arrange
+        let harness = try await SendHarness.make(uploadLimit: StatedUploadLimit(bytes: Int64(Self.image.count)))
+        let refused = try SendLimitFailureTests.stage(Data(repeating: 7, count: Self.image.count + 1), into: harness.staging)
+        try await harness.submit(
+            SetRoomPhotoCommand(room: SendHarness.room, image: refused, dimensions: .pixels(width: 64, height: 48)), lane: .serial(.room(SendHarness.room)))
+        try await harness.runEngine(on: ManualTimeSource().timeSource, until: Self.photoSettled)
+        let queued = try Self.photo(into: harness)
+        let succeeded = try Self.photo(into: harness)
+        let cancelled = try Self.photo(into: harness)
+        try await harness.submit(queued, lane: .serial(.room(SendHarness.room)))
+        let succeededIntent = try await harness.submit(succeeded, lane: .serial(.room(SendHarness.room)))
+        let cancelledIntent = try await harness.submit(cancelled, lane: .serial(.room(SendHarness.room)))
+        try await harness.write { txn throws(StoreFailure) in
+            try txn.execute(EndPhotoIntent.succeeded, succeededIntent.bytes, effect: .bookkeeping)
+            try txn.execute(EndPhotoIntent.cancelled, cancelledIntent.bytes, effect: .bookkeeping)
+        }
+        let old = Date(timeIntervalSince1970: 1_000_000)
+        for file in [refused, queued.image, succeeded.image, cancelled.image] {
+            try FileManager.default.setAttributes([.modificationDate: old], ofItemAtPath: file.url(in: harness.staging).path(percentEncoded: false))
+        }
+
+        // Act
+        let deleted = try await StagedMediaSweep(readers: harness.readers, staging: harness.staging)
+            .sweep(minimumAge: .seconds(3_600), now: Date(timeIntervalSince1970: 2_000_000))
+        let left = try FileManager.default.contentsOfDirectory(atPath: harness.staging.path(percentEncoded: false)).filter { $0 != "spill" }
+
+        // Assert
+        #expect(deleted == [refused.name, succeeded.image.name, cancelled.image.name].sorted())
+        #expect(left == [queued.image.name])
+    }
+
     /// A photo command for the harness's room of the image staged into its staging folder, 64 by 48 pixels.
     static func photo(into harness: SendHarness) throws -> SetRoomPhotoCommand {
         SetRoomPhotoCommand(
@@ -169,4 +205,26 @@ struct RoomPhotoSendTests {
         let pendingWrite = "\(SetStateKind.id.rawValue):\(IntentState.pending.rawValue)"
         return !intents.contains { $0.hasPrefix(SetRoomPhotoKind.id.rawValue + ":") } && !intents.contains(pendingWrite)
     }
+}
+
+/// Ends a photo's intent as the engine would, without running it.
+enum EndPhotoIntent: StoreStatement {
+    /// Marks it succeeded.
+    case succeeded
+    /// Marks it cancelled.
+    case cancelled
+
+    /// The intent ID bytes.
+    typealias Bindings = [UInt8]
+
+    /// The SQL.
+    var sql: StaticString {
+        switch self {
+        case .succeeded: "UPDATE intent SET state = 4 WHERE intent_id = ?"
+        case .cancelled: "UPDATE intent SET state = 6 WHERE intent_id = ?"
+        }
+    }
+
+    /// `work`.
+    var module: SchemaModuleID { WorkModule.id }
 }
