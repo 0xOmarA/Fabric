@@ -21,9 +21,11 @@ import Testing
 /// scripted as a spec-following server sends them, each switching to the state after a write once that write's `PUT`
 /// starts.
 ///
-/// No wait has a clock or a time limit: a test waits for each write on the wire (`firstWrite(under:)` or the request
-/// count), then for the store's echo at the account's commits (`CommitWait`), and for the edit intents to have no live
-/// row before it scripts the next write; a write the outcome says was not recorded is not waited for.
+/// No wait has a clock or a time limit, and none waits for what a wrong outcome cannot produce: after each recorded change
+/// a test waits for the edit's first read of the document on the wire, which every edit sends, then for the edit intents
+/// to have no live row (`untilEditEnds`), which every edit reaches whether it wrote or its merge found the effect already
+/// there; it then reads the writes the wire saw, and waits for the store's echo at the account's commits (`CommitWait`)
+/// only of a write that was sent.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct ImagePackCompositionTests {
@@ -60,23 +62,25 @@ struct ImagePackCompositionTests {
 
         // Act
         let used = await surface.imagePacks.useEverywhere(Self.partyPack)
-        let enable = await open.scene.transport.firstWrite(under: Self.roomsPath)
-        let offered = await Self.offered(in: open) { $0.contains { $0.id == Self.partyPack && $0.source == .enabledGlobally } }
-        try await Self.untilEditsEnd(in: open)
+        try await Self.untilEditEnds(used == .recorded, reading: Self.roomsPath, after: 0, in: open)
+        let enable = open.scene.transport.requests(.put, Self.roomsPath).first
+        let offered = enable == nil ? nil : await Self.offered(in: open) { $0.contains { $0.id == Self.partyPack && $0.source == .enabledGlobally } }
         let everywhere = try await surface.imagePacks.isUsedEverywhere(Self.partyPack)
         Self.scriptRooms(open.scene.transport, before: enabled, after: before, batch: "s3", trigger: true)
+        let reads = open.scene.transport.requests(.get, under: Self.roomsPath).count
         let stopped = await surface.imagePacks.stopUsingEverywhere(Self.partyPack)
-        await open.scene.transport.waitForRequests(2, .put, prefix: Self.roomsPath)
-        let disable = open.scene.transport.requests(.put, Self.roomsPath).last
-        let withdrawn = await Self.offered(in: open) { !$0.contains { $0.id == Self.partyPack } }
-        try await Self.untilEditsEnd(in: open)
+        try await Self.untilEditEnds(stopped == .recorded, reading: Self.roomsPath, after: reads, in: open)
+        let writes = open.scene.transport.requests(.put, Self.roomsPath)
+        let disable = writes.dropFirst().last
+        let withdrawn = disable == nil ? nil : await Self.offered(in: open) { !$0.contains { $0.id == Self.partyPack } }
         let notEverywhere = try await surface.imagePacks.isUsedEverywhere(Self.partyPack)
         await open.close()
 
         // Assert
         #expect(used == .recorded)
         #expect(stopped == .recorded)
-        #expect(try Self.body(enable?.seen.body) == (try Self.value(enabled)))
+        #expect(writes.count == 2)
+        #expect(try Self.body(enable?.body) == (try Self.value(enabled)))
         #expect(offered?.map(\.source) == [.enabledGlobally])
         #expect(everywhere)
         #expect(try Self.body(disable?.body) == (try Self.value(before)))
@@ -96,29 +100,20 @@ struct ImagePackCompositionTests {
         }
         await open.waitUntilOwned()
         let surface = open.session.surface
-        let listed = await CommitWait.until(feed: surface.feed) { () async -> [ImagePackReference]? in
-            guard let references = try? await surface.imagePacks.references(), !references.isEmpty else {
-                return nil
-            }
-            return references
-        }
+        let listed = await Self.references(in: open) { !$0.isEmpty }
 
         // Act
         let stopped = await surface.imagePacks.stopUsingEverywhere(Self.partyPack)
-        let write = await open.scene.transport.firstWrite(under: Self.roomsPath)
-        let remaining = await CommitWait.until(feed: surface.feed) { () async -> [ImagePackReference]? in
-            guard let references = try? await surface.imagePacks.references(), !references.contains(where: { $0.id == Self.partyPack }) else {
-                return nil
-            }
-            return references
-        }
-        try await Self.untilEditsEnd(in: open)
+        try await Self.untilEditEnds(stopped == .recorded, reading: Self.roomsPath, after: 0, in: open)
+        let writes = open.scene.transport.requests(.put, Self.roomsPath)
+        let remaining = writes.isEmpty ? nil : await Self.references(in: open) { !$0.contains { $0.id == Self.partyPack } }
         await open.close()
 
         // Assert
         #expect(listed?.first { $0.id == Self.partyPack }?.resolution == .unresolved(.roomNotJoined))
         #expect(stopped == .recorded)
-        #expect(try Self.body(write?.seen.body) == (try Self.value(after)))
+        #expect(writes.count == 1)
+        #expect(try Self.body(writes.first?.body) == (try Self.value(after)))
         #expect(remaining?.map(\.id) == [ImagePackID(room: try RoomId("!other:fabric.test"), stateKey: "k")])
     }
 
@@ -140,32 +135,31 @@ struct ImagePackCompositionTests {
         let surface = open.session.surface
         let file = try TestScratch.newFolder(named: "pack-image").appending(path: "wave.png")
         try Data([0x89, 0x50, 0x4E, 0x47]).write(to: file)
+        let pack = ImagePackID(room: Self.home, stateKey: "party")
 
         // Act
         let creation = await surface.packEditor.create(in: Self.home, displayName: "Party", avatar: nil, usage: nil)
-        let createWrite = await open.scene.transport.firstWrite(under: packPath)
-        _ = await Self.offered(in: open) { $0.contains { $0.id.stateKey == "party" } }
-        try await Self.untilEditsEnd(in: open)
+        try await Self.untilEditEnds(creation == .recorded(pack, warnings: []), reading: packPath, after: 0, in: open)
+        let createWrite = open.scene.transport.requests(.put, packPath).first
+        if createWrite != nil {
+            _ = await Self.offered(in: open) { $0.contains { $0.id.stateKey == "party" } }
+        }
         open.scene.transport.answer(.post, "/_matrix/media/v1/create", status: 200, body: Self.created)
         open.scene.transport.answer(.put, "/_matrix/media/v3/upload/fabric.test/upload1", status: 200, body: "{}")
         Self.scriptPack(open.scene.transport, path: packPath, after: filled, batch: "s3")
-        let pack = ImagePackID(room: Self.home, stateKey: "party")
         let info = MediaInfo(size: .valid(try PixelSize(width: 256, height: 256)))
+        let reads = open.scene.transport.requests(.get, under: packPath).count
         let addition = await surface.packEditor.uploadAndAdd(
             StagedFile(url: file, byteCount: 4, contentType: "image/png"), as: "wave", body: "Wave", info: info, to: pack)
-        let recorded = addition == .recorded(pack, warnings: [])
-        if recorded {
-            await open.scene.transport.waitForRequests(2, .put, prefix: packPath)
-        }
+        try await Self.untilEditEnds(addition == .recorded(pack, warnings: []), reading: packPath, after: reads, in: open)
         let addWrite = open.scene.transport.requests(.put, packPath).dropFirst().last
-        let shown = recorded ? await Self.offered(in: open) { $0.contains { $0.id == pack && !$0.images.isEmpty } } : nil
-        try await Self.untilEditsEnd(in: open)
+        let shown = addWrite == nil ? nil : await Self.offered(in: open) { $0.contains { $0.id == pack && !$0.images.isEmpty } }
         let uploads = open.scene.transport.requests(.put, "/_matrix/media/v3/upload/fabric.test/upload1")
         await open.close()
 
         // Assert
         #expect(creation == .recorded(pack, warnings: []))
-        #expect(try Self.body(createWrite?.seen.body) == (try Self.value(created)))
+        #expect(try Self.body(createWrite?.body) == (try Self.value(created)))
         #expect(addition == .recorded(pack, warnings: []))
         #expect(uploads.count == 1)
         #expect(try Self.body(addWrite?.body) == (try Self.value(#"{"images":{"wave":{"url":"mxc:@fabric.test/upload1","body":"Wave","info":{"w":256,"h":256}}},"pack":{"display_name":"Party"}}"#)))
@@ -207,6 +201,30 @@ struct ImagePackCompositionTests {
             }
             return packs
         }
+    }
+
+    /// The references of the account's `m.image_pack.rooms` once they satisfy `done`, read now and at every commit of the
+    /// account.
+    static func references(in open: OpenWindow, until done: @escaping @Sendable ([ImagePackReference]) -> Bool) async -> [ImagePackReference]? {
+        let surface = open.session.surface
+        return await CommitWait.until(feed: surface.feed) { () async -> [ImagePackReference]? in
+            guard let references = try? await surface.imagePacks.references(), done(references) else {
+                return nil
+            }
+            return references
+        }
+    }
+
+    /// Returns once the edit an action just recorded has ended, or at once when the action recorded none. Every
+    /// shared-document edit first reads the document's latest copy (`fetchLatest`) whatever it then finds, so once the
+    /// GET of `path` after the `reads` already seen has started, the edit's intent exists and the wait for no live edit
+    /// cannot end before it; that wait ends whether the edit wrote or found its effect already there.
+    static func untilEditEnds(_ recorded: Bool, reading path: String, after reads: Int, in open: OpenWindow) async throws {
+        guard recorded else {
+            return
+        }
+        await open.scene.transport.waitForRequests(reads + 1, .get, prefix: path)
+        try await untilEditsEnd(in: open)
     }
 
     /// Returns once no shared-document edit of the account is still at work.
