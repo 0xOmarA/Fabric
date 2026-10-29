@@ -1,4 +1,5 @@
 import FabricCore
+import FabricE2EE
 import FabricPresentation
 import FabricStore
 import FabricSync
@@ -66,7 +67,7 @@ struct MarkedUnreadListTests {
     static func rows(of store: PresentationStore, filter: RoomListFilter = .all) async -> [RoomListItem] {
         let frames = TestFrames()
         let model = RoomListModel(
-            account: PresentationStore.account, reader: store.readers, feed: store.feed, scheduler: frames, freshness: FreshnessBoard(),
+            own: PresentationStore.own, reader: store.readers, feed: store.feed, scheduler: frames, freshness: FreshnessBoard(),
             locale: Locale(identifier: "en_US_POSIX"))
         model.setFilter(filter)
         await frames.run {

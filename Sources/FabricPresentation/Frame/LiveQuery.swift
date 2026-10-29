@@ -16,7 +16,7 @@ internal import os
 /// it had; the next concerning commit or `refresh()` reads again.
 ///
 /// ```swift
-/// let query = LiveQuery(definition: RoomListDefinition(), parameters: all, reader: pool, feed: feed, scheduler: scheduler)
+/// let query = LiveQuery(definition: RoomListDefinition(own: device), parameters: all, reader: pool, feed: feed, scheduler: scheduler)
 /// query.start { [weak self] application in self?.applied(application) }
 /// query.update(unread)      // a new generation
 /// ```
