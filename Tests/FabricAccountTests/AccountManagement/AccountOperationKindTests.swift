@@ -3,24 +3,22 @@ import FabricAccount
 import FabricCore
 import FabricJSON
 import FabricStore
-import FabricTestScratch
-import FabricTestScratchTesting
 import FabricWork
 import Foundation
 import Testing
 
 /// Account operations driven step by step through their intent kind, as the engine drives them (EI 1.34, ES 3.1):
-/// each remote step against a scripted server, each recording in a store transaction, and the sheet's answers
-/// applied to the payload the way `account.provideInteractiveAuth` applies them. The request bodies are what the
-/// server receives.
-@Suite(.scratchDirectory)
+/// each remote step against a scripted server, each response decided by the kind's pure `decide` (which `record`
+/// returns inside the engine's transaction, writing nothing of its own), and the sheet's answers applied to the payload
+/// the way `account.provideInteractiveAuth` applies them. The request bodies are what the server receives; no store
+/// is involved.
 struct AccountOperationKindTests {
     /// A deactivation asks for the password; a wrong one parks the intent again with the server's rejection shown
     /// instead of ending it (C67); the right one goes out in the same UIA session with the erase flag, and the
     /// intent succeeds.
     @Test func deactivationRepromptsOnAWrongPasswordThenSendsTheEraseFlagInTheSameSession() async throws {
         // Arrange
-        let fixture = try await OperationKindFixture.make()
+        let fixture = try OperationKindFixture.make()
         let session = try UIASessionID("deactivate-session")
         let flows = [UIAFlow(stages: [.password])]
         fixture.sender.script(.deactivateAccount, .failure(.interactiveAuthRequired(UIAChallenge(session: session, flows: flows))))
@@ -54,7 +52,7 @@ struct AccountOperationKindTests {
     /// the validated session, a removal, a binding and an unbinding go out with the account's token alone.
     @Test func administrativeContactActionsSendTheirBodiesThroughTheExchange() async throws {
         // Arrange
-        let fixture = try await OperationKindFixture.make()
+        let fixture = try OperationKindFixture.make()
         let session = try UIASessionID("add-session")
         fixture.sender.script(.add3PID, .failure(.interactiveAuthRequired(UIAChallenge(session: session, flows: [UIAFlow(stages: [.password])]))))
         fixture.sender.script(.add3PID, .value(JSONObject()))
@@ -92,7 +90,7 @@ struct AccountOperationKindTests {
     /// the homeserver uses the one it remembers.
     @Test func bindAndUnbindSendTheSpecificationExamples() async throws {
         // Arrange
-        let fixture = try await OperationKindFixture.make()
+        let fixture = try OperationKindFixture.make()
         fixture.sender.script(.bind3PID, .value(JSONObject()))
         fixture.sender.script(.unbind3pidFromAccount, .value(Unbind3pidFromAccountResponse(idServerUnbindResult: .success)), times: 2)
         let kind = AccountOperationKind<AdministrativeContactOperation>(context: fixture.context)
@@ -123,7 +121,7 @@ struct AccountOperationKindTests {
     /// that code as a rejection the intent records, never a retry or a success.
     @Test func bindAndUnbindRefusedAsUnrecognizedEndWithTheTypedCode() async throws {
         // Arrange
-        let fixture = try await OperationKindFixture.make()
+        let fixture = try OperationKindFixture.make()
         fixture.sender.script(.bind3PID, .failure(.rejected(.unrecognized, status: 404)))
         fixture.sender.script(.unbind3pidFromAccount, .failure(.rejected(.unrecognized, status: 404)))
         let kind = AccountOperationKind<AdministrativeContactOperation>(context: fixture.context)
@@ -146,7 +144,7 @@ struct AccountOperationKindTests {
     /// credential class.
     @Test func restrictedAccountRefusalParksTheOperationAccountRestricted() async throws {
         // Arrange
-        let fixture = try await OperationKindFixture.make()
+        let fixture = try OperationKindFixture.make()
         fixture.sender.script(.deleteDevices, .failure(.authentication(.accountRestricted(.suspended, reason: nil))))
         fixture.sender.script(.deleteDevices, .failure(.authentication(.accountRestricted(.locked, reason: nil))))
         fixture.sender.script(.deleteDevices, .failure(.authentication(.tokenRejected(generation: .initial, softLogout: .hard))))
@@ -168,7 +166,7 @@ struct AccountOperationKindTests {
     /// response; it never parks.
     @Test func logoutAllSendsOneRequestAndSucceedsOnTheResponse() async throws {
         // Arrange
-        let fixture = try await OperationKindFixture.make()
+        let fixture = try OperationKindFixture.make()
         fixture.sender.script(.logoutAll, .value(JSONObject()))
         let kind = AccountOperationKind<LogoutAllOperation>(context: fixture.context)
 
@@ -183,14 +181,13 @@ struct AccountOperationKindTests {
     }
 }
 
-/// A store and a scripted server for driving one account operation's kind by hand.
+/// A scripted server for driving one account operation's kind by hand, with no store: each response is decided by the
+/// kind's pure `decide`, which is all its `record` does.
 struct OperationKindFixture {
     /// The scripted server.
     let sender: ScriptedSender
     /// The operations' context.
     let context: OperationContext
-    /// The store's writer, for the recording transactions.
-    let writer: FencedWriter
 
     /// The binding of the specification's example.
     static var specBinding: IdentityServerBinding {
@@ -199,19 +196,13 @@ struct OperationKindFixture {
             identityServerToken: "abc123_OpaqueString")
     }
 
-    /// A fresh store, acquired, and an empty script.
-    static func make() async throws -> OperationKindFixture {
-        let paths = FabricPaths(root: try TestScratch.newFolder(named: "operations"))
-        let account = try AccountKey("0123456789abcdef0123456789abcdef")
-        let store = StoreLocation(root: paths, account: account)
-        let modules = try SchemaModuleSet.accountStore([DataCoreModule.self, WorkModule.self, AccountModule.self])
-        _ = try AccountStoreFile.create(store, modules: modules, creator: .app)
-        let lease = try await FileLeaseAcquirer(modules: modules).acquire(store, as: .app, wait: .immediate)
-        let writer = try FencedWriter(store: store, lease: lease, registry: .empty, sealing: FixedKey(), feed: ChangeFeed())
+    /// An empty script for alice's account.
+    static func make() throws -> OperationKindFixture {
         let sender = ScriptedSender()
         let context = OperationContext(
-            sender: sender, account: account, user: try UserId("@alice:example.org"), homeserver: try HomeserverURL(validating: "https://example.org"))
-        return OperationKindFixture(sender: sender, context: context, writer: writer)
+            sender: sender, account: try AccountKey("0123456789abcdef0123456789abcdef"), user: try UserId("@alice:example.org"),
+            homeserver: try HomeserverURL(validating: "https://example.org"))
+        return OperationKindFixture(sender: sender, context: context)
     }
 
     /// Runs `send` once and records its response: the payload the intent goes on with (a challenge stored in it).
@@ -219,7 +210,7 @@ struct OperationKindFixture {
         _ payload: AccountOperationPayload<Operation>, through kind: AccountOperationKind<Operation>
     ) async throws -> AccountOperationPayload<Operation> {
         let response = try await kind.runRemote(.send, payload, trace: TraceID.random())
-        let result = try await record(.send, response, payload, through: kind)
+        let result = kind.decide(.send, response, payload)
         guard case .next(_, let next) = result else {
             throw OperationKindFixtureError.unexpected("send did not continue: \(result)")
         }
@@ -234,7 +225,7 @@ struct OperationKindFixture {
         var current = payload
         for _ in 0..<4 {
             let response = try await kind.runRemote(step, current, trace: TraceID.random())
-            switch try await record(step, response, current, through: kind) {
+            switch kind.decide(step, response, current) {
             case .succeeded: return .succeeded
             case .next(.awaitAuthentication, _), .park, .awaitObservation: return .waitsForUser
             case .failed(let reason): return .failed(reason)
@@ -270,16 +261,6 @@ struct OperationKindFixture {
             throw OperationKindFixtureError.unexpected("the prompt did not submit")
         }
         return payload.with(.submitting(attempt))
-    }
-
-    /// Records `response` of `step` in one store transaction.
-    private func record<Operation: AccountOperation>(
-        _ step: AccountOperationStep, _ response: AccountOperationResponse, _ payload: AccountOperationPayload<Operation>,
-        through kind: AccountOperationKind<Operation>
-    ) async throws -> StepResult<AccountOperationStep, AccountOperationPayload<Operation>> {
-        try await writer.write(.commandImport(TraceID.random()), context: CustodyFixture.context) { txn throws(StoreFailure) in
-            try kind.record(step, response, payload, in: &txn)
-        }.value
     }
 }
 
