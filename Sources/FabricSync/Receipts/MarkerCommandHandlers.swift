@@ -9,7 +9,10 @@ internal import os
 ///
 /// A command naming an event that is not placed in the room's main sequence, or a thread the store has never
 /// seen, changes nothing: the read position and the outbox are main-sequence keys, and the UI only marks
-/// events it displayed. A marked-unread command whose value the account already holds changes nothing either, and an
+/// events it displayed. A target that is not after the account's stored marker or own receipt of the same kind
+/// changes nothing either (`MarkerAdvance`): the outbox alone cannot tell, because after a relaunch or a receipt
+/// from another device it holds no row, and publishing the older target would move the server's marker back on
+/// every device (U10, PN 1.11.3). A marked-unread command whose value the account already holds changes nothing either, and an
 /// unthreaded receipt that clears the room's marked-unread flag also publishes the reset.
 ///
 /// A guest's markers are held locally (DC 9.10, `MarkerPublication.heldLocally`): the outbox and the echo move exactly
@@ -58,18 +61,24 @@ package struct MarkerImport: Sendable {
             Log.sync.notice("receipt command ignored: the event is not placed in the room's main timeline")
             return
         }
-        try receipt(kind, placed: placed, scope: scope, thread: thread, source: source, in: &txn)
+        _ = try receipt(kind, placed: placed, scope: scope, thread: thread, source: source, in: &txn)
     }
 
-    /// Imports a receipt at an event known to be placed. An unthreaded receipt whose echo clears the room's
-    /// marked-unread flag (DC 11.3) also publishes the reset: the spec asks a client that marks a room read with a
-    /// receipt to reset the flag at the same time, so the server and the user's other clients stop showing the room
-    /// as marked unread (PN 1.11.3). The reset's intent publishes the cleared value, so the clear is no longer only
-    /// local and opening the room before the server's echo adds nothing (`MarkedUnreadStanding`).
+    /// Imports a receipt at an event known to be placed, unless the account's stored own receipt of the same type
+    /// and thread already lies at or after it (PN 1.11.3 Durability: never behind the effective position); the
+    /// result says which. An unthreaded receipt whose echo clears the room's marked-unread flag (DC 11.3) also
+    /// publishes the reset: the spec asks a client that marks a room read with a receipt to reset the flag at the
+    /// same time, so the server and the user's other clients stop showing the room as marked unread (PN 1.11.3).
+    /// The reset's intent publishes the cleared value, so the clear is no longer only local and opening the room
+    /// before the server's echo adds nothing (`MarkedUnreadStanding`).
     func receipt(
         _ kind: OwnReceiptKind, placed: PlacedMarkerEvent, scope: ReceiptScope, thread: MarkerThread, source: MarkerSource,
         in txn: inout WriteTransaction
-    ) throws(StoreFailure) {
+    ) throws(StoreFailure) -> MarkerAdvance {
+        guard case .ahead = try MarkerAdvance.ofReceipt(kind, scope: scope, account: account, target: placed, in: txn) else {
+            Log.sync.notice("receipt command ignored: the stored own receipt is at or after the target")
+            return .notAhead
+        }
         let markedBefore = try markedUnreadBeforeEcho(of: scope, room: placed.roomNid, in: txn)
         try ReceiptOutbox.desire(OutboxKey(room: placed.roomNid, kind: kind.markerKind, scope: scope), event: placed.event, at: placed.key, in: &txn)
         try ReceiptIngest(account: account).echoOwnReceipt(kind, scope: scope, event: placed.event, room: placed.room, in: &txn)
@@ -78,6 +87,7 @@ package struct MarkerImport: Sendable {
             try ensureResetIntent(room: placed.room, source: source, in: &txn)
             try MarkedUnreadEcho.settle(placed.roomNid, in: &txn)
         }
+        return .ahead
     }
 
     /// Whether the room was marked unread before a receipt's echo in `scope`; only an unthreaded receipt can
@@ -91,10 +101,15 @@ package struct MarkerImport: Sendable {
         return .marked
     }
 
-    /// Imports a fully-read marker at `event`.
+    /// Imports a fully-read marker at `event`, unless the room's stored `m.fully_read` (the server's from sync, or the
+    /// last echo) is at or after it, or names an event that cannot be ordered against it (U10, PN 1.11.3).
     func fullyRead(room: RoomId, event: EventId, source: MarkerSource, in txn: inout WriteTransaction) throws(StoreFailure) {
         guard let placed = try placedEvent(event, in: room, txn: txn) else {
             Log.sync.notice("fully-read command ignored: the event is not placed in the room's main timeline")
+            return
+        }
+        guard case .ahead = try MarkerAdvance.ofFullyRead(target: placed, in: txn) else {
+            Log.sync.notice("fully-read command ignored: the stored marker is at or after the target, or not placed")
             return
         }
         try ReceiptOutbox.desire(OutboxKey(room: placed.roomNid, kind: .fullyRead, scope: .unthreaded), event: placed.event, at: placed.key, in: &txn)
@@ -117,14 +132,20 @@ package struct MarkerImport: Sendable {
         try ensureIntent(room: room, target: .markedUnread, source: source, in: &txn)
     }
 
-    /// The newest event placed in the room's main sequence, of any type (U4).
-    func newestEvent(in room: RoomId, txn: borrowing WriteTransaction) throws(StoreFailure) -> PlacedMarkerEvent? {
-        guard case .interned(let roomNid) = try txn.lookup(room), let main = try txn.query(MainSequenceQuery.ofRoom, roomNid).first?.sequence,
-            let newest = try txn.query(NewestMainEventQuery.ofSequence, main).first
+    /// The newest event placed in the room's main sequence, of any type (U4), that the account did not send: the
+    /// spec says clients should not send read receipts for their own events, and the newest own event already counts
+    /// toward the read position (DC 11.3), so it needs none.
+    func newestEventFromOthers(in room: RoomId, txn: borrowing WriteTransaction) throws(StoreFailure) -> PlacedMarkerEvent? {
+        guard case .interned(let roomNid) = try txn.lookup(room), let main = try txn.query(MainSequenceQuery.ofRoom, roomNid).first?.sequence
         else {
             return nil
         }
-        return PlacedMarkerEvent(room: room, roomNid: roomNid, event: newest.event, key: newest.key)
+        let newest: NewestEventRow?
+        switch try txn.lookup(account) {
+        case .interned(let own): newest = try txn.query(NewestOthersEventQuery.ofSequence, Parameters(main, own)).first
+        case .notInterned: newest = try txn.query(NewestMainEventQuery.ofSequence, main).first
+        }
+        return newest.map { PlacedMarkerEvent(room: room, roomNid: roomNid, event: $0.event, key: $0.key) }
     }
 
     /// The event with its main-sequence key, when it is placed in the room's main sequence.
@@ -238,20 +259,25 @@ struct MarkReadHandler: CommandHandler {
     }
 }
 
-/// Imports `MarkRoomReadCommand`: an unthreaded receipt at the newest placed event.
+/// Imports `MarkRoomReadCommand`: an unthreaded receipt at the newest placed event not sent by the account.
 struct MarkRoomReadHandler: CommandHandler {
     /// The payload.
     typealias Payload = MarkRoomReadCommand
     /// The shared import.
     let markers: MarkerImport
 
-    /// Imports the receipt at the room's newest event.
+    /// Imports the receipt at the room's newest event from another user. When there is none, or the stored own
+    /// receipt already covers it, no receipt is sent, but the marked-unread flag is still reset exactly as opening
+    /// the room resets it (PN 1.11.3 Marked unread row), so Mark as Read always clears the mark.
     func handle(_ command: ImportedCommand<MarkRoomReadCommand>, in txn: inout WriteTransaction) throws(StoreFailure) {
-        guard let newest = try markers.newestEvent(in: command.payload.room, txn: txn) else {
+        let source = MarkerSource.command(command.context)
+        if let newest = try markers.newestEventFromOthers(in: command.payload.room, txn: txn),
+            case .ahead = try markers.receipt(
+                command.payload.receipt, placed: newest, scope: .unthreaded, thread: .unthreaded, source: source, in: &txn)
+        {
             return
         }
-        try markers.receipt(
-            command.payload.receipt, placed: newest, scope: .unthreaded, thread: .unthreaded, source: .command(command.context), in: &txn)
+        try markers.markedUnread(room: command.payload.room, flag: .no, source: source, in: &txn)
     }
 }
 
@@ -297,6 +323,69 @@ enum NewestMainEventQuery: StoreQuery {
     }
     /// `sync`.
     var module: SchemaModuleID { .sync }
+}
+
+/// Reads the newest event item of a sequence that a given user did not send.
+enum NewestOthersEventQuery: StoreQuery {
+    /// By sequence and the excluded sender.
+    case ofSequence
+
+    /// The sequence and the account's user.
+    typealias Bindings = Parameters<SequenceID, UserNid>
+    /// The event and its key.
+    typealias Row = NewestEventRow
+
+    /// The SQL; walks the sequence back from its newest item past the user's own events.
+    var sql: StaticString {
+        """
+        SELECT ti.event_nid, ti.order_key FROM timeline_item AS ti JOIN event AS e ON e.event_nid = ti.event_nid
+        WHERE ti.sequence_id = ?1 AND ti.kind = 1 AND e.sender_nid <> ?2 ORDER BY ti.order_key DESC LIMIT 1
+        """
+    }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+}
+
+/// Whether a marker command's target lies after the account's stored position of the same marker, read in the
+/// import transaction (DC 11.5 Import). The outbox compares only with its own earlier desire, which a relaunch or a
+/// marker set by another device leaves empty, so this reads the stored rows sync and the echo keep.
+enum MarkerAdvance: Sendable, Equatable {
+    /// The target is after the stored position, or nothing is stored.
+    case ahead
+    /// The stored position is at or after the target, or cannot be ordered against it.
+    case notAhead
+
+    /// Compares `target` with the room's stored `m.fully_read`: it advances only when no marker is stored, or the
+    /// stored marker's event is placed in main before the target and its resolved key is before the target too. A
+    /// stored marker at an unplaced event cannot be ordered, and PN 1.11.3 moves the marker only contiguously from
+    /// the current one, so it holds.
+    static func ofFullyRead(target: PlacedMarkerEvent, in txn: borrowing WriteTransaction) throws(StoreFailure) -> MarkerAdvance {
+        guard let stored = try txn.query(FullyReadQuery.ofRoom, target.roomNid).first else {
+            return .ahead
+        }
+        guard let current = try ReceiptPlacement(room: target.roomNid, in: txn).key(of: stored.event, in: txn), current < target.key else {
+            return .notAhead
+        }
+        switch stored.resolved {
+        case .some(let resolved) where resolved >= target.key: return .notAhead
+        case .some, .none: return .ahead
+        }
+    }
+
+    /// Compares `target` with the account's stored own receipt of `kind` in `scope`: it advances unless that row's
+    /// resolved key is at or after the target.
+    static func ofReceipt(
+        _ kind: OwnReceiptKind, scope: ReceiptScope, account: UserId, target: PlacedMarkerEvent, in txn: borrowing WriteTransaction
+    ) throws(StoreFailure) -> MarkerAdvance {
+        guard case .interned(let own) = try txn.lookup(account),
+            let resolved = try txn.query(
+                ReceiptRowQuery.byKey, Parameters(target.roomNid, own, kind.stored.raw, scope.code, scope.rootValue)
+            ).first?.resolved
+        else {
+            return .ahead
+        }
+        return resolved < target.key ? .ahead : .notAhead
+    }
 }
 
 /// The newest event of a sequence.
