@@ -109,7 +109,7 @@ final class AppSurfaceScenario {
     /// Returns once `process`'s runtime owns `account`: at once when it does, otherwise at the ownership change of
     /// `changes` (subscribed before the runtime started, so none is missed) that says so. Cancellation, the suite's time
     /// limit running out, ends the wait with `CancellationError`.
-    private static func untilOwned(_ account: AccountKey, by process: AppProcess, changes: AsyncStream<OwnershipChange>) async throws {
+    private static func untilOwned(_ account: AccountKey, by process: AppProcess, changes: TrackedStream<OwnershipChange>) async throws {
         guard await process.runtime.coordinator.runtime(of: account) == nil else {
             return
         }

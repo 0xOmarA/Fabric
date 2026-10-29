@@ -39,14 +39,15 @@ final class RuntimeUnit: Sendable {
     /// The environment every runtime of the unit is built from.
     let environment: RuntimeEnvironment
 
-    /// A unit for a process of `role`, whose environment presents through `presenting`, whose runtime measures awake
-    /// time on `suspending` and backoff on `continuous`, holds `activity` around its batches and passes, tells
+    /// A unit for a process of `role`, whose environment presents through `presenting`, whose runtime, custodian and
+    /// permission monitor run on `time` (awake time on its suspending clock, backoff and deadlines on its continuous
+    /// one, tracked tasks in its activity), holds `activity` around its batches and passes, tells
     /// `safetyPasses` of each safety pass, registers `migrations`, reads its account set as `accountSet` says, and whose
     /// homeserver answers the server facts reads as `serverFacts` says and a guest's upgrade as `upgrade` says; requests
     /// go to `sender` instead when one is given.
     static func make(
-        role: RuntimeRole = .app, presenting: UnitPresenter = .counting, suspending: any Clock<Duration> = SuspendingClock(),
-        continuous: any Clock<Duration> = ContinuousClock(), activity: any ActivityAssertions = NoActivityAssertions(),
+        role: RuntimeRole = .app, presenting: UnitPresenter = .counting, time: TimeSource = .system,
+        activity: any ActivityAssertions = NoActivityAssertions(),
         safetyPasses: any SafetyPassObserver = NoSafetyPassObserver(), migrations: DataMigrationSet = .current,
         accountSet: UnitAccountSet = .registry, serverFacts: SilentFacts = .silent, upgrade: SilentUpgrade = .silent,
         sender: (any RequestSender)? = nil
@@ -54,11 +55,11 @@ final class RuntimeUnit: Sendable {
         let paths = FabricPaths(root: try TestScratch.newFolder(named: "runtime"))
         let keychain = GatedKeychain()
         let namespace = KeychainNamespace.testRun("w91-\(UUID().uuidString.prefix(8))")
-        let custodian = KeyCustodian(backend: keychain, namespace: namespace, time: .system)
+        let custodian = KeyCustodian(backend: keychain, namespace: namespace, time: time)
         let platform = RecordedPlatform()
         let signals = LoopbackSignals(platform: platform)
         let registry = try await AccountRegistry.open(paths, writer: .app, profile: .host, signals: signals)
-        let server = SilentHomeserver(facts: serverFacts, upgrade: upgrade)
+        let server = SilentHomeserver(facts: serverFacts, upgrade: upgrade, time: time)
         let presenter = CountingPresenter()
         let environmentPresenter: any NotificationPresenter =
             switch presenting {
@@ -66,7 +67,6 @@ final class RuntimeUnit: Sendable {
             case .given(let given): given
             }
         let board = HealthBoard()
-        let time = TimeSource(continuous: continuous, suspending: suspending)
         let reading: AccountSetReading =
             switch accountSet {
             case .registry: .fromRegistry
@@ -77,7 +77,7 @@ final class RuntimeUnit: Sendable {
             role: role, paths: paths, network: RuntimeNetwork(sender: sender ?? server, transfers: server, bytes: server, control: server),
             registry: registry, credentials: CredentialStore(registry: registry), custodian: custodian, host: FixedHost(),
             bindings: StoreBindingReader(profile: .host), signals: signals, systemEvents: NoSystemEvents(), presenter: environmentPresenter,
-            authorization: AuthorizationMonitor(presenter: environmentPresenter, role: .interface, presence: RecentInput(), time: .system, sink: board),
+            authorization: AuthorizationMonitor(presenter: environmentPresenter, role: .interface, presence: RecentInput(), time: time, sink: board),
             board: board, attention: attention, time: time, build: BuildStamp(bytes: [9, 1]),
             renderer: NotificationTextRenderer(resolver: L10nResolver(translations: [:])),
             vocabulary: ProjectionVocabulary(spoiler: "spoiler", hiddenSpoiler: "hidden", quote: "quote", codeBlock: "code", listItem: "item"),
@@ -117,9 +117,9 @@ final class RuntimeUnit: Sendable {
         let board = HealthBoard()
         return RuntimeEnvironment(
             role: role, paths: base.paths, network: base.network, registry: base.registry, credentials: CredentialStore(registry: base.registry),
-            custodian: KeyCustodian(backend: keychain, namespace: namespace, time: .system), host: base.host, bindings: base.bindings,
+            custodian: KeyCustodian(backend: keychain, namespace: namespace, time: base.time), host: base.host, bindings: base.bindings,
             signals: base.signals, systemEvents: base.systemEvents, presenter: base.presenter,
-            authorization: AuthorizationMonitor(presenter: base.presenter, role: .interface, presence: RecentInput(), time: .system, sink: board),
+            authorization: AuthorizationMonitor(presenter: base.presenter, role: .interface, presence: RecentInput(), time: base.time, sink: board),
             board: board, attention: base.attention, time: base.time, build: base.build, renderer: base.renderer, vocabulary: base.vocabulary,
             temporary: base.temporary, deliveredList: base.deliveredList, probe: base.probe,
             resources: base.resources)

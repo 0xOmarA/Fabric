@@ -78,14 +78,14 @@ package actor LedgerDeadlines {
     package func run() async throws(StoreFailure) {
         let subscription = feed.subscribeToEveryCommit()
         try await adoptInherited()
-        let end = await withTaskGroup(of: DeadlineLoopEnd.self) { group in
-            group.addTask {
+        let end = await withTrackedTaskGroup(in: time.activity, of: DeadlineLoopEnd.self) { group in
+            group.addTask("ledgerDeadlines.commits") {
                 for await _ in subscription.wakeups {
                     await self.commitsArrived(subscription.drain())
                 }
                 return .stopped
             }
-            group.addTask { await self.loop() }
+            group.addTask("ledgerDeadlines.loop") { await self.loop() }
             let first = await group.next() ?? .stopped
             group.cancelAll()
             return first
@@ -261,13 +261,13 @@ package actor LedgerDeadlines {
         let committed = committed
         let awake = awake
         let continuous = continuous
-        await withTaskGroup(of: Void.self) { group in
-            group.addTask { await committed.wait(since: generation) }
+        await withTrackedTaskGroup(in: time.activity, of: Void.self) { group in
+            group.addTask("ledgerDeadlines.commit") { await committed.wait(since: generation) }
             if let nextAwake {
-                group.addTask { try? await awake.sleep(until: ClockReading(sinceOrigin: nextAwake)) }
+                group.addTask("ledgerDeadlines.awakeDue") { try? await awake.sleep(until: ClockReading(sinceOrigin: nextAwake)) }
             }
             if let nextContinuous {
-                group.addTask { try? await continuous.sleep(until: ClockReading(sinceOrigin: nextContinuous)) }
+                group.addTask("ledgerDeadlines.continuousDue") { try? await continuous.sleep(until: ClockReading(sinceOrigin: nextContinuous)) }
             }
             await group.next()
             group.cancelAll()

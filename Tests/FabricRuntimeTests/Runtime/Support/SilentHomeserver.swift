@@ -34,12 +34,15 @@ final class SilentHomeserver: RequestSender, TransferSender, ResponseByteSource,
     private let facts: SilentFacts
     /// What the server answers to a guest's upgrade.
     private let upgrade: SilentUpgrade
+    /// The clocks its answers are stamped on (`Received.receivedAt`).
+    private let time: TimeSource
 
     /// A server with nothing waiting, answering the server facts reads as `facts` says and a guest's upgrade as
-    /// `upgrade` says.
-    init(facts: SilentFacts = .silent, upgrade: SilentUpgrade = .silent) {
+    /// `upgrade` says, stamping its answers on `time`.
+    init(facts: SilentFacts, upgrade: SilentUpgrade, time: TimeSource) {
         self.facts = facts
         self.upgrade = upgrade
+        self.time = time
     }
 
     /// The `POST /register` requests refused so far.
@@ -141,7 +144,7 @@ final class SilentHomeserver: RequestSender, TransferSender, ResponseByteSource,
         do throws(ResponseDecodingError) {
             let value = try E.decode(HTTPResponse(status: 200, body: .memory(body)))
             return Received(
-                value: value, receivedAt: ContinuousClock.now, serverDate: .unknown(.notReportedByServer), trace: RequestTrace(id: options.trace, attempt: 1))
+                value: value, receivedAt: time.continuousNow, serverDate: .unknown(.notReportedByServer), trace: RequestTrace(id: options.trace, attempt: 1))
         } catch {
             throw .protocolViolation(error)
         }
@@ -176,7 +179,7 @@ final class SilentHomeserver: RequestSender, TransferSender, ResponseByteSource,
         do throws(ResponseDecodingError) {
             let value = try E.decode(HTTPResponse(status: 200, body: .memory(Array(body.utf8))))
             return Received(
-                value: value, receivedAt: ContinuousClock.now, serverDate: .unknown(.notReportedByServer), trace: RequestTrace(id: options.trace, attempt: 1))
+                value: value, receivedAt: time.continuousNow, serverDate: .unknown(.notReportedByServer), trace: RequestTrace(id: options.trace, attempt: 1))
         } catch {
             throw .protocolViolation(error)
         }
@@ -229,19 +232,19 @@ final class SilentHomeserver: RequestSender, TransferSender, ResponseByteSource,
     }
 
     /// Nothing to follow.
-    func follow(_ observations: AsyncStream<NetworkObservation>) async {
+    func follow(_ observations: TrackedStream<NetworkObservation>) async {
         for await _ in observations {}
     }
 
     /// Cancels every waiting request of `account`; none has a byte.
     func cancelByteLessSync(of account: AccountKey) async -> Int {
-        let cancelled = state.withLock { state -> [CheckedContinuation<Void, Never>] in
+        let cancelled = state.withLock { state -> [TrackedResumer<Void, Never>] in
             let matching = state.waiting.filter { $0.value.scope == .account(account) }
             matching.keys.forEach { state.waiting.removeValue(forKey: $0) }
             state.cancelledByYield += matching.count
-            return matching.values.map(\.continuation)
+            return matching.values.map(\.resumer)
         }
-        cancelled.forEach { $0.resume() }
+        cancelled.forEach { $0.resume(returning: ()) }
         left.notify()
         return cancelled.count
     }
@@ -249,29 +252,31 @@ final class SilentHomeserver: RequestSender, TransferSender, ResponseByteSource,
     /// Nothing to reset.
     func ownershipAcquired() async {}
 
-    /// Parks until cancelled, then fails with `cancelled`.
+    /// Parks until cancelled, then fails with `cancelled`. The request waits on the server, outside the tracked tasks,
+    /// as a production request waits on the wire: an external wait (`silentHomeserver.request`), so a manual clock's
+    /// `advance` and `settle` return while it is pending.
     private func silence<Value>(_ scope: RequestScope) async throws(NetworkFailure) -> Value {
         let ticket = state.withLock { $0.issue() }
         await withTaskCancellationHandler {
-            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            await ExternalWait.wait(on: "silentHomeserver.request") { (resumer: TrackedResumer<Void, Never>) in
                 let parked = state.withLock { state -> Bool in
                     guard !state.cancelled.contains(ticket) else {
                         return false
                     }
-                    state.waiting[ticket] = SilentRequest(scope: scope, continuation: continuation)
+                    state.waiting[ticket] = SilentRequest(scope: scope, resumer: resumer)
                     return true
                 }
                 if parked {
                     arrived.notify()
                 } else {
-                    continuation.resume()
+                    resumer.resume(returning: ())
                 }
             }
         } onCancel: {
             state.withLock { state in
                 state.cancelled.insert(ticket)
-                return state.waiting.removeValue(forKey: ticket)?.continuation
-            }?.resume()
+                return state.waiting.removeValue(forKey: ticket)?.resumer
+            }?.resume(returning: ())
             left.notify()
         }
         throw .cancelled
@@ -302,7 +307,7 @@ private struct SilentRequest {
     /// Whose request.
     let scope: RequestScope
     /// How to end its wait.
-    let continuation: CheckedContinuation<Void, Never>
+    let resumer: TrackedResumer<Void, Never>
 }
 
 /// The mutable part of a `SilentHomeserver`.

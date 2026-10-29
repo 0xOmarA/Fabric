@@ -5,6 +5,7 @@ import FabricJSON
 import FabricStore
 import FabricTestScratch
 import FabricTestScratchTesting
+import FabricTestTime
 import FabricWork
 import Foundation
 import Synchronization
@@ -12,14 +13,14 @@ import Testing
 
 /// The owner's restriction release (client-server API "Account locking", "Account suspension"; EI 1.11; CR-W0-17,
 /// CR-W0-18) over a real account store, a running intent engine, a scripted homeserver that refuses every send while
-/// the account is suspended, and a manual continuous clock: the loop probes with the oldest restricted park when the
+/// the account is suspended, and a manual time source: the loop probes with the oldest restricted park when the
 /// lease starts, then once per maintenance interval after the previous probe began and never sooner, never probes with a
 /// younger park, and releases every other park once a probe goes through; a lift the account's watch saw releases
 /// every park at once and leaves the probe deadline where it was.
 ///
-/// Every wait is an event: the loop's liveness reports, the clock's parked sleepers, the engine's handles of the first
-/// parks and, once a release reopened the parks, the rows disappearing at the writer's commits. The clock moves only
-/// when the test advances it.
+/// Every wait is an event: the source's quiescence (the loop and the engine run as its tracked tasks), the engine's
+/// handles of the first parks and, once a release reopened the parks, the rows disappearing at the writer's commits.
+/// The clocks move only when the test advances them.
 @Suite(.serialized, .scratchDirectory)
 struct RestrictionReleaseLoopTests {
     /// The probe interval: the maintenance profile's cap, an hour.
@@ -35,21 +36,17 @@ struct RestrictionReleaseLoopTests {
             // Arrange
             let parked = try await rig.parkTwo()
             rig.startLoop()
-            await rig.liveness.waitForProgress(beyond: 0)
+            await rig.time.settle()
             let afterStart = await rig.server.attempts
-            await rig.clock.waitForSleepers(1)
 
             // Act
-            rig.clock.advance(by: Self.interval - .seconds(1))
-            let sleepersShortOfTheInterval = rig.clock.sleepers
+            await rig.time.advance(by: Self.interval - .seconds(1))
+            let sleepersShortOfTheInterval = rig.time.sleeperCount
             let attemptsShortOfTheInterval = await rig.server.attempts
-            rig.clock.advance(by: .seconds(1))
-            await rig.liveness.waitForProgress(beyond: 1)
+            await rig.time.advance(by: .seconds(1))
             let afterOneInterval = await rig.server.attempts
-            await rig.clock.waitForSleepers(1)
             await rig.server.lift()
-            rig.clock.advance(by: Self.interval)
-            await rig.liveness.waitForProgress(beyond: 2)
+            await rig.time.advance(by: Self.interval)
             try await rig.waitUntilGone([parked.older, parked.younger])
             let afterLift = await rig.server.attempts
             let delivered = await rig.server.delivered
@@ -77,9 +74,9 @@ struct RestrictionReleaseLoopTests {
             // Arrange
             let parked = try await rig.parkTwo()
             rig.startLoop()
-            await rig.liveness.waitForProgress(beyond: 0)
-            await rig.clock.waitForSleepers(1)
-            rig.clock.advance(by: Self.interval / 2)
+            await rig.time.settle()
+            let deadlinesAtStart = rig.time.continuous.sleepers.map(\.deadline)
+            await rig.time.advance(by: Self.interval / 2)
             await rig.server.lift()
             let kind = AccountRequestKind(of: SendMessage(roomId: ReleaseRig.olderRoom, eventType: ReleaseRig.message, txnId: .generate(), content: JSONObject()))
             rig.watch.refused(.suspended, reason: nil, kind: kind)
@@ -87,12 +84,12 @@ struct RestrictionReleaseLoopTests {
 
             // Act
             rig.watch.answered(kind, began: retry)
-            await rig.liveness.waitForProgress(beyond: 1)
+            await rig.time.settle()
             try await rig.waitUntilGone([parked.older, parked.younger])
-            await rig.clock.waitForSleepers(1)
             let attempts = await rig.server.attempts
             let delivered = await rig.server.delivered
-            let leads = rig.clock.sleepLeads
+            let deadlinesAfterRelease = rig.time.continuous.sleepers.map(\.deadline)
+            let leadAfterRelease = rig.time.nextDeadline?.after
 
             // Assert
             let older = parked.older.payload.txnId.rawValue
@@ -103,15 +100,17 @@ struct RestrictionReleaseLoopTests {
             #expect(attempts.filter { $0 == older }.count == 3)
             #expect(attempts.filter { $0 == younger }.count == 2)
             #expect(delivered.sorted() == [older, younger].sorted())
-            #expect(leads == [Self.interval, Self.interval / 2])
+            #expect(deadlinesAtStart == [Self.interval])
+            #expect(deadlinesAfterRelease == [Self.interval])
+            #expect(leadAfterRelease == Self.interval / 2)
             #expect(rig.watch.current == .unrestricted)
         }
     }
 }
 
 /// A real account store with its writer, readers and feed, an intent engine over it running `ProbedSendKind` against
-/// a `SuspendingServer`, the account's restriction watch and a manual clock; the release loop runs in a task the rig
-/// cancels at the end.
+/// a `SuspendingServer`, the account's restriction watch and a manual time source; the engine and the release loop run
+/// as tracked tasks of the source, which the rig cancels at the end.
 private final class ReleaseRig: Sendable {
     /// The room of the older send.
     static let olderRoom = try! RoomId("!older:fabric.test")
@@ -120,14 +119,12 @@ private final class ReleaseRig: Sendable {
     /// The text message event type.
     static let message = try! EventType("m.room.message")
 
-    /// The continuous clock the loop and the engine read.
-    let clock = ManualClock()
+    /// The clocks the loop and the engine read, and the activity they run in.
+    let time = ManualTimeSource()
     /// The server.
     let server = SuspendingServer()
     /// The writer's feed.
     let feed = ChangeFeed()
-    /// The loop's liveness.
-    let liveness = LivenessReporter(loop: RestrictionReleaseLoop.name)
     /// The account's restriction as its requests show it.
     let watch: AccountRestrictionWatch
     /// The writer.
@@ -156,9 +153,9 @@ private final class ReleaseRig: Sendable {
         try kinds.register(ProbedSendKind(server: server))
         self.kinds = kinds
         engine = IntentEngine(
-            writer: writer, readers: readers, feed: feed, kinds: kinds, conditions: AlwaysOnline(), time: Self.time(clock), jitter: .none)
+            writer: writer, readers: readers, feed: feed, kinds: kinds, conditions: AlwaysOnline(), time: time.timeSource, jitter: .none)
         let engine = engine
-        tasks.withLock { $0.append(Task { try? await engine.run() }) }
+        tasks.withLock { $0.append(time.activity.root("test.engine") { _ = try? await engine.run() }) }
     }
 
     /// Runs `body` with a fresh rig, then stops the engine and the loop and releases the writer.
@@ -171,11 +168,6 @@ private final class ReleaseRig: Sendable {
             throw error
         }
         await rig.stop()
-    }
-
-    /// Both clocks of the manual clock.
-    private static func time(_ clock: ManualClock) -> TimeSource {
-        TimeSource(continuous: clock, suspending: clock)
     }
 
     /// Inserts a send into the older room and, once the suspended server refused it and it parked `accountRestricted`,
@@ -194,13 +186,13 @@ private final class ReleaseRig: Sendable {
 
     /// Starts the release loop as the owner's work loops do.
     func startLoop() {
-        let time = Self.time(clock)
+        let source = time.timeSource
         let loop = RestrictionReleaseLoop(
             probe: RestrictionProbe(
-                writer: writer, readers: readers, feed: feed, kinds: kinds, context: .withoutAttention, time: time),
-            watch: watch, time: time)
-        let liveness = liveness
-        tasks.withLock { $0.append(Task { try? await loop.run(liveness: liveness) }) }
+                writer: writer, readers: readers, feed: feed, kinds: kinds, context: .withoutAttention, time: source),
+            watch: watch, time: source)
+        let liveness = LivenessReporter(loop: RestrictionReleaseLoop.name)
+        tasks.withLock { $0.append(time.activity.root("test.releaseLoop") { _ = try? await loop.run(liveness: liveness) }) }
     }
 
     /// Returns once none of `sends` has a row any longer, reading their rows again at every commit of the writer's
@@ -247,7 +239,7 @@ private final class ReleaseRig: Sendable {
     /// Inserts `send` in its own transaction.
     private func insert(_ send: NewIntent<ProbedSendKind>) async throws {
         let creator = IntentCreator(kinds: kinds)
-        let now = Self.time(clock).continuousNow
+        let now = time.timeSource.continuousNow
         _ = try await writer.write(.commandImport(TraceID.random()), context: CommitContext(attention: .none, now: now, receivedAt: now)) {
             txn throws(StoreFailure) in try creator.insert(send, in: &txn)
         }.value

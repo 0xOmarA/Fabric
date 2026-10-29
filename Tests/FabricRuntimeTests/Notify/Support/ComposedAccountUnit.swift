@@ -9,6 +9,7 @@ import FabricRuntime
 import FabricStore
 import FabricSync
 import FabricTestScratch
+import FabricTestTime
 import FabricWork
 
 /// One account store whose writer runs every projection a running account registers (`AccountComposition`, so the

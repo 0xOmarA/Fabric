@@ -4,6 +4,7 @@ import FabricRuntime
 import FabricStore
 import FabricSync
 import FabricTestScratchTesting
+import FabricTestTime
 import Testing
 
 /// Typing and presence through the production runtime (DC 6.4 "Ephemeral", ES 3.1 `presence.yaml`; spec
@@ -51,7 +52,7 @@ struct EphemeralRuntimeTests {
         let generation = watchdog.restartGeneration
 
         // Act
-        owned.awake.advance(by: .seconds(3_600))
+        await owned.time.advance(by: .seconds(3_600))
         await watchdog.restartRequested(since: generation)
         await owned.server.requests(atLeast: 3, of: .sync)
         let report = owned.relay.snapshot().presence[try UserId(Self.bob)]
@@ -120,23 +121,23 @@ struct OwnedAccount {
     let running: Task<Void, Never>
     /// The account's relay.
     let relay: AccountEphemeral
-    /// The process's awake (suspending) clock, which the watchdog measures on.
-    let awake: ManualClock
+    /// The process's clocks (the watchdog measures the suspending one) and the activity its tasks run in.
+    let time: ManualTimeSource
 
-    /// Starts the process and returns once it owns the account.
+    /// Starts the process as a tracked task of a manual time source and returns once it owns the account.
     static func start() async throws -> OwnedAccount {
-        let server = GatedHomeserver(time: TimeSource(continuous: ManualClock(), suspending: ManualClock()))
-        let awake = ManualClock()
-        let unit = try await RuntimeUnit.make(role: .app, suspending: awake, continuous: ManualClock(), sender: server)
+        let time = ManualTimeSource()
+        let server = GatedHomeserver(time: time.timeSource)
+        let unit = try await RuntimeUnit.make(role: .app, time: time.timeSource, sender: server)
         let account = try await unit.signIn()
         try await unit.writeAsOwner(of: account.key) { txn throws(StoreFailure) in try txn.setLifecycle(.initialized) }
         let runtime = try unit.processRuntime()
         let recorder = OwnershipRecorder(runtime.coordinator, account: account.key)
-        let running = Task { await runtime.run() }
+        let running = time.activity.root("test.process") { await runtime.run() }
         _ = await recorder.waitForOwning()
         return OwnedAccount(
             unit: unit, server: server, account: account, runtime: runtime, running: running, relay: unit.environment.ephemeral.relay(for: account.key),
-            awake: awake)
+            time: time)
     }
 
     /// Quits the process and waits for its run to end.

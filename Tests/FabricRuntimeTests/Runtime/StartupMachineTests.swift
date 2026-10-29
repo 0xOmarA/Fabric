@@ -1,5 +1,7 @@
+import FabricCore
 import FabricRuntime
 import FabricStore
+import FabricTestTime
 import Testing
 
 /// C81 (PN 1.13, DC 2.7): every app startup fault ends in the first interactive frame, the activator path or an
@@ -7,8 +9,8 @@ import Testing
 /// never hold the UI back, and a step that ignores cancellation never holds the milestone past its bound.
 struct StartupMachineTests {
     /// The fault matrix: each case's milestone, the virtual time it took and the background bounds it started.
-    @Test(.timeLimit(.minutes(1)))
-    func startupFaultMatrixReachesUiOrErrorWithin5s() async {
+    @Test
+    func startupFaultMatrixEndsWithinItsBoundsOfManualTime() async {
         // Arrange
         let cases: [StartupCase] = [
             StartupCase("healthy", lock: .answer(.acquired), readers: .answer(.ready)),
@@ -62,37 +64,30 @@ private struct StartupCase {
         self.readers = readers
     }
 
-    /// Runs the app machine, advancing the clock only while a step is slow, hangs or is stuck, and describes the
-    /// result; a stuck step is released only after the milestone was reached, or when the time limit cancels the run.
+    /// Runs the app machine as a tracked task of a manual time source, advancing the clock only while a step is slow,
+    /// hangs or is stuck, each advance exactly the production bound of the phase that waits, and describes the result;
+    /// a stuck step is released only after the milestone was reached.
     func run() async -> String {
-        let clock = ManualClock()
-        let steps = FaultyAppSteps(clock: clock, lock: lock, readers: readers)
-        let machine = StartupMachine(clock: clock, progress: RecordingProgress())
-        let running = Task { await machine.runApp(steps) }
+        let time = ManualTimeSource()
+        let steps = FaultyAppSteps(clock: time.continuous, lock: lock, readers: readers)
+        let machine = StartupMachine(time: time.timeSource, progress: RecordingProgress())
+        let running = time.activity.root("test.startup") { await machine.runApp(steps) }
+        await time.settle()
         if case .after(let delay, _) = lock {
-            await clock.waitForSleepers(2)
-            clock.advance(by: delay)
+            await time.advance(by: delay)
         }
         switch (lock, readers) {
         case (.hang, _), (.stuck, _):
-            await steps.waitForHang()
-            await clock.waitForSleepers(1)
-            clock.advance(by: StartupMachine.instanceLockBound)
+            await time.advance(by: StartupMachine.instanceLockBound)
         case (.answer(.acquired), .hang), (.after(_, .acquired), .hang), (.answer(.acquired), .stuck):
-            await steps.waitForHang()
-            await clock.waitForSleepers(1)
-            clock.advance(by: StartupMachine.readersBound)
+            await time.advance(by: StartupMachine.readersBound)
         default:
             break
         }
-        let milestone = await withTaskCancellationHandler {
-            await running.value
-        } onCancel: {
-            steps.releaseStuck()
-        }
+        let milestone = await running.value
         steps.releaseStuck()
         let bounds = steps.backgroundBounds.map { "\($0.components.seconds) s" }.joined(separator: ", ")
-        let offset = clock.now.offset.components
+        let offset = time.continuous.now.offset.components
         let elapsed = offset.seconds * 1_000 + offset.attoseconds / 1_000_000_000_000_000
         return "\(name): \(Self.describe(milestone)) after \(elapsed) ms, bounds [\(bounds)]"
     }

@@ -1,4 +1,4 @@
-internal import FabricCore
+package import FabricCore
 internal import FabricNotify
 internal import FabricStore
 internal import os
@@ -46,7 +46,7 @@ package actor AgentRegistrar {
     /// How long and how often verification looks.
     private let timing: VerificationTiming
     /// Where every state goes.
-    private let published = RuntimeBroadcast<RegistrationState>()
+    private let published = TrackedFanOut<RegistrationState>(buffering: .bufferingNewest(64))
 
     /// A registrar for the copy `own`.
     package init(
@@ -64,7 +64,7 @@ package actor AgentRegistrar {
     }
 
     /// Every state published from now on.
-    package func states() -> AsyncStream<RegistrationState> {
+    package func states() -> TrackedStream<RegistrationState> {
         published.subscribe()
     }
 

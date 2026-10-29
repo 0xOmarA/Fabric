@@ -1,3 +1,4 @@
+import FabricCore
 import FabricNotify
 import FabricRuntime
 import FabricStore
