@@ -34,11 +34,12 @@ package actor TemplateStore {
     package func template(
         for configuration: ServerConfiguration, environment: HarnessEnvironment
     ) async throws(HarnessFailure) -> Template {
-        let runDirectory = try HarnessPool.createDirectory(try environment.runDirectory())
-        let folder = runDirectory.appending(path: "templates/\(configuration.templateKey)", directoryHint: .isDirectory)
+        let templates = try HarnessPool.createDirectory(
+            try environment.runDirectory().appending(path: "templates", directoryHint: .isDirectory))
+        let folder = templates.appending(path: configuration.templateKey, directoryHint: .isDirectory)
         let builder = TemplateBuilder(environment: environment, launcher: TuwunelLauncher(environment: environment))
         let ready = try await template(key: folder.path(percentEncoded: false)) { () async throws(HarnessFailure) -> URL in
-            let lock = try await RunFolderLock.acquire(folder.deletingLastPathComponent().appending(path: "\(configuration.templateKey).lock"))
+            let lock = try await RunFolderLock.acquire(templates.appending(path: "\(configuration.templateKey).lock"))
             defer { lock.release() }
             if TemplateManifest.exists(in: folder) {
                 return folder
