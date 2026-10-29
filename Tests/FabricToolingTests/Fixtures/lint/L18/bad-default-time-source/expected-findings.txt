@@ -1,0 +1,1 @@
+L18 Sources/FabricWork/Engine/Retry.swift:4: real time in Sources (a real clock as a default); take time from the injected TimeSource or OpenedClock, or list a clock adapter or composition root in scripts/allow/L18.txt (docs/TESTING.md 2) [default-clock#1]

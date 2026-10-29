@@ -1,3 +1,4 @@
+import FabricAPI
 import FabricAccount
 import FabricCore
 import FabricRuntime
@@ -123,11 +124,12 @@ struct OwnedAccount {
     /// The process's awake (suspending) clock, which the watchdog measures on.
     let awake: ManualClock
 
-    /// Starts the process and returns once it owns the account.
-    static func start() async throws -> OwnedAccount {
+    /// Starts the process, its requests going to the gated homeserver through `routing` (the server itself unless a test
+    /// puts another in front), and returns once it owns the account.
+    static func start(routing: (GatedHomeserver) -> any RequestSender = { $0 }) async throws -> OwnedAccount {
         let server = GatedHomeserver(time: TimeSource(continuous: ManualClock(), suspending: ManualClock()))
         let awake = ManualClock()
-        let unit = try await RuntimeUnit.make(role: .app, suspending: awake, continuous: ManualClock(), sender: server)
+        let unit = try await RuntimeUnit.make(role: .app, suspending: awake, continuous: ManualClock(), sender: routing(server))
         let account = try await unit.signIn()
         try await unit.writeAsOwner(of: account.key) { txn throws(StoreFailure) in try txn.setLifecycle(.initialized) }
         let runtime = try unit.processRuntime()

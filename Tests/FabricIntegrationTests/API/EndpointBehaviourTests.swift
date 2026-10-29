@@ -313,6 +313,8 @@ struct EndpointBehaviourTests {
             return try await decode(GetAuthMetadata(), executor: executor, wrap: DiscoveryResponse.authMetadata)
         case .loginFlows:
             return try await decode(GetLoginFlows(), executor: executor, wrap: DiscoveryResponse.loginFlows)
+        case .identityStatus:
+            return .failure(.connectivity(.refused))
         }
     }
 

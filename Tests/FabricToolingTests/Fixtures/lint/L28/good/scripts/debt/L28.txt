@@ -1,0 +1,2 @@
+# Debt of the fixture.
+Tests/Peers/sync/ext_sync_keys.py:time-monotonic#1  # I-SYNC-ENGINE: time.monotonic deadline

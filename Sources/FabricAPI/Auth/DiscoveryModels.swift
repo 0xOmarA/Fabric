@@ -40,6 +40,12 @@ package enum DiscoveryProblem: Sendable, Equatable {
     case noSignInMethods
     /// Plain http to a public host.
     case insecurePublicHost
+    /// `.well-known` declares an identity server whose `base_url` is not an absolute `https` URL (discovery step 6
+    /// validates it "as in the step above": not a URL is `FAIL_ERROR`; identity-service-api.md:37-39 requires HTTPS).
+    case identityServerInvalid
+    /// The declared identity server's status check (`GET /_matrix/identity/v2`) failed or did not answer an object
+    /// (discovery step 6: a failed validation is `FAIL_ERROR`); carries the classified failure.
+    case identityServerUnreachable(NetworkFailure)
     /// The user cancelled.
     case cancelled
 }
@@ -48,7 +54,8 @@ package enum DiscoveryProblem: Sendable, Equatable {
 package struct HomeserverProfile: Sendable, Equatable {
     /// Base URL.
     package let baseURL: HomeserverURL
-    /// Identity server from `.well-known`, when present.
+    /// The identity server `.well-known` declared and discovery validated, the default until `m.identity_server`
+    /// account data names another or none (client-server-api `m.identity_server`, EI 1.37).
     package let identityServer: IdentityServerChoice
     /// `/versions` result.
     package let versions: SupportedVersions
@@ -68,8 +75,8 @@ package struct HomeserverProfile: Sendable, Equatable {
 package enum IdentityServerChoice: Sendable, Hashable {
     /// None declared.
     case none
-    /// Declared and validated.
-    case declared(HomeserverURL)
+    /// Declared by `.well-known` with an `https` base URL whose status check answered (discovery step 6).
+    case declared(IdentityServerURL)
 }
 
 /// How the server lets clients sign in.
@@ -98,6 +105,9 @@ package enum DiscoveryRequest: Sendable, Hashable {
     case authMetadata(HomeserverURL)
     /// `GET <base>/_matrix/client/v3/login`.
     case loginFlows(HomeserverURL)
+    /// `GET <identity server>/_matrix/identity/v2`, the status check of a declared identity server (`pingV2`), sent in
+    /// parallel with `/versions`.
+    case identityStatus(IdentityServerURL)
 }
 
 /// The decoded answer to one discovery request.
@@ -110,6 +120,8 @@ package enum DiscoveryResponse: Sendable, Equatable {
     case authMetadata(AuthServerMetadata)
     /// The legacy login flows.
     case loginFlows(LoginFlows)
+    /// The identity server's status check answered with an object.
+    case identityStatus
 }
 
 /// What the machine wants next.

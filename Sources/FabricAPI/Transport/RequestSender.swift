@@ -14,6 +14,13 @@ package enum RequestScope: Sendable, Hashable {
     /// refresher to refresh again. Added by W4.3 as a change record (backbone 10.5): the frozen enum had no way
     /// to send a token that the credential store does not hold.
     case provisional(ProvisionalCredential)
+    /// An identity server of an account (ES 1.2.8, 1.3.7): the request goes to that server's base URL only, carries
+    /// the identity token the scope holds as `Authorization: Bearer` and never the homeserver's token, and a 401
+    /// comes back as `.authentication(.identityTokenRejected)` without ever reaching `CredentialSource`. Only
+    /// `IdentityServiceEndpoint`s are sent in it, and no identity endpoint is sent in any other scope. Added by the
+    /// identity-server repairs (A10) as a change record (backbone 10.5): the frozen enum had no scope for a host
+    /// other than the homeserver with a token of its own.
+    case identityServer(IdentityServerScope)
 }
 
 /// A homeserver and a token used outside the credential store (`RequestScope.provisional`).
