@@ -49,7 +49,7 @@ extension RequestCoordinator {
             if case .rateLimited = failure {
                 return attempt
             }
-            try await sleep(delay)
+            try await pause(for: delay)
             return attempt.next
         case .waitForConnectivity:
             return try await waitForConnectivity(profile: profile, attempt: attempt)
@@ -74,13 +74,14 @@ extension RequestCoordinator {
         case .unsatisfied:
             return attempt
         case .satisfied:
-            try await sleep(RetryPolicy.backoff(profile: profile, attempt: attempt, jitter: configuration.jitter.next()))
+            try await pause(for: RetryPolicy.backoff(profile: profile, attempt: attempt, jitter: configuration.jitter.next()))
             return attempt.next
         }
     }
 
-    /// Sleeps on the coordinator's clock; `.cancelled` when the caller is cancelled first.
-    private func sleep(_ duration: Duration) async throws(NetworkFailure) {
+    /// Waits `duration` out on the coordinator's clock, so a manual clock decides when a retry goes; `.cancelled`
+    /// when the caller is cancelled first. Named apart from the real-time `sleep` calls lint forbids in Sources.
+    private func pause(for duration: Duration) async throws(NetworkFailure) {
         do {
             try await clock.sleep(for: duration)
         } catch {
