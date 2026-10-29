@@ -24,7 +24,10 @@ import Testing
 /// `max_request_size`, which it serves as `m.upload.size`, refuses a larger file before anything is uploaded.
 ///
 /// Nothing waits on a clock: each wait is for the account's next commit (`CommitWait`), and the server is read once the
-/// store holds what the server sent back.
+/// store holds the `m.room.avatar` event the sync's timeline brought back. The wait follows that timeline event, not the
+/// room's state map: Fabric asks for `use_state_after`, and tuwunel's `state_after` block for the sync that carries the
+/// write has been seen to list another, unchanged key instead (an `m.room.guest_access` repeated, the avatar left out), so
+/// the map can lag the server for good while the timeline always carries the event.
 @MainActor
 @Suite(.serialized, .scratchDirectory, .reservedServerSlots(1))
 struct RoomPhotoAndUploadLimitCapabilityTests {
@@ -51,12 +54,12 @@ struct RoomPhotoAndUploadLimitCapabilityTests {
             // Act
             let set = await surface.forms.settings.apply(.photo(RoomPhotoChoice(file: file)), in: room)
             try await Self.untilStored(surface, "the photo") { snapshot throws(StoreFailure) in
-                try Self.state("m.room.avatar", of: room, user: scenario.user.userID, in: snapshot).flatMap { $0["url"] == nil ? nil : true }
+                try Self.newestAvatar(in: room, snapshot).flatMap { $0["url"] == nil ? nil : true }
             }
             let photo = try await Self.served(room, scenario: scenario)
             let removed = await surface.forms.settings.apply(.removePhoto, in: room)
             try await Self.untilStored(surface, "the removal") { snapshot throws(StoreFailure) in
-                try Self.state("m.room.avatar", of: room, user: scenario.user.userID, in: snapshot).flatMap { $0["url"] == nil ? true : nil }
+                try Self.newestAvatar(in: room, snapshot).flatMap { $0["url"] == nil ? true : nil }
             }
             let afterRemoval = try await Self.served(room, scenario: scenario)
 
@@ -126,6 +129,16 @@ struct RoomPhotoAndUploadLimitCapabilityTests {
         return object
     }
 
+    /// The content of the newest `m.room.avatar` event the store holds for `room`, or nil while it holds none.
+    nonisolated static func newestAvatar(in room: RoomId, _ snapshot: borrowing ReadTransaction) throws(StoreFailure) -> JSONObject? {
+        guard let raw = try snapshot.query(NewestAvatarEventProbe.ofRoom, room.rawValue).first,
+            case .object(let event)? = try? JSONDocument.parse(Array(raw.utf8)).root.value(), case .object(let content)? = event["content"]
+        else {
+            return nil
+        }
+        return content
+    }
+
     /// `m.room.avatar`'s content as the server serves it to the account's other client.
     static func served(_ room: RoomId, scenario: AppSurfaceScenario) async throws -> JSONValue {
         let path = "/_matrix/client/v3/rooms/\(Self.segment(room.rawValue))/state/m.room.avatar/"
@@ -186,4 +199,25 @@ struct RoomPhotoAndUploadLimitCapabilityTests {
     static func segment(_ text: String) -> String {
         text.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed.subtracting(CharacterSet(charactersIn: "/?#"))) ?? text
     }
+}
+
+/// The raw JSON of a room's newest stored `m.room.avatar` event, whichever way it arrived.
+private enum NewestAvatarEventProbe: StoreQuery {
+    /// By room ID.
+    case ofRoom
+
+    /// The room ID.
+    typealias Bindings = String
+    /// The event's JSON.
+    typealias Row = String
+
+    /// The SQL.
+    var sql: StaticString {
+        """
+        SELECT CAST(e.raw AS TEXT) FROM event AS e JOIN room_ref AS r ON r.room_nid = e.room_nid
+        WHERE r.room_id = ?1 AND e.type = 'm.room.avatar' ORDER BY e.event_nid DESC LIMIT 1
+        """
+    }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
 }
