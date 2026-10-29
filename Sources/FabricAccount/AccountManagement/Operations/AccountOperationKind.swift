@@ -106,11 +106,22 @@ package struct AccountOperationKind<Operation: AccountOperation>: IntentKind {
         }
     }
 
-    /// Stores a challenge before anything else; an accepted request succeeds or goes on to its confirmation.
+    /// Stores a challenge before anything else; an accepted request succeeds or goes on to its confirmation. The
+    /// result is `decide`'s: the payload the engine commits carries everything, so nothing else is written here.
     package func record(
         _ step: AccountOperationStep, _ response: AccountOperationResponse, _ payload: AccountOperationPayload<Operation>,
         in txn: inout WriteTransaction
     ) throws(StoreFailure) -> StepResult<AccountOperationStep, AccountOperationPayload<Operation>> {
+        decide(step, response, payload)
+    }
+
+    /// What `response` to `step` means for the intent, a pure function of the step, the response and the payload: a
+    /// challenge is submitted again or parked for the user with its progress, an accepted request succeeds or goes on to
+    /// its read-back, and a read-back that found nothing sends again. Kept apart from `record` so the decision is
+    /// checked without a store.
+    package func decide(
+        _ step: AccountOperationStep, _ response: AccountOperationResponse, _ payload: AccountOperationPayload<Operation>
+    ) -> StepResult<AccountOperationStep, AccountOperationPayload<Operation>> {
         switch (step, response) {
         case (.send, .challenged(let challenge)):
             switch payload.authentication.receiving(challenge, in: context.interactiveAuth) {
