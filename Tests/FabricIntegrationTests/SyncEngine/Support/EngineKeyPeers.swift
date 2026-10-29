@@ -69,7 +69,7 @@ extension NioPeer {
                 "room": .string(room.rawValue), "count": .number(JSONNumber(bodies.count)), "bodies": .array(bodies.map { .string($0) }),
                 "mentions": .array(mentions.map { .string($0.rawValue) }), "user_id": .string(user.rawValue), "device_id": .string(device.rawValue),
                 "per_session": .number(JSONNumber(perSession)),
-            ], timeout: .seconds(600))
+            ])
         return try result.member("sent").elements().map { sent throws in
             WithheldMessage(event: try sent.decode(EventId.self, at: "event_id"), session: try sent.decode(String.self, at: "session_id"))
         }
@@ -93,8 +93,7 @@ extension NioPeer {
     /// how many were answered.
     func answerKeyRequests(expecting count: Int, timeout: Duration) async throws -> Int {
         let result = try await peer.send(
-            "ext_sync_answer_key_requests", ["expect": .number(JSONNumber(count)), "timeout_ms": .number(JSONNumber(timeout.wholeMilliseconds))],
-            timeout: timeout + .seconds(60))
+            "ext_sync_answer_key_requests", ["expect": .number(JSONNumber(count)), "timeout_ms": .number(JSONNumber(timeout.wholeMilliseconds))])
         return try result.decode(Int.self, at: "answered")
     }
 

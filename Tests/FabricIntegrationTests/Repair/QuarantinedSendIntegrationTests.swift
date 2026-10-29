@@ -73,7 +73,7 @@ struct QuarantinedSendIntegrationTests {
             let sends = try await Self.roomSends(proxy)
             let puts = setup.sender.puts
             try await bob.syncOnce()
-            let received = try await bob.waitForMessage(body: "before the repair", timeout: .seconds(60))
+            let received = try await bob.waitForMessage(body: "before the repair")
             await owner.release()
             await bob.stop()
 
