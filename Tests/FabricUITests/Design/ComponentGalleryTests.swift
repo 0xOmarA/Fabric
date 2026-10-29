@@ -374,25 +374,24 @@ struct ComponentGalleryTests {
         return box
     }
 
-    /// A sheet's bands, each drawn with the cells outside it hidden, are its whole drawing cut at rows: stacked, they
-    /// hold exactly the whole sheet's pixels, for a sheet of text and SwiftUI symbols and one of bubbles with tails,
-    /// selection and focus rings, so the band render cases check the pixels a render writes.
-    @Test(arguments: [GallerySheet.emptyStates, .bubbleStates])
-    func galleryBandsStackIntoTheWholeSheet(of sheet: GallerySheet) throws {
+    /// A sheet's band, drawn with the cells outside it hidden, holds exactly the whole sheet's drawing in its rows,
+    /// for every band of a sheet of text and SwiftUI symbols and of one of bubbles with tails, selection and focus
+    /// rings: the bands, which tile the sheet, stack into the whole drawing, so the band render cases check the pixels
+    /// a render writes.
+    @Test(arguments: GalleryRenderCase.all.filter { [.emptyStates, .bubbleStates].contains($0.sheet) && $0.appearance == .highContrastDark })
+    func galleryBandsStackIntoTheWholeSheet(of render: GalleryRenderCase) throws {
         // Arrange
-        let whole = try PixelGrid(GalleryRenderer.draw(sheet, appearance: .highContrastDark).bitmap)
-        let bands = (0..<GalleryRenderCase.bands(of: sheet)).compactMap { GalleryBand(index: $0) }
+        let whole = try PixelGrid(GalleryRenderer.draw(render.sheet, appearance: render.appearance).bitmap)
 
         // Act
-        let drawings = try bands.map { band in try GalleryRenderer.draw(sheet, appearance: .highContrastDark, band: band) }
+        let drawing = try GalleryRenderer.draw(render.sheet, appearance: render.appearance, band: render.band)
 
         // Assert
-        #expect(drawings.count > 1)
-        #expect(drawings.first?.region.minY == 0 && drawings.last?.region.maxY == CGFloat(whole.height / 2))
-        #expect(zip(drawings, drawings.dropFirst()).allSatisfy { $0.region.maxY == $1.region.minY && $0.region.height > 0 })
-        let grids = try drawings.map { try PixelGrid($0.bitmap) }
-        let stacked = grids.dropFirst().reduce(grids.first) { upper, lower in upper?.stacked(over: lower) }
-        #expect(stacked == whole)
+        let region = drawing.region
+        #expect(region.height > 0 && region.minX == 0 && Int(region.width) * 2 == whole.width, "\(region)")
+        let rows = whole.cropped(x: 0, y: Int(region.minY) * 2, width: whole.width, height: Int(region.height) * 2)
+        #expect(rows != nil, "\(region) in \(whole.height / 2) pt")
+        #expect(try PixelGrid(drawing.bitmap) == rows)
     }
 
     /// The bands cut a sheet at row tops, top to bottom without gaps or overlaps: each takes as many whole rows as fit

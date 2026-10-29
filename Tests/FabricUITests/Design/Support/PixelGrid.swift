@@ -110,19 +110,19 @@ struct PixelGrid: Equatable {
             blue: min(1, CGFloat(bytes[offset + 2]) / 255 / alpha), alpha: alpha)
     }
 
-    /// This grid with `lower` below it, when both are as wide; nothing otherwise.
-    func stacked(over lower: PixelGrid) -> PixelGrid? {
-        guard width == lower.width else {
+    /// The `width` by `height` pixels whose top left pixel is (`x`, `y`), when they lie wholly in this grid; nothing
+    /// otherwise.
+    func cropped(x: Int, y: Int, width: Int, height: Int) -> PixelGrid? {
+        guard x >= 0, y >= 0, width > 0, height > 0, x + width <= self.width, y + height <= self.height else {
             return nil
         }
-        var joined: [UInt8] = []
-        for y in 0..<height {
-            joined.append(contentsOf: row(y))
+        var bytes: [UInt8] = []
+        bytes.reserveCapacity(width * height * 4)
+        for row in y..<(y + height) {
+            let start = row * bytesPerRow + x * 4
+            bytes.append(contentsOf: self.bytes[start..<(start + width * 4)])
         }
-        for y in 0..<lower.height {
-            joined.append(contentsOf: lower.row(y))
-        }
-        return PixelGrid(width: width, height: height + lower.height, bytesPerRow: width * 4, bytes: joined)
+        return PixelGrid(width: width, height: height, bytesPerRow: width * 4, bytes: bytes)
     }
 
     /// A grid over `bytes` as they are.
