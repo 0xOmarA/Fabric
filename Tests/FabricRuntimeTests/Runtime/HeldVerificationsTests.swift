@@ -242,7 +242,7 @@ private struct HeldUnit {
             device: own, creator: creator, clock: homeserverClock, room: UnavailableRoomTransport(),
             release: BlockedSendRelease(
                 context: EncryptionContext(
-                    device: own, facts: DataCoreRoomFacts(account: own.user), homeserverClock: homeserverClock, time: time.timeSource),
+                    device: own, facts: DataCoreRoomFacts(account: own.user), policy: FixedSharingPolicy(.crossSignedOrIdentityless), homeserverClock: homeserverClock, time: time.timeSource),
                 kinds: kinds))
         try kinds.register(UploadSignaturesKind(device: own, sender: sender, flows: flows, creator: creator))
         return HeldUnit(
@@ -469,4 +469,12 @@ private enum RecordedRefusals: StoreQuery {
 
     /// `e2ee`.
     var module: SchemaModuleID { .e2ee }
+}
+
+/// The homeserver clock of the release's share checks, which never read the time.
+private struct UnreadHomeserverClock: HomeserverClock {
+    /// Unknown: nothing here dates anything.
+    func now() -> Knowledge<ServerInstant> {
+        .unknown(.notYetLoaded)
+    }
 }

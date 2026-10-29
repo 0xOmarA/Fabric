@@ -374,15 +374,26 @@ extension MembershipCommand: IntentPayload {}
 /// the room does not allow guests can still Decline, from the window or the notification (ES 1.4.7, PN 1.3.7), the
 /// refusal's `responseNotSent` alert is withdrawn with it, and a join tried again later is not queued behind the
 /// refused one forever.
+///
+/// An invite to a room the store knows is encrypted creates, in the same transaction, the history share the spec has
+/// the inviter send before inviting (EI 1.30; spec "Sharing room keys for past messages"), and the invite depends on it
+/// with `mustAttemptFirst`, so a share that fails never blocks the invite (D7). None is created for a guest (D15), for
+/// any other action, in a room not known to be encrypted, or when the room's history visibility is known to keep its
+/// history from new members (`HistorySharingRule`; the share would end without a bundle anyway).
 struct MembershipHandler: CommandHandler {
     /// The payload.
     typealias Payload = MembershipCommand
-    /// Creates the intent; its registry holds `MembershipKind`.
+    /// Creates the intents; its registry holds `MembershipKind` and, for a full account, `ShareHistoryKind`.
     let creator: IntentCreator
     /// Dismisses the failed membership changes a leave supersedes.
     let control: IntentControl
+    /// The account's user, whose view of the room's state decides the share.
+    let account: UserId
+    /// Whether an invite shares the room's history.
+    let history: InviteHistorySharing
 
-    /// Creates the intent, after dismissing the failed membership changes of the room an own change supersedes.
+    /// Creates the intent, after dismissing the failed membership changes of the room an own change supersedes and
+    /// after creating the history share an invite depends on.
     func handle(_ command: ImportedCommand<MembershipCommand>, in txn: inout WriteTransaction) throws(StoreFailure) {
         if command.payload.action.changesOwnMembership {
             for bytes in try txn.query(FailedMembershipQuery.onLane, LaneKey.room(command.payload.room).encoded) {
@@ -392,6 +403,24 @@ struct MembershipHandler: CommandHandler {
                 _ = try control.cancel(id, in: &txn)
             }
         }
-        _ = try creator.insert(NewIntent<MembershipKind>(command: command.context, payload: command.payload), in: &txn)
+        let dependencies = try historyShare(for: command.payload, in: &txn)
+        _ = try creator.insert(
+            NewIntent<MembershipKind>(command: command.context, payload: command.payload, dependencies: dependencies), in: &txn)
+    }
+
+    /// The dependency on a new history share when `payload` invites someone to an encrypted room whose history may be
+    /// shared; none otherwise.
+    private func historyShare(for payload: MembershipCommand, in txn: inout WriteTransaction) throws(StoreFailure) -> [IntentDependency] {
+        guard case .bundleBeforeInvite = history, case .invite(let invitee) = payload.action, case .interned(let nid) = try txn.lookup(payload.room),
+            case .encrypted = try RoomEncryptionStore.encryption(of: nid, in: txn)
+        else {
+            return []
+        }
+        let visibility = try RoomFacts(account: account).historyVisibility(of: payload.room, in: txn)
+        if case .known = visibility, case .notShared = HistorySharingRule.sessions(under: visibility) {
+            return []
+        }
+        let share = try HistorySharing(creator: creator).share(payload.room, with: invitee, in: &txn)
+        return [IntentDependency(target: share, kind: .mustAttemptFirst)]
     }
 }
