@@ -25,6 +25,7 @@ enum OperationProgram {
         case .changeRecoveryKey(.currentDefault): changeToCurrentDefault
         case .adoptIdentity: adoptIdentity
         case .enableBackup: enableBackup
+        case .disableBackup: disableBackup
         case .resetBackup: resetBackup
         case .resetIdentity: resetIdentity
         case .removeOtherCopies: removeOtherCopies
@@ -119,6 +120,13 @@ enum OperationProgram {
         ProgramStep(9, .check(.backupKeyStored)),
         ProgramStep(10, .patches(.enableBackupPreference, resume: .refetch, onPrecondition: .fault)),
         ProgramStep(11, .finish),
+    ]
+
+    /// `disableBackup` (EI 1.27, 1.28): `m.key_backup` set to `{enabled: false}`, nothing else. The patch carries its own
+    /// precondition (none can fail: the flag is set whatever it was), so a resume fetches the document again.
+    private static let disableBackup: [ProgramStep] = [
+        ProgramStep(1, .patches(.disableBackupPreference, resume: .refetch, onPrecondition: .fault)),
+        ProgramStep(2, .finish),
     ]
 
     /// `resetBackup` (EI 1.27): restore V afresh (or take the consent), check that this device now holds every key V
@@ -259,6 +267,8 @@ enum PatchGroup: Sendable, Equatable {
     case storeBackupKey
     /// `m.key_backup` `enabled: true`.
     case enableBackupPreference
+    /// `m.key_backup` `enabled: false` (`disableBackup`).
+    case disableBackupPreference
 }
 
 /// Where a patch phase's writes resume after a failure, a restart or a handover.

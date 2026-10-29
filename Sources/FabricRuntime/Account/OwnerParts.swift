@@ -168,8 +168,9 @@ struct OwnerParts: Sendable {
     /// The owner's first fenced transaction after the schema steps (PN 1.3.2, EI 1.7, 1.12, 1.27): the identity gate's
     /// acquisition step with the boot session converted for the store, then the device bootstrap checklist with the drivers
     /// of the identity gate, the device keys, cross-signing, the old-sessions offer (its devices read from the registry
-    /// before the transaction) and the held verifications (`CrossSigningReadinessLoop` evaluates the cross-signing item
-    /// again once the own keys are known, and re-checks the held verifications after every trust commit), and for a member
+    /// before the transaction), the held verifications (`CrossSigningReadinessLoop` evaluates the cross-signing item
+    /// again once the own keys are known, and re-checks the held verifications after every trust commit) and the backup
+    /// decision (`BackupDecisionLoop` evaluates it again once the version read, `m.key_backup` or a held key moves it), and for a member
     /// the backup version read every acquisition asks for (`e2ee.readBackupVersion`, one live read however many owners
     /// asked), so uploads and restores start from the server's current version rather than the one an earlier lease last
     /// read. A guest owner (PN 1.3.7) confirms its gate from local evidence and composes the gate and device-key drivers
@@ -196,6 +197,7 @@ struct OwnerParts: Sendable {
                 CrossSigningDriver(own: context.own, operations: IdentityOperations(kinds: assembly.kinds), material: .generate()),
                 RetiredSessionsDriver(offering: retired.devices(except: context.own.device)),
                 HeldVerificationsDriver(own: context.own, creator: IntentCreator(kinds: assembly.kinds)),
+                BackupDecidedDriver(own: context.own),
             ])
         case .guest:
             drivers = BootstrapDrivers([IdentityGateDriver(gate: gate), DeviceKeysDriver(keys: assembly.services.keys)])
@@ -266,8 +268,8 @@ struct OwnerParts: Sendable {
             directAcceptance: context.access.dataCore.directAcceptance)
     }
 
-    /// The owner's background work: the intent engine, the deferred-job drain, the cross-signing readiness (EI 1.12;
-    /// not in a guest owner, which has no cross-signing identity, PN 1.3.7), the server facts refresh (ES 1.2.5), the
+    /// The owner's background work: the intent engine, the deferred-job drain, the cross-signing readiness and the backup
+    /// decision (EI 1.12; not in a guest owner, which has no cross-signing identity and no backup, PN 1.3.7), the server facts refresh (ES 1.2.5), the
     /// release of work an account restriction parked (CR-W0-17), the resource-limit health fact (CR-W6-16) and, in the
     /// app, the bootstrap, each returning when stopped or fenced. A yielding owner stops them with the reconciler's loop,
     /// before the last pass (backbone 3.3, 9.1): a stopped loop finishes the step or chunk in hand and starts nothing, so
@@ -315,6 +317,10 @@ struct OwnerParts: Sendable {
                 Self.supervised(supervisor) {
                     CrossSigningReadinessLoop(
                         writer: writer, readers: readers, feed: feed, own: own, kinds: kinds, context: { Self.plainContext(time) })
+                })
+            loops.append(
+                Self.supervised(supervisor) {
+                    BackupDecisionLoop(writer: writer, readers: readers, feed: feed, own: own, context: { Self.plainContext(time) })
                 })
         case .guest:
             break

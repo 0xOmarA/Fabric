@@ -1,6 +1,7 @@
 internal import FabricAPI
 internal import FabricCore
 internal import FabricCrypto
+internal import FabricJSON
 internal import FabricProtocol
 internal import FabricStore
 internal import FabricWork
@@ -57,17 +58,64 @@ struct OperationUnlock {
             try IdentityPins.markVerified(own, master: publicKey, in: &txn)
         }
         var next = payload
-        if case .known(let version) = try BackupVersionReading.current(in: txn),
-            let backupKey = try adoptBackupKey(results, under: target, key: key, matching: version, in: &txn)
-        {
-            try context.backupJobs.startRestore(of: version.version, in: &txn)
-            if adopted[.master] != nil {
-                next.facts.backup.signTarget = version.version
+        switch Self.versionRead(in: results) {
+        case .some(.version(let current)):
+            if try adoptBackup(current, results, under: target, key: key, in: &txn), adopted[.master] != nil {
+                next.facts.backup.signTarget = current.version
             }
-            Log.backup.info("backup key adopted from secret storage: \(backupKey, privacy: .public)")
+        case .some(.none):
+            try BackupStateStore.recordRead(.confirmedAbsent, trust: .notApplicable, in: &txn)
+        case nil:
+            if case .known(let version) = try BackupVersionReading.current(in: txn),
+                try adoptBackupKey(results, under: target, key: key, publicKey: version.authData.publicKey, in: &txn)
+            {
+                try context.backupJobs.startRestore(of: version.version, in: &txn)
+                if adopted[.master] != nil {
+                    next.facts.backup.signTarget = version.version
+                }
+            }
         }
         Log.identity.info("identity adopted from secret storage: \(adopted.count, privacy: .public) keys")
         return try flow.advance(next, in: &txn)
+    }
+
+    /// The version `adoptIdentity` read with the secrets (EI 1.27: the unlock never decides from a cached `notRead`);
+    /// absent in a payload a build before that read persisted, which falls back to the stored version.
+    private static func versionRead(in results: [CheckResult]) -> VersionRead? {
+        let offset = SecretName.held.count
+        guard results.indices.contains(offset), case .version(let read) = results[offset] else {
+            return nil
+        }
+        return read
+    }
+
+    /// Records the version `adoptIdentity` read in the same transaction as the identity: when the backup key in secret
+    /// storage under the entered key derives its public key, the key is held, the version is adopted as the one uploads go
+    /// to (`keyMatchesTrustedKey`) and its restore starts, so a new login restores history without waiting for another
+    /// read; otherwise the read is recorded with the trust evaluated now (the identity just adopted may sign it).
+    /// Returns whether the key was adopted.
+    private func adoptBackup(
+        _ current: ServerBackupVersion, _ results: [CheckResult], under target: SecretStorageKeyId, key: SecretStorageKey,
+        in txn: inout WriteTransaction
+    ) throws(StoreFailure) -> Bool {
+        guard let version = try? BackupVersion(current.version.rawValue),
+            let known = try? KnownBackupVersion(version: version, rawAuthData: JSONValue.object(current.authData).encoded())
+        else {
+            Log.backup.error("the backup version read with the secrets does not decode; recorded as absent")
+            try BackupStateStore.recordRead(.confirmedAbsent, trust: .notApplicable, in: &txn)
+            return false
+        }
+        if current.algorithm == BackupTrustEvaluation.algorithm,
+            try adoptBackupKey(results, under: target, key: key, publicKey: known.authData.publicKey, in: &txn)
+        {
+            try context.backupJobs.adopt(AdoptedBackupVersion(version: current.version, authData: current.authData), in: &txn)
+            try context.backupJobs.startRestore(of: current.version, in: &txn)
+            Log.backup.info("backup key adopted from secret storage for version \(current.version.rawValue, privacy: .public)")
+            return true
+        }
+        let trust = try BackupTrustEvaluation.evaluate(known, algorithm: current.algorithm, own: context.device, in: txn)
+        try BackupStateStore.recordRead(.known(known), trust: trust.code, in: &txn)
+        return false
     }
 
     /// `enableBackup`: the winning version's key from `m.megolm_backup.v1` under the entered default key. The winner
@@ -139,19 +187,19 @@ struct OperationUnlock {
         return try flow.jump(to: index, payload.updatingFacts { $0.overwriteRounds = rounds }, in: &txn)
     }
 
-    /// Stores the backup key under `target` when it derives `version`'s public key; returns the version adopted.
+    /// Stores the backup key under `target` when it derives `publicKey` (a version's `auth_data.public_key`); returns
+    /// whether it did.
     private func adoptBackupKey(
-        _ results: [CheckResult], under target: SecretStorageKeyId, key: SecretStorageKey, matching version: HeldBackupVersion,
-        in txn: inout WriteTransaction
-    ) throws(StoreFailure) -> String? {
+        _ results: [CheckResult], under target: SecretStorageKeyId, key: SecretStorageKey, publicKey: String, in txn: inout WriteTransaction
+    ) throws(StoreFailure) -> Bool {
         guard let entry = entry(results, secret: .megolmBackupV1, under: target),
             let material = try? SecretStorageCrypto.decrypt(entry, as: .megolmBackupV1, key: key),
-            let derived = try? Curve25519PrivateKey(secret: material.secret).publicKey, derived.base64 == version.authData.publicKey
+            let derived = try? Curve25519PrivateKey(secret: material.secret).publicKey, derived.base64 == publicKey
         else {
-            return nil
+            return false
         }
         try PrivateKeyStore.store(material, as: .backupDecryption, publicKey: derived.bytes, source: .secretStorage, in: &txn)
-        return version.version.rawValue
+        return true
     }
 
     /// The entry of `secret` under `target` among the documents read in `SecretName.held` order.
