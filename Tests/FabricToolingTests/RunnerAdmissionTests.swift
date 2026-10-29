@@ -138,7 +138,7 @@ struct RunnerAdmissionTests {
 
     /// A pass that did not run the changed test (its stream never names it: disabled, or outside the suite's
     /// selection) or ran it skipped refuses the admission with the refusal naming the pass, though nothing failed.
-    @Test(arguments: AdmissionGap.allCases)
+    @Test(arguments: AdmissionGap.unlisted)
     func changedTestThatAPassDidNotRunOrSkippedIsRefused(gap: AdmissionGap) throws {
         // Arrange
         let fixture = try AdmissionFixture.make(change: .newTest)
@@ -158,8 +158,8 @@ struct RunnerAdmissionTests {
 
     /// A changed test skipped in every pass is admitted when scripts/allow/L21.txt names its function or enclosing
     /// type for its file (an opt-in test, a child-process entry, a generator the owner runs by hand), listed as not
-    /// run with the entry's reason; entries naming another test of the file, or the test in another file, leave the
-    /// skip refused.
+    /// run with the entry's reason; entries naming another test of the file, the test in another file, or only a
+    /// prefix of the test's function or suite leave the skip refused.
     @Test(arguments: AdmissionAllowance.allCases)
     func skippedTestIsAdmittedOnlyWhenTheAllowlistNamesIt(allowance: AdmissionAllowance) throws {
         // Arrange
@@ -201,6 +201,26 @@ struct RunnerAdmissionTests {
         #expect(report.admission?.refusals == [
             "\(AdmissionFixture.beta): skipped in the serial pass and passed in the contention, repeat pass of unit",
         ])
+        #expect(report.admission?.notRun.isEmpty == true)
+    }
+
+    /// A changed test that scripts/allow/L21.txt names and that runs is judged like any other: missing from a pass,
+    /// stopped repeating early, or slow in the serial pass, it is refused as it would be without the entry.
+    @Test(arguments: AdmissionGap.allowListed)
+    func allowListedTestThatRunsIsJudgedLikeAnyOther(gap: AdmissionGap) throws {
+        // Arrange
+        let fixture = try AdmissionFixture.make(
+            changing: AdmissionFixture.changed(.newTest), base: ["scripts/allow/L21.txt": AdmissionAllowance.function.allowlist])
+        let environment = try fixture.streams(repeat: gap.repeat, contention: gap.contention, serial: gap.serial)
+
+        // Act
+        let run = try fixture.runner(["admit"], environment: environment)
+        let report = try fixture.admissionReport()
+
+        // Assert
+        #expect(run.status == 1)
+        #expect(report.admission?.verdict == "refused")
+        #expect(report.admission?.refusals == [gap.refusal])
         #expect(report.admission?.notRun.isEmpty == true)
     }
 
@@ -391,29 +411,48 @@ enum AdmissionIteration {
     }
 }
 
-/// A pass that leaves the changed test unjudged, with the refusal admission gives for it.
+/// A pass that leaves the changed test unjudged or judges it refused, with the refusal admission gives for it.
 enum AdmissionGap: String, CaseIterable, Sendable, CustomTestStringConvertible {
     /// The contention pass's stream never names the test (no iteration, no `test` record).
     case missingFromTheContentionPass
     /// Every iteration of the serial pass skips the test.
     case skippedInTheSerialPass
+    /// The serial pass's stream never names the test.
+    case missingFromTheSerialPass
+    /// The repetition pass ran 12 of its 20 iterations, all passing.
+    case tooFewIterations
+    /// The serial pass's median own duration is over the unit target.
+    case slowInTheSerialPass
+
+    /// The gaps without an allowlist entry: a pass missing the test and a skip.
+    static let unlisted: [AdmissionGap] = [.missingFromTheContentionPass, .skippedInTheSerialPass]
+    /// The gaps of a test that scripts/allow/L21.txt names and that runs, refused as they are without the entry.
+    static let allowListed: [AdmissionGap] = [.missingFromTheSerialPass, .tooFewIterations, .slowInTheSerialPass]
 
     /// The case's name.
     var testDescription: String { rawValue }
+
+    /// The repetition pass's iterations.
+    var `repeat`: [AdmissionIteration] {
+        self == .tooFewIterations ? AdmissionIteration.fast(12) : AdmissionIteration.fast(20)
+    }
 
     /// The contention pass's iterations.
     var contention: [AdmissionIteration] {
         switch self {
         case .missingFromTheContentionPass: []
-        case .skippedInTheSerialPass: AdmissionIteration.fast(5)
+        case .skippedInTheSerialPass, .missingFromTheSerialPass, .tooFewIterations, .slowInTheSerialPass:
+            AdmissionIteration.fast(5)
         }
     }
 
     /// The serial pass's iterations.
     var serial: [AdmissionIteration] {
         switch self {
-        case .missingFromTheContentionPass: AdmissionIteration.fast(3)
+        case .missingFromTheContentionPass, .tooFewIterations: AdmissionIteration.fast(3)
         case .skippedInTheSerialPass: Array(repeating: .skipped, count: 3)
+        case .missingFromTheSerialPass: []
+        case .slowInTheSerialPass: [.passing(seconds: 2), .passing(seconds: 0.1), .passing(seconds: 2)]
         }
     }
 
@@ -425,6 +464,12 @@ enum AdmissionGap: String, CaseIterable, Sendable, CustomTestStringConvertible {
                 + "outside the suite's selection)"
         case .skippedInTheSerialPass:
             "\(AdmissionFixture.beta): skipped in the serial pass of unit; a new or changed test must run"
+        case .missingFromTheSerialPass:
+            "RecorderBetaTests/BetaTests.swift same (new): did not run in the serial pass of unit (disabled, or "
+                + "outside the suite's selection)"
+        case .tooFewIterations: "\(AdmissionFixture.beta): ran 12 of 20 iterations in the repeat pass of unit"
+        case .slowInTheSerialPass:
+            "\(AdmissionFixture.beta): new test median 2.000 s over the unit target 1 s (serial pass of unit)"
         }
     }
 }
@@ -438,6 +483,8 @@ enum AdmissionAllowance: String, CaseIterable, Sendable, CustomTestStringConvert
     case enclosingType
     /// Entries name another function of the file, and the test's function in another file.
     case otherSymbols
+    /// Entries name a strict prefix of the test's function and of its enclosing suite, for its file.
+    case namePrefixes
 
     /// The case's name.
     var testDescription: String { rawValue }
@@ -451,20 +498,26 @@ enum AdmissionAllowance: String, CaseIterable, Sendable, CustomTestStringConvert
         case .otherSymbols:
             header + "Tests/RecorderBetaTests/BetaTests.swift:other  # another test of the file\n"
                 + "Tests/RecorderBetaTests/OtherTests.swift:same  # the same name in another file\n"
+        case .namePrefixes:
+            header + "Tests/RecorderBetaTests/BetaTests.swift:sam  # a prefix of the function\n"
+                + "Tests/RecorderBetaTests/BetaTests.swift:SharedName  # a prefix of the suite\n"
         }
     }
 
     /// The runner's exit status.
-    var expectedStatus: Int32 { self == .otherSymbols ? 1 : 0 }
+    var expectedStatus: Int32 { admitted ? 0 : 1 }
 
     /// The admission's verdict.
-    var expectedVerdict: String { self == .otherSymbols ? "refused" : "admitted" }
+    var expectedVerdict: String { admitted ? "admitted" : "refused" }
+
+    /// Whether an entry names the test.
+    private var admitted: Bool { self == .function || self == .enclosingType }
 
     /// The admission's refusals: the skip in each pass when no entry names the test.
     var expectedRefusals: [String] {
         switch self {
         case .function, .enclosingType: []
-        case .otherSymbols:
+        case .otherSymbols, .namePrefixes:
             ["repeat", "contention", "serial"].map {
                 "\(AdmissionFixture.beta): skipped in the \($0) pass of unit; a new or changed test must run"
             }
@@ -478,7 +531,7 @@ enum AdmissionAllowance: String, CaseIterable, Sendable, CustomTestStringConvert
             [.init(what: AdmissionFixture.beta, reason: "skipped, as scripts/allow/L21.txt allows: generator the owner runs by hand")]
         case .enclosingType:
             [.init(what: AdmissionFixture.beta, reason: "skipped, as scripts/allow/L21.txt allows: opt-in suite")]
-        case .otherSymbols: []
+        case .otherSymbols, .namePrefixes: []
         }
     }
 }
