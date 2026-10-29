@@ -72,6 +72,24 @@ package final class MemberListModel: Observable {
         query.statistics
     }
 
+    /// The number of requests for the whole list still being recorded: one from the first partial read until
+    /// `loading` returns (tests and diagnostics), so a driver knows when the ask, if any, is in the account's inbox.
+    package var runningTasks: Int {
+        tasks.count
+    }
+
+    /// The store version the shown list was read at (tests and diagnostics), so a driver can tell whether the list
+    /// shows a commit it knows of.
+    package var shownVersion: ShownVersion {
+        query.shownVersion
+    }
+
+    /// Reads the list again at the next frame though no commit asked for it (tests and diagnostics: a driver that knows
+    /// a store version gets a read at or after it, whichever commits touched the list).
+    package func refresh() {
+        query.refresh()
+    }
+
     /// Grows the page when more members exist.
     package func loadMore() {
         guard case .loaded(let output) = storedContent, case .available = output.more else {
