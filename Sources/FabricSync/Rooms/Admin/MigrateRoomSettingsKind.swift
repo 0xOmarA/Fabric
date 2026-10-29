@@ -167,15 +167,13 @@ package struct MigrateRoomSettingsKind: IntentKind {
         guard await !joined() else {
             return
         }
-        await SendRace.first(within: wait.bound, clock: context.time.continuous) {
+        await SendRace.first(within: wait.bound, time: context.time) {
             for await _ in subscription.wakeups {
                 _ = subscription.drain()
                 if await joined() {
                     return
                 }
             }
-        } or: {
-            await SendRace.never()
         }
     }
 }

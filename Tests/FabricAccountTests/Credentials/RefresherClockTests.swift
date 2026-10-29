@@ -1,6 +1,7 @@
 import FabricAccount
 import FabricCore
 import FabricStore
+import FabricTestTime
 import Testing
 
 /// The refresher's transactions begin at the injected continuous clock's reading (backbone 3.7, CR-W6-4), never at
@@ -8,12 +9,12 @@ import Testing
 struct RefresherClockTests {
     /// A refresher commit made after the process clock moved an hour begins, and is received, an hour after the
     /// clock's start.
-    @Test func refresherCommitBeginsAtTheInjectedClocksInstant() {
+    @Test func refresherCommitBeginsAtTheInjectedClocksInstant() async {
         // Arrange
-        let clock = ManualClock()
-        let time = clock.timeSource
+        let clocks = ManualTimeSource()
+        let time = clocks.timeSource
         let start = time.continuousNow
-        clock.advance(by: .seconds(3_600))
+        await clocks.advance(by: .seconds(3_600))
 
         // Act
         let context = TokenRefresher.commitContext(time)

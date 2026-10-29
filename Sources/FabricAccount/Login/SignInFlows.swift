@@ -27,7 +27,9 @@ package actor SignInFlows {
     /// This process's estimate of the homeserver clock.
     let estimate: ServerClockEstimate
     /// The continuous clock the device grant polls on.
-    let clock: ElapsedClock
+    let clock: OpenedClock
+    /// The activity discovery's parallel requests are counted in.
+    let activity: Activity
     /// Fabric's client ID at each authorisation server, by issuer, so one sign-in registers once.
     var clientIds: [String: String] = [:]
 
@@ -40,7 +42,8 @@ package actor SignInFlows {
         self.authenticator = authenticator
         self.channel = channel
         self.estimate = estimate
-        clock = ElapsedClock(time.continuous)
+        clock = .continuous(of: time)
+        activity = time.activity
     }
 
     /// Options of a sign-in request: a user waits, and an offline Mac fails at once instead of hanging the sheet.

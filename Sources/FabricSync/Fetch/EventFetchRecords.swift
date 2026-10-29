@@ -171,8 +171,8 @@ struct FetchSlots {
     }
 
     /// Queues a caller that found no free slot; it resumes holding one.
-    mutating func wait(for room: RoomId, _ continuation: CheckedContinuation<Void, Never>) {
-        waiting.append(SlotWaiter(room: room, continuation: continuation))
+    mutating func wait(for room: RoomId, _ resumer: TrackedResumer<Void, Never>) {
+        waiting.append(SlotWaiter(room: room, resumer: resumer))
     }
 
     /// Frees a slot of `room` and hands free slots to waiters.
@@ -181,7 +181,7 @@ struct FetchSlots {
         while let index = waiting.firstIndex(where: { admits($0.room) }) {
             let waiter = waiting.remove(at: index)
             running[waiter.room, default: 0] += 1
-            waiter.continuation.resume()
+            waiter.resumer.resume(returning: ())
         }
     }
 
@@ -195,7 +195,7 @@ struct FetchSlots {
 enum SlotGrant: Sendable, Equatable {
     /// The caller holds a slot and releases it after its request.
     case acquired
-    /// No slot was free: the caller queues through `FetchSlots.wait(for:_:)` and resumes holding one.
+    /// No slot was free: the caller queues through `FetchSlots.wait(for:_:)` inside `TrackedContinuation.wait` and resumes holding one.
     case mustWait
 }
 
@@ -203,8 +203,8 @@ enum SlotGrant: Sendable, Equatable {
 private struct SlotWaiter {
     /// The room it fetches in.
     let room: RoomId
-    /// Resumes it.
-    let continuation: CheckedContinuation<Void, Never>
+    /// Resumes it (a tracked wait, backbone 3.7).
+    let resumer: TrackedResumer<Void, Never>
 }
 
 /// Whether an event row exists.

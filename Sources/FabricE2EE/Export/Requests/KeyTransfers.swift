@@ -18,13 +18,16 @@ package final class KeyTransfers<Request: Sendable, Outcome: Sendable>: Sendable
     /// Waiting and finished requests.
     private let state = Mutex(KeyTransferState<Request, Outcome>())
     /// Where finished requests are announced.
-    private let announce: AsyncStream<KeyTransferCompletion<Outcome>>.Continuation
-    /// Every finished request, in order.
-    package let completions: AsyncStream<KeyTransferCompletion<Outcome>>
+    private let announce: TrackedStream<KeyTransferCompletion<Outcome>>.Continuation
+    /// Every finished request, in order: a `TrackedStream` (backbone 3.7), so a tracked reader waiting for the next
+    /// completion is parked.
+    package let completions: TrackedStream<KeyTransferCompletion<Outcome>>
 
     /// An empty queue.
     package init() {
-        (completions, announce) = AsyncStream.makeStream(bufferingPolicy: .unbounded)
+        let pair = TrackedStream<KeyTransferCompletion<Outcome>>.makeStream(bufferingPolicy: .unbounded)
+        completions = pair.stream
+        announce = pair.continuation
     }
 
     /// Queues `request`; the caller wakes the job drain.

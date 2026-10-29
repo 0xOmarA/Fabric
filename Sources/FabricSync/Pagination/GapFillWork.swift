@@ -117,8 +117,8 @@ package actor GapFillThrottle {
         }
         arrivals &+= 1
         let arrival = arrivals
-        await withCheckedContinuation { continuation in
-            waiting.append(ThrottleWaiter(priority: priority, arrival: arrival, continuation: continuation))
+        await TrackedContinuation.wait { (resumer: TrackedResumer<Void, Never>) in
+            waiting.append(ThrottleWaiter(priority: priority, arrival: arrival, resumer: resumer))
             waiting.sort { $0.priority == $1.priority ? $0.arrival < $1.arrival : $0.priority < $1.priority }
         }
     }
@@ -129,7 +129,7 @@ package actor GapFillThrottle {
             running = max(running - 1, 0)
             return
         }
-        waiting.removeFirst().continuation.resume()
+        waiting.removeFirst().resumer.resume(returning: ())
     }
 
     /// Pages in flight now.
@@ -144,6 +144,6 @@ private struct ThrottleWaiter {
     let priority: GapPriority
     /// When it arrived.
     let arrival: UInt64
-    /// Resumes it holding the slot.
-    let continuation: CheckedContinuation<Void, Never>
+    /// Resumes it holding the slot (a tracked wait, backbone 3.7).
+    let resumer: TrackedResumer<Void, Never>
 }

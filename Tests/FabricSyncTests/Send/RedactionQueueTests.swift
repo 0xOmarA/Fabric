@@ -4,6 +4,7 @@ import FabricJSON
 import FabricStore
 import FabricSync
 import FabricTestScratchTesting
+import FabricTestTime
 import FabricWork
 import Foundation
 import Testing
@@ -30,7 +31,7 @@ struct RedactionQueueTests {
         try await harness.submit(text)
 
         // Act
-        try await harness.runEngine(on: ManualClock().timeSource) { snapshot throws(StoreFailure) in
+        try await harness.runEngine(on: ManualTimeSource().timeSource) { snapshot throws(StoreFailure) in
             let sent = try SendFailureTests.isSent(text.transaction, in: snapshot)
             guard !sent else {
                 return true
@@ -66,7 +67,7 @@ struct RedactionQueueTests {
         let removal = RedactCommand(room: SendHarness.room, target: .event(target), reason: .none, transaction: .generate())
         harness.server.refuseRedactions(1, with: .forbidden, status: 403)
         let removalIntent = try await harness.submit(removal)
-        try await harness.runEngine(on: ManualClock().timeSource) { snapshot throws(StoreFailure) in
+        try await harness.runEngine(on: ManualTimeSource().timeSource) { snapshot throws(StoreFailure) in
             let gone = try IntentRecords.header(of: removalIntent, in: snapshot) == .noRow
             guard !gone else {
                 return true
@@ -108,13 +109,13 @@ struct RedactionQueueTests {
         try await harness.submit(removal)
 
         // Act
-        let behindTheText = try await harness.runEngine(on: ManualClock().timeSource) { snapshot throws(StoreFailure) -> [EventId: PendingRedaction]? in
+        let behindTheText = try await harness.runEngine(on: ManualTimeSource().timeSource) { snapshot throws(StoreFailure) -> [EventId: PendingRedaction]? in
             guard case .found(let record) = try OutgoingRows.record(of: text.transaction, in: snapshot), record.phase == .sending else {
                 return nil
             }
             return try OutgoingRedactions.pending(in: SendHarness.room, account: SendHarness.me, in: snapshot)
         }
-        let answered = try await harness.runEngine(on: ManualClock().timeSource) { snapshot throws(StoreFailure) -> [EventId: PendingRedaction]? in
+        let answered = try await harness.runEngine(on: ManualTimeSource().timeSource) { snapshot throws(StoreFailure) -> [EventId: PendingRedaction]? in
             let pending = try OutgoingRedactions.pending(in: SendHarness.room, account: SendHarness.me, in: snapshot)
             guard try OutgoingRows.record(of: unsend.transaction, in: snapshot).isSent, try OutgoingRows.record(of: removal.transaction, in: snapshot).isSent
             else {
@@ -151,7 +152,7 @@ struct RedactionQueueTests {
         try await harness.submit(later)
 
         // Act
-        let pending = try await harness.runEngine(on: ManualClock().timeSource, conditions: Offline()) { snapshot throws(StoreFailure) -> [EventId: PendingRedaction]? in
+        let pending = try await harness.runEngine(on: ManualTimeSource().timeSource, conditions: Offline()) { snapshot throws(StoreFailure) -> [EventId: PendingRedaction]? in
             guard case .found(let record) = try OutgoingRows.record(of: later.transaction, in: snapshot),
                 case .found(let header) = try IntentRecords.header(of: record.intent, in: snapshot), header.step == SendRoomEventStep.awaitPrerequisites.rawValue
             else {
