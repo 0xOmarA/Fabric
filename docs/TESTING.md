@@ -144,9 +144,23 @@ During the overhaul T3 is replaced by the transition rule:
 - Coverage gaps are tracked files that map to source paths: the pending lines of `scripts/test-verdicts.txt` (deleted tests not yet replaced) and `scripts/coverage-suspended.txt` (the functional and count clauses of Budget suites that stop gating once `bench` leaves `all`, each with its replacement package; CR-W13-16). A change touching one of those paths waits for the replacement package or brings its own deterministic tests for those clauses. The daily health run runs the Budget half of `bench`, non-gating, and turns a functional failure into a fix item.
 - A legacy test that fails on the branch runs once on the merge base. If it fails there too, it goes to flake intake. If it passes there, it blocks the change.
 
+### Selecting the affected tests
+
+`scripts/affected.py` (`scripts/test.sh affected [--base REF]` runs its selection; CR-W13-45) maps every path that differs from the merge base of HEAD and the base (default `develop`, uncommitted and untracked files included):
+
+- Wide paths (`Package.swift`, `Package.resolved`, `scripts/test.sh`, `scripts/lint.sh`, `Sources/FabricTest*`, `Sources/FabricCore`) select only their own tests and are listed as wide. The caller applies the tier rule above.
+- `docs/**` and Markdown outside `Sources/`, `Tests/` and `scripts/` run lint only.
+- `Sources/<T>` selects every test target that depends on T, directly or not, through `Package.swift` (`swift package dump-package`, cached by the manifest's hash in `.build/affected/`) and the target edges of `scripts/test-runtime-edges.txt` (executables a test launches from the build products folder).
+- The targets of `scripts/area-map.json` (integration, interop, system, ui, design) run only the areas whose modules or source folders the change touches. A module's own test target runs whole when no area names the folder. Any other target the graph reaches with no matching area is reported as narrowed out and left to the health run.
+- A test file selects its area. A changed file without tests (support code) selects its whole target.
+- The path edges of `scripts/test-runtime-edges.txt` add what reads a path at run time: peer folders, shared fixtures, scripts other tests run, `Localization`, `Packaging`. `none` marks a path nothing reads; `not-run` one only opt-in runs use.
+- `scripts/**` selects FabricToolingTests, and lint's inputs also run lint. Any other path is unknown and runs everything.
+
+Each suite of `scripts/test.sh` gets one `--filter` pattern: whole targets by module, areas by their test files' names, which end every test ID. FabricToolingTests checks the mapping against what the tests do: every test that launches a built executable, names a repository file in code or drives a peer must be selected by a change to it. A file counts as named when its path is a string literal of its own (or a folder an interpolated path is built under); a path that more literal text follows, such as the location in an expected lint finding or a line of a fixture's allow list, is text. When a test starts reading a new file, add the edge in the same change.
+
 Interim tools, until E-AFFECTED and E-ADMIT-GATE land (P0-PROCESS, CR-W13-21). They live in the untracked, shared `.tools/process` and keep their state in the main checkout's `.build/process`:
 
-- `verifykit tiers` prints a change's T1 and T2 checks under the transition rule. It reads `.build/process/targets.json`, which also holds the interim area map: the production folders each area folder of the four big targets is the primary test of.
+- `verifykit tiers` prints a change's T1 and T2 checks under the transition rule. It reads `.build/process/targets.json`, which also holds the interim area map: the production folders each area folder of the four big targets is the primary test of. `scripts/area-map.json` is the checked-in successor of that map.
 - `verifykit scan` greps the changed lines and changed `@Test` bodies for L17 to L21 and L28. It also refuses a test in a changed file that reuses an ID from `scripts/test-verdicts.txt`.
 - `verifykit admit` admits the tests whose own files changed, plus one 20-repetition run of a changed support module's self-tests. It runs 20 repetitions of the enclosing suites and a serial pass judged on median and ceiling. The serial pass also refuses a test that failed or did not finish and a changed test that missed an iteration. A non-zero exit with no failed test to blame (no failed or unfinished one in the serial pass) is an error. It has no contention pass; E-ADMIT-GATE adds that.
 - `verifykit mutate-one` applies one mutation, runs once and restores the file byte for byte.
