@@ -93,8 +93,9 @@ enum OperationProgram {
         ProgramStep(3, .finish),
     ]
 
-    /// `adoptIdentity`: open the secrets with the entered key, keep the ones that derive the published keys,
-    /// sign this device, and sign the backup version when its key matched (EI 1.24, 1.27 trust by key match).
+    /// `adoptIdentity`: open the secrets with the entered key and read the backup version with them, keep the secrets
+    /// that derive the published keys and the backup key that opens the version read, sign this device, and sign the
+    /// backup version when its key matched (EI 1.24, 1.27 trust by key match).
     private static let adoptIdentity: [ProgramStep] = [
         ProgramStep(1, .check(.unlockSecrets)),
         ProgramStep(2, .signDevice),

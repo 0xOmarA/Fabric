@@ -95,7 +95,8 @@ struct SecurityRepairActionTests {
     }
 
     /// Each repair the configuration verdict can name maps to its offer, and each offer, given the user's input, to the
-    /// actions the gateway runs for it; the repairs no action performs yet say so instead of mapping to nothing.
+    /// actions the gateway runs for it; the one repair no action performs yet (resuming an operation) says so instead of
+    /// mapping to nothing.
     @Test func everyKeyStorageRepairMapsToTheActionsThatPerformIt() throws {
         // Arrange
         let operation = IntentID.random()
@@ -114,16 +115,20 @@ struct SecurityRepairActionTests {
         #expect(
             offers == [
                 .waitForData, .nothing, .setUpRecovery, .reencryptUnderDefault(secret: .crossSigningMaster, key: Self.otherKey), .storeHeldSecrets,
-                .enterRecoveryOrResetBackup, .notYetAvailable(.resumeOperation(operation)), .notYetAvailable(.dropStaleKeysAndReverify([.master])),
+                .enterRecoveryOrResetBackup, .notYetAvailable(.resumeOperation(operation)), .verifyThisDevice,
                 .removeOtherCopies(.megolmBackupV1, [Self.otherKey]), .enterRecoveryOrResetBackup,
             ])
         #expect(
             actions == [
                 [], [], [.setUpRecovery(.randomKey)], [.reencryptUnderDefault(defaultKey: Self.entry, otherKey: Self.otherEntry)],
-                [.storeHeldSecrets(Self.entry)], [.enterRecovery(Self.entry), .resetBackup], [], [],
+                [.storeHeldSecrets(Self.entry)], [.enterRecovery(Self.entry), .resetBackup], [], [.startVerification(.ownDevices)],
                 [.removeOtherCopies(.megolmBackupV1, [Self.otherKey])], [.enterRecovery(Self.entry), .resetBackup],
             ])
-        #expect(withoutInput == [[], [], [], [], [], [.resetBackup], [], [], [.removeOtherCopies(.megolmBackupV1, [Self.otherKey])], [.resetBackup]])
+        #expect(
+            withoutInput == [
+                [], [], [], [], [], [.resetBackup], [], [.startVerification(.ownDevices)], [.removeOtherCopies(.megolmBackupV1, [Self.otherKey])],
+                [.resetBackup],
+            ])
     }
 
     /// A model over `gateway` with a clock the test controls.

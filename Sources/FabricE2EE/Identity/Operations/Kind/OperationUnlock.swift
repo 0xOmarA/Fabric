@@ -18,7 +18,8 @@ struct OperationUnlock {
     /// The kind's context.
     let context: IdentityOperationContext
 
-    /// `adoptIdentity`: the documents of `SecretName.held` in order, then the own keys.
+    /// `adoptIdentity`: the documents of `SecretName.held` in order and the backup version read with them, then the own
+    /// keys. The version read decides the backup in this transaction (EI 1.27), never a store that has not read one.
     func decide(_ results: [CheckResult], keys: DeviceKeysQueryResult?, _ payload: IdentityOperationPayload, in txn: inout WriteTransaction)
         throws(StoreFailure) -> StepResult<IdentityOperationStep, IdentityOperationPayload>
     {

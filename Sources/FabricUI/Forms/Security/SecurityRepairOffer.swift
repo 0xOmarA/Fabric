@@ -28,8 +28,12 @@ nonisolated package enum SecurityRepairOffer: Sendable, Equatable {
     case enterRecoveryOrResetBackup
     /// Remove the other copies after the user confirms (`SecurityAction.removeOtherCopies`).
     case removeOtherCopies(SecretName, [SecretStorageKeyId])
-    /// A repair no security action performs yet: resuming an identity operation's publication (`resumeOperation`; the
-    /// journal resumes it by itself at the next acquisition) and dropping stale private keys (`dropStaleKeysAndReverify`).
+    /// Verify this device again (`SecurityAction.startVerification(.ownDevices)`): the repair of
+    /// `privateKeysMismatchPublished`, whose stale keys are useless once another device reset the identity; the
+    /// verification's secret sharing replaces them (EI 1.24 step 2). No action drops them on its own.
+    case verifyThisDevice
+    /// A repair no security action performs yet: resuming an identity operation's publication (`resumeOperation`; its
+    /// journal resumes by itself at the next acquisition, and a parked one waits for the answer its own prompt asks for).
     case notYetAvailable(ConfigurationRepair)
 
     /// The offer of `repair`.
@@ -42,7 +46,8 @@ nonisolated package enum SecurityRepairOffer: Sendable, Equatable {
         case .reencryptUnderDefault(let secret, let key): self = .reencryptUnderDefault(secret: secret, key: key)
         case .adoptBackupKeyOrResetBackup, .enterRecoveryKeyOrResetBackup: self = .enterRecoveryOrResetBackup
         case .removeOtherCopies(let secret, let keys): self = .removeOtherCopies(secret, keys)
-        case .resumeOperation, .dropStaleKeysAndReverify: self = .notYetAvailable(repair)
+        case .dropStaleKeysAndReverify: self = .verifyThisDevice
+        case .resumeOperation: self = .notYetAvailable(repair)
         }
     }
 
@@ -58,6 +63,7 @@ nonisolated package enum SecurityRepairOffer: Sendable, Equatable {
         case .reencryptUnderDefault: recovery.map { [.reencryptUnderDefault(defaultKey: $0, otherKey: otherKey)] } ?? []
         case .enterRecoveryOrResetBackup: (recovery.map { [SecurityAction.enterRecovery($0)] } ?? []) + [.resetBackup]
         case .removeOtherCopies(let secret, let keys): [.removeOtherCopies(secret, keys)]
+        case .verifyThisDevice: [.startVerification(.ownDevices)]
         }
     }
 }
