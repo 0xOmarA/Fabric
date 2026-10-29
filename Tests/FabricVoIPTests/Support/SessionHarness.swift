@@ -1,5 +1,6 @@
 import FabricCore
 import FabricJSON
+import FabricTestTime
 import FabricVoIP
 
 /// A registry for `alice` over the fake engine, the fake sender and a manual clock.
@@ -17,22 +18,22 @@ struct SessionHarness {
     let engine: FakeEngine
     /// The signalling path.
     let sender: FakeSender
-    /// The clock.
-    let clock: ManualClock
+    /// The clocks the registry measures its deadlines on.
+    let time: ManualTimeSource
 
     /// A fresh registry handing out `servers`.
     init(servers: [IceServer] = []) {
         engine = FakeEngine()
         sender = FakeSender()
-        clock = ManualClock()
+        time = ManualTimeSource()
         registry = CallSessionRegistry(
             ownUser: Self.alice, engine: engine, sender: sender, iceServers: FixedIceServers(servers: servers),
-            time: TimeSource(continuous: clock, suspending: clock))
+            time: time.timeSource)
     }
 
-    /// Moves the clock and applies the deadlines it passed.
+    /// Moves the clocks and applies the deadlines they passed.
     func advance(_ duration: Duration) async {
-        clock.advance(by: duration)
+        await time.advance(by: duration)
         await registry.fireDueTimers()
     }
 

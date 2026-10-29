@@ -65,8 +65,10 @@ final class ScriptedEngine: CallMediaEngine {
     func shareScreen(_ session: MediaSessionID, _ selection: ScreenShareSelection) async throws(CallMediaFailure) {}
 
     /// A stream that ends with the session.
-    func events(_ session: MediaSessionID) -> AsyncStream<CallMediaEvent> {
-        AsyncStream { $0.finish() }
+    func events(_ session: MediaSessionID) -> TrackedStream<CallMediaEvent> {
+        let events = TrackedStream<CallMediaEvent>.makeStream()
+        events.continuation.finish()
+        return events.stream
     }
 
     /// Records the end.

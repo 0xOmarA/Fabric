@@ -2043,7 +2043,13 @@ Triggers: the in-process change feed when `notificationLedger` is dirty
 (coalesced to 50 ms; a feed wakeup whose records an earlier wakeup already
 took triggers nothing, CR-W13-9), component start, `didWake`, activation (UI role), the
 5-minute safety pass, and a presenter error (retried under the backbone
-`RetryPolicy`; `posterStalled` after 5 minutes without progress). A request
+`RetryPolicy`; `posterStalled` after 5 minutes without progress). The loop
+waits for a trigger or its timed pass with one `OpenedClock.wait(for:or:since:)`
+on awake time over the `ReconcileSignal`'s `WakeSignal` (the 50 ms coalescing
+follows a signal only; a timed pass runs at its instant); its feed and loop
+children, the last pass and its 1 s bound, and passes queued behind a running
+one are tracked waits of the time source's activity (BB 3.7, CR-W13-42), and
+`UserNotificationPresenter`'s center answers are `ExternalWait`s. A request
 the presenter refuses as invalid becomes `rejected(.presenterRejected)` with an
 `error` log, so one bad request never blocks the lane. Ring re-alerts are
 ordinary decisions: `LedgerDeadlines` commits a `re-alert` (1.8.2) for each

@@ -1,4 +1,5 @@
 package import FabricAPI
+package import FabricCore
 internal import FabricCrypto
 package import FabricProtocol
 
@@ -28,12 +29,12 @@ package enum MediaFetchState: Sendable, Equatable {
 /// When a failed fetch may run again.
 ///
 /// `at` carries a reading of the repository's awake clock instead of the `ContinuousClock.Instant` ES 1.5.2
-/// sketched: the clocks are injected (Law 14; the same shape as FabricNet's `NetInstant`, CR-W3-1), and the
+/// sketched: the clocks are injected (Law 14; the `ClockReading` of an `OpenedClock`, CR-W13-19), and the
 /// hourly attempt budget is measured in awake time, so backoff is too; a wake is a network epoch, which
 /// re-arms every waiting resource anyway.
 package enum MediaRetry: Sendable, Equatable {
     /// At this instant (backoff), counted against the hourly budget.
-    case at(MediaInstant)
+    case at(ClockReading)
     /// On the next network epoch (wake, path change).
     case afterNetworkChange
     /// Only on explicit user action (hash mismatch, unsupported format, too large).

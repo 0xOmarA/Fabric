@@ -7,7 +7,7 @@
 /// (ES E5). Synthetic video is kept under both policies, because it touches no device.
 ///
 /// ```swift
-/// let engine = WebRTCCallEngine(configuration: .automated)
+/// let engine = WebRTCCallEngine(configuration: .automated, time: time.timeSource)
 /// ```
 package struct CallMediaConfiguration: Sendable, Equatable {
     /// Whether the engine may ask the user for capture access.
