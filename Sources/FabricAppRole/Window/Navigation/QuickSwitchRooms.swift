@@ -14,7 +14,7 @@ internal import os
 /// Titles come from the room summaries of the same snapshot, formatted as the room list formats them.
 ///
 /// ```swift
-/// let switcher = QuickSwitcherController(source: QuickSwitchRooms(readers: readers, directory: searches.directory, listed: list.displayed, locale: locale))
+/// let switcher = QuickSwitcherController(source: QuickSwitchRooms(readers: readers, directory: searches.directory, listed: list.displayed, locale: locale), presentation: .onScreen)
 /// ```
 nonisolated package struct QuickSwitchRooms: QuickSwitcherSource {
     /// The account's reader pool.

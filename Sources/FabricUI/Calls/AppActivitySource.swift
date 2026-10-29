@@ -1,4 +1,5 @@
 internal import AppKit
+internal import FabricPresentation
 
 /// Where the call surfaces learn whether the app is frontmost.
 ///
@@ -15,25 +16,17 @@ package protocol AppActivitySource: AnyObject {
 
 /// A subscription to activity changes; releasing it ends the subscription.
 package final class ActivityObservation {
-    /// The notification observers to remove.
-    private var tokens: [any NSObjectProtocol]
+    /// The notification observations, ended with this one.
+    private let observations: [NotificationObservation]
 
-    /// An observation owning `tokens`.
-    init(tokens: [any NSObjectProtocol]) {
-        self.tokens = tokens
+    /// An observation owning `observations`.
+    init(observations: [NotificationObservation]) {
+        self.observations = observations
     }
 
     /// An observation that owns nothing, for sources that never change.
     package init() {
-        tokens = []
-    }
-
-    /// Removes the observers.
-    isolated deinit {
-        for token in tokens {
-            NotificationCenter.default.removeObserver(token)
-        }
-        tokens = []
+        observations = []
     }
 }
 
@@ -49,13 +42,16 @@ package final class ApplicationActivity: AppActivitySource {
 
     /// Observes activation and deactivation.
     package func observe(_ onChange: @escaping @MainActor (AppActivity) -> Void) -> ActivityObservation {
-        let center = NotificationCenter.default
-        let became = center.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in
-            MainActor.assumeIsolated { onChange(.active) }
+        let became = NotificationObservation(
+            center: .default, names: [NSApplication.didBecomeActiveNotification], object: nil, delivery: .mainQueue
+        ) {
+            onChange(.active)
         }
-        let resigned = center.addObserver(forName: NSApplication.didResignActiveNotification, object: nil, queue: .main) { _ in
-            MainActor.assumeIsolated { onChange(.inactive) }
+        let resigned = NotificationObservation(
+            center: .default, names: [NSApplication.didResignActiveNotification], object: nil, delivery: .mainQueue
+        ) {
+            onChange(.inactive)
         }
-        return ActivityObservation(tokens: [became, resigned])
+        return ActivityObservation(observations: [became, resigned])
     }
 }

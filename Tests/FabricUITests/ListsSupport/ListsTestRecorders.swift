@@ -118,12 +118,12 @@ final class RecordingAttentionSink: AttentionSink {
 /// for the first evaluation at or after an instant.
 final class DecisionRecorder: ReceiptSink {
     /// The clock decisions are stamped with.
-    private let clock: SteppedClock
+    private let clock: any InstantClock
     /// The decisions and the waiting tests.
     private let state = Mutex(DecisionState())
 
     /// A recorder stamping with `clock`.
-    init(clock: SteppedClock) {
+    init(clock: any InstantClock) {
         self.clock = clock
     }
 
@@ -221,5 +221,32 @@ final class ListsPagination: PaginationRequesting {
     func paginate(_ demand: PaginationDemand) async -> PaginationResult {
         received.withLock { $0.append(demand) }
         return .nothingToFill
+    }
+}
+
+/// The system-wide input idle time as a test drives it: the time since the last input the test recorded, read
+/// against the test's clock, so idleness grows with the clock and no real input reaches the test.
+final class SteppedIdle: InputIdleSource {
+    /// The clock idleness is measured on.
+    private let clock: any InstantClock
+    /// The last input anywhere in the session.
+    private let lastInput: Mutex<ContinuousClock.Instant>
+
+    /// Idleness measured on `clock`, with input at the clock's current instant.
+    init(clock: any InstantClock) {
+        self.clock = clock
+        lastInput = Mutex(clock.now())
+    }
+
+    /// Records input elsewhere in the session now.
+    func inputNow() {
+        let now = clock.now()
+        lastInput.withLock { $0 = now }
+    }
+
+    /// The time since the last recorded input.
+    func idleNow() -> Duration {
+        let last = lastInput.withLock { $0 }
+        return clock.now() - last
     }
 }
