@@ -71,7 +71,7 @@ struct EphemeralHarness {
     /// time.
     func run(_ intent: IntentID) async throws -> IntentOutcome {
         let engine = IntentEngine(
-            writer: fixture.writer, readers: fixture.readers, feed: fixture.feed, kinds: kinds, conditions: AlwaysOnline(), jitter: .none)
+            writer: fixture.writer, readers: fixture.readers, feed: fixture.feed, kinds: kinds, conditions: AlwaysOnline(), time: .system, jitter: .none)
         let task = Task { try await engine.run() }
         let outcome = await engine.handle(for: intent).outcome()
         task.cancel()
