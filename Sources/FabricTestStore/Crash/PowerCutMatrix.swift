@@ -406,11 +406,11 @@ private struct PowerCutCalls {
     /// step (between two steps, where the previous one has returned), and after the last call. The writes between
     /// two such instants are not cut one by one: a cut before the next sync holds all of them unsynced, and the
     /// seeded-subset and torn models leave every subset and prefix of them on the medium, while the steps that had
-    /// returned are the same.
+    /// returned are the same. A folder's sync shares the ordinal of the file call that made it, so the file decides.
     func cutPoints(callsAfterStep: [Int], around files: (String) -> Bool) -> [PowerCutPoint] {
         let total = count
         var ordinals = Set<Int>()
-        for event in events where files(event.file) {
+        for event in events where event.role != .directory && files(event.file) {
             switch event.operation {
             case .sync, .truncate, .delete:
                 ordinals.insert(event.ordinal)
