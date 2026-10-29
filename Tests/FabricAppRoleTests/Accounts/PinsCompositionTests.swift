@@ -177,7 +177,11 @@ struct PinsCompositionTests {
     }
 
     /// The server's `/sync` brings the notices room joined and tagged, pinning a notice its timeline lacks: the window's
-    /// notices watcher fetches that pin by ID through the account's event loader, once, and then shows it as active.
+    /// notices watcher fetches that pin by ID through the account's event loader, once, and shows it as active.
+    ///
+    /// The watcher reads again only after the fetches of its previous read ended, so once it has seen the pin missing, a
+    /// second `/sync` that pins a notice it carries in its timeline ends the wait whether or not the fetch happened: the
+    /// first read that shows the second notice shows the first one too exactly when the fetch stored it.
     @Test func pinnedNoticeMissingFromTheTimelineIsFetchedOnceAndShown() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1) { scene, _ in
@@ -185,23 +189,19 @@ struct PinsCompositionTests {
             scene.transport.answer(.get, Self.limitEventPath, status: 200, body: Self.limitEventJSON)
         }
         let notices = open.session.serverNotices
-        let readers = open.session.surface.readers
+        let second = try EventId("$second:fabric.test")
+        await Self.untilObserved { !notices.current.missing.isEmpty || !notices.current.notices.isEmpty }
 
         // Act
-        let missing = await CommitWait.until(feed: open.session.surface.feed) { () async -> [PinnedEventReference]? in
-            let read = try? await readers.read { snapshot throws(StoreFailure) in
-                try ActiveServerNoticesReading(plaintext: DecryptedRelationPlaintext()).read(in: snapshot)
-            }
-            return read.flatMap { $0.value.missing.isEmpty ? nil : $0.value.missing }
-        }
-        await Self.untilObserved { !notices.current.notices.isEmpty }
+        open.scene.transport.answer(.get, Self.syncPath, status: 200, body: Self.secondNoticeSync)
+        await Self.untilObserved { notices.current.notices.contains { $0.event == second } }
         let current = notices.current
         let fetches = open.scene.transport.count(.get, Self.limitEventPath)
         await open.close()
 
         // Assert
-        #expect(missing == [PinnedEventReference(room: Self.noticesRoom, event: try EventId("$limit:fabric.test"))])
-        #expect(current.notices == [Self.activeLimitNotice])
+        #expect(current.notices.map(\.event) == [try EventId("$limit:fabric.test"), second])
+        #expect(current.notices.first == Self.activeLimitNotice)
         #expect(current.missing.isEmpty)
         #expect(fetches == 1)
     }
@@ -273,6 +273,15 @@ struct PinsCompositionTests {
     static let activeLimitNotice = ActiveServerNotice(
         room: noticesRoom, event: try! EventId("$limit:fabric.test"), body: UserText("Monthly active user limit reached"),
         noticeType: .usageLimitReached, adminContact: "mailto:admin@fabric.test", limitType: .monthlyActiveUser)
+
+    /// A later `/sync` answer of the joined notices room: a new pinned list naming the usage-limit notice and a second
+    /// notice, which its timeline carries.
+    static let secondNoticeSync = #"""
+        {"next_batch":"s-second","rooms":{"join":{"!notices:fabric.test":{\#
+        "state":{"events":[\#
+        {"event_id":"$notices-pins2:fabric.test","type":"m.room.pinned_events","state_key":"","sender":"@notices:fabric.test","origin_server_ts":1700000000010,"content":{"pinned":["$limit:fabric.test","$second:fabric.test"]}}]},\#
+        "timeline":{"events":[{"event_id":"$second:fabric.test","type":"m.room.message","sender":"@notices:fabric.test","origin_server_ts":1700000000011,"content":\#(limitContent)}],"limited":false}}}}}
+        """#
 
     /// A `/sync` answer inviting the account to the server-notices room: its stripped name, join rule and the invite.
     static let noticesInviteSync = #"""
