@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricPresentation
 
 /// The four accessibility display settings Fabric's own drawing follows (DESIGN.md 2.1, 2.9, 2.10).
 ///
@@ -98,8 +99,8 @@ package final class DisplayOptionsSource {
     private let origin: DisplayOptionsOrigin
     /// The current options.
     private var stored: DisplayOptions
-    /// The observer of the workspace's notification, kept while the source lives.
-    private var observer: (any NSObjectProtocol)?
+    /// The observation of the workspace's notification, kept while the source lives.
+    private var observation: NotificationObservation?
 
     /// A source over `origin` starting at `options`.
     private init(origin: DisplayOptionsOrigin, options: DisplayOptions) {
@@ -111,12 +112,11 @@ package final class DisplayOptionsSource {
     /// `accessibilityDisplayOptionsDidChangeNotification`.
     package static func system(workspace: NSWorkspace = .shared) -> DisplayOptionsSource {
         let source = DisplayOptionsSource(origin: .workspace(workspace), options: .reading(workspace))
-        source.observer = workspace.notificationCenter.addObserver(
-            forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: workspace, queue: .main
-        ) { [weak source] _ in
-            MainActor.assumeIsolated {
-                source?.refresh()
-            }
+        source.observation = NotificationObservation(
+            center: workspace.notificationCenter, names: [NSWorkspace.accessibilityDisplayOptionsDidChangeNotification], object: workspace,
+            delivery: .mainQueue
+        ) { [weak source] in
+            source?.refresh()
         }
         return source
     }
@@ -169,13 +169,6 @@ package final class DisplayOptionsSource {
         stored = options
         for handler in handlers.values {
             handler(options)
-        }
-    }
-
-    /// Stops observing the workspace.
-    isolated deinit {
-        if let observer, case .workspace(let workspace) = origin {
-            workspace.notificationCenter.removeObserver(observer)
         }
     }
 }

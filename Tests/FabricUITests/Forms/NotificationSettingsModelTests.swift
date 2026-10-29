@@ -2,6 +2,7 @@ import FabricAPI
 import FabricNotify
 import FabricRuntime
 import Synchronization
+import FabricTestTime
 import Testing
 
 @testable import FabricUI
@@ -44,8 +45,8 @@ struct NotificationSettingsModelTests {
         groupRooms: .everyMessage, directChats: .on, calls: .on, invites: .on, keywords: ["fabric"], everythingOff: false)
 
     /// A pane over `controller`.
-    private static func model(_ controller: ScriptedNotificationController, clock: ManualTestClock = ManualTestClock()) -> NotificationSettingsModel {
-        NotificationSettingsModel(snapshot: snapshot, controller: controller, clock: clock)
+    private static func model(_ controller: ScriptedNotificationController, time: ManualTimeSource = ManualTimeSource()) -> NotificationSettingsModel {
+        NotificationSettingsModel(snapshot: snapshot, controller: controller, time: time.timeSource)
     }
 
     /// An applied change clears its wait and leaves no notice; the pane still shows the snapshot read back.
@@ -82,18 +83,18 @@ struct NotificationSettingsModelTests {
     @Test(.timeLimit(.minutes(1))) func silentChangeTimesOutAndItsLateAnswerIsDiscarded() async {
         // Arrange
         let release = Gate()
-        let clock = ManualTestClock()
+        let time = ManualTimeSource()
         let controller = ScriptedNotificationController {
             await release.wait()
             return .applied
         }
-        let model = Self.model(controller, clock: clock)
+        let model = Self.model(controller, time: time)
         model.apply(.rule(.calls(.off)))
         await controller.waitForChanges(1)
-        await yieldUntil { clock.sleeperCount > 0 }
+        await time.clock(of: .continuous).sleepers(atLeast: 1)
 
         // Act
-        clock.advance(by: NotificationSettingsModel.limit)
+        await time.advance(by: NotificationSettingsModel.limit)
         let timedOut = await awaitState(of: model) { $0.notice != nil }
         await release.open()
         await yieldUntil { model.discardedResults >= 1 }

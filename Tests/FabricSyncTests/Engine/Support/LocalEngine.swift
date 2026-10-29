@@ -14,8 +14,9 @@ import Synchronization
 /// requests from a script instead of a server: the engine tests that need bodies no test server can produce
 /// (40,000 members, a 1,500-room catch-up) or exact failure sequences run here.
 ///
-/// The store has DC's projections over EI's decrypted payloads and the intent kinds the applier creates work through;
-/// it has no Olm account, so to-device events are skipped by EI (none of these tests send any).
+/// The store has DC's projections over EI's decrypted payloads and the intent kinds the applier creates work through
+/// (the shared-document edits among them, which an accepted direct invite queues for `m.direct`); it has no Olm
+/// account, so to-device events are skipped by EI (none of these tests send any).
 struct LocalEngine: Sendable {
     /// The account's user.
     static let me = try! UserId("@me:example.org")
@@ -61,6 +62,9 @@ struct LocalEngine: Sendable {
         try kinds.register(ResolveSendersKind(sender: server, account: fixture.store.account))
         try kinds.register(VerifyOwnMembershipKind(sender: server, account: fixture.store.account, user: me, kinds: kinds))
         try kinds.register(QueryKeysKind(device: own, sender: server))
+        let editor = SharedDocumentEditor(account: me, accountKey: fixture.store.account, sender: server)
+        try kinds.register(SharedDocumentEditKind<UserDocuments>(editor: editor))
+        try kinds.register(SharedDocumentEditKind<IdentityDocuments>(editor: editor))
         let sources = DecryptionSources(events: StoredEncryptedEvents(), membership: LocalMembership(), relevance: LocalRelevance(), backup: NoKeyBackup())
         return LocalEngine(
             fixture: fixture, writer: writer, readers: readers, feed: feed, kinds: kinds,

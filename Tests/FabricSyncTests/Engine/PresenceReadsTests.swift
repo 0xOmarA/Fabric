@@ -3,6 +3,7 @@ import FabricCore
 import FabricJSON
 import FabricSync
 import FabricTestScratchTesting
+import FabricTestTime
 import Foundation
 import Synchronization
 import Testing
@@ -22,7 +23,7 @@ struct PresenceReadsTests {
     @Test func presenceFetchedOnDemandUpdatesTheMapWithFreshLastActive() async throws {
         // Arrange
         let server = HeldPresenceServer()
-        let time = ImmediateClock().timeSource
+        let time = ManualTimeSource().timeSource
         let asked = time.continuousNow
         let ephemeral = EphemeralState()
         let reads = PresenceReads(sender: server, account: Self.account, ephemeral: ephemeral, time: time)
@@ -50,7 +51,7 @@ struct PresenceReadsTests {
         let local = try await LocalEngine.make()
         let sync = GatedSyncServer()
         let server = HeldPresenceServer()
-        let time = ImmediateClock().timeSource
+        let time = ManualTimeSource().timeSource
         let asked = time.continuousNow
         let ephemeral = EphemeralState()
         let stop = SyncStopSwitch()
@@ -80,7 +81,7 @@ struct PresenceReadsTests {
     @Test func presenceReadsOfOneUserShareOneRequest() async throws {
         // Arrange
         let server = HeldPresenceServer()
-        let time = ImmediateClock().timeSource
+        let time = ManualTimeSource().timeSource
         let reads = PresenceReads(sender: server, account: Self.account, ephemeral: EphemeralState(), time: time)
         let first = Task { await reads.refresh(Self.alice) }
         await server.requests(atLeast: 1)
@@ -153,7 +154,7 @@ final class HeldPresenceServer: RequestSender {
         do {
             let response = try E.decode(HTTPResponse(status: 200, body: .memory(body)))
             return Received(
-                value: response, receivedAt: ImmediateClock().timeSource.continuousNow, serverDate: .unknown(.notReportedByServer),
+                value: response, receivedAt: ManualTimeSource().timeSource.continuousNow, serverDate: .unknown(.notReportedByServer),
                 trace: RequestTrace(id: options.trace, attempt: 1))
         } catch {
             throw .protocolViolation(error)

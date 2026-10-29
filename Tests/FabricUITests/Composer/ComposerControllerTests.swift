@@ -5,6 +5,7 @@ import FabricPresentation
 import FabricRichText
 import FabricStore
 import FabricSync
+import FabricTestTime
 import FabricUI
 import FabricWork
 import Testing
@@ -165,10 +166,9 @@ struct ComposerControllerTests {
         // Arrange
         let fixture = ComposerControllerFixture()
         fixture.type("draft")
-        await fixture.draftWait.untilWaiting(5)
 
         // Act
-        fixture.draftWait.releaseWaiting()
+        await fixture.passDraftDelay(afterWaiting: 5)
         await fixture.drafts.untilSaved(1)
 
         // Assert
@@ -182,8 +182,7 @@ struct ComposerControllerTests {
 
         // Act
         fixture.controller.textView.paste(.plain("pasted words"), changeCount: 1)
-        await fixture.draftWait.untilWaiting(1)
-        fixture.draftWait.releaseWaiting()
+        await fixture.passDraftDelay(afterWaiting: 1)
         await fixture.drafts.untilSaved(1)
 
         // Assert
@@ -200,8 +199,7 @@ struct ComposerControllerTests {
 
         // Act
         fixture.pressReturn()
-        await fixture.draftWait.untilWaiting(4)
-        fixture.draftWait.releaseWaiting()
+        await fixture.passDraftDelay(afterWaiting: 4)
         await fixture.drafts.untilSaved(1)
 
         // Assert
@@ -214,13 +212,12 @@ struct ComposerControllerTests {
         // Arrange
         let fixture = ComposerControllerFixture(failing: .diskFull)
         fixture.type("hello")
-        await fixture.draftWait.untilWaiting(5)
+        await fixture.time.clock(of: .continuous).sleepers(atLeast: 5)
 
         // Act
         fixture.pressReturn()
         await fixture.controller.sendsSettled()
-        await fixture.draftWait.untilWaiting(6)
-        fixture.draftWait.releaseWaiting()
+        await fixture.passDraftDelay(afterWaiting: 6)
         await fixture.drafts.untilSaved(1)
 
         // Assert
@@ -282,12 +279,11 @@ struct ComposingSignalsTests {
     @MainActor
     @Test func sendRightAfterTheFirstKeystrokeStopsTyping() async {
         // Arrange
-        let clock = ComposerSignalClock()
         let sink = RecordingSignalSink()
-        let fixture = ComposerControllerFixture(clock: clock)
+        let fixture = ComposerControllerFixture()
         fixture.controller.signalSink = sink
         fixture.type("h")
-        clock.advance(by: .seconds(1))
+        await fixture.time.advance(by: .seconds(1))
 
         // Act
         fixture.pressReturn()
@@ -301,14 +297,13 @@ struct ComposingSignalsTests {
 
     /// Clearing the composer 2 s after the first keystroke sends the stop right after the start.
     @MainActor
-    @Test func clearRightAfterTheFirstKeystrokeStopsTyping() {
+    @Test func clearRightAfterTheFirstKeystrokeStopsTyping() async {
         // Arrange
-        let clock = ComposerSignalClock()
         let sink = RecordingSignalSink()
-        let fixture = ComposerControllerFixture(clock: clock)
+        let fixture = ComposerControllerFixture()
         fixture.controller.signalSink = sink
         fixture.type("hi")
-        clock.advance(by: .seconds(2))
+        await fixture.time.advance(by: .seconds(2))
 
         // Act
         fixture.controller.textView.selectAll(nil)
@@ -322,17 +317,16 @@ struct ComposingSignalsTests {
     /// One key a second for 19 s announces typing at 0, 6, 12 and 18 s: each refresh comes before the 10 s server
     /// timeout of the start before it runs out.
     @MainActor
-    @Test func continuousTypingInTheComposerIsRefreshedBeforeTheServerTimeout() {
+    @Test func continuousTypingInTheComposerIsRefreshedBeforeTheServerTimeout() async {
         // Arrange
-        let clock = ComposerSignalClock()
         let sink = RecordingSignalSink()
-        let fixture = ComposerControllerFixture(clock: clock)
+        let fixture = ComposerControllerFixture()
         fixture.controller.signalSink = sink
 
         // Act
         for _ in 0..<19 {
             fixture.type("a")
-            clock.advance(by: .seconds(1))
+            await fixture.time.advance(by: .seconds(1))
         }
 
         // Assert

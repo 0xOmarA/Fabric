@@ -95,13 +95,14 @@ struct EngineOwner: Sendable {
         }
     }
 
-    /// The engine's parts over this owner, sending through `sender` (the coordinator unless given).
+    /// The engine's parts over this owner, sending through `sender` (the coordinator unless given), its sends and byte
+    /// counts external waits (`CoordinatorWait`).
     func parts(
         sender: (any RequestSender)? = nil, role: SyncRole = .app, observer: any SyncObserver = SilentSyncObserver(), ephemeral: EphemeralState = EphemeralState(),
         time: TimeSource? = nil
     ) -> SyncEngineParts {
         SyncEngineParts(
-            store: fixture.store, writer: writer, readers: readers, sender: sender ?? fixture.net.coordinator,
+            store: fixture.store, writer: writer, readers: readers, sender: CoordinatorSends(base: sender ?? fixture.net.coordinator),
             bytes: CoordinatorBytes(coordinator: fixture.net.coordinator), crypto: crypto,
             verification: VerificationService(
                 device: own, creator: IntentCreator(kinds: kinds), clock: LocalHomeserverClock(), room: UnavailableRoomTransport(),

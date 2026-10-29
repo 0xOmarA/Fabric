@@ -64,7 +64,7 @@ package final class AccountHealthBanner {
         self.inputs = inputs
         securitySource = security
         self.actions = actions
-        model = HealthBannerModel()
+        model = HealthBannerModel(time: inputs.time)
     }
 
     /// Starts following the account's facts.

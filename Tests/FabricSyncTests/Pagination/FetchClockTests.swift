@@ -4,6 +4,7 @@ import FabricJSON
 import FabricStore
 import FabricSync
 import FabricTestScratchTesting
+import FabricTestTime
 import Testing
 
 /// The `now` of every fetch commit is the injected continuous clock's reading (backbone 3.7, CR-W6-4): the ledger
@@ -21,7 +22,7 @@ struct FetchClockTests {
         try await fixture.applySync(try fixture.room.sync(since: nil, limit: 10, epoch: 1))
         let gap = try #require(try await fixture.shape().gaps.first?.id)
         let start = fixture.time.continuousNow
-        fixture.clock.advance(by: .seconds(3_600))
+        await fixture.clock.advance(by: .seconds(3_600))
 
         // Act
         _ = await fixture.controller.paginate(.visibleGap(gap, targetVisibleItems: try VisibleItemTarget(30)))
@@ -41,7 +42,7 @@ struct FetchClockTests {
         let gap = try #require(try await fixture.shape().gaps.first?.id)
         await fixture.server.script(.messages, .failure(.serverUnavailable(status: 503)))
         let start = fixture.time.continuousNow
-        fixture.clock.advance(by: .seconds(3_600))
+        await fixture.clock.advance(by: .seconds(3_600))
 
         // Act
         let result = await fixture.controller.paginate(.visibleGap(gap, targetVisibleItems: try VisibleItemTarget(5)))
@@ -63,7 +64,7 @@ struct FetchClockTests {
         await fixture.server.script(.messages, .failure(.rejected(.forbidden, status: 403)))
         let refused = await fixture.controller.paginate(.visibleGap(gap, targetVisibleItems: try VisibleItemTarget(5)))
         let start = fixture.time.continuousNow
-        fixture.clock.advance(by: .seconds(3_600))
+        await fixture.clock.advance(by: .seconds(3_600))
 
         // Act
         try await fixture.controller.resetUnavailable(gap)
@@ -85,7 +86,7 @@ struct FetchClockTests {
             settlement: FetchedEventSettlement(account: PaginationFixture.me, payloads: NoStoredPayloads()), time: fixture.time)
         let target = try fixture.room.eventID(7)
         let start = fixture.time.continuousNow
-        fixture.clock.advance(by: .seconds(3_600))
+        await fixture.clock.advance(by: .seconds(3_600))
 
         // Act
         let loaded = await loader.load(target, in: fixture.room.room, trace: .random())
@@ -107,7 +108,7 @@ struct FetchClockTests {
         try await fixture.applySync(try fixture.room.sync(since: nil, limit: 10, epoch: 1))
         let focus = try fixture.room.eventID(20)
         let start = fixture.time.continuousNow
-        fixture.clock.advance(by: .seconds(3_600))
+        await fixture.clock.advance(by: .seconds(3_600))
 
         // Act
         let opened = await fixture.controller.paginate(.focus(fixture.room.room, focus))
@@ -131,7 +132,7 @@ struct FetchClockTests {
             sender: fixture.server, account: fixture.schema.store.account, readers: fixture.readers, writer: fixture.writer,
             settlement: FetchedEventSettlement(account: PaginationFixture.me, payloads: NoStoredPayloads()), time: fixture.time)
         let start = fixture.time.continuousNow
-        fixture.clock.advance(by: .seconds(3_600))
+        await fixture.clock.advance(by: .seconds(3_600))
 
         // Act
         let page = try await loader.threadList(of: fixture.room.room, from: nil, trace: .random())
@@ -157,7 +158,7 @@ struct FetchClockTests {
             sender: fixture.server, account: fixture.schema.store.account, readers: fixture.readers, writer: fixture.writer,
             settlement: FetchedEventSettlement(account: PaginationFixture.me, payloads: NoStoredPayloads()), time: fixture.time)
         let start = fixture.time.continuousNow
-        fixture.clock.advance(by: .seconds(3_600))
+        await fixture.clock.advance(by: .seconds(3_600))
 
         // Act
         let filled = try await loader.fill(try ThreadGapID(gapID), trace: .random())
@@ -175,7 +176,7 @@ struct FetchClockTests {
         let cache = SpaceHierarchyCache(
             sender: fixture.server, account: fixture.schema.store.account, writer: fixture.writer, readers: fixture.readers, time: fixture.time)
         let received = fixture.time.continuousNow
-        fixture.clock.advance(by: .seconds(3_600))
+        await fixture.clock.advance(by: .seconds(3_600))
 
         // Act
         let context = cache.pageContext(receivedAt: received)
@@ -193,7 +194,7 @@ struct FetchClockTests {
         let cache = SpaceHierarchyCache(
             sender: fixture.server, account: fixture.schema.store.account, writer: fixture.writer, readers: fixture.readers, time: fixture.time)
         let start = fixture.time.continuousNow
-        fixture.clock.advance(by: .seconds(3_600))
+        await fixture.clock.advance(by: .seconds(3_600))
 
         // Act
         let context = cache.trimContext()
