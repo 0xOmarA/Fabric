@@ -4185,6 +4185,17 @@ rule kills the incarnation by cloning its root under the world lock and dropping
 everything it does afterwards; the successor opens the clone on the same path.
 `CrashMatrix` kills a scenario at every boundary it reaches, once and during
 recovery, and judges each recovered state with the scenario's oracle.
+Real-kill parity (CR-W13-46, docs/TESTING.md rule 5): `RealKillParityTests`
+(FabricIntegrationTests) is the one `SIGKILL` of the inbox, `registry.sqlite`
+and `agent.sqlite`. One clock-free workload per kind runs from one seed twice:
+in a child (the test bundle started again with a filter) whose crash scope's
+`halt` handler reports the boundary on standard output and blocks on standard
+input until the test kills it, and in a crash world halted at the same
+boundary. The two roots' logical digests (every table's rows in a canonical
+order, sealed columns through the store's decoder, `PRAGMA integrity_check`)
+must be equal, and the killed store's successor must find what it expects. The
+child is awaited through its termination handler; nothing polls a marker or a
+deadline.
 `DiskImage` (64 MB APFS image through `hdiutil`, no root) for disk-full tests;
 `FixtureHTTP` (Python) serving a folder on 127.0.0.1: OpenGraph pages for URL
 previews, and the answers of an application service under
