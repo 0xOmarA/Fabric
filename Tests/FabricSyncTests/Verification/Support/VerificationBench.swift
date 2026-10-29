@@ -151,16 +151,22 @@ struct VerificationBench {
         try await harness.read { snapshot throws(StoreFailure) in try snapshot.query(BenchIntents.ofKind, SendRoomEventKind.id.rawValue).map(\.id) }
     }
 
-    /// Runs the harness's intent engine, on a clock whose sleeps end at once, until intent `id` ends; returns its outcome.
+    /// Runs the harness's intent engine until intent `id` ends and returns its outcome. The engine runs on a manual
+    /// time source whose sleepers a `SleeperWaker` wakes as soon as they park, so a retry's backoff ends at once in
+    /// clock time and nothing waits on real time; the waker stops after the engine task ends.
     func runUntilDone(_ id: IntentID) async -> IntentOutcome {
+        let time = ManualTimeSource()
+        let waker = SleeperWaker.start(time)
         let engine = IntentEngine(
             writer: harness.writer, readers: harness.readers, feed: harness.feed, kinds: harness.kinds, conditions: AlwaysOnline(),
-            time: ImmediateClock().timeSource, jitter: .none)
+            time: time.timeSource, jitter: .none)
         let handle = engine.handle(for: id)
         let task = Task { try await engine.run() }
         let outcome = await handle.outcome()
         task.cancel()
         _ = await task.result
+        waker.cancel()
+        _ = await waker.value
         return outcome
     }
 
