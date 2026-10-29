@@ -61,6 +61,20 @@ struct PixelGrid: Equatable {
         }
     }
 
+    /// `path` moved by `offset` points and filled without antialiasing in opaque black on a `width` by `height` grid,
+    /// one pixel per point: each pixel is opaque exactly when the rasterizer finds the pixel's centre inside the path,
+    /// so two paths cover the same grid points when their grids are equal.
+    init(filling path: CGPath, width: Int, height: Int, offset: CGPoint) throws(PixelGridError) {
+        try self.init(width: width, height: height) { context in
+            let graphics = context.cgContext
+            graphics.setShouldAntialias(false)
+            graphics.translateBy(x: offset.x, y: offset.y)
+            graphics.addPath(path)
+            graphics.setFillColor(CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 1))
+            graphics.fillPath()
+        }
+    }
+
     /// A grid of `width` by `height` pixels that `draw` paints, as the current graphics context, into a transparent
     /// 8-bit RGBA sRGB bitmap (`GalleryRenderer.blankBitmap`), read back as bytes.
     private init(width: Int, height: Int, draw: (NSGraphicsContext) -> Void) throws(PixelGridError) {
@@ -119,12 +133,14 @@ struct PixelGrid: Equatable {
         self.bytes = bytes
     }
 
-    /// Whether two grids hold the same pixels, byte for byte, whatever padding ends their rows.
+    /// Whether two grids hold the same pixels, byte for byte, whatever padding ends their rows. Rows are compared as
+    /// `Data`, which compares its bytes in one call, so a sheet's megabytes compare in milliseconds even in a debug
+    /// build (comparing the arrays element by element there takes about a second).
     static func == (left: PixelGrid, right: PixelGrid) -> Bool {
         guard left.width == right.width, left.height == right.height else {
             return false
         }
-        return (0..<left.height).allSatisfy { y in left.row(y) == right.row(y) }
+        return (0..<left.height).allSatisfy { y in Data(left.row(y)) == Data(right.row(y)) }
     }
 
     /// The bytes of row `y`, padding left out.

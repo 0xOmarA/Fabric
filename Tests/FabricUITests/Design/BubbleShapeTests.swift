@@ -198,8 +198,9 @@ struct BubbleShapeTests {
     }
 
     /// The fill's and the image's masks live in frames that reach past the body by the tail's room; carried into the
-    /// layer's coordinates they cover what the edge and the selection draw (the same bounding box, and the same answer
-    /// for every point of a grid around it), and that path's body sits on the layer's frame: the side away from the
+    /// layer's coordinates they cover what the edge and the selection draw (the same bounding box, and the same pixels
+    /// filled without antialiasing on a 1 pt grid around it, a quarter point off whole points), and that path's body
+    /// sits on the layer's frame: the side away from the
     /// tail on the frame's edge, the tail's side on the frame's other edge or the tail's lowest point beyond it. Both
     /// sides, both tails, two scales and two sizes, under a flipped and (as a second case) an unflipped parent whose
     /// bubbles' contents follow its flip, so a mask left in the layer's coordinates (riding the room above the frame)
@@ -228,8 +229,10 @@ struct BubbleShapeTests {
                         let label = "flipped \(flipped) \(scale) \(side) \(tail) \(size)"
                         let edge = try #require(bubble.edge.path, "\(label)")
                         let box = edge.boundingBoxOfPath
-                        let samples = Self.samples(around: box)
-                        let inside = samples.map { edge.contains($0) }
+                        let inside = try Self.coverage(of: edge, around: box)
+                        if inside[x: 0, y: 0].alpha != 0 || inside[x: inside.width / 2, y: inside.height / 2].alpha != 1 {
+                            misses.append("\(label): the edge's coverage does not show its body")
+                        }
                         for (name, path) in [
                             ("selection", bubble.selectionOverlay.path), ("fill mask", Self.maskPath(of: bubble.fill)),
                             ("media mask", Self.maskPath(of: bubble.media)),
@@ -237,9 +240,9 @@ struct BubbleShapeTests {
                             let other = try #require(path, "\(label) \(name)")
                             let otherBox = other.boundingBoxOfPath
                             let corners = [abs(otherBox.minX - box.minX), abs(otherBox.maxX - box.maxX), abs(otherBox.minY - box.minY), abs(otherBox.maxY - box.maxY)]
-                            let disagreeing = zip(samples, inside).filter { other.contains($0.0) != $0.1 }.count
-                            if corners.contains(where: { $0 > 0.001 }) || disagreeing > 0 {
-                                misses.append("\(label): the \(name) covers \(otherBox), the edge \(box), \(disagreeing) points differ")
+                            let covered = try Self.coverage(of: other, around: box)
+                            if corners.contains(where: { $0 > 0.001 }) || covered != inside {
+                                misses.append("\(label): the \(name) covers \(otherBox), the edge \(box), or other points of the grid")
                             }
                         }
                         let away = flipped ? box.minY : size.height - box.maxY
@@ -325,13 +328,12 @@ struct BubbleShapeTests {
         return moved
     }
 
-    /// Points a quarter point off a 1 pt grid over `box` and 2 pt around it, so none lies on a straight edge of a
-    /// body whose frame is in whole points, and a path shifted by a point or more contains a different set of them.
-    static func samples(around box: CGRect) -> [CGPoint] {
-        let columns = Int((box.width + 4).rounded(.up)), rows = Int((box.height + 4).rounded(.up))
-        return (0..<rows).flatMap { row in
-            (0..<columns).map { column in CGPoint(x: box.minX - 2 + CGFloat(column) + 0.25, y: box.minY - 2 + CGFloat(row) + 0.25) }
-        }
+    /// The pixels `path` covers on a 1 pt grid over `box` and 2 pt around it, filled without antialiasing, so each
+    /// pixel says whether the path holds its centre. The centres lie a quarter point off whole points, so none lies on a
+    /// straight edge of a body whose frame is in whole points, and a path shifted by a point or more covers others.
+    static func coverage(of path: CGPath, around box: CGRect) throws -> PixelGrid {
+        let width = Int((box.width + 4).rounded(.up)), height = Int((box.height + 4).rounded(.up))
+        return try PixelGrid(filling: path, width: width, height: height, offset: CGPoint(x: 2.25 - box.minX, y: 2.25 - box.minY))
     }
 
     /// The sRGB colour of the pixel at (`x`, `y`) from the top of `grid`, when it is opaque enough to be drawn.

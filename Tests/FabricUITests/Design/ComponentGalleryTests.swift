@@ -77,29 +77,34 @@ struct ComponentGalleryTests {
         }
     }
 
-    /// Drawn in memory a band at a time, a sheet's band is 2 pixels per point of its region whatever the display, its
-    /// outer corner shows the window colour as the appearance draws it (light and dark differ), and every cell's
-    /// component in the band draws something: more than one colour inside its frame. The two bands split at a row,
-    /// so together they check every cell.
-    @Test(arguments: GalleryRenderCase.all, GalleryBand.allCases)
-    func everyGalleryCellDrawsOverItsAppearancesBackground(of render: GalleryRenderCase, band: GalleryBand) throws {
+    /// Drawn in memory a band at a time, a sheet is drawn in the bands `GalleryRenderCase` gives it, each whole rows
+    /// no taller than `GalleryBand.maximumHeight` unless one row is, and 2 pixels per point of its region whatever the
+    /// display; the band's outer corners show the window colour as the appearance draws it (light and dark differ);
+    /// and every cell's component in the band draws something: more than one colour inside its frame. The bands cut
+    /// the sheet at rows, so together they check every cell.
+    @Test(arguments: GalleryRenderCase.all)
+    func everyGalleryCellDrawsOverItsAppearancesBackground(of render: GalleryRenderCase) throws {
         // Arrange
         let window = FabricColor.color(.overlayOpaque)
 
         // Act
-        let drawing = try GalleryRenderer.draw(render.sheet, appearance: render.appearance, band: band)
+        let drawing = try GalleryRenderer.draw(render.sheet, appearance: render.appearance, band: render.band)
         let grid = try PixelGrid(drawing.bitmap)
 
         // Assert
         let region = drawing.region
+        #expect(GalleryBand.regions(in: drawing.sidecar).count == GalleryRenderCase.bands(of: render.sheet), "\(render.sheet) changed its number of bands")
+        let cells = drawing.sidecar.cells.filter { region.contains(CGPoint(x: $0.frame.x, y: $0.frame.y)) }
+        #expect(!cells.isEmpty)
+        #expect(region.height <= GalleryBand.maximumHeight || Set(cells.map(\.frame.y)).count == 1, "\(region)")
         #expect(region.height > 0 && region.width == CGFloat(drawing.sidecar.size.width), "\(region)")
         #expect(grid.width == Int(region.width) * 2 && grid.height == Int(region.height) * 2, "\(region): \(grid.width) x \(grid.height) pixels")
         let light = FabricColor.components(of: window, in: .light), dark = FabricColor.components(of: window, in: .dark)
         #expect(light.deltaE(to: dark) > 10)
         let expected = render.appearance.isDark ? dark : light
-        let corner = band == .upper ? grid[x: 2, y: 2] : grid[x: grid.width - 3, y: grid.height - 3]
-        #expect(corner.deltaE(to: expected) < 1, "corner #\(String(corner.hex, radix: 16))")
-        let cells = drawing.sidecar.cells.filter { region.contains(CGPoint(x: $0.frame.x, y: $0.frame.y)) }
+        for corner in [grid[x: 2, y: 2], grid[x: grid.width - 3, y: grid.height - 3]] {
+            #expect(corner.deltaE(to: expected) < 1, "corner #\(String(corner.hex, radix: 16))")
+        }
         for cell in cells {
             let component = try #require(cell.views.first, "\(cell.state)")
             #expect(region.contains(CGRect(x: cell.frame.x, y: cell.frame.y, width: cell.frame.width, height: cell.frame.height)), "\(cell.state) crosses the band")
@@ -115,14 +120,14 @@ struct ComponentGalleryTests {
     @Test func galleryFileIsAnSRGBPNGAtScaleTwoBesideItsSidecar() throws {
         // Arrange
         let folder = try TestScratch.newFolder(named: "gallery-file")
-        let drawing = try GalleryRenderer.draw(.unreadMarks, appearance: .highContrastDark)
+        let drawing = try GalleryRenderer.draw(.skeletons, appearance: .highContrastDark)
 
         // Act
         let render = try GalleryRenderer.write(drawing, into: folder)
 
         // Assert
         let size = drawing.sidecar.size
-        let stem = "C3-unread-marks.dark.high.\(Int(size.width))x\(Int(size.height))"
+        let stem = "C21-skeletons.dark.high.\(Int(size.width))x\(Int(size.height))"
         let gallery = folder.appending(path: "gallery", directoryHint: .isDirectory)
         #expect(render.png == gallery.appending(path: stem + ".png") && render.sidecarURL == gallery.appending(path: stem + ".json"))
         #expect(try FileManager.default.contentsOfDirectory(atPath: gallery.path(percentEncoded: false)).sorted() == [stem + ".json", stem + ".png"])
@@ -369,20 +374,44 @@ struct ComponentGalleryTests {
         return box
     }
 
-    /// A sheet's upper and lower bands, drawn apart, are its whole drawing cut at a row: stacked, they hold exactly
-    /// the whole sheet's pixels, so the band render cases check the pixels a render writes.
-    @Test func galleryBandsStackIntoTheWholeSheet() throws {
+    /// A sheet's bands, each drawn with the cells outside it hidden, are its whole drawing cut at rows: stacked, they
+    /// hold exactly the whole sheet's pixels, for a sheet of text and SwiftUI symbols and one of bubbles with tails,
+    /// selection and focus rings, so the band render cases check the pixels a render writes.
+    @Test(arguments: [GallerySheet.emptyStates, .bubbleStates])
+    func galleryBandsStackIntoTheWholeSheet(of sheet: GallerySheet) throws {
         // Arrange
-        let whole = try PixelGrid(GalleryRenderer.draw(.unreadMarks, appearance: .highContrastDark).bitmap)
+        let whole = try PixelGrid(GalleryRenderer.draw(sheet, appearance: .highContrastDark).bitmap)
+        let bands = (0..<GalleryRenderCase.bands(of: sheet)).compactMap { GalleryBand(index: $0) }
 
         // Act
-        let upper = try GalleryRenderer.draw(.unreadMarks, appearance: .highContrastDark, band: .upper)
-        let lower = try GalleryRenderer.draw(.unreadMarks, appearance: .highContrastDark, band: .lower)
+        let drawings = try bands.map { band in try GalleryRenderer.draw(sheet, appearance: .highContrastDark, band: band) }
 
         // Assert
-        #expect(upper.region.maxY == lower.region.minY && upper.region.minY == 0 && lower.region.maxY == CGFloat(upper.sidecar.size.height))
-        #expect(upper.region.height > 0 && lower.region.height > 0)
-        #expect(try PixelGrid(upper.bitmap).stacked(over: PixelGrid(lower.bitmap)) == whole)
+        #expect(drawings.count > 1)
+        #expect(drawings.first?.region.minY == 0 && drawings.last?.region.maxY == CGFloat(whole.height / 2))
+        #expect(zip(drawings, drawings.dropFirst()).allSatisfy { $0.region.maxY == $1.region.minY && $0.region.height > 0 })
+        let grids = try drawings.map { try PixelGrid($0.bitmap) }
+        let stacked = grids.dropFirst().reduce(grids.first) { upper, lower in upper?.stacked(over: lower) }
+        #expect(stacked == whole)
+    }
+
+    /// The bands cut a sheet at row tops, top to bottom without gaps or overlaps: each takes as many whole rows as fit
+    /// in `GalleryBand.maximumHeight` (600 pt), a row taller than that is a band alone, a sheet no taller is one band,
+    /// and a band past the last has no region.
+    @Test(arguments: BandSheet.allCases)
+    nonisolated func galleryBandsCutTheSheetAtRowsWithinTheirHeight(of sheet: BandSheet) throws {
+        // Arrange
+        let sidecar = try sheet.sidecar()
+
+        // Act
+        let regions = GalleryBand.regions(in: sidecar)
+        let past = try #require(GalleryBand(index: regions.count)).region(in: sidecar)
+
+        // Assert
+        #expect(regions.map { [$0.minY, $0.maxY] } == sheet.cuts, "\(regions)")
+        #expect(regions.allSatisfy { $0.minX == 0 && $0.width == 960 })
+        #expect(past == nil)
+        #expect(GalleryBand(index: -1) == nil)
     }
 
     /// With `FABRIC_DESIGN_RENDERS` naming a folder, the whole gallery is rendered there for the critic (DESIGN.md 5.6);
@@ -512,18 +541,94 @@ private struct ScrollFit {
     let visible: CGFloat
 }
 
-/// One sheet in one appearance, as a parameterized render test's argument.
+/// One band of one sheet in one appearance, as a parameterized render test's argument.
 struct GalleryRenderCase: Sendable, CustomTestStringConvertible {
-    /// Every sheet in every appearance.
-    static let all = GallerySheet.allCases.flatMap { sheet in DesignAppearance.allCases.map { GalleryRenderCase(sheet: sheet, appearance: $0) } }
+    /// Every band of every sheet in every appearance.
+    static let all = GallerySheet.allCases.flatMap { sheet in
+        DesignAppearance.allCases.flatMap { appearance in
+            (0..<bands(of: sheet)).compactMap { GalleryBand(index: $0) }.map { GalleryRenderCase(sheet: sheet, appearance: appearance, band: $0) }
+        }
+    }
 
     /// The sheet.
     let sheet: GallerySheet
     /// The appearance.
     let appearance: DesignAppearance
+    /// The band drawn.
+    let band: GalleryBand
 
     /// The case as test reports name it.
     var testDescription: String {
-        "\(sheet.rawValue) \(appearance.rawValue)"
+        "\(sheet.rawValue) \(appearance.rawValue) \(band)"
+    }
+
+    /// How many bands `sheet` is drawn in (`GalleryBand.regions(in:)`), so the cases of every band exist before any
+    /// sheet is laid out; a render case fails when a sheet's layout gives it another number.
+    static func bands(of sheet: GallerySheet) -> Int {
+        switch sheet {
+        case .avatars: 6
+        case .composites: 2
+        case .roomMonograms, .unreadMarks, .tapbackGlyphs, .glassControls, .forms, .contentCards, .skeletons: 1
+        case .bubbles: 7
+        case .bubblesLarge: 20
+        case .bubbleStates: 4
+        case .emptyStates: 2
+        case .typography: 3
+        case .colours: 4
+        case .symbols: 7
+        }
+    }
+}
+
+/// A sheet of made-up rows for the band cuts: its cells' tops and its height, and the cuts `GalleryBand` must make.
+enum BandSheet: CaseIterable, Sendable {
+    /// Rows 250 pt apart: two to a band.
+    case evenRows
+    /// A 712 pt row between short ones: a band alone.
+    case tallRow
+    /// A sheet of 590 pt: one band.
+    case short
+    /// Cells at fractional tops in two columns: cut at the tops rounded down, each row once.
+    case fractionalTops
+
+    /// The tops of the sheet's cells, in points from its top.
+    var tops: [Double] {
+        switch self {
+        case .evenRows: [12, 262, 512, 762, 1012]
+        case .tallRow: [12, 112, 824, 924]
+        case .short: [12, 300]
+        case .fractionalTops: [12, 12, 401.5, 401.5, 790.75]
+        }
+    }
+
+    /// The sheet's height in points.
+    var height: Double {
+        switch self {
+        case .evenRows: 1274
+        case .tallRow: 1036
+        case .short: 590
+        case .fractionalTops: 1100.5
+        }
+    }
+
+    /// The top and bottom of every band the sheet must be cut into.
+    var cuts: [[CGFloat]] {
+        switch self {
+        case .evenRows: [[0, 512], [512, 1012], [1012, 1274]]
+        case .tallRow: [[0, 112], [112, 824], [824, 1036]]
+        case .short: [[0, 590]]
+        case .fractionalTops: [[0, 401], [401, 790], [790, 1100.5]]
+        }
+    }
+
+    /// A 960 pt wide sidecar of the sheet: one 60 pt tall cell at each top, without views, as a render's JSON holds it.
+    func sidecar() throws -> GallerySidecar {
+        let cells = tops.enumerated().map { index, top in
+            #"{"state":"cell-\#(index)","frame":{"x":\#(index % 2 == 0 ? 12 : 334),"y":\#(top),"width":310,"height":60},"views":[]}"#
+        }
+        let json = #"{"sheet":"bands","appearance":"dark","scale":2,"size":{"width":960,"height":\#(height)},"#
+            + #""options":{"transparency":"standard","contrast":"standard","motion":"standard","differentiation":"standard"},"#
+            + #""cells":[\#(cells.joined(separator: ","))]}"#
+        return try JSONDecoder().decode(GallerySidecar.self, from: Data(json.utf8))
     }
 }

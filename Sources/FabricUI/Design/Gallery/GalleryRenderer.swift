@@ -64,10 +64,21 @@ package enum GalleryRenderer {
     }
 
     /// `sheet` laid out in `appearance` with only `band` of it drawn, in memory: a test that checks every cell's pixels
-    /// draws a tall sheet in two parts, so no one step draws the whole sheet's pixels at once.
+    /// draws a sheet a band at a time, so no one step draws more than `GalleryBand.maximumHeight` points of it. Throws
+    /// `noSuchBand` when the sheet has fewer bands.
+    ///
+    /// `cacheDisplay(in:to:)` runs the drawing of every visible view of the sheet, clipped to the rectangle, so before
+    /// drawing, the sheet's backgrounds, captions and components that lie wholly outside the band are hidden (after
+    /// the sidecar is taken): the step then draws the band's cells only. Nothing of a cell draws outside it, and a row
+    /// ends a padding above the next, so the band's pixels are the whole drawing's.
     package static func draw(_ sheet: GallerySheet, appearance: DesignAppearance, band: GalleryBand) throws(GalleryRenderError) -> GalleryBandDrawing {
         try withSheet(sheet, appearance: appearance) { placed throws(GalleryRenderError) in
-            let region = band.region(in: placed.sidecar)
+            guard let region = band.region(in: placed.sidecar) else {
+                throw .noSuchBand(band.index)
+            }
+            for view in placed.view.subviews where !view.frame.intersects(region) {
+                view.isHidden = true
+            }
             return GalleryBandDrawing(sheet: sheet, appearance: appearance, sidecar: placed.sidecar, band: band, region: region, bitmap: try bitmap(of: placed.view, in: region))
         }
     }
@@ -221,33 +232,56 @@ package struct GalleryDrawing {
     }
 }
 
-/// One of the two parts a sheet is drawn in by `GalleryRenderer.draw(_:appearance:band:)`, split at a row of cells, so
-/// every cell lies wholly in one part.
-nonisolated package enum GalleryBand: Sendable, Hashable, CaseIterable {
-    /// From the sheet's top to the first row of cells that starts in its lower half (or to its last row's top).
-    case upper
-    /// From there to the sheet's bottom.
-    case lower
+/// One of the parts a sheet is drawn in by `GalleryRenderer.draw(_:appearance:band:)`: whole rows of cells, top to
+/// bottom, each band as many rows as fit in `maximumHeight`, so every cell lies wholly in one band and no band's
+/// drawing is more than 1,200 pixel rows of the sheet (a single row taller than that is a band of its own).
+nonisolated package struct GalleryBand: Sendable, Hashable, CustomStringConvertible {
+    /// The tallest a band of more than one row is, in points: at scale 2 a band of the 960 pt sheet is then at most
+    /// 1920 x 1200 pixels, which one test case draws well inside its time.
+    package static let maximumHeight: Double = 600
 
-    /// The band's rectangle in a sheet `sidecar` describes, in whole points with y down. The split is the top of the
-    /// first row starting at or below half the sheet's height, or of the last row when none does, rounded down to a
-    /// whole point (rows are a padding apart, so no cell of the row above reaches it); a row's top is below the sheet's
-    /// top padding, so both bands have height.
-    package func region(in sidecar: GallerySidecar) -> CGRect {
-        switch self {
-        case .upper: CGRect(x: 0, y: 0, width: sidecar.size.width, height: Self.split(of: sidecar))
-        case .lower: CGRect(x: 0, y: Self.split(of: sidecar), width: sidecar.size.width, height: sidecar.size.height - Self.split(of: sidecar))
+    /// The band's place, 0 at the sheet's top.
+    package let index: Int
+
+    /// The band at `index` from the sheet's top; nothing for a negative index.
+    package init?(index: Int) {
+        guard index >= 0 else {
+            return nil
         }
+        self.index = index
     }
 
-    /// Where the bands of the sheet `sidecar` describes meet, in whole points from its top.
-    private static func split(of sidecar: GallerySidecar) -> Double {
-        rowTops(of: sidecar).first { $0 >= sidecar.size.height / 2 } ?? rowTops(of: sidecar).last ?? (sidecar.size.height / 2).rounded(.down)
+    /// The band for test reports.
+    package var description: String {
+        "band \(index)"
     }
 
-    /// The tops of the sheet's rows of cells, rounded down to whole points, top first.
-    private static func rowTops(of sidecar: GallerySidecar) -> [Double] {
-        Set(sidecar.cells.map { $0.frame.y.rounded(.down) }).sorted()
+    /// This band's rectangle in the sheet `sidecar` describes, in whole points with y down; nothing when the sheet has
+    /// fewer bands.
+    package func region(in sidecar: GallerySidecar) -> CGRect? {
+        let regions = Self.regions(in: sidecar)
+        return regions.indices.contains(index) ? regions[index] : nil
+    }
+
+    /// Every band of the sheet `sidecar` describes, top first: the sheet cut at row tops (rounded down to whole points;
+    /// rows are a padding apart, so no cell of the row above reaches its cut), each cut the lowest row top within
+    /// `maximumHeight` of the band's top, or the next row top when even that is further; the last band ends at the
+    /// sheet's bottom. Together they cover the sheet without overlapping.
+    package static func regions(in sidecar: GallerySidecar) -> [CGRect] {
+        let height = sidecar.size.height
+        let tops = Set(sidecar.cells.map { $0.frame.y.rounded(.down) }).sorted()
+        var cuts: [Double] = [0]
+        var top = 0.0
+        while height - top > maximumHeight {
+            let below = tops.filter { $0 > top && $0 < height }
+            guard let next = below.last(where: { $0 - top <= maximumHeight }) ?? below.first else {
+                break
+            }
+            cuts.append(next)
+            top = next
+        }
+        cuts.append(height)
+        return zip(cuts, cuts.dropFirst()).map { upper, lower in CGRect(x: 0, y: upper, width: sidecar.size.width, height: lower - upper) }
     }
 }
 
@@ -293,6 +327,8 @@ nonisolated package enum GalleryRenderError: Error, Sendable, Equatable {
     case bitmap
     /// A file could not be written.
     case write(String, String)
+    /// The band with this index is below the sheet's last band.
+    case noSuchBand(Int)
 }
 
 /// Where each cell of a sheet goes: cells flow left to right in columns of `cellWidth`, a wide cell takes a row.
