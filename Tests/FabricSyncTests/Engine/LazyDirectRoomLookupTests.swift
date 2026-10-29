@@ -7,7 +7,7 @@ import Testing
 
 /// `DirectRooms.existing` over a lazily loaded direct chat (DC 9.5; spec "Lazy-loading room members"; the fault-matrix
 /// sweep's `lazy-everywhere`, PLAN W13.1): the server sent no member event of the other user, only its summary.
-@Suite(.scratchDirectory, .timeLimit(.minutes(1)))
+@Suite(.scratchDirectory)
 struct LazyDirectRoomLookupTests {
     /// The direct chat's summary names Bob as its one hero and counts two joined members, and no member event of Bob
     /// was sent: opening a chat with Bob finds this room instead of creating a second one.
@@ -54,13 +54,7 @@ struct LazyDirectRoomLookupTests {
         let joinedRoom = #""\#(room)":{\#(summary)"state_after":{"events":[\#(state.joined(separator: ","))]},"timeline":{"events":[\#(SyntheticSync.message("$hello", sender: me, body: "hello"))],"limited":false,"prev_batch":"p"}}"#
         let direct = #"{"type":"m.direct","content":{"\#(bob.rawValue)":["\#(room)"]}}"#
         local.server.answer(since: nil, with: .body(SyntheticSync.response(nextBatch: "s1", joined: [joinedRoom], accountData: [direct])))
-        local.server.answer(since: "s1", with: .body(SyntheticSync.response(nextBatch: "s1")))
-        try await local.sync { snapshot throws(StoreFailure) in
-            guard case .stored(let record) = try snapshot.streamPosition(), case .streaming(let token) = record.phase else {
-                return false
-            }
-            return token.rawValue == "s1"
-        }
+        try await local.apply(through: "s1")
         return local
     }
 }

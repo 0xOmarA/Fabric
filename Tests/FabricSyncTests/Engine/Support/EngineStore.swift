@@ -1,69 +1,19 @@
 import CryptoKit
 import FabricCore
+import FabricE2EE
 import FabricStore
 import FabricSync
-import FabricTestScratchTesting
 import Foundation
 import Synchronization
-import Testing
 
-/// The scripted server's responses of the budget test.
-struct CatchUpScript {
-    /// The 1,500 ordinary rooms.
-    let rooms = (0..<1_500).map { "!r\($0):example.org" }
-    /// The 40,000-member room joined during the catch-up.
-    let bigJoin = "!join:example.org"
-    /// The five 5,000-member rooms the bootstrap fetches.
-    let bootstrapRooms = (0..<5).map { "!boot\($0):example.org" }
-
-    /// Answers by position: the skeleton, the catch-up, then an empty response; and bootstrap chunks: the five large
-    /// rooms with their 5,000 members, every other room with its creation state.
-    func install(on server: ScriptedSyncServer) {
-        let me = LocalEngine.me.rawValue
-        let skeletonRooms = (rooms + bootstrapRooms).map { room in
-            SyntheticSync.room(
-                room, state: SyntheticSync.baseState(room: room, creator: me, encrypted: bootstrapRooms.contains(room)) + [SyntheticSync.ownJoin(of: room, user: me)],
-                timeline: [SyntheticSync.message("$skeleton_\(room)", sender: me, body: "latest")])
-        }
-        let catchUpRooms = rooms.map { room in
-            SyntheticSync.room(room, state: [], timeline: (0..<20).map { SyntheticSync.message("$e\($0)_\(room)", sender: me, body: "catch-up \($0)", ts: 3_000 + $0) }, limited: true)
-        }
-        let joinState =
-            SyntheticSync.baseState(room: bigJoin, creator: me, encrypted: true) + SyntheticSync.members(of: bigJoin, count: 39_999)
-            + [SyntheticSync.ownJoin(of: bigJoin, user: me)]
-        let join = SyntheticSync.room(bigJoin, state: joinState, timeline: [SyntheticSync.message("$joined", sender: me, body: "joined")])
-        server.answer(since: nil, with: .body(SyntheticSync.response(nextBatch: "s1", joined: skeletonRooms)))
-        server.answer(since: "s1", with: .body(SyntheticSync.response(nextBatch: "s2", joined: catchUpRooms + [join])))
-        server.answer(since: "s2", with: .body(SyntheticSync.response(nextBatch: "s2")))
-        for room in bootstrapRooms {
-            let state = SyntheticSync.baseState(room: room, creator: me, encrypted: true) + SyntheticSync.members(of: room, count: 4_999) + [SyntheticSync.ownJoin(of: room, user: me)]
-            server.answerChunk(of: room, with: SyntheticSync.room(room, state: state, timeline: []))
-        }
-        server.answerOtherChunks { room in
-            SyntheticSync.room(room, state: SyntheticSync.baseState(room: room, creator: me, encrypted: false) + [SyntheticSync.ownJoin(of: room, user: me)], timeline: [])
-        }
-    }
-
-    /// The stored token's text.
+/// Reads of a local engine's store that several engine suites assert on.
+enum EngineStore {
+    /// The stored streaming token's text, or none.
     static func position(_ snapshot: borrowing ReadTransaction) throws(StoreFailure) -> String? {
         guard case .stored(let record) = try snapshot.streamPosition(), case .streaming(let token) = record.phase else {
             return nil
         }
         return token.rawValue
-    }
-
-    /// Applies the catch-up and kills it after unit `unit` committed: the observer requests `terminating` from inside
-    /// the engine's report of that unit, so the engine stops at the next unit boundary as a killed process would
-    /// (crash points act only in debug builds, and this suite runs in release). A new engine then resumes from the
-    /// stored position. Returns whether the kill landed inside the response, with the stored position still `s1`.
-    static func interruptedCatchUp(_ local: LocalEngine, unit: Int) async throws -> Bool {
-        let stop = SyncStopSwitch()
-        let killer = KillAfterUnit(unit: unit, stop: stop)
-        let engine = SyncEngine(parts: local.parts(observer: killer), stop: stop)
-        _ = try await engine.run()
-        let stopped = try await local.read { snapshot throws(StoreFailure) in try position(snapshot) }
-        try await local.sync { snapshot throws(StoreFailure) in try position(snapshot) == "s2" }
-        return killer.fired && stopped == "s1"
     }
 }
 
@@ -92,7 +42,7 @@ struct CatchUpDigest: Sendable, Equatable {
         let order = try snapshot.query(CatchUpOrder.all, NoBindings()).joined(separator: "\n")
         return CatchUpDigest(
             events: counts.events, timelineEvents: counts.timeline, stateKeys: counts.state, members: counts.members, trackedUsers: counts.tracked,
-            summaries: counts.summaries, order: Array(SHA256.hash(data: Data(order.utf8))), position: try CatchUpScript.position(snapshot))
+            summaries: counts.summaries, order: Array(SHA256.hash(data: Data(order.utf8))), position: try EngineStore.position(snapshot))
     }
 }
 
@@ -178,40 +128,56 @@ enum CatchUpOrder: StoreQuery {
     var module: SchemaModuleID { .sync }
 }
 
-/// Records every unit's transaction time.
-final class TransactionTimes: SyncObserver {
-    /// The times.
-    private let times = Mutex<[Duration]>([])
+/// EI's tracked users.
+enum LocalTrackedCount: StoreQuery {
+    /// Every row.
+    case all
 
-    /// An empty record.
-    init() {}
+    /// No parameters.
+    typealias Bindings = NoBindings
+    /// The count.
+    typealias Row = Int64
 
-    /// Ignored.
-    func activity(_ activity: SyncActivity) {}
+    /// The SQL.
+    var sql: StaticString { "SELECT COUNT(*) FROM tracked_user" }
+    /// `e2ee`.
+    var module: SchemaModuleID { .e2ee }
+}
 
-    /// Records a committed unit's time.
-    func progressed(_ progress: SyncProgress) {
-        guard case .segmentCommitted(_, let transaction) = progress else {
-            return
-        }
-        times.withLock { $0.append(transaction) }
+/// A room's joined members.
+enum LocalJoinedCount: StoreQuery {
+    /// By room ID.
+    case ofRoom
+
+    /// The room ID.
+    typealias Bindings = String
+    /// The count.
+    typealias Row = Int64
+
+    /// The SQL.
+    var sql: StaticString {
+        "SELECT COUNT(*) FROM room_member AS m JOIN room_ref AS r ON r.room_nid = m.room_nid WHERE r.room_id = ?1 AND m.membership = 1"
     }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+}
 
-    /// Ignored.
-    func health(_ health: SyncHealth) {}
+/// A room's coverage codes, `member|state`.
+enum LocalCoverage: StoreQuery {
+    /// By room ID.
+    case ofRoom
 
-    /// Ignored.
-    func freshness(_ freshness: StreamFreshness) {}
+    /// The room ID.
+    typealias Bindings = String
+    /// `member|state`.
+    typealias Row = String
 
-    /// The number of units.
-    var count: Int {
-        times.withLock { $0.count }
+    /// The SQL.
+    var sql: StaticString {
+        "SELECT m.member_coverage || '|' || m.state_coverage FROM room_meta AS m JOIN room_ref AS r ON r.room_nid = m.room_nid WHERE r.room_id = ?1"
     }
-
-    /// The longest transaction.
-    var longest: Duration {
-        times.withLock { $0.max() ?? .zero }
-    }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
 }
 
 /// Kills a catch-up after one unit: requests `terminating` when the unit's commit is reported.

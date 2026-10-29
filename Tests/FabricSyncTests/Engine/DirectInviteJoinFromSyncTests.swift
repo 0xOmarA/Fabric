@@ -26,9 +26,9 @@ struct DirectInviteJoinFromSyncTests {
         local.server.answer(since: nil, with: .body(Self.invite(nextBatch: "s1")))
         local.server.answer(since: "s1", with: .body(Self.join(nextBatch: "s2")))
         local.server.answer(since: "s2", with: .body(SyntheticSync.response(nextBatch: "s2")))
-        let time = ManualTimeSource()
+        let time = local.time
         let stop = SyncStopSwitch()
-        let engine = SyncEngine(parts: local.parts(time: time.timeSource), stop: stop)
+        let engine = SyncEngine(parts: local.parts(), stop: stop)
         let room = try RoomId(Self.room)
         let bob = try UserId(Self.bob)
         let document = SharedDocumentKey.globalAccountData(try EventType("m.direct"))

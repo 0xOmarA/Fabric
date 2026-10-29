@@ -22,18 +22,17 @@ struct EphemeralPresenceTests {
         let second = [SyntheticSync.presence(sender: "@alice:example.org", content: #"{"presence":"offline"}"#)]
         local.server.answer(since: nil, with: .body(SyntheticSync.response(nextBatch: "s1", presence: first)))
         local.server.answer(since: "s1", with: .body(SyntheticSync.response(nextBatch: "s2", presence: second)))
-        local.server.answer(since: "s2", with: .body(SyntheticSync.response(nextBatch: "s2")))
-        let server = local.server
         let ephemeral = EphemeralState()
         let alice = try UserId("@alice:example.org")
         let bob = try UserId("@bob:example.org")
         let carol = try UserId("@carol:example.org")
 
         // Act
-        _ = try await local.run(observer: LoopObserver(), time: .system, ephemeral: ephemeral) { server.requests.count >= 3 }
+        try await local.apply(through: "s2", ephemeral: ephemeral)
         let presence = ephemeral.snapshot().presence
 
         // Assert
+        #expect(local.server.requests.map(\.since?.rawValue) == [nil, "s1", "s2"])
         #expect(Set(presence.keys) == [alice, bob, carol])
         #expect(presence[alice]?.state == "offline")
         #expect(presence[alice]?.currentlyActive == nil)

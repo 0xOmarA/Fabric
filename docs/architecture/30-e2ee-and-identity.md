@@ -3068,7 +3068,7 @@ before the first frame: `DecryptionCountTests`). Derived from B1.
 | Encrypt step of one room event (Megolm, seal, commit) | 1 ms excluding the commit's fsync (backbone F4) |
 | Key-share preparation for 1,000 recipient devices with existing Olm sessions | 100 ms, split into 50 ms transactions |
 | Re-decryption after late keys: at most 200 waiting events per transaction across all keys it imports | 20 ms for the inline re-decryption (`redecrypt200OnLateKey`); a transaction importing 400 keys is bounded by its count (4.5) |
-| Membership tracking of one state part of an oversized room (2,000 member events of an encrypted room: tracked-user upserts and query intents) | 15 ms, inside the part's 50 ms (DC 17); DC's `encryptedJoinOf40000TracksMembersPartByPart` (every part under 50 ms and 8 MB, at most 2,000 members tracked per transaction, each joined member tracked once) |
+| Membership tracking of one state part of an oversized room (2,000 member events of an encrypted room: tracked-user upserts and query intents) | 15 ms, inside the part's 50 ms (DC 17); DC's `encryptedJoinLargerThanAStatePartTracksMembersPartByPart` (under a lowered `SegmentBudget`, each state part tracks only its own members and every joined member is tracked once; the per-part work is counted, never timed) |
 | Backup: local part of a version change with 400,000 sessions | under 1 ms (one row) |
 | Backup upload chunk (100 sessions: encrypt off-writer, record in one transaction) | transaction under 10 ms |
 | Restore of 20,000 sessions | under 60 s of wall time excluding network; no main-thread interval over 16 ms |

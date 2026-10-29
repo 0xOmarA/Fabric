@@ -347,14 +347,6 @@ Tests/FabricRuntimeTests/Runtime/HeldVerificationsTests.swift:HeldVerificationsT
 Tests/FabricRuntimeTests/Runtime/ServerFactsLoopTests.swift:ServerFactsLoopTests  # U-RT-UNIT: per-test time limit; the watchdog is the hang guard
 Tests/FabricRuntimeTests/Runtime/StartupMachineTests.swift:startupFaultMatrixReachesUiOrErrorWithin5s  # U-RT-UNIT: per-test time limit; the watchdog is the hang guard
 Tests/FabricRuntimeTests/Runtime/WatchdogTests.swift:fullDiskShowsStorageUnavailableUntilASegmentCommits  # U-RT-UNIT: per-test time limit; the watchdog is the hang guard
-Tests/FabricSyncTests/Engine/LazyDirectRoomLookupTests.swift:LazyDirectRoomLookupTests  # U-SYNC-ENGINE: per-test time limit; the watchdog is the hang guard
-Tests/FabricSyncTests/Engine/OwnJoinWithoutUnsignedTests.swift:OwnJoinWithoutUnsignedTests  # U-SYNC-ENGINE: per-test time limit; the watchdog is the hang guard
-Tests/FabricSyncTests/Engine/OwnMembershipVerificationTests.swift:OwnMembershipVerificationTests  # U-SYNC-ENGINE: per-test time limit; the watchdog is the hang guard
-Tests/FabricSyncTests/Engine/ProcessLogTests.swift:ProcessLogTests  # U-SYNC-ENGINE: per-test time limit; the watchdog is the hang guard
-Tests/FabricSyncTests/Engine/SyncEngineActivityTests.swift:SyncEngineActivityTests  # U-SYNC-ENGINE: per-test time limit; the watchdog is the hang guard
-Tests/FabricSyncTests/Engine/SyncEngineHostileRepeatTests.swift:SyncEngineHostileRepeatTests  # U-SYNC-ENGINE: per-test time limit; the watchdog is the hang guard
-Tests/FabricSyncTests/Engine/SyncEngineLargeRoomTests.swift:encryptedJoinOf40000TracksMembersPartByPart  # U-SYNC-ENGINE: per-test time limit; the watchdog is the hang guard
-Tests/FabricSyncTests/Engine/SyncEngineYieldTests.swift:SyncEngineYieldTests  # U-SYNC-ENGINE: per-test time limit; the watchdog is the hang guard
 Tests/FabricSyncTests/Rooms/Admin/MigrateRoomSettingsTests.swift:MigrateRoomSettingsTests  # U-SYNC-RECEIPTS-ADMIN: per-test time limit; the watchdog is the hang guard
 Tests/FabricSyncTests/Rooms/Admin/RoomAdminKindTests.swift:RoomAdminKindTests  # U-SYNC-RECEIPTS-ADMIN: per-test time limit; the watchdog is the hang guard
 Tests/FabricSyncTests/Rooms/Admin/RoomSettingsTests.swift:RoomSettingsTests  # U-SYNC-RECEIPTS-ADMIN: per-test time limit; the watchdog is the hang guard

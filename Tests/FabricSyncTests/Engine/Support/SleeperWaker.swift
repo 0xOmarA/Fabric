@@ -9,16 +9,15 @@ import FabricTestTime
 /// before the manual clock existed; a test cancels the waker before it asserts.
 ///
 /// ```swift
-/// let time = ManualTimeSource()
 /// let waker = SleeperWaker.start(time)
 /// defer { waker.cancel() }
-/// let outcome = try await local.run(observer: observer, time: time.timeSource) { ... }
+/// let state = try await engine.runUntilQuiescent()
 /// ```
 enum SleeperWaker {
     /// Starts waking `time`'s continuous sleepers until the returned task is cancelled.
     static func start(_ time: ManualTimeSource) -> Task<Void, Never> {
         Task {
-            while case .reached = await time.continuous.sleepers(atLeast: 1) {
+            while !Task.isCancelled, case .reached = await time.continuous.sleepers(atLeast: 1) {
                 guard let next = time.nextDeadline else {
                     continue
                 }
