@@ -72,7 +72,7 @@ struct AlertSystemTests {
             try await app.command(
                 "submit",
                 ["account": .string(account.key.rawValue), "raw": ["kind": "e2ee.pin", "payloadVersion": 1, "payload": ["action": "acknowledge", "user": .string(bob.account.userID.rawValue)]]])
-            let reply = try await bob.waitForMessage(body: "reply-s50", timeout: .seconds(90))
+            let reply = try await bob.waitForMessage(body: "reply-s50")
             try await eventually("the alert is withdrawn", timeout: .seconds(60), interval: .milliseconds(200)) {
                 try !center.state().isDelivered(alert.request.identifier)
             }
@@ -105,7 +105,7 @@ struct AlertSystemTests {
             }
             try await center.waitForAdd("the verification alert") { $0.kind == .verificationAlert }
             try await agent.respond(to: try #require(posted["secret-ei13"]?.first), action: "reply", text: "reply-ei13")
-            _ = try await bob.waitForMessage(body: "reply-ei13", timeout: .seconds(90))
+            _ = try await bob.waitForMessage(body: "reply-ei13")
             try await scenario.waitForOwnEvent("reply-ei13", in: room, account: account, through: agent)
             try await agent.quit()
 

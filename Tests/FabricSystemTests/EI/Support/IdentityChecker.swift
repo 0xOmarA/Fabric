@@ -41,7 +41,7 @@ struct IdentityChecker: Sendable {
     /// configuration is consistent, the backup version it saw, the default key ID and the key IDs each secret is
     /// filed under.
     func check(keys: [String]) async throws -> IdentityVerdict {
-        let result = try await peer.send("check", ["keys": .array(keys.map { .string($0) })], timeout: .seconds(120))
+        let result = try await peer.send("check", ["keys": .array(keys.map { .string($0) })])
         var keyIds: [String: Set<String>] = [:]
         for secret in try result.member("secrets").members() {
             keyIds[secret.key.rawValue] = Set(try secret.value.decode([String].self, at: "key_ids"))
@@ -55,7 +55,7 @@ struct IdentityChecker: Sendable {
 
     /// The public keys derived from every secret entry that `key` opens, by secret name.
     func opened(with key: String) async throws -> [String: String] {
-        let result = try await peer.send("decrypt_with", ["key": .string(key)], timeout: .seconds(120))
+        let result = try await peer.send("decrypt_with", ["key": .string(key)])
         var opened: [String: String] = [:]
         for entry in try result.member("opened").elements() {
             if let name = try? entry.decode(String.self, at: "name"), let derived = try? entry.decode(String.self, at: "public") {
@@ -87,7 +87,7 @@ extension SystemHost {
     /// Starts identity operation `operation` (`resetIdentity`, `enableBackup`, `resetBackup`, `setupRecovery`) for
     /// `account` with the user's password for interactive authentication; returns the answer.
     @discardableResult
-    func identity(_ operation: String, account: SystemAccount, arguments: [JSONObject.Member] = [], timeout: Duration = .seconds(120)) async throws -> JSONView {
+    func identity(_ operation: String, account: SystemAccount, arguments: [JSONObject.Member] = []) async throws -> JSONView {
         try await command(
             "identity",
             .object(
@@ -95,15 +95,15 @@ extension SystemHost {
                     members: [
                         JSONObject.Member(key: "account", value: .string(account.key.rawValue)), JSONObject.Member(key: "operation", value: .string(operation)),
                         JSONObject.Member(key: "password", value: .string(account.user.password)),
-                    ] + arguments)), timeout: timeout)
+                    ] + arguments)))
     }
 
     /// Starts `operation` as `identity` does and requires it to end `succeeded`, so a setup step that ends otherwise
     /// fails at that step with its outcome and reason instead of leaving every later operation waiting for a key or a
     /// version that was never made.
     @discardableResult
-    func succeededIdentity(_ operation: String, account: SystemAccount, timeout: Duration = .seconds(120)) async throws -> JSONView {
-        let answer = try await identity(operation, account: account, timeout: timeout)
+    func succeededIdentity(_ operation: String, account: SystemAccount) async throws -> JSONView {
+        let answer = try await identity(operation, account: account)
         let outcome = try answer.decode(String.self, at: "outcome")
         guard outcome == "succeeded" else {
             let reason = (try? answer.decode(String.self, at: "reason")) ?? "none"

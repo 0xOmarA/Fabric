@@ -28,7 +28,7 @@ struct QuietStopTests {
         let stop = await StopAttempt.run { try await QuietStop.stop(holder.controller, holdingNone: locks, timeout: .seconds(2)) }
         let status = ProcessStatus.of(holder.controller.process.processIdentifier)
         let stillHeld = try DatabaseWriteLock.writeIsRefused(holder.database)
-        _ = try await holder.controller.kill()
+        _ = await holder.controller.kill()
 
         // Assert
         #expect(stop == .timedOut)
@@ -52,7 +52,7 @@ struct QuietStopTests {
         try await stopping.value
         let status = ProcessStatus.of(holder.controller.process.processIdentifier)
         let freeWhileFrozen = try QuietStop.noneHeld(locks)
-        _ = try await holder.controller.kill()
+        _ = await holder.controller.kill()
 
         // Assert
         #expect(heldBefore)
@@ -76,7 +76,7 @@ struct QuietStopTests {
         await otherWriter.release()
         try await holder.awaitWriteLock()
         let heldAfter = try DatabaseWriteLock.writeIsRefused(holder.database)
-        _ = try await holder.controller.kill()
+        _ = await holder.controller.kill()
 
         // Assert
         #expect(heldAfter)

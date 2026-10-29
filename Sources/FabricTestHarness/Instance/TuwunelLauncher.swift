@@ -3,9 +3,12 @@ internal import Foundation
 /// Starts tuwunel processes: writes the configuration, runs the server under its lifeline and waits until it
 /// answers.
 ///
-/// Readiness is two steps (ES 1.13.1): the line `Listening on ["tcp:127.0.0.1:PORT"]` within 10 seconds, which
-/// also tells an ephemeral instance its port (the configuration dump contains `127.0.0.1:0` as well, so only
-/// this line counts), then a successful `GET /_matrix/client/versions`.
+/// Readiness is two steps (ES 1.13.1): the line `Listening on ["tcp:127.0.0.1:PORT"]`, which also tells an
+/// ephemeral instance its port (the configuration dump contains `127.0.0.1:0` as well, so only this line counts),
+/// then exactly one `GET /_matrix/client/versions`, which must answer 200. Both are events, not polls: the line is
+/// awaited as tuwunel appends it to its log (`ProcessOutput.watchedLog`), and the server's exit ends that wait with
+/// its log tail. Once tuwunel logs the line its socket listens, so the one request is answered; there is no
+/// deadline and no retry, and a server that hangs while starting is the test's guard's to report.
 struct TuwunelLauncher: Sendable {
     /// Where tuwunel and the other tools are.
     let environment: HarnessEnvironment
@@ -85,7 +88,8 @@ struct TuwunelLauncher: Sendable {
             ProcessSpec(
                 name: "tuwunel", executable: environment.tuwunel,
                 arguments: ["-c", configuration.file.path()],
-                logFile: directory.appending(path: "tuwunel.log", directoryHint: .notDirectory), input: .lifeline))
+                logFile: directory.appending(path: "tuwunel.log", directoryHint: .notDirectory), input: .lifeline,
+                output: .watchedLog))
         do {
             let baseURL = try await waitUntilReady(process: process, configuredPort: port)
             return Running(process: process, configuration: configuration, baseURL: baseURL)
@@ -96,34 +100,36 @@ struct TuwunelLauncher: Sendable {
         }
     }
 
-    /// Waits for the listening line and then for `/versions`.
+    /// Waits for the listening line, then sends one `/versions` request.
     private func waitUntilReady(process: ManagedProcess, configuredPort: UInt16?) async throws(HarnessFailure) -> URL {
+        let marker = Self.listeningMarker
         let port: UInt16
-        do {
-            port = try await eventuallyFinds("tuwunel to log its listening address", timeout: .seconds(10), interval: .milliseconds(5)) {
-                () async throws -> UInt16? in
-                if let exit = process.exit {
-                    throw HarnessFailure.processExited(name: process.name, exit: exit, logTail: process.logTail(lines: 40))
-                }
-                return Self.listeningPort(in: process.logTail(lines: 400))
+        switch await process.output.firstLine(where: { $0.contains(marker) }) {
+        case .found(let line):
+            guard let listening = Self.listeningPort(in: line) else {
+                throw .notReady(name: process.name, reason: "no port in \(line)", logTail: process.logTail(lines: 40))
             }
-        } catch {
-            if case .timedOut = error {
-                throw .notReady(name: process.name, reason: "no listening line within 10 s", logTail: process.logTail(lines: 40))
-            }
-            throw error
+            port = listening
+        case .ended:
+            let exit = await process.exited()
+            throw .processExited(name: process.name, exit: exit, logTail: process.logTail(lines: 40))
+        case .cancelled:
+            throw .cancelled(what: "tuwunel to log its listening address")
         }
         guard let baseURL = URL(string: "http://127.0.0.1:\(configuredPort ?? port)") else {
             throw .notReady(name: process.name, reason: "port \(port) does not form a URL", logTail: process.logTail(lines: 40))
         }
-        let http = HarnessHTTP(baseURL: baseURL)
-        try await eventually("tuwunel to answer /versions", timeout: .seconds(10), interval: .milliseconds(5)) {
-            () async throws -> Bool in
-            if let exit = process.exit {
-                throw HarnessFailure.processExited(name: process.name, exit: exit, logTail: process.logTail(lines: 40))
-            }
-            let response = try? await http.send(RawAdminRequest(method: .get, path: "/_matrix/client/versions"))
-            return response?.status == 200
+        let path = "/_matrix/client/versions"
+        let response: RawJSONResponse
+        do {
+            response = try await HarnessHTTP(baseURL: baseURL).send(RawAdminRequest(method: .get, path: path))
+        } catch {
+            throw .notReady(name: process.name, reason: "\(path) after the listening line: \(error)", logTail: process.logTail(lines: 40))
+        }
+        guard response.status == 200 else {
+            throw .notReady(
+                name: process.name, reason: "\(path) answered \(response.status) after the listening line",
+                logTail: process.logTail(lines: 40))
         }
         return baseURL
     }
@@ -136,19 +142,14 @@ struct TuwunelLauncher: Sendable {
         return UInt16(log[marker.upperBound...].prefix { $0.isNumber })
     }
 
-    /// Stops a server and returns once it is gone: closes its lifeline, whose wrapper sends `SIGTERM` and,
-    /// after `ManagedProcess.shutdownGrace`, `SIGKILL`; the harness sends `SIGKILL` itself only when the
-    /// server outlives that too (its wrapper's reader is gone).
+    /// Stops a server and returns once it is gone: closes its lifeline, whose wrapper sends `SIGTERM` and, after
+    /// the spec's `LifelineGrace`, `SIGKILL`, so the exit always comes and is awaited without a deadline.
     ///
-    /// The waits ignore the cancellation of the calling task, so a test cancelled while its server started (or
+    /// The wait ignores the cancellation of the calling task, so a test cancelled while its server started (or
     /// past its time limit) still stops the server before its slot goes back to the pool.
     static func terminate(_ process: ManagedProcess) async {
         process.closeInput()
-        guard await process.waitForExit(timeout: ManagedProcess.shutdownGrace + .seconds(5)) == nil else {
-            return
-        }
-        process.send(.kill)
-        _ = await process.waitForExit(timeout: .seconds(5))
+        _ = await process.exited()
     }
 }
 
