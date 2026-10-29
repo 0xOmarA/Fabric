@@ -366,6 +366,20 @@ final class AppScene {
         await writer.release()
     }
 
+    /// Records the server facts an earlier owner's refresh would have recorded: the server advertises `versions` and
+    /// answered `/capabilities` with the JSON text `capabilities` (nil: never read); the media configuration and the
+    /// authorisation metadata are not known. A later refresh the scene's wire does not answer keeps them (STARTUP-10).
+    func recordFacts(versions: [String], capabilities: String? = nil, of account: AccountKey) async throws {
+        let read: Knowledge<ServerCapabilities> =
+            try capabilities.map { .known(try ServerCapabilities(json: try JSONDocument.parse(Array($0.utf8)).root)) } ?? .unknown(.notYetLoaded)
+        let facts = ServerFacts(
+            versions: .known(SupportedVersions(versions: versions)), capabilities: read, mediaConfig: .unknown(.notYetLoaded),
+            authMetadata: .unknown(.notYetLoaded), refreshedAt: try CommitSeq(1))
+        try await writeAsOwner(of: account, projections: false) { txn throws(StoreFailure) in
+            try ServerFactsRecord.record(facts, in: &txn)
+        }
+    }
+
     /// Reads `account`'s store as any process may.
     func read<Value: Sendable>(_ account: AccountKey, _ body: @escaping @Sendable (borrowing ReadTransaction) throws(StoreFailure) -> Value) async throws -> Value {
         let pool = try ReaderPool(
@@ -476,7 +490,7 @@ final class AppScene {
         for (index, extra) in room.state.enumerated() {
             state.append(
                 try event(
-                    #"{"event_id":"$\#(local)-state\#(index)","type":"\#(extra.type)","state_key":"","sender":"@alice:fabric.test","origin_server_ts":1700000000000,"content":\#(extra.content)}"#,
+                    #"{"event_id":"$\#(local)-state\#(index)","type":"\#(extra.type)","state_key":"","sender":"\#(extra.sender.rawValue)","origin_server_ts":1700000000000,"content":\#(extra.content)}"#,
                     in: room.room))
         }
         for (index, user) in ([me, alice] + room.others).enumerated() {
@@ -595,6 +609,8 @@ struct SceneState: Sendable {
     let type: String
     /// Its content as JSON text.
     let content: String
+    /// Its sender: Alice unless a test names another (an upgrade's tombstone or create event from another server).
+    var sender: UserId = AppScene.alice
 }
 
 /// One message a scene places.

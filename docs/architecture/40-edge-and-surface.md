@@ -4697,11 +4697,11 @@ tests and typed-error tests (weaker oracle, 4.2).
 | `event_context.yaml` | 1 | read (pagination) | Event-focused timelines (DC); jump to event, search results (ES) |
 | `filter.yaml` | 2 | `defineFilter` nonIdempotent, `getFilter` read (fetch) | Sync engine (DC) |
 | `inviting.yaml` | 1 | idempotentWrite (send) | Membership intents (DC); invite sheet (ES) |
-| `joining.yaml` | 2 | idempotentWrite (send) | Membership intents (DC); join actions, deep links (ES) |
+| `joining.yaml` | 2 | idempotentWrite (send) | Membership intents (DC); join actions, deep links (ES). `JoinRoom`'s servers are one `JoinRouting` (`via` from v1.12, `server_name` before it and while the versions are unknown, never both; the generator's `JOIN_ROUTING` table, CR-W14-43) |
 | `key_backup.yaml` | 14 | read, idempotentWrite (keys) | EI; recovery UI (ES) |
 | `keys.yaml` | 4 | `queryKeys`, `getKeysChanges` read; `uploadKeys` idempotentWrite; `claimKeys` nonIdempotent (keys) | EI, with ES's per-server breakers |
 | `kicking.yaml` | 1 | idempotentWrite (send) | Membership intents (DC); member actions (ES) |
-| `knocking.yaml` | 1 | idempotentWrite (send) | Membership intents (DC); knock UI (ES) |
+| `knocking.yaml` | 1 | idempotentWrite (send) | Membership intents (DC); knock UI (ES). `KnockRoom`'s servers are one `JoinRouting`, as `JoinRoom`'s |
 | `leaving.yaml` | 2 | idempotentWrite (send) | Membership intents (DC); leave and forget actions (ES) |
 | `list_joined_rooms.yaml` | 1 | read (maintenance) | Repair (DC) |
 | `list_public_rooms.yaml` | 4 | read (fetch), idempotentWrite (send) | Directory browser with per-server negative cache (ES); visibility in room settings (DC intent, ES UI) |
