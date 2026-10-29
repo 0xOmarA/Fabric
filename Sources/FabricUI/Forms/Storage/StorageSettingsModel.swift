@@ -91,6 +91,7 @@ package final class StorageSettingsModel: StateModel<StorageState> {
         self.access = access
         self.drafts = drafts
         super.init(StorageState(files: [], activity: .loading, notice: nil))
+        settles(on: tasks)
     }
 
     /// The number of tasks still running (tests and diagnostics).

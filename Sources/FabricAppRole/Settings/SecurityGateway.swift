@@ -25,7 +25,7 @@ internal import os
 /// the wait with the action's deadline.
 ///
 /// ```swift
-/// let actions = SecurityActionModel(account: key, gateway: SecurityGateway(...), stages: UIAStageModel())
+/// let actions = SecurityActionModel(account: key, gateway: SecurityGateway(...), stages: UIAStageModel(), time: time)
 /// ```
 nonisolated package struct SecurityGateway: SecurityOperating {
     /// This device.
