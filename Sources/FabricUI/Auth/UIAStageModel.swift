@@ -16,7 +16,8 @@ nonisolated package enum UIAStageState: Sendable, Equatable {
 ///
 /// A stage the server rejected is asked again with `previousAttempt` set, so the sheet names the rejection and keeps
 /// the exchange; only `cancel()` ends it. A second request while one waits cancels the first, so no caller stays
-/// suspended without a sheet to answer it.
+/// suspended without a sheet to answer it. The exchange waits for the user as an external wait on `ui.uiaStage`
+/// (backbone 3.7, CR-W13-41), so a manual clock never waits for the answer.
 ///
 /// ```swift
 /// let sheet = UIAStageModel()
@@ -24,7 +25,7 @@ nonisolated package enum UIAStageState: Sendable, Equatable {
 /// ```
 package final class UIAStageModel: StateModel<UIAStageState>, UIAResponder {
     /// The suspended exchange, resumed by the user's answer.
-    private var waiting: CheckedContinuation<UIAAnswer, Never>?
+    private var waiting: TrackedResumer<UIAAnswer, Never>?
 
     /// A sheet with nothing to answer.
     package init() {
@@ -69,8 +70,8 @@ package final class UIAStageModel: StateModel<UIAStageState>, UIAResponder {
     /// Shows `request` and waits.
     private func ask(_ request: UIAStageRequest) async -> UIAAnswer {
         answer(.cancel)
-        return await withCheckedContinuation { continuation in
-            waiting = continuation
+        return await ExternalWait.wait(on: "ui.uiaStage") { (resumer: TrackedResumer<UIAAnswer, Never>) in
+            waiting = resumer
             move(to: .asking(request))
         }
     }

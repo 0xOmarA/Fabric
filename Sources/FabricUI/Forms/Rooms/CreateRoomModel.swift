@@ -94,10 +94,11 @@ package final class CreateRoomModel: StateModel<CreateRoomState> {
     private let runner: AttemptRunner<RoomCreationOutcome>
 
     /// A form creating rooms through `creator`.
-    package init(creator: any RoomCreating, clock: any Clock<Duration> = ContinuousClock()) {
+    package init(creator: any RoomCreating, time: TimeSource) {
         self.creator = creator
-        runner = AttemptRunner(clock: clock)
+        runner = AttemptRunner(time: time)
         super.init(.editing([], nil))
+        settles(on: runner)
     }
 
     /// The number of tasks still running (tests and diagnostics).
