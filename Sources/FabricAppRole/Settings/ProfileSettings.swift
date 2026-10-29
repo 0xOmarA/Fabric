@@ -312,6 +312,13 @@ nonisolated package struct OwnProfile: Sendable, Equatable {
     package let avatar: MxcUri?
     /// `m.tz`.
     package let timeZone: SharedTimeZone
+
+    /// A profile of its fields.
+    package init(displayName: String?, avatar: MxcUri?, timeZone: SharedTimeZone) {
+        self.displayName = displayName
+        self.avatar = avatar
+        self.timeZone = timeZone
+    }
 }
 
 /// Where the own profile's read stands.

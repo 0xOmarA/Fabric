@@ -152,6 +152,12 @@ nonisolated package struct ModerationState: Sendable, Equatable {
     package let lock: ModerationStatus
     /// The suspension.
     package let suspension: ModerationStatus
+
+    /// A state of its parts.
+    package init(lock: ModerationStatus, suspension: ModerationStatus) {
+        self.lock = lock
+        self.suspension = suspension
+    }
 }
 
 /// One administration state of a user.

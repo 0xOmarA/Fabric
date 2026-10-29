@@ -2,6 +2,9 @@ import FabricAPI
 import FabricAccount
 import FabricAppRole
 import FabricCore
+import FabricPresentation
+import FabricRuntime
+import FabricStore
 import FabricTestScratchTesting
 import Foundation
 import Testing
@@ -29,6 +32,119 @@ struct AccountPolicyCompositionTests {
         #expect(policy.signOutEverywhere == .accountManagement(try #require(URL(string: "https://offline.invalid/manage?action=org.matrix.devices_list"))))
         #expect(policy.deactivation == .accountManagement(try #require(URL(string: "https://offline.invalid/manage"))))
         #expect(policy.passwordChange == .accountManagement(try #require(URL(string: "https://offline.invalid/manage"))))
+    }
+
+    /// The window's capabilities follow the stored account policy from the first read (R092 step 3): with
+    /// `m.profile_fields` disallowing `displayname` and `m.change_password` disabled in the stored facts, the member is
+    /// offered neither the name nor the password, while the photo stays offered.
+    @Test func windowCapabilitiesFollowTheStoredAccountPolicy() async throws {
+        // Arrange
+        let capabilities = ServerCapabilities(
+            changePassword: BooleanCapability(enabled: false), profileFields: ProfileFieldsCapability(enabled: true, disallowed: ["displayname"]))
+        let facts = ServerFacts(
+            versions: .known(SupportedVersions(versions: ["v1.16"])), capabilities: .known(capabilities), mediaConfig: .unknown(.notYetLoaded),
+            authMetadata: .confirmedAbsent, refreshedAt: try CommitSeq(1))
+
+        // Act
+        let open = try await OpenWindow.launch(rooms: 1) { scene, account in
+            try await scene.writeAsOwner(of: account.key, projections: false) { txn throws(StoreFailure) in
+                try ServerFactsRecord.record(facts, in: &txn)
+            }
+        }
+        let current = open.session.capabilities.current
+        await open.close()
+
+        // Assert
+        #expect(current.availability(of: .setDisplayName) == .notOfferedByServer(.capability(.profileFields)))
+        #expect(current.availability(of: .changePassword) == .notOfferedByServer(.capability(.changePassword)))
+        #expect(current.availability(of: .setProfilePhoto) == .offered)
+    }
+
+    /// Settings' profile renames the user through the account's owner (`PUT /profile/{user}/displayname`) and reads
+    /// the profile back from the server afterwards.
+    @Test func settingsProfileRenamesThroughTheOwnerAndReadsTheProfileBack() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        await open.waitUntilOwned()
+        let transport = open.scene.transport
+        Self.answerLegacyFacts(transport, capabilities: "{}")
+        transport.answer(.put, Self.profilePath + "/displayname", status: 200, body: "{}")
+        transport.answer(.get, Self.profilePath, status: 200, body: #"{"displayname":"Renamed"}"#)
+        let profile = open.session.settings.profile
+
+        // Act
+        let outcome = await profile.setDisplayName("Renamed")
+        let shown = profile.profile
+        let puts = transport.count(.put, Self.profilePath + "/displayname")
+        await open.close()
+
+        // Assert
+        #expect(outcome == .done)
+        #expect(puts == 1)
+        #expect(shown == .loaded(OwnProfile(displayName: "Renamed", avatar: nil, timeZone: .notShared)))
+    }
+
+    /// Settings' moderation offers nothing on a server whose capabilities grant no account moderation, and a lock asked
+    /// anyway sends no `PUT /admin/lock/{userId}`.
+    @Test func settingsModerationWithoutTheCapabilityOffersAndSendsNothing() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        await open.waitUntilOwned()
+        let transport = open.scene.transport
+        Self.answerLegacyFacts(transport, capabilities: "{}")
+        transport.answer(.put, Self.carolLockPath, status: 200, body: #"{"locked":true}"#)
+        let moderation = open.session.settings.moderation
+
+        // Act
+        let offer = await moderation.availability(for: Self.carol)
+        let outcome = await moderation.setLocked(.on, for: Self.carol)
+        let puts = transport.count(.put, Self.carolLockPath)
+        await open.close()
+
+        // Assert
+        #expect(offer == .notOffered(.notGranted))
+        #expect(outcome == .notPermittedByServer)
+        #expect(puts == 0)
+    }
+
+    /// Settings' moderation on a server whose `m.account_moderation` grants locking: lock is offered for Carol, a user
+    /// of the account's server, and the lock goes out through the owner.
+    @Test func settingsModerationWithTheCapabilityLocksThroughTheOwner() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        await open.waitUntilOwned()
+        let transport = open.scene.transport
+        Self.answerLegacyFacts(transport, capabilities: #"{"m.account_moderation":{"lock":true}}"#)
+        transport.answer(.put, Self.carolLockPath, status: 200, body: #"{"locked":true}"#)
+        let moderation = open.session.settings.moderation
+
+        // Act
+        let offer = await moderation.availability(for: Self.carol)
+        let outcome = await moderation.setLocked(.on, for: Self.carol)
+        let puts = transport.count(.put, Self.carolLockPath)
+        await open.close()
+
+        // Assert
+        #expect(offer == .offered([.lock]))
+        #expect(outcome == .done)
+        #expect(puts == 1)
+    }
+
+    /// Carol, a user of the account's server.
+    static let carol = try! UserId("@carol:fabric.test")
+
+    /// Carol's lock.
+    static let carolLockPath = "/_matrix/client/v1/admin/lock/@carol:fabric.test"
+
+    /// The account's own profile path.
+    static let profilePath = "/_matrix/client/v3/profile/@me:fabric.test"
+
+    /// Answers the facts the account policy reads as a legacy v1.16 server with `capabilities` (the members of the
+    /// `capabilities` object).
+    static func answerLegacyFacts(_ transport: CountingTransport, capabilities: String) {
+        transport.answer(.get, "/_matrix/client/versions", status: 200, body: #"{"versions":["v1.16"]}"#)
+        transport.answer(.get, "/_matrix/client/v3/capabilities", status: 200, body: #"{"capabilities":\#(capabilities)}"#)
+        transport.answer(.get, SettingsCompositionTests.authMetadataPath, status: 404, body: SettingsCompositionTests.noOAuth)
     }
 }
 
