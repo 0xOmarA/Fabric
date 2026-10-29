@@ -99,6 +99,19 @@ struct SiteCase: Sendable, CustomTestStringConvertible {
         "real time in test code (\(what)); drive time through a ManualTimeSource the test advances (docs/TESTING.md 2)"
     }
 
+    /// The message of an L19 finding of a polling helper by its name.
+    private static func l19Helper(_ name: String) -> String {
+        "polling helper (\(name)); wait on an event (CommitWait, awaitRequest, settle) instead of polling until a deadline (docs/TESTING.md 2)"
+    }
+
+    /// The message of an L19 finding of a function taking a timeout and an interval.
+    private static let l19TimeoutInterval =
+        "polling helper (a function taking a timeout and an interval); wait on an event instead of polling until a deadline (docs/TESTING.md 2)"
+
+    /// The message of an L19 finding of a yield in a loop.
+    private static let l19YieldLoop =
+        "Task.yield() in a loop; wait on an event or settle the ManualTimeSource instead of yielding until something happens (docs/TESTING.md 2)"
+
     /// The cases.
     static let all: [SiteCase] = [
         SiteCase(
@@ -169,6 +182,125 @@ struct SiteCase: Sendable, CustomTestStringConvertible {
                 + "L19 Tests/FabricCoreTests/Drain.swift:11: Task.yield() in a loop; wait on an event or settle the ManualTimeSource instead of yielding until something happens (docs/TESTING.md 2) [yield-loop#3]\n"
                 + "L19 Tests/FabricCoreTests/Drain.swift:13: Task.yield() in a loop; wait on an event or settle the ManualTimeSource instead of yielding until something happens (docs/TESTING.md 2) [yield-loop#4]\n"
         ),
+        SiteCase(
+            testDescription:
+                "a helper called with a trailing closure or a generic clause is polling, one finding per helper and line, and a name that only ends in a helper's is not",
+            rule: "L19",
+            files: [
+                "Tests/FabricCoreTests/Forms.swift":
+                    "package func withinDeadline<Value: Sendable>(\n    _ body: () async -> Value?\n) async -> Value? { nil }\n"
+                    + "func forms(work: Work) async throws {\n    try await eventually { work.done }\n"
+                    + "    let row = try await eventuallyFinds<Row> { work.row }\n"
+                    + "    let both = [withinDeadline(1), eventually(2), eventually(3)]\n"
+                    + "    let near = [preeventually(1), _eventually(2), step2withinDeadline(3), runAeventuallyFinds(4)]\n}\n"
+            ],
+            output:
+                "L19 Tests/FabricCoreTests/Forms.swift:1: \(l19Helper("withinDeadline")) [within-deadline#1]\n"
+                + "L19 Tests/FabricCoreTests/Forms.swift:5: \(l19Helper("eventually")) [eventually#1]\n"
+                + "L19 Tests/FabricCoreTests/Forms.swift:6: \(l19Helper("eventuallyFinds")) [eventually-finds#1]\n"
+                + "L19 Tests/FabricCoreTests/Forms.swift:7: \(l19Helper("eventually")) [eventually#2]\n"
+                + "L19 Tests/FabricCoreTests/Forms.swift:7: \(l19Helper("withinDeadline")) [within-deadline#2]\n"),
+        SiteCase(
+            testDescription:
+                "a timeout and an interval are found as labels, names, prefixes and suffixes, over lines, once per line",
+            rule: "L19",
+            files: [
+                "Tests/FabricCoreTests/Support/Polls.swift":
+                    "func poll(timeout limit: Duration, every interval: Duration) {}\n"
+                    + "func pollAgain(maxTimeout: Duration, pollInterval: Duration) {}\n"
+                    + "func pollMore(timeoutSeconds limit: Int, intervalMilliseconds step: Int) {}\n"
+                    + "func pollLast(_ waitTimeout: Duration, interval step: Duration) {}\n"
+                    + "func first(timeout: Duration, interval: Duration) {}; func second(timeout: Duration, interval: Duration) {}\n"
+                    + "struct Poller {\n    package func poll(\n        timeout: Duration, interval: Duration\n    ) {}\n}\n"
+            ],
+            output:
+                "L19 Tests/FabricCoreTests/Support/Polls.swift:1: \(l19TimeoutInterval) [timeout-interval#1]\n"
+                + "L19 Tests/FabricCoreTests/Support/Polls.swift:2: \(l19TimeoutInterval) [timeout-interval#2]\n"
+                + "L19 Tests/FabricCoreTests/Support/Polls.swift:3: \(l19TimeoutInterval) [timeout-interval#3]\n"
+                + "L19 Tests/FabricCoreTests/Support/Polls.swift:4: \(l19TimeoutInterval) [timeout-interval#4]\n"
+                + "L19 Tests/FabricCoreTests/Support/Polls.swift:5: \(l19TimeoutInterval) [timeout-interval#5]\n"
+                + "L19 Tests/FabricCoreTests/Support/Polls.swift:7: \(l19TimeoutInterval) [timeout-interval#6]\n"),
+        SiteCase(
+            testDescription:
+                "a parameter list a regex literal leaves open is never read into the functions after it", rule: "L19",
+            files: [
+                "Tests/FabricCoreTests/Support/Match.swift":
+                    "func matches(_ text: String, pattern: Regex<Substring> = /\\(/) -> Bool { true }\n"
+                    + "func waitForEvent(timeout: Duration) {}\nfunc tick(every interval: Duration) {}\n"
+            ],
+            output: ""),
+        SiteCase(
+            testDescription: "the while that closes a repeat loop leaves the next block of its scope a plain block",
+            rule: "L19",
+            files: [
+                "Tests/FabricCoreTests/Step.swift":
+                    "func step(model: Model, work: Work) async {\n    repeat {\n        work.step()\n    } while model.busy\n"
+                    + "    if model.late { await Task.yield() }\n}\n"
+            ],
+            output: ""),
+        SiteCase(
+            testDescription: "closures inside a loop header's square brackets leave the body to the brace after them",
+            rule: "L19",
+            files: [
+                "Tests/FabricCoreTests/Steps.swift":
+                    "func steps(model: Model) async {\n    for step in [{ model.a() }, { model.b() }] {\n"
+                    + "        await Task.yield()\n        step()\n    }\n}\n"
+            ],
+            output: "L19 Tests/FabricCoreTests/Steps.swift:3: \(l19YieldLoop) [yield-loop#1]\n"),
+        SiteCase(
+            testDescription: "a line with two yields in a loop is one site and the next loop's yield is the second",
+            rule: "L19",
+            files: [
+                "Tests/FabricCoreTests/Twice.swift":
+                    "func twice(model: Model) async {\n    while model.busy { await Task.yield(); await Task.yield() }\n"
+                    + "    for item in model.items {\n        await Task.yield()\n    }\n}\n"
+            ],
+            output:
+                "L19 Tests/FabricCoreTests/Twice.swift:2: \(l19YieldLoop) [yield-loop#1]\n"
+                + "L19 Tests/FabricCoreTests/Twice.swift:4: \(l19YieldLoop) [yield-loop#2]\n"),
+        SiteCase(
+            testDescription: "a for-in loop with a type annotation is a loop", rule: "L19",
+            files: [
+                "Tests/FabricCoreTests/Typed.swift":
+                    "func typed(values: [Int]) async {\n    for value: Int in values {\n        await Task.yield()\n    }\n}\n"
+            ],
+            output: "L19 Tests/FabricCoreTests/Typed.swift:3: \(l19YieldLoop) [yield-loop#1]\n"),
+        SiteCase(
+            testDescription: "for and while as argument labels inside parentheses open no loop", rule: "L19",
+            files: [
+                "Tests/FabricCoreTests/Labels.swift":
+                    "func label(for name: String, then body: () async -> Void = { await Task.yield() }) async { await Task.yield() }\n"
+                    + "func head(model: Model) async {\n"
+                    + "    let first = await model.first(while: { await Task.yield(); return true })\n"
+                    + "    if model.late { await Task.yield() }\n}\n"
+            ],
+            output: ""),
+        SiteCase(
+            testDescription:
+                "closers a regex literal leaves unbalanced never take the scan out of the file's frame or below depth 0",
+            rule: "L19",
+            files: [
+                "Tests/FabricCoreTests/Closers.swift":
+                    "func spin(model: Model) async {\n    let closers = /\\}\\}/\n    let parentheses = /\\)\\]/\n"
+                    + "    while model.busy {\n        await Task.yield()\n    }\n}\n"
+            ],
+            output: "L19 Tests/FabricCoreTests/Closers.swift:5: \(l19YieldLoop) [yield-loop#1]\n"),
+        SiteCase(
+            testDescription: "loop keywords inside identifiers and member names and another type's yield are no loop",
+            rule: "L19",
+            files: [
+                "Tests/FabricCoreTests/Spellings.swift":
+                    "func spellings(model: Model, schedule: Schedule) async {\n"
+                    + "    let meanwhile = model.busy\n    if meanwhile { await Task.yield() }\n"
+                    + "    let whileBusy = model.busy\n    if whileBusy { await Task.yield() }\n"
+                    + "    let repeatCount = model.count\n    if repeatCount > 0 { await Task.yield() }\n"
+                    + "    let therefor = model.count\n    if therefor > 0 { await Task.yield() }\n"
+                    + "    schedule.for { await Task.yield() }\n    schedule.while { await Task.yield() }\n"
+                    + "    schedule.repeat { await Task.yield() }\n    autorepeat { await Task.yield() }\n"
+                    + "    let format = model.format\n    if format.isEmpty { await Task.yield() }\n"
+                    + "    while model.busy { SubTask.yield() }\n}\n"
+            ],
+            output: ""),
     ]
 }
 
