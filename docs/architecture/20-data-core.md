@@ -4147,18 +4147,20 @@ names state scenario and outcome; assertions check returned data.
 substring after folding is always found; candidates that are not substrings
 are always filtered), `unreadCountsEqualBruteForce`.
 
-Each runs a bounded, deterministic domain chosen so that the run proves what a large random sample only made likely
-(docs/TESTING.md rule 4, CR-W13-58). The merge properties run checked-in seed corpora; every merge they make records
-a `MergeFeature` (the kind of merge, such as a sync with a rewritten `limited` flag, an overlapping backward page, a
-`/context` racing a sync or a later page of the final fill, crossed with what its `MergeReport` shows: inserted,
-folded from an island, placed in an island, gap created, folded, closed or coalesced, boundary placed, live end
-continued or broken, nothing placed), and each test asserts that its corpus reaches exactly the features the full
-3,000-scenario sweep reaches, so a corpus that stops reaching a path fails. The sweep is `MergeSweepTool`, run only
-on request (`FABRIC_MERGE_SWEEP=1`): it fails naming any failing seed, which then joins its corpus, and prints a
-greedy covering corpus. Order keys are checked for every pair of a catalogue of boundary keys (smallest and largest
-majors, adjacent majors, fractions of one to eight bytes) and against open sides, and the one-spot length bound by
-the exact bounds the 100,000th insertion at one spot sees; sort keys and space child orders over the products of
-their fields' boundary values.
+The merge, order-key, sort-key and space-order properties run bounded, deterministic domains chosen so that the run
+proves what a large random sample only made likely (docs/TESTING.md rule 4, CR-W13-58); the others above keep the
+domains their own descriptions give (random interleavings, batches and text are seeded samples). The merge
+properties run checked-in seed corpora; every merge they make records a `MergeFeature` (the kind of merge, such as a
+sync with a rewritten `limited` flag, an overlapping backward page, a `/context` racing a sync or a later page of
+the final fill, crossed with what its `MergeReport` shows: inserted, folded from an island, placed in an island, gap
+created, folded, closed or coalesced, boundary placed, live end continued or broken, nothing placed), and each test
+asserts that its corpus reaches exactly the features the full 3,000-scenario sweep reaches, so a corpus that stops
+reaching a path fails. The sweep is `MergeSweepTool`, run only on request (`FABRIC_MERGE_SWEEP=1`): it fails naming
+any failing seed, which then joins its corpus, and prints a greedy covering corpus. Order keys are checked for each
+key of a catalogue of boundary keys (smallest and largest majors, adjacent majors, fractions of one to eight bytes)
+against the next two keys in key order and against open sides, and the one-spot length bound by the exact bounds the
+100,000th insertion at one spot sees; sort keys and space child orders over the products of their fields' boundary
+values.
 
 ### 20.5 Static checks
 
