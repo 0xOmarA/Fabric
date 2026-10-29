@@ -1,4 +1,4 @@
-internal import FabricAPI
+package import FabricAPI
 package import FabricCore
 package import FabricJSON
 package import FabricWork
@@ -131,43 +131,52 @@ package enum DirectoryVisibility: String, Sendable, Hashable, JSONCodable {
     }
 }
 
-/// The person a third-party invitation is for, and the identity server that vouches for the address.
+/// The person a third-party invitation is for, and the identity server that vouches for the address
+/// (`third_party_membership.yaml`, `invite_3pid.yaml`).
 ///
-/// The access token is part of the invitation's request body, so it lives in the sealed intent payload and
-/// nowhere else.
+/// It holds no token: the identity server's `id_access_token` comes from the account's identity session when the
+/// request is made (EI 1.37), so the command, the intent and the store never hold it. JSON form
+/// `{"server": url, "medium", "address"}`; a payload of an earlier build named the server by its host, read as
+/// `https://` that host, and carried a `token`, which is never read.
 package struct ThirdPartyInvitee: Sendable, Hashable, JSONCodable {
-    /// The identity server's host name and port.
-    package let identityServer: String
-    /// The token registered with that identity server.
-    package let identityToken: String
-    /// What the address is, such as `email` or `msisdn`.
-    package let medium: String
+    /// The identity server the address was looked up at.
+    package let identityServer: IdentityServerURL
     /// The address.
-    package let address: String
+    package let address: ThreePidAddress
 
-    /// An invitee from its parts.
-    package init(identityServer: String, identityToken: String, medium: String, address: String) {
+    /// An invitee at `address`, looked up at `identityServer`.
+    package init(identityServer: IdentityServerURL, address: ThreePidAddress) {
         self.identityServer = identityServer
-        self.identityToken = identityToken
-        self.medium = medium
         self.address = address
     }
 
-    /// Decodes `{"server", "token", "medium", "address"}`.
+    /// Decodes `{"server", "medium", "address"}`.
     package init(json: JSONView) throws(JSONDecodingError) {
-        identityServer = try json.decode(String.self, at: "server")
-        identityToken = try json.decode(String.self, at: "token")
-        medium = try json.decode(String.self, at: "medium")
-        address = try json.decode(String.self, at: "address")
+        let server = try json.decode(String.self, at: "server")
+        guard let url = try? IdentityServerURL(validating: server.contains("://") ? server : "https://" + server) else {
+            throw SendText.violation("sync.roomAdmin.invitee.server")
+        }
+        identityServer = url
+        let text = try json.decode(String.self, at: "address")
+        let parsed: ThreePidAddress?
+        switch try json.decode(String.self, at: "medium") {
+        case ThreePidMedium.email.rawValue: parsed = try? ThreePidAddress(email: text)
+        case ThreePidMedium.msisdn.rawValue: parsed = try? ThreePidAddress(phone: text)
+        default: parsed = nil
+        }
+        guard let parsed else {
+            throw SendText.violation("sync.roomAdmin.invitee.address")
+        }
+        address = parsed
     }
 
-    /// Encodes `{"server", "token", "medium", "address"}`.
+    /// Encodes `{"server", "medium", "address"}`.
     package func jsonValue() -> JSONValue {
-        ["server": .string(identityServer), "token": .string(identityToken), "medium": .string(medium), "address": .string(address)]
+        ["server": identityServer.jsonValue(), "medium": .string(address.medium.rawValue), "address": .string(address.address)]
     }
 
-    /// The request body of the invitation.
-    var request: Invite3pid {
-        Invite3pid(idServer: identityServer, idAccessToken: identityToken, medium: medium, address: address)
+    /// The `invite_3pid` object of the request, with the identity session's `credentials`.
+    func request(with credentials: IdentityServerCredentials) -> Invite3pid {
+        Invite3pid(idServer: credentials.idServer, idAccessToken: credentials.token, medium: address.medium.rawValue, address: address.address)
     }
 }

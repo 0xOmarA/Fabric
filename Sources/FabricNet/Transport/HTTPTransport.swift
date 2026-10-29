@@ -109,6 +109,9 @@ package struct RequestHeader: Sendable, Hashable {
 package enum RequestAuthorization: Sendable, Equatable {
     /// `Authorization: Bearer <token>`.
     case bearer(AccessToken)
+    /// `Authorization: Bearer <identity token>`: an identity server's own token, sent only to that identity server
+    /// (ES 1.2.8).
+    case identityBearer(IdentityAccessToken)
     /// No credential.
     case none
 }

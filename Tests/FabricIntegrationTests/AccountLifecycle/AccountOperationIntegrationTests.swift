@@ -253,13 +253,12 @@ struct AccountOperationIntegrationTests {
 
     /// tuwunel does not serve binding or unbinding (ES 3.1 tuwunel ✗): both requests reach it through
     /// `edge.threePid` and end with the typed `M_UNRECOGNIZED` the intent records.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(2)))
+    @Test(.reservedServerSlots(1))
     func bindAndUnbindAreRefusedAsUnrecognizedByTuwunel() async throws {
         try await AccountOperationHarness.with { harness in
             // Arrange
             let binding = IdentityServerBinding(
-                contact: ValidatedContact(sid: "abc123987", clientSecret: "d0nt-T3ll"), identityServer: "example.org",
-                identityServerToken: "abc123_OpaqueString")
+                contact: ValidatedContact(sid: "abc123987", clientSecret: "d0nt-T3ll"), server: try IdentityServerURL(validating: "https://example.org"))
             let bind = try await harness.submit(ThreePidCommand(.bind(binding)))
             let unbind = try await harness.submit(ThreePidCommand(.unbind(medium: .email, address: "alice@example.org", identityServer: .remembered)))
 

@@ -1,5 +1,6 @@
 package import FabricAPI
 package import FabricCore
+internal import os
 
 /// The one request of the journal's `serverLogout` step (EI 1.11), sent outside the intent engine because the
 /// account store no longer exists (backbone 4.1, EI section 6 issue 2).
@@ -27,8 +28,18 @@ package struct ServerLogoutRequest: Sendable {
         self.sender = sender
     }
 
-    /// Ends the session of `record`.
+    /// Ends the session of `record`, then logs out the identity tokens it lists, best effort: their answers never
+    /// change the step's (EI 1.37: "never blocking the wipe"), and a repeat after a retried step meets a dead token.
     package func end(_ record: PendingLogoutRecord, trace: TraceID) async -> ServerLogoutAnswer {
+        let answer = await endSession(record, trace: trace)
+        for target in record.identity {
+            await logout(target, trace: trace)
+        }
+        return answer
+    }
+
+    /// Ends the homeserver session of `record`.
+    private func endSession(_ record: PendingLogoutRecord, trace: TraceID) async -> ServerLogoutAnswer {
         switch record.session {
         case .legacy(let access):
             return await logout(access, at: record.homeserver, trace: trace)
@@ -49,6 +60,16 @@ package struct ServerLogoutRequest: Sendable {
                 }
             }
             return .ended
+        }
+    }
+
+    /// `POST /_matrix/identity/v2/account/logout` with the identity token of `target`; a failure is logged only.
+    private func logout(_ target: IdentityLogoutTarget, trace: TraceID) async {
+        let scope = IdentityServerScope(requester: .logoutJournal, server: target.server, credential: .token(target.token))
+        do throws(NetworkFailure) {
+            _ = try await sender.send(IdentityLogout(), scope: .identityServer(scope), options: SendOptions(priority: .userInitiated, trace: trace))
+        } catch {
+            Log.identity.notice("logout: identity token not logged out: \(String(describing: error), privacy: .public)")
         }
     }
 

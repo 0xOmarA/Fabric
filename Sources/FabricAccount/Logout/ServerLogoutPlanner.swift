@@ -92,11 +92,13 @@ package struct StoreServerLogoutPlanner: ServerLogoutPlanner {
     /// The record of the stored credentials.
     private func readCredentials(of account: RegisteredAccount) async -> ServerLogoutPlan {
         let store = StoreLocation(root: paths, account: account.key)
-        let lookup: LogoutCredentialsLookup
+        let read: LogoutStoreRead
         do throws(StoreFailure) {
             let readers = try ReaderPool(
                 store: store, connections: try Self.oneReader(), profile: profile, sealing: custodian.sealingKey(for: account.key))
-            lookup = try await readers.read { snapshot throws(StoreFailure) in try LogoutCredentials.read(in: snapshot) }.value
+            read = try await readers.read { snapshot throws(StoreFailure) in
+                LogoutStoreRead(credentials: try LogoutCredentials.read(in: snapshot), identity: try LogoutIdentityTokens.read(in: snapshot))
+            }.value
         } catch {
             Log.identity.notice("server logout plan: credentials unreadable: \(String(describing: error), privacy: .public)")
             switch error {
@@ -106,9 +108,9 @@ package struct StoreServerLogoutPlanner: ServerLogoutPlanner {
                 return .notNow(.store(error))
             }
         }
-        switch lookup {
+        switch read.credentials {
         case .found(let session):
-            return .end(PendingLogoutRecord(homeserver: account.homeserver, session: session))
+            return .end(PendingLogoutRecord(homeserver: account.homeserver, session: session, identity: read.identity))
         case .notWritten:
             return .notPossible(.noCredentials)
         }
@@ -149,6 +151,45 @@ enum LogoutCredentials {
             throw .corruptRow(RowLocation(module: .account, column: "oauth_session", defect: .outOfRange))
         }
     }
+}
+
+/// What the plan reads in one snapshot.
+private struct LogoutStoreRead: Sendable {
+    /// The credentials.
+    let credentials: LogoutCredentialsLookup
+    /// The identity tokens.
+    let identity: [IdentityLogoutTarget]
+}
+
+/// The identity servers' tokens the store holds, for the server logout's best-effort identity logouts (EI 1.37); none
+/// in a store whose `account` module predates `identity_session` (one no owner of this build migrated yet).
+enum LogoutIdentityTokens {
+    /// The tokens of `identity_session` whose server text still validates.
+    static func read(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [IdentityLogoutTarget] {
+        guard try snapshot.query(IdentitySessionTable.presence, NoBindings()).first == 1 else {
+            return []
+        }
+        return try IdentitySessionRecord.tokens(otherThan: nil, in: snapshot).compactMap { held in
+            held.server.map { IdentityLogoutTarget(server: $0, token: held.token) }
+        }
+    }
+}
+
+/// Whether `identity_session` exists.
+private enum IdentitySessionTable: StoreQuery {
+    /// The table's count in the schema: 0 or 1.
+    case presence
+
+    /// No parameters.
+    typealias Bindings = NoBindings
+    /// The count.
+    typealias Row = Int64
+
+    /// The SQL.
+    var sql: StaticString { "SELECT count(*) FROM sqlite_schema WHERE type = 'table' AND name = 'identity_session'" }
+
+    /// `account`.
+    var module: SchemaModuleID { .account }
 }
 
 /// Whether the store holds credentials.

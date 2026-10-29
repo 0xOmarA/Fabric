@@ -105,8 +105,7 @@ struct InteractiveAuthProgressTests {
             ProfileEditOperation.set(field: "displayname", value: "Alice"), ProfileEditOperation.remove(field: "avatar_url"),
             AdminModerationOperation(user: try UserId("@spam:example.org"), action: .suspend(.on)), LogoutAllOperation(),
             AdministrativeContactOperation.bind(
-                IdentityServerBinding(
-                    contact: ValidatedContact(sid: "sid", clientSecret: "secret"), identityServer: "id.example.org", identityServerToken: "token")),
+                IdentityServerBinding(contact: ValidatedContact(sid: "sid", clientSecret: "secret"), server: try IdentityServerURL(validating: "https://id.example.org"))),
             AdministrativeContactOperation.unbind(medium: .msisdn, address: "447700900000", identityServer: .remembered),
             AdministrativeContactOperation.unbind(medium: .email, address: "alice@example.org", identityServer: .named("id.example.org")),
         ]

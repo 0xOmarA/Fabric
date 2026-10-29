@@ -542,6 +542,10 @@ package enum DiscoveryProblem: Sendable, Hashable {
     case unsupportedVersions(SupportedVersions)
     /// Plain http to a public host.
     case insecurePublicHost
+    /// `.well-known` declares an identity server whose `base_url` is not an absolute `https` URL (1.4.3 step 6).
+    case identityServerInvalid
+    /// The declared identity server's status check failed or did not answer an object (1.4.3 step 6).
+    case identityServerUnreachable(NetworkFailure)
     /// The user cancelled.
     case cancelled
 }
@@ -550,7 +554,8 @@ package enum DiscoveryProblem: Sendable, Hashable {
 package struct HomeserverProfile: Sendable, Hashable, JSONCodable {
     /// Base URL.
     package let baseURL: HomeserverURL
-    /// Identity server from `.well-known`, when present.
+    /// The identity server `.well-known` declared and discovery validated (step 6 of 1.4.3); EI 1.37 offers it as
+    /// the recommendation of the identity question, never uses it unasked.
     package let identityServer: IdentityServerChoice
     /// `/versions` result.
     package let versions: SupportedVersions
@@ -562,8 +567,8 @@ package struct HomeserverProfile: Sendable, Hashable, JSONCodable {
 package enum IdentityServerChoice: Sendable, Hashable, JSONCodable {
     /// None declared.
     case none
-    /// Declared and validated.
-    case declared(URL)
+    /// Declared by `.well-known` with an `https` base URL whose status check (`GET /_matrix/identity/v2`) answered.
+    case declared(IdentityServerURL)
 }
 
 /// How the server lets clients sign in.
@@ -811,6 +816,71 @@ refuses it), never an operation outside the module. The fault proxy's
 `guest_strict` rule follows the versions the server's `/versions` answer
 advertises after the proxy's own rewrites (1.13.3), so a guest's request for an
 entry its server's version lacks still turns a guest suite red.
+
+#### 1.2.8 The identity server
+
+Fabric talks to an identity server (`identity-service-api.md`) for four
+things only: registering the account there, its terms, hashed lookups of
+email addresses and phone numbers, and validating an address before the
+homeserver binds it. The session that holds the identity token, the
+selection from `m.identity_server` and the terms flow are EI 1.37; this
+section is the wire (CR-W2-15).
+
+- **Types.** `scripts/gen-endpoints.rb` reads every operation of
+  `data/api/identity/*.yaml` into `Sources/FabricAPI/Endpoints/Identity*/`
+  (types prefixed `Identity`, `OperationID` raw values `identity.<operationId>`).
+  They conform to `IdentityServiceEndpoint` and live under the families
+  `APIBase.identityV2` (`/_matrix/identity/v2`) and `.identityUnversioned`
+  (`/_matrix/identity`), which `APIBase.isIdentityService` tells apart from
+  every homeserver family. Every operation that may carry a token requires
+  `AuthRequirement.identityToken`. The POST/PUT empty-object rule of CR-W2-11
+  applies to identity bodies too, with `POST /account/logout` the only
+  bodiless exception (identity-service-api.md:41-45). The identity error codes
+  (`M_TERMS_NOT_SIGNED`, `M_INVALID_PEPPER`, `M_SESSION_NOT_VALIDATED`,
+  `M_NO_VALID_SESSION`, `M_SESSION_EXPIRED`, `M_INVALID_EMAIL`,
+  `M_EMAIL_SEND_ERROR`, `M_INVALID_ADDRESS`, `M_SEND_ERROR`, ...) are typed
+  `MatrixErrorKind` cases.
+- **`IdentityServerURL`.** An absolute `https` URL, trailing slash removed;
+  `http` is refused even for a local host (identity-service-api.md:37-39:
+  "HTTPS is required"), unlike `HomeserverURL.insecureLocal`. Its
+  `serverName` (host and port) is the `id_server` member of homeserver
+  requests that name it.
+- **Scope.** `RequestScope.identityServer(IdentityServerScope)` names the
+  requester (`IdentityRequester`: discovery, an account, or the logout
+  journal), the identity server and an `IdentityCredential`
+  (`.anonymous` for the status check, `/versions`, `/terms` and
+  `/account/register`; `.token(IdentityAccessToken)` otherwise). The
+  coordinator sends only `IdentityServiceEndpoint`s in that scope and refuses
+  an identity endpoint in any other scope, before a byte is sent
+  (`localFault(.misroutedRequest)`); an endpoint requiring the identity token
+  in a scope without one is `localFault(.missingIdentityToken)`. The token goes
+  only in `Authorization: Bearer` (`RequestAuthorization.identityBearer`),
+  never the deprecated `access_token` query and never with the homeserver's
+  token; the homeserver's credential source is never consulted. Three callers
+  build this scope: discovery for the declared server's status check (1.4.3
+  step 6), the identity session for the account's selected server or the one
+  the user is checking (EI 1.37), and the logout journal for a server whose
+  token the account held (EI 1.11), so those are the identity servers 1.4.3's
+  contacted-hosts rule allows.
+- **Failures.** A 401 from an identity server is
+  `.authentication(.identityTokenRejected)`, a permanent failure of that
+  request that never enters 1.3.7's credential recovery; the session registers
+  again (EI 1.37). A 403 `M_TERMS_NOT_SIGNED` is
+  `.rejected(.termsNotSigned, status: 403)`, which the session turns into its
+  terms flow. Identity requests use the `authentication` rate class for the
+  status check, `/versions`, registration and terms (with `discovery`
+  timeouts for the status check and `/versions`), and `fetch` for the rest.
+- **`IdentityAccessToken`.** A FabricCore secret wrapper (backbone 7.3) with
+  the one accessor `revealForAuthorizationHeader()`, used by the header and
+  by the JSON form of the `id_access_token` members (`Bind3PIDRequest`,
+  `Invite3pid`); `scripts/check-unloggable.sh` lists it.
+- **Lookup hashing.** `IdentityLookupHashing` builds the queries of
+  `POST /lookup` (identity-service-api.md "sha256", "none"): `<address>
+  <medium> <pepper>` through SHA-256, URL-safe unpadded base64, or the plain
+  `<address> <medium>` for `none`. `ThreePidAddress` normalises an email
+  address to lower case and a phone number to its digits (MSISDN) and refuses
+  anything else. `IdentityLookupAlgorithm.choice(offered:)` prefers `sha256`
+  and allows `none` only when it is the only algorithm offered.
 
 ### 1.3 FabricNet: the request coordinator
 
@@ -1363,9 +1433,23 @@ Discovery (spec algorithm, `RateClass.authentication`, `TimeoutProfile.discovery
 5. Plain `http` to a public host gives `.failed(.insecurePublicHost)`; to
    loopback, private ranges or `.local` it is `HomeserverURL.insecureLocal`
    with a warning (N11).
+6. `m.identity_server` in `.well-known` (spec discovery step 6, CR-W2-15): a
+   `base_url` that is not an absolute `https` URL (`IdentityServerURL`, 1.2.8)
+   gives `.failed(.identityServerInvalid)`; the property without `base_url`
+   gives `.prompt(.wellKnownInvalid)`; otherwise `GET
+   <base_url>/_matrix/identity/v2` (`DiscoveryRequest.identityStatus`, the
+   `pingV2` status check, never `/_matrix/identity/versions`) is sent in
+   parallel with `/versions`, and a failure or a non-object answer gives
+   `.failed(.identityServerUnreachable(failure))`; a `/versions` failure wins
+   over a failed status check. A 200 object keeps
+   `IdentityServerChoice.declared(IdentityServerURL)`. Without the property no
+   identity request is made. A stored profile whose identity URL is `http` or
+   no longer valid still decodes, as `.none`, and logs why.
 
-Only the user's homeserver, its declared identity server and its declared
-authorisation server are ever contacted (A9, STARTUP-04).
+Only the user's homeserver, its declared authorisation server and the identity
+server the user chose or is checking (EI 1.37, which never contacts one before
+the user answered the identity question) are ever contacted (A9, STARTUP-04);
+the declared identity server's status check above is part of discovery.
 
 Which methods the sheet offers follows from the profile (`SignInOptions`,
 CR-W12-45). Fabric is an OAuth 2.0 aware client (spec v1.18 "OAuth 2.0 aware
@@ -4798,7 +4882,7 @@ tests and typed-error tests (weaker oracle, 4.2).
 | `policy_server.yaml` | 1 | read (fetch) | Implemented; no client feature (server-oriented well-known); read anonymously from `https://<hostname of the named server>`, port dropped; tuwunel ✗ |
 | `presence.yaml` | 2 | read (fetch), idempotentWrite (send) | Latest-value presence (DC); own presence setting and indicators (ES). DC's half is built: `sync.setPresence` keeps the choice in `presence_outbox`, intent kind `sync.presence` sends `setPresence`, the app's `/sync` carries the choice as `set_presence` and `EphemeralState` keeps every user's latest report with the last-active instant, status message, name and avatar (DC 6.3, 6.4, 12.1, CR-W6-10). The runtime holds one `EphemeralState` per lease and exposes it read-only through the account's `AccountEphemeral` relay (`AccountSurface.ephemeral`), which every observer subscribes to with a stream of its own and which goes empty when the lease ends; `getPresence` is the on-demand read `PresenceReads` (single-flight per user, merged only when asked after the map's entry arrived; `AccountSurface.presence`, members only) (CR-W6-13). Not built yet: the Settings control and the indicators, which come with W14.8 and W14.9 (the typing line, `TypingModel`, with W14.5) |
 | `profile.yaml` | 4 | read with negative cache (fetch), idempotentWrite (send) | Profile editing intent `edge.profileEdit` and profile views (ES) |
-| `pusher.yaml` | 2 | read (fetch), idempotentWrite (send) | Settings → Notifications → Other apps lists existing pushers and removes one (DESIGN 3.24.5); Fabric registers none (the agent is the delivery path) |
+| `pusher.yaml` | 2 | read (fetch), idempotentWrite (send) | Settings → Notifications → Other apps lists existing pushers and removes one (DESIGN 3.24.5) through `AccountSurface.pushers` (`PusherSettings`: the list, and `sync.removePusher`, `POST /pushers/set` with an explicit `"kind": null`, DC 12.1); `PusherSummary` keeps the push key as an opaque non-printing `PusherKey`; Fabric registers none (the agent is the delivery path) |
 | `pushrules.yaml` | 9 | read (fetch), idempotentWrite (send) | Shared-document editor (DC), evaluator (PN), notification settings UI (ES) |
 | `read_markers.yaml` | 1 | idempotentWrite (send) | Receipt intents (DC) from PN's `ReceiptGate` over ES's `AttentionFacts` |
 | `receipts.yaml` | 1 | idempotentWrite (send) | Same |
@@ -4822,7 +4906,7 @@ tests and typed-error tests (weaker oracle, 4.2).
 | `sync.yaml` | 1 | read (sync, long poll) | Sync engine (DC); the skeleton sets `include_leave` to learn held rooms (DC 6.5, 10.5) |
 | `tags.yaml` | 3 | read (fetch), idempotentWrite (send) | Tag intents (DC; a name over 255 bytes is refused before writing, DC 13.3); favourites, low priority and user tags (ES) |
 | `third_party_lookup.yaml` | 6 | read (fetch) | Directory protocol browser (ES); tested with an appservice registration served by `FixtureHTTP` (1.13.1): protocol list, single protocol, and locations and users by protocol with their fields against the bridge's answers; tuwunel answers the reverse lookups by third-party alias and user ID with empty lists (no namespace routing), so their non-empty answers are judged by the specification's examples (weaker oracle) |
-| `third_party_membership.yaml` | 1 | idempotentWrite (send) | Invite by email (DC intent, ES sheet); tuwunel rejects third-party invites (typed-error test) |
+| `third_party_membership.yaml` | 1 | idempotentWrite (send) | Invite by email (DC intent `sync.roomAdmin` `inviteByThirdParty`, ES sheet) after a lookup (EI 1.37 `AddressInvitations`), `id_server` and `id_access_token` from the identity session when the request is made, never stored; tuwunel rejects third-party invites (typed-error test) |
 | `threads_list.yaml` | 1 | read (pagination) | Threads panel (DC, ES UI) |
 | `to_device.yaml` | 1 | idempotentWrite (keys) | EI |
 | `typing.yaml` | 1 | idempotentWrite (send) | Best-effort typing (DC) from the composer (ES) |
@@ -4835,6 +4919,22 @@ tests and typed-error tests (weaker oracle, 4.2).
 The four OAuth server endpoints (registration, token, revocation, device
 authorisation) are additional `Endpoint` types with absolute URLs from the
 persisted metadata (1.2.1).
+
+Identity Service API files (`data/api/identity`, 11 files, PLAN 2.3): every
+operation is an `IdentityServiceEndpoint` (1.2.8), sent to an identity server
+only, in its own scope with its own token; no identity server runs in the
+harness (tuwunel is a homeserver), so their behaviour is tested against the
+specification's examples and an in-process identity server double written
+from the specification (weaker oracle).
+
+| File | Use |
+|------|-----|
+| `versions.yaml`, `v2_ping.yaml` | Discovery step 6 and the check of a typed server use `GET /_matrix/identity/v2` (1.4.3, EI 1.37); `/versions` is typed only |
+| `v2_auth.yaml` | Registration with an OpenID token, `GET /account` confirmation, logout when the server changes and at sign-out (EI 1.37) |
+| `v2_terms.yaml` | The terms flow (EI 1.37) |
+| `v2_lookup.yaml` | `/hash_details` and hashed `/lookup` before invitations by address and in the server check (EI 1.37) |
+| `v2_email_associations.yaml`, `v2_phone_associations.yaml` | Validation before a bind (`IdentityValidation`, EI 1.37) |
+| `v2_associations.yaml`, `v2_store_invite.yaml`, `v2_invitation_signing.yaml`, `v2_pubkey.yaml` | Typed endpoints only: binds and invitation storage go through the homeserver (`bind3PID`, `/invite` with `id_server`) |
 
 ### 3.2 Modules
 
@@ -4858,7 +4958,7 @@ persisted metadata (1.2.1).
 | `mentions.md` | Composer pills and `m.mentions` | DC/PN highlight evaluation |
 | `moderation_policies.md` | Policy events rendered as state tiles: `StateChange.policyRule(target, ModerationPolicyOutcome)` from the timeline's classifier (an empty, undecodable or redacted rule is the removal form); W14.5 draws them as system events | DC |
 | `mutual_rooms.md` | Profile "rooms in common" | |
-| `openid.md` | Endpoint only | |
+| `openid.md` | Identity-server registration (EI 1.37, W5.3): the OpenID token is exchanged at the identity server's `/account/register` | EI |
 | `policy_servers.md` | Endpoint only; `m.room.policy` shows as the state tile `StateChange.policyServer`, and content that is wiped or lacks a required field as `.policyServer(nil)`, the removal (CR-W14-40) | DC renders related state |
 | `presence.md` | Presence indicators, own presence setting (interface phase; see `presence.yaml` in 3.1) | DC latest-value map |
 | `push.md` | Notification settings UI | PN evaluator and ledger, DC rules editor |
@@ -4879,7 +4979,7 @@ persisted metadata (1.2.1).
 | `sso_login.md` | SSO flows (1.4.3), `SystemWebAuthenticator` | EI executor |
 | `stickers.md` | Sticker cells and sending from image packs; an incoming `m.sticker` (clear or encrypted) is a sticker media row whose image the timeline requests | DC send |
 | `tags.md` | Favourites and low-priority sections in each tag's `order`; user tags (`u.*` and names without a namespace) by display name for the Tags filter, W14.4 (CR-W14-18) | DC: the namespaces (`TagName.meaning`), the sort key with the tag order and the user-tag index and per-tag query (DC 10.5, CR-W3-15) |
-| `third_party_invites.md` | Invite-by-email sheet (identity server from discovery); timeline lines for an invitation by its `display_name`, its revocation, and the member invite that binds it (`StateChange.thirdPartyInvite`, `.thirdPartyInviteRevoked`, `MembershipChangeKind.thirdPartyInviteBound`, CR-W14-40) | DC |
+| `third_party_invites.md` | Invite-by-email sheet (identity server from `m.identity_server`, chosen through the identity question whose recommendation is discovery's; null turns identity-server features off; EI 1.37); timeline lines for an invitation by its `display_name`, its revocation, and the member invite that binds it (`StateChange.thirdPartyInvite`, `.thirdPartyInviteRevoked`, `MembershipChangeKind.thirdPartyInviteBound`, CR-W14-40) | DC |
 | `third_party_networks.md` | Directory protocol browser | |
 | `threading.md` | Thread panel and thread composer | DC |
 | `typing_notifications.md` | Composer typing signals, fixed typing row | DC |

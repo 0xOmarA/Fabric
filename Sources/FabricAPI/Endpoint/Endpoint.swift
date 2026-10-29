@@ -47,6 +47,14 @@ extension SpecEndpoint {
     package var location: EndpointLocation { .path(path) }
 }
 
+/// An operation of the Identity Service API (`data/api/identity`, ES 1.2.8): its path is under one of the identity
+/// families (`/_matrix/identity`, `/_matrix/identity/v2`) of an identity server's base URL, never the homeserver's.
+///
+/// The coordinator sends such an endpoint only in an `identityServer` scope and refuses every other endpoint in
+/// that scope, so an identity request never reaches the homeserver and never carries its token, and a
+/// homeserver request never reaches an identity server (identity-service-api.md "Authentication").
+package protocol IdentityServiceEndpoint: SpecEndpoint {}
+
 /// Marker for operations whose effect is `.read`; generated conformances only, so a side effect can never
 /// be deduplicated or silently retried by the coordinator.
 package protocol ReadEndpoint: Endpoint {}

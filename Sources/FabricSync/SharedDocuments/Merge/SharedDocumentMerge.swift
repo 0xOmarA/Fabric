@@ -221,6 +221,8 @@ extension SharedDocumentEdit {
         case .topic(_, let patch): patch
         case .pushRule(let target, let patch): PushRuleRule(target: target, patch: patch)
         case .roomTags(_, let patch): patch
+        case .identityServer(let patch): patch
+        case .acceptedTerms(let patch): patch
         }
     }
 }
