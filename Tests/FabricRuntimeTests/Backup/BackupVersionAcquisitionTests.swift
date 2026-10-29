@@ -25,7 +25,7 @@ struct BackupVersionAcquisitionTests {
         // Arrange
         let time = ManualTimeSource()
         let unit = try await RuntimeUnit.make(
-            role: role, suspending: time.suspending, continuous: time.continuous, custodyTime: time.timeSource)
+            role: role, suspending: time.suspending, continuous: time.continuous)
         let account = try await unit.signIn()
         try await unit.writeAsOwner(of: account.key) { txn throws(StoreFailure) in try txn.setLifecycle(.initialized) }
         let runtime = try unit.processRuntime()

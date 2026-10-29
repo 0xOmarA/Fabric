@@ -45,14 +45,13 @@ final class RuntimeUnit: Sendable {
     /// homeserver answers the server facts reads as `serverFacts` says and a guest's upgrade as `upgrade` says; requests
     /// go to `sender` instead when one is given. Its data root and Keychain are new unless `root` and `keychain` name the
     /// ones an earlier process of the same Mac left. The custodian's Keychain deadlines and the authorization monitor run
-    /// on `custodyTime`: a manual source nothing advances makes every Keychain answer beat its deadline.
+    /// on the runtime's two clocks: manual clocks nothing advances make every Keychain answer beat its deadline.
     static func make(
         role: RuntimeRole = .app, presenting: UnitPresenter = .counting, suspending: any Clock<Duration> = SuspendingClock(),
         continuous: any Clock<Duration> = ContinuousClock(), activity: any ActivityAssertions = NoActivityAssertions(),
         safetyPasses: any SafetyPassObserver = NoSafetyPassObserver(), migrations: DataMigrationSet = .current,
         accountSet: UnitAccountSet = .registry, serverFacts: SilentFacts = .silent, upgrade: SilentUpgrade = .silent,
-        sender: (any RequestSender)? = nil, root: UnitRoot = .fresh, keychain sharedKeychain: UnitKeychain = .fresh,
-        custodyTime: TimeSource = .system
+        sender: (any RequestSender)? = nil, root: UnitRoot = .fresh, keychain sharedKeychain: UnitKeychain = .fresh
     ) async throws -> RuntimeUnit {
         let paths: FabricPaths =
             switch root {
@@ -69,7 +68,8 @@ final class RuntimeUnit: Sendable {
             keychain = given
             namespace = givenNamespace
         }
-        let custodian = KeyCustodian(backend: keychain, namespace: namespace, time: custodyTime)
+        let time = TimeSource(continuous: continuous, suspending: suspending)
+        let custodian = KeyCustodian(backend: keychain, namespace: namespace, time: time)
         let platform = RecordedPlatform()
         let signals = LoopbackSignals(platform: platform)
         let registry = try await AccountRegistry.open(paths, writer: .app, profile: .host, signals: signals)
@@ -81,7 +81,6 @@ final class RuntimeUnit: Sendable {
             case .given(let given): given
             }
         let board = HealthBoard()
-        let time = TimeSource(continuous: continuous, suspending: suspending)
         let reading: AccountSetReading =
             switch accountSet {
             case .registry: .fromRegistry
@@ -92,7 +91,7 @@ final class RuntimeUnit: Sendable {
             role: role, paths: paths, network: RuntimeNetwork(sender: sender ?? server, transfers: server, bytes: server, control: server),
             registry: registry, credentials: CredentialStore(registry: registry), custodian: custodian, host: FixedHost(),
             bindings: StoreBindingReader(profile: .host), signals: signals, systemEvents: NoSystemEvents(), presenter: environmentPresenter,
-            authorization: AuthorizationMonitor(presenter: environmentPresenter, role: .interface, presence: RecentInput(), time: custodyTime, sink: board),
+            authorization: AuthorizationMonitor(presenter: environmentPresenter, role: .interface, presence: RecentInput(), time: time, sink: board),
             board: board, attention: attention, time: time, build: BuildStamp(bytes: [9, 1]),
             renderer: NotificationTextRenderer(resolver: L10nResolver(translations: [:])),
             vocabulary: ProjectionVocabulary(spoiler: "spoiler", hiddenSpoiler: "hidden", quote: "quote", codeBlock: "code", listItem: "item"),
