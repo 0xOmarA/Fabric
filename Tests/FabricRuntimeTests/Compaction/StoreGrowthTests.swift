@@ -29,20 +29,21 @@ struct StoreGrowthTests {
     /// device list, which this store never fetches: one mark per session, as the session row itself).
     static let dailyGrowth: [String: Int64] = ["inbound_megolm": 1, "job_mark e2ee.pendingEvidence.1": 1]
 
-    /// One encrypted room receives 10 messages a day in two sync pages of 5, each day's under a new Megolm session; the
-    /// newest 3 events are kept (the newest page of 5 stays), the budget is one byte, a compaction run starts every day (the period lowered to one
-    /// commit), and `notify.prune` keeps one commit's candidates and one decision (its windows lowered as the job allows
-    /// tests to). After 3 settling days, each of 7 more days changes no table's row count but the day's session and its
-    /// mark (`dailyGrowth`): events, interning, decrypted payloads, the replay guard, notification candidates and
-    /// presented rows, search, timeline items, page boundaries and every other job's marks all settle at what the kept
-    /// page needs. In particular the `event_ref` rows of evicted events that a notification candidate still named when
-    /// they went are released once the candidate is pruned (interning residue, DC 16). Every day's drain finishes a
-    /// compaction run and discards no chunk as stale, so no failure was waiting out a backoff, and nothing sleeps on
-    /// the drain's clock. Zero growth of a periodic day bounds any number of days; one row kept per day by eviction
-    /// shows as a delta of one.
+    /// One encrypted room receives 3 messages a day in two sync pages (2 and 1), each day's under a new Megolm session
+    /// whose key arrives with them; the newest event is kept (its page of 1 stays, so each day's drain evicts the day's
+    /// older page while its notification candidates still name it, and the day before's last one), the budget is one byte, a compaction run starts every
+    /// day (the period lowered to one commit), and `notify.prune` keeps one commit's candidates and one decision (its
+    /// windows lowered as the job allows tests to). After 3 settling days, each of 7 more days changes no table's row
+    /// count but the day's session and its mark (`dailyGrowth`): events, interning, decrypted payloads, the replay
+    /// guard, notification candidates and presented rows, search, timeline items, page boundaries and every other
+    /// job's marks all settle at what the kept page needs. In particular the `event_ref` rows of evicted events that a
+    /// notification candidate still named when they went are released once the candidate is pruned (interning residue,
+    /// DC 16). Every day's drain finishes a compaction run and discards no chunk as stale, so no failure was waiting
+    /// out a backoff, and nothing sleeps on the drain's clock. Zero growth of a periodic day bounds any number of days;
+    /// one row kept per day by eviction shows as a delta of one.
     @Test func storeGrowthPerDayIsZeroOnceEvictionSettles() async throws {
         // Arrange
-        let store = try await CompactionStore.make(named: "growth", spacing: CompactionStore.spacing(5))
+        let store = try await CompactionStore.make(named: "growth", spacing: CompactionStore.spacing(2))
         let traffic = try await DailyTraffic.start(on: store)
         let settling = try await traffic.run(days: 0..<3)
 
@@ -57,15 +58,15 @@ struct StoreGrowthTests {
         #expect(changes.first == Self.dailyGrowth)
         #expect(growth.allSatisfy { $0 == Self.dailyGrowth }, "\(growth)")
         #expect(measured.last?.census["event"] == settling.last?.census["event"])
-        #expect(measured.last?.census["decrypted_event"] == 5)
-        #expect(measured.last?.census["megolm_index_use"] == 5)
+        #expect(measured.last?.census["decrypted_event"] == 1)
+        #expect(measured.last?.census["megolm_index_use"] == 1)
         #expect(traffic.time.sleeperCount == 0)
         await store.release()
     }
 }
 
 /// The days of one encrypted room's traffic and the owner's drain after each, on one store.
-struct DailyTraffic: Sendable {
+struct DailyTraffic {
     /// The store.
     let store: CompactionStore
     /// The room.
@@ -76,41 +77,50 @@ struct DailyTraffic: Sendable {
     let drain: JobDrain
     /// The compaction job the drain runs.
     let job: CompactionJob
+    /// Alice's device keys, which every day's session names as its sender.
+    let sender: OlmAccountSecrets
+    /// The census of the store's tables, on a connection of its own.
+    let census: TableCensus
 
-    /// Messages a day: two sync pages of the store's spacing.
-    static let messagesPerDay = 10
+    /// Messages a day: a sync page of the store's spacing and one more.
+    static let messagesPerDay = 3
 
-    /// Joins the encrypted room and builds the drain: every room evictable, the newest 3 events kept, a one-byte budget
+    /// Joins the encrypted room and builds the drain: every room evictable, the newest event kept, a one-byte budget
     /// and a run due after every commit.
     static func start(on store: CompactionStore) async throws -> DailyTraffic {
         let room = try RoomId("!daily:example.org")
         try await store.join(room)
         try await store.markEncrypted(room)
-        let job = store.job(policy: CompactionStore.policy(budget: 1, kept: 3, periodCommits: 1))
+        let job = store.job(policy: CompactionStore.policy(budget: 1, kept: 1, periodCommits: 1))
         let time = ManualTimeSource()
         var jobs = DeferredJobRegistry()
         try jobs.register(job)
         try jobs.register(NotifyPruneJob(retainedDecisions: 1, retainedCommits: 1))
         let drain = JobDrain(writer: store.writer, readers: store.readers, jobs: jobs, role: .agent, time: time.timeSource, jitter: .none)
-        return DailyTraffic(store: store, room: room, time: time, drain: drain, job: job)
+        return DailyTraffic(
+            store: store, room: room, time: time, drain: drain, job: job, sender: try OlmAccountSecrets.generate(),
+            census: try TableCensus(store.store.paths.store))
     }
 
-    /// Runs `days`: each day's messages, the read receipt at the newest, the end of the notification gap fill, the
-    /// drain, the census, and a day on the drain's clock.
+    /// Runs `days`: each day's messages, the read receipt at the newest, the drain, the census, and a day on the
+    /// drain's clock. The first day also ends the notification gap fill its first sync batch opened (PN 1.7.7); no
+    /// later batch is limited, so no later day opens one.
     func run(days: Range<Int>) async throws -> [TrafficDay] {
         var results: [TrafficDay] = []
         for day in days {
             let newest = try await DayTraffic.messages(
-                Self.messagesPerDay, prefix: "d\(day)", in: room, at: DayTraffic.timestamp(day: day), store: store)
+                Self.messagesPerDay, prefix: "d\(day)", in: room, at: DayTraffic.timestamp(day: day), sender: sender, store: store)
             try await store.read(upTo: newest, in: room)
-            try await store.endGapWork()
+            if day == 0 {
+                try await store.endGapWork()
+            }
             let before = try await store.read { snapshot throws(StoreFailure) in try CompactionRecord.read(in: snapshot) }
             let report = try await drain.drainAvailable()
             let after = try await store.read { snapshot throws(StoreFailure) in try CompactionRecord.read(in: snapshot) }
             results.append(
                 TrafficDay(
                     day: day, report: report, runFinished: after.lastRunCommit > before.lastRunCommit,
-                    census: try TableCensus.read(store.store.paths.store)))
+                    census: try census.read()))
             await time.advance(by: .seconds(86_400))
         }
         return results
@@ -147,35 +157,43 @@ struct TrafficDay: Sendable {
 
 /// The row count of every table of a store file: each ordinary table, and each virtual table through its own rows
 /// rather than its shadow tables, whose layout (segments, merges) is the virtual table's business. `job_mark` is
-/// counted per job (`job_mark <job>`), because each job's marks are a list of their own.
-enum TableCensus {
-    /// Rows per table of the store at `url`, read on one connection of its own.
-    static func read(_ url: URL) throws -> [String: Int64] {
-        let connection = try SQLiteConnection(path: url.path(percentEncoded: false), mode: .existingOnly)
-        defer { connection.close() }
+/// counted per job (`job_mark <job>`), because each job's marks are a list of their own. One connection of its own
+/// reads every census, and the tables are listed once: no step of the days changes the schema.
+final class TableCensus {
+    /// The connection.
+    private let connection: SQLiteConnection
+    /// The tables counted.
+    private let tables: [String]
+
+    /// A census of the store at `url`.
+    init(_ url: URL) throws {
+        connection = try SQLiteConnection(path: url.path(percentEncoded: false), mode: .existingOnly)
         let listing = try connection.prepareUncached(
             "SELECT name, sql LIKE 'CREATE VIRTUAL TABLE%' FROM sqlite_schema WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name")
-        var tables: [String] = []
+        var all: [String] = []
         var virtual: [String] = []
         while try listing.step() == .row {
             guard case .text(let name) = listing.column(at: 0), case .integer(let isVirtual) = listing.column(at: 1) else {
                 throw RawFileError.noInteger("sqlite_schema")
             }
-            tables.append(name)
+            all.append(name)
             if isVirtual == 1 {
                 virtual.append(name)
             }
         }
-        let shadows = tables.filter { table in virtual.contains { table.hasPrefix($0 + "_") } }
+        tables = all.filter { table in table != "job_mark" && !virtual.contains { table.hasPrefix($0 + "_") } }
+    }
+
+    deinit {
+        connection.close()
+    }
+
+    /// Rows per table now.
+    func read() throws -> [String: Int64] {
         var counts: [String: Int64] = [:]
-        for table in tables where !shadows.contains(table) {
-            let count = try connection.prepareUncached("SELECT count(*) FROM \"\(table)\"")
-            guard try count.step() == .row, case .integer(let rows) = count.column(at: 0) else {
-                throw RawFileError.noInteger(table)
-            }
-            counts[table] = rows
+        for table in tables {
+            counts[table] = try count("SELECT count(*) FROM \"\(table)\"", of: table)
         }
-        counts["job_mark"] = nil
         let marks = try connection.prepareUncached("SELECT job, count(*) FROM job_mark GROUP BY job")
         while try marks.step() == .row {
             guard case .text(let job) = marks.column(at: 0), case .integer(let rows) = marks.column(at: 1) else {
@@ -184,6 +202,15 @@ enum TableCensus {
             counts["job_mark \(job)"] = rows
         }
         return counts
+    }
+
+    /// The one integer `sql` reads.
+    private func count(_ sql: String, of table: String) throws -> Int64 {
+        let statement = try connection.prepareUncached(sql)
+        guard try statement.step() == .row, case .integer(let rows) = statement.column(at: 0) else {
+            throw RawFileError.noInteger(table)
+        }
+        return rows
     }
 }
 
@@ -197,9 +224,11 @@ enum DayTraffic {
         start + Int64(day) * 86_400_000
     }
 
-    /// Places `count` messages from Alice, encrypted with one new Megolm session whose inbound copy is delivered first,
-    /// in sync batches at the live end, and decrypts them; returns the newest event's ID.
-    static func messages(_ count: Int, prefix: String, in room: RoomId, at first: Int64, store: CompactionStore) async throws -> EventId {
+    /// Places `count` messages from Alice, encrypted with one new Megolm session, in sync batches at the live end, then
+    /// delivers the session's inbound copy and decrypts them in one transaction; returns the newest event's ID.
+    static func messages(
+        _ count: Int, prefix: String, in room: RoomId, at first: Int64, sender: OlmAccountSecrets, store: CompactionStore
+    ) async throws -> EventId {
         let initial = try Megolm.newOutbound()
         var session = initial
         let sessionId = try FabricCore.MegolmSessionId(session.sessionId.value)
@@ -216,9 +245,8 @@ enum DayTraffic {
                     id: "$\(prefix)-\(index)", sender: CompactionStore.alice, type: "m.room.encrypted",
                     content: String(decoding: content.jsonValue().encoded(), as: UTF8.self), timestamp: first + Int64(index)))
         }
-        try await deliver(initial, to: room, store: store)
         try await store.syncBatches(events, prefix: prefix, in: room)
-        try await decrypt(events, in: room, at: first, store: store)
+        try await deliverAndDecrypt(initial, events, in: room, at: first, sender: sender, store: store)
         return try EventId("$\(prefix)-\(count - 1)")
     }
 
@@ -227,25 +255,21 @@ enum DayTraffic {
         "Message \(index) of \(prefix): the community talks about releases, builds, reviews, meetings and the weather today."
     }
 
-    /// Delivers the inbound copy of `session` at index 0, as a room key from a backup.
-    static func deliver(_ session: MegolmOutboundState, to room: RoomId, store: CompactionStore) async throws {
+    /// In one transaction: delivers the inbound copy of `session` at index 0 from `secrets`' device, as a room key from
+    /// a backup, then decrypts the stored `events` with `CryptoIngest`.
+    static func deliverAndDecrypt(
+        _ session: MegolmOutboundState, _ events: [TestEvent], in room: RoomId, at first: Int64, sender secrets: OlmAccountSecrets,
+        store: CompactionStore
+    ) async throws {
         let state = try Megolm.inbound(importing: try Megolm.export(Megolm.inbound(fromOutbound: session), at: MessageIndex(0)))
-        let secrets = try OlmAccountSecrets.generate()
         let version = try BackupVersion("1")
-        let decryption = store.crypto.decryption
-        try await store.write { txn throws(StoreFailure) in
-            let sender = InboundSender(curve: secrets.identityKey.publicKey, user: try txn.intern(CompactionStore.alice), claimedEd25519: secrets.signingKey.publicKey)
-            _ = try decryption.deliver(
-                [InboundCopy(state: state, room: try txn.intern(room), sender: sender, provenance: .backup(version), sharedHistory: .notShared)], in: &txn)
-        }
-    }
-
-    /// Decrypts the stored `events` with `CryptoIngest`.
-    static func decrypt(_ events: [TestEvent], in room: RoomId, at first: Int64, store: CompactionStore) async throws {
         let crypto = store.crypto
         let ids = try events.map { try EventId($0.id) }
         let contents = try events.map { try EncryptedEventContent(json: try JSONDocument.parse(Array($0.content.utf8)).root) }
         try await store.write { txn throws(StoreFailure) in
+            let sender = InboundSender(curve: secrets.identityKey.publicKey, user: try txn.intern(CompactionStore.alice), claimedEd25519: secrets.signingKey.publicKey)
+            _ = try crypto.decryption.deliver(
+                [InboundCopy(state: state, room: try txn.intern(room), sender: sender, provenance: .backup(version), sharedHistory: .notShared)], in: &txn)
             var refs: [EncryptedEventRef] = []
             for (id, content) in zip(ids, contents) {
                 guard case .interned(let reference) = try txn.lookup(id) else {
@@ -260,4 +284,3 @@ enum DayTraffic {
         }
     }
 }
-

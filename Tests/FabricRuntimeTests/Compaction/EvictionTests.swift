@@ -203,8 +203,8 @@ struct EvictionTests {
         await store.release()
     }
 
-    /// Law 11, DC 17 "Job chunk transaction", over pages of 10 and chunks of at most 20 events: two rooms of 120 read
-    /// messages evicted down to their newest 20, each in a store of its own; in the small one Alice and one more member
+    /// Law 11, DC 17 "Job chunk transaction", over pages of 10 and chunks of at most 20 events: two rooms of 60 read
+    /// messages evicted down to their newest 10 in three chunks, each in a store of its own; in the small one Alice and one more member
     /// hold a receipt at the 11th message, in the large one Alice and 600 more members, 30 times a chunk's events.
     /// Whether a kept receipt names an evicted event is a seek of that event, never a read of every receipt of the room,
     /// so the costliest eviction chunk of the large room runs no more virtual-machine steps than the costliest of the
@@ -217,10 +217,10 @@ struct EvictionTests {
         let room = try RoomId("!crowd:example.org")
         try await small.join(room)
         try await large.join(room)
-        let smallHistory = try await small.history(120, prefix: "c", in: room)
-        let largeHistory = try await large.history(120, prefix: "c", in: room)
-        try await small.read(upTo: smallHistory[119], in: room)
-        try await large.read(upTo: largeHistory[119], in: room)
+        let smallHistory = try await small.history(60, prefix: "c", in: room)
+        let largeHistory = try await large.history(60, prefix: "c", in: room)
+        try await small.read(upTo: smallHistory[59], in: room)
+        try await large.read(upTo: largeHistory[59], in: room)
         try await small.receipt(of: CompactionStore.alice, at: smallHistory[10], in: room)
         try await large.receipt(of: CompactionStore.alice, at: largeHistory[10], in: room)
         try await small.receipts(ofMembers: 1, at: smallHistory[10], in: room)
@@ -231,16 +231,16 @@ struct EvictionTests {
         try await large.pruneCandidates()
 
         // Act
-        let smallChunks = try await small.drainMeasuring(small.job(policy: CompactionStore.policy(kept: 20))).filter { $0.processedRows > 0 }
-        let largeChunks = try await large.drainMeasuring(large.job(policy: CompactionStore.policy(kept: 20))).filter { $0.processedRows > 0 }
+        let smallChunks = try await small.drainMeasuring(small.job(policy: CompactionStore.policy(kept: 10))).filter { $0.processedRows > 0 }
+        let largeChunks = try await large.drainMeasuring(large.job(policy: CompactionStore.policy(kept: 10))).filter { $0.processedRows > 0 }
         let smallCostliest = try #require(smallChunks.map(\.steps).max())
         let largeCostliest = try #require(largeChunks.map(\.steps).max())
 
         // Assert
         #expect(largeCostliest <= smallCostliest, "large \(largeCostliest) steps, small \(smallCostliest) steps")
         #expect(smallChunks.count == largeChunks.count)
-        #expect(try await small.count(.messages, in: room) == 20)
-        #expect(try await large.count(.messages, in: room) == 20)
+        #expect(try await small.count(.messages, in: room) == 10)
+        #expect(try await large.count(.messages, in: room) == 10)
         #expect(try await small.isInterned(smallHistory[10]))
         #expect(try await large.isInterned(largeHistory[10]))
         #expect(!(try await large.isInterned(largeHistory[9])))
