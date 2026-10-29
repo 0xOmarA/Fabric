@@ -61,6 +61,11 @@ nonisolated package struct AccountSurface: Sendable {
     package let searchDamage: AccountSearchDamage
     /// The server facts the store held when the surface opened: the first capabilities read their versions (ES 1.4.7).
     package let serverFacts: StoredServerFacts
+    /// The account's typing and presence, over whichever lease this process holds (`AccountEphemeral`): what the room's
+    /// typing line (`TypingModel`), the sidebar and the Details header read.
+    package let ephemeral: AccountEphemeral
+    /// The account's on-demand presence reads through its lease (none for a guest).
+    package let presence: AccountPresenceReads
     /// Any room's notification state and the write of its setting: Hide Alerts, Notify for Every Message and the muted
     /// marks (PN 1.12, DESIGN 3.4, 3.13).
     package let notifications: RoomNotificationBackend
@@ -146,6 +151,8 @@ nonisolated package struct AccountSurface: Sendable {
                 links: links, media: AccountMedia(account: account, environment: environment, readers: readers, feed: feed, facts: facts, shared: process.media),
                 admin: admin,
                 owner: owner, searches: searches, searchDamage: searchDamage, serverFacts: facts,
+                ephemeral: environment.ephemeral.relay(for: account.key),
+                presence: AccountPresenceReads(account: account.key, coordinator: process.runtime.coordinator),
                 notifications: RoomNotificationBackend(user: account.userId, readers: readers, commands: commands),
                 memberLoading: AccountMemberLoading(commands: commands),
                 pins: AccountPins(user: account.userId, readers: readers, commands: commands, events: events)))

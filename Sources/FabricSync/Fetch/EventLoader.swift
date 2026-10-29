@@ -60,7 +60,7 @@ package actor EventLoader {
     package func load(_ event: EventId, in room: RoomId, trace: TraceID) async -> EventLoad {
         let key = LoadKey(room: room, event: event)
         guard case .leading = flights.lead(key) else {
-            return await withCheckedContinuation { flights.wait(for: key, $0) }
+            return await TrackedContinuation.wait { flights.wait(for: key, $0) }
         }
         let result = await resolve(key, trace: trace)
         flights.finish(key, with: result)

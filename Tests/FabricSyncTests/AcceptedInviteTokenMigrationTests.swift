@@ -6,12 +6,12 @@ import FabricTestScratchTesting
 import Foundation
 import Testing
 
-/// The `sync` step from version 3 to 4 (DC 9.9, the accepted third-party invitation tokens): a store an older build
+/// The `sync` step from version 4 to 5 (DC 9.9, the accepted third-party invitation tokens): a store an older build
 /// wrote already holds member events that accepted or declined an invitation, and the step records their tokens, so
 /// an invitation accepted before the upgrade is not listed as pending after it.
 @Suite(.scratchDirectory)
 struct AcceptedInviteTokenMigrationTests {
-    /// The version-3 fixture with three more member events in `!beta`: a join carrying token `tok-join`, a leave whose
+    /// The version-4 fixture with three more member events in `!beta`: a join carrying token `tok-join`, a leave whose
     /// `unsigned.prev_content` carries `tok-left`, and a plain join. After the step `!beta` holds exactly those two
     /// tokens and `!alpha` none.
     @Test func tokensOfStoredMemberEventsAreRecordedByTheStep() async throws {
@@ -19,7 +19,7 @@ struct AcceptedInviteTokenMigrationTests {
         let target = try SchemaFixture(
             rootURL: try TestScratch.newFolder(named: "sync"), modules: try AccountSchema.dataCoreModuleSet(), creation: .useExisting)
         try FileManager.default.createDirectory(at: target.store.paths.spill, withIntermediateDirectories: true)
-        try FileManager.default.copyItem(at: FixtureContent.url(SyncModule.id, .third), to: target.store.paths.store)
+        try FileManager.default.copyItem(at: FixtureContent.url(SyncModule.id, .fourth), to: target.store.paths.store)
         let accepted = #"{"event_id":"$j","type":"m.room.member","state_key":"@carol:fixture.example","sender":"@carol:fixture.example","content":{"membership":"join","third_party_invite":{"display_name":"c...","signed":{"mxid":"@carol:fixture.example","token":"tok-join","signatures":{}}}}}"#
         let left = #"{"event_id":"$l","type":"m.room.member","state_key":"@dave:fixture.example","sender":"@dave:fixture.example","content":{"membership":"leave"},"unsigned":{"prev_content":{"membership":"join","third_party_invite":{"display_name":"d...","signed":{"mxid":"@dave:fixture.example","token":"tok-left","signatures":{}}}}}}"#
         let plain = #"{"event_id":"$p","type":"m.room.member","state_key":"@erin:fixture.example","sender":"@erin:fixture.example","content":{"membership":"join"}}"#
@@ -45,7 +45,7 @@ struct AcceptedInviteTokenMigrationTests {
         }.value
 
         // Assert
-        #expect(try RawStore.integer("SELECT version FROM schema_module WHERE module = 'sync'", on: target.store) == 4)
+        #expect(try RawStore.integer("SELECT version FROM schema_module WHERE module = 'sync'", on: target.store) == 5)
         #expect(beta == ["tok-join", "tok-left"])
         #expect(alpha.isEmpty)
     }

@@ -1,0 +1,5 @@
+# Allowlist of lint L20 (docs/TESTING.md section 3). One `path:symbol  # reason` per line; an entry that lifts
+# no finding is itself a finding.
+Tests/FabricAgentRoleTests/AgentRolePartsTests.swift:SuiteFootprintMigration  # the fixture migration of the footprint data job, named in an identifier check; no footprint is read
+Tests/FabricAgentRoleTests/AgentRolePartsTests.swift:onlyATestSuiteBundleRegistersTheFootprintFixtureMigration  # tests which migrations the footprint data job registers; it reads no footprint
+Tests/FabricToolingTests/LintMeasurementRuleTests.swift:/usr/bin/footprint  # lint's own test of L20 names the tool in the finding it expects

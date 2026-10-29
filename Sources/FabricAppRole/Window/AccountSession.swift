@@ -434,8 +434,8 @@ package final class AccountSession {
             eventWatch = nil
             return
         }
-        let watch = EventShownWatch(scheduler: services.scheduler, timeline: services.timeline, room: room, event: event) { [weak self] in
-            self?.services.recording.record(.eventShown(room: room, event: event))
+        let watch = EventShownWatch(scheduler: services.scheduler, timeline: services.timeline, room: room, event: event) { [weak self] shown in
+            self?.services.recording.record(.eventShown(room: room, event: shown))
             self?.eventWatch = nil
         }
         eventWatch = watch
@@ -550,8 +550,9 @@ package struct SessionServices {
 
 /// Reports once that the timeline shows an event's row (PN-S40: the clicked event is rendered from the store).
 ///
-/// It checks the table at frames while the timeline is still loading and stops when the row is shown or the
-/// timeline shows rows without it, so it never keeps the display link running.
+/// It checks the table at frames while the timeline is still loading or its focus is still being placed (DC 7.5),
+/// and stops when the row is shown or the timeline shows rows without it once the focus settled, so it never keeps
+/// the display link running. The row watched is the one the focus centres: the original when the link named an edit.
 package final class EventShownWatch: FrameClient {
     /// Where frames come from.
     private let scheduler: any FrameScheduling
@@ -561,11 +562,11 @@ package final class EventShownWatch: FrameClient {
     private let room: RoomId
     /// The event.
     private let event: EventId
-    /// Called once when the row is shown.
-    private let shown: () -> Void
+    /// Called once when the row is shown, with the event shown.
+    private let shown: (EventId) -> Void
 
     /// A watch for `event` of `room` in `timeline`.
-    package init(scheduler: any FrameScheduling, timeline: TimelineViewController, room: RoomId, event: EventId, shown: @escaping () -> Void) {
+    package init(scheduler: any FrameScheduling, timeline: TimelineViewController, room: RoomId, event: EventId, shown: @escaping (EventId) -> Void) {
         self.scheduler = scheduler
         self.timeline = timeline
         self.room = room
@@ -578,19 +579,36 @@ package final class EventShownWatch: FrameClient {
         scheduler.requestFrame(for: self)
     }
 
+    /// Arms again once `model`'s focus changes, rather than at every frame while it waits for ownership, which may take
+    /// as long as a handover does.
+    private func armOnFocusChange(of model: TimelineModel) {
+        _ = withObservationTracking {
+            model.focus
+        } onChange: { [weak self] in
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    self?.arm()
+                }
+            }
+        }
+    }
+
     /// One frame: reports the row, waits for the window, or stops.
     package func frame(_ tick: FrameTick) {
         guard let model = timeline.model, model.room == room else {
             return
         }
-        if timeline.displayed.contains(where: { $0.id == .item(.event(event)) }) {
-            shown()
+        let centred = model.focus.placedEvent ?? event
+        if timeline.displayed.contains(where: { $0.id == .item(.event(centred)) }) {
+            shown(centred)
             return
         }
-        switch model.content {
-        case .loading:
+        switch (model.content, model.focus) {
+        case (.loading, _), (_, .placing):
             scheduler.requestFrame(for: self)
-        case .loaded, .failedKeeping, .failed:
+        case (_, .waitingForOwner):
+            armOnFocusChange(of: model)
+        case (.loaded, _), (.failedKeeping, _), (.failed, _):
             if timeline.displayed.isEmpty || timeline.displayed.count != model.rows.count {
                 scheduler.requestFrame(for: self)
             } else {
