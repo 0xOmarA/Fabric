@@ -78,13 +78,12 @@ struct ReceiptGateTests {
 
         // Act
         await time.advance(by: .seconds(1))
-        let decisions = await sink.waitFor(2)
+        let decisions = sink.recorded
         running.cancel()
         await running.value
 
         // Assert
-        #expect(decisions[0].receipts.isEmpty)
-        #expect(decisions[1].receipts.map(\.event.event.rawValue) == ["$arrived"])
+        #expect(decisions.map { $0.receipts.map(\.event.event.rawValue) } == [[], ["$arrived"]])
     }
 
     /// A user idle for more than 120 s gets no receipt; the first input anywhere in the session, seen only through the
@@ -106,13 +105,12 @@ struct ReceiptGateTests {
         // Act
         idle.set(.zero)
         await time.advance(by: ReceiptGate.idlePoll)
-        let decisions = await sink.waitFor(2)
+        let decisions = sink.recorded
         running.cancel()
         await running.value
 
         // Assert
-        #expect(decisions[0].receipts.isEmpty)
-        #expect(decisions[1].receipts.map(\.event.event.rawValue) == ["$waiting"])
+        #expect(decisions.map { $0.receipts.map(\.event.event.rawValue) } == [[], ["$waiting"]])
     }
 
     /// The read marker moves forward with the receipt, stays put when the view scrolls back to an earlier row, and moves
