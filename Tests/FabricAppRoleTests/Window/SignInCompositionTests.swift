@@ -90,7 +90,7 @@ struct SignInCompositionTests {
 
         // Act
         let passedOn = composition.takeSignInCallbacks([other, callback])
-        await scene.settle { composition.window?.session != nil }
+        await scene.settle { composition.window?.session != nil || scene.browser.requests.count > 1 }
         let shown = composition.window?.session?.surface.account
         let end = await scene.quit(composition, run: run)
 

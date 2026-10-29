@@ -25,7 +25,7 @@ struct JournalRevocationTests {
         let journal = fixture.journal(sender: sender)
         _ = try await journal.beginLogout(fixture.account, consent: fixture.consent)
         let resuming = fixture.time.activity.root("test.resume") { await journal.resume(fixture.account) }
-        await fixture.time.continuous.sleepers(atLeast: 1)
+        await fixture.time.settle()
         let homeserver = try HomeserverURL(validating: "https://example.org")
         let endpoint = try #require(JournalFixture.oauthSession.revocationEndpoint)
 
