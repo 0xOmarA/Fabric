@@ -58,16 +58,16 @@ struct ParityRun: Sendable {
     }
 
     /// Runs the workload in a crash world over the halt root, halted at the kill boundary, and returns where the world
-    /// was killed (`nil` when it survived).
-    func haltInProcess() async throws -> String? {
+    /// was killed and the out-of-scope reaches it recorded.
+    func haltInProcess() async throws -> ParityHalt {
         let world = try CrashWorld(root: haltRoot)
         let store = store
         let run = try await world.run(rules: [rule]) { (process: CrashProcess) async throws -> Void in
             try await store.operate(process.incarnation.root)
         }
         switch run.end {
-        case .survived: return nil
-        case .killed(let boundary): return boundary.text
+        case .survived: return ParityHalt(killedAt: .survived, faults: run.faults)
+        case .killed(let boundary): return ParityHalt(killedAt: .killed(boundary.text), faults: run.faults)
         }
     }
 
@@ -75,6 +75,22 @@ struct ParityRun: Sendable {
     func digest(of root: URL) throws -> ParityDigest {
         try ParityDigest.read(try store.file(in: root), leavingOut: store.sealedColumns)
     }
+}
+
+/// How the in-process run of a workload ended.
+struct ParityHalt: Sendable, Equatable {
+    /// Where the crash world was killed.
+    let killedAt: ParityHaltEnd
+    /// The store boundaries under the root that a task outside the world's scope reached (none in a sound run).
+    let faults: [CrashScopeFault]
+}
+
+/// Whether the in-process run was killed, and at which boundary.
+enum ParityHaltEnd: Sendable, Equatable {
+    /// No `halt` matched: the boundary was never reached.
+    case survived
+    /// Halted at this boundary (`name#k`).
+    case killed(String)
 }
 
 /// The inbox case's successor: the account's owner reads, imports and delivers what the inbox holds.

@@ -46,7 +46,7 @@ struct RealKillParityTests {
         // Assert
         #expect(report == .halted(parity.boundary))
         #expect(ending == .killed)
-        #expect(halted == parity.boundary)
+        #expect(halted == ParityHalt(killedAt: .killed(parity.boundary), faults: []))
         #expect(killedDigest == haltedDigest)
         #expect(killedDigest.integrity == ["ok"])
         #expect(killedDigest.rowCount(of: "command") == 3)
@@ -88,7 +88,7 @@ struct RealKillParityTests {
         // Assert
         #expect(report == .halted(parity.boundary))
         #expect(ending == .killed)
-        #expect(halted == parity.boundary)
+        #expect(halted == ParityHalt(killedAt: .killed(parity.boundary), faults: []))
         #expect(killedDigest == haltedDigest)
         #expect(killedDigest.integrity == ["ok"])
         #expect(killedDigest.rowCount(of: "account") == 2)
@@ -127,7 +127,7 @@ struct RealKillParityTests {
         // Assert
         #expect(report == .halted(parity.boundary))
         #expect(ending == .killed)
-        #expect(halted == parity.boundary)
+        #expect(halted == ParityHalt(killedAt: .killed(parity.boundary), faults: []))
         #expect(killedDigest == haltedDigest)
         #expect(killedDigest.integrity == ["ok"])
         #expect(successor.opening == .opened)
