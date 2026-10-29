@@ -109,6 +109,20 @@ final class PinsFixture: Sendable {
         }
     }
 
+    /// Leaves `room`: a `rooms.leave` delta whose `state_after` holds the account's own `leave` membership, through the
+    /// room state ingest; the room's state, pins and tags stay stored.
+    @discardableResult
+    func leave(_ room: RoomId) async throws -> CommitRecord {
+        let leave = try RoomEvents.state(
+            "m.room.member", Self.me.rawValue, #"{"membership":"leave"}"#, id: "$leave-\(room.rawValue)", sender: Self.me.rawValue, in: room)
+        let delta = try RoomEvents.delta(.leave, RoomEvents.after([leave]), in: room)
+        return try await commit { txn throws(StoreFailure) in
+            _ = try txn.isolated(.room(room)) { txn throws(StoreFailure) in
+                _ = try RoomStateIngest(account: Self.me).apply(delta, from: .stream(.incremental(.unobserved)), in: &txn)
+            }
+        }
+    }
+
     /// Merges `events` at the live end of `room` and settles their redactions, as the batch pipeline does.
     @discardableResult
     func sync(_ room: RoomId, _ events: [UnreadEvent]) async throws -> CommitRecord {

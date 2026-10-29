@@ -124,36 +124,86 @@ struct PinsCompositionTests {
         #expect(fetches == 1)
     }
 
-    /// The server's `/sync` brings the server-notices room joined, tagged `m.server_notice`, with a usage-limit notice
-    /// in its timeline and pinned in its state: once the store holds it and the window's watcher has read past that
-    /// commit, the window's active notices hold that notice with its members.
-    @Test func serverNoticesRoomFromSyncShowsItsPinnedNoticeAsActive() async throws {
+    /// R130's path end to end: the server's `/sync` invites the account to the server-notices room, and while invited
+    /// there is no active notice; the window's own Accept sends the join, and from the moment that `POST` starts the
+    /// server's `/sync` brings the room joined, tagged `m.server_notice`, with a usage-limit notice in its timeline and
+    /// pinned in its state. Once the store holds the notice, the window's active notices hold it with its members.
+    @Test func noticesRoomInviteJoinedThroughTheWindowShowsItsPinnedNotice() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1) { scene, _ in
-            scene.transport.answer(.get, "/_matrix/client/v3/sync", status: 200, body: Self.noticesSync)
+            scene.transport.answer(.get, Self.syncPath, status: 200, body: Self.noticesInviteSync)
+            scene.transport.answer(.post, Self.noticesJoinPath, status: 200, body: #"{"room_id":"!notices:fabric.test"}"#)
+            scene.transport.answer(.get, Self.syncPath, status: 200, body: Self.noticesSync(timeline: Self.limitNotice), onceStarted: .post, Self.noticesJoinPath)
+        }
+        let notices = open.session.serverNotices
+        let readers = open.session.surface.readers
+        await open.waitUntilOwned()
+        let room = Self.noticesRoom
+        let invited = await CommitWait.until(feed: open.session.surface.feed) { () async -> Bool? in
+            let read = try? await readers.read { snapshot throws(StoreFailure) in
+                try RoomFacts(account: AppScene.me).ownMembership(of: room, in: snapshot)
+            }
+            guard case .known(.invited)? = read?.value else {
+                return nil
+            }
+            return true
+        }
+        open.session.show(Self.noticesRoom, anchor: .liveEnd, thread: .main)
+        await open.scene.settle { open.window.pane.standingBar?.shown.buttons == [.accept, .decline] }
+        let whileInvited = try await readers.read { snapshot throws(StoreFailure) in
+            try ActiveServerNoticesReading(plaintext: DecryptedRelationPlaintext()).read(in: snapshot)
+        }.value
+        let shownWhileInvited = notices.current
+
+        // Act
+        open.window.pane.standingBar?.accept(nil)
+        _ = await CommitWait.until(feed: open.session.surface.feed) { () async -> Bool? in
+            let read = try? await readers.read { snapshot throws(StoreFailure) in
+                try ActiveServerNoticesReading(plaintext: DecryptedRelationPlaintext()).read(in: snapshot)
+            }
+            return read.flatMap { $0.value.notices.isEmpty ? nil : true }
+        }
+        await Self.untilObserved { !notices.current.notices.isEmpty }
+        let current = notices.current
+        let joins = open.scene.transport.count(.post, Self.noticesJoinPath)
+        await open.close()
+
+        // Assert
+        #expect(invited == true)
+        #expect(whileInvited == .none)
+        #expect(shownWhileInvited == .none)
+        #expect(joins == 1)
+        #expect(current.notices == [Self.activeLimitNotice])
+    }
+
+    /// The server's `/sync` brings the notices room joined and tagged, pinning a notice its timeline lacks: the window's
+    /// notices watcher fetches that pin by ID through the account's event loader, once, and then shows it as active.
+    @Test func pinnedNoticeMissingFromTheTimelineIsFetchedOnceAndShown() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1) { scene, _ in
+            scene.transport.answer(.get, Self.syncPath, status: 200, body: Self.noticesSync(timeline: Self.welcomeMessage))
+            scene.transport.answer(.get, Self.limitEventPath, status: 200, body: Self.limitEventJSON)
         }
         let notices = open.session.serverNotices
         let readers = open.session.surface.readers
 
         // Act
-        let stored = await CommitWait.until(feed: open.session.surface.feed) { () async -> StoreVersion? in
+        let missing = await CommitWait.until(feed: open.session.surface.feed) { () async -> [PinnedEventReference]? in
             let read = try? await readers.read { snapshot throws(StoreFailure) in
                 try ActiveServerNoticesReading(plaintext: DecryptedRelationPlaintext()).read(in: snapshot)
             }
-            return read.flatMap { $0.value.notices.isEmpty ? nil : $0.version }
+            return read.flatMap { $0.value.missing.isEmpty ? nil : $0.value.missing }
         }
-        if let stored {
-            await Self.untilObserved { notices.lastRead.covers(stored) }
-        }
+        await Self.untilObserved { !notices.current.notices.isEmpty }
         let current = notices.current
+        let fetches = open.scene.transport.count(.get, Self.limitEventPath)
         await open.close()
 
         // Assert
-        #expect(current.notices == [
-            ActiveServerNotice(
-                room: try RoomId("!notices:fabric.test"), event: try EventId("$limit:fabric.test"), body: UserText("Monthly active user limit reached"),
-                noticeType: .usageLimitReached, adminContact: "mailto:admin@fabric.test", limitType: .monthlyActiveUser)
-        ])
+        #expect(missing == [PinnedEventReference(room: Self.noticesRoom, event: try EventId("$limit:fabric.test"))])
+        #expect(current.notices == [Self.activeLimitNotice])
+        #expect(current.missing.isEmpty)
+        #expect(fetches == 1)
     }
 
     /// Power levels giving the account 50, the state default the pinned list needs.
@@ -194,18 +244,56 @@ struct PinsCompositionTests {
         }
     }
 
-    /// A `/sync` answer joining the server-notices room: its state (create, the members, the pinned notice), the notice
-    /// in its timeline and its `m.tag` naming `m.server_notice`.
-    static let noticesSync = #"""
+    /// The `/sync` path.
+    static let syncPath = "/_matrix/client/v3/sync"
+    /// The server-notices room.
+    nonisolated static let noticesRoom = try! RoomId("!notices:fabric.test")
+    /// The path of the join the window's Accept sends for the notices room.
+    static let noticesJoinPath = "/_matrix/client/v3/join/!notices:fabric.test"
+    /// The path of the notice's fetch by ID.
+    static let limitEventPath = "/_matrix/client/v3/rooms/!notices:fabric.test/event/$limit:fabric.test"
+
+    /// The content of the usage-limit notice.
+    static let limitContent =
+        #"{"msgtype":"m.server_notice","body":"Monthly active user limit reached","server_notice_type":"m.server_notice.usage_limit_reached","admin_contact":"mailto:admin@fabric.test","limit_type":"monthly_active_user"}"#
+
+    /// The usage-limit notice as a timeline event.
+    static let limitNotice =
+        #"{"event_id":"$limit:fabric.test","type":"m.room.message","sender":"@notices:fabric.test","origin_server_ts":1700000000002,"content":\#(limitContent)}"#
+
+    /// The usage-limit notice as `GET /rooms/{roomId}/event/{eventId}` returns it.
+    static let limitEventJSON =
+        #"{"event_id":"$limit:fabric.test","room_id":"!notices:fabric.test","type":"m.room.message","sender":"@notices:fabric.test","origin_server_ts":1700000000002,"content":\#(limitContent)}"#
+
+    /// An ordinary message of the notices bot, so the joined room's timeline holds something other than the pinned notice.
+    static let welcomeMessage =
+        #"{"event_id":"$welcome:fabric.test","type":"m.room.message","sender":"@notices:fabric.test","origin_server_ts":1700000000003,"content":{"msgtype":"m.text","body":"Welcome"}}"#
+
+    /// The active notice the usage-limit notice is, with its members.
+    static let activeLimitNotice = ActiveServerNotice(
+        room: noticesRoom, event: try! EventId("$limit:fabric.test"), body: UserText("Monthly active user limit reached"),
+        noticeType: .usageLimitReached, adminContact: "mailto:admin@fabric.test", limitType: .monthlyActiveUser)
+
+    /// A `/sync` answer inviting the account to the server-notices room: its stripped name, join rule and the invite.
+    static let noticesInviteSync = #"""
+        {"next_batch":"s-invite","rooms":{"invite":{"!notices:fabric.test":{"invite_state":{"events":[\#
+        {"type":"m.room.name","state_key":"","sender":"@notices:fabric.test","content":{"name":"Server Notices"}},\#
+        {"type":"m.room.join_rules","state_key":"","sender":"@notices:fabric.test","content":{"join_rule":"invite"}},\#
+        {"type":"m.room.member","state_key":"@me:fabric.test","sender":"@notices:fabric.test","content":{"membership":"invite"}}]}}}}}
+        """#
+
+    /// A `/sync` answer joining the server-notices room: its state (create, the members, the list pinning the usage-limit
+    /// notice), `timeline` (one event's JSON) and its `m.tag` naming `m.server_notice`.
+    static func noticesSync(timeline: String) -> String {
+        #"""
         {"next_batch":"s-notices","rooms":{"join":{"!notices:fabric.test":{\#
         "state":{"events":[\#
         {"event_id":"$notices-create:fabric.test","type":"m.room.create","state_key":"","sender":"@notices:fabric.test","origin_server_ts":1700000000000,"content":{"room_version":"11"}},\#
         {"event_id":"$notices-bot:fabric.test","type":"m.room.member","state_key":"@notices:fabric.test","sender":"@notices:fabric.test","origin_server_ts":1700000000000,"content":{"membership":"join"}},\#
         {"event_id":"$notices-me:fabric.test","type":"m.room.member","state_key":"@me:fabric.test","sender":"@me:fabric.test","origin_server_ts":1700000000000,"content":{"membership":"join"}},\#
         {"event_id":"$notices-pins:fabric.test","type":"m.room.pinned_events","state_key":"","sender":"@notices:fabric.test","origin_server_ts":1700000000001,"content":{"pinned":["$limit:fabric.test"]}}]},\#
-        "timeline":{"events":[{"event_id":"$limit:fabric.test","type":"m.room.message","sender":"@notices:fabric.test","origin_server_ts":1700000000002,\#
-        "content":{"msgtype":"m.server_notice","body":"Monthly active user limit reached","server_notice_type":"m.server_notice.usage_limit_reached",\#
-        "admin_contact":"mailto:admin@fabric.test","limit_type":"monthly_active_user"}}],"limited":false},\#
+        "timeline":{"events":[\#(timeline)],"limited":false},\#
         "account_data":{"events":[{"type":"m.tag","content":{"tags":{"m.server_notice":{}}}}]}}}}}
         """#
+    }
 }

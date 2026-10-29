@@ -83,6 +83,28 @@ struct ActiveServerNoticesTests {
         #expect(notices == .none)
     }
 
+    /// Leaving the tagged notices room ends its notice: the room keeps its tag, its pinned list and the stored notice,
+    /// but only a joined room is the notices room, and the leave's commit concerns the read.
+    @Test func leavingTheTaggedRoomEndsItsNotice() async throws {
+        // Arrange
+        let fixture = try await PinsFixture.make()
+        try await fixture.setState(of: Self.room, pinned: #"["$limit"]"#)
+        try await fixture.sync(Self.room, [PinsFixture.notice("$limit")])
+        try await fixture.tag(Self.room, ["m.server_notice"])
+        let joined = try await fixture.notices()
+
+        // Act
+        let leave = try await fixture.leave(Self.room)
+        let left = try await fixture.notices()
+        let pins = try await fixture.pins(of: Self.room)
+
+        // Assert
+        #expect(joined.notices.map(\.event) == [try EventId("$limit")])
+        #expect(left == .none)
+        #expect(pins.activeNotices.map(\.event) == [try EventId("$limit")])
+        #expect(ActiveServerNoticesReading.touches(leave.changes))
+    }
+
     /// Tagging the room later makes its pinned notice active, and that tag write concerns the read.
     @Test func taggingTheRoomLaterMakesItsPinnedNoticeActive() async throws {
         // Arrange

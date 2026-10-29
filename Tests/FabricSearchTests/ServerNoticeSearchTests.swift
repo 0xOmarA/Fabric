@@ -102,4 +102,35 @@ struct ServerNoticeSearchTests {
         #expect(listed.map(\.event) == [notice.id, ordinary.id])
         await store.close()
     }
+
+    /// A store a version 1 build indexed holds its notices as plain messages; the version 1 to 2 step gives every
+    /// document the `message` kind and requests the message index's rebuild, so the notice is listed until that
+    /// rebuild runs and hidden outside the notices room once it has (DC 14.2, 14.8; CR-W6-15).
+    @Test func upgradedVersionOneStoreHidesItsNoticesAfterTheRequestedRebuild() async throws {
+        // Arrange
+        let original = try await SearchStore.make()
+        let notice = TestEvent.notice("notice", "quota upgraded", at: 2_000)
+        let ordinary = TestEvent.text("ordinary", "quota upgraded", at: 1_000)
+        try await original.store([notice, ordinary], in: Self.room)
+        _ = try await original.drain()
+        await original.close()
+        try StoreSurgery.downgradeSearchToVersionOne(original.location)
+        let store = try await SearchStore.open(root: original.root, plaintext: original.plaintext)
+        let migrator = Migrator(modules: try SearchStore.modules(), dataMigrations: .empty, profile: .host)
+
+        // Act
+        let report = try await migrator.runPendingSteps(writer: store.writer, context: SearchStore.context, trace: TraceID.random())
+        let requested = try await store.read { snapshot throws(StoreFailure) in try SearchVerificationJob.requestedRebuilds(in: snapshot) }
+        let beforeRebuild = try await store.searchAll("quota")
+        let chunks = try await store.drain()
+        let afterRebuild = try await store.searchAll("quota")
+
+        // Assert
+        #expect(report.applied.count == 1)
+        #expect(requested == [.messageIndex])
+        #expect(beforeRebuild.map(\.event) == [notice.id, ordinary.id])
+        #expect(chunks.contains(SearchVerificationJob.name))
+        #expect(afterRebuild.map(\.event) == [ordinary.id])
+        await store.close()
+    }
 }
