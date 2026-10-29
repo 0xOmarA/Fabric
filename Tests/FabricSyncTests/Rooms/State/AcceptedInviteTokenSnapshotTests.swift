@@ -12,6 +12,8 @@ import Testing
 struct AcceptedInviteTokenSnapshotTests {
     /// Carol, the invitee.
     static let carol = "@carol:example.org"
+    /// The content of Bob's invitation of Carol.
+    static let invitationContent = #"{"display_name":"c…@e…","key_validity_url":"https://id.example.org/v","public_key":"k"}"#
 
     /// Bob's invitation `tok-a` is in the room; after a snapshot request was issued, the stream wrote Carol's member
     /// key with a display-name change that carries no token. The snapshot then answers with Carol's join bound to
@@ -19,9 +21,7 @@ struct AcceptedInviteTokenSnapshotTests {
     @Test func tokenOfAMemberKeyTheStreamKeepsIsStillRecorded() async throws {
         // Arrange
         let harness = try await RoomStateHarness.make()
-        let invitation = try RoomEvents.state(
-            "m.room.third_party_invite", "tok-a",
-            #"{"display_name":"c…@e…","key_validity_url":"https://id.example.org/v","public_key":"k"}"#, id: "$invite")
+        let invitation = try RoomEvents.state("m.room.third_party_invite", "tok-a", Self.invitationContent, id: "$invite")
         try await harness.apply(try RoomEvents.join(RoomEvents.fullSnapshot(try RoomEvents.baseRoom() + [invitation])))
         let issued = try await harness.commit()
         let renamed = try RoomEvents.state(
