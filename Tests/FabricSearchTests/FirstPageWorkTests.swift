@@ -67,7 +67,8 @@ struct FirstPageWorkTests {
         return details
     }
 
-    /// The rows of `search_fts`.
+    /// The documents of `search_fts`, counted in its `_docsize` shadow table (one row per document), which a count
+    /// over the B-tree answers without scanning the index.
     private static func indexRows(of store: SearchStore) async throws -> Int64 {
         try await store.read { snapshot throws(StoreFailure) in try snapshot.query(IndexRowCount.all, NoBindings()).first ?? 0 }
     }
@@ -86,7 +87,7 @@ struct FirstPageWorkTests {
     }
 }
 
-/// Counts the index rows.
+/// Counts the index's documents.
 private enum IndexRowCount: StoreQuery {
     /// Every row.
     case all
@@ -95,7 +96,7 @@ private enum IndexRowCount: StoreQuery {
     /// The count.
     typealias Row = Int64
     /// The SQL.
-    var sql: StaticString { "SELECT count(*) FROM search_fts" }
+    var sql: StaticString { "SELECT count(*) FROM search_fts_docsize" }
     /// `search`.
     var module: SchemaModuleID { .search }
 }
