@@ -13,8 +13,8 @@
 package enum SyncModule: SchemaModule {
     /// `sync`.
     package static let id = SchemaModuleID.sync
-    /// Version 5: version 4 with the accepted third-party invitation tokens of each room (`accepted_invite_token`, DC 9.9).
-    /// Version 4 added the status message of the user's presence choice (`presence_outbox.status`, DC 12.1).
+    /// Version 5: version 4 with the accepted third-party invitation tokens of each room (`accepted_invite_token`,
+    /// DC 9.9). Version 4 added the status message of the user's presence choice (`presence_outbox.status`, DC 12.1).
     /// Version 3 added the rooms held after a removal or a ban (`held_room`), the index of user tags (`room_user_tag`),
     /// and the room-list sort key that carries the tag's `order` after the section (DC 10.5), whose rewrite
     /// `room_list_rekey` drives.
@@ -36,9 +36,9 @@ package enum SyncModule: SchemaModule {
     /// `room_list_rekey`, so `RoomListRekeyJob` writes its entry and user tags again with the tag's `order` in bounded
     /// chunks after the first frame (DC 2.6, 10.5). Version 3 to 4: `presence_outbox.status`, absent in every existing
     /// row (a choice made before it carried no status message; schema only, DC 12.1). Version 4 to 5:
-    /// `accepted_invite_token`, filled from the stored member events that name a third-party invitation (their content
-    /// and `unsigned.prev_content`), so an invitation accepted before the upgrade is not listed as pending (DC 9.9); the
-    /// byte search keeps the step to one pass over `event` that parses only those events.
+    /// `accepted_invite_token`, filled from the stored member events that name a third-party invitation (their
+    /// content and `unsigned.prev_content`), so an invitation accepted before the upgrade is not listed as pending
+    /// (DC 9.9); the byte search keeps the step to one pass over `event` that parses only those events.
     package static let steps: [MigrationStep] = [
         MigrationStep(
             from: .first,

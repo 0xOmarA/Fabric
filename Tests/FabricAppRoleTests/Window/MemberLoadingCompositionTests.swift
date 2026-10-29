@@ -22,10 +22,10 @@ import Testing
 /// refused at once, so a loading that asks the wrong room or path fails rather than retrying. Each test first waits for
 /// the window's ask to be recorded or not made (the member list's or the autocomplete's own tasks returning). It then
 /// submits a barrier behind it, a storage-settings command the owner applies at import, so once the store holds the
-/// barrier's budget the ask has been imported too. The wait at the account's commits (`CommitWait`) ends when the list is complete, or when
-/// the barrier is in and no `sync.loadMembers` intent is live: nothing more will load (a window that never asked, an
-/// import that queued nothing, a loading that ended without the list). The member list is then asked to read again, and
-/// frames run until it shows a read at or after the version that ended the wait.
+/// barrier's budget the ask has been imported too. The wait at the account's commits (`CommitWait`) ends when the list
+/// is complete, or when the barrier is in and no `sync.loadMembers` intent is live: nothing more will load (a window
+/// that never asked, an import that queued nothing, a loading that ended without the list). The member list is then
+/// asked to read again, and frames run until it shows a read at or after the version that ended the wait.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct MemberLoadingCompositionTests {
