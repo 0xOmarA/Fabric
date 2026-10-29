@@ -26,21 +26,21 @@ package struct ExportKeysJob: DeferredJob {
     package static let drainPolicy = DrainPolicy.appOnly
     /// Level 3: the user is waiting for the file.
     package static let priority = JobPriority.elevated
-    /// Sessions per chunk.
-    package static let sessionsPerChunk = 500
-
     /// The user's export requests.
     private let exports: KeyTransfers<KeyExportRequest, KeyExportOutcome>
     /// The export being written.
     private let work = ExportWork()
     /// The PBKDF2 round count of new files: the spec's 500,000 in production.
     private let rounds: Int
+    /// How many sessions one chunk writes.
+    package let limits: KeyExportLimits
 
-    /// A job working through `exports`; `rounds` is the PBKDF2 round count of the files it writes (tests pass a
-    /// small count, the app the default).
-    package init(exports: KeyTransfers<KeyExportRequest, KeyExportOutcome>, rounds: Int = 500_000) {
+    /// A job working through `exports`; `rounds` is the PBKDF2 round count of the files it writes and `limits` the
+    /// sessions per chunk (tests pass small values, the app the defaults).
+    package init(exports: KeyTransfers<KeyExportRequest, KeyExportOutcome>, rounds: Int = 500_000, limits: KeyExportLimits = .standard) {
         self.exports = exports
         self.rounds = rounds
+        self.limits = limits
     }
 
     /// The next page of the oldest waiting export.
@@ -51,7 +51,7 @@ package struct ExportKeysJob: DeferredJob {
         let cursor = work.cursor(for: entry.ticket)
         var items: [ExportItem] = []
         var last = cursor
-        for row in try snapshot.query(ExportPageQuery.next, Parameters(cursor, Int64(Self.sessionsPerChunk))) {
+        for row in try snapshot.query(ExportPageQuery.next, Parameters(cursor, Int64(limits.sessionsPerChunk))) {
             last = row.nid
             guard let id = CryptoSessionID(row.session), case .found(let stored) = try InboundMegolmStore.session(id.crypto, in: snapshot) else {
                 continue
@@ -237,4 +237,18 @@ private struct ActiveExport: Sendable {
     var exported = 0
     /// Sessions that could not be exported.
     var skipped = 0
+}
+
+/// How much one chunk of `e2ee.exportKeys` writes (EI 1.31): the sessions read on one snapshot and appended to the file.
+package struct KeyExportLimits: Sendable, Equatable {
+    /// Sessions per chunk.
+    package let sessionsPerChunk: Int
+
+    /// Production: 500 sessions per chunk.
+    package static let standard = KeyExportLimits(sessionsPerChunk: 500)
+
+    /// Limits of `sessionsPerChunk`, raised to one when below, so every chunk makes progress.
+    package init(sessionsPerChunk: Int) {
+        self.sessionsPerChunk = max(sessionsPerChunk, 1)
+    }
 }

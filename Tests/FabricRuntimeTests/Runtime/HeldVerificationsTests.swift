@@ -9,6 +9,7 @@ import FabricRuntime
 import FabricStore
 import FabricTestScratch
 import FabricTestScratchTesting
+import FabricTestTime
 import FabricWork
 import Foundation
 import Testing
@@ -223,7 +224,8 @@ private struct HeldUnit {
     let other: PeerIdentity
 
     /// A fresh store for `@alice:fabric.test` on `ALICEDEVICE`, whose kinds send through `sender` (by default they reach
-    /// no server).
+    /// no server); the verification service's homeserver clock and the share waits run on a manual source nothing
+    /// advances.
     static func make(sender: any RequestSender = UnreachableServer()) async throws -> HeldUnit {
         let fixture = try CryptoStore.fresh()
         let feed = ChangeFeed()
@@ -234,10 +236,13 @@ private struct HeldUnit {
         var kinds = IntentKindRegistry()
         try kinds.register(QueryKeysKind(device: own, sender: sender))
         let creator = IntentCreator(kinds: kinds)
+        let time = ManualTimeSource()
+        let homeserverClock = ObservedHomeserverClock(continuous: time.continuous)
         let flows = VerificationService(
-            device: own, creator: creator, clock: ObservedHomeserverClock(continuous: ContinuousClock()), room: UnavailableRoomTransport(),
+            device: own, creator: creator, clock: homeserverClock, room: UnavailableRoomTransport(),
             release: BlockedSendRelease(
-                context: EncryptionContext(device: own, facts: DataCoreRoomFacts(account: own.user), homeserverClock: ObservedHomeserverClock(continuous: ContinuousClock())),
+                context: EncryptionContext(
+                    device: own, facts: DataCoreRoomFacts(account: own.user), homeserverClock: homeserverClock, time: time.timeSource),
                 kinds: kinds))
         try kinds.register(UploadSignaturesKind(device: own, sender: sender, flows: flows, creator: creator))
         return HeldUnit(

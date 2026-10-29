@@ -1,3 +1,4 @@
+internal import FabricCore
 internal import Synchronization
 
 /// One job on an item's `KeychainItemLane` whose submitter can later make sure it no longer touches the item:
@@ -46,7 +47,7 @@ final class WithdrawableJob: Sendable {
             return
         }
         body()
-        let settlers = state.withLock { phase -> [CheckedContinuation<Void, Never>] in
+        let settlers = state.withLock { phase -> [TrackedResumer<Void, Never>] in
             switch phase {
             case .running(let settlers):
                 phase = .ended
@@ -55,30 +56,31 @@ final class WithdrawableJob: Sendable {
                 return []
             }
         }
-        settlers.forEach { $0.resume() }
+        settlers.forEach { $0.resume(returning: ()) }
     }
 
     /// Returns once the job can no longer touch the item: at once when it had not started (it is withdrawn
     /// and never runs) or already ended, otherwise when its running body ends.
     ///
     /// The wait ignores the settling task's cancellation on purpose: returning early would let the caller
-    /// close its writer while the Keychain write can still land, which is exactly what settling prevents.
+    /// close its writer while the Keychain write can still land, which is exactly what settling prevents. It is an
+    /// `ExternalWait` (backbone 3.7): the lane's thread ends it.
     func settle() async {
-        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+        await ExternalWait.wait(on: "keychain.lane") { (resumer: TrackedResumer<Void, Never>) in
             let settled = state.withLock { phase -> Bool in
                 switch phase {
                 case .queued:
                     phase = .withdrawn
                     return true
                 case .running(let settlers):
-                    phase = .running(settlers: settlers + [continuation])
+                    phase = .running(settlers: settlers + [resumer])
                     return false
                 case .ended, .withdrawn:
                     return true
                 }
             }
             if settled {
-                continuation.resume()
+                resumer.resume(returning: ())
             }
         }
     }
@@ -89,7 +91,7 @@ private enum JobPhase {
     /// Waiting on the lane behind earlier calls.
     case queued
     /// Running on the lane thread; the settlers resume when it ends.
-    case running(settlers: [CheckedContinuation<Void, Never>])
+    case running(settlers: [TrackedResumer<Void, Never>])
     /// Ran to its end.
     case ended
     /// Withdrawn before it started; it never runs.

@@ -34,6 +34,8 @@ struct VerificationBench {
     let own: OwnDevice
     /// The homeserver clock.
     let clock: SettableHomeserverClock
+    /// The local clocks the encryption context bounds its share waits on; nothing advances them, so no bound elapses.
+    let time: ManualTimeSource
     /// DC's in-room transport.
     let transport: VerificationRoomSends
     /// The service under test.
@@ -44,16 +46,16 @@ struct VerificationBench {
         let harness = try await SendHarness.make(projections: .relationsAndSummaries)
         try await harness.createOlmAccount()
         try await harness.setDirect(room, user: alice)
-        return try compose(harness)
+        return try compose(harness, time: ManualTimeSource())
     }
 
     /// A new service and clock at `start` over `bench`'s store, as the next owner of the account starts them.
     static func reopen(_ bench: VerificationBench) async throws -> VerificationBench {
-        try compose(bench.harness)
+        try compose(bench.harness, time: bench.time)
     }
 
-    /// The service of the account over `harness`'s store.
-    private static func compose(_ harness: SendHarness) throws -> VerificationBench {
+    /// The service of the account over `harness`'s store, its local clocks `time`'s.
+    private static func compose(_ harness: SendHarness, time: ManualTimeSource) throws -> VerificationBench {
         let own = OwnDevice(user: SendHarness.me, device: try DeviceId("SENDDEVICE"), account: harness.schema.store.account)
         var kinds = harness.kinds
         try kinds.register(QueryKeysKind(device: own, sender: harness.server))
@@ -62,9 +64,10 @@ struct VerificationBench {
         let clock = SettableHomeserverClock(start)
         let transport = VerificationRoomSends(account: SendHarness.me, creator: creator)
         let release = BlockedSendRelease(
-            context: EncryptionContext(device: own, facts: SyncRoomFacts(account: SendHarness.me), homeserverClock: clock), kinds: kinds)
+            context: EncryptionContext(device: own, facts: SyncRoomFacts(account: SendHarness.me), homeserverClock: clock, time: time.timeSource),
+            kinds: kinds)
         let service = VerificationService(device: own, creator: creator, clock: clock, room: transport, release: release)
-        return VerificationBench(harness: harness, own: own, clock: clock, transport: transport, service: service)
+        return VerificationBench(harness: harness, own: own, clock: clock, time: time, transport: transport, service: service)
     }
 
     /// Runs `body` with the service in one write.
