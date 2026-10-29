@@ -9,7 +9,7 @@ package import FabricWork
 /// upgrade creates it.
 ///
 /// ```swift
-/// let pipeline = RoomAdminPipeline(context: RoomAdminContext(device: own, sender: coordinator, readers: readers, feed: feed))
+/// let pipeline = RoomAdminPipeline(context: RoomAdminContext(device: own, sender: coordinator, readers: readers, feed: feed, time: time))
 /// try pipeline.register(into: &kinds)
 /// try pipeline.register(into: &handlers, kinds: kinds)
 /// ```
