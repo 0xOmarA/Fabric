@@ -21,7 +21,7 @@ struct PowerLossMatrixTests {
     /// The account store, the inbox and the registry keep every commit whose write returned at every cut, under every
     /// power-loss model, and open sound (`integrity_check` ok) holding exactly a prefix of the workload's commits: the
     /// returned ones, and at most the one in flight.
-    @Test(arguments: StoreFileKind.allCases.filter { $0.durability == .powerSafe })
+    @Test(arguments: [StoreFileKind.accountStore, .inbox, .registry])
     func everyPowerCutKeepsEveryReturnedCommitOfAPowerSafeFile(_ kind: StoreFileKind) async throws {
         // Arrange
         let workload = KindWorkload(kind: kind)
@@ -30,7 +30,7 @@ struct PowerLossMatrixTests {
         // Act
         let report = try await PowerCutMatrix.run(scenario: workload, models: KindWorkload.models) { cutCase, reading in
             tally.record(cutCase, reading)
-            return workload.violations(of: cutCase, in: reading, promise: kind.durability)
+            return workload.violations(of: cutCase, in: reading, promise: .powerSafe)
         }
 
         // Assert
@@ -45,7 +45,7 @@ struct PowerLossMatrixTests {
     /// `agent.sqlite` and `ui.sqlite` open sound at every cut under every model, never renamed aside once anything was
     /// checkpointed, holding a prefix of their commits that keeps everything their last checkpoint covered; commits
     /// after it may be lost, and some are.
-    @Test(arguments: StoreFileKind.allCases.filter { $0.durability == .crashSafe })
+    @Test(arguments: [StoreFileKind.agentStatus, .uiState])
     func everyPowerCutLeavesACrashSafeFileOpeningWithAPrefixOfItsCommits(_ kind: StoreFileKind) async throws {
         // Arrange
         let workload = KindWorkload(kind: kind)
@@ -54,7 +54,7 @@ struct PowerLossMatrixTests {
         // Act
         let report = try await PowerCutMatrix.run(scenario: workload, models: KindWorkload.models) { cutCase, reading in
             tally.record(cutCase, reading)
-            return workload.violations(of: cutCase, in: reading, promise: kind.durability)
+            return workload.violations(of: cutCase, in: reading, promise: .crashSafe)
         }
 
         // Assert
@@ -352,7 +352,7 @@ private struct KindWorkload: PowerCutScenario {
             }
             return found
         case .recreated(let labels):
-            guard kind.corruptionPolicy == .recreate, bounds.lowerBound == 0, labels.isEmpty else {
+            guard promise == .crashSafe, bounds.lowerBound == 0, labels.isEmpty else {
                 return ["renamed aside and recreated holding \(labels), the promise is \(bounds.lowerBound)...\(bounds.upperBound)"]
             }
             return []
