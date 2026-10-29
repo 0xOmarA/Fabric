@@ -35,7 +35,7 @@ package struct Redecrypt200OnLateKey: BenchScenario {
         try workspace.create()
         let store = try await PreparedStore.create(in: workspace)
         let runs = plan.warmups + plan.measuredRuns
-        let inline = DecryptionService.inlineBudget
+        let inline = DecryptionBudget.standard.inlineEvents
         let fixture: LateKeyFixture
         do throws(StoreFailure) {
             let backup = try BenchInvariant.lifted("backup version") { () throws(JSONDecodingError) in try BackupVersion("1") }
@@ -57,8 +57,8 @@ package struct Redecrypt200OnLateKey: BenchScenario {
     /// Delivers the next session and checks that its 200 waiting events decrypted.
     package func iterate() async throws(BenchFailure) {
         let summary = try await LateKeyDelivery.next(from: state.get())
-        guard summary.decrypted == DecryptionService.inlineBudget else {
-            throw .iteration(.unexpectedCount(expected: DecryptionService.inlineBudget, actual: summary.decrypted))
+        guard summary.decrypted == DecryptionBudget.standard.inlineEvents else {
+            throw .iteration(.unexpectedCount(expected: DecryptionBudget.standard.inlineEvents, actual: summary.decrypted))
         }
     }
 
@@ -143,7 +143,7 @@ package struct FourHundredForwardedKeysDecryptAtMostTwoHundredInline: BenchScena
     /// Delivers the next 400 forwarded keys and checks the inline budget and the deferred sessions.
     package func iterate() async throws(BenchFailure) {
         let summary = try await LateKeyDelivery.next(from: state.get())
-        let inline = DecryptionService.inlineBudget
+        let inline = DecryptionBudget.standard.inlineEvents
         guard summary.attempted == inline, summary.decrypted == inline else {
             throw .iteration(.unexpectedCount(expected: inline, actual: summary.decrypted))
         }

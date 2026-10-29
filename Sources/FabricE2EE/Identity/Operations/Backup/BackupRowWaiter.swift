@@ -67,12 +67,12 @@ package struct BackupRowWaiter: BackupProgressWaiting {
         let subscription = feed.subscribe([.accountData])
         let readers = self.readers
         let looks = self.looks
-        let clock = time.continuous
+        let clock = OpenedClock.continuous(of: time)
         guard case .read(let start) = await Self.syncedBackupKey(in: readers) else {
             return
         }
-        await withTaskGroup(of: Void.self) { group in
-            group.addTask {
+        await withTrackedTaskGroup(in: time.activity, of: Void.self) { group in
+            group.addTask("backupRows.syncedKey") {
                 for await _ in subscription.wakeups {
                     _ = subscription.drain()
                     let look = SyncedBackupKeyLook(await Self.syncedBackupKey(in: readers), since: start)
@@ -82,7 +82,7 @@ package struct BackupRowWaiter: BackupProgressWaiting {
                     }
                 }
             }
-            group.addTask { try? await clock.sleep(for: bound) }
+            group.addTask("backupRows.bound") { try? await clock.sleep(for: bound) }
             _ = await group.next()
             group.cancelAll()
         }

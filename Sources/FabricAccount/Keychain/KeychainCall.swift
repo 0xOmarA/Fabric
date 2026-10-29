@@ -1,3 +1,4 @@
+internal import FabricCore
 internal import Synchronization
 
 /// One blocking Keychain call and everyone waiting for its answer (EI 1.6: at most one outstanding call per
@@ -6,6 +7,9 @@ internal import Synchronization
 /// The call runs on its item's `KeychainItemLane` thread and is never cancelled: a caller whose deadline passes
 /// stops waiting and reports `interactionRequired`, the call stays outstanding, and its late answer is handed
 /// to `lateAnswer` so the accounts waiting for the key retry at once instead of on a timer.
+///
+/// A waiter's wait for the answer is an `ExternalWait` (backbone 3.7): the lane's thread, not a tracked task, ends it,
+/// so a manual clock sees the waiter idle while the call is outstanding and its deadline is a tracked sleep.
 final class KeychainCall<Answer: Sendable>: Sendable {
     /// The answer, or the callers waiting for it.
     private let state = Mutex(CallState<Answer>.pending(waiters: [:], nextTicket: 0, overdue: .onTime))
@@ -46,16 +50,16 @@ final class KeychainCall<Answer: Sendable>: Sendable {
     }
 
     /// Waits for the answer within `limit` of `clock`; past it the call stays outstanding and the wait reports
-    /// `.deadlinePassed`.
-    func wait(within limit: DeadlineLimit, clock: any Clock<Duration>) async -> CallWait<Answer> {
+    /// `.deadlinePassed`. The race runs as tracked children of `activity`.
+    func wait(within limit: DeadlineLimit, clock: OpenedClock, activity: Activity) async -> CallWait<Answer> {
         switch limit {
         case .unbounded:
             return await answerOrCancellation()
         case .after(let duration):
-            return await withTaskGroup(of: CallWait<Answer>.self) { group in
-                group.addTask { await self.answerOrCancellation() }
-                group.addTask {
-                    do {
+            return await withTrackedTaskGroup(in: activity, of: CallWait<Answer>.self) { group in
+                group.addTask("keychain.answer") { await self.answerOrCancellation() }
+                group.addTask("keychain.deadline") {
+                    do throws(CancellationError) {
                         try await clock.sleep(for: duration)
                         return self.overdueOrAnswered()
                     } catch {
@@ -89,7 +93,7 @@ final class KeychainCall<Answer: Sendable>: Sendable {
     /// Waits under `ticket` until the answer or the task's cancellation, whichever comes first.
     private func registeredWait(_ ticket: Int) async -> CallWait<Answer> {
         await withTaskCancellationHandler {
-            await withCheckedContinuation { (continuation: CheckedContinuation<CallWait<Answer>, Never>) in
+            await ExternalWait.wait(on: "keychain.lane") { (resumer: TrackedResumer<CallWait<Answer>, Never>) in
                 let immediate = state.withLock { state -> CallWait<Answer>? in
                     switch state {
                     case .answered(let answer):
@@ -98,23 +102,23 @@ final class KeychainCall<Answer: Sendable>: Sendable {
                         guard !Task.isCancelled else {
                             return .cancelled
                         }
-                        waiters[ticket] = continuation
+                        waiters[ticket] = resumer
                         state = .pending(waiters: waiters, nextTicket: next, overdue: overdue)
                         return nil
                     }
                 }
                 if let immediate {
-                    continuation.resume(returning: immediate)
+                    resumer.resume(returning: immediate)
                 }
             }
         } onCancel: {
-            let removed = state.withLock { state -> CheckedContinuation<CallWait<Answer>, Never>? in
+            let removed = state.withLock { state -> TrackedResumer<CallWait<Answer>, Never>? in
                 guard case .pending(var waiters, let next, let overdue) = state else {
                     return nil
                 }
-                let continuation = waiters.removeValue(forKey: ticket)
+                let resumer = waiters.removeValue(forKey: ticket)
                 state = .pending(waiters: waiters, nextTicket: next, overdue: overdue)
-                return continuation
+                return resumer
             }
             removed?.resume(returning: .cancelled)
         }
@@ -148,7 +152,7 @@ enum CallWait<Answer: Sendable>: Sendable {
 /// The state of one call.
 private enum CallState<Answer: Sendable> {
     /// Not answered yet: the waiters by ticket, the next ticket, and whether a deadline passed.
-    case pending(waiters: [Int: CheckedContinuation<CallWait<Answer>, Never>], nextTicket: Int, overdue: Overdue)
+    case pending(waiters: [Int: TrackedResumer<CallWait<Answer>, Never>], nextTicket: Int, overdue: Overdue)
     /// Answered.
     case answered(Answer)
 }
@@ -171,8 +175,8 @@ private enum TicketGrant<Answer: Sendable> {
 
 /// The waiters to resume once the answer is in.
 private struct AnswerDelivery<Answer: Sendable> {
-    /// The continuations to resume.
-    let waiters: [CheckedContinuation<CallWait<Answer>, Never>]
+    /// The waits to resume.
+    let waiters: [TrackedResumer<CallWait<Answer>, Never>]
     /// Whether to announce the answer as late.
     let overdue: Overdue
 }

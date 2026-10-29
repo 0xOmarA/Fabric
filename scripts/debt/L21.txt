@@ -4,11 +4,6 @@
 Sources/FabricTestHarness/Environment/HarnessEnvironment.swift:FABRIC_PROXY_PROFILE  # I-QUIRKS: proxy profile sweep
 Sources/FabricTestHarness/Instance/TuwunelInstance.swift:FABRIC_PROXY_PROFILE  # I-QUIRKS: proxy profile sweep
 Tests/FabricAccountTests/CredentialStoreTests.swift:unlockAnnouncesTheUnchangedGenerationOnceAndLockedRereadsStayQuiet  # U-ACCOUNT: per-test time limit; the watchdog is the hang guard
-Tests/FabricAccountTests/CustodyMirrorTests.swift:finishWaitsForAMirrorWriteThatOutlivedItsDeadline  # U-ACCOUNT: per-test time limit; the watchdog is the hang guard
-Tests/FabricAccountTests/CustodyMirrorTests.swift:finishWithdrawsAMirrorWriteQueuedBehindABlockedRead  # U-ACCOUNT: per-test time limit; the watchdog is the hang guard
-Tests/FabricAccountTests/Login/SignInFlowsTests.swift:deviceGrantPollsThroughPendingAndSlowDown  # U-ACCOUNT: per-test time limit; the watchdog is the hang guard
-Tests/FabricAccountTests/TestDoubleWaitTests.swift:clockSleeperWaitReturnsOnlyAfterTheSleeperParks  # U-ACCOUNT: per-test time limit; the watchdog is the hang guard
-Tests/FabricAccountTests/TestDoubleWaitTests.swift:gateArrivalWaitReturnsOnlyAfterTheArrival  # U-ACCOUNT: per-test time limit; the watchdog is the hang guard
 Tests/FabricAgentRoleTests/AgentLifecycleTests.swift:AgentLifecycleTests  # C-AGENT: per-test time limit; the watchdog is the hang guard
 Tests/FabricAgentRoleTests/AgentRuntimesTests.swift:safetyPassOfAStartedEpisodeReachesTheLifecycleFeed  # C-AGENT: per-test time limit; the watchdog is the hang guard
 Tests/FabricAppRoleTests/Accounts/AccountFeedRelayTests.swift:AccountFeedRelayTests  # U-APP-SCENE: per-test time limit; the watchdog is the hang guard

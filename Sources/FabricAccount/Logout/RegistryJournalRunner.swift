@@ -164,24 +164,25 @@ package actor RegistryJournalRunner {
     /// answer and every `wake()`, until the calling task is cancelled. Each account is driven by one child task
     /// at a time, so a server logout waiting out its backoff never holds up another account's wipe.
     package func run() async {
-        let (wakeups, wakeup) = AsyncStream.makeStream(of: Void.self, bufferingPolicy: .bufferingNewest(1))
+        let wakeups = TrackedStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
+        let wakeup = wakeups.continuation
         let signals = parts.signals.incoming()
         let lateAnswers = parts.custodian.lateAnswers()
-        await withDiscardingTaskGroup { group in
-            group.addTask {
+        await withTrackedDiscardingTaskGroup(in: parts.time.activity) { group in
+            group.addTask("logoutJournal.signals") {
                 for await signal in signals where signal == .accountsChanged {
-                    wakeup.yield()
+                    wakeup.yield(())
                 }
             }
-            group.addTask {
+            group.addTask("logoutJournal.lateAnswers") {
                 for await _ in lateAnswers {
-                    wakeup.yield()
+                    wakeup.yield(())
                 }
             }
-            wakeup.yield()
-            for await _ in wakeups {
+            wakeup.yield(())
+            for await _ in wakeups.stream {
                 for account in await claimAccountsToDrive() {
-                    group.addTask {
+                    group.addTask("logoutJournal.drive") {
                         let progress = await self.resume(account)
                         await self.release(account, after: progress)
                     }
