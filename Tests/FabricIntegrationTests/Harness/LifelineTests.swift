@@ -1,4 +1,6 @@
 import Darwin
+import FabricTestScratch
+import FabricTestScratchTesting
 import Foundation
 import Testing
 
@@ -6,21 +8,27 @@ import FabricTestHarness
 
 /// Acceptance tests of the lifelines (ES 1.13.1): whatever happens to a test (it crashes, its lifeline closes
 /// while a server launches, a program it started ignores termination), the processes the harness started go with it.
-struct LifelineTests {
-    /// A child test process starts a server (from the template this process built, so the child builds none), a nio
-    /// peer and a proxy, reports every process they consist of (the server, its lifeline reader and the reader's
-    /// `cat`, the peer, the proxy) and kills itself with `SIGKILL`; every one of them then exits, which this process
-    /// observes as kernel exit events. This is the lifeline's one real-kill test.
+@Suite(.scratchDirectory) struct LifelineTests {
+    /// A child test process starts a server and two peers through the harness's own launch paths (the server under
+    /// its lifeline wrapper through `TuwunelLauncher`, the peers on their command pipes through `PythonPeer`), reports
+    /// every process they consist of (the server, its lifeline reader and the reader's `cat`, the peers) and kills
+    /// itself with `SIGKILL`; every one of them then exits, which this process observes as kernel exit events. This is
+    /// the lifeline's one real-kill test. The server is the readiness tests' stand-in and the peers the scripted peer,
+    /// which start in milliseconds: what the kill proves is the harness's, and tuwunel's own end at a closed lifeline
+    /// is `serverWhoseLifelineClosesAsItLaunchesIsGone`'s.
     @Test func crashedTestLeavesNoServerOrPeer() async throws {
         // Arrange
-        let template = try await TuwunelInstance.prepareTemplate(for: CrashingChild.variant(database: .freshTemplate))
-        let templatePath = template.path(percentEncoded: false)
+        let folder = try TestScratch.newFolder(named: "crashed-test")
+        let standIn = try StandInServer.write(named: "stand-in-tuwunel", in: folder, script: StandInServer.answering(status: 200))
+        let standInPath = standIn.path(percentEncoded: false)
+        let serverPath = folder.appending(path: "server", directoryHint: .isDirectory).path(percentEncoded: false)
 
         // Act
         let result = await #expect(processExitsWith: .signal(SIGKILL), observing: [\.standardOutputContent, \.standardErrorContent]) {
-            [templatePath = templatePath as String] in
+            [standInPath = standInPath as String, serverPath = serverPath as String] in
             do {
-                let started = try await CrashingChild.startServerPeerAndProxy(template: URL(filePath: templatePath, directoryHint: .isDirectory))
+                let started = try await CrashingChild.startServerAndPeers(
+                    standIn: URL(filePath: standInPath, directoryHint: .notDirectory), directory: URL(filePath: serverPath, directoryHint: .isDirectory))
                 CrashingChild.reportProcesses(of: started)
                 withExtendedLifetime(started) {
                     CrashingChild.killItselfNow()
@@ -37,7 +45,7 @@ struct LifelineTests {
         // Assert
         let childErrors = String(decoding: (result?.standardErrorContent ?? []).suffix(2000), as: UTF8.self)
         #expect(CrashingChild.phases(in: output).isEmpty, "the child failed to start: \(CrashingChild.phases(in: output))")
-        #expect(processes.count >= 5, "processes before the crash: \(processes); the child's standard error ends: \(childErrors)")
+        #expect(processes.count >= 4, "processes before the crash: \(processes); the child's standard error ends: \(childErrors)")
         #expect(exited == Set(processes))
     }
 

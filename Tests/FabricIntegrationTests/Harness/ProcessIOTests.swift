@@ -158,7 +158,8 @@ import Testing
     @Test func readinessIsTheListeningLineAndOneVersionsRequest() async throws {
         // Arrange
         let folder = try TestScratch.newFolder(named: "readiness")
-        let launcher = try Self.launcher(standIn: "fake-ok", in: folder, script: Self.fakeServer(status: 200))
+        let standIn = try StandInServer.write(named: "fake-ok", in: folder, script: StandInServer.answering(status: 200))
+        let launcher = StandInServer.launcher(executable: standIn)
 
         // Act
         let running = try await launcher.start(
@@ -176,7 +177,8 @@ import Testing
     @Test func versionsAnswerOtherThanOkFailsTheStartAfterOneRequest() async throws {
         // Arrange
         let folder = try TestScratch.newFolder(named: "not-ready")
-        let launcher = try Self.launcher(standIn: "fake-503", in: folder, script: Self.fakeServer(status: 503))
+        let standIn = try StandInServer.write(named: "fake-503", in: folder, script: StandInServer.answering(status: 503))
+        let launcher = StandInServer.launcher(executable: standIn)
 
         // Act
         let failure = await #expect(throws: HarnessFailure.self) {
@@ -197,7 +199,8 @@ import Testing
     @Test func serverExitingBeforeItListensFailsTheStartWithItsExitAndLog() async throws {
         // Arrange
         let folder = try TestScratch.newFolder(named: "early-exit")
-        let launcher = try Self.launcher(standIn: "fake-exit", in: folder, script: "echo 'fatal: no database' >&2\nexit 4")
+        let standIn = try StandInServer.write(named: "fake-exit", in: folder, script: "echo 'fatal: no database' >&2\nexit 4")
+        let launcher = StandInServer.launcher(executable: standIn)
 
         // Act
         let failure = await #expect(throws: HarnessFailure.self) {
@@ -213,21 +216,5 @@ import Testing
         #expect(name == "tuwunel")
         #expect(exit == .exited(4))
         #expect(tail.contains("fatal: no database"))
-    }
-
-    /// The shell body of a stand-in that runs `fake_tuwunel.py` answering `/versions` with `status`.
-    private static func fakeServer(status: Int) -> String {
-        let environment = HarnessEnvironment.current
-        let script = environment.peersDirectory.appending(path: "harness/fake_tuwunel.py").path(percentEncoded: false)
-        return "exec '\(environment.python.path(percentEncoded: false))' -u '\(script)' --versions-status \(status) \"$@\""
-    }
-
-    /// A launcher whose tuwunel is an executable shell script named `standIn` in `folder` with body `script`.
-    private static func launcher(standIn: String, in folder: URL, script: String) throws -> TuwunelLauncher {
-        let executable = folder.appending(path: standIn, directoryHint: .notDirectory)
-        try ("#!/bin/sh\n" + script + "\n").write(to: executable, atomically: true, encoding: .utf8)
-        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: executable.path(percentEncoded: false))
-        let environment = HarnessEnvironment(variables: ProcessInfo.processInfo.environment.merging(["FABRIC_TUWUNEL": executable.path(percentEncoded: false)]) { _, new in new })
-        return TuwunelLauncher(environment: environment)
     }
 }
