@@ -4,5 +4,4 @@
 Sources/FabricAppRole/Composition/AppComposition.swift:runRuntime  # C-APP: plain task group loop
 Sources/FabricMCP/Session/ConnectionServer.swift:run  # C-AGENT: plain task group loop
 Sources/FabricMCP/Session/MCPServer.swift:run  # C-AGENT: plain task group loop
-Tests/FabricMediaTests/ImageDecodingTests.swift:decodeGateAdmitsFourThenHighestPriorityMostRecentFirst  # C-MEDIA-VOIP-NOTIFY: plain task group loop
 Tests/FabricUITests/Budget/ComposerBudgetSupport.swift:around  # P-LATENCY-UI: plain task group loop
