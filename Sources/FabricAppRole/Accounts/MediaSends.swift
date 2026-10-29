@@ -26,8 +26,8 @@ nonisolated package struct MediaSends: Sendable {
     /// The name pasted text is sent under.
     package static let pastedTextName = "Pasted Text.txt"
 
-    /// Stages the files.
-    private let preparer: MediaPreparer
+    /// The account's media, whose preparer stages the files under the server's current limit.
+    private let media: AccountMedia
     /// Holds in-memory bytes while they are staged.
     private let temporary: TemporaryPlaintextArea
     /// The account's send path.
@@ -35,7 +35,7 @@ nonisolated package struct MediaSends: Sendable {
 
     /// Sends of the account whose media is `media`, through `sends`.
     package init(media: AccountMedia, sends: SendSubmitter) {
-        preparer = media.preparer
+        self.media = media
         temporary = media.temporary
         self.sends = sends
     }
@@ -82,7 +82,7 @@ nonisolated package struct MediaSends: Sendable {
     /// The plan of the file at `url`, or why it could not be made.
     private func prepare(_ url: URL, name: String) async -> Result<MediaPlan, MediaPreparationFailure> {
         do {
-            return .success(try await preparer.prepare(url, name: name))
+            return .success(try await media.preparer().prepare(url, name: name))
         } catch {
             return .failure(error)
         }

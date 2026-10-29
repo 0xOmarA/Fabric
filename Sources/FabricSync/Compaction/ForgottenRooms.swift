@@ -157,6 +157,7 @@ package enum ForgottenRooms {
         for statement in ForgottenStructureDelete.allCases {
             try txn.execute(statement, roomNid, effect: .changes([.timeline: [.room(room)]]))
         }
+        try txn.execute(ForgottenTokensDelete.room, roomNid, effect: .changes([.roomState: [.room(room)]]))
         return .finished
     }
 }
@@ -381,6 +382,21 @@ enum ForgottenStructureDelete: StoreStatement, CaseIterable {
         case .sequences: "DELETE FROM timeline_sequence WHERE room_nid = ?1"
         }
     }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+}
+
+/// Drops a forgotten room's accepted third-party invitation tokens with the rest of its history (DC 9.9): the only
+/// statement that removes a token.
+enum ForgottenTokensDelete: StoreStatement {
+    /// Every token of the room.
+    case room
+
+    /// The room.
+    typealias Bindings = RoomNid
+
+    /// The SQL.
+    var sql: StaticString { "DELETE FROM accepted_invite_token WHERE room_nid = ?1" }
     /// `sync`.
     var module: SchemaModuleID { .sync }
 }

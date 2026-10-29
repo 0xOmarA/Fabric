@@ -2,6 +2,12 @@ extension SyncTables {
     /// DC 3.2: the stream position, per-room metadata, current state, members, encryption, invites and
     /// server hints.
     ///
+    /// `accepted_invite_token` (DC 9.9, backbone 10.6 change record of AG:members) holds, per room, every
+    /// `third_party_invite.signed.token` seen in an `m.room.member` event or its `unsigned.prev_content`, from any path
+    /// that ingests member events (sync state and timeline, `/members`, `/state`, scrollback, `/context`). A token is
+    /// never removed while the room is kept; the forgotten room's deletion drops the set. A pending third-party
+    /// invitation is an `m.room.third_party_invite` whose state key is not in the set (DESIGN 3.13's Invited group).
+    ///
     /// `held_room` keeps a room the user was removed or banned from in the room list until it is forgotten or removed
     /// from the list (DC 10.5, owner decision 16, answer 18): the kind, the sender of the membership event and its
     /// stated reason, as the room list, the Conversation menu, Details and the composer bar show them.
@@ -83,6 +89,13 @@ extension SyncTables {
           member_partial_reason  INTEGER,           -- UnknownReason code; present iff partial
           CHECK ((member_coverage = 1) = (member_partial_reason IS NOT NULL))
         ) STRICT
+        """,
+        """
+        CREATE TABLE accepted_invite_token (
+          room_nid   INTEGER NOT NULL,
+          token      TEXT    NOT NULL,            -- third_party_invite.signed.token of a member event or its prev_content
+          PRIMARY KEY (room_nid, token)
+        ) STRICT, WITHOUT ROWID
         """,
         """
         CREATE TABLE room_state (
