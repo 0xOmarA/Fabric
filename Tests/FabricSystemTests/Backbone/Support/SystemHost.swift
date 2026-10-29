@@ -153,11 +153,6 @@ final class SystemHost: Sendable {
         await controller.kill()
     }
 
-    /// Ends the host however it is doing: closes its lifeline, then kills what is left.
-    func stop() async {
-        await channel.stop()
-    }
-
     /// The answer of a store probe of `account`.
     func probe(_ probe: String, account: AccountKey, room: RoomId? = nil) async throws -> JSONView {
         var arguments: [JSONObject.Member] = [

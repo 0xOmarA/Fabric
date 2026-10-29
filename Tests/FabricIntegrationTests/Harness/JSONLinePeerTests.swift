@@ -102,6 +102,25 @@ import Testing
         #expect(peer.process.exit == .exited(0))
     }
 
+    /// Peers stopped together all end even when the first one's shutdown waits for a later one's: the first stands by
+    /// at the end of its input for a lock the second holds until it exits (an agent host behind the app host's
+    /// `app.lock`), so every input must be closed before any exit is awaited.
+    @Test func peersStoppedTogetherEndWhenTheFirstWaitsForALaterOnesExit() async throws {
+        // Arrange
+        let standingBy = try Self.scriptedPeer()
+        let holder = try Self.scriptedPeer()
+        let lock = try TestScratch.newFolder(named: "peer-lock").appending(path: "app.lock", directoryHint: .notDirectory)
+        _ = try await holder.send("hold_lock", ["path": .string(lock.path(percentEncoded: false))])
+        _ = try await standingBy.send("lock_at_end", ["path": .string(lock.path(percentEncoded: false))])
+
+        // Act
+        await JSONLinePeer.stop(together: [standingBy, holder])
+
+        // Assert
+        #expect(standingBy.process.exit == .exited(0))
+        #expect(holder.process.exit == .exited(0))
+    }
+
     /// Cancelling the task of a command the peer never answers ends the wait as cancelled, and the peer still serves
     /// the next command.
     @Test func cancelledCommandWaitEndsCancelledAndThePeerKeepsServing() async throws {

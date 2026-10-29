@@ -97,10 +97,28 @@ package final class JSONLinePeer: Sendable {
     /// Asks the counterpart to shut down by closing its standard input, which is its lifeline, and returns once it
     /// is gone, also when the calling task is cancelled (`ManagedProcess.exited()`). A counterpart a test froze with
     /// `SIGSTOP` is let run first, so it can read the end of its input.
+    ///
+    /// A counterpart whose exit waits for another one's (an agent host standing by on the app host's `app.lock`
+    /// quits only once the app has) is stopped with the others through `stop(together:)` instead.
     package func stop() async {
-        process.send(.resume)
-        process.closeInput()
-        _ = await process.exited()
+        await Self.stop(together: [self])
+    }
+
+    /// Stops `peers` as `stop()` does, but closes every one's input before it waits for any exit, and returns once
+    /// all are gone.
+    ///
+    /// Counterparts that wait for each other while they shut down then all end, in whatever order they were
+    /// started: an agent host whose account stands by on `app.lock` ends its lock wait only when the app host quits
+    /// (`HostProcess`), so stopping the agent alone first would wait for good. There is no deadline: each exit
+    /// follows from the closed inputs alone.
+    package static func stop(together peers: [JSONLinePeer]) async {
+        for peer in peers {
+            peer.process.send(.resume)
+            peer.process.closeInput()
+        }
+        for peer in peers {
+            _ = await peer.process.exited()
+        }
     }
 
     /// The failure of a wait whose counterpart's output ended: its exit, once the kernel reported it, and its log.

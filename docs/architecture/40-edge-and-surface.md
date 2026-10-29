@@ -4079,7 +4079,11 @@ to come included; `exited()`
 resumes on the kernel's exit report whatever the task's cancellation (a
 cleanup whose exit is certain), `waitForExit()` also ends on cancellation (a
 test step that expects an exit). Stopping a peer lets a frozen one run, closes
-its input and awaits its exit; the fault proxy, which keeps nothing a test
+its input and awaits its exit; peers whose shutdowns wait for each other (an
+agent host standing by on `app.lock` quits only once the app host has) are
+stopped together, every input closed before any exit is awaited
+(`JSONLinePeer.stop(together:)`, which `SystemScenario` uses for its hosts),
+so launch order cannot deadlock a teardown; the fault proxy, which keeps nothing a test
 reads afterwards and would not finish its shutdown while it holds a request,
 is stopped with SIGKILL. Readiness is tuwunel's listening line or
 its exit, whichever comes first (the exit fails the start with its status and
@@ -4089,7 +4093,10 @@ is logged. `ProcessController.stop` and `resume` await the kernel's stop and
 continue reports (`waitid` with `WNOWAIT` on a thread of its own, so nothing is
 reaped), `ProcessStatus` reads the process table with `proc_pidinfo`, and the
 lifeline's real-kill test watches the dead child's processes with
-`ProcessExitWatch` (`kqueue` `NOTE_EXIT`); these calls live in the BB 1.6
+`ProcessExitWatch` (`kqueue` `NOTE_EXIT`); that test's child starts a stand-in
+server through `TuwunelLauncher` and two scripted peers through `PythonPeer`,
+the harness's own launch paths, so it runs well under a second, while
+tuwunel's own end at a closed lifeline is the launch-time lifeline test's; these calls live in the BB 1.6
 island `KernelCallsIsland.swift`. Short tools (`check_spec.py`, `shasum`) run
 through the asynchronous `CommandRunner`, which holds no thread while they run;
 only `DiskImage` and `OpenVolumeFiles`, called where nothing can be awaited (an
