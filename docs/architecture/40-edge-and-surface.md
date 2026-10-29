@@ -4004,7 +4004,7 @@ package actor TuwunelInstance {
     package static func start(_ variant: InstanceVariant) async throws(HarnessFailure) -> TuwunelInstance
     /// Registers a user by raw two-step UIA with the instance's registration token (never through FabricAPI).
     package func registerUser(prefix: String) async throws(HarnessFailure) -> TestAccount
-    /// The first registered user of an admin-room variant.
+    /// The operator account the template registered first (the admin of an admin-room variant).
     package func admin() async throws(HarnessFailure) -> TestAccount
     /// Raw admin request as the admin user.
     package func adminRequest(_ request: RawAdminRequest) async throws(HarnessFailure) -> RawJSONResponse
@@ -4014,7 +4014,34 @@ package actor TuwunelInstance {
     /// deletes the instance directory unless the test failed.
     package func stop() async
 }
+
+/// One tuwunel per `ServerConfiguration` per test process, started on first use (single flight), never stopped.
+package actor ServerFarm {
+    package static let shared: ServerFarm
+    /// A new tenant on the configuration's server; `HarnessFailure.unshareable` for an exclusive configuration.
+    package func tenant(_ configuration: ServerConfiguration = .standard, test: String = #function, file: String = #fileID)
+        async throws(HarnessFailure) -> TestTenant
+    /// How many times a server of `configuration` was launched (1 once it runs).
+    package func launches(of configuration: ServerConfiguration) -> Int
+}
+
+/// One test's share of a farm server.
+package actor TestTenant {
+    package nonisolated var serverURL: URL { get }
+    package nonisolated let naming: TenantNaming             // tag `<8 hex of FNV-1a(test ID)><ordinal>`
+    package func registerUser(prefix: String) async throws(HarnessFailure) -> TestAccount   // `<prefix>-<tag>-<n>`
+    package nonisolated func name(_ base: String) -> String  // `<base>-<tag>`
+    package func request(_ request: RawAdminRequest, as account: TestAccount?) async throws(HarnessFailure) -> RawJSONResponse
+    package func claim(_ room: RoomId)                        // also `claim(_ user: UserId)` for a guest
+    package nonisolated func operatorAccount() throws(HarnessFailure) -> TestAccount
+    package func operatorCommand(_ command: OperatorCommand) async throws(HarnessFailure)  // own users and rooms only
+    package var requestsSent: Int { get }                     // 0 until the first registration
+    package nonisolated func logTail(lines: Int) -> String
+}
 ```
+
+`InstanceVariant` is the run folder (`suite`) plus a `ServerConfiguration`, which holds every other field and is
+`Hashable`; the variant forwards each field, so `InstanceVariant(guests: .allowed)` reads as before (CR-W13-56).
 
 Base configuration (`<run folder>/<suite>/<n>/tuwunel.toml`; the run folder is `FABRIC_RUN_DIR`, under
 `scripts/test.sh` `.tools/run/<run-id>`, and otherwise `harness/` in the test process's scratch folder, BB
@@ -4046,7 +4073,22 @@ rocksdb_parallelism_threads = 2
 trusted_servers = []
 log = "warn,tuwunel_router::serve=info"
 log_colors = false
+oidc_rc_per_second = 0              # the per-IP OAuth throttle off: every tenant comes from 127.0.0.1
+oidc_rc_burst_count = 0
+rendezvous_rc_per_second = 1000000  # out of reach for the tenants of one process
+rendezvous_rc_burst_count = 1000000
+presence_idle_timeout_s = 31536000  # presence and typing never change on their own within a process
+presence_offline_timeout_s = 31536000
+typing_client_timeout_min_s = 31536000
+typing_client_timeout_max_s = 31536000
+login_token_ttl = 31536000000       # milliseconds; login and OpenID tokens outlive any process
+openid_token_ttl = 31536000
+refresh_token_reuse_grace = 86400   # written explicitly (never tuwunel's 15 s); a token policy writes its own
 ```
+
+These keys make one server safe to share (CR-W13-56): no tenant gets a 429 another tenant's traffic caused, and no
+outcome depends on how long a run took. `media_rc_create_*` is per user and stays at tuwunel's default; the
+`createRateLimited` variant that tightens it is exclusive.
 
 | Variant field | Keys added | Used by |
 |---------------|-----------|---------|
@@ -4062,16 +4104,53 @@ log_colors = false
 | `previews: .localFixtures` | `ip_range_denylist = []`, `url_preview_domain_explicit_allowlist = ["127.0.0.1"]` | URL preview suite |
 | `bundling: .editsAndReferences` | `bundle_edit_relations`, `bundle_reference_relations` | relations (DC) |
 | `guests: .allowed` | `allow_guest_registration = true` | guest sign-in (`guestSignInBehavesAgainstTuwunel`) and the guest suites of PLAN W12.4 (EI 1.36) |
-| `guests: .allowedWithOperator` | `allow_guest_registration = true`, `create_admin_room = true`, `grant_admin_to_first_user = true`; the launcher registers an operator user first (it becomes the server's administrator) and hands its token to the fault proxy | the in-place upgrade through the proxy's `upgrade_emulation` (1.13.3, 4.2); the room that stops allowing guests, whose compliant leave the operator writes with tuwunel's admin command `users force-leave-room` (EI T6) |
+| `guests: .allowedWithOperator` | `allow_guest_registration = true`, `create_admin_room = true`, `grant_admin_to_first_user = true`; the operator is the account every template registers first (it is the server's administrator, `admin()`, `TestTenant.operatorAccount()`), and its token goes to the fault proxy | the in-place upgrade through the proxy's `upgrade_emulation` (1.13.3, 4.2); the room that stops allowing guests, whose compliant leave the operator writes with tuwunel's admin command `users force-leave-room` (EI T6) |
 | `tokenlessReads: .allowed` | `allow_public_room_directory_without_auth = true` (tuwunel refuses a token-less `GET /publicRooms` by default, EI T6) | the guest suites that join from the directory list (`everyActionAGuestIsOfferedWorksBehindGuestStrict`) |
 | `tokenlessReads: .profilesNeedAToken` | `require_auth_for_profile_requests = true` | the token-less profile refusal of `guestTokenlessReadsRefusedByTheServerAreWorded`, a real refusal; its directory case runs on the default (`tokenlessReads: .serverDefaults`), which refuses the directory |
 | `appservice: .registered(registration)` | `appservice_dir = "<instance>/appservices"`; the launcher writes the registration YAML there (`id`, `url` of a `FixtureHTTP` started before the instance, `as_token`, `hs_token`, `sender_localpart`, `protocols`, empty namespaces), which tuwunel loads at startup as an operator-installed bridge | `third_party_lookup.yaml` (`thirdPartyLookupBehavesAgainstTuwunel`) |
 | `seeded(.largeAccount)` | none; the template database is built once per machine by `Tests/Peers/seed/seed_large_account.py` (raw client API with the server's registration token: 300 users, 3,000 rooms, 200 encrypted rooms of 300 members, 2,780 small rooms of the account and two others, 20 direct rooms of the account and the counterpart (private chats marked direct, so a call there rings; the other rooms are public so members join without invites), a recent message per room; its manifest lists users, tokens and rooms) and cached as `.tools/templates/large-account-<seed script SHA-256>/` (`db/`, `manifest.json`), then cloned per run like every template (`LargeAccount.prepare`, `Sources/FabricTestHarness/Seeded/`); ES-B19's 48 h backlog is sent by the scenario: nio's encrypted share (100 encrypted rooms, 1,400 messages through `ext_soak_send`) and the small rooms' members over the raw API (1,400 rooms, 18,600 messages), BB CR-W13-3 | ES-B18, ES-B19 (1.10) |
 
-Lifecycle: `HarnessPool` caps concurrent instances at `FABRIC_MAX_SERVERS`
-(default 8); per (server name, admin room) a template database is created once
-per run and each instance starts from an APFS clone (`clonefile(2)`, one call
-for the whole folder, no process spawned; CR-W13-22). Every process
+Lifecycle: `HarnessPool` caps concurrent exclusive instances (`TuwunelInstance.start`) at `FABRIC_MAX_SERVERS`
+(default 8); farm servers take no slot. Per (server name, admin room) a template database is created once
+per run and each server starts from an APFS clone (`clonefile(2)`, one call
+for the whole folder, no process spawned; CR-W13-22). The template server registers the operator account first
+(`@operator:<server>`), so it is the admin and, with the admin room, a member of it, and no test's user is ever a
+server's first user; its credentials go to `templates/<key>/operator.json`, written last and atomically, so the
+manifest marks a finished template. `TemplateStore` lets one caller per key build in a process and holds an exclusive
+`flock` on `templates/<key>.lock` while it checks and builds, so processes sharing a run folder build once; a folder
+without a manifest (a killed builder's) is removed and built again. `admin()` and `TestTenant.operatorAccount()`
+return the manifest's account; a prebuilt database names none (CR-W13-56). The operator is the only account a test holds
+that is an administrator and a member of the admin room, so a test of what needs an administrator (the `admin.yaml` lock, suspend and
+whois, `AccountOperationHarness.with(owner: .serverOperator)`) acts as the operator, and a test that reads what
+tuwunel posts to the admin room (the reports of `report_content.yaml`) reads it as the operator (`adminRoomID()`);
+no test's own user is an administrator.
+
+Shared servers (`ServerFarm`, CR-W13-56). A test that needs tuwunel only to answer gets a tenant:
+`ServerFarm.shared.tenant(configuration)` starts the configuration's server on first use from its template in
+`<run>/farm/<n>`, in a task of the farm, and every caller arriving meanwhile awaits that one start; a failed start
+is forgotten, so the next caller starts it again. The server runs until the test process exits (its lifeline ends
+it), so there is no stop and no slot. A tenant sends nothing until it registers: what a test pays for its server is
+its registrations (two requests each). Isolation rests on the spec's delivery rules: a user sees only its own rooms,
+account data, devices and to-device messages, so tenants with their own users and rooms never see each other in a
+sync, a timeline, state or a key query. Global surfaces (aliases, the public room directory, user directory
+searches, appservice namespaces, server-wide admin listings) are separated by `tenant.name(_:)`, and tests assert on
+their own entries only, never on totals or stream token values. Operator commands are typed (`OperatorCommand`) and
+refused with `HarnessFailure.outsideTenant` when they name a user or room the tenant neither registered nor claimed.
+Two configurations are exclusive and refused with `HarnessFailure.unshareable` (`ServerConfiguration.sharing`): the
+real media rate limit (`media: .createRateLimited`, a bucket other uploads would drain) and a prebuilt database (its
+accounts are fixed). Tests that stop, damage or reconfigure a server keep `TuwunelInstance.start`.
+
+Long-poll probe (one-off, 2026-10-29, tuwunel 1.9.3, the base configuration above; not a test): tenant A held an
+idle `/sync?since=<current>&timeout=4000` in plain HTTP while tenant B, sharing no room with A, did one of: send a
+message in its own room, create a private room, create a public room with an alias, set presence, start typing, send
+a read receipt, write global account data, send to-device to another of its users, upload one-time keys, change its
+display name, register a user; plus a control with no action. In 24 polls (each case twice) tuwunel answered A only
+at its timeout (4.0 s) with nothing for A and `next_batch == since`. With B's write made before A's poll (A's
+`since` behind the stream, 12 more polls) A was again answered only at the timeout, with nothing for A, and
+`next_batch` moved to the current stream position. So another tenant's activity does not end a tenant's long poll
+early on this server; it can change the token a timed-out poll returns, which tests never assert. Request-count
+tests still run with the listener's `virtualLongPoll` on by default (F-PROXY-TIMERS), so no count depends on
+tuwunel's wake rules. Every process
 the harness starts is tied to the test process by a lifeline: the write end of
 its standard-input pipe, which only the test process holds (close-on-exec, so
 no other child inherits it), so the kernel closes it however the test process

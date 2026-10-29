@@ -41,6 +41,12 @@ package enum HarnessFailure: Error, Sendable, Equatable {
     /// A test started a server while every slot of its reservation was in use (it runs more servers at once than
     /// it reserved) or after the reservation ended.
     case reservationExhausted(reserved: Int)
+    /// A test asked `ServerFarm` for a tenant of a configuration no shared server may have
+    /// (`ServerConfiguration.sharing`); such a test owns its server through `TuwunelInstance.start`.
+    case unshareable(ExclusiveReason)
+    /// A tenant's operator command named a user or room the tenant neither registered nor claimed
+    /// (`TestTenant.operatorCommand`), which on a shared server may be another test's.
+    case outsideTenant(identifier: String)
     /// The test scratch facility could not provide the folder of this process, where the run folder lives when
     /// no runner named one.
     case scratchUnavailable(ScratchFailure)
