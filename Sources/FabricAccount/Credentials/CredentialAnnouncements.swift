@@ -21,18 +21,19 @@ final class GenerationBroadcast: Sendable {
     /// No accounts yet.
     init() {}
 
-    /// A stream of `account`'s announcements from now on; nothing seen earlier is replayed.
-    func subscribe(_ account: AccountKey) -> AsyncStream<CredentialGeneration> {
-        let (stream, continuation) = AsyncStream<CredentialGeneration>.makeStream(bufferingPolicy: .unbounded)
+    /// A stream of `account`'s announcements from now on; nothing seen earlier is replayed. It is a `TrackedStream`
+    /// (backbone 3.7), as `CredentialSource` asks: a follower parked on it is idle to a manual clock.
+    func subscribe(_ account: AccountKey) -> TrackedStream<CredentialGeneration> {
+        let pair = TrackedStream<CredentialGeneration>.makeStream(bufferingPolicy: .unbounded)
         let number = state.withLock { table -> Int in
             table.nextFollower &+= 1
-            table.followers[account, default: [:]][table.nextFollower] = continuation
+            table.followers[account, default: [:]][table.nextFollower] = pair.continuation
             return table.nextFollower
         }
-        continuation.onTermination = { [weak self] _ in
+        pair.continuation.onTermination = { [weak self] _ in
             self?.remove(number, of: account)
         }
-        return stream
+        return pair.stream
     }
 
     /// The position of a read that starts now, before it touches the store.
@@ -87,7 +88,7 @@ private struct GenerationTable {
     /// The latest-started read recorded per account.
     var last: [AccountKey: RecordedSighting] = [:]
     /// The streams per account, by number.
-    var followers: [AccountKey: [Int: AsyncStream<CredentialGeneration>.Continuation]] = [:]
+    var followers: [AccountKey: [Int: TrackedStream<CredentialGeneration>.Continuation]] = [:]
     /// The last follower number handed out.
     var nextFollower = 0
     /// The position of the last read started; `nil` until the first read starts.
@@ -133,5 +134,5 @@ private struct Announcement {
     /// The generation.
     let generation: CredentialGeneration
     /// The streams following the account.
-    let followers: [AsyncStream<CredentialGeneration>.Continuation]
+    let followers: [TrackedStream<CredentialGeneration>.Continuation]
 }

@@ -102,7 +102,7 @@ package actor CredentialStore: CredentialSource {
     /// The account's credential changes after this call: each newly committed generation, and the current one
     /// again when the credentials become readable after reading `unavailable`. Nothing seen before the call is
     /// replayed, so a caller subscribes first and then reads `current(for:)`.
-    package nonisolated func generationChanges(_ account: AccountKey) -> AsyncStream<CredentialGeneration> {
+    package nonisolated func generationChanges(_ account: AccountKey) -> TrackedStream<CredentialGeneration> {
         generations.subscribe(account)
     }
 
