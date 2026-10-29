@@ -1,5 +1,6 @@
 import FabricAPI
 import FabricCore
+import FabricTestTime
 import Testing
 
 @testable import FabricUI
@@ -61,20 +62,20 @@ struct CreateRoomAndInviteTests {
     @Test(.timeLimit(.minutes(1))) func silentCreationTimesOutAndCanBeReset() async {
         // Arrange
         let release = Gate()
-        let clock = ManualTestClock()
+        let time = ManualTimeSource()
         var script = ScriptedRoomGateways.Script()
         script.create = { _ in
             await release.wait()
             return .created(Self.room)
         }
         let gateways = ScriptedRoomGateways(script)
-        let model = CreateRoomModel(creator: gateways, clock: clock)
+        let model = CreateRoomModel(creator: gateways, time: time.timeSource)
         Self.create(on: model)
         await gateways.waitForCalls(1)
-        await yieldUntil { clock.sleeperCount > 0 }
+        await time.clock(of: .continuous).sleepers(atLeast: 1)
 
         // Act
-        clock.advance(by: CreateRoomModel.limit)
+        await time.advance(by: CreateRoomModel.limit)
         let timedOut = await awaitState(of: model) { $0 == .timedOut }
         await release.open()
         await yieldUntil { model.discardedResults >= 1 }
@@ -91,8 +92,8 @@ struct CreateRoomAndInviteTests {
     @Test func emptyListAndBadEntriesAreNamedWithoutARequest() {
         // Arrange
         let gateways = ScriptedRoomGateways()
-        let empty = InviteModel(room: Self.room, inviter: gateways, people: gateways)
-        let bad = InviteModel(room: Self.room, inviter: gateways, people: gateways)
+        let empty = InviteModel(room: Self.room, inviter: gateways, people: gateways, time: ManualTimeSource().timeSource)
+        let bad = InviteModel(room: Self.room, inviter: gateways, people: gateways, time: ManualTimeSource().timeSource)
 
         // Act
         empty.invite("  ,  ")
@@ -108,7 +109,7 @@ struct CreateRoomAndInviteTests {
     @Test(.timeLimit(.minutes(1))) func silentInvitationIsReportedUnfinishedAndTheOthersStillRun() async {
         // Arrange
         let release = Gate()
-        let clock = ManualTestClock()
+        let time = ManualTimeSource()
         var script = ScriptedRoomGateways.Script()
         script.invite = { user in
             if user.rawValue == "@bob:example.org" {
@@ -117,13 +118,13 @@ struct CreateRoomAndInviteTests {
             return .invited
         }
         let gateways = ScriptedRoomGateways(script)
-        let model = InviteModel(room: Self.room, inviter: gateways, people: gateways, clock: clock)
+        let model = InviteModel(room: Self.room, inviter: gateways, people: gateways, time: time.timeSource)
         model.invite("@bob:example.org @cy:example.org")
         await gateways.waitForCalls(1)
-        await yieldUntil { clock.sleeperCount > 0 }
+        await time.clock(of: .continuous).sleepers(atLeast: 1)
 
         // Act
-        clock.advance(by: InviteModel.limit)
+        await time.advance(by: InviteModel.limit)
         let state = await awaitState(of: model) { if case .finished = $0 { true } else { false } }
         await release.open()
 

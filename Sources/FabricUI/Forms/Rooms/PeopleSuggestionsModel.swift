@@ -53,10 +53,11 @@ package final class PeopleSuggestionsModel: StateModel<PeopleSuggestions> {
     private let runner: AttemptRunner<PeopleAnswer>
 
     /// Suggestions found through `finder`.
-    package init(finder: any PeopleFinding, clock: any Clock<Duration> = ContinuousClock()) {
+    package init(finder: any PeopleFinding, time: TimeSource) {
         self.finder = finder
-        runner = AttemptRunner(clock: clock)
+        runner = AttemptRunner(time: time)
         super.init(.none)
+        settles(on: runner)
     }
 
     /// The number of tasks still running (tests and diagnostics).

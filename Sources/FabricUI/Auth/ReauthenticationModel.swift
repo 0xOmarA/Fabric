@@ -95,6 +95,7 @@ package final class ReauthenticationModel: StateModel<ReauthState> {
         self.backend = backend
         self.options = options
         super.init(.choosing(nil))
+        settles(on: tasks)
     }
 
     /// The number of tasks still running (tests and diagnostics).

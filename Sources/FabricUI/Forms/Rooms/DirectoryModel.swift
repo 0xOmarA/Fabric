@@ -217,13 +217,15 @@ package final class DirectoryModel: StateModel<DirectoryState> {
 
     /// A form searching through `directory`, for an account of `capabilities` (a full account's unless said otherwise).
     package init(
-        directory: any RoomDirectorySearching, capabilities: LiveCapabilities = LiveCapabilities(.member), clock: any Clock<Duration> = ContinuousClock()
+        directory: any RoomDirectorySearching, capabilities: LiveCapabilities = LiveCapabilities(.member), time: TimeSource
     ) {
         self.directory = directory
         self.capabilities = capabilities
-        searches = AttemptRunner(clock: clock)
-        joins = AttemptRunner(clock: clock)
+        searches = AttemptRunner(time: time)
+        joins = AttemptRunner(time: time)
         super.init(DirectoryState(query: nil, rooms: [], hasMore: false, joined: [], knocked: [], activity: .idle, notice: nil))
+        settles(on: searches)
+        settles(on: joins)
     }
 
     /// The number of tasks still running (tests and diagnostics).

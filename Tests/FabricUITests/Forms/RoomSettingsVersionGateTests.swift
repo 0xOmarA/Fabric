@@ -2,6 +2,7 @@ import FabricAPI
 import FabricAccount
 import FabricCore
 import FabricPresentation
+import FabricTestTime
 import Testing
 
 @testable import FabricUI
@@ -32,7 +33,7 @@ struct RoomSettingsVersionGateTests {
     @Test func aGuestOnVersionOnePointOneSavesNoSetting() {
         // Arrange
         let gateways = ScriptedRoomGateways()
-        let model = RoomSettingsModel(room: Self.room, settings: Self.current, editor: gateways, capabilities: LiveCapabilities(Self.guest(["v1.1"])))
+        let model = RoomSettingsModel(room: Self.room, settings: Self.current, editor: gateways, capabilities: LiveCapabilities(Self.guest(["v1.1"])), time: ManualTimeSource().timeSource)
 
         // Act
         let availability = model.changeAvailability
@@ -54,7 +55,7 @@ struct RoomSettingsVersionGateTests {
         // Arrange
         let gateways = ScriptedRoomGateways()
         let capabilities = LiveCapabilities(Self.guest(["v1.1"]))
-        let model = RoomSettingsModel(room: Self.room, settings: Self.current, editor: gateways, capabilities: capabilities)
+        let model = RoomSettingsModel(room: Self.room, settings: Self.current, editor: gateways, capabilities: capabilities, time: ManualTimeSource().timeSource)
 
         // Act
         capabilities.update(Self.guest(["v1.1", "v1.2"]))
@@ -75,7 +76,7 @@ struct RoomSettingsVersionGateTests {
         // Arrange
         let gateways = ScriptedRoomGateways()
         let capabilities = LiveCapabilities(Self.guest(["v1.2"]))
-        let model = RoomSettingsModel(room: Self.room, settings: Self.current, editor: gateways, capabilities: capabilities)
+        let model = RoomSettingsModel(room: Self.room, settings: Self.current, editor: gateways, capabilities: capabilities, time: ManualTimeSource().timeSource)
         model.save(Self.everything)
         let asking = model.state
 
@@ -95,10 +96,10 @@ struct RoomSettingsVersionGateTests {
         // Arrange
         let member = RoomSettingsModel(
             room: Self.room, settings: Self.current, editor: ScriptedRoomGateways(),
-            capabilities: LiveCapabilities(AccountCapabilities(access: .member, versions: .known(SupportedVersions(versions: ["v1.1"])))))
+            capabilities: LiveCapabilities(AccountCapabilities(access: .member, versions: .known(SupportedVersions(versions: ["v1.1"])))), time: ManualTimeSource().timeSource)
         let unknown = RoomSettingsModel(
             room: Self.room, settings: Self.current, editor: ScriptedRoomGateways(),
-            capabilities: LiveCapabilities(AccountCapabilities(access: .guest, versions: .unknown(.notYetLoaded))))
+            capabilities: LiveCapabilities(AccountCapabilities(access: .guest, versions: .unknown(.notYetLoaded))), time: ManualTimeSource().timeSource)
 
         // Act
         let offered = [member.changeAvailability, unknown.changeAvailability]

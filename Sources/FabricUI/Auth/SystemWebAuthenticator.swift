@@ -1,4 +1,5 @@
 package import FabricAccount
+internal import FabricCore
 package import Foundation
 
 /// The system browser sheet for OAuth, legacy SSO, UIA fallback pages and account-management pages (ES 1.4.6,
@@ -10,7 +11,9 @@ package import Foundation
 /// happened. A callback that reaches `application(_:open:)` instead (the scheme is declared in the bundle too) is
 /// handed to the pending session through `handleOpened(_:)` and ignored when none waits or the scheme differs.
 /// Anything else maps to a typed failure the sheet shows with its code. `AuthenticationServices` is imported only in
-/// `SystemWebAuthSessionStarter` (G5); this class has no dependency on it, so its rules are unit tested.
+/// `SystemWebAuthSessionStarter` (G5); this class has no dependency on it, so its rules are unit tested. The caller
+/// waits for the sheet as an external wait on `ui.webAuthentication` (backbone 3.7, CR-W13-41): the user ends it, so a
+/// manual clock never waits for it.
 ///
 /// ```swift
 /// let authenticator = SystemWebAuthenticator(starter: SystemWebAuthSessionStarter())
@@ -33,8 +36,8 @@ package final class SystemWebAuthenticator: WebAuthenticator {
         guard pending == nil else {
             throw .alreadyInProgress
         }
-        let end = await withCheckedContinuation { (continuation: CheckedContinuation<WebAuthSessionEnd?, Never>) in
-            pending = PendingSession(request: request, continuation: continuation)
+        let end = await ExternalWait.wait(on: "ui.webAuthentication") { (resumer: TrackedResumer<WebAuthSessionEnd?, Never>) in
+            pending = PendingSession(request: request, resumer: resumer)
             let presented = starter.start(request) { [weak self] end in
                 self?.finish(with: end)
             }
@@ -65,10 +68,10 @@ package final class SystemWebAuthenticator: WebAuthenticator {
 
     /// Ends the pending session once; a later end of the same session is ignored.
     private func finish(with end: WebAuthSessionEnd?) {
-        guard let session = pending?.continuation else {
+        guard let session = pending?.resumer else {
             return
         }
-        pending?.continuation = nil
+        pending?.resumer = nil
         session.resume(returning: end)
     }
 
@@ -88,11 +91,11 @@ private struct PendingSession {
     /// What was asked for.
     let request: WebAuthRequest
     /// Resumes the caller; `nil` once the session ended, so it ends exactly once.
-    var continuation: CheckedContinuation<WebAuthSessionEnd?, Never>?
+    var resumer: TrackedResumer<WebAuthSessionEnd?, Never>?
 
     /// A pending session of `request`.
-    init(request: WebAuthRequest, continuation: CheckedContinuation<WebAuthSessionEnd?, Never>) {
+    init(request: WebAuthRequest, resumer: TrackedResumer<WebAuthSessionEnd?, Never>) {
         self.request = request
-        self.continuation = continuation
+        self.resumer = resumer
     }
 }

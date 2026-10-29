@@ -14,8 +14,8 @@ internal import Observation
 package final class ClockSettings: Observable {
     /// Observation bookkeeping.
     private let registrar = ObservationRegistrar()
-    /// The notification listeners.
-    private let tasks = ModelTasks()
+    /// The observation of the system's changes, ended with the settings.
+    private var observation: NotificationObservation?
     /// The formatter of the current settings.
     private var storedFormatter = TimeFormatter.current
     /// Moves at every change.
@@ -23,13 +23,11 @@ package final class ClockSettings: Observable {
 
     /// Settings that follow the system's changes.
     package init() {
-        for name in [Notification.Name.NSSystemTimeZoneDidChange, NSLocale.currentLocaleDidChangeNotification, .NSCalendarDayChanged] {
-            let changes = NotificationCenter.default.notifications(named: name).map { _ in () }
-            tasks.spawn { [weak self] in
-                for await _ in changes {
-                    self?.refresh()
-                }
-            }
+        observation = NotificationObservation(
+            center: .default, names: [.NSSystemTimeZoneDidChange, NSLocale.currentLocaleDidChangeNotification, .NSCalendarDayChanged],
+            object: nil, delivery: .mainQueue
+        ) { [weak self] in
+            self?.refresh()
         }
     }
 

@@ -36,6 +36,8 @@ package final class SignInModel: StateModel<SignInState> {
         self.accounts = accounts
         self.deviceName = deviceName
         super.init(.askingServer(nil))
+        settles(on: tasks)
+        settles(on: creations)
     }
 
     /// The number of tasks still running (tests and diagnostics): zero means every started attempt, stale ones

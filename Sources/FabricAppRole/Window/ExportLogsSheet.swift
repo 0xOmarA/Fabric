@@ -7,7 +7,7 @@ package import FabricUI
 /// actor from `OSLogStore`, which for an administrator includes earlier and crashed instances of the app and the agent.
 ///
 /// ```swift
-/// let sheet = ExportLogsSheet(model: LogExportModel(exporter: PlatformLogExporter()), chooser: PanelFileChooser()) { window.endSheet($0) }
+/// let sheet = ExportLogsSheet(model: LogExportModel(exporter: PlatformLogExporter(), time: time), chooser: PanelFileChooser()) { window.endSheet($0) }
 /// window.beginSheet(sheet.window)
 /// ```
 package final class ExportLogsSheet: NSViewController {
