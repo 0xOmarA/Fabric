@@ -30,19 +30,25 @@ struct SearchRepository {
         let coverage = try Self.coverage(of: query.scope, in: snapshot)
         let serverRooms = try ServerSearchRooms.eligible(in: query.scope, snapshot: snapshot)
         guard case .expression(let expression) = plan.match else {
-            return SearchPage(hits: [], coverage: coverage, serverRooms: serverRooms, continuation: .end)
+            return SearchPage(
+                hits: [], coverage: coverage, serverRooms: serverRooms, continuation: .end,
+                work: SearchPageWork(candidateBatches: 0, candidatesExamined: 0, statementSteps: snapshot.statementSteps))
         }
         var hits: [SearchHit] = []
         var notices = NoticeVisibility()
         var below = cursor?.below.rawValue ?? Int64.max
+        var batches = 0
+        var examined = 0
         while true {
             if shouldStop() {
                 return nil
             }
             let batch = try snapshot.query(CandidateQuery.below, Parameters(expression, below, Int64(Self.candidateBatch)))
+            batches &+= 1
             let lastBatch = batch.count < Self.candidateBatch
             for (offset, candidate) in batch.enumerated() {
                 below = candidate
+                examined &+= 1
                 guard let hit = try verify(candidate, terms: plan.terms, notices: &notices, in: snapshot) else {
                     continue
                 }
@@ -51,11 +57,15 @@ struct SearchRepository {
                     let exhausted = lastBatch && offset == batch.count - 1
                     let continuation: SearchContinuation =
                         exhausted ? .end : .more(SearchCursor(below: SearchDocKey(rawValue: below)))
-                    return SearchPage(hits: hits, coverage: coverage, serverRooms: serverRooms, continuation: continuation)
+                    return SearchPage(
+                        hits: hits, coverage: coverage, serverRooms: serverRooms, continuation: continuation,
+                        work: SearchPageWork(candidateBatches: batches, candidatesExamined: examined, statementSteps: snapshot.statementSteps))
                 }
             }
             if lastBatch {
-                return SearchPage(hits: hits, coverage: coverage, serverRooms: serverRooms, continuation: .end)
+                return SearchPage(
+                    hits: hits, coverage: coverage, serverRooms: serverRooms, continuation: .end,
+                    work: SearchPageWork(candidateBatches: batches, candidatesExamined: examined, statementSteps: snapshot.statementSteps))
             }
         }
     }

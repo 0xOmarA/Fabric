@@ -92,7 +92,7 @@ means `.tools/src/tuwunel` at v1.9.3.
 | D12 | `/members?at=<next_batch>` answers 200 on tuwunel. | `probe.py` 9 | Member completeness fetch uses the stored sync token as `at` (9.3). |
 | D13 | Simplified sliding sync (MSC4186) extensions are sticky per connection and gated by `enabled`; the to-device extension deletes to-device rows up to its own `since` or the connection position. | source `api/client/sync/v5.rs`, `v5/extensions*.rs` | One more reason sliding sync is not used: a second protocol with its own acknowledging path (6.1). |
 | D14 | FTS5 `contentless_delete=1, detail=none, tokenize='ascii'` with 200,000 rows of 60 ten-character tokens: insert 17.7 µs/row, 27 MB (about 135 B/row), 3-term AND query 0.3 ms, first page by `rowid DESC` 0.3 ms, deleting 1,000 rows 5.5 ms. | `fts.c` | The blind index of 14.3 meets the 100 ms first-page budget with a large margin. |
-| D15 | FTS5 `integrity-check` reports a flipped byte in a shadow page as `SQLITE_CORRUPT_VTAB` (267); `PRAGMA quick_check` does not see it. `'rebuild'` is refused on contentless tables; `'delete-all'` works and the table is usable afterwards. Shadow tables cannot be written directly (defensive mode is on by default). | `ftscorrupt.c`, `schema.c` | Search damage is detected by FTS5's own check, classified as `corruptProjection`, repaired by `delete-all` plus re-indexing from the event store (14.8). Corruption tests flip bytes in the file. |
+| D15 | FTS5 `integrity-check` reports a flipped byte in a shadow page as `SQLITE_CORRUPT_VTAB` (267); `PRAGMA quick_check` does not see it. `'rebuild'` is refused on contentless tables; `'delete-all'` works and the table is usable afterwards. Shadow tables cannot be written directly (defensive mode is on by default). | `ftscorrupt.c`, `schema.c` | Search damage is detected by FTS5's own check, classified as `corruptProjection`, repaired by `delete-all` plus re-indexing from the event store (14.8). Corruption tests turn defensive mode off on a connection of their own and rewrite one shadow block with an `UPDATE`, so FTS5 reads the damaged bytes a flipped byte in the file would give it (CR-W13-51). |
 | D16 | `trigram remove_diacritics 1` matches "cafe" in "Café Société", "部屋は" in Japanese text, "привет" in "ПРИВЕТ мир", "c++" in "C++20"; `unicode61 remove_diacritics 2` with `prefix='1 2'` answers `so*`. | `fts.c` | Room and people search use both built-in tokenizers (14.6). |
 | D17 | `HMAC<SHA256>` over a 1 to 3 byte token costs about 1.4 µs including allocation; `folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)` costs about 1.4 µs per message and gives identical output under `tr_TR`. | `hmac/main.swift` | Blind tokens cost about 100 µs per typical message, done outside transactions or within a per-transaction cap (14.4). Folding is locale-independent (Law 24). |
 | D18 | `BLOB` keys of 8 big-endian bytes plus optional fraction bytes sort as designed in a `STRICT, WITHOUT ROWID` table; a partial unique index rejects a second slot for one event; `CHECK ((kind = 1) = (ev IS NOT NULL))` rejects mismatched rows; `auto_vacuum=INCREMENTAL` and `journal_size_limit` apply at creation; the window query plan is `SEARCH ... USING PRIMARY KEY (seq=? AND k>?)`. | `schema.c` | The order-key and uniqueness design of 7.1 is enforced by the database. |
@@ -3495,6 +3495,9 @@ package struct SearchPage: Sendable {
     package let coverage: [RoomId: SearchCoverage]
     /// Whether more results exist.
     package let continuation: SearchContinuation
+    /// Candidate batches, candidates examined and statement steps of the page (`SearchPageWork`, CR-W13-51): tests
+    /// compare them across index sizes (17); nothing decides on them.
+    package let work: SearchPageWork
 }
 
 /// Paging state of a search.
@@ -3746,7 +3749,7 @@ are DC's.
 | Pagination page apply, 50 events | 20 ms | `store.transaction` |
 | Merge property test, 10^5 operations | under 10 s in CI | |
 | Member list first page, 10,000-member room | 10 ms query, 200 ms to first screen after fetch (M13) | |
-| Message search first page, 1,000,000 indexed events | 100 ms (SEARCH-07), account-wide and scoped to one quiet 300-message room for a term in 60% of the account's messages (`roomScopedCommonTermFirstPage`), warm and after a cold launch | `search.query` |
+| Message search first page, 1,000,000 indexed events | 100 ms (SEARCH-07), account-wide and scoped to one quiet 300-message room for a term in 60% of the account's messages, warm and after a cold launch: reported by `SearchFirstPageReportTests`; gated as counted work (`firstPageStepsAreEqualAtTenAndHundredThousandDocuments`: the candidate statement keeps FTS5's rowid order with no temporary B-tree, and each first page runs one candidate batch, examines exactly its 30 hits and runs the same statement steps over 10,000 and 100,000 documents and on fresh readers, CR-W13-51) | `search.query` |
 | Room switcher keystroke, 5,000 rooms | 16 ms p99 | `search.query` |
 | Inline indexing per batch | at most 10 ms | `search.index` |
 | Job chunk transaction | under 50 ms (backbone) | `job.chunk` |
@@ -3926,7 +3929,7 @@ mechanism is backbone-wide and DC's part is named.
 | Search: room and people coverage | 14.6. | `offlineSwitcherFindsObscureRoomAndUnnamedDmMember` |
 | Search: jump to result | 7.5, 14.9. | `encryptedResult5000BackOpensWithTrueNeighbours` [T N V] |
 | Search: query parsing | 14.5. | `queryCorpusQuotesColonsOperatorsCjkCaseDiacritics` |
-| Search: performance | 14.3, 14.5, 17. | `roomScopedCommonTermFirstPage` (bench, 1,000,000 events, warm and cold), account-wide bench |
+| Search: performance | 14.3, 14.5, 17. | `firstPageStepsAreEqualAtTenAndHundredThousandDocuments` [W: the same candidates and statement steps at 10,000 and 100,000 documents, account-wide and in a quiet room, warm and on fresh readers]; `SearchFirstPageReportTests` (report, 1,000,000 documents, warm and cold) |
 | Search: result order | 14.3. | `searchFirstPageIsNewestByMessageTimeAfterBackfill` [T N: back-fill 2016 to 2024 newest page first, plus server-search islands and a re-paginated evicted range; the first page equals the brute-force oracle's 30 newest matches] |
 | Search: edits, redactions | 14.4. | `alphaBetaGammaEditRedactSearch` [T N] |
 | Search: UI races | Query sequence numbers. | `staleQuerySequenceDiscarded` |
