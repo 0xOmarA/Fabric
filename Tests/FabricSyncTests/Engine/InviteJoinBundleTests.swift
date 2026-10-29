@@ -31,11 +31,10 @@ struct InviteJoinBundleTests {
         local.server.dateAnswers(Self.joinedAt)
         local.server.answer(since: nil, with: .body(Self.invite(nextBatch: "s1")))
         local.server.answer(since: "s1", with: .body(Self.join(nextBatch: "s2", invited: true)))
-        local.server.answer(since: "s2", with: .body(SyntheticSync.response(nextBatch: "s2")))
         try await Self.storeBundles(from: [Self.bob, Self.carol], receivedAt: Self.joinedAt.advanced(by: .seconds(-3_600)), in: local.writer)
 
         // Act
-        try await local.sync { snapshot throws(StoreFailure) in try Self.isJoined(in: snapshot) }
+        try await local.apply(through: "s2")
         let outcome = try await Self.outcome(in: local.writer)
 
         // Assert
@@ -52,11 +51,10 @@ struct InviteJoinBundleTests {
         let local = try await LocalEngine.make()
         local.server.dateAnswers(Self.joinedAt)
         local.server.answer(since: nil, with: .body(Self.join(nextBatch: "s1", invited: false)))
-        local.server.answer(since: "s1", with: .body(SyntheticSync.response(nextBatch: "s1")))
         try await Self.storeBundles(from: [Self.bob], receivedAt: Self.joinedAt.advanced(by: .seconds(-3_600)), in: local.writer)
 
         // Act
-        try await local.sync { snapshot throws(StoreFailure) in try Self.isJoined(in: snapshot) }
+        try await local.apply(through: "s1")
         let outcome = try await Self.outcome(in: local.writer)
 
         // Assert
@@ -81,14 +79,6 @@ struct InviteJoinBundleTests {
 
         // Assert
         #expect(recorded == .joined(at: Self.joinedAt))
-    }
-
-    /// Whether the account's membership of the room is `join`.
-    private static func isJoined(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Bool {
-        guard case .interned(let nid) = try snapshot.lookup(room), case .known(let meta) = try RoomMetaStore.presence(of: nid, in: snapshot) else {
-            return false
-        }
-        return meta.ownMembership == .joined
     }
 
     /// Stores a bundle of the room from each of `senders`, received at `receivedAt`.

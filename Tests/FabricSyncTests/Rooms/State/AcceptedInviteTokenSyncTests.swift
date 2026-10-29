@@ -30,7 +30,6 @@ struct AcceptedInviteTokenSyncTests {
             Self.member(Self.carol, content: #"{"membership":"join","displayname":"Carol"}"#, previous: Self.boundJoin("tok-a")),
         ]
         local.server.answer(since: nil, with: .body(SyntheticSync.response(nextBatch: "s1", joined: [SyntheticSync.room(Self.room, state: state, timeline: [])])))
-        local.server.answer(since: "s1", with: .body(SyntheticSync.response(nextBatch: "s1")))
 
         // Act
         try await Self.sync(local, until: "s1")
@@ -50,12 +49,10 @@ struct AcceptedInviteTokenSyncTests {
         let local = try await LocalEngine.make()
         let state = Self.baseState + [Self.invitation("tok-c", name: "c…@e…")]
         local.server.answer(since: nil, with: .body(SyntheticSync.response(nextBatch: "s1", joined: [SyntheticSync.room(Self.room, state: state, timeline: [])])))
-        local.server.answer(since: "s1", with: .body(SyntheticSync.response(nextBatch: "s1")))
         try await Self.sync(local, until: "s1")
         let before = try await Self.invites(local)
         let leave = Self.member(Self.carol, content: #"{"membership":"leave"}"#, previous: Self.boundJoin("tok-c"), id: "$carol-left")
         local.server.answer(since: "s1", with: .body(SyntheticSync.response(nextBatch: "s2", joined: [SyntheticSync.room(Self.room, state: [], timeline: [leave])])))
-        local.server.answer(since: "s2", with: .body(SyntheticSync.response(nextBatch: "s2")))
 
         // Act
         try await Self.sync(local, until: "s2")
@@ -75,10 +72,9 @@ struct AcceptedInviteTokenSyncTests {
         let state = Self.baseState + [Self.invitation("tok-a", name: "c…@e…"), Self.member(Self.carol, content: Self.boundJoin("tok-a"), previous: nil)]
         local.server.answer(since: nil, with: .body(SyntheticSync.response(nextBatch: "s1", joined: [SyntheticSync.room(Self.room, state: state, timeline: [])])))
         let message = SyntheticSync.message("$later", sender: Self.bob, body: "later")
+        try await Self.sync(local, until: "s1")
         local.server.answer(
             since: "s1", with: .body(SyntheticSync.response(nextBatch: "s2", joined: [SyntheticSync.room(Self.room, state: [], timeline: [message], limited: true)])))
-        local.server.answer(since: "s2", with: .body(SyntheticSync.response(nextBatch: "s2")))
-        try await Self.sync(local, until: "s1")
 
         // Act
         try await Self.sync(local, until: "s2")
@@ -98,7 +94,6 @@ struct AcceptedInviteTokenSyncTests {
         let revoked = SyntheticSync.state("$revoked", type: "m.room.third_party_invite", key: "tok-d", sender: Self.bob, content: "{}")
         local.server.answer(
             since: nil, with: .body(SyntheticSync.response(nextBatch: "s1", joined: [SyntheticSync.room(Self.room, state: Self.baseState + [revoked], timeline: [])])))
-        local.server.answer(since: "s1", with: .body(SyntheticSync.response(nextBatch: "s1")))
 
         // Act
         try await Self.sync(local, until: "s1")
@@ -136,14 +131,9 @@ struct AcceptedInviteTokenSyncTests {
         return #"{"event_id":"\#(id)","type":"m.room.member","state_key":"\#(user)","sender":"\#(user)","origin_server_ts":1500,"content":\#(content)\#(unsigned)}"#
     }
 
-    /// Runs the engine until the stored token is `token`.
+    /// Runs an engine until its request from `token` parks at the end of the script (`LocalEngine.apply(through:)`).
     static func sync(_ local: LocalEngine, until token: String) async throws {
-        try await local.sync { snapshot throws(StoreFailure) in
-            guard case .stored(let record) = try snapshot.streamPosition(), case .streaming(let stored) = record.phase else {
-                return false
-            }
-            return stored.rawValue == token
-        }
+        try await local.apply(through: token)
     }
 
     /// The room's invitations and tokens.

@@ -282,6 +282,76 @@ struct TestVFSTests {
         #expect(logs[2] == live.prefix(logs[2].count))
     }
 
+    /// An observer of a call sees the files exactly as a kill at that call would leave them, and the world goes on.
+    /// Observing the write of a commit's last frame, the image holds the commits before it only, while the observed
+    /// commit and a later one reach the files.
+    @Test func observedCallImagesTheFilesBeforeItAndTheWorldGoesOn() async throws {
+        // Arrange
+        let store = try await Self.storeInWorld()
+        try await store.writer.insertProbe(label: "zero")
+        let beforeFirst = store.world.ledger
+        try await store.writer.insertProbe(label: "first")
+        let firstCalls = Set(store.world.ledger.since(beforeFirst).events.map(\.ordinal)).sorted()
+        let lastWrite = try #require(store.world.ledger.since(beforeFirst).events.last { Self.isWrite($0.operation) })
+        let offset = try #require(firstCalls.firstIndex(of: lastWrite.ordinal))
+        let next = try #require(Self.nextOrdinal(of: store.world))
+        let commitFrame = try #require(SQLiteIOOrdinal(next.value + offset))
+        let image = try TestScratch.newFolder(named: "observed").appending(path: "root")
+        let cloned = CloneRecord()
+        store.world.observe([commitFrame]) { _, instant in
+            do throws(PowerLossFailure) {
+                try instant.clone(into: image)
+                cloned.record(.cloned)
+            } catch {
+                cloned.record(.failed(error))
+            }
+        }
+
+        // Act
+        try await store.writer.insertProbe(label: "second")
+        try await store.writer.insertProbe(label: "third")
+        let imageLabels = try await StoreFixture(rootURL: image, creation: .useExisting).labelsAfterAcquiring()
+        let liveLabels = try await store.fixture.labels()
+
+        // Assert
+        #expect(cloned.result == .cloned)
+        #expect(store.world.liveness == .alive)
+        #expect(imageLabels == ["zero", "first"])
+        #expect(liveLabels == ["zero", "first", "second", "third"])
+    }
+
+    /// A snapshot between two calls images the world without killing it; the models that lose different unsynced
+    /// changes have different outcomes, and once a checkpoint synced everything every model has the same one.
+    @Test func snapshotImagesWithoutKillingAndOutcomesDifferOnlyWhileChangesAreUnsynced() throws {
+        // Arrange
+        let root = try TestScratch.newFolder(named: "power")
+        let world = try TestStorage.world(at: root, tracking: .unsyncedWrites)
+        let connection = try Self.walDatabase(at: root.appending(path: "normal.sqlite"), synchronous: "NORMAL")
+        for index in 1...4 {
+            try connection.execute("INSERT INTO t (v) VALUES (hex(zeroblob(\(700 * index))))")
+        }
+        let image = try TestScratch.newFolder(named: "snapshot").appending(path: "root")
+        let models: [PowerLossModel] = [.allUnsyncedWritesLost, .tornSector(seed: 7)]
+
+        // Act
+        let unsynced = try world.snapshot { instant throws(PowerLossFailure) in
+            try instant.image(.allUnsyncedWritesLost, into: image)
+            return models.map { instant.outcome(of: $0) }
+        }
+        try connection.execute("INSERT INTO t (v) VALUES ('after the snapshot')")
+        try connection.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        let synced = world.snapshot { instant in models.map { instant.outcome(of: $0) } }
+        let imaged = try Self.inspect(image.appending(path: "normal.sqlite"))
+        let live = try Self.count(on: connection)
+
+        // Assert
+        #expect(world.liveness == .alive)
+        #expect(unsynced[0] != unsynced[1])
+        #expect(synced[0] == synced[1])
+        #expect(imaged == ImageReading(rows: 0, integrity: "ok"))
+        #expect(live == 5)
+    }
+
     /// In a test process every connection opens on the test VFS, and the debug check of `ConnectionOpener`
     /// refuses a store connection on the plain unix VFS as a store invariant.
     @Test func plainUnixStoreConnectionIsRefusedInATestProcess() throws {
@@ -339,6 +409,11 @@ struct TestVFSTests {
     /// Whether an operation is a sync.
     private static func isSync(_ operation: SQLiteIOOperation) -> Bool {
         if case .sync = operation { true } else { false }
+    }
+
+    /// Whether an operation is a write.
+    private static func isWrite(_ operation: SQLiteIOOperation) -> Bool {
+        if case .write = operation { true } else { false }
     }
 
     /// Runs the pass-through workload on a new database at `url`: WAL, `synchronous=FULL`, 120 inserted rows in

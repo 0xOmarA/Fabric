@@ -41,31 +41,37 @@ struct JournalFixture {
 
     /// A fixture whose store holds `credentials` (legacy by default) and whose server answers every logout with 2xx.
     static func make(credentials: JournalCredentials = .legacy) async throws -> JournalFixture {
-        let custody = try await CustodyFixture.make()
-        guard case .usable = await custody.custody.check(custody.account, deadline: .background) else {
-            throw FixtureError.storeSetup
-        }
-        let writer = try await custody.writer()
+        let open = try await writing(credentials: credentials)
+        await open.writer.release()
+        return open.fixture
+    }
+
+    /// `make`'s fixture with the store's setup writer still holding the store, as an owner that has not yet yielded
+    /// holds it (`CustodyFixture.writing`); the test releases it.
+    static func writing(credentials: JournalCredentials = .legacy) async throws -> WritingJournalFixture {
+        let open: WritingCustodyFixture
         switch credentials {
         case .legacy:
-            try await CustodyFixture.storeCredentials(writer, token: token, generation: 0)
+            open = try await CustodyFixture.writing(credentials: StoredToken(token: token, generation: 0))
         case .oauth:
+            open = try await CustodyFixture.writing()
             let tokens = IssuedTokens(
                 access: AccessToken(token), refresh: .issued(RefreshToken(oauthRefresh)), lifetime: .unstated,
                 issuedAt: .unknown(.notReportedByServer))
-            _ = try await writer.write(.commandImport(TraceID.random()), context: CustodyFixture.context) { txn throws(StoreFailure) in
+            _ = try await open.writer.write(.commandImport(TraceID.random()), context: CustodyFixture.context) { txn throws(StoreFailure) in
                 try CredentialsRecord.create(NewCredentials(api: .oauth(oauthSession), tokens: tokens), in: &txn)
             }
         }
-        await writer.release()
+        let custody = open.fixture
         let signals = RecordingSignals()
         let registry = try await custody.activeRegistry(as: .app, signals: signals)
         let events = JournalEvents()
         let sender = ScriptedSender()
         sender.script(.logout, .value(JSONObject()), times: 10)
-        return JournalFixture(
+        let fixture = JournalFixture(
             custody: custody, registry: registry, logouts: try await PendingServerLogouts.open(custody.paths, profile: .host),
             sender: sender, events: events, leases: RecordingLeases(events: events), signals: signals, time: ManualTimeSource())
+        return WritingJournalFixture(fixture: fixture, writer: open.writer)
     }
 
     /// The account.
@@ -113,6 +119,14 @@ enum JournalCredentials: Sendable {
     case legacy
     /// OAuth 2.0: `JournalFixture.oauthSession` with an access and a refresh token.
     case oauth
+}
+
+/// A journal fixture whose store's setup writer still holds the store (`JournalFixture.writing`).
+struct WritingJournalFixture {
+    /// The fixture.
+    let fixture: JournalFixture
+    /// The writer holding the store; the test releases it.
+    let writer: FencedWriter
 }
 
 /// What the journal's collaborators saw, in order.

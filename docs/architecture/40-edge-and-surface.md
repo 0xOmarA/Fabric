@@ -1261,10 +1261,13 @@ package protocol TransferSender: Sendable {
 }
 ```
 
-- Upload preflight: when `ServerFacts.mediaConfig` is `.known(limit)` and the
-  file is larger, the step fails locally with `.rejected(.tooLarge, status:
-  413)` and no byte is sent (C91 test); when unknown, the server's 413 gives the
-  same terminal failure.
+- Upload preflight: the send's `checkLimits` step (DC 12.5) reads
+  `ServerFacts.mediaConfig` from the account's stored facts in its transaction;
+  when it is `.known(limit)` and the file is larger, the item is blocked
+  `fileTooLarge(limit)` and no byte is sent (C91 test), and the composer's
+  `MediaPreparer` reads the same stored facts when it prepares a file, so a file
+  over the limit is refused before it is staged. When unknown, the server's 413
+  gives the terminal failure (CR-W12-86).
 - `PUT /upload/{server}/{mediaId}` from the file with `Content-Length`;
   inactivity deadline 60 s, no total limit; outcome unknown resends to the same
   media ID, and `M_CANNOT_OVERWRITE_MEDIA` on Fabric's own ID means done
@@ -3430,7 +3433,9 @@ with a sheet saying why, as does a refused Decline of an invite
 quick reactions; New Message `sync.openDM` for the Matrix ID typed, whose chat
 opens once created unless the user moved on; New Room `sync.createRoom`; Join
 Room the directory through the account's device and a `sync.membership` join;
-Room Info `sync.setState` per changed setting). New Room and Join Room open
+Room Info `sync.setState` per changed setting, a chosen photo staged as an attachment is and queued as
+`sync.setRoomPhoto`, Remove and Use Monogram `m.room.avatar` with content `{}`; a photo change the room's power levels
+refuse queues nothing, CR-W7-27). New Room and Join Room open
 their forms in a window of their own with a close box (the forms have no
 cancel of their own). Members, Threads, Room Info and Search All Rooms fill the
 inspector and show it; Back and Forward walk the last 100 rooms shown;
@@ -4282,6 +4287,11 @@ rule kills the incarnation by cloning its root under the world lock and dropping
 everything it does afterwards; the successor opens the clone on the same path.
 `CrashMatrix` kills a scenario at every boundary it reaches, once and during
 recovery, and judges each recovered state with the scenario's oracle.
+`PowerCutMatrix` (CR-W13-44) cuts the power at every durable instant of an
+operation instead: one run lists its calls, a second images the world before and
+after each sync, truncate and delete, between steps and after the last call
+(`SQLiteTestWorld.observe` and `snapshot`, which do not kill it), one image per
+distinct power-loss outcome, and a successor reads each distinct image.
 Real-kill parity (CR-W13-46, docs/TESTING.md rule 5): `RealKillParityTests`
 (FabricIntegrationTests) is the one `SIGKILL` of the inbox, `registry.sqlite`
 and `agent.sqlite`. One clock-free workload per kind runs from one seed twice:

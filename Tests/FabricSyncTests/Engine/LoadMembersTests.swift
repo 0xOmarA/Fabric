@@ -187,13 +187,7 @@ struct LoadMembersTests {
         let summary = #""summary":{"m.joined_member_count":\#(joined ?? members),"m.invited_member_count":0},"#
         let joined = #""\#(room)":{\#(summary)"state_after":{"events":[\#(state.joined(separator: ","))]},"timeline":{"events":[\#(SyntheticSync.message("$hello", sender: bob, body: "hello"))],"limited":false,"prev_batch":"p"}}"#
         local.server.answer(since: nil, with: .body(SyntheticSync.response(nextBatch: token, joined: [joined])))
-        local.server.answer(since: token, with: .body(SyntheticSync.response(nextBatch: token)))
-        try await local.sync { snapshot throws(StoreFailure) in
-            guard case .stored(let record) = try snapshot.streamPosition(), case .streaming(let stored) = record.phase else {
-                return false
-            }
-            return stored.rawValue == token
-        }
+        try await local.apply(through: token)
         let server = MembersServer(room: room, users: [me, bob] + (2..<max(members, 2)).map { "@m\($0):example.org" }, extra: extra)
         var kinds = local.kinds
         try kinds.register(LoadMembersKind(sender: server, account: local.fixture.store.account, paths: local.fixture.store.paths))
