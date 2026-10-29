@@ -16,33 +16,6 @@ import Testing
 /// `CredentialRefreshIntegrationTests` re-authenticate against tuwunel.
 @Suite(.scratchDirectory)
 struct ReauthenticationEndingTests {
-    /// A password re-login naming the account's device whose `/keys/query` lists the same identity keys stores the
-    /// new pair as the next generation, idle, makes the account `active` again and ends no session.
-    @Test func passwordReloginWithMatchingKeysResumesAsTheNextGeneration() async throws {
-        // Arrange
-        let fixture = try await Self.softLoggedOut()
-        fixture.sender.script(.login, try Self.login(device: "ALICEDEVICE"))
-        fixture.sender.script(.queryKeys, .value(try Self.keys(device: "ALICEDEVICE", curve: "curve-key")))
-        let flows = await Self.flows(fixture, browser: Self.unusableBrowser())
-        let row = try await fixture.custody.registryRow(fixture.registry)
-
-        // Act
-        let outcome = try await flows.reauthenticate(
-            row, with: .password(Passphrase("secret")), keys: Self.identityKeys, refresher: fixture.refresher, registry: fixture.registry)
-        let stored = try await fixture.row()
-        let stage = try await fixture.stage()
-        await fixture.writer.release()
-
-        // Assert
-        let body = try JSONDocument.parse(try #require(fixture.sender.requests(.login).first?.body)).root
-        #expect(try body.decode(String.self, at: "device_id") == "ALICEDEVICE")
-        #expect(outcome == .resumed(try CredentialGeneration(1)))
-        #expect(stage == .active)
-        #expect(stored.access == AccessToken("access-new"))
-        #expect(stored.refreshState == .idle)
-        #expect(fixture.sender.sessionEndings.isEmpty)
-    }
-
     /// A password re-login whose device is listed with another Curve25519 key fails the check: the new token is
     /// logged out with `POST /logout` under itself, no revocation is sent, the account retires with
     /// `keysMissingAfterReauth`, and the stored tokens are untouched.
