@@ -1867,12 +1867,17 @@ already tracked create no new intent.
 `e2ee.queryKeys` (lane `.independent`, profile `mustSucceed`) batches up to
 250 users with `timeout: 10000`. Its payload records each user's `dirty_gen`
 at issue. The recording transaction applies a user's results and marks the
-user `fresh` only if `dirty_gen` is unchanged; for a user marked dirty
-meanwhile it writes nothing (no device upsert, no deleted mark, no
-cross-signing keys or pin observation) and the user stays `dirty` for the next
-query, so an answer that completes after a newer one never overwrites the
-newer list. This is the spec's guard against overlapping `/keys/query`
-requests (lines 310 to 333) as a column comparison, not a lock. Only the one
+user `fresh` (recording the covered generation in `applied_gen`) only if
+`dirty_gen` is unchanged. A user whose `applied_gen` is above the generation the
+query was issued at already holds a list from a later query: for that user the
+answer writes nothing (no device upsert, no deleted mark, no cross-signing keys
+or pin observation), so an answer that completes after a newer one never
+overwrites the newer list. A user merely marked dirty meanwhile, with no later
+answer applied, gets the answer written (it is the newest list there is, and
+its pending sender evidence is upgraded, 1.16 step 4) and stays `dirty` for the
+next query, so a newly tracked user's devices are not held back one more round
+trip. This is the spec's guard against overlapping `/keys/query` requests
+(lines 310 to 333) as a column comparison, not a lock. Only the one
 loop queries; other work that needs a current list (a share's wait, a history
 bundle's notices, 1.30) marks the list dirty and waits for the loop's answer. Users listed in `failures` become `failing(n + 1)`; the
 coordinator's per-server breaker and negative cache (backbone 4.6) bound
@@ -3010,7 +3015,8 @@ pipeline creates none (D7, D15; `DataCoreProfile.inviteHistory`, A53):
    follows the invitee and marks the list dirty, which asks the tracker's one
    query loop (`e2ee.queryKeys`) for it. The share never queries or applies a
    list itself, so an older answer of its own cannot overwrite a newer list
-   (the spec's /keys/query race). Its `query` step (local) goes on once the
+   (the spec's /keys/query race; the loop's own answers skip a user only when
+   a later answer is already applied, 1.14). Its `query` step (local) goes on once the
    list is `fresh` at the marked generation or later, or `failing`; until then
    it hands the wait to a copy of the share at that stage that depends on the
    loop with `mustAttemptFirst` and succeeds, so each answer of the loop

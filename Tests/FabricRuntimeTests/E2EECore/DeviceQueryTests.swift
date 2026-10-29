@@ -22,8 +22,8 @@ struct DeviceQueryTests {
         DeviceKeysQueryResult(failedServers: [], devices: [user: devices], masterKeys: [:], selfSigningKeys: [:], userSigningKeys: [:])
     }
 
-    /// A query issued before the user was marked dirty again stores nothing and leaves the list dirty; the next
-    /// query, carrying the new generation, stores the devices and makes the list fresh. A later listing that presents other keys
+    /// A query issued before the user was marked dirty again stores its devices but leaves the list dirty;
+    /// the next query, carrying the new generation, makes it fresh. A later listing that presents other keys
     /// for a known device ID keeps the first keys and marks the conflict, and a device no longer listed is
     /// kept as deleted.
     @Test func overlappingQueryLeavesListDirtyAndKeyChangesAreRefused() async throws {
@@ -107,6 +107,50 @@ struct DeviceQueryTests {
         #expect(after.tracked?.generation == before.tracked?.generation)
         #expect(after.tracked?.generation != issued.first?.generation)
         #expect(after.tracked?.validation == .at(ServerInstant(milliseconds: 7)))
+    }
+
+    /// Bob is tracked and never queried; the loop's query is issued at his generation G, and a `device_lists.changed`
+    /// moves him to G+1 while it is in flight. Its answer, listing his phone, is the newest list there is: the phone is
+    /// stored and listed, his list still waits for a query at G+1, and a Megolm session whose room key arrived before
+    /// the phone was stored (pending sender evidence) now names the phone, so his first message is not shown as from
+    /// an unverified device for one more round trip.
+    @Test func answerOvertakenByADirtyMarkStillListsANewUsersDevices() async throws {
+        // Arrange
+        let unit = try await DecryptionUnit.make()
+        let tracker = DeviceTracker(creator: unit.creator)
+        let bob = try UserId("@bob:fabric.test")
+        let phone = try DeviceId("PHONE")
+        let secrets = try OlmAccountSecrets.generate()
+        let creator = UnitCreator(user: bob, curve: secrets.identityKey.publicKey, ed25519: secrets.signingKey.publicKey)
+        let session = try Megolm.newOutbound()
+        _ = try await unit.deliver(
+            session, creator: creator, provenance: .direct(.pendingDevice(curve25519: creator.curve, claimedEd25519: creator.ed25519)))
+        let answer = try PendingEvidenceTests.listing(of: bob, device: phone, secrets: secrets)
+        try await PendingEvidenceTests.track(bob, in: unit)
+        let issued = try await unit.read { txn throws(StoreFailure) in try TrackedUserStore.pendingQueries(limit: 10, in: txn) }
+        try await unit.write { txn throws(StoreFailure) in _ = try tracker.markDirty([bob], in: &txn) }
+        let marked = try DirtyGeneration(try #require(issued.first).generation.value + 1)
+
+        // Act
+        let summary = try await unit.write { txn throws(StoreFailure) in
+            try DeviceQueryApplication.apply(answer, to: issued, validation: .never, in: &txn)
+        }
+
+        // Assert
+        let after = try await unit.read { txn throws(StoreFailure) in try Self.state(of: bob, in: txn) }
+        let pending = try await unit.read { txn throws(StoreFailure) in try TrackedUserStore.pendingQueries(limit: 10, in: txn) }
+        #expect(summary.stored == 1)
+        #expect(summary.stillDirty == 1)
+        #expect(summary.upgradedEvidence == 1)
+        #expect(after.devices.map(\.id) == [phone])
+        #expect(after.devices.map(\.listing) == [.listed])
+        #expect(after.tracked?.generation == marked)
+        #expect(!after.isFresh)
+        #expect(pending.map(\.user) == [bob])
+        #expect(pending.map(\.generation) == [marked])
+        #expect(
+            try await PendingEvidenceTests.provenance(of: session, in: unit)
+                == .direct(.device(phone, curve25519: creator.curve, ed25519: creator.ed25519)))
     }
 
     /// `user`'s stored devices and tracking row.
