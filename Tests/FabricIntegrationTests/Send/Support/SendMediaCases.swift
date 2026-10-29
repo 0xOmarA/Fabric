@@ -102,7 +102,7 @@ extension NioPeer {
         if let file {
             arguments["file"] = file
         }
-        let result = try await peer.send("ext_send_fetch", .object(arguments), timeout: .seconds(120))
+        let result = try await peer.send("ext_send_fetch", .object(arguments))
         return try result.decode(String.self, at: "sha256")
     }
 }

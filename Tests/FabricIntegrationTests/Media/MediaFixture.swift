@@ -160,7 +160,7 @@ struct FixtureHTTP: Sendable {
     /// Stops the server.
     func stop() async {
         process.closeInput()
-        _ = await process.waitForExit(timeout: .seconds(5))
+        _ = await process.exited()
     }
 }
 

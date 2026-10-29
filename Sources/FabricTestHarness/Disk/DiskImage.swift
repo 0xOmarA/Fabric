@@ -87,7 +87,7 @@ package struct DiskImage: Sendable {
 
     /// Runs `hdiutil`, turning a non-zero status into a failure that carries its output.
     private static func hdiutil(_ arguments: [String]) throws(HarnessFailure) {
-        let output = try CommandRunner.run("/usr/bin/hdiutil", arguments)
+        let output = try BlockingCommand.run("/usr/bin/hdiutil", arguments)
         guard output.status == 0 else {
             throw .diskImage(command: "hdiutil \(arguments.first ?? "")", reason: output.text)
         }
