@@ -136,7 +136,7 @@ struct KeyCustodianItemTests {
     /// blocked on a dialog; once the custodian has settled with all four parked (and the deadline clock never moved),
     /// cancelling them answers `cancelled`, `undecided(.cancelled)`, `MirrorWriteFailure.cancelled` and
     /// `CustodyFailure.cancelled`, with exactly one read having reached the keychain.
-    @Test func callersCancelledWhileTheirKeychainCallIsOutstandingLearnCancellation() async throws {
+    @Test func callersCancelledWhileTheirItemCallIsOutstandingLearnCancellation() async throws {
         // Arrange
         let fixture = try await CustodyFixture.make()
         let store = try fixture.mirroredStore()

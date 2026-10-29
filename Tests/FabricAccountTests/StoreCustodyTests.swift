@@ -19,7 +19,7 @@ struct StoreCustodyTests {
     /// the store's bytes and the registry row stay as they were (C6, C56, C99). A status answers at once, before the
     /// Keychain clock moves; an unanswered dialog answers exactly at the 50 ms launch deadline, not a nanosecond before.
     @Test(arguments: KeychainFault.all)
-    func anUnavailableKeychainWritesAndDeletesNothingAndEveryReadReportsItsReason(_ fault: KeychainFault) async throws {
+    func anUnavailableSecretStoreWritesAndDeletesNothingAndEveryReadReportsItsReason(_ fault: KeychainFault) async throws {
         // Arrange
         let fixture = try await CustodyFixture.make()
         guard case .usable = await fixture.custody.check(fixture.account, deadline: .launch) else {

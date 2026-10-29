@@ -15,7 +15,7 @@ struct CustodyMirrorTests {
     /// nothing is written to the item or the store, and no retry happens until an event, not even a minute later on the
     /// custodian's clock (no timer is left behind). On session unlock the next write lands, the step resumes by itself
     /// and issues its request once, and the state is `writable` again.
-    @Test func aLockedKeychainHoldsTheRemoteStepUnissuedUntilTheUnlockRetryMirrorsIt() async throws {
+    @Test func aLockedItemHoldsTheRemoteStepUnissuedUntilTheUnlockRetryMirrorsIt() async throws {
         // Arrange
         let fixture = try await CustodyFixture.make()
         guard case .usable(let identity) = await fixture.custody.check(fixture.account, deadline: .launch) else {
@@ -165,7 +165,8 @@ struct CustodyMirrorTests {
 
     /// A mirror write abandoned because its task was cancelled says nothing about the keychain: the cancelled
     /// caller gets `cancelled`, the state stays `writable` (no stand-in `unavailable` reason reaches health or
-    /// logs), and another caller waiting for the same watermark starts the next write and gets it mirrored.
+    /// logs), and another caller waiting for the same watermark starts the next write and gets it mirrored once the
+    /// keychain answers (read when the custodian is idle: nothing parked, no Keychain call outstanding).
     @Test func cancelledMirrorWriteKeepsStateAndNextWaiterWrites() async throws {
         // Arrange
         let fixture = try await CustodyFixture.make()
@@ -182,7 +183,6 @@ struct CustodyMirrorTests {
         let release = DispatchSemaphore(value: 0)
         let step = RemoteStepProbe()
         fixture.keychain.blockReads(until: release)
-
         let activity = fixture.keychainClock.activity
         let abandoned = activity.root("test.abandoned") { await mirror.ensure(atLeast: committed) }
         await fixture.keychain.waitForReads(atLeast: readsBefore + 1)
@@ -195,17 +195,20 @@ struct CustodyMirrorTests {
         let stateAfterCancel = await mirror.state
         let issuedBeforeTheAnswer = step.issued
         release.signal()
-        let followerOutcome = await follower.value
+        _ = await activity.idle()
+        let issuedAfterTheAnswer = step.issued
+        let stateAfterTheAnswer = await mirror.state
         await mirror.finish()
+        let followerOutcome = await follower.value
         await writer.release()
 
         // Assert
         #expect(abandonedOutcome == .cancelled)
         #expect(stateAfterCancel == .writable)
         #expect(issuedBeforeTheAnswer == 0)
-        #expect(step.issued == 1)
+        #expect(issuedAfterTheAnswer == 1)
+        #expect(stateAfterTheAnswer == .writable)
         #expect(followerOutcome == .mirrored(committed))
-        #expect(await mirror.state == .writable)
         #expect(fixture.keychainWatermark == 1)
     }
 
