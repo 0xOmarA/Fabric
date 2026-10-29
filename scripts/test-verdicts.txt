@@ -203,6 +203,7 @@ FabricIntegrationTests.YieldIntegrationTests/yieldCancelsRequestWithoutBytesAndF
 FabricInteropTests.GuestEncryptionInteropTests/guestEncryptedChatWorksWithoutCrossSigningOrBackup | wall-clock-wait | e15803ce | pending I-GUEST
 FabricInteropTests.GuestVerificationInteropTests/guestVerifiesAnotherPersonsDeviceBySasWithoutUploadingSignatures | wall-clock-wait | e15803ce | pending I-GUEST
 FabricNetTests.ResponseCollectorFootprintTests/twentyMebibyteBodyWithoutLengthSpillsWithinAFewMegabytes | footprint-reading | e15803ce | pending LK-STREAMING
+FabricNetTests.SystemSleepTests/sleepReturnsAtItsDeadline | wall-clock-wait | ffd3a6b3 | retired
 FabricNotifyTests.FinalSegmentFootprintTests/finalSegmentRankingHoldsViewsNotEvaluatedEvents | footprint-reading | e15803ce | pending U-NOTIFY
 FabricNotifyTests.FinalSegmentFootprintTests/finalSegmentRankingKeepsOnlyCandidatesThatMayTakeASlot | footprint-reading | e15803ce | pending U-NOTIFY
 FabricNotifyTests.RingLedgerTests/lateKeyRingAfterItsPlaceholderEndsFromTheInvitesReceipt | wall-clock-wait | e15803ce | pending U-NOTIFY
