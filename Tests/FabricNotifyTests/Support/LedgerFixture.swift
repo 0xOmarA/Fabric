@@ -36,6 +36,8 @@ struct LedgerFixture: Sendable {
     let ledger: NotificationLedger
     /// Decrypted payloads the test controls.
     let plaintext: ControlledPlaintext
+    /// The authenticity of decrypted events, which the test controls.
+    let authenticity: ControlledAuthenticity
     /// The homeserver clock the test controls.
     let homeserver: ControlledHomeserverClock
     /// The registered intent kinds (the gap fill's, for `NotifyWorkJob`).
@@ -53,7 +55,9 @@ struct LedgerFixture: Sendable {
         let root = try TestScratch.newFolder(named: "ledger")
         let store = StoreLocation(root: FabricPaths(root: root), account: account)
         _ = try AccountStoreFile.create(store, modules: try modules(), creator: .app)
-        return try await open(store, plaintext: ControlledPlaintext(), homeserver: ControlledHomeserverClock(), policy: policy, incomingCalls: incomingCalls)
+        return try await open(
+            store, plaintext: ControlledPlaintext(), authenticity: ControlledAuthenticity(), homeserver: ControlledHomeserverClock(), policy: policy,
+            incomingCalls: incomingCalls)
     }
 
     /// A fresh store under `root`, for a test that hands the store to a child process.
@@ -67,15 +71,15 @@ struct LedgerFixture: Sendable {
     /// parent created and released.
     static func adopt(_ root: URL) async throws -> LedgerFixture {
         try await open(
-            StoreLocation(root: FabricPaths(root: root), account: account), plaintext: ControlledPlaintext(), homeserver: ControlledHomeserverClock(), policy: .standard,
-            incomingCalls: AnswerableCalls())
+            StoreLocation(root: FabricPaths(root: root), account: account), plaintext: ControlledPlaintext(), authenticity: ControlledAuthenticity(),
+            homeserver: ControlledHomeserverClock(), policy: .standard, incomingCalls: AnswerableCalls())
     }
 
     /// The same store owned again by a new owner (a new writer and ledger with fresh memory), after this one released
     /// it: a kill or a handover.
     func reopened() async throws -> LedgerFixture {
         await writer.release()
-        return try await Self.open(store, plaintext: plaintext, homeserver: homeserver, policy: policy, incomingCalls: incomingCalls)
+        return try await Self.open(store, plaintext: plaintext, authenticity: authenticity, homeserver: homeserver, policy: policy, incomingCalls: incomingCalls)
     }
 
     /// The account store's modules.
@@ -85,15 +89,16 @@ struct LedgerFixture: Sendable {
 
     /// Acquires `store` and builds its writer, readers, projections and kinds.
     private static func open(
-        _ store: StoreLocation, plaintext: ControlledPlaintext, homeserver: ControlledHomeserverClock, policy: CatchUpPolicy, incomingCalls: any IncomingCallOffer
+        _ store: StoreLocation, plaintext: ControlledPlaintext, authenticity: ControlledAuthenticity, homeserver: ControlledHomeserverClock,
+        policy: CatchUpPolicy, incomingCalls: any IncomingCallOffer
     ) async throws -> LedgerFixture {
         let modules = try modules()
         let keys = FixtureKeys()
         let words = ProjectionVocabulary(spoiler: "spoiler", hiddenSpoiler: "spoiler, hidden", quote: "quote", codeBlock: "code block", listItem: "list item")
         let ledger = NotificationLedger(
             configuration: LedgerConfiguration(
-                account: me, accountKey: account, plaintext: plaintext, homeserverClock: homeserver, vocabulary: words, policy: policy,
-                incomingCalls: incomingCalls))
+                account: me, accountKey: account, plaintext: plaintext, authenticity: authenticity, homeserverClock: homeserver, vocabulary: words,
+                policy: policy, incomingCalls: incomingCalls))
         let projections: [any Projection] = [
             RelationsIndex(ownUser: me, plaintext: plaintext), RoomSummary(ownUser: me, plaintext: plaintext, previewWords: words),
             UnreadCounts(account: me, plaintext: plaintext), CallStateProjection(ownUser: me, plaintext: plaintext), ledger,
@@ -107,7 +112,7 @@ struct LedgerFixture: Sendable {
             anomalies: RoomAnomalies(kinds: kinds), time: .system)
         try kinds.register(NotificationGapFillKind(exchange: exchange, readers: readers, work: LedgerGapFillWorkSource(), throttle: GapFillThrottle()))
         return LedgerFixture(
-            store: store, writer: writer, readers: readers, ledger: ledger, plaintext: plaintext, homeserver: homeserver, kinds: kinds,
+            store: store, writer: writer, readers: readers, ledger: ledger, plaintext: plaintext, authenticity: authenticity, homeserver: homeserver, kinds: kinds,
             projections: projections, policy: policy, incomingCalls: incomingCalls)
     }
 
