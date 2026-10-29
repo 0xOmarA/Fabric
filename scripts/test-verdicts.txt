@@ -26,8 +26,11 @@
 #   dead-support       a test of support code deleted with the tests it served
 #   retired-gate       a test of the FabricBench baseline gate (`bench.sh --compare`, `--record`, ScenarioGate), which
 #                      owner decision 18 retired for the release report (P-BENCH-REPORT)
-#   flaky              passed and failed on one develop tree (the outcome history's verdict, E-HISTORY); the flake
-#                      intake copies the line `scripts/test.sh report flaky` prints and names the replacing package
+#   flaky              passed and failed on one tree of develop or a merge base, or on a branch tree whose changes do
+#                      not touch the code the test runs through (the outcome history's verdict and attribution,
+#                      E-HISTORY); the flake intake copies the line `scripts/test.sh report flaky` prints and names
+#                      the replacing package. A flip on a branch tree whose changes touch that code blocks the
+#                      branch and deletes nothing
 FabricAccountTests.AccountDepartureRaceTests/departureAfterTheSessionEndedSendsNothing | wall-clock-wait | e15803ce | pending U-ACCOUNT
 FabricAccountTests.AccountDepartureRaceTests/deviceRemovedWhileNothingCouldTakeEffectEntersNothing | wall-clock-wait | e15803ce | pending U-ACCOUNT
 FabricAccountTests.AccountDepartureRaceTests/refusalAfterTheDeviceWasRemovedEntersNothing | wall-clock-wait | e15803ce | pending U-ACCOUNT
@@ -70,9 +73,11 @@ FabricAccountTests.TokenRefresherTests/softUnknownTokenOnTheRefreshSoftLogsOutAn
 FabricAccountTests.TokenRefresherTests/transientFailuresKeepTheSessionAndTheInFlightMark | wall-clock-wait | e15803ce | pending U-ACCOUNT
 FabricAccountTests.TokenRefresherTests/yieldAbandonsARefreshThatOutlastsTheLimit | wall-clock-wait | e15803ce | pending U-ACCOUNT
 FabricAppRoleTests.DeferredMigrationTests/uiStaysInteractiveDuringDeferredMigrationJob | wall-clock-wait | e15803ce | pending U-APP-SCENE
+FabricAppRoleTests.GuestWindowCompositionTests/aGuestsSettingsRefuseWhatNeedsAFullAccountWithoutAsking | flaky | 1f7755f8 | pending U-APP-WINDOW
 FabricAppRoleTests.LeasePaginationCompositionTests/pagedEventWithoutItsKeyIsClassifiedFromTheOwnersSources | wall-clock-wait | e15803ce | pending U-RT-UNIT
 FabricAppRoleTests.PerfScenarioTests/idleReportsTheCPUTimeOfEachPhase | stopwatch-budget | e15803ce | pending U-APP-SCENE
 FabricAppRoleTests.PerfScenarioTests/mediaScrollWalksTheMediaRoomBothWaysAndReportsFootprintAndInterest | stopwatch-budget | e15803ce | pending U-APP-SCENE
+FabricAppRoleTests.PerfScenarioTests/sendEchoMeasuresEachSendToItsEchoRow | flaky | 1f7755f8 | pending U-APP-SCENE
 FabricAppRoleTests.PerfScenarioTests/typingMeasuresEachKeystrokeWhileSendsAreRecordedElsewhere | stopwatch-budget | e15803ce | pending U-APP-SCENE
 FabricAppRoleTests.ReplyFetchCompositionTests/replyToUnstoredMessageFetchesItByIdAndTheQuoteResolves | wall-clock-wait | e15803ce | pending U-APP-WINDOW
 FabricAppRoleTests.RoomFormsCompositionTests/searchDamageIsRecordedByTheAccountsOwner | wall-clock-wait | e15803ce | pending U-APP-WINDOW
@@ -203,6 +208,7 @@ FabricPlatformTests.LogExportTests/logExportStreamsBothProcessesAndScansSecrets 
 FabricPresentationTests.SessionModelTests/confirmedRemovalHandsOneConsentForTheAccountToTheJournal | wall-clock-wait | e15803ce | pending U-PRES
 FabricPresentationTests.SessionModelTests/dismissingDeviceRevokedSheetDeletesNothing | wall-clock-wait | e15803ce | pending U-PRES
 FabricPresentationTests.SessionModelTests/keychainUnavailableShowsWaitingStateWithoutSignIn | wall-clock-wait | e15803ce | pending U-PRES
+FabricPresentationTests.TimelineFootprintTests/openingAndClosing100RoomsReturnsToBaselineFootprint | flaky | 1f7755f8 | pending U-PRES
 FabricRichTextTests.MarkdownShortcutTests/hundredKilobytesOfDelimitersTypeInBoundedTime | stopwatch-budget | e15803ce | pending U-MISC
 FabricRuntimeTests.AccountReportsTests/changesBetweenOpeningAndRunningAreDelivered | wall-clock-wait | e15803ce | pending U-RT-UNIT
 FabricRuntimeTests.AccountSearchDamageTests/damageReportedWhileNotOwnedHereWritesNothing | wall-clock-wait | e15803ce | pending U-RT-UNIT

@@ -15,7 +15,9 @@ internal import Synchronization
 /// chunks:
 ///
 /// 1. forgotten rooms: their events, timeline, search and relation rows (`ForgottenRooms`);
-/// 2. pruning: old negative `event_fetch` rows, hierarchy pages of spaces no longer joined (`StoragePruning`);
+/// 2. pruning: old negative `event_fetch` rows, hierarchy pages of spaces no longer joined (`StoragePruning`), then
+///    the participants' rows kept by count beyond their share of the budget in force (PN's history records and
+///    suppressed rings, `EvictionParticipant.budgetTrimmed`);
 /// 3. eviction, while the store is over budget: whole pages of rooms not opened recently, oldest-touched first
 ///    (`RoomEviction`), encrypted rooms too unless the user keeps all encrypted history;
 /// 4. vacuum: `incremental_vacuum(2000)` while the freelist exceeds 10% of the file;
@@ -162,7 +164,11 @@ package struct CompactionJob: DeferredJob {
         case .forgottenRooms:
             return try ForgottenRooms.deleteChunk(rows: policy.rowsPerChunk, participants: participants, scan: &progress.forgotten, in: &txn)
         case .pruning:
-            return try StoragePruning.pruneChunk(commit: try txn.storeMeta().commitSeq.value, policy: policy, in: &txn)
+            let pruned = try StoragePruning.pruneChunk(commit: try txn.storeMeta().commitSeq.value, policy: policy, in: &txn)
+            guard case .finished = pruned else {
+                return pruned
+            }
+            return try budgetTrimChunk(in: &txn)
         case .eviction:
             return try evictionChunk(progress: &progress, in: &txn)
         case .vacuum:
@@ -189,6 +195,21 @@ package struct CompactionJob: DeferredJob {
         case .checkpoint:
             return .finished
         }
+    }
+
+    /// One chunk of the participants' trim to the budget in force, the chunk's row bound shared among them; finished
+    /// once none deletes anything.
+    private func budgetTrimChunk(in txn: inout WriteTransaction) throws(StoreFailure) -> ChunkWork {
+        let budget = budget(of: try CompactionRecord.read(in: txn))
+        var deleted = 0
+        for participant in participants {
+            let left = policy.rowsPerChunk &- deleted
+            guard left > 0 else {
+                break
+            }
+            deleted &+= min(max(try participant.budgetTrimmed(BudgetTrimChunk(budget: budget, limit: left), in: &txn), 0), left)
+        }
+        return deleted > 0 ? .worked(deleted) : .finished
     }
 
     /// One eviction chunk: the next room, oldest-touched first, that still has an admissible range, while the store
