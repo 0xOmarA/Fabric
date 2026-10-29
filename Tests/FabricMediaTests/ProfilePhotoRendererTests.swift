@@ -7,10 +7,10 @@ import Testing
 /// encoding can fit, and a file that is no image, are refused.
 @Suite
 struct ProfilePhotoRendererTests {
-    /// A 1024 × 512 picture becomes 512 × 256.
+    /// A plain 1024 × 512 picture becomes 512 × 256.
     @Test func largePictureIsBoundedToFiveHundredTwelvePixels() throws {
         // Arrange
-        let picture = try Self.picture(width: 1_024, height: 512)
+        let picture = Self.plainPicture(width: 1_024, height: 512)
 
         // Act
         let rendered = try ProfilePhotoRenderer.render(.data(picture), limit: nil)
@@ -55,23 +55,38 @@ struct ProfilePhotoRendererTests {
     /// A 24-bit BMP of `width` × `height` pixels of deterministic noise, which compresses badly; ImageIO reads it as any
     /// picked picture.
     static func picture(width: Int, height: Int) throws -> Data {
-        let rowBytes = (width * 3 + 3) / 4 * 4
-        let pixelBytes = rowBytes * height
-        var file: [UInt8] = Array("BM".utf8)
-        file += Self.little(UInt32(54 + pixelBytes)) + [0, 0, 0, 0] + Self.little(UInt32(54))
-        file += Self.little(UInt32(40)) + Self.little(UInt32(width)) + Self.little(UInt32(height)) + [1, 0, 24, 0]
-        file += Self.little(UInt32(0)) + Self.little(UInt32(pixelBytes)) + Self.little(UInt32(2_835)) + Self.little(UInt32(2_835))
-        file += Self.little(UInt32(0)) + Self.little(UInt32(0))
+        var pixels: [UInt8] = []
+        pixels.reserveCapacity(Self.rowBytes(width: width) * height)
         var state: UInt32 = 0x9E37_79B9
         for _ in 0..<height {
-            var row = [UInt8](repeating: 0, count: rowBytes)
-            for index in 0..<(width * 3) {
+            for _ in 0..<(width * 3) {
                 state = state &* 1_664_525 &+ 1_013_904_223
-                row[index] = UInt8(truncatingIfNeeded: state >> 24)
+                pixels.append(UInt8(truncatingIfNeeded: state >> 24))
             }
-            file += row
+            pixels += [UInt8](repeating: 0, count: Self.rowBytes(width: width) - width * 3)
         }
-        return Data(file)
+        return Self.bitmap(width: width, height: height, pixels: pixels)
+    }
+
+    /// A 24-bit BMP of `width` × `height` pixels of one grey, for tests whose subject is the picture's size and not how
+    /// well it compresses; it costs next to nothing to build.
+    static func plainPicture(width: Int, height: Int) -> Data {
+        Self.bitmap(width: width, height: height, pixels: [UInt8](repeating: 0x80, count: Self.rowBytes(width: width) * height))
+    }
+
+    /// The bytes of one BMP row of `width` pixels, padded to four bytes.
+    static func rowBytes(width: Int) -> Int {
+        (width * 3 + 3) / 4 * 4
+    }
+
+    /// A 24-bit bottom-up BMP file of `width` × `height` whose padded rows are `pixels`.
+    static func bitmap(width: Int, height: Int, pixels: [UInt8]) -> Data {
+        var file: [UInt8] = Array("BM".utf8)
+        file += Self.little(UInt32(54 + pixels.count)) + [0, 0, 0, 0] + Self.little(UInt32(54))
+        file += Self.little(UInt32(40)) + Self.little(UInt32(width)) + Self.little(UInt32(height)) + [1, 0, 24, 0]
+        file += Self.little(UInt32(0)) + Self.little(UInt32(pixels.count)) + Self.little(UInt32(2_835)) + Self.little(UInt32(2_835))
+        file += Self.little(UInt32(0)) + Self.little(UInt32(0))
+        return Data(file + pixels)
     }
 
     /// `value` as four little-endian bytes.
