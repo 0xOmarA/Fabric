@@ -32,7 +32,7 @@ struct KeyDeliverySystemTests {
             let app = try await scenario.launch(.app)
             try await app.waitForOwning(account.key)
             try await scenario.proxy.release(name: "claim")
-            let received = try await bob.waitForMessage(body: "sent across the handover", timeout: .seconds(90))
+            let received = try await bob.waitForMessage(body: "sent across the handover")
             let stored = try await scenario.serverMessages(in: room, as: bob.account).filter { event in
                 (try? event.decode(String.self, at: "sender")) == account.user.userID.rawValue
                     && (try? event.decode(String.self, at: "type")) == "m.room.encrypted"

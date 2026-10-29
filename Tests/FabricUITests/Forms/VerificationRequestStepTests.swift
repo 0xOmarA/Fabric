@@ -21,7 +21,7 @@ struct VerificationRequestStepTests {
         let sas = Self.received(theirMethods: [.sasV1])
         let gateway = CountingVerificationGateway()
         let model = VerificationSheetModel(
-            flow: VerificationFlowSnapshot(id: try FlowID("flow-1"), phase: unknown), gateway: gateway, languages: ["en"], clock: ManualTestClock())
+            flow: VerificationFlowSnapshot(id: try FlowID("flow-1"), phase: unknown), gateway: gateway, languages: ["en"], time: ManualTimeSource().timeSource)
 
         // Act
         let step = model.state.step

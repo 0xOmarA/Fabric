@@ -56,7 +56,7 @@ struct SendReadiness {
             return
         }
         let custody = context.custody
-        await SendRace.first(within: Self.prerequisiteBound, clock: context.time.continuous) {
+        let changed: @Sendable () async -> Void = {
             for await _ in subscription.wakeups {
                 guard Self.relevant(subscription.drain()) else {
                     continue
@@ -66,34 +66,29 @@ struct SendReadiness {
                     return
                 }
             }
-        } or: {
-            guard case .custodyMirrorWritable = unmet else {
-                await SendRace.never()
-                return
-            }
-            await custody.awaitOutboundAllowed()
         }
+        guard case .custodyMirrorWritable = unmet else {
+            await SendRace.first(within: Self.prerequisiteBound, time: context.time, changed)
+            return
+        }
+        await SendRace.first(within: Self.prerequisiteBound, time: context.time, changed, or: { await custody.awaitOutboundAllowed() })
     }
 
     /// Waits for a commit that changed more than outgoing rows of rooms, or `bound`.
     private func relevantCommit(within bound: Duration) async {
         let subscription = context.feed.subscribeToEveryCommit()
-        await SendRace.first(within: bound, clock: context.time.continuous) {
+        await SendRace.first(within: bound, time: context.time) {
             for await _ in subscription.wakeups where Self.relevant(subscription.drain()) {
                 return
             }
-        } or: {
-            await SendRace.never()
         }
     }
 
     /// Waits for the custody mirror and the identity gate, or the bound.
     private func custodyWritable() async {
         let custody = context.custody
-        await SendRace.first(within: Self.encryptBound, clock: context.time.continuous) {
+        await SendRace.first(within: Self.encryptBound, time: context.time) {
             await custody.awaitOutboundAllowed()
-        } or: {
-            await SendRace.never()
         }
     }
 
@@ -111,15 +106,13 @@ struct SendReadiness {
         guard await !check() else {
             return
         }
-        await SendRace.first(within: Self.encryptBound, clock: context.time.continuous) {
+        await SendRace.first(within: Self.encryptBound, time: context.time) {
             for await _ in subscription.wakeups {
                 _ = subscription.drain()
                 if await check() {
                     return
                 }
             }
-        } or: {
-            await SendRace.never()
         }
     }
 
@@ -142,30 +135,32 @@ struct SendReadiness {
     }
 }
 
-/// Races two waits against a bound inside a task group: the first to finish ends the race and the others are
-/// cancelled (backbone 6.4: structured children only).
+/// Races waits against a bound inside a tracked task group: the first to finish ends the race and the others are
+/// cancelled (backbone 6.4: structured children only; 3.7: the children are tracked tasks of the injected time's
+/// activity, so a manual clock sees the race park and moves the bound only when the test advances it).
 enum SendRace {
-    /// Returns when `first`, `second` or the bound on `clock` finishes, whichever is first.
-    static func first(
-        within bound: Duration, clock: any Clock<Duration>, _ first: @escaping @Sendable () async -> Void,
-        or second: @escaping @Sendable () async -> Void
-    ) async {
-        await withTaskGroup(of: Void.self) { group in
-            group.addTask { await first() }
-            group.addTask { await second() }
-            group.addTask { try? await clock.sleep(for: bound) }
-            _ = await group.next()
-            group.cancelAll()
-        }
+    /// Returns when `wait` or the bound on `time`'s continuous clock finishes, whichever is first.
+    static func first(within bound: Duration, time: TimeSource, _ wait: @escaping @Sendable () async -> Void) async {
+        await race([wait], within: bound, time: time)
     }
 
-    /// Never returns until cancelled: the side of a race that has nothing to wait for.
-    static func never() async {
-        let (stream, continuation) = AsyncStream<Void>.makeStream()
-        await withTaskCancellationHandler {
-            for await _ in stream {}
-        } onCancel: {
-            continuation.finish()
+    /// Returns when `first`, `second` or the bound on `time`'s continuous clock finishes, whichever is first.
+    static func first(
+        within bound: Duration, time: TimeSource, _ first: @escaping @Sendable () async -> Void, or second: @escaping @Sendable () async -> Void
+    ) async {
+        await race([first, second], within: bound, time: time)
+    }
+
+    /// The race of `waits` and the bound.
+    private static func race(_ waits: [@Sendable () async -> Void], within bound: Duration, time: TimeSource) async {
+        let clock = OpenedClock.continuous(of: time)
+        await withTrackedTaskGroup(in: time.activity, of: Void.self) { group in
+            for wait in waits {
+                group.addTask("send.readiness.wait") { await wait() }
+            }
+            group.addTask("send.readiness.bound") { try? await clock.sleep(for: bound) }
+            _ = await group.next()
+            group.cancelAll()
         }
     }
 }

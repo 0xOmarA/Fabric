@@ -3,6 +3,7 @@ import FabricCore
 import FabricPresentation
 import FabricSync
 import FabricTestScratchTesting
+import FabricTestTime
 import FabricUI
 import Testing
 
@@ -77,7 +78,7 @@ struct RoomListReorderTests {
         try await store.sync([Self.message("$bump", in: Self.rooms[0], at: 1_000)])
         await window.run { window.modelRooms.first == Self.rooms[0] && window.scheduler.state == .paused }
         let heldOrder = window.shownRooms
-        window.clock.advance(by: .seconds(2))
+        await window.time.advance(by: .seconds(2))
         await window.run { window.shownRooms == window.modelRooms && window.scheduler.state == .paused }
         let appliedOrder = window.shownRooms
         let selectedRow = window.list.table.selectedRow

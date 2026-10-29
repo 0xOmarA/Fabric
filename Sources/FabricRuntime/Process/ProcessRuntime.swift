@@ -178,7 +178,7 @@ package actor ProcessRuntime {
     /// a waiting account retries "when the outstanding call returns"), so an account blocked on custody because the
     /// launch read missed its deadline runs its custody check again without waiting for another process's signal, a
     /// wake or the safety pass. `answers` is subscribed before any account's loop starts, so no answer is missed.
-    private static func retryOnLateAnswers(_ answers: AsyncStream<AccountKey>, coordinator: OwnershipCoordinator) async {
+    private static func retryOnLateAnswers(_ answers: TrackedStream<AccountKey>, coordinator: OwnershipCoordinator) async {
         for await account in answers {
             Log.ownership.info("a late Keychain answer wakes an account's ownership loop")
             await coordinator.changed(account)
@@ -296,7 +296,7 @@ package actor ProcessRuntime {
     /// The 5-minute safety pass: every owned account imports and drains, every waiting account re-reads, the lease
     /// census reports owner components that outlived their lease, and then the environment's observer hears it (the agent's disk-build check, PN 1.4), on this wakeup rather than one of its own.
     private func safetyPasses() async {
-        let awake = MeasuredClock(environment.time.suspending)
+        let awake = OpenedClock.suspending(of: environment.time)
         while !Task.isCancelled {
             do {
                 try await awake.sleep(for: Self.safetyInterval)
@@ -346,7 +346,7 @@ package actor ProcessRuntime {
         case .onChange:
             await accountsChanged.wait(since: generation)
         case .onChangeOrAfter(let delay):
-            let clock = MeasuredClock(environment.time.continuous)
+            let clock = OpenedClock.continuous(of: environment.time)
             await withTaskGroup(of: Void.self) { group in
                 group.addTask { await accountsChanged.wait(since: generation) }
                 group.addTask { try? await clock.sleep(for: delay) }

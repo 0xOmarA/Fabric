@@ -50,7 +50,7 @@ package struct MediaSubscription: Sendable {
     /// What it asked for.
     package let request: MediaRequest
     /// The states, newest kept when the view falls behind; finishes on `release`.
-    package let states: AsyncStream<MediaFetchState>
+    package let states: TrackedStream<MediaFetchState>
 }
 
 extension FetchRecord {

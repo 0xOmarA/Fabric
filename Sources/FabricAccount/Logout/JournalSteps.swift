@@ -272,7 +272,7 @@ extension JournalParts {
                 switch Self.delay(after: failureClass, attempt: attempt, jitter: jitter.factor) {
                 case .wait(let delay):
                     do {
-                        try await time.continuous.sleep(for: delay)
+                        try await OpenedClock.continuous(of: time).sleep(for: delay)
                     } catch {
                         return .stopped(.waiting(.cancelled))
                     }
@@ -330,7 +330,7 @@ extension JournalParts {
                     switch Self.delay(after: failureClass, attempt: attempt, jitter: jitter.factor) {
                     case .wait(let delay):
                         do {
-                            try await time.continuous.sleep(for: delay)
+                            try await OpenedClock.continuous(of: time).sleep(for: delay)
                         } catch {
                             return .stopped(.waiting(.cancelled))
                         }

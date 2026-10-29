@@ -7,7 +7,8 @@ package import FabricCore
 ///
 /// `GuestRemoval` reads `isRunning(_:)`: Remove Guest Account… is unavailable while such work runs (ES 1.4.7), so a
 /// removal never resolves a creation that a running completion still writes (PLAN W12.4 build note a). One queue per
-/// process (`RuntimeEnvironment.guestUpgrades`), shared by every copy of the environment.
+/// process (`RuntimeEnvironment.guestUpgrades`), shared by every copy of the environment. Work waiting its turn waits on a
+/// tracked wait (backbone 3.7), so a manual clock sees it parked.
 ///
 /// ```swift
 /// let account = try await queue.run(for: guest) { () throws(AccountCreationFailure) in
@@ -18,7 +19,7 @@ package actor GuestUpgradeQueue {
     /// The guests whose work runs now.
     private var running: Set<AccountKey> = []
     /// The work waiting behind each guest's running work, in arrival order.
-    private var waiting: [AccountKey: [CheckedContinuation<Void, Never>]] = [:]
+    private var waiting: [AccountKey: [TrackedResumer<Void, Never>]] = [:]
 
     /// An empty queue.
     package init() {}
@@ -49,8 +50,8 @@ package actor GuestUpgradeQueue {
             running.insert(guest)
             return
         }
-        await withCheckedContinuation { continuation in
-            waiting[guest, default: []].append(continuation)
+        await TrackedContinuation.wait { (resumer: TrackedResumer<Void, Never>) in
+            waiting[guest, default: []].append(resumer)
         }
     }
 
@@ -62,6 +63,6 @@ package actor GuestUpgradeQueue {
         }
         let next = queue.removeFirst()
         waiting[guest] = queue.isEmpty ? nil : queue
-        next.resume()
+        next.resume(returning: ())
     }
 }

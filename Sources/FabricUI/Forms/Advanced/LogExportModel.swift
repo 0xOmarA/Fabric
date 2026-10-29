@@ -1,3 +1,4 @@
+package import FabricCore
 package import FabricPlatform
 package import Foundation
 
@@ -72,10 +73,11 @@ package final class LogExportModel: StateModel<LogExportState> {
     private let runner: AttemptRunner<LogExportOutcome>
 
     /// A model exporting through `exporter`.
-    package init(exporter: any LogExporting, clock: any Clock<Duration> = ContinuousClock()) {
+    package init(exporter: any LogExporting, time: TimeSource) {
         self.exporter = exporter
-        runner = AttemptRunner(clock: clock)
+        runner = AttemptRunner(time: time)
         super.init(.idle)
+        settles(on: runner)
     }
 
     /// The number of tasks still running (tests and diagnostics).

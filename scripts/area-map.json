@@ -1,0 +1,112 @@
+{
+  "doc": [
+    "The area folders of the test targets that scripts/affected.py narrows by area (docs/TESTING.md section 6).",
+    "Each area is a first-level folder of the target (`(root)` holds the files directly in the target folder) and lists the production",
+    "modules, or `Module/Folder` source folders, it is the primary test of: not every module it imports for set-up, which would make",
+    "every area depend on FabricStore and FabricAPI. A non-wide change of Sources/<entry>/ selects the area. A target reached through",
+    "the package graph whose areas name none of the changed folders is reported as narrowed out and left to the daily health run.",
+    "Every first-level folder of these targets has an entry (FabricToolingTests checks it). Corrected whenever the health run",
+    "bisects a regression to a change whose area run did not catch it."
+  ],
+  "targets": {
+    "FabricIntegrationTests": {
+      "areas": {
+        "API": ["FabricAPI", "FabricNet"],
+        "Account": ["FabricAccount"],
+        "AccountLifecycle": ["FabricAccount"],
+        "Backup": ["FabricE2EE", "FabricCrypto"],
+        "Crash": ["FabricStore/Inbox", "FabricWork/Commands", "FabricAccount/Registry", "FabricRuntime/Agent", "FabricTestStore/Crash", "FabricSQLite"],
+        "Credentials": ["FabricAccount"],
+        "Directory": ["FabricSync", "FabricPresentation/Directory"],
+        "Doubles": ["FabricTestDoubles"],
+        "E2EECore": ["FabricE2EE", "FabricCrypto"],
+        "Encryption": ["FabricE2EE"],
+        "Guests": ["FabricRuntime", "FabricAccount"],
+        "Harness": ["FabricTestHarness"],
+        "IdentityGate": ["FabricE2EE", "FabricAccount"],
+        "IdentityOperations": ["FabricE2EE"],
+        "Login": ["FabricAccount", "FabricNet"],
+        "Media": ["FabricMedia"],
+        "Net": ["FabricNet"],
+        "Notify": ["FabricNotify"],
+        "Pagination": ["FabricSync"],
+        "Presentation": ["FabricNotify"],
+        "Push": ["FabricPush"],
+        "Receipts": ["FabricSync"],
+        "Repair": ["FabricSync"],
+        "RoomCapabilities": ["FabricSync/Rooms", "FabricPresentation/RoomCapabilities", "FabricPresentation/Capabilities"],
+        "Runtime": ["FabricRuntime"],
+        "Search": ["FabricSearch"],
+        "Send": ["FabricSync", "FabricWork"],
+        "SharedDocuments": ["FabricSync", "FabricWork"],
+        "Spaces": ["FabricSync"],
+        "Support": [],
+        "SyncEngine": ["FabricSync"],
+        "TimelineUI": ["FabricPresentation/Timeline", "FabricUI/Timeline", "FabricTextLayout"],
+        "Verification": ["FabricE2EE", "FabricCrypto"],
+        "ViewModels": ["FabricPresentation/Timeline", "FabricPresentation/Frame"],
+        "VoIP": ["FabricVoIP"],
+        "(root)": []
+      }
+    },
+    "FabricInteropTests": {
+      "areas": {
+        "AgentAccess": ["FabricMCP", "FabricMCPRelay", "FabricHost"],
+        "Backup": ["FabricE2EE", "FabricCrypto"],
+        "Crypto": ["FabricCrypto"],
+        "DataCore": ["FabricSync", "FabricProtocol"],
+        "Decryption": ["FabricE2EE", "FabricCrypto"],
+        "E2EECore": ["FabricE2EE"],
+        "Encryption": ["FabricE2EE"],
+        "IdentityGate": ["FabricE2EE", "FabricAccount"],
+        "RichText": ["FabricRichText"],
+        "Search": ["FabricSearch"],
+        "(root)": []
+      }
+    },
+    "FabricSystemTests": {
+      "areas": {
+        "AgentRole": ["FabricAgentRole", "Fabric", "FabricHost"],
+        "AppRole": ["FabricAppRole", "Fabric", "FabricHost"],
+        "Backbone": ["FabricRuntime", "FabricWork", "FabricHost"],
+        "CreationRecovery": ["FabricAccount", "FabricHost"],
+        "EI": ["FabricE2EE", "FabricAccount", "FabricHost"],
+        "Guests": ["FabricAccount", "FabricHost"],
+        "Hardening": ["FabricRuntime", "FabricHost"],
+        "HeldVerifications": ["FabricE2EE", "FabricHost"],
+        "PN": ["FabricNotify", "FabricPush", "FabricPlatform", "FabricHost"],
+        "Salvage": ["FabricStore", "FabricHost"],
+        "(root)": []
+      }
+    },
+    "FabricUITests": {
+      "areas": {
+        "Accessibility": ["FabricUI/Accessibility"],
+        "Attention": ["FabricUI/Attention"],
+        "Auth": ["FabricUI/Auth", "FabricAccount"],
+        "Budget": ["FabricUI/Composer", "FabricUI/Timeline"],
+        "Calls": ["FabricUI/Calls", "FabricVoIP"],
+        "Composer": ["FabricUI/Composer", "FabricPresentation/Composer", "FabricRichText"],
+        "Design": ["FabricUI/Design"],
+        "Focus": ["FabricUI/Focus"],
+        "Forms": ["FabricUI/Forms"],
+        "Frame": ["FabricUI/Frame", "FabricPresentation/Frame"],
+        "Guests": ["FabricUI/Forms"],
+        "ListsSupport": ["FabricUI/RoomList", "FabricPresentation/RoomList"],
+        "Media": ["FabricUI/Media", "FabricMedia"],
+        "Menus": ["FabricUI/Menus", "FabricStrings"],
+        "RoomList": ["FabricUI/RoomList", "FabricPresentation/RoomList", "FabricPresentation/Search"],
+        "Support": [],
+        "Timeline": ["FabricUI/Timeline", "FabricPresentation/Timeline", "FabricTextLayout"]
+      }
+    },
+    "FabricDesignTests": {
+      "areas": {
+        "Fixtures": [],
+        "Harness": ["FabricTestHarness/Design"],
+        "Scene": ["FabricUI/Design", "FabricTestHarness/Design"],
+        "Support": []
+      }
+    }
+  }
+}

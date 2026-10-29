@@ -1,11 +1,11 @@
-internal import FabricCore
+package import FabricCore
 package import FabricProtocol
 
 /// One call's lifecycle on this device (ES 1.6.4). Every phase has a transition to `ended`.
 ///
 /// The phase carries everything its transitions read, so a state the table does not allow cannot be built: an
 /// outgoing invite always has a media session, a connected call always knows its remote party, and only
-/// `ended` lacks both. Instants are `CallInstant`s of the registry's clock (ES 1.6.4 sketched
+/// `ended` lacks both. Instants are `ClockReading`s of the registry's clock (ES 1.6.4 sketched
 /// `ContinuousClock.Instant`; the call clock lets tests drive every deadline). `answering` carries the
 /// preparation step as a second value, as `preparingInvite`'s setup does, because the answer is prepared in the
 /// same three steps as the offer.
@@ -19,7 +19,7 @@ package enum CallSessionPhase: Sendable, Equatable {
     /// The user accepted; local media and the answer are being prepared.
     case answering(IncomingInvite, PreparationStep, AnswerSetup)
     /// Offer and answer exchanged; ICE and DTLS in progress.
-    case connecting(ConnectedParty, since: CallInstant)
+    case connecting(ConnectedParty, since: ClockReading)
     /// Media flowing.
     case connected(ConnectedParty, MediaState)
     /// `m.call.negotiate` in progress; this device is polite iff it is the callee (spec politeness).
@@ -113,7 +113,7 @@ package enum PreparationStep: Sendable, Equatable {
     /// The engine is creating the offer or answer.
     case describing(MediaSessionID)
     /// The description is ready; local candidates gathered until `until` (about 200 ms) are embedded in it.
-    case gathering(MediaSessionID, SignallingPayload<SessionDescription>, until: CallInstant)
+    case gathering(MediaSessionID, SignallingPayload<SessionDescription>, until: ClockReading)
 
     /// The media session, once prepared.
     var mediaSession: MediaSessionID? {
@@ -148,7 +148,7 @@ package struct OutgoingInvite: Sendable, Equatable {
     let buffered: [PartyCandidates]
 
     /// The invite with `delivery` replaced.
-    func delivered(at instant: CallInstant) -> OutgoingInvite {
+    func delivered(at instant: ClockReading) -> OutgoingInvite {
         OutgoingInvite(
             target: target, media: media, session: session, lifetime: lifetime, delivery: .delivered(at: instant),
             stream: stream, mute: mute, announced: announced, buffered: buffered)
@@ -172,9 +172,9 @@ package struct OutgoingInvite: Sendable, Equatable {
 /// Whether an outgoing invite has been delivered.
 package enum InviteDelivery: Sendable, Equatable {
     /// Submitted at this instant and not yet sent.
-    case pending(since: CallInstant)
+    case pending(since: ClockReading)
     /// Sent at this instant.
-    case delivered(at: CallInstant)
+    case delivered(at: ClockReading)
 }
 
 /// Candidates of one remote party.
@@ -196,7 +196,7 @@ package struct IncomingInvite: Sendable, Equatable {
     /// The protocol generation of the invite (version 0 callers are declined with a hangup).
     package let level: CallProtocolLevel
     /// When the invite's lifetime ends on the call clock (its lifetime less its age at receipt).
-    package let expires: CallInstant
+    package let expires: ClockReading
     /// The caller's streams; an invite without `sdp_stream_metadata` fixes the single-stream rule for the call.
     package let streams: RemoteStreamDescription
     /// The caller's candidates received before the offer was applied, in order.
@@ -336,13 +336,13 @@ package enum IceLink: Sendable, Equatable {
     /// Connected.
     case stable
     /// Disconnected or failed since this instant.
-    case interrupted(since: CallInstant)
+    case interrupted(since: ClockReading)
 }
 
 /// An `m.call.negotiate` exchange in progress.
 package struct Negotiation: Sendable, Equatable {
     /// When it began; it fails 15 s later without recovery.
-    package let started: CallInstant
+    package let started: ClockReading
     /// How far it is.
     package let progress: NegotiationProgress
     /// The latest ICE connection state the engine reported.

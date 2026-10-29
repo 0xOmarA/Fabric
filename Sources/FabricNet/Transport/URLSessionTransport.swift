@@ -10,7 +10,10 @@ internal import Synchronization
 /// media and is created only when the first transfer starts (the agent creates it only to resume an upload
 /// it inherited), so a 2 GB transfer never shares a connection with `/sync`. Neither session caches,
 /// stores cookies or credentials, or waits for connectivity on its own: the coordinator gates connectivity
-/// and times every request itself, and the per-request `timeoutInterval` is only a backstop.
+/// and times every request itself, and the per-request `timeoutInterval` is only a backstop, absent under a manual
+/// clock (`TransportBackstop`). URLSession's task and delegate callbacks are the outside world to the tracked tasks:
+/// a caller waits for them through `Exchange.outcome`'s external wait (backbone 3.7), so this file is on lint L23's
+/// allowlist.
 package final class URLSessionTransport: HTTPTransport {
     /// The API session and its delegate.
     private let api: SessionPair
@@ -38,7 +41,10 @@ package final class URLSessionTransport: HTTPTransport {
         let pair = session(for: request.session)
         var urlRequest = URLRequest(url: request.url)
         urlRequest.httpMethod = request.method.rawValue
-        urlRequest.timeoutInterval = request.backstop.secondsValue
+        switch request.backstop {
+        case .after(let backstop): urlRequest.timeoutInterval = backstop.secondsValue
+        case .none: urlRequest.timeoutInterval = Self.resourceLimit.secondsValue
+        }
         request.headers.forEach { urlRequest.setValue($0.value, forHTTPHeaderField: $0.name) }
         AuthorizationHeader.apply(request.authorization, to: &urlRequest)
         let task: URLSessionTask
@@ -56,12 +62,13 @@ package final class URLSessionTransport: HTTPTransport {
         return URLTaskHandle(task: task)
     }
 
-    /// Flushes both sessions so new requests open new connections.
+    /// Flushes both sessions so new requests open new connections. Each flush's completion comes from URLSession, so
+    /// the wait for it is an external wait (backbone 3.7) on `net.flush`.
     package func flushConnections() async {
         let pairs = [api] + (transfer.withLock { $0 }.map { [$0] } ?? [])
         for pair in pairs {
-            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-                pair.session.flush { continuation.resume() }
+            await ExternalWait.wait(on: "net.flush") { (resumer: TrackedResumer<Void, Never>) in
+                pair.session.flush { resumer.resume(returning: ()) }
             }
         }
     }
@@ -83,6 +90,10 @@ package final class URLSessionTransport: HTTPTransport {
         }
     }
 
+    /// The session's limit on one task's whole life (ES 1.3.3): no total deadline in practice. A request without a
+    /// backstop (`TransportBackstop.none`) gets it as its idle interval too, since URLSession has no "no limit".
+    private static let resourceLimit: Duration = .seconds(7 * 24 * 3_600)
+
     /// The configuration of ES 1.3.3: ephemeral, no cache, cookies or credential storage, no implicit waiting,
     /// TLS 1.2 or later, a 7-day resource limit (no total deadline), system proxies untouched.
     private static func configuration(maximumConnections: Int, userAgent: String) -> URLSessionConfiguration {
@@ -95,7 +106,7 @@ package final class URLSessionTransport: HTTPTransport {
         configuration.waitsForConnectivity = false
         configuration.httpMaximumConnectionsPerHost = maximumConnections
         configuration.tlsMinimumSupportedProtocolVersion = .TLSv12
-        configuration.timeoutIntervalForResource = 7 * 24 * 3_600
+        configuration.timeoutIntervalForResource = resourceLimit.secondsValue
         configuration.httpAdditionalHeaders = ["User-Agent": userAgent]
         return configuration
     }

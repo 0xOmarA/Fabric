@@ -1,5 +1,6 @@
 import FabricAPI
 import FabricCore
+import FabricTestTime
 import Testing
 
 @testable import FabricUI
@@ -21,8 +22,8 @@ struct RoomSettingsAndReportTests {
     }
 
     /// A form over `gateways`.
-    private static func model(_ gateways: ScriptedRoomGateways, clock: ManualTestClock = ManualTestClock()) -> RoomSettingsModel {
-        RoomSettingsModel(room: room, settings: current, editor: gateways, clock: clock)
+    private static func model(_ gateways: ScriptedRoomGateways, time: ManualTimeSource = ManualTimeSource()) -> RoomSettingsModel {
+        RoomSettingsModel(room: room, settings: current, editor: gateways, time: time.timeSource)
     }
 
     /// Only what differs is sent, in a fixed order, and encryption is never switched off.
@@ -112,7 +113,7 @@ struct RoomSettingsAndReportTests {
     @Test(.timeLimit(.minutes(1))) func silentChangeIsReportedUnfinishedAndTheRestStillGoOut() async {
         // Arrange
         let release = Gate()
-        let clock = ManualTestClock()
+        let time = ManualTimeSource()
         var script = ScriptedRoomGateways.Script()
         script.setting = { change in
             if case .name = change {
@@ -121,13 +122,13 @@ struct RoomSettingsAndReportTests {
             return .applied
         }
         let gateways = ScriptedRoomGateways(script)
-        let model = Self.model(gateways, clock: clock)
+        let model = Self.model(gateways, time: time)
         model.save(Self.edited(name: "Ideas", topic: "Daily"))
         await gateways.waitForCalls(1)
-        await yieldUntil { clock.sleeperCount > 0 }
+        await time.clock(of: .continuous).sleepers(atLeast: 1)
 
         // Act
-        clock.advance(by: RoomSettingsModel.limit)
+        await time.advance(by: RoomSettingsModel.limit)
         let state = await awaitState(of: model) { if case .saved = $0 { true } else { false } }
         await release.open()
 
@@ -177,8 +178,8 @@ struct RoomSettingsAndReportTests {
         var script = ScriptedRoomGateways.Script()
         script.report = { _, reason in reason == "Spam" ? .sent : .failed(.connection(.offline)) }
         let gateways = ScriptedRoomGateways(script)
-        let sent = ReportModel(target: .event(Self.room, event), reporter: gateways)
-        let failed = ReportModel(target: .room(Self.room), reporter: gateways)
+        let sent = ReportModel(target: .event(Self.room, event), reporter: gateways, time: ManualTimeSource().timeSource)
+        let failed = ReportModel(target: .room(Self.room), reporter: gateways, time: ManualTimeSource().timeSource)
 
         // Act
         sent.send(reason: "  Spam \n")
@@ -196,8 +197,8 @@ struct RoomSettingsAndReportTests {
     @Test(.timeLimit(.minutes(1))) func tooLongReasonIsNamedAndEmptyReasonIsAllowed() async {
         // Arrange
         let gateways = ScriptedRoomGateways()
-        let long = ReportModel(target: .room(Self.room), reporter: gateways)
-        let empty = ReportModel(target: .room(Self.room), reporter: gateways)
+        let long = ReportModel(target: .room(Self.room), reporter: gateways, time: ManualTimeSource().timeSource)
+        let empty = ReportModel(target: .room(Self.room), reporter: gateways, time: ManualTimeSource().timeSource)
 
         // Act
         long.send(reason: String(repeating: "x", count: ReportModel.reasonLimit + 1))
@@ -214,20 +215,20 @@ struct RoomSettingsAndReportTests {
     @Test(.timeLimit(.minutes(1))) func silentReportTimesOutAndCanBeRetried() async {
         // Arrange
         let release = Gate()
-        let clock = ManualTestClock()
+        let time = ManualTimeSource()
         var script = ScriptedRoomGateways.Script()
         script.report = { _, _ in
             await release.wait()
             return .sent
         }
         let gateways = ScriptedRoomGateways(script)
-        let model = ReportModel(target: .room(Self.room), reporter: gateways, clock: clock)
+        let model = ReportModel(target: .room(Self.room), reporter: gateways, time: time.timeSource)
         model.send(reason: "Spam")
         await gateways.waitForCalls(1)
-        await yieldUntil { clock.sleeperCount > 0 }
+        await time.clock(of: .continuous).sleepers(atLeast: 1)
 
         // Act
-        clock.advance(by: ReportModel.limit)
+        await time.advance(by: ReportModel.limit)
         let timedOut = await awaitState(of: model) { $0 == .timedOut }
         await release.open()
         await yieldUntil { model.discardedResults >= 1 }

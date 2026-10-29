@@ -1,6 +1,7 @@
 import FabricCore
 import FabricStore
 import FabricTestScratchTesting
+import FabricTestTime
 import FabricWork
 import Testing
 
@@ -84,13 +85,14 @@ import Testing
     }
 
     /// The inbox delete fails after import, the send and the room creation succeed and their intents are
-    /// deleted, the owner dies; the next owner re-reads both rows and creates nothing: no second event, no
-    /// second room, no stuck echo; a later pass that finds the rows gone prunes the tombstones (BB-A25 unit
-    /// variant with the fake server; the full variant is W10.3's; attack R1-IC-10).
+    /// deleted once the engine is quiescent, the owner leaves; the next owner re-reads both rows and creates nothing:
+    /// once its engine is quiescent there is no second event, no second room and no intent left; a later pass that
+    /// finds the rows gone prunes the tombstones (BB-A25 with the fake server on a manual clock; attack R1-IC-10).
     @Test func reimportAfterSucceededIntentCreatesNothing() async throws {
         // Arrange
         let fixture = try WorkFixture.fresh()
         let server = FakeServer()
+        let time = ManualTimeSource()
         let inbox = try await fixture.inbox()
         let submitter = InboxCommandSubmitter(
             inbox: inbox, account: fixture.account, role: .app, signals: SilentSignals(), localImports: ImportTrigger())
@@ -100,37 +102,48 @@ import Testing
         let create = try Command(CreateRoomCommand(key: "new-room"), lane: .independent, origin: .ui)
         _ = try await submitter.submit(send)
         _ = try await submitter.submit(create)
-        let first = try EngineHarness(owner: try await fixture.owner(), server: server)
+        let first = try EngineHarness(owner: try await fixture.owner(), server: server, time: time.timeSource)
         let failingImporter = CommandImporter(
             inbox: FailingDeleteInbox(inbox, deletes: .fail), writer: first.owner.writer,
-            handlers: try TestRegistry.handlers(kinds: first.kinds), time: .system)
+            handlers: try TestRegistry.handlers(kinds: first.kinds), time: time.timeSource)
         let firstReport = try await failingImporter.importPending()
-        let firstRun = first.startEngine()
-        try await eventually("both intents succeed") { try await first.owner.allIntents().isEmpty }
-        await firstRun.stop()
+        let firstEngine = first.engine()
+        let firstState = try await firstEngine.runUntilQuiescent()
+        let intentsAfterFirst = try await first.owner.allIntents()
+        let rowsAfterFirst = try await readableRows(inbox).count
+        await firstEngine.stop()
         await first.owner.release()
-        let second = try EngineHarness(owner: try await fixture.owner(role: .host), server: server)
+        let second = try EngineHarness(owner: try await fixture.owner(role: .host), server: server, time: time.timeSource)
         let importer = CommandImporter(
-            inbox: inbox, writer: second.owner.writer, handlers: try TestRegistry.handlers(kinds: second.kinds), time: .system)
+            inbox: inbox, writer: second.owner.writer, handlers: try TestRegistry.handlers(kinds: second.kinds),
+            time: time.timeSource)
 
         // Act
         let secondReport = try await importer.importPending()
-        let secondRun = second.startEngine()
+        let secondEngine = second.engine()
+        let secondState = try await secondEngine.runUntilQuiescent()
         let intentsAfterReimport = try await second.owner.allIntents()
-        await secondRun.stop()
+        await secondEngine.stop()
         let tombstonesBeforePruning = try await second.owner.tombstoneCount()
         _ = try await importer.importPending()
 
         // Assert
         #expect(firstReport.imported == [send.id, create.id])
+        #expect(firstState == .waiting)
+        #expect(intentsAfterFirst.isEmpty)
+        #expect(rowsAfterFirst == 2)
         #expect(secondReport.imported.isEmpty)
         #expect(secondReport.alreadyImported == [send.id, create.id])
+        #expect(secondState == .waiting)
         #expect(intentsAfterReimport.isEmpty)
         #expect(await server.timeline == ["once"])
         #expect(await server.rooms == ["new-room"])
+        #expect(await server.requests(of: .send).count == 1)
+        #expect(await server.requests(of: .createRoom).count == 1)
         #expect(try await readableRows(inbox).isEmpty)
         #expect(tombstonesBeforePruning == 2)
         #expect(try await second.owner.tombstoneCount() == 0)
+        #expect(time.sleeperCount == 0)
     }
 
     /// With more than a page of commands in the inbox and every delete failing, one call pages past the

@@ -14,8 +14,9 @@ import Synchronization
 /// requests from a script instead of a server: the engine tests that need bodies no test server can produce
 /// (40,000 members, a 1,500-room catch-up) or exact failure sequences run here.
 ///
-/// The store has DC's projections over EI's decrypted payloads and the intent kinds the applier creates work through;
-/// it has no Olm account, so to-device events are skipped by EI (none of these tests send any).
+/// The store has DC's projections over EI's decrypted payloads and the intent kinds the applier creates work through
+/// (the shared-document edits among them, which an accepted direct invite queues for `m.direct`); it has no Olm
+/// account, so to-device events are skipped by EI (none of these tests send any).
 struct LocalEngine: Sendable {
     /// The account's user.
     static let me = try! UserId("@me:example.org")
@@ -61,6 +62,9 @@ struct LocalEngine: Sendable {
         try kinds.register(ResolveSendersKind(sender: server, account: fixture.store.account))
         try kinds.register(VerifyOwnMembershipKind(sender: server, account: fixture.store.account, user: me, kinds: kinds))
         try kinds.register(QueryKeysKind(device: own, sender: server))
+        let editor = SharedDocumentEditor(account: me, accountKey: fixture.store.account, sender: server)
+        try kinds.register(SharedDocumentEditKind<UserDocuments>(editor: editor))
+        try kinds.register(SharedDocumentEditKind<IdentityDocuments>(editor: editor))
         let sources = DecryptionSources(events: StoredEncryptedEvents(), membership: LocalMembership(), relevance: LocalRelevance(), backup: NoKeyBackup())
         return LocalEngine(
             fixture: fixture, writer: writer, readers: readers, feed: feed, kinds: kinds,
@@ -68,7 +72,7 @@ struct LocalEngine: Sendable {
             verification: VerificationService(
                 device: own, creator: IntentCreator(kinds: kinds), clock: FixedHomeserverClock(), room: room,
                 release: BlockedSendRelease(
-                    context: EncryptionContext(device: own, facts: SyncRoomFacts(account: me), homeserverClock: FixedHomeserverClock()), kinds: kinds)),
+                    context: EncryptionContext(device: own, facts: SyncRoomFacts(account: me), policy: FixedSharingPolicy(.crossSignedOrIdentityless), homeserverClock: FixedHomeserverClock(), time: .system), kinds: kinds)),
             server: server)
     }
 
@@ -216,9 +220,16 @@ final class ScriptedSyncServer: RequestSender {
     private let memberState = Mutex<ScriptedMemberState>(.unscripted)
     /// The member state reads received, answered or failed.
     private let memberStateReads = Mutex(0)
+    /// The `Date` every answer carries: none unless a case dates them (EI E9: the homeserver's clock).
+    private let date = Mutex<Knowledge<ServerInstant>>(.unknown(.notReportedByServer))
 
     /// An empty script.
     init() {}
+
+    /// Dates every later answer `instant`, as a server's `Date` header does.
+    func dateAnswers(_ instant: ServerInstant) {
+        date.withLock { $0 = .known(instant) }
+    }
 
     /// Appends ordered answers.
     func enqueue(_ answers: [ScriptedSyncAnswer]) {
@@ -284,8 +295,14 @@ final class ScriptedSyncServer: RequestSender {
         joinedRoomsReads.withLock { $0 }
     }
 
-    /// Answers `/sync` and bootstrap chunks from the script.
+    /// Answers `/sync` and bootstrap chunks from the script, dated as `dateAnswers` set.
     func send<E: Endpoint>(_ endpoint: E, scope: RequestScope, options: SendOptions) async throws(NetworkFailure) -> Received<E.Response> {
+        let answered = try await undated(endpoint, options: options)
+        return Received(value: answered.value, receivedAt: answered.receivedAt, serverDate: date.withLock { $0 }, trace: answered.trace)
+    }
+
+    /// The scripted answer to `endpoint`, without a `Date`.
+    private func undated<E: Endpoint>(_ endpoint: E, options: SendOptions) async throws(NetworkFailure) -> Received<E.Response> {
         let answer: ScriptedSyncAnswer?
         if let sync = endpoint as? Sync {
             let request = ScriptedSyncRequest(

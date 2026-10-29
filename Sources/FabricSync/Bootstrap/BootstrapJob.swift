@@ -38,8 +38,8 @@ package actor BootstrapJob {
     private let stop: SyncStopSwitch
     /// The applier shared with the stream.
     private let applier: BatchApplier
-    /// The injected continuous clock.
-    private let clock: SyncClock
+    /// The injected continuous clock, opened when the job was made (backbone 3.7).
+    private let clock: OpenedClock
     /// Whether this instance returned rows left in flight by an earlier process to pending.
     private var resetDone = false
     /// Consecutive first-byte timeouts of chunk requests.
@@ -53,7 +53,7 @@ package actor BootstrapJob {
         self.stop = stop
         applier = BatchApplier(
             account: parts.user, crypto: parts.crypto, verification: parts.verification, kinds: parts.kinds, acceptance: parts.directAcceptance)
-        clock = SyncClock(parts.time.continuous)
+        clock = OpenedClock.continuous(of: parts.time)
     }
 
     /// Runs chunks until no pending room is left (or a stop or a typed exit), returning what it applied. A task
@@ -166,11 +166,11 @@ package actor BootstrapJob {
         }
         var cursor: SegmentCursor
         do {
-            let reader = try JSONStreamReader(body: body, layout: SegmentBudget.standard.streamLayout)
+            let reader = try JSONStreamReader(body: body, layout: parts.budget.streamLayout)
             let frame = ResponseFrame(
                 continuity: .initial(previous: nil), scope: .complete(SyncFilter.snapshot(planned.chunk.rooms).completeSelection),
                 timelineLimit: try SyncFilter.snapshot(planned.chunk.rooms).timelineLimit(), account: parts.user, ordering: .received,
-                budget: .standard)
+                budget: parts.budget)
             cursor = try SegmentCursor(reader: reader, frame: frame, head: .discard)
         } catch {
             await returnFailed(planned)
@@ -199,18 +199,18 @@ package actor BootstrapJob {
                 return .cancelled
             }
             let current = ledger
-            let began = ContinuousClock.now
+            let watch = Stopwatch.start()
             do {
                 let outcome = try await write(JobName("bootstrap"), trace) { txn throws(StoreFailure) in
                     try applier.apply(unit, delivery: delivery, ledger: current, prepared: .none, in: &txn)
                 }
                 ledger = outcome.ledger
-                outcome.malformedTimeline.log(trace: trace)
+                outcome.malformedTimeline.report(trace: trace, to: parts.observer, log: parts.log)
             } catch {
                 await returnToPending(planned)
                 return .failed(Self.jobFailure(error))
             }
-            parts.observer.progressed(.segmentCommitted(index: unit.index, transaction: began.duration(to: ContinuousClock.now)))
+            parts.observer.progressed(.segmentCommitted(index: unit.index, transaction: watch.elapsed().reported))
         }
         let unmentioned = planned.chunk.rooms.filter { !ledger.finishedRooms.contains($0) }
         do {
@@ -253,14 +253,7 @@ package actor BootstrapJob {
         }
         let attempt = (try? RetryAttempt(max(failures, 1))) ?? .first
         let delay = RetryPolicy.backoff(profile: .maintenance, attempt: attempt, jitter: parts.jitter.next())
-        let sleep = clock.sleep
-        let stop = self.stop
-        await withTaskGroup(of: Void.self) { group in
-            group.addTask { try? await sleep(delay) }
-            group.addTask { await stop.waitForStop() }
-            await group.next()
-            group.cancelAll()
-        }
+        _ = await stop.sleep(for: delay, on: clock)
     }
 
     /// One fenced write of the job.

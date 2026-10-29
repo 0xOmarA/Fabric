@@ -257,7 +257,7 @@ struct FactsAndTransferIntegrationTests {
     }
 
     /// The first progress value that reaches `total`.
-    static func last(of stream: AsyncStream<TransferProgress>, reaching total: Int64) async -> TransferProgress? {
+    static func last(of stream: TrackedStream<TransferProgress>, reaching total: Int64) async -> TransferProgress? {
         for await progress in stream where progress.completedBytes >= total {
             return progress
         }

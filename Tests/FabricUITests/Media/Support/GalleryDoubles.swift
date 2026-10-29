@@ -201,7 +201,7 @@ struct GalleryMediaHarness: Sendable {
                     time: .system))
             let harness = GalleryMediaHarness(transfers: transfers, cache: cache, repository: repository)
             return try await withThrowingTaskGroup(of: Void.self) { group in
-                group.addTask { await repository.run(memoryPressure: AsyncStream { $0.finish() }) }
+                group.addTask { await repository.run(memoryPressure: MemoryPressureFeed.none()) }
                 do {
                     let result = try await body(harness)
                     group.cancelAll()

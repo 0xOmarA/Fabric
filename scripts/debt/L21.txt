@@ -4,11 +4,6 @@
 Sources/FabricTestHarness/Environment/HarnessEnvironment.swift:FABRIC_PROXY_PROFILE  # I-QUIRKS: proxy profile sweep
 Sources/FabricTestHarness/Instance/TuwunelInstance.swift:FABRIC_PROXY_PROFILE  # I-QUIRKS: proxy profile sweep
 Tests/FabricAccountTests/CredentialStoreTests.swift:unlockAnnouncesTheUnchangedGenerationOnceAndLockedRereadsStayQuiet  # U-ACCOUNT: per-test time limit; the watchdog is the hang guard
-Tests/FabricAccountTests/CustodyMirrorTests.swift:finishWaitsForAMirrorWriteThatOutlivedItsDeadline  # U-ACCOUNT: per-test time limit; the watchdog is the hang guard
-Tests/FabricAccountTests/CustodyMirrorTests.swift:finishWithdrawsAMirrorWriteQueuedBehindABlockedRead  # U-ACCOUNT: per-test time limit; the watchdog is the hang guard
-Tests/FabricAccountTests/Login/SignInFlowsTests.swift:deviceGrantPollsThroughPendingAndSlowDown  # U-ACCOUNT: per-test time limit; the watchdog is the hang guard
-Tests/FabricAccountTests/TestDoubleWaitTests.swift:clockSleeperWaitReturnsOnlyAfterTheSleeperParks  # U-ACCOUNT: per-test time limit; the watchdog is the hang guard
-Tests/FabricAccountTests/TestDoubleWaitTests.swift:gateArrivalWaitReturnsOnlyAfterTheArrival  # U-ACCOUNT: per-test time limit; the watchdog is the hang guard
 Tests/FabricAgentRoleTests/AgentLifecycleTests.swift:AgentLifecycleTests  # C-AGENT: per-test time limit; the watchdog is the hang guard
 Tests/FabricAgentRoleTests/AgentRuntimesTests.swift:safetyPassOfAStartedEpisodeReachesTheLifecycleFeed  # C-AGENT: per-test time limit; the watchdog is the hang guard
 Tests/FabricAppRoleTests/Accounts/AccountFeedRelayTests.swift:AccountFeedRelayTests  # U-APP-SCENE: per-test time limit; the watchdog is the hang guard
@@ -283,7 +278,6 @@ Tests/FabricInteropTests/Encryption/EncryptionServiceInteropTests.swift:encryptW
 Tests/FabricInteropTests/Encryption/EncryptionServiceInteropTests.swift:everyContentTypeUsesTheSameDecision  # I-SEND-DOCS: per-test time limit; the watchdog is the hang guard
 Tests/FabricInteropTests/Encryption/EncryptionServiceInteropTests.swift:retiringMarkRefusesPreparedSessionWhateverTheTrigger  # I-SEND-DOCS: per-test time limit; the watchdog is the hang guard
 Tests/FabricInteropTests/IdentityGate/BootChangeContainmentInteropTests.swift:bootChangeRetiresSessionOfSendPreparedBeforeSnapshot  # I-SEND-DOCS: per-test time limit; the watchdog is the hang guard
-Tests/FabricMediaTests/ImageDecodingTests.swift:decodeGateAdmitsFourThenHighestPriorityMostRecentFirst  # C-MEDIA-VOIP-NOTIFY: per-test time limit; the watchdog is the hang guard
 Tests/FabricMediaTests/MediaRepositoryTests.swift:authenticatedFactsArrivingLaterStopTheLegacyFallback  # E-WATCHDOG: per-test time limit; the watchdog is the hang guard
 Tests/FabricMediaTests/MediaRepositoryTests.swift:authenticatedGenerationFailsOnUnrecognizedWithoutLegacyFallback  # E-WATCHDOG: per-test time limit; the watchdog is the hang guard
 Tests/FabricMediaTests/MediaRepositoryTests.swift:bytesImageIOCannotDecodeFailImageViewButServeFileView  # E-WATCHDOG: per-test time limit; the watchdog is the hang guard
@@ -291,18 +285,11 @@ Tests/FabricMediaTests/MediaRepositoryTests.swift:corruptedEncryptedDownloadFail
 Tests/FabricMediaTests/MediaRepositoryTests.swift:evictionRemovesCachedRepresentationsOfRedactedURIs  # E-WATCHDOG: per-test time limit; the watchdog is the hang guard
 Tests/FabricMediaTests/MediaRepositoryTests.swift:largeEncryptedOriginalWaitsForUserThenDownloadsOnRequest  # E-WATCHDOG: per-test time limit; the watchdog is the hang guard
 Tests/FabricMediaTests/MediaRepositoryTests.swift:legacyFactsSendTheFirstDownloadToTheLegacyEndpoint  # E-WATCHDOG: per-test time limit; the watchdog is the hang guard
-Tests/FabricMediaTests/MediaRepositoryTests.swift:notYetUploadedRetriesAndLoadsOnceUploaded  # E-WATCHDOG: per-test time limit; the watchdog is the hang guard
-Tests/FabricMediaTests/MediaRepositoryTests.swift:scrolledAwayDownloadIsCancelledAfterTwoSecondsUnlessViewReturns  # E-WATCHDOG: per-test time limit; the watchdog is the hang guard
 Tests/FabricMediaTests/MediaRepositoryTests.swift:sentImageIsImportedFromStagedCiphertextWithoutDownload  # E-WATCHDOG: per-test time limit; the watchdog is the hang guard
-Tests/FabricMediaTests/MediaRepositoryTests.swift:thumbnailAnswering500IsRequestedAtMostFiveTimesPerHourAndAgainAfterEpoch  # E-WATCHDOG: per-test time limit; the watchdog is the hang guard
 Tests/FabricMediaTests/MediaRepositoryTests.swift:twoViewsOfOneResourceShareOneDownloadAndOneDecode  # E-WATCHDOG: per-test time limit; the watchdog is the hang guard
 Tests/FabricMediaTests/MediaRepositoryTests.swift:unknownFactsKeepTheLegacyFamilyTheServerTaught  # E-WATCHDOG: per-test time limit; the watchdog is the hang guard
 Tests/FabricMediaTests/MediaRepositoryTests.swift:unknownGenerationFallsBackToLegacyOnUnrecognizedAndCaches  # E-WATCHDOG: per-test time limit; the watchdog is the hang guard
 Tests/FabricNetTests/SessionDeliveryFootprintTests.swift:discontiguousDeliveriesAreWrittenWithoutJoining  # LK-STREAMING: per-test time limit; the watchdog is the hang guard
-Tests/FabricNetTests/SystemSleepTests.swift:cancelledSleepsReleaseTheirTimersAtOnce  # E-WATCHDOG: per-test time limit; the watchdog is the hang guard
-Tests/FabricNetTests/SystemSleepTests.swift:coordinatorOnTheSystemClockLeavesNoTimerAfterAnExchange  # E-WATCHDOG: per-test time limit; the watchdog is the hang guard
-Tests/FabricNetTests/SystemSleepTests.swift:sleepOfACancelledTaskEndsWithoutATimer  # E-WATCHDOG: per-test time limit; the watchdog is the hang guard
-Tests/FabricNetTests/SystemSleepTests.swift:sleepReturnsAtItsDeadline  # E-WATCHDOG: per-test time limit; the watchdog is the hang guard
 Tests/FabricNotifyTests/Ledger/LedgerCrashPointTests.swift:catchUpApplyKillsEveryInstanceBeforeTheSegmentCommits  # P-STORE-COUNTS: per-test time limit; the watchdog is the hang guard
 Tests/FabricNotifyTests/Ledger/LedgerCrashPointTests.swift:killAfterTheGapWorkBeforeTheFillKeepsTheWorkForTheNextOwner  # P-STORE-COUNTS: per-test time limit; the watchdog is the hang guard
 Tests/FabricNotifyTests/Ledger/LedgerReductionBudgetTests.swift:segmentMarkingEveryRoomReducesThirtyThousandCandidatesWithinBudget  # P-STORE-COUNTS: per-test time limit; the watchdog is the hang guard
@@ -506,8 +493,6 @@ Tests/FabricUITests/Forms/DirectoryAndSpaceTests.swift:knockRoomsAreKnockedOnWit
 Tests/FabricUITests/Forms/DirectoryAndSpaceTests.swift:refusedRestrictedJoinOffersTheKnock  # U-UI-WAITS: per-test time limit; the watchdog is the hang guard
 Tests/FabricUITests/Forms/DirectoryAndSpaceTests.swift:rowsOfferWhatTheirJoinRuleGives  # U-UI-WAITS: per-test time limit; the watchdog is the hang guard
 Tests/FabricUITests/Forms/FormHostingTests.swift:bannerQuitSheetAndSettingsPanesRender  # U-UI-WAITS: per-test time limit; the watchdog is the hang guard
-Tests/FabricUITests/Forms/HealthBannerModelTests.swift:newerFactsCancelThePendingOfflineSelection  # U-UI-WAITS: per-test time limit; the watchdog is the hang guard
-Tests/FabricUITests/Forms/HealthBannerModelTests.swift:offlineBannerAppearsWhenTheGracePeriodEnds  # U-UI-WAITS: per-test time limit; the watchdog is the hang guard
 Tests/FabricUITests/Forms/NotificationSettingsModelTests.swift:appliedChangeClearsItsWaitAndLeavesTheSnapshotToTheReadBack  # U-UI-WAITS: per-test time limit; the watchdog is the hang guard
 Tests/FabricUITests/Forms/NotificationSettingsModelTests.swift:newerSnapshotReplacesWhatIsShown  # U-UI-WAITS: per-test time limit; the watchdog is the hang guard
 Tests/FabricUITests/Forms/NotificationSettingsModelTests.swift:refusedChangeNamesTheChangeAndTheReason  # U-UI-WAITS: per-test time limit; the watchdog is the hang guard

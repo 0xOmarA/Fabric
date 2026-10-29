@@ -18,6 +18,8 @@ struct EncryptionUnit: Sendable {
     let facts: ScriptedRoomFacts
     /// The homeserver clock the test sets.
     let clock: SettableHomeserverClock
+    /// The context the service and its share completion are built from.
+    let context: EncryptionContext
     /// The service under test.
     let service: EncryptionService
     /// The ingest, for membership changes.
@@ -27,21 +29,23 @@ struct EncryptionUnit: Sendable {
     var user: UserId { core.own.user }
 
     /// A device whose room `room` is encrypted under `parameters`, with `members` joined and alice herself
-    /// joined, at homeserver time `now`.
+    /// joined, at homeserver time `now`, sharing under `policy` (owner decision 15: a unit names its policy; the
+    /// default here shares with users who publish no identity, as most cases' peers do).
     static func create(
-        room: RoomId, members: [UserId] = [], parameters: RoomEncryptionParameters = .megolm, now: ServerInstant = .start
+        room: RoomId, members: [UserId] = [], parameters: RoomEncryptionParameters = .megolm, now: ServerInstant = .start,
+        policy: any SharingPolicySource = FixedSharingPolicy(.crossSignedOrIdentityless)
     ) async throws -> EncryptionUnit {
         let core = try await CoreDevice.create(sender: ToDeviceServer(), oneTimeKeys: 5)
         let facts = ScriptedRoomFacts(own: core.own.user)
         facts.set(room: room, encryption: .encrypted(parameters, downgrade: .none), joined: [core.own.user] + members)
         let clock = SettableHomeserverClock(now)
         let context = EncryptionContext(
-            device: core.own, facts: facts, homeserverClock: clock, bounds: ShareBounds(deviceLists: .zero, olmSessions: .zero))
+            device: core.own, facts: facts, policy: policy, homeserverClock: clock, time: .system, bounds: ShareBounds(deviceLists: .zero, olmSessions: .zero))
         var kinds = core.kinds
         try kinds.register(CompleteSharesKind(context: context, creator: IntentCreator(kinds: kinds)))
         let creator = IntentCreator(kinds: kinds)
         let unit = EncryptionUnit(
-            core: core, facts: facts, clock: clock, service: EncryptionService(context: context, creator: creator),
+            core: core, facts: facts, clock: clock, context: context, service: EncryptionService(context: context, creator: creator),
             ingest: CryptoIngest(device: core.own, creator: creator, sources: .detached))
         try await unit.markListsFresh([core.own.user] + members)
         try await unit.core.write { txn throws(StoreFailure) in try txn.execute(UnitIntentWipe.all, NoBindings(), effect: .bookkeeping) }

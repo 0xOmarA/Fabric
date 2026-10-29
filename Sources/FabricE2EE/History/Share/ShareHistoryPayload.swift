@@ -118,7 +118,7 @@ package enum ShareHistoryStage: Sendable, Equatable {
     case built(BuiltBundle)
     /// The bundle is uploaded; the invitee's devices are about to be queried.
     case uploaded(UploadedBundle)
-    /// The invitee's device list is being queried with this pending query.
+    /// The invitee's device list was marked dirty at this generation; the notices wait for the tracker loop's answer.
     case querying(UploadedBundle, PendingQuery)
 }
 
@@ -154,6 +154,6 @@ package enum ShareHistoryStep: String, IntentStep {
     case build
     /// Uploads the bundle (remote).
     case upload
-    /// Queries the invitee's devices, then queues the notices (remote).
+    /// Queues the notices once the tracker loop answered for the invitee's devices, else hands the wait on (local).
     case query
 }

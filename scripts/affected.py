@@ -1,0 +1,1060 @@
+#!/usr/bin/env python3
+"""Changed files to the test targets they affect (docs/TESTING.md section 6; run-17 package E-AFFECTED).
+
+`scripts/test.sh affected [--base REF]` runs what this prints; verifiers read its JSON. Standard library only, so it
+runs under the system python (`/usr/bin/python3 -I`) as well as the venv one.
+
+Inputs:
+- the changed paths: `git diff --name-only` against the merge base of HEAD and the base (default `develop`), plus
+  uncommitted and untracked files, or the paths given with --paths / --paths-from;
+- the target graph of `swift package dump-package`, evaluated on a copy of Package.swift placed alone in a folder (so
+  SwiftPM never locks the work tree's build folder) and cached by the manifest's SHA-256 in .build/affected/, or the
+  dump given with --graph;
+- scripts/test-runtime-edges.txt: what the graph does not show. A test target that launches a built executable depends
+  on it at run time; a test that reads a repository file (a peer, a fixture, a script) depends on that path;
+- scripts/area-map.json: the area folders of the big test targets and the production modules each is the primary test
+  of, so a change narrows those targets to the areas it concerns.
+
+Path to selection, first rule that applies:
+- wide: Package.swift, Package.resolved, scripts/test.sh, scripts/lint.sh, Sources/FabricTest*/ and Sources/FabricCore/
+  change what every test runs on. They are reported as wide, never expanded through the graph: the caller applies the
+  tier rule (docs/TESTING.md section 6). Only their own tests are selected (the module's own test target, the areas and
+  edges that name the path; FabricToolingTests for the scripts and the manifest).
+- docs: docs/** and Markdown outside Sources/ and Tests/ run lint only.
+- source: Sources/<T>/ selects the test targets in the reverse dependency closure of T (graph plus runtime edges). An
+  area-mapped target runs only the areas whose modules the change touches; a module's own test target runs whole when
+  none of its areas does. An area-mapped target that the graph reaches but no area matches is reported as narrowed out
+  (cross-area effects are the daily health run's).
+- test: a file of a test target selects the target, or for an area-mapped one the file's area. A changed file without
+  tests of its own (support code) selects the whole target.
+- path edges of scripts/test-runtime-edges.txt add their targets to any path they cover; a path covered only by them
+  maps to them.
+- scripts/**: FabricToolingTests; lint inputs (scripts/lint/, allow/, debt/, scripts/*.txt) also run lint.
+- anything else is unknown and means everything (fail safe).
+
+Output (--format json, the default): the tier (none, docs-only, normal, wide-only, mixed, everything), the wide and
+unknown paths, whether lint runs, the selected targets with their areas and reasons, the targets reported as not run,
+and per suite of scripts/test.sh the one --filter pattern that narrows it. --per-path adds each path's own mapping.
+--format shell prints one line per fact for scripts/test.sh.
+
+--admit prints the admission plan instead (`scripts/test.sh admit`, docs/TESTING.md section 5): the tests whose own
+files changed, and one run of the self-tests of a changed test-support module, never its importers.
+- A changed Swift file of a test target selects its enclosing suites: each file-scope type or extension holding a test
+  (`^Target\\.Type(?:[/.]|$)`, every test of the suite, which the passes repeat together) and each file-scope test
+  function. Its tests are listed, each `new` when the merge base's version of the file does not declare it. A file
+  without tests (a helper) selects nothing; a non-Swift file of a test target neither.
+- A changed file of a test-support module (Sources/FabricTest*, Sources/Fabric*Testing, and every module
+  scripts/support-self-tests.txt names) adds the self-tests that file declares for it to the repetition pass only; such
+  a module without a line there is refused, so a new support module declares its self-tests (or `none`).
+- Budget and LongTests suites are refused (L20, rule 7); opt-in tests (FabricPlatformChecks; Keychain and Gui names in
+  a unit target) are listed as not run. CallsTests suites run in `calls`, WireBytes tests in `locale`.
+Per suite, `repeat` is the pattern of the repetition pass and `judged` that of the contention and serial passes (null
+when the suite holds self-tests only). --json-output also writes the JSON plan to a file while --format shell prints
+the `admit-*` lines scripts/test.sh reads.
+"""
+
+import argparse
+import hashlib
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+
+SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+DEFAULT_REPO = os.path.dirname(SCRIPT_DIR)
+
+# Paths that change what every test runs on (docs/TESTING.md section 6).
+WIDE_FILES = {'Package.swift', 'Package.resolved', 'scripts/test.sh', 'scripts/lint.sh'}
+WIDE_MODULE = re.compile(r'^(FabricTest[^/]*|FabricCore)$')
+
+# scripts/lint.sh and what it reads: a change to them runs lint.
+LINT_INPUT = re.compile(r'^scripts/(lint\.sh$|lint/|allow/|debt/|[^/]+\.txt$)')
+
+# The scripts/test.sh suite that runs a test target; every other test target runs in `unit`. FabricToolingTests holds
+# a test that checks this table against run_suite in scripts/test.sh.
+SUITES = {
+    'FabricIntegrationTests': 'integration',
+    'FabricInteropTests': 'interop',
+    'FabricSystemTests': 'system',
+    'FabricUITests': 'ui',
+    'FabricAppRoleTests': 'ui',
+    'FabricDesignTests': 'design',
+}
+
+# Test targets no suite of `all` runs: they are reported as not run, never selected.
+NOT_RUN = {'FabricPlatformChecks': 'opt-in platform suite (scripts/test.sh platform --opt-in)'}
+
+# The suites of scripts/test.sh in the order `all` runs them (design last: it is not part of `all`).
+SUITE_ORDER = ['unit', 'integration', 'interop', 'calls', 'system', 'ui', 'locale', 'design']
+
+# Tests that `unit`, `interop` and the other suites leave to `calls` and `locale` (CALLS_SUITES and WireBytes in
+# scripts/test.sh): a selected target holding them also gets those suites.
+CALLS_DECLARATION = re.compile(r'\b(?:struct|class|enum|actor|extension)\s+\w*CallsTests\b')
+WIRE_BYTES = re.compile(r'\b(?:struct|class|enum|actor|extension|func)\s+\w*WireBytes')
+TEST_MARK = re.compile(r'@Test\b')
+
+# Edge targets that are not test targets.
+SPECIAL_TOKENS = {'lint', 'none', 'not-run'}
+
+
+class AffectedError(Exception):
+    """A failure that ends the run with a message and exit status 2."""
+
+
+def git(repo, *args):
+    """git on the work tree alone, whatever GIT_DIR or GIT_INDEX_FILE the caller set, without optional locks."""
+    env = {k: v for k, v in os.environ.items() if k not in ('GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE')}
+    result = subprocess.run(['git', '--no-optional-locks', '-C', repo] + list(args), env=env,
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    if result.returncode != 0:
+        raise AffectedError('git %s failed: %s' % (' '.join(args), result.stderr.decode('utf-8', 'replace').strip()))
+    return result.stdout.decode('utf-8', 'surrogateescape')
+
+
+def changed_paths(repo, base):
+    """Paths that differ from the merge base of HEAD and `base`: committed, staged, unstaged and untracked."""
+    merge_base = git(repo, 'merge-base', 'HEAD', base).strip()
+    diff = git(repo, 'diff', '--name-only', '--no-renames', '-z', merge_base)
+    untracked = git(repo, 'ls-files', '-z', '--others', '--exclude-standard')
+    paths = {p for p in (diff + untracked).split('\0') if p}
+    return merge_base, sorted(paths)
+
+
+def load_graph(repo, graph_file, cache_dir):
+    """dump-package's JSON: the given file, the cached dump of this Package.swift, or a new dump (then cached)."""
+    if graph_file:
+        with open(graph_file, encoding='utf-8') as handle:
+            return json.load(handle)
+    with open(os.path.join(repo, 'Package.swift'), 'rb') as handle:
+        manifest = handle.read()
+    os.makedirs(cache_dir, exist_ok=True)
+    cached = os.path.join(cache_dir, 'dump-%s.json' % hashlib.sha256(manifest).hexdigest())
+    if os.path.exists(cached):
+        with open(cached, encoding='utf-8') as handle:
+            return json.load(handle)
+    work = tempfile.mkdtemp(prefix='dump-', dir=cache_dir)
+    try:
+        with open(os.path.join(work, 'Package.swift'), 'wb') as handle:
+            handle.write(manifest)
+        os.makedirs(os.path.join(work, 'tmp'))
+        env = dict(os.environ, TMPDIR=os.path.join(work, 'tmp'))
+        result = subprocess.run(['swift', 'package', '--package-path', work, 'dump-package'], env=env,
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        if result.returncode != 0:
+            raise AffectedError('swift package dump-package failed: ' + result.stderr.decode('utf-8', 'replace'))
+        dump = json.loads(result.stdout.decode('utf-8'))
+        partial = os.path.join(work, 'dump.json')
+        with open(partial, 'w', encoding='utf-8') as handle:
+            json.dump(dump, handle)
+        os.replace(partial, cached)
+        return dump
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
+class Graph:
+    """The package's targets: kind, folder and direct dependencies, plus the runtime edges added as dependencies."""
+
+    def __init__(self, dump):
+        self.kind = {}
+        self.folder = {}
+        self.deps = {}
+        for target in dump.get('targets', []):
+            name = target['name']
+            kind = target['type']
+            self.kind[name] = kind
+            default = 'Tests/' if kind == 'test' else 'Sources/'
+            self.folder[name] = (target.get('path') or default + name).rstrip('/')
+            names = []
+            for dependency in target.get('dependencies', []):
+                for value in dependency.values():
+                    if isinstance(value, list) and value and isinstance(value[0], str):
+                        names.append(value[0])
+            self.deps[name] = set(names)
+        self._dependents = None
+
+    def tests(self):
+        """The test targets."""
+        return sorted(n for n, k in self.kind.items() if k == 'test')
+
+    def add_edge(self, test_target, source):
+        """A test target that depends on `source` at run time."""
+        self.deps.setdefault(test_target, set()).add(source)
+        self._dependents = None
+
+    def reverse_closure(self, module):
+        """`module` and every target that depends on it, directly or through others."""
+        if self._dependents is None:
+            self._dependents = {}
+            for name, deps in self.deps.items():
+                for dep in deps:
+                    self._dependents.setdefault(dep, set()).add(name)
+        seen = set()
+        stack = [module]
+        while stack:
+            node = stack.pop()
+            if node in seen:
+                continue
+            seen.add(node)
+            stack.extend(self._dependents.get(node, ()))
+        return seen
+
+    def test_target_of(self, path):
+        """The test target whose folder holds `path` (the longest folder wins), or None."""
+        best = None
+        for name in self.tests():
+            folder = self.folder[name] + '/'
+            if path.startswith(folder) and (best is None or len(folder) > len(self.folder[best]) + 1):
+                best = name
+        return best
+
+    def source_target_of(self, path):
+        """The non-test target whose folder holds `path`, or None."""
+        for name, kind in self.kind.items():
+            if kind != 'test' and path.startswith(self.folder[name] + '/'):
+                return name
+        return None
+
+
+class AreaMap:
+    """scripts/area-map.json: area folders of the big targets and the modules (or Module/Folder) each tests."""
+
+    def __init__(self, data, graph):
+        self.targets = {}
+        for target, entry in data.get('targets', {}).items():
+            if graph.kind.get(target) != 'test':
+                raise AffectedError('scripts/area-map.json names %s, which is not a test target' % target)
+            areas = {}
+            for area, modules in entry.get('areas', {}).items():
+                for module in modules:
+                    if module.split('/')[0] not in graph.kind:
+                        raise AffectedError('scripts/area-map.json: %s/%s names %s, which is not a target'
+                                            % (target, area, module))
+                areas[area] = list(modules)
+            self.targets[target] = areas
+
+    def has(self, target):
+        """True when the target is narrowed by areas."""
+        return target in self.targets
+
+    def area_of(self, graph, target, path):
+        """The area of a path inside an area-mapped target: its first folder, `(root)` for the target's own files,
+        None for a folder the map does not list."""
+        rest = path[len(graph.folder[target]) + 1:]
+        if '/' not in rest:
+            return '(root)'
+        area = rest.split('/')[0]
+        return area if area in self.targets[target] else None
+
+    def areas_for_source(self, target, source_path):
+        """The areas of `target` one of whose modules (`Module` or `Module/Folder`) holds `source_path`."""
+        hits = set()
+        for area, modules in self.targets.get(target, {}).items():
+            for module in modules:
+                folder = 'Sources/%s/' % module.rstrip('/')
+                # A changed folder (an `@Module` edge token) covers the areas of every folder inside it.
+                if source_path.startswith(folder) or (source_path.endswith('/') and folder.startswith(source_path)):
+                    hits.add(area)
+        return hits
+
+
+class Edges:
+    """scripts/test-runtime-edges.txt: `SOURCE -> TOKEN... # reason`. SOURCE is a target name or a repository path (a
+    folder ends with /). TOKEN is a test target, a test target's area (`Target/Area`), `@Module` or `@Module/Folder`
+    (what a change of that source folder selects, never wide), `lint`, `not-run` or `none`."""
+
+    def __init__(self, text, graph, areas):
+        self.modules = {}
+        self.paths = []
+        for number, raw in enumerate(text.splitlines(), 1):
+            line = raw.strip()
+            if not line or line.startswith('#'):
+                continue
+            body, _, reason = line.partition('#')
+            if not reason.strip():
+                raise AffectedError('scripts/test-runtime-edges.txt:%d has no reason (`# why`)' % number)
+            source, arrow, tokens = body.partition('->')
+            source = source.strip()
+            tokens = tokens.split()
+            if not arrow or not source or not tokens:
+                raise AffectedError('scripts/test-runtime-edges.txt:%d is not `SOURCE -> TOKEN... # reason`' % number)
+            for token in tokens:
+                self._validate(token, number, graph, areas)
+            if '/' in source or '.' in source:
+                self.paths.append((source, tokens))
+            elif graph.kind.get(source) in ('regular', 'executable'):
+                for token in tokens:
+                    if token.startswith('@') or token in SPECIAL_TOKENS or '/' in token:
+                        raise AffectedError('scripts/test-runtime-edges.txt:%d: a target edge names whole test targets'
+                                            % number)
+                    self.modules.setdefault(source, []).append(token)
+            else:
+                raise AffectedError('scripts/test-runtime-edges.txt:%d: %s is neither a path nor a source target'
+                                    % (number, source))
+
+    @staticmethod
+    def _validate(token, number, graph, areas):
+        """Refuses a token that names no test target, area or source target, so a stale edge fails loudly."""
+        if token in SPECIAL_TOKENS:
+            return
+        if token.startswith('@'):
+            if token[1:].split('/')[0] not in graph.kind or graph.kind[token[1:].split('/')[0]] == 'test':
+                raise AffectedError('scripts/test-runtime-edges.txt:%d: %s names no source target' % (number, token))
+            return
+        target, _, area = token.partition('/')
+        if graph.kind.get(target) != 'test':
+            raise AffectedError('scripts/test-runtime-edges.txt:%d: %s is not a test target' % (number, target))
+        if area and area not in areas.targets.get(target, {}):
+            raise AffectedError('scripts/test-runtime-edges.txt:%d: %s has no area %s in scripts/area-map.json'
+                                % (number, target, area))
+
+    def for_path(self, path):
+        """The tokens of every path edge covering `path`."""
+        tokens = []
+        for source, values in self.paths:
+            if path == source or (source.endswith('/') and path.startswith(source)):
+                tokens.extend(values)
+        return tokens
+
+
+class Selection:
+    """Selected test targets: target -> None for the whole target, or the set of its areas; with reasons."""
+
+    # Reasons kept per target: the first few explain a selection; a diff of thousands of files would list them all.
+    REASONS_KEPT = 5
+
+    def __init__(self):
+        self.targets = {}
+        self.reasons = {}
+        self.reason_count = {}
+        self.not_run = {}
+        self.narrowed_out = {}
+
+    def add(self, target, area, reason):
+        """Selects a whole target (area None) or one of its areas; a whole target absorbs its areas."""
+        if target in NOT_RUN:
+            self.not_run.setdefault(target, NOT_RUN[target])
+            return
+        if area is None:
+            self.targets[target] = None
+        elif self.targets.get(target, set()) is not None:
+            self.targets.setdefault(target, set()).add(area)
+        reasons = self.reasons.setdefault(target, {})
+        if reason not in reasons:
+            self.reason_count[target] = self.reason_count.get(target, 0) + 1
+            if len(reasons) < self.REASONS_KEPT:
+                reasons[reason] = True
+
+    def merge(self, other):
+        """Adds everything another selection holds."""
+        for target, areas in other.targets.items():
+            if areas is None:
+                self.targets[target] = None
+            elif self.targets.get(target, set()) is not None:
+                self.targets.setdefault(target, set()).update(areas)
+            reasons = self.reasons.setdefault(target, {})
+            for reason in other.reasons.get(target, {}):
+                if reason not in reasons and len(reasons) < self.REASONS_KEPT:
+                    reasons[reason] = True
+            self.reason_count[target] = self.reason_count.get(target, 0) + other.reason_count.get(target, 0)
+        for key, value in other.not_run.items():
+            self.not_run.setdefault(key, value)
+        for key, value in other.narrowed_out.items():
+            self.narrowed_out.setdefault(key, []).extend(value)
+
+    def reasons_of(self, target):
+        """The kept reasons of a target, with a count of the others."""
+        kept = list(self.reasons.get(target, {}))
+        rest = self.reason_count.get(target, 0) - len(kept)
+        return kept + (['and %d more' % rest] if rest > 0 else [])
+
+    def tokens(self):
+        """The selection as `Target` and `Target/Area` strings."""
+        out = []
+        for target in sorted(self.targets):
+            areas = self.targets[target]
+            if areas is None:
+                out.append(target)
+            else:
+                out.extend('%s/%s' % (target, area) for area in sorted(areas))
+        return out
+
+
+class Mapper:
+    """Maps changed paths to a Selection under the rules of the module docstring."""
+
+    def __init__(self, repo, graph, areas, edges):
+        self.repo = repo
+        self.graph = graph
+        self.areas = areas
+        self.edges = edges
+        for source, tests in edges.modules.items():
+            for test in tests:
+                graph.add_edge(test, source)
+
+    @staticmethod
+    def is_wide(path, module):
+        """True for the paths every test runs on (docs/TESTING.md section 6)."""
+        return path in WIDE_FILES or bool(module and WIDE_MODULE.match(module))
+
+    def source_change(self, selection, path, module, reason):
+        """A non-wide change of `path` in source target `module`: its reverse closure, narrowed by areas."""
+        for target in sorted(self.graph.reverse_closure(module)):
+            if self.graph.kind.get(target) != 'test':
+                continue
+            if not self.areas.has(target):
+                selection.add(target, None, reason)
+                continue
+            hits = self.areas.areas_for_source(target, path)
+            if hits:
+                for area in sorted(hits):
+                    selection.add(target, area, reason)
+            elif target == module + 'Tests':
+                selection.add(target, None, reason + ' (its own test target; no area names the folder)')
+            else:
+                selection.narrowed_out.setdefault(target, []).append(path)
+
+    def own_tests(self, selection, path, module, reason):
+        """A wide path's own tests: the module's test target, the areas that name the path, its edges."""
+        if module:
+            own = module + 'Tests'
+            if self.graph.kind.get(own) == 'test':
+                hits = self.areas.areas_for_source(own, path) if self.areas.has(own) else set()
+                if hits:
+                    for area in sorted(hits):
+                        selection.add(own, area, reason)
+                else:
+                    selection.add(own, None, reason)
+            for target in sorted(self.areas.targets):
+                for area in sorted(self.areas.areas_for_source(target, path)):
+                    selection.add(target, area, reason)
+            for test in self.edges.modules.get(module, []):
+                selection.add(test, None, reason)
+        else:
+            selection.add('FabricToolingTests', None, reason)
+
+    def test_change(self, selection, path, target):
+        """A file of a test target: its area, or the whole target for unmapped targets and for support files."""
+        if not self.areas.has(target):
+            selection.add(target, None, 'holds the changed file %s' % path)
+            return
+        area = self.areas.area_of(self.graph, target, path)
+        if area is None:
+            selection.add(target, None, 'holds %s, whose folder scripts/area-map.json does not list' % path)
+        elif not os.path.exists(os.path.join(self.repo, path)):
+            selection.add(target, area, 'held the deleted file %s' % path)
+        elif path.endswith('.swift') and self.has_tests(path):
+            selection.add(target, area, 'holds the changed test file %s' % path)
+        else:
+            selection.add(target, None, 'holds the changed support file %s (no tests of its own)' % path)
+
+    def has_tests(self, path):
+        """True when a Swift file declares a test."""
+        try:
+            with open(os.path.join(self.repo, path), encoding='utf-8', errors='replace') as handle:
+                return bool(TEST_MARK.search(handle.read()))
+        except OSError:
+            return False
+
+    def apply_token(self, selection, token, path, flags):
+        """Adds what one edge token covering `path` selects, or sets its flag."""
+        reason = 'reads or runs %s (scripts/test-runtime-edges.txt)' % path
+        if token == 'lint':
+            flags['lint'] = True
+        elif token == 'none':
+            flags['none'] = True
+        elif token == 'not-run':
+            flags['notRun'] = True
+            selection.not_run.setdefault(path, 'opt-in or interface-driven; never run by a suite of `all`')
+        elif token.startswith('@'):
+            folder = token[1:]
+            self.source_change(selection, 'Sources/%s/' % folder, folder.split('/')[0], reason)
+        else:
+            target, _, area = token.partition('/')
+            selection.add(target, area or None, reason)
+
+    def map_path(self, path, selection):
+        """Adds one path's selection; returns its kind and its flags (wide, lint, unknown, none, notRun)."""
+        flags = {'wide': False, 'lint': False, 'unknown': False, 'none': False, 'notRun': False}
+        module = self.graph.source_target_of(path) if path.startswith('Sources/') else None
+        edge_tokens = self.edges.for_path(path)
+        if self.is_wide(path, module):
+            kind = 'wide'
+            flags['wide'] = True
+            flags['lint'] = path == 'scripts/lint.sh'
+            self.own_tests(selection, path, module, 'own tests of the wide path %s' % path)
+        elif path.startswith('docs/') or (path.endswith('.md') and not path.startswith(('Sources/', 'Tests/', 'scripts/'))):
+            kind = 'docs'
+            flags['lint'] = True
+        elif module:
+            kind = 'source'
+            self.source_change(selection, path, module, 'depends on the changed module %s' % module)
+        elif path.startswith('Tests/') and self.graph.test_target_of(path):
+            kind = 'test'
+            self.test_change(selection, path, self.graph.test_target_of(path))
+        elif path.startswith('scripts/'):
+            kind = 'scripts'
+            flags['lint'] = bool(LINT_INPUT.match(path))
+            selection.add('FabricToolingTests', None, 'tests scripts/ (%s)' % path)
+        elif edge_tokens:
+            kind = 'edge'
+        else:
+            kind = 'unknown'
+            flags['unknown'] = True
+        for token in edge_tokens:
+            self.apply_token(selection, token, path, flags)
+        if kind == 'edge' and set(edge_tokens) == {'none'}:
+            kind = 'none'
+        return kind, flags
+
+
+def test_files(repo, folder, recursive):
+    """Swift files with tests under a folder (relative to the repository)."""
+    out = []
+    base = os.path.join(repo, folder)
+    for dirpath, dirnames, filenames in os.walk(base):
+        dirnames.sort()
+        if not recursive and dirpath != base:
+            continue
+        for name in sorted(filenames):
+            if not name.endswith('.swift'):
+                continue
+            try:
+                with open(os.path.join(dirpath, name), encoding='utf-8', errors='replace') as handle:
+                    if TEST_MARK.search(handle.read()):
+                        out.append(os.path.relpath(os.path.join(dirpath, name), repo))
+            except OSError:
+                continue
+    return out
+
+
+def file_pattern(names):
+    """A pattern matching test IDs (`Module.Suite/test()/File.swift:line:column`) of tests in the named files."""
+    stems = sorted({re.escape(os.path.splitext(os.path.basename(n))[0]) for n in names})
+    return '.*/(?:%s)\\.swift:' % '|'.join(stems)
+
+
+def scan(repo, files, pattern):
+    """True when one of the files matches `pattern`."""
+    for path in files:
+        try:
+            with open(os.path.join(repo, path), encoding='utf-8', errors='replace') as handle:
+                if pattern.search(handle.read()):
+                    return True
+        except OSError:
+            continue
+    return False
+
+
+def suites_of(repo, graph, selection, notes):
+    """Per suite, the --filter pattern that narrows it to the selection (`^(?:piece|piece)`)."""
+    pieces = {}
+    for target in sorted(selection.targets):
+        areas = selection.targets[target]
+        folder = graph.folder[target]
+        if areas is None:
+            files = test_files(repo, folder, True)
+            piece = re.escape(target) + '\\.'
+        else:
+            files = []
+            for area in sorted(areas):
+                found = test_files(repo, folder if area == '(root)' else folder + '/' + area, area != '(root)')
+                if not found:
+                    notes.append('%s/%s holds no tests' % (target, area))
+                files.extend(found)
+            if not files:
+                continue
+            piece = re.escape(target) + '\\.' + file_pattern(files)
+        suite = SUITES.get(target, 'unit')
+        pieces.setdefault(suite, []).append(piece)
+        if scan(repo, files, CALLS_DECLARATION):
+            pieces.setdefault('calls', []).append(piece)
+        if scan(repo, files, WIRE_BYTES):
+            pieces.setdefault('locale', []).append(piece)
+    return {suite: '^(?:%s)' % '|'.join(pieces[suite]) for suite in SUITE_ORDER if suite in pieces}
+
+
+def compute(repo, paths, graph, areas, edges, per_path):
+    """The result for a set of changed paths: tier, selection, suites and, with `per_path`, each path's mapping."""
+    mapper = Mapper(repo, graph, areas, edges)
+    selection = Selection()
+    kinds = {}
+    wide, unknown, lint = [], [], False
+    mapping = {}
+    for path in paths:
+        own = Selection() if per_path else selection
+        kind, flags = mapper.map_path(path, own)
+        if per_path:
+            selection.merge(own)
+            mapping[path] = {'kind': kind, 'tests': own.tokens(), 'notRun': sorted(own.not_run),
+                             'narrowedOut': sorted(own.narrowed_out), 'lint': flags['lint'], 'none': flags['none']}
+        kinds.setdefault(kind, []).append(path)
+        lint = lint or flags['lint']
+        if flags['wide']:
+            wide.append(path)
+        if flags['unknown']:
+            unknown.append(path)
+    code = set(kinds) - {'docs', 'none'}
+    if unknown:
+        tier = 'everything'
+    elif not code:
+        tier = 'docs-only' if 'docs' in kinds else 'none'
+    elif code == {'wide'}:
+        tier = 'wide-only'
+    elif 'wide' in code:
+        tier = 'mixed'
+    else:
+        tier = 'normal'
+    notes = []
+    suites = {} if tier in ('everything', 'docs-only', 'none') else suites_of(repo, graph, selection, notes)
+    for target in sorted(selection.narrowed_out):
+        if target not in selection.targets:
+            notes.append('%s is reached through the graph but no area of scripts/area-map.json names the change; '
+                         'the daily health run covers it' % target)
+    result = {
+        'tier': tier,
+        'everything': tier == 'everything',
+        'lint': lint or tier == 'everything',
+        'wide': wide,
+        'unknown': unknown,
+        'changed': paths,
+        'kinds': {k: v for k, v in sorted(kinds.items())},
+        'targets': [{'target': t, 'areas': None if selection.targets[t] is None else sorted(selection.targets[t]),
+                     'suite': SUITES.get(t, 'unit'), 'reasons': selection.reasons_of(t)}
+                    for t in sorted(selection.targets)],
+        'selection': selection.tokens(),
+        'narrowedOut': sorted(t for t in selection.narrowed_out if t not in selection.targets),
+        'notRun': [{'what': k, 'reason': v} for k, v in sorted(selection.not_run.items())],
+        'suites': suites,
+        'notes': notes,
+    }
+    if per_path:
+        result['paths'] = mapping
+    return result
+
+
+def shell_lines(result):
+    """The result as one `<fact> <value>` line each, which scripts/test.sh reads."""
+    lines = ['tier %s' % result['tier'], 'lint %s' % ('yes' if result['lint'] else 'no'),
+             'everything %s' % ('yes' if result['everything'] else 'no')]
+    lines += ['wide %s' % p for p in result['wide']]
+    lines += ['unknown %s' % p for p in result['unknown']]
+    lines += ['suite %s %s' % (s, f) for s, f in result['suites'].items()]
+    lines += ['notrun %s %s' % (n['what'], n['reason']) for n in result['notRun']]
+    lines += ['note %s' % n for n in result['notes']]
+    return '\n'.join(lines) + '\n'
+
+
+# Admission (`--admit`, `scripts/test.sh admit`; docs/TESTING.md section 5, run-17 package E-ADMIT-GATE): the tests whose
+# own files changed, and the self-tests of a changed test-support module (never its importers).
+
+# Names that `unit` (UNIT_SKIPS in scripts/test.sh) leaves to the opt-in suites: a test of a unit-suite target whose ID
+# holds one runs only with the owner present, so it is listed as not run.
+OPT_IN_NAME = re.compile(r'Keychain|Gui')
+# The test-support modules that must declare their self-tests: every Sources/FabricTest* module and every module whose
+# name ends in Testing (FabricTestScratchTesting, FabricMCPTesting).
+SUPPORT_MODULE = re.compile(r'^(?:FabricTest[A-Za-z]*|Fabric[A-Za-z]*Testing)$')
+TYPE_DECLARATION = re.compile(r'\b(struct|class|enum|actor|extension)\s+([A-Za-z_][A-Za-z0-9_.]*)')
+FUNC_DECLARATION = re.compile(r'\bfunc\s+([A-Za-z_][A-Za-z0-9_]*)\s*[(<]')
+SUITE_MARK = re.compile(r'@Suite\b')
+STRING_OPENING = re.compile(r'(#*)("""|")')
+
+
+def blank_swift(text):
+    """`text` with comments and the contents of string literals (plain, multi-line, raw) replaced by spaces, newlines
+    kept: a brace or an `@Test` inside either is no code. A lexical reader, not a parser; interpolations are blanked
+    with their literal, which never holds a declaration."""
+    out = []
+    i = 0
+    n = len(text)
+    while i < n:
+        if text.startswith('//', i):
+            j = text.find('\n', i)
+            j = n if j < 0 else j
+            out.append(' ' * (j - i))
+            i = j
+            continue
+        if text.startswith('/*', i):
+            depth = 0
+            j = i
+            while j < n:
+                if text.startswith('/*', j):
+                    depth += 1
+                    j += 2
+                elif text.startswith('*/', j):
+                    depth -= 1
+                    j += 2
+                    if depth == 0:
+                        break
+                else:
+                    j += 1
+            out.append(re.sub(r'[^\n]', ' ', text[i:j]))
+            i = j
+            continue
+        opening = STRING_OPENING.match(text, i) if text[i] in '#"' else None
+        if opening and (text[i] == '"' or opening.group(1)):
+            hashes, quote = opening.group(1), opening.group(2)
+            close = quote + hashes
+            j = opening.end()
+            while j < n:
+                if not hashes and text[j] == '\\':
+                    j += 2
+                    continue
+                if text.startswith(close, j):
+                    j += len(close)
+                    break
+                if quote == '"' and text[j] == '\n':
+                    break
+                j += 1
+            out.append(opening.group(0) + re.sub(r'[^\n]', ' ', text[opening.end():j]))
+            i = j
+            continue
+        out.append(text[i])
+        i += 1
+    return ''.join(out)
+
+
+def closing_brace(code, opening):
+    """The index just past the `}` that closes the `{` at `opening` in blanked code, or the end of the code."""
+    depth = 0
+    for index in range(opening, len(code)):
+        if code[index] == '{':
+            depth += 1
+        elif code[index] == '}':
+            depth -= 1
+            if depth == 0:
+                return index + 1
+    return len(code)
+
+
+def top_level_types(code):
+    """The type declarations and extensions at file scope of blanked code: (name, start, end, attributes before)."""
+    found = []
+    depth = 0
+    previous = 0
+    index = 0
+    while index < len(code):
+        char = code[index]
+        if char == '{':
+            depth += 1
+        elif char == '}':
+            depth -= 1
+        elif depth == 0 and (index == 0 or not (code[index - 1].isalnum() or code[index - 1] == '_')):
+            declaration = TYPE_DECLARATION.match(code, index)
+            brace = code.find('{', declaration.end()) if declaration else -1
+            if declaration and brace >= 0:
+                end = closing_brace(code, brace)
+                found.append((declaration.group(2).split('.')[0], index, end, code[previous:index]))
+                previous = end
+                index = end
+                continue
+        index += 1
+    return found
+
+
+def test_functions(code):
+    """The names of the functions that carry `@Test` in blanked code, with the offset of each attribute."""
+    names = []
+    for attribute in re.finditer(r'@Test\b', code):
+        declaration = FUNC_DECLARATION.search(code, attribute.end())
+        if declaration and not re.search(r'\b(struct|class|enum|actor|extension|var|let)\b',
+                                         code[attribute.end():declaration.start()]):
+            names.append((declaration.group(1), attribute.start()))
+    return names
+
+
+def test_selectors(text):
+    """The enclosing suites of a Swift file's tests: each file-scope type or extension that holds a test or carries
+    `@Suite` (Swift Testing names a test `Module.Type/Inner/name()`, so the outermost type covers every test inside it),
+    with the names of the tests inside it, and each file-scope `@Test` function. ('type' | 'function', name, tests)."""
+    code = blank_swift(text)
+    types = top_level_types(code)
+    tests = test_functions(code)
+    selectors = []
+    for name, start, end, attributes in types:
+        inside = [test for test, offset in tests if start <= offset < end]
+        if inside or SUITE_MARK.search(attributes):
+            existing = next((s for s in selectors if s[0] == 'type' and s[1] == name), None)
+            if existing:
+                existing[2].extend(t for t in inside if t not in existing[2])
+            else:
+                selectors.append(('type', name, inside))
+    for test, offset in tests:
+        if not any(start <= offset < end for _, start, end, _ in types):
+            selectors.append(('function', test, [test]))
+    return selectors
+
+
+class SelfTests:
+    """scripts/support-self-tests.txt: `MODULE -> PATH... # reason`. MODULE is a test-support target; each PATH is a
+    test file or a folder of one (ending with /) under Tests/, or `none` for a module without self-tests."""
+
+    def __init__(self, text, repo, graph):
+        self.paths = {}
+        for number, raw in enumerate(text.splitlines(), 1):
+            line = raw.strip()
+            if not line or line.startswith('#'):
+                continue
+            body, _, reason = line.partition('#')
+            module, arrow, tokens = body.partition('->')
+            module = module.strip()
+            tokens = tokens.split()
+            where = 'scripts/support-self-tests.txt:%d' % number
+            if not reason.strip():
+                raise AffectedError('%s has no reason (`# why`)' % where)
+            if not arrow or not module or not tokens:
+                raise AffectedError('%s is not `MODULE -> PATH... # reason`' % where)
+            if graph.kind.get(module) not in ('regular', 'executable'):
+                raise AffectedError('%s: %s is not a source target' % (where, module))
+            if module in self.paths:
+                raise AffectedError('%s: %s is declared twice' % (where, module))
+            if tokens == ['none']:
+                self.paths[module] = []
+                continue
+            for token in tokens:
+                target = graph.test_target_of(token)
+                if not token.startswith('Tests/') or target is None or not os.path.exists(os.path.join(repo, token)):
+                    raise AffectedError('%s: %s is no file or folder of a test target' % (where, token))
+                if token.endswith('/') != os.path.isdir(os.path.join(repo, token)):
+                    raise AffectedError('%s: %s must end with / exactly when it is a folder' % (where, token))
+            self.paths[module] = tokens
+
+    @staticmethod
+    def load(repo, graph, path=None):
+        """The file of the repository, or the one given."""
+        with open(path or os.path.join(repo, 'scripts', 'support-self-tests.txt'), encoding='utf-8') as handle:
+            return SelfTests(handle.read(), repo, graph)
+
+
+def old_version(repo, commit, path):
+    """The text of `path` at `commit`, or None when it did not exist there."""
+    env = {k: v for k, v in os.environ.items() if k not in ('GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE')}
+    result = subprocess.run(['git', '--no-optional-locks', '-C', repo, 'cat-file', 'blob', '%s:%s' % (commit, path)],
+                            env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    return result.stdout.decode('utf-8', 'replace') if result.returncode == 0 else None
+
+
+class Admission:
+    """The admission plan: per suite of scripts/test.sh, the pattern the repetition pass runs (every selected suite and
+    self-test) and the pattern the contention and serial passes run (the enclosing suites of changed tests only); the
+    tests of the changed files, each new or not; what cannot be admitted, what only opt-in runs run, and notes."""
+
+    def __init__(self):
+        self.repeat = {}
+        self.judged = {}
+        self.reasons = {}
+        self.tests = []
+        self.refused = []
+        self.not_run = []
+        self.notes = []
+
+    def add(self, suite, piece, judged, reason):
+        """Adds one pattern piece to a suite's repetition pass and, when `judged`, to its later passes."""
+        for table, wanted in ((self.repeat, True), (self.judged, judged)):
+            if wanted and piece not in table.setdefault(suite, []):
+                table[suite].append(piece)
+        reasons = self.reasons.setdefault(suite, [])
+        if reason not in reasons:
+            reasons.append(reason)
+
+    def as_json(self):
+        """The plan as JSON, the suites in the order `all` runs them."""
+        runs = []
+        for suite in SUITE_ORDER:
+            if suite in self.repeat:
+                runs.append({
+                    'suite': suite, 'repeat': '^(?:%s)' % '|'.join(self.repeat[suite]),
+                    'judged': '^(?:%s)' % '|'.join(self.judged[suite]) if self.judged.get(suite) else None,
+                    'reasons': self.reasons[suite],
+                })
+        return {'runs': runs, 'tests': self.tests, 'refused': self.refused, 'notRun': self.not_run, 'notes': self.notes}
+
+
+def admission_suites(target, selector, tests, file_stem):
+    """The suites of scripts/test.sh that run one selector of `target`, or a reason it is refused or not run."""
+    names = [selector, file_stem] + list(tests)
+    if any('Budget' in name for name in names):
+        return None, 'refused', 'a Budget suite or test is wall-clock (lint L20); `unit` and the target suites skip it'
+    if selector.endswith('LongTests'):
+        return None, 'refused', 'the long suite no longer exists (docs/TESTING.md rule 7)'
+    own = SUITES.get(target, 'unit')
+    if own == 'unit' and any(OPT_IN_NAME.search(name) for name in names):
+        return None, 'notRun', 'opt-in: `unit` leaves it to the keychain or gui suite, which needs the owner'
+    if selector.endswith('CallsTests'):
+        return ['calls'], None, None
+    if any('WireBytes' in name for name in names):
+        # `unit` skips every ID holding WireBytes; the target suites run such tests as well as `locale` does.
+        return (['locale'] if own == 'unit' else [own, 'locale']), None, None
+    return [own], None, None
+
+
+def admit(repo, paths, merge_base, graph, self_tests):
+    """The admission plan of the changed `paths` (docs/TESTING.md section 5)."""
+    plan = Admission()
+    done = set()
+    for path in paths:
+        full = os.path.join(repo, path)
+        if not os.path.isfile(full):
+            continue
+        module = graph.source_target_of(path) if path.startswith('Sources/') else None
+        if module:
+            if module in done or (module not in self_tests.paths and not SUPPORT_MODULE.match(module)):
+                continue
+            done.add(module)
+            admit_support(repo, plan, graph, module, self_tests)
+            continue
+        target = graph.test_target_of(path) if path.startswith('Tests/') else None
+        if target is None:
+            continue
+        if target in NOT_RUN:
+            plan.not_run.append({'what': path, 'reason': NOT_RUN[target]})
+            continue
+        if not path.endswith('.swift'):
+            plan.notes.append('%s is no Swift file: nothing to admit (its readers are not re-admitted)' % path)
+            continue
+        admit_file(repo, plan, target, path, merge_base)
+    return plan
+
+
+def admit_support(repo, plan, graph, module, self_tests):
+    """One run of a changed test-support module's own self-tests, in the repetition pass alone."""
+    if module not in self_tests.paths:
+        plan.refused.append({'what': 'Sources/%s/' % module, 'reason': 'a changed test-support module without a line '
+                             'in scripts/support-self-tests.txt: declare its self-tests (or `none`)'})
+        return
+    if not self_tests.paths[module]:
+        plan.notes.append('%s has no self-tests (scripts/support-self-tests.txt): nothing to admit' % module)
+        return
+    reason = 'self-tests of the changed test-support module %s' % module
+    for token in self_tests.paths[module]:
+        target = graph.test_target_of(token)
+        folder = graph.folder[target]
+        if token.rstrip('/') == folder:
+            files = test_files(repo, folder, True)
+            piece = re.escape(target) + '\\.'
+        else:
+            files = test_files(repo, token.rstrip('/'), True) if token.endswith('/') else [token]
+            piece = re.escape(target) + '\\.' + file_pattern(files)
+        suite = SUITES.get(target, 'unit')
+        plan.add(suite, piece, False, reason)
+        if scan(repo, files, CALLS_DECLARATION):
+            plan.add('calls', piece, False, reason)
+        if scan(repo, files, WIRE_BYTES):
+            plan.add('locale', piece, False, reason)
+
+
+def admit_file(repo, plan, target, path, merge_base):
+    """The enclosing suites of the tests a changed test file declares, and the tests themselves."""
+    with open(os.path.join(repo, path), encoding='utf-8', errors='replace') as handle:
+        selectors = test_selectors(handle.read())
+    if not any(tests for _, _, tests in selectors):
+        plan.notes.append('%s declares no tests: a helper of %s, whose users are not re-admitted' % (path, target))
+        return
+    old = old_version(repo, merge_base, path) if merge_base else None
+    old_names = {name for _, _, tests in test_selectors(old) for name in tests} if old else set()
+    stem = os.path.splitext(os.path.basename(path))[0]
+    for kind, name, tests in selectors:
+        if not tests:
+            continue
+        suites, verdict, why = admission_suites(target, name, tests, stem)
+        what = '%s.%s (%s)' % (target, name, path)
+        if verdict == 'refused':
+            plan.refused.append({'what': what, 'reason': why})
+            continue
+        if verdict == 'notRun':
+            plan.not_run.append({'what': what, 'reason': why})
+            continue
+        piece = re.escape(target) + '\\.' + re.escape(name) + ('(?:[/.]|$)' if kind == 'type' else '\\(')
+        for suite in suites:
+            plan.add(suite, piece, True, 'the enclosing suites of the tests in %s' % path)
+        for test in tests:
+            plan.tests.append({'target': target, 'path': path, 'fileID': '%s/%s' % (target, os.path.basename(path)),
+                               'name': test, 'new': test not in old_names, 'suites': suites})
+
+
+def print_admission(repo, args, base_commit, paths, graph):
+    """Prints (and with --json-output writes) the admission plan of `paths`. The tests of a changed file are new when
+    the merge base's version of the file does not declare them; paths given on the command line are compared with the
+    merge base of HEAD and --base when there is one."""
+    if base_commit is None:
+        try:
+            base_commit = git(repo, 'merge-base', 'HEAD', args.base).strip()
+        except AffectedError:
+            base_commit = None
+    plan = admit(repo, paths, base_commit, graph, SelfTests.load(repo, graph, args.self_tests)).as_json()
+    plan['changed'] = paths
+    plan['base'] = {'ref': args.base, 'mergeBase': base_commit}
+    if args.json_output:
+        partial = args.json_output + '.partial'
+        with open(partial, 'w', encoding='utf-8') as handle:
+            json.dump(plan, handle, indent=1, sort_keys=True)
+            handle.write('\n')
+        os.replace(partial, args.json_output)
+    if args.format == 'shell':
+        lines = ['admit-run %s %s' % (run['suite'], run['repeat']) for run in plan['runs']]
+        lines += ['admit-judged %s %s' % (run['suite'], run['judged']) for run in plan['runs'] if run['judged']]
+        lines += ['admit-tests %d %d' % (len(plan['tests']), sum(1 for test in plan['tests'] if test['new']))]
+        lines += ['admit-refused %s: %s' % (item['what'], item['reason']) for item in plan['refused']]
+        lines += ['admit-notrun %s: %s' % (item['what'], item['reason']) for item in plan['notRun']]
+        lines += ['admit-note %s' % note for note in plan['notes']]
+        sys.stdout.write('\n'.join(lines) + '\n')
+    else:
+        json.dump(plan, sys.stdout, indent=1, sort_keys=True)
+        sys.stdout.write('\n')
+    return 0
+
+
+def main(argv):
+    """Parses the arguments, maps the paths and prints the result; 2 when the inputs cannot be read."""
+    parser = argparse.ArgumentParser(description=__doc__.split('\n')[0])
+    parser.add_argument('--repo', default=DEFAULT_REPO, help='the work tree (default: this script\'s repository)')
+    parser.add_argument('--base', default='develop', help='the ref whose merge base with HEAD the diff starts at')
+    parser.add_argument('--paths', nargs='*', help='map these paths instead of the diff')
+    parser.add_argument('--paths-from', help='map the paths listed one per line in this file (- for stdin)')
+    parser.add_argument('--graph', help='a `swift package dump-package` JSON to use instead of evaluating Package.swift')
+    parser.add_argument('--cache', help='folder of cached dumps (default: <repo>/.build/affected)')
+    parser.add_argument('--edges', help='runtime edges file (default: <repo>/scripts/test-runtime-edges.txt)')
+    parser.add_argument('--area-map', help='area map (default: <repo>/scripts/area-map.json)')
+    parser.add_argument('--format', choices=['json', 'shell'], default='json')
+    parser.add_argument('--per-path', action='store_true', help='add each path\'s own mapping to the JSON')
+    parser.add_argument('--admit', action='store_true',
+                        help='print the admission plan of the change instead (scripts/test.sh admit)')
+    parser.add_argument('--self-tests', help='test-support self-tests (default: <repo>/scripts/support-self-tests.txt)')
+    parser.add_argument('--json-output', help='with --admit, also write the JSON plan to this file')
+    args = parser.parse_args(argv)
+    repo = os.path.abspath(args.repo)
+    try:
+        if args.paths is not None:
+            base_commit, paths = None, sorted(set(args.paths))
+        elif args.paths_from:
+            handle = sys.stdin if args.paths_from == '-' else open(args.paths_from, encoding='utf-8')
+            with handle:
+                base_commit, paths = None, sorted({line.strip() for line in handle if line.strip()})
+        else:
+            base_commit, paths = changed_paths(repo, args.base)
+        graph = Graph(load_graph(repo, args.graph, args.cache or os.path.join(repo, '.build', 'affected')))
+        if args.admit:
+            return print_admission(repo, args, base_commit, paths, graph)
+        with open(args.area_map or os.path.join(repo, 'scripts', 'area-map.json'), encoding='utf-8') as handle:
+            areas = AreaMap(json.load(handle), graph)
+        with open(args.edges or os.path.join(repo, 'scripts', 'test-runtime-edges.txt'), encoding='utf-8') as handle:
+            edges = Edges(handle.read(), graph, areas)
+        result = compute(repo, paths, graph, areas, edges, args.per_path)
+    except (AffectedError, OSError, ValueError) as error:
+        sys.stderr.write('affected.py: %s\n' % error)
+        return 2
+    if base_commit:
+        result['base'] = {'ref': args.base, 'mergeBase': base_commit}
+    if args.format == 'shell':
+        sys.stdout.write(shell_lines(result))
+    else:
+        json.dump(result, sys.stdout, indent=1, sort_keys=True)
+        sys.stdout.write('\n')
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv[1:]))

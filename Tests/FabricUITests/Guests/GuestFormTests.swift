@@ -3,6 +3,7 @@ import FabricAccount
 import FabricCore
 import FabricPresentation
 import FabricSync
+import FabricTestTime
 import Testing
 
 @testable import FabricUI
@@ -29,8 +30,8 @@ struct GuestFormTests {
         // Arrange
         let guestGateways = ScriptedRoomGateways()
         let memberGateways = ScriptedRoomGateways()
-        let guest = RoomSettingsModel(room: Self.room, settings: Self.open, editor: guestGateways, capabilities: Self.guest())
-        let member = RoomSettingsModel(room: Self.room, settings: Self.open, editor: memberGateways)
+        let guest = RoomSettingsModel(room: Self.room, settings: Self.open, editor: guestGateways, capabilities: Self.guest(), time: ManualTimeSource().timeSource)
+        let member = RoomSettingsModel(room: Self.room, settings: Self.open, editor: memberGateways, time: ManualTimeSource().timeSource)
 
         // Act
         guest.save(Self.closed)
@@ -57,8 +58,8 @@ struct GuestFormTests {
     @Test(.timeLimit(.minutes(1))) func aGuestsDirectoryTermsAskNothing() async {
         // Arrange
         let directory = RecordingDirectory()
-        let guest = DirectoryModel(directory: directory, capabilities: Self.guest())
-        let member = DirectoryModel(directory: directory)
+        let guest = DirectoryModel(directory: directory, capabilities: Self.guest(), time: ManualTimeSource().timeSource)
+        let member = DirectoryModel(directory: directory, time: ManualTimeSource().timeSource)
 
         // Act
         guest.search(text: "swift", server: nil)

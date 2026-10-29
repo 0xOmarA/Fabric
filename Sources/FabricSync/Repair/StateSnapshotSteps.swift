@@ -12,7 +12,8 @@ internal import FabricWork
 /// keeps keys the stream wrote after it), whose events are written to the intent's spill file. Each `applyState` is one
 /// transaction: it checks the room's `room_epoch` (stale work restarts at `capture`), then reads the next records from
 /// the spill file in small batches and upserts each batch through the state writer's snapshot path, until the chunk
-/// holds 2,000 events or 2 MiB or its time bound has passed (`SnapshotChunkLimits`); the last chunk also deletes the
+/// holds 2,000 events or 2 MiB (`SnapshotChunkLimits`, counts only, so chunk boundaries are the same in every run,
+/// CR-W13-37); the last chunk also deletes the
 /// non-member keys the snapshot did not write and sets both coverages complete. A missing spill file (always after an
 /// ownership change, whose acquisition empties `staging/spill/`) is `missing`: the caller fetches the snapshot again,
 /// so nothing reads a file another process wrote. A 20,000-member room is at least ten transactions, never one (attack
@@ -42,8 +43,9 @@ package struct StateSnapshotSteps: Sendable {
         self.init(sender: sender, account: account, readers: readers, paths: paths, ingest: ingest, limits: .standard)
     }
 
-    /// Steps with explicit chunk bounds.
-    init(
+    /// Steps with explicit chunk bounds (production keeps `standard`; a test lowers them to see several chunks in a
+    /// small room).
+    package init(
         sender: any RequestSender, account: AccountKey, readers: ReaderPool, paths: AccountPaths, ingest: RoomStateIngest,
         limits: SnapshotChunkLimits
     ) {
@@ -87,14 +89,13 @@ package struct StateSnapshotSteps: Sendable {
 
     /// `applyState`: applies the next chunk of the spilled snapshot, finishing the snapshot with its last chunk.
     ///
-    /// The chunk is read and written one small batch at a time until a bound of `limits` is reached, the first batch
-    /// always, so every transaction makes progress. A spill file that turns out malformed after some batches were
+    /// The chunk is read and written one small batch at a time until a bound of `limits` is reached (the reader then
+    /// hands out an empty batch), the first batch always, so every transaction makes progress. A spill file that turns out malformed after some batches were
     /// written ends the chunk there; the next transaction then finds it at its first batch and reports `missing`
     /// without writing anything.
     func applyChunk(
         _ room: RoomId, intent: IntentID, capture: SnapshotCapture, application: SnapshotApplication, in txn: inout WriteTransaction
     ) throws(StoreFailure) -> SnapshotChunkResult {
-        let deadline = ContinuousClock.now.advanced(by: limits.time)
         guard try Self.isCurrent(room, capture: capture, in: txn) else {
             return .stale
         }
@@ -110,7 +111,7 @@ package struct StateSnapshotSteps: Sendable {
             return try Self.unreadable(error)
         }
         var applied = try apply(first, to: application, room: room, in: &txn)
-        while ContinuousClock.now < deadline {
+        while true {
             let batch: [SpillRecord]
             do {
                 batch = try reader.nextBatch()

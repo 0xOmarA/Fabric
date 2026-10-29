@@ -28,7 +28,9 @@ package actor SignInFlows {
     /// This process's estimate of the homeserver clock.
     let estimate: ServerClockEstimate
     /// The continuous clock the device grant polls on.
-    let clock: ElapsedClock
+    let clock: OpenedClock
+    /// The activity discovery's parallel requests are counted in.
+    let activity: Activity
 
     /// An executor over `sender` that opens `authenticator` for browser stages.
     package init(
@@ -39,7 +41,8 @@ package actor SignInFlows {
         self.authenticator = authenticator
         self.channel = channel
         self.estimate = estimate
-        clock = ElapsedClock(time.continuous)
+        clock = .continuous(of: time)
+        activity = time.activity
     }
 
     /// How often the browser sheet opens for one OAuth or SSO attempt before callbacks that are not the attempt's

@@ -36,7 +36,7 @@ struct DeadlineUnit: Sendable {
         try kinds.register(UploadKeysKind(device: own, sender: sender, custody: ImmediateCustody()))
         let creator = IntentCreator(kinds: kinds)
         let clock = ObservedHomeserverClock(continuous: continuous)
-        let release = BlockedSendRelease(context: EncryptionContext(device: own, facts: DCRoomFacts(account: own.user), homeserverClock: clock), kinds: kinds)
+        let release = BlockedSendRelease(context: EncryptionContext(device: own, facts: DCRoomFacts(account: own.user), policy: FixedSharingPolicy(.crossSignedOrIdentityless), homeserverClock: clock, time: .system), kinds: kinds)
         let service = VerificationService(device: own, creator: creator, clock: clock, room: UnavailableRoomTransport(), release: release)
         let keys = KeyMaintenance(creator: creator)
         _ = try await store.write { txn throws(StoreFailure) in try keys.createAccount(for: own, in: &txn) }
@@ -45,7 +45,7 @@ struct DeadlineUnit: Sendable {
 
     /// Runs `body` while the timer under test runs, then cancels the timer and rethrows any failure of its run.
     func withDeadlines<Value: Sendable>(_ body: @Sendable () async throws -> Value) async throws -> Value {
-        try await VerificationDeadlines(service: service, writer: store.writer, readers: store.readers, feed: store.feed, continuous: continuous)
+        try await VerificationDeadlines(service: service, writer: store.writer, readers: store.readers, feed: store.feed, time: TimeSource(continuous: continuous, suspending: continuous))
             .running(body)
     }
 

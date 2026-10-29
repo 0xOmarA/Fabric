@@ -72,29 +72,11 @@ package struct CoordinatorNetwork: NetworkControl, ResponseByteSource {
         await coordinator.hasResponseBytes(trace: trace)
     }
 
-    /// The running totals of the request carrying `trace`, from the coordinator's progress board.
-    package func receivedBytes(of trace: TraceID) -> AsyncStream<Int> {
-        let source = ByteTotals(stream: coordinator.progress.receivedBytes(of: trace))
-        return AsyncStream(unfolding: { await source.next() })
-    }
-}
-
-/// An iterator over the progress board's stream, held by an actor so the unfolding closure can share it.
-private actor ByteTotals {
-    /// The board's iterator.
-    private var iterator: AsyncStream<ReceivedBytes>.Iterator
-
-    /// Totals of `stream`.
-    init(stream: AsyncStream<ReceivedBytes>) {
-        iterator = stream.makeAsyncIterator()
-    }
-
-    /// The next total, absent when the stream ended. The iterator is a reference to the stream's storage, so the
-    /// local copy advances the same stream.
-    func next() async -> Int? {
-        var local = iterator
-        let received = await local.next(isolation: self)
-        iterator = local
-        return received?.total
+    /// Hands the running totals of the request carrying `trace`, from the coordinator's progress board, to `receive`
+    /// until the board ends them or the calling task is cancelled.
+    package func forwardReceivedBytes(of trace: TraceID, to receive: @Sendable (Int) -> Void) async {
+        for await received in coordinator.progress.receivedBytes(of: trace) {
+            receive(received.total)
+        }
     }
 }

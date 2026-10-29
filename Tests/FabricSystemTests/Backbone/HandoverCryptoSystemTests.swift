@@ -33,7 +33,7 @@ struct HandoverCryptoSystemTests {
 
             // Act
             try await app.submitText("from the app", to: room, account: account.key)
-            let received = try await bob.waitForMessage(body: "from the app", timeout: .seconds(60))
+            let received = try await bob.waitForMessage(body: "from the app")
             let claims = try await scenario.proxy.log(since: mark).filter { $0.path == "/_matrix/client/v3/keys/claim" }
 
             // Assert

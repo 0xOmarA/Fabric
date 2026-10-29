@@ -39,9 +39,6 @@ package struct CorpusFixtureServer: Sendable {
     /// Stops the server.
     package func stop() async {
         process.closeInput()
-        if await process.waitForExit(timeout: .seconds(3)) == nil {
-            process.send(.kill)
-            _ = await process.waitForExit(timeout: .seconds(5))
-        }
+        _ = await process.exited()
     }
 }

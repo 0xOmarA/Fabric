@@ -3,6 +3,7 @@
 #
 # Usage: scripts/test.sh <suite> [--coverage] [--opt-in] [--scratch-path DIR] [-- extra swift test arguments]
 #        scripts/test.sh cost [unit|integration|interop|calls|system|ui|locale] [options as above]
+#        scripts/test.sh admit|gate [--base REF] [--scratch-path DIR]
 #
 #   --scratch-path DIR  SwiftPM build folder for every `swift build` and `swift test` call of the run (and for
 #                       lint.sh), so parallel verifiers and worktrees do not collide on `.build`; the
@@ -32,7 +33,40 @@
 #                logged-in GUI session is needed beyond the one every AppKit test uses; not part of `all`, since
 #                its renders take minutes (DESIGN.md 4.4, 5.1; CR-W14-14)
 #   all          every suite above except design, after `scripts/lint.sh`; bench is not part of it
-#   cost         each test's own duration (docs/TESTING.md rule 6): the named suite, or every suite of `all` but
+#   affected [--base REF]
+#                the tests the change affects (docs/TESTING.md section 6, run-17 package E-AFFECTED): scripts/affected.py
+#                maps every path that differs from the merge base of HEAD and REF (default develop; uncommitted and
+#                untracked files included) through Package.swift's target graph, scripts/test-runtime-edges.txt and
+#                scripts/area-map.json, and each suite above that holds a selected test target runs once, narrowed by
+#                the one --filter pattern it printed for that suite (the big targets to the areas the change concerns,
+#                calls and locale for the selected targets that hold such suites); suites with nothing selected are
+#                skipped. A docs-only diff runs lint only; lint also runs when lint's own inputs changed (scripts/lint/,
+#                scripts/allow/, scripts/debt/, scripts/*.txt); a path no rule maps runs `all`. Wide paths (Package.swift,
+#                Package.resolved, scripts/test.sh, scripts/lint.sh, Sources/FabricTest*, Sources/FabricCore) run only
+#                their own tests and are listed as wide: the caller applies the tier rule. Targets that only opt-in runs
+#                use are listed as not run. Takes no --filter: it selects its own tests
+#   admit [--base REF]
+#                admission of the change's new and changed tests (docs/TESTING.md section 5, run-17 package
+#                E-ADMIT-GATE): scripts/affected.py --admit selects the enclosing suites of the tests whose own files
+#                differ from the merge base of HEAD and REF (default develop; uncommitted and untracked files included)
+#                and, for a changed test-support module, its self-tests as scripts/support-self-tests.txt declares them
+#                (never its importers). Three passes per suite, each narrowed like `affected`: a repetition pass of
+#                ADMIT_REPETITIONS iterations (`--repeat-until fail`) of every selected suite and self-test at the
+#                default width; a contention pass of ADMIT_CONTENTION_REPETITIONS iterations of the enclosing suites
+#                at 4x the CPU count (SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH), judged on outcomes only; and a
+#                serial pass (COST_SERIAL) of ADMIT_SERIAL_REPETITIONS iterations whose own durations judge each new
+#                test's median against its class target and every test against its class ceiling
+#                (scripts/test-classes.txt). A later pass of a suite runs only when its earlier passes passed. Any
+#                failed or unfinished iteration, an outcome that differs between passes, a test of a changed file that
+#                a pass did not run fully, or a refused suite (Budget, LongTests) refuses admission, and exit 1 says
+#                so; every iteration goes to the history like any run's. The report is scripts/test-report.py --mode
+#                admit: build/admission-report.md, build/admission-work-items.json, <run>/admission-report.json.
+#                Takes no --filter: it selects its own tests. Nothing to admit exits 0 without building
+#   gate [--base REF]
+#                the merge gate, one exit status: `scripts/lint.sh --gate --base REF` (full lint, and no debt list
+#                grown against REF), then `admit`, then every suite of `all` (without a second lint); a failed step
+#                ends the run before the next
+#   cost        each test's own duration (docs/TESTING.md rule 6): the named suite, or every suite of `all` but
 #                lint, each run serially (`--no-parallel`, so SwiftPM runs one bundle after another and one test at a
 #                time). Every test's (every parameterized case's) own duration is checked against its class in
 #                scripts/test-classes.txt: over the target it is a slow work item, over the ceiling it also fails the
@@ -79,8 +113,9 @@
 # Dispatch-only subcommands (outside `swift test` and outside `all`, the scripts belong to later packages;
 # profile, gui-automation and gui-notify refuse a --filter after `--`, which only narrows a `swift test` run):
 #   lint           `scripts/lint.sh` alone, with the run's temporary folder and build folder and no build; extra
-#                  arguments after `--` go to lint.sh (`-- --rules L15`). `all` and `lint` are the only runs that
-#                  lint: a suite run (a one-test --filter run above all) checks tests, not the sources' rules
+#                  arguments after `--` go to lint.sh (`-- --rules L15`). `all`, `lint`, `gate` and `affected` (when
+#                  its selection asks for lint) are the only runs that lint: a suite run (a one-test --filter run above
+#                  all) checks tests, not the sources' rules
 #   bench          the wall-clock Budget suites (names containing Budget, which unit and the target suites
 #                  integration, interop, system and ui skip) in a release build with testing enabled, since their
 #                  budgets are release budgets, in the build folder's budget-release subfolder so bench.sh's own
@@ -112,6 +147,10 @@ fail() { echo "test.sh: $*" >&2; exit 1; }
 [[ -z "${FABRIC_PROXY_PROFILE+set}" ]] \
     || fail "FABRIC_PROXY_PROFILE is set; whole-suite profile runs no longer exist (profiles are cases of the tests that need them), so unset it"
 
+# Every run but admission's contention pass runs at Swift Testing's default width: a width the caller's environment
+# names (an outer admission's contention pass, inherited by a test that starts this runner) never changes it.
+unset SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH
+
 SUITE="${1:-}"
 [[ -n "$SUITE" ]] || fail "no suite given; see the header of scripts/test.sh"
 shift
@@ -139,11 +178,18 @@ SCRATCH_PATH="${FABRIC_SCRATCH_PATH:-}"
 EXTRA=()
 # The suites a `cost` run measures, in order: the one named after `cost`, or every suite of `all` but lint.
 COST_SUITES=()
+# The ref whose merge base with HEAD an `affected` run maps the change from.
+AFFECTED_BASE=develop
 while [[ $# -gt 0 ]]; do
     case "$1" in
         unit | integration | interop | calls | system | ui | locale)
             [[ "$SUITE" == cost && ${#COST_SUITES[@]} -eq 0 ]] || fail "unknown argument $1"
             COST_SUITES=("$1"); shift ;;
+        --base)
+            [[ "$SUITE" == affected || "$SUITE" == admit || "$SUITE" == gate ]] \
+                || fail "--base is an option of the affected, admit and gate suites"
+            [[ $# -ge 2 ]] || fail "--base needs a ref"
+            AFFECTED_BASE="$2"; shift 2 ;;
         --coverage) COVERAGE=1; shift ;;
         --opt-in) OPT_IN=1; shift ;;
         --scratch-path)
@@ -182,7 +228,7 @@ if [[ -n "$SCRATCH_PATH" ]]; then
 fi
 
 case "$SUITE" in
-    unit | integration | interop | calls | system | ui | locale | design | all | cost | keychain | platform | gui) ;;
+    unit | integration | interop | calls | system | ui | locale | design | all | affected | admit | gate | cost | keychain | platform | gui) ;;
     lint | bench | profile | gui-automation | gui-notify | tree) ;;
     *) fail "unknown suite $SUITE" ;;
 esac
@@ -198,6 +244,10 @@ dispatch() {
 }
 case "$SUITE" in
     lint) [[ ${#USER_FILTERS[@]} -eq 0 ]] || fail "--filter narrows a swift test suite; the lint run takes none" ;;
+    affected) [[ ${#USER_FILTERS[@]} -eq 0 ]] || fail "the affected suite selects its own tests and takes no --filter" ;;
+    admit | gate)
+        [[ ${#USER_FILTERS[@]} -eq 0 && ${#EXTRA[@]} -eq 0 ]] \
+            || fail "$SUITE selects its own tests and passes; it takes no arguments after --" ;;
     tree) [[ ${#EXTRA[@]} -eq 0 && ${#USER_FILTERS[@]} -eq 0 ]] || fail "tree takes no arguments" ;;
     profile) dispatch profile.sh ;;
     gui-automation) dispatch gui-automation.sh ;;
@@ -347,12 +397,78 @@ MCP_SDK_VERSION="$("$FABRIC_PYTHON" -c 'import importlib.metadata as m; print(m.
     || fail "the MCP Python SDK in $FABRIC_PYTHON is ${MCP_SDK_VERSION:-missing}, not the pinned mcp 2.3.0"
 "$FABRIC_PYTHON" -I "$SCRIPT_DIR/mcp-spec.py" "$TOOLS/mcp-spec" || fail "the pinned MCP schemas are not available in $TOOLS/mcp-spec"
 "$SCRIPT_DIR/fetch-webrtc.sh" || fail "WebRTC is not available"
+
+# The affected run's selection (see the header): scripts/affected.py's shell lines, one fact each. AFFECTED_SUITES
+# holds "suite<TAB>pattern" lines in the order `all` runs the suites; AFFECTED_EVERYTHING turns the run into `all`.
+AFFECTED_SUITES=()
+AFFECTED_EVERYTHING=0
+AFFECTED_LINT=0
+if [[ "$SUITE" == affected ]]; then
+    SELECTION="$("$FABRIC_PYTHON" -I "$SCRIPT_DIR/affected.py" --repo "$REPO_ROOT" --base "$AFFECTED_BASE" --format shell)" \
+        || fail "scripts/affected.py could not map the change against $AFFECTED_BASE"
+    while IFS= read -r line; do
+        [[ -n "$line" ]] || continue
+        echo "test.sh: affected: $line" >&2
+        case "$line" in
+            "everything yes") AFFECTED_EVERYTHING=1 ;;
+            "lint yes") AFFECTED_LINT=1 ;;
+            "suite "*)
+                rest="${line#suite }"
+                AFFECTED_SUITES+=("${rest%% *}"$'\t'"${rest#* }") ;;
+        esac
+    done <<< "$SELECTION"
+fi
+
+# The gate lints first (see the header): the whole tree, and no debt list grown against the base.
 LINT_SECONDS=""
+if [[ "$SUITE" == gate ]]; then
+    lint_started=$SECONDS
+    "$SCRIPT_DIR/lint.sh" --gate --base "$AFFECTED_BASE" || fail "lint --gate failed"
+    LINT_SECONDS=$((SECONDS - lint_started))
+fi
+
+# The admission's selection (see the header): scripts/affected.py --admit's shell lines. ADMIT_RUNS holds the
+# "suite<TAB>pattern" lines of the repetition pass, ADMIT_JUDGED those of the contention and serial passes, in the order
+# `all` runs the suites; the JSON plan, which scripts/test-report.py judges the passes with, is ADMIT_PLAN.
+ADMIT_RUNS=()
+ADMIT_JUDGED=()
+ADMIT_REFUSED=0
+ADMIT_PLAN="$RUN_TMP/admission.json"
+if [[ "$SUITE" == admit || "$SUITE" == gate ]]; then
+    SELECTION="$("$FABRIC_PYTHON" -I "$SCRIPT_DIR/affected.py" --repo "$REPO_ROOT" --base "$AFFECTED_BASE" --admit \
+        --format shell --json-output "$ADMIT_PLAN")" || fail "scripts/affected.py could not plan the admission against $AFFECTED_BASE"
+    while IFS= read -r line; do
+        [[ -n "$line" ]] || continue
+        echo "test.sh: admit: $line" >&2
+        case "$line" in
+            "admit-run "*) rest="${line#admit-run }"; ADMIT_RUNS+=("${rest%% *}"$'\t'"${rest#* }") ;;
+            "admit-judged "*) rest="${line#admit-judged }"; ADMIT_JUDGED+=("${rest%% *}"$'\t'"${rest#* }") ;;
+            "admit-refused "*) ADMIT_REFUSED=1 ;;
+        esac
+    done <<< "$SELECTION"
+    # A refused suite refuses the change before anything is built; the plan names it above.
+    [[ $ADMIT_REFUSED -eq 0 ]] || fail "admit: REFUSED: the change holds tests that cannot be admitted (listed above)"
+    if [[ "$SUITE" == admit && ${#ADMIT_RUNS[@]} -eq 0 ]]; then
+        echo "test.sh: admit: nothing to admit: no test file or test-support module changed" >&2
+        exit 0
+    fi
+fi
+
 case "$SUITE" in
     all)
         lint_started=$SECONDS
         "$SCRIPT_DIR/lint.sh" || fail "lint failed"
         LINT_SECONDS=$((SECONDS - lint_started)) ;;
+    affected)
+        if [[ $AFFECTED_LINT -eq 1 ]]; then
+            lint_started=$SECONDS
+            "$SCRIPT_DIR/lint.sh" || fail "lint failed"
+            LINT_SECONDS=$((SECONDS - lint_started))
+        fi
+        if [[ $AFFECTED_EVERYTHING -eq 0 && ${#AFFECTED_SUITES[@]} -eq 0 ]]; then
+            echo "test.sh: affected: no suite holds a selected test target; nothing more to run" >&2
+            exit 0
+        fi ;;
     lint)
         "$SCRIPT_DIR/lint.sh" ${EXTRA[@]+"${EXTRA[@]}"} || fail "lint failed"
         exit 0 ;;
@@ -365,6 +481,10 @@ mkdir -p "$FABRIC_RUN_DIR"
 CPUS="$(sysctl -n hw.ncpu 2>/dev/null || echo 4)"
 FABRIC_MAX_SERVERS="${FABRIC_MAX_SERVERS:-$(( CPUS / 2 > 4 ? 4 : (CPUS / 2 < 1 ? 1 : CPUS / 2) ))}"
 export FABRIC_REPO_ROOT="$REPO_ROOT" FABRIC_TUWUNEL FABRIC_PYTHON FABRIC_RUN_DIR FABRIC_MAX_SERVERS
+if [[ -f "$ADMIT_PLAN" ]]; then
+    cp "$ADMIT_PLAN" "$FABRIC_RUN_DIR/admission.json" || fail "cannot keep the admission plan in $FABRIC_RUN_DIR"
+    ADMIT_PLAN="$FABRIC_RUN_DIR/admission.json"
+fi
 
 # The code under test, named before anything is built (see the header): its tree hash, the commit checked out, whether
 # the work tree differed from it, the first-parent commit of develop that has the tree (the newest, if any), and the
@@ -810,8 +930,16 @@ narrow() {
 STREAMS="$FABRIC_RUN_DIR/streams.tsv"
 # Set while a `cost` run measures a suite: its calls run serially and are labelled cost-<label>.
 COST=0
-# The serial flag of `cost` runs alone: in a parallel run a test's duration includes the others' (docs/TESTING.md 6).
+# The serial flag of `cost` and of the admission's serial pass, the only runs that measure a test's own duration: in a
+# parallel run a test's duration includes the others' (docs/TESTING.md 6).
 COST_SERIAL=(--no-parallel)
+# Set while an admission pass runs (repeat, contention or serial): its calls are labelled admit-<pass>-<label> and get
+# PASS_ARGS, the pass's repetitions; the serial pass runs with COST_SERIAL (see the header).
+ADMIT_PASS=""
+PASS_ARGS=()
+ADMIT_REPETITIONS=20
+ADMIT_CONTENTION_REPETITIONS=5
+ADMIT_SERIAL_REPETITIONS=3
 
 # swift_test LABEL ARGS...: one `swift test` run, narrowed by the caller's --filter patterns (`narrow`), writing its
 # event stream and xUnit report into the run folder and listing them in STREAMS; a filter that matches nothing is
@@ -821,14 +949,15 @@ COST_SERIAL=(--no-parallel)
 swift_test() {
     local label="$1"; shift
     [[ $COST -eq 1 ]] && label="cost-$label"
+    [[ -n "$ADMIT_PASS" ]] && label="admit-$ADMIT_PASS-$label"
     local log="$FABRIC_RUN_DIR/swift-test-$label.log" stream="$FABRIC_RUN_DIR/events-$label.jsonl"
     local xunit="$FABRIC_RUN_DIR/xunit-$label.xml" status started=$SECONDS serial=()
-    [[ $COST -eq 1 ]] && serial=("${COST_SERIAL[@]}")
+    [[ $COST -eq 1 || "$ADMIT_PASS" == serial ]] && serial=("${COST_SERIAL[@]}")
     narrow "$@"
     rm -f "$stream"
     (cd "$REPO_ROOT" && SWT_EXPERIMENTAL_EVENT_STREAM_FIELDS_ENABLED=1 swift test --skip-build "${SWIFT_FLAGS[@]}" \
         ${serial[@]+"${serial[@]}"} --event-stream-output-path "$stream" --xunit-output "$xunit" \
-        ${NARROWED[@]+"${NARROWED[@]}"} ${EXTRA[@]+"${EXTRA[@]}"}) 2>&1 | tee "$log"
+        ${NARROWED[@]+"${NARROWED[@]}"} ${PASS_ARGS[@]+"${PASS_ARGS[@]}"} ${EXTRA[@]+"${EXTRA[@]}"}) 2>&1 | tee "$log"
     status="${PIPESTATUS[0]}"
     printf '%s\t%s\t%s\t%s\t%s\n' "$label" "$status" "$stream" "$((SECONDS - started))" "$xunit" >> "$STREAMS"
     if grep -q "No matching test cases were run" "$log"; then
@@ -842,13 +971,70 @@ swift_test() {
 # build/test-report.md, build/test-work-items.json and <run>/test-report.json; fails when the report finds a reason to
 # fail the run (see the header, FLAKY among them) or cannot judge it or record it.
 report_run() {
-    local timing=(--run-seconds "$SECONDS")
-    [[ -n "$LINT_SECONDS" ]] && timing+=(--lint-seconds "$LINT_SECONDS")
+    local timing=(--run-seconds "$SECONDS") outputs
+    [[ -n "$LINT_SECONDS" && "$1" != admit ]] && timing+=(--lint-seconds "$LINT_SECONDS")
+    outputs=(--json "$FABRIC_RUN_DIR/test-report.json" --markdown "$REPO_ROOT/build/test-report.md"
+        --work-items "$REPO_ROOT/build/test-work-items.json")
+    if [[ "$1" == admit ]]; then
+        outputs=(--json "$FABRIC_RUN_DIR/admission-report.json" --markdown "$REPO_ROOT/build/admission-report.md"
+            --work-items "$REPO_ROOT/build/admission-work-items.json" --admission "$ADMIT_PLAN"
+            --repetitions "$ADMIT_REPETITIONS" --contention-repetitions "$ADMIT_CONTENTION_REPETITIONS"
+            --serial-repetitions "$ADMIT_SERIAL_REPETITIONS")
+    fi
     "$FABRIC_PYTHON" -I "$SCRIPT_DIR/test-report.py" --mode "$1" --manifest "$STREAMS" \
         --verdicts "$SCRIPT_DIR/test-verdicts.txt" --classes "$SCRIPT_DIR/test-classes.txt" \
-        --budgets "$SCRIPT_DIR/test-budgets.txt" --json "$FABRIC_RUN_DIR/test-report.json" \
-        --markdown "$REPO_ROOT/build/test-report.md" --work-items "$REPO_ROOT/build/test-work-items.json" "${timing[@]}" \
+        --budgets "$SCRIPT_DIR/test-budgets.txt" "${outputs[@]}" "${timing[@]}" \
         --history "$HISTORY_DB" ${IDENTITY[@]+"${IDENTITY[@]}"}
+}
+
+# admission_pass PASS ENTRIES...: runs one admission pass (see the header) over "suite<TAB>pattern" entries, each suite
+# narrowed by its pattern the way `affected` narrows it, skipping the suites ADMIT_FAILED lists (an earlier pass of
+# theirs failed, which refuses the admission already); adds each suite whose pass fails to ADMIT_FAILED.
+ADMIT_FAILED=" "
+admission_pass() {
+    local entry suite
+    ADMIT_PASS="$1"; shift
+    case "$ADMIT_PASS" in
+        repeat) PASS_ARGS=(--repeat-until fail --maximum-repetitions "$ADMIT_REPETITIONS") ;;
+        contention) PASS_ARGS=(--repeat-until fail --maximum-repetitions "$ADMIT_CONTENTION_REPETITIONS") ;;
+        serial) PASS_ARGS=(--maximum-repetitions "$ADMIT_SERIAL_REPETITIONS") ;;
+    esac
+    for entry in "$@"; do
+        suite="${entry%%$'\t'*}"
+        if [[ "$ADMIT_FAILED" == *" $suite "* ]]; then
+            echo "test.sh: admit: the $ADMIT_PASS pass skips $suite, whose earlier pass failed" >&2
+            continue
+        fi
+        USER_FILTERS=("${entry#*$'\t'}")
+        if [[ "$ADMIT_PASS" == contention ]]; then
+            SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH=$(( 4 * CPUS )) run_suite "$suite" || ADMIT_FAILED+="$suite "
+        else
+            run_suite "$suite" || ADMIT_FAILED+="$suite "
+        fi
+    done
+    ADMIT_PASS=""
+    PASS_ARGS=()
+    USER_FILTERS=()
+}
+
+# run_admission: the three passes of `admit` (see the header) into their own manifest, then their judgement; fails when
+# the admission is refused.
+run_admission() {
+    local status=0 all_streams="$STREAMS"
+    STREAMS="$FABRIC_RUN_DIR/admission-streams.tsv"
+    admission_pass repeat "${ADMIT_RUNS[@]}"
+    if [[ ${#ADMIT_JUDGED[@]} -gt 0 ]]; then
+        admission_pass contention "${ADMIT_JUDGED[@]}"
+        admission_pass serial "${ADMIT_JUDGED[@]}"
+    fi
+    report_run admit || status=1
+    STREAMS="$all_streams"
+    if [[ $status -eq 0 ]]; then
+        echo "test.sh: admit: ADMITTED (build/admission-report.md)" >&2
+    else
+        echo "test.sh: admit: REFUSED (build/admission-report.md)" >&2
+    fi
+    return $status
 }
 
 # The calls suite's selector, anchored the same way: suites whose type name ends in `CallsTests`
@@ -917,6 +1103,30 @@ case "$SUITE" in
         for suite in unit integration interop calls system ui locale; do
             run_suite "$suite" || { echo "test.sh: suite $suite failed" >&2; OVERALL=1; }
         done ;;
+    affected)
+        if [[ $AFFECTED_EVERYTHING -eq 1 ]]; then
+            for suite in unit integration interop calls system ui locale; do
+                run_suite "$suite" || { echo "test.sh: suite $suite failed" >&2; OVERALL=1; }
+            done
+        else
+            # Each suite runs once, narrowed by its selection pattern the way a caller's --filter narrows it.
+            for entry in "${AFFECTED_SUITES[@]}"; do
+                USER_FILTERS=("${entry#*$'\t'}")
+                run_suite "${entry%%$'\t'*}" || { echo "test.sh: suite ${entry%%$'\t'*} failed" >&2; OVERALL=1; }
+            done
+            USER_FILTERS=()
+        fi ;;
+    admit) run_admission || exit 1 ;;
+    gate)
+        # Admission first (nothing to admit passes it): a refused change never waits for `all`.
+        if [[ ${#ADMIT_RUNS[@]} -gt 0 ]]; then
+            run_admission || exit 1
+        else
+            echo "test.sh: gate: nothing to admit: no test file or test-support module changed" >&2
+        fi
+        for suite in unit integration interop calls system ui locale; do
+            run_suite "$suite" || { echo "test.sh: suite $suite failed" >&2; OVERALL=1; }
+        done ;;
     cost)
         [[ ${#COST_SUITES[@]} -gt 0 ]] || COST_SUITES=(unit integration interop calls system ui locale)
         COST=1
@@ -927,7 +1137,7 @@ case "$SUITE" in
     *) run_suite "$SUITE" || OVERALL=1 ;;
 esac
 case "$SUITE" in
-    bench) ;;
+    bench | admit) ;;
     cost) report_run cost || OVERALL=1 ;;
     *) report_run run || OVERALL=1 ;;
 esac

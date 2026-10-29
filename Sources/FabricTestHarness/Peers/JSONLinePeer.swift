@@ -1,6 +1,5 @@
 package import FabricJSON
 internal import Foundation
-internal import Synchronization
 
 /// One counterpart process spoken to over JSON lines (ES 1.13.2): commands on its standard input, answers and
 /// events on its standard output, logs on its standard error.
@@ -15,54 +14,55 @@ internal import Synchronization
 /// Output is buffered from launch (`ManagedProcess.output`), so an event that happened before the test first
 /// looks is still there. Answers are found by id, events by name and predicate; nothing is consumed, so two
 /// assertions can look at the same event.
+///
+/// Nothing polls (ES 1.13.2): the peer watches its process's output, parses each line as it arrives and resumes the
+/// caller waiting for that answer id or event name. When the output ends (the counterpart died), every waiting
+/// caller fails with the process's exit and log tail. There is no per-wait deadline; a counterpart that never
+/// answers is a hang the test's guard reports, and cancelling the waiting task ends the wait with
+/// `HarnessFailure.cancelled`.
 package final class JSONLinePeer: Sendable {
     /// The counterpart process.
     package let process: ManagedProcess
 
-    /// Parsed output and the id counter.
-    private let state = Mutex<State>(State())
+    /// Parsed output, waiters and the id counter.
+    private let inbox: PeerInbox
 
     /// Talks to `process`, which must have been launched with `ProcessInput.commands` and
     /// `ProcessOutput.lines`.
     package init(process: ManagedProcess) {
         self.process = process
+        let inbox = PeerInbox()
+        self.inbox = inbox
+        process.output.watch(
+            LineWatcher(
+                onLine: { line in
+                    inbox.receive(line)
+                    return .keepWatching
+                },
+                onEnd: { inbox.end() }))
     }
 
-    /// Sends `command` and returns the `result` of its answer, waiting up to `timeout`.
+    /// Sends `command` and returns the `result` of its answer, waiting for it as long as the counterpart runs.
     ///
-    /// A counterpart that answers `ok: false` becomes `HarnessFailure.counterpart`; one that dies first
-    /// becomes `HarnessFailure.processExited` with its log tail.
-    package func send(
-        _ command: String, _ arguments: JSONValue = [:], timeout: Duration = .seconds(60)
-    ) async throws(HarnessFailure) -> JSONView {
-        let identifier = state.withLock { state in
-            defer { state.nextIdentifier += 1 }
-            return state.nextIdentifier
-        }
+    /// A counterpart that answers `ok: false` becomes `HarnessFailure.counterpart`; one whose output ends first
+    /// (it died) becomes `HarnessFailure.processExited` with its log tail.
+    package func send(_ command: String, _ arguments: JSONValue = [:]) async throws(HarnessFailure) -> JSONView {
+        let identifier = inbox.nextIdentifier()
         let message: JSONValue = ["id": .number(JSONNumber(identifier)), "cmd": .string(command), "args": arguments]
         try process.send(line: String(decoding: message.encoded(), as: UTF8.self))
-        let answer = try await eventuallyFinds("\(process.name) to answer \(command)", timeout: timeout, interval: .milliseconds(2)) {
-            () async throws -> Answer? in
-            drain()
-            if let answer = state.withLock({ $0.answers[identifier] }) {
-                return answer
-            }
-            if let exit = process.exit {
-                drain()
-                if let answer = state.withLock({ $0.answers[identifier] }) {
-                    return answer
-                }
-                throw HarnessFailure.processExited(name: process.name, exit: exit, logTail: process.logTail(lines: 50))
-            }
-            return nil
+        switch await inbox.answer(to: identifier) {
+        case .arrived(let answer):
+            return try answer.result()
+        case .ended:
+            throw await exitFailure()
+        case .cancelled:
+            throw .cancelled(what: "\(process.name) to answer \(command)")
         }
-        return try answer.result()
     }
 
     /// Every event received so far, in arrival order.
     package var events: [PeerEvent] {
-        drain()
-        return state.withLock { $0.events }
+        inbox.events
     }
 
     /// The events named `name` received so far.
@@ -70,62 +70,65 @@ package final class JSONLinePeer: Sendable {
         events.filter { $0.name == name }
     }
 
-    /// Waits for an event named `name` whose data satisfies `predicate`, and returns it.
+    /// Waits for an event named `name` whose data satisfies `predicate`, and returns it; an event that arrived
+    /// before the call counts.
+    ///
+    /// Each event of that name is checked once, as it arrives; a counterpart whose output ends first fails the
+    /// wait with its exit and log tail.
     package func waitForEvent(
-        named name: String, timeout: Duration = .seconds(30), where predicate: (JSONView) -> Bool = { _ in true }
+        named name: String, where predicate: (JSONView) -> Bool = { _ in true }
     ) async throws(HarnessFailure) -> PeerEvent {
-        try await eventuallyFinds("\(process.name) event \(name)", timeout: timeout, interval: .milliseconds(5)) {
-            () async throws -> PeerEvent? in
-            let found = events(named: name).first { predicate($0.data) }
-            if found == nil, let exit = process.exit {
-                throw HarnessFailure.processExited(name: process.name, exit: exit, logTail: process.logTail(lines: 50))
+        var position = 0
+        while true {
+            switch await inbox.event(named: name, from: position) {
+            case .arrived(let event, let index):
+                if predicate(event.data) {
+                    return event
+                }
+                position = index + 1
+            case .ended:
+                throw await exitFailure()
+            case .cancelled:
+                throw .cancelled(what: "\(process.name) event \(name)")
             }
-            return found
         }
     }
 
-    /// Asks the counterpart to shut down by closing its standard input, then makes sure it is gone, also when the
-    /// calling task is cancelled (`ManagedProcess.waitForExit(timeout:)`).
+    /// Asks the counterpart to shut down by closing its standard input, which is its lifeline, and returns once it
+    /// is gone, also when the calling task is cancelled (`ManagedProcess.exited()`). A counterpart a test froze with
+    /// `SIGSTOP` is let run first, so it can read the end of its input.
+    ///
+    /// A counterpart whose exit waits for another one's (an agent host standing by on the app host's `app.lock`
+    /// quits only once the app has) is stopped with the others through `stop(together:)` instead.
     package func stop() async {
-        process.closeInput()
-        if await process.waitForExit(timeout: .seconds(3)) == nil {
-            process.send(.kill)
-            _ = await process.waitForExit(timeout: .seconds(5))
+        await Self.stop(together: [self])
+    }
+
+    /// Stops `peers` as `stop()` does, but closes every one's input before it waits for any exit, and returns once
+    /// all are gone.
+    ///
+    /// Counterparts that wait for each other while they shut down then all end, in whatever order they were
+    /// started: an agent host whose account stands by on `app.lock` ends its lock wait only when the app host quits
+    /// (`HostProcess`), so stopping the agent alone first would wait for good. There is no deadline: each exit
+    /// follows from the closed inputs alone.
+    package static func stop(together peers: [JSONLinePeer]) async {
+        for peer in peers {
+            peer.process.send(.resume)
+            peer.process.closeInput()
+        }
+        for peer in peers {
+            _ = await peer.process.exited()
         }
     }
 
-    /// Parses the output lines that arrived since the last call.
-    private func drain() {
-        state.withLock { state in
-            for line in process.output.lines(from: state.consumedLines) {
-                state.consumedLines += 1
-                guard let document = try? JSONDocument.parse(Array(line.utf8)) else {
-                    continue
-                }
-                let root = document.root
-                if let event = root[JSONKey("event")], let name = try? event.string(), let data = root[JSONKey("data")] {
-                    state.events.append(PeerEvent(name: name, data: data))
-                } else if let identifier = root[JSONKey("id")].flatMap({ try? $0.int64() }) {
-                    state.answers[Int(identifier)] = Answer(document: document)
-                }
-            }
-        }
-    }
-
-    /// Parsed output.
-    private struct State {
-        /// The next command id.
-        var nextIdentifier = 1
-        /// Output lines already parsed.
-        var consumedLines = 0
-        /// Answers by command id.
-        var answers: [Int: Answer] = [:]
-        /// Events in arrival order.
-        var events: [PeerEvent] = []
+    /// The failure of a wait whose counterpart's output ended: its exit, once the kernel reported it, and its log.
+    private func exitFailure() async -> HarnessFailure {
+        let exit = await process.exited()
+        return .processExited(name: process.name, exit: exit, logTail: process.logTail(lines: 50))
     }
 
     /// One answer line.
-    private struct Answer: Sendable {
+    struct Answer: Sendable {
         /// The whole line.
         let document: JSONDocument
 

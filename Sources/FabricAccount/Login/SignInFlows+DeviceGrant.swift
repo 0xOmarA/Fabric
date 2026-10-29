@@ -42,7 +42,7 @@ extension SignInFlows {
 
     /// Waits `interval`, then asks the token endpoint once; pending answers poll again.
     private func poll(
-        _ request: OAuthToken, on homeserver: HomeserverURL, interval: Duration, until deadline: ElapsedInstant
+        _ request: OAuthToken, on homeserver: HomeserverURL, interval: Duration, until deadline: ClockReading
     ) async throws(OAuthFailure) -> Received<OAuthTokenResponse> {
         let wake = clock.now.advanced(by: interval)
         guard wake < deadline else {

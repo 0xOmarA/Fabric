@@ -78,6 +78,8 @@ package final class RegistrationModel: StateModel<RegistrationFormState> {
         self.stages = stages
         self.deviceName = deviceName
         super.init(.filling(nil))
+        settles(on: tasks)
+        settles(on: creations)
     }
 
     /// The number of tasks still running (tests and diagnostics): zero means every started attempt, stale ones
