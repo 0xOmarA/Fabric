@@ -16,7 +16,7 @@ package import Foundation
 /// ```swift
 /// let context = SendContext(device: own, sender: coordinator, transfers: coordinator, facts: roomFacts, encryption: service,
 ///                           verification: flows, custody: mirror, readers: readers, feed: feed, staging: paths.staging,
-///                           temporary: .current, uploadLimit: StoredUploadLimit(), homeserverClock: clock)
+///                           temporary: .current, uploadLimit: StoredUploadLimit(), homeserverClock: clock, time: lease.time)
 /// try SendPipeline(context: context).register(into: &kinds)
 /// ```
 package struct SendContext: Sendable {
@@ -54,7 +54,7 @@ package struct SendContext: Sendable {
     package init(
         device: OwnDevice, sender: any RequestSender, transfers: any TransferSender, facts: any RoomFactsSource, encryption: EncryptionService,
         verification: VerificationService, custody: any SendCustody, readers: ReaderPool, feed: ChangeFeed, staging: URL, temporary: TemporaryPlaintextRoot,
-        uploadLimit: any UploadLimitSource, homeserverClock: any HomeserverClock, time: TimeSource = .system
+        uploadLimit: any UploadLimitSource, homeserverClock: any HomeserverClock, time: TimeSource
     ) {
         self.device = device
         self.sender = sender

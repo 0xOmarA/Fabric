@@ -18,7 +18,7 @@ internal import os
 /// the directory search, an idempotent read through the request coordinator.
 ///
 /// ```swift
-/// let model = CreateRoomModel(creator: RoomFormBackends(surface: surface, sender: sender).creator)
+/// let model = CreateRoomModel(creator: RoomFormBackends(surface: surface, sender: sender).creator, time: time)
 /// ```
 nonisolated package struct RoomFormBackends: Sendable {
     /// The account's user.

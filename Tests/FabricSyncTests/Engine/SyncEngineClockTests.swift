@@ -3,6 +3,7 @@ import FabricCore
 import FabricStore
 import FabricSync
 import FabricTestScratchTesting
+import FabricTestTime
 import Synchronization
 import Testing
 
@@ -18,10 +19,10 @@ struct SyncEngineClockTests {
         let local = try await LocalEngine.make()
         local.server.answer(since: nil, with: .body(SyntheticSync.response(nextBatch: "s1")))
         local.server.answer(since: "s1", with: .body(SyntheticSync.response(nextBatch: "s1")))
-        let clock = ImmediateClock()
+        let clock = ManualTimeSource()
         let time = clock.timeSource
         let start = time.continuousNow
-        try await clock.sleep(until: clock.now.advanced(by: .seconds(3_600)), tolerance: nil)
+        await clock.advance(by: .seconds(3_600))
         let beginnings = InstantLog()
         let contexts = CommitContextSource { now in
             beginnings.append(now)
@@ -46,10 +47,10 @@ struct SyncEngineClockTests {
         try await local.storePosition(token: "old", epoch: 4, digest: Array(repeating: 7, count: 32))
         local.server.answer(since: nil, with: .body(SyntheticSync.response(nextBatch: "fresh")))
         local.server.answer(since: "fresh", with: .body(SyntheticSync.response(nextBatch: "fresh")))
-        let clock = ImmediateClock()
+        let clock = ManualTimeSource()
         let time = clock.timeSource
         let start = time.continuousNow
-        try await clock.sleep(until: clock.now.advanced(by: .seconds(3_600)), tolerance: nil)
+        await clock.advance(by: .seconds(3_600))
 
         // Act
         _ = try await local.run(observer: LoopObserver(), time: time) {
@@ -77,10 +78,10 @@ struct SyncEngineClockTests {
         local.server.answer(since: nil, with: .body(SyntheticSync.response(nextBatch: "fresh")))
         local.server.answer(since: "fresh", with: .body(SyntheticSync.response(nextBatch: "fresh")))
         local.server.answerJoinedRooms([])
-        let clock = ImmediateClock()
+        let clock = ManualTimeSource()
         let time = clock.timeSource
         let start = time.continuousNow
-        try await clock.sleep(until: clock.now.advanced(by: .seconds(3_600)), tolerance: nil)
+        await clock.advance(by: .seconds(3_600))
 
         // Act
         _ = try await local.run(observer: LoopObserver(), time: time) {
@@ -104,10 +105,10 @@ struct SyncEngineClockTests {
         local.server.answer(since: "s1", with: .body(SyntheticSync.response(nextBatch: "s1")))
         try await local.sync { snapshot throws(StoreFailure) in try CatchUpScript.position(snapshot) == "s1" }
         local.server.answerChunk(of: room, with: SyntheticSync.room(room, state: state, timeline: [SyntheticSync.message("$b1", sender: me, body: "hello")]))
-        let clock = ImmediateClock()
+        let clock = ManualTimeSource()
         let time = clock.timeSource
         let start = time.continuousNow
-        try await clock.sleep(until: clock.now.advanced(by: .seconds(3_600)), tolerance: nil)
+        await clock.advance(by: .seconds(3_600))
 
         // Act
         let report = try await BootstrapJob(parts: local.parts(time: time), stop: SyncStopSwitch()).drain()

@@ -4,6 +4,7 @@ import FabricCore
 import FabricPlatform
 import Foundation
 import Synchronization
+import FabricTestTime
 import Testing
 
 @testable import FabricUI
@@ -137,8 +138,8 @@ struct SessionsAndLogExportTests {
     ]
 
     /// A pane over `manager`.
-    private static func model(_ manager: ScriptedDeviceManager, clock: ManualTestClock = ManualTestClock()) -> SessionsModel {
-        SessionsModel(manager: manager, stages: UIAStageModel(), clock: clock)
+    private static func model(_ manager: ScriptedDeviceManager, time: ManualTimeSource = ManualTimeSource()) -> SessionsModel {
+        SessionsModel(manager: manager, stages: UIAStageModel(), time: time.timeSource)
     }
 
     /// The pane lists the sessions, and a failed or silent list shows a retry state.
@@ -240,20 +241,20 @@ struct SessionsAndLogExportTests {
     @Test(.timeLimit(.minutes(1))) func silentRenameTimesOut() async throws {
         // Arrange
         let release = Gate()
-        let clock = ManualTestClock()
+        let time = ManualTimeSource()
         let manager = ScriptedDeviceManager(
             listing: .listed(Self.sessions),
             rename: {
                 await release.wait()
                 return .done
             })
-        let model = Self.model(manager, clock: clock)
+        let model = Self.model(manager, time: time)
         model.rename(Self.sessions[1].id, to: "Phone")
         await manager.waitForCalls(1)
-        await yieldUntil { clock.sleeperCount > 0 }
+        await time.clock(of: .continuous).sleepers(atLeast: 1)
 
         // Act
-        clock.advance(by: SessionsModel.limit)
+        await time.advance(by: SessionsModel.limit)
         let state = await awaitState(of: model) { $0.notice != nil }
         await release.open()
 
@@ -449,7 +450,7 @@ struct SessionsAndLogExportTests {
         // Arrange
         let target = URL(filePath: "/logs.txt")
         let exporter = ScriptedLogExporter { .written(LogExportSummary(scope: .thisProcess, entries: 42)) }
-        let model = LogExportModel(exporter: exporter)
+        let model = LogExportModel(exporter: exporter, time: ManualTimeSource().timeSource)
 
         // Act
         model.begin(chooser: FixedFileChooser(destination: nil, source: nil))
@@ -470,19 +471,20 @@ struct SessionsAndLogExportTests {
         // Arrange
         let target = URL(filePath: "/logs.txt")
         let release = Gate()
-        let clock = ManualTestClock()
-        let failing = LogExportModel(exporter: ScriptedLogExporter { .failed(.destinationUnwritable) })
+        let time = ManualTimeSource()
+        let failing = LogExportModel(exporter: ScriptedLogExporter { .failed(.destinationUnwritable) }, time: ManualTimeSource().timeSource)
         let exporter = ScriptedLogExporter {
             await release.wait()
             return .written(LogExportSummary(scope: .thisProcess, entries: 0))
         }
-        let silent = LogExportModel(exporter: exporter, clock: clock)
+        let silent = LogExportModel(exporter: exporter, time: time.timeSource)
         failing.begin(chooser: FixedFileChooser(destination: target, source: nil))
         silent.begin(chooser: FixedFileChooser(destination: target, source: nil))
-        await yieldUntil { !exporter.destinations.isEmpty && clock.sleeperCount > 0 }
+        await time.clock(of: .continuous).sleepers(atLeast: 1)
+        await yieldUntil { !exporter.destinations.isEmpty }
 
         // Act
-        clock.advance(by: LogExportModel.limit)
+        await time.advance(by: LogExportModel.limit)
         let failed = await awaitState(of: failing) { if case .finished = $0 { true } else { false } }
         let timedOut = await awaitState(of: silent) { if case .finished = $0 { true } else { false } }
         await release.open()

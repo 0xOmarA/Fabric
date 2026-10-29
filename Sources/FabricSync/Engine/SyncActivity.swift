@@ -108,6 +108,15 @@ package protocol SyncObserver: Sendable {
     func health(_ health: SyncHealth)
     /// The stream's freshness changed.
     func freshness(_ freshness: StreamFreshness)
+    /// A committed unit held malformed timeline items, delivered by the request carrying `trace` (backbone 7.1, 8.2;
+    /// PN-S15): reported once per committed unit, beside its log line.
+    func malformedTimeline(_ items: MalformedTimelineItems, trace: TraceID)
+}
+
+/// Observers that keep no record of malformed items: the log line is their only trace.
+extension SyncObserver {
+    /// Ignored.
+    package func malformedTimeline(_ items: MalformedTimelineItems, trace: TraceID) {}
 }
 
 /// An observer that discards everything.

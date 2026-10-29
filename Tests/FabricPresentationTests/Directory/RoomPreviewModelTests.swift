@@ -4,6 +4,7 @@ import FabricJSON
 import FabricPresentation
 import FabricProtocol
 import FabricSync
+import FabricTestTime
 import Synchronization
 import Testing
 
@@ -25,7 +26,7 @@ struct RoomPreviewModelTests {
         let previews = ScriptedPreviews()
         previews.answer(.room(Self.first), summary: .success(PreviewSamples.summary(Self.first, worldReadable: true)))
         previews.answerPeek(Self.first, .success(RoomPeek(events: [], state: [], end: "t1")))
-        let model = RoomPreviewModel(source: previews)
+        let model = RoomPreviewModel(source: previews, time: ManualTimeSource().timeSource)
 
         // Act
         model.open(.room(Self.first), via: [])
@@ -49,7 +50,7 @@ struct RoomPreviewModelTests {
         // Arrange
         let previews = ScriptedPreviews()
         previews.answer(.room(Self.first), summary: .success(PreviewSamples.summary(Self.first, worldReadable: false, joinRule: .invite)))
-        let model = RoomPreviewModel(source: previews)
+        let model = RoomPreviewModel(source: previews, time: ManualTimeSource().timeSource)
 
         // Act
         model.open(.room(Self.first), via: [])
@@ -71,7 +72,7 @@ struct RoomPreviewModelTests {
         let previews = ScriptedPreviews()
         previews.answer(.room(Self.first), summary: .success(PreviewSamples.summary(Self.first, worldReadable: true)))
         previews.answerPeek(Self.first, .failure(.rejected(.forbidden, status: 403)))
-        let model = RoomPreviewModel(source: previews)
+        let model = RoomPreviewModel(source: previews, time: ManualTimeSource().timeSource)
 
         // Act
         model.open(.room(Self.first), via: [])
@@ -90,7 +91,7 @@ struct RoomPreviewModelTests {
             .rejected(.notFound, status: 404), .rejected(.forbidden, status: 403), .rejected(.tooLarge, status: 413),
             .serverUnavailable(status: 502), .connectivity(.dns),
         ]
-        let model = RoomPreviewModel(source: previews)
+        let model = RoomPreviewModel(source: previews, time: ManualTimeSource().timeSource)
         var labels: [String] = []
 
         // Act
@@ -113,7 +114,7 @@ struct RoomPreviewModelTests {
         let previews = ScriptedPreviews()
         previews.answer(.room(Self.first), summary: .success(PreviewSamples.summary(Self.first, worldReadable: false)), held: true)
         previews.answer(.room(Self.second), summary: .success(PreviewSamples.summary(Self.second, worldReadable: false)))
-        let model = RoomPreviewModel(source: previews)
+        let model = RoomPreviewModel(source: previews, time: ManualTimeSource().timeSource)
         model.open(.room(Self.first), via: [])
         await previews.untilHeld()
 
@@ -137,7 +138,7 @@ struct RoomPreviewModelTests {
         // Arrange
         let previews = ScriptedPreviews()
         previews.answer(.room(Self.first), summary: .success(PreviewSamples.summary(Self.first, worldReadable: false)), held: true)
-        let model = RoomPreviewModel(source: previews)
+        let model = RoomPreviewModel(source: previews, time: ManualTimeSource().timeSource)
         model.open(.room(Self.first), via: [])
         await previews.untilHeld()
 
@@ -205,7 +206,7 @@ extension RoomPreviewModelTests {
         previews.answer(.room(Self.first), summary: .success(PreviewSamples.summary(Self.first, worldReadable: true)))
         previews.answerPeek(Self.first, .success(RoomPeek(events: [first], state: [], end: "t1")))
         previews.answerPolls(Self.first, [.success(RoomPeek(events: [second], state: [], end: "t2"))])
-        let model = RoomPreviewModel(source: previews)
+        let model = RoomPreviewModel(source: previews, time: ManualTimeSource().timeSource)
 
         // Act
         model.open(.room(Self.first), via: [])
@@ -227,7 +228,7 @@ extension RoomPreviewModelTests {
         previews.answer(.room(Self.first), summary: .success(PreviewSamples.summary(Self.first, worldReadable: true)))
         previews.answerPeek(Self.first, .success(RoomPeek(events: [first], state: [], end: "t1")))
         previews.answerPolls(Self.first, [.success(RoomPeek(events: [], state: [], end: nil)), .success(RoomPeek(events: [second], state: [], end: nil))])
-        let model = RoomPreviewModel(source: previews)
+        let model = RoomPreviewModel(source: previews, time: ManualTimeSource().timeSource)
 
         // Act
         model.open(.room(Self.first), via: [])
@@ -246,7 +247,7 @@ extension RoomPreviewModelTests {
         let previews = ScriptedPreviews()
         previews.answer(.room(Self.first), summary: .success(PreviewSamples.summary(Self.first, worldReadable: true)))
         previews.answerPeek(Self.first, .success(RoomPeek(events: [], state: [], end: "t1")))
-        let model = RoomPreviewModel(source: previews)
+        let model = RoomPreviewModel(source: previews, time: ManualTimeSource().timeSource)
         model.open(.room(Self.first), via: [])
         await previews.untilPolled(1)
 
@@ -268,7 +269,7 @@ extension RoomPreviewModelTests {
         let previews = ScriptedPreviews()
         previews.answer(.room(Self.first), summary: .success(PreviewSamples.summary(Self.first, worldReadable: true)))
         previews.answerPeek(Self.first, .success(RoomPeek(events: [], state: [], end: "t1")))
-        let model = RoomPreviewModel(source: previews)
+        let model = RoomPreviewModel(source: previews, time: ManualTimeSource().timeSource)
         let started = ObservedChanges()
         let ended = ObservedChanges()
 
@@ -295,7 +296,7 @@ extension RoomPreviewModelTests {
         previews.answer(.room(Self.first), summary: .success(PreviewSamples.summary(Self.first, worldReadable: true)))
         previews.answerPeek(Self.first, .success(RoomPeek(events: [], state: [], end: "t1")))
         previews.answer(.room(Self.second), summary: .success(PreviewSamples.summary(Self.second, worldReadable: false)))
-        let model = RoomPreviewModel(source: previews)
+        let model = RoomPreviewModel(source: previews, time: ManualTimeSource().timeSource)
         model.open(.room(Self.first), via: [])
         await previews.untilPolled(1)
 
@@ -328,7 +329,7 @@ extension RoomPreviewModelTests {
         previews.answerPolls(
             Self.first,
             [.failure(.connectivity(.dns)), .failure(.serverUnavailable(status: 502)), .success(RoomPeek(events: [second], state: [], end: "t2"))])
-        let model = RoomPreviewModel(source: previews, clock: clock)
+        let model = RoomPreviewModel(source: previews, time: TimeSource(continuous: clock, suspending: clock))
 
         // Act
         model.open(.room(Self.first), via: [])
@@ -351,7 +352,7 @@ extension RoomPreviewModelTests {
         previews.answer(.room(Self.first), summary: .success(PreviewSamples.summary(Self.first, worldReadable: true)))
         previews.answerPeek(Self.first, .success(RoomPeek(events: [first], state: [], end: "t1")))
         previews.answerPolls(Self.first, [.failure(.rejected(.forbidden, status: 403))])
-        let model = RoomPreviewModel(source: previews)
+        let model = RoomPreviewModel(source: previews, time: ManualTimeSource().timeSource)
 
         // Act
         model.open(.room(Self.first), via: [])

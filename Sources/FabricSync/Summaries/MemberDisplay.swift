@@ -20,7 +20,8 @@ internal import FabricStore
 /// try MemberDisplay.update(room: nid, commit: commit, scopes: [.room(id)], in: &txn)
 /// ```
 enum MemberDisplay {
-    /// Members read per batch of a chunked rebuild, between two checks of its budget.
+    /// Members read per batch of a chunked rebuild, between two checks of its budget (it divides
+    /// `RoomRebuildBudget.standard`).
     static let rebuildBatch: Int64 = 250
 
     /// The names of `members`, by member.
@@ -68,11 +69,19 @@ enum MemberDisplay {
     }
 
     /// Rewrites the names of the room's members after `cursor` (from the first member when `nil`), a batch at a
-    /// time in user order, until `budget` is spent or every member is written; each batch also deletes the
-    /// stored names of its span of users whose member row is gone. Returns the last user written while members
-    /// remain.
+    /// time in user order, until the batches walked `budget.keys` members or every member is written; each batch
+    /// also deletes the stored names of its span of users whose member row is gone. Returns the last user written
+    /// while members remain.
     static func rebuildChunk(
         room: RoomNid, after cursor: UserNid?, within budget: RoomRebuildBudget, scopes: Set<DirtyScope>, in txn: inout WriteTransaction
+    ) throws(StoreFailure) -> MemberNamesProgress {
+        try rebuildChunk(room: room, after: cursor, within: budget, walked: 0, scopes: scopes, in: &txn)
+    }
+
+    /// The chunk's batches after `walked` members were walked in it.
+    private static func rebuildChunk(
+        room: RoomNid, after cursor: UserNid?, within budget: RoomRebuildBudget, walked: Int, scopes: Set<DirtyScope>,
+        in txn: inout WriteTransaction
     ) throws(StoreFailure) -> MemberNamesProgress {
         let bindings = MemberBatchBindings(room: room, after: cursor, limit: rebuildBatch)
         let batch = try txn.query(bindings.query, bindings)
@@ -86,10 +95,11 @@ enum MemberDisplay {
         let last = batch.count < rebuildBatch ? nil : batch.last?.state.input.user
         let span = UserSpan(after: cursor, through: last)
         try txn.execute(span.orphanDelete, Parameters(room, span), effect: .changes([.summary: scopes]))
-        switch (last, budget.isSpent) {
+        let total = walked + batch.count
+        switch (last, budget.isSpent(after: total)) {
         case (.none, _): return .finished
         case (.some(let last), true): return .more(after: last)
-        case (.some(let last), false): return try rebuildChunk(room: room, after: last, within: budget, scopes: scopes, in: &txn)
+        case (.some(let last), false): return try rebuildChunk(room: room, after: last, within: budget, walked: total, scopes: scopes, in: &txn)
         }
     }
 
