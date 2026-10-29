@@ -67,6 +67,11 @@ package final class MemberListViewController: NSViewController, FrameClient {
         scrollView.frame = NSRect(x: 0, y: 0, width: view.bounds.width, height: view.bounds.height - height)
     }
 
+    /// The list shown, if any (tests and diagnostics: what the list asked for and which read it shows).
+    package var shownModel: MemberListModel? {
+        model
+    }
+
     /// Shows `model`'s members.
     package func show(_ model: MemberListModel) {
         self.model = model

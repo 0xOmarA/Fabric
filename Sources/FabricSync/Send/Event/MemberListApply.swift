@@ -21,18 +21,32 @@ enum MemberListApply {
         guard try MemberCapture.read(nid, in: txn) == fetch.capture else {
             return
         }
-        let commit = try PendingCommit.read(in: txn)
+        try write(events.map(\.event), room: room, nid: nid, issuedAt: fetch.issuedAt, in: &txn)
+        try complete(room: room, nid: nid, in: &txn)
+    }
+
+    /// Writes the member events of `room` among `events` as current state with the stream-wins rule: a key the stream
+    /// wrote after `issuedAt` keeps the stream's value. Every other event is skipped. `sync.loadMembers` writes its
+    /// parts with it (DC 9.3).
+    static func write(_ events: [Decoded<TimelineEvent>], room: RoomId, nid: RoomNid, issuedAt: CommitSeq, in txn: inout WriteTransaction)
+        throws(StoreFailure)
+    {
         let context = StateWriteContext(
-            room: room, nid: nid, commit: commit, rules: try StateValidationRules.stored(room: nid, in: txn),
-            protection: .streamWins(issuedAt: fetch.issuedAt), arrival: .fetchedById, evidence: .stateEndpointEvent)
+            room: room, nid: nid, commit: try PendingCommit.read(in: txn), rules: try StateValidationRules.stored(room: nid, in: txn),
+            protection: .streamWins(issuedAt: issuedAt), arrival: .fetchedById, evidence: .stateEndpointEvent)
         for event in events {
-            guard case .valid(let valid, _) = event.event, valid.room == room, valid.type.rawValue == StateTypes.member,
-                case .item(let item) = StateItem.reading(event.event, room: room)
+            guard case .valid(let valid, _) = event, valid.room == room, valid.type.rawValue == StateTypes.member,
+                case .item(let item) = StateItem.reading(event, room: room)
             else {
                 continue
             }
             _ = try RoomStateWriter.write(item, as: .snapshot, context: context, in: &txn)
         }
+    }
+
+    /// Marks `room`'s member list complete as of this transaction's commit.
+    static func complete(room: RoomId, nid: RoomNid, in txn: inout WriteTransaction) throws(StoreFailure) {
+        let commit = try PendingCommit.read(in: txn)
         try RoomMetaStore.updateMemberCoverage(.complete(asOf: commit), commit: commit, room: room, nid: nid, in: &txn)
     }
 }
