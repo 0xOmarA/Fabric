@@ -107,7 +107,7 @@ struct EngineOwner: Sendable {
             verification: VerificationService(
                 device: own, creator: IntentCreator(kinds: kinds), clock: LocalHomeserverClock(), room: UnavailableRoomTransport(),
                 release: BlockedSendRelease(
-                    context: EncryptionContext(device: own, facts: DCRoomFacts(account: fixture.alice), homeserverClock: LocalHomeserverClock(), time: .system), kinds: kinds)),
+                    context: EncryptionContext(device: own, facts: DCRoomFacts(account: fixture.alice), policy: FixedSharingPolicy(.crossSignedOrIdentityless), homeserverClock: LocalHomeserverClock(), time: .system), kinds: kinds)),
             kinds: kinds, user: fixture.alice, role: role,
             time: time ?? fixture.net.clocks.timeSource, observer: observer, ephemeral: ephemeral, jitter: .none)
     }

@@ -24,26 +24,29 @@ struct ExchangeEffectsTests {
                     options: ReadOptions(base: fixture.options(dependency: dependency), negativeCaching: .key(.profile(user))))
             }.failure
         }
-        async let first = read(.remoteServer(remote))
-        async let second = read(.remoteServer(remote))
-        async let third = read(.remoteServer(remote))
+        let callers = (0..<3).map { _ in fixture.start("test.read") { await read(.remoteServer(remote)) } }
         let exchange = await fixture.transport.next()
-        await fixture.waitForJoinedCallers(3)
+        await fixture.settle()
         let requestsWhileShared = fixture.transport.requests.count
+        let joined = fixture.coordinator.callersInFlight
 
         // Act
         exchange.respond(status: 503, headers: ["Content-Type": "text/html"], body: "<html>busy</html>")
-        let failures = [await first, await second, await third]
+        var failures: [NetworkFailure?] = []
+        for caller in callers {
+            failures.append(await caller.value)
+        }
         let breaker = fixture.coordinator.breakers.state(of: remote)
         let connectivity = await fixture.coordinator.connectivity(of: fixture.homeserver)
-        fixture.clock.advance(by: .seconds(59))
+        await fixture.advance(by: .seconds(60) - .nanoseconds(1))
         let cachedBeforeBackoffEnds = await read(.homeserverOnly)
         let requestsBeforeBackoffEnds = fixture.transport.requests.count
-        fixture.clock.advance(by: .seconds(1))
+        await fixture.advance(by: .nanoseconds(1))
         let afterBackoff = await read(.homeserverOnly)
 
         // Assert
         #expect(requestsWhileShared == 1)
+        #expect(joined == 3)
         #expect(failures == Array(repeating: .serverUnavailable(status: 503), count: 3))
         #expect(breaker == .closed(consecutiveFailures: 1))
         #expect(connectivity == .online)
@@ -70,21 +73,24 @@ struct ExchangeEffectsTests {
                     options: ReadOptions(base: fixture.options(), negativeCaching: .key(.profile(user))))
             }.failure
         }
-        async let first = read()
-        async let second = read()
-        async let third = read()
+        let callers = (0..<3).map { _ in fixture.start("test.read") { await read() } }
         let exchange = await fixture.transport.next()
-        await fixture.waitForJoinedCallers(3)
+        await fixture.settle()
         let requestsWhileShared = fixture.transport.requests.count
+        let joined = fixture.coordinator.callersInFlight
 
         // Act
         exchange.fail(.cannotConnectToHost, start: .notStarted)
-        let failures = [await first, await second, await third]
+        var failures: [NetworkFailure?] = []
+        for caller in callers {
+            failures.append(await caller.value)
+        }
         let connectivity = await fixture.coordinator.connectivity(of: fixture.homeserver)
 
         // Assert
         #expect(online.failure == nil)
         #expect(requestsWhileShared == 2)
+        #expect(joined == 3)
         #expect(failures == Array(repeating: .connectivity(.refused), count: 3))
         #expect(connectivity == .online)
     }
@@ -96,28 +102,28 @@ struct ExchangeEffectsTests {
         let fixture = try CoordinatorFixture()
         let dead = try ServerName("dead.test")
         let users = try (0..<6).map { try UserId("@u\($0):dead.test") }
-        async let failures = withTaskGroup(of: NetworkFailure?.self, returning: [NetworkFailure?].self) { group in
-            for user in users {
-                group.addTask {
-                    await outcome { () throws(NetworkFailure) in
-                        try await fixture.coordinator.read(
-                            GetUserProfile(userId: user), scope: fixture.scope,
-                            options: ReadOptions(base: fixture.options(dependency: .remoteServer(dead))))
-                    }.failure
-                }
+        let callers = users.map { user in
+            fixture.start("test.read") {
+                await outcome { () throws(NetworkFailure) in
+                    try await fixture.coordinator.read(
+                        GetUserProfile(userId: user), scope: fixture.scope,
+                        options: ReadOptions(base: fixture.options(dependency: .remoteServer(dead))))
+                }.failure
             }
-            return await group.reduce(into: []) { $0.append($1) }
         }
         let exchanges = await fixture.transport.next(6)
 
         // Act
         exchanges.forEach { $0.respond(status: 502, body: "") }
-        let results = await failures
+        var results: [NetworkFailure?] = []
+        for caller in callers {
+            results.append(await caller.value)
+        }
         let state = fixture.coordinator.breakers.state(of: dead)
 
         // Assert
         #expect(results == Array(repeating: .serverUnavailable(status: 502), count: 6))
-        #expect(state == .open(until: NetInstant(sinceOrigin: .seconds(30)), level: 0))
+        #expect(state == .open(until: ClockReading(sinceOrigin: .seconds(30)), level: 0))
     }
 
     /// In a half-open breaker a late failure of a regular request changes nothing, the probe's deadline
@@ -130,7 +136,7 @@ struct ExchangeEffectsTests {
         for _ in 0..<3 {
             breakers.record(RemoteServerOutcome(server: dead, result: .failed, pass: .regular))
         }
-        fixture.clock.advance(by: .seconds(30))
+        await fixture.advance(by: .seconds(30))
         let probe = breakers.admission(for: dead)
 
         // Act
@@ -142,8 +148,8 @@ struct ExchangeEffectsTests {
         // Assert
         #expect(probe == .probe)
         #expect(afterLateFailure == .halfOpen(level: 0))
-        #expect(admissionAfterLateFailure == .blocked(until: NetInstant(sinceOrigin: .seconds(60))))
-        #expect(breakers.state(of: dead) == .open(until: NetInstant(sinceOrigin: .seconds(90)), level: 1))
+        #expect(admissionAfterLateFailure == .blocked(until: ClockReading(sinceOrigin: .seconds(60))))
+        #expect(breakers.state(of: dead) == .open(until: ClockReading(sinceOrigin: .seconds(90)), level: 1))
     }
 
     /// A read issued after the only caller of an identical read left, while the transport has not yet
@@ -158,20 +164,22 @@ struct ExchangeEffectsTests {
                 try await fixture.coordinator.read(GetCapabilities(), scope: fixture.scope, options: ReadOptions(base: fixture.options()))
             }.failure
         }
-        let leaving = Task { await read() }
+        let leaving = fixture.start("test.leaving") { await read() }
         let cancelled = await fixture.transport.next()
         leaving.cancel()
         let left = await leaving.value
 
         // Act
-        async let again = read()
-        await settle()
+        let again = fixture.start("test.again") { await read() }
+        await fixture.settle()
+        let requestsBeforeCompletion = fixture.transport.requests.count
         cancelled.finishCancellation()
-        let answer = await again
+        let answer = await again.value
 
         // Assert
         #expect(left == .cancelled)
         #expect(cancelled.ending == .cancelled)
+        #expect(requestsBeforeCompletion == 2)
         #expect(answer == nil)
         #expect(fixture.transport.requests.count == 2)
     }

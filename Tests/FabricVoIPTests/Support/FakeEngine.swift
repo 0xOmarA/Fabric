@@ -1,3 +1,4 @@
+import FabricCore
 import FabricProtocol
 import FabricVoIP
 import Synchronization
@@ -90,8 +91,8 @@ final class FakeEngine: CallMediaEngine {
             state.next += 1
             let session = MediaSessionID(state.next)
             state.requests[session] = request
-            let (stream, continuation) = AsyncStream.makeStream(of: CallMediaEvent.self)
-            state.streams[session] = EventStream(stream: stream, continuation: continuation)
+            let events = TrackedStream<CallMediaEvent>.makeStream()
+            state.streams[session] = EventStream(stream: events.stream, continuation: events.continuation)
             state.operations.append(.prepare(session))
             return session
         }
@@ -152,8 +153,13 @@ final class FakeEngine: CallMediaEngine {
     }
 
     /// The session's stream; a finished one for an unknown session.
-    func events(_ session: MediaSessionID) -> AsyncStream<CallMediaEvent> {
-        state.withLock { $0.streams[session]?.stream } ?? AsyncStream { $0.finish() }
+    func events(_ session: MediaSessionID) -> TrackedStream<CallMediaEvent> {
+        if let stream = state.withLock({ $0.streams[session]?.stream }) {
+            return stream
+        }
+        let finished = TrackedStream<CallMediaEvent>.makeStream()
+        finished.continuation.finish()
+        return finished.stream
     }
 
     /// Ends a session and finishes its stream.
@@ -249,7 +255,7 @@ private enum PrepareHold: Sendable, Equatable {
 /// One session's event stream.
 private struct EventStream: Sendable {
     /// The stream handed to the registry.
-    let stream: AsyncStream<CallMediaEvent>
+    let stream: TrackedStream<CallMediaEvent>
     /// Its feeding side.
-    let continuation: AsyncStream<CallMediaEvent>.Continuation
+    let continuation: TrackedStream<CallMediaEvent>.Continuation
 }

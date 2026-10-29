@@ -3,8 +3,8 @@ import FabricCore
 internal import os
 
 /// Coordinator retries for reads that ask for them (`CoordinatorRetry.retryRead`, ES 1.3.6): every delay
-/// and every give-up comes from `RetryPolicy.decide`; side effects are retried by the intent engine with the
-/// same committed bytes, and `/sync` by DC's engine.
+/// and every give-up comes from `RetryPolicy.decide`, with the jitter of `CoordinatorConfiguration.jitter`; side
+/// effects are retried by the intent engine with the same committed bytes, and `/sync` by DC's engine.
 extension RequestCoordinator {
     /// Runs `endpoint` until it succeeds, fails with a class the policy does not retry, or the caller is
     /// cancelled.
@@ -42,14 +42,14 @@ extension RequestCoordinator {
         if case .protocolViolation = failure, attempt.ordinal >= Self.protocolViolationFaultThreshold {
             Log.network.fault("read keeps answering undecodable bodies after \(attempt.ordinal, privacy: .public) attempts")
         }
-        switch failure.failureClass.map({ RetryPolicy.decide($0, profile: profile, attempt: attempt, idempotency: .idempotent, jitter: .random()) }) {
+        switch failure.failureClass.map({ RetryPolicy.decide($0, profile: profile, attempt: attempt, idempotency: .idempotent, jitter: configuration.jitter.next()) }) {
         case .none:
             throw failure
         case .retry(let delay), .verifyThenRetry(let delay):
             if case .rateLimited = failure {
                 return attempt
             }
-            try await sleep(delay)
+            try await pause(for: delay)
             return attempt.next
         case .waitForConnectivity:
             return try await waitForConnectivity(profile: profile, attempt: attempt)
@@ -74,13 +74,14 @@ extension RequestCoordinator {
         case .unsatisfied:
             return attempt
         case .satisfied:
-            try await sleep(RetryPolicy.backoff(profile: profile, attempt: attempt, jitter: .random()))
+            try await pause(for: RetryPolicy.backoff(profile: profile, attempt: attempt, jitter: configuration.jitter.next()))
             return attempt.next
         }
     }
 
-    /// Sleeps on the coordinator's clock; `.cancelled` when the caller is cancelled first.
-    private func sleep(_ duration: Duration) async throws(NetworkFailure) {
+    /// Waits `duration` out on the coordinator's clock, so a manual clock decides when a retry goes; `.cancelled`
+    /// when the caller is cancelled first. Named apart from the real-time `sleep` calls lint forbids in Sources.
+    private func pause(for duration: Duration) async throws(NetworkFailure) {
         do {
             try await clock.sleep(for: duration)
         } catch {

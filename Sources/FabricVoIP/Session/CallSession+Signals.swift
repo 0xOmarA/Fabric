@@ -6,7 +6,7 @@ internal import FabricProtocol
 extension CallSession {
     /// An invite for the room while this session exists: glare when this device is calling the same room,
     /// ignored otherwise (one session per room; call waiting spans rooms).
-    mutating func glare(_ invite: ReceivedInvite, at now: CallInstant, _ out: inout EffectList) {
+    mutating func glare(_ invite: ReceivedInvite, at now: ClockReading, _ out: inout EffectList) {
         guard invite.call != call.call else {
             return
         }
@@ -42,7 +42,7 @@ extension CallSession {
     }
 
     /// Any other call event of the room. Events of other calls and this device's own echoes are ignored.
-    mutating func remote(_ signal: CallSignal, at now: CallInstant, _ out: inout EffectList) {
+    mutating func remote(_ signal: CallSignal, at now: ClockReading, _ out: inout EffectList) {
         guard signal.call == call.call, !isOwnEcho(signal.sender) else {
             return
         }
@@ -65,7 +65,7 @@ extension CallSession {
     /// The caller's view while the invite is out: the first answer is selected, others ignored. Mute changes made
     /// while the call rang are sent again once the answer is selected, in one `m.call.sdp_stream_metadata_changed`,
     /// because the invite described the earlier ones (CR-W14-17 (5)).
-    private mutating func inviting(_ invite: OutgoingInvite, _ signal: CallSignal, at now: CallInstant, _ out: inout EffectList) {
+    private mutating func inviting(_ invite: OutgoingInvite, _ signal: CallSignal, at now: ClockReading, _ out: inout EffectList) {
         switch signal.kind {
         case .answer(let answer):
             if let selected = signal.sender.party {

@@ -1,3 +1,4 @@
+package import FabricCore
 package import FabricProtocol
 
 /// Media for one call session; implemented by FabricCallMedia over WebRTC, by a fake in unit tests (ES 1.6.5).
@@ -43,8 +44,9 @@ package protocol CallMediaEngine: Sendable {
     /// that are drawn and played (spec "Streams"); the session machine hands it over before the description it
     /// came with, and again for each `m.call.sdp_stream_metadata_changed`.
     func describeRemoteStreams(_ session: MediaSessionID, _ description: RemoteStreamDescription) async
-    /// Local candidates, gathering and connection states, remote stream changes, stats; finishes at `end`.
-    func events(_ session: MediaSessionID) -> AsyncStream<CallMediaEvent>
+    /// Local candidates, gathering and connection states, remote stream changes, stats; finishes at `end`. A tracked
+    /// stream, so the registry's follower parks as a tracked wait between events (backbone 3.7).
+    func events(_ session: MediaSessionID) -> TrackedStream<CallMediaEvent>
     /// Closes the peer connection and releases capture.
     func end(_ session: MediaSessionID) async
 }

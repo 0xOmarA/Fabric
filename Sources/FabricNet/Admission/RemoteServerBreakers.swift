@@ -29,7 +29,7 @@ package final class RemoteServerBreakers: Sendable {
     /// Breaker state per server.
     private let states = Mutex<[ServerName: BreakerEntry]>([:])
     /// The coordinator's clock.
-    private let clock: NetClock
+    private let clock: OpenedClock
 
     /// Consecutive failures that open a closed breaker.
     package static let failuresToOpen = 3
@@ -39,7 +39,7 @@ package final class RemoteServerBreakers: Sendable {
     package static let maximumPeriod: Duration = .seconds(3_600)
 
     /// Breakers on `clock`, every one closed.
-    package init(clock: NetClock) {
+    package init(clock: OpenedClock) {
         self.clock = clock
     }
 
@@ -117,7 +117,7 @@ package final class RemoteServerBreakers: Sendable {
     /// What a result does to a breaker. In an open breaker even a probe's failure changes nothing: the
     /// breaker already reopened, so the failure comes from a probe that was given up as lost and replaced.
     private static func transition(
-        _ state: BreakerState, on result: RemoteResult, pass: BreakerPass, now: NetInstant
+        _ state: BreakerState, on result: RemoteResult, pass: BreakerPass, now: ClockReading
     ) -> BreakerTransition {
         switch (state, result, pass) {
         case (_, .succeeded, _):
@@ -154,7 +154,7 @@ package enum BreakerState: Sendable, Equatable {
     /// Requests flow; consecutive failures so far.
     case closed(consecutiveFailures: Int)
     /// Requests wait until the instant; `level` sets the next open period (30 s × 2^level, max 1 h).
-    case open(until: NetInstant, level: Int)
+    case open(until: ClockReading, level: Int)
     /// One probe request is admitted; its outcome closes or reopens at level + 1.
     case halfOpen(level: Int)
 }
@@ -166,7 +166,7 @@ package enum BreakerAdmission: Sendable, Equatable {
     /// Proceed as the single probe; report its outcome.
     case probe
     /// Wait until the instant (cancellable), then ask again; a batch leaves the server's users out.
-    case blocked(until: NetInstant)
+    case blocked(until: ClockReading)
 }
 
 extension BreakerAdmission {
@@ -220,7 +220,7 @@ private struct BreakerEntry: Sendable {
     /// The breaker state.
     let state: BreakerState
     /// When a half-open breaker's admitted probe counts as lost; `nil` when no probe is outstanding.
-    let probeDeadline: NetInstant?
+    let probeDeadline: ClockReading?
 }
 
 /// What one recorded result does to a breaker.
