@@ -1,3 +1,4 @@
+internal import FabricAPI
 internal import FabricCore
 internal import FabricJSON
 internal import FabricProtocol
@@ -300,4 +301,66 @@ extension KeyBackupPatch: DocumentRule {
         case .set(let preference): preference
         }
     }
+}
+
+/// `m.identity_server`: `base_url` set to the chosen URL text or `null`; every other member kept (DC 13.3).
+extension IdentityServerPatch: DocumentRule {
+    /// `base_url` already holds what the patch writes.
+    func isApplied(in document: LatestDocument) -> Bool {
+        document.object["base_url"] == wanted
+    }
+
+    /// Writes `base_url`.
+    func apply(to document: LatestDocument, policy: UndecodableEntryPolicy) -> ContentChange {
+        .changed(document.object.setting("base_url", wanted))
+    }
+
+    /// The `base_url` value of the patch.
+    private var wanted: JSONValue {
+        switch self {
+        case .use(let server): server.jsonValue()
+        case .disable: .null
+        }
+    }
+}
+
+/// `m.accepted_terms`: the URLs appended to `accepted` once each, the earlier ones and every other member kept; an
+/// `accepted` that is not an array cannot be extended without the user (DC 13.3).
+extension AcceptedTermsPatch: DocumentRule {
+    /// Every URL of the patch is listed.
+    func isApplied(in document: LatestDocument) -> Bool {
+        switch document.object.arrayMember(Self.listKey) {
+        case .present(let listed): urls.allSatisfy { listed.containsString($0) }
+        case .absent: urls.isEmpty
+        case .undecodable: false
+        }
+    }
+
+    /// Appends the URLs not listed yet.
+    func apply(to document: LatestDocument, policy: UndecodableEntryPolicy) -> ContentChange {
+        let object = document.object
+        switch (object.arrayMember(Self.listKey), policy) {
+        case (.present(let listed), _):
+            return .changed(object.setting(Self.listKey, .array(Self.appending(urls, to: listed))))
+        case (.absent, _), (.undecodable, .replace):
+            return .changed(object.setting(Self.listKey, .array(Self.appending(urls, to: []))))
+        case (.undecodable, .waitForUser):
+            return .entryUndecodable
+        }
+    }
+
+    /// The URLs the patch accepts.
+    private var urls: [String] {
+        switch self {
+        case .accept(let urls): urls
+        }
+    }
+
+    /// `listed` with each of `urls` it lacks appended once, in order.
+    private static func appending(_ urls: [String], to listed: [JSONValue]) -> [JSONValue] {
+        urls.reduce(listed) { list, url in list.containsString(url) ? list : list + [.string(url)] }
+    }
+
+    /// The `accepted` member.
+    private static let listKey: JSONKey = "accepted"
 }

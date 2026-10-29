@@ -1,0 +1,1 @@
+L28 Tests/Peers/demo/ext_demo.py:9: real time in a Python peer (asyncio.wait_for or asyncio.timeout); answer on events or wait on the proxy's clock (Tests/Peers/proxy/clock.py) (docs/TESTING.md 2) [wait-for#1]

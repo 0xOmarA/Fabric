@@ -19,6 +19,28 @@ package struct AccessToken: Sendable, Equatable, CustomReflectable {
     package var customMirror: Mirror { Mirror(self, children: []) }
 }
 
+/// An identity server's access token (backbone 7.3; identity-service-api.md "Authentication"): minted by the identity
+/// server's `/account/register` for an OpenID token of the user, it authenticates requests to that identity server and
+/// rides in the `id_access_token` member of the homeserver requests that ask the homeserver to talk to it (bind,
+/// third-party invites). It never authenticates a Client-Server request. Unloggable like `AccessToken`; the text is
+/// reachable only through `revealForAuthorizationHeader()` (the identity request's header and FabricAPI's JSON form,
+/// files on the reveal allowlist) and is stored only sealed (EI 1.37).
+package struct IdentityAccessToken: Sendable, Equatable, CustomReflectable {
+    /// The token text.
+    private let text: String
+
+    /// Wraps a token the identity server issued or the store unsealed.
+    package init(_ text: String) {
+        self.text = text
+    }
+
+    /// The token for the `Authorization` header of an identity request, or the `id_access_token` member.
+    package func revealForAuthorizationHeader() -> String { text }
+
+    /// An empty mirror: reflection shows only the type name.
+    package var customMirror: Mirror { Mirror(self, children: []) }
+}
+
 /// An OAuth or legacy refresh token (backbone 7.3); revealed only for the token request body.
 package struct RefreshToken: Sendable, Equatable, CustomReflectable {
     /// The token text.

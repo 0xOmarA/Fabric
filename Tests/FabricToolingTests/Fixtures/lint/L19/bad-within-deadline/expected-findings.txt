@@ -1,0 +1,1 @@
+L19 Tests/FabricCoreTests/ClockUserTests.swift:11: polling helper (withinDeadline); wait on an event (CommitWait, awaitRequest, settle) instead of polling until a deadline (docs/TESTING.md 2) [within-deadline#1]

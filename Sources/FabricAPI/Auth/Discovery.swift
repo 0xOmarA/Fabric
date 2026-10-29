@@ -4,7 +4,9 @@ import FabricCore
 /// performs I/O. The sign-in executor (EI) makes the requests it names through `RequestSender` with
 /// `RateClass.authentication` and `TimeoutProfile.discovery`, feeds every answer back, and acts on the final
 /// `DiscoveryOutcome`; only the user's homeserver, its declared identity server and its declared
-/// authorisation server are ever named (A9).
+/// authorisation server are ever named (A9). A declared identity server is validated like the homeserver (spec
+/// discovery step 6): an `https` base URL (identity-service-api.md:37-39) whose status check `GET /_matrix/identity/v2`
+/// answers an object, asked in parallel with `/versions`; either failure is `FAIL_ERROR`.
 ///
 /// ```swift
 /// var machine = DiscoveryMachine(input: .serverName(name))
@@ -26,7 +28,7 @@ package struct DiscoveryMachine: Sendable {
     package mutating func start() -> DiscoveryStep {
         switch input {
         case .url(let url):
-            phase = .awaitingVersions(base: url, identity: .none)
+            phase = .awaitingVersions(base: url, identity: .none, answers: VersionAnswers(identityStatus: .notAsked))
             return .send([.versions(url)])
         case .userId(let user):
             return startWithServer(user.server)
@@ -42,8 +44,8 @@ package struct DiscoveryMachine: Sendable {
             return finish(.failed(.cancelled))
         case .awaitingWellKnown(let fallback):
             return receiveWellKnown(result, fallback: fallback)
-        case .awaitingVersions(let base, let identity):
-            return receiveVersions(result, base: base, identity: identity)
+        case .awaitingVersions(let base, let identity, let answers):
+            return receiveVersions(request, result, base: base, identity: identity, answers: answers)
         case .awaitingSignIn(let base, let identity, let versions, let answers):
             return receiveSignIn(request, result, base: base, identity: identity, versions: versions, answers: answers)
         }
@@ -84,7 +86,7 @@ package struct DiscoveryMachine: Sendable {
             case .protocolViolation:
                 return finish(.prompt(.wellKnownInvalid))
             case .rejected(_, status: 404), .connectivity, .outcomeUnknown:
-                phase = .awaitingVersions(base: fallback, identity: .none)
+                phase = .awaitingVersions(base: fallback, identity: .none, answers: VersionAnswers(identityStatus: .notAsked))
                 return .send([.versions(fallback)])
             case .rateLimited, .serverUnavailable, .authentication, .interactiveAuthRequired, .rejected, .localFault:
                 return finish(.prompt(.wellKnownUnavailable(failure)))
@@ -92,7 +94,10 @@ package struct DiscoveryMachine: Sendable {
         }
     }
 
-    /// Validates `base_url` and the identity server of a `.well-known` document.
+    /// Validates `base_url` and the identity server of a `.well-known` document: a declared identity server whose
+    /// `base_url` is not an `https` URL ends discovery (`FAIL_ERROR`); a valid one is checked in parallel with
+    /// `/versions`. (An `m.identity_server` without `base_url` already failed the document's decoding, which is the
+    /// prompt of step 6's `FAIL_PROMPT`.)
     private mutating func adopt(_ document: ClientWellKnown, fallback: HomeserverURL) -> DiscoveryStep {
         let base: HomeserverURL
         do {
@@ -103,30 +108,61 @@ package struct DiscoveryMachine: Sendable {
             case .malformed, .unsupportedScheme: return finish(.failed(.baseURLInvalid))
             }
         }
-        let identity: IdentityServerChoice =
-            document.identityServerBaseURL.flatMap { try? HomeserverURL(validating: $0) }.map(IdentityServerChoice.declared) ?? .none
-        phase = .awaitingVersions(base: base, identity: identity)
-        return .send([.versions(base)])
+        guard let declared = document.identityServerBaseURL else {
+            phase = .awaitingVersions(base: base, identity: .none, answers: VersionAnswers(identityStatus: .notAsked))
+            return .send([.versions(base)])
+        }
+        let server: IdentityServerURL
+        do {
+            server = try IdentityServerURL(validating: declared)
+        } catch {
+            return finish(.failed(.identityServerInvalid))
+        }
+        phase = .awaitingVersions(base: base, identity: .declared(server), answers: VersionAnswers(identityStatus: .pending))
+        return .send([.versions(base), .identityStatus(server)])
     }
 
-    /// `/versions`: failure or no `v1.x` ends discovery; success probes the sign-in methods in parallel.
+    /// `/versions` and, when an identity server is declared, its status check: once both answered, a `/versions`
+    /// failure or no `v1.x` ends discovery first, then a failed status check; otherwise the sign-in methods are probed
+    /// in parallel.
     private mutating func receiveVersions(
-        _ result: Result<DiscoveryResponse, NetworkFailure>, base: HomeserverURL, identity: IdentityServerChoice
+        _ request: DiscoveryRequest, _ result: Result<DiscoveryResponse, NetworkFailure>, base: HomeserverURL,
+        identity: IdentityServerChoice, answers: VersionAnswers
     ) -> DiscoveryStep {
-        switch result {
-        case .success(.versions(let versions)):
-            guard versions.advertisesSupportedVersion else {
-                return finish(.failed(.unsupportedVersions(versions)))
+        if case .failure(.cancelled) = result {
+            return finish(.failed(.cancelled))
+        }
+        var answers = answers
+        switch request {
+        case .versions: answers.versions = .answered(result)
+        case .identityStatus: answers.identityStatus = .answered(result)
+        case .wellKnown, .authMetadata, .loginFlows: break
+        }
+        guard case .answered(let versionsResult) = answers.versions, !answers.identityStatus.isPending else {
+            phase = .awaitingVersions(base: base, identity: identity, answers: answers)
+            return .waiting
+        }
+        let versions: SupportedVersions
+        switch versionsResult {
+        case .success(.versions(let value)):
+            guard value.advertisesSupportedVersion else {
+                return finish(.failed(.unsupportedVersions(value)))
             }
-            phase = .awaitingSignIn(base: base, identity: identity, versions: versions, answers: SignInAnswers())
-            return .send([.authMetadata(base), .loginFlows(base)])
+            versions = value
         case .success:
             return finish(.failed(.versionsUnreachable(.localFault(.unclassifiedTransportOutcome))))
-        case .failure(.cancelled):
-            return finish(.failed(.cancelled))
         case .failure(let failure):
             return finish(.failed(.versionsUnreachable(failure)))
         }
+        if case .answered(let status) = answers.identityStatus {
+            switch status {
+            case .success(.identityStatus): break
+            case .success: return finish(.failed(.identityServerUnreachable(.localFault(.unclassifiedTransportOutcome))))
+            case .failure(let failure): return finish(.failed(.identityServerUnreachable(failure)))
+            }
+        }
+        phase = .awaitingSignIn(base: base, identity: identity, versions: versions, answers: SignInAnswers())
+        return .send([.authMetadata(base), .loginFlows(base)])
     }
 
     /// `/auth_metadata` and `/login`: both answers decide the sign-in methods.
@@ -141,7 +177,7 @@ package struct DiscoveryMachine: Sendable {
         switch request {
         case .authMetadata: answers.authMetadata = .answered(result)
         case .loginFlows: answers.loginFlows = .answered(result)
-        case .wellKnown, .versions: break
+        case .wellKnown, .versions, .identityStatus: break
         }
         guard case .answered(let authResult) = answers.authMetadata, case .answered(let loginResult) = answers.loginFlows else {
             phase = .awaitingSignIn(base: base, identity: identity, versions: versions, answers: answers)
@@ -211,8 +247,8 @@ package struct DiscoveryMachine: Sendable {
         /// Waiting for `.well-known` (asked of `https://<hostname>`); `fallback` is `https://<server name>`, port
         /// included.
         case awaitingWellKnown(fallback: HomeserverURL)
-        /// Waiting for `/versions` of `base`.
-        case awaitingVersions(base: HomeserverURL, identity: IdentityServerChoice)
+        /// Waiting for `/versions` of `base` and the declared identity server's status check.
+        case awaitingVersions(base: HomeserverURL, identity: IdentityServerChoice, answers: VersionAnswers)
         /// Waiting for the two sign-in probes.
         case awaitingSignIn(base: HomeserverURL, identity: IdentityServerChoice, versions: SupportedVersions, answers: SignInAnswers)
         /// Over.
@@ -235,6 +271,32 @@ package struct DiscoveryMachine: Sendable {
         var authMetadata: Answer = .pending
         /// The answer to `/login`.
         var loginFlows: Answer = .pending
+    }
+
+    /// The answers of `/versions` and the identity server's status check so far.
+    private struct VersionAnswers: Sendable {
+        /// The answer to `/versions`.
+        var versions: Answer = .pending
+        /// The status check of the declared identity server.
+        var identityStatus: IdentityStatusAnswer
+    }
+
+    /// The identity server's status check.
+    private enum IdentityStatusAnswer: Sendable {
+        /// No identity server is declared, so nothing is asked.
+        case notAsked
+        /// Asked, not answered.
+        case pending
+        /// Answered with this result.
+        case answered(Result<DiscoveryResponse, NetworkFailure>)
+
+        /// Whether the check is still outstanding.
+        var isPending: Bool {
+            switch self {
+            case .pending: true
+            case .notAsked, .answered: false
+            }
+        }
     }
 
     /// One probe's answer, or none yet.

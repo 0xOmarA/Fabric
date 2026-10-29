@@ -25,6 +25,9 @@ package protocol AccountOperation: Sendable, Equatable, JSONCodable {
     static var confirmation: OperationConfirmation { get }
     /// Sends the request once, carrying `auth` when the exchange produced one.
     func send(auth: InteractiveAuthSubmission, in context: OperationContext, trace: TraceID) async throws(NetworkFailure)
+    /// Makes the operation's attempt: `send`, for every operation but those that need the identity session first,
+    /// whose refusal before any request ends the attempt with its own code (EI 1.37).
+    func attempt(auth: InteractiveAuthSubmission, in context: OperationContext, trace: TraceID) async throws(OperationAttemptFailure)
     /// Reads whether the effect exists (operations confirmed by a read only).
     func readBack(in context: OperationContext, trace: TraceID) async -> OperationReadBack
     /// What `M_NOT_FOUND` means for the request: for a deletion, that the thing is already gone; every other
@@ -33,6 +36,15 @@ package protocol AccountOperation: Sendable, Equatable, JSONCodable {
 }
 
 extension AccountOperation {
+    /// The attempt is the request.
+    package func attempt(auth: InteractiveAuthSubmission, in context: OperationContext, trace: TraceID) async throws(OperationAttemptFailure) {
+        do {
+            try await send(auth: auth, in: context, trace: trace)
+        } catch {
+            throw .network(error)
+        }
+    }
+
     /// Confirmed by the response alone.
     package static var confirmation: OperationConfirmation { .response }
 
@@ -88,7 +100,8 @@ package enum InteractiveAuthSubmission: Sendable, Equatable {
 }
 
 /// What every operation of one account sends with: the coordinator, the account's scope, its user and
-/// homeserver (which pre-fill the password stage and name the fallback pages).
+/// homeserver (which pre-fill the password stage and name the fallback pages), and the account's identity session where
+/// the owner composed one.
 package struct OperationContext: Sendable {
     /// The request coordinator.
     package let sender: any RequestSender
@@ -98,13 +111,17 @@ package struct OperationContext: Sendable {
     package let user: UserId
     /// The account's homeserver.
     package let homeserver: HomeserverURL
+    /// The account's identity session, which 3PID binding takes its identity server and token from.
+    package let identity: IdentityReach
 
-    /// A context of the given parts.
-    package init(sender: any RequestSender, account: AccountKey, user: UserId, homeserver: HomeserverURL) {
+    /// A context of the given parts; `identity` is `.notComposed` where no owner composes an identity session (account
+    /// creation's guest name edit).
+    package init(sender: any RequestSender, account: AccountKey, user: UserId, homeserver: HomeserverURL, identity: IdentityReach = .notComposed) {
         self.sender = sender
         self.account = account
         self.user = user
         self.homeserver = homeserver
+        self.identity = identity
     }
 
     /// The account's request scope.
@@ -119,6 +136,16 @@ package struct OperationContext: Sendable {
     package func options(_ trace: TraceID) -> SendOptions {
         SendOptions(priority: .userInitiated, trace: trace)
     }
+}
+
+/// Why an operation's attempt ended without the server's success.
+package enum OperationAttemptFailure: Error, Sendable, Equatable {
+    /// The request failed (a UIA challenge included).
+    case network(NetworkFailure)
+    /// Nothing was sent: a precondition of the operation failed with this code (an identity server that cannot be used).
+    case refused(ErrorCode)
+    /// The account's store could not be read now.
+    case storage
 }
 
 /// The remote failures of account operations, from the coordinator's typed failure (backbone 5.1, 4.6).

@@ -1,0 +1,1 @@
+L19 Tests/FabricCoreTests/Support/Polling.swift:2: polling helper (a function taking a timeout and an interval); wait on an event instead of polling until a deadline (docs/TESTING.md 2) [timeout-interval#1]

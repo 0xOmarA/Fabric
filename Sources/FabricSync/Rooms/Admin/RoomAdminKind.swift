@@ -52,7 +52,7 @@ package struct RoomAdminKind: IntentKind {
 
     /// A kind sending through `context`; `creator` must know `MigrateRoomSettingsKind`.
     package init(context: RoomAdminContext, creator: IntentCreator) {
-        requests = RoomAdminRequests(device: context.device, sender: context.sender)
+        requests = RoomAdminRequests(device: context.device, sender: context.sender, identity: context.identity)
         self.creator = creator
     }
 

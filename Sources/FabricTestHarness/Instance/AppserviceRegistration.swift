@@ -2,7 +2,7 @@ package import Foundation
 
 /// Whether the instance loads an application service registration (ES 1.13.1), so the third-party lookups
 /// (`third_party_lookup.yaml`) reach a bridge the test controls instead of answering empty lists.
-package enum AppserviceSupport: Sendable, Equatable {
+package enum AppserviceSupport: Sendable, Hashable {
     /// No application service: every third-party lookup answers what a server without bridges answers.
     case none
     /// One registration, written as a YAML file into the instance's `appservice_dir`, the way an operator
@@ -15,7 +15,7 @@ package enum AppserviceSupport: Sendable, Equatable {
 ///
 /// tuwunel reads the registration at startup; its third-party routes then forward each lookup of a declared
 /// protocol to `url` under `/_matrix/app/v1/thirdparty/...`, authorised with `hsToken`.
-package struct AppserviceRegistration: Sendable, Equatable {
+package struct AppserviceRegistration: Sendable, Hashable {
     /// The registration's ID, also the file name.
     package let id: String
     /// Where tuwunel sends the bridge's requests.

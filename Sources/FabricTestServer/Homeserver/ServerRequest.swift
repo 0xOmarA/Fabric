@@ -102,11 +102,12 @@ package enum ServerCaller: Sendable, Equatable {
     /// A bearer token on the wire: requests through the HTTP transport adapter, and `RequestScope.provisional`.
     case bearer(AccessToken)
 
-    /// The caller a request scope stands for.
+    /// The caller a request scope stands for; an identity server's scope carries no homeserver credential, so a request
+    /// in it that reaches this homeserver is anonymous here (the coordinator never routes one to a homeserver).
     init(_ scope: RequestScope) {
         switch scope {
         case .account(let account): self = .account(account)
-        case .anonymous: self = .anonymous
+        case .anonymous, .identityServer: self = .anonymous
         case .provisional(let credential): self = .bearer(credential.token)
         }
     }

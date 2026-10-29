@@ -47,6 +47,10 @@ package enum SharedDocumentEdit: Sendable, Hashable, JSONCodable {
     case pushRule(PushRuleTarget, PushRulePatch)
     /// A room's tags.
     case roomTags(RoomId, TagPatch)
+    /// `m.identity_server`.
+    case identityServer(IdentityServerPatch)
+    /// `m.accepted_terms`.
+    case acceptedTerms(AcceptedTermsPatch)
 
     /// The document's key; an event type that does not validate (never the case for the types Fabric
     /// names, all non-empty constants or a validated ID appended to one), or a room tag longer than 255 bytes, throws.
@@ -70,6 +74,8 @@ package enum SharedDocumentEdit: Sendable, Hashable, JSONCodable {
         case .topic(let room, _): .state(room, try EventType("m.room.topic"), StateKey(""))
         case .pushRule(let target, _): .pushRule(target.kind, target.rule)
         case .roomTags(let room, let patch): .roomTags(try Self.withinTagLimit(room, patch))
+        case .identityServer: .globalAccountData(try EventType("m.identity_server"))
+        case .acceptedTerms: .globalAccountData(try EventType("m.accepted_terms"))
         }
     }
 
@@ -113,6 +119,8 @@ package enum SharedDocumentEdit: Sendable, Hashable, JSONCodable {
         case ("topic", 2): self = .topic(try RoomId(json: parts[0]), try TopicPatch(json: parts[1]))
         case ("pushRule", 2): self = .pushRule(try PushRuleTarget(json: parts[0]), try PushRulePatch(json: parts[1]))
         case ("roomTags", 2): self = .roomTags(try RoomId(json: parts[0]), try TagPatch(json: parts[1]))
+        case ("identityServer", 1): self = .identityServer(try IdentityServerPatch(json: parts[0]))
+        case ("acceptedTerms", 1): self = .acceptedTerms(try AcceptedTermsPatch(json: parts[0]))
         default: throw tagged.unknown()
         }
     }
@@ -138,6 +146,8 @@ package enum SharedDocumentEdit: Sendable, Hashable, JSONCodable {
         case .topic(let room, let patch): ["topic", room.jsonValue(), patch.jsonValue()]
         case .pushRule(let target, let patch): ["pushRule", target.jsonValue(), patch.jsonValue()]
         case .roomTags(let room, let patch): ["roomTags", room.jsonValue(), patch.jsonValue()]
+        case .identityServer(let patch): ["identityServer", patch.jsonValue()]
+        case .acceptedTerms(let patch): ["acceptedTerms", patch.jsonValue()]
         }
     }
 }

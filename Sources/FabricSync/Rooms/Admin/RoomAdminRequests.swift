@@ -23,14 +23,20 @@ package struct RoomAdminContext: Sendable {
     package let feed: ChangeFeed
     /// The clock of readiness bounds.
     package let time: TimeSource
+    /// The account's identity session, which a third-party invitation takes its identity server and token from.
+    package let identity: IdentityReach
 
     /// A context from its parts.
-    package init(device: OwnDevice, sender: any RequestSender, readers: ReaderPool, feed: ChangeFeed, time: TimeSource) {
+    package init(
+        device: OwnDevice, sender: any RequestSender, readers: ReaderPool, feed: ChangeFeed, time: TimeSource,
+        identity: IdentityReach = .notComposed
+    ) {
         self.device = device
         self.sender = sender
         self.readers = readers
         self.feed = feed
         self.time = time
+        self.identity = identity
     }
 }
 
@@ -45,12 +51,21 @@ struct RoomAdminRequests: Sendable {
     let device: OwnDevice
     /// The request coordinator.
     let sender: any RequestSender
+    /// The account's identity session.
+    let identity: IdentityReach
 
-    /// Sends the request of `action`.
+    /// Sends the request of `action`; a third-party invitation first takes the identity server's credentials from the
+    /// session, and a refusal of the session ends it with its code before any request.
     func send(_ action: RoomAdminAction, trace: TraceID) async throws(RemoteFailure) -> RoomAdminAnswer {
+        let credentials: InviteCredentials
+        if case .inviteByThirdParty(_, let invitee) = action {
+            credentials = .identity(try await IdentityInviteCredentials.credentials(for: invitee.identityServer, from: identity, trace: trace))
+        } else {
+            credentials = .notNeeded
+        }
         let reply: RoomAdminReply
         do {
-            reply = try await issue(action, trace: trace)
+            reply = try await issue(action, credentials: credentials, trace: trace)
         } catch {
             return try await settle(rejection: error, of: action, trace: trace)
         }
@@ -65,8 +80,8 @@ struct RoomAdminRequests: Sendable {
         }
     }
 
-    /// The one request of `action`.
-    private func issue(_ action: RoomAdminAction, trace: TraceID) async throws(NetworkFailure) -> RoomAdminReply {
+    /// The one request of `action`, a third-party invitation's with the identity server's `credentials`.
+    private func issue(_ action: RoomAdminAction, credentials: InviteCredentials, trace: TraceID) async throws(NetworkFailure) -> RoomAdminReply {
         let scope = device.scope
         let options = SendOptions(trace: trace)
         switch action {
@@ -93,7 +108,10 @@ struct RoomAdminRequests: Sendable {
             let request = UpgradeRoomRequest(newVersion: version, additionalCreators: creators.isEmpty ? nil : creators.map(\.rawValue))
             return .replacement(try await sender.send(UpgradeRoom(roomId: room, request: request), scope: scope, options: options).value.replacementRoom)
         case .inviteByThirdParty(let room, let invitee):
-            _ = try await sender.send(InviteBy3PID(roomId: room, request: invitee.request), scope: scope, options: options)
+            guard case .identity(let identity) = credentials else {
+                throw .localFault(.missingIdentityToken)
+            }
+            _ = try await sender.send(InviteBy3PID(roomId: room, request: invitee.request(with: identity)), scope: scope, options: options)
         }
         return .accepted
     }

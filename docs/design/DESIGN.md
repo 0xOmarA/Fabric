@@ -11339,8 +11339,9 @@ The header's Files tab (3.7.3) is the conversation's gallery from the gallery qu
   `suspendSwitchAsksThenSendsAdminSuspend`; `serverAdministrationShowsCurrentStateAndSessions` (at the panel's 320 pt
   minimum width a full IPv6 address and a long user agent are truncated in the middle with tooltips, and "Last seen"
   is on its own line); `serverAdministrationRefusalsNameTheirCause`; `lockingFromThePersonPanelLocksTheUser` (interop
-  against tuwunel through `ServerFarm`, which reports the capability to its first user; tuwunel's own answer is the
-  subject here); renders with both switches, one switch, another administrator's account and an account that is no
+  against tuwunel through `ServerFarm`, which reports the capability only to its operator, the server's one
+  administrator (`TestTenant.operatorAccount()`, CR-W13-56), so the panel's account is the operator and the locked
+  user one the tenant registered; tuwunel's own answer is the subject here); renders with both switches, one switch, another administrator's account and an account that is no
   longer active.
 
 #### 3.13.17 A conversation the account is no longer in

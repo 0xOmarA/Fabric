@@ -19,11 +19,14 @@ package struct PendingLogoutRecord: Sendable, Equatable, CustomReflectable {
     package let homeserver: HomeserverURL
     /// The session to end and how.
     package let session: EndableSession
+    /// The identity servers' tokens the account held, logged out best effort with the session (EI 1.37).
+    package let identity: [IdentityLogoutTarget]
 
-    /// A record of `session` at `homeserver`.
-    package init(homeserver: HomeserverURL, session: EndableSession) {
+    /// A record of `session` at `homeserver`, and of the identity tokens `identity`.
+    package init(homeserver: HomeserverURL, session: EndableSession, identity: [IdentityLogoutTarget] = []) {
         self.homeserver = homeserver
         self.session = session
+        self.identity = identity
     }
 
     /// The `pending_server_logout.auth_api` code of the session.
@@ -36,6 +39,20 @@ package struct PendingLogoutRecord: Sendable, Equatable, CustomReflectable {
 
     /// An empty mirror: reflection shows only the type name (backbone 7.3).
     package var customMirror: Mirror { Mirror(self, children: []) }
+}
+
+/// An identity server token the server logout also ends (`POST /_matrix/identity/v2/account/logout`), best effort.
+package struct IdentityLogoutTarget: Sendable, Equatable {
+    /// The identity server.
+    package let server: IdentityServerURL
+    /// Its token.
+    package let token: IdentityAccessToken
+
+    /// The token `token` at `server`.
+    package init(server: IdentityServerURL, token: IdentityAccessToken) {
+        self.server = server
+        self.token = token
+    }
 }
 
 /// A session as the server logout ends it (EI 1.11 `serverLogout`).
@@ -66,8 +83,10 @@ package struct OAuthEnding: Sendable, Equatable {
 
 /// The value layout of the pending-logout item: versioned JSON, so a later build can add members.
 ///
-/// `{"v": 1, "homeserver": text, "api": "legacy" | "oauth", "access": token, "refresh": token?, "session": {...}?}`.
-/// A value of another version or shape is `malformed` and is never sent anywhere.
+/// `{"v": 1, "homeserver": text, "api": "legacy" | "oauth", "access": token, "refresh": token?, "session": {...}?,
+/// "identity": [{"server": text, "token": token}]?}`. A value of another version or shape is `malformed` and is never sent
+/// anywhere; `identity`, added within version 1, is absent in items of earlier builds, which then end no identity
+/// token, and an entry of it that does not read is left out, never sent.
 enum PendingLogoutItemCodec {
     /// The layout version this build writes and reads.
     static let version: Int64 = 1
@@ -89,6 +108,12 @@ enum PendingLogoutItemCodec {
             if case .issued(let refresh) = ending.refresh {
                 object["refresh"] = .string(refresh.revealForTokenRequest())
             }
+        }
+        if !record.identity.isEmpty {
+            object["identity"] = .array(
+                record.identity.map { target in
+                    ["server": .string(target.server.baseText), "token": .string(target.token.revealForAuthorizationHeader())]
+                })
         }
         return SecretBytes(JSONValue.object(object).encoded())
     }
@@ -123,16 +148,32 @@ enum PendingLogoutItemCodec {
         }
         let homeserver = try homeserver(try member(String.self, at: "homeserver", of: json))
         let access = AccessToken(try member(String.self, at: "access", of: json))
+        let identity = identityTargets(in: json)
         switch try member(String.self, at: "api", of: json) {
         case "legacy":
-            return PendingLogoutRecord(homeserver: homeserver, session: .legacy(access))
+            return PendingLogoutRecord(homeserver: homeserver, session: .legacy(access), identity: identity)
         case "oauth":
             let refresh = RefreshTokenGrant(try optionalMember(String.self, at: "refresh", of: json).map(RefreshToken.init))
             let session = try member(OAuthSession.self, at: "session", of: json)
             let ending = OAuthEnding(session: session, access: access, refresh: refresh)
-            return PendingLogoutRecord(homeserver: homeserver, session: .oauth(ending))
+            return PendingLogoutRecord(homeserver: homeserver, session: .oauth(ending), identity: identity)
         default:
             throw .unknownAPI
+        }
+    }
+
+    /// The identity tokens an item lists; an entry without an `https` server or a token is left out.
+    private static func identityTargets(in json: JSONView) -> [IdentityLogoutTarget] {
+        guard let list = json["identity"], let entries = try? list.elements() else {
+            return []
+        }
+        return entries.compactMap { entry in
+            guard let text = try? entry.decode(String.self, at: "server"), let server = try? IdentityServerURL(validating: text),
+                let token = try? entry.decode(String.self, at: "token")
+            else {
+                return nil
+            }
+            return IdentityLogoutTarget(server: server, token: IdentityAccessToken(token))
         }
     }
 
