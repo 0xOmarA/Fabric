@@ -141,7 +141,7 @@ package actor HealthNoticer {
     /// Runs a pass per trigger until cancelled; after a pass that could not finish, also retries after
     /// `retryAfter` of awake time.
     private func reconcileUntilCancelled() async {
-        let awake = MeasuredClock(inputs.time.suspending)
+        let awake = OpenedClock.suspending(of: inputs.time)
         let triggers = triggers
         while !Task.isCancelled {
             let generation = triggers.generation

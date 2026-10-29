@@ -120,11 +120,10 @@ package struct NioPeer: Sendable {
         }
     }
 
-    /// Waits for a `room_message` event whose body is `body`, decrypted by nio if the room is encrypted.
-    package func waitForMessage(
-        body: String, timeout: Duration = .seconds(30)
-    ) async throws(HarnessFailure) -> PeerEvent {
-        try await peer.waitForEvent(named: "room_message", timeout: timeout) { data in
+    /// Waits for a `room_message` event whose body is `body`, decrypted by nio if the room is encrypted; there is
+    /// no deadline (`JSONLinePeer.waitForEvent(named:where:)`).
+    package func waitForMessage(body: String) async throws(HarnessFailure) -> PeerEvent {
+        try await peer.waitForEvent(named: "room_message") { data in
             (try? data.decode(String.self, at: "body")) == body
         }
     }

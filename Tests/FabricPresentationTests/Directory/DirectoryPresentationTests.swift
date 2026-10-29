@@ -196,7 +196,7 @@ extension DirectoryPresentationTests {
     /// A pack with the given shortcodes.
     fileprivate static func pack(_ key: String, name: String, usage: [ImagePackUsage]?, _ shortcodes: [String]) -> ImagePack {
         ImagePack(
-            id: ImagePackID(room: try! RoomId("!packs:example.org"), stateKey: key), source: .thisRoom, name: UserText(name), attribution: nil, avatar: nil,
+            id: ImagePackID(room: try! RoomId("!packs:example.org"), stateKey: key), source: .thisRoom, name: .declared(UserText(name)), attribution: nil, avatar: nil,
             usage: usage, images: shortcodes.map { ImagePackImage(shortcode: $0, url: try! MxcUri("mxc://example.org/\(key)")) })
     }
 }

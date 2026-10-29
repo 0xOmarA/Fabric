@@ -11,11 +11,11 @@ package struct SpecOracle: Sendable {
     /// Asks the oracle about the body of `response`, which answered `method path`.
     package static func verdict(
         for response: RawJSONResponse, method: HTTPMethod, path: String
-    ) throws(HarnessFailure) -> SpecVerdict {
+    ) async throws(HarnessFailure) -> SpecVerdict {
         let environment = HarnessEnvironment.current
         let head: JSONValue = ["method": .string(method.rawValue), "path": .string(path)]
         let request = Data(head.encoded().dropLast()) + Data(",\"document\":".utf8) + response.body + Data("}".utf8)
-        let output = try CommandRunner.run(
+        let output = try await CommandRunner.run(
             environment.python.path(),
             [
                 environment.peersDirectory.appending(path: "proxy/check_spec.py").path(), "--spec-dir",

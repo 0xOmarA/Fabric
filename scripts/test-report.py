@@ -35,6 +35,15 @@ attribution, `develop` when the tree is the tree of a first-parent develop commi
 history of the merge base's tree (--base-tree) already holds the same flip, `branch` otherwise. Nothing here writes a tracked file:
 the flake intake copies develop verdicts into scripts/test-verdicts.txt in the change that deletes the test.
 
+`--mode admit` judges an admission run (`scripts/test.sh admit`, docs/TESTING.md section 5) with the plan of
+scripts/affected.py --admit (--admission): its calls are labelled `admit-repeat-`, `admit-contention-` and
+`admit-serial-` before the suite, each pass repeated --repetitions, --contention-repetitions and --serial-repetitions
+times. Every reason a run fails refuses admission; on top, the plan's refused suites, a test of a changed file that a
+pass ran no iteration of, skipped, or ran fewer iterations than asked while nothing failed, a new test whose median own
+duration in the serial pass is over its class target, and a test whose outcomes differ between passes. The serial pass
+measures own durations like `cost` (slow work items, a ceiling breach fails); the other passes' durations are never
+judged. Every iteration of every pass is recorded in the history (as a `run`), each pass under its suite's variant.
+
 `test-report.py query flaky|slow|hang --history DB [--json]` (`scripts/test.sh report ...`) reads the history without
 writing it: the verdicts with their attribution and, for a develop verdict, the line the intake copies; the slow items
 of `cost` runs; the hang items.
@@ -475,6 +484,13 @@ class Report:
         # The verdicts the history reached for this run (FLAKY tests), and what the history knows of the run.
         self.flaky: list[dict] = []
         self.history: dict | None = None
+        # An `admit` run's plan (scripts/affected.py --admit), the iterations each pass ran, and its outcome.
+        self.plan: dict | None = read_plan(arguments.admission) if self.mode == "admit" else None
+        self.iterations = {
+            "repeat": arguments.repetitions, "contention": arguments.contention_repetitions,
+            "serial": arguments.serial_repetitions,
+        }
+        self.admission: dict | None = None
 
     def judge(self) -> None:
         """Reads every stream and collects every reason the run fails."""
@@ -505,7 +521,7 @@ class Report:
             "id": record.identity, "fullID": record.test_id, "suite": stream.label, "file": record.file,
             "outcome": outcome, "class": test_class, "iterations": record.iterations(),
             "failedIterations": record.failed_iterations(), "seconds": record.seconds(),
-            "secondsAre": "own" if self.mode == "cost" else "queue-inclusive", "cases": record.case_summaries(),
+            "secondsAre": "own" if self.measures_own(stream) else "queue-inclusive", "cases": record.case_summaries(),
             "issues": [issue["text"] for issue in record.issues],
         }
         self.tests.append(entry)
@@ -525,9 +541,14 @@ class Report:
                 f"DELETED {record.identity} ({stream.label}) is listed in scripts/test-verdicts.txt "
                 f"({self.verdicts[key]}) and still exists; delete it")
             self.listed.append({"testID": record.identity, "suite": stream.label, "verdict": self.verdicts[key]})
-        if self.mode == "cost" and outcome != "skipped":
+        if self.measures_own(stream) and outcome != "skipped":
             self.judge_cost(stream, record, test_class)
         return 1 if outcome == "failed" else 0
+
+    def measures_own(self, stream: Stream) -> bool:
+        """Whether the call ran serially, so its durations are the tests' own: every call of `cost`, and the serial
+        pass of `admit`."""
+        return self.mode == "cost" or (self.mode == "admit" and pass_of(stream.label)[0] == "serial")
 
     def judge_cost(self, stream: Stream, record: TestRecord, test_class: str | None) -> None:
         """A serial run's own durations against the test's class target and ceiling."""
@@ -584,7 +605,7 @@ class Report:
             ],
             "tests": self.tests, "slow": self.slow, "listedInVerdicts": self.listed,
             "totals": self.suite_totals() if self.mode == "run" else [],
-            "flaky": self.flaky, "history": self.history,
+            "flaky": self.flaky, "history": self.history, "admission": self.admission,
         }
 
     def markdown(self) -> str:
@@ -596,6 +617,12 @@ class Report:
             lines.append(
                 "Durations come from a parallel run and include the time each test waited for the others "
                 "(queue-inclusive); they never fail a run. `scripts/test.sh cost` measures each test's own duration.")
+        elif self.mode == "admit":
+            lines.append(
+                "Admission (docs/TESTING.md section 5): the repetition and contention passes judge outcomes only; the "
+                "serial pass's own durations judge each new test's median against its class target and every test "
+                "against its ceiling.")
+            lines += [""] + admission_markdown(self.admission)
         else:
             lines.append(
                 "Durations come from serial runs (`--no-parallel`): each is the test's own. Over target is a slow "
@@ -726,15 +753,177 @@ ATTRIBUTION_MEANING = {
 
 
 def variant_of(label: str) -> str:
-    """The conditions a call ran its tests under: its label without `cost-`, so a serial and a parallel run of one
-    suite compare, while each locale of the locale suite stays its own."""
-    return label[len("cost-"):] if label.startswith("cost-") else label
+    """The conditions a call ran its tests under: its label without `cost-` or an admission pass's prefix, so a serial,
+    a contended and a parallel run of one suite compare, while each locale of the locale suite stays its own."""
+    if label.startswith("cost-"):
+        return label[len("cost-"):]
+    return pass_of(label)[1]
 
 
 def flip_text(flip: dict) -> str:
     """One flipping case of a verdict, for the run's output."""
     case = f" case {flip['case']}" if flip["case"] else ""
     return f"{flip['variant']}{case}: passed {flip['passed']} and failed {flip['failed']} times"
+
+
+# The label prefix of each pass of an `admit` run (scripts/test.sh): `admit-repeat-unit`, `admit-serial-locale-tr_TR`.
+ADMISSION_PASSES = ("repeat", "contention", "serial")
+
+
+def pass_of(label: str) -> tuple[str | None, str]:
+    """The admission pass a call belongs to (None outside `admit`) and the suite label it ran."""
+    for name in ADMISSION_PASSES:
+        prefix = f"admit-{name}-"
+        if label.startswith(prefix):
+            return name, label[len(prefix):]
+    return None, label
+
+
+def read_plan(path: str) -> dict:
+    """The admission plan of scripts/affected.py --admit."""
+    try:
+        with open(path, encoding="utf-8") as listing:
+            plan = json.load(listing)
+    except (OSError, ValueError) as error:
+        raise InputError(f"cannot read the admission plan {path}: {error}") from error
+    if not isinstance(plan, dict) or not all(isinstance(plan.get(key), list) for key in ("runs", "tests", "refused")):
+        raise InputError(f"{path} is no admission plan (runs, tests and refused lists)")
+    return plan
+
+
+def function_name(identity: str) -> str:
+    """The function a test identity names, without its arguments: `Module.Suite/Inner/name(a:)` and, for a file-scope
+    test, `Module.name(a:)` give `name`."""
+    name = identity.rsplit("/", 1)[-1].split("(", 1)[0]
+    return name if "/" in identity else name.split(".", 1)[-1]
+
+
+def runs_suite(label: str, suites: list[str]) -> bool:
+    """Whether a call's suite label (`unit`, `locale-tr_TR`) is one of `suites` (`unit`, `locale`)."""
+    return any(label == suite or label.startswith(suite + "-") for suite in suites)
+
+
+def unit_medians(record: TestRecord) -> list[tuple[str, float]]:
+    """Each measured unit's median own duration across the iterations: each case of a parameterized test whose cases
+    carry IDs, otherwise the test itself."""
+    groups: dict[str, list[float]] = {}
+    for what, seconds in record.measured_units():
+        unit = what if what.startswith("case ") else ""
+        groups.setdefault(unit, []).append(seconds)
+    return [(unit, statistics.median(values)) for unit, values in sorted(groups.items())]
+
+
+def judge_admission(report: "Report") -> None:
+    """The admission's own refusals (docs/TESTING.md section 5), added to the run's failures: the plan's refused
+    suites; each test of a changed file that did not run in a pass the plan ran for its suite, was skipped, or ran
+    fewer iterations than the pass asks while nothing failed; a new test whose median own duration in the serial pass
+    is over its class target; and every test whose outcomes differ between passes. Failed and unfinished tests, a
+    breach of a ceiling and an unclassified test in the serial pass are failures of the run already (`judge`)."""
+    plan = report.plan or {}
+    refusals: list[str] = [f"{item['what']}: {item['reason']}" for item in plan["refused"]]
+    by_pass: dict[str, list[Stream]] = {name: [] for name in ADMISSION_PASSES}
+    for stream in report.streams:
+        name, _ = pass_of(stream.label)
+        if name is None:
+            refusals.append(f"{stream.label}: a call outside the admission's passes")
+        else:
+            by_pass[name].append(stream)
+    summaries = []
+    for test in plan["tests"]:
+        summary = {"fileID": test["fileID"], "name": test["name"], "new": bool(test["new"]), "medians": []}
+        summaries.append(summary)
+        what = f"{test['fileID']} {test['name']}{' (new)' if test['new'] else ''}"
+        for name in ADMISSION_PASSES:
+            for stream in by_pass[name]:
+                label = pass_of(stream.label)[1]
+                if not runs_suite(label, test["suites"]):
+                    continue
+                hits = [record for record in stream.tests.values()
+                        if record.file == test["fileID"] and function_name(record.identity) == test["name"]]
+                if not hits:
+                    refusals.append(f"{what}: did not run in the {name} pass of {label} (disabled, or outside the "
+                                    "suite's selection)")
+                    continue
+                quiet = not stream.problems and all(other.outcome() == "passed" or other.outcome() == "skipped"
+                                                    for other in stream.tests.values())
+                for record in hits:
+                    outcome = record.outcome()
+                    if outcome == "skipped":
+                        refusals.append(f"{record.identity}: skipped in the {name} pass of {label}; a new or changed "
+                                        "test must run")
+                    elif outcome == "passed" and quiet and record.iterations() < report.iterations[name]:
+                        refusals.append(f"{record.identity}: ran {record.iterations()} of {report.iterations[name]} "
+                                        f"iterations in the {name} pass of {label}")
+                    if name == "serial" and test["new"] and outcome == "passed":
+                        judge_median(report, record, label, summary, refusals)
+    refusals += differing_outcomes(report)
+    for refusal in refusals:
+        report.failures.append(f"REFUSED {refusal}")
+    report.admission = {
+        "verdict": "refused" if report.failures else "admitted", "refusals": refusals, "tests": summaries,
+        "runs": [{"suite": run["suite"], "repeat": run["repeat"], "judged": run.get("judged")} for run in plan["runs"]],
+        "iterations": report.iterations, "notRun": plan.get("notRun", []), "notes": plan.get("notes", []),
+    }
+
+
+def judge_median(report: "Report", record: TestRecord, label: str, summary: dict, refusals: list[str]) -> None:
+    """A new test's median own duration per measured unit in the serial pass against its class target."""
+    test_class = report.classes.class_of(record.identity)
+    if test_class is None:
+        return
+    target, _ = report.classes.limits[test_class]
+    for unit, median in unit_medians(record):
+        summary["medians"].append({"suite": label, "unit": unit, "seconds": round(median, 3), "target": target})
+        if median > target:
+            where = f" {unit}" if unit else ""
+            refusals.append(f"{record.identity}{where}: new test median {median:.3f} s over the {test_class} target "
+                            f"{target:g} s (serial pass of {label})")
+
+
+def differing_outcomes(report: "Report") -> list[str]:
+    """Every test whose finished outcomes differ between the passes of one suite variant: a pass in one pass and a
+    failure in another means the outcome depends on width or order."""
+    seen: dict[tuple[str, str], dict[str, set[str]]] = {}
+    for stream in report.streams:
+        name, label = pass_of(stream.label)
+        if name is None:
+            continue
+        for record in stream.tests.values():
+            outcome = record.outcome()
+            if outcome in ("passed", "failed"):
+                seen.setdefault((label, record.identity), {}).setdefault(outcome, set()).add(name)
+    found = []
+    for (label, identity), outcomes in sorted(seen.items()):
+        if len(outcomes) > 1:
+            passed = ", ".join(sorted(outcomes["passed"]))
+            failed = ", ".join(sorted(outcomes["failed"]))
+            found.append(f"{identity}: passed in the {passed} pass and failed in the {failed} pass of {label}")
+    return found
+
+
+def admission_markdown(admission: dict | None) -> list[str]:
+    """The admission section of build/admission-report.md."""
+    if admission is None:
+        return []
+    lines = [f"Verdict: **{admission['verdict'].upper()}**", ""]
+    if admission["refusals"]:
+        lines += ["## Refused", ""] + [f"- {refusal}" for refusal in admission["refusals"]] + [""]
+    lines += ["## Tests of the changed files", ""]
+    for test in admission["tests"]:
+        medians = "; ".join(
+            f"serial pass of {m['suite']}{', ' + m['unit'] if m['unit'] else ''}: median {m['seconds']:.3f} s "
+            f"(target {m['target']:g} s)"
+            for m in test["medians"])
+        lines.append(f"- {'new' if test['new'] else 'changed'} `{test['fileID']}` {test['name']}"
+                     + (f": {medians}" if medians else ""))
+    if not admission["tests"]:
+        lines.append("- none (self-tests of changed support modules only, or nothing to admit)")
+    lines.append("")
+    for item in admission["notRun"]:
+        lines.append(f"- not run: {item['what']}: {item['reason']}")
+    for note in admission["notes"]:
+        lines.append(f"- note: {note}")
+    return lines
 
 
 class CodeIdentity:
@@ -812,7 +1001,8 @@ def record_history(report: "Report", path: str, identity: CodeIdentity) -> None:
             "INSERT INTO runs (label, tree, head, dirty, base_commit, base_tree, develop_commit, worktree, mode, "
             "recorded_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (identity.label, identity.tree, identity.head, int(identity.dirty), identity.base_commit,
-             identity.base_tree, identity.develop_commit, identity.worktree, report.mode, time.time())).lastrowid
+             identity.base_tree, identity.develop_commit, identity.worktree, "cost" if report.mode == "cost" else "run",
+             time.time())).lastrowid
         keys: set[tuple[str, str, str]] = set()
         names: dict[tuple[str, str, str], str] = {}
         files: dict[str, str | None] = {}
@@ -1041,7 +1231,7 @@ def main() -> int:
         query.add_argument("--json", action="store_true")
         return query_history(query.parse_args(sys.argv[2:]))
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n", 1)[0])
-    parser.add_argument("--mode", choices=("run", "cost"), required=True)
+    parser.add_argument("--mode", choices=("run", "cost", "admit"), required=True)
     parser.add_argument("--manifest", required=True)
     parser.add_argument("--verdicts", required=True)
     parser.add_argument("--classes", required=True)
@@ -1060,11 +1250,19 @@ def main() -> int:
     parser.add_argument("--develop-commit", help="the first-parent develop commit with the tree, if one has it")
     parser.add_argument("--worktree", help="the work tree the run tested")
     parser.add_argument("--run-label", help="the run's folder name")
+    parser.add_argument("--admission", help="admit: the plan scripts/affected.py --admit wrote")
+    parser.add_argument("--repetitions", type=int, default=20, help="admit: iterations of the repetition pass")
+    parser.add_argument("--contention-repetitions", type=int, default=5, help="admit: iterations of the contention pass")
+    parser.add_argument("--serial-repetitions", type=int, default=3, help="admit: iterations of the serial pass")
     arguments = parser.parse_args()
+    if (arguments.mode == "admit") != (arguments.admission is not None):
+        parser.error("--admission goes with --mode admit, and only with it")
     try:
         report = Report(arguments)
         identity = CodeIdentity(arguments) if arguments.history is not None else None
         report.judge()
+        if report.plan is not None:
+            judge_admission(report)
         if identity is not None:
             record_history(report, arguments.history, identity)
     except InputError as error:

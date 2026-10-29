@@ -270,7 +270,7 @@ package actor DesignCorpus {
         let peer = try await peer(person)
         let answer = try await harness { () async throws(HarnessFailure) -> JSONView in
             try await peer.syncOnce()
-            return try await peer.peer.send("ext_design_send_media", media.arguments(room: room), timeout: .seconds(120))
+            return try await peer.peer.send("ext_design_send_media", media.arguments(room: room))
         }
         return try decoded("send_media answer") { () throws(JSONDecodingError) in try answer.decode(EventId.self, at: "event_id") }
     }
@@ -283,7 +283,7 @@ package actor DesignCorpus {
         try await fabric.send(type: type, content: marked, in: room)
         let peer = try await peer(witness)
         let answer = try await harness { () async throws(HarnessFailure) -> JSONView in
-            try await peer.peer.send("ext_design_find", ["marker": .string(marker), "room": .string(room.rawValue), "timeout_ms": 90_000], timeout: .seconds(120))
+            try await peer.peer.send("ext_design_find", ["marker": .string(marker), "room": .string(room.rawValue), "timeout_ms": 90_000])
         }
         return try decoded("find answer") { () throws(JSONDecodingError) in try answer.decode(EventId.self, at: "event_id") }
     }

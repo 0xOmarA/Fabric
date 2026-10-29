@@ -23,6 +23,9 @@ package enum HarnessFailure: Error, Sendable, Equatable {
     case invalidVariant(reason: String)
     /// A condition did not hold within its timeout (see `eventually`).
     case timedOut(what: String)
+    /// A wait that has no deadline ended because its task was cancelled (the test's time limit or the run's
+    /// watchdog); `what` names what it waited for.
+    case cancelled(what: String)
     /// A request could not be sent or its response not read.
     case transport(reason: String)
     /// A server answered with a status the harness did not expect.

@@ -61,9 +61,6 @@ final class DatabaseWriteLock: Sendable {
     func release() async {
         try? process.send(line: "ROLLBACK;")
         process.closeInput()
-        if await process.waitForExit(timeout: .seconds(10)) == nil {
-            process.send(.kill)
-            _ = await process.waitForExit(timeout: .seconds(5))
-        }
+        _ = await process.exited()
     }
 }

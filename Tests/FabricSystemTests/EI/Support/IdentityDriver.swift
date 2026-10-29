@@ -44,7 +44,7 @@ struct IdentityDriver: Sendable {
     /// cross-signing secrets added to the current documents under it (existing entries kept), then the default
     /// switched to it.
     func fullReset() async throws -> DriverReset {
-        let result = try await peer.send("full_reset", ["mode": "merge"], timeout: .seconds(120))
+        let result = try await peer.send("full_reset", ["mode": "merge"])
         let storage = try result.member("storage")
         return DriverReset(
             master: try result.member("identity").member("public").decode(String.self, at: "master"), keyId: try storage.decode(String.self, at: "key_id"),
