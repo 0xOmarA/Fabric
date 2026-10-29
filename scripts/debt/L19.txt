@@ -3,12 +3,6 @@
 # `scripts/lint.sh --gate` refuses any entry develop does not have, so the list only shrinks. Converting a site leaves
 # the highest number of its class in that file stale: delete that line.
 Sources/FabricTestHarness/Design/CorpusFixtureServer.swift:eventually-finds#1  # U-UI-GALLERY: eventuallyFinds poll
-Sources/FabricTestHarness/Instance/TuwunelLauncher.swift:eventually#1  # F-PROC-IO: eventually poll
-Sources/FabricTestHarness/Instance/TuwunelLauncher.swift:eventually-finds#1  # F-PROC-IO: eventuallyFinds poll
-Sources/FabricTestHarness/Peers/JSONLinePeer.swift:eventually-finds#1  # F-PROC-IO: eventuallyFinds poll
-Sources/FabricTestHarness/Peers/JSONLinePeer.swift:eventually-finds#2  # F-PROC-IO: eventuallyFinds poll
-Sources/FabricTestHarness/Process/ProcessController.swift:eventually#1  # F-PROC-IO: eventually poll
-Sources/FabricTestHarness/Process/ProcessController.swift:eventually#2  # F-PROC-IO: eventually poll
 Sources/FabricTestHarness/Proxy/FaultProxy.swift:eventually-finds#1  # F-PROXY-MUX: eventuallyFinds poll
 Sources/FabricTestHarness/Support/Eventually.swift:eventually#1  # I-HARNESS: eventually poll
 Sources/FabricTestHarness/Support/Eventually.swift:eventually-finds#1  # I-HARNESS: eventuallyFinds poll
@@ -96,13 +90,8 @@ Tests/FabricIntegrationTests/Harness/HarnessSupportTests.swift:eventually-finds#
 Tests/FabricIntegrationTests/Harness/HarnessSupportTests.swift:within-deadline#1  # I-HARNESS: withinDeadline
 Tests/FabricIntegrationTests/Harness/HarnessSupportTests.swift:within-deadline#2  # I-HARNESS: withinDeadline
 Tests/FabricIntegrationTests/Harness/HarnessSupportTests.swift:within-deadline#3  # I-HARNESS: withinDeadline
-Tests/FabricIntegrationTests/Harness/LifelineTests.swift:eventually#1  # I-HARNESS: eventually poll
-Tests/FabricIntegrationTests/Harness/LifelineTests.swift:eventually#2  # I-HARNESS: eventually poll
-Tests/FabricIntegrationTests/Harness/LifelineTests.swift:eventually#3  # I-HARNESS: eventually poll
-Tests/FabricIntegrationTests/Harness/ManagedProcessTests.swift:eventually#1  # I-HARNESS: eventually poll
 Tests/FabricIntegrationTests/Harness/NioPeerTests.swift:eventually#1  # F-PEER-HOST: eventually poll
 Tests/FabricIntegrationTests/Harness/NioPeerTests.swift:eventually#2  # F-PEER-HOST: eventually poll
-Tests/FabricIntegrationTests/Harness/ProcessControllerTests.swift:eventually-finds#1  # I-HARNESS: eventuallyFinds poll
 Tests/FabricIntegrationTests/Harness/ProxyLogTests.swift:eventually#1  # I-HARNESS: eventually poll
 Tests/FabricIntegrationTests/Harness/ProxyLogTests.swift:eventually#2  # I-HARNESS: eventually poll
 Tests/FabricIntegrationTests/Harness/SlotReservationTests.swift:eventually#1  # I-HARNESS: eventually poll
@@ -189,15 +178,6 @@ Tests/FabricIntegrationTests/ViewModels/Support/CatchUpScenario.swift:eventually
 Tests/FabricIntegrationTests/ViewModels/Support/CatchUpScenario.swift:eventually#2  # I-QUIRKS: eventually poll
 Tests/FabricInteropTests/E2EECore/Support/CoreDevice.swift:within-deadline#1  # I-SEND-DOCS: withinDeadline
 Tests/FabricMCPTests/ListenStreamTests.swift:yield-loop#1  # U-MISC: Task.yield loop
-Tests/FabricNetTests/NetworkFollowProgressTests.swift:yield-loop#1  # C-NET: Task.yield loop
-Tests/FabricNetTests/Support/CoordinatorFixture.swift:yield-loop#1  # C-NET: Task.yield loop
-Tests/FabricNetTests/Support/CoordinatorFixture.swift:yield-loop#2  # C-NET: Task.yield loop
-Tests/FabricNetTests/Support/CoordinatorFixture.swift:yield-loop#3  # C-NET: Task.yield loop
-Tests/FabricNetTests/Support/CoordinatorFixture.swift:yield-loop#4  # C-NET: Task.yield loop
-Tests/FabricNetTests/Support/ManualClock.swift:yield-loop#1  # C-NET: Task.yield loop
-Tests/FabricNetTests/Support/ManualClock.swift:yield-loop#2  # C-NET: Task.yield loop
-Tests/FabricNetTests/Support/ManualClock.swift:yield-loop#3  # C-NET: Task.yield loop
-Tests/FabricNetTests/SystemSleepTests.swift:yield-loop#1  # C-NET: Task.yield loop
 Tests/FabricPresentationTests/Support/Observing.swift:yield-loop#1  # U-PRES: Task.yield loop
 Tests/FabricSystemTests/AgentRole/Support/AgentBundleRig.swift:eventually-finds#1  # S-REAL-PROCESS: eventuallyFinds poll
 Tests/FabricSystemTests/AgentRole/Support/AgentSoak.swift:eventually#1  # S-REAL-PROCESS: eventually poll
@@ -221,6 +201,7 @@ Tests/FabricSystemTests/Backbone/HostControlLineSystemTests.swift:eventually-fin
 Tests/FabricSystemTests/Backbone/HostControlLineSystemTests.swift:eventually-finds#2  # S-PORT-REST: eventuallyFinds poll
 Tests/FabricSystemTests/Backbone/HostControlLineSystemTests.swift:eventually-finds#3  # S-PORT-REST: eventuallyFinds poll
 Tests/FabricSystemTests/Backbone/HostControlLineSystemTests.swift:eventually-finds#4  # S-PORT-REST: eventuallyFinds poll
+Tests/FabricSystemTests/Backbone/HostControlLineSystemTests.swift:within-deadline#1  # S-PORT-REST: withinDeadline
 Tests/FabricSystemTests/Backbone/IdentityCustodySystemTests.swift:eventually#1  # S-PORT-REST: eventually poll
 Tests/FabricSystemTests/Backbone/IdentityCustodySystemTests.swift:eventually#2  # S-PORT-REST: eventually poll
 Tests/FabricSystemTests/Backbone/IdentityCustodySystemTests.swift:eventually-finds#1  # S-PORT-REST: eventuallyFinds poll
@@ -237,6 +218,8 @@ Tests/FabricSystemTests/Backbone/Support/QuietStop.swift:eventually#1  # S-PORT-
 Tests/FabricSystemTests/Backbone/Support/SystemHost.swift:eventually-finds#1  # H-RIG-CORE: eventuallyFinds poll
 Tests/FabricSystemTests/Backbone/Support/SystemHost.swift:eventually-finds#2  # H-RIG-CORE: eventuallyFinds poll
 Tests/FabricSystemTests/Backbone/Support/SystemHost.swift:eventually-finds#3  # H-RIG-CORE: eventuallyFinds poll
+Tests/FabricSystemTests/Backbone/Support/SystemHost.swift:within-deadline#1  # H-RIG-CORE: withinDeadline
+Tests/FabricSystemTests/Backbone/Support/SystemHost.swift:within-deadline#2  # H-RIG-CORE: withinDeadline
 Tests/FabricSystemTests/Backbone/Support/SystemScenario.swift:eventually#1  # H-PROCESS-RIG: eventually poll
 Tests/FabricSystemTests/CreationRecovery/CreationRecoverySystemTests.swift:eventually-finds#1  # CR-LIFECYCLE: eventuallyFinds poll
 Tests/FabricSystemTests/EI/AccountStoreSwapSystemTests.swift:eventually-finds#1  # S-PORT-REST: eventuallyFinds poll
@@ -298,6 +281,7 @@ Tests/FabricSystemTests/PN/LifecycleSystemTests.swift:eventually#4  # S-REAL-PRO
 Tests/FabricSystemTests/PN/LifecycleSystemTests.swift:eventually#5  # S-REAL-PROCESS: eventually poll
 Tests/FabricSystemTests/PN/LifecycleSystemTests.swift:eventually-finds#1  # S-REAL-PROCESS: eventuallyFinds poll
 Tests/FabricSystemTests/PN/LifecycleSystemTests.swift:eventually-finds#2  # S-REAL-PROCESS: eventuallyFinds poll
+Tests/FabricSystemTests/PN/LifecycleSystemTests.swift:within-deadline#1  # S-REAL-PROCESS: withinDeadline
 Tests/FabricSystemTests/PN/ParkedSecurityHeadSystemTests.swift:eventually#1  # S-IDLE-RESIDUE: eventually poll
 Tests/FabricSystemTests/PN/PlacementRaceSystemTests.swift:eventually#1  # S-IDLE-RESIDUE: eventually poll
 Tests/FabricSystemTests/PN/PlacementRaceSystemTests.swift:eventually#2  # S-IDLE-RESIDUE: eventually poll
@@ -324,8 +308,6 @@ Tests/FabricUITests/Calls/CallRegistryWiringTests.swift:yield-loop#1  # U-UI-SUR
 Tests/FabricUITests/Support/StateAwaiting.swift:yield-loop#1  # U-UI-WAITS: Task.yield loop
 Tests/FabricUITests/Timeline/TimelineBudgetTests.swift:yield-loop#1  # P-LATENCY-UI: Task.yield loop
 Tests/FabricUITests/Timeline/TimelineRoomCapabilitiesTests.swift:yield-loop#1  # U-UI-WAITS: Task.yield loop
-Tests/FabricWorkTests/CommandImportTests.swift:eventually#1  # U-WORK: eventually poll
-Tests/FabricWorkTests/CommandsSurviveKillTests.swift:eventually#1  # CR-PARITY: eventually poll
 Tests/FabricWorkTests/EngineBacklogTests.swift:eventually#1  # U-WORK: eventually poll
 Tests/FabricWorkTests/EngineBacklogTests.swift:eventually#2  # U-WORK: eventually poll
 Tests/FabricWorkTests/EngineBacklogTests.swift:eventually#3  # U-WORK: eventually poll
@@ -352,6 +334,9 @@ Tests/FabricWorkTests/ObservationTests.swift:eventually#4  # U-WORK: eventually 
 Tests/FabricWorkTests/PayloadVersionTests.swift:eventually#1  # U-WORK: eventually poll
 Tests/FabricWorkTests/PayloadVersionTests.swift:eventually#2  # U-WORK: eventually poll
 Tests/FabricWorkTests/ResumptionTests.swift:eventually#1  # U-WORK: eventually poll
+Tests/FabricWorkTests/ResumptionTests.swift:eventually#10  # U-WORK: eventually poll
+Tests/FabricWorkTests/ResumptionTests.swift:eventually#11  # U-WORK: eventually poll
+Tests/FabricWorkTests/ResumptionTests.swift:eventually#12  # U-WORK: eventually poll
 Tests/FabricWorkTests/ResumptionTests.swift:eventually#2  # U-WORK: eventually poll
 Tests/FabricWorkTests/ResumptionTests.swift:eventually#3  # U-WORK: eventually poll
 Tests/FabricWorkTests/ResumptionTests.swift:eventually#4  # U-WORK: eventually poll
@@ -360,9 +345,6 @@ Tests/FabricWorkTests/ResumptionTests.swift:eventually#6  # U-WORK: eventually p
 Tests/FabricWorkTests/ResumptionTests.swift:eventually#7  # U-WORK: eventually poll
 Tests/FabricWorkTests/ResumptionTests.swift:eventually#8  # U-WORK: eventually poll
 Tests/FabricWorkTests/ResumptionTests.swift:eventually#9  # U-WORK: eventually poll
-Tests/FabricWorkTests/ResumptionTests.swift:eventually#10  # U-WORK: eventually poll
-Tests/FabricWorkTests/ResumptionTests.swift:eventually#11  # U-WORK: eventually poll
-Tests/FabricWorkTests/ResumptionTests.swift:eventually#12  # U-WORK: eventually poll
 Tests/FabricWorkTests/RetryTests.swift:eventually#1  # U-WORK: eventually poll
 Tests/FabricWorkTests/RetryTests.swift:eventually#2  # U-WORK: eventually poll
 Tests/FabricWorkTests/RetryTests.swift:eventually#3  # U-WORK: eventually poll

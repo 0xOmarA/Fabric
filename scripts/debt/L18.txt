@@ -14,6 +14,7 @@ Sources/FabricAgentRole/AgentRuntimes.swift:system-time#2  # C-AGENT: TimeSource
 Sources/FabricAppRole/Accounts/AccountSurface.swift:system-time#1  # C-APP: TimeSource.system
 Sources/FabricAppRole/AppRole.swift:dispatch-now#1  # C-APP: DispatchTime.now
 Sources/FabricAppRole/AppRole.swift:wait-timeout#1  # C-APP: wait with a real timeout
+Sources/FabricAppRole/Launch/InstanceGate.swift:system-time#1  # C-APP: TimeSource.system in RoleLockTaker.init() until the app role passes its clocks
 Sources/FabricAppRole/Launch/LaunchRecording.swift:clock-reading#1  # C-APP: system clock reading
 Sources/FabricAppRole/Launch/PerfScenarioDriver.swift:clock-reading#1  # C-APP: system clock reading
 Sources/FabricAppRole/Launch/PerfScenarioDriver.swift:clock-reading#2  # C-APP: system clock reading
@@ -48,11 +49,6 @@ Sources/FabricPlatform/Launch/ApplicationLauncher.swift:dispatch-now#1  # C-APP:
 Sources/FabricPlatformProbe/Probes/ActivationProbe.swift:async-after#1  # C-APP: asyncAfter
 Sources/FabricPlatformProbe/Probes/ActivationProbe.swift:dispatch-now#1  # C-APP: DispatchTime.now
 Sources/FabricPlatformProbe/Recording/ProbeRecorder.swift:dispatch-now#1  # C-APP: DispatchTime.now
-Sources/FabricRuntime/Account/AccountRuntime+Teardown.swift:task-sleep#1  # C-RT-A: Task.sleep
-Sources/FabricRuntime/Account/Guests/GuestUpgrade.swift:clock-now#1  # C-RT-A: real clock read
-Sources/FabricRuntime/Account/Operations/OwnerAccess.swift:task-sleep#1  # C-RT-A: Task.sleep
-Sources/FabricRuntime/Ownership/RoleLocks.swift:clock-now#1  # C-RT-A: real clock read
-Sources/FabricRuntime/Ownership/RoleLocks.swift:clock-now#2  # C-RT-A: real clock read
-Sources/FabricRuntime/Ownership/RoleLocks.swift:thread-sleep#1  # C-RT-A: Thread.sleep
+Sources/FabricRuntime/Ownership/RoleLocks.swift:system-time#1  # H-CLOCK: TimeSource.system in the acquireApp overload of FabricHost's role start and AgentBundleGuiTests
 Sources/FabricRuntime/Receipts/ReceiptGateDriver.swift:clock-construction#1  # C-APP: real clock constructed
 Sources/FabricRuntime/Receipts/ReceiptGateDriver.swift:clock-now#1  # C-APP: real clock read

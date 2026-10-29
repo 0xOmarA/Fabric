@@ -17,7 +17,6 @@ Tests/FabricAppRoleTests/Calls/GuestIncomingCallTests.swift:system-time#2  # U-A
 Tests/FabricAppRoleTests/Calls/ScreenShareCompositionTests.swift:system-time#1  # U-APP-SCENE: TimeSource.system
 Tests/FabricAppRoleTests/Calls/ScreenSharePlacementTests.swift:system-time#1  # U-APP-SCENE: TimeSource.system
 Tests/FabricAppRoleTests/Launch/AppLaunchBudgetTests.swift:clock-construction#1  # P-LATENCY-UI: real clock constructed
-Tests/FabricAppRoleTests/Launch/InstanceStartupTests.swift:clock-construction#1  # U-APP-SCENE: real clock constructed
 Tests/FabricAppRoleTests/Support/AppScene.swift:clock-now#1  # C-APP: real clock read
 Tests/FabricAppRoleTests/Support/AppScene.swift:default-clock#1  # C-APP: real clock as a default
 Tests/FabricAppRoleTests/Support/AppScene.swift:system-instant-clock#1  # C-APP: SystemInstantClock
@@ -217,11 +216,6 @@ Tests/FabricInteropTests/Encryption/Support/EncryptionUnit.swift:system-time#1  
 Tests/FabricInteropTests/IdentityGate/Support/SnapshotUnit.swift:system-time#1  # I-E2EE: TimeSource.system
 Tests/FabricInteropTests/Search/Support/SearchDevice.swift:clock-now#1  # I-SEND-DOCS: real clock read
 Tests/FabricInteropTests/Search/Support/SearchDevice.swift:system-time#1  # I-SEND-DOCS: TimeSource.system
-Tests/FabricNetTests/SystemSleepTests.swift:clock-now#1  # C-NET: real clock read
-Tests/FabricNetTests/SystemSleepTests.swift:clock-now#2  # C-NET: real clock read
-Tests/FabricNetTests/SystemSleepTests.swift:clock-now#3  # C-NET: real clock read
-Tests/FabricNetTests/SystemSleepTests.swift:clock-now#4  # C-NET: real clock read
-Tests/FabricNetTests/SystemSleepTests.swift:system-time#1  # C-NET: TimeSource.system
 Tests/FabricNotifyTests/Ledger/Alerts/Support/AlertFixture.swift:clock-now#1  # P-STORE-COUNTS: real clock read
 Tests/FabricNotifyTests/Ledger/Alerts/Support/AlertFixture.swift:system-time#1  # P-STORE-COUNTS: TimeSource.system
 Tests/FabricNotifyTests/Ledger/InheritedGraceTests.swift:clock-now#1  # P-STORE-COUNTS: real clock read
@@ -290,15 +284,7 @@ Tests/FabricSearchTests/Support/SearchChild.swift:clock-now#1  # U-SEARCH-STORE:
 Tests/FabricSearchTests/Support/SearchChild.swift:clock-now#2  # U-SEARCH-STORE: real clock read
 Tests/FabricSearchTests/Support/SearchChild.swift:task-sleep#1  # U-SEARCH-STORE: Task.sleep
 Tests/FabricSearchTests/Support/SearchStore.swift:clock-now#1  # U-SEARCH-STORE: real clock read
-Tests/FabricSearchTests/Support/SearchStore.swift:system-time#1  # U-SEARCH-STORE: TimeSource.system
 Tests/FabricStoreTests/ChangeFeedTests.swift:system-time#1  # U-SEARCH-STORE: TimeSource.system
-Tests/FabricStoreTests/Support/ChildProcess.swift:clock-now#1  # CR-PARITY: real clock read
-Tests/FabricStoreTests/Support/ChildProcess.swift:clock-now#2  # CR-PARITY: real clock read
-Tests/FabricStoreTests/Support/ChildProcess.swift:clock-now#3  # CR-PARITY: real clock read
-Tests/FabricStoreTests/Support/ChildProcess.swift:clock-now#4  # CR-PARITY: real clock read
-Tests/FabricStoreTests/Support/ChildProcess.swift:task-sleep#1  # CR-PARITY: Task.sleep
-Tests/FabricStoreTests/Support/ChildProcess.swift:task-sleep#2  # CR-PARITY: Task.sleep
-Tests/FabricStoreTests/Support/ChildProcess.swift:thread-sleep#1  # CR-PARITY: Thread.sleep
 Tests/FabricStoreTests/Support/StoreFixture.swift:clock-now#1  # U-SEARCH-STORE: real clock read
 Tests/FabricStoreTests/WriteTransactionBudgetTests.swift:clock-construction#1  # U-SEARCH-STORE: real clock constructed
 Tests/FabricStoreTests/WriteTransactionBudgetTests.swift:clock-construction#2  # U-SEARCH-STORE: real clock constructed
@@ -431,9 +417,6 @@ Tests/FabricWorkTests/CommandImportTests.swift:system-time#4  # U-WORK: TimeSour
 Tests/FabricWorkTests/CommandImportTests.swift:system-time#5  # U-WORK: TimeSource.system
 Tests/FabricWorkTests/CommandImportTests.swift:system-time#6  # U-WORK: TimeSource.system
 Tests/FabricWorkTests/CommandImportTests.swift:system-time#7  # U-WORK: TimeSource.system
-Tests/FabricWorkTests/CommandImportTests.swift:system-time#8  # U-WORK: TimeSource.system
-Tests/FabricWorkTests/CommandImportTests.swift:system-time#9  # U-WORK: TimeSource.system
-Tests/FabricWorkTests/CommandsSurviveKillTests.swift:system-time#1  # CR-PARITY: TimeSource.system
 Tests/FabricWorkTests/FreezeAndEditTests.swift:system-time#1  # U-WORK: TimeSource.system
 Tests/FabricWorkTests/ImportPagingTests.swift:system-time#1  # U-WORK: TimeSource.system
 Tests/FabricWorkTests/IntentEngineHandoverBudgetTests.swift:clock-construction#1  # U-WORK: real clock constructed
@@ -454,8 +437,4 @@ Tests/FabricWorkTests/Support/EngineHarness.swift:clock-now#1  # U-WORK: real cl
 Tests/FabricWorkTests/Support/EngineHarness.swift:clock-now#2  # U-WORK: real clock read
 Tests/FabricWorkTests/Support/EngineHarness.swift:default-clock#1  # U-WORK: real clock as a default
 Tests/FabricWorkTests/Support/EngineHarness.swift:task-sleep#1  # U-WORK: Task.sleep
-Tests/FabricWorkTests/Support/WorkChildProcess.swift:clock-now#1  # CR-PARITY: real clock read
-Tests/FabricWorkTests/Support/WorkChildProcess.swift:clock-now#2  # CR-PARITY: real clock read
-Tests/FabricWorkTests/Support/WorkChildProcess.swift:task-sleep#1  # CR-PARITY: Task.sleep
-Tests/FabricWorkTests/Support/WorkChildProcess.swift:task-sleep#2  # CR-PARITY: Task.sleep
 Tests/FabricWorkTests/Support/WorkFixture.swift:clock-now#1  # U-WORK: real clock read
