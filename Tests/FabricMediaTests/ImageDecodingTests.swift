@@ -147,7 +147,7 @@ struct ImageDecodingTests {
         var admittedAfterEachLeave: [[String]] = []
 
         // Act
-        await withTrackedTaskGroup(in: activity, of: Void.self) { group in
+        await withTrackedDiscardingTaskGroup(in: activity) { group in
             for waiter in waiters {
                 group.addTask("decode.\(waiter.0)") {
                     if await gate.enter(waiter.1) == .admitted {

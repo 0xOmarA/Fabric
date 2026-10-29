@@ -290,10 +290,7 @@ Tests/FabricMediaTests/MediaRepositoryTests.swift:corruptedEncryptedDownloadFail
 Tests/FabricMediaTests/MediaRepositoryTests.swift:evictionRemovesCachedRepresentationsOfRedactedURIs  # E-WATCHDOG: per-test time limit; the watchdog is the hang guard
 Tests/FabricMediaTests/MediaRepositoryTests.swift:largeEncryptedOriginalWaitsForUserThenDownloadsOnRequest  # E-WATCHDOG: per-test time limit; the watchdog is the hang guard
 Tests/FabricMediaTests/MediaRepositoryTests.swift:legacyFactsSendTheFirstDownloadToTheLegacyEndpoint  # E-WATCHDOG: per-test time limit; the watchdog is the hang guard
-Tests/FabricMediaTests/MediaRepositoryTests.swift:notYetUploadedRetriesAndLoadsOnceUploaded  # E-WATCHDOG: per-test time limit; the watchdog is the hang guard
-Tests/FabricMediaTests/MediaRepositoryTests.swift:scrolledAwayDownloadIsCancelledAfterTwoSecondsUnlessViewReturns  # E-WATCHDOG: per-test time limit; the watchdog is the hang guard
 Tests/FabricMediaTests/MediaRepositoryTests.swift:sentImageIsImportedFromStagedCiphertextWithoutDownload  # E-WATCHDOG: per-test time limit; the watchdog is the hang guard
-Tests/FabricMediaTests/MediaRepositoryTests.swift:thumbnailAnswering500IsRequestedAtMostFiveTimesPerHourAndAgainAfterEpoch  # E-WATCHDOG: per-test time limit; the watchdog is the hang guard
 Tests/FabricMediaTests/MediaRepositoryTests.swift:twoViewsOfOneResourceShareOneDownloadAndOneDecode  # E-WATCHDOG: per-test time limit; the watchdog is the hang guard
 Tests/FabricMediaTests/MediaRepositoryTests.swift:unknownFactsKeepTheLegacyFamilyTheServerTaught  # E-WATCHDOG: per-test time limit; the watchdog is the hang guard
 Tests/FabricMediaTests/MediaRepositoryTests.swift:unknownGenerationFallsBackToLegacyOnUnrecognizedAndCaches  # E-WATCHDOG: per-test time limit; the watchdog is the hang guard
