@@ -68,12 +68,14 @@ enum RepositorySources {
         return line.trimmingCharacters(in: .whitespaces)
     }
 
-    /// The Swift files under `root/Sources` whose text names `SealingKeyCreator` anywhere (code, comment or string):
-    /// every file whose code could construct or mention one. Only these pay for stripping comments and literals,
-    /// which a regex over every line of every source file would spend seconds on.
+    /// The Swift files under `root/Sources` whose bytes name `SealingKeyCreator` anywhere (code, comment or string):
+    /// every file whose code could construct or mention one. Only these are decoded and pay for stripping comments and
+    /// literals, which a regex over every line of every source file would spend seconds on; the byte search over the
+    /// rest takes milliseconds.
     private static func namingFiles(under root: URL) throws -> [SourceFile] {
-        try swiftFiles(under: root).filter { file in
-            try String(contentsOf: file.url, encoding: .utf8).contains("SealingKeyCreator")
+        let name = Data("SealingKeyCreator".utf8)
+        return try swiftFiles(under: root).filter { file in
+            try Data(contentsOf: file.url).range(of: name) != nil
         }
     }
 
