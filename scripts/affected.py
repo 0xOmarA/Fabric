@@ -282,6 +282,7 @@ class Edges:
 
     @staticmethod
     def _validate(token, number, graph, areas):
+        """Refuses a token that names no test target, area or source target, so a stale edge fails loudly."""
         if token in SPECIAL_TOKENS:
             return
         if token.startswith('@'):
@@ -381,6 +382,7 @@ class Mapper:
 
     @staticmethod
     def is_wide(path, module):
+        """True for the paths every test runs on (docs/TESTING.md section 6)."""
         return path in WIDE_FILES or bool(module and WIDE_MODULE.match(module))
 
     def source_change(self, selection, path, module, reason):
@@ -435,6 +437,7 @@ class Mapper:
             selection.add(target, None, 'holds the changed support file %s (no tests of its own)' % path)
 
     def has_tests(self, path):
+        """True when a Swift file declares a test."""
         try:
             with open(os.path.join(self.repo, path), encoding='utf-8', errors='replace') as handle:
                 return bool(TEST_MARK.search(handle.read()))
@@ -442,6 +445,7 @@ class Mapper:
             return False
 
     def apply_token(self, selection, token, path, flags):
+        """Adds what one edge token covering `path` selects, or sets its flag."""
         reason = 'reads or runs %s (scripts/test-runtime-edges.txt)' % path
         if token == 'lint':
             flags['lint'] = True
@@ -519,6 +523,7 @@ def file_pattern(names):
 
 
 def scan(repo, files, pattern):
+    """True when one of the files matches `pattern`."""
     for path in files:
         try:
             with open(os.path.join(repo, path), encoding='utf-8', errors='replace') as handle:
@@ -558,6 +563,7 @@ def suites_of(repo, graph, selection, notes):
 
 
 def compute(repo, paths, graph, areas, edges, per_path):
+    """The result for a set of changed paths: tier, selection, suites and, with `per_path`, each path's mapping."""
     mapper = Mapper(repo, graph, areas, edges)
     selection = Selection()
     kinds = {}
@@ -616,6 +622,7 @@ def compute(repo, paths, graph, areas, edges, per_path):
 
 
 def shell_lines(result):
+    """The result as one `<fact> <value>` line each, which scripts/test.sh reads."""
     lines = ['tier %s' % result['tier'], 'lint %s' % ('yes' if result['lint'] else 'no'),
              'everything %s' % ('yes' if result['everything'] else 'no')]
     lines += ['wide %s' % p for p in result['wide']]
@@ -627,6 +634,7 @@ def shell_lines(result):
 
 
 def main(argv):
+    """Parses the arguments, maps the paths and prints the result; 2 when the inputs cannot be read."""
     parser = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     parser.add_argument('--repo', default=DEFAULT_REPO, help='the work tree (default: this script\'s repository)')
     parser.add_argument('--base', default='develop', help='the ref whose merge base with HEAD the diff starts at')
