@@ -38,13 +38,13 @@ package struct StartupMachine: Sendable {
     package static let statusBound: Duration = .seconds(1)
 
     /// The clock bounds are measured on.
-    private let clock: MeasuredClock
+    private let clock: OpenedClock
     /// Where progress goes.
     private let progress: any StartupProgressSink
 
     /// A machine timing phases on `clock` (continuous) and publishing to `progress`.
     package init(clock: any Clock<Duration>, progress: any StartupProgressSink) {
-        self.clock = MeasuredClock(clock)
+        self.clock = OpenedClock(clock, activity: Activity.current)
         self.progress = progress
     }
 
