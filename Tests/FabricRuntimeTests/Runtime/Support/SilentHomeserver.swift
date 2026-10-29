@@ -192,9 +192,30 @@ final class SilentHomeserver: RequestSender, TransferSender, ResponseByteSource,
         try await silence(.anonymous(try! HomeserverURL(validating: "https://silent.invalid")))
     }
 
-    /// Waits for cancellation.
+    /// Counts the download, then waits for cancellation.
     func download(_ request: DownloadRequest, into target: DownloadTarget, progress: TransferID) async throws(NetworkFailure) -> DownloadReceipt {
-        try await silence(.anonymous(try! HomeserverURL(validating: "https://silent.invalid")))
+        state.withLock { $0.downloads += 1 }
+        return try await silence(.anonymous(try! HomeserverURL(validating: "https://silent.invalid")))
+    }
+
+    /// How many downloads have started since the server was made.
+    var downloads: Int {
+        state.withLock { $0.downloads }
+    }
+
+    /// Returns once at least `count` downloads have started since the server was made (a download parks before it
+    /// signals, so the count is read again after every arrival).
+    func waitForDownloads(_ count: Int) async {
+        while downloads < count {
+            let generation = arrived.generation
+            if downloads >= count {
+                return
+            }
+            await arrived.wait(since: generation)
+            if Task.isCancelled {
+                return
+            }
+        }
     }
 
     /// No bytes ever arrive.
@@ -292,6 +313,8 @@ private struct SilentState {
     var cancelled: Set<Int> = []
     /// Requests started so far.
     var started = 0
+    /// Downloads started so far.
+    var downloads = 0
     /// Requests the yields cancelled.
     var cancelledByYield = 0
     /// `/versions` requests answered.
