@@ -2587,8 +2587,15 @@ package enum CallMediaFailure: Error, Sendable, Equatable {
   and the synthetic capture are tick loops on its continuous clock, tracked
   roots of its activity that the sampler and the capture own and cancel
   (BB 6.4, 3.7), so a test on a manual clock sees exactly one sample after
-  exactly 2 s and exactly 31 synthetic frames in 1 s (frame `n` is due and
-  stamped `n / 30` s after start). WebRTC's statistics answer is an
+  exactly 2 s and exactly 31 synthetic frames in 1 s (frames are due on the
+  grid `n / 30` s after start and stamped with the point they were due at).
+  A late tick (a main-actor stall, or a machine sleep, which the continuous
+  clock counts) is followed by the first grid point after the clock's
+  reading, never by the ticks it missed: like the DispatchSource timers the
+  loops replaced, missed ticks merge into one, so a call window left open
+  across an hour of sleep takes one sample on wake, not 1,800, and the
+  synthetic capture draws no burst on the main actor (`TickGrid`).
+  WebRTC's statistics answer is an
   `ExternalWait`; a sample answered after sampling paused is dropped. The
   engine's event streams and `remoteVideoFrames` are `TrackedStream`s.
 

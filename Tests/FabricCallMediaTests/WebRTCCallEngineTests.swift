@@ -188,4 +188,64 @@ import WebRTC
         #expect(sleepersAfterEnd == 0)
         #expect(capture.framesProduced == 31)
     }
+
+    /// A sample whose wakeup came a minute late (a main-actor stall, or a machine sleep the continuous clock counted) is
+    /// the only one: the loop skips the 29 points of the 2 s grid it missed instead of asking WebRTC for each of them
+    /// back to back, and waits for the next grid point after the clock's reading, 2 s away.
+    @MainActor @Test func samplerWokenAMinuteLateTakesOneSampleNotOneForEveryMissedTick() async throws {
+        // Arrange
+        let time = ManualTimeSource()
+        let engine = WebRTCCallEngine(configuration: .automated, time: time.timeSource)
+        let session = try await engine.prepare(MediaSessionRequest(iceServers: [], capture: Self.listenOnly))
+        var events = engine.events(session).makeAsyncIterator()
+        engine.setStatisticsSampling(.whileVisible, for: session)
+        await time.settle()
+        time.holdWakeups()
+        await time.advance(by: .seconds(60))
+
+        // Act
+        await time.releaseWakeups()
+        let late = await events.next()
+        _ = await time.continuous.sleepers(atLeast: 1)
+        let nextDeadline = time.nextDeadline?.after
+        engine.setStatisticsSampling(.paused, for: session)
+        await engine.end(session)
+        var later: [CallMediaEvent] = []
+        while let event = await events.next() {
+            later.append(event)
+        }
+
+        // Assert
+        #expect(late == .stats(.poor))
+        #expect(later.isEmpty)
+        #expect(nextDeadline == .seconds(2))
+    }
+
+    /// Synthetic frames whose wakeup came a minute late are not drawn in a burst on the main actor: the late frame is
+    /// the only one, and the loop waits for the next point of the 1/30 s grid after the clock's reading.
+    @MainActor @Test func syntheticCaptureWokenAMinuteLateDrawsOneFrameNotTheFramesItMissed() async throws {
+        // Arrange
+        let time = ManualTimeSource()
+        let engine = WebRTCCallEngine(configuration: .automated, time: time.timeSource)
+        let session = try await engine.prepare(MediaSessionRequest(iceServers: [], capture: Self.synthetic))
+        await time.settle()
+        guard case .synthetic(let capture, _) = engine.sessions[session]?.local.video else {
+            Issue.record("the session has no synthetic capture")
+            return
+        }
+        let atStart = capture.framesProduced
+        time.holdWakeups()
+        await time.advance(by: .seconds(60))
+
+        // Act
+        await time.releaseWakeups()
+        let afterRelease = capture.framesProduced
+        let nextDeadline = time.nextDeadline?.after
+        await engine.end(session)
+
+        // Assert
+        #expect(atStart == 1)
+        #expect(afterRelease == 2)
+        #expect(nextDeadline.map { $0 > .zero && $0 <= SyntheticCapture.frameInterval } == true)
+    }
 }

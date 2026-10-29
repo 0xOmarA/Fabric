@@ -8,11 +8,13 @@ internal import WebRTC
 ///
 /// A tick loop on the engine's injected clock drives it, a main-actor tracked root of the time source's activity that
 /// the capture owns (BB 6.4, 3.7), so the frames are made in the engine's domain, which owns the non-`Sendable`
-/// source; drawing one 320 × 240 frame is a few hundred row fills in the unsafe island (`SyntheticFrameSource`). Frame
-/// `n` is due `n / 30` s after `start()` and carries that reading of the clock as its timestamp, so a test on a manual
-/// clock counts exactly the frames of the duration it advanced. Each frame carries the next counter, wrapping at
-/// 65,535, so the receiving side can tell which frames arrived. `stop()` cancels the loop, and a frame is drawn only
-/// while the capture runs, so no frame is produced once the session released its capture.
+/// source; drawing one 320 × 240 frame is a few hundred row fills in the unsafe island (`SyntheticFrameSource`). The
+/// frames are due on the grid of `n / 30` s after `start()` and carry the reading they were due at as their timestamp,
+/// so a test on a manual clock counts exactly the frames of the duration it advanced. A frame drawn late (a main-actor
+/// stall, a machine sleep the continuous clock counted) is followed by the next grid point after the clock's reading,
+/// not by a burst of the frames it missed, which would hold the main actor longer still. Each frame carries the next
+/// counter, wrapping at 65,535, so the receiving side can tell which frames arrived. `stop()` cancels the loop, and a
+/// frame is drawn only while the capture runs, so no frame is produced once the session released its capture.
 @MainActor
 final class SyntheticCapture {
     /// Frames per second.
@@ -61,9 +63,11 @@ final class SyntheticCapture {
         timer = .running(task)
     }
 
-    /// Draws frame `n` when `clock` reads `n / 30` s, from now until the loop is cancelled (`stop()`, which the
-    /// session's release calls).
+    /// Draws a frame at each point `n / 30` s of `clock` after now, from now until the loop is cancelled (`stop()`,
+    /// which the session's release calls); a frame drawn late is followed by the next point after the clock's reading,
+    /// not by the frames it missed (`TickGrid`).
     private func produceFrames(on clock: OpenedClock) async {
+        let grid = TickGrid(interval: Self.frameInterval)
         var due = clock.now
         while true {
             do {
@@ -72,7 +76,7 @@ final class SyntheticCapture {
                 return
             }
             produceFrame(at: due)
-            due = due.advanced(by: Self.frameInterval)
+            due = grid.deadline(after: due, now: clock.now)
         }
     }
 
