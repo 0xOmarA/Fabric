@@ -298,19 +298,6 @@ Tests/FabricSyncTests/Rooms/Admin/Support/AdminHarness.swift:system-time#2  # U-
 Tests/FabricSyncTests/Rooms/Admin/Support/AdminHarness.swift:system-time#3  # U-SYNC-RECEIPTS-ADMIN: TimeSource.system
 Tests/FabricSyncTests/Rooms/Admin/Support/AdminHarness.swift:task-sleep#1  # U-SYNC-RECEIPTS-ADMIN: Task.sleep
 Tests/FabricSyncTests/Rooms/Admin/Support/AdminServer.swift:task-sleep#1  # U-SYNC-RECEIPTS-ADMIN: Task.sleep
-Tests/FabricSyncTests/Send/Support/SendHarness.swift:clock-now#1  # U-SYNC-SEND: real clock read
-Tests/FabricSyncTests/Send/Support/SendHarness.swift:clock-now#2  # U-SYNC-SEND: real clock read
-Tests/FabricSyncTests/Send/Support/SendHarness.swift:clock-now#3  # U-SYNC-SEND: real clock read
-Tests/FabricSyncTests/Send/Support/SendHarness.swift:clock-now#4  # U-SYNC-SEND: real clock read
-Tests/FabricSyncTests/Send/Support/SendHarness.swift:default-clock#1  # U-SYNC-SEND: real clock as a default
-Tests/FabricSyncTests/Send/Support/SendHarness.swift:system-time#1  # U-SYNC-SEND: TimeSource.system
-Tests/FabricSyncTests/Send/Support/SendHarness.swift:system-time#2  # U-SYNC-SEND: TimeSource.system
-Tests/FabricSyncTests/Send/Support/SendHarness.swift:system-time#3  # U-SYNC-SEND: TimeSource.system
-Tests/FabricSyncTests/Send/Support/SendHarness.swift:system-time#4  # U-SYNC-SEND: TimeSource.system
-Tests/FabricSyncTests/Send/Support/SendHarness.swift:task-sleep#1  # U-SYNC-SEND: Task.sleep
-Tests/FabricSyncTests/Send/Support/SendHarness.swift:task-sleep#2  # U-SYNC-SEND: Task.sleep
-Tests/FabricSyncTests/SharedDocuments/Support/DocumentHarness.swift:system-time#1  # U-SYNC-SEND: TimeSource.system
-Tests/FabricSyncTests/SharedDocuments/Support/DocumentHarness.swift:system-time#2  # U-SYNC-SEND: TimeSource.system
 Tests/FabricSyncTests/Summaries/SummaryBudgetTests.swift:clock-construction#1  # U-SYNC-MODEL: real clock constructed
 Tests/FabricSyncTests/Summaries/Support/SummaryFixture.swift:system-time#1  # U-SYNC-MODEL: TimeSource.system
 Tests/FabricSyncTests/Support/SchemaFixture.swift:clock-now#1  # P-STORE-COUNTS: real clock read
