@@ -136,6 +136,26 @@ struct RunnerAdmissionTests {
         #expect(report.admission?.refusals == ["\(AdmissionFixture.beta): ran 12 of 20 iterations in the repeat pass of unit"])
     }
 
+    /// A pass that did not run the changed test (its stream never names it: disabled, or outside the suite's
+    /// selection) or ran it skipped refuses the admission with the refusal naming the pass, though nothing failed.
+    @Test(arguments: AdmissionGap.allCases)
+    func changedTestThatAPassDidNotRunOrSkippedIsRefused(gap: AdmissionGap) throws {
+        // Arrange
+        let fixture = try AdmissionFixture.make(change: .newTest)
+        let environment = try fixture.streams(
+            repeat: AdmissionIteration.fast(20), contention: gap.contention, serial: gap.serial)
+
+        // Act
+        let run = try fixture.runner(["admit"], environment: environment)
+        let report = try fixture.admissionReport()
+
+        // Assert
+        #expect(run.status == 1)
+        #expect(report.admission?.verdict == "refused")
+        #expect(report.admission?.refusals == [gap.refusal])
+        #expect(report.failures.contains("REFUSED \(gap.refusal)"))
+    }
+
     /// A test that passes the repetition pass and fails under contention has an outcome that depends on the width:
     /// refused, naming both passes, and the serial pass does not run.
     @Test func outcomeThatDiffersUnderContentionIsRefused() throws {
@@ -288,6 +308,24 @@ struct RunnerAdmissionTests {
         #expect(plan.refused.map(\.what) == ["Sources/FabricTestOrphan/"])
         #expect(plan.notes.contains { $0.hasPrefix("Tests/RecorderBetaTests/Support.swift declares no tests") })
     }
+
+    /// Each changed suite goes to the suite of scripts/test.sh that runs it, or is refused or listed as not run: a
+    /// CallsTests suite to `calls` alone, a WireBytes test of a unit target to `locale` alone and of a target suite to
+    /// both, a Keychain or Gui test of a unit target is not run (it needs the owner), a LongTests suite is refused, and
+    /// a changed `Fabric*Testing` module without a self-tests line is refused like a `FabricTest*` one.
+    @Test(arguments: AdmissionRoute.allCases)
+    func changedSuiteIsRoutedToTheSuiteThatRunsItOrRefused(route: AdmissionRoute) throws {
+        // Arrange
+        let fixture = try AdmissionFixture.make(changing: route.files)
+
+        // Act
+        let plan = try fixture.plan()
+
+        // Assert
+        #expect(plan.runs == route.expectedRuns)
+        #expect(plan.refused.map(\.what) == route.expectedRefused)
+        #expect(plan.notRun.map(\.what) == route.expectedNotRun)
+    }
 }
 
 /// One iteration of the changed test in a stand-in stream.
@@ -296,10 +334,128 @@ enum AdmissionIteration {
     case passing(seconds: Double)
     /// The test records an expectation failure.
     case failing
+    /// The test is skipped: a `testSkipped` event instead of its start and end.
+    case skipped
 
     /// `count` iterations that pass in 10 ms each.
     static func fast(_ count: Int) -> [AdmissionIteration] {
         Array(repeating: .passing(seconds: 0.01), count: count)
+    }
+}
+
+/// A pass that leaves the changed test unjudged, with the refusal admission gives for it.
+enum AdmissionGap: String, CaseIterable, Sendable, CustomTestStringConvertible {
+    /// The contention pass's stream never names the test (no iteration, no `test` record).
+    case missingFromTheContentionPass
+    /// Every iteration of the serial pass skips the test.
+    case skippedInTheSerialPass
+
+    /// The case's name.
+    var testDescription: String { rawValue }
+
+    /// The contention pass's iterations.
+    var contention: [AdmissionIteration] {
+        switch self {
+        case .missingFromTheContentionPass: []
+        case .skippedInTheSerialPass: AdmissionIteration.fast(5)
+        }
+    }
+
+    /// The serial pass's iterations.
+    var serial: [AdmissionIteration] {
+        switch self {
+        case .missingFromTheContentionPass: AdmissionIteration.fast(3)
+        case .skippedInTheSerialPass: Array(repeating: .skipped, count: 3)
+        }
+    }
+
+    /// The admission's one refusal.
+    var refusal: String {
+        switch self {
+        case .missingFromTheContentionPass:
+            "RecorderBetaTests/BetaTests.swift same (new): did not run in the contention pass of unit (disabled, or "
+                + "outside the suite's selection)"
+        case .skippedInTheSerialPass:
+            "\(AdmissionFixture.beta): skipped in the serial pass of unit; a new or changed test must run"
+        }
+    }
+}
+
+/// A changed file whose suite admission routes by a rule of its own, with the plan it gives.
+enum AdmissionRoute: String, CaseIterable, Sendable, CustomTestStringConvertible {
+    /// A `CallsTests` suite of a unit target.
+    case callsSuite
+    /// A WireBytes suite of a unit target.
+    case wireBytesInAUnitTarget
+    /// A WireBytes suite of FabricIntegrationTests.
+    case wireBytesInAnIntegrationTarget
+    /// A suite named after the keychain in a unit target.
+    case keychainSuite
+    /// A test whose name holds Gui in a unit target.
+    case guiTest
+    /// A LongTests suite.
+    case longSuite
+    /// A changed `Fabric*Testing` module that scripts/support-self-tests.txt does not name.
+    case undeclaredTestingModule
+
+    /// The case's name.
+    var testDescription: String { rawValue }
+
+    /// The changed files.
+    var files: [String: String] {
+        switch self {
+        case .callsSuite: ["Tests/RecorderBetaTests/VideoCallsTests.swift": Self.suite("VideoCallsTests", test: "connects")]
+        case .wireBytesInAUnitTarget:
+            ["Tests/RecorderBetaTests/EventWireBytesTests.swift": Self.suite("EventWireBytesTests", test: "encodes")]
+        case .wireBytesInAnIntegrationTarget:
+            ["Tests/FabricIntegrationTests/EventWireBytesTests.swift": Self.suite("EventWireBytesTests", test: "encodes")]
+        case .keychainSuite: ["Tests/RecorderBetaTests/KeychainStoreTests.swift": Self.suite("KeychainStoreTests", test: "stores")]
+        case .guiTest: ["Tests/RecorderBetaTests/WindowTests.swift": Self.suite("WindowTests", test: "opensTheGuiWindow")]
+        case .longSuite: ["Tests/RecorderBetaTests/SyncLongTests.swift": Self.suite("SyncLongTests", test: "soaks")]
+        case .undeclaredTestingModule: ["Sources/FabricOrphanTesting/Orphan.swift": "struct OrphanTesting { var changed = true }\n"]
+        }
+    }
+
+    /// The plan's runs.
+    var expectedRuns: [AdmissionPlan.Run] {
+        switch self {
+        case .callsSuite: [Self.run("calls", #"RecorderBetaTests\.VideoCallsTests(?:[/.]|$)"#)]
+        case .wireBytesInAUnitTarget: [Self.run("locale", #"RecorderBetaTests\.EventWireBytesTests(?:[/.]|$)"#)]
+        case .wireBytesInAnIntegrationTarget:
+            [
+                Self.run("integration", #"FabricIntegrationTests\.EventWireBytesTests(?:[/.]|$)"#),
+                Self.run("locale", #"FabricIntegrationTests\.EventWireBytesTests(?:[/.]|$)"#),
+            ]
+        case .keychainSuite, .guiTest, .longSuite, .undeclaredTestingModule: []
+        }
+    }
+
+    /// What the plan refuses.
+    var expectedRefused: [String] {
+        switch self {
+        case .longSuite: ["RecorderBetaTests.SyncLongTests (Tests/RecorderBetaTests/SyncLongTests.swift)"]
+        case .undeclaredTestingModule: ["Sources/FabricOrphanTesting/"]
+        case .callsSuite, .wireBytesInAUnitTarget, .wireBytesInAnIntegrationTarget, .keychainSuite, .guiTest: []
+        }
+    }
+
+    /// What the plan lists as not run.
+    var expectedNotRun: [String] {
+        switch self {
+        case .keychainSuite: ["RecorderBetaTests.KeychainStoreTests (Tests/RecorderBetaTests/KeychainStoreTests.swift)"]
+        case .guiTest: ["RecorderBetaTests.WindowTests (Tests/RecorderBetaTests/WindowTests.swift)"]
+        case .callsSuite, .wireBytesInAUnitTarget, .wireBytesInAnIntegrationTarget, .longSuite, .undeclaredTestingModule: []
+        }
+    }
+
+    /// A file declaring the suite `name` with the one test `test`.
+    private static func suite(_ name: String, test: String) -> String {
+        "struct \(name) {\n    @Test func \(test)() {}\n}\n"
+    }
+
+    /// A run of `suite` whose passes all run `piece`.
+    private static func run(_ suite: String, _ piece: String) -> AdmissionPlan.Run {
+        AdmissionPlan.Run(suite: suite, repeat: "^(?:\(piece))", judged: "^(?:\(piece))")
     }
 }
 
@@ -389,9 +545,10 @@ enum AdmissionChange {
 }
 
 /// A throwaway repository for admission: ``RunnerStandIns`` with scripts/affected.py, a graph of its own and its
-/// self-tests file, committed on `develop`, and a change in the work tree. The graph holds two test-support modules,
-/// FabricTestTime (whose self-tests are `ClockSelfTests`) and FabricTestOrphan (undeclared), and the test targets
-/// FabricCoreTests (`ClockSelfTests`, and `ImporterTests`, which uses the clock) and RecorderBetaTests.
+/// self-tests file, committed on `develop`, and a change in the work tree. The graph holds three test-support modules,
+/// FabricTestTime (whose self-tests are `ClockSelfTests`), FabricTestOrphan and FabricOrphanTesting (both undeclared),
+/// and the test targets FabricCoreTests (`ClockSelfTests`, and `ImporterTests`, which uses the clock),
+/// RecorderBetaTests and FabricIntegrationTests (run by `integration`).
 struct AdmissionFixture {
     /// The stand-ins and their repository.
     let standIns: RunnerStandIns
@@ -407,8 +564,10 @@ struct AdmissionFixture {
         {"targets": [
           {"name": "FabricTestTime", "type": "regular", "dependencies": [], "path": null},
           {"name": "FabricTestOrphan", "type": "regular", "dependencies": [], "path": null},
+          {"name": "FabricOrphanTesting", "type": "regular", "dependencies": [], "path": null},
           {"name": "FabricCoreTests", "type": "test", "dependencies": [{"target": ["FabricTestTime", null]}], "path": null},
-          {"name": "RecorderBetaTests", "type": "test", "dependencies": [{"target": ["FabricTestTime", null]}], "path": null}
+          {"name": "RecorderBetaTests", "type": "test", "dependencies": [{"target": ["FabricTestTime", null]}], "path": null},
+          {"name": "FabricIntegrationTests", "type": "test", "dependencies": [], "path": null}
         ]}
         """
 
@@ -416,6 +575,7 @@ struct AdmissionFixture {
     static let baseFiles = [
         "Sources/FabricTestTime/Clock.swift": "struct Clock {}\n",
         "Sources/FabricTestOrphan/Orphan.swift": "struct Orphan {}\n",
+        "Sources/FabricOrphanTesting/Orphan.swift": "struct OrphanTesting {}\n",
         "Tests/FabricCoreTests/ClockSelfTests.swift": "struct ClockSelfTests {\n    @Test func ticks() {}\n}\n",
         "Tests/FabricCoreTests/ImporterTests.swift": "struct ImporterTests {\n    @Test func usesTheClock() {}\n}\n",
         "Tests/RecorderBetaTests/Support.swift": "enum Support {}\n",
@@ -429,18 +589,21 @@ struct AdmissionFixture {
 
     /// The fixture with `change` in its work tree, and RecorderBetaTests classified as unit tests.
     static func make(change: AdmissionChange) throws -> AdmissionFixture {
+        let declared = change == .changedTest || change == .mixed
+        return try make(changing: changed(change), base: declared ? ["Tests/RecorderBetaTests/BetaTests.swift": betaFile()] : [:])
+    }
+
+    /// The fixture whose base also holds `base` and whose work tree changes `files` over it.
+    static func make(changing files: [String: String], base extra: [String: String] = [:]) throws -> AdmissionFixture {
         let standIns = try RunnerStandIns.make()
         let root = standIns.repositoryRoot
-        var base = baseFiles.merging(["Package.swift": manifest]) { first, _ in first }
-        if change == .changedTest || change == .mixed {
-            base["Tests/RecorderBetaTests/BetaTests.swift"] = betaFile()
-        }
+        let base = baseFiles.merging(["Package.swift": manifest]) { first, _ in first }.merging(extra) { _, new in new }
         try write(base, under: root)
         try FileManager.default.copyItem(at: Tooling.script("affected.py"), to: root.appending(path: "scripts/affected.py"))
         try standIns.classify("RecorderBetaTests", as: "unit")
         try standIns.git(["add", "-A"])
         try standIns.git(["commit", "-q", "-m", "Admission fixture"])
-        try write(changed(change), under: root)
+        try write(files, under: root)
         let digest = try Tooling.run(URL(filePath: "/usr/bin/shasum"), arguments: ["-a", "256", root.appending(path: "Package.swift").path(percentEncoded: false)])
         let name = digest.standardOutput.split(separator: " ").first.map(String.init) ?? ""
         try write([".build/affected/dump-\(name).json": dump], under: root)
@@ -581,6 +744,8 @@ struct AdmissionPlan: Decodable {
     let tests: [Test]
     /// What cannot be admitted.
     let refused: [Item]
+    /// What only opt-in runs run.
+    let notRun: [Item]
     /// Notes on changed files that select nothing.
     let notes: [String]
 
@@ -654,8 +819,10 @@ extension String {
 
 extension EventStream {
     /// The stream of a one-bundle run (the recorded Beta bundle) whose run repeats the bundle's suite and test once per
-    /// iteration, with the iteration's number, each test lasting the iteration's seconds and a failing iteration
-    /// recording an expectation failure, as `swift test --maximum-repetitions` writes it.
+    /// iteration, with the iteration's number, each test lasting the iteration's seconds, a failing iteration
+    /// recording an expectation failure and a skipped one a `testSkipped` event in place of the test's start and end,
+    /// as `swift test --maximum-repetitions` writes it. Without iterations the stream never names the test (no `test`
+    /// record of a function), as a run that filtered it out writes it.
     func iterated(_ iterations: [AdmissionIteration]) throws -> EventStream {
         let records = try lines.map(Self.decode)
         guard let started = records.firstIndex(where: { $0.payloadKind == "runStarted" }),
@@ -664,7 +831,9 @@ extension EventStream {
         else {
             throw ToolingError.scratchSetupFailed("the stream holds no run to repeat")
         }
-        var result = Array(lines[...started])
+        var result = iterations.isEmpty
+            ? zip(lines[...started], records[...started]).filter { $0.1.payloadKind != "function" }.map(\.0)
+            : Array(lines[...started])
         var clock = origin
         for (offset, iteration) in iterations.enumerated() {
             for record in records[(started + 1)..<ended] {
@@ -672,6 +841,13 @@ extension EventStream {
                 let isFunction = payload["iteration"] != nil
                 if isFunction {
                     payload["iteration"] = offset + 1
+                }
+                if isFunction, case .skipped = iteration {
+                    guard record.payloadKind == "testStarted" else {
+                        continue
+                    }
+                    payload["kind"] = "testSkipped"
+                    payload["messages"] = [["symbol": "skip", "text": "Test same() skipped."]]
                 }
                 if record.payloadKind == "testEnded" && isFunction, case .passing(let seconds) = iteration {
                     clock += seconds
