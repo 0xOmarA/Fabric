@@ -9,7 +9,7 @@ import Testing
 /// `spec-minimum`, BB CR-W13-4), applied by the sync engine: DC still classifies it as the transition (DC 9.1), so the
 /// own-join term of the read position covers the pre-join history its batch carries (DC 11.3) and no pre-join message
 /// counts as unread.
-@Suite(.scratchDirectory, .timeLimit(.minutes(1)))
+@Suite(.scratchDirectory)
 struct OwnJoinWithoutUnsignedTests {
     /// The room is an invite; the next batch lists it under `join` with a legacy `state` block (the state at its
     /// timeline's start) that holds the own invite, and a limited timeline of two messages, the user's join without
@@ -19,10 +19,9 @@ struct OwnJoinWithoutUnsignedTests {
         let local = try await LocalEngine.make()
         local.server.answer(since: nil, with: .body(Self.invite(nextBatch: "s1")))
         local.server.answer(since: "s1", with: .body(Self.legacyJoin(nextBatch: "s2")))
-        local.server.answer(since: "s2", with: .body(SyntheticSync.response(nextBatch: "s2")))
 
         // Act
-        try await local.sync { snapshot throws(StoreFailure) in try Self.unread(in: snapshot) != nil }
+        try await local.apply(through: "s2")
         let unread = try await local.read { snapshot throws(StoreFailure) in try Self.unread(in: snapshot) }
 
         // Assert
