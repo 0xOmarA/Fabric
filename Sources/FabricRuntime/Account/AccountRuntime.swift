@@ -133,6 +133,12 @@ package actor AccountRuntime {
         owner.submitter
     }
 
+    /// The account's identity server session (EI 1.37): the identity question, the server check, lookups' consent and
+    /// every request to the identity server.
+    package nonisolated var identity: IdentitySession {
+        owner.assembly.identity
+    }
+
     /// Whether the server restricts the account, as its requests show it, with the restricted and lifted signals
     /// (CR-W0-17); it outlives the lease.
     package nonisolated var restrictions: AccountRestrictionWatch {

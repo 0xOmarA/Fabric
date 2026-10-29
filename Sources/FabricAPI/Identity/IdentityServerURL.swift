@@ -116,6 +116,8 @@ package enum IdentityRequester: Sendable, Hashable {
     case discovery
     /// A signed-in account's identity session.
     case account(AccountKey)
+    /// The logout journal's best-effort logout of an identity token after the account's store was wiped (EI 1.11).
+    case logoutJournal
 }
 
 /// What authenticates an identity request.

@@ -167,32 +167,63 @@ package struct AcceptedTermsContent: JSONCodable, Sendable, Hashable {
     }
 }
 
-/// The content of an `m.identity_server` account-data event.
+/// The content of an `m.identity_server` account-data event (client-server-api "Identity server account data"), which
+/// tells three cases apart: the key absent (the client uses its default), `null` (the user wants no identity server, and
+/// every identity feature is off) and a URL text (that server).
 package struct IdentityServerContent: JSONCodable, Sendable, Hashable {
-    /// The identity server's base URL; absent or `null` means none.
-    package var baseUrl: String?
-    /// Members this type does not model, and a `null` URL, kept verbatim.
+    /// What `base_url` says.
+    package var setting: IdentityServerSetting
+    /// Members this type does not model, kept verbatim.
     package var extensions: JSONObject
 
     /// An identity-server setting.
-    package init(baseUrl: String? = nil, extensions: JSONObject = JSONObject()) {
-        self.baseUrl = baseUrl
+    package init(setting: IdentityServerSetting, extensions: JSONObject = JSONObject()) {
+        self.setting = setting
         self.extensions = extensions
     }
 
-    /// Decodes the setting.
+    /// Decodes the setting: no `base_url` is `.unset`, `null` is `.disabled`, a string is `.server`, and any other
+    /// value is `.malformed`, kept so it encodes back unchanged.
     package init(json: JSONView) throws(JSONDecodingError) {
         var fields = try ContentFields(json)
-        baseUrl = fields.lenient("base_url", as: String.self)
+        if let member = fields.member("base_url") {
+            fields.take("base_url")
+            switch member.kind {
+            case .null: setting = .disabled
+            case .string: setting = .server(try member.string())
+            case .boolean, .number, .array, .object: setting = .malformed(try member.value())
+            }
+        } else {
+            setting = .unset
+        }
         extensions = try fields.extensions()
     }
 
-    /// Encodes the setting.
+    /// Encodes the setting: `.unset` writes no `base_url`, `.disabled` writes `"base_url": null`.
     package func jsonValue() -> JSONValue {
         var writer = ContentWriter()
-        writer.writeIfPresent("base_url", baseUrl)
+        switch setting {
+        case .unset: break
+        case .disabled: writer.write("base_url", JSONValue.null)
+        case .server(let text): writer.write("base_url", text)
+        case .malformed(let value): writer.write("base_url", value)
+        }
         return writer.finish(extensions: extensions)
     }
+}
+
+/// The `base_url` of `m.identity_server`.
+package enum IdentityServerSetting: Sendable, Hashable {
+    /// No `base_url`: the client SHOULD use its default ("If the `base_url` is missing ... the client SHOULD use
+    /// whichever default value it normally would").
+    case unset
+    /// `"base_url": null`: "MUST be treated as though the user does not want to use an identity server, disabling all
+    /// related functionality".
+    case disabled
+    /// A URL text, validated by whoever uses it.
+    case server(String)
+    /// A value of another JSON type, which names no server.
+    case malformed(JSONValue)
 }
 
 /// The content of an `m.key_backup` account-data event.

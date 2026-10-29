@@ -37,6 +37,8 @@ package struct OwnerAssembly: Sendable {
     package let jobs: DeferredJobRegistry
     /// The crypto services over the complete registry.
     package let services: CryptoServices
+    /// The account's identity server session (EI 1.37), over the complete registry's shared-document edits.
+    package let identity: IdentitySession
 
     /// The assembly of one lease.
     package init(context: AccountContext, lease: LeaseParts) throws(CompositionFailure) {
@@ -47,6 +49,7 @@ package struct OwnerAssembly: Sendable {
         let services = try Self.services(context: context, lease: lease, kinds: complete)
         kinds = try Self.kinds(context: context, lease: lease, services: services, registry: complete)
         self.services = services
+        identity = Self.identity(context: context, lease: lease, kinds: complete)
         handlers = try Self.handlers(context: context, lease: lease, kinds: kinds, services: services)
         jobs = try Self.jobs(context: context, lease: lease, kinds: kinds, services: services, creator: creator)
     }
@@ -140,6 +143,15 @@ package struct OwnerAssembly: Sendable {
             throw .kinds(error)
         }
         return try context.registrations.kinds(kinds)
+    }
+
+    /// The identity session of the lease, queuing its shared-document edits as intents of `kinds`.
+    private static func identity(context: AccountContext, lease: LeaseParts, kinds: IntentKindRegistry) -> IdentitySession {
+        IdentitySession(
+            account: context.key, user: context.user, sender: context.sender,
+            storage: IdentitySessionStorage(
+                readers: lease.readers, writer: lease.writer, context: lease.commitContext, documents: SharedDocumentImport(kinds: kinds)),
+            languages: lease.languages)
     }
 
     /// DC's send context of the lease.
@@ -267,12 +279,17 @@ package struct LeaseParts: Sendable {
     package let salvage: any RetiredSalvageSources
     /// The user's retired guest stores, read with them (`sync.carryHeld`, DC 9.10).
     package let held: any HeldValueSources
+    /// The commit context of a write the lease makes for a user's action (the identity session's).
+    package let commitContext: @Sendable () -> CommitContext
+    /// The user's preferred languages, most preferred first (an identity server's terms are shown in the first it
+    /// offers).
+    package let languages: [String]
 
     /// Parts from their values.
     package init(
         writer: FencedWriter, readers: ReaderPool, feed: ChangeFeed, projections: [any Projection], registryOfProjections: ProjectionRegistry,
         custody: GateCustody, registry: AccountRegistry, inputIdle: any InputIdleSource, time: TimeSource, salvage: any RetiredSalvageSources,
-        held: any HeldValueSources
+        held: any HeldValueSources, commitContext: @escaping @Sendable () -> CommitContext, languages: [String]
     ) {
         self.writer = writer
         self.readers = readers
@@ -285,6 +302,8 @@ package struct LeaseParts: Sendable {
         self.time = time
         self.salvage = salvage
         self.held = held
+        self.commitContext = commitContext
+        self.languages = languages
     }
 }
 
