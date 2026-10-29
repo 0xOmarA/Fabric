@@ -182,7 +182,7 @@ import Testing
             tokens: .shortLived(access: .seconds(5), refresh: .seconds(60), grace: .seconds(0), expiredRefresh: .hardLogout),
             media: .uploadLimit(bytes: 10 * 1024 * 1024), bundling: .editsAndReferences, guests: .allowed)
         let directory = try TestScratch.newFolder(named: "instance")
-        let configuration = TuwunelConfiguration(variant: variant, directory: directory, port: nil, registrationToken: "secret")
+        let configuration = TuwunelConfiguration(configuration: variant.configuration, directory: directory, port: nil, registrationToken: "secret")
 
         // Act
         let text = try configuration.rendered()
@@ -209,8 +209,8 @@ import Testing
         // Arrange
         let variant = InstanceVariant(listening: .reserved, oauth: .native)
         let directory = try TestScratch.newFolder(named: "instance")
-        let withoutPort = TuwunelConfiguration(variant: variant, directory: directory, port: nil, registrationToken: "t")
-        let withPort = TuwunelConfiguration(variant: variant, directory: directory, port: 40123, registrationToken: "t")
+        let withoutPort = TuwunelConfiguration(configuration: variant.configuration, directory: directory, port: nil, registrationToken: "t")
+        let withPort = TuwunelConfiguration(configuration: variant.configuration, directory: directory, port: 40123, registrationToken: "t")
 
         // Act
         let refusal = #expect(throws: HarnessFailure.self) { try withoutPort.rendered() }
@@ -232,9 +232,9 @@ import Testing
         let callback = try #require(URL(string: "http://127.0.0.1:40300/_fabric/sso/callback"))
         let variant = InstanceVariant(sso: .upstream(issuer: issuer))
         let directory = try TestScratch.newFolder(named: "instance")
-        let unregistered = TuwunelConfiguration(variant: variant, directory: directory, port: nil, registrationToken: "t")
+        let unregistered = TuwunelConfiguration(configuration: variant.configuration, directory: directory, port: nil, registrationToken: "t")
         let registered = TuwunelConfiguration(
-            variant: variant, directory: directory, port: nil, registrationToken: "t",
+            configuration: variant.configuration, directory: directory, port: nil, registrationToken: "t",
             identityProvider: IdentityProviderSettings(issuer: issuer, clientID: "client-1", callback: callback))
 
         // Act
@@ -256,8 +256,8 @@ import Testing
         // Arrange
         let directory = try TestScratch.newFolder(named: "instance")
         let registration = AppserviceRegistration(id: "fixture", url: try #require(URL(string: "http://127.0.0.1:40999")), protocols: ["irc", "slack"])
-        let bridged = TuwunelConfiguration(variant: InstanceVariant(appservice: .registered(registration)), directory: directory, port: nil, registrationToken: "t")
-        let plain = TuwunelConfiguration(variant: InstanceVariant(), directory: directory, port: nil, registrationToken: "t")
+        let bridged = TuwunelConfiguration(configuration: ServerConfiguration(appservice: .registered(registration)), directory: directory, port: nil, registrationToken: "t")
+        let plain = TuwunelConfiguration(configuration: ServerConfiguration(), directory: directory, port: nil, registrationToken: "t")
 
         // Act
         let lines = try bridged.rendered().split(separator: "\n").map(String.init)

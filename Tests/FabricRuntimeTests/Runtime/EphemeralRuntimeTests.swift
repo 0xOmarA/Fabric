@@ -1,3 +1,4 @@
+import FabricAPI
 import FabricAccount
 import FabricCore
 import FabricRuntime
@@ -124,11 +125,12 @@ struct OwnedAccount {
     /// The process's clocks (the watchdog measures the suspending one) and the activity its tasks run in.
     let time: ManualTimeSource
 
-    /// Starts the process as a tracked task of a manual time source and returns once it owns the account.
-    static func start() async throws -> OwnedAccount {
+    /// Starts the process as a tracked task of a manual time source, its requests going to the gated homeserver through
+    /// `routing` (the server itself unless a test puts another in front), and returns once it owns the account.
+    static func start(routing: (GatedHomeserver) -> any RequestSender = { $0 }) async throws -> OwnedAccount {
         let time = ManualTimeSource()
         let server = GatedHomeserver(time: time.timeSource)
-        let unit = try await RuntimeUnit.make(role: .app, time: time.timeSource, sender: server)
+        let unit = try await RuntimeUnit.make(role: .app, time: time.timeSource, sender: routing(server))
         let account = try await unit.signIn()
         try await unit.writeAsOwner(of: account.key) { txn throws(StoreFailure) in try txn.setLifecycle(.initialized) }
         let runtime = try unit.processRuntime()

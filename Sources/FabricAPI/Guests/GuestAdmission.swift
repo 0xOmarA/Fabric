@@ -15,8 +15,9 @@
 package enum GuestAdmission: Sendable, Equatable {
     /// On the module's list: sent with the guest's token.
     case listed
-    /// Not on the list, and the operation needs no token (`AuthRequirement.none`, or `.optionalToken` for a read): sent
-    /// without one, as for someone who is not signed in.
+    /// Not on the list, and the operation needs no homeserver token (`AuthRequirement.none`, `.optionalToken` for a
+    /// read, or `.identityToken`, which an identity server's scope carries and the guest's token never does): sent
+    /// without the guest's token, as for someone who is not signed in.
     case anonymous
     /// Not on the list and needs a token: never sent for a guest.
     case refused
@@ -38,7 +39,7 @@ extension GuestAdmission {
             return .listed
         }
         switch (auth, effect) {
-        case (.none, _), (.optionalToken, .read): return .anonymous
+        case (.none, _), (.optionalToken, .read), (.identityToken, _): return .anonymous
         case (.optionalToken, .idempotentWrite), (.optionalToken, .nonIdempotentWrite), (.accessToken, _): return .refused
         }
     }

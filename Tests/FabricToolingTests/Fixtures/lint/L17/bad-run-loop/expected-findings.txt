@@ -1,0 +1,1 @@
+L17 Tests/FabricCoreTests/ClockUserTests.swift:11: real time in test code (a run-loop pass); drive time through a ManualTimeSource the test advances (docs/TESTING.md 2) [run-loop#1]

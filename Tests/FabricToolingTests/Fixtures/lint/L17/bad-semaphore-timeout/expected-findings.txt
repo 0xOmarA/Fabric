@@ -1,0 +1,1 @@
+L17 Tests/FabricCoreTests/ClockUserTests.swift:11: real time in test code (a wait with a real timeout); drive time through a ManualTimeSource the test advances (docs/TESTING.md 2) [wait-timeout#1]

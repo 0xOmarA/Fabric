@@ -19,7 +19,7 @@ import Testing
 struct AccountReadsIntegrationTests {
     /// A pusher another client registered is listed with its application and device names; an account without any
     /// lists none.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(3)))
+    @Test(.reservedServerSlots(1))
     func pusherBehavesAgainstTuwunel() async throws {
         try await DirectoryScenario.with(suite: "w122-pusher") { scenario in
             // Arrange
@@ -35,9 +35,37 @@ struct AccountReadsIntegrationTests {
             // Assert
             #expect(
                 listed == [
-                    PusherSummary(kind: "http", appId: "org.example.fabrictest", appName: UserText("Fabric Test App"), deviceName: UserText("Test Phone"), language: "en")
+                    PusherSummary(
+                        identity: PusherIdentity(appId: "org.example.fabrictest", pushkey: PusherKey("device-key-1")), kind: "http",
+                        appName: UserText("Fabric Test App"), deviceName: UserText("Test Phone"), language: "en")
                 ])
             #expect(none.isEmpty)
+        }
+    }
+
+    /// A pusher Bob registered is deleted by the removal intent's request (`"kind": null` with the app ID and push key
+    /// the list gave), and the list is empty afterwards.
+    @Test(.reservedServerSlots(1))
+    func pusherRemovalEmptiesTheListOnTuwunel() async throws {
+        try await DirectoryScenario.with(suite: "w122-pusher-removal") { scenario in
+            // Arrange
+            let request = PostPusherRequest(
+                pushkey: "device-key-2", kind: "http", appId: "org.example.fabrictest", appDisplayName: "Fabric Test App", deviceDisplayName: "Test Phone",
+                lang: "en", data: PostPusherRequestData(url: "https://push.example.org/_matrix/push/v1/notify", format: .eventIdOnly))
+            _ = try await scenario.executor.expect(PostPusher(request: request), as: scenario.bob)
+            let listed = try await scenario.bobReader.pushers()
+            let identity = try #require(listed.first?.identity)
+            let kind = RemovePusherKind(
+                device: OwnDevice(user: scenario.bob.userID, device: scenario.bob.deviceID, account: try AccountKey("00112233445566778899aabbccddeeff")),
+                sender: try AccountSender(instance: scenario.instance, account: scenario.bob))
+
+            // Act
+            _ = try await kind.runRemote(.remove, RemovePusherPayload(command: RemovePusherCommand(identity)), trace: TraceID.random())
+            let after = try await scenario.bobReader.pushers()
+
+            // Assert
+            #expect(listed.count == 1)
+            #expect(after.isEmpty)
         }
     }
 
@@ -138,19 +166,20 @@ struct AccountReadsIntegrationTests {
 
     /// An invitation by a third-party identifier is refused by tuwunel with `M_THREEPID_DENIED`, and the intent fails
     /// with that code instead of retrying.
-    @Test(.engineGate(.shared), .reservedServerSlots(1), .timeLimit(.minutes(4)))
+    @Test(.engineGate(.shared), .reservedServerSlots(1))
     func thirdPartyMembershipBehavesAgainstTuwunel() async throws {
         try await EngineFixture.with(suite: "w122-3pid-invite") { fixture in
             // Arrange
             let owner = try await AdminOwner.acquire(fixture, setup: SendSetup(fixture, temporary: try TestScratch.newFolder(named: "plain")))
             let room = try await fixture.createRoom(name: "Invites")
-            let invitee = ThirdPartyInvitee(identityServer: "identity.example.org", identityToken: "idtoken", medium: "email", address: "bob@example.com")
+            let invitee = ThirdPartyInvitee(
+                identityServer: try IdentityServerURL(validating: "https://identity.example.org"), address: try ThreePidAddress(email: "bob@example.com"))
             let denied = try ErrorCode("M_THREEPID_DENIED")
 
             // Act
             let outcome = try await owner.running(sync: .off) { _ in
                 let intent = try await owner.submit(RoomAdminCommand(.inviteByThirdParty(room, invitee)), lane: .independent)
-                let settled = try await owner.settled(intent, "the invitation settles")
+                let settled = try await owner.settledOnCommits(intent)
                 return InviteOutcome(settled: settled, reason: try await owner.terminalReason(of: intent))
             }
             await owner.release()

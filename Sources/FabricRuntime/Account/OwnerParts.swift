@@ -7,6 +7,7 @@ internal import FabricNotify
 internal import FabricStore
 internal import FabricSync
 internal import FabricWork
+internal import Foundation
 internal import os
 
 /// The owner components of one lease (PN 1.3.5; backbone 3.4): built from the writer after acquisition, destroyed
@@ -66,6 +67,16 @@ struct OwnerParts: Sendable {
     /// The on-demand presence reads over `ephemeral`, for a member only: guests do not use presence (owner decision 13).
     let presenceReads: PresenceReadStanding
 
+    /// The language codes of the user's preferred languages, most preferred first, without repeats (`fr-CA` and `fr`
+    /// are both `fr`).
+    private static func preferredLanguages() -> [String] {
+        Locale.preferredLanguages.reduce(into: [String]()) { codes, identifier in
+            if let code = Locale(identifier: identifier).language.languageCode?.identifier, !codes.contains(code) {
+                codes.append(code)
+            }
+        }
+    }
+
     /// Builds every owner component over `writer` (PN 1.3.2 `acquiring → owning`).
     static func build(
         context: AccountContext, environment: RuntimeEnvironment, composition: AccountComposition, writer: FencedWriter, feed: ChangeFeed,
@@ -91,7 +102,9 @@ struct OwnerParts: Sendable {
                     writer: writer, readers: readers, feed: feed, projections: composition.projections, registryOfProjections: composition.registry,
                     custody: custody, registry: environment.registry, inputIdle: environment.attention.idleSource, time: environment.time,
                     salvage: RuntimeSalvageSources(retired: retired, environment: environment),
-                    held: RuntimeHeldSources(retired: retired, environment: environment)))
+                    held: RuntimeHeldSources(retired: retired, environment: environment),
+                    commitContext: { [attention = environment.attention, time = environment.time] in attention.context(receivedAt: time.continuousNow) },
+                    languages: Self.preferredLanguages()))
         } catch {
             throw .composition(error)
         }
