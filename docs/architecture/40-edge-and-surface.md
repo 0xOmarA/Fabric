@@ -4252,6 +4252,20 @@ snapshot's and a transaction's own steps. `WorkScaling.expectIndependent` and
 return a verdict whose `violations` name each size that broke the bound; a
 test asserts `verdict.violations == []`.
 
+Interface tests (backbone 3.7, CR-W13-41): panels and sheets take
+`SurfacePresentation.offscreen(SurfaceRecorder)`, which records each show, hide
+and sheet instead of ordering it; a test asserts `isVisible(_:)` and `events`,
+never a panel's `isVisible` or `NSApp.windows`, and answers a pending sheet with
+`answerSheet(with:)`, after filling its accessory field when it has one. Forms,
+lists, attention and the composer run on one `ManualTimeSource`: a deadline is a
+tracked sleep, so the timed-out state is read when `advance` returns, and
+`sleepers(atLeast:)` replaces waiting for a sleeper by polling. A test that
+acts on a model awaits its settle hook (`StateModel.settled()`,
+`AttemptRunner.operationSettled()`, `ModelTasks.settled()` or
+`untilRunning(atMost:)`, the composer's `sendsSettled()` and
+`autocompleteSettled()`) before it asserts; a waiter started as a tracked task
+of the source is read after `settle()`, which returns only once it has run.
+
 The memory homeserver (`MemoryHomeserver` in FabricTestServer, docs/TESTING.md
 2 "Servers", CR-W13-43) is the in-process server: it runs on a manual clock of
 its own and parks every request until the test, a scripted answer, a stateful

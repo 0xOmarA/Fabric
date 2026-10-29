@@ -1,6 +1,7 @@
 import FabricCore
 import FabricSync
 import FabricTestScratchTesting
+import FabricTestTime
 import Testing
 
 /// Typing and presence from `/sync` responses in the engine's in-memory maps (DC 6.4 "Ephemeral"; spec
@@ -22,7 +23,7 @@ struct EphemeralTypingTests {
         // Arrange
         let local = try await LocalEngine.make()
         let server = GatedSyncServer()
-        let time = ImmediateClock().timeSource
+        let time = ManualTimeSource().timeSource
         let at = time.continuousNow
         let ephemeral = EphemeralState()
         let stop = SyncStopSwitch()
@@ -66,7 +67,7 @@ struct EphemeralTypingTests {
         // Arrange
         let local = try await LocalEngine.make()
         let server = GatedSyncServer()
-        let time = ImmediateClock().timeSource
+        let time = ManualTimeSource().timeSource
         let ephemeral = EphemeralState()
         let stop = SyncStopSwitch()
         let engine = SyncEngine(parts: local.parts(sender: server, time: time, ephemeral: ephemeral), stop: stop)
@@ -108,7 +109,7 @@ struct EphemeralTypingTests {
         // Arrange
         let local = try await LocalEngine.make()
         let server = GatedSyncServer()
-        let time = ImmediateClock().timeSource
+        let time = ManualTimeSource().timeSource
         let arrival = time.continuousNow
         let later = arrival.advanced(by: .seconds(30))
         let ephemeral = EphemeralState()

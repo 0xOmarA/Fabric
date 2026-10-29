@@ -6,6 +6,7 @@ import FabricProtocol
 import FabricStore
 import FabricSync
 import FabricWork
+import FabricTestTime
 import Testing
 
 @testable import FabricUI
@@ -40,7 +41,7 @@ struct DirectoryAndSpaceTests {
     private static func listed(
         _ rooms: [PublicRoomSummary], through gateways: ScriptedRoomGateways, capabilities: LiveCapabilities = LiveCapabilities(.member)
     ) async -> DirectoryModel {
-        let model = DirectoryModel(directory: gateways, capabilities: capabilities)
+        let model = DirectoryModel(directory: gateways, capabilities: capabilities, time: ManualTimeSource().timeSource)
         model.search(text: "", server: nil)
         _ = await awaitState(of: model) { $0.activity == .idle && $0.rooms.count == rooms.count }
         return model

@@ -3,6 +3,7 @@
 # One file per line, `path  # reason`; an entry that lifts no finding is itself a finding.
 Sources/FabricBench/E2EE/PreDecryptionScenarios.swift  # bench: measures real time and runs outside the gating suites (ES 1.13)
 Sources/FabricBench/EdgeAndSurface/NetScenarios.swift  # bench: measures real time and runs outside the gating suites (ES 1.13)
+Sources/FabricPresentation/Frame/NotificationObservation.swift  # the one NotificationCenter registration of FabricPresentation and FabricUI: synchronous main-actor handlers that apply a change of the system (bounds, key and occlusion state, activation, time zone, accessibility options), on which no task waits (BB 3.7, CR-W13-41)
 Sources/FabricTestDriver/Commands/CommandExecutor.swift  # test driver process: drives the real window server and app processes on the system clock (ES 1.13)
 Sources/FabricTestHarness/Instance/HarnessPool.swift  # test harness: waits on real processes, servers and sockets on the system clock by design (ES 1.13)
 Sources/FabricTestHarness/Instance/PortReservation.swift  # test harness: waits on real processes, servers and sockets on the system clock by design (ES 1.13)

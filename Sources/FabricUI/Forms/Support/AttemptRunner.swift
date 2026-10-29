@@ -1,3 +1,4 @@
+package import FabricCore
 internal import FabricPresentation
 
 /// How a bounded attempt ended.
@@ -13,14 +14,19 @@ nonisolated package enum RunEnd<Value: Sendable & Equatable>: Sendable, Equatabl
 ///
 /// A newer `start` or a `cancel` makes every earlier attempt stale: its late value, or its late deadline, is discarded
 /// and never reaches the form. The operation runs as a child task of the runner's own `ModelTasks`, so closing the
-/// form cancels it, and the deadline is measured on an injected clock, so tests pass it by hand.
+/// form cancels it. The deadline is measured on the continuous clock of the injected `TimeSource` (backbone 3.7,
+/// CR-W13-41) as a tracked task of its activity, so a test that moves a manual clock past the limit reads `timedOut`
+/// when `advance` returns, and `operationSettled()` waits for the operation alone.
 ///
 /// ```swift
+/// let runner = AttemptRunner<Outcome>(time: time)
 /// runner.start(limit: .seconds(30)) { await gateway.rename(name) } ended: { end in show(end) }
 /// ```
 package final class AttemptRunner<Value: Sendable & Equatable> {
     /// Measures the deadline.
-    private let clock: any Clock<Duration>
+    private let clock: OpenedClock
+    /// The activity the deadline task is counted in.
+    private let activity: Activity
     /// Owns the operation.
     private let work = ModelTasks()
     /// Owns the deadline.
@@ -31,14 +37,21 @@ package final class AttemptRunner<Value: Sendable & Equatable> {
     /// timeout, a cancel or a newer attempt.
     package private(set) var discarded = 0
 
-    /// A runner whose deadlines are measured on `clock`.
-    package init(clock: any Clock<Duration> = ContinuousClock()) {
-        self.clock = clock
+    /// A runner whose deadlines are measured on the continuous clock of `time`.
+    package init(time: TimeSource) {
+        clock = .continuous(of: time)
+        activity = time.activity
     }
 
-    /// The number of tasks still running (tests and diagnostics): the operation's and the deadline's.
+    /// The number of tasks still running (tests and diagnostics): the operation's and the deadline's, a cancelled one
+    /// included until it returns.
     package var runningTasks: Int {
         work.count + timer.count
+    }
+
+    /// Whether no operation runs; a pending deadline does not count.
+    package var isSettled: Bool {
+        work.count == 0
     }
 
     /// Starts `operation`; `ended` is called once, on the main actor, unless a newer attempt or `cancel()` came first.
@@ -54,8 +67,8 @@ package final class AttemptRunner<Value: Sendable & Equatable> {
             let value = await operation()
             self?.end(.finished(value), attempt: mine, ended)
         }
-        timer.spawn { [weak self] in
-            do {
+        timer.spawn(tracked: activity, "form.attemptDeadline") { [weak self] in
+            do throws(CancellationError) {
                 try await clock.sleep(for: limit)
             } catch {
                 return
@@ -69,6 +82,12 @@ package final class AttemptRunner<Value: Sendable & Equatable> {
         attempt += 1
         work.cancelAll()
         timer.cancelAll()
+    }
+
+    /// Returns once no operation of this runner runs, a cancelled or timed-out one included until it returns; the
+    /// deadline is never awaited (it ends only when the clock passes it). Tests act, await this, then assert.
+    package func operationSettled() async {
+        await work.settled()
     }
 
     /// Ends the attempt `mine` once.

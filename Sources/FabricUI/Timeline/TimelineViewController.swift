@@ -32,6 +32,8 @@ package final class TimelineViewController: NSViewController, FrameClient {
     let environment: TimelineEnvironment
     /// The scroll view.
     let scrollView = NSScrollView()
+    /// The observation of the clip view's scrolling, ended with the controller.
+    private var scrollObservation: NotificationObservation?
     /// The table.
     package let table = TimelineTableView()
     /// The "new messages" pill.
@@ -124,8 +126,11 @@ package final class TimelineViewController: NSViewController, FrameClient {
         container.addSubview(scrollView)
         container.addSubview(newMessagesPill)
         view = container
-        NotificationCenter.default.addObserver(
-            self, selector: #selector(scrolled(_:)), name: NSView.boundsDidChangeNotification, object: scrollView.contentView)
+        scrollObservation = NotificationObservation(
+            center: .default, names: [NSView.boundsDidChangeNotification], object: scrollView.contentView, delivery: .duringPost
+        ) { [weak self] in
+            self?.scrolled()
+        }
     }
 
     /// Frames the scroll view and the pill, and re-measures when the width changed.
@@ -347,16 +352,11 @@ package final class TimelineViewController: NSViewController, FrameClient {
     }
 
     /// The clip view scrolled: visibility, history, preparation and media follow the viewport.
-    @objc private func scrolled(_ notification: Notification) {
+    private func scrolled() {
         if isPinnedToLiveEdge {
             newMessagesPill.isHidden = true
         }
         viewportChanged()
-    }
-
-    /// Stops observing when the controller goes.
-    isolated deinit {
-        NotificationCenter.default.removeObserver(self)
     }
 }
 

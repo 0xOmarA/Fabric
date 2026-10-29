@@ -5,11 +5,12 @@ import FabricRichText
 import FabricRuntime
 import FabricSync
 import FabricTextLayout
+import FabricTestTime
 import FabricUI
 import Foundation
 
 /// A real window holding a timeline controller over a `ListsStore`, with every window service the timeline uses:
-/// a hand-driven frame scheduler, a stepped clock, the attention publisher, the announcer, and recorders for posts
+/// a hand-driven frame scheduler, a manual clock, the attention publisher, the announcer, and recorders for posts
 /// and actions.
 ///
 /// The window is never ordered on screen: AppKit lays out its tables and builds their accessibility tree in process
@@ -27,8 +28,10 @@ final class TimelineWindow {
     let frames = HandFrameSource()
     /// The scheduler over it.
     let scheduler: FrameScheduler
-    /// The stepped clock.
-    let clock: SteppedClock
+    /// The manual time the test moves.
+    let time: ManualTimeSource
+    /// Its continuous clock as the window's instant clock.
+    let clock: TimeSourceInstantClock
     /// Where the publisher's facts go.
     let sink: any AttentionSink
     /// The attention publisher.
@@ -46,16 +49,18 @@ final class TimelineWindow {
     /// The timeline controller.
     let timeline: TimelineViewController
 
-    /// A window over `store` whose publisher publishes into `sink`, timed by `clock`, with media interest registered
+    /// A window over `store` whose publisher publishes into `sink`, timed by `time`, with media interest registered
     /// through `media` and inline images asked for through `inlineImages` when given, whose models read through
     /// `reader` when given and the store's readers otherwise.
     init(
-        store: ListsStore, clock: SteppedClock = SteppedClock(), sink: (any AttentionSink)? = nil, media: TimelineMediaInterest? = nil,
+        store: ListsStore, time: ManualTimeSource = ManualTimeSource(), sink: (any AttentionSink)? = nil, media: TimelineMediaInterest? = nil,
         inlineImages: TimelineInlineImages? = nil, reader: (any SnapshotReading)? = nil
     ) {
         _ = NSApplication.shared
         self.store = store
         self.reader = reader ?? store.readers
+        self.time = time
+        let clock = TimeSourceInstantClock(time.timeSource)
         self.clock = clock
         let recorder = sink ?? RecordingAttentionSink()
         self.sink = recorder

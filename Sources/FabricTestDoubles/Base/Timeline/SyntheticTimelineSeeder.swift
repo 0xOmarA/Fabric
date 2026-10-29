@@ -1,6 +1,7 @@
 package import FabricCore
 package import FabricStore
 package import Foundation
+internal import FabricTestTime
 
 /// Writes a `SyntheticTimeline` into an account store and reads it back (PLAN W0.6, ES 1.10).
 ///
@@ -18,6 +19,11 @@ package struct SyntheticTimelineSeeder: Sendable {
     package let timeline: SyntheticTimeline
     /// How many rooms each transaction writes.
     package let roomsPerTransaction: RoomBatchSize
+
+    /// The instant every seeding commit carries (backbone 3.7, docs/TESTING.md 2): seeded rows hold their own
+    /// timestamps and a seeding commit has no attention to classify, so the commit's time decides nothing and a manual
+    /// clock that never moves stamps them all, never the real clock.
+    private static let commitInstant = ManualClock().continuousInstant
 
     /// A seeder of `timeline` writing `roomsPerTransaction` rooms per commit.
     package init(_ timeline: SyntheticTimeline, roomsPerTransaction: RoomBatchSize = .standard) {
@@ -88,8 +94,7 @@ package struct SyntheticTimelineSeeder: Sendable {
     private func write(_ batch: [SyntheticRoom], through writer: FencedWriter) async throws(SyntheticSeedingError)
         -> Int
     {
-        let now = ContinuousClock.now
-        let context = CommitContext(attention: .none, now: now, receivedAt: now)
+        let context = CommitContext(attention: .none, now: Self.commitInstant, receivedAt: Self.commitInstant)
         return try await Self.convertingAsync(SyntheticSeedingError.store) { () async throws(StoreFailure) in
             try await writer.write(.job(JobName("syntheticTimelineSeed"), TraceID.random()), context: context) {
                 transaction throws(StoreFailure) in

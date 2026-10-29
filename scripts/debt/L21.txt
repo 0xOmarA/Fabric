@@ -501,8 +501,6 @@ Tests/FabricUITests/Forms/DirectoryAndSpaceTests.swift:knockRoomsAreKnockedOnWit
 Tests/FabricUITests/Forms/DirectoryAndSpaceTests.swift:refusedRestrictedJoinOffersTheKnock  # U-UI-WAITS: per-test time limit; the watchdog is the hang guard
 Tests/FabricUITests/Forms/DirectoryAndSpaceTests.swift:rowsOfferWhatTheirJoinRuleGives  # U-UI-WAITS: per-test time limit; the watchdog is the hang guard
 Tests/FabricUITests/Forms/FormHostingTests.swift:bannerQuitSheetAndSettingsPanesRender  # U-UI-WAITS: per-test time limit; the watchdog is the hang guard
-Tests/FabricUITests/Forms/HealthBannerModelTests.swift:newerFactsCancelThePendingOfflineSelection  # U-UI-WAITS: per-test time limit; the watchdog is the hang guard
-Tests/FabricUITests/Forms/HealthBannerModelTests.swift:offlineBannerAppearsWhenTheGracePeriodEnds  # U-UI-WAITS: per-test time limit; the watchdog is the hang guard
 Tests/FabricUITests/Forms/NotificationSettingsModelTests.swift:appliedChangeClearsItsWaitAndLeavesTheSnapshotToTheReadBack  # U-UI-WAITS: per-test time limit; the watchdog is the hang guard
 Tests/FabricUITests/Forms/NotificationSettingsModelTests.swift:newerSnapshotReplacesWhatIsShown  # U-UI-WAITS: per-test time limit; the watchdog is the hang guard
 Tests/FabricUITests/Forms/NotificationSettingsModelTests.swift:refusedChangeNamesTheChangeAndTheReason  # U-UI-WAITS: per-test time limit; the watchdog is the hang guard
