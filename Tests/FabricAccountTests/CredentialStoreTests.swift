@@ -18,13 +18,13 @@ struct CredentialStoreTests {
     /// which never moves, so it always publishes the key before the readers open.
     @Test func aRejectionIsRetriedWithTheNewerGenerationRefreshedByTheOwnerOrHandedToTheOwnerElsewhere() async throws {
         // Arrange
-        let fixture = try await CustodyFixture.make()
+        let open = try await CustodyFixture.writing(credentials: StoredToken(token: "syt_first", generation: 1))
+        let fixture = open.fixture
+        let writer = open.writer
         guard case .usable = await fixture.custody.check(fixture.account, deadline: .launch) else {
             Issue.record("the fixture store is not usable")
             return
         }
-        let writer = try await fixture.writer()
-        try await CustodyFixture.storeCredentials(writer, token: "syt_first", generation: 1)
         let registry = try await fixture.activeRegistry(as: .agent)
         let refresher = CountingRefresher()
         let requests = CountingRequests()
@@ -71,10 +71,10 @@ struct CredentialStoreTests {
     /// through `unavailable` resumes on unlock and never spins while the keychain stays locked.
     @Test func unlockAnnouncesTheUnchangedGenerationOnceAndLockedRereadsStayQuiet() async throws {
         // Arrange
-        let fixture = try await CustodyFixture.make()
+        let open = try await CustodyFixture.writing(credentials: StoredToken(token: "syt_locked", generation: 3))
+        let fixture = open.fixture
+        let writer = open.writer
         _ = await fixture.custody.check(fixture.account, deadline: .launch)
-        let writer = try await fixture.writer()
-        try await CustodyFixture.storeCredentials(writer, token: "syt_locked", generation: 3)
         let registry = try await fixture.activeRegistry(as: .agent)
         let credentials = CredentialStore(registry: registry)
         await credentials.attach(fixture.account, readers: try fixture.readers(), route: .owner(CountingRefresher()))
@@ -122,11 +122,8 @@ struct CredentialStoreTests {
     /// recovery (`softLoggedOut`, `deviceRevoked`) without any refresh.
     @Test func signedOutStagesNeverAttachATokenOrRefresh() async throws {
         // Arrange
-        let fixture = try await CustodyFixture.make()
+        let fixture = try await CustodyFixture.make(credentials: StoredToken(token: "syt_kept", generation: 4))
         _ = await fixture.custody.check(fixture.account, deadline: .launch)
-        let writer = try await fixture.writer()
-        try await CustodyFixture.storeCredentials(writer, token: "syt_kept", generation: 4)
-        await writer.release()
         let registry = try await fixture.activeRegistry(as: .app)
         let refresher = CountingRefresher()
         let credentials = CredentialStore(registry: registry)
@@ -158,11 +155,8 @@ struct CredentialStoreTests {
     /// never as signed out.
     @Test func undecodableCredentialsRowReadsAsStoreFailureNotAsOSStatus() async throws {
         // Arrange
-        let fixture = try await CustodyFixture.make()
+        let fixture = try await CustodyFixture.make(credentials: StoredToken(token: "syt_damaged", generation: -1))
         _ = await fixture.custody.check(fixture.account, deadline: .launch)
-        let writer = try await fixture.writer()
-        try await CustodyFixture.storeCredentials(writer, token: "syt_damaged", generation: -1)
-        await writer.release()
         let registry = try await fixture.activeRegistry(as: .agent)
         let credentials = CredentialStore(registry: registry)
         await credentials.attach(fixture.account, readers: try fixture.readers(), route: .owner(CountingRefresher()))

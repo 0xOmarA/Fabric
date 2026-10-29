@@ -29,8 +29,22 @@ struct CustodyFixture {
     let host: HostIdentityDouble
 
     /// A bound store at watermark 0 and its item at watermark 0, on the host the double names, with Keychain
-    /// deadlines measured on `keychainClock`.
-    static func make(keychainClock: ManualTimeSource = ManualTimeSource()) async throws -> CustodyFixture {
+    /// deadlines measured on `keychainClock`, and a `credentials` row holding `credentials` if given.
+    static func make(keychainClock: ManualTimeSource = ManualTimeSource(), credentials: StoredToken? = nil) async throws
+        -> CustodyFixture
+    {
+        let open = try await writing(keychainClock: keychainClock, credentials: credentials)
+        await open.writer.release()
+        return open.fixture
+    }
+
+    /// `make`'s store with its setup writer still holding it, for a test that writes again: acquiring the store a
+    /// second time costs a dedicated thread and a generation bump that such a test has no use for. The writer seals
+    /// with the item's key bytes directly (`FixedKey`), so its rows read back under the key a custody check publishes,
+    /// and it writes before any check has run; a test of the writer's own custody acquires one with `writer()`.
+    static func writing(keychainClock: ManualTimeSource = ManualTimeSource(), credentials: StoredToken? = nil)
+        async throws -> WritingCustodyFixture
+    {
         let secrets = try KeychainFixture.make(keychainClock: keychainClock)
         let paths = FabricPaths(root: try TestScratch.newFolder(named: "account"))
         let store = StoreLocation(root: paths, account: secrets.account)
@@ -38,16 +52,20 @@ struct CustodyFixture {
         try await StoreTemplates.createAccountStore(store, identity: secrets.storeID, modules: modules, creator: .app)
         let host = HostIdentityDouble()
         let fixture = CustodyFixture(secrets: secrets, paths: paths, store: store, modules: modules, host: host)
-        let writer = try await fixture.writer()
+        let lease = try await FileLeaseAcquirer(modules: modules).acquire(store, as: .app, wait: .immediate)
+        let writer = try FencedWriter(
+            store: store, lease: lease, registry: .empty, sealing: FixedKey(bytes: secrets.keyBytes), feed: ChangeFeed())
         let binding = NewIdentityBinding(
             storeID: secrets.storeID, userId: try UserId("@alice:example.org"), deviceId: try DeviceId("ALICEDEVICE"),
             hostUUID: try host.hostUUID(), keyCheck: try KeyCheck(bytes: secrets.expectedKeyCheck),
             bootSession: try host.bootSession(), build: BuildIdentity.buildNumber)
         _ = try await writer.write(.commandImport(TraceID.random()), context: Self.context) { txn throws(StoreFailure) in
             try IdentityBindingRecord.create(binding, in: &txn)
+            if let credentials {
+                try Self.upsert(credentials, in: &txn)
+            }
         }
-        await writer.release()
-        return fixture
+        return WritingCustodyFixture(fixture: fixture, writer: writer)
     }
 
     /// The account.
@@ -130,10 +148,16 @@ struct CustodyFixture {
     /// login or a refresh stores it.
     static func storeCredentials(_ writer: FencedWriter, token: String, generation: Int64) async throws {
         _ = try await writer.write(.commandImport(TraceID.random()), context: context) { txn throws(StoreFailure) in
-            let sealed = try txn.seal(
-                Array(token.utf8), column: AccountSealedColumns.accessToken, rowKey: AccountSealedColumns.credentialsRowKey)
-            try txn.execute(CredentialsWrite.upsert, Parameters(generation, sealed), effect: .bookkeeping)
+            try upsert(StoredToken(token: token, generation: generation), in: &txn)
         }
+    }
+
+    /// Writes the `credentials` row of `credentials` in `txn`, its token sealed under the writer's key.
+    private static func upsert(_ credentials: StoredToken, in txn: inout WriteTransaction) throws(StoreFailure) {
+        let sealed = try txn.seal(
+            Array(credentials.token.utf8), column: AccountSealedColumns.accessToken,
+            rowKey: AccountSealedColumns.credentialsRowKey)
+        try txn.execute(CredentialsWrite.upsert, Parameters(credentials.generation, sealed), effect: .bookkeeping)
     }
 
     /// The registry of this root, opened as `writer`, with the account registered and moved to `active` by the
@@ -143,6 +167,9 @@ struct CustodyFixture {
     {
         let app = try await AccountRegistry.open(paths, writer: .app, profile: .host, signals: signals)
         try await ActiveAccount.register(account, in: app)
+        guard writer != .app else {
+            return app
+        }
         return try await AccountRegistry.open(paths, writer: writer, profile: .host, signals: signals)
     }
 
@@ -171,6 +198,22 @@ struct CustodyFixture {
 
     /// The clock the fixtures' commit contexts are stamped from; it never moves.
     private static let commitClock = ManualTimeSource()
+}
+
+/// A custody fixture whose setup writer still holds its store (`CustodyFixture.writing`).
+struct WritingCustodyFixture {
+    /// The fixture.
+    let fixture: CustodyFixture
+    /// The writer that set the store up; the test releases it.
+    let writer: FencedWriter
+}
+
+/// The `credentials` row a fixture writes: a legacy access token at a generation.
+struct StoredToken {
+    /// The access token.
+    let token: String
+    /// Its generation (a negative one is undecodable).
+    let generation: Int64
 }
 
 /// The registry row of the fixtures' account as login leaves it.

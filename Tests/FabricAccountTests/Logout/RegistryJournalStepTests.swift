@@ -151,17 +151,18 @@ struct RegistryJournalStepTests {
 
     /// A token refreshed by an owner still finishing while `savingServerLogout` read the store is the one the server
     /// logout uses: under the wipe lease the credentials are read again and the pending item rewritten, so the one
-    /// logout request carries the late token.
+    /// logout request carries the late token. The owner is the store's writer, which holds the store until it has
+    /// written the refreshed token.
     @Test func aTokenRefreshedAfterSavingIsTheOneTheServerLogoutSends() async throws {
         // Arrange
-        let fixture = try await JournalFixture.make()
+        let open = try await JournalFixture.writing()
+        let fixture = open.fixture
         let journal = fixture.journal()
         _ = try await journal.beginLogout(fixture.account, consent: fixture.consent)
         fixture.leases.refuse(with: .cancelled)
         _ = await journal.resume(fixture.account)
-        let writer = try await fixture.custody.writer()
-        try await CustodyFixture.storeCredentials(writer, token: "token-refreshed-late", generation: 1)
-        await writer.release()
+        try await CustodyFixture.storeCredentials(open.writer, token: "token-refreshed-late", generation: 1)
+        await open.writer.release()
         fixture.leases.grant()
 
         // Act
