@@ -14,11 +14,18 @@ package enum PaginationDemand: Sendable, Equatable {
     case unreadGap(RoomId)
     /// The oldest gap of main, toward the room's start, for search coverage (DC 14.7); app only.
     case searchBackfill(RoomId)
-    /// A focused view around an event (DC 7.5).
+    /// A focused view around an event (DC 7.5); a link to an edit focuses its original.
     case focus(RoomId, EventId)
+    /// Jump to date (DC 9.9): `/timestamp_to_event` names the event nearest to the instant in the direction, which is
+    /// focused like a permalink; the result names the nearest message to centre on, paging that way within the
+    /// demand's budget when the placed events hold none.
+    case focusDate(RoomId, ServerInstant, PaginationDirection)
     /// A thread gap at the top of an open thread view (DC 8.5 "Filling"): `/relations` pages into it until this many
     /// replies were placed, the gap closed, or the budget ends.
     case threadGap(ThreadGapID, targetReplies: VisibleItemTarget)
+    /// The first open of a thread whose order the store does not hold (DC 8.5 "First open"): the order is seeded with
+    /// one open thread gap from the room's live sync position, which `/relations` then fills like a `threadGap`.
+    case threadStart(RoomId, root: EventId, targetReplies: VisibleItemTarget)
 }
 
 /// How many rows a `visibleGap` demand wants added: at least one.
@@ -59,10 +66,15 @@ package enum PaginationResult: Sendable, Equatable {
     case failing(GapID, FailureClass)
     /// A focused view.
     case focused(FocusResult)
+    /// A jump to date.
+    case focusedDate(DateFocusResult)
     /// The store could not be read or written.
     case storeFailed(StoreFailure)
     /// The last `/relations` request into this thread gap failed; the gap waits for its retry instant.
     case threadFailing(ThreadGapID, FailureClass)
+    /// A thread's first open could not seed its order: this process does not own the account (`ownershipLost`); the
+    /// view asks again once it does.
+    case threadNotStarted(FailureClass)
 }
 
 /// What the pages of one demand did.

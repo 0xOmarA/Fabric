@@ -283,12 +283,8 @@ Sources/FabricSync/Engine/SyncEngineParts.swift:async-stream#1  # C-SYNC: plain 
 Sources/FabricSync/Engine/SyncEngineParts.swift:async-stream#2  # C-SYNC: plain AsyncStream
 Sources/FabricSync/Engine/SyncEngineParts.swift:async-stream#3  # C-SYNC: plain AsyncStream
 Sources/FabricSync/Engine/SyncStopSwitch.swift:continuation#1  # C-SYNC: raw continuation
-Sources/FabricSync/Fetch/ContextLoader.swift:continuation#1  # C-SYNC: raw continuation
 Sources/FabricSync/Fetch/EventLoader.swift:continuation#1  # C-SYNC: raw continuation
-Sources/FabricSync/Fetch/EventLoader.swift:continuation#2  # C-SYNC: raw continuation
 Sources/FabricSync/Pagination/GapFillWork.swift:continuation#1  # C-SYNC: raw continuation
-Sources/FabricSync/Pagination/PaginationController.swift:continuation#1  # C-SYNC: raw continuation
-Sources/FabricSync/Pagination/PaginationController.swift:continuation#2  # C-SYNC: raw continuation
 Sources/FabricSync/Send/Event/SendReadiness.swift:task-group#1  # C-SYNC: raw task group
 Sources/FabricSync/Send/Event/SendReadiness.swift:async-stream#1  # C-SYNC: plain AsyncStream
 Sources/FabricTestDoubles/PN/RecordingPresenter.swift:continuation#1  # C-MEDIA-VOIP-NOTIFY: raw continuation
