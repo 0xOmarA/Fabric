@@ -18,11 +18,8 @@ struct SyncEngineClockTests {
         // Arrange
         let local = try await LocalEngine.make()
         local.server.answer(since: nil, with: .body(SyntheticSync.response(nextBatch: "s1")))
-        local.server.answer(since: "s1", with: .body(SyntheticSync.response(nextBatch: "s1")))
-        let clock = ManualTimeSource()
-        let time = clock.timeSource
-        let start = time.continuousNow
-        await clock.advance(by: .seconds(3_600))
+        let start = local.time.timeSource.continuousNow
+        await local.time.advance(by: .seconds(3_600))
         let beginnings = InstantLog()
         let contexts = CommitContextSource { now in
             beginnings.append(now)
@@ -30,12 +27,10 @@ struct SyncEngineClockTests {
         }
 
         // Act
-        _ = try await local.run(observer: LoopObserver(), time: time, contexts: contexts) {
-            !beginnings.instants.isEmpty
-        }
+        try await local.apply(through: "s1", contexts: contexts)
 
         // Assert
-        #expect(beginnings.instants.first.map { start.duration(to: $0) } == .seconds(3_600))
+        #expect(beginnings.instants.map { start.duration(to: $0) } == [.seconds(3_600)])
     }
 
     /// A continuity loss the engine runs an hour of process time after the clock's start (a stored position written
@@ -46,16 +41,11 @@ struct SyncEngineClockTests {
         let local = try await LocalEngine.make(probes: [probe])
         try await local.storePosition(token: "old", epoch: 4, digest: Array(repeating: 7, count: 32))
         local.server.answer(since: nil, with: .body(SyntheticSync.response(nextBatch: "fresh")))
-        local.server.answer(since: "fresh", with: .body(SyntheticSync.response(nextBatch: "fresh")))
-        let clock = ManualTimeSource()
-        let time = clock.timeSource
-        let start = time.continuousNow
-        await clock.advance(by: .seconds(3_600))
+        let start = local.time.timeSource.continuousNow
+        await local.time.advance(by: .seconds(3_600))
 
         // Act
-        _ = try await local.run(observer: LoopObserver(), time: time) {
-            !probe.jobBeginnings(of: Self.continuityLoss).isEmpty
-        }
+        try await local.apply(through: "fresh")
 
         // Assert
         #expect(probe.jobBeginnings(of: Self.continuityLoss).map { start.duration(to: $0) } == [.seconds(3_600)])
@@ -72,21 +62,15 @@ struct SyncEngineClockTests {
         let joined = SyntheticSync.room(
             room, state: SyntheticSync.baseState(room: room, creator: me, encrypted: false) + [SyntheticSync.ownJoin(of: room, user: me)], timeline: [])
         local.server.answer(since: nil, with: .body(SyntheticSync.response(nextBatch: "s1", joined: [joined])))
-        local.server.answer(since: "s1", with: .body(SyntheticSync.response(nextBatch: "s1")))
-        try await local.sync { snapshot throws(StoreFailure) in try CatchUpScript.position(snapshot) == "s1" }
+        try await local.apply(through: "s1")
         try await local.storePosition(token: "s1", epoch: 1, digest: Array(repeating: 7, count: 32))
         local.server.answer(since: nil, with: .body(SyntheticSync.response(nextBatch: "fresh")))
-        local.server.answer(since: "fresh", with: .body(SyntheticSync.response(nextBatch: "fresh")))
         local.server.answerJoinedRooms([])
-        let clock = ManualTimeSource()
-        let time = clock.timeSource
-        let start = time.continuousNow
-        await clock.advance(by: .seconds(3_600))
+        let start = local.time.timeSource.continuousNow
+        await local.time.advance(by: .seconds(3_600))
 
         // Act
-        _ = try await local.run(observer: LoopObserver(), time: time) {
-            !probe.jobBeginnings(of: Self.joinedRoomsReconciliation).isEmpty
-        }
+        try await local.apply(through: "fresh")
 
         // Assert
         #expect(probe.jobBeginnings(of: Self.joinedRoomsReconciliation).map { start.duration(to: $0) } == [.seconds(3_600)])
@@ -102,16 +86,13 @@ struct SyncEngineClockTests {
         let room = "!boot:example.org"
         let state = SyntheticSync.baseState(room: room, creator: me, encrypted: false) + [SyntheticSync.ownJoin(of: room, user: me)]
         local.server.answer(since: nil, with: .body(SyntheticSync.response(nextBatch: "s1", joined: [SyntheticSync.room(room, state: state, timeline: [])])))
-        local.server.answer(since: "s1", with: .body(SyntheticSync.response(nextBatch: "s1")))
-        try await local.sync { snapshot throws(StoreFailure) in try CatchUpScript.position(snapshot) == "s1" }
+        try await local.apply(through: "s1")
         local.server.answerChunk(of: room, with: SyntheticSync.room(room, state: state, timeline: [SyntheticSync.message("$b1", sender: me, body: "hello")]))
-        let clock = ManualTimeSource()
-        let time = clock.timeSource
-        let start = time.continuousNow
-        await clock.advance(by: .seconds(3_600))
+        let start = local.time.timeSource.continuousNow
+        await local.time.advance(by: .seconds(3_600))
 
         // Act
-        let report = try await BootstrapJob(parts: local.parts(time: time), stop: SyncStopSwitch()).drain()
+        let report = try await BootstrapJob(parts: local.parts(), stop: SyncStopSwitch()).drain()
 
         // Assert
         #expect(report.rooms == 1)
