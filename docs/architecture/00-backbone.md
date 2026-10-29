@@ -456,7 +456,10 @@ later run deletes a run folder only when that lock and every process lock of its
 force-detaches every volume mounted below it (a disk-full test's image stays attached when its test process is
 killed, and a folder holding a mount point cannot be deleted; BB CR-W13-3). Each run's outcomes go into the outcome
 history `.tools/test-history/history.sqlite` under the tree hash of the code under test, where a test with both a pass
-and a failure on one tree fails the run as FLAKY (ES 1.13.6 step 4b, CR-W13-33). Tests take their folders from `FabricTestScratch` (lint L16); without
+and a failure on one tree fails the run as FLAKY (ES 1.13.6 step 4b, CR-W13-33). A new or changed test is admitted by
+`scripts/test.sh admit` (repetition, contention and serial passes over the enclosing suites of the changed test files and
+the declared self-tests of a changed test-support module), and `scripts/test.sh gate` (lint `--gate`, `admit`, `all`) is
+the merge gate (docs/TESTING.md sections 5 and 6, CR-W13-47). Tests take their folders from `FabricTestScratch` (lint L16); without
 `FABRIC_RUN_DIR` the harness's run folder lies in the test process's scratch folder. No automated test registers an `SMAppService`
 item or touches the login keychain except the opt-in `scripts/test.sh
 keychain` suite, which deletes what it creates.
