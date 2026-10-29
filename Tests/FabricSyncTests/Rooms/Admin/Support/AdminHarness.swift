@@ -42,8 +42,9 @@ struct AdminHarness {
     /// The clocks of the pipeline, the importer and every engine.
     let time: ManualTimeSource
 
-    /// A harness over an empty account store; the settings migration waits for a join as `successorWait` says.
-    static func make(successorWait: SuccessorWait = .standard) async throws -> AdminHarness {
+    /// A harness over an empty account store; the settings migration waits for a join as `successorWait` says, and a
+    /// third-party invitation takes its identity server and token from `identity`, none composed unless a test gives one.
+    static func make(successorWait: SuccessorWait = .standard, identity: IdentityReach = .notComposed) async throws -> AdminHarness {
         let store = try await SettingsStoreHarness.make()
         let schema = store.schema
         let time = ManualTimeSource()
@@ -54,7 +55,7 @@ struct AdminHarness {
         try kinds.register(SharedDocumentEditKind<UserDocuments>(editor: editor))
         try kinds.register(SharedDocumentEditKind<IdentityDocuments>(editor: editor))
         let pipeline = RoomAdminPipeline(
-            context: RoomAdminContext(device: own, sender: server, readers: store.readers, feed: store.feed, time: time.timeSource),
+            context: RoomAdminContext(device: own, sender: server, readers: store.readers, feed: store.feed, time: time.timeSource, identity: identity),
             successorWait: successorWait)
         try pipeline.register(into: &kinds)
         var handlers = CommandHandlerRegistry()

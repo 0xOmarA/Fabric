@@ -234,12 +234,14 @@ struct RoomAdminKindTests {
     }
 
     /// A third-party invitation carries the identity server, its token, the medium and the address in the one request
-    /// the composed pipeline sends for the `inviteByThirdParty` action.
+    /// the composed pipeline sends for the `inviteByThirdParty` action; the token is the identity session's, taken when
+    /// the request is made, since the command names only the server and the address (EI 1.37).
     @Test func thirdPartyInvitationSendsTheIdentityServerTokenMediumAndAddress() async throws {
         // Arrange
-        let harness = try await AdminHarness.make()
+        let server = try IdentityServerURL(validating: "https://identity.example.org")
+        let harness = try await AdminHarness.make(identity: .session(HeldIdentityAccess(server: server, token: "idtoken")))
         harness.server.script(InviteBy3PID.self, always: .json("{}"))
-        let invitee = ThirdPartyInvitee(identityServer: "identity.example.org", identityToken: "idtoken", medium: "email", address: "bob@example.com")
+        let invitee = ThirdPartyInvitee(identityServer: server, address: try ThreePidAddress(email: "bob@example.com"))
         let intent = try await harness.submit(RoomAdminCommand(.inviteByThirdParty(AdminHarness.room, invitee)))
 
         // Act
