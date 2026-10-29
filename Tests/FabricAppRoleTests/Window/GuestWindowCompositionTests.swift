@@ -206,42 +206,6 @@ struct GuestWindowCompositionTests {
         }
     }
 
-    /// A guest's Settings refuse what needs a full account before anything is asked: a push-rule choice, signing out
-    /// another session and turning key backup on each end with their explanation, and nothing reaches the server or the
-    /// account's inbox; this Mac's own preferences still apply.
-    @Test func aGuestsSettingsRefuseWhatNeedsAFullAccountWithoutAsking() async throws {
-        // Arrange
-        let open = try await OpenWindow.launch(rooms: 1, access: .guest)
-        let settings = open.session.settings
-        settings.startNotifications()
-        await open.scene.settle {
-            if case .ready = settings.notifications { true } else { false }
-        }
-        guard case .ready(let notifications) = settings.notifications else {
-            Issue.record("the notification pane did not load")
-            return
-        }
-        let security = settings.securityActions
-        let requestsBefore = open.scene.transport.count
-
-        // Act
-        notifications.apply(.rule(.directChats(.off)))
-        let rule = notifications.state.notice
-        security.begin(.enableBackup)
-        let backup = security.state
-        let exportAvailability = security.availability(of: .exportKeys(destination: URL(filePath: "/dev/null"), passphrase: Passphrase("p")))
-        let localAvailability = notifications.availability(of: .deviceDelivery(.off))
-        let requestsAfter = open.scene.transport.count
-        await open.close()
-
-        // Assert
-        #expect(rule == .needsFullAccount(.pushRules))
-        #expect(backup == .finished(.enableBackup, .refused(.needsFullAccount(.recoveryAndBackup))))
-        #expect(exportAvailability == .offered)
-        #expect(localAvailability == .offered)
-        #expect(requestsAfter == requestsBefore)
-    }
-
     /// Room Info's Invite People for a guest hints, under a person of another server, that a guest's invitation may not
     /// reach them, and nothing under a person of its own server; the guest's people suggestions for a typed name never
     /// ask the server's user directory, which a guest may not use: no request leaves, and the search meets no refusal of

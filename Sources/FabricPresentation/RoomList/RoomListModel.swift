@@ -1,4 +1,5 @@
 package import FabricCore
+package import FabricE2EE
 package import FabricStore
 package import FabricSync
 package import Foundation
@@ -13,7 +14,7 @@ internal import Observation
 /// a kilobyte per room, C77) and no per-room objects.
 ///
 /// ```swift
-/// let list = RoomListModel(account: key, reader: pool, feed: feed, scheduler: scheduler, freshness: board)
+/// let list = RoomListModel(own: device, reader: pool, feed: feed, scheduler: scheduler, freshness: board)
 /// list.setFilter(.unread)
 /// table.apply(list.diff)
 /// ```
@@ -36,16 +37,17 @@ package final class RoomListModel: Observable {
     /// The freshness shown beside the list.
     private var storedFreshness: StreamFreshness
 
-    /// The list of `account`, read through `reader` and refreshed by `feed`'s commits at `scheduler`'s frames.
+    /// The list of `own`'s account, read through `reader` and refreshed by `feed`'s commits at `scheduler`'s frames.
     package init(
-        account: AccountKey, reader: any SnapshotReading, feed: ChangeFeed, scheduler: any FrameScheduling, freshness board: FreshnessBoard,
+        own: OwnDevice, reader: any SnapshotReading, feed: ChangeFeed, scheduler: any FrameScheduling, freshness board: FreshnessBoard,
         locale: Locale = .autoupdatingCurrent
     ) {
+        let account = own.account
         self.account = account
         self.board = board
         storedFreshness = board.freshness(of: account)
         query = LiveQuery(
-            definition: RoomListDefinition(),
+            definition: RoomListDefinition(own: own),
             parameters: RoomListParameters(filter: .all, rows: .roomListFirstPage, locale: locale), reader: reader,
             feed: feed, scheduler: scheduler)
         query.start { [weak self] application in

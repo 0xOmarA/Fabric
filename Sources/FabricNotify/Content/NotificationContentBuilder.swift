@@ -15,11 +15,16 @@ package import FabricVoIP
 /// | `senderOnly` | room, sender, no preview |
 /// | `hidden` | the account only ("New activity") |
 ///
+/// A decrypted message carries its authenticity's exception (PN 1.7.10's content table, CR-W7-22): from another user's
+/// session, the warning naming that user above the preview at `full` and alone at `senderOnly`; from a device its owner
+/// has not cross-signed, the sentence with no preview of any kind at `full` and `senderOnly`. `hidden` stays
+/// "New activity" whatever the authenticity.
+///
 /// A sender whose name is not known yet is shown by user ID; the notification is never held for a name.
 ///
 /// ```swift
 /// let builder = NotificationContentBuilder(account: key, user: me, storeTag: tag, privacy: .full, vocabulary: words)
-/// let request = builder.message(room: room, roomNid: nid, event: event, thread: nil, sender: label, content: content, ...)
+/// let request = try builder.message(subject, sender: label, type: type, content: content, authenticity: .standard)
 /// ```
 package struct NotificationContentBuilder: Sendable {
     /// The account.
@@ -42,13 +47,26 @@ package struct NotificationContentBuilder: Sendable {
         self.vocabulary = vocabulary
     }
 
-    /// An individual message notification (or its update with the effective content).
-    package func message(_ subject: MessageSubject, sender: Knowledge<SenderLabel>, type: String, content: JSONView?) throws(StoreFailure) -> PresentationRequest {
+    /// An individual message notification (or its update with the effective content), with the authenticity of the
+    /// event whose content it shows.
+    package func message(
+        _ subject: MessageSubject, sender: Knowledge<SenderLabel>, type: String, content: JSONView?, authenticity: NotificationAuthenticity
+    ) throws(StoreFailure) -> PresentationRequest {
+        let claimed = resolved(sender, subject.sender)
         let text: NotificationText
-        switch privacy {
-        case .full: text = .message(room: subject.room, sender: resolved(sender, subject.sender), preview: preview(type: type, content: content))
-        case .senderOnly: text = .message(room: subject.room, sender: resolved(sender, subject.sender), preview: .hidden)
-        case .hidden: text = .activity(AccountLabel(user: user))
+        switch (privacy, authenticity) {
+        case (.hidden, _):
+            text = .activity(AccountLabel(user: user))
+        case (.full, .standard):
+            text = .message(room: subject.room, sender: claimed, preview: preview(type: type, content: content))
+        case (.senderOnly, .standard):
+            text = .message(room: subject.room, sender: claimed, preview: .hidden)
+        case (.full, .otherUsersDevice(let owner)):
+            text = .messageViaOtherUsersDevice(room: subject.room, sender: claimed, owner: owner, preview: preview(type: type, content: content))
+        case (.senderOnly, .otherUsersDevice(let owner)):
+            text = .messageViaOtherUsersDevice(room: subject.room, sender: claimed, owner: owner, preview: .hidden)
+        case (.full, .notCrossSigned), (.senderOnly, .notCrossSigned):
+            text = .messageFromUnverifiedDevice(room: subject.room, sender: claimed)
         }
         return try request(subject, kind: .message, text: text)
     }
