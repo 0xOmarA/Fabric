@@ -64,6 +64,8 @@ nonisolated package struct AccountSurface: Sendable {
     /// Any room's notification state and the write of its setting: Hide Alerts, Notify for Every Message and the muted
     /// marks (PN 1.12, DESIGN 3.4, 3.13).
     package let notifications: RoomNotificationBackend
+    /// Any room's pinned list, Pin and Unpin, and the fetch of the pins the store lacks (DC 9.11; DESIGN 3.8.5, 3.13).
+    package let pins: AccountPins
     /// The image packs the account uses in every room (`m.image_pack.rooms`; W14.7, W14.10).
     package let imagePacks: ImagePackPreferences
     /// Block and Unblock, and the account's ignored users (`m.ignored_user_list`).
@@ -135,6 +137,7 @@ nonisolated package struct AccountSurface: Sendable {
                 admin: admin,
                 owner: owner, searches: searches, searchDamage: searchDamage, serverFacts: facts,
                 notifications: RoomNotificationBackend(user: account.userId, readers: readers, commands: commands),
+                pins: AccountPins(user: account.userId, readers: readers, commands: commands, events: events),
                 imagePacks: ImagePackPreferences(readers: readers, commands: commands),
                 ignoredUsers: IgnoredUsersBackend(ownUser: account.userId, readers: readers, commands: commands),
                 packEditor: ImagePackEditorBackend(device: device, readers: readers, commands: commands, coordinator: process.runtime.coordinator)))

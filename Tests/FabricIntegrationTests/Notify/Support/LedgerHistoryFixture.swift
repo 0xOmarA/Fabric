@@ -73,7 +73,8 @@ struct LedgerHistoryFixture: Sendable {
         let words = ProjectionVocabulary(spoiler: "spoiler", hiddenSpoiler: "spoiler, hidden", quote: "quote", codeBlock: "code block", listItem: "list item")
         let ledger = NotificationLedger(
             configuration: LedgerConfiguration(
-                account: me, accountKey: net.account, plaintext: NoDecryptedPayloads(), homeserverClock: UnknownHomeserverClock(), vocabulary: words))
+                account: me, accountKey: net.account, plaintext: NoDecryptedPayloads(), authenticity: NoMessageAuthenticity(),
+                homeserverClock: UnknownHomeserverClock(), vocabulary: words))
         let projections: [any Projection] = [
             RelationsIndex(ownUser: me, plaintext: NoDecryptedPayloads()), RoomSummary(ownUser: me, plaintext: NoDecryptedPayloads(), previewWords: words),
             UnreadCounts(account: me, plaintext: NoDecryptedPayloads()), RoomListOrder(), SpaceGraph(),
