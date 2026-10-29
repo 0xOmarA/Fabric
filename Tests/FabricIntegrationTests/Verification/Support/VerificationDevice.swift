@@ -77,7 +77,7 @@ final class VerificationDevice: Sendable {
         try kinds.register(RepairChannelKind(device: own, sender: sender, custody: custody, tracker: DeviceTracker(creator: IntentCreator(kinds: kinds))))
         try kinds.register(GatedSendKind())
         let rooms = RoomRecipientsBoard()
-        let encryption = EncryptionContext(device: own, facts: rooms, homeserverClock: clock, time: .system)
+        let encryption = EncryptionContext(device: own, facts: rooms, policy: FixedSharingPolicy(.crossSignedOrIdentityless), homeserverClock: clock, time: .system)
         let reporting = VerificationService(
             device: own, creator: IntentCreator(kinds: kinds), clock: clock, room: UnavailableRoomTransport(),
             release: BlockedSendRelease(context: encryption, kinds: kinds))

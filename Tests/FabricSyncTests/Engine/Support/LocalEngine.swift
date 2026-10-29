@@ -72,7 +72,7 @@ struct LocalEngine: Sendable {
             verification: VerificationService(
                 device: own, creator: IntentCreator(kinds: kinds), clock: FixedHomeserverClock(), room: room,
                 release: BlockedSendRelease(
-                    context: EncryptionContext(device: own, facts: SyncRoomFacts(account: me), homeserverClock: FixedHomeserverClock(), time: .system), kinds: kinds)),
+                    context: EncryptionContext(device: own, facts: SyncRoomFacts(account: me), policy: FixedSharingPolicy(.crossSignedOrIdentityless), homeserverClock: FixedHomeserverClock(), time: .system), kinds: kinds)),
             server: server)
     }
 
@@ -220,9 +220,16 @@ final class ScriptedSyncServer: RequestSender {
     private let memberState = Mutex<ScriptedMemberState>(.unscripted)
     /// The member state reads received, answered or failed.
     private let memberStateReads = Mutex(0)
+    /// The `Date` every answer carries: none unless a case dates them (EI E9: the homeserver's clock).
+    private let date = Mutex<Knowledge<ServerInstant>>(.unknown(.notReportedByServer))
 
     /// An empty script.
     init() {}
+
+    /// Dates every later answer `instant`, as a server's `Date` header does.
+    func dateAnswers(_ instant: ServerInstant) {
+        date.withLock { $0 = .known(instant) }
+    }
 
     /// Appends ordered answers.
     func enqueue(_ answers: [ScriptedSyncAnswer]) {
@@ -288,8 +295,14 @@ final class ScriptedSyncServer: RequestSender {
         joinedRoomsReads.withLock { $0 }
     }
 
-    /// Answers `/sync` and bootstrap chunks from the script.
+    /// Answers `/sync` and bootstrap chunks from the script, dated as `dateAnswers` set.
     func send<E: Endpoint>(_ endpoint: E, scope: RequestScope, options: SendOptions) async throws(NetworkFailure) -> Received<E.Response> {
+        let answered = try await undated(endpoint, options: options)
+        return Received(value: answered.value, receivedAt: answered.receivedAt, serverDate: date.withLock { $0 }, trace: answered.trace)
+    }
+
+    /// The scripted answer to `endpoint`, without a `Date`.
+    private func undated<E: Endpoint>(_ endpoint: E, options: SendOptions) async throws(NetworkFailure) -> Received<E.Response> {
         let answer: ScriptedSyncAnswer?
         if let sync = endpoint as? Sync {
             let request = ScriptedSyncRequest(

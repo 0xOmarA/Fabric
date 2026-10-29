@@ -1,5 +1,6 @@
 import FabricCore
-import FabricStore
+import FabricSQLite
+@testable import FabricStore
 import FabricTestScratchTesting
 import Foundation
 import Testing
@@ -8,6 +9,46 @@ import Testing
 /// background checkpointer runs `PASSIVE` passes on its own connection, and compaction truncates.
 @Suite(.scratchDirectory)
 struct CheckpointTests {
+    /// R1-IC-13: while a second connection holds a read snapshot, which SQLite's WAL index locks treat as they treat a
+    /// reader in another process, the compaction job's `TRUNCATE` checkpoint returns `deferred` without waiting (its
+    /// connection's `busy_timeout` is 0) and leaves the log in place; once the reader ends its snapshot the next
+    /// checkpoint truncates the log, and the reader saw exactly the rows committed before its snapshot.
+    @Test func truncateCheckpointDefersWhileASecondConnectionReads() async throws {
+        // Arrange
+        let fixture = try StoreFixture.fresh()
+        let writer = try await fixture.writer()
+        for index in 0..<20 {
+            try await writer.insertProbe(label: "before \(index)")
+        }
+        let opener = ConnectionOpener(kind: .accountStore, profile: .host)
+        let reader = try opener.open(fixture.store.paths.store, as: .reader, mode: .existingOnly)
+        defer { reader.close() }
+        try reader.execute("BEGIN")
+        let seen = try Self.single(reader, "SELECT count(*) FROM probe_item")
+        for index in 0..<20 {
+            try await writer.insertProbe(label: "during \(index)")
+        }
+        let probe = try opener.open(fixture.store.paths.store, as: .checkpoint, mode: .existingOnly)
+        let busyTimeout = try Self.single(probe, "PRAGMA busy_timeout")
+        probe.close()
+        let checkpointer = WALCheckpointer(store: fixture.store, profile: .host)
+
+        // Act
+        let whileReading = try await checkpointer.truncate()
+        let logWhileReading = try Self.walSize(fixture)
+        try reader.execute("COMMIT")
+        let afterwards = try await checkpointer.truncate()
+
+        // Assert
+        #expect(seen == .integer(20))
+        #expect(busyTimeout == .integer(0))
+        #expect(whileReading == .deferred)
+        #expect(logWhileReading > 0)
+        #expect(afterwards == .truncated)
+        #expect(try Self.walSize(fixture) == 0)
+        #expect(try await fixture.labels().count == 40)
+    }
+
     /// With no reader holding a snapshot, the compaction job's `TRUNCATE` checkpoint empties the log and keeps every
     /// committed row (backbone 5.2).
     @Test func truncateWithoutReadersEmptiesTheLog() async throws {
@@ -91,6 +132,15 @@ struct CheckpointTests {
         case .copied(let pass): pass.logFrames > 0 && pass.copiedFrames == pass.logFrames
         case .deferred, .failed: false
         }
+    }
+
+    /// The first column of the one row `sql` returns on `connection`.
+    private static func single(_ connection: SQLiteConnection, _ sql: String) throws -> SQLiteValue {
+        let statement = try connection.prepareUncached(sql)
+        guard try statement.step() == .row else {
+            return .null
+        }
+        return statement.column(at: 0)
     }
 
     /// The size of the store's write-ahead log.

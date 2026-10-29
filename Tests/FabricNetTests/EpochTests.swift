@@ -16,19 +16,20 @@ struct EpochTests {
         let room = try RoomId("!room:fabric.test")
         let messageType = try EventType("m.room.message")
         let observed = await following(fixture) { network in
-            async let bytelessPoll = outcome { () throws(NetworkFailure) in
+            let bytelessPoll = fixture.call { () throws(NetworkFailure) in
                 try await fixture.coordinator.send(
                     Sync(serverTimeout: .seconds(30), profile: .longPoll(serverTimeout: .seconds(30), attempt: 0)), scope: fixture.scope,
                     options: fixture.options())
             }
             let poll = await fixture.transport.next()
-            async let flowing = outcome { () throws(NetworkFailure) in
+            let flowing = fixture.call { () throws(NetworkFailure) in
                 try await fixture.coordinator.read(GetCapabilities(), scope: fixture.scope, options: ReadOptions(base: fixture.options()))
             }
             let download = await fixture.transport.next()
+            await fixture.settle()
             download.head()
             download.bytes(1_000)
-            async let sending = outcome { () throws(NetworkFailure) in
+            let sending = fixture.call { () throws(NetworkFailure) in
                 try await fixture.coordinator.send(
                     SendMessage(roomId: room, eventType: messageType, txnId: TransactionId.generate(), content: JSONObject()),
                     scope: fixture.scope, options: fixture.options())
@@ -37,12 +38,13 @@ struct EpochTests {
 
             // Act
             await network.observe(.wake)
-            let pollFailure = await bytelessPoll.failure
             let endings = [download.ending, send.ending]
+            poll.respond(status: 200, body: #"{"next_batch":"s1"}"#)
+            let pollFailure = await bytelessPoll.value.failure
             download.respond(status: 200, body: #"{"capabilities":{}}"#)
             send.respond(status: 200, body: #"{"event_id":"$e"}"#)
             return EpochObservation(
-                byteless: pollFailure, others: endings, flowing: await flowing.failure, sent: await sending.failure,
+                byteless: pollFailure, others: endings, flowing: await flowing.value.failure, sent: await sending.value.failure,
                 pollEnding: poll.ending)
         }
 
@@ -61,17 +63,19 @@ struct EpochTests {
         // Arrange
         let fixture = try CoordinatorFixture()
         let failure = await following(fixture) { network in
-            async let read = outcome { () throws(NetworkFailure) in
+            let read = fixture.call { () throws(NetworkFailure) in
                 try await fixture.coordinator.send(Sync(serverTimeout: .zero, profile: .computed(attempt: 0)), scope: fixture.scope, options: fixture.options())
             }
             let exchange = await fixture.transport.next()
+            await fixture.settle()
             exchange.head()
             exchange.bytes(500)
-            await network.advance(by: .seconds(6), step: .seconds(1))
+            await network.advance(by: .seconds(6))
 
             // Act
             await network.observe(.wake)
-            return await read.failure
+            exchange.respond(status: 200, body: #"{"next_batch":"s1"}"#)
+            return await read.value.failure
         }
 
         // Assert
@@ -88,14 +92,14 @@ struct EpochTests {
 
             // Act
             await network.observe(.pathSatisfied(PrimaryInterface(name: "utun3")))
-            await network.advance(by: .seconds(1), step: .milliseconds(100))
+            await network.advance(by: .seconds(1))
             await network.observe(.pathSatisfied(PrimaryInterface(name: "en0")))
-            await network.advance(by: .seconds(3), step: .milliseconds(100))
+            await network.advance(by: .seconds(3))
             let afterReturn = await fixture.coordinator.currentEpoch.value
             await network.observe(.pathSatisfied(PrimaryInterface(name: "en1")))
-            await network.advance(by: .milliseconds(1_900), step: .milliseconds(100))
+            await network.advance(by: .milliseconds(1_900))
             let beforeSettled = await fixture.coordinator.currentEpoch.value
-            await network.advance(by: .milliseconds(200), step: .milliseconds(100))
+            await network.advance(by: .milliseconds(200))
             return [afterReturn, beforeSettled, await fixture.coordinator.currentEpoch.value]
         }
 
@@ -114,11 +118,11 @@ struct EpochTests {
             await network.observe(.wake)
             await network.observe(.pathUnsatisfied)
             await network.observe(.pathSatisfied(PrimaryInterface(name: "en1")))
-            await network.advance(by: .seconds(5), step: .milliseconds(100))
+            await network.advance(by: .seconds(5))
             let afterWake = await fixture.coordinator.currentEpoch.value
             await network.observe(.pathUnsatisfied)
             await network.observe(.pathSatisfied(PrimaryInterface(name: "en1")))
-            await network.advance(by: .seconds(3), step: .milliseconds(100))
+            await network.advance(by: .seconds(3))
             return [afterWake, await fixture.coordinator.currentEpoch.value]
         }
 
@@ -131,23 +135,25 @@ struct EpochTests {
     @Test func yieldCancelsBytelessSyncAndFinishesFlowingSync() async throws {
         // Arrange
         let fixture = try CoordinatorFixture()
-        async let byteless = outcome { () throws(NetworkFailure) in
+        let byteless = fixture.call { () throws(NetworkFailure) in
             try await fixture.coordinator.send(Sync(serverTimeout: .zero, profile: .computed(attempt: 0)), scope: fixture.scope, options: fixture.options())
         }
         _ = await fixture.transport.next()
+        await fixture.settle()
 
         // Act
         let cancelledByteless = await fixture.coordinator.cancelRequestsWithoutResponseBytes(of: fixture.account, in: .sync)
-        let bytelessFailure = await byteless.failure
+        let bytelessFailure = await byteless.value.failure
         let token = try SyncToken("s1")
-        async let flowing = outcome { () throws(NetworkFailure) in
+        let flowing = fixture.call { () throws(NetworkFailure) in
             try await fixture.coordinator.send(Sync(since: token, serverTimeout: .zero, profile: .computed(attempt: 0)), scope: fixture.scope, options: fixture.options())
         }
         let flowingExchange = await fixture.transport.next()
+        await fixture.settle()
         flowingExchange.head()
         let cancelledFlowing = await fixture.coordinator.cancelRequestsWithoutResponseBytes(of: fixture.account, in: .sync)
         flowingExchange.respond(status: 200, body: #"{"next_batch":"s2"}"#)
-        let flowingFailure = await flowing.failure
+        let flowingFailure = await flowing.value.failure
 
         // Assert
         #expect(cancelledByteless == 1)
@@ -163,7 +169,7 @@ struct EpochTests {
         let fixture = try CoordinatorFixture()
         let options = fixture.options()
         let counts = fixture.coordinator.progress.receivedBytes(of: options.trace)
-        async let sync = outcome { () throws(NetworkFailure) in
+        let sync = fixture.call { () throws(NetworkFailure) in
             try await fixture.coordinator.send(Sync(serverTimeout: .zero, profile: .computed(attempt: 0)), scope: fixture.scope, options: options)
         }
         let exchange = await fixture.transport.next()
@@ -174,7 +180,7 @@ struct EpochTests {
         var iterator = counts.makeAsyncIterator()
         let first = await iterator.next()
         exchange.respond(status: 200, body: "{}")
-        _ = await sync
+        _ = await sync.value
 
         // Assert
         #expect(first?.total == 4_096)
