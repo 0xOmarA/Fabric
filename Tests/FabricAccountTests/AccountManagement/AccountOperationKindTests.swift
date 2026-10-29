@@ -68,7 +68,7 @@ struct AccountOperationKindTests {
         let challenged = try await fixture.send(AccountOperationPayload(.add(contact)), through: kind)
         let added = try await fixture.sendToEnd(try fixture.answer(challenged, with: .password(Passphrase("hunter2"))), through: kind)
         let removed = try await fixture.sendToEnd(AccountOperationPayload(.remove(medium: .email, address: "alice@example.org")), through: kind)
-        let bound = try await fixture.sendToEnd(AccountOperationPayload(.bind(OperationKindFixture.specBinding)), through: kind)
+        let bound = try await fixture.sendToEnd(AccountOperationPayload(.bind(try OperationKindFixture.specBinding)), through: kind)
         let unbound = try await fixture.sendToEnd(
             AccountOperationPayload(.unbind(medium: .email, address: "example@example.org", identityServer: .named("example.org"))), through: kind)
 
@@ -104,7 +104,7 @@ struct AccountOperationKindTests {
             json: try JSONDocument.parse(Array(#"{"id_server": "example.org", "medium": "email", "address": "example@example.org"}"#.utf8)).root)
 
         // Act
-        _ = try await fixture.sendToEnd(AccountOperationPayload(.bind(OperationKindFixture.specBinding)), through: kind)
+        _ = try await fixture.sendToEnd(AccountOperationPayload(.bind(try OperationKindFixture.specBinding)), through: kind)
         _ = try await fixture.sendToEnd(
             AccountOperationPayload(.unbind(medium: .email, address: "example@example.org", identityServer: .named("example.org"))), through: kind)
         _ = try await fixture.sendToEnd(
@@ -129,7 +129,7 @@ struct AccountOperationKindTests {
         let kind = AccountOperationKind<AdministrativeContactOperation>(context: fixture.context)
 
         // Act
-        let bind = await fixture.failure(of: AccountOperationPayload(.bind(OperationKindFixture.specBinding)), through: kind)
+        let bind = await fixture.failure(of: AccountOperationPayload(.bind(try OperationKindFixture.specBinding)), through: kind)
         let unbind = await fixture.failure(
             of: AccountOperationPayload(.unbind(medium: .email, address: "example@example.org", identityServer: .remembered)), through: kind)
 
@@ -192,11 +192,12 @@ struct OperationKindFixture {
     /// The store's writer, for the recording transactions.
     let writer: FencedWriter
 
-    /// The binding of the specification's example.
+    /// The binding of the specification's example, validated at `https://example.org`, whose token the fixture's identity
+    /// session holds.
     static var specBinding: IdentityServerBinding {
-        IdentityServerBinding(
-            contact: ValidatedContact(sid: "abc123987", clientSecret: "d0nt-T3ll"), identityServer: "example.org",
-            identityServerToken: "abc123_OpaqueString")
+        get throws {
+            IdentityServerBinding(contact: ValidatedContact(sid: "abc123987", clientSecret: "d0nt-T3ll"), server: try IdentityServerURL(validating: "https://example.org"))
+        }
     }
 
     /// A fresh store, acquired, and an empty script.
@@ -210,7 +211,8 @@ struct OperationKindFixture {
         let writer = try FencedWriter(store: store, lease: lease, registry: .empty, sealing: FixedKey(), feed: ChangeFeed())
         let sender = ScriptedSender()
         let context = OperationContext(
-            sender: sender, account: account, user: try UserId("@alice:example.org"), homeserver: try HomeserverURL(validating: "https://example.org"))
+            sender: sender, account: account, user: try UserId("@alice:example.org"), homeserver: try HomeserverURL(validating: "https://example.org"),
+            identity: .session(try IdentityAccessDouble(server: "https://example.org", token: "abc123_OpaqueString")))
         return OperationKindFixture(sender: sender, context: context, writer: writer)
     }
 

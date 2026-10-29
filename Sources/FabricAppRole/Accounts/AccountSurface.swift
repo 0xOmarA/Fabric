@@ -71,6 +71,11 @@ nonisolated package struct AccountSurface: Sendable {
     package let notifications: RoomNotificationBackend
     /// Any room's pinned list, Pin and Unpin, and the fetch of the pins the store lacks (DC 9.11; DESIGN 3.8.5, 3.13).
     package let pins: AccountPins
+    /// The account's identity features through its owner: the identity question, lookups, invitations by address and
+    /// the validation before a bind (EI 1.37; W14.9, W14.10).
+    package let identity: AccountIdentity
+    /// Settings › Notifications' list of other clients' pushers and the removal of one (PN pusher removal, DC 12.1).
+    package let pushers: PusherSettings
 
     /// The account's key.
     package var key: AccountKey {
@@ -138,7 +143,8 @@ nonisolated package struct AccountSurface: Sendable {
                 ephemeral: environment.ephemeral.relay(for: account.key),
                 presence: AccountPresenceReads(account: account.key, coordinator: process.runtime.coordinator),
                 notifications: RoomNotificationBackend(user: account.userId, readers: readers, commands: commands),
-                pins: AccountPins(user: account.userId, readers: readers, commands: commands, events: events)))
+                pins: AccountPins(user: account.userId, readers: readers, commands: commands, events: events),
+                identity: AccountIdentity(owner: owner, commands: commands), pushers: PusherSettings(directory: directory, commands: commands)))
     }
 
     /// The account's stored server facts, read from the store the last owner wrote so the first media request already

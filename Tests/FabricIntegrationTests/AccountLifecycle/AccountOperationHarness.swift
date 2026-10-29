@@ -66,14 +66,18 @@ struct AccountOperationHarness: Sendable {
         return IntentID(receipt.id)
     }
 
-    /// Runs a fresh engine (a new owner) until `intent` is parked or gone, then stops it as a kill would.
+    /// Runs a fresh engine (a new owner) until `intent` is parked or gone, then stops it as a kill would. The store is
+    /// read now and again after each commit of the engine's writer, never on a clock or against a deadline
+    /// (docs/TESTING.md), so the commit that parks or ends the intent is the one that ends the wait.
     @discardableResult
     func run(until intent: IntentID, settles: IntentSettling) async throws -> IntentStanding {
         let engine = IntentEngine(writer: store.writer, readers: store.readers, feed: store.feed, kinds: kinds, conditions: AlwaysOnline(), time: .system, jitter: .none)
         let task = Task { try await engine.run() }
         defer { task.cancel() }
-        let standing = try await eventuallyFinds("the intent \(settles)", timeout: .seconds(60)) { () async throws -> IntentStanding? in
-            let now = try await self.standing(of: intent)
+        let standing = await CommitWait.until(feed: store.feed) { () async -> IntentStanding? in
+            guard let now = try? await self.standing(of: intent) else {
+                return nil
+            }
             switch (settles, now) {
             case (.parked, .parked), (.gone, .gone), (_, .failed): return now
             case (.parked, .running), (.parked, .gone), (.gone, .running), (.gone, .parked): return nil
@@ -81,6 +85,9 @@ struct AccountOperationHarness: Sendable {
         }
         task.cancel()
         _ = await task.result
+        guard let standing else {
+            throw HarnessFailure.malformed(what: "the intent \(settles)", reason: "the wait was cancelled or the feed ended first")
+        }
         return standing
     }
 
@@ -167,7 +174,9 @@ struct AccountOperationHarness: Sendable {
                 transport: URLSessionTransport(appVersion: "test"), time: .system, spill: .memoryOnly))
         let sender = HoldingSender(upstream: coordinator)
         let store = try await E2EEStore.create(account: account)
-        let context = OperationContext(sender: sender, account: account, user: alice.userID, homeserver: homeserver)
+        let context = OperationContext(
+            sender: sender, account: account, user: alice.userID, homeserver: homeserver,
+            identity: .session(try FixedIdentityAccess(server: "https://example.org", token: "abc123_OpaqueString")))
         var kinds = IntentKindRegistry()
         try AccountManagement.register(into: &kinds, context: context)
         try kinds.register(AccountOperationKind<CrossSigningResetOperation>(context: context))

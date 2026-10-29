@@ -47,10 +47,13 @@ package struct SendContext: Sendable {
     package let time: TimeSource
 
     /// A context from its parts.
+    /// The account's identity session, which a room created with addresses takes its identity server credentials from.
+    package let identity: IdentityReach
+
     package init(
         device: OwnDevice, sender: any RequestSender, transfers: any TransferSender, facts: any RoomFactsSource, encryption: EncryptionService,
         verification: VerificationService, custody: any SendCustody, readers: ReaderPool, feed: ChangeFeed, staging: URL, temporary: TemporaryPlaintextRoot,
-        uploadLimit: any UploadLimitSource, time: TimeSource = .system
+        uploadLimit: any UploadLimitSource, time: TimeSource = .system, identity: IdentityReach = .notComposed
     ) {
         self.device = device
         self.sender = sender
@@ -65,6 +68,7 @@ package struct SendContext: Sendable {
         self.temporary = temporary
         self.uploadLimit = uploadLimit
         self.time = time
+        self.identity = identity
     }
 
     /// The account's own user.

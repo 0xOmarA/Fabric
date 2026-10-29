@@ -44,13 +44,15 @@ package struct OwnerAssembly: Sendable {
     package init(context: AccountContext, lease: LeaseParts) throws(CompositionFailure) {
         let empty = IntentKindRegistry()
         let first = try Self.services(context: context, lease: lease, kinds: empty)
-        let complete = try Self.kinds(context: context, lease: lease, services: first, registry: empty)
+        let complete = try Self.kinds(
+            context: context, lease: lease, services: first, registry: empty, identity: Self.identity(context: context, lease: lease, kinds: empty))
         let creator = IntentCreator(kinds: complete)
         let services = try Self.services(context: context, lease: lease, kinds: complete)
-        kinds = try Self.kinds(context: context, lease: lease, services: services, registry: complete)
+        let identity = Self.identity(context: context, lease: lease, kinds: complete)
+        kinds = try Self.kinds(context: context, lease: lease, services: services, registry: complete, identity: identity)
         self.services = services
-        identity = Self.identity(context: context, lease: lease, kinds: complete)
-        handlers = try Self.handlers(context: context, lease: lease, kinds: kinds, services: services)
+        self.identity = identity
+        handlers = try Self.handlers(context: context, lease: lease, kinds: kinds, services: services, identity: identity)
         jobs = try Self.jobs(context: context, lease: lease, kinds: kinds, services: services, creator: creator)
     }
 
@@ -79,10 +81,11 @@ package struct OwnerAssembly: Sendable {
             gate: IdentityGate(creator: creator), keys: KeyMaintenance(creator: creator))
     }
 
-    /// Every intent kind of DC, EI and ES's account operations, built over `services` and creators over `registry`.
-    private static func kinds(context: AccountContext, lease: LeaseParts, services: CryptoServices, registry: IntentKindRegistry)
-        throws(CompositionFailure) -> IntentKindRegistry
-    {
+    /// Every intent kind of DC, EI and ES's account operations, built over `services`, creators over `registry` and the
+    /// lease's identity session `identity` (3PID binding, third-party invites).
+    private static func kinds(
+        context: AccountContext, lease: LeaseParts, services: CryptoServices, registry: IntentKindRegistry, identity: IdentitySession
+    ) throws(CompositionFailure) -> IntentKindRegistry {
         var kinds = IntentKindRegistry()
         let creator = IntentCreator(kinds: registry)
         let sender = context.sender
@@ -135,17 +138,21 @@ package struct OwnerAssembly: Sendable {
                         progress: BackupRowWaiter(readers: lease.readers, feed: lease.feed, time: lease.time), creator: creator)))
             try kinds.register(ConfirmIdentityKind(marker: marker, retirements: RegistryRetirements(registry: lease.registry, account: context.key)))
             try AccountManagement.register(
-                into: &kinds, context: OperationContext(sender: sender, account: context.key, user: me, homeserver: context.account.homeserver))
-            try SendPipeline(context: sendContext(context: context, lease: lease, services: services), profile: context.access.dataCore)
+                into: &kinds,
+                context: OperationContext(
+                    sender: sender, account: context.key, user: me, homeserver: context.account.homeserver, identity: .session(identity)))
+            try SendPipeline(context: sendContext(context: context, lease: lease, services: services, identity: identity), profile: context.access.dataCore)
                 .register(into: &kinds)
-            try roomAdmin(context: context, lease: lease).register(into: &kinds)
+            try roomAdmin(context: context, lease: lease, identity: identity).register(into: &kinds)
+            try PusherRemoval(device: own, sender: sender).register(into: &kinds)
         } catch {
             throw .kinds(error)
         }
         return try context.registrations.kinds(kinds)
     }
 
-    /// The identity session of the lease, queuing its shared-document edits as intents of `kinds`.
+    /// The identity session of the lease, queuing its shared-document edits as intents of `kinds`: the first pass's
+    /// session, over the empty registry, only lets the first pass build its kinds, which never run.
     private static func identity(context: AccountContext, lease: LeaseParts, kinds: IntentKindRegistry) -> IdentitySession {
         IdentitySession(
             account: context.key, user: context.user, sender: context.sender,
@@ -154,30 +161,35 @@ package struct OwnerAssembly: Sendable {
             languages: lease.languages)
     }
 
-    /// DC's send context of the lease.
-    private static func sendContext(context: AccountContext, lease: LeaseParts, services: CryptoServices) -> SendContext {
+    /// DC's send context of the lease, whose room creations with addresses take their identity server credentials from
+    /// `identity`.
+    private static func sendContext(context: AccountContext, lease: LeaseParts, services: CryptoServices, identity: IdentitySession) -> SendContext {
         SendContext(
             device: context.own, sender: context.sender, transfers: context.transfers, facts: services.facts, encryption: services.encryption,
             verification: services.verification, custody: lease.custody, readers: lease.readers, feed: lease.feed, staging: context.store.paths.staging, temporary: context.temporary,
-            uploadLimit: context.uploadLimit, time: lease.time)
+            uploadLimit: context.uploadLimit, time: lease.time, identity: .session(identity))
     }
 
-    /// The room administration pipeline (`sync.roomAdmin`, `sync.migrateRoomSettings`) of the lease.
-    private static func roomAdmin(context: AccountContext, lease: LeaseParts) -> RoomAdminPipeline {
+    /// The room administration pipeline (`sync.roomAdmin`, `sync.migrateRoomSettings`) of the lease, whose third-party
+    /// invitations take their identity server credentials from `identity`.
+    private static func roomAdmin(context: AccountContext, lease: LeaseParts, identity: IdentitySession) -> RoomAdminPipeline {
         RoomAdminPipeline(
-            context: RoomAdminContext(device: context.own, sender: context.sender, readers: lease.readers, feed: lease.feed, time: lease.time),
+            context: RoomAdminContext(
+                device: context.own, sender: context.sender, readers: lease.readers, feed: lease.feed, time: lease.time,
+                identity: .session(identity)),
             successorWait: .standard, profile: context.access.dataCore)
     }
 
     /// Every command handler over the complete `kinds`.
-    private static func handlers(context: AccountContext, lease: LeaseParts, kinds: IntentKindRegistry, services: CryptoServices)
-        throws(CompositionFailure) -> CommandHandlerRegistry
-    {
+    private static func handlers(
+        context: AccountContext, lease: LeaseParts, kinds: IntentKindRegistry, services: CryptoServices, identity: IdentitySession
+    ) throws(CompositionFailure) -> CommandHandlerRegistry {
         var handlers = CommandHandlerRegistry()
         do throws(CommandRegistrationError) {
-            try SendPipeline(context: sendContext(context: context, lease: lease, services: services), profile: context.access.dataCore)
+            try SendPipeline(context: sendContext(context: context, lease: lease, services: services, identity: identity), profile: context.access.dataCore)
                 .register(into: &handlers, kinds: kinds)
-            try roomAdmin(context: context, lease: lease).register(into: &handlers, kinds: kinds)
+            try roomAdmin(context: context, lease: lease, identity: identity).register(into: &handlers, kinds: kinds)
+            try PusherRemoval(device: context.own, sender: context.sender).register(into: &handlers, kinds: kinds)
             try MarkerImport(account: context.user, kinds: kinds, publication: context.access.dataCore.markers).register(into: &handlers)
             try OwnEphemeralImport(kinds: kinds, publication: context.access.dataCore.ephemeral).register(into: &handlers)
             try SharedDocumentImport(kinds: kinds).register(into: &handlers)

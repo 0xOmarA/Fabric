@@ -126,3 +126,42 @@ package enum IdentityAccessFailure: Error, Sendable, Equatable {
     /// The request (or the registration it needed) failed with this classified failure.
     case network(NetworkFailure)
 }
+
+/// The error codes a durable operation that needed the identity server ends with when the session refused before any
+/// request (EI 1.37): recorded with the intent like a server's code, so the sheet that shows the outcome names the
+/// reason. A terms requirement is the spec's own `M_TERMS_NOT_SIGNED`; the others are Fabric's namespaced codes.
+package enum IdentityRefusal {
+    /// The user chose no identity server (`"base_url": null`).
+    package static let identityServerOff = "app.fabric.identity_server_off"
+    /// No identity server is chosen yet, `m.identity_server` names none Fabric can use, or the account data is not
+    /// known yet.
+    package static let identityServerNotChosen = "app.fabric.identity_server_not_chosen"
+    /// The operation was prepared for another identity server than the one the account now uses.
+    package static let identityServerChanged = "app.fabric.identity_server_changed"
+    /// The identity server needs the user to accept its terms.
+    package static let termsNotSigned = "M_TERMS_NOT_SIGNED"
+}
+
+/// The code an operation records for a refusal of the identity session.
+extension IdentityAccessFailure {
+    /// The recorded code of a refusal made before any request; `nil` for a request's own failure, which keeps its
+    /// classification, and for an unavailable store.
+    package var refusalCode: String? {
+        switch self {
+        case .notYetKnown, .unanswered, .misconfigured: IdentityRefusal.identityServerNotChosen
+        case .disabled: IdentityRefusal.identityServerOff
+        case .termsRequired, .termsDeclined: IdentityRefusal.termsNotSigned
+        case .storeUnavailable, .network: nil
+        }
+    }
+}
+
+/// Whether a context of work that may need the identity server holds the account's identity session (3PID binding,
+/// third-party invites, room creation with addresses).
+package enum IdentityReach: Sendable {
+    /// The owner's identity session (EI 1.37).
+    case session(any IdentityAccess)
+    /// None is composed here (account creation's guest name edit, a context built for work that never needs one): work
+    /// that needs one refuses with `IdentityRefusal.identityServerNotChosen` and sends nothing.
+    case notComposed
+}

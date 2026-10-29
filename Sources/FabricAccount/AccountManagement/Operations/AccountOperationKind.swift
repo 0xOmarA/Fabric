@@ -83,13 +83,15 @@ package struct AccountOperationKind<Operation: AccountOperation>: IntentKind {
     {
         switch step {
         case .send:
-            do throws(NetworkFailure) {
-                try await payload.operation.send(auth: payload.authentication.submission, in: context, trace: trace)
+            do throws(OperationAttemptFailure) {
+                try await payload.operation.attempt(auth: payload.authentication.submission, in: context, trace: trace)
             } catch {
-                if case .interactiveAuthRequired(let challenge) = error {
-                    return .challenged(challenge)
+                switch error {
+                case .network(.interactiveAuthRequired(let challenge)): return .challenged(challenge)
+                case .network(let failure): throw RemoteFailure(operation: failure)
+                case .refused(let code): throw .rejected(code)
+                case .storage: throw .classified(.storageTransient)
                 }
-                throw RemoteFailure(operation: error)
             }
             if case .fail = CrashPoint("account.afterOperationSent").reach() {
                 throw .classified(.ownershipLost)

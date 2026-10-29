@@ -18,6 +18,9 @@ final class IdentityServerDouble: RequestSender {
     private let state = Mutex(IdentityServerState())
     /// The clock answers are stamped with.
     private let time: ManualTimeSource
+    /// The code every validation session sends the user, with the spaces and dash a user may copy along: only exactly
+    /// this text is accepted.
+    static let validationCode = " 0042-a "
 
     /// Servers answering on `time`'s clock.
     init(time: ManualTimeSource) {
@@ -44,6 +47,19 @@ final class IdentityServerDouble: RequestSender {
         state.withLock { $0.policies[server] = policies }
     }
 
+    /// Makes `/hash_details` offer `algorithms` and give `peppers` in turn (the first now).
+    func hash(_ algorithms: [String], peppers: [String] = ["matrixrocks"]) {
+        state.withLock { state in
+            state.algorithms = algorithms
+            state.peppers = peppers
+        }
+    }
+
+    /// Binds `address` to `user` at every identity server.
+    func bind(_ address: ThreePidAddress, to user: String) {
+        state.withLock { $0.bindings[address] = user }
+    }
+
     /// Records that the user accepted `urls` at `server` earlier.
     func preAccept(_ urls: [String], at server: String) {
         state.withLock { $0.accepted[server, default: []] += urls }
@@ -64,6 +80,23 @@ final class IdentityServerDouble: RequestSender {
         state.withLock { $0.issued[server] = [] }
     }
 
+    /// Returns once at least `count` requests of `operation` have arrived (a capability test waits for the owner's intent
+    /// to reach the server this way, never on a clock).
+    func requests(atLeast count: Int, of operation: OperationID) async {
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            let ready = state.withLock { state -> Bool in
+                guard state.requests.count(where: { $0.operation == operation }) < count else {
+                    return true
+                }
+                state.arrivalWaiters.append(IdentityArrivalWaiter(operation: operation, count: count, continuation: continuation))
+                return false
+            }
+            if ready {
+                continuation.resume()
+            }
+        }
+    }
+
     /// The policy URLs the user accepted at `server`, in order.
     func accepted(at server: String) -> [String] {
         state.withLock { $0.accepted[server] ?? [] }
@@ -76,9 +109,14 @@ final class IdentityServerDouble: RequestSender {
 
     /// Answers one request.
     func send<E: Endpoint>(_ endpoint: E, scope: RequestScope, options: SendOptions) async throws(NetworkFailure) -> Received<E.Response> {
-        let answer = state.withLock { state in
-            state.answer(E.operation, method: E.method.rawValue, target: endpoint.target, scope: scope, body: Self.text(of: endpoint.body))
+        let (answer, arrivals) = state.withLock { state in
+            let answer = state.answer(E.operation, method: E.method.rawValue, target: endpoint.target, scope: scope, body: Self.text(of: endpoint.body))
+            let total = state.requests.count(where: { $0.operation == E.operation })
+            let reached = state.arrivalWaiters.filter { $0.operation == E.operation && $0.count <= total }
+            state.arrivalWaiters.removeAll { $0.operation == E.operation && $0.count <= total }
+            return (answer, reached)
         }
+        arrivals.forEach { $0.continuation.resume() }
         switch answer {
         case .failure(let failure):
             throw failure
@@ -125,10 +163,22 @@ struct IdentityRequestLine: Sendable, Equatable {
     static let homeserver = "homeserver"
 }
 
+/// A test waiting for requests of one operation.
+private struct IdentityArrivalWaiter {
+    /// The operation.
+    let operation: OperationID
+    /// The count it waits for.
+    let count: Int
+    /// Its continuation.
+    let continuation: CheckedContinuation<Void, Never>
+}
+
 /// The double's state.
 private struct IdentityServerState {
     /// Every request so far.
     var requests: [IdentityRequestLine] = []
+    /// Tests waiting for requests.
+    var arrivalWaiters: [IdentityArrivalWaiter] = []
     /// Live tokens by server.
     var issued: [String: Set<String>] = [:]
     /// Accepted policy URLs by server.
@@ -143,6 +193,17 @@ private struct IdentityServerState {
     var openIdCount = 0
     /// Identity tokens issued.
     var tokenCount = 0
+    /// Validation sessions opened.
+    var sessionCount = 0
+    /// The peppers `/hash_details` gives in turn; each read gives the first and moves on while another is left.
+    var peppers = ["matrixrocks"]
+    /// The pepper `/lookup` accepts: the one the last `/hash_details` gave.
+    var currentPepper = "matrixrocks"
+
+    /// The algorithms `/hash_details` offers.
+    var algorithms = ["sha256"]
+    /// The addresses bound to Matrix users.
+    var bindings: [ThreePidAddress: String] = [:]
 
     /// The JSON answer to one request, or its failure.
     mutating func answer(_ operation: OperationID, method: String, target: String, scope: RequestScope, body: String) -> Result<String, NetworkFailure> {
@@ -174,6 +235,16 @@ private struct IdentityServerState {
         case .requestOpenIdToken:
             openIdCount += 1
             return .success(#"{"access_token":"openid-\#(openIdCount)","token_type":"Bearer","matrix_server_name":"fabric.test","expires_in":3600}"#)
+        case .bind3PID:
+            return .success("{}")
+        case .unbind3pidFromAccount:
+            return .success(#"{"id_server_unbind_result":"success"}"#)
+        case .inviteBy3PID, .inviteUser:
+            return .success("{}")
+        case .createRoom:
+            return .success(#"{"room_id":"!created:fabric.test"}"#)
+        case .getJoinedRooms:
+            return .success(#"{"joined_rooms":[]}"#)
         case .getWellknown:
             guard let recommended else {
                 return .success(#"{"m.homeserver":{"base_url":"https://matrix.fabric.test"}}"#)
@@ -222,10 +293,50 @@ private struct IdentityServerState {
         case .identityGetAccount:
             return .success(#"{"user_id":"@me:fabric.test"}"#)
         case .identityGetHashDetails:
-            return .success(#"{"lookup_pepper":"matrixrocks","algorithms":["sha256"]}"#)
+            let pepper = peppers[0]
+            currentPepper = pepper
+            if peppers.count > 1 {
+                peppers.removeFirst()
+            }
+            let offered = algorithms.map { "\"\($0)\"" }.joined(separator: ",")
+            return .success(#"{"lookup_pepper":"\#(pepper)","algorithms":[\#(offered)]}"#)
+        case .identityLookupUsersV2:
+            return lookUp(body)
+        case .identityEmailRequestTokenV2, .identityMsisdnRequestTokenV2:
+            sessionCount += 1
+            return .success(#"{"sid":"is-sid-\#(sessionCount)"}"#)
+        case .identityEmailSubmitTokenPostV2, .identityMsisdnSubmitTokenPostV2:
+            let code = (try? JSONDocument.parse(Array(body.utf8)).root.decode(String.self, at: "token")) ?? ""
+            return .success(#"{"success":\#(code == IdentityServerDouble.validationCode ? "true" : "false")}"#)
         default:
             return .failure(.rejected(.unrecognized, status: 404))
         }
+    }
+
+    /// The answer to a `/lookup` of `body`: 400 `M_INVALID_PEPPER` for a pepper other than the current one, else the
+    /// binding of every query that hashes (or spells, for `none`) a bound address.
+    private func lookUp(_ body: String) -> Result<String, NetworkFailure> {
+        guard let root = try? JSONDocument.parse(Array(body.utf8)).root, let pepper = try? root.decode(String.self, at: "pepper"),
+            let algorithm = try? root.decode(String.self, at: "algorithm"), let queries = try? root.decode([String].self, at: "addresses")
+        else {
+            return .failure(.rejected(.invalidParam, status: 400))
+        }
+        guard pepper == currentPepper else {
+            return .failure(.rejected(.invalidPepper, status: 400))
+        }
+        var mappings: [String] = []
+        for (address, user) in bindings.sorted(by: { $0.key.address < $1.key.address }) {
+            let query: String =
+                switch algorithm {
+                case "sha256": IdentityLookupHashing.sha256(address, pepper: pepper)
+                case "none": IdentityLookupHashing.plain(address)
+                default: ""
+                }
+            if queries.contains(query) {
+                mappings.append("\"\(query)\":\"\(user)\"")
+            }
+        }
+        return .success(#"{"mappings":{\#(mappings.joined(separator: ","))}}"#)
     }
 
     /// Whether every offered policy has a URL the user accepted.

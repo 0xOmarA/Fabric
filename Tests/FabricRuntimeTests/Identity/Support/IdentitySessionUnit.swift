@@ -1,6 +1,7 @@
 import FabricAPI
 import FabricAccount
 import FabricCore
+import FabricE2EE
 import FabricJSON
 import FabricProtocol
 import FabricRuntime
@@ -24,6 +25,8 @@ struct IdentitySessionUnit {
     let store: StoreLocation
     /// The writer.
     let writer: FencedWriter
+    /// The writer's change feed.
+    let feed: ChangeFeed
     /// The readers.
     let readers: ReaderPool
     /// The servers.
@@ -43,7 +46,8 @@ struct IdentitySessionUnit {
         _ = try await StoreTemplates.createAccountStore(store, modules: modules, creator: .app)
         let keys = FixtureSealingKey()
         let lease = try await FileLeaseAcquirer(modules: modules).acquire(store, as: .app, wait: .immediate)
-        let writer = try FencedWriter(store: store, lease: lease, registry: .empty, sealing: keys, feed: ChangeFeed())
+        let feed = ChangeFeed()
+        let writer = try FencedWriter(store: store, lease: lease, registry: .empty, sealing: keys, feed: feed)
         let readers = try ReaderPool(store: store, connections: ReaderCount(1), profile: .host, sealing: keys)
         let server = IdentityServerDouble(time: time)
         let editor = SharedDocumentEditor(account: me, accountKey: account, sender: server)
@@ -52,7 +56,7 @@ struct IdentitySessionUnit {
         try kinds.register(SharedDocumentEditKind<IdentityDocuments>(editor: editor))
         let documents = SharedDocumentImport(kinds: kinds)
         let unit = IdentitySessionUnit(
-            store: store, writer: writer, readers: readers, server: server, documents: documents, time: time,
+            store: store, writer: writer, feed: feed, readers: readers, server: server, documents: documents, time: time,
             session: Self.session(readers: readers, writer: writer, server: server, documents: documents, time: time))
         if streaming {
             try await unit.startStreaming()
@@ -63,7 +67,7 @@ struct IdentitySessionUnit {
     /// A new session over the same store and servers, as the next owner of the account builds it.
     func restarted() -> IdentitySessionUnit {
         IdentitySessionUnit(
-            store: store, writer: writer, readers: readers, server: server, documents: documents, time: time,
+            store: store, writer: writer, feed: feed, readers: readers, server: server, documents: documents, time: time,
             session: Self.session(readers: readers, writer: writer, server: server, documents: documents, time: time))
     }
 
@@ -118,10 +122,73 @@ struct IdentitySessionUnit {
         try await readers.read { snapshot throws(StoreFailure) in try snapshot.query(IdentityUnitPending.count, NoBindings()).first ?? 0 }.value
     }
 
+    /// Queues `operation` as the owner's `account.administrativeContact` intent, as the `edge.threePid` import does, and
+    /// runs an intent engine over every account-operation kind the owner registers (`AccountManagement.register`, with
+    /// this unit's session as the context's identity) on the manual clock until it is quiescent.
+    func runContactOperation(_ operation: AdministrativeContactOperation) async throws -> IntentID {
+        var kinds = IntentKindRegistry()
+        try AccountManagement.register(
+            into: &kinds,
+            context: OperationContext(
+                sender: server, account: Self.account, user: Self.me, homeserver: try HomeserverURL(validating: "https://matrix.fabric.test"),
+                identity: .session(session)))
+        let id = IntentID.random()
+        let intent = NewIntent<AccountOperationKind<AdministrativeContactOperation>>(
+            id: id, payload: AccountOperationPayload(operation),
+            key: IdempotencyKey(kind: AdministrativeContactOperation.kindID, natural: id.bytes), source: .command(.ui), dependencies: [],
+            trace: TraceID.random())
+        try await run(intent, kinds: kinds)
+        return id
+    }
+
+    /// Queues `intent` and runs an intent engine over `kinds` on the manual clock until it is quiescent.
+    func run<Kind: IntentKind>(_ intent: NewIntent<Kind>, kinds: IntentKindRegistry) async throws {
+        let creator = IntentCreator(kinds: kinds)
+        try await write { txn throws(StoreFailure) in _ = try creator.insert(intent, in: &txn) }
+        let engine = IntentEngine(
+            writer: writer, readers: readers, feed: feed, kinds: kinds, conditions: AlwaysOnline(), time: time.timeSource, jitter: .none)
+        _ = try await engine.runUntilQuiescent()
+        await engine.stop()
+    }
+
+    /// The device of the unit's account.
+    static var own: OwnDevice {
+        OwnDevice(user: me, device: try! DeviceId("IDENTITYDEVICE"), account: account)
+    }
+
+    /// The terminal reason the intent `id` recorded, `nil` while it has none.
+    func terminalReason(of id: IntentID) async throws -> TerminalReason? {
+        let header = try await readers.read { snapshot throws(StoreFailure) in try IntentRecords.header(of: id, in: snapshot) }.value
+        guard case .found(let row) = header, case .known(let reason) = row.terminalReason else {
+            return nil
+        }
+        return reason
+    }
+
     /// Runs `body` in one fenced write on the manual clock.
     private func write(_ body: @Sendable (inout WriteTransaction) throws(StoreFailure) -> Void) async throws {
         let now = time.timeSource.continuousNow
         _ = try await writer.write(.commandImport(TraceID.random()), context: CommitContext(attention: .none, now: now, receivedAt: now), body)
+    }
+}
+
+/// A command submitter that records what it was given, for producers whose commands the test reads back.
+final class RecordingCommands: CommandSubmitter, Sendable {
+    /// The commands.
+    private let log = Mutex<[Command]>([])
+
+    /// No commands yet.
+    init() {}
+
+    /// The commands so far.
+    var commands: [Command] {
+        log.withLock { $0 }
+    }
+
+    /// Records `command`.
+    func submit(_ command: Command) async throws(CommandSubmitFailure) -> CommandReceipt {
+        log.withLock { $0.append(command) }
+        return CommandReceipt(id: command.id, placement: .alreadyPresent)
     }
 }
 
