@@ -17,7 +17,8 @@ struct AccountOperationHarness: Sendable {
     let instance: TuwunelInstance
     /// The proxy.
     let proxy: FaultProxy
-    /// Alice, Fabric's user.
+    /// The account Fabric's owner signs in as: a freshly registered alice, or the server's operator when the test
+    /// needs an administrator (`AccountOperationOwner`).
     let alice: TestAccount
     /// The sender every request goes through.
     let sender: HoldingSender
@@ -32,14 +33,19 @@ struct AccountOperationHarness: Sendable {
     /// Imports them as the owner does.
     let importer: CommandImporter
 
-    /// Runs `body` against a fresh server and owner.
-    static func with<Result: Sendable>(_ body: @Sendable (AccountOperationHarness) async throws -> Result) async throws -> Result {
+    /// Runs `body` against a fresh server and owner signed in as `owner`.
+    static func with<Result: Sendable>(
+        owner: AccountOperationOwner = .registeredUser, _ body: @Sendable (AccountOperationHarness) async throws -> Result
+    ) async throws -> Result {
         let instance = try await TuwunelInstance.start(InstanceVariant(suite: "account-operations"))
         let proxy: FaultProxy
         let alice: TestAccount
         do {
             proxy = try await FaultProxy.start(upstream: instance.baseURL)
-            alice = try await instance.registerUser(prefix: "alice")
+            switch owner {
+            case .registeredUser: alice = try await instance.registerUser(prefix: "alice")
+            case .serverOperator: alice = try await instance.admin()
+            }
         } catch {
             await instance.stop(retaining: .keep)
             throw error
@@ -188,6 +194,16 @@ struct AccountOperationHarness: Sendable {
             submitter: InboxCommandSubmitter(inbox: inbox, account: account, role: .app, signals: CountingSignals(), localImports: ImportTrigger()),
             importer: CommandImporter(inbox: inbox, writer: store.writer, handlers: handlers, time: .system))
     }
+}
+
+/// Whom the harness's Fabric owner signs in as. Every template registers its operator first, so the server's only
+/// administrator is the operator: a test of what only an administrator may do signs in as it, never as a user it
+/// registers itself.
+enum AccountOperationOwner: Sendable {
+    /// A user the harness registers (alice), with no administrator rights.
+    case registeredUser
+    /// The server's operator (`TuwunelInstance.admin()`), its administrator and the admin room's member.
+    case serverOperator
 }
 
 /// What a harness run waits for.

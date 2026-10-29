@@ -182,21 +182,27 @@ package actor TuwunelInstance {
     /// messages that start with `!admin`.
     package func operatorCommand(_ command: String) async throws(HarnessFailure) {
         let admin = try await admin()
-        let alias = "#admins:\(variant.serverName)".addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""
-        let path = "/_matrix/client/v3/directory/room/\(alias)"
-        let resolved = try await http.send(RawAdminRequest(method: .get, path: path), bearer: admin.accessToken)
-            .requiring(status: 200..<300, path: path)
-        let room: String
-        do {
-            room = try resolved.document().root.decode(String.self, at: "room_id")
-        } catch {
-            throw .malformed(what: "the admin room's alias", reason: String(describing: error))
-        }
+        let room = try await adminRoomID()
         let encoded = room.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? room
         let body: JSONValue = ["msgtype": "m.text", "body": .string("!admin \(command)")]
         _ = try await http.send(
             RawAdminRequest(method: .put, path: "/_matrix/client/v3/rooms/\(encoded)/send/m.room.message/op-\(UUID().uuidString)", body: body),
             bearer: admin.accessToken)
+    }
+
+    /// The admin room's ID, resolved from its `#admins` alias as the admin. Only the operator is a member, so a test
+    /// that reads what tuwunel posts there (reports, command answers) reads it as `admin()`, never as its own users.
+    package func adminRoomID() async throws(HarnessFailure) -> String {
+        let admin = try await admin()
+        let alias = "#admins:\(variant.serverName)".addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""
+        let path = "/_matrix/client/v3/directory/room/\(alias)"
+        let resolved = try await http.send(RawAdminRequest(method: .get, path: path), bearer: admin.accessToken)
+            .requiring(status: 200..<300, path: path)
+        do {
+            return try resolved.document().root.decode(String.self, at: "room_id")
+        } catch {
+            throw .malformed(what: "the admin room's alias", reason: String(describing: error))
+        }
     }
 
     /// Raw admin request as the admin user.

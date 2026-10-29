@@ -4119,7 +4119,11 @@ server's first user; its credentials go to `templates/<key>/operator.json`, writ
 manifest marks a finished template. `TemplateStore` lets one caller per key build in a process and holds an exclusive
 `flock` on `templates/<key>.lock` while it checks and builds, so processes sharing a run folder build once; a folder
 without a manifest (a killed builder's) is removed and built again. `admin()` and `TestTenant.operatorAccount()`
-return the manifest's account; a prebuilt database names none (CR-W13-56).
+return the manifest's account; a prebuilt database names none (CR-W13-56). The operator is the only account a test holds
+that is an administrator and a member of the admin room, so a test of what needs an administrator (the `admin.yaml` lock, suspend and
+whois, `AccountOperationHarness.with(owner: .serverOperator)`) acts as the operator, and a test that reads what
+tuwunel posts to the admin room (the reports of `report_content.yaml`) reads it as the operator (`adminRoomID()`);
+no test's own user is an administrator.
 
 Shared servers (`ServerFarm`, CR-W13-56). A test that needs tuwunel only to answer gets a tenant:
 `ServerFarm.shared.tenant(configuration)` starts the configuration's server on first use from its template in
