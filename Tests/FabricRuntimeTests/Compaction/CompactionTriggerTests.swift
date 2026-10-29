@@ -52,7 +52,7 @@ struct CompactionTriggerTests {
 
     /// A store under budget whose job has not run for fewer than the policy's commits: neither a homeserver clock moved
     /// a year ahead nor a drain woken again (the agent's safety pass) starts a run, so time alone never compacts and an
-    /// idle agent does nothing for it; the commits that pass the threshold do.
+    /// idle agent does nothing for it; the commits that reach the threshold do, and not one commit earlier.
     @Test func compactionIsNeverTriggeredByTime() async throws {
         // Arrange
         let store = try await CompactionStore.make()
@@ -70,13 +70,18 @@ struct CompactionTriggerTests {
         let idleNow = try await drainNow.drainAvailable()
         let idleLater = try await drainLater.drainAvailable()
         let idleLaterAgain = try await drainLater.drainAvailable()
-        try await store.commitEmpty(60)
+        let committed = try await store.read { snapshot throws(StoreFailure) in try snapshot.storeMeta().commitSeq.value }
+        try await store.commitEmpty(Int(60 - committed - 1))
+        let oneShort = try await drainLater.drainAvailable()
+        try await store.commitEmpty(1)
         let afterCommits = try await drainLater.drainAvailable()
 
         // Assert
         #expect(!idleNow.chunks.contains(CompactionJob.name))
         #expect(!idleLater.chunks.contains(CompactionJob.name))
         #expect(!idleLaterAgain.chunks.contains(CompactionJob.name))
+        #expect(committed < 59)
+        #expect(!oneShort.chunks.contains(CompactionJob.name))
         #expect(afterCommits.chunks.contains(CompactionJob.name))
         await store.release()
     }
