@@ -193,8 +193,15 @@ struct UnsyncedChanges: Sendable {
     }
 }
 
+/// What a power cut under one model leaves of a world's unsynced changes at one instant: two models with equal
+/// outcomes there build equal images, so a power-cut matrix builds and reads one of them (CR-W13-44).
+package struct PowerLossOutcome: Sendable, Hashable {
+    /// The fate of each unsynced change, in change order.
+    let fates: [ChangeFate]
+}
+
 /// What a power cut leaves of one unsynced change.
-enum ChangeFate: Sendable, Equatable {
+enum ChangeFate: Sendable, Hashable {
     /// Nothing.
     case lost
     /// All of it.

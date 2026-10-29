@@ -90,10 +90,6 @@ Tests/FabricPushTests/GlobMatcherBudgetTests.swift:GlobMatcherBudgetTests  # P-S
 Tests/FabricRuntimeTests/Backup/BackupVersionChangeBudgetTests.swift:BackupVersionChangeBudgetTests  # U-RT-STORE: measurement suite name
 Tests/FabricRuntimeTests/Compaction/CompactionChunkBudgetTests.swift:CompactionChunkBudgetTests  # U-RT-STORE: measurement suite name
 Tests/FabricStoreTests/WriteTransactionBudgetTests.swift:WriteTransactionBudgetTests  # U-SEARCH-STORE: measurement suite name
-Tests/FabricSyncTests/Normalize/Support/CursorWorkload.swift:/usr/bin/footprint  # U-SYNC-ENGINE: footprint, heap or rusage reading
-Tests/FabricSyncTests/Normalize/Support/CursorWorkload.swift:ChildFootprint  # U-SYNC-ENGINE: footprint, heap or rusage reading
-Tests/FabricSyncTests/Normalize/Support/CursorWorkload.swift:ChildFootprintError  # U-SYNC-ENGINE: footprint, heap or rusage reading
-Tests/FabricSyncTests/Normalize/Support/CursorWorkload.swift:CursorFootprintReport  # U-SYNC-ENGINE: footprint, heap or rusage reading
 Tests/FabricSyncTests/RoomListVolumeTests.swift:RoomListBudgetTests  # P-STORE-COUNTS: measurement suite name
 Tests/FabricSyncTests/Summaries/SummaryBudgetTests.swift:SummaryBudgetTests  # U-SYNC-MODEL: measurement suite name
 Tests/FabricSystemTests/AgentRole/AgentAllocatorModeTests.swift:freedMemoryLeavesTheFootprintOnlyInTheSpaceEfficientMode  # S-REAL-PROCESS: footprint, heap or rusage reading

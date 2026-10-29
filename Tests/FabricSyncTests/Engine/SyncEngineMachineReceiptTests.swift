@@ -2,7 +2,7 @@ import FabricCore
 import FabricStore
 import FabricSync
 import FabricTestScratchTesting
-import Foundation
+import FabricTestTime
 import Testing
 
 /// The observation window across engine instances (backbone 2.3, BB CR-W13-4): the final unit stores the response's
@@ -12,62 +12,50 @@ import Testing
 @Suite(.scratchDirectory)
 struct SyncEngineMachineReceiptTests {
     /// The first response a new engine instance receives from a stored token is continuous from the receipt the token's
-    /// response stored, at most the time that passed between the two receipts, when both are of one boot session.
+    /// response stored, spanning exactly the machine time between the two receipts when both are of one boot session:
+    /// 7 s of the manual clock pass between the two instances.
     @Test func nextInstanceContinuesTheWindowFromTheStoredReceipt() async throws {
         // Arrange
         let local = try await LocalEngine.make()
-        let machine = MachineReceiptScript.machine(boot: MachineReceiptScript.boot)
+        let machine = MachineReceiptScript.machine(of: local, boot: MachineReceiptScript.boot)
         local.server.answer(since: nil, with: .body(SyntheticSync.response(nextBatch: "s1")))
-        let firstStarted = ContinuousClock.now
-        try await local.sync(machine: machine) { snapshot throws(StoreFailure) in try CatchUpScript.position(snapshot) == "s1" }
-        let firstEnded = ContinuousClock.now
+        try await local.apply(through: "s1", machine: machine)
         let stored = try await local.read { snapshot throws(StoreFailure) in try MachineReceiptScript.receipt(snapshot) }
+        await local.time.advance(by: .seconds(7))
         local.server.answer(since: "s1", with: .body(SyntheticSync.response(nextBatch: "s2")))
-        local.server.answer(since: "s2", with: .body(SyntheticSync.response(nextBatch: "s2")))
         let subscription = local.feed.subscribeToEveryCommit()
-        let secondStarted = ContinuousClock.now
 
         // Act
-        try await local.sync(machine: machine) { snapshot throws(StoreFailure) in try CatchUpScript.position(snapshot) == "s2" }
-        let secondEnded = ContinuousClock.now
+        try await local.apply(through: "s2", machine: machine)
         let windows = MachineReceiptScript.windows(subscription.drain())
 
         // Assert
-        guard case .machine = stored else {
-            Issue.record("the skeleton's position holds no receipt")
-            return
-        }
-        guard case .continuous(let span) = windows.first else {
-            Issue.record("the next instance's first window is not continuous: \(windows)")
-            return
-        }
-        #expect(span >= firstEnded.duration(to: secondStarted), "span \(span)")
-        #expect(span <= firstStarted.duration(to: secondEnded), "span \(span)")
+        #expect(stored == .machine(MachineReceipt(bootSession: MachineReceiptScript.boot, nanoseconds: MachineReceiptScript.bootNanoseconds)))
+        #expect(windows == [.continuous(span: .seconds(7))])
     }
 
     /// A receipt of another boot session, or one ahead of the new receipt (a clock that restarted), proves nothing:
-    /// the next instance's first window is `unobserved`, and so is it without any stored receipt.
+    /// the next instance's first window is `unobserved`, and so is it without any stored receipt; the instance's own
+    /// second response is continuous from its first, over the 3 s the manual clock moved between them.
     @Test(arguments: StaleReceipt.allCases)
     func receiptOfAnotherBootOrAheadLeavesTheWindowUnobserved(stale: StaleReceipt) async throws {
         // Arrange
         let local = try await LocalEngine.make()
         local.server.answer(since: nil, with: .body(SyntheticSync.response(nextBatch: "s1")))
-        try await local.sync(machine: stale.first) { snapshot throws(StoreFailure) in try CatchUpScript.position(snapshot) == "s1" }
+        try await local.apply(through: "s1", machine: stale.first(of: local))
         local.server.answer(since: "s1", with: .body(SyntheticSync.response(nextBatch: "s2")))
-        local.server.answer(since: "s2", with: .body(SyntheticSync.response(nextBatch: "s3")))
-        local.server.answer(since: "s3", with: .body(SyntheticSync.response(nextBatch: "s3")))
         let subscription = local.feed.subscribeToEveryCommit()
 
         // Act
-        try await local.sync(machine: stale.next) { snapshot throws(StoreFailure) in try CatchUpScript.position(snapshot) == "s3" }
+        let run = local.start(machine: stale.next(of: local))
+        await local.server.parked(since: "s2")
+        await local.time.advance(by: .seconds(3))
+        local.server.answer(since: "s2", with: .body(SyntheticSync.response(nextBatch: "s3")))
+        try await run.stop(whenParkedFrom: "s3")
         let windows = MachineReceiptScript.windows(subscription.drain())
 
         // Assert
-        #expect(windows.first == .unobserved)
-        guard windows.count >= 2, case .continuous = windows[1] else {
-            Issue.record("the instance's own second window is not continuous: \(windows)")
-            return
-        }
+        #expect(windows == [.unobserved, .continuous(span: .seconds(3))])
     }
 
     /// A continuity loss drops the receipt with the token (DC 6.8): the skeleton that follows starts no window from
@@ -75,9 +63,10 @@ struct SyncEngineMachineReceiptTests {
     @Test func continuityLossDropsTheStoredReceipt() async throws {
         // Arrange
         let local = try await LocalEngine.make()
-        let machine = MachineReceiptScript.machine(boot: MachineReceiptScript.boot)
+        let machine = MachineReceiptScript.machine(of: local, boot: MachineReceiptScript.boot)
         local.server.answer(since: nil, with: .body(SyntheticSync.response(nextBatch: "s1")))
-        try await local.sync(machine: machine) { snapshot throws(StoreFailure) in try CatchUpScript.position(snapshot) == "s1" }
+        try await local.apply(through: "s1", machine: machine)
+        let before = try await local.read { snapshot throws(StoreFailure) in try MachineReceiptScript.receipt(snapshot) }
 
         // Act
         _ = try await SchemaFixture.write(local.writer) { txn throws(StoreFailure) in
@@ -86,6 +75,7 @@ struct SyncEngineMachineReceiptTests {
         let receipt = try await local.read { snapshot throws(StoreFailure) in try MachineReceiptScript.receipt(snapshot) }
 
         // Assert
+        #expect(before == .machine(MachineReceipt(bootSession: MachineReceiptScript.boot, nanoseconds: MachineReceiptScript.bootNanoseconds)))
         #expect(receipt == .unstamped)
     }
 }
@@ -105,17 +95,17 @@ enum StaleReceipt: String, Sendable, CaseIterable, CustomTestStringConvertible {
     }
 
     /// The clock of the instance that stores the token.
-    var first: MachineClock {
+    func first(of local: LocalEngine) -> MachineClock {
         switch self {
-        case .anotherBoot: MachineReceiptScript.machine(boot: Array(repeating: 9, count: 16))
-        case .ahead: MachineReceiptScript.machine(boot: MachineReceiptScript.boot, shift: .seconds(3_600))
+        case .anotherBoot: MachineReceiptScript.machine(of: local, boot: Array(repeating: 9, count: 16))
+        case .ahead: MachineReceiptScript.machine(of: local, boot: MachineReceiptScript.boot, shift: .seconds(3_600))
         case .unstamped: .unavailable
         }
     }
 
     /// The clock of the next instance.
-    var next: MachineClock {
-        MachineReceiptScript.machine(boot: MachineReceiptScript.boot)
+    func next(of local: LocalEngine) -> MachineClock {
+        MachineReceiptScript.machine(of: local, boot: MachineReceiptScript.boot)
     }
 }
 
@@ -123,15 +113,14 @@ enum StaleReceipt: String, Sendable, CaseIterable, CustomTestStringConvertible {
 enum MachineReceiptScript {
     /// The boot session of the scripted machine.
     static let boot: [UInt8] = Array(repeating: 1, count: 16)
-    /// The instant the scripted machine booted.
-    static let origin = ContinuousClock.now
+    /// The scripted machine's reading at the local engine's manual clock's start: an hour after boot.
+    static let bootNanoseconds: Int64 = 3_600_000_000_000
 
-    /// A machine clock of `boot` that reads an instant as its distance from `origin`, `shift` ahead.
-    static func machine(boot: [UInt8], shift: Duration = .zero) -> MachineClock {
-        MachineClock { instant in
-            let since = (origin.duration(to: instant) + shift).components
-            return .machine(MachineReceipt(bootSession: boot, nanoseconds: since.seconds * 1_000_000_000 + since.attoseconds / 1_000_000_000))
-        }
+    /// The machine clock of `boot` over `local`'s manual clock, reading its start as `bootNanoseconds` plus `shift`.
+    static func machine(of local: LocalEngine, boot: [UInt8], shift: Duration = .zero) -> MachineClock {
+        let shifted = shift.components.seconds * 1_000_000_000 + shift.components.attoseconds / 1_000_000_000
+        let epoch = MachineEpoch(nanosecondsSinceBoot: bootNanoseconds + shifted, origin: local.time.continuous.continuousInstant)
+        return .manual(epoch: epoch, bootSession: boot)
     }
 
     /// The stored position's receipt.
