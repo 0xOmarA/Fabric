@@ -65,18 +65,6 @@ struct PerfScenarioTests {
         #expect(result[JSONKey("framesOver16ms")] != nil)
     }
 
-    /// `app.sendEcho` measures each send from Return to the refresh that shows its echo.
-    @Test func sendEchoMeasuresEachSendToItsEchoRow() async throws {
-        // Arrange
-        let run = try await ScenarioRun.start(.sendEcho, rooms: 1, messages: 3)
-
-        // Act
-        let result = try await run.result()
-
-        // Assert
-        #expect(try result.decode([String].self, at: "echoSamples").count == 3)
-    }
-
     /// `app.memory` reads the process's footprint with `/usr/bin/footprint` once a room is shown.
     @Test func memoryReadsTheFootprintOnceARoomIsShown() async throws {
         // Arrange

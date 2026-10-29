@@ -1,0 +1,234 @@
+import FabricCore
+import FabricCrypto
+import FabricE2EE
+import FabricJSON
+import FabricNotify
+import FabricStore
+import FabricStrings
+import FabricSync
+import FabricTestScratchTesting
+import Testing
+
+/// The authenticity exceptions of a message notification (PN 1.7.10, CR-W7-22; spec `end_to_end_encryption.md` lines
+/// 81 to 91; owner decision 16, answer 5): a message whose session another user's device created carries the warning
+/// naming that user above its preview, a message from a device its owner has not cross-signed is never previewed, every
+/// other authenticity keeps the preview, a late decryption takes the exception, and a posted notification keeps it when
+/// trust changes later.
+@Suite(.scratchDirectory)
+struct MessageAuthenticityNotificationTests {
+    /// The claimed sender.
+    static let carol = try! UserId("@carol:example.org")
+    /// The bridge whose device created the session.
+    static let bridge = try! UserId("@bridge:example.org")
+    /// The room.
+    static let room = try! RoomId("!bridged:example.org")
+    /// The decrypted text.
+    static let secret: JSONValue = ["msgtype": "m.text", "body": "secret plans"]
+
+    /// A message from another user's session warns and names the session's owner: above the preview at privacy `full`,
+    /// alone at `senderOnly`; `hidden` stays "New activity".
+    @Test(arguments: [
+        (NotificationPrivacy.full, "via @bridge:example.org: secret plans"), (.senderOnly, "via @bridge:example.org: hidden"), (.hidden, "activity"),
+    ])
+    func bridgedMessageNotificationShowsTheWarning(privacy: NotificationPrivacy, expected: String) async throws {
+        // Arrange
+        let fixture = try await Self.prepared(privacy: privacy)
+
+        // Act
+        try await fixture.deliverEncrypted("$e1", in: Self.room, from: Self.carol, authenticity: .otherUsersDevice(Self.bridge), content: Self.secret)
+        let shown = try await fixture.shownText()
+
+        // Assert
+        #expect(shown == expected)
+        await fixture.release()
+    }
+
+    /// A message from a device its owner has not cross-signed is a sentence naming the sender, with no preview of any
+    /// kind, at `full` and at `senderOnly`; the rendered body holds nothing of the message.
+    @Test(arguments: [NotificationPrivacy.full, .senderOnly])
+    func unverifiedDeviceNotificationWithholdsTheText(privacy: NotificationPrivacy) async throws {
+        // Arrange
+        let fixture = try await Self.prepared(privacy: privacy)
+        let renderer = NotificationTextRenderer(resolver: L10nResolver(translations: [:]))
+
+        // Act
+        try await fixture.deliverEncrypted("$e1", in: Self.room, from: Self.carol, authenticity: .notCrossSigned, content: Self.secret)
+        let shown = try await fixture.shownText()
+        let text = try #require(try await fixture.shownRequest()?.text)
+        let body = renderer.render(text).body
+
+        // Assert
+        #expect(shown == "unverified device")
+        #expect(body.contains("sent a message from an unverified device"))
+        #expect(body.contains(Self.carol.rawValue))
+        #expect(!body.contains("secret"))
+        await fixture.release()
+    }
+
+    /// Every other authenticity, `identitylessDevice` included (EI 1.23's split), keeps PN 1.7.10's preview.
+    @Test(arguments: try Self.otherAuthenticities())
+    func otherAuthenticityValuesKeepThePreview(authenticity: MessageAuthenticity) async throws {
+        // Arrange
+        let fixture = try await Self.prepared(privacy: .full)
+
+        // Act
+        try await fixture.deliverEncrypted("$e1", in: Self.room, from: Self.carol, authenticity: authenticity, content: Self.secret)
+        let shown = try await fixture.shownText()
+
+        // Assert
+        #expect(shown == "message: secret plans")
+        await fixture.release()
+    }
+
+    /// A placeholder shown after the decryption grace takes the warning in its silent update when the message decrypts
+    /// with another user's session.
+    @Test func lateDecryptedMessageTakesItsAuthenticityRow() async throws {
+        // Arrange
+        let fixture = try await Self.prepared(privacy: .full)
+        try await fixture.sync(Self.room, [.encrypted("$e1", from: Self.carol)], origin: LedgerOrigins.live())
+        let graces = try await fixture.read { snapshot throws(StoreFailure) in try LedgerInspection.pendingDeadlines(in: snapshot) }
+        try await fixture.write(.job(NotificationLedger.deadlinesJob, .random())) { txn throws(StoreFailure) in
+            try fixture.ledger.deadlinesDue(graces, in: &txn)
+        }
+        let placeholder = try await fixture.shownText()
+        let nid = try #require(try await fixture.eventNid(try EventId("$e1")))
+        fixture.authenticity.set(nid, .otherUsersDevice(Self.bridge))
+
+        // Act
+        try await fixture.decrypt(Self.room, try EventId("$e1"), type: "m.room.message", content: Self.secret)
+        let updated = try await fixture.shownText()
+
+        // Assert
+        #expect(placeholder == "new message")
+        #expect(updated == "via @bridge:example.org: secret plans")
+        await fixture.release()
+    }
+
+    /// A notification posted for a device its owner had not cross-signed keeps withholding the message after that
+    /// device becomes trusted: an edit's update is built on the posted row, so the text never appears.
+    @Test func notificationKeepsItsAuthenticityRowWhenTrustChanges() async throws {
+        // Arrange
+        let fixture = try await Self.prepared(privacy: .full)
+        try await fixture.deliverEncrypted("$e1", in: Self.room, from: Self.carol, authenticity: .notCrossSigned, content: Self.secret)
+        let posted = try await fixture.shownText()
+        let original = try #require(try await fixture.eventNid(try EventId("$e1")))
+        fixture.authenticity.set(original, .verified)
+
+        // Act
+        try await fixture.placeEncryptedEdit("$edit", of: "$e1", in: Self.room, from: Self.carol, authenticity: .verified, body: "new plans")
+        let after = try await fixture.shownText()
+
+        // Assert
+        #expect(posted == "unverified device")
+        #expect(after == "unverified device")
+        await fixture.release()
+    }
+
+    /// An encrypted edit from another user's session adds the warning to the update of a message whose original came
+    /// from the sender's own device.
+    @Test func bridgedEditAddsTheWarningToTheUpdate() async throws {
+        // Arrange
+        let fixture = try await Self.prepared(privacy: .full)
+        try await fixture.deliverEncrypted("$e1", in: Self.room, from: Self.carol, authenticity: .verified, content: Self.secret)
+        let posted = try await fixture.shownText()
+
+        // Act
+        try await fixture.placeEncryptedEdit(
+            "$edit", of: "$e1", in: Self.room, from: Self.carol, authenticity: .otherUsersDevice(Self.bridge), body: "new plans")
+        let after = try await fixture.shownText()
+
+        // Assert
+        #expect(posted == "message: secret plans")
+        #expect(after == "via @bridge:example.org: new plans")
+        await fixture.release()
+    }
+
+    /// A fixture with `privacy` and the room of carol and another member.
+    static func prepared(privacy: NotificationPrivacy) async throws -> LedgerFixture {
+        let fixture = try await LedgerFixture.make()
+        try await fixture.setPrivacy(privacy)
+        try await fixture.createRoom(room, members: [carol, try UserId("@dave:example.org")])
+        return fixture
+    }
+
+    /// The seven authenticity values that keep the preview.
+    static func otherAuthenticities() throws -> [MessageAuthenticity] {
+        let secrets = try OlmAccountSecrets.generate()
+        return [
+            .verified, .crossSignedUnverifiedUser, .identitylessDevice, .unauthenticatedSource(.backup(try BackupVersion("1"))),
+            .sharedByInviter(try UserId("@inviter:example.org")),
+            .deletedDevice(.device(try DeviceId("GONE"), curve25519: secrets.identityKey.publicKey, ed25519: secrets.signingKey.publicKey)),
+            .senderIdentityChanged,
+        ]
+    }
+}
+
+/// The encrypted messages and notification texts of the authenticity tests.
+extension LedgerFixture {
+    /// Places encrypted `id` from `sender` live, then decrypts it to `content` with `authenticity`.
+    func deliverEncrypted(_ id: String, in room: RoomId, from sender: UserId, authenticity value: MessageAuthenticity, content: JSONValue) async throws {
+        try await sync(room, [.encrypted(id, from: sender)], origin: LedgerOrigins.live())
+        let event = try EventId(id)
+        guard let nid = try await eventNid(event) else {
+            throw LedgerFixtureError.missingEvent
+        }
+        authenticity.set(nid, value)
+        try await decrypt(room, event, type: "m.room.message", content: content)
+    }
+
+    /// Places an encrypted edit `id` of `original`, already decrypted to `body` with `authenticity` as EI decrypts it in
+    /// the placing transaction.
+    func placeEncryptedEdit(
+        _ id: String, of original: String, in room: RoomId, from sender: UserId, authenticity value: MessageAuthenticity, body: String
+    ) async throws {
+        let event = try EventId(id)
+        let relation: JSONValue = ["rel_type": "m.replace", "event_id": .string(original)]
+        let nid = try await write(.commandImport(.random())) { txn throws(StoreFailure) in
+            try txn.intern(event, receivedIn: try txn.intern(room)).nid
+        }
+        plaintext.decrypt(
+            nid, type: "m.room.message",
+            content: ["msgtype": "m.text", "body": .string("* " + body), "m.new_content": ["msgtype": "m.text", "body": .string(body)], "m.relates_to": relation])
+        authenticity.set(nid, value)
+        let envelope: JSONValue = [
+            "algorithm": "m.megolm.v1.aes-sha2", "ciphertext": "AAAA", "session_id": "S", "device_id": "D", "m.relates_to": relation,
+        ]
+        try await sync(room, [.event(id, from: sender, type: "m.room.encrypted", content: envelope)], origin: LedgerOrigins.live())
+    }
+
+    /// The live message-lane notification's request.
+    func shownRequest() async throws -> PresentationRequest? {
+        try await presented().last { $0.row.lane == .messages && ($0.row.state == .pending || $0.row.state == .delivered) }?.request
+    }
+
+    /// The live notification's text in short: its authenticity exception and preview.
+    func shownText() async throws -> String {
+        guard let text = try await shownRequest()?.text else {
+            return "none"
+        }
+        return switch text {
+        case .message(_, _, let preview): "message: " + Self.describe(preview)
+        case .messageViaOtherUsersDevice(_, _, let owner, let preview): "via \(owner.user.rawValue): " + Self.describe(preview)
+        case .messageFromUnverifiedDevice: "unverified device"
+        case .newMessage: "new message"
+        case .activity: "activity"
+        case .invite, .incomingCall, .callWaiting, .missedCall, .unsupportedCall, .summary, .verificationRequest, .responseNotSent, .quarantinedActivity:
+            "other"
+        }
+    }
+
+    /// A preview in short.
+    static func describe(_ preview: MessagePreview) -> String {
+        switch preview {
+        case .text(let text): text.revealForDisplay()
+        case .hidden: "hidden"
+        case .emote, .media, .file, .poll: "other"
+        }
+    }
+}
+
+/// Why a fixture helper could not go on.
+enum LedgerFixtureError: Error {
+    /// The event was not stored.
+    case missingEvent
+}
