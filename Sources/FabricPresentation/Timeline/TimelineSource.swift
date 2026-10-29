@@ -14,12 +14,16 @@ nonisolated package struct TimelinePage: Sendable {
     package let rows: [SourceRow]
     /// Whether the newest row is the live end.
     package let liveEdge: LiveEdgeState
-    /// Where the user's read position is in the main timeline (absent in a thread).
+    /// Where the read-marker line is in the main timeline (absent in a thread): the room's `m.fully_read`, or the read
+    /// position when no marker is resolved (`ReadMarkerLine`).
     package let readPosition: ReadMarkerSource
     /// The window's room.
     package let room: RoomId
     /// Whether the room is the server-notices room, read in the same snapshot as the rows (DC 9.9).
     package let serverNotices: ServerNoticeRoom
+    /// The event a window around an event centres, when it is placed: the anchor's event, or the original when the
+    /// anchor is an edit (DC 7.5); `nil` for every other anchor.
+    package let focused: EventId?
 }
 
 /// One row of a page.
@@ -202,7 +206,7 @@ nonisolated struct TimelineSnapshot {
     /// The page `parameters` names.
     func read(_ parameters: TimelineParameters, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> TimelinePage {
         guard case .interned(let roomNid) = try snapshot.lookup(parameters.room) else {
-            return TimelinePage(rows: [], liveEdge: .notAtLiveEnd, readPosition: .none, room: parameters.room, serverNotices: .untagged)
+            return TimelinePage(rows: [], liveEdge: .notAtLiveEnd, readPosition: .none, room: parameters.room, serverNotices: .untagged, focused: nil)
         }
         switch parameters.thread {
         case .main: return try readMain(parameters, roomNid: roomNid, in: snapshot)
@@ -215,10 +219,11 @@ nonisolated struct TimelineSnapshot {
         -> TimelinePage
     {
         guard let main = try snapshot.query(TimelinePositionQuery.mainOfRoom, roomNid.value).first else {
-            return TimelinePage(rows: [], liveEdge: .notAtLiveEnd, readPosition: .none, room: parameters.room, serverNotices: .untagged)
+            return TimelinePage(rows: [], liveEdge: .notAtLiveEnd, readPosition: .none, room: parameters.room, serverNotices: .untagged, focused: nil)
         }
         let count = Int64(parameters.rows.value)
         let windowRows: [TimelineRow]
+        var focused: EventId?
         switch parameters.anchor {
         case .liveEnd:
             windowRows = try snapshot.query(LatestWindowRowsQuery.rows, Parameters(main.sequence, count)).reversed()
@@ -227,7 +232,9 @@ nonisolated struct TimelineSnapshot {
         case .after(let cursor):
             windowRows = try snapshot.query(WindowRowsQuery.after, Parameters(cursor.sequence, cursor.order, count))
         case .around(let event):
-            windowRows = try around(event, count: count, room: roomNid, in: snapshot)
+            let centre = try FocusResolution.centre(of: event, room: roomNid, in: snapshot)
+            focused = centre?.event
+            windowRows = try centre.map { centre throws(StoreFailure) in try around(centre.position, count: count, in: snapshot) } ?? []
         }
         let liveEdge = Self.liveEdge(of: windowRows, main: main)
         let redactions = try OutgoingRedactions.pending(in: parameters.room, account: account, in: snapshot)
@@ -240,12 +247,13 @@ nonisolated struct TimelineSnapshot {
             rows.append(SourceRow(id: row.id, cursor: .main(row.cursor), content: Self.marking(content, with: redactions)))
         }
         let readPosition: ReadMarkerSource =
-            switch try ReadPosition.effective(room: roomNid, scope: .main, account: account, in: snapshot) {
-            case .at(let position) where Self.isMain(windowRows, main: main): .after(position.key)
-            case .at, .beforeEverything: .none
+            switch try ReadMarkerLine.position(room: roomNid, account: account, in: snapshot) {
+            case .after(let key, _) where Self.isMain(windowRows, main: main): .after(key)
+            case .after, .beforeEverything: .none
             }
         return TimelinePage(
-            rows: rows, liveEdge: liveEdge, readPosition: readPosition, room: parameters.room, serverNotices: try ServerNoticeRoom.of(roomNid, in: snapshot))
+            rows: rows, liveEdge: liveEdge, readPosition: readPosition, room: parameters.room, serverNotices: try ServerNoticeRoom.of(roomNid, in: snapshot),
+            focused: focused)
     }
 
     /// A thread page: the newest rows of the thread's order.
@@ -253,7 +261,7 @@ nonisolated struct TimelineSnapshot {
         -> TimelinePage
     {
         guard case .interned(let reference) = try snapshot.lookup(root) else {
-            return TimelinePage(rows: [], liveEdge: .notAtLiveEnd, readPosition: .none, room: parameters.room, serverNotices: .untagged)
+            return TimelinePage(rows: [], liveEdge: .notAtLiveEnd, readPosition: .none, room: parameters.room, serverNotices: .untagged, focused: nil)
         }
         let threadRows = try snapshot.query(ThreadRowsQuery.latest, Parameters(reference.nid.value, Int64(parameters.rows.value))).reversed()
         let redactions = try OutgoingRedactions.pending(in: parameters.room, account: account, in: snapshot)
@@ -276,7 +284,7 @@ nonisolated struct TimelineSnapshot {
             case .interned(let roomNid): try ServerNoticeRoom.of(roomNid, in: snapshot)
             case .notInterned: .untagged
             }
-        return TimelinePage(rows: rows, liveEdge: .notAtLiveEnd, readPosition: .none, room: parameters.room, serverNotices: serverNotices)
+        return TimelinePage(rows: rows, liveEdge: .notAtLiveEnd, readPosition: .none, room: parameters.room, serverNotices: serverNotices, focused: nil)
     }
 
     /// `content` with the pending redaction of its event, when `redactions` holds one.
@@ -288,18 +296,13 @@ nonisolated struct TimelineSnapshot {
         return .event(event)
     }
 
-    /// The rows around an event placed in any sequence of the room, `main` or an island (DC 7.5): half before it, the
-    /// rest from it on, all of its sequence. An event not placed in the room reads no rows; the model then asks DC to
-    /// place it (`PaginationDemand.focus`).
-    private func around(_ event: EventId, count: Int64, room: RoomNid, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [TimelineRow] {
-        guard case .interned(let reference) = try snapshot.lookup(event),
-            let focus = try snapshot.query(FocusPositionQuery.ofEventInRoom, Parameters(reference.nid.value, room.value)).first, let order = focus.order
-        else {
-            return []
-        }
+    /// The rows around a placed event in any sequence of the room, `main` or an island (DC 7.5): half before it, the
+    /// rest from it on, all of its sequence. The event is the one `FocusResolution` centres (an edit's original); an
+    /// event not placed in the room reads no rows, and the model then asks DC to place it (`PaginationDemand.focus`).
+    private func around(_ focus: FocusPosition, count: Int64, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [TimelineRow] {
         let older = count / 2
-        let before = try snapshot.query(WindowRowsQuery.before, Parameters(focus.sequence, order, older)).reversed()
-        let fromFocus = try snapshot.query(WindowRowsQuery.from, Parameters(focus.sequence, order, count - older))
+        let before = try snapshot.query(WindowRowsQuery.before, Parameters(focus.sequence, focus.order, older)).reversed()
+        let fromFocus = try snapshot.query(WindowRowsQuery.from, Parameters(focus.sequence, focus.order, count - older))
         return Array(before) + fromFocus
     }
 
