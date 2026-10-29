@@ -2,6 +2,7 @@ import FabricAPI
 import FabricAccount
 import FabricCore
 import FabricJSON
+import FabricTestScratchTesting
 import FabricTestTime
 import Foundation
 import Synchronization
@@ -10,17 +11,17 @@ import Testing
 /// The sign-in executor over a scripted coordinator and browser (EI 1.9, ES 1.4.3). Weaker oracle: answers are
 /// scripted from the specification; the integration suite runs the same flows against tuwunel.
 struct SignInFlowsTests {
-    /// A password sign-in asks for no refresh token and names no device, and its session carries the server's
-    /// device, no refresh token and a schedule on the answer's `Date`.
-    @Test func passwordSignInAsksForNoRefreshTokenAndNoDevice() async throws {
+    /// A password sign-in asks for a refresh token (owner decision 11) and names no device, and its session carries
+    /// the server's device, the issued refresh token and a schedule on the answer's `Date`.
+    @Test func passwordSignInAsksForARefreshTokenAndNoDevice() async throws {
         // Arrange
         let sender = ScriptedSender()
         sender.script(
             .login,
             .value(
                 LoginResponse(
-                    userId: try UserId("@alice:example.org"), accessToken: AccessToken("access-1"), expiresInMs: 60_000,
-                    deviceId: try DeviceId("NEWDEVICE")),
+                    userId: try UserId("@alice:example.org"), accessToken: AccessToken("access-1"), refreshToken: RefreshToken("refresh-1"),
+                    expiresInMs: 60_000, deviceId: try DeviceId("NEWDEVICE")),
                 date: .known(ServerInstant(milliseconds: 5_000_000))))
         let flows = await Self.flows(sender: sender, browser: ScriptedBrowser { _, _ in .failure(.presentationUnavailable) })
 
@@ -29,15 +30,86 @@ struct SignInFlowsTests {
 
         // Assert
         let body = try JSONDocument.parse(try #require(sender.requests(.login).first?.body)).root
-        #expect(try body.decode(Bool.self, at: "refresh_token") == false)
+        #expect(try body.decode(Bool.self, at: "refresh_token") == true)
         #expect(body["device_id"] == nil)
         #expect(session.deviceId == (try DeviceId("NEWDEVICE")))
         #expect(session.api == .legacy)
-        #expect(session.tokens.refresh == .notIssued)
+        #expect(session.tokens.refresh == .issued(RefreshToken("refresh-1")))
         #expect(
             TokenSchedule(lifetime: session.tokens.lifetime, issuedAt: session.tokens.issuedAt)
                 == .scheduled(
                     RefreshSchedule(dueAt: ServerInstant(milliseconds: 5_030_000), expiresAt: ServerInstant(milliseconds: 5_060_000))))
+    }
+
+    /// Every legacy `POST /login` of a new sign-in (password, a login token from another device, single sign-on's
+    /// login token) asks for a refresh token, and the session keeps the one the server issued with its lifetime,
+    /// so the owner's refresher can renew it (owner decision 11, EI 1.9).
+    @Test(arguments: LegacyLogin.allCases)
+    func everyLegacyLoginAsksForARefreshTokenAndKeepsTheIssuedOne(_ login: LegacyLogin) async throws {
+        // Arrange
+        let sender = ScriptedSender()
+        sender.script(.login, Self.renewableLogin(device: "LEGACYDEVICE"))
+        let browser = await ScriptedBrowser { request, _ in .success(.callback(Self.ssoCallback(answering: request, token: "sso-token"))) }
+        let flows = await Self.flows(sender: sender, browser: browser)
+
+        // Act
+        let session: SignedInSession
+        switch login {
+        case .password:
+            session = try await flows.signIn(user: .user("alice"), password: Passphrase("secret"), on: Self.homeserver)
+        case .loginToken:
+            session = try await flows.signIn(loginToken: "generated-token", on: Self.homeserver)
+        case .singleSignOn:
+            session = try await flows.signInWithSSO(on: Self.homeserver, provider: .homeserverChoice)
+        }
+
+        // Assert
+        let bodies = try sender.requests(.login).map { try JSONDocument.parse(try #require($0.body)).root }
+        #expect(bodies.count == 1)
+        #expect(try bodies.map { try $0.decode(Bool.self, at: "refresh_token") } == [true])
+        #expect(session.tokens.refresh == .issued(RefreshToken("refresh-1")))
+        #expect(session.tokens.lifetime == TokenLifetime(milliseconds: 120_000))
+    }
+
+    /// Same-device re-login of a soft-logged-out account (password, or single sign-on's login token) asks for a
+    /// refresh token for the account's device; the refresher adopts the issued one with the pair, and the next
+    /// renewal spends it (`POST /refresh`), so the resumed session renews silently (owner decision 11, EI 1.11).
+    @Test(.scratchDirectory, arguments: [LegacyLogin.password, .singleSignOn])
+    func sameDeviceReloginAsksForARefreshTokenThatTheRefresherRenewsWith(_ login: LegacyLogin) async throws {
+        // Arrange
+        let fixture = try await RefresherFixture.make()
+        let active = try await fixture.custody.registryRow(fixture.registry)
+        _ = try await fixture.registry.transition(fixture.custody.account, from: active.sequence, to: .softLoggedOut(.serverRequested))
+        let account = try await fixture.custody.registryRow(fixture.registry)
+        let keys = DeviceIdentityKeys(ed25519: "edKeyOfAlice", curve25519: "curveKeyOfAlice")
+        fixture.sender.script(.login, Self.renewableLogin(device: account.deviceId.rawValue))
+        fixture.sender.script(.queryKeys, .value(try Self.ownKeys(of: account, keys)))
+        fixture.sender.script(.refresh, RefresherFixture.refreshed("access-2", "refresh-2"))
+        let browser = await ScriptedBrowser { request, _ in .success(.callback(Self.ssoCallback(answering: request, token: "sso-token"))) }
+        let flows = await Self.flows(sender: fixture.sender, browser: browser)
+        let method: ReauthMethod =
+            switch login {
+            case .password, .loginToken: .password(Passphrase("secret"))
+            case .singleSignOn: .sso(.homeserverChoice)
+            }
+
+        // Act
+        let outcome = try await flows.reauthenticate(account, with: method, keys: keys, refresher: fixture.refresher, registry: fixture.registry)
+        let adopted = try await fixture.row()
+        let renewal = await fixture.refresher.refresh(after: adopted.generation)
+        let renewed = try await fixture.row()
+
+        // Assert
+        let body = try JSONDocument.parse(try #require(fixture.sender.requests(.login).first?.body)).root
+        let spent = try fixture.sender.requests(.refresh).map { try JSONDocument.parse(try #require($0.body)).root.decode(String.self, at: "refresh_token") }
+        #expect(try body.decode(Bool.self, at: "refresh_token") == true)
+        #expect(try body.decode(String.self, at: "device_id") == account.deviceId.rawValue)
+        #expect(outcome == .resumed(try CredentialGeneration(1)))
+        #expect(adopted.refresh == .issued(RefreshToken("refresh-1")))
+        #expect(renewal == .refreshed(try CredentialGeneration(2)))
+        #expect(spent == ["refresh-1"])
+        #expect(renewed.access == AccessToken("access-2"))
+        #expect(try await fixture.stage() == .active)
     }
 
     /// A wrong password is its own typed failure, never a transport error.
@@ -476,7 +548,8 @@ struct SignInFlowsTests {
     }
 
     /// Legacy registration answers its UIA flow in order (registration token from the user, terms from the user,
-    /// dummy at once) and signs in the new device without a refresh token.
+    /// dummy at once), asks for a refresh token in every request (owner decision 11) and signs in the new device
+    /// with the one the server issued.
     @Test func registrationAnswersTokenTermsAndDummyInOrder() async throws {
         // Arrange
         let sender = ScriptedSender()
@@ -490,7 +563,10 @@ struct SignInFlowsTests {
             .failure(.interactiveAuthRequired(UIAChallenge(session: session, flows: flow, completed: [.registrationToken, .terms]))))
         sender.script(
             .register,
-            .value(RegisterResponse(userId: try UserId("@bob:example.org"), accessToken: AccessToken("access-1"), deviceId: try DeviceId("BOBDEVICE"))))
+            .value(
+                RegisterResponse(
+                    userId: try UserId("@bob:example.org"), accessToken: AccessToken("access-1"), refreshToken: RefreshToken("refresh-1"),
+                    expiresInMs: 120_000, deviceId: try DeviceId("BOBDEVICE"))))
         let responder = ScriptedResponder(answers: [.registrationToken("token-1"), .acceptedTerms])
         let flows = await Self.flows(sender: sender, browser: ScriptedBrowser { _, _ in .failure(.presentationUnavailable) })
 
@@ -502,10 +578,13 @@ struct SignInFlowsTests {
             let root = try JSONDocument.parse(try #require(request.body)).root
             return root["auth"].flatMap { try? $0.decode(String.self, at: "type") }
         }
+        let refreshAsked = try sender.requests(.register).map { try JSONDocument.parse(try #require($0.body)).root.decode(Bool.self, at: "refresh_token") }
         #expect(stages == [nil, "m.login.registration_token", "m.login.terms", "m.login.dummy"])
+        #expect(refreshAsked == [true, true, true, true])
         #expect(responder.asked.map(\.step) == [.collectRegistrationToken, .acceptTerms([])])
         #expect(signedIn.userId == (try UserId("@bob:example.org")))
-        #expect(signedIn.tokens.refresh == .notIssued)
+        #expect(signedIn.tokens.refresh == .issued(RefreshToken("refresh-1")))
+        #expect(signedIn.tokens.lifetime == TokenLifetime(milliseconds: 120_000))
     }
 
     /// The executor asks `.well-known` of the hostname of `@ada:example.org:8448` (anonymously, at
@@ -532,6 +611,26 @@ struct SignInFlowsTests {
         #expect(failing.requests(.getVersions).isEmpty)
         #expect(fellBack == .failed(.versionsUnreachable(.connectivity(.refused))))
         #expect(missing.requests(.getVersions).map(\.scope) == [.anonymous(try HomeserverURL(validating: "https://example.org:8448"))])
+    }
+
+    /// A `POST /login` answer for `device` with refresh token `refresh-1` and a 120 s lifetime.
+    private static func renewableLogin(device: String) -> ScriptedAnswer {
+        .value(
+            LoginResponse(
+                userId: try! UserId("@alice:example.org"), accessToken: AccessToken("access-1"), refreshToken: RefreshToken("refresh-1"),
+                expiresInMs: 120_000, deviceId: try! DeviceId(device)))
+    }
+
+    /// The own `/keys/query` answer listing `account`'s device with `keys`, as the continuity check expects it.
+    private static func ownKeys(of account: RegisteredAccount, _ keys: DeviceIdentityKeys) throws -> QueryKeysResponse {
+        let user = account.userId.rawValue
+        let device = account.deviceId.rawValue
+        let text = [
+            #"{"device_keys":{"\#(user)":{"\#(device)":{"user_id":"\#(user)","device_id":"\#(device)","#,
+            #""algorithms":["m.olm.v1.curve25519-aes-sha2"],"#,
+            #""keys":{"ed25519:\#(device)":"\#(keys.ed25519)","curve25519:\#(device)":"\#(keys.curve25519)"},"signatures":{}}}}}"#,
+        ].joined()
+        return try QueryKeysResponse(json: try JSONDocument.parse(Array(text.utf8)).root)
     }
 
     /// The answer to an SSO `POST /login`.
@@ -593,6 +692,16 @@ struct SignInFlowsTests {
             return error
         }
     }
+}
+
+/// A legacy `POST /login` sign-in path (EI 1.9).
+enum LegacyLogin: CaseIterable, Sendable {
+    /// `m.login.password`.
+    case password
+    /// `m.login.token` with a token generated on another device (`POST /login/get_token`).
+    case loginToken
+    /// `m.login.token` with the login token of a single sign-on callback.
+    case singleSignOn
 }
 
 /// A responder that answers from a list and records what it was asked.

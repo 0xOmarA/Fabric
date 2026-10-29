@@ -51,7 +51,9 @@ extension SignInFlows {
     }
 
     /// Signs in with `method`, constrained to the account's device: legacy `POST /login` with its `device_id`,
-    /// SSO's login token with it, or OAuth with the same `urn:matrix:client:device:` scope.
+    /// SSO's login token with it, or OAuth with the same `urn:matrix:client:device:` scope. Both legacy logins
+    /// ask for a refresh token (owner decision 11), which the refresher adopts with the pair, so the resumed
+    /// session renews silently instead of ending at the next expiry.
     private func sameDeviceSession(
         for account: RegisteredAccount, with method: ReauthMethod
     ) async throws(ReauthFailure) -> SignedInSession {
@@ -60,7 +62,7 @@ extension SignInFlows {
             return try await sameDeviceLogin(
                 LoginRequest(
                     type: .password, identifier: .user(account.userId.rawValue), password: password,
-                    deviceId: account.deviceId, refreshToken: false),
+                    deviceId: account.deviceId, refreshToken: true),
                 on: account.homeserver)
         case .sso(let provider):
             let token: String
@@ -70,7 +72,7 @@ extension SignInFlows {
                 throw .signIn(error)
             }
             return try await sameDeviceLogin(
-                LoginRequest(type: .token, token: token, deviceId: account.deviceId, refreshToken: false),
+                LoginRequest(type: .token, token: token, deviceId: account.deviceId, refreshToken: true),
                 on: account.homeserver)
         case .oauth(let metadata):
             do throws(OAuthFailure) {

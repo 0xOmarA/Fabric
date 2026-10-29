@@ -5,26 +5,27 @@ internal import os
 
 /// The legacy `/login` API (EI 1.9, ES 1.4.3): password, login token and SSO.
 extension SignInFlows {
-    /// Signs in with a password. The request asks for no refresh token and names no device, so the server
-    /// allocates a fresh device (C9) and the token cannot be revoked by a lost refresh response (attack
-    /// R1-P12); a server that still expires it answers `soft_logout` and the same-device re-login follows.
+    /// Signs in with a password. The request asks for a refresh token (owner decision 11, CR-W4-13), so a server
+    /// that expires access tokens issues a renewable pair the owner's refresher renews silently, and names no
+    /// device, so the server allocates a fresh device (C9). A server that issues no refresh token gives a session
+    /// that ends with `soft_logout` and the same-device re-login.
     package func signIn(
         user: UserIdentifier, password: Passphrase, on homeserver: HomeserverURL, deviceName: String? = nil
     ) async throws(SignInFailure) -> SignedInSession {
         try await login(
             LoginRequest(
                 type: .password, identifier: user, password: password, initialDeviceDisplayName: deviceName,
-                refreshToken: false),
+                refreshToken: true),
             on: homeserver)
     }
 
     /// Signs in with a login token (`m.login.token`): the token of an SSO callback, or one generated on another
-    /// signed-in device (`POST /login/get_token`).
+    /// signed-in device (`POST /login/get_token`). Like the password sign-in it asks for a refresh token.
     package func signIn(
         loginToken: String, on homeserver: HomeserverURL, deviceName: String? = nil
     ) async throws(SignInFailure) -> SignedInSession {
         try await login(
-            LoginRequest(type: .token, token: loginToken, initialDeviceDisplayName: deviceName, refreshToken: false),
+            LoginRequest(type: .token, token: loginToken, initialDeviceDisplayName: deviceName, refreshToken: true),
             on: homeserver)
     }
 

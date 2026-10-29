@@ -31,6 +31,8 @@
 #                      E-HISTORY); the flake intake copies the line `scripts/test.sh report flaky` prints and names
 #                      the replacing package. A flip on a branch tree whose changes touch that code blocks the
 #                      branch and deletes nothing
+#   reversed-behaviour the behaviour the test checked was reversed by an owner decision; the replacement, under
+#                      a new name, checks the new behaviour
 FabricAccountTests.AccountDepartureRaceTests/departureAfterTheSessionEndedSendsNothing | wall-clock-wait | e15803ce | pending U-ACCOUNT
 FabricAccountTests.AccountDepartureRaceTests/deviceRemovedWhileNothingCouldTakeEffectEntersNothing | wall-clock-wait | e15803ce | pending U-ACCOUNT
 FabricAccountTests.AccountDepartureRaceTests/refusalAfterTheDeviceWasRemovedEntersNothing | wall-clock-wait | e15803ce | pending U-ACCOUNT
@@ -59,6 +61,7 @@ FabricAccountTests.RegistryJournalTests/runLoopResumesAJournalAnotherProcessAnno
 FabricAccountTests.RegistryJournalTests/serverLogoutRetriesAfterBackoffAndThenCompletes | wall-clock-wait | e15803ce | replaced-by FabricAccountTests.JournalBackoffTests/aServerLogoutThatFailedTransientlyIsSentAgainExactlyWhenItsBackoffEnds
 FabricAccountTests.RegistryJournalTests/unavailableSecretStoreInWipeLeavesTheStepAndTheNextPassFinishes | wall-clock-wait | e15803ce | pending U-ACCOUNT
 FabricAccountTests.RegistryJournalTests/wipeStepUsesProvidedLeaseAndNeverOpensTheLockFile | wall-clock-wait | e15803ce | pending U-ACCOUNT
+FabricAccountTests.SignInFlowsTests/passwordSignInAsksForNoRefreshTokenAndNoDevice | reversed-behaviour | 8cf27cac | pending AG:signin-sessions
 FabricAccountTests.StoreCustodyTests/keychainUnavailableNeverWritesOrDeletes | wall-clock-wait | e15803ce | pending U-ACCOUNT
 FabricAccountTests.TestDoubleWaitTests/clockSleeperWaitReturnsOnlyAfterTheSleeperParks | dead-support | 92743b94 | replaced-by FabricCoreTests.ManualTimeSourceTests/sleepersAtLeastResumesTheWaiterWhenTheNthSleeperParks
 FabricAccountTests.TestDoubleWaitTests/gateArrivalWaitReturnsOnlyAfterTheArrival | dead-support | 92743b94 | replaced-by FabricCoreTests.TestWaitersTests/countWaitersResumeEachWaiterWhenTheCountReachesItsTarget
