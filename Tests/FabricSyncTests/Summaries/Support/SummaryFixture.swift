@@ -4,6 +4,7 @@ import FabricProtocol
 import FabricRichText
 import FabricStore
 import FabricSync
+import FabricTestTime
 import FabricWork
 import Foundation
 import Synchronization
@@ -39,23 +40,27 @@ struct SummaryFixture {
     let plaintexts: TestPlaintexts
     /// The same payloads as the summary projection reads them, counting its reads.
     let summaryReads: CountingPlaintexts
+    /// The latest-event scan limits of the summary projection and of the scan job.
+    let limits: LatestEventLimits
     /// The next order-key major per room.
     private let keys = OrderMajors()
 
-    /// A fresh store for `me`.
-    static func make() async throws -> SummaryFixture {
-        let schema = try SchemaFixture.fresh()
+    /// A fresh store for `me` whose summary scans for the latest event within `limits` (DC 10.3's in production; a
+    /// test lowers them so that a handful of items reach the bound).
+    static func make(limits: LatestEventLimits = .standard) async throws -> SummaryFixture {
+        let schema = try await SchemaFixture.cloned()
         let plaintexts = TestPlaintexts()
         let summaryReads = CountingPlaintexts(forwardingTo: plaintexts)
         let registry = try ProjectionRegistry([
-            RelationsIndex(ownUser: me, plaintext: plaintexts), RoomSummary(ownUser: me, plaintext: summaryReads, previewWords: words),
-            RoomListOrder(), SpaceGraph(),
+            RelationsIndex(ownUser: me, plaintext: plaintexts),
+            RoomSummary(ownUser: me, plaintext: summaryReads, previewWords: words, limits: limits), RoomListOrder(), SpaceGraph(),
         ])
         let lease = try await FileLeaseAcquirer(modules: schema.modules, build: BuildIdentity.buildNumber)
             .acquire(schema.store, as: .app, wait: .immediate)
         let writer = try FencedWriter(store: schema.store, lease: lease, registry: registry, sealing: schema.keys, feed: ChangeFeed())
         return SummaryFixture(
-            schema: schema, writer: writer, readers: try schema.readers(), registry: registry, plaintexts: plaintexts, summaryReads: summaryReads)
+            schema: schema, writer: writer, readers: try schema.readers(), registry: registry, plaintexts: plaintexts, summaryReads: summaryReads,
+            limits: limits)
     }
 
     /// Joins `room` with `state` as a complete snapshot (a sync `rooms.join` section).
@@ -251,11 +256,13 @@ struct SummaryFixture {
         return try await pages.firstPage(limit: try PageLimit(500)).value.items
     }
 
-    /// Drains every `latestEventScan` mark; returns the chunks committed.
+    /// Drains every `latestEventScan` mark with the fixture's limits; returns the chunks committed. The drain's clock
+    /// is a manual one nothing advances: only a failed chunk would wait on it, for a backoff.
     func drainScans() async throws -> Int {
         var jobs = DeferredJobRegistry()
-        try jobs.register(LatestEventScanJob(ownUser: Self.me, plaintext: plaintexts, previewWords: Self.words))
-        return try await JobDrain(writer: writer, readers: readers, jobs: jobs, role: .app, time: .system).drainAvailable().chunks.count
+        try jobs.register(LatestEventScanJob(ownUser: Self.me, plaintext: plaintexts, previewWords: Self.words, limits: limits))
+        let drain = JobDrain(writer: writer, readers: readers, jobs: jobs, role: .app, time: ManualTimeSource().timeSource)
+        return try await drain.drainAvailable().chunks.count
     }
 
     /// The audit of `rooms` for every registered projection (relations, summary, list order, space graph): every

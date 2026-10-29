@@ -34,7 +34,7 @@ struct UnreadFixture {
 
     /// A fresh store.
     static func make() async throws -> UnreadFixture {
-        let schema = try SchemaFixture.fresh()
+        let schema = try await SchemaFixture.cloned()
         let plaintexts = TestPlaintexts()
         let counts = UnreadCounts(account: me, plaintext: plaintexts)
         let registry = try ProjectionRegistry([RelationsIndex(ownUser: me, plaintext: plaintexts), counts])
