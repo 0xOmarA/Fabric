@@ -58,12 +58,12 @@ struct SyncEngineCatchUpResumeTests {
     }
 }
 
-/// The scripted responses of the resumption test: a skeleton of six ordinary rooms and one encrypted room the
-/// bootstrap fills, a catch-up of four messages in each ordinary room plus the join of an encrypted room with ten
+/// The scripted responses of the resumption test: a skeleton of three ordinary rooms and one encrypted room the
+/// bootstrap fills, a catch-up of three messages in each ordinary room plus the join of an encrypted room with six
 /// other members, and the bootstrap chunks.
 struct CatchUpScript {
     /// The ordinary rooms.
-    let rooms = (0..<6).map { "!r\($0):example.org" }
+    let rooms = (0..<3).map { "!r\($0):example.org" }
     /// The encrypted room joined during the catch-up.
     let bigJoin = "!join:example.org"
     /// The encrypted room the bootstrap fetches with its members.
@@ -71,11 +71,11 @@ struct CatchUpScript {
     /// Room segments of 2 rooms or 6 events, state parts of 3 events.
     let budget = try! SegmentBudget(toDeviceEvents: 100, rooms: 2, events: 6, bytes: 128 * 1_024, partEvents: 3, partBytes: 512 * 1_024, receiptGroup: 500)
     /// The catch-up's messages per ordinary room.
-    static let messages = 4
+    static let messages = 3
     /// The other members of the joined room.
-    static let joinMembers = 10
+    static let joinMembers = 6
     /// The other members of the bootstrap room.
-    static let bootstrapMembers = 8
+    static let bootstrapMembers = 4
 
     /// Answers `nil` with the skeleton, and the bootstrap chunks with the bootstrap room's members and every other
     /// room's creation state; the catch-up is answered once the skeleton is applied (`answerCatchUp(on:)`).

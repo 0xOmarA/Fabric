@@ -44,7 +44,7 @@ struct SyncEngineLoopTests {
 
     /// Five unreadable responses in a row report `unreadableResponses` while the engine keeps retrying (backbone 2.7):
     /// six unreadable answers back off 2 s doubling at the maintenance profile (126 s of the manual clock), the health
-    /// is reported once, at the fifth, and the seventh request parks.
+    /// is reported once, with the fifth backoff (after four), and the seventh request parks.
     @Test func fiveUnreadableResponsesReportHealthAndKeepRetrying() async throws {
         // Arrange
         let local = try await LocalEngine.make()
@@ -64,6 +64,7 @@ struct SyncEngineLoopTests {
         }
         #expect(unreadable == [1, 2, 3, 4, 5, 6])
         #expect(observer.recordedHealth == [.unreadableResponses])
+        #expect(observer.backoffsBeforeFirstHealth == 4)
         #expect(local.server.requests.count == 7)
         #expect(local.time.continuous.now.offset == .seconds(126))
         #expect(outcome == .parked([nil], .success(.terminating)))
