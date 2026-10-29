@@ -50,15 +50,15 @@ struct PolicyLaunch: Sendable {
         await running.value
     }
 
-    /// Confirms the identity gate, joins every room of `rooms` (encrypted, shared history) with `peer` joined, lists
-    /// `device` of `peer` with an Olm session to it, and marks the lists of the account's user and `peer` fresh, so a
-    /// share needs no request.
-    func seed(rooms: [RoomId], peer: UserId, device: DeviceId) async throws {
+    /// Confirms the identity gate, joins every room of `rooms` (encrypted, its history visibility `visibility`) with
+    /// `peer` joined, lists `device` of `peer` with an Olm session to it, and marks the lists of the account's user and
+    /// `peer` fresh, so a share needs no request.
+    func seed(rooms: [RoomId], peer: UserId, device: DeviceId, visibility: String = "shared") async throws {
         let me = await owner.context.user
         let identity = try Curve25519PrivateKey.generate().publicKey
         let oneTimeKey = try Curve25519PrivateKey.generate().publicKey
         let signing = try Ed25519PrivateKey.generate().publicKey
-        let deltas = try rooms.map { room in try Self.joined(room, members: [me, peer], creator: peer) }
+        let deltas = try rooms.map { room in try Self.joined(room, members: [me, peer], creator: peer, visibility: visibility) }
         let ingest = RoomStateIngest(account: me)
         try await write { txn throws(StoreFailure) in
             try IdentityBindingStore.confirmGate(in: &txn)
@@ -107,22 +107,29 @@ struct PolicyLaunch: Sendable {
 
     /// Runs `body` in one write of the owner's writer.
     @discardableResult
-    private func write<Value: Sendable>(_ body: @Sendable (inout WriteTransaction) throws(StoreFailure) -> Value) async throws -> Value {
+    func write<Value: Sendable>(_ body: @Sendable (inout WriteTransaction) throws(StoreFailure) -> Value) async throws -> Value {
         try await owner.writer.write(.commandImport(TraceID.random()), context: RuntimeUnit.context, body).value
     }
 
-    /// The join of `room` by `members` that `creator` created, encrypted with shared history, all state known; its event
-    /// IDs carry the room's local part, since an event ID names one event across rooms.
-    private static func joined(_ room: RoomId, members: [UserId], creator: UserId) throws -> RoomDelta {
+    /// The join of `room` by `members` that `creator` created, encrypted with history visibility `visibility`, with
+    /// each of `invited` invited by the first member, all state known; its event IDs carry the room's local part, since
+    /// an event ID names one event across rooms.
+    static func joined(_ room: RoomId, members: [UserId], creator: UserId, visibility: String, invited: [UserId] = []) throws -> RoomDelta {
         let tag = room.rawValue.dropFirst().prefix { $0 != ":" }
         var state = [
             #"{"event_id":"$create-\#(tag)","type":"m.room.create","state_key":"","sender":"\#(creator.rawValue)","origin_server_ts":1700000000000,"content":{"room_version":"11"}}"#,
             #"{"event_id":"$encryption-\#(tag)","type":"m.room.encryption","state_key":"","sender":"\#(creator.rawValue)","origin_server_ts":1700000000000,"content":{"algorithm":"m.megolm.v1.aes-sha2"}}"#,
-            #"{"event_id":"$visibility-\#(tag)","type":"m.room.history_visibility","state_key":"","sender":"\#(creator.rawValue)","origin_server_ts":1700000000000,"content":{"history_visibility":"shared"}}"#,
+            #"{"event_id":"$visibility-\#(tag)","type":"m.room.history_visibility","state_key":"","sender":"\#(creator.rawValue)","origin_server_ts":1700000000000,"content":{"history_visibility":"\#(visibility)"}}"#,
         ]
         for (index, user) in members.enumerated() {
             state.append(
                 #"{"event_id":"$member\#(index)-\#(tag)","type":"m.room.member","state_key":"\#(user.rawValue)","sender":"\#(user.rawValue)","origin_server_ts":1700000000000,"content":{"membership":"join"}}"#
+            )
+        }
+        for (index, user) in invited.enumerated() {
+            let inviter = members.first ?? creator
+            state.append(
+                #"{"event_id":"$invite\#(index)-\#(tag)","type":"m.room.member","state_key":"\#(user.rawValue)","sender":"\#(inviter.rawValue)","origin_server_ts":1700000000001,"content":{"membership":"invite"}}"#
             )
         }
         let events = try state.map { json in TimelineEvent.decode(try JSONDocument.parse(Array(json.utf8)).root, room: .container(room)) }
