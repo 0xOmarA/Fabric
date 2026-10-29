@@ -107,9 +107,9 @@ private final class HeadFirstServer: RequestSender, ResponseByteSource {
         try await send(endpoint, scope: scope, options: options.base)
     }
 
-    /// No body count is ever published.
-    func receivedBytes(of trace: TraceID) -> AsyncStream<Int> {
-        AsyncStream { _ in }
+    /// No body count is ever published: waits, as a tracked wait, until the request's task cancels it.
+    func forwardReceivedBytes(of trace: TraceID, to receive: @Sendable (Int) -> Void) async {
+        await WakeSignal().wait(since: 0)
     }
 
     /// The first request's head is in; recorded as the engine's decision when it asks first.

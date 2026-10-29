@@ -32,12 +32,12 @@ package actor SyncEngine {
     let stop: SyncStopSwitch
     /// Applies units.
     let applier: BatchApplier
-    /// The injected continuous clock.
-    let clock: SyncClock
+    /// The injected continuous clock, opened when the engine was made (backbone 3.7).
+    let clock: OpenedClock
     /// The live filter's digest.
     let liveDigest: [UInt8]
     /// The request timing state.
-    var timing = RequestTiming()
+    var timing: RequestTiming
     /// The failure counters.
     var failures = FailurePolicy()
     /// The last response this engine instance received, for observation windows (backbone 2.3).
@@ -55,7 +55,8 @@ package actor SyncEngine {
         self.stop = stop
         applier = BatchApplier(
             account: parts.user, crypto: parts.crypto, verification: parts.verification, kinds: parts.kinds, acceptance: parts.directAcceptance)
-        clock = SyncClock(parts.time.continuous)
+        clock = OpenedClock.continuous(of: parts.time)
+        timing = RequestTiming(parts.timing)
         liveDigest = SyncFilter.live(parts.role).digest
     }
 
@@ -167,26 +168,7 @@ package actor SyncEngine {
 
     /// Waits `delay` on the injected clock, or until a stop is requested.
     func wait(_ delay: Duration) async throws(SyncEngineFailure) {
-        let sleep = clock.sleep
-        let stop = self.stop
-        let cancelled = await withTaskGroup(of: Bool.self) { group in
-            group.addTask {
-                do {
-                    try await sleep(delay)
-                    return false
-                } catch {
-                    return true
-                }
-            }
-            group.addTask {
-                await stop.waitForStop()
-                return false
-            }
-            let first = await group.next() ?? true
-            group.cancelAll()
-            return first
-        }
-        if cancelled, Task.isCancelled {
+        if case .cancelled = await stop.sleep(for: delay, on: clock), Task.isCancelled {
             throw .cancelled
         }
     }

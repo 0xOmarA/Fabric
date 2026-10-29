@@ -1,6 +1,5 @@
-internal import FabricCore
+package import FabricCore
 internal import FabricJSON
-internal import os
 
 /// The malformed timeline items (`Decoded.malformed`, backbone 8.2) of one room's or one unit's sync timelines, counted
 /// so the unit can write one `error` line for them (backbone 7.1, DC 6.4 "Item isolation"; PN-S15).
@@ -17,7 +16,7 @@ internal import os
 /// items.record(error.failure, as: .keptInert)
 /// items.add(otherRoom)
 /// // after the unit committed:
-/// items.log(trace: response.trace)
+/// items.report(trace: response.trace, to: parts.observer, log: parts.log)
 /// ```
 package struct MalformedTimelineItems: Sendable, Equatable {
     /// Malformed events whose identity still read, kept inert with their bytes (they render as unsupported).
@@ -41,18 +40,22 @@ package struct MalformedTimelineItems: Sendable, Equatable {
         MalformedItemReason.allCases.compactMap { reason in reasons[reason].map { "\(reason.rawValue)=\($0)" } }.joined(separator: " ")
     }
 
-    /// Writes the committed unit's one `error` line, none when no item was malformed (backbone 7.1: a per-unit count,
-    /// never a line per event; PN-S15). Called only after the unit's transaction committed, so each committed unit
-    /// logs once however many attempts rolled back before it. `trace` is the request's (backbone 7.4), so the line
-    /// correlates with the request's network line and the commit's origin. Only counts, reason names and the trace are
-    /// logged, all public (backbone 7.2).
-    func log(trace: TraceID) {
+    /// The text of the committed unit's one `error` line (backbone 7.1: a per-unit count, never a line per event;
+    /// PN-S15). Only counts, reason names and the trace are in it, all public (backbone 7.2); `trace` is the request's
+    /// (backbone 7.4), so the line correlates with the request's network line and the commit's origin.
+    package func line(trace: TraceID) -> String {
+        "malformed timeline events: \(keptInert) kept inert, \(dropped) dropped (\(reasonSummary)), trace \(trace.description)"
+    }
+
+    /// Reports the committed unit's malformed items, nothing when none was malformed: one line to `log` and one report
+    /// to `observer`. Called only after the unit's transaction committed, so each committed unit reports once however
+    /// many attempts rolled back before it.
+    func report(trace: TraceID, to observer: any SyncObserver, log: SyncLogSink) {
         guard !isEmpty else {
             return
         }
-        Log.sync.error(
-            "malformed timeline events: \(keptInert, privacy: .public) kept inert, \(dropped, privacy: .public) dropped (\(reasonSummary, privacy: .public)), trace \(trace.description, privacy: .public)"
-        )
+        log.write(.malformedTimeline(self, trace: trace))
+        observer.malformedTimeline(self, trace: trace)
     }
 
     /// Records one malformed item refused for `failure`, kept or dropped as `disposition` says.
