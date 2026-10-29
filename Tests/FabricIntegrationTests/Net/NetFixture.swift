@@ -218,7 +218,7 @@ final class RecordingToken: CredentialSource {
 
     /// The token at the initial generation.
     func current(for account: AccountKey) async -> CredentialRead {
-        .token(token, .initial)
+        .token(token, .initial, .member)
     }
 
     /// Keeps the rejection; no refresh exists here, so the session ends as a reader's would.

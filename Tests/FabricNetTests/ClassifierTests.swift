@@ -166,7 +166,7 @@ struct ClassifierCase: Sendable, CustomTestStringConvertible {
         row("409 M_UNKNOWN", response(409, body: #"{"errcode":"M_UNKNOWN"}"#), effect: .idempotentWrite, expected: .failure(.rejected(.unknown, status: 409))),
         row("400 M_NOT_FOUND", response(400, body: #"{"errcode":"M_NOT_FOUND"}"#), expected: .failure(.rejected(.notFound, status: 400))),
         row("404 M_FORBIDDEN", response(404, body: #"{"errcode":"M_FORBIDDEN"}"#), expected: .failure(.rejected(.forbidden, status: 404))),
-        row("400 M_USER_LOCKED keeps its precedence", response(400, body: #"{"errcode":"M_USER_LOCKED"}"#), expected: .failure(.authentication(.accountRestricted(.locked)))),
+        row("400 M_USER_LOCKED keeps its precedence", response(400, body: #"{"errcode":"M_USER_LOCKED"}"#), expected: .failure(.authentication(.accountRestricted(.locked, reason: nil)))),
         row("OAuth endpoint 404 M_UNKNOWN Matrix body", response(404, body: #"{"errcode":"M_UNKNOWN"}"#), authorization: .none, family: .oauthOther, expected: .failure(.rejected(.notFound, status: 404))),
         row("OAuth token endpoint 403 M_UNKNOWN Matrix body", response(403, body: #"{"errcode":"M_UNKNOWN"}"#), effect: .nonIdempotentWrite, authorization: .none, family: .oauthToken(.other), expected: .failure(.rejected(.forbidden, status: 403))),
     ]

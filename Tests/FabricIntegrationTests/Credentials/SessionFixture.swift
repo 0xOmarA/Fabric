@@ -8,6 +8,7 @@ import FabricStore
 import FabricTestDoubles
 import FabricTestHarness
 import FabricTestScratch
+import FabricTestStore
 import FabricTestTime
 import Foundation
 import Synchronization
