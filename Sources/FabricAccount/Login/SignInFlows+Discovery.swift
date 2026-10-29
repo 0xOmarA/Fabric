@@ -27,12 +27,12 @@ extension SignInFlows {
             let cancelled = machine.cancel()
             return await follow(cancelled, machine: &machine)
         case .send(let requests):
-            let next = await withTaskGroup(of: DiscoveryAnswer.self) { group -> DiscoveryStep in
+            let next = await withTrackedTaskGroup(in: activity, of: DiscoveryAnswer.self) { group -> DiscoveryStep in
                 for request in requests {
-                    group.addTask { await self.answer(request) }
+                    group.addTask("signIn.discovery") { await self.answer(request) }
                 }
                 var latest = DiscoveryStep.waiting
-                for await answer in group {
+                while let answer = await group.next() {
                     switch latest {
                     case .finished: continue
                     case .send, .waiting: latest = machine.receive(answer.request, answer.result)

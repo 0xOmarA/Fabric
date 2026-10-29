@@ -41,7 +41,7 @@ package final class AccountSealingKey: SealingKeyProvider {
     /// Every change between available and unavailable from now on: `.available` when a published key follows an
     /// unavailable answer, `.unavailable` when an unavailability follows a key. A republished key or a new reason
     /// for the same unavailability is not a change.
-    package func availabilityChanges() -> AsyncStream<KeyAvailability> {
+    package func availabilityChanges() -> TrackedStream<KeyAvailability> {
         changes.subscribe()
     }
 

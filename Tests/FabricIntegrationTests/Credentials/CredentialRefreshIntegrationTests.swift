@@ -213,12 +213,13 @@ struct CredentialRefreshIntegrationTests {
             owner.estimate.observe(seen.serverDate)
             let mark = try await fixture.logMark()
             let timer = ProactiveRefreshTimer(refresher: owner.refresher, time: fixture.ownerClocks.timeSource)
-            let (moments, feed) = AsyncStream.makeStream(of: RefreshMoment.self)
+            let moments = TrackedStream<RefreshMoment>.makeStream()
+            let feed = moments.continuation
             var schedules = owner.refresher.scheduleChanges().makeAsyncIterator()
 
             // Act
             let schedule = await withTaskGroup(of: Void.self) { group -> TokenSchedule? in
-                group.addTask { await timer.run(moments) }
+                group.addTask { await timer.run(moments.stream) }
                 feed.yield(.firstSegmentCommitted)
                 await fixture.ownerClocks.continuous.sleepers(atLeast: 1)
                 await fixture.ownerClocks.advance(by: .seconds(61))

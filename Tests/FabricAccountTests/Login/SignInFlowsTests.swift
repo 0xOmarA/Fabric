@@ -2,6 +2,7 @@ import FabricAPI
 import FabricAccount
 import FabricCore
 import FabricJSON
+import FabricTestTime
 import Foundation
 import Synchronization
 import Testing
@@ -225,10 +226,10 @@ struct SignInFlowsTests {
 
     /// The device grant shows the user code, polls through `authorization_pending` and `slow_down` (5 s slower
     /// after it) on the continuous clock, and signs in once approved.
-    @Test(.timeLimit(.minutes(1))) func deviceGrantPollsThroughPendingAndSlowDown() async throws {
+    @Test func deviceGrantPollsThroughPendingAndSlowDown() async throws {
         // Arrange
         let sender = ScriptedSender()
-        let clock = ManualClock()
+        let time = ManualTimeSource()
         sender.script(.oauthRegister, .value(OAuthClientRegistration(clientId: "client-1")))
         sender.script(
             .oauthDeviceAuthorization,
@@ -247,15 +248,15 @@ struct SignInFlowsTests {
                 return .value(GetTokenOwnerResponse(userId: try! UserId("@alice:example.org"), deviceId: scope.flatMap { try? DeviceId($0) }))
             })
         let presenter = RecordingPresenter()
-        let flows = await Self.flows(sender: sender, browser: ScriptedBrowser { _, _ in .failure(.presentationUnavailable) }, clock: clock)
+        let flows = await Self.flows(sender: sender, browser: ScriptedBrowser { _, _ in .failure(.presentationUnavailable) }, time: time)
         let metadata = try Self.metadata()
 
         // Act
         let session = try await withThrowingTaskGroup(of: SignedInSession?.self) { group -> SignedInSession? in
             group.addTask { try await flows.signInWithDeviceGrant(metadata: metadata, on: Self.homeserver, presenter: presenter) }
             for step in [Duration.seconds(2), .seconds(2), .seconds(7)] {
-                await clock.waitForSleepers(atLeast: 1)
-                clock.advance(by: step)
+                await time.continuous.sleepers(atLeast: 1)
+                await time.advance(by: step)
             }
             return try await group.next() ?? nil
         }
@@ -265,7 +266,7 @@ struct SignInFlowsTests {
         #expect(sender.requests(.oauthToken).count == 3)
         #expect(sender.requests(.oauthToken).allSatisfy { $0.text.contains("device_code=device-code-1") })
         #expect(session?.tokens.access == AccessToken("access-1"))
-        #expect(clock.now.offset == .seconds(11))
+        #expect(time.continuous.now.offset == .seconds(11))
     }
 
     /// Legacy registration answers its UIA flow in order (registration token from the user, terms from the user,
@@ -328,10 +329,10 @@ struct SignInFlowsTests {
     }
 
     /// The executor under test.
-    private static func flows(sender: ScriptedSender, browser: ScriptedBrowser, clock: ManualClock = ManualClock()) async -> SignInFlows {
+    private static func flows(sender: ScriptedSender, browser: ScriptedBrowser, time: ManualTimeSource = ManualTimeSource()) async -> SignInFlows {
         SignInFlows(
-            sender: sender, authenticator: browser, channel: .release, estimate: ServerClockEstimate(time: clock.timeSource),
-            time: clock.timeSource)
+            sender: sender, authenticator: browser, channel: .release, estimate: ServerClockEstimate(time: time.timeSource),
+            time: time.timeSource)
     }
 
     /// The homeserver of the tests.

@@ -36,7 +36,7 @@ struct EncryptionUnit: Sendable {
         facts.set(room: room, encryption: .encrypted(parameters, downgrade: .none), joined: [core.own.user] + members)
         let clock = SettableHomeserverClock(now)
         let context = EncryptionContext(
-            device: core.own, facts: facts, homeserverClock: clock, bounds: ShareBounds(deviceLists: .zero, olmSessions: .zero))
+            device: core.own, facts: facts, homeserverClock: clock, time: .system, bounds: ShareBounds(deviceLists: .zero, olmSessions: .zero))
         var kinds = core.kinds
         try kinds.register(CompleteSharesKind(context: context, creator: IntentCreator(kinds: kinds)))
         let creator = IntentCreator(kinds: kinds)

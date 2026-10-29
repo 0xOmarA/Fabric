@@ -6,6 +6,7 @@ import FabricProtocol
 import FabricStore
 import FabricSync
 import FabricTestScratchTesting
+import FabricTestTime
 import FabricWork
 import Testing
 
@@ -74,13 +75,16 @@ struct VerificationPromptAlertTests {
         #expect(supportedView.live == [.verificationRequest(account: label, requester: .user(.userId(Self.bob)), supportedMethod: true)])
     }
 
-    /// EI's verification service over the fixture's store and homeserver clock.
+    /// EI's verification service over the fixture's store and homeserver clock, its share waits bounded on manual clocks
+    /// nothing advances.
     private static func service(_ fixture: AlertFixture) throws -> VerificationService {
         var kinds = fixture.kinds
         try kinds.register(QueryKeysKind(device: AlertFixture.device, sender: RefusingSender()))
         let clock = FixtureHomeserverTime(clock: fixture.homeserver)
         let release = BlockedSendRelease(
-            context: EncryptionContext(device: AlertFixture.device, facts: UnknownRoomFacts(), homeserverClock: clock), kinds: kinds)
+            context: EncryptionContext(
+                device: AlertFixture.device, facts: UnknownRoomFacts(), homeserverClock: clock, time: ManualTimeSource().timeSource),
+            kinds: kinds)
         return VerificationService(
             device: AlertFixture.device, creator: IntentCreator(kinds: kinds), clock: clock, room: UnavailableRoomTransport(), release: release)
     }
