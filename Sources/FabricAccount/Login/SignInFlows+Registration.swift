@@ -5,7 +5,7 @@ package import FabricCore
 extension SignInFlows {
     /// Registers `username` with `password` through `POST /register`, answering its UIA flows with the
     /// planner (registration token, terms, email, dummy, and the fallback page for any other stage). The new
-    /// device takes no refresh token, like a password sign-in.
+    /// device asks for a refresh token, like a password sign-in (owner decision 11).
     package func register(
         username: String, password: Passphrase, on homeserver: HomeserverURL, deviceName: String? = nil,
         responder: any UIAResponder
@@ -23,7 +23,7 @@ extension SignInFlows {
                     Register(
                         request: RegisterRequest(
                             auth: auth, username: username, password: password, initialDeviceDisplayName: deviceName,
-                            inhibitLogin: false, refreshToken: false)),
+                            inhibitLogin: false, refreshToken: true)),
                     scope: .anonymous(homeserver), options: options)
             }
         } catch {
