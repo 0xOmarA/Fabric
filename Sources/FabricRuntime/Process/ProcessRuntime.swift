@@ -296,7 +296,7 @@ package actor ProcessRuntime {
     /// The 5-minute safety pass: every owned account imports and drains, every waiting account re-reads, the lease
     /// census reports owner components that outlived their lease, and then the environment's observer hears it (the agent's disk-build check, PN 1.4), on this wakeup rather than one of its own.
     private func safetyPasses() async {
-        let awake = MeasuredClock(environment.time.suspending)
+        let awake = OpenedClock.suspending(of: environment.time)
         while !Task.isCancelled {
             do {
                 try await awake.sleep(for: Self.safetyInterval)
@@ -346,7 +346,7 @@ package actor ProcessRuntime {
         case .onChange:
             await accountsChanged.wait(since: generation)
         case .onChangeOrAfter(let delay):
-            let clock = MeasuredClock(environment.time.continuous)
+            let clock = OpenedClock.continuous(of: environment.time)
             await withTaskGroup(of: Void.self) { group in
                 group.addTask { await accountsChanged.wait(since: generation) }
                 group.addTask { try? await clock.sleep(for: delay) }

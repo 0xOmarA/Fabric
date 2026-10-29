@@ -98,7 +98,7 @@ extension OwnershipCoordinator {
     /// The app's wait for a yield: the lock on a dedicated thread, raced with the escalation by liveness and with the
     /// process quitting (`quit`); a quit returns at once even while the holder keeps the lock (`acquireUntilReleased`).
     func waitForYield(context: AccountContext, holder: HolderRecord, quit: WakeSignal) async -> LeaseOutcome {
-        let awake = MeasuredClock(environment.time.suspending)
+        let awake = OpenedClock.suspending(of: environment.time)
         let liveness = liveness
         let probe = environment.probe
         let readers = try? openReaders(context)
@@ -153,7 +153,7 @@ extension OwnershipCoordinator {
     /// Escalates by liveness until cancelled (the lock was obtained): polls the agent's yield liveness and the store's
     /// commit counter, and past the threshold confirms the holder and sends `SIGTERM` (backbone 3.3).
     static func escalate(
-        account: AccountKey, holder: HolderRecord, awake: MeasuredClock, liveness: any YieldLivenessSource, readers: ReaderPool?, probe: any HolderProbe
+        account: AccountKey, holder: HolderRecord, awake: OpenedClock, liveness: any YieldLivenessSource, readers: ReaderPool?, probe: any HolderProbe
     ) async {
         var escalation = YieldEscalation(requestedAt: awake.elapsed())
         var lastLiveness = await liveness.yieldLiveness(of: account)

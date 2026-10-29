@@ -34,7 +34,7 @@ package actor ActivationRelay {
     /// Launches the UI role.
     private let launcher: any FreshInstanceLauncher
     /// The awake clock of the retention.
-    private let awake: MeasuredClock
+    private let awake: OpenedClock
     /// The requests appended by this process and when each expires.
     private var pending: [ActivationSequence: Duration] = [:]
     /// Woken by every append.
@@ -45,7 +45,7 @@ package actor ActivationRelay {
         self.store = store
         self.signals = signals
         self.launcher = launcher
-        self.awake = MeasuredClock(awake)
+        self.awake = OpenedClock(awake, activity: Activity.current)
     }
 
     /// Deletes every request at start, then deletes each appended request 30 s of awake time after it was
@@ -110,7 +110,7 @@ package actor ActivationRelay {
         }
         await withTaskGroup(of: Void.self) { group in
             group.addTask { await appended.wait(since: generation) }
-            group.addTask { try? await awake.sleep(until: reading) }
+            group.addTask { try? await awake.sleep(until: ClockReading(sinceOrigin: reading)) }
             await group.next()
             group.cancelAll()
         }

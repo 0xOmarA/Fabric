@@ -21,7 +21,7 @@ package struct LoopSupervisor: Sendable {
     /// Where session and storage problems go.
     private let board: HealthBoard
     /// The continuous clock of backoff delays.
-    private let clock: MeasuredClock
+    private let clock: OpenedClock
     /// Backoff jitter.
     private let jitter: SupervisorJitter
 
@@ -29,7 +29,7 @@ package struct LoopSupervisor: Sendable {
     package init(account: AccountKey, board: HealthBoard, time: TimeSource, jitter: SupervisorJitter = .random) {
         self.account = account
         self.board = board
-        clock = MeasuredClock(time.continuous)
+        clock = OpenedClock.continuous(of: time)
         self.jitter = jitter
     }
 
