@@ -234,6 +234,41 @@ struct ParkedAuthenticationCompositionTests {
         #expect(auth["session"] == "mixed")
     }
 
+    /// A wrong password: the server answers it with the same challenge and `M_FORBIDDEN`, and the sheet asks for the
+    /// password again with the refusal marked (what the host's sign-out line cancels on); cancelling then ends the
+    /// sign-out cancelled with the one wrong attempt sent.
+    @Test func refusedPasswordIsAskedAgainMarkedRefused() async throws {
+        // Arrange
+        let open = try await Self.launch()
+        let transport = open.scene.transport
+        transport.answer(
+            .post, Self.deleteDevicesPath, status: 401,
+            body: #"{"errcode":"M_FORBIDDEN","error":"Invalid password","session":"pw","completed":[],"flows":[{"stages":["m.login.password"]}],"params":{}}"#)
+        transport.answerOnce(.post, Self.deleteDevicesPath, status: 401, body: Self.challenge(stage: "m.login.password", session: "pw"))
+        let sessions = try await Self.sessions(of: open)
+        let stages = open.session.settings.stages
+        sessions.requestSignOut(of: [Self.oldDevice])
+        sessions.confirmSignOut()
+        await open.scene.settle { stages.state != .idle || sessions.state.notice != nil }
+
+        // Act
+        stages.submitPassword("wrong horse")
+        await open.scene.settle { stages.state != .idle || sessions.state.notice != nil }
+        let askedAgain = stages.state
+        stages.cancel()
+        await open.scene.settle { sessions.state.notice != nil || stages.state != .idle }
+        let notice = sessions.state.notice
+        let requests = transport.count(.post, Self.deleteDevicesPath)
+        await open.close()
+
+        // Assert
+        let request = UIAStageRequest(
+            session: try UIASessionID("pw"), step: .collectPassword(.user(AppScene.me.rawValue)), previousAttempt: .rejected(.forbidden))
+        #expect(askedAgain == .asking(request))
+        #expect(notice == .cancelled)
+        #expect(requests == 2)
+    }
+
     /// A server whose only flow needs an email address, which a parked operation cannot validate, ends the sign-out
     /// with the typed reason without showing the sheet: one request, no stage asked, and no intent left in the lane.
     @Test func deviceSignOutWithOnlyAnEmailFlowEndsWithoutAsking() async throws {
