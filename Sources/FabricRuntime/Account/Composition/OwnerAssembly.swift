@@ -99,6 +99,7 @@ package struct OwnerAssembly: Sendable {
             try kinds.register(RepairRoomKind(steps: steps, account: me, projections: lease.projections))
             try kinds.register(RefreshRoomStateKind(steps: steps))
             try kinds.register(ResolveSendersKind(sender: sender, account: context.key))
+            try kinds.register(LoadMembersKind(sender: sender, account: context.key, paths: context.store.paths))
             try kinds.register(
                 VerifyOwnMembershipKind(
                     sender: sender, account: context.key, user: me, kinds: registry, acceptance: context.access.dataCore.directAcceptance))
@@ -185,6 +186,7 @@ package struct OwnerAssembly: Sendable {
             try OwnEphemeralImport(kinds: kinds, publication: context.access.dataCore.ephemeral).register(into: &handlers)
             try SharedDocumentImport(kinds: kinds).register(into: &handlers)
             try handlers.register(RepairRoomCommandHandler(anomalies: RoomAnomalies(kinds: kinds)))
+            try handlers.register(LoadMembersCommandHandler(creator: IntentCreator(kinds: kinds)))
             try AccountManagement.registerHandlers(into: &handlers, kinds: kinds)
             try handlers.register(VerificationCommandHandler(service: services.verification))
             try registerTrustCommands(into: &handlers, release: services.release)

@@ -147,7 +147,8 @@ struct DirectoryPresentationTests {
     }
 
     /// The shared rooms of a profile: the store's rooms are listed before the server answers; the server's pages
-    /// then complete them, with rooms both know first; a next page extends the list.
+    /// then complete them, every row shown keeping its place (a store room the server lists stays where it is, CR-W14-21)
+    /// and the server's new rooms following; a next page extends the list.
     @Test func sharedRoomsShowLocalFirstThenMergeServerPages() async throws {
         // Arrange
         let local = try RoomId("!local:example.org")
@@ -169,8 +170,8 @@ struct DirectoryPresentationTests {
         await untilChanged({ model.state.label }, from: "loadingMore")
 
         // Assert
-        #expect(firstPage == "more:!both:example.org,!local:example.org,!remote1:example.org")
-        #expect(model.state.label == "complete:!both:example.org,!local:example.org,!remote1:example.org,!remote2:example.org")
+        #expect(firstPage == "more:!local:example.org,!both:example.org,!remote1:example.org")
+        #expect(model.state.label == "complete:!local:example.org,!both:example.org,!remote1:example.org,!remote2:example.org")
     }
 
     /// A server that cannot answer leaves the local list in place and says so, so the profile never shows less than
@@ -196,7 +197,7 @@ extension DirectoryPresentationTests {
     /// A pack with the given shortcodes.
     fileprivate static func pack(_ key: String, name: String, usage: [ImagePackUsage]?, _ shortcodes: [String]) -> ImagePack {
         ImagePack(
-            id: ImagePackID(room: try! RoomId("!packs:example.org"), stateKey: key), source: .thisRoom, name: UserText(name), attribution: nil, avatar: nil,
+            id: ImagePackID(room: try! RoomId("!packs:example.org"), stateKey: key), source: .thisRoom, name: .declared(UserText(name)), attribution: nil, avatar: nil,
             usage: usage, images: shortcodes.map { ImagePackImage(shortcode: $0, url: try! MxcUri("mxc://example.org/\(key)")) })
     }
 }
@@ -214,6 +215,7 @@ extension MutualRoomsState {
             case .complete: return "complete:\(rooms)"
             case .more: return "more:\(rooms)"
             case .unavailable(let failure): return "unavailable(\(failure.word)):\(rooms)"
+            case .notServed: return "notServed:\(rooms)"
             }
         }
     }
@@ -232,16 +234,16 @@ final class ScriptedMutualRooms: MutualRoomsSource {
         self.pages = pages
     }
 
-    /// The scripted local rooms.
-    func local(with user: UserId) async throws(StoreFailure) -> [RoomId] {
-        local
+    /// The scripted local rooms, a complete list.
+    func local(with user: UserId) async throws(StoreFailure) -> MutualLocalRooms {
+        MutualLocalRooms(rooms: local, coverage: .complete)
     }
 
     /// The scripted page, or `M_NOT_FOUND` for a token nobody scripted.
-    func server(with user: UserId, from: String?) async throws(NetworkFailure) -> MutualRoomsPage {
+    func server(with user: UserId, from: String?) async throws(NetworkFailure) -> MutualRoomsRead {
         guard let page = pages[from] else {
             throw .rejected(.notFound, status: 404)
         }
-        return page
+        return .page(page)
     }
 }

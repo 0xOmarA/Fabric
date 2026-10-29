@@ -84,7 +84,6 @@ Tests/FabricIntegrationTests/Directory/AliasAndDirectoryTests.swift:listPublicRo
 Tests/FabricIntegrationTests/Directory/AliasJoinIntegrationTests.swift:aliasJoinNoDuplicateAndJoin504StillJoins  # I-QUIRKS: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/Directory/DirectoryJoinRuleIntegrationTests.swift:DirectoryJoinRuleIntegrationTests  # I-QUIRKS: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/Directory/PreviewIntegrationTests.swift:moderationPoliciesBehaveAgainstTuwunel  # I-QUIRKS: per-test time limit; the watchdog is the hang guard
-Tests/FabricIntegrationTests/Directory/PreviewIntegrationTests.swift:mutualRoomsBehavesAgainstTuwunel  # I-QUIRKS: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/Directory/PreviewIntegrationTests.swift:peekingEventsBehavesAgainstTuwunel  # I-QUIRKS: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/Directory/PreviewIntegrationTests.swift:roomInitialSyncBehavesAgainstTuwunel  # I-QUIRKS: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/Directory/PreviewIntegrationTests.swift:roomSummaryBehavesAgainstTuwunel  # I-QUIRKS: per-test time limit; the watchdog is the hang guard
@@ -268,7 +267,6 @@ Tests/FabricIntegrationTests/SyncEngine/SyncEngineYieldTests.swift:yieldBeforeFi
 Tests/FabricIntegrationTests/SyncEngine/SyncEngineYieldTests.swift:yieldBeforeFirstByteIgnoresPreviousEngineLongPollArrivingLate  # I-SYNC-ENGINE: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/SyncEngine/ThreadFillIntegrationTests.swift:threadGapIsFilledWithEveryReplyNioSentInOrder  # I-SYNC-ENGINE: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/TimelineUI/TimelineCatchUpUITests.swift:catchUpOf500MessagesShowsLatestWithGapThenFillsInOrder  # I-QUIRKS: per-test time limit; the watchdog is the hang guard
-Tests/FabricIntegrationTests/TimelineUI/TimelineFuzzUITests.swift:fuzzCorpusOf10000EventsRendersEveryRow  # I-QUIRKS: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/Verification/NioSasIntegrationTests.swift:nioSasAsInitiatorAndResponderWithDuplicatedEvents  # I-VERIFICATION: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/ViewModels/CatchUpPresentationBudgetTests.swift:catchUpKeepsEveryMainActorIntervalUnderFiftyMilliseconds  # I-QUIRKS: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/ViewModels/PacedFramesTests.swift:PacedFramesTests  # I-QUIRKS: per-test time limit; the watchdog is the hang guard
