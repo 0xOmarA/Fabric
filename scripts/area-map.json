@@ -57,7 +57,6 @@
         "Decryption": ["FabricE2EE", "FabricCrypto"],
         "E2EECore": ["FabricE2EE"],
         "Encryption": ["FabricE2EE"],
-        "Guests": ["FabricAccount", "FabricRuntime"],
         "IdentityGate": ["FabricE2EE", "FabricAccount"],
         "RichText": ["FabricRichText"],
         "Search": ["FabricSearch"],
@@ -97,8 +96,7 @@
         "Menus": ["FabricUI/Menus", "FabricStrings"],
         "RoomList": ["FabricUI/RoomList", "FabricPresentation/RoomList", "FabricPresentation/Search"],
         "Support": [],
-        "Timeline": ["FabricUI/Timeline", "FabricPresentation/Timeline", "FabricTextLayout"],
-        "(root)": []
+        "Timeline": ["FabricUI/Timeline", "FabricPresentation/Timeline", "FabricTextLayout"]
       }
     },
     "FabricDesignTests": {
