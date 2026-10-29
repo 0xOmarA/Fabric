@@ -15,6 +15,10 @@ package enum APIBase: String, Sendable, Hashable, CaseIterable {
     case mediaV3
     /// `/.well-known/matrix`.
     case wellKnown
+    /// `/_matrix/identity` without version on an identity server (`/versions` and the `/v2` status check).
+    case identityUnversioned
+    /// `/_matrix/identity/v2` on an identity server.
+    case identityV2
 
     /// The literal prefix of every path of the family, without a trailing slash.
     package var prefix: String {
@@ -26,6 +30,16 @@ package enum APIBase: String, Sendable, Hashable, CaseIterable {
         case .mediaV1: MediaPathPrefix.v1
         case .mediaV3: MediaPathPrefix.v3
         case .wellKnown: "/.well-known/matrix"
+        case .identityUnversioned: "/_matrix/identity"
+        case .identityV2: "/_matrix/identity/v2"
+        }
+    }
+
+    /// Whether the family lives on an identity server rather than the homeserver (ES 1.2.8).
+    package var isIdentityService: Bool {
+        switch self {
+        case .identityUnversioned, .identityV2: true
+        case .clientUnversioned, .clientV1, .clientV3, .clientUnstable, .mediaV1, .mediaV3, .wellKnown: false
         }
     }
 }

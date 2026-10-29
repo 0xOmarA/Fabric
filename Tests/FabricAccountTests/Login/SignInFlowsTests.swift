@@ -71,6 +71,38 @@ struct SignInFlowsTests {
         #expect(sender.requests(.getVersions).map(\.scope) == [.anonymous(Self.homeserver)])
     }
 
+    /// The production executor checks the identity server `.well-known` declares with `GET /_matrix/identity/v2` in an
+    /// identity server's scope that carries no token (so the request goes to that server and never to the homeserver),
+    /// together with `/versions`, and the profile names the server once its status check answered.
+    @Test func discoveryProbesTheDeclaredIdentityServer() async throws {
+        // Arrange
+        let sender = ScriptedSender()
+        let base = try HomeserverURL(validating: "https://matrix.example.org")
+        let identity = try IdentityServerURL(validating: "https://id.example.org")
+        sender.script(
+            .getWellknown, .value(ClientWellKnown(homeserverBaseURL: "https://matrix.example.org", identityServerBaseURL: "https://id.example.org")))
+        sender.script(.getVersions, .value(SupportedVersions(versions: ["v1.12"])))
+        sender.script(.identityPingV2, .value(JSONObject()))
+        sender.script(.getAuthMetadata, .failure(.rejected(.unrecognized, status: 404)))
+        sender.script(.getLoginFlows, .value(LoginFlows(flows: [LoginFlow(type: .password)])))
+        let flows = await Self.flows(sender: sender, browser: ScriptedBrowser { _, _ in .failure(.presentationUnavailable) })
+
+        // Act
+        let outcome = await flows.discover(.serverName(try ServerName("example.org")))
+
+        // Assert
+        let status = try #require(sender.requests(.identityPingV2).first)
+        #expect(status.scope == .identityServer(IdentityServerScope(requester: .discovery, server: identity, credential: .anonymous)))
+        #expect(status.target == "/_matrix/identity/v2")
+        #expect(sender.requests(.identityPingV2).count == 1)
+        #expect(sender.requests(.getVersions).map(\.scope) == [.anonymous(base)])
+        guard case .ready(let profile) = outcome else {
+            Issue.record("discovery did not finish ready: \(outcome)")
+            return
+        }
+        #expect(profile.identityServer == .declared(identity))
+    }
+
     /// A guest sign-in registers with the guest kind under the anonymous scope, naming only the device, and its
     /// session carries the guest the server created and the token, with no refresh token.
     @Test func guestSignInRegistersTheGuestKindUnderTheAnonymousScope() async throws {

@@ -203,7 +203,7 @@ package enum AdministrativeContactOperation: AccountOperation {
             _ = try await context.sender.send(Delete3pidFromAccount(request: body), scope: context.scope, options: context.options(trace))
         case .bind(let binding):
             let body = Bind3PIDRequest(
-                clientSecret: binding.contact.clientSecret, idServer: binding.identityServer, idAccessToken: binding.identityServerToken,
+                clientSecret: binding.contact.clientSecret, idServer: binding.identityServer, idAccessToken: IdentityAccessToken(binding.identityServerToken),
                 sid: binding.contact.sid)
             _ = try await context.sender.send(Bind3PID(request: body), scope: context.scope, options: context.options(trace))
         case .unbind(let medium, let address, let identityServer):

@@ -168,6 +168,6 @@ package struct ThirdPartyInvitee: Sendable, Hashable, JSONCodable {
 
     /// The request body of the invitation.
     var request: Invite3pid {
-        Invite3pid(idServer: identityServer, idAccessToken: identityToken, medium: medium, address: address)
+        Invite3pid(idServer: identityServer, idAccessToken: IdentityAccessToken(identityToken), medium: medium, address: address)
     }
 }

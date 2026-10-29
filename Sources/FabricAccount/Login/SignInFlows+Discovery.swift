@@ -9,7 +9,9 @@ extension SignInFlows {
     /// while another non-200 answer ends in the machine's prompt; `/versions` follows; `/auth_metadata` and
     /// `/login` are probed in parallel. Every request uses `TimeoutProfile.discovery` (30 s) through the coordinator
     /// and fails at once offline; cancelling the calling task ends discovery with `.failed(.cancelled)`. Only the
-    /// hosts the machine names (the user's server and the base URL it declares) are contacted, each anonymously.
+    /// hosts the machine names (the user's server, the base URL it declares and the identity server it declares) are
+    /// contacted, each anonymously; the identity server's status check goes in an identity server's scope, so it never
+    /// reaches the homeserver (ES 1.2.8).
     package func discover(_ input: DiscoveryInput) async -> DiscoveryOutcome {
         var machine = DiscoveryMachine(input: input)
         let first = machine.start()
@@ -55,6 +57,10 @@ extension SignInFlows {
                 result = .success(.authMetadata(try await read(GetAuthMetadata(), at: base)))
             case .loginFlows(let base):
                 result = .success(.loginFlows(try await read(GetLoginFlows(), at: base)))
+            case .identityStatus(let server):
+                let scope = IdentityServerScope(requester: .discovery, server: server, credential: .anonymous)
+                _ = try await sender.read(IdentityPingV2(), scope: .identityServer(scope), options: readOptions())
+                result = .success(.identityStatus)
             }
         } catch {
             result = .failure(error)

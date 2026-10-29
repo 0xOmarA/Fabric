@@ -15,7 +15,7 @@ extension RequestCoordinator: TransferSender {
         defer { self.progress.endTransfer(progress) }
         switch request.operation {
         case .toCreated(let endpoint):
-            let prepared = PreparedRequest(endpoint, scope: request.scope, options: request.options, negativeKey: nil)
+            let prepared = try PreparedRequest(endpoint, scope: request.scope, options: request.options, negativeKey: nil)
                 .reporting(target)
             let uri = try Self.mxc(server: endpoint.serverName, mediaId: endpoint.mediaId)
             do {
@@ -27,7 +27,7 @@ extension RequestCoordinator: TransferSender {
                 return UploadReceipt(uri: uri, serverDate: .unknown(.notReportedByServer))
             }
         case .direct(let endpoint):
-            let prepared = PreparedRequest(endpoint, scope: request.scope, options: request.options, negativeKey: nil)
+            let prepared = try PreparedRequest(endpoint, scope: request.scope, options: request.options, negativeKey: nil)
                 .reporting(target)
             let received = try await attempt(endpoint, request: prepared, attempt: 1)
             finishProgress(of: target)
