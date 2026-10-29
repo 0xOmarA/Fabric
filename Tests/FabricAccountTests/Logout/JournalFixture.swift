@@ -33,21 +33,25 @@ struct JournalFixture {
 
     /// A fixture whose server answers every logout with 2xx.
     static func make() async throws -> JournalFixture {
-        let custody = try await CustodyFixture.make()
-        guard case .usable = await custody.custody.check(custody.account, deadline: .background) else {
-            throw FixtureError.storeSetup
-        }
-        let writer = try await custody.writer()
-        try await CustodyFixture.storeCredentials(writer, token: token, generation: 0)
-        await writer.release()
+        let open = try await writing()
+        await open.writer.release()
+        return open.fixture
+    }
+
+    /// `make`'s fixture with the store's setup writer still holding the store, as an owner that has not yet yielded
+    /// holds it (`CustodyFixture.writing`); the test releases it.
+    static func writing() async throws -> WritingJournalFixture {
+        let open = try await CustodyFixture.writing(credentials: StoredToken(token: token, generation: 0))
+        let custody = open.fixture
         let signals = RecordingSignals()
         let registry = try await custody.activeRegistry(as: .app, signals: signals)
         let events = JournalEvents()
         let sender = ScriptedSender()
         sender.script(.logout, .value(JSONObject()), times: 10)
-        return JournalFixture(
+        let fixture = JournalFixture(
             custody: custody, registry: registry, logouts: try await PendingServerLogouts.open(custody.paths, profile: .host),
             sender: sender, events: events, leases: RecordingLeases(events: events), signals: signals, time: ManualTimeSource())
+        return WritingJournalFixture(fixture: fixture, writer: open.writer)
     }
 
     /// The account.
@@ -87,6 +91,14 @@ struct JournalFixture {
     func stage() async throws -> AccountStage {
         try await custody.registryRow(registry).stage
     }
+}
+
+/// A journal fixture whose store's setup writer still holds the store (`JournalFixture.writing`).
+struct WritingJournalFixture {
+    /// The fixture.
+    let fixture: JournalFixture
+    /// The writer holding the store; the test releases it.
+    let writer: FencedWriter
 }
 
 /// What the journal's collaborators saw, in order.

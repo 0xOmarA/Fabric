@@ -198,20 +198,27 @@ struct ClientMeasurementTests {
 
     /// The fuse wire after Electron's sentinel is read from fixture framework binaries with each state: both fuses off
     /// is closed, either on is runnable, a removed fuse counts as off, and a truncated or missing wire is unreadable.
+    /// The reader takes the binary a mebibyte at a time, so one closed binary places the sentinel across the first
+    /// chunk's end (its first 10 bytes in the first chunk) and is read through the carried tail; the other binaries
+    /// are small, since a long run of padding before the sentinel shows nothing more.
     @Test func electronFusesAreReadFromTheFrameworkBinary() throws {
         // Arrange
         let scratch = try TestScratch.newFolder(named: "fuses")
         let sentinel = Array("dL7pKGdnNz796PbbjQWNKmHXBZaB9tsX".utf8)
-        let padding = [UInt8](repeating: 0x5A, count: 1_500_000)
+        let padding = [UInt8](repeating: 0x5A, count: 64)
+        let closed = [UInt8(1), 8] + Array("01000000".utf8)
         let wires: [String: [UInt8]] = [
-            "closed": [1, 8] + Array("01000000".utf8), "runAsNode": [1, 8] + Array("11000000".utf8),
-            "nodeOptions": [1, 8] + Array("00100000".utf8), "removed": [1, 8] + Array("r0r00000".utf8),
-            "truncated": [1, 8] + Array("01".utf8), "wrongVersion": [2, 8] + Array("00000000".utf8),
+            "closed": padding + sentinel + closed, "runAsNode": padding + sentinel + [1, 8] + Array("11000000".utf8),
+            "nodeOptions": padding + sentinel + [1, 8] + Array("00100000".utf8),
+            "removed": padding + sentinel + [1, 8] + Array("r0r00000".utf8),
+            "truncated": padding + sentinel + [1, 8] + Array("01".utf8),
+            "wrongVersion": padding + sentinel + [2, 8] + Array("00000000".utf8),
+            "acrossChunks": [UInt8](repeating: 0x5A, count: (1 << 20) - 10) + sentinel + closed,
         ]
         var files: [String: URL] = [:]
-        for (name, wire) in wires {
+        for (name, bytes) in wires {
             let url = scratch.appending(path: name)
-            try Data(padding + sentinel + wire).write(to: url)
+            try Data(bytes).write(to: url)
             files[name] = url
         }
         let missing = scratch.appending(path: "missing")
@@ -228,6 +235,7 @@ struct ClientMeasurementTests {
         #expect(states["removed"] == .closed)
         #expect(states["truncated"] == .unreadable)
         #expect(states["wrongVersion"] == .unreadable)
+        #expect(states["acrossChunks"] == .closed)
         #expect(none == .unreadable)
     }
 

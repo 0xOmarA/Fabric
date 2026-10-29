@@ -102,42 +102,6 @@ struct AccountDepartureTests {
     }
 }
 
-
-/// A journal fixture whose registry posts its transitions to this process's subscribers, as the production loopback
-/// does, with the departure's session watch and journal over that registry.
-struct DepartureScene {
-    /// The bound store, the keychain and the journal's doubles.
-    let fixture: JournalFixture
-    /// The registry, opened as the app over the loopback signals.
-    let registry: AccountRegistry
-    /// The loopback signals.
-    let signals: LoopbackTestSignals
-
-    /// A scene with an `active` account.
-    static func make() async throws -> DepartureScene {
-        let fixture = try await JournalFixture.make()
-        let signals = LoopbackTestSignals()
-        let registry = try await AccountRegistry.open(fixture.custody.paths, writer: .app, profile: .host, signals: signals)
-        return DepartureScene(fixture: fixture, registry: registry, signals: signals)
-    }
-
-    /// The departure of the account through `runner`, with the production session watch and journal.
-    func departure(runner: any AccountOperationRunner) -> AccountDeparture {
-        departure(runner: runner, session: RegistrySessionWatch(registry: registry, signals: signals))
-    }
-
-    /// The departure of the account through `runner`, watching the session through `session`, with the production
-    /// journal.
-    func departure(runner: any AccountOperationRunner, session: any SessionWatch) -> AccountDeparture {
-        AccountDeparture(account: fixture.account, runner: runner, journal: fixture.journal(registry: registry, signals: signals), session: session)
-    }
-
-    /// The account's registry stage.
-    func stage() async throws -> AccountStage {
-        try await fixture.custody.registryRow(registry).stage
-    }
-}
-
 /// Process signals that deliver every post to this process's subscribers, as `LoopbackSignals` does in a process.
 final class LoopbackTestSignals: ProcessSignals {
     /// The subscribers.

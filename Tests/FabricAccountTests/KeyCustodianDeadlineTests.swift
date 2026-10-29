@@ -18,7 +18,7 @@ struct KeyCustodianDeadlineTests {
     @Test func readsBlockedOnADialogAnswerInteractionRequiredExactlyAtTheLaunchDeadline() async throws {
         // Arrange
         let time = ManualTimeSource()
-        let fixture = try await CustodyFixture.make(time: time.timeSource)
+        let fixture = try await CustodyFixture.make(keychainClock: time)
         let release = DispatchSemaphore(value: 0)
         fixture.keychain.blockReads(until: release)
         let readsBefore = fixture.keychain.counts.reads
