@@ -36,7 +36,7 @@ struct CallSystemTests {
             try await bob.send("m.call.invite", CallEvents.invite(callID: "s19-answer", lifetime: 60_000), to: room)
             let answered = try await center.waitForAdd("the second ring") { $0.kind == .ring && $0.request.identifier != declined.request.identifier }
             try await agent.respond(to: answered, action: "answer")
-            let activation = try await agent.channel.waitForEvent(named: routing == "ui" ? "activation" : "launch", timeout: .seconds(30))
+            let activation = try await agent.channel.waitForEvent(named: routing == "ui" ? "activation" : "launch")
 
             // Assert
             #expect(try reject.decode(String.self, at: "sender") == account.user.userID.rawValue)

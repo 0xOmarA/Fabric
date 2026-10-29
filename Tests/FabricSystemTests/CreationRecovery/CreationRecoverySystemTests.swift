@@ -81,7 +81,7 @@ struct CreationRecoverySystemTests {
             let app = try await scenario.launch(.app, arguments: ["--runtime", "held"])
             try await app.command("keychain", ["state": "awaitingUser"])
             let signIn = Task { try await app.signIn(user, homeserver: scenario.homeserver) }
-            let waiting = try await app.channel.waitForEvent(named: "keychain", timeout: .seconds(90))
+            let waiting = try await app.channel.waitForEvent(named: "keychain")
             let held = try AccountKey(try waiting.data.decode(String.self, at: "waiting"))
 
             // Act

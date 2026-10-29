@@ -86,7 +86,7 @@ extension DesignCorpus {
     /// The content of the next to-device event of `type` in flow `txn` that `peer` receives.
     private func awaitToDevice(_ peer: NioPeer, _ type: String, txn: String) async throws(CorpusFailure) -> JSONView {
         let answer = try await harness { () async throws(HarnessFailure) -> JSONView in
-            try await peer.peer.send("ext_ei_verify_await", ["type": .string(type), "txn": .string(txn), "timeout_s": 90], timeout: .seconds(120))
+            try await peer.peer.send("ext_ei_verify_await", ["type": .string(type), "txn": .string(txn), "timeout_s": 90])
         }
         return try decoded("\(type) answer") { () throws(JSONDecodingError) in try answer.member("content") }
     }

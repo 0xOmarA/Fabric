@@ -4065,7 +4065,8 @@ log_colors = false
 
 Lifecycle: `HarnessPool` caps concurrent instances at `FABRIC_MAX_SERVERS`
 (default 8); per (server name, admin room) a template database is created once
-per run and each instance starts from an APFS clone (`cp -c -R`). Every process
+per run and each instance starts from an APFS clone (`clonefile(2)`, one call
+for the whole folder, no process spawned; CR-W13-22). Every process
 the harness starts is tied to the test process by a lifeline: the write end of
 its standard-input pipe, which only the test process holds (close-on-exec, so
 no other child inherits it), so the kernel closes it however the test process
@@ -4075,7 +4076,7 @@ other process (tuwunel, a crash-test host) runs under the lifeline wrapper
 ```sh
 /bin/sh -c 'exec 3<&0 </dev/null
   { cat <&3; kill -CONT $$; kill -TERM $$ || exit 0
-    # poll kill -0 $$ every 100 ms for up to 5 s
+    # poll kill -0 $$ every 100 ms, LifelineGrace.polls times (50: 5 s)
     kill -KILL $$; } >/dev/null &
   exec "$BIN" "$@" 3<&-'
 ```
@@ -4085,15 +4086,54 @@ the exit are the program's own. Its background reader of the lifeline sends
 SIGTERM, not SIGINT: a non-interactive shell starts its background jobs with
 SIGINT ignored, and a program keeps it ignored until it installs its own
 handler, so a lifeline that closed while tuwunel was starting went unheard and
-the server ran on for good. SIGKILL follows after 5 s for a program that ignores
-SIGTERM or hangs while shutting down; the write end is also closed when the
-program exits, which ends the reader at once. Stopping a server (`stop`, and a
-start that fails or is cancelled while the server starts) closes the lifeline
-and waits for the exit, whatever the task's cancellation, before the slot goes
-back to the pool, so a server never outlives its slot. Python counterparts run
-with `TMPDIR` set to their run folder, so a killed one leaves its scratch files
-(nio's store) there and nowhere else. Readiness: the listening line within 10 s,
-then `GET /_matrix/client/versions`. A test with a `.timeLimit` that starts
+the server ran on for good. SIGKILL follows after the spec's grace
+(`ProcessSpec.lifelineGrace`: `.standard`, 5 s, for every server and tool;
+`.immediate`, no wait, only for the self-test of the escalation) for a program
+that ignores SIGTERM or hangs while shutting down; the write end is also closed
+when the program exits, which ends the reader at once. Stopping a server
+(`stop`, and a start that fails or is cancelled while the server starts) closes
+the lifeline and awaits the exit, whatever the task's cancellation, before the
+slot goes back to the pool, so a server never outlives its slot; the wrapper's
+SIGKILL makes that exit certain, so the wait has no deadline. Python
+counterparts run with `TMPDIR` set to their run folder, so a killed one leaves
+its scratch files (nio's store) there and nowhere else.
+
+Process I/O is event-driven and has no deadline (CR-W13-22). A process's
+output arrives in its `LineBuffer` as lines the moment it is written: a pipe's
+readability handler for `ProcessOutput.lines`, and for `ProcessOutput.watchedLog`
+(tuwunel) a file-system event source on the log file the program keeps
+writing, read once more at the exit. Waits register a watcher and resume on the
+line (`firstLine(from:where:)`, the `lines` stream), at the end of the stream,
+or when their task is cancelled (`HarnessFailure.cancelled`); a wait from an
+index the output has not reached yet skips every line below it, the ones still
+to come included; `exited()`
+resumes on the kernel's exit report whatever the task's cancellation (a
+cleanup whose exit is certain), `waitForExit()` also ends on cancellation (a
+test step that expects an exit). Stopping a peer lets a frozen one run, closes
+its input and awaits its exit; peers whose shutdowns wait for each other (an
+agent host standing by on `app.lock` quits only once the app host has) are
+stopped together, every input closed before any exit is awaited
+(`JSONLinePeer.stop(together:)`, which `SystemScenario` uses for its hosts),
+so launch order cannot deadlock a teardown; the fault proxy, which keeps nothing a test
+reads afterwards and would not finish its shutdown while it holds a request,
+is stopped with SIGKILL. Readiness is tuwunel's listening line or
+its exit, whichever comes first (the exit fails the start with its status and
+log tail), then exactly one `GET /_matrix/client/versions`, which must answer
+200; there is no polling and no retry, since the socket listens once the line
+is logged. `ProcessController.stop` and `resume` await the kernel's stop and
+continue reports (`waitid` with `WNOWAIT` on a thread of its own, so nothing is
+reaped), `ProcessStatus` reads the process table with `proc_pidinfo`, and the
+lifeline's real-kill test watches the dead child's processes with
+`ProcessExitWatch` (`kqueue` `NOTE_EXIT`); that test's child starts a stand-in
+server through `TuwunelLauncher` and two scripted peers through `PythonPeer`,
+the harness's own launch paths, so it runs well under a second, while
+tuwunel's own end at a closed lifeline is the launch-time lifeline test's; these calls live in the BB 1.6
+island `KernelCallsIsland.swift`. Short tools (`check_spec.py`, `shasum`) run
+through the asynchronous `CommandRunner`, which holds no thread while they run;
+only `DiskImage` and `OpenVolumeFiles`, called where nothing can be awaited (an
+exit hook, initialisers), spawn `hdiutil` and `lsof` synchronously
+(`BlockingCommand`). A hang is caught by the test's guard, which names what
+the wait was for. A test with a `.timeLimit` that starts
 servers carries `.reservedServerSlots(n)` beside it: the trait builds the
 template and takes its `n` slots together (`HarnessPool.reserve`) in the test
 function's scope, which Swift Testing runs outside the time limit of each case,
@@ -4127,7 +4167,11 @@ measurably below it (CR-W0-16).
 
 One protocol for every peer process (stdin requests, stdout responses and
 events, stderr logs), events buffered from launch so no test misses an early
-one:
+one. `JSONLinePeer` parses each line as it arrives and resumes the command
+waiting for that id or the event waiter for that name; nothing is polled and no
+wait has a deadline. When the peer's output ends, every waiter fails with
+`HarnessFailure.processExited`, the exit and the log tail; cancelling the
+waiting task ends its wait (CR-W13-22):
 
 ```
 → {"id": 7, "cmd": "send_text", "args": {"room": "!r:fabric.test", "body": "hi"}}
@@ -4420,7 +4464,11 @@ deadline and pauses run on a `clock:` that defaults to `ContinuousClock`, and
 the harness's own tests of polling hand in a clock they drive, CR-W0-13); a
 wait that is no condition to poll (an engine's `outcome()`) goes through
 `withinDeadline`, which fails at its deadline even while the awaited body
-ignores cancellation (CR-W4-8);
+ignores cancellation (CR-W4-8); the harness's process and peer I/O
+(`Sources/FabricTestHarness/Process`, `Peers`, the tuwunel launcher) uses
+neither: lines, answers, events and exits resume their waiters as they arrive,
+with no deadline (1.13.1, 1.13.2; CR-W13-22), and owner decision 18 retires
+the polling helpers for every new test;
 `// Arrange`, `// Act`, `// Assert`; failing tests attach the last 200 lines of
 every server and peer log.
 
