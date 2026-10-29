@@ -1,0 +1,715 @@
+import FabricTestScratchTesting
+import Foundation
+import Testing
+
+/// `scripts/test.sh admit` and `gate` (docs/TESTING.md section 5, run-17 package E-ADMIT-GATE). Admission selects, with
+/// `scripts/affected.py --admit`, the enclosing suites of the tests whose own files changed and the self-tests of a
+/// changed test-support module, then runs a repetition pass, a contention pass at 4x the CPU count judged on outcomes
+/// only, and a serial pass whose own durations judge a new test's median and every test's ceiling. The runner tests use
+/// the stand-ins of ``RunnerStandIns``: the recorded Beta bundle's `same()` (``AdmissionFixture/beta``) is the changed
+/// test, and each pass's `swift test` writes a stream derived from it with the iterations a test describes.
+@Suite(.scratchDirectory)
+struct RunnerAdmissionTests {
+    /// A new test that passes six iterations and fails the seventh is refused: the repetition pass fails, the later
+    /// passes do not run, and all seven iterations are in the history.
+    @Test func standInThatFailsOnItsSeventhIterationIsRefused() throws {
+        // Arrange
+        let fixture = try AdmissionFixture.make(change: .newTest)
+        let failing = Array(repeating: AdmissionIteration.passing(seconds: 0.01), count: 6) + [.failing]
+        let environment = try fixture.streams(repeat: failing)
+
+        // Act
+        let run = try fixture.runner(["admit"], environment: environment)
+        let report = try fixture.admissionReport()
+        let outcomes = try fixture.historyOutcomes(of: AdmissionFixture.beta)
+
+        // Assert
+        #expect(run.status == 1)
+        #expect(run.standardError.contains("test.sh: admit: REFUSED"))
+        #expect(report.admission?.verdict == "refused")
+        #expect(report.failures.contains { $0.hasPrefix("FAILED \(AdmissionFixture.beta) (admit-repeat-unit)") })
+        #expect(try fixture.swiftTestCalls().count == 1)
+        #expect(outcomes == ["passed": 6, "failed": 1])
+    }
+
+    /// A new test over the unit ceiling in every iteration of the contention pass, and fast when it runs alone, is
+    /// admitted: the contention pass, run at four times the CPU count, judges outcomes only.
+    @Test func standInSlowOnlyUnderContentionIsAdmitted() throws {
+        // Arrange
+        let fixture = try AdmissionFixture.make(change: .newTest)
+        let environment = try fixture.streams(
+            repeat: AdmissionIteration.fast(20), contention: Array(repeating: .passing(seconds: 30), count: 5),
+            serial: AdmissionIteration.fast(3))
+
+        // Act
+        let run = try fixture.runner(["admit"], environment: environment)
+        let report = try fixture.admissionReport()
+
+        // Assert
+        #expect(run.status == 0, "\(run.standardError)")
+        #expect(run.standardError.contains("test.sh: admit: ADMITTED"))
+        #expect(report.admission?.verdict == "admitted")
+        #expect(try fixture.standIns.lines(of: fixture.standIns.widthLog) == ["unset", "\(4 * ProcessInfo.processInfo.processorCount)", "unset"])
+    }
+
+    /// A new test whose median own duration in the serial pass is over the unit target is refused, though every
+    /// iteration passed and none is over the ceiling.
+    @Test func standInSlowInTheSerialPassIsRefused() throws {
+        // Arrange
+        let fixture = try AdmissionFixture.make(change: .newTest)
+        let environment = try fixture.streams(
+            repeat: AdmissionIteration.fast(20), contention: AdmissionIteration.fast(5),
+            serial: [.passing(seconds: 2), .passing(seconds: 0.1), .passing(seconds: 2)])
+
+        // Act
+        let run = try fixture.runner(["admit"], environment: environment)
+        let report = try fixture.admissionReport()
+
+        // Assert
+        #expect(run.status == 1)
+        #expect(report.admission?.verdict == "refused")
+        #expect(report.admission?.refusals == [
+            "\(AdmissionFixture.beta): new test median 2.000 s over the unit target 1 s (serial pass of unit)",
+        ])
+    }
+
+    /// The serial pass judges a changed test (one the merge base already declares) on its ceiling alone: a median over
+    /// the target is admitted, one iteration over the ceiling is refused.
+    @Test(arguments: SerialTiming.allCases)
+    func changedTestIsJudgedOnItsCeilingAlone(timing: SerialTiming) throws {
+        // Arrange
+        let fixture = try AdmissionFixture.make(change: .changedTest)
+        let environment = try fixture.streams(
+            repeat: AdmissionIteration.fast(20), contention: AdmissionIteration.fast(5), serial: timing.iterations)
+
+        // Act
+        let run = try fixture.runner(["admit"], environment: environment)
+        let report = try fixture.admissionReport()
+
+        // Assert
+        #expect(run.status == timing.expectedStatus, "\(run.standardError)")
+        #expect(report.admission?.tests.map(\.new) == [false])
+        #expect(report.failures.filter { $0.hasPrefix("CEILING") }.count == timing.ceilingBreaches)
+    }
+
+    /// The order every pass runs in, and its arguments: the repetition pass 20 iterations until a failure, the
+    /// contention pass 5, the serial pass 3 with `--no-parallel`, each narrowed to the changed test's suite.
+    @Test func passesRunInOrderWithTheirRepetitionsNarrowedToTheChangedSuite() throws {
+        // Arrange
+        let fixture = try AdmissionFixture.make(change: .newTest)
+        let environment = try fixture.streams(
+            repeat: AdmissionIteration.fast(20), contention: AdmissionIteration.fast(5), serial: AdmissionIteration.fast(3))
+        let same = TestID(module: "RecorderBetaTests", suites: ["SharedNameTests"], function: "same()", file: "BetaTests.swift")
+        let other = TestID(module: "RecorderBetaTests", suites: ["OtherTests"], function: "same()", file: "OtherTests.swift")
+
+        // Act
+        let run = try fixture.runner(["admit"], environment: environment)
+        let calls = try fixture.swiftTestCalls()
+        let selections = try calls.map { try SwiftTestingSelection(words: $0.split(separator: " ").map(String.init)) }
+
+        // Assert
+        #expect(run.status == 0, "\(run.standardError)")
+        #expect(calls.map { $0.repetitionArguments } == [
+            ["--repeat-until", "fail", "--maximum-repetitions", "20"],
+            ["--repeat-until", "fail", "--maximum-repetitions", "5"],
+            ["--no-parallel", "--maximum-repetitions", "3"],
+        ])
+        #expect(selections.map { [same, other].filter($0.selects) } == [[same], [same], [same]])
+    }
+
+    /// A pass that ran the changed test fewer times than it asks, with nothing failing (a test that stopped repeating),
+    /// refuses the admission.
+    @Test func testThatRanTooFewIterationsIsRefused() throws {
+        // Arrange
+        let fixture = try AdmissionFixture.make(change: .newTest)
+        let environment = try fixture.streams(
+            repeat: AdmissionIteration.fast(12), contention: AdmissionIteration.fast(5), serial: AdmissionIteration.fast(3))
+
+        // Act
+        let run = try fixture.runner(["admit"], environment: environment)
+        let report = try fixture.admissionReport()
+
+        // Assert
+        #expect(run.status == 1)
+        #expect(report.admission?.refusals == ["\(AdmissionFixture.beta): ran 12 of 20 iterations in the repeat pass of unit"])
+    }
+
+    /// A test that passes the repetition pass and fails under contention has an outcome that depends on the width:
+    /// refused, naming both passes, and the serial pass does not run.
+    @Test func outcomeThatDiffersUnderContentionIsRefused() throws {
+        // Arrange
+        let fixture = try AdmissionFixture.make(change: .newTest)
+        let environment = try fixture.streams(
+            repeat: AdmissionIteration.fast(20), contention: AdmissionIteration.fast(4) + [.failing],
+            serial: AdmissionIteration.fast(3))
+
+        // Act
+        let run = try fixture.runner(["admit"], environment: environment)
+        let report = try fixture.admissionReport()
+
+        // Assert
+        #expect(run.status == 1)
+        #expect(report.admission?.refusals.contains(
+            "\(AdmissionFixture.beta): passed in the repeat pass and failed in the contention pass of unit") == true)
+        #expect(try fixture.swiftTestCalls().count == 2)
+    }
+
+    /// A changed file declaring a Budget suite is refused before anything is built.
+    @Test func budgetSuiteIsRefusedBeforeAnythingIsBuilt() throws {
+        // Arrange
+        let fixture = try AdmissionFixture.make(change: .budgetSuite)
+
+        // Act
+        let run = try fixture.runner(["admit"], environment: fixture.standIns.environment)
+
+        // Assert
+        #expect(run.status == 1)
+        #expect(run.standardError.contains("admit-refused RecorderBetaTests.ThroughputBudgetTests"))
+        #expect(try fixture.standIns.lines(of: fixture.standIns.swiftLog).isEmpty)
+    }
+
+    /// A change without test files or test-support modules has nothing to admit: the run passes without building.
+    @Test func changeWithoutTestsAdmitsNothingAndBuildsNothing() throws {
+        // Arrange
+        let fixture = try AdmissionFixture.make(change: .helperOnly)
+
+        // Act
+        let run = try fixture.runner(["admit"], environment: fixture.standIns.environment)
+
+        // Assert
+        #expect(run.status == 0, "\(run.standardError)")
+        #expect(run.standardError.contains("nothing to admit"))
+        #expect(try fixture.standIns.lines(of: fixture.standIns.swiftLog).isEmpty)
+    }
+
+    /// The gate lints with `--gate` against the base first, then admits, then runs every suite of `all`: one exit status.
+    @Test func gateLintsThenAdmitsThenRunsEverySuite() throws {
+        // Arrange
+        let fixture = try AdmissionFixture.make(change: .newTest)
+        let environment = try fixture.streams(
+            repeat: AdmissionIteration.fast(20), contention: AdmissionIteration.fast(5), serial: AdmissionIteration.fast(3))
+
+        // Act
+        let run = try fixture.runner(["gate"], environment: environment)
+        let order = try fixture.standIns.lines(of: fixture.standIns.environmentLog).map { $0.split(separator: "\t").first.map(String.init) ?? "" }
+        let calls = try fixture.swiftTestCalls()
+
+        // Assert
+        #expect(run.status == 0, "\(run.standardError)")
+        #expect(try fixture.standIns.lines(of: fixture.standIns.lintLog).map { $0.split(separator: "\t").last.map(String.init) ?? "" }
+            == ["--gate --base develop"])
+        #expect(order.first == "lint" && order.filter { $0 == "lint" }.count == 1)
+        #expect(calls.count == 3 + 9)
+        #expect(calls.prefix(3).allSatisfy { $0.contains("--maximum-repetitions") })
+        #expect(calls.dropFirst(3).allSatisfy { !$0.contains("--maximum-repetitions") })
+    }
+
+    /// A failed step ends the gate before the next: a lint failure before anything is built, a refused admission
+    /// before `all`.
+    @Test(arguments: GateStop.allCases)
+    func gateStopsAtTheFirstFailedStep(stop: GateStop) throws {
+        // Arrange
+        let fixture = try AdmissionFixture.make(change: .newTest)
+        let environment = try fixture.streams(
+            repeat: AdmissionIteration.fast(20), contention: AdmissionIteration.fast(5), serial: stop.serial)
+
+        // Act
+        let run = try fixture.runner(["gate"], environment: environment.merging(stop.environment) { _, new in new })
+
+        // Assert
+        #expect(run.status == 1)
+        #expect(try fixture.swiftTestCalls().count == stop.expectedTestCalls)
+    }
+
+    /// A changed FabricTestTime file selects FabricTestTime's self-tests alone, in the repetition pass alone: neither
+    /// its importers nor a contention or serial pass. (The path is joined, not one literal: the test maps it and never
+    /// reads it, which AffectedSelectionTests' oracle tells apart only that way.)
+    @Test func changedFabricTestTimeFileSelectsOnlyItsSelfTests() throws {
+        // Arrange
+        let paths = [["Sources", "FabricTestTime", "ManualClock.swift"].joined(separator: "/")]
+
+        // Act
+        let plan = try AdmissionPlan.ofRepository(paths)
+
+        // Assert
+        #expect(plan.runs == [
+            AdmissionPlan.Run(
+                suite: "unit",
+                repeat: #"^(?:FabricCoreTests\..*/(?:ManualTimeSourceTests)\.swift:|FabricCoreTests\..*/(?:TestWaitersTests)\.swift:)"#,
+                judged: nil),
+        ])
+        #expect(plan.tests.isEmpty && plan.refused.isEmpty)
+    }
+
+    /// Every test-support module of the repository declares its self-tests (or that it has none), so a change to any
+    /// of them is never refused for want of a declaration.
+    @Test func everyTestSupportModuleDeclaresItsSelfTests() throws {
+        // Arrange
+        let sources = Tooling.repositoryRoot.appending(path: "Sources", directoryHint: .isDirectory)
+        let modules = try FileManager.default.contentsOfDirectory(atPath: sources.path(percentEncoded: false))
+            .filter { $0.hasPrefix("FabricTest") || $0 == "FabricMCPTesting" }.sorted()
+        let paths = try modules.map { module in
+            let folder = sources.appending(path: module, directoryHint: .isDirectory)
+            let file = try FileManager.default.subpathsOfDirectory(atPath: folder.path(percentEncoded: false)).sorted()
+                .first { $0.hasSuffix(".swift") }
+            return "Sources/\(module)/\(file ?? "")"
+        }
+
+        // Act
+        let plan = try AdmissionPlan.ofRepository(paths)
+
+        // Assert
+        #expect(modules.count >= 9)
+        #expect(plan.refused.isEmpty)
+        #expect(plan.runs.allSatisfy { $0.judged == nil })
+    }
+
+    /// A changed test file selects the enclosing suite of its tests and its file-scope test functions, and lists each
+    /// test as new unless the merge base declares it; a test in a comment or string is no test, a helper file without
+    /// tests selects nothing, an importer of a changed support module is not selected, and a support module without a
+    /// declaration is refused.
+    @Test func changedFilesSelectTheirEnclosingSuitesAndOnlyDeclaredSelfTests() throws {
+        // Arrange
+        let fixture = try AdmissionFixture.make(change: .mixed)
+
+        // Act
+        let plan = try fixture.plan()
+
+        // Assert
+        #expect(plan.runs == [
+            AdmissionPlan.Run(
+                suite: "unit",
+                repeat: #"^(?:FabricCoreTests\..*/(?:ClockSelfTests)\.swift:|RecorderBetaTests\.SharedNameTests(?:[/.]|$)|RecorderBetaTests\.loose\()"#,
+                judged: #"^(?:RecorderBetaTests\.SharedNameTests(?:[/.]|$)|RecorderBetaTests\.loose\()"#),
+        ])
+        #expect(plan.tests.map { "\($0.name) \($0.new)" } == ["same false", "added true", "loose true"])
+        #expect(plan.refused.map(\.what) == ["Sources/FabricTestOrphan/"])
+        #expect(plan.notes.contains { $0.hasPrefix("Tests/RecorderBetaTests/Support.swift declares no tests") })
+    }
+}
+
+/// One iteration of the changed test in a stand-in stream.
+enum AdmissionIteration {
+    /// The test passes after `seconds` of its own.
+    case passing(seconds: Double)
+    /// The test records an expectation failure.
+    case failing
+
+    /// `count` iterations that pass in 10 ms each.
+    static func fast(_ count: Int) -> [AdmissionIteration] {
+        Array(repeating: .passing(seconds: 0.01), count: count)
+    }
+}
+
+/// Serial-pass timings of a changed test, each with what admission makes of it.
+enum SerialTiming: String, CaseIterable, Sendable, CustomTestStringConvertible {
+    /// Every iteration 2 s: over the unit target of 1 s, under its ceiling of 10 s.
+    case overTargetUnderCeiling
+    /// One iteration 12 s, over the unit ceiling.
+    case oneIterationOverCeiling
+
+    /// The case's name.
+    var testDescription: String { rawValue }
+
+    /// The serial pass's iterations.
+    var iterations: [AdmissionIteration] {
+        switch self {
+        case .overTargetUnderCeiling: Array(repeating: .passing(seconds: 2), count: 3)
+        case .oneIterationOverCeiling: [.passing(seconds: 0.1), .passing(seconds: 12), .passing(seconds: 0.1)]
+        }
+    }
+
+    /// The runner's exit status.
+    var expectedStatus: Int32 {
+        switch self {
+        case .overTargetUnderCeiling: 0
+        case .oneIterationOverCeiling: 1
+        }
+    }
+
+    /// How many CEILING failures the report lists.
+    var ceilingBreaches: Int {
+        switch self {
+        case .overTargetUnderCeiling: 0
+        case .oneIterationOverCeiling: 1
+        }
+    }
+}
+
+/// The step a gate run fails at.
+enum GateStop: String, CaseIterable, Sendable, CustomTestStringConvertible {
+    /// `lint.sh --gate` fails.
+    case lint
+    /// The admission is refused (the new test's serial median is over its target).
+    case admission
+
+    /// The case's name.
+    var testDescription: String { rawValue }
+
+    /// The stand-ins' environment for the failure.
+    var environment: [String: String] {
+        switch self {
+        case .lint: ["FAKE_LINT_STATUS": "1"]
+        case .admission: [:]
+        }
+    }
+
+    /// The serial pass's iterations.
+    var serial: [AdmissionIteration] {
+        switch self {
+        case .lint: AdmissionIteration.fast(3)
+        case .admission: Array(repeating: .passing(seconds: 2), count: 3)
+        }
+    }
+
+    /// `swift test` calls before the gate stops: none after a failed lint, the three passes after a refusal.
+    var expectedTestCalls: Int {
+        switch self {
+        case .lint: 0
+        case .admission: 3
+        }
+    }
+}
+
+/// What a change of the admission fixture holds, beside the committed base.
+enum AdmissionChange {
+    /// `Tests/RecorderBetaTests/BetaTests.swift` appears, declaring `SharedNameTests.same()`: a new test.
+    case newTest
+    /// The base declares `SharedNameTests.same()` and the change edits its body: a changed test.
+    case changedTest
+    /// A file declaring `ThroughputBudgetTests`.
+    case budgetSuite
+    /// A helper file of RecorderBetaTests without tests.
+    case helperOnly
+    /// The base declares `same()`; the change adds `added()` to its suite and a file-scope `loose()`, edits the helper,
+    /// FabricTestTime and FabricTestOrphan.
+    case mixed
+}
+
+/// A throwaway repository for admission: ``RunnerStandIns`` with scripts/affected.py, a graph of its own and its
+/// self-tests file, committed on `develop`, and a change in the work tree. The graph holds two test-support modules,
+/// FabricTestTime (whose self-tests are `ClockSelfTests`) and FabricTestOrphan (undeclared), and the test targets
+/// FabricCoreTests (`ClockSelfTests`, and `ImporterTests`, which uses the clock) and RecorderBetaTests.
+struct AdmissionFixture {
+    /// The stand-ins and their repository.
+    let standIns: RunnerStandIns
+
+    /// The changed test, the recorded Beta bundle's only function.
+    static let beta = "RecorderBetaTests.SharedNameTests/same()"
+
+    /// The fixture's Package.swift, which only its cached dump maps.
+    static let manifest = "// The admission fixture's manifest; scripts/affected.py reads the cached dump of it.\n"
+
+    /// The cached dump of `manifest`.
+    static let dump = """
+        {"targets": [
+          {"name": "FabricTestTime", "type": "regular", "dependencies": [], "path": null},
+          {"name": "FabricTestOrphan", "type": "regular", "dependencies": [], "path": null},
+          {"name": "FabricCoreTests", "type": "test", "dependencies": [{"target": ["FabricTestTime", null]}], "path": null},
+          {"name": "RecorderBetaTests", "type": "test", "dependencies": [{"target": ["FabricTestTime", null]}], "path": null}
+        ]}
+        """
+
+    /// The base: sources, the self-tests and an importer of FabricTestTime, the helper, and the self-tests file.
+    static let baseFiles = [
+        "Sources/FabricTestTime/Clock.swift": "struct Clock {}\n",
+        "Sources/FabricTestOrphan/Orphan.swift": "struct Orphan {}\n",
+        "Tests/FabricCoreTests/ClockSelfTests.swift": "struct ClockSelfTests {\n    @Test func ticks() {}\n}\n",
+        "Tests/FabricCoreTests/ImporterTests.swift": "struct ImporterTests {\n    @Test func usesTheClock() {}\n}\n",
+        "Tests/RecorderBetaTests/Support.swift": "enum Support {}\n",
+        "scripts/support-self-tests.txt": "FabricTestTime -> Tests/FabricCoreTests/ClockSelfTests.swift  # the fixture's self-tests\n",
+    ]
+
+    /// The Beta test file declaring `same()`, with `extra` inside the suite and `after` it.
+    static func betaFile(extra: String = "", after: String = "") -> String {
+        "@Suite struct SharedNameTests {\n    @Test func same() {\n        #expect(2 * 2 == 4)\n    }\n\(extra)}\n\(after)"
+    }
+
+    /// The fixture with `change` in its work tree, and RecorderBetaTests classified as unit tests.
+    static func make(change: AdmissionChange) throws -> AdmissionFixture {
+        let standIns = try RunnerStandIns.make()
+        let root = standIns.repositoryRoot
+        var base = baseFiles.merging(["Package.swift": manifest]) { first, _ in first }
+        if change == .changedTest || change == .mixed {
+            base["Tests/RecorderBetaTests/BetaTests.swift"] = betaFile()
+        }
+        try write(base, under: root)
+        try FileManager.default.copyItem(at: Tooling.script("affected.py"), to: root.appending(path: "scripts/affected.py"))
+        try standIns.classify("RecorderBetaTests", as: "unit")
+        try standIns.git(["add", "-A"])
+        try standIns.git(["commit", "-q", "-m", "Admission fixture"])
+        try write(changed(change), under: root)
+        let digest = try Tooling.run(URL(filePath: "/usr/bin/shasum"), arguments: ["-a", "256", root.appending(path: "Package.swift").path(percentEncoded: false)])
+        let name = digest.standardOutput.split(separator: " ").first.map(String.init) ?? ""
+        try write([".build/affected/dump-\(name).json": dump], under: root)
+        return AdmissionFixture(standIns: standIns)
+    }
+
+    /// The files `change` writes over the base.
+    static func changed(_ change: AdmissionChange) -> [String: String] {
+        switch change {
+        case .newTest:
+            ["Tests/RecorderBetaTests/BetaTests.swift": betaFile()]
+        case .changedTest:
+            ["Tests/RecorderBetaTests/BetaTests.swift": betaFile().replacingOccurrences(of: "2 * 2 == 4", with: "3 * 3 == 9")]
+        case .budgetSuite:
+            ["Tests/RecorderBetaTests/ThroughputBudgetTests.swift": "struct ThroughputBudgetTests {\n    @Test func fast() {}\n}\n"]
+        case .helperOnly:
+            ["Tests/RecorderBetaTests/Support.swift": "enum Support { static let changed = 1 }\n"]
+        case .mixed:
+            [
+                "Tests/RecorderBetaTests/BetaTests.swift": betaFile(
+                    extra: "    // @Test func commented() {}\n    @Test func added() {\n        _ = \"struct Fake { @Test func quoted() {} }\"\n    }\n",
+                    after: "@Test func loose() {}\n"),
+                "Tests/RecorderBetaTests/Support.swift": "enum Support { static let changed = 1 }\n",
+                "Sources/FabricTestTime/Clock.swift": "struct Clock { var ticks = 0 }\n",
+                "Sources/FabricTestOrphan/Orphan.swift": "struct Orphan { var changed = true }\n",
+            ]
+        }
+    }
+
+    /// Writes `files` (repository path to text) under `root`, making their folders.
+    static func write(_ files: [String: String], under root: URL) throws {
+        for (path, text) in files {
+            let url = root.appending(path: path)
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try text.write(to: url, atomically: true, encoding: .utf8)
+        }
+    }
+
+    /// The stand-ins' environment with each pass's stream: the Beta bundle repeated as each list describes (a pass
+    /// without a list writes the repetition pass's stream), each pass's `swift test` exiting 1 when its stream holds a
+    /// failing iteration and 0 otherwise, as the real one does.
+    func streams(
+        repeat repetition: [AdmissionIteration], contention: [AdmissionIteration]? = nil, serial: [AdmissionIteration]? = nil
+    ) throws -> [String: String] {
+        let bundle = try EventStream.recorded("recorded-parallel").onlyBundle(of: "RecorderBetaTests")
+        var environment = standIns.environment
+        let passes = [
+            ("FAKE_SWIFT_EVENTS", "FAKE_SWIFT_TEST_STATUS", repetition),
+            ("FAKE_SWIFT_CONTENTION_EVENTS", "FAKE_SWIFT_CONTENTION_STATUS", contention),
+            ("FAKE_SWIFT_SERIAL_EVENTS", "FAKE_SWIFT_SERIAL_STATUS", serial),
+        ]
+        for (events, status, iterations) in passes {
+            guard let iterations else { continue }
+            let file = standIns.scratch.appending(path: "\(events).jsonl")
+            try bundle.iterated(iterations).write(to: file)
+            environment[events] = file.path(percentEncoded: false)
+            environment[status] = iterations.contains { if case .failing = $0 { true } else { false } } ? "1" : "0"
+        }
+        return environment
+    }
+
+    /// Runs the runner with `arguments`.
+    func runner(_ arguments: [String], environment: [String: String]) throws -> ProcessResult {
+        try Tooling.run(standIns.runner, arguments: arguments, environment: environment)
+    }
+
+    /// The `swift test` calls the stand-in compiler driver recorded, in order.
+    func swiftTestCalls() throws -> [String] {
+        try standIns.lines(of: standIns.swiftLog).filter { $0.hasPrefix("test ") }
+    }
+
+    /// The JSON report of the admission (the newest run folder's `admission-report.json`).
+    func admissionReport() throws -> AdmissionReport {
+        let runs = try FileManager.default.contentsOfDirectory(atPath: standIns.runRoot.path(percentEncoded: false)).sorted()
+        guard let latest = runs.last else {
+            throw ToolingError.runnerCallsUnexpected("the runner made no run folder")
+        }
+        let url = standIns.runRoot.appending(path: "\(latest)/admission-report.json")
+        return try JSONDecoder().decode(AdmissionReport.self, from: Data(contentsOf: url))
+    }
+
+    /// How many passed and failed outcomes the history holds for `testID`, by outcome.
+    func historyOutcomes(of testID: String) throws -> [String: Int] {
+        let result = try Tooling.run(
+            URL(filePath: "/usr/bin/python3"),
+            arguments: [
+                "-I", "-c",
+                "import json, sqlite3, sys; c = sqlite3.connect(sys.argv[1]); print(json.dumps(dict(c.execute("
+                    + "'SELECT outcome, count(*) FROM outcomes WHERE test_id = ? GROUP BY outcome', (sys.argv[2],)).fetchall())))",
+                standIns.history.path(percentEncoded: false), testID,
+            ])
+        guard result.status == 0 else {
+            throw ToolingError.runnerCallsUnexpected("cannot read the history: \(result.standardError)")
+        }
+        return try JSONDecoder().decode([String: Int].self, from: Data(result.standardOutput.utf8))
+    }
+
+    /// The admission plan of the work tree's change against develop.
+    func plan() throws -> AdmissionPlan {
+        try AdmissionPlan.run(repository: standIns.repositoryRoot, arguments: [])
+    }
+}
+
+/// The parts of scripts/affected.py's admission plan the tests read.
+struct AdmissionPlan: Decodable {
+    /// One suite's passes.
+    struct Run: Decodable, Equatable, CustomStringConvertible {
+        /// The scripts/test.sh suite.
+        let suite: String
+        /// The repetition pass's pattern.
+        let `repeat`: String
+        /// The contention and serial passes' pattern, nil for self-tests alone.
+        let judged: String?
+
+        /// The run, for failure messages.
+        var description: String { "\(suite): \(`repeat`) / \(judged ?? "-")" }
+    }
+
+    /// One test of a changed file.
+    struct Test: Decodable {
+        /// The function's name.
+        let name: String
+        /// Whether the merge base does not declare it.
+        let new: Bool
+    }
+
+    /// Something refused or not run, with why.
+    struct Item: Decodable {
+        /// The suite, file or folder.
+        let what: String
+        /// Why.
+        let reason: String
+    }
+
+    /// The suites and their passes.
+    let runs: [Run]
+    /// The tests of the changed files.
+    let tests: [Test]
+    /// What cannot be admitted.
+    let refused: [Item]
+    /// Notes on changed files that select nothing.
+    let notes: [String]
+
+    /// The plan of `paths` in this repository, mapped through the package graph SwiftPM evaluated.
+    static func ofRepository(_ paths: [String]) throws -> AdmissionPlan {
+        let graph = try Tooling.makeScratchDirectory().appending(path: "graph.json")
+        try EvaluatedManifest.checkedIn().dump.write(to: graph)
+        return try run(repository: Tooling.repositoryRoot, arguments: ["--graph", graph.path(percentEncoded: false), "--paths"] + paths)
+    }
+
+    /// Runs `scripts/affected.py --admit` under the system Python, as scripts/test.sh runs it.
+    static func run(repository: URL, arguments: [String]) throws -> AdmissionPlan {
+        let result = try Tooling.run(
+            URL(filePath: "/usr/bin/python3"),
+            arguments: ["-I", Tooling.script("affected.py").path(percentEncoded: false), "--repo", repository.path(percentEncoded: false),
+                "--admit"] + arguments)
+        guard result.status == 0 else {
+            throw ToolingError.runnerCallsUnexpected("affected.py --admit exited \(result.status): \(result.standardError)")
+        }
+        return try JSONDecoder().decode(AdmissionPlan.self, from: Data(result.standardOutput.utf8))
+    }
+}
+
+/// The parts of `admission-report.json` the tests read.
+struct AdmissionReport: Decodable {
+    /// The admission's outcome.
+    struct Admission: Decodable {
+        /// One test of a changed file.
+        struct Test: Decodable {
+            /// The function's name.
+            let name: String
+            /// Whether it is new.
+            let new: Bool
+        }
+
+        /// admitted or refused.
+        let verdict: String
+        /// The admission's own refusals.
+        let refusals: [String]
+        /// The tests of the changed files.
+        let tests: [Test]
+    }
+
+    /// Every reason the run failed (refusals among them).
+    let failures: [String]
+    /// The admission's outcome.
+    let admission: Admission?
+}
+
+extension String {
+    /// The repetition and serial arguments of a recorded `swift test` call, in order.
+    fileprivate var repetitionArguments: [String] {
+        let words = split(separator: " ").map(String.init)
+        var found: [String] = []
+        var index = 0
+        while index < words.count {
+            switch words[index] {
+            case "--repeat-until", "--maximum-repetitions":
+                found += words[index..<min(index + 2, words.count)]
+                index += 2
+            case "--no-parallel":
+                found.append(words[index])
+                index += 1
+            default:
+                index += 1
+            }
+        }
+        return found
+    }
+}
+
+extension EventStream {
+    /// The stream of a one-bundle run (the recorded Beta bundle) whose run repeats the bundle's suite and test once per
+    /// iteration, with the iteration's number, each test lasting the iteration's seconds and a failing iteration
+    /// recording an expectation failure, as `swift test --maximum-repetitions` writes it.
+    func iterated(_ iterations: [AdmissionIteration]) throws -> EventStream {
+        let records = try lines.map(Self.decode)
+        guard let started = records.firstIndex(where: { $0.payloadKind == "runStarted" }),
+            let ended = records.lastIndex(where: { $0.payloadKind == "runEnded" }), started < ended,
+            let origin = records[started].instant
+        else {
+            throw ToolingError.scratchSetupFailed("the stream holds no run to repeat")
+        }
+        var result = Array(lines[...started])
+        var clock = origin
+        for (offset, iteration) in iterations.enumerated() {
+            for record in records[(started + 1)..<ended] {
+                var payload = record.json["payload"] as? [String: Any] ?? [:]
+                let isFunction = payload["iteration"] != nil
+                if isFunction {
+                    payload["iteration"] = offset + 1
+                }
+                if record.payloadKind == "testEnded" && isFunction, case .passing(let seconds) = iteration {
+                    clock += seconds
+                } else {
+                    clock += 0.001
+                }
+                payload["instant"] = ["absolute": clock, "since1970": clock]
+                var copy = record
+                copy.json["payload"] = payload
+                result.append(try copy.serialized())
+                if record.payloadKind == "testStarted" && isFunction, case .failing = iteration {
+                    let issue: [String: Any] = [
+                        "kind": "issueRecorded", "testID": payload["testID"] ?? "", "iteration": offset + 1,
+                        "instant": ["absolute": clock, "since1970": clock], "messages": [],
+                        "issue": ["isKnown": false, "isFailure": true, "severity": "error"],
+                    ]
+                    result.append(try EventRecord(json: ["kind": "event", "version": "6.4.0", "payload": issue]).serialized())
+                }
+            }
+        }
+        var last = records[ended]
+        var payload = last.json["payload"] as? [String: Any] ?? [:]
+        payload["instant"] = ["absolute": clock + 0.001, "since1970": clock + 0.001]
+        last.json["payload"] = payload
+        result.append(try last.serialized())
+        return EventStream(lines: result + lines[(ended + 1)...])
+    }
+
+    /// One line parsed.
+    private static func decode(_ line: String) throws -> EventRecord {
+        guard let json = try JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any] else {
+            throw ToolingError.scratchSetupFailed("a fixture line is not a JSON object: \(line)")
+        }
+        return EventRecord(json: json)
+    }
+}
+
+extension EventRecord {
+    /// The event's absolute instant, if it carries one.
+    fileprivate var instant: Double? {
+        ((json["payload"] as? [String: Any])?["instant"] as? [String: Any])?["absolute"] as? Double
+    }
+}

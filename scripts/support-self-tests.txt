@@ -1,0 +1,19 @@
+# The self-tests of each test-support module (scripts/affected.py --admit, `scripts/test.sh admit`; docs/TESTING.md
+# section 5). A change to a test-support module adds one 20-repetition run of these tests to its admission, never a run
+# of the module's importers.
+#
+# MODULE -> PATH... # why
+#
+# MODULE is a source target: every Sources/FabricTest* module needs a line (a changed one without is refused), and any
+# other module named here is treated as test support too. PATH is a test file, or a folder of one ending with /, under
+# Tests/ (a test target's own folder runs the whole target), or `none` for a module without self-tests.
+
+FabricTestScratch -> Tests/FabricTestScratchTests/  # the scratch facility's own target
+FabricTestScratchTesting -> Tests/FabricTestScratchTests/  # its testing trait is tested with the facility
+FabricTestTime -> Tests/FabricCoreTests/ManualTimeSourceTests.swift Tests/FabricCoreTests/TestWaitersTests.swift  # the manual clock and time source, and the count waiters and latches
+FabricTestStore -> Tests/FabricStoreTests/StoreTemplateEquivalenceTests.swift Tests/FabricStoreTests/CrashMatrixTests.swift Tests/FabricStoreTests/CrashWorldTests.swift Tests/FabricStoreTests/TestVFSTests.swift Tests/FabricStoreTests/CommitWaitIdleTests.swift Tests/FabricStoreTests/WorkScalingTests.swift  # store templates, the crash matrix and worlds, TestVFS, CommitWait and WorkScaling
+FabricTestServer -> Tests/FabricAPITests/MemoryHomeserverTests.swift  # MemoryHomeserver's routes, held requests and log
+FabricTestHarness -> Tests/FabricIntegrationTests/Harness/  # the harness area of the integration tests
+FabricTestDoubles -> Tests/FabricIntegrationTests/Doubles/  # the doubles area of the integration tests
+FabricTestDriver -> Tests/FabricTestDriverTests/  # the platform suite's interface driver, tested by its own target
+FabricMCPTesting -> none  # the protocol-only handler is exercised only through FabricHost and the platform probe

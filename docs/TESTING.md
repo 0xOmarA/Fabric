@@ -22,7 +22,7 @@ Owner decision 18 (2026-10-27) sets these rules. Lint L17-L28 and the runner enf
    | Whole `all` run | under 10 min | |
    | Lint | under 30 s | |
 
-   Per-test times are measured only by `scripts/test.sh cost`: each bundle run serially (`--no-parallel`), each test's own duration. Durations from parallel runs include queue time and are never gated. A test over target or over ceiling in `cost` becomes a slow work item; it is never marked flaky and never deleted for time.
+   Per-test times are measured only by serial runs (`--no-parallel`): `scripts/test.sh cost`, each bundle run serially, and the serial pass of `scripts/test.sh admit` (section 5), each test's own duration. Durations from parallel runs include queue time and are never gated. A test over target or over ceiling in `cost` becomes a slow work item; it is never marked flaky and never deleted for time.
 7. **Server quirks are test cases.** A test whose Fabric path depends on server behaviour is tagged `.serverQuirks` and parameterised over `ServerFace` (`asIs`, `specMinimum`, `lazyEverywhere`, `hostile`, `skewedAge`). `FABRIC_PROXY_PROFILE`, whole-suite sweeps and the `long` suite do not exist.
 8. **A rewrite never weakens what a test proves.** A slow test that proves nothing a fast test does not already prove may be deleted, but only after a mutation check shows the fast test catches the same defect.
 
@@ -93,7 +93,7 @@ Owner decision 18 (2026-10-27) sets these rules. Lint L17-L28 and the runner enf
 | L18 | Real time in Sources outside `scripts/allow/L18.txt`, including default clocks |
 | L19 | `eventually`, `eventuallyFinds`, `withinDeadline`, helpers taking timeout plus interval, `Task.yield` loops |
 | L20 | Footprint/heap/rusage/stopwatch APIs and suite names with Budget, Soak, Footprint or ending in LongTests, outside `*ReportTests` and FabricBench |
-| L21 | `FABRIC_PROXY_PROFILE`, quiet/alone markers, `MallocSpaceEfficient`, environment gates outside opt-in suites, any `.timeLimit` trait, `--no-parallel` in test.sh outside `cost` |
+| L21 | `FABRIC_PROXY_PROFILE`, quiet/alone markers, `MallocSpaceEfficient`, environment gates outside opt-in suites, any `.timeLimit` trait, `--no-parallel` in test.sh outside its serial flag `COST_SERIAL` (`cost` and admission's serial pass) |
 | L22 | `addTask` in a loop of a non-discarding task group, plain or tracked (`withTrackedTaskGroup`, `withTrackedThrowingTaskGroup`), without `next()`/`waitForAll` |
 | L23 | Untracked concurrency outside FabricCore/Time: raw task groups, `async let`, raw continuations, AsyncStream waits, Dispatch callbacks not declared external. Debt per module, zeroed by its clock package |
 | L24 | `TuwunelInstance.start`, `Process()`, `posix_spawn`, `processExitsWith`, `.realLongPoll` outside the allowlist |
@@ -119,11 +119,14 @@ Allowlists live in `scripts/allow/<rule>.txt`, one entry per line, each with a r
 ## 5. Admission checks for a new or changed test
 
 1. Lint is clean, including the L17-L28 grep of the changed files.
-2. `scripts/test.sh admit` passes:
-   - It selects tests whose own files changed. A change to a test-support module adds one 20-repetition run of that module's self-tests, not its importers.
-   - 20 repetitions with the enclosing suite at default width, then a contention pass at 4x CPU width. Any differing outcome refuses admission. The contention pass judges outcomes only.
-   - A serial pass (`--no-parallel`, 3 repetitions): a new test whose median is over its target, or any test over its ceiling, is refused. So is a test that fails or does not finish (the process crashed or hung inside it), and a changed test that did not run all 3 iterations, since its time cannot be judged.
-   - A pass that exits non-zero with no failed or unfinished test to blame ends in an error, never an admission.
+2. `scripts/test.sh admit [--base REF]` passes (CR-W13-47):
+   - It selects tests whose own files changed since the merge base of HEAD and REF (default `develop`; uncommitted and untracked files included), through `scripts/affected.py --admit`: the enclosing suite of each test a changed Swift file of a test target declares (the outermost file-scope type or extension holding it, so the whole suite repeats together) and each file-scope test function. A test is new when the merge base's version of its file does not declare it. A changed file without tests (a helper) selects nothing.
+   - A change to a test-support module adds one 20-repetition run of that module's self-tests, never its importers. `scripts/support-self-tests.txt` declares them (`MODULE -> PATH... # why`, a test file or folder, or `none`). A changed `Sources/FabricTest*` module without a line there is refused, so a new support module declares its self-tests.
+   - Budget and LongTests suites are refused before anything is built (L20, rule 7). Opt-in tests (FabricPlatformChecks, Keychain and Gui names in a unit target) are listed as not run. CallsTests suites run in `calls`, WireBytes tests in `locale`.
+   - The repetition pass: 20 repetitions (`--repeat-until fail`) of the enclosing suites and self-tests at the default width. The contention pass: 5 repetitions of the enclosing suites at 4x the CPU count (`SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH`). Any failed or unfinished iteration, and any outcome that differs between passes, refuses admission. The contention pass judges outcomes only, never time.
+   - A serial pass (`--no-parallel`, 3 repetitions) of the enclosing suites: a new test whose median own duration is over its class target, or any test over its class ceiling (`scripts/test-classes.txt`), is refused. So is a test that fails or does not finish (the process crashed or hung inside it).
+   - A test of a changed file that a pass did not run, ran skipped, or ran fewer times than the pass asks while nothing failed, is refused: its outcome or time cannot be judged.
+   - A later pass of a suite runs only when its earlier passes passed. Every iteration of every pass goes to the history (section 4), each under its suite's variant, so a flip between passes is also FLAKY on the tree. The report is `scripts/test-report.py --mode admit`: `build/admission-report.md`, `build/admission-work-items.json` and `<run>/admission-report.json`. A change with nothing to admit passes without building.
 3. A mutation proof. The verifier names the production line each test guards, applies a minimal mutation, sees the test fail, and restores the line.
 4. No assertion is weaker than in the test it replaces. A replacement maps every old `#expect` to an equal or stronger one. A replacement has a new name.
 
@@ -134,7 +137,7 @@ Allowlists live in `scripts/allow/<rule>.txt`, one entry per line, each with a r
 | T0 | docs-only diff | `.tools/cr/alloc --check` and a review; no build |
 | T1 | while fixing | incremental `swift build --build-tests` with zero warnings; the changed modules' test targets and changed suites |
 | T2 | verifier, once | full lint, release build with warnings as errors, every affected target (`scripts/affected.py`; integration, system and interop narrowed by `scripts/area-map.json`), admission for changed tests. After the overhaul, a wide change (Package.swift, scripts/test.sh, scripts/lint.sh, FabricTest*, FabricCore) runs `all` |
-| T3 | landing, merge candidate | `scripts/test.sh all` (under 10 min); before the lock, rerun T2 for anything that landed in between |
+| T3 | landing, merge candidate | `scripts/test.sh gate`: `scripts/lint.sh --gate` against the base, then `admit`, then `all` (under 10 min), one exit status, each step stopping the run when it fails; before the lock, rerun T2 for anything that landed in between |
 
 During the overhaul T3 is replaced by the transition rule:
 
@@ -162,7 +165,7 @@ Interim tools, until E-AFFECTED and E-ADMIT-GATE land (P0-PROCESS, CR-W13-21). T
 
 - `verifykit tiers` prints a change's T1 and T2 checks under the transition rule. It reads `.build/process/targets.json`, which also holds the interim area map: the production folders each area folder of the four big targets is the primary test of. `scripts/area-map.json` is the checked-in successor of that map.
 - `verifykit scan` greps the changed lines and changed `@Test` bodies for L17 to L21 and L28. It also refuses a test in a changed file that reuses an ID from `scripts/test-verdicts.txt`.
-- `verifykit admit` admits the tests whose own files changed, plus one 20-repetition run of a changed support module's self-tests. It runs 20 repetitions of the enclosing suites and a serial pass judged on median and ceiling. The serial pass also refuses a test that failed or did not finish and a changed test that missed an iteration. A non-zero exit with no failed test to blame (no failed or unfinished one in the serial pass) is an error. It has no contention pass; E-ADMIT-GATE adds that.
+- `verifykit admit` and `verifykit select` are retired by `scripts/test.sh admit` and `scripts/affected.py --admit` (E-ADMIT-GATE, CR-W13-47). In a worktree whose `scripts/test.sh` has `admit`, they run those through the machine queue; only a branch that has not merged develop since then still gets the interim kit (20 repetitions of the enclosing suites and a serial pass judged on median and ceiling, no contention pass).
 - `verifykit mutate-one` applies one mutation, runs once and restores the file byte for byte.
 - `verifykit base-run` runs a legacy test that failed on the branch once on the merge base, in a detached worktree of the base. If it fails there too, it goes to `.build/run17/intake.jsonl`. If it passes there, or does not exist there, it blocks the change.
 - `verifykit gaps` lists the pending verdict lines and suspended Budget lines whose source paths a change touches. Each pending verdict line is mapped through the tree of its first commit, where the deleted suite still exists.
