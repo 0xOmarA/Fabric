@@ -74,9 +74,10 @@ struct InteractiveAuthProgressTests {
         #expect(reply == .reply(.submit(InteractiveAuthAttempt(auth: UIAAuthData(session: try UIASessionID("s3"), stage: .sessionOnly), completedBefore: []))))
     }
 
-    /// Terms whose policy has no version park the operation with the problem shown: the sheet's prompt never turns an
-    /// acceptance into a submission, and only the user's cancel replies.
-    @Test func invalidTermsParkAndNeverSubmitAnAcceptance() throws {
+    /// Terms whose policy has no version can never be answered from the sheet: the prompt names the problem as its
+    /// impasse, and any answer but cancel ends the operation with it instead of submitting an acceptance or asking
+    /// again.
+    @Test func invalidTermsEndTheParkedOperationWithoutSubmittingAnAcceptance() throws {
         // Arrange
         let challenge = UIAChallenge(
             session: try UIASessionID("s5"), flows: [UIAFlow(stages: [.password, .terms])], params: try TermsFixtures.versionlessParams())
@@ -89,12 +90,128 @@ struct InteractiveAuthProgressTests {
         let cancel = prompt.reply(to: .cancel)
 
         // Assert
-        let shown = UIAStageRequest(session: try UIASessionID("s5"), step: .invalidParameters(TermsFixtures.versionlessProblem), previousAttempt: .none)
         #expect(step == .askUser(.awaitingUser(challenge)))
-        #expect(prompt.request == shown)
-        #expect(accepted == .askAgain(shown))
-        #expect(password == .askAgain(shown))
+        #expect(prompt.impasse == .invalidParameters(TermsFixtures.versionlessProblem))
+        #expect(accepted == .end(.invalidParameters(TermsFixtures.versionlessProblem)))
+        #expect(password == .end(.invalidParameters(TermsFixtures.versionlessProblem)))
         #expect(cancel == .reply(.cancel))
+    }
+
+    /// A parked operation cannot validate an email address, so with an email flow listed before a password flow the
+    /// sheet asks for the password.
+    @Test func parkedPromptPrefersAPasswordFlowListedAfterAnEmailFlow() throws {
+        // Arrange
+        let challenge = UIAChallenge(session: try UIASessionID("s6"), flows: [UIAFlow(stages: [.emailIdentity]), UIAFlow(stages: [.password])])
+        let prompt = InteractiveAuthPrompt(challenge: challenge, context: try Self.context)
+
+        // Act
+        let request = prompt.request
+        let reply = prompt.reply(to: .password(Passphrase("hunter2")))
+
+        // Assert
+        #expect(request.step == .collectPassword(.user("@alice:example.org")))
+        #expect(prompt.impasse == nil)
+        guard case .reply(.submit(let attempt)) = reply else {
+            Issue.record("the password was not submitted: \(reply)")
+            return
+        }
+        #expect(attempt.auth.stage == .password(identifier: .user("@alice:example.org"), password: Passphrase("hunter2")))
+    }
+
+    /// A challenge whose only flow needs an email address ends typed at the first answer: a sheet that keeps answering
+    /// with an address gets a terminal outcome in one round, never the same request again.
+    @Test func parkedPromptWithOnlyAnEmailFlowEndsTypedInsteadOfAskingAgain() throws {
+        // Arrange
+        let flows = [UIAFlow(stages: [.emailIdentity])]
+        let challenge = UIAChallenge(session: try UIASessionID("s7"), flows: flows)
+        let prompt = InteractiveAuthPrompt(challenge: challenge, context: try Self.context)
+
+        // Act
+        let step = InteractiveAuthProgress.notStarted.receiving(challenge, in: try Self.context)
+        let reply = prompt.reply(to: .emailAddress("alice@example.org"))
+
+        // Assert
+        #expect(step == .askUser(.awaitingUser(challenge)))
+        #expect(prompt.impasse == .unsupported(flows))
+        #expect(reply == .end(.unsupported(flows)))
+    }
+
+    /// Terms whose `policies` object is empty go out at once as `m.login.terms`; a challenge that asks for them again
+    /// with the same completed stages parks, and its prompt ends the operation as making no progress, as a repeated
+    /// dummy stage does.
+    @Test func emptyTermsAreSubmittedAtOnceAndARepeatEndsTyped() throws {
+        // Arrange
+        let terms = UIAChallenge(session: try UIASessionID("s8"), flows: [UIAFlow(stages: [.terms])], params: try TermsFixtures.emptyParams())
+        let dummy = UIAChallenge(session: try UIASessionID("s9"), flows: [UIAFlow(stages: [.dummy])])
+
+        // Act
+        let first = InteractiveAuthProgress.notStarted.receiving(terms, in: try Self.context)
+        guard case .submit(let submitting) = first else {
+            Issue.record("the empty terms were not submitted: \(first)")
+            return
+        }
+        let repeated = submitting.receiving(terms, in: try Self.context)
+        let termsEnd = InteractiveAuthPrompt(challenge: terms, context: try Self.context).reply(to: .acceptedTerms)
+        let dummyEnd = InteractiveAuthPrompt(challenge: dummy, context: try Self.context).reply(to: .password(Passphrase("hunter2")))
+
+        // Assert
+        #expect(submitting.submission == .auth(UIAAuthData(session: try UIASessionID("s8"), stage: .terms)))
+        #expect(repeated == .askUser(.awaitingUser(terms)))
+        #expect(termsEnd == .end(.noProgress(.terms)))
+        #expect(dummyEnd == .end(.noProgress(.dummy)))
+    }
+
+    /// An account that can only re-authenticate through single sign-on (`m.login.sso`) parks a device deletion with
+    /// the stage's fallback page; Continue in Browser opens that page and asks for Done, and Done replies with an
+    /// `auth` of the session alone, which the next attempt carries.
+    @Test func ssoOnlyAccountCompletesUIAThroughTheFallbackPage() throws {
+        // Arrange
+        let session = try UIASessionID("ses")
+        let challenge = UIAChallenge(session: session, flows: [UIAFlow(stages: [.sso])])
+        let prompt = InteractiveAuthPrompt(challenge: challenge, context: try Self.context)
+        let page = try #require(URL(string: "https://example.org/_matrix/client/v3/auth/m.login.sso/fallback/web?session=ses"))
+        let parked = InteractiveAuthProgress.notStarted.receiving(challenge, in: try Self.context)
+
+        // Act
+        let opened = prompt.reply(to: .openBrowserPage)
+        let done = prompt.reply(to: .browserFinished)
+
+        // Assert
+        let shown = UIAStageRequest(session: session, step: .completeInBrowser(page, .fallback(.sso)), previousAttempt: .none)
+        #expect(parked == .askUser(.awaitingUser(challenge)))
+        #expect(prompt.request == shown)
+        #expect(opened == .openPage(page, shown.with(browser: .opened)))
+        guard case .reply(.submit(let attempt)) = done else {
+            Issue.record("Done did not reply: \(done)")
+            return
+        }
+        let payload = AccountOperationPayload(operation: DeleteDevicesOperation(devices: [try DeviceId("OLDLAPTOP")]), authentication: .submitting(attempt))
+        #expect(payload.authentication.submission == .auth(UIAAuthData(session: session, stage: .sessionOnly)))
+        #expect(attempt.auth.jsonValue() == ["session": "ses"])
+    }
+
+    /// The `m.oauth` stage opens the account-management URL its parameters name, and a stage type Fabric does not know
+    /// opens its fallback page.
+    @Test func browserStagesOpenTheOAuthURLOrTheFallbackPage() throws {
+        // Arrange
+        let params = UIAParams(raw: JSONObject(members: [JSONObject.Member(key: "m.oauth", value: ["url": "https://example.org/account"])]))
+        let oauth = InteractiveAuthPrompt(
+            challenge: UIAChallenge(session: try UIASessionID("s10"), flows: [UIAFlow(stages: [.oauth])], params: params), context: try Self.context)
+        let unknown = InteractiveAuthPrompt(
+            challenge: UIAChallenge(session: try UIASessionID("s11"), flows: [UIAFlow(stages: [.unknown("org.example.custom")])]),
+            context: try Self.context)
+        let account = try #require(URL(string: "https://example.org/account"))
+        let fallback = try #require(URL(string: "https://example.org/_matrix/client/v3/auth/org.example.custom/fallback/web?session=s11"))
+
+        // Act
+        let oauthOpened = oauth.reply(to: .openBrowserPage)
+        let unknownOpened = unknown.reply(to: .openBrowserPage)
+
+        // Assert
+        #expect(oauthOpened == .openPage(account, oauth.request.with(browser: .opened)))
+        #expect(oauth.request.step == .completeInBrowser(account, .accountManagement))
+        #expect(unknownOpened == .openPage(fallback, unknown.request.with(browser: .opened)))
+        #expect(unknown.request.step == .completeInBrowser(fallback, .fallback(.unknown("org.example.custom"))))
     }
 
     /// A parked operation has no phone token request of its own, so its phone stage parks for the sheet with the

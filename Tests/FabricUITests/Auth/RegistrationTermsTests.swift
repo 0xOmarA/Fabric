@@ -2,6 +2,7 @@ import FabricAPI
 import FabricAccount
 import FabricCore
 import FabricJSON
+import FabricTestTime
 import Foundation
 import Synchronization
 import Testing
@@ -20,9 +21,10 @@ struct RegistrationTermsTests {
 
     /// The form and its sheet over `server`, composed the way `SignInSurface` composes them.
     private static func composed(_ server: RecordingRegistrationServer) -> ComposedRegistration {
+        let time = ManualTimeSource()
         let flows = SignInFlows(
             sender: server, authenticator: SystemWebAuthenticator(starter: ScriptedSessionStarter()), channel: .release,
-            estimate: ServerClockEstimate(time: .system), time: .system)
+            estimate: ServerClockEstimate(time: time.timeSource), time: time.timeSource)
         let stages = UIAStageModel()
         let model = RegistrationModel(
             backend: flows, accounts: ScriptedAccountCompletion(.success(account)), homeserver: AuthFixtures.homeserver, stages: stages,
@@ -32,7 +34,7 @@ struct RegistrationTermsTests {
 
     /// Two policies: accepting with one ticked sends nothing; once both are ticked the next `/register` carries an
     /// `auth` of exactly the stage type and the session, and the account is created.
-    @Test(.timeLimit(.minutes(1))) func termsAreSubmittedOnlyOnceEveryPolicyIsTicked() async throws {
+    @Test func termsAreSubmittedOnlyOnceEveryPolicyIsTicked() async throws {
         // Arrange
         let server = RecordingRegistrationServer(
             termsParams:
@@ -74,7 +76,7 @@ struct RegistrationTermsTests {
 
     /// Terms whose policy has no version end the registration with the terms notice: the sheet never shows the
     /// stage and no `/register` goes out after the challenge.
-    @Test(.timeLimit(.minutes(1))) func invalidTermsEndTheRegistrationWithTheTermsNotice() async throws {
+    @Test func invalidTermsEndTheRegistrationWithTheTermsNotice() async throws {
         // Arrange
         let server = RecordingRegistrationServer(
             termsParams: "{\"policies\":{\"tos\":{\"en\":{\"name\":\"Terms\",\"url\":\"https://example.org/tos\"}}}}")

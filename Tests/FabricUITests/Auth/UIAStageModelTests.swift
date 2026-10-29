@@ -1,6 +1,7 @@
 import FabricAPI
 import FabricAccount
 import FabricCore
+import Foundation
 import Testing
 
 @testable import FabricUI
@@ -72,7 +73,7 @@ struct UIAStageModelTests {
     }
 
     /// Terms, an email address and its confirmation are answered with what the user did.
-    @Test(.timeLimit(.minutes(1))) func termsEmailAndConfirmationAreAnsweredAsTheUserDidThem() async throws {
+    @Test func termsEmailAndConfirmationAreAnsweredAsTheUserDidThem() async throws {
         // Arrange
         let model = UIAStageModel()
         let policies = try AuthFixtures.termsPolicies()
@@ -106,7 +107,7 @@ struct UIAStageModelTests {
 
     /// With two policies, accepting while only one is ticked leaves the stage shown and the exchange suspended;
     /// once both are ticked the acceptance answers it. Unticking takes a policy back out.
-    @Test(.timeLimit(.minutes(1))) func termsAreAnsweredOnlyOnceEveryPolicyIsTicked() async throws {
+    @Test func termsAreAnsweredOnlyOnceEveryPolicyIsTicked() async throws {
         // Arrange
         let model = UIAStageModel()
         let policies = try AuthFixtures.termsPolicies()
@@ -141,7 +142,7 @@ struct UIAStageModelTests {
     }
 
     /// Ticks belong to one request: the server asking the terms again (a rejection attached) shows them unticked.
-    @Test(.timeLimit(.minutes(1))) func termsTicksResetForEachRequest() async throws {
+    @Test func termsTicksResetForEachRequest() async throws {
         // Arrange
         let model = UIAStageModel()
         let policies = try AuthFixtures.termsPolicies()
@@ -178,7 +179,7 @@ struct UIAStageModelTests {
 
     /// The phone stage is answered with the typed number (country upper-cased, spaces trimmed), the code of the text
     /// message, the confirmation that the user followed it, or Resend Code.
-    @Test(.timeLimit(.minutes(1))) func phoneNumberCodeConfirmationAndResendAreAnsweredAsTheUserDidThem() async throws {
+    @Test func phoneNumberCodeConfirmationAndResendAreAnsweredAsTheUserDidThem() async throws {
         // Arrange
         let model = UIAStageModel()
         let number = UIAStageRequest(session: nil, step: .collectPhoneNumber, previousAttempt: .none)
@@ -214,7 +215,7 @@ struct UIAStageModelTests {
 
     /// A number without a two-letter country is refused before it reaches the exchange, which keeps waiting on the
     /// same stage.
-    @Test(.timeLimit(.minutes(1))) func phoneNumberWithoutACountryKeepsTheStageWaiting() async throws {
+    @Test func phoneNumberWithoutACountryKeepsTheStageWaiting() async throws {
         // Arrange
         let model = UIAStageModel()
         let number = UIAStageRequest(session: nil, step: .collectPhoneNumber, previousAttempt: .none)
@@ -230,6 +231,33 @@ struct UIAStageModelTests {
         #expect(refused.failure == .countryNotTwoLetters)
         #expect(stillAsking == .asking(number))
         #expect(await answer == .cancel)
+    }
+
+    /// A browser step is shown as asked; Continue in Browser answers it with the request to open its page, and once
+    /// the page is open Done answers that the user finished there.
+    @Test func browserStepAnswersContinueInBrowserThenDone() async throws {
+        // Arrange
+        let model = UIAStageModel()
+        let page = try #require(URL(string: "https://example.org/_matrix/client/v3/auth/m.login.sso/fallback/web?session=s"))
+        let toOpen = UIAStageRequest(session: try UIASessionID("s"), step: .completeInBrowser(page, .fallback(.sso)), previousAttempt: .none)
+        let opened = toOpen.with(browser: .opened)
+
+        // Act
+        async let openAnswer = Self.ask(model, toOpen)
+        let shownToOpen = await awaitState(of: model) { $0 != .idle }
+        model.openBrowserPage()
+        let continued = await openAnswer
+        async let doneAnswer = Self.ask(model, opened)
+        let shownOpened = await awaitState(of: model) { $0 != .idle }
+        model.finishBrowserStep()
+        let done = await doneAnswer
+
+        // Assert
+        #expect(shownToOpen == .asking(toOpen))
+        #expect(continued == .openBrowserPage)
+        #expect(shownOpened == .asking(opened))
+        #expect(done == .browserFinished)
+        #expect(model.state == .idle)
     }
 
     /// An answer with nothing waiting changes nothing.

@@ -7,7 +7,8 @@ internal import SwiftUI
 /// token, an email address or its confirmation, a phone number or its code, with the server's rejection of the last
 /// attempt shown above the field. Every stage has a cancel button, which ends the exchange with a typed outcome. The
 /// terms stage shows a checkbox per policy, labelled with a link to the policy in the user's languages, and Continue
-/// answers it only once every box is ticked.
+/// answers it only once every box is ticked. A browser step's primary is Continue in Browser, which opens its page,
+/// then Done once the page is open.
 ///
 /// ```swift
 /// UIAStageView(model: stages)
@@ -62,9 +63,9 @@ struct UIAStageView: View {
                     }
                 }
                 Button {
-                    submit(request.step)
+                    submit(request)
                 } label: {
-                    Text(AuthCopy.continueButton)
+                    Text(Self.primaryTitle(of: request))
                 }
                 .keyboardShortcut(.defaultAction)
                 .disabled(!canContinue(request.step))
@@ -77,7 +78,7 @@ struct UIAStageView: View {
         switch step {
         case .acceptTerms: model.canAcceptTerms
         case .collectPassword, .collectRegistrationToken, .collectEmailAddress, .awaitEmailValidation, .collectPhoneNumber,
-            .awaitPhoneValidation, .completeInBrowser, .submitDummy, .unsupported, .invalidParameters:
+            .awaitPhoneValidation, .completeInBrowser, .submitDummy, .submitTerms, .unsupported, .invalidParameters:
             true
         }
     }
@@ -114,7 +115,7 @@ struct UIAStageView: View {
                 }
                 .accessibilityLabel(shownTranslation(of: policy).name)
             }
-        case .awaitEmailValidation, .completeInBrowser, .submitDummy, .unsupported, .invalidParameters:
+        case .awaitEmailValidation, .completeInBrowser, .submitDummy, .submitTerms, .unsupported, .invalidParameters:
             EmptyView()
         }
     }
@@ -137,10 +138,23 @@ struct UIAStageView: View {
         policy.translation(preferring: Locale.preferredLanguages)
     }
 
-    /// Answers `step` with the entry and clears it; a phone number that cannot be sent stays, with its problem.
-    private func submit(_ step: UIANextStep) {
+    /// The title of the primary button: Continue, or for a browser step Continue in Browser until its page is open
+    /// and Done afterwards.
+    private static func primaryTitle(of request: UIAStageRequest) -> String {
+        guard case .completeInBrowser = request.step else {
+            return AuthCopy.continueButton
+        }
+        switch request.browser {
+        case .toOpen, .unconfirmed: return AuthCopy.continueInBrowserButton
+        case .opened: return AuthCopy.doneButton
+        }
+    }
+
+    /// Answers `request` with the entry and clears it; a phone number that cannot be sent stays, with its problem. A
+    /// browser step opens its page, or once it is open reports the user done.
+    private func submit(_ request: UIAStageRequest) {
         phoneProblem = nil
-        switch step {
+        switch request.step {
         case .collectPassword: model.submitPassword(entry)
         case .collectRegistrationToken: model.submitRegistrationToken(entry)
         case .collectEmailAddress: model.submitEmailAddress(entry)
@@ -158,7 +172,12 @@ struct UIAStageView: View {
             }
         case .acceptTerms: model.acceptTerms()
         case .awaitEmailValidation: model.confirmEmail()
-        case .completeInBrowser, .submitDummy, .unsupported, .invalidParameters: model.cancel()
+        case .completeInBrowser:
+            switch request.browser {
+            case .toOpen, .unconfirmed: model.openBrowserPage()
+            case .opened: model.finishBrowserStep()
+            }
+        case .submitDummy, .submitTerms, .unsupported, .invalidParameters: model.cancel()
         }
         entry = ""
     }

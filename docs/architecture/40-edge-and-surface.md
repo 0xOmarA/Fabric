@@ -482,6 +482,9 @@ package enum UIANextStep: Sendable, Hashable {
     case awaitPhoneValidation(PhoneValidation)
     /// Submit `m.login.dummy` without asking.
     case submitDummy
+    /// Submit `m.login.terms` without asking: its `policies` object lists no policy, so there is nothing to show or
+    /// accept and no page appears (CR-W2-16).
+    case submitTerms
     /// No offered flow can be completed by Fabric; the operation parks with this reason visible.
     case unsupported([UIAFlow])
     /// The chosen flow needs a stage whose parameters are invalid; the exchange stops (CR-W2-13).
@@ -515,7 +518,7 @@ registration whose server refuses the medium or the number, opens the stage's
 fallback page.
 `m.login.terms` parameters are read whole by `UIAParams.termsPolicies()`, which
 throws a typed `TermsParametersProblem` instead of dropping anything: the stage's
-parameters or `policies` missing or not an object, no policy, a policy that is
+parameters or `policies` missing or not an object, a policy that is
 not an object or has no string `version` or no translation, a translation that
 is not an object, has no string `name` or `url`, or whose `url` is not an
 absolute `https` or `http` URL with a host (`m.login.terms_params.yaml`). When
@@ -527,7 +530,15 @@ error presented to the user; `UIAExchange` ends with
 (never empty), and `translation(preferring:)` picks the one the sheet shows from
 the user's languages (`Locale.preferredLanguages`): per language, the exact tag,
 then its base language (`en-GB` reads `en`); then English; then the server's
-first. Browser
+first. An empty `policies` object is valid (the schema requires only the
+object): the step is `submitTerms`, which `UIAExchange` answers at once with
+`{"type": "m.login.terms", "session": …}` like `m.login.dummy`, with no page,
+and stops with `noProgress(.terms)` if the server asks for it again without
+completing anything since (CR-W2-16). A parked account operation plans with
+`SupportedAuthStages.parkedOperation`, `fabric` without
+`m.login.email.identity` (only registration can request an email token), so
+the planner takes a password, SSO or fallback flow the server also lists, and
+an email-only challenge is `unsupported` (CR-W12-87). Browser
 stages cannot signal completion to a native app (the fallback page posts a
 message to a web opener), so after the browser sheet closes Fabric resubmits
 with `auth: {session}`; the server's answer (success, or a 401 whose
@@ -1554,11 +1565,26 @@ hold; the session and the device ID are unchanged (C58 test).
   resumes when the restriction lifts.
 - UIA in operations (device deletion, password change, deactivation, 3PID
   changes, cross-signing upload): the parked intent's `UIAProgress` drives a
-  sheet from `UIANextStep`; `m.oauth` opens the account-management URL; the
-  sheet never spins without a typed outcome (A10, Law 15). A step the
-  operation cannot go on from (`unsupported`, `invalidParameters`) is shown
-  with its reason and answered only by the user's cancel; nothing is submitted
-  for it.
+  sheet from `UIANextStep` (`InteractiveAuthPrompt`, planning with
+  `SupportedAuthStages.parkedOperation`); the sheet never spins without a typed
+  outcome (A10, Law 15). A browser step (`m.oauth`, `m.login.sso`,
+  `m.login.recaptcha`, the phone stage's and any unknown type's fallback page)
+  is answered in two steps (DESIGN 3.22.12): Continue in Browser
+  (`UIAAnswer.openBrowserPage`) makes `OwnerOperations` open the `m.oauth` `url`
+  or `/_matrix/client/v3/auth/<type>/fallback/web?session=` through its
+  `BrowserPageOpener` (the window's default-browser opener, which an off-screen
+  window records in its `SurfaceRecorder`) and ask again with the request's
+  `browser` at `.opened`; Done (`.browserFinished`) replies with `auth:
+  {session}` alone. If the server answers with the same stage still to do, the
+  step is asked again as `.unconfirmed` ("The server hasn't confirmed yet.").
+  `follow` asks every challenge the intent parks with after a submitted
+  answer, an identical one included, so a second wrong password or an
+  unconfirmed browser step is asked again instead of waited on. A challenge
+  the sheet can never finish (`InteractiveAuthPrompt.impasse`: `unsupported`,
+  `invalidParameters`, or an automatic stage the server asks for again without
+  progress) is not asked: the intent is cancelled and the run ends
+  `OperationIntentEnd.authenticationUnavailable(UIAImpasse)`, which the panes
+  show as `ConnectionNotice.authenticationUnavailable` (CR-W12-87).
 - The terms stage (`m.login.terms`, CR-W2-13): `UIAStageModel` shows it as
   `UIAStageState.acceptingTerms(TermsAcceptance)`, a checkbox per policy
   labelled with a link to the policy's translation in the user's languages

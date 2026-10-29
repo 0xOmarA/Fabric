@@ -39,7 +39,8 @@ nonisolated package struct TermsAcceptance: Sendable, Equatable {
 
 /// The sheet that answers the user stages of an interactive exchange (EI 1.9, ES 1.4.5): the password, terms, a
 /// registration token, an email address with its confirmation, and a phone number with the code of its text message
-/// (or the confirmation that the user followed it) and Resend Code. It is the `UIAResponder` the sign-in executor and
+/// (or the confirmation that the user followed it) and Resend Code, and a parked operation's browser step (Continue in
+/// Browser, then Done). It is the `UIAResponder` the sign-in executor and
 /// the parked-intent flows call, so the exchange suspends here until the user answers or cancels.
 ///
 /// A stage the server rejected is asked again with `previousAttempt` set, so the sheet names the rejection and keeps
@@ -141,6 +142,18 @@ package final class UIAStageModel: StateModel<UIAStageState>, UIAResponder {
     /// Asks for another text message to the same number.
     package func resendPhoneCode() {
         answer(.resendPhoneCode)
+    }
+
+    /// Continue in Browser of a browser step: the operation opens the step's page in the default browser and asks
+    /// again for Done (DESIGN 3.22.12).
+    package func openBrowserPage() {
+        answer(.openBrowserPage)
+    }
+
+    /// Done of a browser step whose page is open: the user finished there, so the request is resubmitted with the
+    /// session alone and the server's answer decides.
+    package func finishBrowserStep() {
+        answer(.browserFinished)
     }
 
     /// Ends the exchange: the sheet was closed or the user chose not to continue.

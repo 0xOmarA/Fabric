@@ -1280,13 +1280,23 @@ Invalid `m.login.terms` parameters (ES 1.2.3, CR-W2-13) end the exchange as
 `abandoned(.invalidParameters(.terms(problem)))` without asking or submitting
 anything: registration fails with
 `SignInFailure.interactiveAuthentication(.invalidParameters(_))`, which the
-sheet names, and a parked operation shows the reason until the user cancels.
+sheet names, and a parked operation ends without asking,
+`OperationIntentEnd.authenticationUnavailable(.invalidParameters(_))`
+(CR-W12-87). An empty `policies` object is valid: the stage is submitted once
+without a page (`UIANextStep.submitTerms`, CR-W2-16).
 
-`m.oauth` stages open the account-management URL with action
+In sign-in flows `m.oauth` stages open the account-management URL with action
 `org.matrix.cross_signing_reset` (or `org.matrix.device_delete`,
 `org.matrix.account_deactivate`) through `WebAuthenticator`, then retry with
-the same UIA session. A wrong password re-prompts in `awaitingStage`; it never
-abandons a journaled operation (C67).
+the same UIA session. A parked operation's sheet (ES 1.4.5) opens the
+`m.oauth` URL, an SSO, reCAPTCHA or unknown stage's fallback page, or the
+phone stage's, in the default browser on Continue in Browser and retries with
+`auth: {session}` on Done; it plans with
+`SupportedAuthStages.parkedOperation` (no email stage, which needs a token
+request only registration has), and a challenge it can never finish ends the
+operation typed (`UIAImpasse`) instead of asking again (CR-W12-87). A wrong
+password re-prompts in `awaitingStage`; it never abandons a journaled
+operation (C67).
 
 Creation after a token arrives, in the order production writes it
 (`AccountCreation`, `AppStoreCreation`; checked against the code):

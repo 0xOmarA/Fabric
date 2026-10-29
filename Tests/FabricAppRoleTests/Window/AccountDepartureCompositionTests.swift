@@ -127,7 +127,7 @@ struct DepartureParts: Sendable {
         registry = process.registry
         operations = OwnerOperations(
             owner: surface.owner, readers: surface.readers, feed: surface.feed,
-            context: UIAContext(homeserver: surface.account.homeserver, user: .user(surface.account.userId.rawValue)))
+            context: UIAContext(homeserver: surface.account.homeserver, user: .user(surface.account.userId.rawValue)), opener: RecordedPages())
         departure = AccountDeparture(
             account: surface.key, runner: operations, journal: process.runtime.journal,
             session: RegistrySessionWatch(registry: process.registry, signals: process.signals))

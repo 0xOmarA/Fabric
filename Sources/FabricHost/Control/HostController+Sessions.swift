@@ -97,7 +97,7 @@ extension HostController {
         let owner = OwnerAccess(account: account, coordinator: runtime.coordinator, attention: environment.attention, time: environment.time, feed: owned.feed)
         let operations = OwnerOperations(
             owner: owner, readers: owned.readers, feed: owned.feed,
-            context: UIAContext(homeserver: registered.homeserver, user: .user(registered.userId.rawValue)))
+            context: UIAContext(homeserver: registered.homeserver, user: .user(registered.userId.rawValue)), opener: NoBrowser())
         let offer = OldSessionsOffer(own: own, registry: environment.registry, paths: environment.paths, homeserver: registered.homeserver, readers: owned.readers)
         return DeviceSessions(
             device: own, sender: environment.network.sender, operations: operations, offer: offer, commands: owned.submitter, restrictions: owner)
@@ -116,4 +116,11 @@ private struct PasswordResponder: UIAResponder {
         default: .cancel
         }
     }
+}
+
+/// The host's browser: a headless process opens no page, and its responder cancels a browser step before one would
+/// open.
+nonisolated private struct NoBrowser: BrowserPageOpener {
+    /// Opens nothing.
+    func open(_ url: URL) async {}
 }

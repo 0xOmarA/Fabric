@@ -153,7 +153,9 @@ nonisolated package struct SecurityGateway: SecurityOperating {
         RecoveryValidator.unlock(input, against: contents)
     }
 
-    /// Prepares an identity operation with `prepare`, starts it in the owner and follows it to its journal's end.
+    /// Prepares an identity operation with `prepare`, starts it in the owner and follows it to its journal's end. An
+    /// authentication the sheet can never finish cancels the operation and is reported as such, not as the journal's
+    /// cancelled end.
     private func identity(
         responder: any UIAResponder, _ prepare: @escaping @Sendable () throws(OperationPreparationError) -> PreparedIdentityOperation
     ) async -> SecurityResult {
@@ -188,6 +190,9 @@ nonisolated package struct SecurityGateway: SecurityOperating {
                 }
             }
         }
+        if case .ended(.authenticationUnavailable(let impasse)) = followed {
+            return .failed(.connection(.authenticationUnavailable(impasse)))
+        }
         let journal: IdentityOperationStatus
         do {
             journal = try await readers.read { snapshot throws(StoreFailure) in try IdentityOperations.status(of: id, in: snapshot) }.value
@@ -205,6 +210,7 @@ nonisolated package struct SecurityGateway: SecurityOperating {
         case .ended(.parked(.accountRestricted)): return .failed(.accountRestricted(await owner.currentRestriction()))
         case .ended(.succeeded), .ended(.parked): return .failed(.internalFault)
         case .ended(.failed(let reason)): return .failed(.connection(ConnectionNotice(reason)))
+        case .ended(.authenticationUnavailable(let impasse)): return .failed(.connection(.authenticationUnavailable(impasse)))
         case .notOwned: return .failed(.storage(.ownershipLost))
         case .storeUnreadable(let failure): return .failed(.storage(StoreUnavailability(failure)))
         }

@@ -28,7 +28,7 @@ internal import os
 /// cancels the run when the registry shows the session ended and counts the end only after a possible send).
 ///
 /// ```swift
-/// let end = await OwnerOperations(owner: surface.owner, readers: surface.readers, feed: surface.feed, context: uia)
+/// let end = await OwnerOperations(owner: surface.owner, readers: surface.readers, feed: surface.feed, context: uia, opener: browser)
 ///     .run(DeleteDevicesOperation(devices: [old]), responder: sheet)
 /// ```
 package struct OwnerOperations: AccountOperationRunner {
@@ -40,13 +40,17 @@ package struct OwnerOperations: AccountOperationRunner {
     private let feed: ChangeFeed
     /// Who the user is and where the fallback pages live, for the authentication sheet.
     private let context: UIAContext
+    /// Opens a browser step's page when the user clicks Continue in Browser.
+    private let opener: any BrowserPageOpener
 
-    /// Operations of the account whose owner is `owner`, followed through `readers` and `feed`, asking with `context`.
-    package init(owner: OwnerAccess, readers: ReaderPool, feed: ChangeFeed, context: UIAContext) {
+    /// Operations of the account whose owner is `owner`, followed through `readers` and `feed`, asking with `context`
+    /// and opening browser steps' pages through `opener`.
+    package init(owner: OwnerAccess, readers: ReaderPool, feed: ChangeFeed, context: UIAContext, opener: any BrowserPageOpener) {
         self.owner = owner
         self.readers = readers
         self.feed = feed
         self.context = context
+        self.opener = opener
     }
 
     /// Runs the account operation `operation` to its end, answering its authentication through `responder`.
@@ -122,14 +126,22 @@ package struct OwnerOperations: AccountOperationRunner {
 
     /// Follows intent `id` until it ends: `challenge` reads the challenge it parked with, and `answer` applies the
     /// user's reply to it in the owner.
+    ///
+    /// Every challenge the intent parks with is asked, an identical one after a submitted answer included (a second
+    /// wrong password, a browser step the server has not confirmed yet), so the sheet never waits on a request it
+    /// already answered. A challenge the sheet can never finish (`InteractiveAuthPrompt.impasse`) is not asked: the
+    /// intent is cancelled and the run ends `authenticationUnavailable`. A browser step's Continue in Browser opens its
+    /// page through the opener and asks again for Done; when Done was answered and the server still lists the same
+    /// stage, the step is asked again as `unconfirmed`.
     package func follow(
         _ id: IntentID, responder: any UIAResponder, challenge: @escaping @Sendable (borrowing ReadTransaction) throws(StoreFailure) -> UIAChallenge?,
         answer: @escaping @Sendable (InteractiveAuthReply) async throws(OwnerWriteFailure) -> Void
     ) async -> OwnerOperationEnd {
-        var answered: UIAChallenge?
+        var cancelled: UIAChallenge?
         var replied = InteractiveAuthReplyRecord.none
+        var finishedInBrowser: BrowserStage?
         while !Task.isCancelled {
-            let skipped = answered
+            let skipped = cancelled
             let reading = await CommitWait.until(feed: feed) { () async -> IntentReading? in
                 let reading = await read(id, challenge: challenge)
                 switch reading {
@@ -151,32 +163,76 @@ package struct OwnerOperations: AccountOperationRunner {
                 return .storeUnreadable(failure)
             case .some(.waitingForUser(let parked)):
                 let prompt = InteractiveAuthPrompt(challenge: parked, context: context)
-                var request = prompt.request
-                var reply: InteractiveAuthReply?
-                while reply == nil {
-                    switch prompt.reply(to: await responder.respond(to: request)) {
-                    case .reply(let made): reply = made
-                    case .askAgain(let again): request = again
-                    }
-                }
-                guard let reply else {
-                    return .ended(.cancelled)
+                let asked = Self.request(of: prompt, afterDoneIn: finishedInBrowser)
+                let answered: PromptAnswer
+                if let impasse = prompt.impasse {
+                    answered = .impasse(impasse)
+                } else {
+                    answered = await ask(prompt, request: asked, responder: responder)
                 }
                 guard !Task.isCancelled else {
                     return await interruption(of: id, replied: replied, challenge: challenge)
                 }
-                answered = parked
+                let reply: InteractiveAuthReply
+                switch answered {
+                case .reply(let made): reply = made
+                case .impasse: reply = .cancel
+                }
+                finishedInBrowser = Self.browserStage(finishedBy: reply, request: asked)
                 if case .cancel = reply {
                     replied = .cancelled
+                    cancelled = parked
                 }
                 do throws(OwnerWriteFailure) {
                     try await answer(reply)
                 } catch {
                     return Self.end(of: error)
                 }
+                if case .impasse(let impasse) = answered {
+                    return .ended(.authenticationUnavailable(impasse))
+                }
             }
         }
         return await interruption(of: id, replied: replied, challenge: challenge)
+    }
+
+    /// Asks `request` of `prompt` through `responder` until the user's answers make a reply: Continue in Browser opens
+    /// the page through the opener and asks for Done, an answer that does not fit asks again, and a challenge the
+    /// sheet cannot finish ends with its impasse.
+    private func ask(_ prompt: InteractiveAuthPrompt, request: UIAStageRequest, responder: any UIAResponder) async -> PromptAnswer {
+        var request = request
+        while true {
+            switch prompt.reply(to: await responder.respond(to: request)) {
+            case .reply(let made):
+                return .reply(made)
+            case .askAgain(let again):
+                request = again
+            case .openPage(let url, let opened):
+                await opener.open(url)
+                request = opened
+            case .end(let impasse):
+                return .impasse(impasse)
+            }
+        }
+    }
+
+    /// The request `prompt` shows: a browser step whose Done was the last answer, for the same stage, is shown
+    /// `unconfirmed`, since the server still lists it.
+    private static func request(of prompt: InteractiveAuthPrompt, afterDoneIn finished: BrowserStage?) -> UIAStageRequest {
+        let request = prompt.request
+        guard case .completeInBrowser(_, let stage) = request.step, stage == finished else {
+            return request
+        }
+        return request.with(browser: .unconfirmed)
+    }
+
+    /// The browser stage `reply` finished: the stage of `request` when the reply resubmits with the session alone
+    /// after a browser step, otherwise none.
+    private static func browserStage(finishedBy reply: InteractiveAuthReply, request: UIAStageRequest) -> BrowserStage? {
+        guard case .submit(let attempt) = reply, case .sessionOnly = attempt.auth.stage, case .completeInBrowser(_, let stage) = request.step else {
+            return nil
+        }
+        return stage
     }
 
     /// How intent `id` stands once the run's task was cancelled, read after the cancellation: an ended intent's end,
@@ -265,12 +321,21 @@ package struct OwnerOperations: AccountOperationRunner {
 }
 
 /// What the user last replied to a followed intent's authentication: a cancelled intent's row may be deleted with its
-/// cancellation, so a row that is gone after the user cancelled means cancelled, not succeeded.
+/// cancellation, so a row that is gone after the user cancelled means cancelled, not succeeded. A challenge the sheet
+/// could not finish is cancelled the same way.
 private enum InteractiveAuthReplyRecord: Sendable, Equatable {
     /// No cancellation was replied.
     case none
     /// The user cancelled.
     case cancelled
+}
+
+/// What the sheet made of a parked challenge.
+private enum PromptAnswer: Sendable {
+    /// The reply to apply.
+    case reply(InteractiveAuthReply)
+    /// The challenge can never be finished from the sheet: the intent is cancelled and the run ends with this reason.
+    case impasse(UIAImpasse)
 }
 
 /// Where a followed intent stands.

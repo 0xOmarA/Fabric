@@ -30,13 +30,50 @@ package struct UIAStageRequest: Sendable, Equatable {
     /// Whether the server rejected the previous attempt of this stage (a wrong password, an invalid token), so
     /// the sheet can say so while it asks again.
     package let previousAttempt: StageError
+    /// Where a browser step (`completeInBrowser`) stands in the sheet of a parked operation, which opens the page in
+    /// the default browser and waits for the user's Done; `toOpen` for every other step and in sign-in's browser
+    /// sheet, whose closing is the completion.
+    package let browser: BrowserStepState
 
-    /// A request for `step` in `session`.
-    package init(session: UIASessionID?, step: UIANextStep, previousAttempt: StageError) {
+    /// A request for `step` in `session`, its browser step (if any) not opened yet unless `browser` says otherwise.
+    package init(session: UIASessionID?, step: UIANextStep, previousAttempt: StageError, browser: BrowserStepState = .toOpen) {
         self.session = session
         self.step = step
         self.previousAttempt = previousAttempt
+        self.browser = browser
     }
+
+    /// The same request with its browser step at `state`.
+    package func with(browser state: BrowserStepState) -> UIAStageRequest {
+        UIAStageRequest(session: session, step: step, previousAttempt: previousAttempt, browser: state)
+    }
+}
+
+/// Where the browser step of a parked operation's sheet stands (DESIGN 3.22.12, ES 1.4.5): the `m.oauth` page or a
+/// fallback page cannot tell a native app it finished, so the sheet opens it in the default browser, asks the user to
+/// click Done there, and resubmits with the session alone; the server's answer is the only completion signal.
+package enum BrowserStepState: Sendable, Equatable {
+    /// The page is not open: the sheet offers Continue in Browser.
+    case toOpen
+    /// The page was opened: the sheet asks the user to finish in the browser and click Done.
+    case opened
+    /// The user clicked Done and the server still lists the stage: the sheet offers Continue in Browser again and says
+    /// the server has not confirmed yet.
+    case unconfirmed
+}
+
+/// Why a parked operation's authentication can never be finished from its sheet (EI 1.9): asking the user again could
+/// change nothing, so the operation ends with this reason instead of looping on the same request.
+package enum UIAImpasse: Sendable, Equatable {
+    /// No flow the server offers holds only stages the sheet can finish (an email address it cannot validate, a stage
+    /// Fabric does not know with no session for its fallback page).
+    case unsupported([UIAFlow])
+    /// The chosen flow needs a stage whose parameters Fabric cannot show (terms without a version, a translation or a
+    /// usable address).
+    case invalidParameters(UIAParametersProblem)
+    /// The server asked again for a stage Fabric answers on its own (`m.login.dummy`, terms without policies) without
+    /// completing anything since.
+    case noProgress(AuthStageType)
 }
 
 /// What a submission carried.
@@ -86,6 +123,10 @@ package enum UIAAnswer: Sendable, Equatable {
     case phoneConfirmed
     /// Send the text message again (`awaitPhoneValidation`).
     case resendPhoneCode
+    /// Open the page of a browser step in the default browser (Continue in Browser, `completeInBrowser`).
+    case openBrowserPage
+    /// The user finished the browser step's page (Done, `completeInBrowser`): resubmit with the session alone.
+    case browserFinished
     /// The user cancelled.
     case cancel
 }

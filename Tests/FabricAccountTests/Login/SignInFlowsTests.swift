@@ -324,6 +324,40 @@ struct SignInFlowsTests {
         #expect(responder.asked.isEmpty)
     }
 
+    /// Registration whose terms stage lists no policy submits `m.login.terms` once, with the session and nothing
+    /// else, without asking the user, and the account is created; terms without a `policies` key stop before anything
+    /// is asked or submitted.
+    @Test func registrationWithEmptyTermsSubmitsTheStageOnceWithoutAsking() async throws {
+        // Arrange
+        let sender = ScriptedSender()
+        let challenge = UIAChallenge(session: try UIASessionID("uia-3"), flows: [UIAFlow(stages: [.terms])], params: try TermsFixtures.emptyParams())
+        sender.script(.register, .failure(.interactiveAuthRequired(challenge)))
+        sender.script(
+            .register,
+            .value(RegisterResponse(userId: try UserId("@bob:example.org"), accessToken: AccessToken("access-1"), deviceId: try DeviceId("BOBDEVICE"))))
+        let refusing = ScriptedSender()
+        let policyless = UIAChallenge(session: try UIASessionID("uia-4"), flows: [UIAFlow(stages: [.terms])], params: try TermsFixtures.policylessParams())
+        refusing.script(.register, .failure(.interactiveAuthRequired(policyless)), times: 2)
+        let responder = ScriptedResponder(answers: [])
+        let browser = await ScriptedBrowser { _, _ in .failure(.presentationUnavailable) }
+
+        // Act
+        let signedIn = try await Self.flows(sender: sender, browser: browser).register(
+            username: "bob", password: Passphrase("secret"), on: Self.homeserver, responder: responder)
+        let stopped = await Self.failure { () async throws(SignInFailure) in
+            _ = try await Self.flows(sender: refusing, browser: browser).register(
+                username: "bob", password: Passphrase("secret"), on: Self.homeserver, responder: responder)
+        }
+
+        // Assert
+        let auths = try sender.requests(.register).map { try Self.json($0)["auth"]?.value() as JSONValue? }
+        #expect(auths == [nil, ["type": "m.login.terms", "session": "uia-3"]])
+        #expect(responder.asked.isEmpty)
+        #expect(signedIn.userId == (try UserId("@bob:example.org")))
+        #expect(stopped == .interactiveAuthentication(.invalidParameters(.terms(.policiesMissing))))
+        #expect(refusing.requests(.register).count == 1)
+    }
+
     /// Registration on a server whose only flow needs a phone number: the user's number goes to
     /// `/register/msisdn/requestToken` with a fresh client secret and `send_attempt` 1, the code they type is posted
     /// to the answer's `submit_url` with that session ID and secret, and the stage is submitted as `m.login.msisdn`

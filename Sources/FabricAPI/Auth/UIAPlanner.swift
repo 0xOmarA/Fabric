@@ -21,6 +21,9 @@ package enum UIANextStep: Sendable, Hashable {
     case awaitPhoneValidation(PhoneValidation)
     /// Submit `m.login.dummy` without asking.
     case submitDummy
+    /// Submit `m.login.terms` without asking: its `policies` object lists no policy, so there is nothing to show or
+    /// accept (`m.login.terms_params.yaml` requires only the object), and the stage is answered once with no page.
+    case submitTerms
     /// No offered flow can be completed by Fabric; the operation parks with this reason visible.
     case unsupported([UIAFlow])
     /// The chosen flow needs a stage whose parameters are invalid. The spec says registration stops with an error
@@ -120,6 +123,14 @@ package struct SupportedAuthStages: Sendable, Hashable {
         types: [.password, .terms, .registrationToken, .dummy, .oauth, .sso, .recaptcha, .emailIdentity, .msisdn],
         unknownStages: .fallbackPage)
 
+    /// What a parked account operation's sheet can finish (EI 1.9, ES 1.4.5): `fabric` without
+    /// `m.login.email.identity`, whose token request only registration has (`/register/email/requestToken`). The
+    /// planner then takes a password, SSO or fallback flow the server also lists, and a challenge whose every flow
+    /// needs an email address is unsupported, which ends the operation typed instead of asking for an address it
+    /// can never validate. Its phone stage completes in the stage's fallback page (`UIAContext.phone`).
+    package static let parkedOperation = SupportedAuthStages(
+        types: [.password, .terms, .registrationToken, .dummy, .oauth, .sso, .recaptcha, .msisdn], unknownStages: .fallbackPage)
+
     /// Whether `stage` can be completed.
     package func supports(_ stage: AuthStageType) -> Bool {
         switch stage {
@@ -180,7 +191,8 @@ package enum UIAPlanner {
             return .collectPassword(context.user)
         case .terms:
             do throws(TermsParametersProblem) {
-                return .acceptTerms(try challenge.params.termsPolicies())
+                let policies = try challenge.params.termsPolicies()
+                return policies.isEmpty ? .submitTerms : .acceptTerms(policies)
             } catch {
                 return .invalidParameters(.terms(error))
             }

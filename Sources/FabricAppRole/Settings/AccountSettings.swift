@@ -8,6 +8,7 @@ package import FabricPresentation
 package import FabricRuntime
 internal import FabricStore
 package import FabricUI
+package import Foundation
 internal import os
 
 /// The Settings panes of one account (ES 1.8.11) over FabricUI's models: Accounts' sessions, Notifications and
@@ -35,6 +36,8 @@ package final class AccountSettings {
     package var presentStage: (UIAStageModel) -> Void = { _ in }
     /// Closes the authentication sheet.
     package var dismissStage: (UIAStageModel) -> Void = { _ in }
+    /// Opens a page in the default browser: a browser step of an operation's authentication (the window's opener).
+    package var openPage: (URL) -> Void = { _ in }
     /// The sessions pane's model, once shown.
     private var sessionsModel: SessionsModel?
     /// The security pane's overview, once shown.
@@ -75,11 +78,13 @@ package final class AccountSettings {
         OwnDevice(user: surface.account.userId, device: surface.account.deviceId, account: surface.key)
     }
 
-    /// The account's operations in its owner, asking with the account's user and homeserver.
+    /// The account's operations in its owner, asking with the account's user and homeserver and opening browser steps'
+    /// pages through the window (`openPage`).
     private var operations: OwnerOperations {
         OwnerOperations(
             owner: surface.owner, readers: surface.readers, feed: surface.feed,
-            context: UIAContext(homeserver: surface.account.homeserver, user: .user(surface.account.userId.rawValue)))
+            context: UIAContext(homeserver: surface.account.homeserver, user: .user(surface.account.userId.rawValue)),
+            opener: SettingsPageOpener(settings: self))
     }
 
     /// Settings › Accounts' sessions, loading the list the first time.
@@ -241,6 +246,20 @@ package final class AccountSettings {
             }
             stageShown = false
             dismissStage(stages)
+        }
+    }
+}
+
+/// Opens a parked operation's browser step through the window that shows the account's Settings, read when the user
+/// clicks Continue in Browser, so a window attached after the panes were built still opens it.
+nonisolated private struct SettingsPageOpener: BrowserPageOpener {
+    /// The account's Settings; gone once its session closed, when nothing opens.
+    weak var settings: AccountSettings?
+
+    /// Opens `url` through `settings.openPage` on the main actor.
+    func open(_ url: URL) async {
+        await MainActor.run { [settings] in
+            settings?.openPage(url)
         }
     }
 }

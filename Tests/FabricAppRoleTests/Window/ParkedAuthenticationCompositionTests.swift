@@ -1,0 +1,327 @@
+import FabricAPI
+import FabricAccount
+import FabricAppRole
+import FabricCore
+import FabricJSON
+import FabricPresentation
+import FabricRuntime
+import FabricTestScratchTesting
+import FabricUI
+import Foundation
+import Testing
+
+/// The interactive authentication of a parked account operation in the composed app (EI 1.9, ES 1.4.5, DESIGN
+/// 3.22.12): Settings' operations run in the account's owner and ask through the window's one stage sheet. A browser
+/// step (`m.oauth`, `m.login.sso`, any stage Fabric does not know) opens its page in the default browser on Continue in
+/// Browser and resubmits the session alone on Done; a server that still lists the stage asks again, never spinning; a
+/// flow the sheet cannot finish is never chosen when the server offers another, and a challenge with none ends the
+/// operation typed without asking.
+///
+/// Weaker oracle for the server: the wire answers as a spec-following homeserver would (the scene has no network);
+/// tuwunel's own UIA is the integration suite's.
+@MainActor
+@Suite(.serialized, .scratchDirectory)
+struct ParkedAuthenticationCompositionTests {
+    /// The path of a device sign-out.
+    static let deleteDevicesPath = "/_matrix/client/v3/delete_devices"
+    /// The path of the cross-signing keys upload.
+    static let uploadPath = "/_matrix/client/v3/keys/device_signing/upload"
+    /// The device the account signs out.
+    static let oldDevice = try! DeviceId("OLDLAPTOP")
+    /// The server's answer for something it does not have.
+    static let notFound = #"{"errcode":"M_NOT_FOUND","error":"Not found"}"#
+    /// The scene's homeserver, whose fallback pages the browser steps open.
+    static let homeserver = "https://offline.invalid"
+
+    /// An account that can only confirm itself through single sign-on signs a device out: the sheet shows the browser
+    /// step, Continue in Browser opens the stage's fallback page, and Done sends `POST /delete_devices` again with an
+    /// `auth` of the session alone, which the server accepts.
+    @Test func deviceSignOutCompletesThroughSSOFallback() async throws {
+        // Arrange
+        let open = try await Self.launch()
+        open.scene.transport.answer(.post, Self.deleteDevicesPath, status: 200, body: "{}")
+        open.scene.transport.answerOnce(.post, Self.deleteDevicesPath, status: 401, body: Self.challenge(stage: "m.login.sso", session: "sso-session"))
+        let sessions = try await Self.sessions(of: open)
+        let stages = open.session.settings.stages
+        sessions.requestSignOut(of: [Self.oldDevice])
+        sessions.confirmSignOut()
+        await open.scene.settle { stages.state != .idle || sessions.state.notice != nil }
+        let asked = stages.state
+
+        // Act
+        stages.openBrowserPage()
+        await open.scene.settle { Self.browserStep(of: stages.state) == .opened || sessions.state.notice != nil }
+        let afterOpening = Self.browserStep(of: stages.state)
+        stages.finishBrowserStep()
+        await open.scene.settle { sessions.state.notice != nil }
+        let notice = sessions.state.notice
+        let bodies = open.scene.transport.requests(.post, Self.deleteDevicesPath)
+        let opened = try Self.recorder(of: open).openedInBrowser
+        await open.close()
+
+        // Assert
+        let page = try #require(URL(string: "\(Self.homeserver)/_matrix/client/v3/auth/m.login.sso/fallback/web?session=sso-session"))
+        let request = UIAStageRequest(session: try UIASessionID("sso-session"), step: .completeInBrowser(page, .fallback(.sso)), previousAttempt: .none)
+        #expect(asked == .asking(request))
+        #expect(afterOpening == .opened)
+        #expect(opened == [page])
+        #expect(notice == .signedOut(count: 1))
+        #expect(bodies.count == 2)
+        #expect(Self.auth(of: bodies.last) == ["session": "sso-session"])
+    }
+
+    /// Resetting the identity on a server that confirms it on its account page (`m.oauth`, the stage of a
+    /// cross-signing reset): the sheet shows the browser step, Continue in Browser opens the stage's `url`, and Done
+    /// uploads the keys again with an `auth` of exactly the session, which the server accepts; the reset then goes on
+    /// past its authentication, with no sheet left and the action still running its journal. The journal's later steps
+    /// (the own key query, signatures, secret storage, backup) are EI 1.28's and its tests'.
+    @Test func resetIdentityCompletesThroughTheOAuthStage() async throws {
+        // Arrange
+        let open = try await Self.launch()
+        let transport = open.scene.transport
+        let account = "https://offline.invalid/account/reset"
+        transport.answer(.post, Self.uploadPath, status: 200, body: "{}")
+        transport.answerOnce(
+            .post, Self.uploadPath, status: 401,
+            body: #"{"session":"oauth-session","flows":[{"stages":["m.oauth"]}],"params":{"m.oauth":{"url":"\#(account)"}}}"#)
+        transport.answer(.get, pathPrefix: "/_matrix/client/v3/user/", status: 404, body: Self.notFound)
+        transport.answer(.get, "/_matrix/client/v3/room_keys/version", status: 404, body: Self.notFound)
+        let actions = open.session.settings.securityActions
+        let stages = open.session.settings.stages
+        actions.begin(.resetIdentity)
+        actions.confirm()
+        await open.scene.settle { stages.state != .idle || Self.hasFinished(actions.state) }
+        let asked = stages.state
+
+        // Act
+        stages.openBrowserPage()
+        await open.scene.settle { Self.browserStep(of: stages.state) == .opened || Self.hasFinished(actions.state) }
+        let afterOpening = Self.browserStep(of: stages.state)
+        stages.finishBrowserStep()
+        await open.scene.settle { transport.count(.post, Self.uploadPath) >= 2 || stages.state != .idle || Self.hasFinished(actions.state) }
+        let bodies = transport.requests(.post, Self.uploadPath)
+        let sheet = stages.state
+        let action = actions.state
+        let opened = try Self.recorder(of: open).openedInBrowser
+        await open.close()
+
+        // Assert
+        let page = try #require(URL(string: account))
+        let request = UIAStageRequest(session: try UIASessionID("oauth-session"), step: .completeInBrowser(page, .accountManagement), previousAttempt: .none)
+        #expect(asked == .asking(request))
+        #expect(afterOpening == .opened)
+        #expect(opened == [page])
+        #expect(bodies.count == 2)
+        #expect(Self.auth(of: bodies.last) == ["session": "oauth-session"])
+        #expect(sheet == .idle)
+        #expect(action == .running(.resetIdentity))
+    }
+
+    /// Done while the server still lists the browser stage asks again, with the step back at Continue in Browser and
+    /// the sheet saying the server has not confirmed yet; opening the page again and Done then complete the sign-out.
+    @Test func browserStepTheServerHasNotConfirmedIsAskedAgain() async throws {
+        // Arrange
+        let open = try await Self.launch()
+        let transport = open.scene.transport
+        let challenge = Self.challenge(stage: "m.login.sso", session: "sso-session")
+        transport.answer(.post, Self.deleteDevicesPath, status: 200, body: "{}")
+        transport.answerOnce(.post, Self.deleteDevicesPath, status: 401, body: challenge)
+        transport.answerOnce(.post, Self.deleteDevicesPath, status: 401, body: challenge)
+        let sessions = try await Self.sessions(of: open)
+        let stages = open.session.settings.stages
+        sessions.requestSignOut(of: [Self.oldDevice])
+        sessions.confirmSignOut()
+        await open.scene.settle { stages.state != .idle || sessions.state.notice != nil }
+        stages.openBrowserPage()
+        await open.scene.settle { Self.browserStep(of: stages.state) == .opened || sessions.state.notice != nil }
+
+        // Act
+        stages.finishBrowserStep()
+        await open.scene.settle { Self.browserStep(of: stages.state) == .unconfirmed || sessions.state.notice != nil }
+        let unconfirmed = stages.state
+        stages.openBrowserPage()
+        await open.scene.settle { Self.browserStep(of: stages.state) == .opened || sessions.state.notice != nil }
+        stages.finishBrowserStep()
+        await open.scene.settle { sessions.state.notice != nil }
+        let notice = sessions.state.notice
+        let requests = transport.count(.post, Self.deleteDevicesPath)
+        let opened = try Self.recorder(of: open).openedInBrowser
+        await open.close()
+
+        // Assert
+        guard case .asking(let request) = unconfirmed else {
+            Issue.record("the unconfirmed step was not asked again: \(unconfirmed)")
+            return
+        }
+        #expect(request.browser == .unconfirmed)
+        #expect(AuthCopy.stageRejection(request) == "The server hasn't confirmed yet.")
+        #expect(opened.count == 2)
+        #expect(requests == 3)
+        #expect(notice == .signedOut(count: 1))
+    }
+
+    /// A stage type Fabric does not know opens its fallback page, and cancelling the sheet then ends the sign-out as
+    /// cancelled by the user, with nothing sent again.
+    @Test func unknownStageUsesTheFallbackAndCancelEndsTyped() async throws {
+        // Arrange
+        let open = try await Self.launch()
+        open.scene.transport.answer(
+            .post, Self.deleteDevicesPath, status: 401, body: Self.challenge(stage: "org.example.custom", session: "custom-session"))
+        let sessions = try await Self.sessions(of: open)
+        let stages = open.session.settings.stages
+        sessions.requestSignOut(of: [Self.oldDevice])
+        sessions.confirmSignOut()
+        await open.scene.settle { stages.state != .idle || sessions.state.notice != nil }
+        stages.openBrowserPage()
+        await open.scene.settle { Self.browserStep(of: stages.state) == .opened || sessions.state.notice != nil }
+
+        // Act
+        stages.cancel()
+        await open.scene.settle { sessions.state.notice != nil }
+        let notice = sessions.state.notice
+        let requests = open.scene.transport.count(.post, Self.deleteDevicesPath)
+        let opened = try Self.recorder(of: open).openedInBrowser
+        let left = try await open.scene.intentStates("account.deleteDevices", of: open.account.key)
+        await open.close()
+
+        // Assert
+        let page = try #require(URL(string: "\(Self.homeserver)/_matrix/client/v3/auth/org.example.custom/fallback/web?session=custom-session"))
+        #expect(opened == [page])
+        #expect(notice == .cancelled)
+        #expect(requests == 1)
+        #expect(left == [])
+    }
+
+    /// A server that lists an email flow before a password flow gets the password: the sheet asks for it once, and the
+    /// device is signed out with an `m.login.password` stage.
+    @Test func deviceSignOutWithEmailFirstFlowCompletesWithPassword() async throws {
+        // Arrange
+        let open = try await Self.launch()
+        let transport = open.scene.transport
+        transport.answer(.post, Self.deleteDevicesPath, status: 200, body: "{}")
+        transport.answerOnce(
+            .post, Self.deleteDevicesPath, status: 401,
+            body: #"{"session":"mixed","flows":[{"stages":["m.login.email.identity"]},{"stages":["m.login.password"]}],"params":{}}"#)
+        let sessions = try await Self.sessions(of: open)
+        let stages = open.session.settings.stages
+        sessions.requestSignOut(of: [Self.oldDevice])
+        sessions.confirmSignOut()
+        await open.scene.settle { stages.state != .idle || sessions.state.notice != nil }
+        let asked = stages.state
+
+        // Act
+        stages.submitPassword("correct horse")
+        await open.scene.settle { sessions.state.notice != nil }
+        let notice = sessions.state.notice
+        let bodies = transport.requests(.post, Self.deleteDevicesPath)
+        let sheet = stages.state
+        await open.close()
+
+        // Assert
+        guard case .asking(let request) = asked else {
+            Issue.record("the sheet was not asked: \(asked)")
+            return
+        }
+        #expect(request.step == .collectPassword(.user(AppScene.me.rawValue)))
+        #expect(sheet == .idle)
+        #expect(notice == .signedOut(count: 1))
+        #expect(bodies.count == 2)
+        guard case .object(let auth)? = Self.auth(of: bodies.last) else {
+            Issue.record("the second sign-out carried no auth object")
+            return
+        }
+        #expect(auth["type"] == "m.login.password")
+        #expect(auth["session"] == "mixed")
+    }
+
+    /// A server whose only flow needs an email address, which a parked operation cannot validate, ends the sign-out
+    /// with the typed reason without showing the sheet: one request, no stage asked, and no intent left in the lane.
+    @Test func deviceSignOutWithOnlyAnEmailFlowEndsWithoutAsking() async throws {
+        // Arrange
+        let open = try await Self.launch()
+        open.scene.transport.answer(
+            .post, Self.deleteDevicesPath, status: 401, body: Self.challenge(stage: "m.login.email.identity", session: "email-session"))
+        let sessions = try await Self.sessions(of: open)
+        let stages = open.session.settings.stages
+
+        // Act
+        sessions.requestSignOut(of: [Self.oldDevice])
+        sessions.confirmSignOut()
+        await open.scene.settle { sessions.state.notice != nil || stages.state != .idle }
+        let notice = sessions.state.notice
+        let sheet = stages.state
+        let requests = open.scene.transport.count(.post, Self.deleteDevicesPath)
+        let left = try await open.scene.intentStates("account.deleteDevices", of: open.account.key)
+        await open.close()
+
+        // Assert
+        let flows = [UIAFlow(stages: [.emailIdentity])]
+        #expect(notice == .failed(.authenticationUnavailable(.unsupported(flows))))
+        #expect(sheet == .idle)
+        #expect(requests == 1)
+        #expect(left == [])
+    }
+
+    /// The `auth` member of `request`'s JSON body, or `nil` when it has none.
+    static func auth(of request: SeenRequest?) -> JSONValue? {
+        guard case .object(let body)? = request?.json else {
+            return nil
+        }
+        return body["auth"]
+    }
+
+    /// Launches the window over an account with one room and waits until its owner runs.
+    static func launch() async throws -> OpenWindow {
+        let open = try await OpenWindow.launch(rooms: 1)
+        await open.waitUntilOwned()
+        return open
+    }
+
+    /// The window's Settings › Accounts sessions of the shown account, listed with this device and `OLDLAPTOP`; from the
+    /// first sign-out request on, the server lists this device alone, so a sign-out's read-back finds `OLDLAPTOP` gone.
+    static func sessions(of open: OpenWindow) async throws -> SessionsModel {
+        let devicesPath = "/_matrix/client/v3/devices"
+        open.scene.transport.answer(.get, devicesPath, status: 200, body: SettingsCompositionTests.devices(["APPROLEDEV", "OLDLAPTOP"]))
+        open.scene.transport.answer(
+            .get, devicesPath, status: 200, body: SettingsCompositionTests.devices(["APPROLEDEV"]), onceStarted: .post, deleteDevicesPath)
+        open.window.openSettings(.accounts)
+        let sessions = open.session.settings.sessions
+        await open.scene.settle { if case .listed = sessions.state.listing { true } else { false } }
+        return sessions
+    }
+
+    /// A challenge of the one flow `[stage]` in `session`.
+    static func challenge(stage: String, session: String) -> String {
+        #"{"session":"\#(session)","flows":[{"stages":["\#(stage)"]}],"params":{}}"#
+    }
+
+    /// The off-screen recorder of the scene's windows.
+    static func recorder(of open: OpenWindow) throws -> SurfaceRecorder {
+        guard case .offscreen(let recorder) = open.scene.parts.presentation else {
+            throw ParkedAuthenticationSceneError.onScreen
+        }
+        return recorder
+    }
+
+    /// Where the browser step the sheet shows stands, or `nil` when it shows no browser step.
+    static func browserStep(of state: UIAStageState) -> BrowserStepState? {
+        guard case .asking(let request) = state, case .completeInBrowser = request.step else {
+            return nil
+        }
+        return request.browser
+    }
+
+    /// Whether a security action finished.
+    static func hasFinished(_ state: SecurityActionState) -> Bool {
+        if case .finished = state {
+            return true
+        }
+        return false
+    }
+}
+
+/// Why a parked-authentication scene could not be read.
+enum ParkedAuthenticationSceneError: Error {
+    /// The scene's windows are on screen, so nothing records what they would open.
+    case onScreen
+}

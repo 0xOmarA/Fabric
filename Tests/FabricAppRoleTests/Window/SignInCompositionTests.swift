@@ -3,7 +3,6 @@ import FabricAPI
 import FabricAccount
 import FabricAppRole
 import FabricCore
-import FabricJSON
 import FabricRuntime
 import FabricStore
 import FabricTestScratchTesting
@@ -270,139 +269,6 @@ struct SignInCompositionTests {
         #expect(end == .quit)
     }
 
-    /// The registration form of the composed app over a server whose `/register` asks for two `m.login.terms`
-    /// policies: Continue with one policy ticked sends nothing, and once both are ticked the next `/register` carries
-    /// an `auth` of exactly the stage type and the session (`m.login.terms`: "an `auth` dict with just the `type`
-    /// and `session`"), after which the account is created and shown.
-    ///
-    /// Weaker oracle for the server: the wire answers as a homeserver would (the scene has no network).
-    @Test func registrationTermsAreSubmittedOnlyOnceEveryPolicyIsTicked() async throws {
-        // Arrange
-        let scene = try AppScene()
-        Self.scriptRegistration(on: scene.transport, terms: Self.twoPolicies)
-        let composition = scene.composition()
-        let run = scene.launch(composition)
-        await scene.runUntilFirstFrame()
-        await scene.milestones.waitFor("runtimeStarted")
-        let signIn = try #require(composition.signIn)
-        let stages = try await Self.registrationStages(of: signIn, in: scene)
-
-        // Act
-        stages.setAccepted("privacy_policy", true)
-        stages.acceptTerms()
-        let earlyState = stages.state
-        let earlyRequests = scene.transport.count(.post, Self.registerPath)
-        scene.transport.answer(
-            .post, Self.registerPath, status: 200, body: #"{"user_id":"@me:fabric.test","access_token":"issued-token","device_id":"NEWDEVICE"}"#)
-        stages.setAccepted("terms_of_service", true)
-        stages.acceptTerms()
-        await scene.settle { composition.window?.session != nil }
-        let shown = composition.window?.session?.surface.account
-        let bodies = try scene.transport.requests(.post, Self.registerPath).map { try Self.object($0.body) }
-        let end = await scene.quit(composition, run: run)
-
-        // Assert
-        #expect(Self.isAcceptingTerms(earlyState), "\(earlyState)")
-        #expect(earlyRequests == 1)
-        #expect(bodies.count == 2)
-        #expect(bodies.first.map { $0["auth"] == nil } == true)
-        guard case .object(let auth)? = bodies.last?["auth"] else {
-            Issue.record("the second /register carried no auth object")
-            return
-        }
-        #expect(Set(auth.members.map(\.key)) == ["type", "session"])
-        #expect(auth["type"] == "m.login.terms")
-        #expect(auth["session"] == "terms-session")
-        #expect(shown?.userId == AppScene.me)
-        #expect(end == .quit)
-    }
-
-    /// Registration on a server whose terms policy has no `version` stops with the terms notice in the composed app:
-    /// the sheet never shows the stage and no `/register` goes out after the challenge (`m.login.terms`: "registration
-    /// should stop with an error presented to the user").
-    ///
-    /// Weaker oracle for the server: the wire answers as a homeserver would (the scene has no network).
-    @Test func registrationWithInvalidTermsStopsWithTheTermsNotice() async throws {
-        // Arrange
-        let scene = try AppScene()
-        Self.scriptRegistration(on: scene.transport, terms: Self.versionlessPolicy)
-        let composition = scene.composition()
-        let run = scene.launch(composition)
-        await scene.runUntilFirstFrame()
-        await scene.milestones.waitFor("runtimeStarted")
-        let signIn = try #require(composition.signIn)
-        signIn.model.submitServer(Self.server)
-        await scene.settle { if case .discovering = signIn.model.state { false } else { true } }
-        signIn.model.requestRegistration()
-        await scene.settle { signIn.registration != nil }
-        let form = try #require(signIn.registration)
-
-        // Act
-        form.register(username: "me", password: "secret", confirmation: "secret")
-        await scene.settle { if case .filling(.some) = form.state { true } else { false } }
-        let ended = form.state
-        let stagesShown = form.stages.state
-        let requests = scene.transport.count(.post, Self.registerPath)
-        let end = await scene.quit(composition, run: run)
-
-        // Assert
-        let notice = SignInNotice.registrationAbandoned(.invalidParameters(.terms(.policy(id: "tos", .versionMissing))))
-        #expect(ended == .filling(.failed(notice)))
-        #expect(stagesShown == .idle)
-        #expect(requests == 1)
-        #expect(end == .quit)
-    }
-
-    /// The path of `POST /register`.
-    static let registerPath = "/_matrix/client/v3/register"
-
-    /// Terms of two policies, each with an English translation.
-    static let twoPolicies = [
-        #"{"policies":{"privacy_policy":{"version":"1.2","en":{"name":"Privacy Policy","url":"https://offline.invalid/privacy"}},"#,
-        #""terms_of_service":{"version":"2.0","en":{"name":"Terms of Service","url":"https://offline.invalid/tos"}}}}"#,
-    ].joined()
-
-    /// Terms whose one policy has no `version`.
-    static let versionlessPolicy = #"{"policies":{"tos":{"en":{"name":"Terms","url":"https://offline.invalid/tos"}}}}"#
-
-    /// Scripts a password-only homeserver whose names are free and whose `POST /register` answers with a challenge of
-    /// the one flow `[m.login.terms]` in session `terms-session`, with `terms` as the stage's parameters.
-    static func scriptRegistration(on transport: CountingTransport, terms: String) {
-        scriptHomeserver(on: transport, flows: #"[{"type":"m.login.password"}]"#)
-        transport.answer(.get, "/_matrix/client/v3/register/available", status: 200, body: #"{"available":true}"#)
-        transport.answer(
-            .post, registerPath, status: 401,
-            body: #"{"session":"terms-session","flows":[{"stages":["m.login.terms"]}],"params":{"m.login.terms":\#(terms)}}"#)
-    }
-
-    /// Opens the registration form of `signIn`, submits it and returns its stage sheet once the terms stage shows.
-    static func registrationStages(of signIn: SignInSurface, in scene: AppScene) async throws -> UIAStageModel {
-        signIn.model.submitServer(server)
-        await scene.settle { if case .discovering = signIn.model.state { false } else { true } }
-        signIn.model.requestRegistration()
-        await scene.settle { signIn.registration != nil }
-        let form = try #require(signIn.registration)
-        form.register(username: "me", password: "secret", confirmation: "secret")
-        await scene.settle { isAcceptingTerms(form.stages.state) || (form.state != .checkingName && form.state != .registering) }
-        return form.stages
-    }
-
-    /// Whether the sheet shows the terms stage.
-    static func isAcceptingTerms(_ state: UIAStageState) -> Bool {
-        if case .acceptingTerms = state {
-            return true
-        }
-        return false
-    }
-
-    /// The JSON object of a request body.
-    static func object(_ body: [UInt8]) throws -> JSONObject {
-        guard case .object(let object) = try JSONDocument.parse(body).root.value() else {
-            throw RequestBodyNotAnObject()
-        }
-        return object
-    }
-
     /// The server the tests type.
     static let server = "https://offline.invalid"
 
@@ -469,6 +335,3 @@ struct SignInCompositionTests {
         return false
     }
 }
-
-/// A request body that is not a JSON object.
-struct RequestBodyNotAnObject: Error {}

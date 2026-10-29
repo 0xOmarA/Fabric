@@ -21,6 +21,10 @@ nonisolated package enum AuthCopy {
     package static let continueButton = "Continue"
     /// The button that stops what runs.
     package static let cancelButton = "Cancel"
+    /// The button of a browser step that opens its page in the default browser (DESIGN 3.22.12).
+    package static let continueInBrowserButton = "Continue in Browser"
+    /// The button of a browser step whose page is open: the user finished there.
+    package static let doneButton = "Done"
     /// Progress text while the server is looked up.
     package static let discovering = "Looking up the server…"
     /// Progress text while a sign-in runs.
@@ -151,6 +155,17 @@ nonisolated package enum AuthCopy {
         case .accountRestricted(let restriction): restricted(restriction)
         case .cancelled: "The request was cancelled."
         case .internalFault: "Something went wrong inside Fabric."
+        case .authenticationUnavailable(let impasse): authenticationUnavailable(impasse)
+        }
+    }
+
+    /// Why an account operation ended without asking: the server's check of who the user is cannot be finished here
+    /// (`UIAImpasse`).
+    package static func authenticationUnavailable(_ impasse: UIAImpasse) -> String {
+        switch impasse {
+        case .unsupported: "The server asks you to confirm it's you in a way Fabric can't complete here."
+        case .invalidParameters(.terms): "The server sent terms Fabric can't show, so this can't continue. Try again later or contact the server's administrator."
+        case .noProgress: "The server didn't accept Fabric's answer to its check, so this can't continue. Try again later."
         }
     }
 
@@ -190,7 +205,12 @@ nonisolated package enum AuthCopy {
             case .submitURL: "Enter the code in the text message sent to \(pending.number.number)."
             case .serverValidates: "Follow the text message sent to \(pending.number.number), then continue."
             }
-        case .completeInBrowser, .submitDummy, .unsupported: "Continue in the browser."
+        case .completeInBrowser:
+            switch request.browser {
+            case .toOpen, .unconfirmed: "Continue in the browser."
+            case .opened: "Finish in your browser, then click Done."
+            }
+        case .submitDummy, .submitTerms, .unsupported: "Continue in the browser."
         case .invalidParameters(.terms): "The server sent terms Fabric can't show, so this can't continue. Try again later or contact the server's administrator."
         }
     }
@@ -208,11 +228,15 @@ nonisolated package enum AuthCopy {
         }
     }
 
-    /// Why the previous attempt of a stage was refused, or nothing when it was not.
+    /// Why the previous attempt of a stage was refused, or nothing when it was not: a browser step the user clicked
+    /// Done in while the server still lists it says the server has not confirmed yet.
     package static func stageRejection(_ request: UIAStageRequest) -> String? {
+        if case .unconfirmed = request.browser {
+            return "The server hasn't confirmed yet."
+        }
         switch request.previousAttempt {
-        case .none: nil
-        case .rejected: "The server did not accept that. Try again."
+        case .none: return nil
+        case .rejected: return "The server did not accept that. Try again."
         }
     }
 

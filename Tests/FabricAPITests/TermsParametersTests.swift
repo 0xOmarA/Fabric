@@ -57,6 +57,21 @@ struct TermsParametersTests {
             policies.first?.translations.map(\.url.absoluteString) == ["http://example.org/privacy-en", "https://example.org/privacy-de"])
     }
 
+    /// An empty `policies` object is valid (the schema requires only the object): it reads as no policies, and the
+    /// stage is submitted without asking, so no terms page is shown.
+    @Test func emptyPoliciesAreValidAndSubmitTheStageWithoutAsking() throws {
+        // Arrange
+        let challenge = try Self.termsChallenge("{\"policies\":{}}")
+
+        // Act
+        let policies = Result { () throws(TermsParametersProblem) -> [TermsPolicy] in try challenge.params.termsPolicies() }
+        let step = UIAPlanner.next(for: challenge, supported: .fabric, context: try Self.context())
+
+        // Assert
+        #expect(try policies.get().isEmpty)
+        #expect(step == .submitTerms)
+    }
+
     /// When the terms stage comes after another stage of the chosen flow, invalid terms stop the exchange before
     /// the user is asked for that earlier stage, and no other flow is chosen instead.
     @Test func invalidTermsStopBeforeAnEarlierStageIsAsked() throws {
@@ -162,7 +177,6 @@ struct InvalidTermsCase: Sendable, CustomTestStringConvertible {
         InvalidTermsCase(name: "params not an object", params: "\"terms\"", problem: .parametersMissing),
         InvalidTermsCase(name: "no policies", params: "{}", problem: .policiesMissing),
         InvalidTermsCase(name: "policies not an object", params: "{\"policies\":[]}", problem: .policiesMissing),
-        InvalidTermsCase(name: "empty policies", params: "{\"policies\":{}}", problem: .noPolicies),
         InvalidTermsCase(name: "policy not an object", params: "{\"policies\":{\"tos\":\"v1\"}}", problem: .policy(id: "tos", .notAnObject)),
         InvalidTermsCase(
             name: "policy without version", params: "{\"policies\":{\"tos\":{\(english)}}}", problem: .policy(id: "tos", .versionMissing)),

@@ -24,6 +24,16 @@ enum TermsFixtures {
         ]
     }
 
+    /// Challenge parameters whose `policies` object is empty: valid, with nothing to show or accept.
+    static func emptyParams() throws -> UIAParams {
+        try params("{\"m.login.terms\":{\"policies\":{}}}")
+    }
+
+    /// Challenge parameters whose terms object has no `policies` key.
+    static func policylessParams() throws -> UIAParams {
+        try params("{\"m.login.terms\":{}}")
+    }
+
     /// Challenge parameters whose only policy has no `version`.
     static func versionlessParams() throws -> UIAParams {
         try params("{\"m.login.terms\":{\"policies\":{\"tos\":{\"en\":{\"name\":\"Terms\",\"url\":\"https://example.org/tos\"}}}}}")

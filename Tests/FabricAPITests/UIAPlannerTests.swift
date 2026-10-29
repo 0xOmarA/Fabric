@@ -208,6 +208,53 @@ struct UIAPlannerTests {
         #expect(decoded == password)
     }
 
+    /// An `m.login.sso` stage still to do opens its fallback page (`sso_login.md`: "treating the `m.login.sso`
+    /// authentication type the same as any other unknown type"), named by the session; without a session there is no
+    /// page to open, and a flow listing SSO before a password flow is chosen first.
+    @Test func ssoStageOpensItsFallbackPage() throws {
+        // Arrange
+        let context = UIAContext(homeserver: try HomeserverURL(validating: "https://hs.example"), user: .user("@alice:hs.example"))
+        let sso = try Self.challenge(#"{"session":"ses","flows":[{"stages":["m.login.sso"]}]}"#)
+        let sessionless = try Self.challenge(#"{"flows":[{"stages":["m.login.sso"]}]}"#)
+        let ssoFirst = try Self.challenge(#"{"session":"ses","flows":[{"stages":["m.login.sso"]},{"stages":["m.login.password"]}]}"#)
+
+        // Act
+        let opened = UIAPlanner.next(for: sso, supported: .fabric, context: context)
+        let withoutSession = UIAPlanner.next(for: sessionless, supported: .fabric, context: context)
+        let chosen = UIAPlanner.next(for: ssoFirst, supported: .fabric, context: context)
+
+        // Assert
+        let page = try Self.url("https://hs.example/_matrix/client/v3/auth/m.login.sso/fallback/web?session=ses")
+        #expect(SupportedAuthStages.fabric.supports(.sso))
+        #expect(SupportedAuthStages.parkedOperation.supports(.sso))
+        #expect(opened == .completeInBrowser(page, .fallback(.sso)))
+        #expect(withoutSession == .unsupported(sessionless.flows))
+        #expect(chosen == .completeInBrowser(page, .fallback(.sso)))
+    }
+
+    /// A parked operation plans only with stages its sheet can finish: a password flow the server lists after an
+    /// email flow is chosen, an email-only challenge is unsupported, and every stage but the email one stays possible.
+    @Test func parkedOperationStagesLeaveOutTheEmailStage() throws {
+        // Arrange
+        let user = UserIdentifier.user("@alice:example.org")
+        let context = UIAContext(homeserver: try Self.homeserver(), user: user)
+        let emailFirst = try Self.challenge(#"{"session":"s1","flows":[{"stages":["m.login.email.identity"]},{"stages":["m.login.password"]}]}"#)
+        let emailOnly = try Self.challenge(#"{"session":"s2","flows":[{"stages":["m.login.email.identity"]}]}"#)
+        let others: [AuthStageType] = [.password, .terms, .registrationToken, .dummy, .oauth, .sso, .recaptcha, .msisdn, .unknown("org.example.x")]
+
+        // Act
+        let password = UIAPlanner.next(for: emailFirst, supported: .parkedOperation, context: context)
+        let unsupported = UIAPlanner.next(for: emailOnly, supported: .parkedOperation, context: context)
+        let signInChoice = UIAPlanner.next(for: emailFirst, supported: .fabric, context: context)
+
+        // Assert
+        #expect(password == .collectPassword(user))
+        #expect(unsupported == .unsupported(emailOnly.flows))
+        #expect(signInChoice == .collectEmailAddress)
+        #expect(!SupportedAuthStages.parkedOperation.supports(.emailIdentity))
+        #expect(others.allSatisfy(SupportedAuthStages.parkedOperation.supports))
+    }
+
     /// A challenge from JSON text.
     private static func challenge(_ text: String) throws -> UIAChallenge {
         try UIAChallenge(json: try JSONDocument.parse(Array(text.utf8)).root)

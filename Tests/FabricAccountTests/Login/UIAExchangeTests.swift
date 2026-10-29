@@ -1,6 +1,7 @@
 import FabricAPI
 import FabricAccount
 import FabricCore
+import FabricJSON
 import Foundation
 import Testing
 
@@ -272,6 +273,92 @@ struct UIAExchangeTests {
         // Assert
         #expect(action == .stop(.cancelledByUser))
         #expect(exchange.state == .abandoned(.cancelledByUser))
+    }
+
+    /// Terms whose `policies` object is empty are submitted at once as `m.login.terms` with the session, without
+    /// asking; a server that asks for them again with nothing more completed stops the exchange instead of a loop.
+    @Test func emptyTermsAreSubmittedOnceWithoutAsking() throws {
+        // Arrange
+        let session = try UIASessionID("session-9")
+        var exchange = UIAExchange(context: try Self.context())
+        let challenge = UIAChallenge(session: session, flows: [UIAFlow(stages: [.terms])], params: try TermsFixtures.emptyParams())
+        let first = exchange.receive(challenge)
+
+        // Act
+        let second = exchange.receive(challenge)
+
+        // Assert
+        guard case .submit(let auth) = first else {
+            Issue.record("the empty terms were not submitted: \(first)")
+            return
+        }
+        #expect(auth.jsonValue() == ["type": "m.login.terms", "session": "session-9"])
+        #expect(second == .stop(.noProgress(.terms)))
+        #expect(exchange.state == .abandoned(.noProgress(.terms)))
+    }
+
+    /// Terms without a `policies` key stay invalid: the exchange stops with the typed problem and submits nothing.
+    @Test func termsWithoutAPoliciesKeyStopWithoutSubmitting() throws {
+        // Arrange
+        var exchange = UIAExchange(context: try Self.context())
+        let challenge = UIAChallenge(
+            session: try UIASessionID("session-10"), flows: [UIAFlow(stages: [.terms])], params: try TermsFixtures.policylessParams())
+
+        // Act
+        let action = exchange.receive(challenge)
+
+        // Assert
+        #expect(action == .stop(.invalidParameters(.terms(.policiesMissing))))
+    }
+
+    /// An `m.login.sso` stage opens its fallback page; once the browser closes the request goes again with an `auth`
+    /// of the session alone, no `type`; a later challenge that still lists the stage opens the page again rather than
+    /// resubmitting by itself.
+    @Test func ssoStageResubmitsTheSessionOnlyAfterTheBrowserCloses() throws {
+        // Arrange
+        let session = try UIASessionID("ses")
+        var exchange = UIAExchange(context: try Self.context())
+        let challenge = UIAChallenge(session: session, flows: [UIAFlow(stages: [.sso])])
+        let page = try #require(URL(string: "https://example.org/_matrix/client/v3/auth/m.login.sso/fallback/web?session=ses"))
+
+        // Act
+        let opened = exchange.receive(challenge)
+        let resubmitted = exchange.browserClosed()
+        let again = exchange.receive(challenge)
+
+        // Assert
+        guard case .submit(let auth) = resubmitted else {
+            Issue.record("the closed page did not resubmit: \(resubmitted)")
+            return
+        }
+        #expect(opened == .openBrowser(page, .fallback(.sso)))
+        #expect(auth.jsonValue() == ["session": "ses"])
+        #expect(again == .openBrowser(page, .fallback(.sso)))
+    }
+
+    /// A pending browser step takes the sheet's answers: Continue in Browser opens its page, Done resubmits with the
+    /// session alone, and any other answer asks again.
+    @Test func browserStepTakesContinueInBrowserAndDone() throws {
+        // Arrange
+        let session = try UIASessionID("session-11")
+        let challenge = UIAChallenge(session: session, flows: [UIAFlow(stages: [.sso])])
+        let page = try #require(URL(string: "https://example.org/_matrix/client/v3/auth/m.login.sso/fallback/web?session=session-11"))
+        var opening = UIAExchange(context: try Self.context())
+        var finishing = UIAExchange(context: try Self.context())
+        var mistaken = UIAExchange(context: try Self.context())
+        _ = opening.receive(challenge)
+        _ = finishing.receive(challenge)
+        _ = mistaken.receive(challenge)
+
+        // Act
+        let opened = opening.answer(.openBrowserPage)
+        let finished = finishing.answer(.browserFinished)
+        let askedAgain = mistaken.answer(.password(Passphrase("hunter2")))
+
+        // Assert
+        #expect(opened == .openBrowser(page, .fallback(.sso)))
+        #expect(finished == .submit(UIAAuthData(session: session, stage: .sessionOnly)))
+        #expect(askedAgain == .ask(UIAStageRequest(session: session, step: .completeInBrowser(page, .fallback(.sso)), previousAttempt: .none)))
     }
 
     /// The context of the tests: alice on example.org.

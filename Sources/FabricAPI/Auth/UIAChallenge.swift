@@ -123,17 +123,15 @@ package struct UIAParams: JSONCodable, Sendable, Hashable {
 
     /// The policies of `m.login.terms`, in the server's order, each with every translation the server sent. The spec
     /// says registration stops with an error when a parameter is invalid (`m.login.terms_params.yaml`), so nothing is
-    /// left out: missing or malformed parameters, an empty policy list, a policy without a `version` or a translation,
-    /// or a translation without a `name` or a usable `url` throw the problem instead.
+    /// left out: missing or malformed parameters, a policy without a `version` or a translation, or a translation
+    /// without a `name` or a usable `url` throw the problem instead. An empty `policies` object is valid (the schema
+    /// requires only the object) and reads as no policies: there is nothing to show or accept.
     package func termsPolicies() throws(TermsParametersProblem) -> [TermsPolicy] {
         guard case .object(let params)? = raw[JSONKey(AuthStageType.terms.wireValue)] else {
             throw .parametersMissing
         }
         guard case .object(let policies)? = params["policies"] else {
             throw .policiesMissing
-        }
-        guard !policies.members.isEmpty else {
-            throw .noPolicies
         }
         var read: [TermsPolicy] = []
         for member in policies.members {
@@ -290,8 +288,6 @@ package enum TermsParametersProblem: Error, Sendable, Hashable {
     case parametersMissing
     /// The stage's parameters have no `policies` object.
     case policiesMissing
-    /// `policies` lists no policy.
-    case noPolicies
     /// The policy of this identifier is unusable.
     case policy(id: String, TermsPolicyProblem)
 }

@@ -48,11 +48,9 @@ package struct UIAExchange: Sendable {
         case .invalidParameters(let problem):
             return stop(.invalidParameters(problem))
         case .submitDummy:
-            if case .dummy(let completedBefore) = lastAutomatic, completedBefore == challenge.completed {
-                return stop(.noProgress(.dummy))
-            }
-            lastAutomatic = .dummy(completedBefore: challenge.completed)
-            return submit(.dummy, kind: .stage(.dummy), session: challenge.session)
+            return automatic(.dummy, stage: .dummy, challenge: challenge)
+        case .submitTerms:
+            return automatic(.terms, stage: .terms, challenge: challenge)
         case .completeInBrowser(let url, let stage):
             state = .awaitingStage(request)
             return .openBrowser(url, stage)
@@ -64,7 +62,9 @@ package struct UIAExchange: Sendable {
     }
 
     /// The user's `answer` to the pending stage request. An answer that does not fit the request asks again;
-    /// an answer with no request pending ends the exchange as cancelled.
+    /// an answer with no request pending ends the exchange as cancelled. A browser step pending after `receive`
+    /// (`openBrowser`) takes Continue in Browser, which opens its page, and Done, which resubmits as
+    /// `browserClosed()` does: a parked operation's sheet answers its browser steps this way.
     package mutating func answer(_ answer: UIAAnswer) -> UIAAction {
         guard case .awaitingStage(let request) = state else {
             return stop(.cancelledByUser)
@@ -100,9 +100,13 @@ package struct UIAExchange: Sendable {
             case .serverValidates: return submitPhone(pending, session: request.session)
             case .submitURL: return .ask(request)
             }
+        case (.completeInBrowser(let url, let stage), .openBrowserPage):
+            return .openBrowser(url, stage)
+        case (.completeInBrowser, .browserFinished):
+            return browserClosed()
         case (.collectPassword, _), (.collectRegistrationToken, _), (.acceptTerms, _), (.collectEmailAddress, _),
             (.awaitEmailValidation, _), (.collectPhoneNumber, _), (.awaitPhoneValidation, _), (.completeInBrowser, _),
-            (.submitDummy, _), (.unsupported, _), (.invalidParameters, _):
+            (.submitDummy, _), (.submitTerms, _), (.unsupported, _), (.invalidParameters, _):
             return .ask(request)
         }
     }
@@ -186,13 +190,24 @@ package struct UIAExchange: Sendable {
         return submit(.msisdn(credentials), kind: .stage(.msisdn), session: session)
     }
 
-    /// Moves to `submitting` and returns the `auth` object to send.
+    /// Submits a stage Fabric answers without asking (`m.login.dummy`, or `m.login.terms` whose policies are empty),
+    /// or stops with `noProgress` when the server asks for the same stage again without completing anything since,
+    /// so an automatic answer is never sent in a loop.
+    private mutating func automatic(_ submission: UIAStageSubmission, stage: AuthStageType, challenge: UIAChallenge) -> UIAAction {
+        let sent = AutomaticSubmission.stage(stage, completedBefore: challenge.completed)
+        if lastAutomatic == sent {
+            return stop(.noProgress(stage))
+        }
+        let action = submit(submission, kind: .stage(stage), session: challenge.session)
+        lastAutomatic = sent
+        return action
+    }
+
+    /// Moves to `submitting` and returns the `auth` object to send; `automatic(_:stage:challenge:)` records an
+    /// automatic submission after it.
     private mutating func submit(_ stage: UIAStageSubmission, kind: UIAStageKind, session: UIASessionID?) -> UIAAction {
         state = .submitting(kind)
-        switch kind {
-        case .stage(.dummy): break
-        case .initialRequest, .stage, .sessionOnly: lastAutomatic = .none
-        }
+        lastAutomatic = .none
         return .submit(UIAAuthData(session: session, stage: stage))
     }
 
@@ -222,11 +237,12 @@ package enum UIAAction: Sendable, Equatable {
 }
 
 /// The last automatic submission of an exchange.
-private enum AutomaticSubmission: Sendable {
+private enum AutomaticSubmission: Sendable, Equatable {
     /// None since the last user-answered stage.
     case none
-    /// `m.login.dummy`, sent when the server had completed these stages.
-    case dummy(completedBefore: [AuthStageType])
+    /// This stage (`m.login.dummy`, or `m.login.terms` without policies), sent when the server had completed these
+    /// stages.
+    case stage(AuthStageType, completedBefore: [AuthStageType])
 }
 
 /// Which text message a phone token request asks for.
