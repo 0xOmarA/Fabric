@@ -23,13 +23,13 @@ struct PixelGrid: Equatable {
     /// The pixels of `rep`, converted into sRGB if it is in another colour space. A render's bitmap
     /// (`GalleryRenderer.blankBitmap`) already has the grid's layout, so its bytes are taken as they are.
     init(_ rep: NSBitmapImageRep) throws(PixelGridError) {
-        guard let image = rep.cgImage else {
-            throw .unreadable
-        }
-        if let grid = Self(layoutOf: image) {
-            self = grid
-        } else {
+        let direct = autoreleasepool { rep.cgImage.flatMap { Self(layoutOf: $0) } }
+        if let direct {
+            self = direct
+        } else if let image = rep.cgImage {
             try self.init(image: image)
+        } else {
+            throw .unreadable
         }
     }
 
@@ -64,20 +64,21 @@ struct PixelGrid: Equatable {
     /// A grid of `width` by `height` pixels that `draw` paints, as the current graphics context, into a transparent
     /// 8-bit RGBA sRGB bitmap (`GalleryRenderer.blankBitmap`), read back as bytes.
     private init(width: Int, height: Int, draw: (NSGraphicsContext) -> Void) throws(PixelGridError) {
-        guard let rep = try? GalleryRenderer.blankBitmap(pixelsWide: width, pixelsHigh: height), let context = NSGraphicsContext(bitmapImageRep: rep) else {
-            throw .unreadable
-        }
-        NSGraphicsContext.saveGraphicsState()
-        NSGraphicsContext.current = context
-        draw(context)
-        context.flushGraphics()
-        NSGraphicsContext.restoreGraphicsState()
-        guard let drawn = rep.cgImage, let data = drawn.dataProvider?.data as Data?, drawn.bitsPerPixel == 32, drawn.alphaInfo == .premultipliedLast,
-            drawn.width == width, drawn.height == height, data.count >= drawn.bytesPerRow * height
-        else {
-            throw .unreadable
-        }
-        self.init(width: width, height: height, bytesPerRow: drawn.bytesPerRow, bytes: [UInt8](data))
+        // In its own autorelease pool, so the drawing bitmap and its copies go now, not when the run loop drains.
+        self = try autoreleasepool { () -> Result<PixelGrid, PixelGridError> in
+            guard let rep = try? GalleryRenderer.blankBitmap(pixelsWide: width, pixelsHigh: height), let context = NSGraphicsContext(bitmapImageRep: rep) else {
+                return .failure(.unreadable)
+            }
+            NSGraphicsContext.saveGraphicsState()
+            NSGraphicsContext.current = context
+            draw(context)
+            context.flushGraphics()
+            NSGraphicsContext.restoreGraphicsState()
+            guard let drawn = rep.cgImage, let grid = PixelGrid(layoutOf: drawn), grid.width == width, grid.height == height else {
+                return .failure(.unreadable)
+            }
+            return .success(grid)
+        }.get()
     }
 
     /// The colour at (`x`, `y`) with its alpha, un-premultiplied; transparent black outside the grid.

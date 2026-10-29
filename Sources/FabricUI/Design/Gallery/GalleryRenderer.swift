@@ -94,10 +94,25 @@ package enum GalleryRenderer {
 
     /// Lays `sheet` out in `appearance` in a borderless window that is never ordered in, made ready for caching
     /// (`OffscreenLabels`, `OffscreenGlass`) so its sidecar records what a render draws, and hands it to `body`; the
-    /// window is closed afterwards whatever `body` did.
-    private static func withSheet<Result>(
-        _ sheet: GallerySheet, appearance: DesignAppearance, _ body: (PlacedSheet) throws(GalleryRenderError) -> Result
-    ) throws(GalleryRenderError) -> Result {
+    /// window is closed afterwards whatever `body` did. It all runs in its own autorelease pool: a sheet's window,
+    /// views and drawing buffers (tens of megabytes at scale 2) go when the step ends, not when the caller's run loop
+    /// next drains, so a run of renders on the main actor does not pile them up.
+    private static func withSheet<Value>(
+        _ sheet: GallerySheet, appearance: DesignAppearance, _ body: (PlacedSheet) throws(GalleryRenderError) -> Value
+    ) throws(GalleryRenderError) -> Value {
+        try autoreleasepool { () -> Result<Value, GalleryRenderError> in
+            do throws(GalleryRenderError) {
+                return .success(try placed(sheet, appearance: appearance, body))
+            } catch {
+                return .failure(error)
+            }
+        }.get()
+    }
+
+    /// The body of `withSheet(_:appearance:_:)`, inside its autorelease pool.
+    private static func placed<Value>(
+        _ sheet: GallerySheet, appearance: DesignAppearance, _ body: (PlacedSheet) throws(GalleryRenderError) -> Value
+    ) throws(GalleryRenderError) -> Value {
         let options = options(for: appearance)
         let cells = ComponentGallery.cells(of: sheet, appearance: appearance, options: options)
         let layout = SheetLayout(cells: cells, width: sheetWidth, cellWidth: cellWidth, padding: padding, captionHeight: captionHeight)
