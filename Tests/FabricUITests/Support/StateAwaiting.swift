@@ -32,6 +32,35 @@ func awaitState<State: Equatable>(of model: StateModel<State>, where predicate: 
     }
 }
 
+/// Waits until `condition` holds over the observable state it reads, for a test that has to stop on whichever of
+/// several models moves first: the registration form failing or its stage sheet asking, say. A wait on one model
+/// alone hangs when the behaviour is wrong and the other model moves instead; this one ends on that move, so the
+/// test's assertions name the wrong outcome.
+///
+/// Like `awaitState`, it is driven by observation: it evaluates `condition`, and when it refuses, suspends until
+/// observation reports a change to anything the evaluation read, so there is no sleep and no polling.
+@MainActor
+func awaitCondition(_ condition: () -> Bool) async {
+    while true {
+        if condition() || Task.isCancelled {
+            return
+        }
+        let wake = ChangeWake()
+        await withTaskCancellationHandler {
+            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+                withObservationTracking {
+                    _ = condition()
+                } onChange: {
+                    wake.fire()
+                }
+                wake.park(continuation)
+            }
+        } onCancel: {
+            wake.fire()
+        }
+    }
+}
+
 /// Suspends the calling task until `condition` holds, giving other tasks the thread in between, and returns early
 /// when the task is cancelled (the test's time limit passed), so a condition that never comes true fails the
 /// test's assertions instead of hanging the suite.

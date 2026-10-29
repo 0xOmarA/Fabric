@@ -45,7 +45,7 @@ struct RegistrationTermsTests {
         let model = composed.model
         let stages = composed.stages
         model.register(username: "ada", password: "pw", confirmation: "pw")
-        _ = await awaitState(of: stages) { if case .acceptingTerms = $0 { true } else { false } }
+        await awaitCondition { Self.isAcceptingTerms(stages.state) || Self.hasFailed(model.state) }
 
         // Act
         stages.setAccepted("privacy_policy", true)
@@ -53,7 +53,8 @@ struct RegistrationTermsTests {
         let early = (state: stages.state, requests: server.registerBodies.count)
         stages.setAccepted("terms_of_service", true)
         stages.acceptTerms()
-        let end = await awaitState(of: model) { if case .completed = $0 { true } else { false } }
+        await awaitCondition { Self.hasEnded(model.state) || stages.state != .idle }
+        let end = model.state
 
         // Assert
         guard case .acceptingTerms = early.state else {
@@ -86,14 +87,40 @@ struct RegistrationTermsTests {
 
         // Act
         model.register(username: "ada", password: "pw", confirmation: "pw")
-        let end = await awaitState(of: model) { if case .filling(.some) = $0 { true } else { false } }
+        await awaitCondition { Self.hasFailed(model.state) || stages.state != .idle }
+        let end = model.state
+        let sheet = stages.state
 
         // Assert
         let notice = SignInNotice.registrationAbandoned(.invalidParameters(.terms(.policy(id: "tos", .versionMissing))))
+        #expect(sheet == .idle, "the sheet showed invalid terms: \(sheet)")
         #expect(end == .filling(.failed(notice)))
         #expect(AuthCopy.registrationProblem(.failed(notice)) == AuthCopy.termsUnusable)
         #expect(server.registerBodies.count == 1)
-        #expect(stages.state == .idle)
+    }
+
+    /// Whether the sheet shows the terms stage.
+    private static func isAcceptingTerms(_ state: UIAStageState) -> Bool {
+        if case .acceptingTerms = state {
+            return true
+        }
+        return false
+    }
+
+    /// Whether the form shows a failure.
+    private static func hasFailed(_ state: RegistrationFormState) -> Bool {
+        if case .filling(.some) = state {
+            return true
+        }
+        return false
+    }
+
+    /// Whether the registration ended, created or failed.
+    private static func hasEnded(_ state: RegistrationFormState) -> Bool {
+        if case .completed = state {
+            return true
+        }
+        return hasFailed(state)
     }
 }
 
