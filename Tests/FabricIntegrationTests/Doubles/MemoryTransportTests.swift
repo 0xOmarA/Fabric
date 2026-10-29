@@ -166,7 +166,7 @@ struct MemoryTransportTests {
     private static func request(_ url: String, destination: BodyDestination = .memory) throws -> TransportRequest {
         TransportRequest(
             method: .get, url: try #require(URL(string: url)), headers: [], authorization: .none, body: .none,
-            session: .api, backstop: .seconds(30), destination: destination)
+            session: .api, backstop: .after(.seconds(30)), destination: destination)
     }
 
     /// A whole-body download plan writing to `url`.

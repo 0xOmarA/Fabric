@@ -109,37 +109,38 @@ private struct FakeTransfersState {
     var waiters: [RequestWaiter] = []
 }
 
-/// One download held until its task is cancelled.
+/// One download held until its task is cancelled: a tracked wait (backbone 3.7), so a held download leaves the
+/// repository's activity quiescent and its cancellation counts it busy again until the fetch has reported back.
 private final class HeldDownload: Sendable {
-    /// The parked continuation, or whether cancellation came first.
+    /// The parked waiter, or whether cancellation came first.
     private let state = Mutex(HoldState.open)
 
     /// Parks until `cancel()`.
     func wait() async {
-        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+        await TrackedContinuation.wait { (resumer: TrackedResumer<Void, Never>) in
             let cancelled = state.withLock { state -> Bool in
                 guard case .open = state else {
                     return true
                 }
-                state = .parked(continuation)
+                state = .parked(resumer)
                 return false
             }
             if cancelled {
-                continuation.resume()
+                resumer.resume(returning: ())
             }
         }
     }
 
     /// Ends the wait.
     func cancel() {
-        let parked = state.withLock { state -> CheckedContinuation<Void, Never>? in
+        let parked = state.withLock { state -> TrackedResumer<Void, Never>? in
             defer { state = .cancelled }
-            guard case .parked(let continuation) = state else {
+            guard case .parked(let resumer) = state else {
                 return nil
             }
-            return continuation
+            return resumer
         }
-        parked?.resume()
+        parked?.resume(returning: ())
     }
 }
 
@@ -148,7 +149,7 @@ private enum HoldState {
     /// Neither parked nor cancelled.
     case open
     /// Parked.
-    case parked(CheckedContinuation<Void, Never>)
+    case parked(TrackedResumer<Void, Never>)
     /// Cancelled.
     case cancelled
 }

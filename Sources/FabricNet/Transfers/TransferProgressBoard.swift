@@ -9,7 +9,9 @@ internal import Synchronization
 /// supervisor as liveness, so a slow download is progress, not a stall; the media and send paths subscribe
 /// by transfer for their progress bars. Each key publishes at most 10 times a second, plus the final count;
 /// streams buffer only the newest value, and nothing is persisted (after a restart the UI shows "resuming"
-/// until bytes flow). A `Mutex`-guarded class because the transport reports from its own threads.
+/// until bytes flow). A `Mutex`-guarded class because the transport reports from its own threads. The streams are
+/// `TrackedStream`s (backbone 3.7): a follower parked with nothing to read is idle to a manual clock, and a
+/// publication counts it busy before it resumes.
 ///
 /// No continuation is ever yielded to while `state` is held: a yield resumes the waiting task and so needs
 /// that task's status lock, while a task being cancelled holds its status lock and runs the stream's
@@ -24,34 +26,34 @@ package final class TransferProgressBoard: Sendable {
     /// publishers take it, and always before `state`.
     private let delivery = Mutex(())
     /// The coordinator's clock, for the publication rate.
-    private let clock: NetClock
+    private let clock: OpenedClock
 
     /// The fastest a key publishes.
     static let minimumInterval: Duration = .milliseconds(100)
 
     /// An empty board on `clock`.
-    package init(clock: NetClock) {
+    package init(clock: OpenedClock) {
         self.clock = clock
     }
 
-    /// The progress of one transfer, starting with its latest value when it is running.
-    package func progress(of transfer: TransferID) -> AsyncStream<TransferProgress> {
-        let (stream, continuation) = AsyncStream.makeStream(of: TransferProgress.self, bufferingPolicy: .bufferingNewest(1))
+    /// The progress of one transfer, starting with its latest value when it is running; a tracked stream.
+    package func progress(of transfer: TransferID) -> TrackedStream<TransferProgress> {
+        let pair = TrackedStream<TransferProgress>.makeStream(bufferingPolicy: .bufferingNewest(1))
         let id = state.withLock { state in
-            state.subscribe(continuation, to: .transfer(transfer), replaying: state.latestTransfer[transfer])
+            state.subscribe(pair.continuation, to: .transfer(transfer), replaying: state.latestTransfer[transfer])
         }
-        continuation.onTermination = { [weak self] _ in self?.state.withLock { $0.unsubscribe(id) } }
-        return stream
+        pair.continuation.onTermination = { [weak self] _ in self?.state.withLock { $0.unsubscribe(id) } }
+        return pair.stream
     }
 
-    /// The received byte counts of every request carrying `trace`, starting with the latest one.
-    package func receivedBytes(of trace: TraceID) -> AsyncStream<ReceivedBytes> {
-        let (stream, continuation) = AsyncStream.makeStream(of: ReceivedBytes.self, bufferingPolicy: .bufferingNewest(1))
+    /// The received byte counts of every request carrying `trace`, starting with the latest one; a tracked stream.
+    package func receivedBytes(of trace: TraceID) -> TrackedStream<ReceivedBytes> {
+        let pair = TrackedStream<ReceivedBytes>.makeStream(bufferingPolicy: .bufferingNewest(1))
         let id = state.withLock { state in
-            state.subscribe(continuation, to: .trace(trace), replaying: state.latestReceived[trace])
+            state.subscribe(pair.continuation, to: .trace(trace), replaying: state.latestReceived[trace])
         }
-        continuation.onTermination = { [weak self] _ in self?.state.withLock { $0.unsubscribe(id) } }
-        return stream
+        pair.continuation.onTermination = { [weak self] _ in self?.state.withLock { $0.unsubscribe(id) } }
+        return pair.stream
     }
 
     /// Records the received total of a request; published when due or `final`.
@@ -145,9 +147,9 @@ private enum BoardKey: Hashable {
 /// One subscriber.
 private enum Subscriber {
     /// A transfer progress stream.
-    case transfer(AsyncStream<TransferProgress>.Continuation)
+    case transfer(TrackedStream<TransferProgress>.Continuation)
     /// A received-bytes stream.
-    case received(AsyncStream<ReceivedBytes>.Continuation)
+    case received(TrackedStream<ReceivedBytes>.Continuation)
 }
 
 /// The board's mutable state.
@@ -161,14 +163,14 @@ private struct BoardState {
     /// The latest count of running requests by trace.
     var latestReceived: [TraceID: ReceivedBytes] = [:]
     /// When each key last published.
-    var lastPublished: [BoardKey: NetInstant] = [:]
+    var lastPublished: [BoardKey: ClockReading] = [:]
     /// The next subscription number.
     var nextID = 0
 
     /// Adds a transfer subscriber and replays the latest value. Yielding under the lock is safe here because
     /// the stream has not been handed out yet, so no task can be waiting on it.
     mutating func subscribe(
-        _ continuation: AsyncStream<TransferProgress>.Continuation, to key: BoardKey, replaying latest: TransferProgress?
+        _ continuation: TrackedStream<TransferProgress>.Continuation, to key: BoardKey, replaying latest: TransferProgress?
     ) -> Int {
         latest.map { _ = continuation.yield($0) }
         return add(.transfer(continuation), to: key)
@@ -177,7 +179,7 @@ private struct BoardState {
     /// Adds a received-bytes subscriber and replays the latest value, under the lock for the same reason as
     /// the transfer variant.
     mutating func subscribe(
-        _ continuation: AsyncStream<ReceivedBytes>.Continuation, to key: BoardKey, replaying latest: ReceivedBytes?
+        _ continuation: TrackedStream<ReceivedBytes>.Continuation, to key: BoardKey, replaying latest: ReceivedBytes?
     ) -> Int {
         latest.map { _ = continuation.yield($0) }
         return add(.received(continuation), to: key)
@@ -195,7 +197,7 @@ private struct BoardState {
     }
 
     /// Whether `key` may publish at `now`; records the publication when it may.
-    mutating func due(_ key: BoardKey, now: NetInstant, publication: Publication) -> Bool {
+    mutating func due(_ key: BoardKey, now: ClockReading, publication: Publication) -> Bool {
         let allowed: Bool =
             switch publication {
             case .final: true
@@ -208,7 +210,7 @@ private struct BoardState {
     }
 
     /// The transfer progress streams following `key`, for the caller to yield to once the lock is released.
-    func transferRecipients(of key: BoardKey) -> [AsyncStream<TransferProgress>.Continuation] {
+    func transferRecipients(of key: BoardKey) -> [TrackedStream<TransferProgress>.Continuation] {
         (subscribers[key]?.values).map { subscribers in
             subscribers.compactMap { subscriber in
                 guard case .transfer(let continuation) = subscriber else {
@@ -220,7 +222,7 @@ private struct BoardState {
     }
 
     /// The received-bytes streams following `key`, for the caller to yield to once the lock is released.
-    func receivedRecipients(of key: BoardKey) -> [AsyncStream<ReceivedBytes>.Continuation] {
+    func receivedRecipients(of key: BoardKey) -> [TrackedStream<ReceivedBytes>.Continuation] {
         (subscribers[key]?.values).map { subscribers in
             subscribers.compactMap { subscriber in
                 guard case .received(let continuation) = subscriber else {
