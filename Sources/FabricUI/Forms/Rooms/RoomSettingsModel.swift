@@ -202,7 +202,8 @@ package final class RoomSettingsModel: StateModel<RoomSettingsState> {
     private var queue: [RoomSettingChange] = []
     /// The results so far.
     private var results: [RoomSettingResult] = []
-    /// What the save being confirmed does to the photo; `unchanged` outside a save.
+    /// What the latest save does to the photo, kept while the guest and encryption questions are open; every save sets
+    /// it, so a declined question's photo never reaches a later save.
     private var photo = RoomPhotoEdit.unchanged
 
     /// A form for `room` showing `settings`, for an account of `capabilities` (a full account's unless said otherwise).
@@ -296,7 +297,6 @@ package final class RoomSettingsModel: StateModel<RoomSettingsState> {
         guard case .confirmingGuestsOff = state else {
             return
         }
-        photo = .unchanged
         move(to: .editing(current))
     }
 
@@ -323,7 +323,6 @@ package final class RoomSettingsModel: StateModel<RoomSettingsState> {
         guard case .confirmingEncryption = state else {
             return
         }
-        photo = .unchanged
         move(to: .editing(current))
     }
 
@@ -338,7 +337,6 @@ package final class RoomSettingsModel: StateModel<RoomSettingsState> {
     /// Starts making `changes`, unless the account stopped being offered room settings while a confirmation was open:
     /// then the form shows the settings as they are and nothing is changed.
     private func begin(_ changes: [RoomSettingChange]) {
-        photo = .unchanged
         guard changeAvailability == .offered else {
             move(to: .editing(current))
             return

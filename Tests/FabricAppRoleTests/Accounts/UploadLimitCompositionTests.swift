@@ -28,6 +28,8 @@ import Testing
 struct UploadLimitCompositionTests {
     /// The room.
     static let room = try! RoomId("!room0:fabric.test")
+    /// Another room, whose lane a file let through in `room` cannot hold.
+    static let otherRoom = try! RoomId("!room1:fabric.test")
     /// `GET /_matrix/client/v1/media/config`.
     static let configPath = "/_matrix/client/v1/media/config"
     /// `POST /_matrix/media/v1/create`.
@@ -36,18 +38,19 @@ struct UploadLimitCompositionTests {
     static let uploadPrefix = "/_matrix/media/v3/upload"
 
     /// The server states 1000 bytes: the composer's 2000-byte file is refused as too large before anything is staged,
-    /// and a 2000-byte file already staged ends blocked with the limit; no media ID is created and nothing is uploaded.
-    /// The server would refuse such an upload `413 M_TOO_LARGE`, so a file let through ends failed instead.
+    /// and a 2000-byte file already staged ends blocked with the limit in another room; no media ID is created and
+    /// nothing is uploaded. The server would refuse such an upload `413 M_TOO_LARGE`, so a file let through ends failed
+    /// instead, and the two files are in different rooms, so one let through never holds the other's lane.
     @Test func fileOverTheServersLimitIsBlockedBeforeUpload() async throws {
         // Arrange
-        let open = try await OpenWindow.launch(rooms: 1) { scene, _ in
+        let open = try await OpenWindow.launch(rooms: 2) { scene, _ in
             scene.transport.answer(.get, Self.configPath, status: 200, body: #"{"m.upload.size":1000}"#)
             Self.scriptUploads(scene.transport, uploadStatus: 413, uploadBody: #"{"errcode":"M_TOO_LARGE","error":"too large"}"#)
         }
         await open.waitUntilOwned()
         let surface = open.session.surface
         let limit = await Self.recordedLimit(of: surface)
-        let send = try Self.media(try Self.stage(count: 2_000, for: open))
+        let send = try Self.media(try Self.stage(count: 2_000, for: open), in: Self.otherRoom)
 
         // Act
         let prepared = await MediaSends(media: surface.media, sends: surface.sends)
@@ -176,8 +179,8 @@ struct UploadLimitCompositionTests {
         return try StagedUpload(name: name, size: Int64(count), mimeType: "application/octet-stream", encryption: encryption)
     }
 
-    /// A file message of `file` into the room.
-    static func media(_ file: StagedUpload) throws -> SendRoomEventCommand {
+    /// A file message of `file` into `room`.
+    static func media(_ file: StagedUpload, in room: RoomId) throws -> SendRoomEventCommand {
         SendRoomEventCommand(
             room: room, transaction: .generate(), eventType: try EventType("m.room.message"),
             content: JSONObject(members: [JSONObject.Member(key: "msgtype", value: "m.file"), JSONObject.Member(key: "body", value: "big.bin")]),

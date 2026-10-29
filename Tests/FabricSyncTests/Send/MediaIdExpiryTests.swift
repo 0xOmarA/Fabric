@@ -124,8 +124,8 @@ struct MediaIdExpiryTests {
 
         // Assert
         #expect(created.count == 2)
-        #expect(uploads.map(\.uri) == [created[1]])
-        #expect(try Self.sentURL(in: harness) == created[1].rawValue)
+        #expect(uploads.map(\.uri) == Array(created.dropFirst()))
+        #expect(try Self.sentURL(in: harness) == created.last?.rawValue)
     }
 
     /// A media ID whose stated `unused_expires_at` is still ahead on the homeserver's clock is used as it is: one

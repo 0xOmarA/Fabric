@@ -88,7 +88,7 @@ struct RoomPhotoSendTests {
         #expect((try? killed.get()) == nil)
         #expect(writesBeforeRestart == 0)
         #expect(created.count == 1)
-        #expect(harness.server.uploads.map(\.uri) == [created[0], created[0]])
+        #expect(harness.server.uploads.map { Optional($0.uri) } == [created.first, created.first])
         #expect(harness.server.stateWrites.count == 1)
         #expect(harness.server.stateWrites.first?.json == Self.avatar(url: created.first, size: Self.image.count))
     }
