@@ -223,10 +223,12 @@ enum ScriptedEndpoint: Hashable, Sendable {
     case event
     /// `/state`.
     case state
-    /// `/relations/{eventId}/{relType}`.
+    /// `/relations/{eventId}`, the thread fill's form (no `rel_type`, `recurse`), and `/relations/{eventId}/{relType}`.
     case relations
     /// `/threads`.
     case threads
+    /// `/timestamp_to_event`.
+    case timestamp
     /// Anything else.
     case other
 
@@ -237,8 +239,9 @@ enum ScriptedEndpoint: Hashable, Sendable {
         case is GetEventContext: self = .context
         case is GetOneRoomEvent: self = .event
         case is GetRoomState: self = .state
-        case is GetRelatingEventsWithRelType: self = .relations
+        case is GetRelatingEvents, is GetRelatingEventsWithRelType: self = .relations
         case is GetThreadRoots: self = .threads
+        case is GetEventByTimestamp: self = .timestamp
         default: self = .other
         }
     }
