@@ -18,7 +18,10 @@ struct SignInIntegrationTests {
     /// The local clock is never consulted: with the server's `Date` two hours ahead of the Mac, the new
     /// tokens work and their schedule sits on the server's clock (half the 7-day lifetime after the shifted
     /// `Date`). A callback of an earlier attempt that arrives again is ignored: no second code exchange, and the
-    /// new attempt exchanges only its own code, so two sign-ins make exactly two exchanges and two devices.
+    /// new attempt exchanges only its own code, so two sign-ins make exactly two exchanges and two devices. Each
+    /// sign-in is its own authorisation flow and registers a new client at tuwunel (the second sign-in's
+    /// registration request reaches the server), and each session keeps the `client_id` it was given; tuwunel may
+    /// answer identical client metadata with the same `client_id`, so the two are not compared.
     @Test func oauthLoginWithClockSkewAndDuplicateCallback() async throws {
         try await LoginEnvironment.with(variant: InstanceVariant(suite: "w43-oauth", listening: .reserved, oauth: .native)) { env in
             // Arrange
@@ -33,12 +36,18 @@ struct SignInIntegrationTests {
             let second = try await env.flows.signInWithOAuth(metadata: metadata, on: env.homeserver)
             let localNow = Date.now.timeIntervalSince1970
             let exchanges = try await env.proxy.finishedLog(since: mark) { $0.method == "POST" && $0.path.hasPrefix("/_tuwunel/oidc/token") }
+            let registrationPath = try #require(metadata.registrationEndpoint.flatMap { URL(string: $0.text)?.path() })
+            let registrations = try await env.proxy.finishedLog(since: mark) { $0.method == "POST" && $0.path == registrationPath }
             let firstOwner = try await env.rawWhoami(first.tokens.access)
             let secondOwner = try await env.rawWhoami(second.tokens.access)
 
             // Assert
             #expect(exchanges.count == 1)
             #expect(exchanges.allSatisfy { $0.status == 200 })
+            #expect(registrations.count == 1)
+            #expect(registrations.allSatisfy { $0.status.map { (200..<300).contains($0) } == true })
+            #expect(Self.clientId(of: first) != nil)
+            #expect(Self.clientId(of: second) != nil)
             #expect(await env.browser.presented.count == 3)
             #expect(await env.browser.produced.count == 2)
             #expect(first.deviceId != second.deviceId)
@@ -105,6 +114,14 @@ struct SignInIntegrationTests {
         #expect(fallback.cancelled == .failed(.cancelled))
         #expect(fallback.wellKnownStatuses.count == 1)
         #expect(fallback.wellKnownStatuses.allSatisfy { $0 == 404 })
+    }
+
+    /// The `client_id` an OAuth session keeps; `nil` for a legacy one.
+    private static func clientId(of session: SignedInSession) -> String? {
+        guard case .oauth(let oauth) = session.api else {
+            return nil
+        }
+        return oauth.clientId
     }
 }
 

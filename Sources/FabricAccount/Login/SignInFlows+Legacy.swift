@@ -1,6 +1,7 @@
 package import FabricAPI
 package import FabricCore
-internal import Foundation
+package import Foundation
+internal import os
 
 /// The legacy `/login` API (EI 1.9, ES 1.4.3): password, login token and SSO.
 extension SignInFlows {
@@ -28,7 +29,8 @@ extension SignInFlows {
     }
 
     /// Signs in through the homeserver's single sign-on: opens `/login/sso/redirect[/{idpId}]` in the browser
-    /// sheet with the bundle-identifier callback, then exchanges the callback's `loginToken` once.
+    /// sheet with the bundle-identifier callback naming a fresh attempt identifier, then exchanges the `loginToken`
+    /// of the one callback that names it, once.
     package func signInWithSSO(
         on homeserver: HomeserverURL, provider: SSOProvider, intent: AuthorizationIntent = .signIn,
         deviceName: String? = nil
@@ -37,14 +39,30 @@ extension SignInFlows {
         return try await signIn(loginToken: token, on: homeserver, deviceName: deviceName)
     }
 
-    /// Opens the SSO redirect and returns the `loginToken` its callback carries.
+    /// Opens the SSO redirect of a new attempt and returns the `loginToken` of its callback (sign-in, sign-up and
+    /// SSO re-authentication alike). The attempt's identifier is drawn here and forgotten when this returns, so it
+    /// is single use: a callback that does not carry it (sso_login.md, security considerations 1 and 2) is never
+    /// exchanged.
     func ssoLoginToken(
         on homeserver: HomeserverURL, provider: SSOProvider, intent: AuthorizationIntent
     ) async throws(SignInFailure) -> String {
+        let attempt = SSOAttemptIdentifier.random()
         let url: URL
         do throws(RequestBuildError) {
-            url = try SSORedirectLocator.url(on: homeserver, provider: provider, intent: intent, channel: channel)
+            url = try SSORedirectLocator.url(on: homeserver, provider: provider, intent: intent, channel: channel, attempt: attempt)
         } catch {
+            throw .callbackInvalid
+        }
+        return try await ssoLoginToken(opening: url, for: attempt, presentationsLeft: Self.maximumPresentations)
+    }
+
+    /// Opens `url` until a callback of `attempt` arrives. A callback that is not this attempt's (another path, no or
+    /// another identifier, no or an empty token: an unsolicited or replayed login) is ignored and the sheet opens
+    /// again, at most `presentationsLeft` times, the way the code grant treats a `state` mismatch.
+    private func ssoLoginToken(
+        opening url: URL, for attempt: SSOAttemptIdentifier, presentationsLeft: Int
+    ) async throws(SignInFailure) -> String {
+        guard presentationsLeft > 0 else {
             throw .callbackInvalid
         }
         let result: WebAuthResult
@@ -61,8 +79,9 @@ extension SignInFlows {
         case .dismissed:
             throw .cancelled
         case .callback(let callback):
-            guard let token = SSOCallback.loginToken(in: callback, expecting: OAuthRedirect.ssoCallback(channel: channel)) else {
-                throw .callbackInvalid
+            guard let token = SSOCallback.loginToken(in: callback, for: attempt, channel: channel) else {
+                Log.identity.notice("ignored a single sign-on callback that is not the waiting attempt's")
+                return try await ssoLoginToken(opening: url, for: attempt, presentationsLeft: presentationsLeft - 1)
             }
             return token
         }
@@ -83,15 +102,26 @@ extension SignInFlows {
     }
 }
 
-/// Reads the legacy SSO callback `<bundle id>:/sso/callback?loginToken=…`.
-enum SSOCallback {
-    /// The `loginToken` of `callback`, or `nil` when the callback is not for `redirect` or carries none.
-    static func loginToken(in callback: URL, expecting redirect: String) -> String? {
-        guard callback.absoluteString.prefix(while: { $0 != "?" && $0 != "#" }) == redirect,
-            let components = URLComponents(url: callback, resolvingAgainstBaseURL: false)
+/// Reads the legacy SSO callback `<bundle id>:/sso/callback?attempt=<id>&loginToken=…` (sso_login.md, security
+/// considerations 1 and 2): every request to the `redirectUrl` is validated, since anything on the Mac can open a
+/// URL of Fabric's scheme.
+package enum SSOCallback {
+    /// The `loginToken` of `callback` when it is a callback of `attempt`: exactly the channel's SSO callback path,
+    /// exactly one `attempt` item equal to the attempt's identifier and exactly one non-empty `loginToken`; `nil`
+    /// for anything else, which the caller ignores.
+    package static func loginToken(in callback: URL, for attempt: SSOAttemptIdentifier, channel: Channel) -> String? {
+        guard callback.absoluteString.prefix(while: { $0 != "?" && $0 != "#" }) == OAuthRedirect.ssoCallback(channel: channel),
+            let items = URLComponents(url: callback, resolvingAgainstBaseURL: false)?.queryItems
         else {
             return nil
         }
-        return components.queryItems?.first { $0.name == "loginToken" }?.value.flatMap { $0.isEmpty ? nil : $0 }
+        let attempts = items.filter { $0.name == SSOCallbackQuery.attempt }
+        let tokens = items.filter { $0.name == SSOCallbackQuery.loginToken }
+        guard attempts.count == 1, attempts.first?.value == attempt.text, tokens.count == 1,
+            let token = tokens.first?.value, !token.isEmpty
+        else {
+            return nil
+        }
+        return token
     }
 }

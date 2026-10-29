@@ -7,11 +7,11 @@ extension SignInFlows {
     /// Signs in (or, with `.signUp`, registers with `prompt=create`) at the authorisation server `metadata`
     /// describes, for a fresh device whose ID Fabric chooses (10 letters, in the scope).
     ///
-    /// Dynamic client registration (once per issuer), an `AuthorizationAttempt` with PKCE S256, single-use
-    /// `state` and `response_mode=query`, the browser sheet with the bundle-identifier callback, one code
-    /// exchange (the attempt is consumed by it, so a duplicate callback can never exchange twice), then
-    /// `GET /account/whoami` with the new token to confirm the user and the device. No `openid` scope and no
-    /// local-clock validation of anything.
+    /// Dynamic client registration at the start of the flow (every flow registers anew), an
+    /// `AuthorizationAttempt` with PKCE S256, single-use `state` and `response_mode=query`, the browser sheet with
+    /// the bundle-identifier callback, one code exchange (the attempt is consumed by it, so a duplicate callback
+    /// can never exchange twice), then `GET /account/whoami` with the new token to confirm the user and the
+    /// device. No `openid` scope and no local-clock validation of anything.
     package func signInWithOAuth(
         metadata: AuthServerMetadata, on homeserver: HomeserverURL, intent: AuthorizationIntent = .signIn
     ) async throws(OAuthFailure) -> SignedInSession {
@@ -19,11 +19,12 @@ extension SignInFlows {
     }
 
     /// Runs the authorisation-code grant for `device`: a fresh device, or the soft-logged-out account's own
-    /// device on re-authentication (EI 1.11).
+    /// device on re-authentication (EI 1.11). Each call is one authorisation flow and registers its own client;
+    /// re-presenting the same attempt after a stale callback stays inside the flow and does not register again.
     func authorize(
         metadata: AuthServerMetadata, on homeserver: HomeserverURL, intent: AuthorizationIntent, device: DeviceId
     ) async throws(OAuthFailure) -> SignedInSession {
-        let clientId = try await clientId(at: metadata, on: homeserver)
+        let clientId = try await registerClient(at: metadata, on: homeserver)
         let attempt: AuthorizationAttempt
         do throws(AuthorizationAttemptError) {
             attempt = try AuthorizationAttempt.begin(
@@ -47,25 +48,23 @@ extension SignInFlows {
             tokens, device: device, api: .oauth(OAuthSession(metadata: metadata, clientId: clientId)), on: homeserver)
     }
 
-    /// Fabric's client ID at the issuer of `metadata`, registering dynamically the first time.
-    func clientId(at metadata: AuthServerMetadata, on homeserver: HomeserverURL) async throws(OAuthFailure) -> String {
-        if let known = clientIds[metadata.issuer] {
-            return known
-        }
+    /// A new client registration at the authorisation server of `metadata`, made at the start of every
+    /// authorisation flow (code grant or device grant) as the spec requires (client-server API, "Client
+    /// registration": the server may delete a registration with no active session, so an earlier `client_id` can
+    /// be stale). The returned `client_id` serves the whole flow and is kept in the session's `OAuthSession` for
+    /// refresh and revocation; nothing caches it across flows.
+    func registerClient(at metadata: AuthServerMetadata, on homeserver: HomeserverURL) async throws(OAuthFailure) -> String {
         guard let endpoint = metadata.registrationEndpoint else {
             throw .registrationNotOffered
         }
-        let registration: OAuthClientRegistration
         do throws(NetworkFailure) {
-            registration = try await sender.send(
+            return try await sender.send(
                 OAuthRegister(endpoint: endpoint, metadata: .fabric(channel: channel)), scope: .anonymous(homeserver),
                 options: options()
-            ).value
+            ).value.clientId
         } catch {
             throw .registration(error)
         }
-        clientIds[metadata.issuer] = registration.clientId
-        return registration.clientId
     }
 
     /// `GET /account/whoami` with the new access token: the session's user, and a check that the server granted
@@ -133,7 +132,4 @@ extension SignInFlows {
             throw .unbuildableDeviceId(error)
         }
     }
-
-    /// How often the sheet opens for one attempt before callbacks of other attempts end it.
-    private static let maximumPresentations = 3
 }

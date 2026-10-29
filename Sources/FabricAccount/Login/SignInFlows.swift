@@ -28,8 +28,6 @@ package actor SignInFlows {
     let estimate: ServerClockEstimate
     /// The continuous clock the device grant polls on.
     let clock: ElapsedClock
-    /// Fabric's client ID at each authorisation server, by issuer, so one sign-in registers once.
-    var clientIds: [String: String] = [:]
 
     /// An executor over `sender` that opens `authenticator` for browser stages.
     package init(
@@ -42,6 +40,10 @@ package actor SignInFlows {
         self.estimate = estimate
         clock = ElapsedClock(time.continuous)
     }
+
+    /// How often the browser sheet opens for one OAuth or SSO attempt before callbacks that are not the attempt's
+    /// end it.
+    static let maximumPresentations = 3
 
     /// Options of a sign-in request: a user waits, and an offline Mac fails at once instead of hanging the sheet.
     func options() -> SendOptions {
