@@ -4260,7 +4260,14 @@ offscreen windows only, no screen capture, no permission and no session
 beyond the one every AppKit test uses; its Budget suites go to `bench`;
 DESIGN.md 4.4 and 5; CR-W14-14), `all` (everything except `keychain`,
 `platform`, `gui`, `profile`, `gui-automation`, `bench`, `design`, whose renders
-take minutes), `cost [suite]` (never part of `all`: the named suite, or every suite
+take minutes), `affected [--base REF]` (the suites holding the test targets the change
+affects, from the merge base of HEAD and REF, default `develop`, plus uncommitted and
+untracked files: `scripts/affected.py` maps each path through `Package.swift`'s target
+graph, `scripts/test-runtime-edges.txt` and `scripts/area-map.json`, and each suite runs
+once narrowed by the one `--filter` pattern printed for it; a docs-only diff runs lint
+only, lint also runs when lint's inputs changed, an unmapped path runs `all`'s suites,
+wide paths run only their own tests and are reported for the caller's tier rule,
+docs/TESTING.md section 6; CR-W13-45), `cost [suite]` (never part of `all`: the named suite, or every suite
 of `all`, run serially with `--no-parallel` so each test's own duration is measured;
 CR-W13-25), `report flaky|slow|hang [--json]` (reads the outcome history of step
 4b and never writes it: no build, no run folder; CR-W13-33), `tree` (prints the
@@ -4271,8 +4278,9 @@ one fault-proxy profile.
 
 1. Preflight: `.tools/bin/tuwunel` runs; the venv imports `nio`, `vodozemac`,
    `aiortc`, `av`, `aiohttp`, `jsonschema`; WebRTC fetched; for `all` and
-   `lint` only, `scripts/lint.sh` passes (a suite run, a one-test `--filter` run
-   above all, does not lint; CR-W13-23). A missing tool fails the run with its
+   `lint` only, and for `affected` when its selection asks for lint (CR-W13-45),
+   `scripts/lint.sh` passes (a suite run, a one-test `--filter` run above all,
+   does not lint; CR-W13-23). A missing tool fails the run with its
    name; suites are never skipped silently.
 2. Exports `FABRIC_REPO_ROOT`, `FABRIC_TUWUNEL`, `FABRIC_PYTHON`,
    `FABRIC_RUN_DIR=.tools/run/<timestamp>`, `FABRIC_MAX_SERVERS`,
