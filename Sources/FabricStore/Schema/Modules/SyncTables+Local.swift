@@ -120,6 +120,7 @@ extension SyncTables {
           desired         INTEGER NOT NULL,       -- OwnPresence
           revision        INTEGER NOT NULL,       -- grows by one with every presence command
           sent_revision   INTEGER,                -- present iff a request for some revision was acknowledged
+          status          TEXT,                   -- the status_msg every publish sends (empty clears); absent until a choice sets or clears it
           CHECK (revision > 0)
         ) STRICT
         """,

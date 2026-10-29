@@ -13,15 +13,17 @@
 package enum SyncModule: SchemaModule {
     /// `sync`.
     package static let id = SchemaModuleID.sync
-    /// Version 3: version 2 with the rooms held after a removal or a ban (`held_room`), the index of user tags
-    /// (`room_user_tag`), and the room-list sort key that carries the tag's `order` after the section (DC 10.5), whose
-    /// rewrite `room_list_rekey` drives.
-    package static let currentVersion = SchemaVersion.third
-    /// Every build reads version 3: an older build reads `room_list_entry` only in `sort_key` order, which the new
-    /// layout keeps a total order, and never queries the new tables.
+    /// Version 4: version 3 with the status message of the user's presence choice (`presence_outbox.status`, DC 12.1).
+    /// Version 3 added the rooms held after a removal or a ban (`held_room`), the index of user tags (`room_user_tag`),
+    /// and the room-list sort key that carries the tag's `order` after the section (DC 10.5), whose rewrite
+    /// `room_list_rekey` drives.
+    package static let currentVersion = SchemaVersion.fourth
+    /// Every build reads version 4: an older build reads `room_list_entry` only in `sort_key` order, which version 3's
+    /// layout keeps a total order, never queries the new tables, and reads `presence_outbox` by named columns.
     package static let minReaderBuild = BuildFloor.anyBuild
-    /// Every build writes version 3: an older build writing a 25-byte key beside 34-byte ones is overwritten by the
-    /// next commit of the room under this build, and keys of two layouts never compare equal.
+    /// Every build writes version 4: an older build writing a 25-byte key beside 34-byte ones is overwritten by the
+    /// next commit of the room under this build, keys of two layouts never compare equal, and a presence choice an older
+    /// build records leaves `status` as the user last set it.
     package static let minWriterBuild = BuildFloor.anyBuild
     /// The tables of DC 3.2 to 3.5, in section order.
     package static let creation: [StaticString] =
@@ -30,7 +32,8 @@ package enum SyncModule: SchemaModule {
     /// user-tag and rekey tables; every stored sort key takes the new layout at once with "no order" after its section
     /// byte (so the list never mixes layouts and stays in activity order meanwhile), and every listed room is named in
     /// `room_list_rekey`, so `RoomListRekeyJob` writes its entry and user tags again with the tag's `order` in bounded
-    /// chunks after the first frame (DC 2.6, 10.5).
+    /// chunks after the first frame (DC 2.6, 10.5). Version 3 to 4: `presence_outbox.status`, absent in every existing
+    /// row (a choice made before it carried no status message; schema only, DC 12.1).
     package static let steps: [MigrationStep] = [
         MigrationStep(
             from: .first,
@@ -79,6 +82,10 @@ package enum SyncModule: SchemaModule {
                 """,
                 "INSERT INTO room_list_rekey (room_nid) SELECT room_nid FROM room_list_entry",
             ],
+            followUp: .schemaOnly),
+        MigrationStep(
+            from: .third,
+            statements: ["ALTER TABLE presence_outbox ADD COLUMN status TEXT"],
             followUp: .schemaOnly),
     ]
 }

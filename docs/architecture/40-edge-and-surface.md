@@ -1219,7 +1219,13 @@ so the UI's owner-only demands (a `visibleGap` page past the cache, a
 typed waiting state of PN 1.3.3 ("Waiting for Fabric's background helper",
 rendered while the account's `OwnershipState` is
 `observing(.waitingForYield)`), at most that long, and run once as soon as the app owns; they need
-no second path through the inbox (attack R3-PERFORMANCE-10).
+no second path through the inbox (attack R3-PERFORMANCE-10). A demand no scroll repeats (a focused event's
+`/context`, a jump to date, a thread's first open) answers `ownershipLost` through `LeasePagination`, the timeline
+model shows it as waiting (`EventFocus.waitingForOwner`, `DateJump.waitingForOwner`) and asks once more when
+`PaginationRequesting.untilOwned()` returns, at the coordinator's change to `owning` (CR-W10-14). The coordinator's
+state decides, not its runtime: a lease that is tearing down keeps its runtime until the teardown ends but answers
+demands as if another process owned, so ownership that comes, goes and comes back while a link waits sends one
+`/context`, after the last change to `owning`.
 
 Stable-path hold: requests of `RateClass.authentication` that refresh tokens
 (`refresh`, the OAuth token endpoint with a refresh grant) are admitted only
@@ -4577,7 +4583,7 @@ tests and typed-error tests (weaker oracle, 4.2).
 | `password_management.yaml` | 3 | `changePassword` idempotentWrite + UIA; token requests nonIdempotent (authentication) | Settings → Accounts → Change Password… (DESIGN 3.24.2) and sign-in "Forgot password" (ES UI); tuwunel ✗ MSISDN |
 | `peeking_events.yaml` | 1 | read (pagination) | Previews of world-readable rooms (DC), room preview UI (ES) |
 | `policy_server.yaml` | 1 | read (fetch) | Implemented; no client feature (server-oriented well-known); read anonymously from `https://<hostname of the named server>`, port dropped; tuwunel ✗ |
-| `presence.yaml` | 2 | read (fetch), idempotentWrite (send) | Latest-value presence (DC); own presence setting and indicators (ES). DC's half is built: `sync.setPresence` keeps the choice in `presence_outbox`, intent kind `sync.presence` sends `setPresence`, the app's `/sync` carries the choice as `set_presence` and `EphemeralState` keeps every user's latest report (DC 6.3, 6.4, 12.1, CR-W6-10); `getPresence` is used only by the integration test that reads a choice back. Not built yet: no Settings control submits `sync.setPresence` and no view reads `EphemeralState`; the control and the indicators come with the interface phase |
+| `presence.yaml` | 2 | read (fetch), idempotentWrite (send) | Latest-value presence (DC); own presence setting and indicators (ES). DC's half is built: `sync.setPresence` keeps the choice in `presence_outbox`, intent kind `sync.presence` sends `setPresence`, the app's `/sync` carries the choice as `set_presence` and `EphemeralState` keeps every user's latest report with the last-active instant, status message, name and avatar (DC 6.3, 6.4, 12.1, CR-W6-10). The runtime holds one `EphemeralState` per lease and exposes it read-only through the account's `AccountEphemeral` relay (`AccountSurface.ephemeral`), which every observer subscribes to with a stream of its own and which goes empty when the lease ends; `getPresence` is the on-demand read `PresenceReads` (single-flight per user, merged only when asked after the map's entry arrived; `AccountSurface.presence`, members only) (CR-W6-13). Not built yet: the Settings control and the indicators, which come with W14.8 and W14.9 (the typing line, `TypingModel`, with W14.5) |
 | `profile.yaml` | 4 | read with negative cache (fetch), idempotentWrite (send) | Profile editing intent `edge.profileEdit` and profile views (ES) |
 | `pusher.yaml` | 2 | read (fetch), idempotentWrite (send) | Settings → Notifications → Other apps lists existing pushers and removes one (DESIGN 3.24.5); Fabric registers none (the agent is the delivery path) |
 | `pushrules.yaml` | 9 | read (fetch), idempotentWrite (send) | Shared-document editor (DC), evaluator (PN), notification settings UI (ES) |
@@ -4587,9 +4593,9 @@ tests and typed-error tests (weaker oracle, 4.2).
 | `refresh.yaml` | 1 | nonIdempotent (authentication) | `TokenRefresher` (EI) under 1.4.4 |
 | `registration.yaml` | 4 | `register` nonIdempotent + UIA, token requests nonIdempotent, availability read (authentication) | Sign-up (ES design, EI executor); guest sign-in (`kind=guest`, `SignInFlows.signInAsGuest`) stored as a guest account; the guest upgrade with `guest_access_token`, which the YAML's schema lacks and FabricAPI's `RegisterRequest.guestAccessToken` adds (EI 1.36, 1.4.3); tuwunel ✗ MSISDN token, ✗ in-place upgrade (`M_USER_IN_USE`, EI T7; tested through the proxy's emulation, 4.2) |
 | `registration_tokens.yaml` | 1 | read (authentication) | Sign-up form validation (ES): `RegistrationModel` checks each token typed into the `m.login.registration_token` stage before it is sent (1.4.3 "Registration") |
-| `relations.yaml` | 3 | read (pagination) | Relations back-fill (DC) |
+| `relations.yaml` | 3 | read (pagination) | Relations back-fill (DC): a thread gap is filled with `GET /relations/{root}?dir=b&recurse=true`, without `rel_type`, so the relations to back-filled replies come with them (DC 8.5 "Filling", CR-W5-17) |
 | `report_content.yaml` | 3 | nonIdempotent (send) | The `sync.roomAdmin` actions `reportEvent`, `reportRoom` and `reportUser` (DC 12.1), which the report sheets' `Reporting` backend submits and follows to the server's answer (ES, CR-W12-68) |
-| `room_event_by_timestamp.yaml` | 1 | read (fetch) | "Jump to date" (ES) over event-focused timelines (DC) |
+| `room_event_by_timestamp.yaml` | 1 | read (fetch) | "Jump to date" (ES) over event-focused timelines (DC): `PaginationDemand.focusDate`, `TimelineModel.focus(at:direction:)`, offered from v1.6 and never to a guest (DC 9.9, CR-W5-16) |
 | `room_initial_sync.yaml` | 1 | read (fetch) | Implemented, not used (DC uses state and messages) |
 | `room_send.yaml` | 1 | idempotentWrite (send) | Send intents (DC), including call signalling on call lanes (ES) |
 | `room_state.yaml` | 1 | idempotentWrite (send) | State intents (DC); room settings (ES); a guest's invites, removals, bans and unbans as `m.room.member` writes (DC 9.10, 1.4.7) |
@@ -4643,8 +4649,8 @@ persisted metadata (1.2.1).
 | `policy_servers.md` | Endpoint only; `m.room.policy` shows as the state tile `StateChange.policyServer`, and content that is wiped or lacks a required field as `.policyServer(nil)`, the removal (CR-W14-40) | DC renders related state |
 | `presence.md` | Presence indicators, own presence setting (interface phase; see `presence.yaml` in 3.1) | DC latest-value map |
 | `push.md` | Notification settings UI | PN evaluator and ledger, DC rules editor |
-| `read_markers.md` | Read-marker line, `AttentionFacts` publication | DC, PN `ReceiptGate` |
-| `receipts.md` | `AttentionFacts` publication, receipt summaries in rows | DC, PN `ReceiptGate` |
+| `read_markers.md` | Read-marker line, `AttentionFacts` publication. The line and Go > Jump to First Unread sit after the room's `m.fully_read` when it is stored and its event is placed in main, and after the effective read position (receipts) only when no marker is resolved (`ReadMarkerLine`, `FirstUnreadSearch`): a marker another client moves without a receipt moves the line, and counts stay receipt-based | DC, PN `ReceiptGate` |
+| `receipts.md` | `AttentionFacts` publication, receipt summaries in rows: `ReadersSummaryModel` projects other users' `m.read` receipts (unthreaded or of the scope, never `main` for a thread reply; never the own user or an ignored user) onto the newest own message of the main timeline and of an open thread, newest receipt first with names, and the reader's time in a room of two (DC `OwnMessageReaders`); it is a value of its own woken by `othersReceipts`, so receipts never re-lay out rows (PERF-15). W14.5 draws it | DC, PN `ReceiptGate` |
 | `recent_emoji.md` | Emoji picker ordering | DC account data |
 | `reference_relations.md` | Reference rendering | DC |
 | `report_content.md` | Report sheets over the `sync.roomAdmin` report actions | DC 12.1 |
