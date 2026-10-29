@@ -156,6 +156,54 @@ struct RunnerAdmissionTests {
         #expect(report.failures.contains("REFUSED \(gap.refusal)"))
     }
 
+    /// A changed test skipped in every pass is admitted when scripts/allow/L21.txt names its function or enclosing
+    /// type for its file (an opt-in test, a child-process entry, a generator the owner runs by hand), listed as not
+    /// run with the entry's reason; entries naming another test of the file, or the test in another file, leave the
+    /// skip refused.
+    @Test(arguments: AdmissionAllowance.allCases)
+    func skippedTestIsAdmittedOnlyWhenTheAllowlistNamesIt(allowance: AdmissionAllowance) throws {
+        // Arrange
+        let fixture = try AdmissionFixture.make(
+            changing: AdmissionFixture.changed(.newTest), base: ["scripts/allow/L21.txt": allowance.allowlist])
+        let environment = try fixture.streams(
+            repeat: Array(repeating: .skipped, count: 20), contention: Array(repeating: .skipped, count: 5),
+            serial: Array(repeating: .skipped, count: 3))
+
+        // Act
+        let run = try fixture.runner(["admit"], environment: environment)
+        let report = try fixture.admissionReport()
+
+        // Assert
+        #expect(run.status == allowance.expectedStatus, "\(run.standardError)")
+        #expect(report.admission?.verdict == allowance.expectedVerdict)
+        #expect(report.admission?.refusals == allowance.expectedRefusals)
+        #expect(report.admission?.notRun == allowance.expectedNotRun)
+        #expect(try fixture.swiftTestCalls().count == 3)
+    }
+
+    /// A changed test that scripts/allow/L21.txt names, skipped in the serial pass after passing the repetition and
+    /// contention passes, has an outcome that depends on the pass: refused as differing, never listed as not run.
+    @Test func allowListedTestSkippedInOnePassAndPassedInAnotherIsRefused() throws {
+        // Arrange
+        let fixture = try AdmissionFixture.make(
+            changing: AdmissionFixture.changed(.newTest), base: ["scripts/allow/L21.txt": AdmissionAllowance.function.allowlist])
+        let environment = try fixture.streams(
+            repeat: AdmissionIteration.fast(20), contention: AdmissionIteration.fast(5),
+            serial: Array(repeating: .skipped, count: 3))
+
+        // Act
+        let run = try fixture.runner(["admit"], environment: environment)
+        let report = try fixture.admissionReport()
+
+        // Assert
+        #expect(run.status == 1)
+        #expect(report.admission?.verdict == "refused")
+        #expect(report.admission?.refusals == [
+            "\(AdmissionFixture.beta): skipped in the serial pass and passed in the contention, repeat pass of unit",
+        ])
+        #expect(report.admission?.notRun.isEmpty == true)
+    }
+
     /// A test that passes the repetition pass and fails under contention has an outcome that depends on the width:
     /// refused, naming both passes, and the serial pass does not run.
     @Test func outcomeThatDiffersUnderContentionIsRefused() throws {
@@ -377,6 +425,60 @@ enum AdmissionGap: String, CaseIterable, Sendable, CustomTestStringConvertible {
                 + "outside the suite's selection)"
         case .skippedInTheSerialPass:
             "\(AdmissionFixture.beta): skipped in the serial pass of unit; a new or changed test must run"
+        }
+    }
+}
+
+/// The scripts/allow/L21.txt of the admission fixture's base, with what admission makes of the changed test
+/// `SharedNameTests.same()` skipped in every pass.
+enum AdmissionAllowance: String, CaseIterable, Sendable, CustomTestStringConvertible {
+    /// An entry names the test's function for its file.
+    case function
+    /// An entry names the test's enclosing suite for its file.
+    case enclosingType
+    /// Entries name another function of the file, and the test's function in another file.
+    case otherSymbols
+
+    /// The case's name.
+    var testDescription: String { rawValue }
+
+    /// The allowlist's text.
+    var allowlist: String {
+        let header = "# The admission fixture's allowlist.\n"
+        return switch self {
+        case .function: header + "Tests/RecorderBetaTests/BetaTests.swift:same  # generator the owner runs by hand\n"
+        case .enclosingType: header + "Tests/RecorderBetaTests/BetaTests.swift:SharedNameTests  # opt-in suite\n"
+        case .otherSymbols:
+            header + "Tests/RecorderBetaTests/BetaTests.swift:other  # another test of the file\n"
+                + "Tests/RecorderBetaTests/OtherTests.swift:same  # the same name in another file\n"
+        }
+    }
+
+    /// The runner's exit status.
+    var expectedStatus: Int32 { self == .otherSymbols ? 1 : 0 }
+
+    /// The admission's verdict.
+    var expectedVerdict: String { self == .otherSymbols ? "refused" : "admitted" }
+
+    /// The admission's refusals: the skip in each pass when no entry names the test.
+    var expectedRefusals: [String] {
+        switch self {
+        case .function, .enclosingType: []
+        case .otherSymbols:
+            ["repeat", "contention", "serial"].map {
+                "\(AdmissionFixture.beta): skipped in the \($0) pass of unit; a new or changed test must run"
+            }
+        }
+    }
+
+    /// What the admission lists as not run.
+    var expectedNotRun: [AdmissionReport.Admission.Item] {
+        switch self {
+        case .function:
+            [.init(what: AdmissionFixture.beta, reason: "skipped, as scripts/allow/L21.txt allows: generator the owner runs by hand")]
+        case .enclosingType:
+            [.init(what: AdmissionFixture.beta, reason: "skipped, as scripts/allow/L21.txt allows: opt-in suite")]
+        case .otherSymbols: []
         }
     }
 }
@@ -781,12 +883,22 @@ struct AdmissionReport: Decodable {
             let new: Bool
         }
 
+        /// Something not run, with why.
+        struct Item: Decodable, Equatable {
+            /// The suite, file or test.
+            let what: String
+            /// Why.
+            let reason: String
+        }
+
         /// admitted or refused.
         let verdict: String
         /// The admission's own refusals.
         let refusals: [String]
         /// The tests of the changed files.
         let tests: [Test]
+        /// What the admission did not run: the plan's opt-in tests and the allow-listed tests skipped in every pass.
+        let notRun: [Item]
     }
 
     /// Every reason the run failed (refusals among them).
