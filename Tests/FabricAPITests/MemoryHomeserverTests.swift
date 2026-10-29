@@ -23,10 +23,11 @@ struct MemoryHomeserverTests {
             since: try SyncToken("s1"), serverTimeout: .seconds(30),
             profile: .longPoll(serverTimeout: .seconds(30), attempt: 0))
         let scope = RequestScope.account(try AccountKey("0123456789abcdef0123456789abcdef"))
+        let sender = server.sender(time: time.timeSource)
         let poller = time.activity.root("poller") {
             while true {
                 do throws(NetworkFailure) {
-                    _ = try await server.send(poll, scope: scope, options: SendOptions(trace: .random()))
+                    _ = try await sender.send(poll, scope: scope, options: SendOptions(trace: .random()))
                 } catch {
                     return
                 }
@@ -58,8 +59,8 @@ struct MemoryHomeserverTests {
         let versions = Self.versions
         let initial = ServerRequest(.get, Self.syncPath, query: [QueryItem(name: "timeout", value: "30000")])
         let reader = time.activity.root("reader") { await server.exchange(versions) }
-        let syncer = time.activity.root("syncer") { await server.exchange(initial) }
         _ = await server.awaitRequest(Self.versionsMatch)
+        let syncer = time.activity.root("syncer") { await server.exchange(initial) }
         _ = await server.awaitRequest(.sync)
         await time.settle()
 
@@ -465,12 +466,13 @@ struct MemoryHomeserverTests {
             ])
     }
 
-    /// Through its `RequestSender` conformance the server's answers decode, stamped with the server's date, its error
-    /// answers become the failures their status and body stand for, and a lost connection is a lost read but an
-    /// unknown write.
+    /// Through its `RequestSender` the server's answers decode, stamped with the server's date, its error answers
+    /// become the failures their status and body stand for, and a lost connection is a lost read but an unknown write.
     @Test func senderDecodesAnswersAndClassifiesErrorsAndFaults() async throws {
         // Arrange
-        let server = MemoryHomeserver(time: ManualTimeSource())
+        let time = ManualTimeSource()
+        let server = MemoryHomeserver(time: time)
+        let sender = server.sender(time: time.timeSource)
         let account = try AccountKey("0123456789abcdef0123456789abcdef")
         let scope = RequestScope.account(account)
         let options = SendOptions(trace: .random())
@@ -483,15 +485,15 @@ struct MemoryHomeserverTests {
         server.enqueue(.fault(.connectionLost), for: logout)
 
         // Act
-        let decoded = try await server.read(GetVersions(), scope: scope, options: ReadOptions(base: options))
+        let decoded = try await sender.read(GetVersions(), scope: scope, options: ReadOptions(base: options))
         let limited = await Self.failure { () async throws(NetworkFailure) in
-            _ = try await server.send(GetVersions(), scope: scope, options: options)
+            _ = try await sender.send(GetVersions(), scope: scope, options: options)
         }
         let lostRead = await Self.failure { () async throws(NetworkFailure) in
-            _ = try await server.send(GetVersions(), scope: scope, options: options)
+            _ = try await sender.send(GetVersions(), scope: scope, options: options)
         }
         let lostWrite = await Self.failure { () async throws(NetworkFailure) in
-            _ = try await server.send(Logout(), scope: scope, options: options)
+            _ = try await sender.send(Logout(), scope: scope, options: options)
         }
 
         // Assert
@@ -527,6 +529,143 @@ struct MemoryHomeserverTests {
         #expect(later == .failed(.notConnected))
         #expect(server.exchanges.map(\.disposition) == [.failed(.connectionLost, by: .shutDown)])
         #expect(time.sleeperCount == 0)
+    }
+
+    /// Cancelling the task that waits in `awaitRequest` ends its wait as cancelled, not as a shutdown: the server still
+    /// runs, and a later arrival is served and resumes nothing.
+    @Test func awaitRequestCancelledWhileWaitingEndsCancelled() async {
+        // Arrange
+        let time = ManualTimeSource()
+        let server = MemoryHomeserver(time: time)
+        server.answerAlways(Self.versionsMatch, with: .response(.ok(["versions": []])))
+        let waiter = time.activity.root("waiter") { await server.awaitRequest(Self.versionsMatch) }
+        await time.settle()
+
+        // Act
+        waiter.cancel()
+        let wait = await waiter.value
+        let later = await server.exchange(Self.versions)
+
+        // Assert
+        #expect(wait == .cancelled)
+        #expect(Self.text(of: later) == #"{"versions":[]}"#)
+        #expect(server.exchanges.map(\.disposition) == [.answered(status: 200, by: .standing)])
+    }
+
+    /// A task already cancelled when it calls `awaitRequest` gets `.cancelled` at once, though the server runs and
+    /// nothing has arrived: its withdrawn request is the only exchange.
+    @Test func awaitRequestFromAnAlreadyCancelledTaskEndsCancelled() async {
+        // Arrange
+        let time = ManualTimeSource()
+        let server = MemoryHomeserver(time: time)
+        let waiter = time.activity.root("waiter") { () -> RequestWait in
+            _ = await server.exchange(Self.versions)
+            return await server.awaitRequest(.sync)
+        }
+        _ = await server.awaitRequest(Self.versionsMatch)
+        await time.settle()
+
+        // Act
+        waiter.cancel()
+        let wait = await waiter.value
+
+        // Assert
+        #expect(wait == .cancelled)
+        #expect(server.exchanges.map(\.disposition) == [.withdrawn])
+    }
+
+    /// A `/sync` with `since` that a route parks is the route's to answer: the long-poll rule does not apply, so it
+    /// stays parked an hour past its timeout with no timer on the server clock, until a stimulus answers it.
+    @Test func syncThatARouteParksStaysParkedPastItsTimeout() async {
+        // Arrange
+        let time = ManualTimeSource()
+        let server = MemoryHomeserver(time: time)
+        server.addRoute(MemoryRoute("holder", serving: .sync) { _, _ in .park })
+        let client = time.activity.root("client") { await server.exchange(Self.longPoll(since: "s1")) }
+        _ = await server.awaitRequest(.sync)
+        await time.settle()
+
+        // Act
+        await time.advance(by: .seconds(3600))
+        let parkedAfterAnHour = server.parked.count
+        let sleepersAfterAnHour = time.sleeperCount
+        server.update { context in
+            for parked in context.parked(matching: .sync) {
+                context.answer(parked.exchange, with: .response(.ok(["next_batch": "s2"])))
+            }
+        }
+        let reply = await client.value
+
+        // Assert
+        #expect(parkedAfterAnHour == 1)
+        #expect(sleepersAfterAnHour == 0)
+        #expect(Self.text(of: reply) == #"{"next_batch":"s2"}"#)
+        #expect(server.exchanges.map(\.disposition) == [.answered(status: 200, by: .stimulus)])
+    }
+
+    /// A fixed age sets the scripted `unsigned.age` on every event, replacing the age one had and adding it where there
+    /// was none.
+    @Test func fixedAgeSetsTheScriptedAgeOnEveryEvent() async {
+        // Arrange
+        let server = MemoryHomeserver(time: ManualTimeSource())
+        let path = "/_matrix/client/v3/rooms/r/messages"
+        let body: JSONValue = [
+            "chunk": [
+                ["event_id": "$a", "origin_server_ts": 1, "unsigned": ["age": 5]],
+                ["event_id": "$b", "origin_server_ts": 2],
+            ]
+        ]
+        server.shape(RequestPattern(.get, path), .unsignedAge(.fixed(.milliseconds(4321))))
+        server.enqueue(.response(.ok(body)), for: RequestPattern(.get, path))
+
+        // Act
+        let reply = await server.exchange(ServerRequest(.get, path))
+
+        // Assert
+        #expect(
+            Self.text(of: reply)
+                == #"{"chunk":[{"event_id":"$a","origin_server_ts":1,"unsigned":{"age":4321}},"#
+                + #"{"event_id":"$b","origin_server_ts":2,"unsigned":{"age":4321}}]}"#)
+    }
+
+    /// A path ending in `each` removes every member of the object and every element of the array it reaches, keeping
+    /// the emptied container and its siblings.
+    @Test func pathEndingInEachEmptiesTheObjectOrArrayItReaches() async {
+        // Arrange
+        let server = MemoryHomeserver(time: ManualTimeSource())
+        let path = "/_matrix/client/v3/thing"
+        let body: JSONValue = ["map": ["x": 1, "y": 2], "list": [1, 2, 3], "kept": "k"]
+        server.shape(RequestPattern(.get, path), .removing(JSONPath(.key("map"), .each)))
+        server.shape(RequestPattern(.get, path), .removing(JSONPath(.key("list"), .each)))
+        server.enqueue(.response(.ok(body)), for: RequestPattern(.get, path))
+
+        // Act
+        let reply = await server.exchange(ServerRequest(.get, path))
+
+        // Assert
+        #expect(Self.text(of: reply) == #"{"map":{},"list":[],"kept":"k"}"#)
+    }
+
+    /// The sender stamps `receivedAt` on the caller's clock, not the server's: a component on its own source finds its
+    /// receipt exactly where its clock stands, while the server clock dates the answer.
+    @Test func senderStampsReceiptsOnTheCallersClock() async throws {
+        // Arrange
+        let serverTime = ManualTimeSource()
+        let client = ManualTimeSource()
+        let server = MemoryHomeserver(time: serverTime)
+        let sender = server.sender(time: client.timeSource)
+        let start = client.timeSource.continuousNow
+        let scope = RequestScope.account(try AccountKey("0123456789abcdef0123456789abcdef"))
+        server.answerAlways(Self.versionsMatch, with: .response(.ok(["versions": ["v1.11"]])))
+        await serverTime.advance(by: .seconds(61))
+        await client.advance(by: .seconds(5))
+
+        // Act
+        let received = try await sender.send(GetVersions(), scope: scope, options: SendOptions(trace: .random()))
+
+        // Assert
+        #expect(received.receivedAt == start.advanced(by: .seconds(5)))
+        #expect(received.serverDate == .known(MemoryHomeserver.defaultEpoch.advanced(by: .seconds(61))))
     }
 
     // MARK: Support

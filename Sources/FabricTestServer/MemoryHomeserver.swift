@@ -23,15 +23,17 @@ internal import Synchronization
 /// nor served, and an answer that comes after its caller died is never delivered. Answers are shaped as `shape` says
 /// (scripted `unsigned.age`, omitted fields, lazy members), so a test of a server quirk runs here.
 ///
-/// Components that take a `RequestSender` use the server directly (its conformance); runtime and app compositions
-/// reach it through FabricNet's real request code over `MemoryTransport` (FabricTestDoubles). Requests from both are
-/// the same `ServerRequest`s.
+/// Components that take a `RequestSender` use `sender(time:)` with their own source, which stamps their receipts;
+/// runtime and app compositions reach the server through FabricNet's real request code over `MemoryTransport`
+/// (FabricTestDoubles). Requests from both are the same `ServerRequest`s.
 ///
 /// ```swift
-/// let time = ManualTimeSource()
+/// let time = ManualTimeSource()     // the server clock
+/// let client = ManualTimeSource()   // the component's clock
 /// let server = MemoryHomeserver(time: time)
+/// let sender = server.sender(time: client.timeSource)
 /// let sync = Sync(since: token, serverTimeout: .seconds(30), profile: .longPoll(serverTimeout: .seconds(30), attempt: 0))
-/// let poll = time.activity.root("client") { try? await server.send(sync, scope: scope, options: options) }
+/// let poll = client.activity.root("client") { try? await sender.send(sync, scope: scope, options: options) }
 /// _ = await server.awaitRequest(.sync)
 /// await time.settle()
 /// await time.advance(by: .seconds(30))   // the poll is answered empty
