@@ -46,10 +46,10 @@ package struct SendContext: Sendable {
     /// The clock of readiness bounds.
     package let time: TimeSource
 
-    /// A context from its parts.
     /// The account's identity session, which a room created with addresses takes its identity server credentials from.
     package let identity: IdentityReach
 
+    /// A context from its parts.
     package init(
         device: OwnDevice, sender: any RequestSender, transfers: any TransferSender, facts: any RoomFactsSource, encryption: EncryptionService,
         verification: VerificationService, custody: any SendCustody, readers: ReaderPool, feed: ChangeFeed, staging: URL, temporary: TemporaryPlaintextRoot,

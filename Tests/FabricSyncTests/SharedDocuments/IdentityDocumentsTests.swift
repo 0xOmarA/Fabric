@@ -98,9 +98,9 @@ struct IdentityDocumentsTests {
         seen.append(try await unit.selection())
         try await unit.setGlobal("m.identity_server", content: #"{"base_url":null}"#)
         seen.append(try await unit.selection())
-        try await unit.setGlobal("m.identity_server", content: #"{"base_url":"https://id.example.org/"}"#)
+        try await unit.setGlobal("m.identity_server", content: "{\"base_url\":\"https://id.example.org/\"}")
         seen.append(try await unit.selection())
-        try await unit.setGlobal("m.identity_server", content: #"{"base_url":"http://id.example.org"}"#)
+        try await unit.setGlobal("m.identity_server", content: "{\"base_url\":\"http://id.example.org\"}")
         seen.append(try await unit.selection())
         try await unit.enqueue(.identityServer(.disable))
         seen.append(try await unit.selection())
@@ -115,7 +115,7 @@ struct IdentityDocumentsTests {
         let unit = try await IdentityDocumentsUnit.make()
         try await unit.startStreaming()
         let before = try await unit.accepted()
-        try await unit.setGlobal("m.accepted_terms", content: #"{"accepted":["https://id.example/privacy-en"]}"#)
+        try await unit.setGlobal("m.accepted_terms", content: "{\"accepted\":[\"https://id.example/privacy-en\"]}")
 
         // Act
         let synced = try await unit.accepted()

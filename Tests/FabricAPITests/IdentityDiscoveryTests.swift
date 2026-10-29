@@ -85,7 +85,7 @@ struct IdentityDiscoveryTests {
     /// does not decode, and the decoding failure the executor feeds the machine asks the user.
     @Test func identityServerWithoutBaseUrlPrompts() throws {
         // Arrange
-        let text = #"{"m.homeserver":{"base_url":"https://matrix.example.org"},"m.identity_server":{}}"#
+        let text = "{\"m.homeserver\":{\"base_url\":\"https://matrix.example.org\"},\"m.identity_server\":{}}"
         let fallback = try HomeserverURL(validating: "https://example.org")
         var machine = DiscoveryMachine(input: .serverName(try ServerName("example.org")))
         _ = machine.start()

@@ -11,7 +11,7 @@ struct IdentityServerContentTests {
     /// to the same members, the `null` included, and unknown members survive.
     @Test func identityServerContentKeepsNullApartFromAbsent() throws {
         // Arrange
-        let texts = [#"{}"#, #"{"base_url":null}"#, #"{"base_url":"https://id.example"}"#, #"{"base_url":7,"org.example.x":true}"#]
+        let texts = [#"{}"#, #"{"base_url":null}"#, "{\"base_url\":\"https://id.example\"}", #"{"base_url":7,"org.example.x":true}"#]
 
         // Act
         let contents = try texts.map { try IdentityServerContent(json: try JSONDocument.parse(Array($0.utf8)).root) }

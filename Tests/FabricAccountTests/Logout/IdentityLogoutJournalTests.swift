@@ -54,9 +54,9 @@ struct IdentityLogoutJournalTests {
         let homeserver = try HomeserverURL(validating: "https://example.org")
         let target = IdentityLogoutTarget(server: try IdentityServerURL(validating: "https://id.example.org"), token: IdentityAccessToken("t"))
         let record = PendingLogoutRecord(homeserver: homeserver, session: .legacy(AccessToken("a")), identity: [target])
-        let earlier = #"{"v":1,"homeserver":"https://example.org","api":"legacy","access":"a"}"#
+        let earlier = "{\"v\":1,\"homeserver\":\"https://example.org\",\"api\":\"legacy\",\"access\":\"a\"}"
         let damaged =
-            #"{"v":1,"homeserver":"https://example.org","api":"legacy","access":"a","identity":[{"server":"http://id.example.org","token":"t"},{"token":"u"}]}"#
+            "{\"v\":1,\"homeserver\":\"https://example.org\",\"api\":\"legacy\",\"access\":\"a\",\"identity\":[{\"server\":\"http://id.example.org\",\"token\":\"t\"},{\"token\":\"u\"}]}"
 
         // Act
         try await maintainer.savePendingLogout(record, for: fixture.account)

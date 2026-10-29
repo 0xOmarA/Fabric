@@ -29,10 +29,10 @@ struct IdentityCapabilityTests {
         let carol = try ThreePidAddress(email: "carol@example.org")
         let room = try RoomId("!plans:fabric.test")
         identity.bind(alice, to: "@alice:example.org")
-        identity.offer(#"{"terms":{"version":"1","en":{"name":"Terms","url":"https://id.example.org/terms"}}}"#, at: "https://id.example.org")
+        identity.offer("{\"terms\":{\"version\":\"1\",\"en\":{\"name\":\"Terms\",\"url\":\"https://id.example.org/terms\"}}}", at: "https://id.example.org")
         await owned.server.requests(atLeast: 1, of: .sync)
         owned.server.releaseSync(
-            #"{"next_batch":"s1","account_data":{"events":[{"type":"m.identity_server","content":{"base_url":"https://id.example.org"}}]},"rooms":{"join":{}}}"#)
+            "{\"next_batch\":\"s1\",\"account_data\":{\"events\":[{\"type\":\"m.identity_server\",\"content\":{\"base_url\":\"https://id.example.org\"}}]},\"rooms\":{\"join\":{}}}")
         await owned.server.requests(atLeast: 2, of: .sync)
         let features = try await Self.features(of: owned)
         let presenter = RecordingTermsPresenter(.accept)
@@ -40,7 +40,12 @@ struct IdentityCapabilityTests {
         // Act
         let found = try await features.lookup().lookUp([alice], interaction: .user(presenter), trace: TraceID.random())
         let invited = try await features.invitations().invite([carol], to: room, interaction: .none, trace: TraceID.random())
-        await identity.requests(atLeast: 1, of: .inviteBy3PID)
+        guard case .invitingByAddress(let receipt) = invited.first?.outcome else {
+            Issue.record("carol's invitation was not recorded by address: \(invited)")
+            await owned.end()
+            return
+        }
+        let reached = try await Self.sentOrEnded(.inviteBy3PID, intent: IntentID(receipt.id), owned: owned, identity: identity)
         await owned.end()
 
         // Assert
@@ -53,7 +58,7 @@ struct IdentityCapabilityTests {
                 "POST /_matrix/identity/v2/terms", "GET /_matrix/identity/v2/hash_details",
             ])
         #expect(identity.requests.first?.operation == .requestOpenIdToken)
-        #expect(invited.map(\.outcome) == [.invitingByAddress])
+        #expect(reached == .sent)
         #expect(
             try Invite3pid(json: JSONDocument.parse(Array(invite.body.utf8)).root)
                 == Invite3pid(idServer: "id.example.org", idAccessToken: IdentityAccessToken("id-token-1"), medium: "email", address: "carol@example.org"))
@@ -68,7 +73,7 @@ struct IdentityCapabilityTests {
         let owned = try await OwnedAccount.start { gated in IdentityRouting(homeserver: gated, identity: identity) }
         await owned.server.requests(atLeast: 1, of: .sync)
         owned.server.releaseSync(
-            #"{"next_batch":"s1","account_data":{"events":[{"type":"m.identity_server","content":{"base_url":"https://id.example.org"}}]},"rooms":{"join":{}}}"#)
+            "{\"next_batch\":\"s1\",\"account_data\":{\"events\":[{\"type\":\"m.identity_server\",\"content\":{\"base_url\":\"https://id.example.org\"}}]},\"rooms\":{\"join\":{}}}")
         await owned.server.requests(atLeast: 2, of: .sync)
         let features = try await Self.features(of: owned)
         let runtime = try #require(await owned.runtime.coordinator.runtime(of: owned.account.key))
@@ -78,17 +83,42 @@ struct IdentityCapabilityTests {
         let opened = try await validation.requestEmail("alice@example.org", interaction: .none, trace: TraceID.random())
         let confirmed = try await validation.submit(IdentityServerDouble.validationCode, for: opened, interaction: .none, trace: TraceID.random())
         let command = try Command(ThreePidCommand(.bind(opened.binding)), lane: .serial(.accountSecurity), origin: .ui)
-        _ = try await runtime.submitter.submit(command)
-        await identity.requests(atLeast: 1, of: .bind3PID)
+        let receipt = try await runtime.submitter.submit(command)
+        let reached = try await Self.sentOrEnded(.bind3PID, intent: IntentID(receipt.id), owned: owned, identity: identity)
         await owned.end()
 
         // Assert
         let bind = try #require(identity.requests.first { $0.operation == .bind3PID })
+        #expect(reached == .sent)
         #expect(confirmed)
         #expect(
             try Bind3PIDRequest(json: JSONDocument.parse(Array(bind.body.utf8)).root)
                 == Bind3PIDRequest(clientSecret: opened.contact.clientSecret, idServer: "id.example.org", idAccessToken: IdentityAccessToken("id-token-1"), sid: "is-sid-1"))
         #expect(!String(decoding: command.payload.encoded(), as: UTF8.self).contains("id-token"))
+    }
+
+    /// Returns once the identity double received a request of `operation`, or the owner's intent `intent` ended or
+    /// parked without one: read now and after each commit of the account's owner, never on a clock, so an owner that
+    /// never sends ends the wait with the intent's state instead of hanging it.
+    private static func sentOrEnded(_ operation: OperationID, intent: IntentID, owned: OwnedAccount, identity: IdentityServerDouble)
+        async throws -> IntentReach
+    {
+        let runtime = try #require(await owned.runtime.coordinator.runtime(of: owned.account.key))
+        let readers = runtime.readers
+        let reach = await CommitWait.until(feed: runtime.feed) { () async -> IntentReach? in
+            if identity.requests.contains(where: { $0.operation == operation }) {
+                return .sent
+            }
+            let header = try? await readers.read { snapshot throws(StoreFailure) in try IntentRecords.header(of: intent, in: snapshot) }.value
+            guard case .some(.found(let row)) = header else {
+                return nil
+            }
+            switch row.state {
+            case .failed, .parked, .cancelled, .succeeded: return .ended(row.state)
+            case .pending, .awaitingObservation: return nil
+            }
+        }
+        return try #require(reach)
     }
 
     /// The window's identity features of `owned`'s account, as `AccountSurface` builds them over the owner and the
@@ -131,4 +161,12 @@ struct IdentityRouting: RequestSender {
         }
         return [.requestOpenIdToken, .inviteBy3PID, .inviteUser, .bind3PID].contains(operation)
     }
+}
+
+/// How far an owner's intent got: its request reached the server, or it ended or parked without it.
+enum IntentReach: Equatable {
+    /// The request arrived.
+    case sent
+    /// The intent reached this state first.
+    case ended(IntentState)
 }

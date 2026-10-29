@@ -62,6 +62,6 @@ struct IdentityBindOperationTests {
             operation
                 == .bind(
                     IdentityServerBinding(contact: ValidatedContact(sid: "s", clientSecret: "c"), server: try IdentityServerURL(validating: "https://id.example.org"))))
-        #expect(written == #"{"action":"bind","sid":"s","clientSecret":"c","idServer":"https://id.example.org"}"#)
+        #expect(written == "{\"action\":\"bind\",\"sid\":\"s\",\"clientSecret\":\"c\",\"idServer\":\"https://id.example.org\"}")
     }
 }

@@ -31,7 +31,7 @@ struct IdentitySessionTests {
             _ = try await unit.session.credentials(interaction: .none, trace: TraceID.random())
         }
         let requestsBeforeChoice = unknown.server.requests.count + unit.server.requests.count
-        try await unit.setGlobal("m.identity_server", content: #"{"base_url":"https://id.example.org"}"#)
+        try await unit.setGlobal("m.identity_server", content: "{\"base_url\":\"https://id.example.org\"}")
         let credentials = try await unit.session.credentials(interaction: .none, trace: TraceID.random())
 
         // Assert
@@ -51,7 +51,7 @@ struct IdentitySessionTests {
     @Test func identityTokenComesFromTheOpenIdExchange() async throws {
         // Arrange
         let unit = try await IdentitySessionUnit.make()
-        try await unit.setGlobal("m.identity_server", content: #"{"base_url":"https://id.example.org"}"#)
+        try await unit.setGlobal("m.identity_server", content: "{\"base_url\":\"https://id.example.org\"}")
         let server = "https://id.example.org"
 
         // Act
@@ -90,8 +90,8 @@ struct IdentitySessionTests {
         // Arrange
         let unit = try await IdentitySessionUnit.make()
         let server = "https://id.example.org"
-        try await unit.setGlobal("m.identity_server", content: #"{"base_url":"https://id.example.org"}"#)
-        try await unit.setGlobal("m.accepted_terms", content: #"{"accepted":["https://id.example.org/privacy-en"]}"#)
+        try await unit.setGlobal("m.identity_server", content: "{\"base_url\":\"https://id.example.org\"}")
+        try await unit.setGlobal("m.accepted_terms", content: "{\"accepted\":[\"https://id.example.org/privacy-en\"]}")
         unit.server.offer(Self.policies, at: server)
         unit.server.preAccept(["https://id.example.org/privacy-en"], at: server)
         let presenter = RecordingTermsPresenter(.accept)
@@ -119,7 +119,7 @@ struct IdentitySessionTests {
         // Arrange
         let unit = try await IdentitySessionUnit.make()
         let server = "https://id.example.org"
-        try await unit.setGlobal("m.identity_server", content: #"{"base_url":"https://id.example.org"}"#)
+        try await unit.setGlobal("m.identity_server", content: "{\"base_url\":\"https://id.example.org\"}")
         unit.server.offer(Self.policies, at: server)
         let presenter = RecordingTermsPresenter(.decline)
 
@@ -150,11 +150,11 @@ struct IdentitySessionTests {
     @Test func changeOfIdentityServerLogsOutTheOldToken() async throws {
         // Arrange
         let unit = try await IdentitySessionUnit.make()
-        try await unit.setGlobal("m.identity_server", content: #"{"base_url":"https://one.example.org"}"#)
+        try await unit.setGlobal("m.identity_server", content: "{\"base_url\":\"https://one.example.org\"}")
         _ = try await unit.session.credentials(interaction: .none, trace: TraceID.random())
 
         // Act
-        try await unit.setGlobal("m.identity_server", content: #"{"base_url":"https://two.example.org"}"#)
+        try await unit.setGlobal("m.identity_server", content: "{\"base_url\":\"https://two.example.org\"}")
         let moved = try await unit.session.credentials(interaction: .none, trace: TraceID.random())
         try await unit.setGlobal("m.identity_server", content: #"{"base_url":null}"#)
         let off = await Self.failure { () async throws(IdentityAccessFailure) in

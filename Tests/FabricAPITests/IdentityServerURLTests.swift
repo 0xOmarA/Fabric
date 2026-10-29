@@ -48,7 +48,7 @@ struct IdentityServerURLTests {
         // Arrange
         let valid = try IdentityServerURL(validating: "https://vector.im")
         let stored = [
-            #"{"kind":"secure","url":"https://vector.im"}"#, #""http://localhost:8090""#, #""not a url""#, #""https://vector.im""#,
+            "{\"kind\":\"secure\",\"url\":\"https://vector.im\"}", "\"http://localhost:8090\"", #""not a url""#, "\"https://vector.im\"",
         ]
 
         // Act
@@ -63,7 +63,7 @@ struct IdentityServerURLTests {
 
     /// A persisted profile whose `identity_server` member is `identity`.
     private static func profile(identity: String) -> String {
-        #"{"base_url":{"kind":"secure","url":"https://matrix.example.org"},"identity_server":"#
+        "{\"base_url\":{\"kind\":\"secure\",\"url\":\"https://matrix.example.org\"},\"identity_server\":"
             + identity + #","versions":{"versions":["v1.11"]},"auth":{"kind":"legacy","flows":{"flows":[{"type":"m.login.password"}]}}}"#
     }
 

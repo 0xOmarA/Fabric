@@ -53,18 +53,18 @@ package struct AddressInvitations: Sendable {
         let found = try await lookup.lookUp(addresses, interaction: interaction, trace: trace)
         var invited = request.invite ?? []
         var thirdParty: [ThirdPartyInvitee] = []
-        var outcomes: [AddressInvitation] = []
+        var plans: [CreationInvitation] = []
         for address in addresses {
             if let user = found.user(for: address) {
                 if !invited.contains(user) {
                     invited.append(user)
                 }
-                outcomes.append(AddressInvitation(address: address, outcome: .invitingUser(user)))
+                plans.append(CreationInvitation(address: address, plan: .user(user)))
             } else if address.medium == .email {
                 thirdParty.append(ThirdPartyInvitee(identityServer: found.server, address: address))
-                outcomes.append(AddressInvitation(address: address, outcome: .invitingByAddress))
+                plans.append(CreationInvitation(address: address, plan: .byAddress))
             } else {
-                outcomes.append(AddressInvitation(address: address, outcome: .notInvitable(.phoneNumberWithoutAccount)))
+                plans.append(CreationInvitation(address: address, plan: .notInvitable(.phoneNumberWithoutAccount)))
             }
         }
         let full = CreateRoomRequest(
@@ -72,36 +72,33 @@ package struct AddressInvitations: Sendable {
             invite: invited.isEmpty ? nil : invited, invite3pid: nil, roomVersion: request.roomVersion, creationContent: request.creationContent,
             initialState: request.initialState, preset: request.preset, isDirect: request.isDirect,
             powerLevelContentOverride: request.powerLevelContentOverride, extensions: request.extensions)
+        let recorded: CreationRecording
         do {
-            let receipt = try await commands.submit(try Self.command(CreateRoomCommand(request: full, thirdParty: thirdParty), lane: .independent))
-            return AddressRoomCreation(recorded: .recorded(receipt), invitations: outcomes)
+            recorded = .recorded(try await commands.submit(try Self.command(CreateRoomCommand(request: full, thirdParty: thirdParty), lane: .independent)))
         } catch {
             Log.intents.error("a room creation with addresses could not be recorded: \(String(describing: error), privacy: .public)")
-            return AddressRoomCreation(recorded: .notRecorded(error), invitations: outcomes)
+            recorded = .notRecorded(error)
         }
+        return AddressRoomCreation(recorded: recorded, invitations: plans.map { $0.invitation(recorded) })
     }
 
     /// The invitation of one looked-up address.
     private func invite(_ address: ThreePidAddress, to room: RoomId, found: IdentityLookupResult) async -> AddressInvitationOutcome {
-        let command: Command
-        let outcome: AddressInvitationOutcome
-        do {
+        do throws(CommandSubmitFailure) {
             if let user = found.user(for: address) {
-                command = try Self.command(MembershipCommand(room: room, action: .invite(user)), lane: .serial(.room(room)))
-                outcome = .invitingUser(user)
+                let command = try Self.command(MembershipCommand(room: room, action: .invite(user)), lane: .serial(.room(room)))
+                return .invitingUser(user, try await commands.submit(command))
             } else if address.medium == .email {
-                command = try Self.command(
+                let command = try Self.command(
                     RoomAdminCommand(.inviteByThirdParty(room, ThirdPartyInvitee(identityServer: found.server, address: address))), lane: .independent)
-                outcome = .invitingByAddress
+                return .invitingByAddress(try await commands.submit(command))
             } else {
                 return .notInvitable(.phoneNumberWithoutAccount)
             }
-            _ = try await commands.submit(command)
         } catch {
             Log.intents.error("an invitation by address could not be recorded: \(String(describing: error), privacy: .public)")
             return .notRecorded(error)
         }
-        return outcome
     }
 
     /// `payload` as a command of the interface on `lane`.
@@ -128,12 +125,15 @@ package struct AddressInvitation: Sendable, Equatable {
     }
 }
 
-/// What an address's invitation became.
+/// What an address's invitation became. The receipt is the recorded command's, which the sheet follows to the server's
+/// answer (`IntentFollower`): a refusal of the identity session ends it with `IdentityRefusal`'s code; in a room
+/// creation it is the creation's command, which carries every invitation.
 package enum AddressInvitationOutcome: Sendable, Equatable {
-    /// The address is bound to this user, who is invited as a Matrix user.
-    case invitingUser(UserId)
-    /// The address is bound to nobody: the identity server is asked to store the invitation and mail it.
-    case invitingByAddress
+    /// The address is bound to this user, who is invited as a Matrix user by the command of `receipt`.
+    case invitingUser(UserId, CommandReceipt)
+    /// The address is bound to nobody: the identity server is asked to store the invitation and mail it, by the
+    /// command of `receipt`.
+    case invitingByAddress(CommandReceipt)
     /// The address cannot be invited.
     case notInvitable(NotInvitableReason)
     /// The invitation could not be recorded.
@@ -152,6 +152,34 @@ package struct AddressRoomCreation: Sendable, Equatable {
     package let recorded: CreationRecording
     /// One result per address, in order.
     package let invitations: [AddressInvitation]
+}
+
+/// What a room creation does with one address, before its command is recorded.
+private struct CreationInvitation {
+    /// The address.
+    let address: ThreePidAddress
+    /// What the creation does with it.
+    let plan: CreationInvitationPlan
+
+    /// The address's outcome once the creation is `recorded`, or not.
+    func invitation(_ recorded: CreationRecording) -> AddressInvitation {
+        switch (plan, recorded) {
+        case (.notInvitable(let reason), _): AddressInvitation(address: address, outcome: .notInvitable(reason))
+        case (_, .notRecorded(let failure)): AddressInvitation(address: address, outcome: .notRecorded(failure))
+        case (.user(let user), .recorded(let receipt)): AddressInvitation(address: address, outcome: .invitingUser(user, receipt))
+        case (.byAddress, .recorded(let receipt)): AddressInvitation(address: address, outcome: .invitingByAddress(receipt))
+        }
+    }
+}
+
+/// How a room creation invites one address.
+private enum CreationInvitationPlan {
+    /// As this Matrix user, in the request's `invite`.
+    case user(UserId)
+    /// By address, in the request's `invite_3pid`.
+    case byAddress
+    /// Not at all.
+    case notInvitable(NotInvitableReason)
 }
 
 /// Whether a room creation's command was recorded.

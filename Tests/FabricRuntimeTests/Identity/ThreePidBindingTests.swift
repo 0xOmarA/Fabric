@@ -20,7 +20,7 @@ struct ThreePidBindingTests {
     @Test func bindingAnEmailValidatesWithTheIdentityServerThenBindsThroughTheHomeserver() async throws {
         // Arrange
         let unit = try await IdentitySessionUnit.make()
-        try await unit.setGlobal("m.identity_server", content: #"{"base_url":"https://id.example.org"}"#)
+        try await unit.setGlobal("m.identity_server", content: "{\"base_url\":\"https://id.example.org\"}")
         let validation = IdentityValidation(identity: unit.session)
         let opened = try await validation.requestEmail("alice@example.org", interaction: .none, trace: TraceID.random())
         let confirmed = try await validation.submit(IdentityServerDouble.validationCode, for: opened, interaction: .none, trace: TraceID.random())
@@ -50,7 +50,7 @@ struct ThreePidBindingTests {
     @Test func bindingAPhoneSubmitsTheCodeUnchanged() async throws {
         // Arrange
         let unit = try await IdentitySessionUnit.make()
-        try await unit.setGlobal("m.identity_server", content: #"{"base_url":"https://id.example.org"}"#)
+        try await unit.setGlobal("m.identity_server", content: "{\"base_url\":\"https://id.example.org\"}")
         let validation = IdentityValidation(identity: unit.session)
         let opened = try await validation.requestPhone(PhoneNumber(country: "GB", number: "07700 900000"), interaction: .none, trace: TraceID.random())
 
@@ -74,7 +74,7 @@ struct ThreePidBindingTests {
     @Test func resendKeepsTheClientSecretAndRaisesTheAttempt() async throws {
         // Arrange
         let unit = try await IdentitySessionUnit.make()
-        try await unit.setGlobal("m.identity_server", content: #"{"base_url":"https://id.example.org"}"#)
+        try await unit.setGlobal("m.identity_server", content: "{\"base_url\":\"https://id.example.org\"}")
         let validation = IdentityValidation(identity: unit.session)
         let opened = try await validation.requestEmail("alice@example.org", interaction: .none, trace: TraceID.random())
 
@@ -103,7 +103,7 @@ struct ThreePidBindingTests {
         let validated = IdentityServerBinding(
             contact: ValidatedContact(sid: "is-sid-9", clientSecret: "secret"), server: try IdentityServerURL(validating: "https://id.example.org"))
         try await disabled.setGlobal("m.identity_server", content: #"{"base_url":null}"#)
-        try await moved.setGlobal("m.identity_server", content: #"{"base_url":"https://other.example.org"}"#)
+        try await moved.setGlobal("m.identity_server", content: "{\"base_url\":\"https://other.example.org\"}")
 
         // Act
         let off = try await disabled.terminalReason(of: try await disabled.runContactOperation(.bind(validated)))
