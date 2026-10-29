@@ -24,7 +24,7 @@ enum SearchDigest {
             switch try classifier.classify(event, in: snapshot) {
             case .notCounted:
                 continue
-            case .indexable(let counted, _):
+            case .indexable(let counted, _, _):
                 add(event, .indexed, version: counted.version, to: &digester, totals: &totals)
             case .unindexable(let counted):
                 add(event, .unindexable, version: counted.version, to: &digester, totals: &totals)

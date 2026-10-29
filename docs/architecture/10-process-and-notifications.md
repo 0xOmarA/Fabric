@@ -1041,7 +1041,9 @@ counts treat them as notifying.
 State events other than the tombstone, membership, every relation-only event and
 an `m.server_notice` message outside the server-notices room (DC 9.9) never
 count, so a room whose newest events are hidden never stays unread
-(U4); marking read targets the newest event of the room whatever its type.
+(U4); marking read targets the newest event of the room whatever its type that
+the user did not send (the spec says clients should not send read receipts for
+their own events; the newest own event already counts toward the read position).
 
 ### 1.7 The notification ledger (FabricNotify)
 
@@ -1207,7 +1209,73 @@ CREATE TABLE notify_presented (          -- what the operating system should sho
 ) STRICT, WITHOUT ROWID;
 
 CREATE INDEX notify_presented_pending ON notify_presented (lane, decision_seq) WHERE state = 1;
+
+-- Version 2 (CR-W7-19, CR-W7-21): created empty by the module's step from version 1, schema only.
+CREATE TABLE notify_history (            -- the stored, bounded history of highlight and notify decisions
+  record_id       INTEGER PRIMARY KEY,   -- order of recording (ties of origin_ts)
+  room_nid        INTEGER NOT NULL,      -- room integers are never released
+  event_id        TEXT    NOT NULL UNIQUE, -- by ID, not event_ref integer: a record pins no integer (DC 16)
+  thread_kind     INTEGER NOT NULL,      -- ThreadKind: 1 main, 2 thread
+  thread_root_id  TEXT,
+  kind            INTEGER NOT NULL,      -- HistoryKind: 1 highlight, 2 notify
+  origin_ts       INTEGER NOT NULL,      -- the event's origin_server_ts, copied so it outlives the event row
+  CHECK ((thread_kind = 2) = (thread_root_id IS NOT NULL))
+) STRICT;
+
+CREATE INDEX notify_history_newest ON notify_history (kind, origin_ts);
+CREATE INDEX notify_history_room ON notify_history (kind, room_nid, origin_ts);
+
+CREATE TABLE notify_ring_ignored (       -- why an incoming invite's ring was suppressed (1.9)
+  invite_nid  INTEGER PRIMARY KEY,
+  room_nid    INTEGER NOT NULL,
+  reason      INTEGER NOT NULL           -- IgnoredRingReason: 1 publicRoom, 2 silentByRules, 3 notForMe
+) STRICT;
 ```
+
+`notify_history` (CR-W7-19; owner decision 16, answer 17) is the history the
+Mentions list (DESIGN [S5], W14.4) and the Dock's Mentions section (DESIGN
+3.28, W14.14) read. The ledger records every decision that notifies for a
+message it could read (a clear event, or an encrypted one once decrypted; an
+undecryptable envelope's decision is not the event's), with its kind
+(`highlight` when the decision carries the `highlight` tweak: a mention of
+the user, `@room` from a sender allowed to notify the room by `m.mentions`,
+`.m.rule.is_room_mention` or the legacy `.m.rule.roomnotif`, a keyword, any
+other highlight rule; `notify` otherwise), in the transaction that decides it
+and before delivery, focus, age or the catch-up budget decide what the
+notification becomes: a mention read on another device before it could be
+shown, viewed in the timeline, too old to notify, or arriving with "Notifications
+on this Mac" off is recorded all the same. A catch-up mention is recorded where
+its decision is made: at intake, in the response's ranking (a pending one left
+undetermined by a partial segment, and one the ranking finds too old, which it
+evaluates for the record only), or in the re-evaluation after it decrypts. An
+encrypted message is recorded once it decrypts whatever its candidate became
+meanwhile: waiting, shown as a placeholder, summarised, or closed (too old,
+read, viewed, delivery off, expired) while undecryptable; only a candidate
+closed because the user left the room or ignored the sender, or because the
+message was redacted, is not. A later decision of the same event (a
+provisional decision replaced, 1.7.6) replaces the kind. Calls, MatrixRTC
+notifications and invites are not recorded. The table is kept apart from
+`notify_presented`, whose terminal rows the prune removes, so a mention
+outlives its notification. FabricNotify's `NotificationHistory` reads the
+highlight records only: newest first by `origin_ts` then `record_id`, one page
+after a cursor, of every room or of a set of rooms
+(`highlights(_:page:in:)`), and the conversations with highlights by their
+newest one, at most N (`conversationsWithHighlights(limit:in:)`); a record
+whose event was redacted since is left out, and each record carries the room,
+the event and its thread, so a row opens the message (`Destination.event`).
+FabricPresentation's `MentionsDefinition` is the list's live query. Each
+account's store holds its own history; a surface that lists every account
+merges the accounts' reads by time (DESIGN 3.28 lists one Mentions list per
+account). A record names its message and thread root by event ID, so eviction
+keeps the record and still releases the event's integer (DC 16 "Interning";
+every message from another member of a notifying room is a record, so records
+naming integers would keep up to 10,000 of them per account), and the record
+opens the message from the server. A forgotten room's records, those of
+messages evicted before included, go after its events and before its
+timeline, at most the chunk's 500 rows a chunk, so the room stays waiting
+until none is left (DC 16 "Forgotten rooms", Law 11); while its compaction
+mark waits the reads leave the room out, so no list names a conversation the
+user forgot.
 
 Retention (deferred job `notify.prune`, owner only, 50 ms chunks) runs on one
 clock, `decision_seq`, so no row an identifier depends on can be pruned before
@@ -1220,6 +1288,18 @@ the presented rows that carry the identifier (round 3: R3-NOTIFICATIONS-03):
 | `notify_summary`, `notify_alert` of kind `quarantinedActivity` | never: one small row per room keeps the room's generation counter, so a generation is never reused; deleted only with the room's rows when the room is forgotten |
 | terminal candidates, ended rings | older than the newest 10,000 commits (nothing derives an identifier from them: candidate and ring identifiers use event nids, which are never reused) |
 | `notify_episode` | in the transaction that leaves it applied with no gap work (1.7.5) |
+| `notify_history` | beyond the newest 5,000 records of its kind by `origin_ts` (each kind counted on its own, so notify records never push a highlight out; CR-W7-19); fewer under a smaller store budget, below |
+| `notify_ring_ignored` | beyond the newest 2,000 invites (CR-W7-21); fewer under a smaller store budget, below |
+
+The history and the suppressed rings outlive their events, so eviction never
+shrinks them; they take a share of the store budget instead (DC 16 "Store
+budget", `LedgerRetention`). In every compaction run the pruning phase trims
+them, oldest first and at most 500 rows a chunk, to what the budget in force
+pays for: one record of each kind per 800,000 bytes and one suppressed ring
+per 2,000,000 bytes, never more than the counts above. At the default 4 GB the
+two bounds agree (5,000 and 2,000, under 0.1% of the budget); a thousandth of
+the budget keeps a thousandth of the rows, so the store's residue scales with
+its budget as its events do (`simulatedYearStaysUnderTheStoreLimit`).
 
 Every input of the prune is in the same power-safe store, so no prune can
 outrun a cursor kept elsewhere (round 2: R2-INTEGRITY-04). No row is needed to
@@ -1705,6 +1785,11 @@ package struct PresentationRequest: Sendable, Equatable, JSONCodable {
 package enum NotificationText: Sendable, Equatable, JSONCodable {
     /// A message: room label, sender label, preview.
     case message(room: RoomLabel, sender: SenderLabel, preview: MessagePreview)
+    /// A message whose session another user's cross-signed device created (a bridge): the
+    /// claimed sender, the session's owner the warning names, and the preview (CR-W7-22).
+    case messageViaOtherUsersDevice(room: RoomLabel, sender: SenderLabel, owner: SessionOwner, preview: MessagePreview)
+    /// A message from a device its owner has not cross-signed: never any preview (CR-W7-22).
+    case messageFromUnverifiedDevice(room: RoomLabel, sender: SenderLabel)
     /// A placeholder for an undecryptable message.
     case newMessage(room: RoomLabel, sender: SenderLabel)
     /// An invite, built from stripped state.
@@ -1754,6 +1839,31 @@ package enum MessagePreview: Sendable, Equatable, JSONCodable {
 | `full` (default) | room, or sender in two-member rooms | sender in group rooms | preview |
 | `senderOnly` | room or sender | sender | "New message" |
 | `hidden` | "Fabric" | none | "New activity" |
+
+Authenticity exceptions (CR-W7-22; spec `end_to_end_encryption.md` lines 81
+to 91; owner decision 16, answer 5; EI 1.23). For a decrypted message the
+builder reads EI's authenticity of the event whose content the notification
+shows (`MessageAuthenticitySource`, in production `StoredMessageAuthenticity`:
+EI's stored decryption evaluated by `TrustGraph` in the ledger's transaction),
+the original and, when the effective content is an encrypted edit's, that
+edit too; the stricter of the two applies (`notCrossSigned` over
+`otherUsersDevice` over the rest):
+
+| Authenticity | `full` | `senderOnly` | `hidden` |
+|--------------|--------|--------------|----------|
+| `otherUsersDevice(owner)` | `messageViaOtherUsersDevice`: body "Unconfirmed sender, via" the owner's user ID, then the preview on its own line | the warning alone | "New activity" |
+| `notCrossSigned` | `messageFromUnverifiedDevice`: body "Alice sent a message from an unverified device"; no preview of any kind (text, emote, file name, poll question, media kind) is built, so none reaches the presented row | the same | "New activity" |
+| the seven others (`verified`, `crossSignedUnverifiedUser`, `identitylessDevice`, `unauthenticatedSource`, `sharedByInviter`, `deletedDevice`, `senderIdentityChanged`) and clear events | the table above | the table above | "New activity" |
+
+The owner is named by user ID, which no display name can imitate; the
+`SessionOwner` also carries DC's label, which W14.14 may show where DESIGN
+3.27 allows. A placeholder whose event decrypts later takes the exception of
+its decryption in its silent update (1.7.6). A posted notification keeps its
+exception when trust changes later: an update (an edit, a resolved sender
+name) is built from the authenticity its posted text carries, made stricter
+only by an encrypted edit's own, so a `messageFromUnverifiedDevice`
+notification never gains its content and a warning is never removed. The room
+list follows the same rule for its preview (ES 1.8.4, `RoomPreview.fromUnverifiedDevice`).
 
 Content is built at commit time by `NotificationContentBuilder` from the room
 summary label (DC), the disambiguated sender label (DC, a `Knowledge<SenderLabel>`,
@@ -2264,6 +2374,7 @@ package enum RingOutcome: Int, Sendable, Equatable {
 | Encrypted DM | An undecryptable event's type is unknown, so it cannot be recognised as a call before decryption. It follows 1.7.6: within 8 s a key turns it into a ring; after 8 s the DM placeholder (sound by `.m.rule.encrypted_room_one_to_one`) alerts at once and is replaced by the ring when the key arrives inside the lifetime. The ring's remaining lifetime is the Start row's, counted from the invite's receipt, never from the key's: the owner keeps the arrival instant behind the placeholder until the placeholder is replaced, updated or withdrawn (CR-W7-16). |
 | Not v1.19 | MatrixRTC notifications (`m.rtc.notification`, `org.matrix.msc4075.*`) are ordinary events: no ring, category `unsupportedCall` when the rules notify. |
 | Foreground app | The system ring is the only ringing sound; ES's in-app call panel is silent. |
+| Ignored | An incoming invite whose ring the decision suppressed because the room is public (`publicRoom`), the push rules are silent for it (`silentByRules`: `.m.rule.call` off or the room muted) or it names another member as `invitee` (`notForMe`) is recorded in `notify_ring_ignored` with that reason, in the transaction that decided it (CR-W7-21; spec `voip_events.md` "Invitees": a client that suppresses ringing still shows the invite and annotates that it was ignored). The row is written once and never rewritten when the join rule or the rules change later. `ownCall`, `alreadySettled`, `expired`, `unknownAgeOutsideLive` and `catchUpArrival` invites, invites that rang, and invites from history fetched below the horizon have none. ES's timeline reads it for the invite's row (`IgnoredRings.reason`, `CallEventKind.ignored`: "Call from Alice · Silenced", or "Call from Alice to Bob" for another member); `notify.prune` keeps the newest 2,000 rows and a forgotten room's rows go with its events. |
 
 ### 1.10 Delivery health and "notifications paused"
 
@@ -2662,10 +2773,10 @@ have open in the meantime.
 | Seen | `isSeen(row, at: now)`: `window == .keyAndVisible`, `session == .active`, `now − lastInput < 120 s` (system-wide last input), and `now − row.visibleSince ≥ 1 s`. Thread events count only in the open thread view (a thread behind a disclosure is not displayed). |
 | Target | Per (room, thread): the newest seen event not sent by the user. |
 | Type | `m.read` or `m.read.private` from `notify_prefs.receipt_visibility` at the moment of reading. If the server advertises no v1.4 support, private receipts are never sent (no public fallback) and threaded receipts become unthreaded. |
-| Threads | Main timeline: `thread_id: "main"`; thread view: `thread_id: <root>`; mark room as read: one unthreaded receipt at the newest event of the room, whatever its type (U3, U4). |
-| Read marker | `m.fully_read` moves to the receipt target when every event from the current marker to the target is stored contiguously (no gap) and was scrolled past; sent in the same `/read_markers` request. Never backwards (U10). |
+| Threads | Main timeline: `thread_id: "main"`; thread view: `thread_id: <root>`; mark room as read: one unthreaded receipt at the newest event of the room, whatever its type, not sent by the user (U3, U4); when there is none after the stored own receipt, no receipt is sent and the marked-unread flag is still reset. |
+| Read marker | `m.fully_read` moves to the receipt target when every event from the current marker to the target is stored contiguously (no gap) and was scrolled past; sent in the same `/read_markers` request. Never backwards (U10): DC's import compares every target with the room's stored `m.fully_read` (the server's from sync, or the last echo) and drops a target at or before it, or one it cannot order because the stored marker's event is not placed, so a relaunch or a marker set on another device never moves the server's marker back (DC 11.5, CR-W3-17). |
 | Marked unread | Set to false when the room is opened for display and on mark room read (spec). Opening is reported by the `ReceiptGateDriver` (`GateDecision.openedRoom`): a room is opened when its timeline (main or a thread) becomes the one shown in a key, visible window of an active session, once per showing; losing and regaining the window or moving into one of its threads keeps it open, showing another room or no timeline ends the showing. The app's sink submits DC's `setMarkedUnread(room, false)` before that evaluation's receipts; DC imports it as a no-op when the account already holds false (11.5: not after an own unthreaded receipt cleared the flag only locally), so opening a room writes account data only for a room the server may still show as marked unread, applied locally at import and published by whichever process owns the account, like the receipts (PN-S30). Mark room read (the room action, or a notification action that marks the whole room) needs no separate command: DC publishes the reset with any imported unthreaded receipt whose echo clears a set flag (11.5). |
-| Durability | DC's receipt intent per (room, thread, type), coalesced to the newest position, never behind the effective position, applied locally at command import (so the ledger withdraws at once), executed by whichever process owns the account (U9). |
+| Durability | DC's receipt intent per (room, thread, type), coalesced to the newest position, never behind the effective position (the import drops a target at or before the stored own receipt of the same type and thread, DC 11.5), applied locally at command import (so the ledger withdraws at once), executed by whichever process owns the account (U9). |
 | Rate | At most one command per (room, thread) per second. |
 | Agent | Has no attention source (`AttentionFacts.none`) and no allowlisted file that builds `seen`; its only receipts come from Mark as Read (C5). |
 | Guest account | The gate decides exactly as above and submits the same commands; DC holds a guest's receipts, fully-read marker and marked-unread flag locally and publishes them only after an upgrade (DC 9.10). The "Send read receipts" choice is not offered to a guest. |
@@ -3282,7 +3393,7 @@ with `--root` and `--no-agent-registration`.
 |-----------|----------|
 | `LedgerReadModel` (DC 21.1, the only way the ledger reads DC rows) | Inside the transaction: `placedInMain`, the events first placed in a room's main sequence in this transaction with their order keys, as `PlacedEvent` (below), whatever the writer, islands spliced at the live end included (after a transaction that applies a sync batch or a skeleton event, every event of that batch is in main, DC 7.3; no `/messages` page is ever merged at the live end, and repair places no events, DC 6.9); own membership transitions with stripped-state labels, including transitions applied locally from intent outcomes; for each own `m.room.member` event with membership `join` placed in main, DC's classification `OwnJoinKind` (`transition`: the previous own membership was not `join`, known from `unsigned.prev_content` or the stored previous own member event; `profileChange`; `unclassified`); gaps placed in this transaction with their order keys, including the gap DC records at the live end when own membership enters `joined` with a limited timeline (also for a room whose main sequence is empty) and the `quarantined` gap of a quarantined delta (DC 6.9); gaps deleted by coalescing, as (surviving ID, deleted ID), the survivor always a gap that already existed and keeps its ID (DC 7.3); gaps that became `unavailable` in this transaction (1.7.7 rule 4); whether this transaction advances the sync position (1.7.5); redaction state per event; the sender label per event as `Knowledge<SenderLabel>` (DC 9.3); rooms seen for the first time and whether this transaction is a new store's skeleton. |
 | Event age | Each stored event keeps `Knowledge<EventAge>` of `unsigned.age` at receipt, clamped as in backbone 3.7 (a duration, not an instant). |
-| Read positions | DC's `ReadPosition.effective(room, scope)` (receipts, `m.fully_read`, newest own event, own join), the same function counts use; the own-join term is the join transition event, never a later own profile change (which would cover post-join events); Fabric's own receipt applied locally at command import; a quarantined delta's own receipts, `m.fully_read` and room account data applied in the quarantine transaction, outside the rolled-back room savepoint, so the quarantine gap's fill never presents what was read elsewhere (DC 6.9, round 3: R3-INTEGRITY-03). |
+| Read positions | DC's `ReadPosition.effective(room, scope)` (the own `m.read` and `m.read.private` receipts, the newest own event, the own join), the same function counts use; `m.fully_read` is not a term of it and is read separately (the withdrawal in `RoomReduction`, the timeline's read-marker line, DC `ReadMarkerLine`, CR-W14-37); the own-join term is the join transition event, never a later own profile change (which would cover post-join events); Fabric's own receipt applied locally at command import; a quarantined delta's own receipts, `m.fully_read` and room account data applied in the quarantine transaction, outside the rolled-back room savepoint, so the quarantine gap's fill never presents what was read elsewhere (DC 6.9, round 3: R3-INTEGRITY-03). |
 | `PushContextSource` (backbone) | `PushEvaluationContext` with `Knowledge` values; `enqueueStateFetch(room:needs:)` in the transaction for undetermined evaluations. |
 | Labels | Room label (summary name, member count), disambiguated sender label as `Knowledge<SenderLabel>` (`.unknown(.partialData)` while a `sync.resolveSenders` lookup is pending, DC 9.3; the lookup's state apply marks `membership` for the room), effective content of an event (latest valid edit), message type and `to` of in-room verification requests, ignored-user set, room join rule. |
 | Notification gap fill | `createNotificationGapFill(room:gap:priority:)` in the transaction returns the `sync.notificationGapFill` intent ID (DC 7.4); the intent's payload holds the room only. Its pages commit with `CommitOrigin.pagination(trace, .notificationGapFill)`; a "gap closed" or "gap `unavailable`" mark in the page's transaction. Before each page the intent asks `GapFillWorkSource.assignment(for:)` (declared by DC in FabricSync, implemented by PN in FabricNotify over `notify_gap_work` by `intent_id`), which returns the gap and priority the row carrying its ID names now, or `.ended`; a page whose gap was merged while it was in flight is discarded as stale by DC's record step and the next page follows the row (1.7.7 rule 5). There is no page count in DC (round 3: R3-INTEGRITY-04). The quarantine gap's fill starts from the response's `next_batch` and is bounded by the request's `since` (DC 6.9, round 3: R3-INTEGRITY-01). |

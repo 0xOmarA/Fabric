@@ -108,12 +108,12 @@ struct IndexTransition {
             try txn.execute(PendingWrite.upsert, Parameters(event, SearchPendingReason.awaitingPlaintext), effect: .bookkeeping)
             return .waitingForKeys
         case .unindexable(let counted):
-            guard try putDocument(counted, text: "", tokens: nil, receiveLimit: receiveLimit, in: &txn) else {
+            guard try putDocument(counted, text: "", kind: .message, tokens: nil, receiveLimit: receiveLimit, in: &txn) else {
                 return try postpone(.retry, in: &txn)
             }
             try removePending(in: &txn)
             return .unindexable
-        case .indexable(let counted, let text):
+        case .indexable(let counted, let text, let kind):
             switch decision {
             case .deferred(let reason):
                 return try postpone(reason, in: &txn)
@@ -121,7 +121,7 @@ struct IndexTransition {
                 guard case .intact = fullText else {
                     return try postpone(.retry, in: &txn)
                 }
-                guard try putDocument(counted, text: text, tokens: column, receiveLimit: receiveLimit, in: &txn) else {
+                guard try putDocument(counted, text: text, kind: kind, tokens: column, receiveLimit: receiveLimit, in: &txn) else {
                     return try postpone(.retry, in: &txn)
                 }
                 try removePending(in: &txn)
@@ -137,10 +137,11 @@ struct IndexTransition {
         return .pending
     }
 
-    /// Writes the event's document (reusing its key, else allocating one) and its FTS5 row when `tokens` is
+    /// Writes the event's document of `kind` (reusing its key, else allocating one) and its FTS5 row when `tokens` is
     /// given; false when no key is free near the event's millisecond.
     private func putDocument(
-        _ counted: CountedEvent, text: String, tokens: String?, receiveLimit: ServerInstant, in txn: inout WriteTransaction
+        _ counted: CountedEvent, text: String, kind: SearchDocumentKind, tokens: String?, receiveLimit: ServerInstant,
+        in txn: inout WriteTransaction
     ) throws(StoreFailure) -> Bool {
         let sealed = try txn.seal(Array(text.utf8), column: SearchDocText.column, rowKey: SearchDocText.rowKey(event))
         let key: SearchDocKey
@@ -151,7 +152,7 @@ struct IndexTransition {
                 try txn.execute(IndexRowDelete.byKey, key.rawValue, effect: .bookkeeping)
             }
             try txn.execute(
-                DocumentUpdate.byKey, Parameters(counted.room, counted.version, sealed, key.rawValue), effect: .bookkeeping)
+                DocumentUpdate.byKey, Parameters(counted.room, counted.version, sealed, kind, key.rawValue), effect: .bookkeeping)
         case .pending, .none:
             let timestamp = ClampedTimestamp(counted.originTimestamp, receivedBy: receiveLimit)
             guard let free = try DocumentKeys.free(near: timestamp, in: txn) else {
@@ -159,7 +160,7 @@ struct IndexTransition {
             }
             key = free
             try txn.execute(
-                DocumentWrite.insert, Parameters(key.rawValue, event, counted.room, counted.version, sealed), effect: .bookkeeping)
+                DocumentWrite.insert, Parameters(key.rawValue, event, counted.room, counted.version, sealed, kind), effect: .bookkeeping)
         }
         if let tokens {
             try txn.execute(IndexRowWrite.insert, Parameters(key.rawValue, tokens), effect: .bookkeeping)

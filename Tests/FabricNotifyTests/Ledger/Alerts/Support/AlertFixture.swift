@@ -53,7 +53,9 @@ struct AlertFixture: Sendable {
         let homeserver = ControlledHomeserverClock()
         let words = ProjectionVocabulary(spoiler: "spoiler", hiddenSpoiler: "spoiler, hidden", quote: "quote", codeBlock: "code block", listItem: "list item")
         let ledger = NotificationLedger(
-            configuration: LedgerConfiguration(account: me, accountKey: account, plaintext: plaintext, homeserverClock: homeserver, vocabulary: words))
+            configuration: LedgerConfiguration(
+                account: me, accountKey: account, plaintext: plaintext, authenticity: StoredMessageAuthenticity(device: device), homeserverClock: homeserver,
+                vocabulary: words))
         let alerts = NotificationAlertSources(ledger: ledger, device: device)
         let base: [any Projection] = [
             RelationsIndex(ownUser: me, plaintext: plaintext), RoomSummary(ownUser: me, plaintext: plaintext, previewWords: words),

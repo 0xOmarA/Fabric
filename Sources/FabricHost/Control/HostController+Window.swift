@@ -147,7 +147,7 @@ extension HostController {
         switch await controller.paginate(.focus(room, event)) {
         case .focused(.placed): return ["result": "placed"]
         case .focused(let other): return ["result": .string("\(other)")]
-        case .paged, .nothingToFill, .unavailable, .failing, .storeFailed, .threadFailing:
+        case .paged, .nothingToFill, .unavailable, .failing, .storeFailed, .threadFailing, .threadNotStarted, .focusedDate:
             throw .hostFailure("a focus demand answered as a gap demand")
         }
     }
