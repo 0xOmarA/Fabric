@@ -1,4 +1,5 @@
 import FabricCore
+import FabricSQLite
 import FabricStore
 import Foundation
 import Testing
@@ -40,6 +41,17 @@ enum StoreSurgery {
             bytes[position + offset] ^= 0xFF
         }
         try Data(bytes).write(to: file)
+    }
+
+    /// Turns the closed store's `search` module back into version 1, as a build of that version left it: drops
+    /// `search_doc.kind` (the one column version 2 adds) and records version 1 in the catalog, so the next owner runs
+    /// the version 1 to 2 step on documents that carry no kind.
+    static func downgradeSearchToVersionOne(_ location: StoreLocation) throws {
+        let connection = try SQLiteConnection(path: location.paths.store.path(percentEncoded: false), mode: .existingOnly)
+        defer { connection.close() }
+        try connection.execute("ALTER TABLE search_doc DROP COLUMN kind")
+        try connection.execute("UPDATE schema_module SET version = 1 WHERE module = 'search'")
+        try connection.execute("PRAGMA wal_checkpoint(TRUNCATE)")
     }
 }
 

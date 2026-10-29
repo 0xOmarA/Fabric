@@ -190,7 +190,7 @@ enum FixtureInsert: StoreStatement, CaseIterable {
         case .listEntries:
             "INSERT INTO room_list_entry VALUES (1, 3, x'0301'), (2, 2, x'0202')"
         case .searchDoc:
-            "INSERT INTO search_doc VALUES (4096, 1, 1, x'00', x'01')"
+            "INSERT INTO search_doc (doc_id, event_nid, room_nid, content_version, text) VALUES (4096, 1, 1, x'00', x'01')"
         case .searchTokens:
             "INSERT INTO search_fts (rowid, tokens) VALUES (4096, 'tokalpha tokroom1')"
         case .searchCoverage:

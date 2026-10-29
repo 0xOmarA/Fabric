@@ -24,8 +24,8 @@ enum SearchClassification: Sendable, Equatable {
     case unindexable(CountedEvent)
     /// Encrypted and not readable yet.
     case waiting(CountedEvent)
-    /// Covered with this effective plain text.
-    case indexable(CountedEvent, text: String)
+    /// Covered with this effective plain text, making a document of `kind`.
+    case indexable(CountedEvent, text: String, kind: SearchDocumentKind)
 
     /// The standing the event takes once the classification is applied in full.
     var standing: SearchStanding {
@@ -41,7 +41,7 @@ enum SearchClassification: Sendable, Equatable {
     var counted: CountedEvent? {
         switch self {
         case .notCounted: nil
-        case .unindexable(let event), .waiting(let event), .indexable(let event, _): event
+        case .unindexable(let event), .waiting(let event), .indexable(let event, _, _): event
         }
     }
 }
@@ -92,7 +92,7 @@ struct SearchClassifier: Sendable {
         let effective = try editedContent(edit, in: store) ?? content
         let reply: ReplyRelation = edit == nil && relation == .reply ? .reply : .standalone
         switch SearchTextExtraction.text(type: type, content: effective, reply: reply) {
-        case .text(let text): return .indexable(counted, text: text)
+        case .text(let text, let kind): return .indexable(counted, text: text, kind: kind)
         case .noText: return .unindexable(counted)
         }
     }

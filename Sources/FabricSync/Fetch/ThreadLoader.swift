@@ -8,12 +8,20 @@ package import FabricStore
 ///
 /// A thread gap (`thread_gap`) holds the newer side as `from_token` (a sync `next_batch` or a relations
 /// `next_batch`) and the older side as `to_token` when known; sync tokens are valid `from` and `to` of
-/// `/relations` (relations.yaml). A fill asks `GET /rooms/{roomId}/relations/{root}/m.thread?dir=b` with them,
-/// stores the replies unplaced in the room (the room's own order places them when its pagination reaches them),
-/// and places them in the thread's order right before the gap's newer side, oldest first. The gap closes when
+/// `/relations` (relations.yaml). A fill asks `GET /rooms/{roomId}/relations/{root}?dir=b&recurse=true` with them,
+/// without `rel_type`: `m.thread` would filter out the relations to the thread's replies (`_index.md`, "Relationships
+/// between events"), so the reactions, edits and redactions of back-filled replies come with them. Every returned event
+/// is stored unplaced in the room (the room's own order places them when its pagination reaches them; a relation
+/// inherits its target's thread and feeds the relations index), and the page's own replies, the events whose
+/// cleartext `m.relates_to` is `m.thread` to the root, are placed in the thread's order right before the gap's newer
+/// side, oldest first. A server before v1.10 ignores `recurse` and still returns the direct replies. The gap closes when
 /// the page reaches a reply already placed on its older side, or when `next_batch` is absent (the bound or the
-/// thread's first reply was reached); otherwise it takes `next_batch` as its newer side. The commit checks that
-/// the gap still has the tokens the request used (Law 19).
+/// thread's first reply was reached); otherwise it takes `next_batch` as its newer side, and a page of relations alone
+/// with a new `next_batch` is progress. The commit checks that the gap still has the tokens the request used (Law 19).
+///
+/// A thread the store has no order of (its replies came through `/threads`, `/messages` or a bundle, or it is older
+/// than the first sync window) is seeded at its first open (`seed(_:in:trace:)`, DC 8.5 "First open"): one open gap
+/// from the stored sync position, which the fill then asks for.
 ///
 /// The thread list stores each root and the relating events bundled in it (the latest reply), which feed
 /// `thread_summary` through the relations index; its order is the summaries' activity, never timestamps.
@@ -85,12 +93,12 @@ package struct ThreadLoader: Sendable {
         } catch {
             throw .store(error)
         }
-        let received: Received<GetRelatingEventsWithRelTypeResponse>
+        let received: Received<GetRelatingEventsResponse>
         do {
             received = try await sender.read(
-                GetRelatingEventsWithRelType(
-                    roomId: target.room, eventId: target.root, relType: "m.thread", from: target.from, to: target.to, limit: Self.pageSize,
-                    dir: .b), scope: scope, options: ReadOptions(base: SendOptions(priority: .visible, trace: trace)))
+                GetRelatingEvents(
+                    roomId: target.room, eventId: target.root, from: target.from, to: target.to, limit: Self.pageSize, dir: .b, recurse: true),
+                scope: scope, options: ReadOptions(base: SendOptions(priority: .visible, trace: trace)))
         } catch {
             throw .network(error)
         }
@@ -103,10 +111,33 @@ package struct ThreadLoader: Sendable {
                 }
                 let sorted = ReceivedRoomEvents(received.value.chunk, room: target.room, wireOrder: .newestFirst, arrival: .pagination)
                 try settlement.storeUnplaced(sorted, members: [], in: &txn)
-                return try ThreadPlacement.place(sorted, into: current, next: received.value.nextBatch, in: &txn)
+                return try ThreadPlacement.place(Self.replies(in: sorted, to: target.root), into: current, next: received.value.nextBatch, in: &txn)
             }.value
         } catch {
             throw .store(error)
+        }
+    }
+
+    /// Seeds the order of the thread of `root` when the store holds none (DC 8.5 "First open"), in one fenced commit.
+    package func seed(_ root: EventId, in room: RoomId, trace: TraceID) async throws(StoreFailure) -> ThreadSeed {
+        let now = time.continuousNow
+        return try await writer.write(.pagination(trace, .visibleGap(room)), context: CommitContext(attention: .none, now: now, receivedAt: now)) {
+            txn throws(StoreFailure) in
+            guard case .interned(let roomNid) = try txn.lookup(room) else {
+                return .notStreaming
+            }
+            return try ThreadOrder.seed(root: try txn.intern(root, receivedIn: roomNid).nid, room: room, in: &txn)
+        }.value
+    }
+
+    /// The IDs of the events of `sorted` that are replies in the thread of `root` (their cleartext `m.relates_to` is
+    /// `m.thread` to it), oldest first; the page's other events are relations to replies or to the root.
+    static func replies(in sorted: ReceivedRoomEvents, to root: EventId) -> [EventId] {
+        sorted.envelopes.compactMap { event -> EventId? in
+            guard case .present(let relation) = RelatesTo.read(from: event.content), case .thread(let target, _)? = relation.relation, target == root else {
+                return nil
+            }
+            return event.eventId
         }
     }
 

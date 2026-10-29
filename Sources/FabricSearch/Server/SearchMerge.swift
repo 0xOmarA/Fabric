@@ -10,90 +10,41 @@ package enum SearchResultSource: Sendable, Equatable {
     case both
 }
 
-/// One result of a merged local and server search.
-package struct MergedSearchHit: Sendable, Equatable {
-    /// The event.
-    package let event: EventId
-    /// Its room.
-    package let room: RoomId
-    /// Where it came from.
-    package let source: SearchResultSource
-    /// Its clamped message time in milliseconds, the merged order.
-    package let milliseconds: Int64
-}
-
-/// Merges a local page with server results (DC 14.1, 14.9): de-duplicated by event ID, labelled by source,
-/// newest message first.
+/// Merges the local hits with a server search's hits (DC 14.1, 14.9; SEARCH-08; CR-W6-14): one list, de-duplicated
+/// by event ID, newest message first.
 ///
-/// Local hits are ordered by their document key; a server result by its `origin_server_ts`, clamped to the same
-/// `[0, receive limit]` range as a document key, so a forged future timestamp cannot jump the merged order either.
-/// Ties are broken local-first, then by event ID, so the order is total and stable.
+/// Every server hit is listed, including the ones the local query cannot find (a stemmed match, a room name or topic
+/// change), so a server page never takes a slot and shows nothing. Both sides are ordered by document key: a server
+/// hit has its document's key, or the last key of its clamped millisecond when the index holds no document for it, so
+/// a forged future timestamp cannot jump the merged order either. Ties are broken by event ID, so the order is total
+/// and stable.
 package enum SearchMerge {
-    /// The merged results.
-    package static func merge(local: [SearchHit], server: [ServerSearchResult], receiveLimit: ServerInstant) -> [MergedSearchHit] {
-        var merged: [EventId: MergedEntry] = [:]
-        for hit in local {
-            guard merged[hit.event] == nil else {
-                continue
-            }
-            merged[hit.event] = MergedEntry(
-                hit: MergedSearchHit(event: hit.event, room: hit.room, source: .local, milliseconds: hit.key.milliseconds),
-                tie: hit.key.rawValue)
+    /// The merged hits. An event both sides hold is listed once, as the server's hit (the same effective text, with
+    /// the server's highlights).
+    package static func merge(local: [SearchHit], server: [SearchHit]) -> [SearchHit] {
+        var merged: [EventId: SearchHit] = [:]
+        for hit in local where merged[hit.event] == nil {
+            merged[hit.event] = hit
         }
-        for result in server {
-            if let existing = merged[result.event] {
-                guard existing.hit.source == .local else {
-                    continue
-                }
-                merged[result.event] = MergedEntry(
-                    hit: MergedSearchHit(
-                        event: existing.hit.event, room: existing.hit.room, source: .both, milliseconds: existing.hit.milliseconds),
-                    tie: existing.tie)
-                continue
-            }
-            let milliseconds = ClampedTimestamp(result.originServerTimestamp, receivedBy: receiveLimit).value
-            merged[result.event] = MergedEntry(
-                hit: MergedSearchHit(event: result.event, room: result.room, source: .server, milliseconds: milliseconds),
-                tie: SearchDocKey.last(of: ClampedTimestamp(milliseconds, receivedBy: receiveLimit)).rawValue)
+        for hit in server {
+            merged[hit.event] = hit
         }
-        return merged.values.sorted(by: MergedEntry.newestFirst).map(\.hit)
+        return merged.values.sorted { lhs, rhs in
+            lhs.key != rhs.key ? lhs.key > rhs.key : lhs.event.rawValue < rhs.event.rawValue
+        }
     }
 
-    /// The labels of `server`'s results against the local hits shown when they arrived (SEARCH-08): `.both` for a
-    /// result the local page already held, `.server` for one only the server returned. Once a page is stored as
-    /// islands its results are local too, so the labels are taken against the hits shown before the page and kept
-    /// with the results, which the next local query then lists with their text.
-    package static func labels(of server: [ServerSearchResult], against local: [SearchHit]) -> [EventId: SearchResultSource] {
-        let shown = Set(local.map(\.event))
+    /// The labels of a server page's hits against the hits shown when it arrived (SEARCH-08): `.both` for a hit the
+    /// shown results already held, `.server` for one only the server returned. Once a page is stored as islands its
+    /// events are local too, so the labels are taken against the hits shown before the page and kept with the query's
+    /// results.
+    package static func labels(of server: [SearchHit], against shown: [SearchHit]) -> [EventId: SearchResultSource] {
+        let held = Set(shown.map(\.event))
         var labels: [EventId: SearchResultSource] = [:]
-        for result in server {
-            labels[result.event] = shown.contains(result.event) ? .both : .server
+        for hit in server {
+            labels[hit.event] = held.contains(hit.event) ? .both : .server
         }
         return labels
-    }
-}
-
-/// A merged hit with the key it sorts by.
-private struct MergedEntry {
-    /// The hit.
-    let hit: MergedSearchHit
-    /// A local hit's document key, or the last key of a server result's millisecond.
-    let tie: Int64
-
-    /// Newest first; at one key, local before server, then by event ID.
-    static func newestFirst(_ lhs: MergedEntry, _ rhs: MergedEntry) -> Bool {
-        if lhs.hit.milliseconds != rhs.hit.milliseconds {
-            return lhs.hit.milliseconds > rhs.hit.milliseconds
-        }
-        let lhsLocal = lhs.hit.source != .server
-        let rhsLocal = rhs.hit.source != .server
-        if lhsLocal != rhsLocal {
-            return lhsLocal
-        }
-        if lhs.tie != rhs.tie {
-            return lhs.tie > rhs.tie
-        }
-        return lhs.hit.event.rawValue < rhs.hit.event.rawValue
     }
 }
 
@@ -102,7 +53,7 @@ private struct MergedEntry {
 ///
 /// ```swift
 /// let pager = ServerSearchPager(source: source, term: text, rooms: rooms)
-/// switch await pager.next() { case .page(let results, _): ...; case .failed(let failure): showOnce(failure); ... }
+/// switch await pager.next() { case .page(let page, _): ...; case .failed(let failure): showOnce(failure); ... }
 /// ```
 package actor ServerSearchPager {
     /// The transport.
@@ -135,10 +86,10 @@ package actor ServerSearchPager {
             switch page.continuation {
             case .more(let next):
                 state = .ready(next)
-                return .page(page.results, .morePages)
+                return .page(page, .morePages)
             case .end:
                 state = .finished
-                return .page(page.results, .lastPage)
+                return .page(page, .lastPage)
             }
         } catch {
             state = .failed(batch)
@@ -156,8 +107,8 @@ package actor ServerSearchPager {
 
 /// What `ServerSearchPager.next` produced.
 package enum ServerSearchStep: Sendable, Equatable {
-    /// Results of one page, and whether the server offers another.
-    case page([ServerSearchResult], ServerSearchRemainder)
+    /// One page (its results and highlights), and whether the server offers another.
+    case page(ServerSearchPage, ServerSearchRemainder)
     /// No more pages.
     case end
     /// The page failed; shown once inline.

@@ -59,9 +59,16 @@ package struct OwnEphemeralImport: Sendable {
     }
 
     /// Imports a presence choice: the app's `/sync` sends it as `set_presence` from the next request on, and a full
-    /// account also publishes it as its explicit status.
-    func presence(_ presence: OwnPresence, command: ImportedCommandContext, in txn: inout WriteTransaction) throws(StoreFailure) {
-        try PresenceOutbox.desire(presence, in: &txn)
+    /// account also publishes it as its explicit status with its status message. A guest's choice that sets or clears
+    /// a status message is refused whole (PN 10: the explicit status is not offered to guests), writing nothing.
+    func presence(_ presence: OwnPresence, status: PresenceStatusChoice, command: ImportedCommandContext, in txn: inout WriteTransaction)
+        throws(StoreFailure)
+    {
+        if case .dropped = publication, status != .unchanged {
+            Log.sync.notice("presence choice with a status message refused: a guest sends no explicit status")
+            return
+        }
+        try PresenceOutbox.desire(presence, status: status, in: &txn)
         guard case .published = publication else {
             Log.sync.notice("presence choice kept for set_presence only: a guest sends no explicit status")
             return
@@ -103,6 +110,6 @@ struct SetPresenceHandler: CommandHandler {
 
     /// Imports the choice.
     func handle(_ command: ImportedCommand<SetPresenceCommand>, in txn: inout WriteTransaction) throws(StoreFailure) {
-        try ephemeral.presence(command.payload.presence, command: command.context, in: &txn)
+        try ephemeral.presence(command.payload.presence, status: command.payload.status, command: command.context, in: &txn)
     }
 }
