@@ -46,6 +46,34 @@ struct ForgottenRoomTests {
         await store.release()
     }
 
+    /// A forgotten room whose timeline holds Carol's join accepting the third-party invitation `tok-gone`, next to a kept
+    /// room whose timeline holds the join accepting `tok-kept`: the compaction run drops the forgotten room's accepted
+    /// tokens with its history (DC 9.9: a token goes only with its room's forget), and the kept room's stay.
+    @Test func forgettingARoomDropsItsAcceptedInviteTokens() async throws {
+        // Arrange
+        let store = try await CompactionStore.make()
+        let forgotten = try RoomId("!gone:example.org")
+        let kept = try RoomId("!kept:example.org")
+        try await store.join(forgotten)
+        try await store.join(kept)
+        try await store.syncBatches([TestEvent.acceptedInvite("$carol-gone", token: "tok-gone", at: 1_700_000_100_000)], prefix: "g", in: forgotten)
+        try await store.syncBatches([TestEvent.acceptedInvite("$carol-kept", token: "tok-kept", at: 1_700_000_100_000)], prefix: "k", in: kept)
+        let before = try await store.read { snapshot throws(StoreFailure) in try RoomThirdPartyInvites.read(of: forgotten, in: snapshot).acceptedTokens }
+        try await store.forget(forgotten)
+        let policy = CompactionPolicy.standard.lowered(keptNewestEvents: 5_000, evictableRooms: .every, budget: .fixed(try StoreBytes(1 << 40)))
+
+        // Act
+        _ = try await store.drain(store.job(policy: policy))
+        let after = try await store.read { snapshot throws(StoreFailure) in try RoomThirdPartyInvites.read(of: forgotten, in: snapshot).acceptedTokens }
+        let keptAfter = try await store.read { snapshot throws(StoreFailure) in try RoomThirdPartyInvites.read(of: kept, in: snapshot).acceptedTokens }
+
+        // Assert
+        #expect(before == ["tok-gone"])
+        #expect(after.isEmpty)
+        #expect(keptAfter == ["tok-kept"])
+        await store.release()
+    }
+
     /// A forgotten room where Alice changed the topic and sent messages, each placed in the main sequence and each a
     /// notification candidate, leaves the projection audit clean once its history is gone: the messages go with their
     /// placements, the topic event stays as state while its placement goes with the timeline, and with the main

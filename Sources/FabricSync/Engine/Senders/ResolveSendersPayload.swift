@@ -79,6 +79,25 @@ package struct MemberFetchPlan: Sendable, Hashable, JSONCodable {
         self.capture = capture
     }
 
+    /// The plan of a whole member list read of `room` now (DC 9.3, D12): the stored position token as `at` (none while
+    /// the stream awaits its skeleton), the pending commit as the stream-wins bound, and the room's epochs; `nil` for a
+    /// room without metadata. `sync.resolveSenders` and `sync.loadMembers` plan their reads with it.
+    static func planned(_ room: RoomNid, in txn: borrowing WriteTransaction) throws(StoreFailure) -> MemberFetchPlan? {
+        guard let capture = try MemberCapture.read(room, in: txn) else {
+            return nil
+        }
+        let at: SyncToken? =
+            switch try txn.streamPosition() {
+            case .stored(let record):
+                switch record.phase {
+                case .streaming(let token): token
+                case .awaitingSkeleton: nil
+                }
+            case .notStarted: nil
+            }
+        return MemberFetchPlan(at: at, issuedAt: try PendingCommit.read(in: txn), capture: capture)
+    }
+
     /// Decodes `{at?, issuedAt, roomEpoch, liveGapSeq}`.
     package init(json: JSONView) throws(JSONDecodingError) {
         at = try json.decodeIfPresent(SyncToken.self, at: "at")
