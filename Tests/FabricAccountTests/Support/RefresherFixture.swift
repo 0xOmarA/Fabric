@@ -2,18 +2,28 @@ import FabricAPI
 import FabricAccount
 import FabricCore
 import FabricStore
+import FabricTestScratch
+import FabricTestStore
 import FabricTestTime
 import Foundation
 
-/// A bound, unlocked account store with a `credentials` row as a sign-in left it (legacy API, refresh token
-/// `refresh-0`, a 120 s lifetime issued at server time 1,000,000 ms), an `active` registry row, a scripted
-/// sender, a manual time source and a refresher over all of it: the starting point of the refresher unit tests. The
-/// custodian measures its Keychain deadlines on the same manual time, which the custody check never advances, so
-/// the double's answer always arrives within the launch deadline however busy the machine is.
+/// An account store with a `credentials` row as a sign-in left it (legacy API, refresh token `refresh-0`, a 120 s
+/// lifetime issued at server time 1,000,000 ms), an `active` registry row, a scripted sender, a manual time source and
+/// a refresher over all of it: the starting point of the refresher unit tests.
+///
+/// The refresher does not take part in custody, so the store is sealed with a `FixedKey`: no Keychain, no binding row
+/// and no custody check stands between the fixture and its first write, and the store is a clone of the process's
+/// template. The manual time source is the refresher's and the estimate's alone.
 struct RefresherFixture {
-    /// The custody fixture underneath.
-    let custody: CustodyFixture
-    /// The registry.
+    /// The data root.
+    let paths: FabricPaths
+    /// The account.
+    let account: AccountKey
+    /// The store.
+    let store: StoreLocation
+    /// The modules of the store.
+    let modules: SchemaModuleSet
+    /// The registry, opened as the app.
     let registry: AccountRegistry
     /// The scripted coordinator.
     let sender: ScriptedSender
@@ -29,9 +39,12 @@ struct RefresherFixture {
     /// The fixture with a row holding `state` and the given API.
     static func make(state: RefreshState = .idle, api: CredentialAPI = .legacy) async throws -> RefresherFixture {
         let time = ManualTimeSource()
-        let custody = try await CustodyFixture.make(time: time.timeSource)
-        _ = await custody.custody.check(custody.account, deadline: .launch)
-        let writer = try await custody.writer()
+        let paths = FabricPaths(root: try TestScratch.newFolder(named: "account"))
+        let account = try AccountKey("0123456789abcdef0123456789abcdef")
+        let store = StoreLocation(root: paths, account: account)
+        let modules = try SchemaModuleSet.accountStore([DataCoreModule.self, AccountModule.self])
+        _ = try await StoreTemplates.createAccountStore(store, modules: modules, creator: .app)
+        let writer = try await Self.writer(of: store, modules: modules)
         let tokens = IssuedTokens(
             access: AccessToken("access-0"), refresh: .issued(RefreshToken("refresh-0")), lifetime: .limited(.seconds(120)),
             issuedAt: .known(issuedAt))
@@ -41,15 +54,22 @@ struct RefresherFixture {
                 try txn.execute(InFlightMark.mark, NoBindings(), effect: .bookkeeping)
             }
         }
-        let registry = try await custody.activeRegistry(as: .app)
+        let registry = try await AccountRegistry.open(paths, writer: .app, profile: .host, signals: RecordingSignals())
+        try await ActiveAccount.register(account, in: registry)
         let sender = ScriptedSender()
         let estimate = ServerClockEstimate(time: time.timeSource)
         let refresher = try await TokenRefresher.start(
-            writer: writer, account: custody.account, registry: registry, sender: sender, estimate: estimate,
+            writer: writer, account: account, registry: registry, sender: sender, estimate: estimate,
             time: time.timeSource)
         return RefresherFixture(
-            custody: custody, registry: registry, sender: sender, time: time, estimate: estimate, writer: writer,
-            refresher: refresher)
+            paths: paths, account: account, store: store, modules: modules, registry: registry, sender: sender, time: time,
+            estimate: estimate, writer: writer, refresher: refresher)
+    }
+
+    /// Acquires `store` as the app and builds a writer that seals with the fixed key.
+    private static func writer(of store: StoreLocation, modules: SchemaModuleSet) async throws -> FencedWriter {
+        let lease = try await FileLeaseAcquirer(modules: modules).acquire(store, as: .app, wait: .immediate)
+        return try FencedWriter(store: store, lease: lease, registry: .empty, sealing: FixedKey(), feed: ChangeFeed())
     }
 
     /// When the fixture's tokens were issued, on the server's clock.
@@ -76,19 +96,27 @@ struct RefresherFixture {
         return row
     }
 
+    /// The account's registry row.
+    func registryRow() async throws -> RegisteredAccount {
+        guard case .found(let row) = try await registry.account(account) else {
+            throw FixtureError.registrySetup
+        }
+        return row
+    }
+
     /// The registry stage of the account.
     func stage() async throws -> AccountStage {
-        try await custody.registryRow(registry).stage
+        try await registryRow().stage
     }
 
     /// A second owner after this one let go: the writer is released, a new one acquired, and a new refresher
     /// started over the same store with a fresh estimate.
     func nextOwner() async throws -> NextOwner {
         await writer.release()
-        let next = try await custody.writer()
+        let next = try await Self.writer(of: store, modules: modules)
         let estimate = ServerClockEstimate(time: time.timeSource)
         let refresher = try await TokenRefresher.start(
-            writer: next, account: custody.account, registry: registry, sender: sender, estimate: estimate, time: time.timeSource)
+            writer: next, account: account, registry: registry, sender: sender, estimate: estimate, time: time.timeSource)
         return NextOwner(writer: next, refresher: refresher, estimate: estimate)
     }
 }

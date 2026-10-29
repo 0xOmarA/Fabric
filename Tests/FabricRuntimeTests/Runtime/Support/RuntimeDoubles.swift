@@ -30,6 +30,11 @@ final class GatedKeychain: KeychainBackend {
         state.withLock { $0.items[item] }
     }
 
+    /// Every item and its value, as the Keychain holds them now (a power-cut test copies them into its image).
+    var items: [KeychainItemName: [UInt8]] {
+        state.withLock { $0.items }
+    }
+
     /// Holds every later update until `open()`.
     func hold() {
         state.withLock { $0.gate = .held(waiting: 0) }
