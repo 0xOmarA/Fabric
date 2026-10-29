@@ -178,7 +178,7 @@ package actor ProcessRuntime {
     /// a waiting account retries "when the outstanding call returns"), so an account blocked on custody because the
     /// launch read missed its deadline runs its custody check again without waiting for another process's signal, a
     /// wake or the safety pass. `answers` is subscribed before any account's loop starts, so no answer is missed.
-    private static func retryOnLateAnswers(_ answers: AsyncStream<AccountKey>, coordinator: OwnershipCoordinator) async {
+    private static func retryOnLateAnswers(_ answers: TrackedStream<AccountKey>, coordinator: OwnershipCoordinator) async {
         for await account in answers {
             Log.ownership.info("a late Keychain answer wakes an account's ownership loop")
             await coordinator.changed(account)

@@ -32,7 +32,19 @@
 #                logged-in GUI session is needed beyond the one every AppKit test uses; not part of `all`, since
 #                its renders take minutes (DESIGN.md 4.4, 5.1; CR-W14-14)
 #   all          every suite above except design, after `scripts/lint.sh`; bench is not part of it
-#   cost         each test's own duration (docs/TESTING.md rule 6): the named suite, or every suite of `all` but
+#   affected [--base REF]
+#                the tests the change affects (docs/TESTING.md section 6, run-17 package E-AFFECTED): scripts/affected.py
+#                maps every path that differs from the merge base of HEAD and REF (default develop; uncommitted and
+#                untracked files included) through Package.swift's target graph, scripts/test-runtime-edges.txt and
+#                scripts/area-map.json, and each suite above that holds a selected test target runs once, narrowed by
+#                the one --filter pattern it printed for that suite (the big targets to the areas the change concerns,
+#                calls and locale for the selected targets that hold such suites); suites with nothing selected are
+#                skipped. A docs-only diff runs lint only; lint also runs when lint's own inputs changed (scripts/lint/,
+#                scripts/allow/, scripts/debt/, scripts/*.txt); a path no rule maps runs `all`. Wide paths (Package.swift,
+#                Package.resolved, scripts/test.sh, scripts/lint.sh, Sources/FabricTest*, Sources/FabricCore) run only
+#                their own tests and are listed as wide: the caller applies the tier rule. Targets that only opt-in runs
+#                use are listed as not run. Takes no --filter: it selects its own tests
+#   cost        each test's own duration (docs/TESTING.md rule 6): the named suite, or every suite of `all` but
 #                lint, each run serially (`--no-parallel`, so SwiftPM runs one bundle after another and one test at a
 #                time). Every test's (every parameterized case's) own duration is checked against its class in
 #                scripts/test-classes.txt: over the target it is a slow work item, over the ceiling it also fails the
@@ -79,8 +91,9 @@
 # Dispatch-only subcommands (outside `swift test` and outside `all`, the scripts belong to later packages;
 # profile, gui-automation and gui-notify refuse a --filter after `--`, which only narrows a `swift test` run):
 #   lint           `scripts/lint.sh` alone, with the run's temporary folder and build folder and no build; extra
-#                  arguments after `--` go to lint.sh (`-- --rules L15`). `all` and `lint` are the only runs that
-#                  lint: a suite run (a one-test --filter run above all) checks tests, not the sources' rules
+#                  arguments after `--` go to lint.sh (`-- --rules L15`). `all`, `lint` and `affected` (when its
+#                  selection asks for lint) are the only runs that lint: a suite run (a one-test --filter run above
+#                  all) checks tests, not the sources' rules
 #   bench          the wall-clock Budget suites (names containing Budget, which unit and the target suites
 #                  integration, interop, system and ui skip) in a release build with testing enabled, since their
 #                  budgets are release budgets, in the build folder's budget-release subfolder so bench.sh's own
@@ -139,11 +152,17 @@ SCRATCH_PATH="${FABRIC_SCRATCH_PATH:-}"
 EXTRA=()
 # The suites a `cost` run measures, in order: the one named after `cost`, or every suite of `all` but lint.
 COST_SUITES=()
+# The ref whose merge base with HEAD an `affected` run maps the change from.
+AFFECTED_BASE=develop
 while [[ $# -gt 0 ]]; do
     case "$1" in
         unit | integration | interop | calls | system | ui | locale)
             [[ "$SUITE" == cost && ${#COST_SUITES[@]} -eq 0 ]] || fail "unknown argument $1"
             COST_SUITES=("$1"); shift ;;
+        --base)
+            [[ "$SUITE" == affected ]] || fail "--base is an option of the affected suite"
+            [[ $# -ge 2 ]] || fail "--base needs a ref"
+            AFFECTED_BASE="$2"; shift 2 ;;
         --coverage) COVERAGE=1; shift ;;
         --opt-in) OPT_IN=1; shift ;;
         --scratch-path)
@@ -182,7 +201,7 @@ if [[ -n "$SCRATCH_PATH" ]]; then
 fi
 
 case "$SUITE" in
-    unit | integration | interop | calls | system | ui | locale | design | all | cost | keychain | platform | gui) ;;
+    unit | integration | interop | calls | system | ui | locale | design | all | affected | cost | keychain | platform | gui) ;;
     lint | bench | profile | gui-automation | gui-notify | tree) ;;
     *) fail "unknown suite $SUITE" ;;
 esac
@@ -198,6 +217,7 @@ dispatch() {
 }
 case "$SUITE" in
     lint) [[ ${#USER_FILTERS[@]} -eq 0 ]] || fail "--filter narrows a swift test suite; the lint run takes none" ;;
+    affected) [[ ${#USER_FILTERS[@]} -eq 0 ]] || fail "the affected suite selects its own tests and takes no --filter" ;;
     tree) [[ ${#EXTRA[@]} -eq 0 && ${#USER_FILTERS[@]} -eq 0 ]] || fail "tree takes no arguments" ;;
     profile) dispatch profile.sh ;;
     gui-automation) dispatch gui-automation.sh ;;
@@ -347,12 +367,44 @@ MCP_SDK_VERSION="$("$FABRIC_PYTHON" -c 'import importlib.metadata as m; print(m.
     || fail "the MCP Python SDK in $FABRIC_PYTHON is ${MCP_SDK_VERSION:-missing}, not the pinned mcp 2.3.0"
 "$FABRIC_PYTHON" -I "$SCRIPT_DIR/mcp-spec.py" "$TOOLS/mcp-spec" || fail "the pinned MCP schemas are not available in $TOOLS/mcp-spec"
 "$SCRIPT_DIR/fetch-webrtc.sh" || fail "WebRTC is not available"
+
+# The affected run's selection (see the header): scripts/affected.py's shell lines, one fact each. AFFECTED_SUITES
+# holds "suite<TAB>pattern" lines in the order `all` runs the suites; AFFECTED_EVERYTHING turns the run into `all`.
+AFFECTED_SUITES=()
+AFFECTED_EVERYTHING=0
+AFFECTED_LINT=0
+if [[ "$SUITE" == affected ]]; then
+    SELECTION="$("$FABRIC_PYTHON" -I "$SCRIPT_DIR/affected.py" --repo "$REPO_ROOT" --base "$AFFECTED_BASE" --format shell)" \
+        || fail "scripts/affected.py could not map the change against $AFFECTED_BASE"
+    while IFS= read -r line; do
+        [[ -n "$line" ]] || continue
+        echo "test.sh: affected: $line" >&2
+        case "$line" in
+            "everything yes") AFFECTED_EVERYTHING=1 ;;
+            "lint yes") AFFECTED_LINT=1 ;;
+            "suite "*)
+                rest="${line#suite }"
+                AFFECTED_SUITES+=("${rest%% *}"$'\t'"${rest#* }") ;;
+        esac
+    done <<< "$SELECTION"
+fi
+
 LINT_SECONDS=""
 case "$SUITE" in
     all)
         lint_started=$SECONDS
         "$SCRIPT_DIR/lint.sh" || fail "lint failed"
         LINT_SECONDS=$((SECONDS - lint_started)) ;;
+    affected)
+        if [[ $AFFECTED_LINT -eq 1 ]]; then
+            lint_started=$SECONDS
+            "$SCRIPT_DIR/lint.sh" || fail "lint failed"
+            LINT_SECONDS=$((SECONDS - lint_started))
+        fi
+        if [[ $AFFECTED_EVERYTHING -eq 0 && ${#AFFECTED_SUITES[@]} -eq 0 ]]; then
+            echo "test.sh: affected: no suite holds a selected test target; nothing more to run" >&2
+            exit 0
+        fi ;;
     lint)
         "$SCRIPT_DIR/lint.sh" ${EXTRA[@]+"${EXTRA[@]}"} || fail "lint failed"
         exit 0 ;;
@@ -917,6 +969,19 @@ case "$SUITE" in
         for suite in unit integration interop calls system ui locale; do
             run_suite "$suite" || { echo "test.sh: suite $suite failed" >&2; OVERALL=1; }
         done ;;
+    affected)
+        if [[ $AFFECTED_EVERYTHING -eq 1 ]]; then
+            for suite in unit integration interop calls system ui locale; do
+                run_suite "$suite" || { echo "test.sh: suite $suite failed" >&2; OVERALL=1; }
+            done
+        else
+            # Each suite runs once, narrowed by its selection pattern the way a caller's --filter narrows it.
+            for entry in "${AFFECTED_SUITES[@]}"; do
+                USER_FILTERS=("${entry#*$'\t'}")
+                run_suite "${entry%%$'\t'*}" || { echo "test.sh: suite ${entry%%$'\t'*} failed" >&2; OVERALL=1; }
+            done
+            USER_FILTERS=()
+        fi ;;
     cost)
         [[ ${#COST_SUITES[@]} -gt 0 ]] || COST_SUITES=(unit integration interop calls system ui locale)
         COST=1
