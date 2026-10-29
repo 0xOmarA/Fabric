@@ -67,6 +67,7 @@ Owner decision 18 (2026-10-27) sets these rules. Lint L17-L28 and the runner enf
 - Doubles of state that outlives a process (the Keychain, a server, the notification center) check `CrashWorld.current` and drop the calls of a dead incarnation. `MemoryKeychain` (FabricTestStore; its `KeychainBackend` conformance is in FabricTestDoubles) does.
 - `CrashMatrix.run` dry-runs twice to list every boundary, kills at each, runs the successor, then runs a double-kill pass. It fails when a boundary fires other than exactly once, when the two dry runs differ, when a named point the scenario declares is missing from the list (lost task-local propagation), or when its world recorded an out-of-scope fault.
 - Disk full, I/O errors and power loss are TestVFS faults by I/O ordinal.
+- `PowerCutMatrix.run` (FabricTestStore) cuts power at every durable instant of an operation: a dry run lists its calls, and a second run images the world just before and after every sync, truncate and delete, between steps and after the last call, under the models the caller picks (`allUnsyncedWritesLost`, `seededSubsetLost`, `tornSector`), without killing it (`SQLiteTestWorld.observe`, `snapshot`). A successor reads each distinct image and the oracle judges it against the steps that had returned. It fails when the two runs' calls differ or a cut never fires. State outside SQLite that survives the cut (a Keychain double) goes into the image through `captureOutside(into:)`.
 
 ### Servers
 

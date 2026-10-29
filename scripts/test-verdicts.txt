@@ -375,7 +375,7 @@ FabricSystemTests.CrashAtomicityLongTests/cryptoEffectsAndPositionAtomicAtEveryK
 FabricSystemTests.CrashAtomicityLongTests/syncBatchIsAtomicAtEveryCrashPoint | redundant-long | e15803ce | pending CR-SYNC-BATCH
 FabricSystemTests.CrashAtomicitySystemTests/cryptoEffectsAndPositionAtomicAtEveryKillPoint | real-kill-loop | e15803ce | pending CR-CRYPTO
 FabricSystemTests.CrashAtomicitySystemTests/syncBatchIsAtomicAtEveryCrashPoint | real-kill-loop | e15803ce | pending CR-SYNC-BATCH
-FabricSystemTests.CrashSafeFilesSystemTests/crashLoopOnLargeCatchUpKeepsOneSpillFile | real-kill-loop | e15803ce | pending CR-POWER
+FabricSystemTests.CrashSafeFilesSystemTests/crashLoopOnLargeCatchUpKeepsOneSpillFile | real-kill-loop | e15803ce | replaced-by FabricSyncTests.SyncEngineSpillFileTests/spilledCatchUpKeepsOneSpillFileAcrossCrashesUntilItsFinalUnitOrTheNextAcquisition
 FabricSystemTests.DecryptionNotificationSystemTests/lateKeyAfterOwnerChangePostsSilently | wall-clock-wait | e15803ce | pending S-CATCHUP
 FabricSystemTests.DecryptionNotificationSystemTests/lateRoomKeyUpgradesPlaceholderInPlace | wall-clock-wait | e15803ce | pending S-CATCHUP
 FabricSystemTests.DismissalSystemTests/dismissedNotificationsAreNeverPresentedAgain | wall-clock-wait | e15803ce | pending S-PORT-PN
