@@ -48,6 +48,31 @@ struct MarkerHarness {
         _ = try await importer.importPending()
     }
 
+    /// Submits a command, imports it and returns the ID of the intent its import creates (the command's ID).
+    func submitImportingIntent<Payload: CommandPayload>(_ payload: Payload) async throws -> IntentID {
+        let command = try Command(payload, lane: .independent, origin: .ui)
+        _ = try await submitter.submit(command)
+        _ = try await importer.importPending()
+        return IntentID(command.id)
+    }
+
+    /// Runs the intent engine until `intent` settles or parks, then stops it; waits on the engine's handle, not on
+    /// time.
+    func run(_ intent: IntentID) async throws -> IntentOutcome {
+        let engine = IntentEngine(
+            writer: fixture.writer, readers: fixture.readers, feed: fixture.feed, kinds: kinds, conditions: AlwaysOnline(), time: .system, jitter: .none)
+        let task = Task { try await engine.run() }
+        let outcome = await engine.handle(for: intent).outcome()
+        task.cancel()
+        _ = await task.result
+        return outcome
+    }
+
+    /// The room's stored `m.fully_read` marker events (zero or one).
+    func fullyReadEvents(_ room: RoomId) async throws -> [String] {
+        try await fixture.read { txn throws(StoreFailure) in try txn.query(FullyReadProbe.ofRoom, room.rawValue).map(\.event) }
+    }
+
     /// Runs the intent engine until `condition` holds, then stops it.
     func runEngine(until description: String, _ condition: @Sendable () async throws -> Bool) async throws {
         let engine = IntentEngine(
@@ -100,10 +125,16 @@ final class ScriptedMarkerServer: RequestSender {
         state.withLock { $0.accountDataWrites }
     }
 
+    /// Every request received, in order, with its path decoded and its JSON body as sent.
+    var received: [ReceivedMarkerRequest] {
+        state.withLock { $0.received }
+    }
+
     /// Answers one request from the script.
     func send<E: Endpoint>(_ endpoint: E, scope: RequestScope, options: SendOptions) async throws(NetworkFailure) -> Received<E.Response> {
         let answer = state.withLock { state in
             state.requests.append(endpoint.target)
+            state.received.append(ReceivedMarkerRequest(endpoint))
             if let write = endpoint as? SetAccountDataPerRoom {
                 state.accountDataWrites.append(write.content)
             }
@@ -137,6 +168,32 @@ private struct ServerState {
     var requests: [String] = []
     /// Bodies of the room account-data writes received.
     var accountDataWrites: [JSONObject] = []
+    /// Every request with its body.
+    var received: [ReceivedMarkerRequest] = []
+}
+
+/// One request the scripted server received: the decoded path and the exact JSON body bytes, so a test can tell an
+/// `m.fully_read` from an `m.read` key or a missing `thread_id`.
+struct ReceivedMarkerRequest: Sendable, Equatable {
+    /// The target with percent-encoding removed.
+    let path: String
+    /// The compact JSON body, or `nil` for a request without one.
+    let body: String?
+
+    /// A record from its parts.
+    init(path: String, body: String?) {
+        self.path = path
+        self.body = body
+    }
+
+    /// The record of `endpoint`.
+    init<E: Endpoint>(_ endpoint: E) {
+        path = endpoint.target.removingPercentEncoding ?? endpoint.target
+        switch endpoint.body {
+        case .json(let json): body = String(decoding: json.bytes, as: UTF8.self)
+        case .none, .form, .file: body = nil
+        }
+    }
 }
 
 /// One scripted answer.

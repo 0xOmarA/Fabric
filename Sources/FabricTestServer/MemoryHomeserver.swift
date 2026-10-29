@@ -1,0 +1,761 @@
+package import FabricAPI
+package import FabricCore
+import FabricJSON
+package import FabricTestTime
+internal import Synchronization
+
+/// A homeserver in the test process, on a manual clock of its own (docs/TESTING.md 2, "Servers"; ES 1.13).
+///
+/// Every request parks until something answers it: the test (`answer`, `fail`, an outcome queued with `enqueue` or a
+/// standing `answerAlways`), a stateful route (`addRoute`), a stimulus (`update`), or the long-poll rule. A parked
+/// request is a tracked wait of the task that sent it, so `ManualTimeSource.settle()` returns while it is parked and
+/// nothing resolves it but a stimulus: an unanswered request stays parked however far other clocks move.
+///
+/// `/sync` is a FIFO long poll: `answer(.sync, ...)` answers the oldest parked one, and a `/sync` with a `since` that
+/// nothing answers gets an empty answer keeping `next_batch` at `since` when the server clock passes its `timeout`
+/// (at once for a timeout of 0). The deadline is a sleeper on the server clock (`time`), so an advance of the server
+/// clock by twenty poll periods answers exactly twenty long polls. A `/sync` without `since` is an initial sync: the
+/// account's state is the test's to script, so it parks until answered.
+///
+/// The request log keeps every request in arrival order with what became of it (`exchanges`), for exact counts; a test
+/// waits for a request with `awaitRequest`, which the arrival itself resumes. A call from a crash-world incarnation
+/// that is dead (`CrashPoints.scope?.life`, docs/TESTING.md 2, "Crash injection") is dropped: it is neither logged
+/// nor served, and an answer that comes after its caller died is never delivered. Answers are shaped as `shape` says
+/// (scripted `unsigned.age`, omitted fields, lazy members), so a test of a server quirk runs here.
+///
+/// Components that take a `RequestSender` use `sender(time:)` with their own source, which stamps their receipts;
+/// runtime and app compositions reach the server through FabricNet's real request code over `MemoryTransport`
+/// (FabricTestDoubles). Requests from both are the same `ServerRequest`s.
+///
+/// ```swift
+/// let time = ManualTimeSource()     // the server clock
+/// let client = ManualTimeSource()   // the component's clock
+/// let server = MemoryHomeserver(time: time)
+/// let sender = server.sender(time: client.timeSource)
+/// let sync = Sync(since: token, serverTimeout: .seconds(30), profile: .longPoll(serverTimeout: .seconds(30), attempt: 0))
+/// let poll = client.activity.root("client") { try? await sender.send(sync, scope: scope, options: options) }
+/// _ = await server.awaitRequest(.sync)
+/// await time.settle()
+/// await time.advance(by: .seconds(30))   // the poll is answered empty
+/// ```
+package final class MemoryHomeserver: Sendable {
+    /// The server clock: long-poll deadlines sleep on its continuous clock and its activity counts their timers.
+    package let time: ManualTimeSource
+    /// The server's wall-clock time when `time` read zero: `Date` headers and `unsigned.age` count from it.
+    package let epoch: ServerInstant
+    /// Scripts, routes, parked requests and the log.
+    private let state = Mutex(HomeserverState())
+
+    /// Monday 2026-10-26 09:00 UTC, where the design corpus's history starts (DESIGN 5.2).
+    package static let defaultEpoch = ServerInstant(milliseconds: 1_793_005_200_000)
+
+    /// A server on `time` whose wall clock reads `epoch` at the clock's start.
+    package init(time: ManualTimeSource, epoch: ServerInstant = MemoryHomeserver.defaultEpoch) {
+        self.time = time
+        self.epoch = epoch
+    }
+
+    /// The server's wall clock now: the epoch moved by the server clock.
+    package var now: ServerInstant {
+        epoch.advanced(by: time.continuous.now.offset)
+    }
+
+    // MARK: Scripts
+
+    /// Answers the next request `match` names with `outcome`, once, ahead of routes and standing answers; outcomes
+    /// queued for one match answer in queue order.
+    package func enqueue(_ outcome: ServerOutcome, for match: RequestPattern) {
+        state.withLock { $0.queued.append(ScriptedAnswer(match: match, outcome: outcome)) }
+    }
+
+    /// Answers every request `match` names with `outcome`: the parked ones now, oldest first, and every later one on
+    /// arrival, until `stopAnswering(match)`. A later standing answer for the same match replaces this one.
+    package func answerAlways(_ match: RequestPattern, with outcome: ServerOutcome) {
+        let effects = state.withLock { state -> ArrivalEffects in
+            state.standing.removeAll { $0.match == match }
+            state.standing.append(ScriptedAnswer(match: match, outcome: outcome))
+            var effects = ArrivalEffects()
+            for parked in state.parked where match.matches(parked.request) {
+                effects.merge(state.finish(parked.ticket, with: outcome, by: .standing, server: self))
+            }
+            return effects
+        }
+        effects.perform()
+    }
+
+    /// Ends the standing answer of `match`.
+    package func stopAnswering(_ match: RequestPattern) {
+        state.withLock { $0.standing.removeAll { $0.match == match } }
+    }
+
+    /// Answers the oldest parked request `match` names with `response` and returns its exchange as answered; absent
+    /// when none is parked.
+    @discardableResult
+    package func answer(_ match: RequestPattern, with response: ServerResponse) -> ServerExchange? {
+        answerOldest(match, with: .response(response))
+    }
+
+    /// Fails the oldest parked request `match` names with `fault` and returns its exchange as failed; absent when
+    /// none is parked.
+    @discardableResult
+    package func fail(_ match: RequestPattern, with fault: ServerFault) -> ServerExchange? {
+        answerOldest(match, with: .fault(fault))
+    }
+
+    /// Adds a stateful route after the existing ones; routes are asked in the order they were added.
+    package func addRoute(_ route: MemoryRoute) {
+        state.withLock { $0.routes.append(route) }
+    }
+
+    /// Shapes every later answer to the requests `match` names; rules apply in the order they were added.
+    package func shape(_ match: RequestPattern, _ shaping: ResponseShaping) {
+        state.withLock { $0.shapings.append(ShapingRule(match: match, shaping: shaping)) }
+    }
+
+    /// Sets what happens to a `/sync` with `since` that nothing scripted answers.
+    package func setLongPolls(_ mode: LongPollMode) {
+        state.withLock { $0.longPolls = mode }
+    }
+
+    /// Runs `body` on a context over the parked requests, inside the server's critical section, and delivers the
+    /// answers it gave: a stimulus from outside the request flow (a peer's message reaching the parked `/sync` of the
+    /// accounts in its room) that is atomic with respect to arrivals.
+    package func update(_ body: (inout RouteContext) -> Void) {
+        let effects = state.withLock { state -> ArrivalEffects in
+            var context = RouteContext(now: now, parked: state.parkedRequests)
+            body(&context)
+            return state.apply(context, by: .stimulus, server: self)
+        }
+        effects.perform()
+    }
+
+    /// Stops the server: every parked request fails with `connectionLost`, their long-poll timers end, every
+    /// `awaitRequest` ends with `.shutDown`, and later requests fail with `notConnected` and are not logged. A test
+    /// that leaves requests parked calls it last, so no task stays parked on the server.
+    package func shutDown() {
+        let effects = state.withLock { state -> ArrivalEffects in
+            state.phase = .shutDown
+            var effects = ArrivalEffects()
+            for parked in state.parked {
+                effects.merge(state.finish(parked.ticket, with: .fault(.connectionLost), by: .shutDown, server: self))
+            }
+            effects.waiters += state.waiters.values.map { WaiterResumption(resumer: $0.resumer, wait: .shutDown) }
+            state.waiters = [:]
+            return effects
+        }
+        effects.perform()
+    }
+
+    // MARK: Request log
+
+    /// Every request received, in arrival order, with what became of it.
+    package var exchanges: [ServerExchange] {
+        state.withLock { $0.exchanges }
+    }
+
+    /// The exchanges of the requests `match` names, in arrival order.
+    package func exchanges(matching match: RequestPattern) -> [ServerExchange] {
+        exchanges.filter { match.matches($0.request) }
+    }
+
+    /// How many requests `match` names were received.
+    package func count(matching match: RequestPattern) -> Int {
+        state.withLock { state in state.log.filter { match.matches($0.request) }.count }
+    }
+
+    /// The requests parked now, oldest first.
+    package var parked: [ServerExchange] {
+        state.withLock { state in state.parked.map { state.exchange(at: $0.exchange) } }
+    }
+
+    /// The most requests `match` names that were in flight at once, from arrival to answer; a request answered on
+    /// arrival counts as in flight for that instant.
+    package func peakInFlight(matching match: RequestPattern) -> Int {
+        state.withLock { $0.peakInFlight(matching: match) }
+    }
+
+    /// How many calls came from a dead crash-world incarnation and were dropped unlogged.
+    package var droppedCalls: Int {
+        state.withLock { $0.droppedCalls }
+    }
+
+    /// Returns once the `count`-th request `match` names has arrived (at once when it already has; a count below 1 is
+    /// 1), with its exchange as it stood after the arrival was handled; or when the calling task is cancelled or the
+    /// server shuts down first. The arrival resumes the wait, so a test never polls the log.
+    package func awaitRequest(_ match: RequestPattern, count: Int = 1) async -> RequestWait {
+        let ticket = state.withLock { $0.issueWaiterTicket() }
+        let target = max(count, 1)
+        return await withTaskCancellationHandler {
+            await TrackedContinuation.wait { (resumer: TrackedResumer<RequestWait, Never>) in
+                let now = state.withLock { state -> RequestWait? in
+                    let seen = state.log.indices.filter { match.matches(state.log[$0].request) }
+                    if seen.count >= target {
+                        return .arrived(state.exchange(at: ServerExchangeID(position: seen[target - 1])))
+                    }
+                    if case .shutDown = state.phase {
+                        return .shutDown
+                    }
+                    if Task.isCancelled {
+                        return .cancelled
+                    }
+                    state.waiters[ticket] = RequestWaiter(
+                        match: match, remaining: target - seen.count, resumer: resumer)
+                    return nil
+                }
+                if let now {
+                    resumer.resume(returning: now)
+                }
+            }
+        } onCancel: {
+            let waiter = state.withLock { $0.waiters.removeValue(forKey: ticket) }
+            waiter?.resumer.resume(returning: .cancelled)
+        }
+    }
+
+    /// `awaitRequest` for the first request with `method` and exactly `path`.
+    package func awaitRequest(method: HTTPMethod, path: String) async -> RequestWait {
+        await awaitRequest(RequestPattern(method, path))
+    }
+
+    // MARK: Exchanges
+
+    /// Sends `request` to the server and waits, as a tracked wait, for what comes back: a `RequestSender` call, or an
+    /// in-process peer talking to the server. Cancelling the calling task withdraws a parked request.
+    package func exchange(_ request: ServerRequest) async -> ServerReply {
+        let ticket = issueTicket()
+        return await withTaskCancellationHandler {
+            await TrackedContinuation.wait { (resumer: TrackedResumer<ServerReply, Never>) in
+                receive(request, ticket: ticket) { reply in resumer.resume(returning: reply) }
+            }
+        } onCancel: {
+            withdraw(ticket)
+        }
+    }
+
+    /// A ticket for a request about to be received, so the caller can withdraw it even before it is parked.
+    package func issueTicket() -> ServerTicket {
+        state.withLock { $0.issueTicket() }
+    }
+
+    /// Receives `request` under `ticket` and hands what comes back to `reply`, once: at once for a request answered on
+    /// arrival or refused, later for a parked one. `reply` is never called inside the server's critical section. A
+    /// request from a dead incarnation, or from a task already cancelled, is refused and not logged; after `shutDown`
+    /// a request fails with `notConnected`, unlogged. Synchronous, so the HTTP transport adapter can call it from
+    /// `start`.
+    package func receive(
+        _ request: ServerRequest, ticket: ServerTicket, reply: @escaping @Sendable (ServerReply) -> Void
+    ) {
+        let caller = CrashPoints.scope
+        let effects = state.withLock { state -> ArrivalEffects in
+            if let caller, caller.life != .alive {
+                state.droppedCalls += 1
+                return ArrivalEffects(delivery: Delivery(reply: reply, value: .refused(.callerDead)))
+            }
+            if Task.isCancelled {
+                return ArrivalEffects(delivery: Delivery(reply: reply, value: .refused(.cancelled)))
+            }
+            if case .shutDown = state.phase {
+                return ArrivalEffects(delivery: Delivery(reply: reply, value: .failed(.notConnected)))
+            }
+            return state.arrive(
+                Arrival(request: request, ticket: ticket, caller: caller, reply: reply), now: time.continuous.now,
+                server: self)
+        }
+        effects.perform()
+    }
+
+    /// Withdraws the request of `ticket` if it is parked: its caller gave up (a cancelled task, a cancelled transport
+    /// handle). The caller's `reply` gets `.refused(.cancelled)`.
+    package func withdraw(_ ticket: ServerTicket) {
+        let effects = state.withLock { $0.withdraw(ticket) }
+        effects.perform()
+    }
+
+    // MARK: Internal
+
+    /// Answers the oldest parked request `match` names.
+    private func answerOldest(_ match: RequestPattern, with outcome: ServerOutcome) -> ServerExchange? {
+        let answered = state.withLock { state -> AnsweredOldest? in
+            guard let oldest = state.parked.first(where: { match.matches($0.request) }) else {
+                return nil
+            }
+            let effects = state.finish(oldest.ticket, with: outcome, by: .test, server: self)
+            return AnsweredOldest(effects: effects, exchange: state.exchange(at: oldest.exchange))
+        }
+        answered?.effects.perform()
+        return answered?.exchange
+    }
+
+    /// Answers the long poll of `ticket` empty when its timer fires and it is still parked.
+    fileprivate func expireLongPoll(_ ticket: ServerTicket) {
+        let effects = state.withLock { state -> ArrivalEffects in
+            guard let parked = state.parked.first(where: { $0.ticket == ticket }),
+                let since = parked.request.queryValue("since")
+            else {
+                return ArrivalEffects()
+            }
+            return state.finish(ticket, with: LongPolls.empty(since: since), by: .longPollTimeout, server: self)
+        }
+        effects.perform()
+    }
+
+    /// The answer `response` to `request` as it leaves the server: shaped by the rules that match, with its headers.
+    fileprivate func deliver(_ response: ServerResponse, to request: ServerRequest, rules: [ShapingRule])
+        -> DeliveredAnswer
+    {
+        let serverNow = now
+        let applying = rules.filter { $0.match.matches(request) }.map(\.shaping)
+        let body: [UInt8]
+        let contentType: String
+        switch response.body {
+        case .json(let json):
+            body = applying.reduce(json) { Shaper.apply($1, to: $0, now: serverNow) }.encoded()
+            contentType = "application/json"
+        case .bytes(let bytes, let type):
+            body = bytes
+            contentType = type
+        }
+        let dated = !applying.contains(.withoutDate)
+        var fields = [ResponseHeaders.Field(name: "Content-Type", value: contentType)]
+        if dated {
+            fields.append(ResponseHeaders.Field(name: "Date", value: HTTPDateText.format(serverNow)))
+        }
+        return DeliveredAnswer(
+            status: response.status, headers: ResponseHeaders(fields: fields + response.headers), body: body,
+            serverDate: dated ? .known(serverNow) : .unknown(.notReportedByServer))
+    }
+
+    /// Starts the timer that answers the long poll of `ticket` empty once the server clock reaches `deadline`.
+    fileprivate func startLongPollTimer(_ ticket: ServerTicket, deadline: ManualClock.Instant) -> LongPollTimer {
+        let clock = time.continuous
+        let task = time.activity.root("memoryHomeserver.longPoll") {
+            do {
+                try await clock.sleep(until: deadline, tolerance: nil)
+            } catch {
+                return
+            }
+            self.expireLongPoll(ticket)
+        }
+        return LongPollTimer(cancel: { task.cancel() })
+    }
+}
+
+/// A request's handle in the server, issued before it is received so its caller can withdraw it at any time.
+package struct ServerTicket: Sendable, Hashable {
+    /// The ticket's number.
+    let number: Int
+}
+
+/// What the server does with a `/sync` that has `since` and that no script or route answers.
+package enum LongPollMode: Sendable, Hashable {
+    /// Parks it and answers it empty (`next_batch` = `since`) when the server clock passes its `timeout`, at once
+    /// for a timeout of 0: a real server's long poll.
+    case answerEmptyAtTimeout
+    /// Parks it until the test, a route or a stimulus answers it, whatever its timeout.
+    case parkUntilAnswered
+}
+
+/// The long-poll rule.
+enum LongPolls {
+    /// The deadline of `request`'s empty answer, when the rule applies to it: a `/sync` with `since`, under
+    /// `answerEmptyAtTimeout`. Its `timeout` is whole milliseconds; a missing or unreadable one is 0, the spec's default.
+    static func deadline(of request: ServerRequest, mode: LongPollMode, arrivedAt: ManualClock.Instant)
+        -> LongPollDeadline
+    {
+        guard case .answerEmptyAtTimeout = mode, RequestPattern.sync.matches(request),
+            let since = request.queryValue("since")
+        else {
+            return .notALongPoll
+        }
+        let milliseconds = request.queryValue("timeout").flatMap { Int64($0) } ?? 0
+        guard milliseconds > 0 else {
+            return .now(since: since)
+        }
+        return .at(arrivedAt.advanced(by: .milliseconds(milliseconds)))
+    }
+
+    /// The empty answer to a long poll from `since`: `next_batch` stays at `since`.
+    static func empty(since: String) -> ServerOutcome {
+        .response(.ok(["next_batch": .string(since)]))
+    }
+}
+
+/// When a request's empty long-poll answer is due.
+enum LongPollDeadline {
+    /// The rule does not apply: not a `/sync` with `since`, or long polls park until answered.
+    case notALongPoll
+    /// Now, with the request's `since`: the timeout is 0.
+    case now(since: String)
+    /// When the server clock reaches this instant.
+    case at(ManualClock.Instant)
+}
+
+/// Cancels a long poll's timer task.
+struct LongPollTimer: Sendable {
+    /// Cancels the task.
+    let cancel: @Sendable () -> Void
+}
+
+/// Whether the server serves requests.
+private enum ServerPhase {
+    /// It serves them.
+    case running
+    /// `shutDown()` stopped it.
+    case shutDown
+}
+
+/// The effects and the exchange of `answerOldest`.
+private struct AnsweredOldest {
+    /// What remains to do outside the critical section.
+    let effects: ArrivalEffects
+    /// The exchange as answered.
+    let exchange: ServerExchange
+}
+
+/// A queued or standing scripted answer.
+private struct ScriptedAnswer: Sendable {
+    /// The requests it answers.
+    let match: RequestPattern
+    /// The answer.
+    let outcome: ServerOutcome
+}
+
+/// A shaping rule.
+struct ShapingRule: Sendable {
+    /// The requests whose answers it shapes.
+    let match: RequestPattern
+    /// The rewrite.
+    let shaping: ResponseShaping
+}
+
+/// A request arriving, before the server decided what to do with it.
+private struct Arrival {
+    /// The request.
+    let request: ServerRequest
+    /// Its ticket.
+    let ticket: ServerTicket
+    /// The caller's crash scope, when it runs in one.
+    let caller: CrashScope?
+    /// Where its reply goes.
+    let reply: @Sendable (ServerReply) -> Void
+}
+
+/// A parked request.
+private struct ParkedEntry {
+    /// Its ticket.
+    let ticket: ServerTicket
+    /// Its exchange in the log.
+    let exchange: ServerExchangeID
+    /// The request.
+    let request: ServerRequest
+    /// The caller's crash scope, when it runs in one: an answer after its death is not delivered.
+    let caller: CrashScope?
+    /// Where its reply goes.
+    let reply: @Sendable (ServerReply) -> Void
+    /// The timer of a long poll.
+    let timer: LongPollTimer?
+}
+
+/// One logged request.
+private struct ExchangeRecord {
+    /// The request.
+    let request: ServerRequest
+    /// The server clock at arrival.
+    let arrivedAt: ManualClock.Instant
+    /// Where it stands.
+    var disposition: ExchangeDisposition
+    /// The log event at which it arrived.
+    let opened: Int
+    /// The log event at which it ended; absent while parked.
+    var closed: Int?
+}
+
+/// A task waiting in `awaitRequest`.
+private struct RequestWaiter {
+    /// The requests it counts.
+    let match: RequestPattern
+    /// How many more must arrive.
+    var remaining: Int
+    /// Ends its wait.
+    let resumer: TrackedResumer<RequestWait, Never>
+}
+
+/// A reply to hand over once the critical section ends.
+private struct Delivery {
+    /// Where it goes.
+    let reply: @Sendable (ServerReply) -> Void
+    /// What it is.
+    let value: ServerReply
+}
+
+/// An `awaitRequest` to resume once the critical section ends.
+private struct WaiterResumption {
+    /// Its resumer.
+    let resumer: TrackedResumer<RequestWait, Never>
+    /// How it ends.
+    let wait: RequestWait
+}
+
+/// What a critical section of the server leaves to do outside it, in this order: timers to cancel, replies to deliver,
+/// waits to resume.
+private struct ArrivalEffects {
+    /// Timers of long polls that ended.
+    var timers: [LongPollTimer] = []
+    /// Replies.
+    var deliveries: [Delivery] = []
+    /// Request waits.
+    var waiters: [WaiterResumption] = []
+
+    /// Nothing to do.
+    init() {}
+
+    /// One delivery.
+    init(delivery: Delivery) {
+        deliveries = [delivery]
+    }
+
+    /// Adds `other`'s work after this one's.
+    mutating func merge(_ other: ArrivalEffects) {
+        timers += other.timers
+        deliveries += other.deliveries
+        waiters += other.waiters
+    }
+
+    /// Does it all.
+    func perform() {
+        timers.forEach { $0.cancel() }
+        deliveries.forEach { $0.reply($0.value) }
+        waiters.forEach { $0.resumer.resume(returning: $0.wait) }
+    }
+}
+
+/// The server's mutable state.
+private struct HomeserverState {
+    /// Serving or shut down.
+    var phase = ServerPhase.running
+    /// Every request received, in arrival order.
+    var log: [ExchangeRecord] = []
+    /// Parked requests, oldest first.
+    var parked: [ParkedEntry] = []
+    /// Outcomes for the next matching requests, in queue order.
+    var queued: [ScriptedAnswer] = []
+    /// Standing answers, in the order they were added.
+    var standing: [ScriptedAnswer] = []
+    /// Stateful routes, in the order they were added.
+    var routes: [MemoryRoute] = []
+    /// Shaping rules, in the order they were added.
+    var shapings: [ShapingRule] = []
+    /// What happens to an unanswered long poll.
+    var longPolls = LongPollMode.answerEmptyAtTimeout
+    /// `awaitRequest` waiters by ticket.
+    var waiters: [Int: RequestWaiter] = [:]
+    /// Calls dropped because their incarnation was dead.
+    var droppedCalls = 0
+    /// The last request ticket handed out.
+    private var lastTicket = 0
+    /// The last waiter ticket handed out.
+    private var lastWaiterTicket = 0
+    /// Log events so far: arrivals and ends, numbered in order.
+    private var events = 0
+
+    /// Every exchange of the log as it stands.
+    var exchanges: [ServerExchange] {
+        log.indices.map { exchange(at: ServerExchangeID(position: $0)) }
+    }
+
+    /// The parked requests as routes see them.
+    var parkedRequests: [ParkedRequest] {
+        parked.map { ParkedRequest(exchange: $0.exchange, request: $0.request) }
+    }
+
+    /// The exchange `id` as it stands.
+    func exchange(at id: ServerExchangeID) -> ServerExchange {
+        let record = log[id.position]
+        return ServerExchange(
+            id: id, request: record.request, arrivedAt: record.arrivedAt, disposition: record.disposition)
+    }
+
+    /// A new request ticket.
+    mutating func issueTicket() -> ServerTicket {
+        lastTicket += 1
+        return ServerTicket(number: lastTicket)
+    }
+
+    /// A new waiter ticket.
+    mutating func issueWaiterTicket() -> Int {
+        lastWaiterTicket += 1
+        return lastWaiterTicket
+    }
+
+    /// Logs `arrival` and answers or parks it: a queued answer, a standing answer, the routes in order, the long-poll
+    /// rule, else it parks. Then counts it for the waiters.
+    mutating func arrive(_ arrival: Arrival, now: ManualClock.Instant, server: MemoryHomeserver) -> ArrivalEffects {
+        let id = ServerExchangeID(position: log.count)
+        events += 1
+        log.append(
+            ExchangeRecord(request: arrival.request, arrivedAt: now, disposition: .parked, opened: events, closed: nil))
+        let entry = { (timer: LongPollTimer?) in
+            ParkedEntry(
+                ticket: arrival.ticket, exchange: id, request: arrival.request, caller: arrival.caller,
+                reply: arrival.reply, timer: timer)
+        }
+        var effects = ArrivalEffects()
+        switch decide(arrival.request, server: server, effects: &effects) {
+        case .answer(let outcome, let source):
+            parked.append(entry(nil))
+            effects.merge(finish(arrival.ticket, with: outcome, by: source, server: server))
+        case .park:
+            switch LongPolls.deadline(of: arrival.request, mode: longPolls, arrivedAt: now) {
+            case .notALongPoll:
+                parked.append(entry(nil))
+            case .now(let since):
+                parked.append(entry(nil))
+                effects.merge(
+                    finish(arrival.ticket, with: LongPolls.empty(since: since), by: .longPollTimeout, server: server))
+            case .at(let deadline):
+                parked.append(entry(server.startLongPollTimer(arrival.ticket, deadline: deadline)))
+            }
+        case .parkForRoute:
+            parked.append(entry(nil))
+        }
+        effects.waiters += countForWaiters(id)
+        return effects
+    }
+
+    /// What answers a new request, and the answers routes gave to parked ones on the way.
+    private mutating func decide(_ request: ServerRequest, server: MemoryHomeserver, effects: inout ArrivalEffects)
+        -> Decision
+    {
+        if let index = queued.firstIndex(where: { $0.match.matches(request) }) {
+            return .answer(queued.remove(at: index).outcome, .queued)
+        }
+        if let standing = standing.last(where: { $0.match.matches(request) }) {
+            return .answer(standing.outcome, .standing)
+        }
+        for route in routes where route.match.matches(request) {
+            var context = RouteContext(now: server.now, parked: parkedRequests)
+            let reply = route.respond(request, &context)
+            effects.merge(apply(context, by: .route(route.name), server: server))
+            switch reply {
+            case .answer(let outcome): return .answer(outcome, .route(route.name))
+            case .park: return .parkForRoute
+            case .pass: continue
+            }
+        }
+        return .park
+    }
+
+    /// Delivers the answers `context` gave to parked requests.
+    mutating func apply(_ context: RouteContext, by source: AnswerSource, server: MemoryHomeserver) -> ArrivalEffects {
+        var effects = ArrivalEffects()
+        for answer in context.answers {
+            guard let entry = parked.first(where: { $0.exchange == answer.exchange }) else {
+                continue
+            }
+            effects.merge(finish(entry.ticket, with: answer.outcome, by: source, server: server))
+        }
+        return effects
+    }
+
+    /// Ends the parked request of `ticket` with `outcome`: logs how it ended and delivers it, unless its caller died,
+    /// in which case nothing is delivered.
+    mutating func finish(_ ticket: ServerTicket, with outcome: ServerOutcome, by source: AnswerSource, server: MemoryHomeserver)
+        -> ArrivalEffects
+    {
+        guard let index = parked.firstIndex(where: { $0.ticket == ticket }) else {
+            return ArrivalEffects()
+        }
+        let entry = parked.remove(at: index)
+        var effects = ArrivalEffects()
+        effects.timers = entry.timer.map { [$0] } ?? []
+        let value: ServerReply
+        let disposition: ExchangeDisposition
+        if let caller = entry.caller, caller.life != .alive {
+            value = .refused(.callerDead)
+            disposition = .undeliverable
+        } else {
+            switch outcome {
+            case .response(let response):
+                value = .answered(server.deliver(response, to: entry.request, rules: shapings))
+                disposition = .answered(status: response.status, by: source)
+            case .fault(let fault):
+                value = .failed(fault)
+                disposition = .failed(fault, by: source)
+            }
+        }
+        close(entry.exchange, as: disposition)
+        effects.deliveries = [Delivery(reply: entry.reply, value: value)]
+        return effects
+    }
+
+    /// Withdraws the parked request of `ticket`.
+    mutating func withdraw(_ ticket: ServerTicket) -> ArrivalEffects {
+        guard let index = parked.firstIndex(where: { $0.ticket == ticket }) else {
+            return ArrivalEffects()
+        }
+        let entry = parked.remove(at: index)
+        close(entry.exchange, as: .withdrawn)
+        var effects = ArrivalEffects(delivery: Delivery(reply: entry.reply, value: .refused(.cancelled)))
+        effects.timers = entry.timer.map { [$0] } ?? []
+        return effects
+    }
+
+    /// Records how the exchange `id` ended.
+    private mutating func close(_ id: ServerExchangeID, as disposition: ExchangeDisposition) {
+        events += 1
+        log[id.position].disposition = disposition
+        log[id.position].closed = events
+    }
+
+    /// Counts the arrival `id` for every waiter whose match names it, and returns the waits it completes.
+    private mutating func countForWaiters(_ id: ServerExchangeID) -> [WaiterResumption] {
+        let request = log[id.position].request
+        var resumed: [WaiterResumption] = []
+        for ticket in waiters.keys.sorted() {
+            guard var waiter = waiters[ticket], waiter.match.matches(request) else {
+                continue
+            }
+            waiter.remaining -= 1
+            if waiter.remaining > 0 {
+                waiters[ticket] = waiter
+            } else {
+                waiters[ticket] = nil
+                resumed.append(WaiterResumption(resumer: waiter.resumer, wait: .arrived(exchange(at: id))))
+            }
+        }
+        return resumed
+    }
+
+    /// The most requests `match` names that were open at once.
+    func peakInFlight(matching match: RequestPattern) -> Int {
+        let steps = log.filter { match.matches($0.request) }.flatMap { record -> [InFlightStep] in
+            [InFlightStep(event: record.opened, change: 1)]
+                + (record.closed.map { [InFlightStep(event: $0, change: -1)] } ?? [])
+        }
+        var open = 0
+        var peak = 0
+        for step in steps.sorted(by: { $0.event < $1.event }) {
+            open += step.change
+            peak = max(peak, open)
+        }
+        return peak
+    }
+}
+
+/// How a new request is handled.
+private enum Decision {
+    /// Answered now by `source`.
+    case answer(ServerOutcome, AnswerSource)
+    /// Parked, under the long-poll rule when it applies.
+    case park
+    /// Parked because a route said so: the long-poll rule does not apply.
+    case parkForRoute
+}
+
+/// One change of the in-flight count.
+private struct InFlightStep {
+    /// The log event.
+    let event: Int
+    /// `+1` at an arrival, `-1` at an end.
+    let change: Int
+}

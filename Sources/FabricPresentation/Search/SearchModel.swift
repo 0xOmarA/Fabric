@@ -11,11 +11,14 @@ internal import Observation
 /// an older sequence is discarded here too, so the field never shows results for text it no longer holds (Law 19).
 /// Failures show once inline with their typed reason (SEARCH-10).
 ///
-/// When a searched room's stored history does not reach its start, "search older messages on the server" is offered
-/// (DC 14.9): `searchServer()` asks the server for one page through the account runtime, which stores the page's
-/// results and their context as islands where the index takes them in; the local query then runs again and lists them
-/// with their text, each result the server returned labelled by source (SEARCH-08). A failed page shows once and stops
-/// the server search until asked again, which retries that page (SEARCH-10).
+/// While a searched unencrypted room's stored history does not reach its start (DC 14.9; the page's `serverRooms`,
+/// the same rooms the request's filter names), "search older messages on the server" is offered: `searchServer()`
+/// asks the server for one page through the account runtime, which stores the page's results and their context as
+/// islands where the index takes them in. Every result of the page is then listed by event ID with its text, the
+/// server's highlights and its kind (a message, or a room name or topic change), merged with the refreshed local page,
+/// newest first, each labelled by source (SEARCH-08; CR-W6-14); the server's hits stay with the query's results, so
+/// `loadMore` and the next server page keep them. A failed page shows once and stops the server search until asked
+/// again, which retries that page (SEARCH-10).
 ///
 /// ```swift
 /// search.query("design review", scope: .account)
@@ -114,8 +117,9 @@ package final class SearchModel: Observable {
                 }
                 let step = await pager.next()
                 switch step {
-                case .page(let results, let remainder):
-                    answer = .page(pager, results, remainder, try await session.firstPage(query))
+                case .page(let page, let remainder):
+                    let hits = try await starter.hits(of: page)
+                    answer = .page(pager, hits, remainder, try await session.firstPage(query))
                 case .end, .stoppedAfterFailure:
                     answer = .ended(pager)
                 case .failed(let failure):
@@ -135,7 +139,7 @@ package final class SearchModel: Observable {
         }
         let query = shown.query
         let session = session
-        let earlier = shown.hits
+        let earlier = shown.local
         tasks.spawn { [weak self] in
             let result: Result<SearchOutcome, SearchFailure>
             do throws(SearchFailure) {
@@ -158,17 +162,16 @@ package final class SearchModel: Observable {
         switch result {
         case .success(.page(let page)):
             let previous: SearchResults? = if case .results(let shown) = storedState, shown.query == query { shown } else { nil }
-            let sources = previous?.sources ?? [:]
             let progress: ServerSearchProgress =
                 switch previous?.server {
-                case .some(.notOffered), .none: offer(for: page.coverage)
+                case .some(.notOffered), .none: offer(for: page)
                 case .some(let kept): kept
                 }
             setState(
                 .results(
                     SearchResults(
-                        query: query, hits: earlier + page.hits, coverage: page.coverage, continuation: page.continuation, sources: sources,
-                        server: progress)))
+                        query: query, local: earlier + page.hits, serverHits: previous?.serverHits ?? [], coverage: page.coverage,
+                        continuation: page.continuation, sources: previous?.sources ?? [:], server: progress)))
         case .success(.superseded):
             return
         case .failure(let failure):
@@ -185,18 +188,20 @@ package final class SearchModel: Observable {
             return
         }
         switch answer {
-        case .page(let pager, let results, let remainder, let refreshed):
+        case .page(let pager, let hits, let remainder, let refreshed):
             serverRun = ServerRun(sequence: query.sequence, pager: pager)
             let progress: ServerSearchProgress = remainder == .morePages ? .more : .finished
-            let sources = SearchMerge.labels(of: results, against: shown.hits).merging(shown.sources) { _, earlier in earlier }
+            let sources = SearchMerge.labels(of: hits, against: shown.hits).merging(shown.sources) { _, earlier in earlier }
+            let serverHits = shown.serverHits + hits
             guard case .page(let page) = refreshed else {
-                setState(.results(shown.replacing(server: progress).replacing(sources: sources)))
+                setState(.results(shown.replacing(server: progress).adding(serverHits: serverHits, sources: sources)))
                 return
             }
             setState(
                 .results(
                     SearchResults(
-                        query: query, hits: page.hits, coverage: page.coverage, continuation: page.continuation, sources: sources, server: progress)))
+                        query: query, local: page.hits, serverHits: serverHits, coverage: page.coverage, continuation: page.continuation,
+                        sources: sources, server: progress)))
         case .ended(let pager):
             serverRun = ServerRun(sequence: query.sequence, pager: pager)
             setState(.results(shown.replacing(server: .finished)))
@@ -208,10 +213,12 @@ package final class SearchModel: Observable {
         }
     }
 
-    /// What a fresh query's results offer: a server search when the model has a server side and a searched room's
-    /// stored history does not reach its start.
-    private func offer(for coverage: [RoomId: SearchCoverage]) -> ServerSearchProgress {
-        guard case .available = server, coverage.values.contains(where: { $0.history == .gapsRemain }) else {
+    /// What a fresh query's results offer: a server search when the model has a server side and the scope holds a
+    /// room the server search covers (an unencrypted room whose stored history does not reach its start, DC 14.9).
+    /// An encrypted or unknown-encryption room never offers it: the server does not search such rooms (`search.md`),
+    /// and the coverage note says they are searched on this Mac only.
+    private func offer(for page: SearchPage) -> ServerSearchProgress {
+        guard case .available = server, !page.serverRooms.isEmpty else {
             return .notOffered
         }
         return .offered
@@ -241,16 +248,35 @@ package enum SearchState {
 package struct SearchResults {
     /// The query.
     package let query: SearchQuery
-    /// The hits so far, newest message first.
+    /// The hits shown, newest message first: the local pages and every server hit, one per event (`SearchMerge`).
     package let hits: [SearchHit]
+    /// The local query's hits so far, the pages `loadMore` appends to.
+    let local: [SearchHit]
+    /// Every hit the server search listed for this query so far, kept so a local page never drops one.
+    let serverHits: [SearchHit]
     /// Each searched room's coverage, labelled beside its results.
     package let coverage: [RoomId: SearchCoverage]
-    /// Whether another page exists.
+    /// Whether another local page exists.
     package let continuation: SearchContinuation
     /// The source of every hit a server search returned (`.server` or `.both`); a hit not listed was found locally only.
     package let sources: [EventId: SearchResultSource]
     /// Where "search older messages on the server" stands for this query.
     package let server: ServerSearchProgress
+
+    /// The results of `local` and `serverHits`, merged.
+    init(
+        query: SearchQuery, local: [SearchHit], serverHits: [SearchHit], coverage: [RoomId: SearchCoverage],
+        continuation: SearchContinuation, sources: [EventId: SearchResultSource], server: ServerSearchProgress
+    ) {
+        self.query = query
+        self.local = local
+        self.serverHits = serverHits
+        hits = SearchMerge.merge(local: local, server: serverHits)
+        self.coverage = coverage
+        self.continuation = continuation
+        self.sources = sources
+        self.server = server
+    }
 
     /// Where `hit` was found (SEARCH-08).
     package func source(of hit: SearchHit) -> SearchResultSource {
@@ -259,12 +285,15 @@ package struct SearchResults {
 
     /// The same results with the server search at `progress`.
     func replacing(server progress: ServerSearchProgress) -> SearchResults {
-        SearchResults(query: query, hits: hits, coverage: coverage, continuation: continuation, sources: sources, server: progress)
+        SearchResults(
+            query: query, local: local, serverHits: serverHits, coverage: coverage, continuation: continuation, sources: sources,
+            server: progress)
     }
 
-    /// The same results with `labels` as the sources.
-    func replacing(sources labels: [EventId: SearchResultSource]) -> SearchResults {
-        SearchResults(query: query, hits: hits, coverage: coverage, continuation: continuation, sources: labels, server: server)
+    /// The same results with `serverHits` and `labels` as the sources.
+    func adding(serverHits hits: [SearchHit], sources labels: [EventId: SearchResultSource]) -> SearchResults {
+        SearchResults(
+            query: query, local: local, serverHits: hits, coverage: coverage, continuation: continuation, sources: labels, server: server)
     }
 }
 
@@ -296,6 +325,8 @@ package enum SearchServerSide: Sendable {
 nonisolated package protocol ServerSearchStarting: Sendable {
     /// The pager of `query`'s server search over the eligible rooms of its scope.
     func pager(for query: SearchQuery) async throws(SearchFailure) -> ServerSearchPager
+    /// The listed hits of a page the server search stored (`ServerSearchHitReader`).
+    func hits(of page: ServerSearchPage) async throws(SearchFailure) -> [SearchHit]
 }
 
 /// The server search session serves the search field.
@@ -311,13 +342,13 @@ private struct ServerRun {
 
 /// How a server page ended.
 private enum ServerAnswer: Sendable {
-    /// A page arrived and was stored; the local query ran again.
-    case page(ServerSearchPager, [ServerSearchResult], ServerSearchRemainder, SearchOutcome)
+    /// A page arrived and was stored, its hits were read and the local query ran again.
+    case page(ServerSearchPager, [SearchHit], ServerSearchRemainder, SearchOutcome)
     /// No more pages.
     case ended(ServerSearchPager)
     /// The page failed.
     case failed(ServerSearchPager, ServerSearchFailure)
-    /// The eligible rooms or the local query could not be read.
+    /// The eligible rooms, the page's hits or the local query could not be read.
     case local(SearchFailure)
 }
 

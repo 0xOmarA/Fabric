@@ -11,6 +11,10 @@ package import FabricStore
 /// the batch's `next_batch` back to its `continuous_through`, which `/relations` fills with sync tokens
 /// (W5.2). A reply that already holds a slot keeps it for life.
 ///
+/// A thread the store has no order of yet (its replies came only through `/threads`, `/messages` or a bundle) is
+/// seeded when its view first opens (DC 8.5 "First open", `seed(root:room:in:)`): one open gap from the stored sync
+/// position with no older side, and the thread state that makes the next live reply continue after it.
+///
 /// ```swift
 /// try ThreadOrder.appendLive(replies, batch: ThreadLiveBatch(room: room, nextBatch: token, liveGapSequence: seq), in: &txn)
 /// ```
@@ -41,6 +45,34 @@ package enum ThreadOrder {
         }
         for root in order {
             try append(byRoot[root] ?? [], to: root, room: room, batch: batch, in: &txn)
+        }
+    }
+
+    /// Seeds the order of the thread of `root` in `room` when the store holds none (DC 8.5 "First open"): one open gap
+    /// whose newer side is the stored sync position and which has no older side, and the thread state recording that
+    /// position and the room's live-gap counter, so the next live reply of an unchanged live end appends after the gap
+    /// exactly as `appendLive` would. The check that the thread has neither state nor items runs in this transaction,
+    /// so a live append that committed first wins and no second gap is ever placed beside its gap (DC 7.3).
+    package static func seed(root: EventNid, room: RoomId, in txn: inout WriteTransaction) throws(StoreFailure) -> ThreadSeed {
+        guard try txn.query(ThreadStateQuery.ofRoot, root).isEmpty, try txn.query(ThreadLastItemQuery.ofRoot, root).isEmpty else {
+            return .alreadyOrdered
+        }
+        guard case .stored(let position) = try txn.streamPosition(), case .streaming(let token) = position.phase,
+            case .interned(let roomNid) = try txn.lookup(room), let capture = try MemberCapture.read(roomNid, in: txn),
+            case .interned(let rootID) = try txn.identifier(of: root)
+        else {
+            return .notStreaming
+        }
+        let marks: Set<DirtyScope> = [.room(room), .thread(room, root: rootID)]
+        guard let gap = try txn.query(ThreadGapInsert.insert, Parameters(root, token.rawValue, nil)).first else {
+            throw .constraint(ConstraintName(kind: .storeInvariant, detail: "thread order: gap insert returned no row"))
+        }
+        try txn.execute(ThreadItemWrite.gap, Parameters(root, ThreadOrderKey(major: 1).bytes, gap), effect: .changes([.timeline: marks]))
+        try txn.execute(ThreadStateWrite.upsert, Parameters(root, roomNid, token.rawValue, capture.liveGapSeq), effect: .changes([.timeline: marks]))
+        do {
+            return .seeded(try ThreadGapID(gap))
+        } catch {
+            throw .corruptRow(RowLocation(module: .sync, column: "thread_gap.gap_id", defect: .outOfRange))
         }
     }
 
@@ -114,6 +146,16 @@ package enum ThreadOrder {
         }
         return sum
     }
+}
+
+/// What seeding a thread's order did (DC 8.5 "First open").
+package enum ThreadSeed: Sendable, Equatable {
+    /// The order was seeded with this open gap, which a fill asks `/relations` for.
+    case seeded(ThreadGapID)
+    /// The thread already has an order (a live reply placed it first); its own gap rows are what views fill.
+    case alreadyOrdered
+    /// The store has no sync position (the first sync has not finished) or no record of the room: nothing to seed from.
+    case notStreaming
 }
 
 /// One thread reply of a sync batch, as the merge hands it over.

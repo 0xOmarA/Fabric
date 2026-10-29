@@ -34,42 +34,55 @@ struct SearchSessionTests {
         await store.close()
     }
 
-    /// DC 14.1, 14.9 (unit form; the tuwunel form is in FabricIntegrationTests): local hits and server results are
-    /// merged by event ID, a result found by both is shown once as `.both`, server-only history is `.server`, and the
-    /// merged list is newest first by clamped message time.
+    /// DC 14.1, 14.9 (unit form; the tuwunel form is in FabricIntegrationTests): local hits and a stored server page's
+    /// hits are merged by event ID, a result found by both is listed once, with the server's highlights, and labelled
+    /// `.both`, a result only the server matched (by its own token rules) is listed and labelled `.server`, and the merged
+    /// list is newest first by message time.
     @Test func mergeLabelsBothSourcesAndKeepsMessageTimeOrder() async throws {
         // Arrange
         let store = try await SearchStore.make()
         let room = TestIDs.room("r")
-        try await store.store([TestEvent.text("new", "report", at: 9_000), TestEvent.text("mid", "report", at: 5_000)], in: room)
-        let local = try await store.search("report").hits
-        let server = [
-            ServerSearchResult(event: TestIDs.event("mid"), room: room, originServerTimestamp: 5_000),
-            ServerSearchResult(event: TestIDs.event("old"), room: room, originServerTimestamp: 1_000),
-        ]
+        try await store.store(
+            [TestEvent.text("new", "report", at: 9_000), TestEvent.text("mid", "report", at: 5_000), TestEvent.text("old", "reporting", at: 1_000)],
+            in: room)
+        let local = try await store.search("report").hits.filter { $0.event != TestIDs.event("old") }
+        let page = ServerSearchPage(
+            results: [
+                ServerSearchResult(event: TestIDs.event("mid"), room: room, originServerTimestamp: 5_000),
+                ServerSearchResult(event: TestIDs.event("old"), room: room, originServerTimestamp: 1_000),
+            ],
+            highlights: [UserText("reporting")], receiveLimit: SearchStore.receiveLimit, continuation: .end)
+        let server = try await ServerSearchHitReader(readers: store.readers, plaintext: store.plaintext).hits(of: page)
 
         // Act
-        let merged = SearchMerge.merge(local: local, server: server, receiveLimit: SearchStore.receiveLimit)
+        let merged = SearchMerge.merge(local: local, server: server)
+        let labels = SearchMerge.labels(of: server, against: local)
 
         // Assert
         #expect(merged.map(\.event) == ["new", "mid", "old"].map(TestIDs.event))
-        #expect(merged.map(\.source) == [.local, .both, .server])
+        #expect(merged.map(\.emphasis) == [.queryTerms, .serverHighlights([UserText("reporting")]), .serverHighlights([UserText("reporting")])])
+        #expect(labels == [TestIDs.event("mid"): .both, TestIDs.event("old"): .server])
         await store.close()
     }
 
-    /// DC 14.9, SEARCH-08: a server page's results are labelled against the local hits shown when it arrived, a result
-    /// the local page held as found by both and one only the server returned as found by the server; local hits the
-    /// server did not return get no label.
+    /// DC 14.9, SEARCH-08: a server page's hits are labelled against the hits shown when it arrived, a hit the shown
+    /// results held as found by both and one only the server returned as found by the server; shown hits the server
+    /// did not return get no label.
     @Test func serverLabelsTakenAgainstShownLocalHits() async throws {
         // Arrange
         let store = try await SearchStore.make()
         let room = TestIDs.room("r")
-        try await store.store([TestEvent.text("new", "report", at: 9_000), TestEvent.text("mid", "report", at: 5_000)], in: room)
+        try await store.store(
+            [TestEvent.text("new", "report", at: 9_000), TestEvent.text("mid", "report", at: 5_000), TestEvent.text("old", "planning", at: 1_000)],
+            in: room)
         let local = try await store.search("report").hits
-        let server = [
-            ServerSearchResult(event: TestIDs.event("mid"), room: room, originServerTimestamp: 5_000),
-            ServerSearchResult(event: TestIDs.event("old"), room: room, originServerTimestamp: 1_000),
-        ]
+        let page = ServerSearchPage(
+            results: [
+                ServerSearchResult(event: TestIDs.event("mid"), room: room, originServerTimestamp: 5_000),
+                ServerSearchResult(event: TestIDs.event("old"), room: room, originServerTimestamp: 1_000),
+            ],
+            highlights: [], receiveLimit: SearchStore.receiveLimit, continuation: .end)
+        let server = try await ServerSearchHitReader(readers: store.readers, plaintext: store.plaintext).hits(of: page)
 
         // Act
         let labels = SearchMerge.labels(of: server, against: local)
@@ -95,10 +108,10 @@ struct SearchSessionTests {
         let end = await pager.next()
 
         // Assert
-        #expect(first == .page([ServerSearchResult(event: TestIDs.event("p1"), room: TestIDs.room("r"), originServerTimestamp: 1)], .morePages))
+        #expect(first == .page(FlakyServerSearch.firstPage(in: TestIDs.room("r")), .morePages))
         #expect(failed == .failed(.failed(.serverTransient)))
         #expect(stopped == .stoppedAfterFailure)
-        #expect(resumed == .page([ServerSearchResult(event: TestIDs.event("p2"), room: TestIDs.room("r"), originServerTimestamp: 2)], .lastPage))
+        #expect(resumed == .page(FlakyServerSearch.lastPage(in: TestIDs.room("r")), .lastPage))
         #expect(end == .end)
         #expect(source.batches == [nil, "b2", "b2"])
     }
@@ -142,13 +155,25 @@ final class FlakyServerSearch: ServerSearchSource {
         let room = request.rooms[0]
         switch count {
         case 1:
-            return ServerSearchPage(
-                results: [ServerSearchResult(event: TestIDs.event("p1"), room: room, originServerTimestamp: 1)],
-                continuation: .more(ServerSearchBatch(token: "b2")))
+            return Self.firstPage(in: room)
         case 2:
             throw .failed(.serverTransient)
         default:
-            return ServerSearchPage(results: [ServerSearchResult(event: TestIDs.event("p2"), room: room, originServerTimestamp: 2)], continuation: .end)
+            return Self.lastPage(in: room)
         }
+    }
+
+    /// The first page: `p1`, then `b2`.
+    static func firstPage(in room: RoomId) -> ServerSearchPage {
+        ServerSearchPage(
+            results: [ServerSearchResult(event: TestIDs.event("p1"), room: room, originServerTimestamp: 1)], highlights: [UserText("report")],
+            receiveLimit: SearchStore.receiveLimit, continuation: .more(ServerSearchBatch(token: "b2")))
+    }
+
+    /// The last page: `p2`.
+    static func lastPage(in room: RoomId) -> ServerSearchPage {
+        ServerSearchPage(
+            results: [ServerSearchResult(event: TestIDs.event("p2"), room: room, originServerTimestamp: 2)], highlights: [UserText("report")],
+            receiveLimit: SearchStore.receiveLimit, continuation: .end)
     }
 }

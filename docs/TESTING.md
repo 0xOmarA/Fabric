@@ -4,10 +4,10 @@ Owner decision 18 (2026-10-27) sets these rules. Lint L17-L28 and the runner enf
 
 ## 1. The rules
 
-1. **No flaky test exists.** A test that passed and failed on the same tree of develop (or of a merge base) is deleted the same day.
+1. **No flaky test exists.** A test that passed and failed on the same tree is deleted the same day when that tree is one of develop (or of a merge base), or a branch tree whose changes do not touch the code the test runs through (the outcome history's attribution says which).
    - Its ID goes into `scripts/test-verdicts.txt`. Any run that still discovers that ID fails.
    - If its behaviour matters, a new deterministic test is written under a **new name**. The verdict line then gets `replaced-by <new ID>`, filled in only after the new test passed admission and its mutation proof.
-   - A flip seen only on a branch tree blocks that branch; the branch fixes the cause (production race or its own test). It deletes nothing.
+   - A flip seen only on a branch tree whose changes touch the code the test runs through blocks that branch; the branch fixes the cause (production race or its own test). It deletes nothing.
    - Not allowed: retries, rerun alone, longer timeouts, load exemptions, `Test.cancel` on a slow machine.
 2. **No test waits on real time.** Timeouts, intervals, expiries, backoff, debounce and scheduling run on an injected clock that the test advances. This holds for Swift tests and for the Python peers and proxy under `Tests/Peers`.
 3. **Leaks and growth are checked by exact counts** after N operations or N simulated hours (`ResourceCensus`, Activity's live tasks, clock sleepers, rows per table, open files, cache entries). Footprint, heap and slope readings never gate.
@@ -70,7 +70,7 @@ Owner decision 18 (2026-10-27) sets these rules. Lint L17-L28 and the runner enf
 
 ### Servers
 
-- In-process first: `MemoryHomeserver` (held requests, long polls on the test clock, request log, stateful routes each checked once against tuwunel in FabricInteropTests) and `InProcessPeer`.
+- In-process first: `MemoryHomeserver` (held requests, long polls on the test clock, request log, stateful routes each checked once against tuwunel in FabricInteropTests) and `InProcessPeer`. Every request parks until answered (`answer`, `fail`, `enqueue`, `answerAlways`, a route or `update`); a `/sync` with `since` is answered empty when the server clock passes its `timeout`. Wait for a request with `awaitRequest`, settle the server's source before advancing it (a long poll's deadline is a sleeper its arrival starts), and count with the log (`exchanges`, `count(matching:)`, `peakInFlight(matching:)`). Calls from a dead crash world are dropped. Quirk cases use `shape` (`unsignedAge`, `removing`, `lazyMembers`, `withoutDate`). A component that takes a `RequestSender` gets `sender(time:)` with its own source, which stamps its receipts; runtime and app compositions reach the server through `MemoryTransport`.
 - tuwunel only when tuwunel's behaviour is the subject. Get it through `ServerFarm.shared.tenant(configuration)` with unique users and `tenant.name(_:)`. Assert only tenant-owned entries on global surfaces.
 - Each test gets its own proxy listener. `virtualLongPoll` is on by default: no tenant's request count depends on another tenant. Turning it off needs the allowlisted `.realLongPoll(reason:)` option, and the proxy's sync counters refuse to answer while it is off.
 - Server timers (token expiry, long-poll timeout, `unsigned.age`, `Date`) run on the listener's virtual clock.
@@ -94,7 +94,7 @@ Owner decision 18 (2026-10-27) sets these rules. Lint L17-L28 and the runner enf
 | L19 | `eventually`, `eventuallyFinds`, `withinDeadline`, helpers taking timeout plus interval, `Task.yield` loops |
 | L20 | Footprint/heap/rusage/stopwatch APIs and suite names with Budget, Soak, Footprint or ending in LongTests, outside `*ReportTests` and FabricBench |
 | L21 | `FABRIC_PROXY_PROFILE`, quiet/alone markers, `MallocSpaceEfficient`, environment gates outside opt-in suites, any `.timeLimit` trait, `--no-parallel` in test.sh outside `cost` |
-| L22 | `addTask` in a loop of a non-discarding task group without `next()`/`waitForAll` |
+| L22 | `addTask` in a loop of a non-discarding task group, plain or tracked (`withTrackedTaskGroup`, `withTrackedThrowingTaskGroup`), without `next()`/`waitForAll` |
 | L23 | Untracked concurrency outside FabricCore/Time: raw task groups, `async let`, raw continuations, AsyncStream waits, Dispatch callbacks not declared external. Debt per module, zeroed by its clock package |
 | L24 | `TuwunelInstance.start`, `Process()`, `posix_spawn`, `processExitsWith`, `.realLongPoll` outside the allowlist |
 | L25 | Process-wide `CrashPoints.arm`, `terminate`, and any process kill in tests (`kill(` with SIGKILL, `ProcessController.kill`, `SystemHost.kill`, `ManagedProcess` kill) outside `scripts/allow/L25.txt`. Entries are tagged `store:<kind>` (at most one per store kind), `harness:` or `tooling:` |

@@ -1,5 +1,6 @@
 import AppKit
 import FabricCore
+import FabricE2EE
 import FabricMedia
 import FabricPresentation
 import FabricProtocol
@@ -55,7 +56,7 @@ final class RoomListWindow {
             avatars: avatars, open: { room, origin in opened(room, origin) })
         list = RoomListViewController(environment: environment)
         model = RoomListModel(
-            account: ListsStore.account, reader: store.readers, feed: store.feed, scheduler: scheduler, freshness: board,
+            own: ListsStore.own, reader: store.readers, feed: store.feed, scheduler: scheduler, freshness: board,
             locale: Locale(identifier: "en_US_POSIX"))
         window = NSWindow(contentRect: NSRect(origin: .zero, size: Self.size), styleMask: [.titled, .resizable], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
