@@ -94,6 +94,7 @@ package final class QuitSheetModel: StateModel<QuitSheetState> {
     private init(content: QuitSheetContent, suppression: any QuitPromptSuppression) {
         self.suppression = suppression
         super.init(.asking(content))
+        settles(on: tasks)
     }
 
     /// The sheet for the reasons of `concerns` the user has not silenced, or `nil` when there is nothing to ask.

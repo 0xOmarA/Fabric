@@ -8,6 +8,7 @@ import FabricSync
 import FabricTestHarness
 import FabricTestScratchTesting
 import Foundation
+import FabricTestTime
 import Testing
 
 /// Room summaries, peeks, guests and shared rooms against tuwunel (`room_summary.yaml`, `peeking_events.yaml`,
@@ -203,7 +204,7 @@ enum PreviewFollowing {
     static func bodies(
         of room: RoomId, through reader: DirectoryReader, waitingFor expected: String, after send: @Sendable () async throws -> Void
     ) async throws -> [String] {
-        let model = RoomPreviewModel(source: DirectoryReaderPreviews(reader: reader))
+        let model = RoomPreviewModel(source: DirectoryReaderPreviews(reader: reader), time: ManualTimeSource().timeSource)
         model.open(.room(room), via: [])
         _ = try await observedValue { peekedBodies(of: model) }
         try await send()

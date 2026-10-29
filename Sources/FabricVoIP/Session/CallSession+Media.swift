@@ -6,7 +6,7 @@ extension CallSession {
     /// Applies an engine result. Results that belong to an earlier step are ignored; an engine failure ends the
     /// call with `user_media_failed`, except while the invite is still being prepared: nothing of that call has
     /// been sent, so nothing is hung up.
-    mutating func engine(_ result: EngineResult, at now: CallInstant, _ out: inout EffectList) {
+    mutating func engine(_ result: EngineResult, at now: ClockReading, _ out: inout EffectList) {
         switch (result, phase) {
         case (.prepared(let session), .preparingInvite(let setup)) where setup.step == .preparingMedia:
             enter(.preparingInvite(setup.at(.describing(session))))
@@ -57,7 +57,7 @@ extension CallSession {
     }
 
     /// Applies an engine event of the phase's media session; events of any other session are stale.
-    mutating func media(_ event: CallMediaEvent, from session: MediaSessionID, at now: CallInstant, _ out: inout EffectList) {
+    mutating func media(_ event: CallMediaEvent, from session: MediaSessionID, at now: ClockReading, _ out: inout EffectList) {
         guard phase.mediaSession == session else {
             return
         }
@@ -89,7 +89,7 @@ extension CallSession {
     }
 
     /// Sends the prepared offer or answer once its early-candidate window has ended or gathering completed.
-    mutating func sendDescriptionIfGathered(at now: CallInstant, _ out: inout EffectList) {
+    mutating func sendDescriptionIfGathered(at now: ClockReading, _ out: inout EffectList) {
         let step: PreparationStep? =
             switch phase {
             case .preparingInvite(let setup): setup.step
@@ -135,7 +135,7 @@ extension CallSession {
     /// Sends a negotiation description describing `streams`, with the candidates gathered so far, and opens a new
     /// batch window.
     private mutating func sendNegotiation(
-        _ description: SignallingPayload<SessionDescription>, describing streams: [DescribedStream], at now: CallInstant,
+        _ description: SignallingPayload<SessionDescription>, describing streams: [DescribedStream], at now: ClockReading,
         _ out: inout EffectList
     ) {
         let embedded = description.embedding(batcher.early)
@@ -156,7 +156,7 @@ extension CallSession {
     }
 
     /// Applies an ICE connection state change.
-    private mutating func connection(_ state: IceConnectionState, at now: CallInstant, _ out: inout EffectList) {
+    private mutating func connection(_ state: IceConnectionState, at now: ClockReading, _ out: inout EffectList) {
         switch (phase, state) {
         case (.connecting(let party, _), .connected):
             enter(.connected(party, .connected))

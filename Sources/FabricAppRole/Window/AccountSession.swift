@@ -302,7 +302,8 @@ package final class AccountSession {
             configuration: ComposerConfiguration(
                 model: ComposerModel(room: room, sender: surface.sends, capabilities: capabilities, rules: .live(model.roomCapabilities)),
                 draftKey: DraftKey(account: surface.key, room: room, thread: thread), drafts: services.drafts,
-                suggestions: ComposerSuggestions(room: room, loading: surface.memberLoading)))
+                suggestions: ComposerSuggestions(room: room, loading: surface.memberLoading),
+                time: .system, presentation: services.presentation))
         composer.signalSink = composing
         if case .room(let previous, _, _) = shown {
             services.focus.unregister(.mainComposer(previous))
@@ -514,13 +515,15 @@ package struct SessionServices {
     package let inform: @MainActor (String) -> Void
     /// The window's automatic download limit, which the account's image rows fetch under.
     package let downloadLimit: AutomaticDownloadLimit
+    /// Whether the composer's autocomplete popup goes on screen or is recorded off screen.
+    package let presentation: SurfacePresentation
 
     /// Parts from their values.
     package init(
         scheduler: any FrameScheduling, timeline: TimelineViewController, pane: RoomPaneController, focus: FocusCoordinator,
         poster: any AccessibilityPosting, clock: any InstantClock, locale: Locale, freshness: FreshnessBoard, warm: WarmTimelines,
         drafts: any DraftStoring, selection: SelectionStore, recording: any LaunchRecording, downloadLimit: AutomaticDownloadLimit,
-        visited: @escaping (HistoryEntry) -> Void, inform: @escaping @MainActor (String) -> Void
+        presentation: SurfacePresentation, visited: @escaping (HistoryEntry) -> Void, inform: @escaping @MainActor (String) -> Void
     ) {
         self.scheduler = scheduler
         self.timeline = timeline
@@ -535,6 +538,7 @@ package struct SessionServices {
         self.selection = selection
         self.recording = recording
         self.downloadLimit = downloadLimit
+        self.presentation = presentation
         self.visited = visited
         self.inform = inform
     }

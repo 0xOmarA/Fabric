@@ -161,7 +161,8 @@ extension MainWindowController: MenuCommandHandling {
             return
         }
         let switcher = QuickSwitcherController(
-            source: QuickSwitchRooms(readers: session.surface.readers, directory: session.surface.searches.directory, listed: session.list.displayed.map(\.id), locale: parts.locale))
+            source: QuickSwitchRooms(readers: session.surface.readers, directory: session.surface.searches.directory, listed: session.list.displayed.map(\.id), locale: parts.locale),
+            presentation: parts.presentation)
         switcher.delegate = self
         quickSwitcher = switcher
         if case .onScreen = parts.presentation {
@@ -357,7 +358,7 @@ extension MainWindowController: MenuCommandHandling {
             let form: RoomInfoSettings =
                 switch reading {
                 case .settings(let settings):
-                    .form(RoomSettingsModel(room: room, settings: settings, editor: forms.settings, capabilities: session.capabilities))
+                    .form(RoomSettingsModel(room: room, settings: settings, editor: forms.settings, capabilities: session.capabilities, time: .system))
                 case .unavailable: .unavailable
                 }
             let actions = RoomInfoActions(
@@ -401,7 +402,7 @@ extension MainWindowController: MenuCommandHandling {
         guard let session, offered(.createRoom, in: session) else {
             return
         }
-        let model = CreateRoomModel(creator: session.surface.forms.creator)
+        let model = CreateRoomModel(creator: session.surface.forms.creator, time: .system)
         present(.createRoom(model), controller: FormHosting.createRoom(model))
         follow(model, of: session)
     }
@@ -411,7 +412,7 @@ extension MainWindowController: MenuCommandHandling {
         guard let session else {
             return
         }
-        let model = DirectoryModel(directory: session.surface.forms.rooms(access: session.capabilities.current.tokenAccess), capabilities: session.capabilities)
+        let model = DirectoryModel(directory: session.surface.forms.rooms(access: session.capabilities.current.tokenAccess), capabilities: session.capabilities, time: .system)
         present(.directory(model), controller: FormHosting.directory(model))
     }
 
