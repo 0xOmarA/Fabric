@@ -9,26 +9,25 @@ import Synchronization
 import Testing
 
 /// The engine's loop over a scripted server (DC 6.3 steps 2, 4 and 6 and the failure table; 6.2, 6.8; backbone 2.3).
-/// The script stands in for the server so each failure sequence is exact; backoff runs on a manual clock whose
-/// sleepers a `SleeperWaker` wakes at their deadlines, so the delays are counted, not waited. Weaker oracle: the expected decisions are the design's tables.
+/// The script stands in for the server so each failure sequence is exact, and each run ends where the script ends;
+/// backoff runs on the store's manual clock, whose sleepers the run wakes at their deadlines (`sleeps: .wake`), so the
+/// delays are counted, not waited. Weaker oracle: the expected decisions are the design's tables.
 @Suite(.scratchDirectory)
 struct SyncEngineLoopTests {
     /// From the third consecutive long poll that returns at once with no data and the same `next_batch`, the engine
     /// backs off (1 s, doubling); the skeleton asks the server not to wait and every request after it is a long poll.
+    /// The script answers five requests: the skeleton and four immediate empty polls, the third and fourth of which
+    /// back off 1 s and 2 s, so the sixth request parks after exactly 3 s of the manual clock.
     @Test func immediateEmptyLongPollsBackOffFromTheThird() async throws {
         // Arrange
         let local = try await LocalEngine.make()
         local.server.answer(since: nil, with: .body(SyntheticSync.response(nextBatch: "s1")))
         local.server.answer(since: "s1", with: .body(SyntheticSync.response(nextBatch: "s1")))
+        local.server.endScript(afterRequests: 5)
         let observer = LoopObserver()
-        let time = ManualTimeSource()
-        let waker = SleeperWaker.start(time)
 
         // Act
-        let outcome = try await local.run(observer: observer, time: time.timeSource) {
-            observer.recordedActivities.contains(.backingOff(.nonAdvancing(consecutive: 4)))
-        }
-        waker.cancel()
+        let outcome = await local.start(observer: observer).stopWhenScriptEnds(sleeps: .wake)
 
         // Assert
         let backoffs = observer.recordedActivities.compactMap { activity -> Int? in
@@ -37,25 +36,24 @@ struct SyncEngineLoopTests {
             }
             return consecutive
         }
-        #expect(backoffs.prefix(2) == [3, 4])
-        #expect(local.server.requests.prefix(3).map(\.serverTimeout) == [.zero, .seconds(30), .seconds(30)])
-        #expect((try? outcome.get()) == .terminating)
+        #expect(backoffs == [3, 4])
+        #expect(local.server.requests.map(\.serverTimeout) == [.zero] + Array(repeating: .seconds(30), count: 5))
+        #expect(local.time.continuous.now.offset == .seconds(3))
+        #expect(outcome == .parked(["s1"], .success(.terminating)))
     }
 
-    /// Five unreadable responses in a row report `unreadableResponses` while the engine keeps retrying (backbone 2.7).
+    /// Five unreadable responses in a row report `unreadableResponses` while the engine keeps retrying (backbone 2.7):
+    /// six unreadable answers back off 2 s doubling at the maintenance profile (126 s of the manual clock), the health
+    /// is reported once, with the fifth backoff (after four), and the seventh request parks.
     @Test func fiveUnreadableResponsesReportHealthAndKeepRetrying() async throws {
         // Arrange
         let local = try await LocalEngine.make()
         local.server.answer(since: nil, with: .body(Array("{\"next_batch\": \"s1\", \"rooms\": {".utf8)))
+        local.server.endScript(afterRequests: 6)
         let observer = LoopObserver()
-        let time = ManualTimeSource()
-        let waker = SleeperWaker.start(time)
 
         // Act
-        let outcome = try await local.run(observer: observer, time: time.timeSource) {
-            local.server.requests.count >= 7
-        }
-        waker.cancel()
+        let outcome = await local.start(observer: observer).stopWhenScriptEnds(sleeps: .wake)
 
         // Assert
         let unreadable = observer.recordedActivities.compactMap { activity -> Int? in
@@ -64,9 +62,12 @@ struct SyncEngineLoopTests {
             }
             return consecutive
         }
-        #expect(unreadable.prefix(6) == [1, 2, 3, 4, 5, 6])
-        #expect(observer.recordedHealth.first == .unreadableResponses)
-        #expect((try? outcome.get()) == .terminating)
+        #expect(unreadable == [1, 2, 3, 4, 5, 6])
+        #expect(observer.recordedHealth == [.unreadableResponses])
+        #expect(observer.backoffsBeforeFirstHealth == 4)
+        #expect(local.server.requests.count == 7)
+        #expect(local.time.continuous.now.offset == .seconds(126))
+        #expect(outcome == .parked([nil], .success(.terminating)))
     }
 
     /// A stored position written under another live filter (its delivery digest differs) is a continuity loss: the
@@ -76,30 +77,27 @@ struct SyncEngineLoopTests {
         let local = try await LocalEngine.make()
         try await local.storePosition(token: "old", epoch: 4, digest: Array(repeating: 7, count: 32))
         local.server.answer(since: nil, with: .body(SyntheticSync.response(nextBatch: "fresh")))
-        local.server.answer(since: "fresh", with: .body(SyntheticSync.response(nextBatch: "fresh")))
 
         // Act
-        try await local.sync { snapshot throws(StoreFailure) in
-            guard case .stored(let record) = try snapshot.streamPosition(), case .streaming(let token) = record.phase else {
-                return false
-            }
-            return token.rawValue == "fresh"
-        }
+        let reason = try await local.apply(through: "fresh")
         let epoch = try await local.read { snapshot throws(StoreFailure) -> Int64? in
             guard case .stored(let record) = try snapshot.streamPosition() else {
                 return nil
             }
             return record.continuityEpoch
         }
+        let token = try await local.read { snapshot throws(StoreFailure) in try EngineStore.position(snapshot) }
 
         // Assert
-        #expect(local.server.requests.first?.since == nil)
-        #expect(local.server.requests.contains { $0.since?.rawValue == "old" } == false)
+        #expect(local.server.requests.map(\.since?.rawValue) == [nil, "fresh"])
         #expect(epoch == 5)
+        #expect(token == "fresh")
+        #expect(reason == .terminating)
     }
 
     /// The first response a new engine instance receives has an unobserved window even though its `since` is stored;
-    /// a response whose `since` came from a response this instance received has a continuous window (backbone 2.3).
+    /// a response whose `since` came from a response this instance received has a continuous window spanning the
+    /// time between the two receipts (backbone 2.3): 4 s of the manual clock between the two responses.
     @Test func observationWindowIsContinuousOnlyForThisInstancesOwnPositions() async throws {
         // Arrange
         let local = try await LocalEngine.make()
@@ -107,27 +105,22 @@ struct SyncEngineLoopTests {
         let room = "!w:example.org"
         let joined = SyntheticSync.room(room, state: SyntheticSync.baseState(room: room, creator: me, encrypted: false) + [SyntheticSync.ownJoin(of: room, user: me)], timeline: [])
         local.server.answer(since: nil, with: .body(SyntheticSync.response(nextBatch: "s1", joined: [joined])))
-        try await local.sync { snapshot throws(StoreFailure) in try CatchUpScript.position(snapshot) == "s1" }
+        try await local.apply(through: "s1")
         local.server.answer(since: "s1", with: .body(SyntheticSync.response(nextBatch: "s2", joined: [SyntheticSync.room(room, state: [], timeline: [SyntheticSync.message("$a", sender: me, body: "a")])])))
-        local.server.answer(since: "s2", with: .body(SyntheticSync.response(nextBatch: "s3", joined: [SyntheticSync.room(room, state: [], timeline: [SyntheticSync.message("$b", sender: me, body: "b")])])))
-        local.server.answer(since: "s3", with: .body(SyntheticSync.response(nextBatch: "s3")))
         let subscription = local.feed.subscribeToEveryCommit()
 
         // Act
-        try await local.sync { snapshot throws(StoreFailure) in try CatchUpScript.position(snapshot) == "s3" }
-        let windows = subscription.drain().compactMap { record -> ObservationWindow? in
-            guard case .syncBatch(_, .incremental(let window), _, _) = record.origin else {
-                return nil
-            }
-            return window
-        }
+        let run = local.start()
+        await local.server.parked(since: "s2")
+        await local.time.advance(by: .seconds(4))
+        local.server.answer(since: "s2", with: .body(SyntheticSync.response(nextBatch: "s3", joined: [SyntheticSync.room(room, state: [], timeline: [SyntheticSync.message("$b", sender: me, body: "b")])])))
+        let reason = try await run.stop(whenParkedFrom: "s3")
+        let windows = MachineReceiptScript.windows(subscription.drain())
 
         // Assert
-        #expect(windows.first == .unobserved)
-        guard windows.count >= 2, case .continuous = windows[1] else {
-            Issue.record("the second response's window is not continuous: \(windows)")
-            return
-        }
+        #expect(windows == [.unobserved, .continuous(span: .seconds(4))])
+        #expect(local.server.requests.map(\.since?.rawValue) == [nil, "s1", "s1", "s2", "s3"])
+        #expect(reason == .terminating)
     }
 
     /// A locked account (`M_USER_LOCKED`, which the classifier reads as `accountRestricted(.locked)` whatever its
@@ -140,20 +133,15 @@ struct SyncEngineLoopTests {
         let local = try await LocalEngine.make()
         let locked = ScriptedSyncAnswer.failure(.authentication(.accountRestricted(.locked, reason: nil)))
         local.server.enqueue(Array(repeating: locked, count: 10) + [.body(SyntheticSync.response(nextBatch: "s1"))])
-        let time = ManualTimeSource()
-        let observer = FirstApplyObserver(clock: time.continuous)
-        let waker = SleeperWaker.start(time)
+        let observer = FirstApplyObserver(clock: local.time.continuous)
 
         // Act
-        let stop = try await local.sync(observer: observer, time: time.timeSource) { snapshot throws(StoreFailure) in
-            try CatchUpScript.position(snapshot) == "s1"
-        }
-        waker.cancel()
+        let stop = try await local.apply(through: "s1", observer: observer, sleeps: .wake)
 
         // Assert
         let blocked = observer.recorded.recordedActivities.filter { $0 == .blocked(.credentials(.userActionRequired)) }
         #expect(blocked.count == 10)
-        #expect(local.server.requests.count >= 11)
+        #expect(local.server.requests.count == 12)
         #expect(observer.elapsedAtFirstApply == .seconds(2_046))
         #expect(stop == .terminating)
     }
@@ -165,31 +153,23 @@ struct SyncEngineLoopTests {
         let limit = ResourceLimit(adminContact: UserText("mailto:admin@example.org"), message: UserText("This server has exceeded its monthly user limit"))
         let limited = try await LocalEngine.make()
         limited.server.answer(since: nil, with: .failure(.rejected(.resourceLimitExceeded(limit), status: 403)))
+        limited.server.endScript(afterRequests: 3)
         let ended = try await LocalEngine.make()
         ended.server.answer(since: nil, with: .failure(.authentication(.notSignedIn)))
         let limitedObserver = LoopObserver()
         let endedObserver = LoopObserver()
-        let time = ManualTimeSource()
-        let waker = SleeperWaker.start(time)
 
         // Act
-        let limitedOutcome = try await limited.run(observer: limitedObserver, time: time.timeSource) {
-            limited.server.requests.count >= 3
-        }
-        let endedOutcome = try await ended.run(observer: endedObserver, time: time.timeSource) {
-            ended.server.requests.count >= 1
-        }
-        waker.cancel()
+        let limitedOutcome = await limited.start(observer: limitedObserver).stopWhenScriptEnds(sleeps: .wake)
+        let endedOutcome = await ended.start(observer: endedObserver).stopWhenScriptEnds()
 
         // Assert
-        #expect(limitedObserver.recordedActivities.contains(.blocked(.resourceLimit)))
-        #expect(limitedObserver.recordedHealth.first == .resourceLimited(limit))
-        #expect((try? limitedOutcome.get()) == .terminating)
-        guard case .failure(let failure) = endedOutcome else {
-            Issue.record("the loop did not end with the session")
-            return
-        }
-        #expect(failure == .sessionEnded)
+        #expect(limitedObserver.recordedActivities.filter { $0 == .blocked(.resourceLimit) }.count == 3)
+        #expect(limitedObserver.recordedHealth == [.resourceLimited(limit)])
+        #expect(limited.server.requests.count == 4)
+        #expect(limitedOutcome == .parked([nil], .success(.terminating)))
+        #expect(endedOutcome == .endedFirst(.failure(.sessionEnded)))
+        #expect(ended.server.requests.count == 1)
     }
 }
 

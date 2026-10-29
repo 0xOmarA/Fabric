@@ -11,8 +11,10 @@ import Synchronization
 /// A homeserver that answers the send pipeline's requests from a script and records them: a room-event `PUT`
 /// returns `$<txnId>` as its event ID, a redaction `$redaction-<txnId>`, a join the room joined, the encryption state endpoint answers 404
 /// (the room is unencrypted), and a test can hold the `PUT`s (they wait until released), have the next ones
-/// refused, have every room creation refused, lose the responses of redactions the server applied, or have
-/// `POST /media/v1/create` answered `M_UNRECOGNIZED` (a server that only knows `POST /upload`).
+/// refused, have every room creation refused, lose the responses of redactions the server applied, have
+/// `POST /media/v1/create` answered `M_UNRECOGNIZED` (a server that only knows `POST /upload`), have created media IDs
+/// stated with an `unused_expires_at` or expire on their upload (`404 M_NOT_FOUND`), and record the state writes it is
+/// sent, each answered with an event ID.
 final class ScriptedSendServer: RequestSender, TransferSender {
     /// The script, the log and the parked `PUT`s.
     private let state = Mutex(SendServerState())
@@ -75,6 +77,18 @@ final class ScriptedSendServer: RequestSender, TransferSender {
         state.withLock { $0.uploadRefusal = SendRefusal(kind: kind, status: status) }
     }
 
+    /// Answers the next `count` uploads of `part` to a created media ID `404 M_NOT_FOUND`, as a server that let the ID
+    /// expire does (`content-repo.yaml` uploadContentToMXC).
+    func expireUploads(of part: TransferPart, count: Int) {
+        state.withLock { $0.expiries[part, default: 0] += count }
+    }
+
+    /// States each of `instants` (milliseconds on the homeserver's clock, `nil` for none) as `unused_expires_at` of the
+    /// next `create`s, in order; later ones state none.
+    func stateUnusedExpiry(_ instants: [Int64?]) {
+        state.withLock { $0.unusedExpiries += instants }
+    }
+
     /// Answers every `POST /media/v1/create` with `M_UNRECOGNIZED`, as a server without `create` does.
     func refuseMediaCreation() {
         state.withLock { $0.mediaCreationAnswer = .unrecognized }
@@ -114,6 +128,16 @@ final class ScriptedSendServer: RequestSender, TransferSender {
         state.withLock { $0.uploads }
     }
 
+    /// The media IDs `create` reserved, in order.
+    var createdMedia: [MxcUri] {
+        state.withLock { $0.createdMedia }
+    }
+
+    /// The state writes (`PUT /rooms/{roomId}/state/{type}/{key}`) received, in order.
+    var stateWrites: [ServedStateWrite] {
+        state.withLock { $0.stateWrites }
+    }
+
     /// How many `POST /createRoom` requests were received.
     var roomCreations: Int {
         state.withLock { $0.roomCreations }
@@ -149,7 +173,13 @@ final class ScriptedSendServer: RequestSender, TransferSender {
             case .refused(let refusal):
                 throw .rejected(refusal.kind, status: refusal.status)
             }
-            return try Self.answer(E.self, json: #"{"content_uri":"mxc://example.org/m\#(UUID().uuidString.prefix(8))"}"#, trace: options.trace)
+            let uri = "mxc://example.org/m\(UUID().uuidString.prefix(8))"
+            let expiry = state.withLock { state -> Int64? in
+                state.createdMedia.append(try! MxcUri(uri))
+                return state.unusedExpiries.isEmpty ? nil : state.unusedExpiries.removeFirst()
+            }
+            let expires = expiry.map { #","unused_expires_at":\#($0)"# } ?? ""
+            return try Self.answer(E.self, json: #"{"content_uri":"\#(uri)"\#(expires)}"#, trace: options.trace)
         }
         if let join = endpoint as? JoinRoom {
             return try Self.answer(E.self, json: #"{"room_id":"\#(join.roomIdOrAlias.rawValue)"}"#, trace: options.trace)
@@ -184,6 +214,14 @@ final class ScriptedSendServer: RequestSender, TransferSender {
             if endpoint is SetRoomStateWithKey {
                 return try Self.answer(E.self, json: #"{"event_id":"$invite-\#(UUID().uuidString.prefix(8))"}"#, trace: options.trace)
             }
+        }
+        if let write = endpoint as? SetRoomStateWithKey, write.eventType.rawValue != "m.room.member" {
+            let index = state.withLock { state -> Int in
+                state.stateWrites.append(
+                    ServedStateWrite(eventType: write.eventType.rawValue, stateKey: write.stateKey.rawValue, content: write.content.jsonValue().encoded()))
+                return state.stateWrites.count
+            }
+            return try Self.answer(E.self, json: #"{"event_id":"$state-\#(index)"}"#, trace: options.trace)
         }
         if endpoint is CreateRoom {
             let answer = state.withLock { state -> RoomCreationAnswer in
@@ -255,27 +293,42 @@ final class ScriptedSendServer: RequestSender, TransferSender {
         return try Self.answer(E.self, json: #"{"chunk":[]}"#, trace: options.base.trace)
     }
 
-    /// Accepts every upload, unless uploads are refused: a `PUT` at its created media ID, a `POST` at a media ID the server
-    /// allocates.
+    /// Accepts every upload, unless uploads are refused or the part's next upload to a created ID is scripted to find it
+    /// expired: a `PUT` at its created media ID, a `POST` at a media ID the server allocates. Each upload is logged with
+    /// the bytes of the file it streamed.
     func upload(_ request: UploadRequest, progress: TransferID) async throws(NetworkFailure) -> UploadReceipt {
         if let refusal = state.withLock({ $0.uploadRefusal }) {
             throw .rejected(refusal.kind, status: refusal.status)
         }
         let uri: MxcUri
         let method: UploadMethod
+        let file: StagedFile
         do {
             switch request.operation {
             case .toCreated(let endpoint):
                 uri = try MxcUri("mxc://\(endpoint.serverName.rawValue)/\(endpoint.mediaId)")
                 method = .toCreated
-            case .direct:
+                file = endpoint.file
+            case .direct(let endpoint):
                 uri = try MxcUri("mxc://example.org/d\(UUID().uuidString.prefix(8))")
                 method = .direct
+                file = endpoint.file
             }
         } catch {
             throw .localFault(.unbuildableRequest(.invalidURL))
         }
-        state.withLock { $0.uploads.append(ServedUpload(method: method, uri: uri)) }
+        let bytes = (try? Data(contentsOf: file.url)).map(Array.init) ?? []
+        let expired = state.withLock { state -> Bool in
+            let expires = method == .toCreated && state.expiries[progress.part, default: 0] > 0
+            if expires {
+                state.expiries[progress.part, default: 0] -= 1
+            }
+            state.uploads.append(ServedUpload(method: method, uri: uri, part: progress.part, expired: expires, bytes: bytes))
+            return expires
+        }
+        if expired {
+            throw .rejected(.notFound, status: 404)
+        }
         return UploadReceipt(uri: uri, serverDate: .unknown(.notReportedByServer))
     }
 
@@ -343,6 +396,14 @@ private struct SendServerState: Sendable {
     var uploads: [ServedUpload] = []
     /// The refusal of every upload, when the test refuses them.
     var uploadRefusal: SendRefusal?
+    /// How many more uploads of each part to a created ID find it expired.
+    var expiries: [TransferPart: Int] = [:]
+    /// The `unused_expires_at` of the next `create`s.
+    var unusedExpiries: [Int64?] = []
+    /// The media IDs `create` reserved.
+    var createdMedia: [MxcUri] = []
+    /// The state writes received.
+    var stateWrites: [ServedStateWrite] = []
     /// The room's member list, when the test keeps one.
     var members: MemberList?
 }
@@ -439,8 +500,29 @@ struct ServedRedaction: Sendable, Equatable {
 struct ServedUpload: Sendable, Equatable {
     /// How it went up.
     let method: UploadMethod
-    /// The URI the bytes now live at.
+    /// The URI the bytes went to.
     let uri: MxcUri
+    /// Which part of the item it was.
+    let part: TransferPart
+    /// Whether the server answered that the media ID expired (`404 M_NOT_FOUND`) instead of storing the bytes.
+    let expired: Bool
+    /// The bytes of the file it streamed.
+    let bytes: [UInt8]
+}
+
+/// One state write the server received.
+struct ServedStateWrite: Sendable, Equatable {
+    /// The state event type.
+    let eventType: String
+    /// The state key.
+    let stateKey: String
+    /// The content's bytes.
+    let content: [UInt8]
+
+    /// The content as JSON.
+    var json: JSONValue? {
+        try? JSONDocument.parse(content).root.value()
+    }
 }
 
 /// How an upload went up.
@@ -531,10 +613,45 @@ struct FixedHomeserverClock: HomeserverClock {
     }
 }
 
+/// A homeserver clock the test moves by hand, starting at `FixedHomeserverClock`'s instant.
+final class SteppedHomeserverClock: HomeserverClock {
+    /// The current instant.
+    private let instant = Mutex(ServerInstant(milliseconds: 1_700_000_000_000))
+
+    /// A clock at 2023-11-14.
+    init() {}
+
+    /// The current instant.
+    func now() -> Knowledge<ServerInstant> {
+        .known(current)
+    }
+
+    /// The current instant, as the test reads it.
+    var current: ServerInstant {
+        instant.withLock { $0 }
+    }
+
+    /// Moves the clock `duration` on.
+    func advance(by duration: Duration) {
+        instant.withLock { $0 = $0.advanced(by: duration) }
+    }
+}
+
 /// A server that states no upload limit.
 struct UnknownUploadLimit: UploadLimitSource {
     /// Unknown.
-    func uploadLimit() -> UploadLimit {
+    func uploadLimit(in txn: borrowing WriteTransaction) -> UploadLimit {
         .unknown
+    }
+}
+
+/// A server that states this upload limit.
+struct StatedUploadLimit: UploadLimitSource {
+    /// The limit in bytes.
+    let bytes: Int64
+
+    /// The limit.
+    func uploadLimit(in txn: borrowing WriteTransaction) -> UploadLimit {
+        .bytes(bytes)
     }
 }

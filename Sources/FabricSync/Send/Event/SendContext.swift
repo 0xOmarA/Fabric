@@ -7,7 +7,8 @@ package import Foundation
 /// Everything the send kinds read and call outside their payloads (DC 12.4, 12.5): the account, the request
 /// coordinator and its transfers, DC's room facts as EI reads them, EI's encryption service and verification
 /// flows, the custody mirror, the store's readers and change feed (for readiness waits), the account's staging
-/// folder, the root of decrypt-for-upload's temporary plaintext, and the server's upload limit.
+/// folder, the root of decrypt-for-upload's temporary plaintext, the server's upload limit, and the homeserver's clock,
+/// against which a reserved media ID's `unused_expires_at` is read.
 ///
 /// One context serves every send kind of one owned account; the runtime builds it with the account's
 /// `EncryptionService`, so the decision, the shares and the encryption of a send use one wait registry.
@@ -15,7 +16,7 @@ package import Foundation
 /// ```swift
 /// let context = SendContext(device: own, sender: coordinator, transfers: coordinator, facts: roomFacts, encryption: service,
 ///                           verification: flows, custody: mirror, readers: readers, feed: feed, staging: paths.staging,
-///                           temporary: .current, uploadLimit: facts)
+///                           temporary: .current, uploadLimit: StoredUploadLimit(), homeserverClock: clock, time: lease.time)
 /// try SendPipeline(context: context).register(into: &kinds)
 /// ```
 package struct SendContext: Sendable {
@@ -43,6 +44,9 @@ package struct SendContext: Sendable {
     package let temporary: TemporaryPlaintextRoot
     /// The server's `m.upload.size`.
     package let uploadLimit: any UploadLimitSource
+    /// The homeserver's clock (EI's estimate from response `Date`s): a reserved media ID whose `unused_expires_at` it
+    /// passed gets a new ID without its bytes being sent to the dead one (R181).
+    package let homeserverClock: any HomeserverClock
     /// The clock of readiness bounds.
     package let time: TimeSource
 
@@ -53,7 +57,7 @@ package struct SendContext: Sendable {
     package init(
         device: OwnDevice, sender: any RequestSender, transfers: any TransferSender, facts: any RoomFactsSource, encryption: EncryptionService,
         verification: VerificationService, custody: any SendCustody, readers: ReaderPool, feed: ChangeFeed, staging: URL, temporary: TemporaryPlaintextRoot,
-        uploadLimit: any UploadLimitSource, time: TimeSource, identity: IdentityReach = .notComposed
+        uploadLimit: any UploadLimitSource, homeserverClock: any HomeserverClock, time: TimeSource, identity: IdentityReach = .notComposed
     ) {
         self.device = device
         self.sender = sender
@@ -67,6 +71,7 @@ package struct SendContext: Sendable {
         self.staging = staging
         self.temporary = temporary
         self.uploadLimit = uploadLimit
+        self.homeserverClock = homeserverClock
         self.time = time
         self.identity = identity
     }
@@ -95,11 +100,12 @@ package enum MirrorAvailability: Sendable, Hashable {
     case unavailable
 }
 
-/// The server's upload limit as the send's `checkLimits` step reads it inside a transaction (DC 12.5, C91):
-/// FabricRuntime implements it over the cached `ServerFacts.mediaConfig`.
+/// The server's upload limit as the send's `checkLimits` step reads it inside its transaction (DC 12.5, C91):
+/// FabricRuntime's `StoredUploadLimit` reads the account's stored `ServerFacts.mediaConfig` from the same transaction,
+/// so each account's own server decides, and a refresh `ServerFactsJob` recorded is the limit the next send sees.
 package protocol UploadLimitSource: Sendable {
-    /// The largest upload the server accepts, as last known.
-    func uploadLimit() -> UploadLimit
+    /// The largest upload the server accepts, as the store holding `txn` last recorded it.
+    func uploadLimit(in txn: borrowing WriteTransaction) throws(StoreFailure) -> UploadLimit
 }
 
 /// The server's `m.upload.size`.

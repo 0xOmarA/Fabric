@@ -53,10 +53,29 @@ nonisolated package enum ImagePackSuggestions {
             }
     }
 
-    /// The pack's display name as a slug: lower-case letters and digits, with `_` between words, falling back to the
-    /// pack's state key when it has no usable name.
+    /// The pack's resolved name as a slug: lower-case letters and digits, with `_` between words. The name is the pack's
+    /// own `display_name`, else the defining room's (`m.room.name`, its alias, or the names of the members DC names it
+    /// after), so two packs of differently named rooms stay apart; a room known only by its ID, and a name without a
+    /// usable letter, fall back to the pack's state key, then to `pack`.
     static func slug(of pack: ImagePack) -> String {
-        let name = pack.name?.revealForDisplay() ?? pack.id.stateKey
+        slug(of: label(of: pack.name)) ?? slug(of: pack.id.stateKey) ?? "pack"
+    }
+
+    /// The text a pack's name is slugged from, `nil` for a room known only by its ID.
+    private static func label(of name: ImagePackName) -> String? {
+        switch name {
+        case .declared(let text), .room(.named(let text)), .room(.invitedBy(let text)): text.revealForDisplay()
+        case .room(.alias(let alias)): alias.rawValue
+        case .room(.heroes(let names, _)), .room(.empty(let names)): names.map { $0.revealForDisplay() }.joined(separator: " ")
+        case .room(.roomId): nil
+        }
+    }
+
+    /// `name` as a slug, `nil` when it holds no ASCII letter or digit.
+    private static func slug(of name: String?) -> String? {
+        guard let name else {
+            return nil
+        }
         var slug = ""
         var pendingSeparator = false
         for character in name.lowercased() {
@@ -70,7 +89,7 @@ nonisolated package enum ImagePackSuggestions {
                 pendingSeparator = true
             }
         }
-        return slug.isEmpty ? "pack" : slug
+        return slug.isEmpty ? nil : slug
     }
 }
 

@@ -25,12 +25,14 @@ package enum RoomStateWriter {
             let existing = try txn.query(StateRowQuery.byKey, Parameters(context.nid, item.type.rawValue, item.stateKey.rawValue)).first,
             case .streamDelta = existing.source, existing.writtenCommit > issuedAt
         {
+            try recordInviteTokens(item, context: context, in: &txn)
             return .kept
         }
         let reference = try txn.intern(item.eventId, receivedIn: context.nid)
         guard reference.container == context.nid else {
             return .skipped(.eventOfAnotherRoom)
         }
+        try recordInviteTokens(item, context: context, in: &txn)
         try record(item, event: reference.nid, context: context, in: &txn)
         let reading = MemberReading(item)
         let validity = validity(of: item, member: reading, rules: context.rules)
@@ -88,6 +90,15 @@ package enum RoomStateWriter {
         try txn.execute(
             StateValidityUpdate.byKey, Parameters(validity, context.nid, type, ""), effect: .changes([.roomState: [.room(context.room)]]))
         return validity
+    }
+
+    /// Records the accepted third-party invitation tokens a member item names (DC 9.9), whether or not it takes its key:
+    /// a member event kept out by the stream-wins rule was still seen.
+    private static func recordInviteTokens(_ item: StateItem, context: StateWriteContext, in txn: inout WriteTransaction) throws(StoreFailure) {
+        guard item.isMember else {
+            return
+        }
+        try AcceptedInviteTokens.record(memberEvent: item.raw.bytes, room: context.nid, roomId: context.room, in: &txn)
     }
 
     /// Records the event in `event`, keeping an earlier arrival.
