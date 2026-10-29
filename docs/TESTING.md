@@ -91,8 +91,8 @@ Owner decision 18 (2026-10-27) sets these rules. Lint L17-L28 and the runner enf
 
 | Rule | Forbids |
 |---|---|
-| L17 | Real time in Swift test code: `Task.sleep`, `Thread.sleep`, `usleep`, `ContinuousClock()`/`.now`, `SuspendingClock()`, `Date()`, `DispatchTime.now`, `asyncAfter`, `Timer`, `RunLoop.run(until:)`, `.wait(timeout:)` |
-| L18 | Real time in Sources outside `scripts/allow/L18.txt`, including default clocks |
+| L17 | Real time in Swift test code: `Task.sleep`, `Thread.sleep`, `usleep`, `ContinuousClock()`/`.now`, `SuspendingClock()`, `TimeSource.system`, a real clock as a default, `SystemInstantClock()`, `Date()`, `DispatchTime.now`, system clock readings, `asyncAfter`, `Timer`, `RunLoop.run(until:)`, `.wait(timeout:)` |
+| L18 | Real time in Sources (L17's patterns but `Date()`, which L4 keeps) outside `scripts/allow/L18.txt`, including default clocks |
 | L19 | `eventually`, `eventuallyFinds`, `withinDeadline`, helpers taking timeout plus interval, `Task.yield` loops |
 | L20 | Footprint/heap/rusage/stopwatch APIs and suite names with Budget, Soak, Footprint or ending in LongTests, outside `*ReportTests` and FabricBench |
 | L21 | `FABRIC_PROXY_PROFILE`, quiet/alone markers, `MallocSpaceEfficient`, environment gates outside opt-in suites, any `.timeLimit` trait, `--no-parallel` in test.sh outside its serial flag `COST_SERIAL` (`cost` and admission's serial pass) |
@@ -102,11 +102,11 @@ Owner decision 18 (2026-10-27) sets these rules. Lint L17-L28 and the runner enf
 | L25 | Process-wide `CrashPoints.arm`, `terminate`, and any process kill in tests (`kill(` with SIGKILL, `ProcessController.kill`, `SystemHost.kill`, `ManagedProcess` kill) outside `scripts/allow/L25.txt`. Entries are tagged `store:<kind>` (at most one per store kind), `harness:` or `tooling:` |
 | L26 | Window-server calls in UI and app-role tests |
 | L27 | Test-only APIs (TestVFS, StoreTemplates, CrashScope test actions) referenced from production targets |
-| L28 | Real time in `Tests/Peers/**/*.py`: `asyncio.sleep`, `time.time`, `time.monotonic`, `loop.time()` deadlines, outside the proxy's `clock.py` and `scripts/allow/L28.txt` |
+| L28 | Real time in `Tests/Peers/**/*.py`: `asyncio.sleep`, `time.sleep`, `time.time`, `time.monotonic`, `loop.time()` deadlines, `asyncio.wait_for`, `call_later`, outside the proxy's `clock.py` and `scripts/allow/L28.txt` |
 
 The design-token rule that W14.1 added to BB 1.7 as L17 (CR-W14-31) before these numbers were set is L29: the lint engine (CR-W13-24) moved its module, fixtures and messages, and BB 1.7 renumbered its row.
 
-Allowlists live in `scripts/allow/<rule>.txt`, one entry per line, each with a reason. Stale entries are findings. Migration debt lives in `scripts/debt/<rule>.txt` and can only shrink compared with develop (`lint.sh --gate`); the debt list a new rule brings with it is its seed. A debt entry's reason starts with the package that converts it (`path:symbol  # C-NET: why`), and `lint.sh --debt-owner <package>` lists that package's entries (exit 1 while any remain). L23's symbols are `<kind>#<n>`, the n-th site of that kind in the file: converting a site leaves the highest number stale, so its line is deleted.
+Allowlists live in `scripts/allow/<rule>.txt`, one entry per line, each with a reason. Stale entries are findings. Migration debt lives in `scripts/debt/<rule>.txt` and can only shrink compared with develop (`lint.sh --gate`); the debt list a new rule brings with it is its seed. A debt entry's reason starts with the package that converts it (`path:symbol  # C-NET: why`), and `lint.sh --debt-owner <package>` lists that package's entries (exit 1 while any remain). The symbols of L17, L18, L19, L23 and L28 are `<class>#<n>`, the n-th site of that class in the file (printed with each finding): converting a site leaves the highest number stale, so its line is deleted.
 
 ## 4. The flake rule, mechanically
 
@@ -127,7 +127,7 @@ Allowlists live in `scripts/allow/<rule>.txt`, one entry per line, each with a r
    - Budget and LongTests suites are refused before anything is built (L20, rule 7). Opt-in tests (FabricPlatformChecks, Keychain and Gui names in a unit target) are listed as not run. CallsTests suites run in `calls`, WireBytes tests in `locale`.
    - The repetition pass: 20 repetitions (`--repeat-until fail`) of the enclosing suites and self-tests at the default width. The contention pass: 5 repetitions of the enclosing suites at 4x the CPU count (`SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH`). Any failed or unfinished iteration, and any outcome that differs between passes, refuses admission. The contention pass judges outcomes only, never time.
    - A serial pass (`--no-parallel`, 3 repetitions) of the enclosing suites: a new test whose median own duration is over its class target, or any test over its class ceiling (`scripts/test-classes.txt`), is refused. So is a test that fails or does not finish (the process crashed or hung inside it).
-   - A test of a changed file that a pass did not run, ran skipped, or ran fewer times than the pass asks while nothing failed, is refused: its outcome or time cannot be judged.
+   - A test of a changed file that a pass did not run, ran skipped, or ran fewer times than the pass asks while nothing failed, is refused: its outcome or time cannot be judged. A skip alone is not refused for a test whose function or enclosing type `scripts/allow/L21.txt` lists for its file (an opt-in test, a child-process entry, a generator the owner runs by hand): skipped in every pass, it is listed as not run with the entry's reason, and skipped in one pass but finished in another, it is refused as an outcome that differs.
    - A pass that exits non-zero with no failed or unfinished test to blame (a crash after the last test, a build failure) never admits: the report fails the run on the exit status.
    - A later pass of a suite runs only when its earlier passes passed. Every iteration of every pass goes to the history (section 4), each under its suite's variant, so a flip between passes is also FLAKY on the tree. The report is `scripts/test-report.py --mode admit`: `build/admission-report.md`, `build/admission-work-items.json` and `<run>/admission-report.json`. A change with nothing to admit passes without building.
 3. A mutation proof. The verifier names the production line each test guards, applies a minimal mutation, sees the test fail, and restores the line.
