@@ -25,7 +25,7 @@ package struct RoomAdminContext: Sendable {
     package let time: TimeSource
 
     /// A context from its parts.
-    package init(device: OwnDevice, sender: any RequestSender, readers: ReaderPool, feed: ChangeFeed, time: TimeSource = .system) {
+    package init(device: OwnDevice, sender: any RequestSender, readers: ReaderPool, feed: ChangeFeed, time: TimeSource) {
         self.device = device
         self.sender = sender
         self.readers = readers

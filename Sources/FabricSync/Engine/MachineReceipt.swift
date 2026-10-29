@@ -1,5 +1,4 @@
 package import FabricCore
-internal import Foundation
 
 /// When a sync response was received, on the machine's continuous clock since boot, with the boot session it belongs
 /// to (backbone 2.3, BB CR-W13-4): stored with the position the response produced (`sync_position.received_boot`,
@@ -48,9 +47,15 @@ package enum ReceiptStamp: Sendable, Hashable {
 
 /// Stamps receipt instants with the machine's continuous clock and boot session (`MachineReceipt`).
 ///
+/// Production stamps with `system`, which reads the machine's raw monotonic clock. A host or a test on a manual clock
+/// stamps with `manual`: the receipt is the shared epoch plus the manual clock's distance from its origin, so the hosts
+/// of one test, which share the epoch and advance together, stamp receipts that compare across processes exactly as
+/// the machine's clock makes them compare in production (backbone 2.3, CR-W13-37).
+///
 /// ```swift
 /// let machine = MachineClock.system(bootSession: try host.bootSession().bytes)
 /// let stamp = machine.stamp(received.receivedAt)
+/// let manual = MachineClock.manual(epoch: MachineEpoch(nanosecondsSinceBoot: 5_000_000_000, origin: time.continuousNow), bootSession: boot)
 /// ```
 package struct MachineClock: Sendable {
     /// The stamp of an instant.
@@ -65,25 +70,57 @@ package struct MachineClock: Sendable {
     package static let unavailable = MachineClock { _ in .unstamped }
 
     /// The system's continuous clock in the boot session `bootSession`. An instant is converted by its distance from
-    /// `ContinuousClock.now`, read next to the clock's own reading, so an instant of a host clock that was jumped
-    /// ahead (`TimeSource.continuousNow`) stays ahead by the jump.
+    /// the system's continuous instant read next to the machine clock (`MachineInstant`), so an instant of a host clock
+    /// that was jumped ahead (`TimeSource.continuousNow`) stays ahead by the jump.
     package static func system(bootSession: [UInt8]) -> MachineClock {
         MachineClock { instant in
-            let raw = Int64(clamping: clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW))
-            let offset = ContinuousClock.now.duration(to: instant).components
-            let whole = offset.seconds.multipliedReportingOverflow(by: 1_000_000_000)
-            let fraction = offset.attoseconds / 1_000_000_000
-            let shift = whole.partialValue.addingReportingOverflow(fraction)
-            let total = raw.addingReportingOverflow(shift.partialValue)
-            guard !whole.overflow, !shift.overflow, !total.overflow else {
-                return .unstamped
-            }
-            return .machine(MachineReceipt(bootSession: bootSession, nanoseconds: total.partialValue))
+            let reading = MachineInstant.now()
+            return stamp(instant, from: reading.continuous, at: reading.nanosecondsSinceBoot, bootSession: bootSession)
+        }
+    }
+
+    /// A manual clock's receipts in the boot session `bootSession`: `epoch`'s machine reading plus the instant's
+    /// distance from `epoch.origin`, the manual clock's instant when the epoch was taken. Nothing real is read, so the
+    /// stamps move only when the test moves the clock.
+    package static func manual(epoch: MachineEpoch, bootSession: [UInt8]) -> MachineClock {
+        MachineClock { instant in
+            stamp(instant, from: epoch.origin, at: epoch.nanosecondsSinceBoot, bootSession: bootSession)
         }
     }
 
     /// The stamp of `instant`.
     package func stamp(_ instant: ContinuousClock.Instant) -> ReceiptStamp {
         stamping(instant)
+    }
+
+    /// `base` nanoseconds since boot shifted by the distance from `reference` to `instant`; `unstamped` when the sum
+    /// leaves the 64-bit range.
+    private static func stamp(
+        _ instant: ContinuousClock.Instant, from reference: ContinuousClock.Instant, at base: Int64, bootSession: [UInt8]
+    ) -> ReceiptStamp {
+        let offset = reference.duration(to: instant).components
+        let whole = offset.seconds.multipliedReportingOverflow(by: 1_000_000_000)
+        let fraction = offset.attoseconds / 1_000_000_000
+        let shift = whole.partialValue.addingReportingOverflow(fraction)
+        let total = base.addingReportingOverflow(shift.partialValue)
+        guard !whole.overflow, !shift.overflow, !total.overflow else {
+            return .unstamped
+        }
+        return .machine(MachineReceipt(bootSession: bootSession, nanoseconds: total.partialValue))
+    }
+}
+
+/// Where a manual clock's receipts start (`MachineClock.manual`): the machine reading the hosts of one test share, and
+/// the instant of this process's manual clock that it stands for.
+package struct MachineEpoch: Sendable, Hashable {
+    /// The machine clock's reading, in nanoseconds since boot, at `origin`.
+    package let nanosecondsSinceBoot: Int64
+    /// The manual clock's instant (`TimeSource.continuousNow`) when the epoch was taken.
+    package let origin: ContinuousClock.Instant
+
+    /// An epoch of `nanosecondsSinceBoot` at `origin`.
+    package init(nanosecondsSinceBoot: Int64, origin: ContinuousClock.Instant) {
+        self.nanosecondsSinceBoot = nanosecondsSinceBoot
+        self.origin = origin
     }
 }

@@ -1,13 +1,15 @@
 import FabricCore
+import FabricTestTime
 import Foundation
 import Synchronization
 
 /// A continuous clock the test moves by hand whose sleepers park until it is moved past their deadline, for the intent
 /// engine's retry delays (backbone 4.6): the engine is the only code on it, so each parked sleeper is a retry's.
 ///
-/// Its readings are a `ManualClock`'s, so every component given its `timeSource` shares one timeline. A test waits for
-/// the engine to go to sleep (`waitForSleeper(ahead:)`, woken by the clock's own park notifications) before it moves
-/// the clock, so no retry is woken early and nothing waits on real time.
+/// Its readings are `ContinuousClock` instants, a fixed anchor taken when the clock is made plus the distance the test
+/// moved it (never compared with the real current instant), so every component given its `timeSource` shares one
+/// timeline. A test waits for the engine to go to sleep (`waitForSleeper(ahead:)`, woken by the clock's own park
+/// notifications) before it moves the clock, so no retry is woken early and nothing waits on real time.
 ///
 /// ```swift
 /// let clock = SteppedClock()
@@ -15,14 +17,15 @@ import Synchronization
 /// clock.advance(by: .seconds(2))
 /// ```
 final class SteppedClock: ContinuousInstantClock, Sendable {
-    /// The readings.
-    private let base = ManualClock()
+    /// The current reading: the anchor taken when the clock was made, a fresh manual clock's continuous instant (so
+    /// test code reads no real clock), moved only by `advance(by:)`.
+    private let reading = Mutex(ManualClock().continuousInstant)
     /// The parked sleepers, by ticket.
     private let sleepers = Mutex(SteppedSleepers())
     /// Notified whenever a sleeper parks.
     private let parked = WakeSignal()
 
-    /// A clock at the base clock's start.
+    /// A clock at its anchor, with no sleepers.
     init() {}
 
     /// Both clocks of a time source are this clock.
@@ -32,12 +35,12 @@ final class SteppedClock: ContinuousInstantClock, Sendable {
 
     /// The current reading.
     var now: ContinuousClock.Instant {
-        base.now
+        reading.withLock { $0 }
     }
 
     /// The current reading, already a `ContinuousClock` instant.
     var continuousInstant: ContinuousClock.Instant {
-        base.now
+        reading.withLock { $0 }
     }
 
     /// One nanosecond.
@@ -45,7 +48,7 @@ final class SteppedClock: ContinuousInstantClock, Sendable {
 
     /// How far ahead of the clock each parked sleeper's deadline lies, nearest first.
     var parkedLeads: [Duration] {
-        let now = base.now
+        let now = reading.withLock { $0 }
         return sleepers.withLock { $0.parked.values.map { now.duration(to: $0.deadline) }.sorted() }
     }
 
@@ -58,7 +61,7 @@ final class SteppedClock: ContinuousInstantClock, Sendable {
         }
         try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
-                let now = base.now
+                let now = reading.withLock { $0 }
                 let arrival = sleepers.withLock { state -> SteppedArrival in
                     if Task.isCancelled {
                         return .cancelled
@@ -82,8 +85,10 @@ final class SteppedClock: ContinuousInstantClock, Sendable {
 
     /// Moves forward and wakes every sleeper due, earliest deadline first.
     func advance(by duration: Duration) {
-        base.advance(by: max(duration, .zero))
-        let now = base.now
+        let now = reading.withLock { reading in
+            reading += max(duration, .zero)
+            return reading
+        }
         let due = sleepers.withLock { state -> [CheckedContinuation<Void, any Error>] in
             let due = state.parked.filter { $0.value.deadline <= now }.sorted { $0.value.deadline < $1.value.deadline }
             due.forEach { state.parked.removeValue(forKey: $0.key) }

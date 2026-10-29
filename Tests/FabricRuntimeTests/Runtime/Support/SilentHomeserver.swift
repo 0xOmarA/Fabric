@@ -197,9 +197,9 @@ final class SilentHomeserver: RequestSender, TransferSender, ResponseByteSource,
         try await silence(.anonymous(try! HomeserverURL(validating: "https://silent.invalid")))
     }
 
-    /// No bytes ever arrive.
-    func receivedBytes(of trace: TraceID) -> AsyncStream<Int> {
-        AsyncStream { _ in }
+    /// No bytes ever arrive: waits, as a tracked wait, until the request's task cancels it.
+    func forwardReceivedBytes(of trace: TraceID, to receive: @Sendable (Int) -> Void) async {
+        await WakeSignal().wait(since: 0)
     }
 
     /// A request it holds never received a byte.
