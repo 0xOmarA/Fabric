@@ -43,10 +43,9 @@ package final class SignInModel: StateModel<SignInState> {
     private var resetVerdicts: [HomeserverURL: ResetProbeAnswer] = [:]
 
     /// A sheet signing in through `backend`, creating accounts through `accounts`, timing the reset probe on
-    /// `clock`.
-    package init(
-        backend: any SignInBackend, accounts: any AccountCompleting, deviceName: String?, clock: any Clock<Duration> = ContinuousClock()
-    ) {
+    /// `clock`, which has no default so every composition says whose time the probe's waits run on (docs/TESTING.md 2,
+    /// "Clock").
+    package init(backend: any SignInBackend, accounts: any AccountCompleting, deviceName: String?, clock: any Clock<Duration>) {
         self.backend = backend
         self.accounts = accounts
         self.deviceName = deviceName

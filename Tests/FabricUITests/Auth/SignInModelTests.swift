@@ -101,7 +101,8 @@ struct SignInModelTests {
         var script = ScriptedSignInBackend.Script()
         script.discovery = { _ in .failed(.unsupportedVersions(AuthFixtures.versions)) }
         let model = SignInModel(
-            backend: ScriptedSignInBackend(script), accounts: ScriptedAccountCompletion(.success(Self.account)), deviceName: nil)
+            backend: ScriptedSignInBackend(script), accounts: ScriptedAccountCompletion(.success(Self.account)), deviceName: nil,
+            clock: ManualTestClock())
 
         // Act
         model.submitServer("example.org")
@@ -117,7 +118,8 @@ struct SignInModelTests {
         var script = ScriptedSignInBackend.Script()
         script.discovery = { _ in .ready(AuthFixtures.legacyProfile([])) }
         let model = SignInModel(
-            backend: ScriptedSignInBackend(script), accounts: ScriptedAccountCompletion(.success(Self.account)), deviceName: nil)
+            backend: ScriptedSignInBackend(script), accounts: ScriptedAccountCompletion(.success(Self.account)), deviceName: nil,
+            clock: ManualTestClock())
 
         // Act
         model.submitServer("example.org")
@@ -415,7 +417,8 @@ struct SignInModelTests {
             return .failed(.cancelled)
         }
         let model = SignInModel(
-            backend: ScriptedSignInBackend(script), accounts: ScriptedAccountCompletion(.success(Self.account)), deviceName: nil)
+            backend: ScriptedSignInBackend(script), accounts: ScriptedAccountCompletion(.success(Self.account)), deviceName: nil,
+            clock: ManualTestClock())
         model.submitServer("example.org")
 
         // Act

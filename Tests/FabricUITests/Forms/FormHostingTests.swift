@@ -68,7 +68,7 @@ struct FormHostingTests {
         // Arrange
         let backend = ScriptedSignInBackend(ScriptedSignInBackend.Script())
         let completion = ScriptedAccountCompletion(.failure(.identifiers))
-        let signIn = SignInModel(backend: backend, accounts: completion, deviceName: nil)
+        let signIn = SignInModel(backend: backend, accounts: completion, deviceName: nil, clock: ManualTestClock())
         let stages = UIAStageModel()
         let registration = RegistrationModel(backend: backend, accounts: completion, homeserver: AuthFixtures.homeserver, stages: stages, deviceName: nil)
         let options = SignInOptions(AuthFixtures.legacyProfile([LoginFlow(type: .password)]))

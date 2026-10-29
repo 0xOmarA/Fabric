@@ -181,8 +181,9 @@ package final class LoginTokenModel: StateModel<LoginTokenState> {
     /// The number of the request that may still change the state; older requests are stale.
     private var attempt = 0
 
-    /// A model over `issuer`, with `stages` for the authentication and the countdown on `clock`.
-    package init(issuer: any LoginTokenIssuing, stages: UIAStageModel, clock: any Clock<Duration> = ContinuousClock()) {
+    /// A model over `issuer`, with `stages` for the authentication and the countdown on `clock`, which has no default so
+    /// every composition says whose time the countdown runs on (docs/TESTING.md 2, "Clock").
+    package init(issuer: any LoginTokenIssuing, stages: UIAStageModel, clock: any Clock<Duration>) {
         self.issuer = issuer
         self.stages = stages
         self.clock = clock
