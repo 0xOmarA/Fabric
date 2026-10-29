@@ -91,7 +91,7 @@ enum DocumentAtOrAboveQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString {
-        "SELECT doc_id, event_nid, room_nid, content_version, text FROM search_doc WHERE doc_id >= ? ORDER BY doc_id LIMIT 1"
+        "SELECT doc_id, event_nid, room_nid, content_version, text, kind FROM search_doc WHERE doc_id >= ? ORDER BY doc_id LIMIT 1"
     }
     /// `search`.
     var module: SchemaModuleID { .search }

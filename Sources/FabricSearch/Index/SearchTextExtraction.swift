@@ -2,10 +2,13 @@ internal import FabricCore
 internal import FabricJSON
 internal import FabricProtocol
 internal import FabricRichText
+internal import FabricStore
 
 /// The effective plain text of one readable message content (DC 14.2), through the one rich-text pipeline
 /// every surface uses (`RichContent`, then `PlainProjection` with the `.searchIndex` purpose: spoiler and code
-/// text included, mentions as name and ID, reply fallback stripped), plus `filename` for files.
+/// text included, mentions as name and ID, reply fallback stripped), plus `filename` for files, and the kind of
+/// document the text makes (an `m.server_notice` message is recorded as one, so a query can hide it outside the
+/// server-notices room, DC 14.2).
 enum SearchTextExtraction {
     /// The text of `content` of an event of `type`; nil content, a content its type's grammar refuses, and a
     /// projection with no visible character all have no text.
@@ -14,12 +17,16 @@ enum SearchTextExtraction {
             return .noText
         }
         let pieces: [String]
+        var kind = SearchDocumentKind.message
         switch type {
         case "m.room.message":
             guard let message = try? RoomMessageContent(json: content) else {
                 return .noText
             }
             pieces = messagePieces(message, reply: reply)
+            if case .serverNotice = message.kind {
+                kind = .serverNotice
+            }
         case "m.sticker":
             guard let sticker = try? StickerContent(json: content) else {
                 return .noText
@@ -32,7 +39,7 @@ enum SearchTextExtraction {
             pieces = [poll.poll.question.plainText ?? ""] + poll.poll.answers.map { $0.text.plainText ?? "" }
         }
         let text = pieces.filter { !$0.allSatisfy(\.isWhitespace) }.joined(separator: "\n")
-        return text.isEmpty ? .noText : .text(text)
+        return text.isEmpty ? .noText : .text(text, kind)
     }
 
     /// The projected text of a message, then its file name when it differs from the body.
@@ -64,8 +71,8 @@ enum SearchTextExtraction {
 
 /// The outcome of extracting an event's text.
 enum ExtractedText: Sendable, Equatable {
-    /// Text to index.
-    case text(String)
+    /// Text to index, making a document of this kind.
+    case text(String, SearchDocumentKind)
     /// Nothing to index: the event counts as unindexable.
     case noText
 }
