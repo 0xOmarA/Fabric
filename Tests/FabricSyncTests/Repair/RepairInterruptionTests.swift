@@ -11,9 +11,9 @@ import Testing
 /// that commit leaves it. The new owner's acquisition empties `staging/spill/`, so it finds the snapshot gone, fetches
 /// `/state` again (the server's state has changed meanwhile) and completes from that fresh snapshot.
 ///
-/// Snapshot chunking is count-based, so a 500-member room in chunks of 50 keys is the production shape of a 20,000-member
-/// room in chunks of 2,000 (ten full chunks and a short last one) at a fortieth of the cost. The scripted `/state` is a weaker oracle for the
-/// server; the chunking, the refetch and the deletions are Fabric's.
+/// Snapshot chunking is count-based, so a 500-member room in chunks of 50 keys is the production shape of a
+/// 20,000-member room in chunks of 2,000 (ten full chunks and a short last one) at a fortieth of the cost. The scripted
+/// `/state` is a weaker oracle for the server; the chunking, the refetch and the deletions are Fabric's.
 @Suite(.scratchDirectory)
 struct RepairInterruptionTests {
     /// The keys of one `applyState` chunk.
@@ -21,9 +21,12 @@ struct RepairInterruptionTests {
 
     /// Interrupted after chunk `k` (0, 1, 4 and 9 of the first snapshot's 11), the store holds exactly the snapshot's
     /// first `50 × k` records; the resumed repair finds its spill file gone, refetches, and applies the second snapshot
-    /// (475 members) in exactly 10 chunks after the one that found the file missing. The room then holds exactly that
-    /// snapshot's 477 keys (the 25 members absent from it are deleted), it is healthy, two `/state` requests were made,
-    /// and no spill file is left.
+    /// in exactly 11 chunks after the one that found the file missing. That snapshot is the room after a mass departure
+    /// and a removed name: 90 of the 500 members still joined, the other 410 listed as left (a server's state keeps
+    /// every member's event), no `m.room.name`. The room then holds exactly its 501 keys: every member key, exactly
+    /// the 90 joined, and the name the first snapshot wrote deleted as a key the complete snapshot no longer has
+    /// (members are never deleted, DC 6.4), whichever chunk the interruption cut; it is healthy, two `/state`
+    /// requests were made, and no spill file is left.
     @Test(arguments: [0, 1, 4, 9])
     func repairInterruptedAfterAnyStateChunkResumesFromAFreshSnapshot(chunk: Int) async throws {
         // Arrange
@@ -47,12 +50,15 @@ struct RepairInterruptionTests {
         for file in try FileManager.default.contentsOfDirectory(at: fixture.schema.store.paths.spill, includingPropertiesForKeys: nil) {
             try FileManager.default.removeItem(at: file)
         }
-        await fixture.server.setState(ScriptedState.room(room, members: 475, name: "Large"))
+        await fixture.server.setState(ScriptedState.room(room, members: 500, joined: 90))
         var resumed = RepairDriver(resuming: driver)
 
         // Act
         try await resumed.finish()
         let members = try await Self.snapshotMembers(fixture)
+        let joined = try await fixture.read { snapshot throws(StoreFailure) in try snapshot.query(JoinedSnapshotMembers.all, NoBindings()) }
+            .compactMap(Self.memberIndex).sorted()
+        let names = try await fixture.read { snapshot throws(StoreFailure) in try snapshot.query(RoomNameKeys.all, NoBindings()).first ?? 0 }
         let keys = try await fixture.read { snapshot throws(StoreFailure) in try snapshot.query(StateKeyCount.of, NoBindings()).first ?? 0 }
         let health = try await fixture.read { snapshot throws(StoreFailure) in try RoomHealthStore.health(of: room.room, in: snapshot) }
         let stateRequests = await fixture.server.requests(.state).count
@@ -62,10 +68,12 @@ struct RepairInterruptionTests {
         #expect(interruption == .interrupted(at: .applyState))
         #expect(membersAtInterruption == Array(0..<max(0, Self.chunkKeys * chunk - 1)))
         #expect(resumed.transactions.map(\.step).prefix(1) == [.applyState])
-        #expect(resumed.transactions.filter { $0.step == .applyState }.count == 11)
+        #expect(resumed.transactions.filter { $0.step == .applyState }.count == 12)
         #expect(resumed.state == .succeeded)
-        #expect(members == Array(0..<475))
-        #expect(keys == 477)
+        #expect(members == Array(0..<500))
+        #expect(joined == Array(0..<90))
+        #expect(names == 0)
+        #expect(keys == 501)
         guard case .healthy = health else {
             Issue.record("the repaired room is not healthy: \(health)")
             return
@@ -77,8 +85,12 @@ struct RepairInterruptionTests {
     /// The indexes `i` of the scripted snapshot's members `@u<i>:server.example` the room's state holds, ascending.
     static func snapshotMembers(_ fixture: PaginationFixture) async throws -> [Int] {
         try await fixture.read { snapshot throws(StoreFailure) in try snapshot.query(SnapshotMemberKeys.all, NoBindings()) }
-            .compactMap { key in Int(key.dropFirst(2).prefix { $0 != ":" }) }
-            .sorted()
+            .compactMap(memberIndex).sorted()
+    }
+
+    /// The index `i` of the scripted member `@u<i>:server.example`.
+    static func memberIndex(_ user: String) -> Int? {
+        Int(user.dropFirst(2).prefix { $0 != ":" })
     }
 }
 
@@ -104,6 +116,38 @@ enum SnapshotMemberKeys: StoreQuery {
     var sql: StaticString {
         "SELECT state_key FROM room_state WHERE type = 'm.room.member' AND state_key LIKE '@u%:server.example'"
     }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+}
+
+/// The scripted snapshot's members the room's member index holds as joined.
+enum JoinedSnapshotMembers: StoreQuery {
+    /// Every joined `@u<i>:server.example` member.
+    case all
+
+    /// No parameters.
+    typealias Bindings = NoBindings
+    /// The user ID.
+    typealias Row = String
+
+    /// The SQL.
+    var sql: StaticString { "SELECT user_id FROM room_member WHERE membership = 1 AND user_id LIKE '@u%:server.example'" }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+}
+
+/// Counts the stored `m.room.name` keys.
+enum RoomNameKeys: StoreQuery {
+    /// Every room's.
+    case all
+
+    /// No parameters.
+    typealias Bindings = NoBindings
+    /// The count.
+    typealias Row = Int64
+
+    /// The SQL.
+    var sql: StaticString { "SELECT COUNT(*) FROM room_state WHERE type = 'm.room.name'" }
     /// `sync`.
     var module: SchemaModuleID { .sync }
 }

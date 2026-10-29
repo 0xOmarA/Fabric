@@ -100,8 +100,9 @@ struct RepairTransaction: Sendable, Equatable {
 
 /// State events served by the scripted `/state`.
 enum ScriptedState {
-    /// The room's `m.room.create` and member events of `members` users, joined.
-    static func room(_ server: ServerRoom, members: Int, name: String? = nil) -> [JSONValue] {
+    /// The room's `m.room.create` and member events of `members` users, the first `joined` of them joined (all unless
+    /// given) and the rest left, as a server's state lists every user who was ever a member.
+    static func room(_ server: ServerRoom, members: Int, joined: Int? = nil, name: String? = nil) -> [JSONValue] {
         let create: JSONValue = [
             "event_id": .string("$\(server.tag)e0"), "room_id": .string(server.room.rawValue), "sender": "@peer:server.example",
             "type": "m.room.create", "state_key": "", "origin_server_ts": 1_700_000_000_000,
@@ -111,7 +112,7 @@ enum ScriptedState {
             [
                 "event_id": .string("$\(server.tag)m\(index)"), "room_id": .string(server.room.rawValue), "sender": .string("@u\(index):server.example"),
                 "type": "m.room.member", "state_key": .string("@u\(index):server.example"), "origin_server_ts": 1_700_000_000_001,
-                "content": ["membership": "join", "displayname": .string("User \(index)")],
+                "content": ["membership": .string(index < (joined ?? members) ? "join" : "leave"), "displayname": .string("User \(index)")],
             ]
         }
         let nameEvent: [JSONValue] =
