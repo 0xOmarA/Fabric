@@ -7,10 +7,10 @@ import Testing
 /// encoding can fit, and a file that is no image, are refused.
 @Suite
 struct ProfilePhotoRendererTests {
-    /// A 2000 × 1000 picture becomes 512 × 256.
+    /// A 1024 × 512 picture becomes 512 × 256.
     @Test func largePictureIsBoundedToFiveHundredTwelvePixels() throws {
         // Arrange
-        let picture = try Self.picture(width: 2_000, height: 1_000)
+        let picture = try Self.picture(width: 1_024, height: 512)
 
         // Act
         let rendered = try ProfilePhotoRenderer.render(.data(picture), limit: nil)
@@ -25,7 +25,7 @@ struct ProfilePhotoRendererTests {
     /// A noisy picture whose first rendering is larger than the server's limit is rendered again until it fits.
     @Test func oversizedImageIsScaledBelowTheServerLimit() throws {
         // Arrange
-        let picture = try Self.picture(width: 1_024, height: 1_024)
+        let picture = try Self.picture(width: 512, height: 512)
         let first = try ProfilePhotoRenderer.render(.data(picture), limit: nil)
         let limit = Int64(first.bytes.count / 4)
 
