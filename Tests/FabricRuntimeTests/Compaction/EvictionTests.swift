@@ -203,6 +203,32 @@ struct EvictionTests {
         await store.release()
     }
 
+    /// DC 16 and DC 17 "Job chunk transaction": eviction works in chunks of the policy's events, so no chunk holds the
+    /// writer for a room's whole evictable history. Over pages of 10 with chunks of at most 20 events and 50 rows
+    /// (production's 200 and 500 are pinned by `CompactionConstantsTests`), a room of 100 read messages is evicted down
+    /// to its newest 40 with a 1-byte budget, its notification candidates pruned beforehand. The run's first chunks are
+    /// exactly the ledger's budget trim of the messages' 100 history records in chunks of 50 rows (50, 50) and then the
+    /// 60 evicted messages in three chunks of two whole pages (20, 20, 20), never one chunk of 60.
+    @Test func evictionLargerThanAChunkRunsInChunksOfThePolicysEvents() async throws {
+        // Arrange
+        let store = try await CompactionStore.make(spacing: CompactionStore.spacing(10))
+        let room = try RoomId("!chunked:example.org")
+        try await store.join(room)
+        let events = try await store.history(100, prefix: "e", in: room)
+        try await store.read(upTo: events[99], in: room)
+        try await store.endGapWork()
+        try await store.pruneCandidates()
+
+        // Act
+        let outcomes = try await store.drain(store.job(policy: CompactionStore.policy(kept: 40)))
+
+        // Assert
+        let chunks = [50, 50, 20, 20, 20].map { JobOutcome.progressed(processed: $0) }
+        #expect(Array(outcomes.prefix(5)) == chunks, "\(outcomes)")
+        #expect(try await store.count(.messages, in: room) == 40)
+        await store.release()
+    }
+
     /// Law 11, DC 17 "Job chunk transaction", over pages of 10 and chunks of at most 20 events: two rooms of 60 read
     /// messages evicted down to their newest 10 in three chunks, each in a store of its own; in the small one Alice and one more member
     /// hold a receipt at the 11th message, in the large one Alice and 600 more members, 30 times a chunk's events.
