@@ -77,6 +77,7 @@ FabricAccountTests.TokenRefresherTests/transientFailuresKeepTheSessionAndTheInFl
 FabricAccountTests.TokenRefresherTests/yieldAbandonsARefreshThatOutlastsTheLimit | wall-clock-wait | e15803ce | replaced-by FabricAccountTests.RefresherYieldTests/aYieldAbandonsARefreshStillOnTheWireExactlyAtItsLimitAndLeavesItInFlight
 FabricAppRoleTests.DeferredMigrationTests/uiStaysInteractiveDuringDeferredMigrationJob | wall-clock-wait | e15803ce | pending U-APP-SCENE
 FabricAppRoleTests.GuestWindowCompositionTests/aGuestsSettingsRefuseWhatNeedsAFullAccountWithoutAsking | flaky | 1f7755f8 | pending U-APP-WINDOW
+FabricAppRoleTests.InstanceStartupTests/secondLaunchWhileTheLockIsHeldYieldsSignalsAndBuildsNoInterface | wall-clock-wait | 5c1ba9b7 | replaced-by FabricAppRoleTests.InstanceStartupTests/heldLockIsRetriedForExactlyFiveHundredMillisecondsOfManualTimeThenTheLaunchYields
 FabricAppRoleTests.LeasePaginationCompositionTests/pagedEventWithoutItsKeyIsClassifiedFromTheOwnersSources | wall-clock-wait | e15803ce | pending U-RT-UNIT
 FabricAppRoleTests.PerfScenarioTests/idleReportsTheCPUTimeOfEachPhase | stopwatch-budget | e15803ce | pending U-APP-SCENE
 FabricAppRoleTests.PerfScenarioTests/mediaScrollWalksTheMediaRoomBothWaysAndReportsFootprintAndInterest | stopwatch-budget | e15803ce | pending U-APP-SCENE
