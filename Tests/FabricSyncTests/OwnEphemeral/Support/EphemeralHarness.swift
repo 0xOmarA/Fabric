@@ -22,8 +22,8 @@ struct EphemeralHarness {
     /// Imports them as the owner does.
     let importer: CommandImporter
 
-    /// A harness over a fresh store whose room `room` is joined.
-    static func make(room: RoomId) async throws -> EphemeralHarness {
+    /// A harness over a fresh store whose room `room` is joined, publishing or dropping as `publication` says.
+    static func make(room: RoomId, publication: EphemeralPublication = .published) async throws -> EphemeralHarness {
         let fixture = try await UnreadFixture.make()
         try await fixture.join(room)
         let server = ScriptedEphemeralServer()
@@ -31,7 +31,7 @@ struct EphemeralHarness {
         try kinds.register(PublishTypingKind(account: UnreadFixture.me, accountKey: fixture.schema.store.account, sender: server))
         try kinds.register(PublishPresenceKind(account: UnreadFixture.me, accountKey: fixture.schema.store.account, sender: server))
         var handlers = CommandHandlerRegistry()
-        try OwnEphemeralImport(kinds: kinds).register(into: &handlers)
+        try OwnEphemeralImport(kinds: kinds, publication: publication).register(into: &handlers)
         let inbox = try await InboxWriter.open(
             fixture.schema.store.paths, profile: ConnectionProfile(.app), sealing: fixture.schema.keys, modules: .inbox)
         let submitter = InboxCommandSubmitter(
@@ -57,6 +57,26 @@ struct EphemeralHarness {
         try await body()
         task.cancel()
         _ = await task.result
+    }
+
+    /// Submits a command, imports it and returns the ID of the intent its import creates (the command's ID).
+    func submitImportingIntent(_ payload: any CommandPayload) async throws -> IntentID {
+        let command = try Self.command(payload)
+        _ = try await submitter.submit(command)
+        _ = try await importer.importPending()
+        return IntentID(command.id)
+    }
+
+    /// Runs the intent engine until `intent` settles or parks, then stops it; waits on the engine's handle, not on
+    /// time.
+    func run(_ intent: IntentID) async throws -> IntentOutcome {
+        let engine = IntentEngine(
+            writer: fixture.writer, readers: fixture.readers, feed: fixture.feed, kinds: kinds, conditions: AlwaysOnline(), time: .system, jitter: .none)
+        let task = Task { try await engine.run() }
+        let outcome = await engine.handle(for: intent).outcome()
+        task.cancel()
+        _ = await task.result
+        return outcome
     }
 
     /// Waits until `condition` holds, for at most 20 s.
@@ -98,6 +118,11 @@ final class ScriptedEphemeralServer: RequestSender {
     /// The presence requests received, in order.
     var presence: [String] {
         state.withLock { $0.presence }
+    }
+
+    /// The JSON bodies of the presence requests received, in order.
+    var presenceBodies: [String] {
+        state.withLock { $0.presenceBodies }
     }
 
     /// Whether a typing request waits in `holdFirstTyping()`.
@@ -149,7 +174,12 @@ final class ScriptedEphemeralServer: RequestSender {
                 }
             }
         } else if let presence = endpoint as? SetPresence {
-            state.withLock { $0.presence.append(presence.request.presence.wireValue) }
+            state.withLock { state in
+                state.presence.append(presence.request.presence.wireValue)
+                if case .json(let body) = presence.body {
+                    state.presenceBodies.append(String(decoding: body.bytes, as: UTF8.self))
+                }
+            }
         }
         let value: E.Response
         do throws(ResponseDecodingError) {
@@ -182,6 +212,8 @@ private struct EphemeralServerState {
     var typing: [ServedTyping] = []
     /// Presence names received.
     var presence: [String] = []
+    /// Presence request bodies received.
+    var presenceBodies: [String] = []
     /// Whether the next typing request is held.
     var holdNext = false
     /// The held request.

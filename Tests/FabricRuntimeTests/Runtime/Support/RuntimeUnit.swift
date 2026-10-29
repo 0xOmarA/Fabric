@@ -42,14 +42,15 @@ final class RuntimeUnit: Sendable {
     /// A unit for a process of `role`, whose environment presents through `presenting`, whose runtime measures awake
     /// time on `suspending` and backoff on `continuous`, holds `activity` around its batches and passes, tells
     /// `safetyPasses` of each safety pass, registers `migrations`, reads its account set as `accountSet` says, and whose
-    /// homeserver answers the server facts reads as `serverFacts` says and a guest's upgrade as `upgrade` says. Its data
-    /// root and Keychain are new unless `root` and `keychain` name the ones an earlier process of the same Mac left.
+    /// homeserver answers the server facts reads as `serverFacts` says and a guest's upgrade as `upgrade` says; requests
+    /// go to `sender` instead when one is given. Its data root and Keychain are new unless `root` and `keychain` name the
+    /// ones an earlier process of the same Mac left.
     static func make(
         role: RuntimeRole = .app, presenting: UnitPresenter = .counting, suspending: any Clock<Duration> = SuspendingClock(),
         continuous: any Clock<Duration> = ContinuousClock(), activity: any ActivityAssertions = NoActivityAssertions(),
         safetyPasses: any SafetyPassObserver = NoSafetyPassObserver(), migrations: DataMigrationSet = .current,
         accountSet: UnitAccountSet = .registry, serverFacts: SilentFacts = .silent, upgrade: SilentUpgrade = .silent,
-        root: UnitRoot = .fresh, keychain sharedKeychain: UnitKeychain = .fresh
+        sender: (any RequestSender)? = nil, root: UnitRoot = .fresh, keychain sharedKeychain: UnitKeychain = .fresh
     ) async throws -> RuntimeUnit {
         let paths: FabricPaths =
             switch root {
@@ -86,7 +87,7 @@ final class RuntimeUnit: Sendable {
             }
         let attention = AttentionSource(idle: RecentInput(), time: time)
         let environment = RuntimeEnvironment(
-            role: role, paths: paths, network: RuntimeNetwork(sender: server, transfers: server, bytes: server, control: server),
+            role: role, paths: paths, network: RuntimeNetwork(sender: sender ?? server, transfers: server, bytes: server, control: server),
             registry: registry, credentials: CredentialStore(registry: registry), custodian: custodian, host: FixedHost(),
             bindings: StoreBindingReader(profile: .host), signals: signals, systemEvents: NoSystemEvents(), presenter: environmentPresenter,
             authorization: AuthorizationMonitor(presenter: environmentPresenter, role: .interface, presence: RecentInput(), time: .system, sink: board),
