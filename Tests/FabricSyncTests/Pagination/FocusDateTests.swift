@@ -139,6 +139,51 @@ struct FocusDateTests {
         #expect(sent == [try room.id(5).rawValue])
     }
 
+    /// A link to an unstored edit of `e25` and a jump the server answers with that edit, both in flight at once, each
+    /// send their own `/context`: the link resolves the edit to its original while the jump places the edit as it is,
+    /// so `ContextLoader`'s single-flight key keeps the two apart by how they treat edits. Shared, whichever led would
+    /// hand the other the wrong placement (the jump would centre `e25`, or the link the edit).
+    @Test func linkAndJumpToTheSameUnstoredEditInFlightTogetherEachOpenItThemselves() async throws {
+        // Arrange
+        let room = try await DateRoom.make(tag: "dk", relations: true)
+        let edit = try EventId("$dk-edit")
+        let next = try EventId("$dk-next")
+        let original = try room.id(25)
+        let named = room.event(
+            edit, type: "m.room.message", at: DateRoom.named.milliseconds,
+            content: [
+                "msgtype": "m.text", "body": "* changed", "m.new_content": ["msgtype": "m.text", "body": "changed"],
+                "m.relates_to": ["rel_type": "m.replace", "event_id": .string(original.rawValue)],
+            ])
+        let around = DateRoom.context(around: named, after: [room.message(next, at: DateRoom.nextSent.milliseconds)])
+        await room.fixture.server.script(.timestamp, .body(room.timestampAnswer(naming: edit)))
+        await room.fixture.server.script(.context, .body(around))
+        await room.fixture.server.script(.context, .body(around))
+        let gate = ClockFreeLatch()
+        let controller = room.controller(holdingContextsAt: gate)
+        let id = room.room
+        let activity = Activity.tracked()
+        let link = activity.root("link to the edit") { await controller.paginate(.focus(id, edit)) }
+        let jump = activity.root("jump to the edit") { await controller.paginate(.focusDate(id, DateRoom.named, .forward)) }
+        await gate.untilHeld(atLeast: 1)
+        await activity.quiescent()
+        let arrivalCount = gate.arrivalCount
+
+        // Act
+        gate.open()
+        let linked = await link.value
+        let jumped = await jump.value
+        let sent = await room.fixture.server.requests(.context).map(DateRoom.pathEvent)
+
+        // Assert
+        let placement: FocusPlacement? = if case .focused(.placed(let placement)) = linked { placement } else { nil }
+        #expect(arrivalCount == 2)
+        #expect(placement?.event == original)
+        #expect(placement?.role == .main)
+        #expect(DateRoom.landing(jumped) == DateLanding(event: next, role: .island, timestamp: DateRoom.nextSent, range: .withinRange))
+        #expect(sent == [edit.rawValue, edit.rawValue])
+    }
+
     /// The server names a reaction whose context holds only reactions, and every page forward brings one more reaction:
     /// the jump pages into the island's newer gap until its budget of 10 requests is spent, then centres the server's
     /// event, which is placed, rather than paging on or failing.
