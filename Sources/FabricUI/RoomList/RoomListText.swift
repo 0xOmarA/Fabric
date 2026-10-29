@@ -29,6 +29,7 @@ nonisolated package enum RoomListText {
         switch preview {
         case .text(let text): text.revealForDisplay()
         case .undecryptable: L10n.timelineUndecryptable()
+        case .fromUnverifiedDevice(let sender): L10n.roomPreviewFromUnverifiedDevice(sender: sender)
         case .redacted: L10n.timelineRedacted()
         case .media: L10n.roomPreviewAttachment()
         case .outgoing: L10n.timelineSending()

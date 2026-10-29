@@ -29,6 +29,14 @@
 /* Body of a notification for a message whose text is withheld or that cannot be shown yet. */
 "notificationNewMessage" = "New message";
 
+/* First line of a notification body for a message encrypted by another user's device (a bridge): the sender is not confirmed, and whose session carried the message. */
+/* @args owner:user */
+"notificationUnconfirmedSenderVia" = "Unconfirmed sender, via %1$@";
+
+/* Body of a notification for a message from a device its owner has not verified; the message itself is never shown. */
+/* @args sender:user */
+"notificationFromUnverifiedDevice" = "%1$@ sent a message from an unverified device";
+
 /* Body of a notification for an emote: the sender's name followed by what they did. */
 /* @args sender:user, action:user */
 "previewEmote" = "* %1$@ %2$@";
@@ -707,6 +715,22 @@
 /* @args sender:user */
 "timelineVideoCallStarted" = "%1$@ started a video call";
 
+/* Timeline row of a voice call that did not ring here: the conversation is public, or notification settings silenced it. */
+/* @args sender:user */
+"timelineCallSilenced" = "Call from %1$@ · Silenced";
+
+/* Timeline row of a video call that did not ring here: the conversation is public, or notification settings silenced it. */
+/* @args sender:user */
+"timelineVideoCallSilenced" = "Video call from %1$@ · Silenced";
+
+/* Timeline row of a voice call another member was invited to, so it never rang for the user. */
+/* @args sender:user, invitee:user */
+"timelineCallForOther" = "Call from %1$@ to %2$@";
+
+/* Timeline row of a video call another member was invited to, so it never rang for the user. */
+/* @args sender:user, invitee:user */
+"timelineVideoCallForOther" = "Video call from %1$@ to %2$@";
+
 /* Timeline row of a call answered by the sender. */
 /* @args sender:user */
 "timelineCallAnswered" = "%1$@ answered the call";
@@ -963,6 +987,10 @@
 
 /* Room preview of a latest message that is an attachment without text. */
 "roomPreviewAttachment" = "Attachment";
+
+/* Room preview of a latest message from a device its owner has not verified; the message itself is never shown. */
+/* @args sender:user */
+"roomPreviewFromUnverifiedDevice" = "%1$@ sent a message from an unverified device";
 
 /* Part of a room's VoiceOver label: how many mentions are unread. */
 /* @args count:text */

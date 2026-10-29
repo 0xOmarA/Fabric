@@ -3083,6 +3083,17 @@ shown, is logged and counted in `ActivationStatistics.refusedURLs`.
 - Badges from DC's counts: `exact(n)` shows n, `atLeast(n)` shows "n+"; a
   room in degraded health renders its last good summary with a repair marker
   and never empties the list (C88).
+- Previews: DC's summary preview, except that a latest message from a device
+  its owner has not cross-signed is never previewed: the read asks EI's
+  `TrustReader` for the latest event's authenticity (`LatestMessageReader`,
+  so `RoomListDefinition(own:)` and `RoomListModel(own:)` take this device and
+  listen to `trust`), and a `notCrossSigned` message shows as
+  `RoomPreview.fromUnverifiedDevice(sender)`, "Alice sent a message from an
+  unverified device", as its notification does (owner decision 16, answer 5;
+  PN 1.7.10; CR-W7-22). A device listed or cross-signed later changes only
+  trust and shows the text again at the read it starts; a latest message
+  decrypted later changes its summary, whose read decides the authenticity in
+  the same snapshot, so the list does not listen to `decryption`.
 - The filter field queries DC's local room index off-main, cancelled per
   keystroke, under one frame for 5,000 rooms (SEARCH-06/07).
 
@@ -3092,7 +3103,10 @@ shown, is logged and counted in `ActivationStatistics.refusedURLs`.
   from the store, gap items explicit). The scroll anchor (item ID plus offset)
   is stored in `ui.sqlite` per room for restoration without layout reads.
 - Items (pure builder): text, notice, emote, image, sticker, video, audio, file,
-  location, call event, verification request, state-change summary, collapsed
+  location, call event (an incoming invite whose ring PN suppressed is
+  `CallEventKind.ignored` with its reason, read from PN's `notify_ring_ignored`:
+  a public conversation, the notification settings, or another member the call
+  was for; PN 1.9, CR-W7-21), verification request, state-change summary, collapsed
   runs of membership and hidden events, redacted, undecryptable (with EI's typed
   reason), unsupported, gap (with fill state), day separator, read marker.
 - Per-item reads (audit A55 to A58 and A123; CR-W14-39 to CR-W14-42), each read

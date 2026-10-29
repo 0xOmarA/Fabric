@@ -1,5 +1,6 @@
 import FabricAccount
 import FabricCore
+import FabricE2EE
 import FabricJSON
 import FabricPresentation
 import FabricRuntime
@@ -49,7 +50,7 @@ enum CatchUpScenario {
         let owner = try await scenario.owner(of: device, in: second)
         let frames = PacedFrames()
         let list = RoomListModel(
-            account: device.account.key, reader: owner.readers, feed: owner.feed, scheduler: frames, freshness: FreshnessBoard(),
+            own: OwnDevice(user: device.account.userId, device: device.account.deviceId, account: device.account.key), reader: owner.readers, feed: owner.feed, scheduler: frames, freshness: FreshnessBoard(),
             locale: Locale(identifier: "en_US_POSIX"))
         try await frames.drive("the list shows its first page", timeout: .seconds(120)) { list.content.items.count == RoomListModel.pageRows }
         while list.content.items.count < roomCount {

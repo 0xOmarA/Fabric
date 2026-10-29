@@ -10,6 +10,12 @@ package import FabricVoIP
 package enum NotificationText: Sendable, Equatable {
     /// A message: room label, sender label, preview.
     case message(room: RoomLabel, sender: SenderLabel, preview: MessagePreview)
+    /// A message whose session another user's cross-signed device created (a bridge): room label, the claimed sender,
+    /// the session's owner the warning names, and the preview (`hidden` at privacy `senderOnly`); CR-W7-22.
+    case messageViaOtherUsersDevice(room: RoomLabel, sender: SenderLabel, owner: SessionOwner, preview: MessagePreview)
+    /// A message from a device its owner has not cross-signed: room label and claimed sender, never any preview, so
+    /// nothing of the message is stored (owner decision 16, answer 5; CR-W7-22).
+    case messageFromUnverifiedDevice(room: RoomLabel, sender: SenderLabel)
     /// A placeholder for an undecryptable message.
     case newMessage(room: RoomLabel, sender: SenderLabel)
     /// An invite, built from stripped state.
