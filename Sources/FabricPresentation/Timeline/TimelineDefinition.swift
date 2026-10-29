@@ -75,7 +75,7 @@ nonisolated package struct TimelineDefinition: LiveQueryDefinition {
             }
         return TimelineOutput(
             items: items, diff: diff, liveEdge: page.liveEdge, older: Self.older(of: page, rows: parameters.rows),
-            cursors: page.rows.map(\.cursor))
+            cursors: page.rows.map(\.cursor), focused: page.focused)
     }
 
     /// What lies before the window's first row.
@@ -164,6 +164,9 @@ nonisolated package struct TimelineOutput: Sendable {
     package let older: OlderHistory
     /// The cursors of the window's stored rows, oldest first, for moving the window.
     package let cursors: [RowCursorPosition]
+    /// The placed event a window around an event centres: the anchor's event, or the original when the anchor is an
+    /// edit (DC 7.5); `nil` for other anchors and for an event the store has not placed.
+    package let focused: EventId?
 }
 
 /// What lies before a window's first row.
