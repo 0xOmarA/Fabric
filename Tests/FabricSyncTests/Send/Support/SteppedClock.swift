@@ -1,4 +1,5 @@
 import FabricCore
+import FabricTestTime
 import Foundation
 import Synchronization
 
@@ -16,8 +17,9 @@ import Synchronization
 /// clock.advance(by: .seconds(2))
 /// ```
 final class SteppedClock: ContinuousInstantClock, Sendable {
-    /// The current reading: the anchor taken when the clock was made, moved only by `advance(by:)`.
-    private let reading = Mutex(ContinuousClock.now)
+    /// The current reading: the anchor taken when the clock was made, a fresh manual clock's continuous instant (so
+    /// test code reads no real clock), moved only by `advance(by:)`.
+    private let reading = Mutex(ManualClock().continuousInstant)
     /// The parked sleepers, by ticket.
     private let sleepers = Mutex(SteppedSleepers())
     /// Notified whenever a sleeper parks.
