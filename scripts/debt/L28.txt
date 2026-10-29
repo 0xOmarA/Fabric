@@ -1,0 +1,22 @@
+# Migration debt of lint L28 (real time in the Python peers; BB 1.7, docs/TESTING.md sections 2 and 3). One site per
+# line, `path:<class>#<n>  # <OWNER>: what`, where <OWNER> is the run-17 package that makes the peer answer on events
+# or wait on the proxy clock. `scripts/lint.sh --gate` refuses any entry develop does not have, so the list only
+# shrinks. Converting a site leaves the highest number of its class in that file stale: delete that line.
+Tests/Peers/EI/ext_ei_bundle.py:loop-time#1  # I-E2EE: loop.time() deadline
+Tests/Peers/EI/ext_ei_bundle.py:loop-time#2  # I-E2EE: loop.time() deadline
+Tests/Peers/EI/ext_ei_verify.py:loop-time#1  # I-VERIFICATION: loop.time() deadline
+Tests/Peers/EI/ext_ei_verify.py:loop-time#2  # I-VERIFICATION: loop.time() deadline
+Tests/Peers/EI/ext_ei_verify.py:loop-time#3  # I-VERIFICATION: loop.time() deadline
+Tests/Peers/EI/ext_ei_verify.py:loop-time#4  # I-VERIFICATION: loop.time() deadline
+Tests/Peers/design/ext_design_corpus.py:time-monotonic#1  # U-UI-GALLERY: time.monotonic deadline
+Tests/Peers/design/ext_design_corpus.py:time-monotonic#2  # U-UI-GALLERY: time.monotonic deadline
+Tests/Peers/design/ext_design_corpus.py:time-time#1  # U-UI-GALLERY: time.time
+Tests/Peers/nio/peer.py:asyncio-sleep#1  # F-PEER-HOST: asyncio.sleep
+Tests/Peers/proxy/fault_proxy.py:asyncio-sleep#1  # F-PROXY-MUX: asyncio.sleep
+Tests/Peers/proxy/fault_proxy.py:asyncio-sleep#2  # F-PROXY-MUX: asyncio.sleep
+Tests/Peers/proxy/fault_proxy.py:asyncio-sleep#3  # F-PROXY-MUX: asyncio.sleep
+Tests/Peers/proxy/profiles.py:time-time#1  # F-PROXY-TIMERS: time.time
+Tests/Peers/sync/ext_sync_keys.py:time-monotonic#1  # I-SYNC-ENGINE: time.monotonic deadline
+Tests/Peers/sync/ext_sync_keys.py:time-monotonic#2  # I-SYNC-ENGINE: time.monotonic deadline
+Tests/Peers/sync/ext_sync_typing.py:time-monotonic#1  # I-SYNC-ENGINE: time.monotonic deadline
+Tests/Peers/sync/ext_sync_typing.py:time-monotonic#2  # I-SYNC-ENGINE: time.monotonic deadline

@@ -1,0 +1,2 @@
+L28 Tests/Peers/demo/ext_demo.py:9: real time in a Python peer (time.monotonic); answer on events or wait on the proxy's clock (Tests/Peers/proxy/clock.py) (docs/TESTING.md 2) [time-monotonic#1]
+L28 Tests/Peers/demo/ext_demo.py:10: real time in a Python peer (time.monotonic); answer on events or wait on the proxy's clock (Tests/Peers/proxy/clock.py) (docs/TESTING.md 2) [time-monotonic#2]
