@@ -47,7 +47,7 @@ package struct StagedMediaSweep: Sendable {
         return deleted.sorted()
     }
 
-    /// The staged names live sends (failed ones included, until the user dismisses them) and holds refer to.
+    /// The staged names live sends (failed ones included, until the user dismisses them), room photos and holds refer to.
     private static func referencedNames(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Set<String> {
         var names: Set<String> = []
         for bytes in try snapshot.query(StagingIntentQuery.live, NoBindings()) {
@@ -64,14 +64,17 @@ package struct StagedMediaSweep: Sendable {
             if case .found(let hold) = try IntentRecords.payload(of: id, as: StagedMediaKind.self, in: snapshot) {
                 names.insert(hold.staged.name)
             }
+            if case .found(let photo) = try IntentRecords.payload(of: id, as: SetRoomPhotoKind.self, in: snapshot) {
+                names.insert(photo.command.image.name)
+            }
         }
         return names
     }
 }
 
-/// The intents that may refer to staged files: sends and holds that are not succeeded or cancelled.
+/// The intents that may refer to staged files: sends, room photos and holds that are not succeeded or cancelled.
 enum StagingIntentQuery: StoreQuery {
-    /// Live and failed rows of the two kinds.
+    /// Live and failed rows of the three kinds.
     case live
 
     /// No parameters.
@@ -81,7 +84,7 @@ enum StagingIntentQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString {
-        "SELECT intent_id FROM intent WHERE kind IN ('sync.sendRoomEvent', 'sync.stagedMedia') AND state NOT IN (4, 6)"
+        "SELECT intent_id FROM intent WHERE kind IN ('sync.sendRoomEvent', 'sync.setRoomPhoto', 'sync.stagedMedia') AND state NOT IN (4, 6)"
     }
     /// `work`.
     var module: SchemaModuleID { WorkModule.id }
