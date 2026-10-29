@@ -49,14 +49,14 @@ enum RepositorySources {
     /// literals removed) constructs a `SealingKeyCreator`, apart from the type's own declaration.
     static func constructions(under root: URL) throws -> [String] {
         let pattern = try Regex(#"(^|[^A-Za-z0-9_])SealingKeyCreator\s*(\.\s*init)?\s*\("#)
-        return try swiftFiles(under: root).filter { file in
+        return try namingFiles(under: root).filter { file in
             try code(of: file.url).contains(pattern)
         }.map(\.path)
     }
 
     /// The paths under `folder` whose code names `SealingKeyCreator` at all.
     static func mentions(under root: URL, in folder: String) throws -> [String] {
-        try swiftFiles(under: root).filter { $0.path.hasPrefix(folder + "/") }.filter { file in
+        try namingFiles(under: root).filter { $0.path.hasPrefix(folder + "/") }.filter { file in
             try code(of: file.url).contains("SealingKeyCreator")
         }.map(\.path)
     }
@@ -66,6 +66,15 @@ enum RepositorySources {
         let file = root.appending(path: "Sources/FabricAccount/Keychain/SealingKeyCreator.swift")
         let line = try code(of: file).split(separator: "\n").first { $0.contains("init(custodian:") } ?? ""
         return line.trimmingCharacters(in: .whitespaces)
+    }
+
+    /// The Swift files under `root/Sources` whose text names `SealingKeyCreator` anywhere (code, comment or string):
+    /// every file whose code could construct or mention one. Only these pay for stripping comments and literals,
+    /// which a regex over every line of every source file would spend seconds on.
+    private static func namingFiles(under root: URL) throws -> [SourceFile] {
+        try swiftFiles(under: root).filter { file in
+            try String(contentsOf: file.url, encoding: .utf8).contains("SealingKeyCreator")
+        }
     }
 
     /// Every Swift file under `root/Sources`, with its repository-relative path.
