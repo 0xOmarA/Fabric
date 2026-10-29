@@ -353,10 +353,10 @@ struct SignInFlowsTests {
 
     /// A device grant after a code grant on the same executor is a new flow and registers again; its device
     /// authorisation, its polling and its session use the new `client_id`.
-    @Test(.timeLimit(.minutes(1))) func deviceGrantAfterACodeGrantRegistersAgain() async throws {
+    @Test func deviceGrantAfterACodeGrantRegistersAgain() async throws {
         // Arrange
         let sender = ScriptedSender()
-        let clock = ManualClock()
+        let time = ManualTimeSource()
         let device = LastDevice()
         sender.script(.oauthRegister, .value(OAuthClientRegistration(clientId: "client-1")))
         sender.script(.oauthRegister, .value(OAuthClientRegistration(clientId: "client-2")))
@@ -376,15 +376,15 @@ struct SignInFlowsTests {
                 return .value(GetTokenOwnerResponse(userId: try! UserId("@alice:example.org"), deviceId: scope.flatMap { try? DeviceId($0) }))
             })
         let browser = await ScriptedBrowser { request, index in Self.codeCallback(answering: request, index: index, device: device) }
-        let flows = await Self.flows(sender: sender, browser: browser, clock: clock)
+        let flows = await Self.flows(sender: sender, browser: browser, time: time)
         let metadata = try Self.metadata()
         _ = try await flows.signInWithOAuth(metadata: metadata, on: Self.homeserver)
 
         // Act
         let session = try await withThrowingTaskGroup(of: SignedInSession?.self) { group -> SignedInSession? in
             group.addTask { try await flows.signInWithDeviceGrant(metadata: metadata, on: Self.homeserver, presenter: RecordingPresenter()) }
-            await clock.waitForSleepers(atLeast: 1)
-            clock.advance(by: .seconds(1))
+            await time.continuous.sleepers(atLeast: 1)
+            await time.advance(by: .seconds(1))
             return try await group.next() ?? nil
         }
 

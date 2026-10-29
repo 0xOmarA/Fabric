@@ -230,8 +230,10 @@ final class RecordingToken: CredentialSource {
     }
 
     /// Never changes.
-    func generationChanges(_ account: AccountKey) -> AsyncStream<CredentialGeneration> {
-        AsyncStream { $0.finish() }
+    func generationChanges(_ account: AccountKey) -> TrackedStream<CredentialGeneration> {
+        let changes = TrackedStream<CredentialGeneration>.makeStream()
+        changes.continuation.finish()
+        return changes.stream
     }
 }
 

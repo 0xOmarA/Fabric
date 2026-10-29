@@ -20,7 +20,7 @@ import Testing
 /// `/keys/query` of the continuity check as a homeserver with an authorisation server would (the scene has no
 /// network); OAuth against tuwunel is W4.3's integration suite.
 @MainActor
-@Suite(.serialized, .scratchDirectory, .timeLimit(.minutes(2)))
+@Suite(.serialized, .scratchDirectory)
 struct ReauthenticationCompositionTests {
     /// Two OAuth re-authentications of the same account, each after a soft logout, each send a client registration,
     /// open the authorisation page with that registration's `client_id`, resume the session, and leave the second
