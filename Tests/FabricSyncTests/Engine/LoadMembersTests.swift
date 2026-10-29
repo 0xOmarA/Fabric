@@ -29,11 +29,12 @@ struct LoadMembersTests {
     static let token = "s1"
 
     /// A partial room with a joined-count hint of 2,000 (over `sync.resolveSenders`' 500): one loading sends exactly one
-    /// `GET /members` whose `at` is the stored token, leaves the member list complete with all 2,000 members, and a second
-    /// request while the first is live reuses it instead of queueing another.
+    /// `GET /members` whose `at` is the stored token, leaves the member list complete with every member the server
+    /// listed (24 here: the hint only makes the room large), and a second request while the first is live reuses it
+    /// instead of queueing another.
     @Test func loadAllMembersFetchesWithAtAndCompletesCoverage() async throws {
         // Arrange
-        let synced = try await Self.synced(members: 2_000)
+        let synced = try await Self.synced(members: 24, joined: 2_000)
         let roomId = try RoomId(Self.room)
         let creator = IntentCreator(kinds: synced.kinds)
         let partialBefore = try await synced.coverage()
@@ -57,7 +58,7 @@ struct LoadMembersTests {
         #expect(outcome == .succeeded || outcome == .removed)
         #expect(synced.server.ats == [Self.token])
         #expect(coverage == MemberCoverage.complete.rawValue)
-        #expect(members == 2_000)
+        #expect(members == 24)
         #expect(!synced.spillExists(of: ids[0]))
     }
 
@@ -173,15 +174,17 @@ struct LoadMembersTests {
         return false
     }
 
-    /// A store that applied the skeleton of the room (the user's and Bob's members, a summary of `members` joined) and a
-    /// server answering `GET /members` with `members` member events: the user, Bob and synthetic members.
-    static func synced(members: Int, extra: [String] = []) async throws -> SyncedRoom {
+    /// A store that applied the skeleton of the room (the user's and Bob's members, a summary of `joined` joined members,
+    /// `members` unless given) and a server answering `GET /members` with `members` member events: the user, Bob and
+    /// synthetic members. The hint decides nothing about the answer, so a test of a large room's hint keeps the answer
+    /// small.
+    static func synced(members: Int, joined: Int? = nil, extra: [String] = []) async throws -> SyncedRoom {
         let local = try await LocalEngine.make()
         let me = LocalEngine.me.rawValue
         let state = SyntheticSync.baseState(room: room, creator: bob, encrypted: false) + [
             SyntheticSync.ownJoin(of: room, user: me), SyntheticSync.state("$bob", type: "m.room.member", key: bob, sender: bob, content: #"{"membership":"join"}"#),
         ]
-        let summary = #""summary":{"m.joined_member_count":\#(members),"m.invited_member_count":0},"#
+        let summary = #""summary":{"m.joined_member_count":\#(joined ?? members),"m.invited_member_count":0},"#
         let joined = #""\#(room)":{\#(summary)"state_after":{"events":[\#(state.joined(separator: ","))]},"timeline":{"events":[\#(SyntheticSync.message("$hello", sender: bob, body: "hello"))],"limited":false,"prev_batch":"p"}}"#
         local.server.answer(since: nil, with: .body(SyntheticSync.response(nextBatch: token, joined: [joined])))
         local.server.answer(since: token, with: .body(SyntheticSync.response(nextBatch: token)))
