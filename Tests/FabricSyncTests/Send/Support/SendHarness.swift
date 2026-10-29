@@ -6,6 +6,8 @@ import FabricProtocol
 import FabricStore
 import FabricSync
 import FabricTestScratch
+import FabricTestStore
+import FabricTestTime
 import FabricWork
 import Foundation
 import Synchronization
@@ -14,6 +16,18 @@ import Synchronization
 /// in-room verification request becomes a flow) with the relations index, EI's history share (an invite to an encrypted
 /// room creates one, EI 1.30), the send kinds and their handlers, the inbox with its submitter and importer, and an intent engine run on demand.
 /// The room `room` is joined from a complete snapshot, so its encryption is confirmed unencrypted.
+///
+/// The store is cloned from the process's template (`StoreTemplates`), and the pipeline, the importer and every engine
+/// `settle(_:)` and `launch(watching:)` start run on the one manual time source `time`, which only the test moves: a
+/// retry's backoff or an observation deadline passes when the test advances it by exactly that much, and
+/// `settle(_:)` returns when the engine has nothing left to do (`IntentEngine.runUntilQuiescent()`), so what a test
+/// reads afterwards is the engine's final word until its next stimulus, with no polling and no wall-clock deadline.
+///
+/// ```swift
+/// let harness = try await SendHarness.make()
+/// let send = try await harness.submit(try SendHarness.text("hello"))
+/// #expect(try await harness.settle(send) == .succeeded)
+/// ```
 struct SendHarness {
     /// The account.
     static let me = UnreadFixture.me
@@ -42,6 +56,8 @@ struct SendHarness {
     let submissions: OutgoingSubmissions
     /// The account's staging folder.
     let staging: URL
+    /// The clocks of the pipeline, the importer and the engines the harness starts, moved only by the test.
+    let time: ManualTimeSource
 
     /// A harness whose room is joined, its writer maintaining `projections`, its pipeline composed for `profile`, reading
     /// the homeserver's time from `homeserverClock` and the server's upload limit from `uploadLimit`.
@@ -49,8 +65,10 @@ struct SendHarness {
         projections: SendProjections = .relations, profile: DataCoreProfile = .member, homeserverClock: any HomeserverClock = FixedHomeserverClock(),
         uploadLimit: any UploadLimitSource = UnknownUploadLimit()
     ) async throws -> SendHarness {
-        let schema = try SchemaFixture(
-            rootURL: try TestScratch.newFolder(named: "send"), modules: try SchemaModuleSet.accountStore(AccountSchema.dataCoreModules + [E2EEModule.self]))
+        let modules = try SchemaModuleSet.accountStore(AccountSchema.dataCoreModules + [E2EEModule.self])
+        let schema = try SchemaFixture(rootURL: try TestScratch.newFolder(named: "send"), modules: modules, creation: .useExisting)
+        _ = try await StoreTemplates.createAccountStore(schema.store, modules: modules, creator: .app)
+        let time = ManualTimeSource()
         let plaintexts = TestPlaintexts()
         let registry =
             switch projections {
@@ -73,7 +91,8 @@ struct SendHarness {
         let editor = SharedDocumentEditor(account: me, accountKey: schema.store.account, sender: server)
         try kinds.register(SharedDocumentEditKind<UserDocuments>(editor: editor))
         try kinds.register(SharedDocumentEditKind<IdentityDocuments>(editor: editor))
-        let encryptionContext = EncryptionContext(device: own, facts: facts, policy: FixedSharingPolicy(.crossSignedOrIdentityless), homeserverClock: FixedHomeserverClock(), time: .system)
+        let encryptionContext = EncryptionContext(
+            device: own, facts: facts, policy: FixedSharingPolicy(.crossSignedOrIdentityless), homeserverClock: FixedHomeserverClock(), time: time.timeSource)
         let encryption = EncryptionService(context: encryptionContext, creator: IntentCreator(kinds: kinds))
         let verification = VerificationService(
             device: own, creator: IntentCreator(kinds: kinds), clock: FixedHomeserverClock(), room: UnavailableRoomTransport(),
@@ -89,7 +108,7 @@ struct SendHarness {
             device: own, sender: server, transfers: server, facts: facts, encryption: encryption, verification: verification, custody: OpenSendCustody(),
             readers: readers, feed: feed,
             staging: staging, temporary: TemporaryPlaintextRoot(url: try TestScratch.newFolder(named: "plain")), uploadLimit: uploadLimit,
-            homeserverClock: homeserverClock, time: .system)
+            homeserverClock: homeserverClock, time: time.timeSource)
         let pipeline = SendPipeline(context: context, profile: profile)
         try pipeline.register(into: &kinds)
         var handlers = CommandHandlerRegistry()
@@ -98,7 +117,8 @@ struct SendHarness {
         let submitter = InboxCommandSubmitter(inbox: inbox, account: schema.store.account, role: .app, signals: NoSignals(), localImports: ImportTrigger())
         let harness = SendHarness(
             schema: schema, writer: writer, readers: readers, feed: feed, kinds: kinds, server: server, submitter: submitter,
-            importer: CommandImporter(inbox: inbox, writer: writer, handlers: handlers, time: .system), inbox: inbox, submissions: OutgoingSubmissions(), staging: staging)
+            importer: CommandImporter(inbox: inbox, writer: writer, handlers: handlers, time: time.timeSource), inbox: inbox, submissions: OutgoingSubmissions(),
+            staging: staging, time: time)
         try await harness.join(room)
         return harness
     }
@@ -151,12 +171,12 @@ struct SendHarness {
         }
     }
 
-    /// Submits a send as the UI does and imports it.
+    /// Submits a send as the UI does and imports it; returns its intent, which `settle(_:)` waits for.
     @discardableResult
-    func submit(_ send: SendRoomEventCommand, origin: CommandOrigin = .ui) async throws -> TransactionId {
-        _ = try await SendSubmitter(submitter: submitter, submissions: submissions).submit(send, origin: origin)
+    func submit(_ send: SendRoomEventCommand, origin: CommandOrigin = .ui) async throws -> IntentID {
+        let receipt = try await SendSubmitter(submitter: submitter, submissions: submissions).submit(send, origin: origin)
         _ = try await importer.importPending()
-        return send.transaction
+        return IntentID(receipt.id)
     }
 
     /// Submits a command of another kind on the room's lane and imports it; returns its intent.
@@ -168,35 +188,54 @@ struct SendHarness {
         return IntentID(command.id)
     }
 
-    /// Runs the intent engine until `condition` holds, then stops it.
-    func runEngine(until description: String, _ condition: @Sendable () async throws -> Bool) async throws {
-        let engine = IntentEngine(writer: writer, readers: readers, feed: feed, kinds: kinds, conditions: AlwaysOnline(), time: .system, jitter: .none)
-        let task = Task { try await engine.run() }
-        defer { task.cancel() }
-        let deadline = ContinuousClock.now + .seconds(20)
-        while try await !condition() {
-            guard ContinuousClock.now < deadline else {
-                throw SendHarnessError.timedOut(description)
-            }
-            try await Task.sleep(for: .milliseconds(5))
+    /// Starts an intent engine on `time` as a tracked task, after registering a wait for each of `intents`, and returns at
+    /// once: the test then waits for an event of the server (`awaitHeld`, `awaitPuts`, `awaitRequest`) or for the engine
+    /// to have nothing left to do (`SendRun.settle()`), and stops it with `SendRun.stop()`.
+    func launch(watching intents: [IntentID] = []) async -> SendRun {
+        let engine = IntentEngine(writer: writer, readers: readers, feed: feed, kinds: kinds, conditions: AlwaysOnline(), time: time.timeSource, jitter: .none)
+        var watches: [IntentWatch] = []
+        for intent in intents {
+            watches.append(await engine.watch(intent))
         }
-        task.cancel()
-        _ = await task.result
+        let loop = time.activity.root("test.send.engine") { () async -> Void in
+            _ = try? await engine.run()
+        }
+        return SendRun(engine: engine, loop: loop, watches: watches, server: server)
     }
 
-    /// Runs `body` while the intent engine runs on `time`'s clocks, then stops the engine.
-    func withEngine<Value: Sendable>(time: TimeSource = .system, _ body: () async throws -> Value) async throws -> Value {
-        let engine = IntentEngine(writer: writer, readers: readers, feed: feed, kinds: kinds, conditions: AlwaysOnline(), time: time, jitter: .none)
-        let task = Task { try await engine.run() }
+    /// Runs an intent engine on `time` until it has nothing left to do (`runUntilQuiescent()`), stops it, and returns how
+    /// each of `intents` ended, in order: `nil` for one that had not settled by then (it waits on the clock, the server
+    /// or another intent).
+    func settle(_ intents: [IntentID]) async throws -> [IntentOutcome?] {
+        let run = await launch(watching: intents)
+        try await run.settle()
+        let outcomes = run.outcomes
+        await run.stop()
+        return outcomes
+    }
+
+    /// Runs an intent engine on `time` until it has nothing left to do, stops it, and returns how `intent` ended: `nil`
+    /// when it had not settled by then.
+    func settle(_ intent: IntentID) async throws -> IntentOutcome? {
+        try await settle([intent]).first ?? nil
+    }
+
+    /// Runs an intent engine on `time` until it has nothing left to do and stops it, for a test that reads the final
+    /// state of intents it holds no ID of (those EI's transport or a recording queued).
+    func settle() async throws {
+        _ = try await settle([])
+    }
+
+    /// Runs `body` while an intent engine runs on `time`, then releases the server's held requests and stops the engine.
+    func withEngine<Value: Sendable>(_ body: () async throws -> Value) async throws -> Value {
+        let run = await launch()
         let result: Result<Value, any Error>
         do {
             result = .success(try await body())
         } catch {
             result = .failure(error)
         }
-        server.release()
-        task.cancel()
-        _ = await task.result
+        await run.stop()
         return try result.get()
     }
 
@@ -251,17 +290,6 @@ struct SendHarness {
         let ended = await Task { try await engine.run() }.result
         server.release()
         return ended.map { _ in () }
-    }
-
-    /// Waits until `condition` holds.
-    func until(_ description: String, _ condition: () async throws -> Bool) async throws {
-        let deadline = ContinuousClock.now + .seconds(20)
-        while try await !condition() {
-            guard ContinuousClock.now < deadline else {
-                throw SendHarnessError.timedOut(description)
-            }
-            try await Task.sleep(for: .milliseconds(5))
-        }
     }
 
     /// Merges `events` at the live end and reconciles outgoing rows in the same transaction, as the batch pipeline's
@@ -344,9 +372,40 @@ enum SendProjections {
     case relationsAndSummaries
 }
 
+/// An intent engine a harness started on its manual clocks as a tracked task, with the waits registered for the intents
+/// the test watches.
+struct SendRun {
+    /// The engine.
+    let engine: IntentEngine
+    /// The tracked task running its loop.
+    let loop: Task<Void, Never>
+    /// The watched intents' waits, in the order the test named them.
+    let watches: [IntentWatch]
+    /// The server whose held requests `stop()` releases.
+    let server: ScriptedSendServer
+
+    /// Returns once the engine and everything it set in motion wait for a stimulus: a commit, a clock advance or an
+    /// answer of the server.
+    func settle() async throws {
+        _ = try await engine.runUntilQuiescent()
+    }
+
+    /// How each watched intent ended so far, in order: `nil` for one that has not settled.
+    var outcomes: [IntentOutcome?] {
+        watches.map(\.settled)
+    }
+
+    /// Releases the server's held requests and stops the engine; returns once its loop has ended.
+    func stop() async {
+        server.release()
+        loop.cancel()
+        await loop.value
+    }
+}
+
 /// Why the harness gave up.
 enum SendHarnessError: Error {
-    /// A condition never held.
+    /// The engine's run ended before a read found its value.
     case timedOut(String)
     /// A test event did not decode.
     case malformed(String)

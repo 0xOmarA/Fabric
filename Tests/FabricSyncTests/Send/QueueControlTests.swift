@@ -4,6 +4,7 @@ import FabricJSON
 import FabricStore
 import FabricSync
 import FabricTestScratchTesting
+import FabricTestTime
 import FabricWork
 import Foundation
 import Testing
@@ -48,11 +49,217 @@ struct QueueControlTests {
         #expect(intents.isEmpty)
     }
 
-    /// Sends one text and runs the engine until the server answered it; returns its transaction ID.
+    /// An edit of an item with no frozen bytes rewrites its content in place: no `m.replace` intent exists, and the one
+    /// request, sent once the engine runs, carries the edited text.
+    @Test func editBeforeTheBytesFreezeSendsOnlyTheEditedContentOnce() async throws {
+        // Arrange
+        let harness = try await SendHarness.make()
+        let send = try SendHarness.text("first draft")
+        let intent = try await harness.submit(send)
+
+        // Act
+        try await harness.submit(EditOutgoingCommand(room: SendHarness.room, item: send.transaction, content: SendHarness.content("final"), replacement: .generate()))
+        let edited = try await harness.content(send.transaction)
+        let intents = try await harness.intents()
+        let outcome = try await harness.settle(intent)
+
+        // Assert
+        #expect(edited == SendHarness.content("final"))
+        #expect(intents == ["sync.sendRoomEvent:1"])
+        #expect(outcome == .succeeded)
+        #expect(harness.server.puts.map(\.transaction) == [send.transaction])
+        #expect(harness.server.puts.map(\.body) == [SendHarness.content("final").jsonValue().encoded()])
+    }
+
+    /// An edit of an item whose bytes are frozen (its `PUT` is in flight) leaves those bytes alone and queues an
+    /// `m.replace` that waits for the original; the replacement names the original's event once it is known. Exactly two
+    /// `PUT`s go out and no intent is left.
+    @Test func editWhileThePutIsInFlightSendsAReplacementNamingTheOriginal() async throws {
+        // Arrange
+        let harness = try await SendHarness.make()
+        let send = try SendHarness.text("frozen")
+        let replacement = TransactionId.generate()
+        harness.server.hold()
+        let intent = try await harness.submit(send)
+
+        // Act
+        let run = await harness.launch(watching: [intent])
+        await harness.server.awaitHeld(1)
+        try await harness.submit(EditOutgoingCommand(room: SendHarness.room, item: send.transaction, content: SendHarness.content("edited"), replacement: replacement))
+        harness.server.release()
+        try await run.settle()
+        let outcomes = run.outcomes
+        await run.stop()
+        let bodies = try harness.server.puts.map { try JSONDocument.parse($0.body).root.value() }
+        let intents = try await harness.intents()
+
+        // Assert
+        #expect(outcomes == [.succeeded])
+        #expect(harness.server.puts.map(\.transaction) == [send.transaction, replacement])
+        #expect(bodies.first == .object(SendHarness.content("frozen")))
+        #expect(bodies.last == ["msgtype": "m.text", "body": "* edited", "m.new_content": .object(SendHarness.content("edited")),
+            "m.relates_to": ["rel_type": "m.replace", "event_id": .string("$\(send.transaction.rawValue)")]])
+        #expect(intents.isEmpty)
+    }
+
+    /// A message the server refused for good fails at the head of the room's queue and the message behind it is not
+    /// sent; dismissing the refused one (its bytes were frozen, but the refusal delivered nothing) deletes its intent and
+    /// row, and the message behind it is then sent.
+    @Test func cancellingARefusedHeadRemovesItAndSendsTheMessageBehind() async throws {
+        // Arrange
+        let harness = try await SendHarness.make()
+        harness.server.refuse(1, with: .forbidden, status: 403)
+        let refused = try SendHarness.text("refused")
+        let behind = try SendHarness.text("behind")
+        let refusedIntent = try await harness.submit(refused)
+        let behindIntent = try await harness.submit(behind)
+        let blocked = try await harness.settle([refusedIntent, behindIntent])
+        let putsWhileBlocked = harness.server.puts.map(\.transaction)
+
+        // Act
+        try await harness.submit(CancelOutgoingCommand(room: SendHarness.room, item: refused.transaction))
+        let row = try await harness.outgoing(refused.transaction)
+        let unblocked = try await harness.settle(behindIntent)
+
+        // Assert
+        #expect(blocked == [.failed(.rejected(try ErrorCode("M_FORBIDDEN"))), nil])
+        #expect(putsWhileBlocked == [refused.transaction])
+        #expect(row == .noRow)
+        #expect(unblocked == .succeeded)
+        #expect(harness.server.puts.map(\.transaction) == [refused.transaction, behind.transaction])
+    }
+
+    /// Redacting a sent item queues `sync.redact` on the room's lane for the event the server returned, with the
+    /// redaction's own row; nothing is sent before the engine runs it.
+    @Test func redactingASentItemQueuesOneRedactionOfItsServerEvent() async throws {
+        // Arrange
+        let harness = try await SendHarness.make()
+        let send = try SendHarness.text("sent")
+        let sent = try await harness.settle(try await harness.submit(send))
+        let redaction = TransactionId.generate()
+
+        // Act
+        try await harness.submit(RedactCommand(room: SendHarness.room, target: .pending(send.transaction), reason: .stated("typo"), transaction: redaction))
+        let row = try await harness.outgoing(redaction)
+        let intents = try await harness.intents()
+
+        // Assert
+        #expect(sent == .succeeded)
+        guard case .found(let record) = row else {
+            Issue.record("the redaction has no row")
+            return
+        }
+        #expect(record.kind == .redaction)
+        #expect(record.target == .event(try EventId("$\(send.transaction.rawValue)")))
+        #expect(intents == ["sync.redact:1"])
+        #expect(harness.server.redactions.isEmpty)
+    }
+
+    /// The queued redaction of a sent item goes out as one `PUT /rooms/{room}/redact/{event}/{txnId}` under the
+    /// redaction's own transaction ID with the stated reason; its row shows it sent with the server's event ID until
+    /// sync places the redaction.
+    @Test func redactionOfASentItemGoesOutOnceUnderItsOwnTransaction() async throws {
+        // Arrange
+        let harness = try await SendHarness.make()
+        let target = try await Self.sentItem(in: harness)
+        let redaction = TransactionId.generate()
+        let intent = try await harness.submit(RedactCommand(room: SendHarness.room, target: .pending(target), reason: .stated("typo"), transaction: redaction))
+
+        // Act
+        let outcome = try await harness.settle(intent)
+        let row = try await harness.outgoing(redaction)
+        let intents = try await harness.intents()
+
+        // Assert
+        #expect(outcome == .succeeded)
+        #expect(harness.server.redactions == [ServedRedaction(event: try EventId("$\(target.rawValue)"), transaction: redaction, reason: "typo")])
+        guard case .found(let record) = row else {
+            Issue.record("the redaction's row is gone")
+            return
+        }
+        #expect(record.phase == .sent(try EventId("$redaction-\(redaction.rawValue)")))
+        #expect(intents.isEmpty)
+    }
+
+    /// A redaction whose response was lost is sent again under the same transaction ID, so the server deduplicates it
+    /// (backbone 4.5), after exactly the first backoff of backbone 4.6 (2 s with no jitter): a nanosecond before it only
+    /// the lost request exists, at it the second goes out, the two are identical, and the row shows the redaction sent.
+    @Test func lostRedactionIsResentUnderItsTransactionAfterExactlyTheBackoff() async throws {
+        // Arrange
+        let harness = try await SendHarness.make()
+        let target = try await Self.sentItem(in: harness)
+        let redaction = TransactionId.generate()
+        harness.server.loseRedactionResponses(1)
+        let intent = try await harness.submit(RedactCommand(room: SendHarness.room, target: .pending(target), reason: .stated("typo"), transaction: redaction))
+        let event = try EventId("$\(target.rawValue)")
+        let request = "PUT \(ScriptedSendServer.path(of: RedactEvent(roomId: SendHarness.room, eventId: event, txnId: redaction)))"
+
+        // Act
+        let run = await harness.launch(watching: [intent])
+        await harness.server.awaitRequest(request)
+        try await run.settle()
+        let firstDeadline = harness.time.nextDeadline?.after
+        await harness.time.advance(by: Self.firstBackoff - .nanoseconds(1))
+        let beforeTheBackoff = harness.server.redactions.count
+        let outcomesBefore = run.outcomes
+        await harness.time.advance(by: .nanoseconds(1))
+        let outcomesAfter = run.outcomes
+        await run.stop()
+        let row = try await harness.outgoing(redaction)
+
+        // Assert
+        let sent = ServedRedaction(event: event, transaction: redaction, reason: "typo")
+        #expect(firstDeadline == Self.firstBackoff)
+        #expect(beforeTheBackoff == 1)
+        #expect(outcomesBefore == [nil])
+        #expect(outcomesAfter == [.succeeded])
+        #expect(harness.server.redactions == [sent, sent])
+        #expect(harness.server.requests.filter { $0 == request }.count == 2)
+        guard case .found(let record) = row else {
+            Issue.record("the redaction's row is gone")
+            return
+        }
+        #expect(record.phase == .sent(try EventId("$redaction-\(redaction.rawValue)")))
+    }
+
+    /// A redaction event sync stored before the `PUT` answered (without a transaction ID to match it by) is found when
+    /// the response is recorded: the redaction's row stays until then, and goes in that transaction instead of showing
+    /// the redaction sent.
+    @Test func redactionSyncedBeforeItsResponseIsDeletedWhenTheResponseIsRecorded() async throws {
+        // Arrange
+        let harness = try await SendHarness.make()
+        let target = try await Self.sentItem(in: harness)
+        let redaction = TransactionId.generate()
+        let intent = try await harness.submit(RedactCommand(room: SendHarness.room, target: .pending(target), reason: .stated("typo"), transaction: redaction))
+        let synced = UnreadEvent(
+            id: try EventId("$redaction-\(redaction.rawValue)"), sender: SendHarness.me, type: "m.room.redaction", stateKey: nil,
+            content: #"{"redacts":"$\#(target.rawValue)","reason":"typo"}"#)
+        try await harness.sync([synced], edges: try UnreadEdges.first())
+        let before = try await harness.outgoing(redaction)
+
+        // Act
+        let outcome = try await harness.settle(intent)
+        let after = try await harness.outgoing(redaction)
+
+        // Assert
+        guard case .found = before else {
+            Issue.record("sync reconciled the redaction's row without its transaction ID")
+            return
+        }
+        #expect(outcome == .succeeded)
+        #expect(harness.server.redactions.map(\.transaction) == [redaction])
+        #expect(after == .noRow)
+    }
+
+    /// The first retry delay of backbone 4.6 with no jitter: 1 s × 2^1.
+    private static let firstBackoff: Duration = .seconds(2)
+
+    /// Sends one text and runs the engine until it has nothing left to do; returns its transaction ID once the server
+    /// answered it.
     private static func sentItem(in harness: SendHarness) async throws -> TransactionId {
         let send = try SendHarness.text("sent")
-        try await harness.submit(send)
-        try await harness.runEngine(until: "the send is recorded") { try await harness.intents().isEmpty }
+        let outcome = try await harness.settle(try await harness.submit(send))
+        try #require(outcome == .succeeded)
         return send.transaction
     }
 }

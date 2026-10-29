@@ -20,11 +20,15 @@ struct MembershipReadBackTests {
     static let me = SendHarness.me
     /// The user every change targets; the harness's room holds no member event of theirs.
     static let carol = try! UserId("@carol:example.org")
+    /// How long `sync.membership` waits for the store to show an accepted change before it reads the member event back
+    /// (`MembershipKind`'s `observation(30 s)`).
+    static let observationDeadline: Duration = .seconds(30)
 
     /// The W13.1 sweep's `lazy-everywhere` failure, for a member and for a guest (whose invite is the member event's state
     /// write, DC 9.10): the server accepts the invite, the store never shows it (the server left the target's member event
-    /// out), and the target joins before the observation deadline. The read-back finds `join`, the invite succeeds without
-    /// being sent again, and the message queued behind it in the room goes out.
+    /// out), and the target joins before the observation deadline. Until the deadline the message queued behind the invite
+    /// waits; at the deadline the read-back finds `join`, the invite succeeds without being sent again, and the message
+    /// goes out.
     @Test(arguments: [DataCoreProfile.member, .guest])
     func anInviteWhoseTargetJoinedBeforeTheReadBackSucceedsAndTheRoomSendsOn(_ profile: DataCoreProfile) async throws {
         // Arrange
@@ -34,20 +38,19 @@ struct MembershipReadBackTests {
         let message = SendRoomEventCommand(
             room: SendHarness.room, transaction: .generate(), eventType: try EventType("m.room.message"), content: SendHarness.content("after the invite"))
         try await harness.submit(message)
-        let time = ManualTimeSource()
-        let waker = SleeperWaker.start(time)
 
         // Act
-        try await harness.withEngine(time: time.timeSource) {
-            try await harness.until("the message goes out or the invite fails") {
-                let intents = try await harness.intents()
-                return !harness.server.puts.isEmpty || intents.contains("\(MembershipKind.id.rawValue):\(IntentState.failed.rawValue)")
-            }
-        }
-        waker.cancel()
+        let run = await harness.launch(watching: [invite])
+        try await run.settle()
+        let putsBeforeTheDeadline = harness.server.puts
+        await harness.time.advance(by: Self.observationDeadline)
+        let outcomes = run.outcomes
+        await run.stop()
         let inviteRow = try await harness.intent(invite)
 
         // Assert
+        #expect(putsBeforeTheDeadline.isEmpty)
+        #expect(outcomes == [.succeeded])
         #expect(inviteRow == .noRow)
         #expect(harness.server.inviteStatuses == [200])
         #expect(harness.server.puts.map(\.transaction) == [message.transaction])
