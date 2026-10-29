@@ -54,7 +54,7 @@ struct UnreadPropertyTests {
         // Act
         for step in 0..<Self.steps {
             try await script.step()
-            let snapshot = try await script.snapshot()
+            let snapshot = try await script.snapshot(keyed: LedgerStub.candidates(of: script.model))
             try ledger.observe(script.model, snapshot)
             let stored = try script.storedShapes(snapshot)
             let open = ledger.openCounts()
@@ -124,7 +124,13 @@ struct LedgerStub {
     /// Candidates that went from withdrawn back to open (must stay zero).
     private(set) var reopened = 0
 
-    /// Adds the model's new candidates and re-evaluates every candidate against the read positions of `snapshot`.
+    /// The events of `model` that are candidates: delivered, counted and notifying.
+    static func candidates(of model: UnreadModel) -> [EventId] {
+        model.server.filter { model.delivered.contains($0.index) && $0.kind.counts && model.notifies($0) }.map(\.id)
+    }
+
+    /// Adds the model's new candidates and re-evaluates every candidate against the read positions and keys of
+    /// `snapshot`, which holds the keys of `candidates(of: model)`.
     mutating func observe(_ model: UnreadModel, _ snapshot: UnreadSnapshot) throws {
         for event in model.server where model.delivered.contains(event.index) && event.kind.counts && model.notifies(event) {
             if candidates[event.index] == nil {

@@ -326,7 +326,6 @@ Tests/FabricSyncTests/Send/Support/SendHarness.swift:task-sleep#2  # U-SYNC-SEND
 Tests/FabricSyncTests/SharedDocuments/Support/DocumentHarness.swift:system-time#1  # U-SYNC-SEND: TimeSource.system
 Tests/FabricSyncTests/SharedDocuments/Support/DocumentHarness.swift:system-time#2  # U-SYNC-SEND: TimeSource.system
 Tests/FabricSyncTests/Summaries/SummaryBudgetTests.swift:clock-construction#1  # U-SYNC-MODEL: real clock constructed
-Tests/FabricSyncTests/Summaries/Support/SummaryFixture.swift:system-time#1  # U-SYNC-MODEL: TimeSource.system
 Tests/FabricSyncTests/Support/SchemaFixture.swift:clock-now#1  # P-STORE-COUNTS: real clock read
 Tests/FabricSyncTests/Support/SyncChild.swift:clock-now#1  # CR-JOBS: real clock read
 Tests/FabricSyncTests/Support/SyncChild.swift:clock-now#2  # CR-JOBS: real clock read

@@ -50,10 +50,10 @@ struct UnreadScript {
         Set(model.server.compactMap { if case .thread(let root) = $0.scope { root } else { nil } }).sorted()
     }
 
-    /// One read of what a step compares: the counts, the keys of every server event, the thread roots and the read
+    /// One read of what a step compares: the counts, the main-sequence keys of `keyed`, the thread roots and the read
     /// positions, and the audit (one reader transaction per step, whatever the history's length).
-    func snapshot() async throws -> UnreadSnapshot {
-        try await fixture.snapshot(Self.room, events: model.server.map(\.id), threadRoots: threadRoots.map { try EventId("$e\($0)") })
+    func snapshot(keyed: [EventId] = []) async throws -> UnreadSnapshot {
+        try await fixture.snapshot(Self.room, events: keyed, threadRoots: threadRoots.map { try EventId("$e\($0)") })
     }
 
     /// The counts of `snapshot`, as shapes keyed like the model's.
