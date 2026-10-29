@@ -33,7 +33,7 @@ struct VerificationSendTests {
         let queued = try await harness.read { snapshot throws(StoreFailure) in try snapshot.query(VerificationSendProbe.rows, NoBindings()) }
 
         // Act
-        let run = await harness.launch(watching: [messageIntent])
+        let run = try await harness.launch(watching: [messageIntent])
         try #require(await harness.server.awaitHeld(1, settling: harness.time) == .reached)
         let readyWent = await harness.server.awaitPuts(2, settling: harness.time)
         let putsWhileHeld = harness.server.puts

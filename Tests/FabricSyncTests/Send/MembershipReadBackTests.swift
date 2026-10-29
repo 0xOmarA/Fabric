@@ -40,8 +40,7 @@ struct MembershipReadBackTests {
         try await harness.submit(message)
 
         // Act
-        let run = await harness.launch(watching: [invite])
-        try await run.settle()
+        let run = try await harness.launch(watching: [invite])
         let putsBeforeTheDeadline = harness.server.puts
         await harness.time.advance(by: Self.observationDeadline)
         let outcomes = run.outcomes

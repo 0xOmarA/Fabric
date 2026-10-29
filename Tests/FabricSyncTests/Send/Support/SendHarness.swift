@@ -188,27 +188,25 @@ struct SendHarness {
         return IntentID(command.id)
     }
 
-    /// Starts an intent engine on `time` as a tracked task, after registering a wait for each of `intents`, and returns at
-    /// once: the test then waits for an event of the server (`awaitHeld`, `awaitPuts`, `awaitRequest`) or for the engine
-    /// to have nothing left to do (`SendRun.settle()`), and stops it with `SendRun.stop()`.
-    func launch(watching intents: [IntentID] = []) async -> SendRun {
+    /// Starts an intent engine on `time` (its loop a tracked task of `time`'s activity), after registering a wait for each
+    /// of `intents`, and returns once it has nothing left to do (`runUntilQuiescent()`): the test then reads, adds a
+    /// stimulus (a commit, a released `PUT`, a clock advance) followed by `SendRun.settle()`, and stops the engine with
+    /// `SendRun.stop()`. The loop is started by `runUntilQuiescent()` alone, so `stop()` ends the only loop there is.
+    func launch(watching intents: [IntentID] = []) async throws -> SendRun {
         let engine = IntentEngine(writer: writer, readers: readers, feed: feed, kinds: kinds, conditions: AlwaysOnline(), time: time.timeSource, jitter: .none)
         var watches: [IntentWatch] = []
         for intent in intents {
             watches.append(await engine.watch(intent))
         }
-        let loop = time.activity.root("test.send.engine") { () async -> Void in
-            _ = try? await engine.run()
-        }
-        return SendRun(engine: engine, loop: loop, watches: watches, server: server)
+        _ = try await engine.runUntilQuiescent()
+        return SendRun(engine: engine, watches: watches, server: server)
     }
 
     /// Runs an intent engine on `time` until it has nothing left to do (`runUntilQuiescent()`), stops it, and returns how
     /// each of `intents` ended, in order: `nil` for one that had not settled by then (it waits on the clock, the server
     /// or another intent).
     func settle(_ intents: [IntentID]) async throws -> [IntentOutcome?] {
-        let run = await launch(watching: intents)
-        try await run.settle()
+        let run = try await launch(watching: intents)
         let outcomes = run.outcomes
         await run.stop()
         return outcomes
@@ -228,7 +226,7 @@ struct SendHarness {
 
     /// Runs `body` while an intent engine runs on `time`, then releases the server's held requests and stops the engine.
     func withEngine<Value: Sendable>(_ body: () async throws -> Value) async throws -> Value {
-        let run = await launch()
+        let run = try await launch()
         let result: Result<Value, any Error>
         do {
             result = .success(try await body())
@@ -372,13 +370,11 @@ enum SendProjections {
     case relationsAndSummaries
 }
 
-/// An intent engine a harness started on its manual clocks as a tracked task, with the waits registered for the intents
-/// the test watches.
+/// An intent engine a harness started on its manual clocks (`runUntilQuiescent()`), with the waits registered for the
+/// intents the test watches.
 struct SendRun {
     /// The engine.
     let engine: IntentEngine
-    /// The tracked task running its loop.
-    let loop: Task<Void, Never>
     /// The watched intents' waits, in the order the test named them.
     let watches: [IntentWatch]
     /// The server whose held requests `stop()` releases.
@@ -398,8 +394,7 @@ struct SendRun {
     /// Releases the server's held requests and stops the engine; returns once its loop has ended.
     func stop() async {
         server.release()
-        loop.cancel()
-        await loop.value
+        await engine.stop()
     }
 }
 

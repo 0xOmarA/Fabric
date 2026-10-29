@@ -31,7 +31,7 @@ struct PendingRelationTests {
         let recentEmoji = ScriptedSendServer.accountDataPath(of: SendHarness.me, type: "m.recent_emoji")
 
         // Act
-        let run = await harness.launch(watching: [messageIntent, reactionIntent])
+        let run = try await harness.launch(watching: [messageIntent, reactionIntent])
         try #require(await harness.server.awaitHeld(1, settling: harness.time) == .reached)
         try await harness.sync([UnreadEvent.message(event.rawValue, from: SendHarness.me, body: "react to me")], edges: try UnreadEdges.first())
         let counted = try await harness.read { snapshot throws(StoreFailure) in try RelationsRead.reactions(on: event, in: snapshot) }
