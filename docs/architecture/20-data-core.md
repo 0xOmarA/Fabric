@@ -2785,13 +2785,13 @@ bounded: the joined plus invited count is `room_member_count`, which the
 state writer moves with every `room_member` row that starts or stops being
 joined or invited, and the heroes are an index-ordered read of
 `room_member_by_membership` that stops after five members per membership
-(10.2). `unnamedRoomMemberChangeProjectionWorkIsEqualInRoomsOfOneHundredAndOneThousandMembers`
+(10.2). `unnamedRoomMemberChangeProjectionWorkIsEqualInARoomTenTimesLarger`
 asserts that one member's rename in an unnamed room costs the same projection
 steps in both rooms. A repair rebuilds the room in chunks
 (`ChunkedRoomRebuild`, 6.9): names a batch of members at a time in user order,
 each counted against its exact display name through `room_member_by_name`,
 then the row. `WriteTransaction.projectionSteps` counts the SQLite steps of a
-transaction's projection pass; `snapshotChunkProjectionWorkIsEqualInRoomsOfOneHundredAndOneThousandMembers`
+transaction's projection pass; `snapshotChunkProjectionWorkIsEqualInARoomTenTimesLarger`
 asserts that the same snapshot chunk costs the same in both rooms.
 
 ### 10.2 Display name
@@ -3868,7 +3868,7 @@ mechanism is backbone-wide and DC's part is named.
 | Work: payload versions across builds | 5.6, backbone 4.2. | `unknownIntentPayloadVersionIsNeitherRunNorWritten`, `IntentFixtureTests`, BB-A30 |
 | Storage: data jobs and the agent | 2.6, 5.5. | `notificationPathCorrectAtEveryMigrationChunk`, `agentRunsDataJobWithinFootprint` |
 | Storage: checkpoints stall the writer | 2.1, 16. | `truncateCheckpointDefersWhileASecondConnectionReads` [a second connection holds the read mark; the checkpoint connection's `busy_timeout` is 0, CR-W13-46], `aCommitNeverCheckpointsTheLog`, `backgroundPassesKeepTheLogBoundedUnderSustainedWrites`, `durabilityPragmasMatchFileKind` (`wal_autocheckpoint=0` on every writer) |
-| Storage: whole-room rebuilds | 4.1, 6.9, 10.1. | `repairInterruptedAfterAnyStateChunkResumesFromAFreshSnapshot` [chunks counted], `auditMismatchRepairsInChunks`, `snapshotChunkProjectionWorkIsEqualInRoomsOfOneHundredAndOneThousandMembers` [projection steps counted, not timed], `chunkedRelationsRebuildFromNothingEqualsWholeRoomRebuild`, `chunkedRelationsRebuildOfLargeRoomResumesInsidePhasesAndEqualsWholeRoomRebuild`, `chunkedSummaryRebuildOfDamagedNamesEqualsWholeRoomRebuild`, `chunkedRelationsRebuildWithAStrayReplacementRowEqualsWholeRoomRebuild`, `chunkedRelationsRebuildIgnoresAStaleReplacementRowOfAnotherRoom`, `applyIgnoresAStaleReplacementRowOfAnotherRoom`, `chunkedRelationsRebuildMovesEqualAggregatesStoredUnderAStaleHome`, `chunkedRelationsRebuildIgnoresAStaleAnnotationRowOfAnotherRoom`, `chunkedRelationsRebuildIgnoresAStaleThreadReplyRowOfAnotherRoom`, `applyIgnoresAStaleAnnotationRowOfAnotherRoom`, `applyIgnoresAStaleThreadReplyRowOfAnotherRoom`, `applyMovesEqualAggregatesStoredUnderAStaleHome`, `stateSnapshotThenTimelineLeavesTheAuditNoMismatch`, `stateBlockEventThenPaginatedPageEntersTheRelationsIndex`, `unnamedRoomMemberChangeProjectionWorkIsEqualInRoomsOfOneHundredAndOneThousandMembers` [projection steps counted], `memberNameReadsSeekTheirIndexes`, `relationsTailStatementsSeekTheirRoomIndexes`, `heroAndMemberCountReadsAreBoundedSeeks` |
+| Storage: whole-room rebuilds | 4.1, 6.9, 10.1. | `repairInterruptedAfterAnyStateChunkResumesFromAFreshSnapshot` [chunks counted], `auditMismatchRepairsInChunks`, `snapshotChunkProjectionWorkIsEqualInARoomTenTimesLarger` [projection steps counted, not timed], `chunkedRelationsRebuildFromNothingEqualsWholeRoomRebuild`, `chunkedRelationsRebuildOfLargeRoomResumesInsidePhasesAndEqualsWholeRoomRebuild`, `chunkedSummaryRebuildOfDamagedNamesEqualsWholeRoomRebuild`, `chunkedRelationsRebuildWithAStrayReplacementRowEqualsWholeRoomRebuild`, `chunkedRelationsRebuildIgnoresAStaleReplacementRowOfAnotherRoom`, `applyIgnoresAStaleReplacementRowOfAnotherRoom`, `chunkedRelationsRebuildMovesEqualAggregatesStoredUnderAStaleHome`, `chunkedRelationsRebuildIgnoresAStaleAnnotationRowOfAnotherRoom`, `chunkedRelationsRebuildIgnoresAStaleThreadReplyRowOfAnotherRoom`, `applyIgnoresAStaleAnnotationRowOfAnotherRoom`, `applyIgnoresAStaleThreadReplyRowOfAnotherRoom`, `applyMovesEqualAggregatesStoredUnderAStaleHome`, `stateSnapshotThenTimelineLeavesTheAuditNoMismatch`, `stateBlockEventThenPaginatedPageEntersTheRelationsIndex`, `unnamedRoomMemberChangeProjectionWorkIsEqualInARoomTenTimesLarger` [projection steps counted], `memberNameReadsSeekTheirIndexes`, `relationsTailStatementsSeekTheirRoomIndexes`, `heroAndMemberCountReadsAreBoundedSeeks` |
 | Receipts: counts and notifications disagree | 11.3. | `countsAndLedgerShareReadPosition` (property) |
 | Storage: derived indexes not rebuildable | 4.1, 14.8. | `truncatedFtsAndDeletedSummariesRebuildInBackground` |
 | Storage: in-process divergence | One writer actor; immutable pages. | `concurrentReadersAndWritersEqualSerialReplay` (TSan) |

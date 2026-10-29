@@ -11,19 +11,19 @@ import Testing
 /// costs what the chunk changed, never what the room holds. The work is counted in SQLite virtual-machine
 /// steps (`WriteTransaction.projectionSteps`), not timed, so the check is exact in every build: a projection
 /// that reads the whole room (a full recompute of member names, a scan for the commit's member rows, a count
-/// of every member) visits more rows in the larger room and fails it. The rooms are 100 and 1,000 members: no store
+/// of every member) visits more rows in the larger room and fails it. The rooms are 30 and 300 members: no store
 /// runs `ANALYZE`, so query plans do not depend on table sizes, and any scan or count that grows with the room shows as
-/// a step difference at any tenfold ratio; 1,000 still crosses a fill transaction (`fillChunk`) and the member-name
-/// rebuild batch of 250.
+/// a step difference at any tenfold ratio; 300 still crosses a fill transaction (`fillChunk`) and the member-name
+/// rebuild batch of 250. The test names state the ratio, not the sizes, so a later rescale keeps them.
 @Suite(.scratchDirectory)
 struct SnapshotChunkWorkTests {
-    /// The same chunk (new members, renames, a name collision and a departure) applied to rooms of 100 and 1,000
+    /// The same chunk (new members, renames, a name collision and a departure) applied to rooms of 30 and 300
     /// members runs exactly as many projection steps in both, and both rooms' summaries and member names equal a
     /// rebuild afterwards.
-    @Test func snapshotChunkProjectionWorkIsEqualInRoomsOfOneHundredAndOneThousandMembers() async throws {
+    @Test func snapshotChunkProjectionWorkIsEqualInARoomTenTimesLarger() async throws {
         // Arrange
-        let small = try await SnapshotChunkRoom.make(members: 100)
-        let large = try await SnapshotChunkRoom.make(members: 1_000)
+        let small = try await SnapshotChunkRoom.make(members: 30)
+        let large = try await SnapshotChunkRoom.make(members: 300)
 
         // Act
         let smallSteps = try await small.projectionSteps(applying: SnapshotChunkRoom.chunk(small.room))
@@ -33,7 +33,7 @@ struct SnapshotChunkWorkTests {
 
         // Assert
         #expect(smallSteps > 0)
-        #expect(largeSteps == smallSteps, "100 members: \(smallSteps) steps; 1,000 members: \(largeSteps) steps")
+        #expect(largeSteps == smallSteps, "30 members: \(smallSteps) steps; 300 members: \(largeSteps) steps")
         #expect(smallAudit.isEmpty, "\(smallAudit)")
         #expect(largeAudit.isEmpty, "\(largeAudit)")
     }
@@ -41,13 +41,13 @@ struct SnapshotChunkWorkTests {
     /// Law 11 for a room with neither a name nor an alias (DC 10.2): its name lists up to five heroes and counts
     /// the other members, which come from the maintained `room_member_count` and an index-ordered read of at
     /// most five members per membership, so one member's rename runs exactly as many projection steps in a room
-    /// of 100 members as in one of 1,000, and both rooms are named by their first five members by user ID (byte
+    /// of 30 members as in one of 300, and both rooms are named by their first five members by user ID (byte
     /// order, where `:` sorts after the digits, so `@u10:` precedes `@u1:` and `@u100:` precedes `@u10:`) with the
     /// rest counted.
-    @Test func unnamedRoomMemberChangeProjectionWorkIsEqualInRoomsOfOneHundredAndOneThousandMembers() async throws {
+    @Test func unnamedRoomMemberChangeProjectionWorkIsEqualInARoomTenTimesLarger() async throws {
         // Arrange
-        let small = try await SnapshotChunkRoom.make(members: 100, name: nil)
-        let large = try await SnapshotChunkRoom.make(members: 1_000, name: nil)
+        let small = try await SnapshotChunkRoom.make(members: 30, name: nil)
+        let large = try await SnapshotChunkRoom.make(members: 300, name: nil)
 
         // Act
         let smallSteps = try await small.projectionSteps(applying: SnapshotChunkRoom.rename(small.room))
@@ -59,9 +59,9 @@ struct SnapshotChunkWorkTests {
 
         // Assert
         #expect(smallSteps > 0)
-        #expect(largeSteps == smallSteps, "100 members: \(smallSteps) steps; 1,000 members: \(largeSteps) steps")
-        #expect(smallName == .heroes(["User 0", "User 10", "User 11", "User 12", "User 13"].map(UserText.init), others: 95))
-        #expect(largeName == .heroes(["User 0", "User 100", "User 101", "User 102", "User 103"].map(UserText.init), others: 995))
+        #expect(largeSteps == smallSteps, "30 members: \(smallSteps) steps; 300 members: \(largeSteps) steps")
+        #expect(smallName == .heroes(["User 0", "User 10", "User 11", "User 12", "User 13"].map(UserText.init), others: 25))
+        #expect(largeName == .heroes(["User 0", "User 100", "User 101", "User 102", "User 103"].map(UserText.init), others: 295))
         #expect(smallAudit.isEmpty, "\(smallAudit)")
         #expect(largeAudit.isEmpty, "\(largeAudit)")
     }
@@ -77,7 +77,7 @@ struct SnapshotChunkRoom {
     let projections: [any Projection]
 
     /// Events per transaction while the room is filled.
-    static let fillChunk = 500
+    static let fillChunk = 200
 
     /// A room filled with `members` members and named `name` (none when `nil`), one snapshot chunk of
     /// `fillChunk` events per transaction.
@@ -103,11 +103,11 @@ struct SnapshotChunkRoom {
     }
 
     /// The member events of the measured chunk: 50 new members, 10 renames, a new member taking an existing
-    /// member's name, and a departure; every user named exists in both room sizes.
+    /// member's name, and a departure; every user and name it refers to exists in both room sizes.
     static func chunk(_ room: ServerRoom) throws -> [Decoded<TimelineEvent>] {
         let joins = (0..<50).map { member(room, user: "@chunk\($0):server.example", membership: "join", name: "Chunk \($0)") }
         let renames = (0..<10).map { member(room, user: "@u\($0):server.example", membership: "join", name: "Renamed \($0)") }
-        let collision = member(room, user: "@twin:server.example", membership: "join", name: "User 50")
+        let collision = member(room, user: "@twin:server.example", membership: "join", name: "User 25")
         let departure = member(room, user: "@u20:server.example", membership: "leave", name: "User 20")
         return try decoded(joins + renames + [collision, departure], room: room)
     }

@@ -11,31 +11,32 @@ import Testing
 /// that commit leaves it. The new owner's acquisition empties `staging/spill/`, so it finds the snapshot gone, fetches
 /// `/state` again (the server's state has changed meanwhile) and completes from that fresh snapshot.
 ///
-/// Snapshot chunking is count-based, so a 500-member room in chunks of 50 keys is the production shape of a
-/// 20,000-member room in chunks of 2,000 (ten full chunks and a short last one) at a fortieth of the cost. The scripted
+/// Snapshot chunking is count-based, so a 100-member room in chunks of 10 keys read 5 at a time is the production shape
+/// of a 20,000-member room in chunks of 2,000 (ten full chunks and a short last one, two or more read batches per chunk)
+/// at a two-hundredth of the cost. The scripted
 /// `/state` is a weaker oracle for the server; the chunking, the refetch and the deletions are Fabric's.
 @Suite(.scratchDirectory)
 struct RepairInterruptionTests {
     /// The keys of one `applyState` chunk.
-    static let chunkKeys = 50
+    static let chunkKeys = 10
 
     /// Interrupted after chunk `k` (0, 1, 4 and 9 of the first snapshot's 11), the store holds exactly the snapshot's
-    /// first `50 × k` records; the resumed repair finds its spill file gone, refetches, and applies the second snapshot
+    /// first `10 × k` records; the resumed repair finds its spill file gone, refetches, and applies the second snapshot
     /// in exactly 11 chunks after the one that found the file missing. That snapshot is the room after a mass departure
-    /// and a removed name: 90 of the 500 members still joined, the other 410 listed as left (a server's state keeps
-    /// every member's event), no `m.room.name`. The room then holds exactly its 501 keys: every member key, exactly
-    /// the 90 joined, and the name the first snapshot wrote deleted as a key the complete snapshot no longer has
+    /// and a removed name: 18 of the 100 members still joined, the other 82 listed as left (a server's state keeps
+    /// every member's event), no `m.room.name`. The room then holds exactly its 101 keys: every member key, exactly
+    /// the 18 joined, and the name the first snapshot wrote deleted as a key the complete snapshot no longer has
     /// (members are never deleted, DC 6.4), whichever chunk the interruption cut; it is healthy, two `/state`
     /// requests were made, and no spill file is left.
     @Test(arguments: [0, 1, 4, 9])
     func repairInterruptedAfterAnyStateChunkResumesFromAFreshSnapshot(chunk: Int) async throws {
         // Arrange
         let room = try ServerRoom(tag: "ri", head: 11)
-        let limits = try SnapshotChunkLimits(events: Self.chunkKeys, bytes: 2 * 1_024 * 1_024, batch: 25)
+        let limits = try SnapshotChunkLimits(events: Self.chunkKeys, bytes: 2 * 1_024 * 1_024, batch: 5)
         let fixture = try await PaginationFixture.make(room, snapshotLimits: limits)
         try await fixture.createRoom()
         try await fixture.applySync(try room.sync(since: nil, limit: 20, epoch: 1))
-        await fixture.server.setState(ScriptedState.room(room, members: 500, name: "Large"))
+        await fixture.server.setState(ScriptedState.room(room, members: 100, name: "Large"))
         var driver = RepairDriver(fixture)
         let rule = CrashScopeRule(name: "repair.afterStateChunk", match: .occurrence(chunk + 1), action: .fail)
         let interruption = await CrashPoints.withRules([rule], world: fixture.schema.rootURL) { _ async -> RepairInterruption in
@@ -50,7 +51,7 @@ struct RepairInterruptionTests {
         for file in try FileManager.default.contentsOfDirectory(at: fixture.schema.store.paths.spill, includingPropertiesForKeys: nil) {
             try FileManager.default.removeItem(at: file)
         }
-        await fixture.server.setState(ScriptedState.room(room, members: 500, joined: 90))
+        await fixture.server.setState(ScriptedState.room(room, members: 100, joined: 18))
         var resumed = RepairDriver(resuming: driver)
 
         // Act
@@ -70,10 +71,10 @@ struct RepairInterruptionTests {
         #expect(resumed.transactions.map(\.step).prefix(1) == [.applyState])
         #expect(resumed.transactions.filter { $0.step == .applyState }.count == 12)
         #expect(resumed.state == .succeeded)
-        #expect(members == Array(0..<500))
-        #expect(joined == Array(0..<90))
+        #expect(members == Array(0..<100))
+        #expect(joined == Array(0..<18))
         #expect(names == 0)
-        #expect(keys == 501)
+        #expect(keys == 101)
         guard case .healthy = health else {
             Issue.record("the repaired room is not healthy: \(health)")
             return
