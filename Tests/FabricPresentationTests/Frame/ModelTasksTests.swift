@@ -130,4 +130,38 @@ struct ModelTasksTests {
         #expect(end == .cancelled)
         #expect(runningAfterCancel == 1)
     }
+
+    /// Waits cancelled behind a task that never returns leave no entry behind: three waits park, and once all three are
+    /// cancelled the root holds no parked wait while the task still runs.
+    @Test func cancelledWaitsLeaveNoEntryBehindARunningTask() async {
+        // Arrange
+        let time = ManualTimeSource()
+        let activity = time.timeSource.activity
+        let tasks = ModelTasks()
+        let release = EventLatch()
+        tasks.spawn { await release.wait() }
+        var waiters: [Task<TasksWaitEnd, Never>] = []
+        for index in 0..<3 {
+            let wait: @MainActor () async -> TasksWaitEnd = { await tasks.settled() }
+            waiters.append(activity.root("waiter \(index)", operation: wait))
+        }
+        await time.settle()
+        let parkedBefore = tasks.waitCount
+
+        // Act
+        var ends: [TasksWaitEnd] = []
+        for waiter in waiters {
+            waiter.cancel()
+            ends.append(await waiter.value)
+        }
+        let parked = tasks.waitCount
+        release.open()
+        await tasks.settled()
+
+        // Assert
+        #expect(parkedBefore == 3)
+        #expect(ends == [.cancelled, .cancelled, .cancelled])
+        #expect(parked == 0)
+        #expect(tasks.count == 0)
+    }
 }

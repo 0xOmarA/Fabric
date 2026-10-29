@@ -38,6 +38,12 @@ package final class ModelTasks {
         running.count
     }
 
+    /// The number of waits still parked on the count (tests and diagnostics): a wait leaves the table when it ends,
+    /// whether the count fell or its task was cancelled, so cancelled waits do not pile up behind a task that never ends.
+    package var waitCount: Int {
+        waiters.count
+    }
+
     /// Starts `operation` as a task owned by this root; it is cancelled with the root.
     package func spawn(_ operation: sending @escaping @MainActor () async -> Void) {
         lastNumber &+= 1
@@ -81,7 +87,7 @@ package final class ModelTasks {
         lastTicket &+= 1
         let ticket = lastTicket
         let slot = WaitSlot()
-        return await withTaskCancellationHandler {
+        let end = await withTaskCancellationHandler {
             await TrackedContinuation.wait { (resumer: TrackedResumer<TasksWaitEnd, Never>) in
                 guard slot.arm(resumer) else {
                     resumer.resume(returning: .cancelled)
@@ -92,6 +98,9 @@ package final class ModelTasks {
         } onCancel: {
             slot.cancel()
         }
+        // A cancelled wait leaves its entry behind; dropping it keeps the table to the waits still parked.
+        waiters[ticket] = nil
+        return end
     }
 
     /// Returns once every task of this root has returned, the ones started while waiting included: `untilRunning(atMost:
