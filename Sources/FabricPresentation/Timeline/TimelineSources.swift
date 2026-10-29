@@ -6,9 +6,20 @@ package import FabricSync
 /// through the model and never call the network from layout (timeline mode 6); one request per direction is in
 /// flight at a time, and an offline request waits at the coordinator's gate, so an offline scroll issues none
 /// (C75).
+///
+/// Demands are owner work. One made while another process owns the account answers `ownershipLost`, and a demand no
+/// scroll repeats (a focused event, a jump to date, a thread's first open) waits in the model, shown as waiting, until
+/// `untilOwned()` returns, then asks once more (ES 1.3.7 "owner-only demands ... run once as soon as the app owns").
 nonisolated package protocol PaginationRequesting: Sendable {
     /// Runs `demand` and reports how it ended; the pages themselves arrive as commits.
     func paginate(_ demand: PaginationDemand) async -> PaginationResult
+    /// Returns once this process owns the account, at once when it does, or when the calling task is cancelled.
+    func untilOwned() async
+}
+
+extension PaginationRequesting {
+    /// A source that is always the owner's (a controller, a stand-in) never waits.
+    package func untilOwned() async {}
 }
 
 /// The account's pagination controller serves timelines.
