@@ -180,6 +180,7 @@ FabricIntegrationTests.SharedDocumentIntegrationTests/concurrentDirectEditsAllSu
 FabricIntegrationTests.SharedDocumentIntegrationTests/concurrentPowerLevelEditsBothPersist | wall-clock-wait | e15803ce | pending I-SEND-DOCS
 FabricIntegrationTests.SharedDocumentIntegrationTests/sharedDocumentRetryNeverClobbersForeignEdit | wall-clock-wait | e15803ce | pending I-SEND-DOCS
 FabricIntegrationTests.SharingWaitsIntegrationTests/blackholedClaimDoesNotDelayOtherRecipients | stopwatch-budget | e15803ce | pending I-E2EE
+FabricIntegrationTests.SignInIntegrationTests/passwordSignInGetsAFreshDeviceWithoutRefreshToken | reversed-behaviour | 8cf27cac | pending AG:signin-sessions
 FabricIntegrationTests.SignatureUploadIntegrationTests/droppedSignatureUploadResponseRetriesUntilReadBack | wall-clock-wait | e15803ce | pending I-VERIFICATION
 FabricIntegrationTests.SignatureUploadIntegrationTests/rejectedSignatureShowsTypedFailure | wall-clock-wait | e15803ce | pending I-VERIFICATION
 FabricIntegrationTests.SupervisionIntegrationTests/supervisorRestartsStalledSyncAndReportsIt | wall-clock-wait | e15803ce | pending S-PORT-PN

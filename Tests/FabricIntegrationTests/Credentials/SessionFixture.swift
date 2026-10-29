@@ -63,10 +63,10 @@ final class SessionFixture: Sendable {
     /// The current owner.
     private let current: Mutex<SessionOwner?>
 
-    /// Runs `body` against a fresh server with `tokens`, signed in, its items in a `keychain` double, and tears
-    /// everything down afterwards.
+    /// Runs `body` against a fresh server with `tokens`, signed in by `signIn`, its items in a `keychain` double,
+    /// and tears everything down afterwards.
     static func with<Result: Sendable>(
-        tokens: TokenPolicy, suite: String, keychain: SessionKeychain = .readOnly,
+        tokens: TokenPolicy, suite: String, keychain: SessionKeychain = .readOnly, signIn: SessionSignIn = .oauth,
         body: @Sendable (SessionFixture) async throws -> Result
     ) async throws -> Result {
         let instance = try await TuwunelInstance.start(
@@ -85,7 +85,7 @@ final class SessionFixture: Sendable {
             let outcome: Swift.Result<Result, any Error>
             do {
                 let fixture = try await SessionFixture.make(
-                    instance: instance, proxy: proxy, alice: alice, keychain: keychain, network: network)
+                    instance: instance, proxy: proxy, alice: alice, keychain: keychain, signIn: signIn, network: network)
                 group.addTask { await fixture.coordinator.follow(observations) }
                 outcome = .success(try await fixture.run(body))
             } catch {
@@ -248,7 +248,7 @@ final class SessionFixture: Sendable {
 
     /// Signs in and builds the account around the session.
     private static func make(
-        instance: TuwunelInstance, proxy: FaultProxy, alice: TestAccount, keychain kind: SessionKeychain,
+        instance: TuwunelInstance, proxy: FaultProxy, alice: TestAccount, keychain kind: SessionKeychain, signIn: SessionSignIn,
         network: AsyncStream<NetworkObservation>.Continuation
     ) async throws -> SessionFixture {
         let paths = FabricPaths(root: try TestScratch.newFolder(named: "session"))
@@ -270,7 +270,7 @@ final class SessionFixture: Sendable {
         guard case .ready(let profile) = await flows.discover(.url(homeserver)), case .oauth(let metadata, _) = profile.auth else {
             throw SessionSetupError.noOAuth
         }
-        let session = try await flows.signInWithOAuth(metadata: metadata, on: homeserver)
+        let session = try await signIn.session(flows: flows, metadata: metadata, homeserver: homeserver, instance: instance, alice: alice)
         let store = StoreLocation(root: paths, account: account)
         let modules = try SchemaModuleSet.accountStore([DataCoreModule.self, AccountModule.self])
         let keychain: any PlacingKeychain =
