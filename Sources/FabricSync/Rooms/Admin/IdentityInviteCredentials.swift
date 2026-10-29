@@ -21,7 +21,7 @@ enum IdentityInviteCredentials {
             switch error {
             case .network(let failure): throw RemoteFailure(failure)
             case .storeUnavailable: throw .classified(.storageTransient)
-            case .notYetKnown, .unanswered, .disabled, .misconfigured, .termsRequired, .termsDeclined:
+            case .notYetKnown, .unanswered, .disabled, .misconfigured, .termsRequired, .termsDeclined, .notRegistered:
                 throw try refusal(error.refusalCode ?? IdentityRefusal.identityServerNotChosen)
             }
         }

@@ -52,6 +52,11 @@ package enum IdentityInteraction: Sendable {
     /// Nobody is at hand (an intent step, a background refresh): missing terms end the call with `.termsRequired`, which
     /// the work parks on until the user accepted from a surface.
     case none
+    /// A read for display that may change nothing (Settings' find-me boxes, DESIGN 3.24.2: "Opening the pane never
+    /// registers with the identity server, never requests an OpenID token and never shows a sheet"): only a token
+    /// Fabric already holds is used. No registration, no new registration after a rejected token, no terms request and
+    /// no terms post: a missing or rejected token ends the call `.notRegistered`, missing terms `.termsRequired`.
+    case passive
 }
 
 /// Puts an identity server's missing terms to the user (W14.9's and W14.10's terms sheet).
@@ -121,6 +126,9 @@ package enum IdentityAccessFailure: Error, Sendable, Equatable {
     case termsRequired(IdentityTermsRequest)
     /// The user declined the identity server's terms.
     case termsDeclined
+    /// A passive call found no token Fabric holds for the server, or the server rejected the one it holds; the next
+    /// call that may register gets a new one.
+    case notRegistered
     /// The account's store could not be read or written now (the token is kept there, sealed).
     case storeUnavailable
     /// The request (or the registration it needed) failed with this classified failure.
@@ -148,7 +156,7 @@ extension IdentityAccessFailure {
     /// classification, and for an unavailable store.
     package var refusalCode: String? {
         switch self {
-        case .notYetKnown, .unanswered, .misconfigured: IdentityRefusal.identityServerNotChosen
+        case .notYetKnown, .unanswered, .misconfigured, .notRegistered: IdentityRefusal.identityServerNotChosen
         case .disabled: IdentityRefusal.identityServerOff
         case .termsRequired, .termsDeclined: IdentityRefusal.termsNotSigned
         case .storeUnavailable, .network: nil

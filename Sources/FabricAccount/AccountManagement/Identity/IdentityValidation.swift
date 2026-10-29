@@ -30,25 +30,49 @@ package struct IdentityValidation: Sendable {
     package func requestEmail(_ address: String, interaction: IdentityInteraction, trace: TraceID) async throws(IdentityAccessFailure)
         -> IdentityValidationSession
     {
-        let server = try await identity.credentials(interaction: interaction, trace: trace).server
-        let secret = ClientSecret.random()
-        let answer = try await identity.send(
-            IdentityEmailRequestTokenV2(request: IdentityRequestEmailValidation(clientSecret: secret, email: address, sendAttempt: 1)),
-            interaction: interaction, trace: trace)
-        return IdentityValidationSession(contact: ValidatedContact(sid: answer.sid, clientSecret: secret), server: server, medium: .email)
+        try await request(.email(address), secret: ClientSecret.random(), attempt: 1, interaction: interaction, trace: trace)
     }
 
     /// Asks the identity server to text a validation code to `number`.
     package func requestPhone(_ number: PhoneNumber, interaction: IdentityInteraction, trace: TraceID) async throws(IdentityAccessFailure)
         -> IdentityValidationSession
     {
-        let server = try await identity.credentials(interaction: interaction, trace: trace).server
-        let secret = ClientSecret.random()
-        let answer = try await identity.send(
-            IdentityMsisdnRequestTokenV2(
-                request: IdentityRequestMsisdnValidation(clientSecret: secret, country: number.country, phoneNumber: number.number, sendAttempt: 1)),
+        try await request(.phone(number), secret: ClientSecret.random(), attempt: 1, interaction: interaction, trace: trace)
+    }
+
+    /// The sheet's Resend: asks the identity server again with the same client secret and a `send_attempt` one higher
+    /// ("The server will only send an email if the `send_attempt` is a number greater than the most recent one which it
+    /// has seen, scoped to that `email` + `client_secret` pair"), so the session stays the same; the session it answers
+    /// replaces `session`.
+    package func resend(_ session: IdentityValidationSession, interaction: IdentityInteraction, trace: TraceID) async throws(IdentityAccessFailure)
+        -> IdentityValidationSession
+    {
+        let next = session.sendAttempt.addingReportingOverflow(1)
+        return try await request(
+            session.target, secret: session.contact.clientSecret, attempt: next.overflow ? session.sendAttempt : next.partialValue,
             interaction: interaction, trace: trace)
-        return IdentityValidationSession(contact: ValidatedContact(sid: answer.sid, clientSecret: secret), server: server, medium: .msisdn)
+    }
+
+    /// One `requestToken` of `target` at the selected identity server with `secret` and `attempt`.
+    private func request(
+        _ target: IdentityValidationTarget, secret: String, attempt: Int64, interaction: IdentityInteraction, trace: TraceID
+    ) async throws(IdentityAccessFailure) -> IdentityValidationSession {
+        let server = try await identity.credentials(interaction: interaction, trace: trace).server
+        let sid: String
+        switch target {
+        case .email(let address):
+            sid = try await identity.send(
+                IdentityEmailRequestTokenV2(request: IdentityRequestEmailValidation(clientSecret: secret, email: address, sendAttempt: attempt)),
+                interaction: interaction, trace: trace
+            ).sid
+        case .phone(let number):
+            sid = try await identity.send(
+                IdentityMsisdnRequestTokenV2(
+                    request: IdentityRequestMsisdnValidation(clientSecret: secret, country: number.country, phoneNumber: number.number, sendAttempt: attempt)),
+                interaction: interaction, trace: trace
+            ).sid
+        }
+        return IdentityValidationSession(contact: ValidatedContact(sid: sid, clientSecret: secret), server: server, target: target, sendAttempt: attempt)
     }
 
     /// Submits the code the user received for `session`, unchanged; `false` when the identity server did not accept it.
@@ -72,18 +96,37 @@ package struct IdentityValidationSession: Sendable, Equatable {
     package let contact: ValidatedContact
     /// The identity server it was opened at.
     package let server: IdentityServerURL
-    /// What is validated.
-    package let medium: ThreePidMedium
+    /// The address being validated.
+    package let target: IdentityValidationTarget
+    /// The `send_attempt` of its latest token request.
+    package let sendAttempt: Int64
 
-    /// A session of `contact` at `server` for `medium`.
-    package init(contact: ValidatedContact, server: IdentityServerURL, medium: ThreePidMedium) {
+    /// A session of `contact` at `server` for `target`, last asked with `sendAttempt`.
+    package init(contact: ValidatedContact, server: IdentityServerURL, target: IdentityValidationTarget, sendAttempt: Int64) {
         self.contact = contact
         self.server = server
-        self.medium = medium
+        self.target = target
+        self.sendAttempt = sendAttempt
+    }
+
+    /// What is validated.
+    package var medium: ThreePidMedium {
+        switch target {
+        case .email: .email
+        case .phone: .msisdn
+        }
     }
 
     /// The bind of this session's address once the user confirmed it.
     package var binding: IdentityServerBinding {
         IdentityServerBinding(contact: contact, server: server)
     }
+}
+
+/// The address a validation session is for.
+package enum IdentityValidationTarget: Sendable, Equatable {
+    /// An email address, as the user typed it.
+    case email(String)
+    /// A phone number.
+    case phone(PhoneNumber)
 }

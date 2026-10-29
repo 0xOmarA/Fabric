@@ -250,7 +250,7 @@ package enum AdministrativeContactOperation: AccountOperation {
             switch error {
             case .network(let failure): throw .network(failure)
             case .storeUnavailable: throw .storage
-            case .notYetKnown, .unanswered, .disabled, .misconfigured, .termsRequired, .termsDeclined:
+            case .notYetKnown, .unanswered, .disabled, .misconfigured, .termsRequired, .termsDeclined, .notRegistered:
                 throw try refusal(error.refusalCode ?? IdentityRefusal.identityServerNotChosen)
             }
         }

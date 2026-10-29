@@ -102,6 +102,52 @@ struct IdentityLookupTests {
             ])
     }
 
+    /// A passive lookup (Settings' find-me boxes) uses only a token Fabric already holds: with none it sends nothing at
+    /// all, not even the OpenID request; with one it looks up; when the server has dropped that token, or asks for
+    /// terms, it ends with the reason and neither registers again nor posts terms.
+    @Test func passiveLookupUsesOnlyAHeldTokenAndAsksNothing() async throws {
+        // Arrange
+        let unit = try await IdentitySessionUnit.make()
+        try await unit.setGlobal("m.identity_server", content: #"{"base_url":"https://id.example.org"}"#)
+        let alice = try ThreePidAddress(email: "alice@example.com")
+        unit.server.bind(alice, to: "@alice:example.com")
+        let lookup = IdentityLookup(session: unit.session)
+
+        // Act
+        let unregistered = await Self.failure { () async throws(IdentityLookupFailure) in
+            _ = try await lookup.lookUp([alice], interaction: .passive, trace: TraceID.random())
+        }
+        let requestsBeforeRegistration = unit.server.requests.count
+        _ = try await unit.session.credentials(interaction: .none, trace: TraceID.random())
+        let found = try await lookup.lookUp([alice], interaction: .passive, trace: TraceID.random())
+        unit.server.offer(#"{"terms":{"version":"1","en":{"name":"Terms","url":"https://id.example.org/terms"}}}"#, at: "https://id.example.org")
+        let termsMissing = await Self.failure { () async throws(IdentityLookupFailure) in
+            _ = try await lookup.lookUp([alice], interaction: .passive, trace: TraceID.random())
+        }
+        unit.server.forgetTokens(at: "https://id.example.org")
+        let dropped = await Self.failure { () async throws(IdentityLookupFailure) in
+            _ = try await IdentityLookup(session: unit.restarted().session).lookUp([alice], interaction: .passive, trace: TraceID.random())
+        }
+
+        // Assert
+        let server = try IdentityServerURL(validating: "https://id.example.org")
+        let operations = unit.server.requests.map(\.operation)
+        #expect(unregistered == .identity(.notRegistered))
+        #expect(requestsBeforeRegistration == 0)
+        #expect(found.user(for: alice) == (try UserId("@alice:example.com")))
+        #expect(
+            termsMissing
+                == .identity(
+                    .termsRequired(
+                        IdentityTermsRequest(
+                            server: server,
+                            policies: [IdentityTermsPolicy(id: "terms", version: "1", name: UserText("Terms"), url: "https://id.example.org/terms", language: "en")]))))
+        #expect(dropped == .identity(.notRegistered))
+        #expect(operations.count { $0 == .identityRegisterAccount } == 1)
+        #expect(operations.count { $0 == .requestOpenIdToken } == 1)
+        #expect(!operations.contains(.identityAgreeToTerms))
+    }
+
     /// An address bound to a Matrix user invites that user on the room's lane, never by address; an unbound email address
     /// becomes a third-party invitation naming the server it was looked up at, whose command holds no token; an unbound
     /// phone number cannot be invited.

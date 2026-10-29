@@ -199,7 +199,8 @@ struct IdentitySessionTests {
 
     /// A typed server is checked in order: `https` only (nothing sent for `http`), the status check alone first,
     /// then registration, then `/hash_details`; the first failing step is named, the later ones are not tried, and a
-    /// server passing every step keeps its token without any account-data write.
+    /// server passing every step keeps its token without any account-data write. A server offering only `none` passes
+    /// as unhashed (the warning comes before it is chosen); one offering neither `sha256` nor `none` is refused.
     @Test func chosenServerIsCheckedInOrder() async throws {
         // Arrange
         let unit = try await IdentitySessionUnit.make()
@@ -214,6 +215,10 @@ struct IdentitySessionTests {
         let details = await unit.session.check("https://half.example.org", trace: TraceID.random())
         let usable = await unit.session.check("https://id.example.org/", trace: TraceID.random())
         let token = try await unit.token(at: "https://id.example.org")
+        unit.server.hash(["none"])
+        let unhashed = await unit.session.check("https://plain.example.org", trace: TraceID.random())
+        unit.server.hash(["md5"])
+        let unsupported = await unit.session.check("https://odd.example.org", trace: TraceID.random())
         let edits = try await unit.pendingEdits()
 
         // Assert
@@ -221,7 +226,9 @@ struct IdentitySessionTests {
         #expect(notIdentity == .refused(.statusCheck(.rejected(.unrecognized, status: 404))))
         #expect(registration == .refused(.registration(.serverUnavailable(status: 503))))
         #expect(details == .refused(.hashDetails(.connectivity(.refused))))
-        #expect(usable == .usable(try IdentityServerURL(validating: "https://id.example.org")))
+        #expect(usable == .usable(try IdentityServerURL(validating: "https://id.example.org"), lookups: .hashed))
+        #expect(unhashed == .usable(try IdentityServerURL(validating: "https://plain.example.org"), lookups: .unhashedOnly))
+        #expect(unsupported == .refused(.noSupportedAlgorithm(["md5"])))
         #expect(unit.server.lines(at: "https://web.example.org") == ["GET /_matrix/identity/v2"])
         #expect(unit.server.lines(at: "https://down.example.org") == ["GET /_matrix/identity/v2", "POST /_matrix/identity/v2/account/register"])
         #expect(

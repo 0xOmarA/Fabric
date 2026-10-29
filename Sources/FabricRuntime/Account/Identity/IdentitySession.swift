@@ -56,12 +56,12 @@ package actor IdentitySession: IdentityAccess {
     /// The selected server and its token, registering when none is held.
     package func credentials(interaction: IdentityInteraction, trace: TraceID) async throws(IdentityAccessFailure) -> IdentityServerCredentials {
         let server = try await selectedServer(trace: trace)
-        return IdentityServerCredentials(server: server, token: try await usableToken(at: server, trace: trace))
+        return IdentityServerCredentials(server: server, token: try await usableToken(at: server, registering: Registration(interaction), trace: trace))
     }
 
     /// Sends `endpoint` with the session's token: a rejected token is replaced once, missing terms are handled as
     /// `interaction` allows (at most twice, since a server may add a policy between two rounds), and the request is
-    /// sent once more after each.
+    /// sent once more after each; a passive call does neither and ends with the failure instead.
     package func send<E: IdentityServiceEndpoint>(_ endpoint: E, interaction: IdentityInteraction, trace: TraceID)
         async throws(IdentityAccessFailure) -> E.Response
     {
@@ -130,7 +130,8 @@ package actor IdentitySession: IdentityAccess {
             return .refused(.hashDetails(error))
         }
         switch IdentityLookupAlgorithm.choice(offered: details.algorithms) {
-        case .hashed, .unhashedOnly: return .usable(server)
+        case .hashed: return .usable(server, lookups: .hashed)
+        case .unhashedOnly: return .usable(server, lookups: .unhashedOnly)
         case .unsupported: return .refused(.noSupportedAlgorithm(details.algorithms))
         }
     }
@@ -173,13 +174,17 @@ package actor IdentitySession: IdentityAccess {
     private func send<E: IdentityServiceEndpoint>(_ endpoint: E, to server: IdentityServerURL, interaction: IdentityInteraction, trace: TraceID)
         async throws(IdentityAccessFailure) -> E.Response
     {
-        var token = try await usableToken(at: server, trace: trace)
+        let registration = Registration(interaction)
+        var token = try await usableToken(at: server, registering: registration, trace: trace)
         var replaced = false
         var termsRounds = 0
         while true {
             do {
                 return try await sender.send(endpoint, scope: scope(at: server, credential: .token(token)), options: Self.options(trace)).value
             } catch .authentication(.identityTokenRejected) where !replaced {
+                guard case .allowed = registration else {
+                    throw .notRegistered
+                }
                 replaced = true
                 token = try await registered(at: server, trace: trace)
             } catch .rejected(.termsNotSigned, status: 403) where termsRounds < Self.termsRounds {
@@ -192,19 +197,26 @@ package actor IdentitySession: IdentityAccess {
     }
 
     /// A token `server` accepts: the stored one once `GET /account` confirmed it in this session, else a new
-    /// registration.
-    private func usableToken(at server: IdentityServerURL, trace: TraceID) async throws(IdentityAccessFailure) -> IdentityAccessToken {
-        switch try await storage.token(at: server) {
-        case .none:
+    /// registration when `registering` allows one, else `.notRegistered`.
+    private func usableToken(at server: IdentityServerURL, registering: Registration, trace: TraceID) async throws(IdentityAccessFailure)
+        -> IdentityAccessToken
+    {
+        switch (try await storage.token(at: server), registering) {
+        case (.none, .heldOnly):
+            throw .notRegistered
+        case (.none, .allowed):
             return try await registered(at: server, trace: trace)
-        case .token(let token) where confirmed.contains(server):
+        case (.token(let token), _) where confirmed.contains(server):
             return token
-        case .token(let token):
+        case (.token(let token), _):
             do {
                 _ = try await sender.send(IdentityGetAccount(), scope: scope(at: server, credential: .token(token)), options: Self.options(trace))
                 confirmed.insert(server)
                 return token
             } catch .authentication(.identityTokenRejected) {
+                guard case .allowed = registering else {
+                    throw .notRegistered
+                }
                 return try await registered(at: server, trace: trace)
             } catch .rejected(.termsNotSigned, status: 403) {
                 confirmed.insert(server)
@@ -256,10 +268,13 @@ package actor IdentitySession: IdentityAccess {
         let terms = IdentityTerms(offered, languages: languages)
         let missing = terms.missing(accepted: try await storage.acceptedTerms())
         let accepting = missing.isEmpty ? terms.policies : missing
+        if case .passive = interaction {
+            throw .termsRequired(IdentityTermsRequest(server: server, policies: accepting))
+        }
         if !missing.isEmpty {
             let request = IdentityTermsRequest(server: server, policies: missing)
             switch interaction {
-            case .none:
+            case .none, .passive:
                 throw .termsRequired(request)
             case .user(let presenter):
                 switch await presenter.decide(request) {
@@ -308,8 +323,8 @@ package actor IdentitySession: IdentityAccess {
     }
 
     /// The `.well-known` recommendation of the user's homeserver, read anonymously from the server name's hostname as
-    /// discovery reads it.
-    private func recommendation(trace: TraceID) async -> IdentityServerRecommendation {
+    /// discovery reads it: the question's default button and Settings' "Suggested by" item (DESIGN 3.24.4).
+    package func recommendation(trace: TraceID) async -> IdentityServerRecommendation {
         let host: HomeserverURL
         do {
             host = try HomeserverURL(validating: "https://\(user.server.hostname)")
@@ -342,6 +357,22 @@ package actor IdentitySession: IdentityAccess {
 
     /// How many terms rounds one request may take.
     private static let termsRounds = 2
+}
+
+/// Whether a call may register with the identity server.
+private enum Registration {
+    /// It may: a missing or rejected token is replaced by a new registration.
+    case allowed
+    /// Only a token Fabric holds is used (a passive call).
+    case heldOnly
+
+    /// What `interaction` allows.
+    init(_ interaction: IdentityInteraction) {
+        switch interaction {
+        case .user, .none: self = .allowed
+        case .passive: self = .heldOnly
+        }
+    }
 }
 
 /// The identity question (owner decision 8): asked once per account, the first time an email or phone feature is used.
@@ -384,10 +415,19 @@ package enum IdentityServerAnswer: Sendable, Equatable {
 
 /// What checking a typed identity server found.
 package enum IdentityServerCheck: Sendable, Equatable {
-    /// The server passed every step.
-    case usable(IdentityServerURL)
+    /// The server passed every step; `lookups` says whether the unhashed warning must come before it is written
+    /// (DESIGN 3.24.4: "the unhashed warning below when only `none` is offered").
+    case usable(IdentityServerURL, lookups: IdentityServerLookups)
     /// A step failed.
     case refused(IdentityServerCheckFailure)
+}
+
+/// How a checked identity server looks addresses up.
+package enum IdentityServerLookups: Sendable, Equatable {
+    /// It offers `sha256`.
+    case hashed
+    /// It offers only `none`: addresses go in clear text, after the user's consent.
+    case unhashedOnly
 }
 
 /// The step at which a typed identity server failed, in check order.

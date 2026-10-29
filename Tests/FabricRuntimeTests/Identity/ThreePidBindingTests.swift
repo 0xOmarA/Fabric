@@ -69,6 +69,31 @@ struct ThreePidBindingTests {
         #expect(opened.medium == .msisdn)
     }
 
+    /// The sheet's Resend asks the identity server again with the same client secret and a `send_attempt` one higher,
+    /// so the server keeps one session and sends one more message; the session it answers is the one the bind uses.
+    @Test func resendKeepsTheClientSecretAndRaisesTheAttempt() async throws {
+        // Arrange
+        let unit = try await IdentitySessionUnit.make()
+        try await unit.setGlobal("m.identity_server", content: #"{"base_url":"https://id.example.org"}"#)
+        let validation = IdentityValidation(identity: unit.session)
+        let opened = try await validation.requestEmail("alice@example.org", interaction: .none, trace: TraceID.random())
+
+        // Act
+        let resent = try await validation.resend(opened, interaction: .none, trace: TraceID.random())
+        let again = try await validation.resend(resent, interaction: .none, trace: TraceID.random())
+
+        // Assert
+        let bodies = try unit.server.requests.filter { $0.operation == .identityEmailRequestTokenV2 }.map {
+            try IdentityRequestEmailValidation(json: try JSONDocument.parse(Array($0.body.utf8)).root)
+        }
+        #expect(bodies.map(\.sendAttempt) == [1, 2, 3])
+        #expect(Set(bodies.map(\.clientSecret)) == [opened.contact.clientSecret])
+        #expect(bodies.map(\.email) == ["alice@example.org", "alice@example.org", "alice@example.org"])
+        #expect(again.contact.clientSecret == opened.contact.clientSecret)
+        #expect(again.sendAttempt == 3)
+        #expect(again.target == .email("alice@example.org"))
+    }
+
     /// With the identity server turned off, or moved to another server after the address was validated, the bind sends
     /// nothing to the homeserver and ends with the refusal's code.
     @Test func bindIsRefusedWhenIdentityServerDisabledOrChanged() async throws {
