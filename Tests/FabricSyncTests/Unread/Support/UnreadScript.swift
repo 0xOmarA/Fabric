@@ -45,14 +45,25 @@ struct UnreadScript {
         }
     }
 
-    /// The counts the store reports, as shapes keyed like the model's.
-    func storedShapes() async throws -> ShapeSet {
-        guard case .counted(let counts) = try await fixture.counts(Self.room) else {
+    /// The thread roots of the server's history, by index.
+    var threadRoots: [Int] {
+        Set(model.server.compactMap { if case .thread(let root) = $0.scope { root } else { nil } }).sorted()
+    }
+
+    /// One read of what a step compares: the counts, the keys of every server event, the thread roots and the read
+    /// positions, and the audit (one reader transaction per step, whatever the history's length).
+    func snapshot() async throws -> UnreadSnapshot {
+        try await fixture.snapshot(Self.room, events: model.server.map(\.id), threadRoots: threadRoots.map { try EventId("$e\($0)") })
+    }
+
+    /// The counts of `snapshot`, as shapes keyed like the model's.
+    func storedShapes(_ snapshot: UnreadSnapshot) throws -> ShapeSet {
+        guard case .counted(let counts) = snapshot.counts else {
             throw UnreadFixtureError.notCounted
         }
         var threads: [Int: CountShape] = [:]
-        for root in Set(model.server.compactMap { if case .thread(let root) = $0.scope { root } else { nil } }) {
-            guard let nid = try? await fixture.nid(try EventId("$e\(root)")), let thread = counts.threads[nid] else {
+        for root in threadRoots {
+            guard let nid = snapshot.rootNids[try EventId("$e\(root)")], let thread = counts.threads[nid] else {
                 continue
             }
             threads[root] = CountShape(thread)

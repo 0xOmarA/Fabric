@@ -28,9 +28,10 @@ struct UnreadPropertyTests {
         // Act
         for step in 0..<Self.steps {
             try await script.step()
-            let stored = try await script.storedShapes()
+            let snapshot = try await script.snapshot()
+            let stored = try script.storedShapes(snapshot)
             let expected = script.expectedShapes()
-            let audited = try await script.fixture.auditMatches(UnreadScript.room)
+            let audited = snapshot.audited
             if stored != expected || !audited {
                 mismatches.append(StepMismatch(step: step, stored: stored, expected: expected, audited: audited))
             }
@@ -53,8 +54,9 @@ struct UnreadPropertyTests {
         // Act
         for step in 0..<Self.steps {
             try await script.step()
-            try await ledger.observe(script)
-            let stored = try await script.storedShapes()
+            let snapshot = try await script.snapshot()
+            try ledger.observe(script.model, snapshot)
+            let stored = try script.storedShapes(snapshot)
             let open = ledger.openCounts()
             let notify = stored.threads.mapValues(\.notify).merging([LedgerScope.main.key: stored.main.notify]) { $1 }
             let comparable = open.filter { $0.value > 0 }
@@ -115,16 +117,15 @@ enum LedgerScope: Sendable, Hashable {
 }
 
 /// A minimal notification ledger: every placed notifying event of someone else is a candidate; a candidate is
-/// withdrawn when the effective read position of its timeline, asked from the store, reaches its key.
+/// withdrawn when the effective read position of its timeline, read from the step's store snapshot, reaches its key.
 struct LedgerStub {
     /// Candidates by server index, with their timeline and state.
     private var candidates: [Int: LedgerCandidate] = [:]
     /// Candidates that went from withdrawn back to open (must stay zero).
     private(set) var reopened = 0
 
-    /// Adds new candidates and re-evaluates every candidate against the current read positions.
-    mutating func observe(_ script: UnreadScript) async throws {
-        let model = script.model
+    /// Adds the model's new candidates and re-evaluates every candidate against the read positions of `snapshot`.
+    mutating func observe(_ model: UnreadModel, _ snapshot: UnreadSnapshot) throws {
         for event in model.server where model.delivered.contains(event.index) && event.kind.counts && model.notifies(event) {
             if candidates[event.index] == nil {
                 let scope: LedgerScope =
@@ -135,21 +136,13 @@ struct LedgerStub {
                 candidates[event.index] = LedgerCandidate(scope: scope, state: .open)
             }
         }
-        var positions: [LedgerScope: ReadPositionResult] = [:]
         for (index, candidate) in candidates.sorted(by: { $0.key < $1.key }) {
-            let position: ReadPositionResult
-            if let known = positions[candidate.scope] {
-                position = known
-            } else {
-                let scope: TimelineScope =
-                    switch candidate.scope {
-                    case .main: .main
-                    case .thread(let root): .thread(root: try await script.fixture.nid(try EventId("$e\(root)")))
-                    }
-                position = try await script.fixture.position(UnreadScript.room, scope: scope)
-                positions[candidate.scope] = position
-            }
-            let key = try #require(try await script.fixture.orderKey(of: "$e\(index)"))
+            let position: ReadPositionResult =
+                switch candidate.scope {
+                case .main: snapshot.mainPosition
+                case .thread(let root): try #require(snapshot.threadPositions[try EventId("$e\(root)")])
+                }
+            let key = try #require(snapshot.keys[try EventId("$e\(index)")])
             let covered: Bool =
                 switch position {
                 case .beforeEverything: false

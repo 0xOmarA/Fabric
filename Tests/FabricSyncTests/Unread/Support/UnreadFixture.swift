@@ -162,6 +162,49 @@ struct UnreadFixture {
         }
     }
 
+    /// Everything one step of a property test compares, read in one transaction: the room's counts, the main-sequence
+    /// keys of `events` that have one, the integers of the interned `threadRoots`, the effective read positions of
+    /// main and of each interned thread root, and whether the stored rows equal a rebuild.
+    func snapshot(_ room: RoomId, events: [EventId], threadRoots: [EventId]) async throws -> UnreadSnapshot {
+        let counts = counts
+        return try await read { txn throws(StoreFailure) in
+            var keys: [EventId: OrderKey] = [:]
+            for event in events {
+                if let bytes = try txn.query(MainKeyProbe.ofEvent, event.rawValue).first {
+                    keys[event] = try Self.orderKey(bytes)
+                }
+            }
+            var roots: [EventId: EventNid] = [:]
+            for root in threadRoots {
+                if case .interned(let reference) = try txn.lookup(root) {
+                    roots[root] = reference.nid
+                }
+            }
+            var threadPositions: [EventId: ReadPositionResult] = [:]
+            let mainPosition: ReadPositionResult
+            if case .interned(let roomNid) = try txn.lookup(room) {
+                mainPosition = try ReadPosition.effective(room: roomNid, scope: .main, account: Self.me, in: txn)
+                for (root, nid) in roots {
+                    threadPositions[root] = try ReadPosition.effective(room: roomNid, scope: .thread(root: nid), account: Self.me, in: txn)
+                }
+            } else {
+                mainPosition = .beforeEverything
+            }
+            return UnreadSnapshot(
+                counts: try UnreadRead.counts(of: room, account: Self.me, in: txn), keys: keys, rootNids: roots, mainPosition: mainPosition,
+                threadPositions: threadPositions, audited: try counts.digest(.room(room), from: txn) == counts.storedDigest(.room(room), in: txn))
+        }
+    }
+
+    /// An order key from stored bytes; malformed bytes are a corrupt row.
+    private static func orderKey(_ bytes: [UInt8]) throws(StoreFailure) -> OrderKey {
+        do {
+            return try OrderKey(bytes: bytes)
+        } catch {
+            throw StoreFailure.constraint(ConstraintName(kind: .storeInvariant, detail: "malformed order key \(bytes)"))
+        }
+    }
+
     /// The effective read position of a scope.
     func position(_ room: RoomId, scope: TimelineScope) async throws -> ReadPositionResult {
         try await read { txn throws(StoreFailure) in
@@ -240,6 +283,22 @@ enum ReceiptThreadText: Sendable {
         case .thread(let root): root.rawValue
         }
     }
+}
+
+/// One step's reads of `UnreadFixture.snapshot`, all from one snapshot.
+struct UnreadSnapshot: Sendable {
+    /// The room's counts.
+    let counts: RoomCountsReading
+    /// The main-sequence keys of the asked events that are placed in main.
+    let keys: [EventId: OrderKey]
+    /// The integers of the asked thread roots that are interned.
+    let rootNids: [EventId: EventNid]
+    /// The effective read position of main.
+    let mainPosition: ReadPositionResult
+    /// The effective read position of each interned thread root's thread.
+    let threadPositions: [EventId: ReadPositionResult]
+    /// Whether the stored count rows equal a rebuild (the projection audit, BB-A9).
+    let audited: Bool
 }
 
 /// Why the fixture could not answer.
