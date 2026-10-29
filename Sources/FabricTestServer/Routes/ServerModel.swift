@@ -124,6 +124,25 @@ package final class ServerModel: Sendable {
         state.withLock { $0.guestForbidden }
     }
 
+    // MARK: Stimuli
+
+    /// Queues a to-device event of `type` with `content` from `sender` for `recipient`'s device, as if `sender` had
+    /// sent it now, and answers the recipient's parked `/sync`: a message that arrives late, or one the test writes.
+    package func deliverToDevice(type: String, content: JSONValue, from sender: UserId, to recipient: ModelAccount) {
+        let device = DeviceRef(user: recipient.userId.rawValue, device: recipient.deviceId.rawValue)
+        server.update { context in
+            state.withLock { state in
+                guard let index = state.deviceIndex(device) else {
+                    return
+                }
+                let message = QueuedToDevice(
+                    position: state.nextPosition(), sender: sender.rawValue, type: type, content: content)
+                state.devices[index].toDevice.append(message)
+                state.wake(&context)
+            }
+        }
+    }
+
     // MARK: Inspection
 
     /// The one-time keys `account`'s device has left.
