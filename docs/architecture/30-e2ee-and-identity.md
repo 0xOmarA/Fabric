@@ -3691,7 +3691,10 @@ cannot be invited (identity servers store invitations for email only,
 server URL, the medium and the address; the `invite_3pid` object is built with
 the session's credentials when the request is made, so no token reaches the
 inbox, the intent or the store. Each address gets its result
-(`invitingUser`, `invitingByAddress`, `notInvitable`, `notRecorded`).
+(`invitingUser(user, receipt)`, `invitingByAddress(receipt)`, `notInvitable`,
+`notRecorded`); the receipt is the command that carries the invitation (the
+creation's, for a new room), which the sheet follows to the server's answer, a
+refusal of the session included.
 
 ---
 
