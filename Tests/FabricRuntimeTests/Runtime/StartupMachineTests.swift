@@ -10,7 +10,7 @@ import Testing
 struct StartupMachineTests {
     /// The fault matrix: each case's milestone, the virtual time it took and the background bounds it started.
     @Test
-    func startupFaultMatrixEndsWithinItsBoundsOfManualTime() async {
+    func startupFaultMatrixReachesUiOrErrorWithin5s() async {
         // Arrange
         let cases: [StartupCase] = [
             StartupCase("healthy", lock: .answer(.acquired), readers: .answer(.ready)),
