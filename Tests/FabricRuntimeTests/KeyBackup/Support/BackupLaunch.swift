@@ -47,9 +47,10 @@ struct BackupLaunch: Sendable {
     /// Starts a process runtime that owns a signed-in account of `access`; the server's wall clock reads the instant the
     /// launch tells the account's homeserver clock, so the `Date` of an answer never moves that clock.
     static func start(access: AccountAccess = .member) async throws -> BackupLaunch {
-        let server = MemoryHomeserver(time: ManualTimeSource(), epoch: PolicyLaunch.now)
+        let time = ManualTimeSource()
+        let server = MemoryHomeserver(time: time, epoch: PolicyLaunch.now)
         server.answerAlways(Self.roomRestore, with: .response(.ok(["sessions": .object(JSONObject())])))
-        let unit = try await RuntimeUnit.make(sender: server.sender(time: .system))
+        let unit = try await RuntimeUnit.make(sender: server.sender(time: time.timeSource))
         let account = try await unit.signIn(access: access)
         return BackupLaunch(server: server, launch: try await PolicyLaunch.start(unit, account: account))
     }
