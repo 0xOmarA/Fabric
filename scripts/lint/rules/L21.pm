@@ -10,7 +10,8 @@
 # - no condition trait (`.enabled(if:)`, `.disabled(if:)`) outside scripts/allow/L21.txt, whose entries are the
 #   opt-in suites (keychain, gui, platform, report), the child-process entry points their parent test starts and the
 #   generators the owner runs by hand: any other gate reads the environment to skip a test on some runs;
-# - in scripts/test.sh, no `--no-parallel` outside the serial flag of `cost` (`COST_SERIAL=(--no-parallel)`).
+# - in scripts/test.sh, no `--no-parallel` outside the serial flag `COST_SERIAL=(--no-parallel)`, which `cost` and
+#   admission's serial pass use (CR-W13-47).
 #
 # Each Swift finding's symbol is the marker it names or, for a trait, the declaration it applies to (the test
 # function or suite after the attribute), so an allowlist or debt entry lifts one trait, and the debt ratchet refuses
@@ -44,7 +45,7 @@ my $TRAIT = qr/(?:(?<![A-Za-z0-9_)\]?!>])|(?<![A-Za-z0-9_])(?:Trait|SuiteTrait|T
 my $TIME_LIMIT = qr/${TRAIT}\s*(timeLimit)\s*\(/a;
 my $CONDITION = qr/${TRAIT}\s*(enabled|disabled)\s*\(\s*if\s*:/a;
 
-# The serial flag of `cost`, the one `--no-parallel` test.sh may hold.
+# The serial flag of `cost` and of admission's serial pass, the one `--no-parallel` test.sh may hold.
 my $COST_SERIAL = qr/^\s*COST_SERIAL=\(--no-parallel\)\s*$/;
 
 # test_sh_findings($root): the findings of scripts/test.sh, or none when the root has no such file.

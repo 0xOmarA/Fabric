@@ -164,7 +164,7 @@ struct SettingsIntegrationTests {
     private static func read(_ owner: AdminOwner, _ home: RoomId) async throws -> SettingsOutcome {
         try await owner.read { snapshot throws(StoreFailure) in
             SettingsOutcome(
-                packs: try ImagePacks.available(in: home, spaces: [], in: snapshot), guests: try RoomGuestAccess.read(of: home, in: snapshot),
+                packs: try ImagePacks.available(in: home, in: snapshot), guests: try RoomGuestAccess.read(of: home, in: snapshot),
                 acl: try ServerACLDisplay.read(of: home, in: snapshot), invites: try InvitePermissionSetting.read(in: snapshot),
                 emoji: try RecentEmojiOrder.read(in: snapshot))
         }

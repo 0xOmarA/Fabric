@@ -33,12 +33,12 @@ struct SendRecording {
             }
             try MemberListApply.apply(events, room: payload.room, fetch: fetch, in: &txn)
             return .next(.awaitPrerequisites, payload.at(.fresh))
-        case (.createMedia, .created(let uri)):
+        case (.createMedia, .created(let reserved)):
             return try uploads(payload, in: &txn) { uploads in
                 if case .file(let thumbnail) = uploads.thumbnail, case .pending = thumbnail.state {
-                    return uploads.withThumbnail(.file(FileUpload(staged: thumbnail.staged, state: .created(uri))))
+                    return uploads.withThumbnail(.file(thumbnail.with(.created(reserved))))
                 }
-                return uploads.withFile(.created(uri))
+                return uploads.withFile(.created(reserved))
             }
         case (.createMedia, .createUnrecognized):
             return try uploads(payload, in: &txn) { $0.direct() }
@@ -47,7 +47,7 @@ struct SendRecording {
                 guard case .file(let thumbnail) = uploads.thumbnail else {
                     return uploads
                 }
-                return uploads.withThumbnail(.file(FileUpload(staged: thumbnail.staged, state: .uploaded(uri))))
+                return uploads.withThumbnail(.file(thumbnail.with(.uploaded(uri))))
             }
         case (.uploadThumbnail, .thumbnailSkipped):
             return try uploads(payload, in: &txn) { uploads in
@@ -58,6 +58,10 @@ struct SendRecording {
             }
         case (.uploadFile, .uploaded(let uri)):
             return try uploads(payload, in: &txn) { $0.withFile(.uploaded(uri)) }
+        case (.uploadThumbnail, .mediaExpired):
+            return try thumbnailExpired(payload, in: &txn)
+        case (.uploadFile, .mediaExpired):
+            return try fileExpired(payload, in: &txn)
         case (.transmit, .sent(let event)):
             try sent(event, payload, in: &txn)
             return .succeeded
@@ -85,6 +89,46 @@ struct SendRecording {
         }
         try OutgoingRows.setPhase(.failed(failure), of: record, in: &txn)
         return .failed(SendCodes.terminal(code))
+    }
+
+    /// The thumbnail's media ID expired (R181): it gets a new one rather than being skipped, unless its replacement
+    /// expired too without the user's Try Again since, when the message goes out without it, as after a refusal (C91).
+    private func thumbnailExpired(_ payload: SendRoomEventPayload, in txn: inout WriteTransaction) throws(StoreFailure) -> Result {
+        guard case .files(let current) = payload.media, case .file(let thumbnail) = current.thumbnail else {
+            return .failed(.localFault)
+        }
+        let retried = try retriedSinceFailure(payload, in: txn)
+        return try uploads(payload, in: &txn) { uploads in
+            switch thumbnail.afterExpiry(retried: retried) {
+            case .replace(let renewed): uploads.withThumbnail(.file(renewed))
+            case .exhausted: uploads.withThumbnail(.skipped(thumbnail))
+            }
+        }
+    }
+
+    /// The file's media ID expired (R181): it gets a new one from `createMedia`, unless its replacement expired too
+    /// without the user's Try Again since, when the item fails with `M_NOT_FOUND` and waits for the user (C54), so a
+    /// server that lets every ID expire never makes the send loop.
+    private func fileExpired(_ payload: SendRoomEventPayload, in txn: inout WriteTransaction) throws(StoreFailure) -> Result {
+        guard case .files(let current) = payload.media else {
+            return .failed(.localFault)
+        }
+        switch current.file.afterExpiry(retried: try retriedSinceFailure(payload, in: txn)) {
+        case .replace(let renewed):
+            return try uploads(payload, in: &txn) { $0.withFile(renewed) }
+        case .exhausted:
+            return .failed(SendCodes.terminal(SendCodes.notFound))
+        }
+    }
+
+    /// Whether the user's Try Again reopened the item since its last failure: `retry` shows the row `queued`, and every
+    /// media step's recording shows it `uploading`, so a row still `queued` at an upload's answer was retried and has not
+    /// recorded a step since (DC 12.7).
+    private func retriedSinceFailure(_ payload: SendRoomEventPayload, in txn: borrowing WriteTransaction) throws(StoreFailure) -> Bool {
+        guard case .found(let record) = try OutgoingRows.record(of: payload.transaction, in: txn) else {
+            return false
+        }
+        return record.phase == .queued
     }
 
     /// Applies `change` to the uploads and moves to the next media step, or to the freezing path once every file

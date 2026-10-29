@@ -2,6 +2,7 @@ package import FabricAccount
 internal import FabricAPI
 package import FabricCore
 package import FabricMedia
+internal import FabricNet
 package import FabricRuntime
 package import FabricStore
 package import FabricSync
@@ -13,7 +14,8 @@ internal import os
 /// authenticated idempotent read any process may make, backbone 3.4), decoding through the process's one decode gate
 /// into its one decoded-image cache, and importing this device's own staged uploads instead of downloading them again
 /// (DC's `OutgoingMediaRecords`, through `StagedUploads`); and the preparer that stages a file the user sends as
-/// ciphertext before the send command exists (ES 1.5.7).
+/// ciphertext before the send command exists (ES 1.5.7), limited by the server's `m.upload.size` as the account's stored
+/// facts hold it when the file is prepared, so a refresh's limit applies to the next file (R031).
 ///
 /// The repository starts with the media endpoint generation of the account's stored server facts (C92, ES 1.2.5) and
 /// follows every later change to them (`ServerFactsFollower`): a server that advertises v1.11 or later is asked only at
@@ -32,8 +34,10 @@ nonisolated package struct AccountMedia: Sendable {
     package let repository: MediaRepository
     /// The account's disk cache.
     package let cache: DiskMediaCache
-    /// Stages the files the user sends.
-    package let preparer: MediaPreparer
+    /// `accounts/<key>/staging/`, where the preparer stages the files the user sends.
+    private let staging: URL
+    /// The UI's readers, where the preparer's limit is read.
+    private let readers: ReaderPool
     /// Where this process's decrypted and rewritten files live while they are used.
     package let temporary: TemporaryPlaintextArea
     /// Keeps the repository's endpoint generation on the stored server facts.
@@ -51,7 +55,8 @@ nonisolated package struct AccountMedia: Sendable {
         let cache = DiskMediaCache(directory: paths.mediaCache)
         self.cache = cache
         self.temporary = temporary
-        preparer = MediaPreparer(staging: paths.staging, temporary: temporary, mediaConfig: .unknown(.notYetLoaded))
+        staging = paths.staging
+        self.readers = readers
         let repository = MediaRepository(
             MediaDependencies(
                 scope: .account(account.key), homeserver: account.userId.server, generation: facts.mediaEndpointGeneration(for: account.access),
@@ -60,6 +65,20 @@ nonisolated package struct AccountMedia: Sendable {
                 temporary: temporary, time: environment.time))
         self.repository = repository
         follower = ServerFactsFollower(readers: readers, feed: feed, repository: repository, access: account.access)
+    }
+
+    /// The preparer of the next file the user sends, limited by the media configuration of the account's stored server
+    /// facts as they are now (C91): a file over the server's `m.upload.size` is refused before anything is staged. A
+    /// store that cannot be read now leaves the limit unknown, and the send's `checkLimits` step reads it again.
+    package func preparer() async -> MediaPreparer {
+        let mediaConfig: Knowledge<MediaConfig>
+        do {
+            mediaConfig = try await readers.read { snapshot throws(StoreFailure) in try ServerFactsRecord.read(in: snapshot) }.value.values.mediaConfig
+        } catch {
+            Log.media.error("stored server facts unreadable for an upload limit: \(String(describing: error), privacy: .public)")
+            mediaConfig = .unknown(.notYetLoaded)
+        }
+        return MediaPreparer(staging: staging, temporary: temporary, mediaConfig: mediaConfig)
     }
 
     /// Runs the repository's fetches, decodes and cache upkeep, purging decoded images on `memoryPressure`, and follows

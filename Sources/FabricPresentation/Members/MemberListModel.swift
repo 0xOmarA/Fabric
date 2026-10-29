@@ -4,14 +4,17 @@ internal import FabricSync
 internal import Observation
 
 /// A room's member list (ES 1.8.2 inspector; DC 9.3): joined then invited members with their disambiguated names,
-/// and whether the list is complete.
+/// whether the list is complete, and the room's pending third-party invitations (`PendingThirdPartyInvites`), which
+/// the full list shows in its Invited group.
 ///
 /// A lazily loaded room's list is partial, and it says so: the model carries DC's `Completeness`, so the view labels
 /// the list "loading all members" instead of presenting a partial list as the room's members (STARTUP-09,
-/// `partialMemberListIsLabelledPartial`). Updates arrive through the per-frame pipeline like every list.
+/// `partialMemberListIsLabelledPartial`). It also fetches on open (DC 9.3): the first read that finds the list partial
+/// asks `loading` once for the room's whole list, and the members then arrive through the feed like any change
+/// (`openingAPartialMemberListLoadsAllMembers`). Updates arrive through the per-frame pipeline like every list.
 ///
 /// ```swift
-/// let members = MemberListModel(room: room, reader: pool, feed: feed, scheduler: scheduler)
+/// let members = MemberListModel(room: room, reader: pool, feed: feed, scheduler: scheduler, loading: surface.memberLoading)
 /// if case .partial = members.coverage { showLoadingAllMembers() }
 /// ```
 package final class MemberListModel: Observable {
@@ -26,10 +29,17 @@ package final class MemberListModel: Observable {
     private let registrar = ObservationRegistrar()
     /// What the list shows.
     private var storedContent = MemberListContent.loading
+    /// Asks for the room's whole member list.
+    private let loading: any MemberListLoading
+    /// Whether this model asked for the whole list yet.
+    private var loadRequest = MemberLoadRequest.notAsked
+    /// The request's task.
+    private let tasks = ModelTasks()
 
-    /// The member list of `room`.
-    package init(room: RoomId, reader: any SnapshotReading, feed: ChangeFeed, scheduler: any FrameScheduling) {
+    /// The member list of `room`, asking `loading` for the whole list when the first read finds it partial.
+    package init(room: RoomId, reader: any SnapshotReading, feed: ChangeFeed, scheduler: any FrameScheduling, loading: any MemberListLoading) {
         self.room = room
+        self.loading = loading
         query = LiveQuery(
             definition: MemberListDefinition(), parameters: MemberListParameters(room: room, rows: PageRows(clamping: Self.pageRows)),
             reader: reader, feed: feed, scheduler: scheduler)
@@ -52,9 +62,32 @@ package final class MemberListModel: Observable {
         }
     }
 
+    /// Whether this model asked for the room's whole member list (tests and diagnostics).
+    package var wholeListRequest: MemberLoadRequest {
+        loadRequest
+    }
+
     /// The query's counts (tests and diagnostics).
     package var statistics: LiveQueryStatistics {
         query.statistics
+    }
+
+    /// The number of requests for the whole list still being recorded: one from the first partial read until
+    /// `loading` returns (tests and diagnostics), so a driver knows when the ask, if any, is in the account's inbox.
+    package var runningTasks: Int {
+        tasks.count
+    }
+
+    /// The store version the shown list was read at (tests and diagnostics), so a driver can tell whether the list
+    /// shows a commit it knows of.
+    package var shownVersion: ShownVersion {
+        query.shownVersion
+    }
+
+    /// Reads the list again at the next frame though no commit asked for it (tests and diagnostics: a driver that knows
+    /// a store version gets a read at or after it, whichever commits touched the list).
+    package func refresh() {
+        query.refresh()
     }
 
     /// Grows the page when more members exist.
@@ -78,18 +111,43 @@ package final class MemberListModel: Observable {
         registrar.withMutation(of: self, keyPath: \.content) {
             storedContent = next
         }
+        if case .loaded(let output) = next, case .partial = output.coverage, case .notAsked = loadRequest {
+            loadRequest = .asked
+            let loading = self.loading
+            let room = self.room
+            tasks.spawn {
+                await loading.loadAllMembers(of: room)
+            }
+        }
     }
 }
 
-/// The member list's live query: the page and the coverage in one snapshot, rebuilt when the room's membership or
-/// its names change.
+/// Asks the account's owner for a room's whole member list (DC 9.3 "fetch on open"; spec "Lazy-loading room members"):
+/// the composition submits `sync.loadMembers`, which the owner runs unless the list is already complete or a loading
+/// of the room is live. The member list asks when it opens on a partial list, the composer when a mention completion
+/// starts in a partial room.
+package protocol MemberListLoading: Sendable {
+    /// Requests `room`'s whole member list; returns once the request is recorded (or could not be).
+    func loadAllMembers(of room: RoomId) async
+}
+
+/// Whether a member list asked for its room's whole list.
+nonisolated package enum MemberLoadRequest: Sendable, Equatable {
+    /// Not yet: no read found the list partial.
+    case notAsked
+    /// Asked once; the members arrive through the feed.
+    case asked
+}
+
+/// The member list's live query: the page, the coverage and the pending third-party invitations in one snapshot, rebuilt
+/// when the room's membership, its names or its state (third-party invitations and the tokens that bind them) change.
 nonisolated package struct MemberListDefinition: LiveQueryDefinition {
     /// The definition.
     package init() {}
 
-    /// Membership and the summary projection's member names.
+    /// Membership, the summary projection's member names, and room state for the third-party invitations.
     package var interest: Set<InputKind> {
-        [.membership, .summary]
+        [.membership, .summary, .roomState]
     }
 
     /// Changes inside the list's room concern it.
@@ -102,14 +160,17 @@ nonisolated package struct MemberListDefinition: LiveQueryDefinition {
         guard case .interned(let nid) = try snapshot.lookup(parameters.room),
             let coverage = try snapshot.query(MemberCoverageQuery.ofRoom, nid.value).first
         else {
-            return MemberListPage(members: [], completeness: .partial(.notYetLoaded), present: .notCounted, more: .complete)
+            return MemberListPage(
+                members: [], completeness: .partial(.notYetLoaded), present: .notCounted, more: .complete,
+                pendingInvites: try PendingThirdPartyInvites.read(of: parameters.room, in: snapshot))
         }
         let limit = try parameters.rows.limit()
         let rows = try snapshot.query(MemberPageQuery.present, FabricStore.Parameters(nid.value, limit.probe))
         let page = Array(rows.prefix(limit.value))
         return MemberListPage(
             members: page.map { MemberListItem(row: $0) }, completeness: coverage.completeness,
-            present: coverage.present.map(MemberCount.counted) ?? .notCounted, more: rows.count > limit.value ? .available : .complete)
+            present: coverage.present.map(MemberCount.counted) ?? .notCounted, more: rows.count > limit.value ? .available : .complete,
+            pendingInvites: try PendingThirdPartyInvites.read(of: parameters.room, in: snapshot))
     }
 
     /// The items and their diff.
@@ -124,7 +185,8 @@ nonisolated package struct MemberListDefinition: LiveQueryDefinition {
             case .complete: .complete
             case .partial(let reason): .partial(reason)
             }
-        return MemberListOutput(items: page.members, diff: diff, coverage: coverage, present: page.present, more: page.more)
+        return MemberListOutput(
+            items: page.members, diff: diff, coverage: coverage, present: page.present, more: page.more, pendingInvites: page.pendingInvites)
     }
 }
 
@@ -146,6 +208,8 @@ nonisolated package struct MemberListPage: Sendable {
     package let present: MemberCount
     /// Whether more members follow the page.
     package let more: PageMore
+    /// The room's pending third-party invitations.
+    package let pendingInvites: PendingThirdPartyInvites
 }
 
 /// One member as the list shows it.
@@ -188,6 +252,8 @@ nonisolated package struct MemberListOutput: Sendable {
     package let present: MemberCount
     /// Whether more members follow.
     package let more: PageMore
+    /// The room's pending third-party invitations, for the Invited group.
+    package let pendingInvites: PendingThirdPartyInvites
 }
 
 /// Whether a shown member list is the room's complete list (backbone 5.5; STARTUP-09).

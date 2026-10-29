@@ -8,9 +8,11 @@ internal import FabricStore
 ///
 /// Candidates are main-sequence events (thread replies excluded) of the display types `m.room.message`,
 /// `m.room.encrypted`, `m.sticker`, `m.poll.start`, call invites, the user's own membership changes and
-/// invites. A redacted event, an edit (`m.replace`), an event decrypted to another type, every other state event
-/// and an `m.server_notice` message in a room without the `m.server_notice` tag (DC 9.9, which the timeline hides)
-/// are not candidates. A candidate shows its effective (edited) content, the user's queued edit winning while it
+/// invites. A redacted event, an edit (`m.replace`), an event decrypted to another type, every other state event,
+/// an `m.server_notice` message in a room without the `m.server_notice` tag (DC 9.9, which the timeline hides) and a
+/// message event whose sender is in `ignored_user` (DC 9.9 "Ignored users": the timeline hides it, and
+/// `ignore_users.md` asks clients to hide an ignored user's earlier content) are not candidates; an ignored user's
+/// state candidates (an invite they sent) still are, since the specification keeps state events visible. A candidate shows its effective (edited) content, the user's queued edit winning while it
 /// exists, except that an edit into a server notice outside the notices room is ignored, as the timeline ignores
 /// it; an undecryptable candidate shows the "encrypted message" state until it decrypts.
 /// The preview text is the rich-text pipeline's preview projection (reply fallbacks stripped, at most
@@ -42,6 +44,9 @@ package enum LatestEvent {
     /// no preview text is produced here.
     static func qualification(of head: LatestEventHead) -> LatestQualification {
         guard case .none = head.redaction, head.timeline == .main else {
+            return .notCandidate
+        }
+        if case .ignored = head.sender, head.stateKey == nil {
             return .notCandidate
         }
         switch head.payload {
@@ -207,6 +212,8 @@ package struct LatestEventInput: Sendable {
     /// The previous membership of a member event (`unsigned.prev_content.membership`), when stated; compared
     /// with the event's own `content.membership` to tell a membership change from a profile change.
     package let previousMembership: MembershipState?
+    /// Whether the account ignores the event's sender.
+    package let sender: LatestSender
     /// The account's user.
     package let ownUser: UserId
     /// Whether the room is the server-notices room, whose `m.server_notice` messages alone are what they claim.
@@ -215,7 +222,7 @@ package struct LatestEventInput: Sendable {
     /// An input from its parts.
     package init(
         redaction: LatestRedaction, timeline: LatestTimeline, stateKey: String?, payload: LatestPayload, relation: LatestRelation,
-        effectiveContent: JSONView?, previousMembership: MembershipState?, ownUser: UserId, serverNotices: ServerNoticeRoom
+        effectiveContent: JSONView?, previousMembership: MembershipState?, sender: LatestSender, ownUser: UserId, serverNotices: ServerNoticeRoom
     ) {
         self.redaction = redaction
         self.timeline = timeline
@@ -224,6 +231,7 @@ package struct LatestEventInput: Sendable {
         self.relation = relation
         self.effectiveContent = effectiveContent
         self.previousMembership = previousMembership
+        self.sender = sender
         self.ownUser = ownUser
         self.serverNotices = serverNotices
     }
@@ -232,7 +240,7 @@ package struct LatestEventInput: Sendable {
     var head: LatestEventHead {
         LatestEventHead(
             redaction: redaction, timeline: timeline, stateKey: stateKey, payload: payload, relation: relation,
-            previousMembership: previousMembership, ownUser: ownUser, serverNotices: serverNotices)
+            previousMembership: previousMembership, sender: sender, ownUser: ownUser, serverNotices: serverNotices)
     }
 }
 
@@ -251,10 +259,20 @@ struct LatestEventHead: Sendable {
     let relation: LatestRelation
     /// The previous membership of a member event, when stated.
     let previousMembership: MembershipState?
+    /// Whether the account ignores the event's sender.
+    let sender: LatestSender
     /// The account's user.
     let ownUser: UserId
     /// Whether the room is the server-notices room (DC 9.9).
     let serverNotices: ServerNoticeRoom
+}
+
+/// Whether the account ignores an event's sender (`ignored_user`, DC 9.9).
+package enum LatestSender: Sendable, Equatable {
+    /// The sender is not in the account's ignore list.
+    case shown
+    /// The sender is in the account's ignore list: only their state events can be candidates.
+    case ignored
 }
 
 /// Whether an event is redacted.

@@ -279,6 +279,12 @@ package final class AccountSession {
         return migrationBanner
     }
 
+    /// Shared Conversations of `user` for the profile (ES 1.8.1): the surface's model under the account's current
+    /// capabilities, so a guest sends nothing and the server is asked only from v1.19 (R045, R091).
+    package func makeMutualRooms(with user: UserId) -> MutualRoomsModel {
+        surface.makeMutualRooms(with: user, capabilities: capabilities.current)
+    }
+
     /// The room list chose `room`: it opens at its live end, unless it is already shown.
     package func open(_ room: RoomId, origin: OpenOrigin) {
         if case .room(let current, _, _) = shown, current == room {
@@ -295,7 +301,8 @@ package final class AccountSession {
         let composer = ComposerController(
             configuration: ComposerConfiguration(
                 model: ComposerModel(room: room, sender: surface.sends, capabilities: capabilities, rules: .live(model.roomCapabilities)),
-                draftKey: DraftKey(account: surface.key, room: room, thread: thread), drafts: services.drafts, suggestions: SlashCommandSuggestions(),
+                draftKey: DraftKey(account: surface.key, room: room, thread: thread), drafts: services.drafts,
+                suggestions: ComposerSuggestions(room: room, loading: surface.memberLoading),
                 time: .system, presentation: services.presentation))
         composer.signalSink = composing
         if case .room(let previous, _, _) = shown {

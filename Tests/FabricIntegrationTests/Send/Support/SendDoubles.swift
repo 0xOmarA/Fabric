@@ -153,7 +153,7 @@ struct FixedUploadLimit: UploadLimitSource {
     let limit: UploadLimit
 
     /// The limit.
-    func uploadLimit() -> UploadLimit {
+    func uploadLimit(in txn: borrowing WriteTransaction) -> UploadLimit {
         limit
     }
 }

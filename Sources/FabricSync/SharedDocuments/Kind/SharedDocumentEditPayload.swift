@@ -208,8 +208,8 @@ extension SharedDocumentEdit {
         switch self {
         case .keyBackup, .secretStorageKey, .secret, .defaultKey, .rollbackMarker:
             .identity
-        case .direct, .ignoredUsers, .recentEmoji, .invitePermission, .imagePackRooms, .powerLevels, .pinnedEvents, .serverACL, .spaceChild,
-            .topic, .pushRule, .roomTags:
+        case .direct, .ignoredUsers, .recentEmoji, .invitePermission, .imagePackRooms, .powerLevels, .pinnedEvents, .imagePack, .serverACL,
+            .spaceChild, .topic, .pushRule, .roomTags:
             .user
         }
     }
