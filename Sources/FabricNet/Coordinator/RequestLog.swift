@@ -81,6 +81,7 @@ extension AuthenticationFailure {
         case .refreshRejected: "refreshRejected"
         case .accountRestricted: "accountRestricted"
         case .notSignedIn: "notSignedIn"
+        case .identityTokenRejected: "identityTokenRejected"
         }
     }
 }

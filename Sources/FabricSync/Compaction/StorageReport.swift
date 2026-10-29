@@ -183,6 +183,7 @@ package enum StorageClass: Sendable, Hashable, CaseIterable {
         "guest_upgrade": .bookkeeping,
         "account": .crypto,
         "pending_server_logout": .crypto,
+        "identity_session": .crypto,
         "room_ref": .interning,
         "user_ref": .interning,
         "event_ref": .interning,

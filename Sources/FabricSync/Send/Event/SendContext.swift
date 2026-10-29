@@ -50,11 +50,14 @@ package struct SendContext: Sendable {
     /// The clock of readiness bounds.
     package let time: TimeSource
 
+    /// The account's identity session, which a room created with addresses takes its identity server credentials from.
+    package let identity: IdentityReach
+
     /// A context from its parts.
     package init(
         device: OwnDevice, sender: any RequestSender, transfers: any TransferSender, facts: any RoomFactsSource, encryption: EncryptionService,
         verification: VerificationService, custody: any SendCustody, readers: ReaderPool, feed: ChangeFeed, staging: URL, temporary: TemporaryPlaintextRoot,
-        uploadLimit: any UploadLimitSource, homeserverClock: any HomeserverClock, time: TimeSource
+        uploadLimit: any UploadLimitSource, homeserverClock: any HomeserverClock, time: TimeSource, identity: IdentityReach = .notComposed
     ) {
         self.device = device
         self.sender = sender
@@ -70,6 +73,7 @@ package struct SendContext: Sendable {
         self.uploadLimit = uploadLimit
         self.homeserverClock = homeserverClock
         self.time = time
+        self.identity = identity
     }
 
     /// The account's own user.

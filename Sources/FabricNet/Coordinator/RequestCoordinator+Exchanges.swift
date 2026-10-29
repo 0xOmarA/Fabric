@@ -9,12 +9,12 @@ extension RequestCoordinator {
     /// the wire, how long it took and whether this caller records it. `breaker` is how the request passed
     /// admission; an exchange the request starts keeps it for the record of its outcome.
     func exchange(
-        _ request: PreparedRequest, on homeserver: HomeserverURL, authorization: GrantedAuthorization, attempt: Int,
+        _ request: PreparedRequest, on origin: RequestOrigin, authorization: GrantedAuthorization, attempt: Int,
         breaker: BreakerClearance
     ) async throws(NetworkFailure) -> WireResult {
         let url: URL
         do {
-            url = try request.url(on: homeserver)
+            url = try request.url(on: origin)
         } catch {
             throw .localFault(.unbuildableRequest(error))
         }

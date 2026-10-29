@@ -80,6 +80,11 @@ nonisolated package struct AccountSurface: Sendable {
     package let ignoredUsers: IgnoredUsersBackend
     /// The image-pack editor of the account's rooms (W14.10).
     package let packEditor: ImagePackEditorBackend
+    /// The account's identity features through its owner: the identity question, lookups, invitations by address and
+    /// the validation before a bind (EI 1.37; W14.9, W14.10).
+    package let identity: AccountIdentity
+    /// Settings › Notifications' list of other clients' pushers and the removal of one (PN pusher removal, DC 12.1).
+    package let pushers: PusherSettings
 
     /// The account's key.
     package var key: AccountKey {
@@ -166,7 +171,8 @@ nonisolated package struct AccountSurface: Sendable {
                 pins: AccountPins(user: account.userId, readers: readers, commands: commands, events: events),
                 imagePacks: ImagePackPreferences(readers: readers, commands: commands),
                 ignoredUsers: IgnoredUsersBackend(ownUser: account.userId, readers: readers, commands: commands),
-                packEditor: ImagePackEditorBackend(device: device, readers: readers, commands: commands, coordinator: process.runtime.coordinator)))
+                packEditor: ImagePackEditorBackend(device: device, readers: readers, commands: commands, coordinator: process.runtime.coordinator),
+                identity: AccountIdentity(owner: owner, commands: commands), pushers: PusherSettings(directory: directory, commands: commands)))
     }
 
     /// The account's stored server facts, read from the store the last owner wrote so the first media request already

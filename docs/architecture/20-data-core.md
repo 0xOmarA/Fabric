@@ -3111,6 +3111,8 @@ send never delays a receipt. The agent never originates receipts on its own
 | (internal) carry settings to an upgraded room | `sync.migrateRoomSettings` (9.8) | `.independent` | `userVisible` | creates shared-document edits (13); a guest's copies its held direct flags instead (9.10) |
 | (internal) notification gap fill | `sync.notificationGapFill` (7.4) | `.independent` | `mustSucceed` | local |
 | report, alias, directory visibility, upgrade room | `sync.roomAdmin` | `.independent` | `userVisible` | `response` |
+| invite by email address or phone number (EI 1.37 `AddressInvitations`: each address looked up first at the identity server) | a bound address: `sync.membership` invite of its Matrix user; an unbound email address: `sync.roomAdmin` `inviteByThirdParty(room, ThirdPartyInvitee)`, whose payload holds the identity server URL, medium and address and whose `invite_3pid` gets `id_server` and `id_access_token` from the identity session when the request is made (a refusal ends it before any request with `IdentityRefusal`'s code); in a new room, `sync.createRoom` with `CreateRoomCommand.thirdParty`, its `invite_3pid` built the same way and never stored (CR-W12-84) | as the kinds named | `userVisible` | `response` |
+| remove a pusher (Settings › Notifications, `pusher.yaml` `"kind": null`) | `sync.removePusher` (`RemovePusherCommand(PusherIdentity)`: the app ID and the opaque `PusherKey` the list gave): one `POST /pushers/set` `{"app_id", "pushkey", "kind": null}`, idempotent, `M_NOT_FOUND` is already done (CR-W12-85) | `.independent` | `userVisible` | `response` |
 
 ### 12.2 Lanes and dependencies
 
@@ -3405,6 +3407,8 @@ and a sync of an older value does not clobber the user's in-progress edit
 | `m.secret_storage.default_key` | switchDefault(to:), switchDefault(expected:, to:) | `switchDefault(to:)` writes `to` (latest == `to` succeeds without a PUT). The compare-and-set form: latest == `expected` writes `to`; latest == `to` succeeds without a PUT; anything else is `preconditionFailed(latest)`. `expected: none` means the document is absent or has no `key` (EI 1.28 `setupRecovery`). |
 | `app.fabric.rollback_marker.<device_id>` | advanceMarker(storeId, watermark) | Precondition: latest absent, or the same `store_id` and its watermark ≤ the new one; then writes `{store_id, watermark, v: 1}`, keeping unknown fields; else `preconditionFailed(latest)`, which EI maps to a store retirement (EI 1.7). |
 | `m.key_backup` | set(enabled) | Writes `enabled` as a boolean; unknown keys kept (EI 1.27). |
+| `m.identity_server` | use(url), disable | Writes `base_url` as the chosen `https` URL text or `null`; other keys kept. Written only for the user's answer to the identity question or a choice in Settings, never for a default (EI 1.37; spec "Clients SHOULD NOT update the account data with the default identity server"). |
+| `m.accepted_terms` | accept(urls) | Appends each URL `accepted` lacks, in order, once; earlier URLs and other keys kept; an `accepted` that is not an array parks `documentNeedsAttention` (EI 1.37). |
 
 ---
 
