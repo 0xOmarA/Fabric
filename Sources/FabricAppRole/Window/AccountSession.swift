@@ -57,6 +57,8 @@ package final class AccountSession {
     package let health: AccountHealthBanner
     /// The timeline's image interest in the account's media repository.
     package let mediaInterest: RepositoryMediaInterest
+    /// The inline pictures and custom emotes of the timeline's text, from the account's media repository.
+    package let inlineImages: RepositoryInlineImages
     /// Sends the composer's files.
     package let mediaSends: MediaSends
     /// Fetches the originals the viewers show.
@@ -65,6 +67,8 @@ package final class AccountSession {
     package let viewing: MediaViewing
     /// Where the shown composer's typing notifications go (the composer holds it weakly).
     package let composing: ComposingCommands
+    /// The account's active server notices, followed once the session watches (DC 9.11; W14.13, W14.8).
+    package let serverNotices: AccountServerNotices
     /// The gallery windows open, by room.
     package var galleries: [RoomId: GalleryWindowController] = [:]
     /// Who a call in the shown room would go to, once read.
@@ -85,15 +89,17 @@ package final class AccountSession {
     private var watching = false
 
     /// The session of `surface` in the window whose shared parts are `services`, with the account's `calls`, its Settings
-    /// and health banner over the process's `context`.
-    package init(surface: AccountSurface, services: SessionServices, calls: AccountCalls, context: SessionContext) {
+    /// and health banner over the process's `context`. `capabilities` start from the surface's registry row and server
+    /// facts, and are shared with `calls`, so the session keeps both on the row and the stored facts.
+    package init(surface: AccountSurface, services: SessionServices, calls: AccountCalls, capabilities: LiveCapabilities, context: SessionContext) {
         self.surface = surface
         self.services = services
         self.calls = calls
         access = surface.account.access
-        capabilities = LiveCapabilities(AccountCapabilities(access: surface.account.access, versions: surface.serverFacts.values.versions))
+        self.capabilities = capabilities
         listModel = RoomListModel(
-            account: surface.key, reader: surface.readers, feed: surface.feed, scheduler: services.scheduler, freshness: services.freshness,
+            own: OwnDevice(user: surface.account.userId, device: surface.account.deviceId, account: surface.key), reader: surface.readers, feed: surface.feed,
+            scheduler: services.scheduler, freshness: services.freshness,
             locale: services.locale)
         var opener: (RoomId, OpenOrigin) -> Void = { _, _ in }
         avatars = RepositoryRoomAvatars(repository: surface.media.repository)
@@ -107,14 +113,16 @@ package final class AccountSession {
             choose: { filter in filtered.setFilter(filter) })
         sidebar = SessionSidebarController(rail: rail, list: list)
         actions = RoomActions(
-            user: surface.account.userId, readers: surface.readers, feed: surface.feed, commands: surface.commands, sends: surface.sends,
-            owner: surface.owner)
+            user: surface.account.userId, readers: surface.readers, echoes: surface.echoes, feed: surface.feed, commands: surface.commands,
+            sends: surface.sends, owner: surface.owner)
         mediaInterest = RepositoryMediaInterest(
             repository: surface.media.repository, scale: services.pane.hostWindow?.backingScaleFactor ?? 2, limit: services.downloadLimit)
+        inlineImages = RepositoryInlineImages(repository: surface.media.repository)
         mediaSends = MediaSends(media: surface.media, sends: surface.sends)
         mediaOpener = MediaOpener(files: surface.media.repository)
         viewing = MediaViewing(opener: mediaOpener)
         composing = ComposingCommands(commands: surface.commands, capabilities: capabilities)
+        serverNotices = AccountServerNotices(readers: surface.readers, feed: surface.feed, events: surface.events)
         verifications = AccountVerifications(
             device: OwnDevice(user: surface.account.userId, device: surface.account.deviceId, account: surface.key), readers: surface.readers,
             feed: surface.feed, commands: surface.commands)
@@ -193,8 +201,8 @@ package final class AccountSession {
         }
     }
 
-    /// Starts what the session watches beyond the window's launch content (its verification flows), once the first
-    /// frame is drawn: nothing of it may delay the launch (ES 1.9).
+    /// Starts what the session watches beyond the window's launch content (its verification flows, its health banner and
+    /// its active server notices), once the first frame is drawn: nothing of it may delay the launch (ES 1.9).
     package func startWatching() {
         guard !watching else {
             return
@@ -202,6 +210,7 @@ package final class AccountSession {
         watching = true
         verifications.start()
         health.start()
+        serverNotices.start()
     }
 
     /// Whether the window shows the account's launch content (ES 1.9 steps 3 and 4): the first page of rooms applied to
@@ -285,7 +294,7 @@ package final class AccountSession {
         let model = TimelineModel(context: services.context(for: surface, capabilities: capabilities), room: room, thread: thread, anchor: anchor)
         let composer = ComposerController(
             configuration: ComposerConfiguration(
-                model: ComposerModel(room: room, sender: surface.sends, capabilities: capabilities),
+                model: ComposerModel(room: room, sender: surface.sends, capabilities: capabilities, rules: .live(model.roomCapabilities)),
                 draftKey: DraftKey(account: surface.key, room: room, thread: thread), drafts: services.drafts, suggestions: SlashCommandSuggestions()))
         composer.signalSink = composing
         if case .room(let previous, _, _) = shown {
@@ -418,8 +427,8 @@ package final class AccountSession {
             eventWatch = nil
             return
         }
-        let watch = EventShownWatch(scheduler: services.scheduler, timeline: services.timeline, room: room, event: event) { [weak self] in
-            self?.services.recording.record(.eventShown(room: room, event: event))
+        let watch = EventShownWatch(scheduler: services.scheduler, timeline: services.timeline, room: room, event: event) { [weak self] shown in
+            self?.services.recording.record(.eventShown(room: room, event: shown))
             self?.eventWatch = nil
         }
         eventWatch = watch
@@ -526,7 +535,7 @@ package struct SessionServices {
     /// The timeline context of `surface`'s account, whose rows offer what `capabilities` allow.
     func context(for surface: AccountSurface, capabilities: LiveCapabilities) -> TimelineContext {
         TimelineContext(
-            account: surface.key, ownUser: surface.account.userId, reader: surface.readers, feed: surface.feed, scheduler: scheduler,
+            account: surface.key, ownUser: surface.account.userId, ownDevice: surface.account.deviceId, reader: surface.readers, feed: surface.feed, scheduler: scheduler,
             pagination: surface.pagination, events: surface.events, echoes: surface.echoes, freshness: freshness, warm: warm,
             formatter: TimeFormatter(calendar: .autoupdatingCurrent, locale: locale), capabilities: capabilities)
     }
@@ -534,8 +543,9 @@ package struct SessionServices {
 
 /// Reports once that the timeline shows an event's row (PN-S40: the clicked event is rendered from the store).
 ///
-/// It checks the table at frames while the timeline is still loading and stops when the row is shown or the
-/// timeline shows rows without it, so it never keeps the display link running.
+/// It checks the table at frames while the timeline is still loading or its focus is still being placed (DC 7.5),
+/// and stops when the row is shown or the timeline shows rows without it once the focus settled, so it never keeps
+/// the display link running. The row watched is the one the focus centres: the original when the link named an edit.
 package final class EventShownWatch: FrameClient {
     /// Where frames come from.
     private let scheduler: any FrameScheduling
@@ -545,11 +555,11 @@ package final class EventShownWatch: FrameClient {
     private let room: RoomId
     /// The event.
     private let event: EventId
-    /// Called once when the row is shown.
-    private let shown: () -> Void
+    /// Called once when the row is shown, with the event shown.
+    private let shown: (EventId) -> Void
 
     /// A watch for `event` of `room` in `timeline`.
-    package init(scheduler: any FrameScheduling, timeline: TimelineViewController, room: RoomId, event: EventId, shown: @escaping () -> Void) {
+    package init(scheduler: any FrameScheduling, timeline: TimelineViewController, room: RoomId, event: EventId, shown: @escaping (EventId) -> Void) {
         self.scheduler = scheduler
         self.timeline = timeline
         self.room = room
@@ -562,19 +572,36 @@ package final class EventShownWatch: FrameClient {
         scheduler.requestFrame(for: self)
     }
 
+    /// Arms again once `model`'s focus changes, rather than at every frame while it waits for ownership, which may take
+    /// as long as a handover does.
+    private func armOnFocusChange(of model: TimelineModel) {
+        _ = withObservationTracking {
+            model.focus
+        } onChange: { [weak self] in
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    self?.arm()
+                }
+            }
+        }
+    }
+
     /// One frame: reports the row, waits for the window, or stops.
     package func frame(_ tick: FrameTick) {
         guard let model = timeline.model, model.room == room else {
             return
         }
-        if timeline.displayed.contains(where: { $0.id == .item(.event(event)) }) {
-            shown()
+        let centred = model.focus.placedEvent ?? event
+        if timeline.displayed.contains(where: { $0.id == .item(.event(centred)) }) {
+            shown(centred)
             return
         }
-        switch model.content {
-        case .loading:
+        switch (model.content, model.focus) {
+        case (.loading, _), (_, .placing):
             scheduler.requestFrame(for: self)
-        case .loaded, .failedKeeping, .failed:
+        case (_, .waitingForOwner):
+            armOnFocusChange(of: model)
+        case (.loaded, _), (.failedKeeping, _), (.failed, _):
             if timeline.displayed.isEmpty || timeline.displayed.count != model.rows.count {
                 scheduler.requestFrame(for: self)
             } else {

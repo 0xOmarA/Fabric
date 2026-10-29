@@ -1,0 +1,4 @@
+L23 Sources/FabricWork/Waiter.swift:3: raw continuation outside FabricCore/Time; use TrackedContinuation.wait or ExternalWait.wait(on:) (BB 3.7) [continuation#1]
+L23 Sources/FabricWork/Waiter.swift:8: raw continuation outside FabricCore/Time; use TrackedContinuation.wait or ExternalWait.wait(on:) (BB 3.7) [continuation#2]
+L23 Sources/FabricWork/Waiter.swift:13: raw continuation outside FabricCore/Time; use TrackedContinuation.wait or ExternalWait.wait(on:) (BB 3.7) [continuation#3]
+L23 Sources/FabricWork/Waiter.swift:18: raw continuation outside FabricCore/Time; use TrackedContinuation.wait or ExternalWait.wait(on:) (BB 3.7) [continuation#4]

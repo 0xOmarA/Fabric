@@ -2,6 +2,7 @@
 # The one entry point for Fabric's test suites (ES 1.13.6, BB 1.5).
 #
 # Usage: scripts/test.sh <suite> [--coverage] [--opt-in] [--scratch-path DIR] [-- extra swift test arguments]
+#        scripts/test.sh cost [unit|integration|interop|calls|system|ui|locale] [options as above]
 #
 #   --scratch-path DIR  SwiftPM build folder for every `swift build` and `swift test` call of the run (and for
 #                       lint.sh), so parallel verifiers and worktrees do not collide on `.build`; the
@@ -31,6 +32,35 @@
 #                logged-in GUI session is needed beyond the one every AppKit test uses; not part of `all`, since
 #                its renders take minutes (DESIGN.md 4.4, 5.1; CR-W14-14)
 #   all          every suite above except design, after `scripts/lint.sh`; bench is not part of it
+#   cost         each test's own duration (docs/TESTING.md rule 6): the named suite, or every suite of `all` but
+#                lint, each run serially (`--no-parallel`, so SwiftPM runs one bundle after another and one test at a
+#                time). Every test's (every parameterized case's) own duration is checked against its class in
+#                scripts/test-classes.txt: over the target it is a slow work item, over the ceiling it also fails the
+#                run. Never part of `all`, and it never calls a test flaky
+#
+# Outcomes come from Swift Testing's event stream, never from the console (run-17 package E-REPORT): every `swift
+# test` call writes <run>/events-<label>.jsonl and an xUnit report, and scripts/test-report.py pairs each test's and
+# each case's started and ended events. The run fails on a failed test; on an issue recorded outside any test; on a
+# missing stream, a stream without a run or with fewer ended than started events (a crash or a kill); on a discovered
+# test that scripts/test-verdicts.txt lists as deleted; on a call that exited non-zero or whose xUnit report names more
+# failures than its stream; and, for `cost` only, on a test (each case of a parameterized one) over its class ceiling
+# or that no class row covers. Durations of the ordinary, parallel runs include the time a test waited for the others:
+# the report shows them as queue-inclusive and never fails on them, and shows each suite's total beside
+# scripts/test-budgets.txt. Reports: build/test-report.md, build/test-work-items.json (slow and unfinished tests) and
+# <run>/test-report.json (which also lists the still-present deleted tests).
+#
+# History (run-17 package E-HISTORY, docs/TESTING.md section 4): before it builds, the runner names the code under test
+# by its tree hash (`tree_hash`: HEAD^{tree} for a clean work tree, otherwise the tree a temporary index writes after
+# `git add -A`, so the real index and every tracked file stay as they were), and scripts/test-report.py records every
+# test's passed and failed outcomes under it in .tools/test-history/history.sqlite, which every worktree shares through
+# its .tools link; unfinished tests and a cost run's slow ones are recorded apart, as hang and slow items. A test that
+# this run recorded and whose history on the tree holds both a pass and a failure prints FLAKY and fails the run, and
+# a verdict row is written: attributed to `develop` when a first-parent commit of develop has the tree or the history
+# of the merge base's tree shows the same flip, to `branch` otherwise. A run never writes a tracked file; the flake
+# intake copies develop verdicts into scripts/test-verdicts.txt in the change that deletes the test.
+#   report flaky|slow|hang [--json]  reads the history, never writes it: the verdicts with their attribution (and,
+#                  for develop's, the verdict line), the slow items of cost runs, the hang items
+#   tree           prints the tree hash a run of this work tree records its outcomes under
 # Opt-in suites (refused without --opt-in):
 #   keychain     writes the login keychain from the signed bundle (EI 4.2); needs the owner at the machine
 #   platform     the wave-0 probes and PN's platform tests on the scratch identifier, unattended: interface steps
@@ -85,12 +115,35 @@ fail() { echo "test.sh: $*" >&2; exit 1; }
 SUITE="${1:-}"
 [[ -n "$SUITE" ]] || fail "no suite given; see the header of scripts/test.sh"
 shift
+
+# The outcome history every worktree shares (see the header).
+HISTORY_DB="$TOOLS/test-history/history.sqlite"
+
+# `report` only reads the history: no build, no run folder, no lock.
+if [[ "$SUITE" == report ]]; then
+    case "${1:-}" in
+        flaky | slow | hang) ;;
+        *) fail "report needs one of flaky, slow or hang" ;;
+    esac
+    QUERY=("$1"); shift
+    case "$*" in
+        "") ;;
+        --json) QUERY+=(--json) ;;
+        *) fail "report $QUERY takes only --json" ;;
+    esac
+    exec "${FABRIC_PYTHON:-$TOOLS/venv/bin/python}" -I "$SCRIPT_DIR/test-report.py" query "${QUERY[@]}" --history "$HISTORY_DB"
+fi
 COVERAGE=0
 OPT_IN=0
 SCRATCH_PATH="${FABRIC_SCRATCH_PATH:-}"
 EXTRA=()
+# The suites a `cost` run measures, in order: the one named after `cost`, or every suite of `all` but lint.
+COST_SUITES=()
 while [[ $# -gt 0 ]]; do
     case "$1" in
+        unit | integration | interop | calls | system | ui | locale)
+            [[ "$SUITE" == cost && ${#COST_SUITES[@]} -eq 0 ]] || fail "unknown argument $1"
+            COST_SUITES=("$1"); shift ;;
         --coverage) COVERAGE=1; shift ;;
         --opt-in) OPT_IN=1; shift ;;
         --scratch-path)
@@ -129,8 +182,8 @@ if [[ -n "$SCRATCH_PATH" ]]; then
 fi
 
 case "$SUITE" in
-    unit | integration | interop | calls | system | ui | locale | design | all | keychain | platform | gui) ;;
-    lint | bench | profile | gui-automation | gui-notify) ;;
+    unit | integration | interop | calls | system | ui | locale | design | all | cost | keychain | platform | gui) ;;
+    lint | bench | profile | gui-automation | gui-notify | tree) ;;
     *) fail "unknown suite $SUITE" ;;
 esac
 
@@ -145,6 +198,7 @@ dispatch() {
 }
 case "$SUITE" in
     lint) [[ ${#USER_FILTERS[@]} -eq 0 ]] || fail "--filter narrows a swift test suite; the lint run takes none" ;;
+    tree) [[ ${#EXTRA[@]} -eq 0 && ${#USER_FILTERS[@]} -eq 0 ]] || fail "tree takes no arguments" ;;
     profile) dispatch profile.sh ;;
     gui-automation) dispatch gui-automation.sh ;;
     gui-notify) dispatch gui-automation.sh gui-notify ;;
@@ -231,12 +285,53 @@ exec 8>&-
 mkdir -p "$RUN_TMP/tmp" "$RUN_TMP/test-scratch" || fail "cannot create the run's temporary folder $RUN_TMP"
 export TMPDIR="$RUN_TMP/tmp" FABRIC_TEST_SCRATCH_ROOT="$RUN_TMP/test-scratch"
 
+# repo_git ARGS...: git on this work tree alone, whatever GIT_DIR, GIT_WORK_TREE or GIT_INDEX_FILE the caller set
+# (a hook's), and without the optional index refresh `git status` would write.
+repo_git() {
+    env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE git --no-optional-locks -C "$REPO_ROOT" "$@"
+}
+
+# tree_hash: prints the tree hash of the code under test. A clean work tree's is HEAD^{tree}. A dirty one's is the
+# tree a temporary index (a copy of the real one, so unchanged files are not hashed again) writes after `git add -A`:
+# the content of every tracked and every untracked, unignored file, so equal content in two worktrees hashes equal and
+# a merge that reproduces a tree shares its history. Only unreferenced objects are written; the real index, HEAD and
+# every tracked file stay as they were. Fails, saying why, when REPO_ROOT is not the top of a git work tree with a
+# commit checked out.
+tree_hash() {
+    local top index real
+    top="$(repo_git rev-parse --show-toplevel 2>/dev/null)" || { echo "test.sh: $REPO_ROOT is not in a git work tree" >&2; return 1; }
+    [[ "$(cd "$top" && pwd -P)" == "$REPO_ROOT" ]] \
+        || { echo "test.sh: $REPO_ROOT is not the top of its git work tree ($top is)" >&2; return 1; }
+    repo_git rev-parse -q --verify 'HEAD^{commit}' >/dev/null || { echo "test.sh: $REPO_ROOT has no commit checked out" >&2; return 1; }
+    if [[ -z "$(repo_git status --porcelain=v1 --untracked-files=normal)" ]]; then
+        repo_git rev-parse 'HEAD^{tree}'
+        return
+    fi
+    index="$RUN_TMP/tree-index"
+    real="$(repo_git rev-parse --path-format=absolute --git-path index)" || return 1
+    if [[ -f "$real" ]]; then
+        cp "$real" "$index" || return 1
+    else
+        env -u GIT_DIR -u GIT_WORK_TREE GIT_INDEX_FILE="$index" git -C "$REPO_ROOT" read-tree HEAD || return 1
+    fi
+    env -u GIT_DIR -u GIT_WORK_TREE GIT_INDEX_FILE="$index" git -C "$REPO_ROOT" add -A -- . || return 1
+    env -u GIT_DIR -u GIT_WORK_TREE GIT_INDEX_FILE="$index" git -C "$REPO_ROOT" write-tree
+    local status=$?
+    rm -f "$index"
+    return $status
+}
+
+if [[ "$SUITE" == tree ]]; then
+    tree_hash || fail "cannot name the code under test by its tree hash"
+    exit 0
+fi
+
 # 1. Preflight: a missing tool fails the run with its name, never a silent skip. Lint runs only for `all` and `lint`:
 # it checks every source file and takes minutes, so a suite run (a one-test --filter run above all) never waits for it.
 FABRIC_TUWUNEL="${FABRIC_TUWUNEL:-$TOOLS/bin/tuwunel}"
 FABRIC_PYTHON="${FABRIC_PYTHON:-$TOOLS/venv/bin/python}"
 
-for tool in swift jq curl shasum unzip awk sed find; do
+for tool in swift git jq curl shasum unzip awk sed find; do
     command -v "$tool" >/dev/null 2>&1 || fail "required tool $tool is missing from PATH"
 done
 "$FABRIC_TUWUNEL" --version >/dev/null 2>&1 || fail "tuwunel is missing or does not run: $FABRIC_TUWUNEL"
@@ -244,9 +339,20 @@ done
 for module in nio vodozemac aiortc av aiohttp jsonschema yaml; do
     "$FABRIC_PYTHON" -c "import $module" >/dev/null 2>&1 || fail "python module $module is missing in $FABRIC_PYTHON"
 done
+# Agent access is tested with the official MCP Python SDK at its pinned version and against the pinned schemas of
+# the three revisions Fabric serves (AA 17, CR-W12-56); scripts/mcp-spec.py fetches a missing schema and checks
+# every file's SHA-256.
+MCP_SDK_VERSION="$("$FABRIC_PYTHON" -c 'import importlib.metadata as m; print(m.version("mcp"))' 2>/dev/null)"
+[[ "$MCP_SDK_VERSION" == 2.3.0 ]] \
+    || fail "the MCP Python SDK in $FABRIC_PYTHON is ${MCP_SDK_VERSION:-missing}, not the pinned mcp 2.3.0"
+"$FABRIC_PYTHON" -I "$SCRIPT_DIR/mcp-spec.py" "$TOOLS/mcp-spec" || fail "the pinned MCP schemas are not available in $TOOLS/mcp-spec"
 "$SCRIPT_DIR/fetch-webrtc.sh" || fail "WebRTC is not available"
+LINT_SECONDS=""
 case "$SUITE" in
-    all) "$SCRIPT_DIR/lint.sh" || fail "lint failed" ;;
+    all)
+        lint_started=$SECONDS
+        "$SCRIPT_DIR/lint.sh" || fail "lint failed"
+        LINT_SECONDS=$((SECONDS - lint_started)) ;;
     lint)
         "$SCRIPT_DIR/lint.sh" ${EXTRA[@]+"${EXTRA[@]}"} || fail "lint failed"
         exit 0 ;;
@@ -259,6 +365,27 @@ mkdir -p "$FABRIC_RUN_DIR"
 CPUS="$(sysctl -n hw.ncpu 2>/dev/null || echo 4)"
 FABRIC_MAX_SERVERS="${FABRIC_MAX_SERVERS:-$(( CPUS / 2 > 4 ? 4 : (CPUS / 2 < 1 ? 1 : CPUS / 2) ))}"
 export FABRIC_REPO_ROOT="$REPO_ROOT" FABRIC_TUWUNEL FABRIC_PYTHON FABRIC_RUN_DIR FABRIC_MAX_SERVERS
+
+# The code under test, named before anything is built (see the header): its tree hash, the commit checked out, whether
+# the work tree differed from it, the first-parent commit of develop that has the tree (the newest, if any), and the
+# merge base with develop and its tree (none without a local develop branch or a common ancestor). `bench` records no
+# outcomes.
+IDENTITY=()
+if [[ "$SUITE" != bench ]]; then
+    TREE="$(tree_hash)" || fail "cannot name the code under test by its tree hash"
+    HEAD_COMMIT="$(repo_git rev-parse HEAD)" || fail "cannot read HEAD"
+    DIRTY=no
+    [[ "$TREE" == "$(repo_git rev-parse 'HEAD^{tree}')" ]] || DIRTY=yes
+    IDENTITY=(--tree "$TREE" --head "$HEAD_COMMIT" --dirty "$DIRTY" --worktree "$REPO_ROOT" --run-label "${FABRIC_RUN_DIR##*/}")
+    if repo_git rev-parse -q --verify 'refs/heads/develop^{commit}' >/dev/null; then
+        DEVELOP_COMMIT="$(repo_git log --first-parent --format='%H %T' refs/heads/develop \
+            | awk -v tree="$TREE" '!found && $2 == tree { print $1; found = 1 }')" || fail "cannot read develop's history"
+        [[ -n "$DEVELOP_COMMIT" ]] && IDENTITY+=(--develop-commit "$DEVELOP_COMMIT")
+        if BASE_COMMIT="$(repo_git merge-base HEAD refs/heads/develop 2>/dev/null)"; then
+            IDENTITY+=(--base-commit "$BASE_COMMIT" --base-tree "$(repo_git rev-parse "$BASE_COMMIT^{tree}")")
+        fi
+    fi
+fi
 
 # The platform suite's interface driver (PN 4.2), reached over the JSON-lines files of its channel folder. A check
 # whose driver died starts a replacement on the same folder (Tests/Platform/Support/TestDriver.swift), which says
@@ -567,7 +694,7 @@ PYTHON
 # once per machine, so its machine-wide record stands in for it when this run skipped it.
 platform_summary() {
     local facts="$FABRIC_RUN_DIR/platform-facts" outcome=passed file checks
-    local xunit="$FABRIC_RUN_DIR/platform-xunit-swift-testing.xml" once="$PLATFORM_RECORD"
+    local xunit="$FABRIC_RUN_DIR/xunit-platform-swift-testing.xml" once="$PLATFORM_RECORD"
     [[ "$1" -eq 0 ]] || outcome=failed
     mkdir -p "$facts" || return 1
     if [[ -f "$xunit" ]]; then
@@ -678,18 +805,50 @@ narrow() {
     fi
 }
 
-# swift_test LABEL ARGS...: one `swift test` run, narrowed by the caller's --filter patterns (`narrow`); a filter that
-# matches nothing is announced, not hidden.
+# The run's `swift test` calls, one line each (label, exit status, event stream, seconds, xUnit report), which
+# scripts/test-report.py judges when the suites are done (`report_run`).
+STREAMS="$FABRIC_RUN_DIR/streams.tsv"
+# Set while a `cost` run measures a suite: its calls run serially and are labelled cost-<label>.
+COST=0
+# The serial flag of `cost` runs alone: in a parallel run a test's duration includes the others' (docs/TESTING.md 6).
+COST_SERIAL=(--no-parallel)
+
+# swift_test LABEL ARGS...: one `swift test` run, narrowed by the caller's --filter patterns (`narrow`), writing its
+# event stream and xUnit report into the run folder and listing them in STREAMS; a filter that matches nothing is
+# announced, not hidden. SWT_EXPERIMENTAL_EVENT_STREAM_FIELDS_ENABLED makes each parameterized case's events carry the
+# case's ID, so the report pairs cases that run in parallel (the stream's format is pinned by the recorded fixtures in
+# Tests/FabricToolingTests/Fixtures/events).
 swift_test() {
     local label="$1"; shift
-    local log="$FABRIC_RUN_DIR/swift-test-$label.log" status
+    [[ $COST -eq 1 ]] && label="cost-$label"
+    local log="$FABRIC_RUN_DIR/swift-test-$label.log" stream="$FABRIC_RUN_DIR/events-$label.jsonl"
+    local xunit="$FABRIC_RUN_DIR/xunit-$label.xml" status started=$SECONDS serial=()
+    [[ $COST -eq 1 ]] && serial=("${COST_SERIAL[@]}")
     narrow "$@"
-    (cd "$REPO_ROOT" && swift test --skip-build "${SWIFT_FLAGS[@]}" ${NARROWED[@]+"${NARROWED[@]}"} ${EXTRA[@]+"${EXTRA[@]}"}) 2>&1 | tee "$log"
+    rm -f "$stream"
+    (cd "$REPO_ROOT" && SWT_EXPERIMENTAL_EVENT_STREAM_FIELDS_ENABLED=1 swift test --skip-build "${SWIFT_FLAGS[@]}" \
+        ${serial[@]+"${serial[@]}"} --event-stream-output-path "$stream" --xunit-output "$xunit" \
+        ${NARROWED[@]+"${NARROWED[@]}"} ${EXTRA[@]+"${EXTRA[@]}"}) 2>&1 | tee "$log"
     status="${PIPESTATUS[0]}"
+    printf '%s\t%s\t%s\t%s\t%s\n' "$label" "$status" "$stream" "$((SECONDS - started))" "$xunit" >> "$STREAMS"
     if grep -q "No matching test cases were run" "$log"; then
         echo "test.sh: NOTICE suite $label matched no tests" >&2
     fi
     return "$status"
+}
+
+# report_run MODE: judges every call in STREAMS with scripts/test-report.py (`run` for the ordinary suites, `cost`
+# for a cost run), records the outcomes in the history under the run's tree (IDENTITY) and writes
+# build/test-report.md, build/test-work-items.json and <run>/test-report.json; fails when the report finds a reason to
+# fail the run (see the header, FLAKY among them) or cannot judge it or record it.
+report_run() {
+    local timing=(--run-seconds "$SECONDS")
+    [[ -n "$LINT_SECONDS" ]] && timing+=(--lint-seconds "$LINT_SECONDS")
+    "$FABRIC_PYTHON" -I "$SCRIPT_DIR/test-report.py" --mode "$1" --manifest "$STREAMS" \
+        --verdicts "$SCRIPT_DIR/test-verdicts.txt" --classes "$SCRIPT_DIR/test-classes.txt" \
+        --budgets "$SCRIPT_DIR/test-budgets.txt" --json "$FABRIC_RUN_DIR/test-report.json" \
+        --markdown "$REPO_ROOT/build/test-report.md" --work-items "$REPO_ROOT/build/test-work-items.json" "${timing[@]}" \
+        --history "$HISTORY_DB" ${IDENTITY[@]+"${IDENTITY[@]}"}
 }
 
 # The calls suite's selector, anchored the same way: suites whose type name ends in `CallsTests`
@@ -722,7 +881,7 @@ run_suite() {
         keychain) swift_test keychain --filter Keychain ;;
         platform)
             local status=0 restore=complete
-            swift_test platform --filter FabricPlatformChecks --xunit-output "$FABRIC_RUN_DIR/platform-xunit.xml" || status=1
+            swift_test platform --filter FabricPlatformChecks || status=1
             driver_stop || { status=1; restore=incomplete; }
             scratch_sweep_run || status=1
             platform_summary "$status" "$restore" || status=1
@@ -751,13 +910,25 @@ run_suite() {
     esac
 }
 
-# 4. Suites.
+# 4. Suites, then the report over their event streams (bench runs no `swift_test` and is judged by bench.sh).
 OVERALL=0
 case "$SUITE" in
     all)
         for suite in unit integration interop calls system ui locale; do
             run_suite "$suite" || { echo "test.sh: suite $suite failed" >&2; OVERALL=1; }
         done ;;
+    cost)
+        [[ ${#COST_SUITES[@]} -gt 0 ]] || COST_SUITES=(unit integration interop calls system ui locale)
+        COST=1
+        for suite in "${COST_SUITES[@]}"; do
+            run_suite "$suite" || { echo "test.sh: suite $suite failed in the cost run" >&2; OVERALL=1; }
+        done
+        COST=0 ;;
     *) run_suite "$SUITE" || OVERALL=1 ;;
+esac
+case "$SUITE" in
+    bench) ;;
+    cost) report_run cost || OVERALL=1 ;;
+    *) report_run run || OVERALL=1 ;;
 esac
 exit $OVERALL

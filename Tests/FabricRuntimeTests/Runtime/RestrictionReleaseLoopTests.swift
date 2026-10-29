@@ -82,7 +82,7 @@ struct RestrictionReleaseLoopTests {
             rig.clock.advance(by: Self.interval / 2)
             await rig.server.lift()
             let kind = AccountRequestKind(of: SendMessage(roomId: ReleaseRig.olderRoom, eventType: ReleaseRig.message, txnId: .generate(), content: JSONObject()))
-            rig.watch.refused(.suspended, kind: kind)
+            rig.watch.refused(.suspended, reason: nil, kind: kind)
             let retry = rig.watch.begin()
 
             // Act
@@ -194,9 +194,11 @@ private final class ReleaseRig: Sendable {
 
     /// Starts the release loop as the owner's work loops do.
     func startLoop() {
+        let time = Self.time(clock)
         let loop = RestrictionReleaseLoop(
-            probe: RestrictionProbe(writer: writer, readers: readers, feed: feed, kinds: kinds, context: .withoutAttention), watch: watch,
-            time: Self.time(clock))
+            probe: RestrictionProbe(
+                writer: writer, readers: readers, feed: feed, kinds: kinds, context: .withoutAttention, time: time),
+            watch: watch, time: time)
         let liveness = liveness
         tasks.withLock { $0.append(Task { try? await loop.run(liveness: liveness) }) }
     }

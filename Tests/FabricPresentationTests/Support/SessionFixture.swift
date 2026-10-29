@@ -90,15 +90,15 @@ struct SessionFixture: Sendable {
     }
 
     /// A relaunched process's session facts: a fresh custodian, reader pool and credential store with the account
-    /// attached, before any custody check of this process published the sealing key.
-    func relaunch() throws -> RelaunchedProcess {
+    /// attached, before any custody check of this process published the sealing key, reading `restrictions`.
+    func relaunch(restrictions: RestrictionBoard = RestrictionBoard()) throws -> RelaunchedProcess {
         let custodian = KeyCustodian(backend: keychain, namespace: namespace, time: .system)
         let credentials = CredentialStore(registry: registry)
         let readers = try ReaderPool(
             store: StoreLocation(root: paths, account: account), connections: ReaderCount(1), profile: .host, sealing: custodian.sealingKey(for: account))
         return RelaunchedProcess(
             fixture: self, custodian: custodian, credentials: credentials, readers: readers,
-            facts: RegistrySessionFacts(registry: registry, credentials: credentials, signals: signals, restrictions: RestrictionBoard()))
+            facts: RegistrySessionFacts(registry: registry, credentials: credentials, signals: signals, restrictions: restrictions))
     }
 
     /// The SHA-256 of every data file under the account's directory, by name: the databases and their write-ahead
@@ -187,23 +187,19 @@ struct FixedHost: HostIdentitySource {
 /// Process signals that stay inside the test: `post` delivers to every `incoming()` stream.
 final class TestSignals: ProcessSignals {
     /// The open streams.
-    private let streams = Mutex<[AsyncStream<ProcessSignal>.Continuation]>([])
+    private let streams = TrackedFanOut<ProcessSignal>(buffering: .unbounded)
 
     /// Signals with no listeners.
     init() {}
 
     /// Delivers `signal` to every listener.
     func post(_ signal: ProcessSignal) {
-        for stream in streams.withLock({ $0 }) {
-            stream.yield(signal)
-        }
+        streams.publish(signal)
     }
 
     /// A new listener.
-    func incoming() -> AsyncStream<ProcessSignal> {
-        let (stream, continuation) = AsyncStream<ProcessSignal>.makeStream()
-        streams.withLock { $0.append(continuation) }
-        return stream
+    func incoming() -> TrackedStream<ProcessSignal> {
+        streams.subscribe()
     }
 }
 

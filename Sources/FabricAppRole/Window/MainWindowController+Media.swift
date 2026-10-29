@@ -1,6 +1,7 @@
 internal import AppKit
 internal import FabricAccount
 internal import FabricCore
+internal import FabricE2EE
 internal import FabricMedia
 internal import FabricPresentation
 internal import FabricSync
@@ -57,7 +58,7 @@ extension MainWindowController {
         }
         let surface = session.surface
         let context = GalleryContext(
-            ownUser: surface.account.userId, reader: surface.readers, feed: surface.feed, scheduler: scheduler, pagination: surface.pagination,
+            own: OwnDevice(user: surface.account.userId, device: surface.account.deviceId, account: surface.key), reader: surface.readers, feed: surface.feed, scheduler: scheduler, pagination: surface.pagination,
             eviction: surface.media.repository, formatter: TimeFormatter(calendar: .autoupdatingCurrent, locale: parts.locale))
         let gallery = GalleryViewController(
             model: GalleryModel(context: context, room: room), files: surface.media.repository, viewing: session.viewing, limit: downloadLimit,

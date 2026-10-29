@@ -19,6 +19,8 @@ struct NotificationRenderingTests {
     static let carol = SenderLabel.userId(try! UserId("@carol:example.org"))
     /// The account.
     static let me = AccountLabel(user: try! UserId("@me:example.org"))
+    /// The owner of another user's session that carried a message (a bridge).
+    static let bridge = SessionOwner(label: .name(UserText("Bridge Bot")), user: try! UserId("@bridge:example.org"))
 
     /// One text of each case and shape.
     static let texts: [NotificationText] = [
@@ -32,12 +34,15 @@ struct NotificationRenderingTests {
         .message(room: lounge, sender: bob, preview: .file(SafeFileName(received: "docs/../report.pdf")!)),
         .message(room: lounge, sender: bob, preview: .poll(UserText("Lunch?"))),
         .message(room: lounge, sender: bob, preview: .hidden),
+        .messageViaOtherUsersDevice(room: lounge, sender: bob, owner: bridge, preview: .text(UserText("hello"))),
+        .messageViaOtherUsersDevice(room: direct, sender: carol, owner: bridge, preview: .hidden), .messageFromUnverifiedDevice(room: lounge, sender: bob),
         .newMessage(room: lounge, sender: bob), .invite(room: lounge, inviter: carol),
         .incomingCall(room: direct, caller: bob, media: .voice), .incomingCall(room: direct, caller: bob, media: .video),
         .callWaiting(room: direct, caller: bob, media: .voice), .missedCall(room: direct, caller: carol, media: .voice),
         .missedCall(room: direct, caller: bob, media: .video), .unsupportedCall(room: lounge, caller: bob),
         .summary(room: lounge, count: SummaryCount(messages: 12, mentions: 2, more: .unfilledGap)), .activity(me),
-        .verificationRequest(account: me, requester: .ownDevice(try! DeviceId("PHONE"))), .verificationRequest(account: me, requester: .user(carol)),
+        .verificationRequest(account: me, requester: .ownDevice(try! DeviceId("PHONE")), supportedMethod: true),
+        .verificationRequest(account: me, requester: .user(carol), supportedMethod: true),
         .responseNotSent(room: lounge, reason: .interactiveAuthRequired), .responseNotSent(room: lounge, reason: .guestsNotAllowed),
         .quarantinedActivity(room: lounge),
     ]
@@ -62,6 +67,29 @@ struct NotificationRenderingTests {
             blank[key.rawValue] = "   "
         }
         return ["base": [:], "translated": translated, "broken": broken, "blank": blank]
+    }
+
+    /// A message from another user's session puts the warning naming the owner's user ID, which no display name can
+    /// imitate, above the preview, and alone when the preview is hidden; a message from an unverified device is the
+    /// sentence alone (PN 1.7.10, CR-W7-22).
+    @Test func bridgedMessageRendersTheWarningLine() {
+        // Arrange
+        let renderer = NotificationTextRenderer(resolver: L10nResolver(translations: [:]))
+        let isolated = "\u{2068}@bridge:example.org\u{2069}"
+
+        // Act
+        let full = renderer.render(.messageViaOtherUsersDevice(room: Self.lounge, sender: Self.bob, owner: Self.bridge, preview: .text(UserText("hello"))))
+        let senderOnly = renderer.render(.messageViaOtherUsersDevice(room: Self.lounge, sender: Self.bob, owner: Self.bridge, preview: .hidden))
+        let unverified = renderer.render(.messageFromUnverifiedDevice(room: Self.lounge, sender: Self.bob))
+        let plain = renderer.render(.message(room: Self.lounge, sender: Self.bob, preview: .text(UserText("hello"))))
+
+        // Assert
+        #expect(full.body == "Unconfirmed sender, via \(isolated)\n\u{2068}hello\u{2069}")
+        #expect(senderOnly.body == "Unconfirmed sender, via \(isolated)")
+        #expect(unverified.body == "\u{2068}Bob\u{2069} sent a message from an unverified device")
+        #expect(full.title == plain.title)
+        #expect(full.subtitle == plain.subtitle)
+        #expect(plain.body == "\u{2068}hello\u{2069}")
     }
 
     /// A guest's Accept the server refused because the room does not allow guests says so in the room's notification

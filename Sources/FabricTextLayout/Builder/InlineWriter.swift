@@ -25,10 +25,10 @@ extension DocumentWriter {
             let start = output.markStart()
             inlines(children, attributes.colored(.link))
             output.addSpan(.link(target), from: start)
-        case .mention(let target, let children):
+        case .mention(let target, let children, let action):
             let start = output.markStart()
             output.append(pillText(target, children), attributes)
-            output.addSpan(.mention(target), from: start)
+            output.addSpan(.mention(target, action: action), from: start)
         case .colored(let colors, let children):
             let start = output.markStart()
             inlines(children, colors.foregroundColor.map { attributes.colored(.declared($0)) } ?? attributes)
@@ -45,9 +45,12 @@ extension DocumentWriter {
             let start = output.markStart()
             let reserved = imageSize(kind)
             output.append(Self.objectReplacement, attributes.reserving(reserved))
-            output.addSpan(.inlineImage(source, alt: alt, size: reserved), from: start)
-        case .maths(let source, _):
-            output.append(source.revealForDisplay(), attributes.family(.monospace))
+            output.addSpan(.inlineImage(InlineImage(source: source, alt: alt, kind: kind), size: reserved), from: start)
+        case .maths(let source, let fallback):
+            switch MathsDisplay.of(source: source, fallback: fallback) {
+            case .fallback(let shown): inlines(shown, attributes)
+            case .source(let shown): output.append(shown.revealForDisplay(), attributes.family(.monospace))
+            }
         case .lineBreak:
             output.append("\u{2028}", attributes)
         }

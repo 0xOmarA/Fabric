@@ -104,9 +104,9 @@ while an MCP client runs it.
 |---|---------|
 | 0 | `FabricJSON`, `FabricSQLite` (unsafe island), `WebRTC` (binary), `FabricTestScratch` (test) |
 | 1 | `FabricCore` (identifiers, `Knowledge`, failures, retry policy, wrappers, clocks, `AttentionFacts`, `SyncBatchKind`, `ReadEvidence`, `DestructiveConsent`, `LaunchRole`), `FabricTestScratchTesting` (test) |
-| 2 | `FabricProtocol`, `FabricCrypto`, `FabricStore`, `FabricMCP` (the MCP protocol, AA), `FabricMCPRelay` (AA), `FabricTestHarness` (test) |
-| 3 | `FabricAPI`, `FabricWork`, `FabricPush`, `FabricRichText`, `FabricStrings`, `FabricMCPBridge` (the bundled `fabric-mcp` helper, AA) |
-| 4 | `FabricNet`, `FabricE2EE`, `FabricAccount`, `FabricVoIP`, `FabricMedia`, `FabricTextLayout` |
+| 2 | `FabricProtocol`, `FabricCrypto`, `FabricStore`, `FabricMCP` (the MCP protocol, AA), `FabricMCPRelay` (AA), `FabricTestHarness` (test), `FabricTestTime` (test) |
+| 3 | `FabricAPI`, `FabricWork`, `FabricPush`, `FabricRichText`, `FabricStrings`, `FabricMCPBridge` (the bundled `fabric-mcp` helper, AA), `FabricTestStore` (test) |
+| 4 | `FabricNet`, `FabricE2EE`, `FabricAccount`, `FabricVoIP`, `FabricMedia`, `FabricTextLayout`, `FabricTestServer` (test) |
 | 5 | `FabricSync`, `FabricSearch`, `FabricCallMedia` |
 | 6 | `FabricNotify` |
 | 7 | `FabricRuntime` |
@@ -168,7 +168,7 @@ or acceptance tests named in that document, written with the document's prefix (
 | 19 Serialize per room; cancel stale work | Single writer, room and call lanes, `room_epoch` checks (BB 6.3) | DC `delayedMessagesResponseAppliedToItsGapOrDiscarded` |
 | 20 Every resource has an owner | Task tree under `AccountRuntime`, owned subscriptions, byte-capped caches, agent idle rule (BB 6.4, 3.5, 9.1) | PN-S28 |
 | 21 Coalesce ephemeral and bulk data | Change subscriptions, per-frame application, latest-value maps (BB 6.6) | BB-A8 |
-| 22 Budgets enforced by tests | One budget table, 10% regression gate, large-account first-sync and wake-to-live budgets as reporting rows that trigger the owner's sliding-sync decision instead of gating the build (BB 9.1; ES 1.10) | `scripts/bench.sh --compare` over the gating ES-B rows, PN-S28, PN-P7, BB-A23, DC `simulatedYearStaysUnderTheStoreLimit` |
+| 22 Budgets protected by counted tests | One budget table, each row protected by a deterministic work count; times and footprints measured into a non-gating release report at milestones, the large-account first-sync and wake-to-live rows among them as the owner's sliding-sync trigger (BB 9.1; ES 1.10; owner decision 18) | the counted tests of the ES-B and BB 9.1 rows, the release report `scripts/bench.sh --report`, PN-S28, PN-P7, BB-A23, DC `simulatedYearStaysUnderTheStoreLimit` |
 | 23 Observability without secrets | `os.Logger` categories, correlation IDs including `org.matrix.msgid`, unloggable wrappers, per-batch counts (BB 7) | BB-A17 |
 | 24 Safe strings and locales | Byte identity, forbidden locale APIs, typed positional strings (BB 8.6; ES 1.8.13) | BB-A18, ES `everyLocaleFormatsEveryKeyWithMatchingPlaceholders` |
 

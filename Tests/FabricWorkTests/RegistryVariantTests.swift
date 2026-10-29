@@ -76,8 +76,8 @@ import Testing
         let owner = try await fixture.owner()
         let kinds = try TestRegistry.kinds(server: FakeServer())
         let handlers = try TestRegistry.handlers(kinds: kinds)
-        let without = CommandImporter(inbox: inbox, writer: owner.writer, handlers: handlers)
-        let with = CommandImporter(inbox: inbox, writer: owner.writer, handlers: try handlers.aliasing(SendCommand.kind, as: alias))
+        let without = CommandImporter(inbox: inbox, writer: owner.writer, handlers: handlers, time: .system)
+        let with = CommandImporter(inbox: inbox, writer: owner.writer, handlers: try handlers.aliasing(SendCommand.kind, as: alias), time: .system)
         _ = try await submitter.submit(command)
 
         // Act

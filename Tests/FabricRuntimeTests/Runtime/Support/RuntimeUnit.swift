@@ -42,12 +42,14 @@ final class RuntimeUnit: Sendable {
     /// A unit for a process of `role`, whose environment presents through `presenting`, whose runtime measures awake
     /// time on `suspending` and backoff on `continuous`, holds `activity` around its batches and passes, tells
     /// `safetyPasses` of each safety pass, registers `migrations`, reads its account set as `accountSet` says, and whose
-    /// homeserver answers the server facts reads as `serverFacts` says and a guest's upgrade as `upgrade` says.
+    /// homeserver answers the server facts reads as `serverFacts` says and a guest's upgrade as `upgrade` says; requests
+    /// go to `sender` instead when one is given.
     static func make(
         role: RuntimeRole = .app, presenting: UnitPresenter = .counting, suspending: any Clock<Duration> = SuspendingClock(),
         continuous: any Clock<Duration> = ContinuousClock(), activity: any ActivityAssertions = NoActivityAssertions(),
         safetyPasses: any SafetyPassObserver = NoSafetyPassObserver(), migrations: DataMigrationSet = .current,
-        accountSet: UnitAccountSet = .registry, serverFacts: SilentFacts = .silent, upgrade: SilentUpgrade = .silent
+        accountSet: UnitAccountSet = .registry, serverFacts: SilentFacts = .silent, upgrade: SilentUpgrade = .silent,
+        sender: (any RequestSender)? = nil
     ) async throws -> RuntimeUnit {
         let paths = FabricPaths(root: try TestScratch.newFolder(named: "runtime"))
         let keychain = GatedKeychain()
@@ -72,7 +74,7 @@ final class RuntimeUnit: Sendable {
             }
         let attention = AttentionSource(idle: RecentInput(), time: time)
         let environment = RuntimeEnvironment(
-            role: role, paths: paths, network: RuntimeNetwork(sender: server, transfers: server, bytes: server, control: server),
+            role: role, paths: paths, network: RuntimeNetwork(sender: sender ?? server, transfers: server, bytes: server, control: server),
             registry: registry, credentials: CredentialStore(registry: registry), custodian: custodian, host: FixedHost(),
             bindings: StoreBindingReader(profile: .host), signals: signals, systemEvents: NoSystemEvents(), presenter: environmentPresenter,
             authorization: AuthorizationMonitor(presenter: environmentPresenter, role: .interface, presence: RecentInput(), time: .system, sink: board),
@@ -80,7 +82,8 @@ final class RuntimeUnit: Sendable {
             renderer: NotificationTextRenderer(resolver: L10nResolver(translations: [:])),
             vocabulary: ProjectionVocabulary(spoiler: "spoiler", hiddenSpoiler: "hidden", quote: "quote", codeBlock: "code", listItem: "item"),
             temporary: TemporaryPlaintextRoot(url: try TestScratch.newFolder(named: "plaintext")), uploadLimit: UnknownUploadLimit(),
-            deliveredList: .shared, probe: NoHolderProbe(), activity: activity, safetyPasses: safetyPasses, migrations: migrations,
+            deliveredList: .shared, probe: NoHolderProbe(), resources: ResourceCensus(activity: time.activity), activity: activity,
+            safetyPasses: safetyPasses, migrations: migrations,
             accountSet: reading)
         return RuntimeUnit(
             paths: paths, keychain: keychain, namespace: namespace, custodian: custodian, registry: registry,
@@ -118,7 +121,8 @@ final class RuntimeUnit: Sendable {
             signals: base.signals, systemEvents: base.systemEvents, presenter: base.presenter,
             authorization: AuthorizationMonitor(presenter: base.presenter, role: .interface, presence: RecentInput(), time: .system, sink: board),
             board: board, attention: base.attention, time: base.time, build: base.build, renderer: base.renderer, vocabulary: base.vocabulary,
-            temporary: base.temporary, uploadLimit: base.uploadLimit, deliveredList: base.deliveredList, probe: base.probe)
+            temporary: base.temporary, uploadLimit: base.uploadLimit, deliveredList: base.deliveredList, probe: base.probe,
+            resources: base.resources)
     }
 
     /// A process runtime over the unit's environment.
@@ -126,8 +130,8 @@ final class RuntimeUnit: Sendable {
         try ProcessRuntime(environment: environment, agentStatus: .none, logouts: logouts)
     }
 
-    /// A signed-in account as login leaves it.
-    func signIn() async throws -> RegisteredAccount {
+    /// A signed-in account as login leaves it, with the registry row's `access` (a member's unless a test says otherwise).
+    func signIn(access: AccountAccess = .member) async throws -> RegisteredAccount {
         let account = try AccountKey(UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased())
         let user = try UserId("@alice:fabric.test")
         let device = try DeviceId("RUNTIMEDEV")
@@ -162,7 +166,8 @@ final class RuntimeUnit: Sendable {
         }
         await writer.release()
         let homeserver = try HomeserverURL(validating: "https://silent.invalid")
-        let row = try await registry.create(NewRegistration(key: account, userId: user, deviceId: device, homeserver: homeserver))
+        let row = try await registry.create(
+            NewRegistration(key: account, userId: user, deviceId: device, homeserver: homeserver, access: access, replaces: .original))
         guard case .applied(let creating) = try await registry.transition(account, from: row.sequence, to: .creating(.creatingStore)),
             case .applied(let active) = try await registry.transition(account, from: creating.sequence, to: .active)
         else {

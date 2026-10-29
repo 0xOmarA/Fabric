@@ -123,7 +123,7 @@ nonisolated private enum DocumentScan {
         inlines.contains { inline in
             switch (inline, target) {
             case (.link, .link), (.mention, .mention): true
-            case (.link(_, let children), .mention), (.mention(_, let children), .link), (.styled(_, let children), _),
+            case (.link(_, let children), .mention), (.mention(_, let children, _), .link), (.styled(_, let children), _),
                 (.colored(_, let children), _), (.spoiler(_, let children), _), (.maths(_, let children), _):
                 contains(children, target)
             case (.text, _), (.inlineImage, _), (.lineBreak, _): false

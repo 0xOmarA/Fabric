@@ -88,8 +88,8 @@ nonisolated package struct BannerContent: Sendable, Equatable {
             .openNotificationPermissionSettings
         case .sessionEnded: .reauthenticate
         case .storageUnavailable, .storeIntegrity: .showSettings(.storage)
-        case .agentOutdated, .sealingKeyUnavailable, .syncStalled, .catchUpKeepsFailing, .serverResponsesUnreadable, .ownershipUnavailable,
-            .posterStalled:
+        case .agentOutdated, .sealingKeyUnavailable, .syncStalled, .catchUpKeepsFailing, .serverResponsesUnreadable, .resourceLimited,
+            .ownershipUnavailable, .posterStalled:
             nil
         }
     }
@@ -99,7 +99,7 @@ nonisolated package struct BannerContent: Sendable, Equatable {
         switch problem {
         case .agentOutdated, .sealingKeyUnavailable, .ownershipUnavailable: .waiting
         case .loginItemNeedsApproval, .agentNotRunning, .notificationsNotAuthorized, .sessionEnded, .storageUnavailable, .storeIntegrity,
-            .syncStalled, .catchUpKeepsFailing, .serverResponsesUnreadable, .posterStalled:
+            .syncStalled, .catchUpKeepsFailing, .serverResponsesUnreadable, .resourceLimited, .posterStalled:
             .attention
         }
     }

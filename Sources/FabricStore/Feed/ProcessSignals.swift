@@ -3,11 +3,15 @@ package import FabricCore
 /// Payload-free wakeups between Fabric processes (declared in FabricStore, implemented in FabricPlatform
 /// over `DistributedNotificationCenter`, wired by FabricRuntime; backbone 2.5). Data never travels in a
 /// signal; receivers read the stores, so a lost wakeup costs latency, never correctness.
+///
+/// A receiver waiting for the next signal is at a tracked wait (`TrackedStream`, backbone 3.7): idle for a manual
+/// clock, and counted busy again by the delivery before it runs, whoever delivers it (the platform's observer queue,
+/// a host's relay, a test). Implementations hand out their streams through `TrackedFanOut`.
 package protocol ProcessSignals: Sendable {
     /// Posts a signal to every Fabric process of this user.
     func post(_ signal: ProcessSignal)
     /// Signals posted by other processes.
-    func incoming() -> AsyncStream<ProcessSignal>
+    func incoming() -> TrackedStream<ProcessSignal>
 }
 
 /// The closed set of wakeups (additions through backbone 10.5). Append-only once implemented: an older

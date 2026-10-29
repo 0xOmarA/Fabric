@@ -6,8 +6,10 @@ import FabricJSON
 import FabricNet
 import FabricSQLite
 import FabricStore
+import FabricTestDoubles
 import FabricTestHarness
 import FabricTestScratchTesting
+import FabricTestStore
 import Foundation
 import Testing
 

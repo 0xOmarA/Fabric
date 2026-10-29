@@ -8,6 +8,7 @@ import FabricStrings
 import FabricSync
 import FabricTestDoubles
 import FabricTestScratch
+import FabricTestTime
 import FabricVoIP
 import Foundation
 import Synchronization
@@ -109,7 +110,8 @@ struct PosterFixture: Sendable {
         let keys = PosterKeys()
         let words = ProjectionVocabulary(spoiler: "spoiler", hiddenSpoiler: "spoiler, hidden", quote: "quote", codeBlock: "code block", listItem: "list item")
         let ledger = NotificationLedger(
-            configuration: LedgerConfiguration(account: me, accountKey: account, plaintext: plaintext, homeserverClock: homeserver, vocabulary: words))
+            configuration: LedgerConfiguration(
+                account: me, accountKey: account, plaintext: plaintext, authenticity: NoMessageAuthenticity(), homeserverClock: homeserver, vocabulary: words))
         let jobs = JobCommitProbe()
         let projections: [any Projection] = [
             RelationsIndex(ownUser: me, plaintext: plaintext), RoomSummary(ownUser: me, plaintext: plaintext, previewWords: words),

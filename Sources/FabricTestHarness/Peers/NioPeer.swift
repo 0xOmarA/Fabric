@@ -81,6 +81,36 @@ package struct NioPeer: Sendable {
         _ = try await peer.send("invite", ["room": .string(room.rawValue), "user_id": .string(user.rawValue)])
     }
 
+    /// Leaves `room`.
+    package func leave(_ room: RoomId) async throws(HarnessFailure) {
+        _ = try await peer.send("leave", ["room": .string(room.rawValue)])
+    }
+
+    /// Removes (kicks) `user` from `room`, stating `reason` when given.
+    package func kick(_ user: UserId, from room: RoomId, reason: String? = nil) async throws(HarnessFailure) {
+        _ = try await peer.send("kick", Self.membershipArguments(user, room: room, reason: reason))
+    }
+
+    /// Bans `user` from `room`, stating `reason` when given.
+    package func ban(_ user: UserId, from room: RoomId, reason: String? = nil) async throws(HarnessFailure) {
+        _ = try await peer.send("ban", Self.membershipArguments(user, room: room, reason: reason))
+    }
+
+    /// Lifts `user`'s ban in `room`.
+    package func unban(_ user: UserId, in room: RoomId) async throws(HarnessFailure) {
+        _ = try await peer.send("unban", ["room": .string(room.rawValue), "user_id": .string(user.rawValue)])
+    }
+
+    /// The arguments of a kick or a ban.
+    private static func membershipArguments(_ user: UserId, room: RoomId, reason: String?) -> JSONValue {
+        let members =
+            [
+                JSONObject.Member(key: "room", value: .string(room.rawValue)),
+                JSONObject.Member(key: "user_id", value: .string(user.rawValue)),
+            ] + (reason.map { [JSONObject.Member(key: "reason", value: .string($0))] } ?? [])
+        return .object(JSONObject(members: members))
+    }
+
     /// Sends a plain text message, encrypted when the room is, and returns its event ID.
     @discardableResult
     package func sendText(_ body: String, to room: RoomId) async throws(HarnessFailure) -> EventId {

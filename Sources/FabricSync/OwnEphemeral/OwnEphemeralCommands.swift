@@ -42,34 +42,110 @@ package struct SetTypingCommand: CommandPayload {
 
 /// Sets the presence the user chose for the account (DC 12.1 `sync.presence`, `presence.md`): the import keeps the
 /// newest choice, `sync.presence` publishes it, and the app's `/sync` requests carry it as `set_presence`, so a user
-/// who chose to look offline is never made online by syncing.
+/// who chose to look offline is never made online by syncing. The choice can set or clear the status message
+/// (`status_msg`, "in a meeting") or leave the one the user last chose.
 ///
 /// ```swift
-/// let command = try Command(SetPresenceCommand(presence: .unavailable), lane: .independent, origin: .ui)
+/// let command = try Command(SetPresenceCommand(presence: .unavailable, status: .message(try PresenceStatusText("In a meeting"))), lane: .independent, origin: .ui)
 /// ```
 package struct SetPresenceCommand: CommandPayload {
     /// `sync.setPresence`.
     package static let kind = CommandKindID("sync.setPresence")
-    /// One encoding so far.
+    /// One encoding so far: the `status` member is optional, so a command written before it decodes as `unchanged`.
     package static let payloadVersions = DeclaredPayloadVersions.firstOnly
 
     /// The chosen presence.
     package let presence: OwnPresence
+    /// What the choice does to the status message.
+    package let status: PresenceStatusChoice
 
-    /// A command choosing `presence`.
-    package init(presence: OwnPresence) {
+    /// A command choosing `presence` and doing `status` to the status message.
+    package init(presence: OwnPresence, status: PresenceStatusChoice) {
         self.presence = presence
+        self.status = status
     }
 
-    /// Decodes `{presence}`.
+    /// A command choosing `presence` that leaves the status message as it is.
+    package init(presence: OwnPresence) {
+        self.init(presence: presence, status: .unchanged)
+    }
+
+    /// Decodes `{presence, status?}`: no `status` leaves the message, `""` clears it, other text sets it.
     package init(json: JSONView) throws(JSONDecodingError) {
         presence = try json.decode(OwnPresence.self, at: "presence")
+        status = try PresenceStatusChoice(sent: try json.decodeIfPresent(String.self, at: "status"))
     }
 
-    /// Encodes `{presence}`.
+    /// Encodes `{presence, status?}`.
     package func jsonValue() -> JSONValue {
-        ["presence": presence.jsonValue()]
+        switch status.sent {
+        case .some(let text): ["presence": presence.jsonValue(), "status": .string(text)]
+        case .none: ["presence": presence.jsonValue()]
+        }
     }
+}
+
+/// What a presence choice does to the user's status message (`presence.yaml` `status_msg`).
+package enum PresenceStatusChoice: Sendable, Hashable {
+    /// Leaves the message as the user last set or cleared it through Fabric: the outbox keeps that message and the
+    /// request sends it again, or sends no `status_msg` when the user never set one.
+    case unchanged
+    /// Clears it: `status_msg` is sent empty.
+    case cleared
+    /// Sets it.
+    case message(PresenceStatusText)
+
+    /// The `status_msg` this choice stores, absent when it leaves the stored one.
+    package var sent: String? {
+        switch self {
+        case .unchanged: nil
+        case .cleared: ""
+        case .message(let text): text.text
+        }
+    }
+
+    /// The choice that sends `sent`: absent leaves, empty clears, other text sets (and must be a valid message).
+    package init(sent: String?) throws(JSONDecodingError) {
+        switch sent {
+        case .none: self = .unchanged
+        case .some(let text) where text.isEmpty: self = .cleared
+        case .some(let text):
+            do throws(PresenceStatusTextError) {
+                self = .message(try PresenceStatusText(text))
+            } catch {
+                throw JSONDecodingError(.constraint(JSONConstraintViolation(rule: "sync.presenceStatus.invalid")))
+            }
+        }
+    }
+}
+
+/// A status message the user can set: not empty (an empty one is `PresenceStatusChoice.cleared`) and at most
+/// `maximumCharacters` characters (DC 12.1; the spec sets no limit, this bounds what one request and one row hold).
+package struct PresenceStatusText: Sendable, Hashable {
+    /// The longest message, in characters.
+    package static let maximumCharacters = 256
+
+    /// The message.
+    package let text: String
+
+    /// `text` as a status message.
+    package init(_ text: String) throws(PresenceStatusTextError) {
+        guard !text.isEmpty else {
+            throw .empty
+        }
+        guard text.count <= Self.maximumCharacters else {
+            throw .tooLong
+        }
+        self.text = text
+    }
+}
+
+/// Why a text is not a status message.
+package enum PresenceStatusTextError: Error, Sendable, Equatable {
+    /// It is empty; clearing is `PresenceStatusChoice.cleared`.
+    case empty
+    /// It has more than `PresenceStatusText.maximumCharacters` characters.
+    case tooLong
 }
 
 /// Typing states encode as a boolean, as the wire's `typing` member does.

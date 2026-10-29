@@ -68,11 +68,20 @@ package enum RetryPolicy {
 }
 
 /// How hard an operation keeps trying (backbone 4.6).
+///
+/// Where continued failure shows is the operation's own surface, not a property of the profile: a room send that gave
+/// up is the "Not delivered" row with Try Again (DC 12.3), a `mustSucceed` operation's failures reach delivery health.
 package enum RetryProfile: Sendable, Hashable, CaseIterable {
     /// Key shares, signature uploads, OTK uploads, receipts, server logout: cap 300 s, never gives up.
     case mustSucceed
-    /// Room sends, joins, uploads, settings: cap 60 s, never gives up.
+    /// Joins, uploads, settings: cap 60 s, never gives up.
     case userVisible
+    /// Room event sends and redactions on a room's lane (`sync.sendRoomEvent`, `sync.redact`): cap 60 s, gives up after
+    /// 8 counted attempts, so the worst-case backoff before the give-up is 2 + 4 + 8 + 16 + 32 + 60 + 60 = 182 s and the
+    /// message is marked unsent within the spec's recommended 5 minutes (`instant_messaging.md`, "Recommendations
+    /// when sending messages"). Connectivity waits and rate limits are not counted, so a message waiting offline never
+    /// gives up.
+    case roomSend
     /// Typing, prefetch: cap 600 s, gives up after 8 attempts.
     case bestEffort
     /// Back-fill, pruning, backup upload: cap 3,600 s, never gives up.
@@ -82,7 +91,7 @@ package enum RetryProfile: Sendable, Hashable, CaseIterable {
     package var cap: Duration {
         switch self {
         case .mustSucceed: .seconds(300)
-        case .userVisible: .seconds(60)
+        case .userVisible, .roomSend: .seconds(60)
         case .bestEffort: .seconds(600)
         case .maintenance: .seconds(3_600)
         }
@@ -92,17 +101,7 @@ package enum RetryProfile: Sendable, Hashable, CaseIterable {
     package var giveUp: GiveUpRule {
         switch self {
         case .mustSucceed, .userVisible, .maintenance: .never
-        case .bestEffort: .afterAttempts(8)
-        }
-    }
-
-    /// Where continued failure becomes visible.
-    package var surfacing: RetrySurfacing {
-        switch self {
-        case .mustSucceed: .inHealth(after: .seconds(600))
-        case .userVisible: .retryingAfterAttempts(3)
-        case .bestEffort: .notSurfaced
-        case .maintenance: .inSettingsProgress
+        case .roomSend, .bestEffort: .afterAttempts(8)
         }
     }
 
@@ -123,18 +122,6 @@ package enum GiveUpRule: Sendable, Hashable {
     case afterAttempts(Int)
 }
 
-/// Where a profile's continued failure is shown (backbone 4.6 "Surfaced").
-package enum RetrySurfacing: Sendable, Hashable {
-    /// In delivery or store health after failing for this long.
-    case inHealth(after: Duration)
-    /// As "retrying" after this many attempts.
-    case retryingAfterAttempts(Int)
-    /// Not shown.
-    case notSurfaced
-    /// As progress in settings.
-    case inSettingsProgress
-}
-
 /// What follows a failure.
 package enum RetryDecision: Sendable, Hashable {
     /// Retry with the same bytes after the delay.
@@ -153,7 +140,7 @@ package enum RetryDecision: Sendable, Hashable {
     case abandonOwnership
     /// Fail the work and log at `fault`: a Fabric bug.
     case failAsLocalFault
-    /// A best-effort operation ran out of attempts.
+    /// A profile that gives up (`bestEffort`, `roomSend`) ran out of attempts.
     case giveUp
 }
 

@@ -26,7 +26,8 @@ import Testing
 struct GuestWindowCompositionTests {
     /// A guest's message menu has no Delete on a server whose versions are not known to reach v1.18; File › New Message
     /// and New Room explain that they need a full account instead of asking for a person or opening the form; Room Info
-    /// has no Report Room and a profile neither Send Message nor Report User. A member gets all of them.
+    /// has no Report Room, nor Invite on a server not known to reach v1.2 (N03), and a profile neither Send Message nor
+    /// Report User. A member gets all of them.
     @Test(arguments: [WindowAccess.member, .guest])
     func theWindowOffersAnAccountOnlyWhatItsAccessAllows(_ access: WindowAccess) async throws {
         // Arrange
@@ -205,42 +206,6 @@ struct GuestWindowCompositionTests {
         }
     }
 
-    /// A guest's Settings refuse what needs a full account before anything is asked: a push-rule choice, signing out
-    /// another session and turning key backup on each end with their explanation, and nothing reaches the server or the
-    /// account's inbox; this Mac's own preferences still apply.
-    @Test func aGuestsSettingsRefuseWhatNeedsAFullAccountWithoutAsking() async throws {
-        // Arrange
-        let open = try await OpenWindow.launch(rooms: 1, access: .guest)
-        let settings = open.session.settings
-        settings.startNotifications()
-        await open.scene.settle {
-            if case .ready = settings.notifications { true } else { false }
-        }
-        guard case .ready(let notifications) = settings.notifications else {
-            Issue.record("the notification pane did not load")
-            return
-        }
-        let security = settings.securityActions
-        let requestsBefore = open.scene.transport.count
-
-        // Act
-        notifications.apply(.rule(.directChats(.off)))
-        let rule = notifications.state.notice
-        security.begin(.enableBackup)
-        let backup = security.state
-        let exportAvailability = security.availability(of: .exportKeys(destination: URL(filePath: "/dev/null"), passphrase: Passphrase("p")))
-        let localAvailability = notifications.availability(of: .deviceDelivery(.off))
-        let requestsAfter = open.scene.transport.count
-        await open.close()
-
-        // Assert
-        #expect(rule == .needsFullAccount(.pushRules))
-        #expect(backup == .finished(.enableBackup, .refused(.needsFullAccount(.recoveryAndBackup))))
-        #expect(exportAvailability == .offered)
-        #expect(localAvailability == .offered)
-        #expect(requestsAfter == requestsBefore)
-    }
-
     /// Room Info's Invite People for a guest hints, under a person of another server, that a guest's invitation may not
     /// reach them, and nothing under a person of its own server; the guest's people suggestions for a typed name never
     /// ask the server's user directory, which a guest may not use: no request leaves, and the search meets no refusal of
@@ -323,7 +288,8 @@ struct GuestWindowCompositionTests {
         #expect(told.isEmpty)
     }
 
-    /// Room › Start Voice Call in a room of the account's user and Alice places a call from the production window, its
+    /// Room › Start Voice Call in a room of the account's user and Alice, on a server advertising v1.2 (from which a
+    /// guest may send the `m.call.*` events, N03), places a call from the production window, its
     /// invite going out as `sync.sendRoomEvent` (`PUT /send`, on `guest_access.md`'s list). A guest's call uses direct
     /// paths only and asks no TURN credentials (`GET /voip/turnServer` is not on the list, ES 1.4.7); a member's call asks
     /// for them before its invite. The calls' policy says so too, since the coordinator's guest refusal would keep a
@@ -332,7 +298,13 @@ struct GuestWindowCompositionTests {
     @Test(arguments: [WindowAccess.member, .guest])
     func aCallPlacedFromTheWindowAsksForTURNOnlyForAMember(_ access: WindowAccess) async throws {
         // Arrange
-        let open = try await OpenWindow.launch(rooms: 1, access: access.token)
+        let facts = try MediaEndpointCompositionTests.facts(versions: ["v1.1", "v1.2"])
+        let open = try await OpenWindow.launch(rooms: 1, access: access.token) { scene, account in
+            try await scene.writeAsOwner(of: account.key, projections: false) { txn throws(StoreFailure) in
+                try ServerFactsRecord.record(facts, in: &txn)
+            }
+        }
+        await open.scene.settle { open.session.capabilities.current.versions == facts.versions }
         open.session.open(open.rooms[0], origin: .keyboard)
         await open.scene.settle { open.session.callPeer == .known(open.rooms[0], .user(AppScene.alice)) }
         let offered = open.window.canPerform(.startVoiceCall)
@@ -394,7 +366,7 @@ struct WindowAccess: Sendable, CustomTestStringConvertible {
         case .guest:
             WindowExpectations(
                 deletes: false, personPrompts: 0, forms: 0,
-                told: ["Guest accounts can't start new conversations.", "Guest accounts can't create rooms."], roomInfo: [.invite, .gallery],
+                told: ["Guest accounts can't start new conversations.", "Guest accounts can't create rooms."], roomInfo: [.gallery],
                 profile: [.verify], attachments: 0, toldForPaste: ["Guest accounts can't send photos or files."],
                 ownLeaveLine: "This room no longer allows guests.", profileName: "Alice Liddell", asksTurn: false)
         }

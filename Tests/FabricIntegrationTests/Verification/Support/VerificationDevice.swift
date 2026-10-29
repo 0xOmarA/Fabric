@@ -6,6 +6,7 @@ import FabricJSON
 import FabricProtocol
 import FabricStore
 import FabricTestDoubles
+import FabricTestTime
 import FabricWork
 import Foundation
 import Synchronization
@@ -98,7 +99,7 @@ final class VerificationDevice: Sendable {
     /// Runs the intent engine until no E2EE intent is pending, then stops it.
     func settle(timeout: Duration = .seconds(90)) async throws {
         let engine = IntentEngine(
-            writer: store.writer, readers: store.readers, feed: store.feed, kinds: kinds, conditions: AlwaysOnline(), jitter: .none)
+            writer: store.writer, readers: store.readers, feed: store.feed, kinds: kinds, conditions: AlwaysOnline(), time: .system, jitter: .none)
         let task = Task { try await engine.run() }
         defer { task.cancel() }
         while let next = try await store.read({ txn throws(StoreFailure) in try txn.query(LiveIntentProbe.live, NoBindings()) }).first {

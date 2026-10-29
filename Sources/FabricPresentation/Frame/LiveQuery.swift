@@ -16,7 +16,7 @@ internal import os
 /// it had; the next concerning commit or `refresh()` reads again.
 ///
 /// ```swift
-/// let query = LiveQuery(definition: RoomListDefinition(), parameters: all, reader: pool, feed: feed, scheduler: scheduler)
+/// let query = LiveQuery(definition: RoomListDefinition(own: device), parameters: all, reader: pool, feed: feed, scheduler: scheduler)
 /// query.start { [weak self] application in self?.applied(application) }
 /// query.update(unread)      // a new generation
 /// ```
@@ -106,6 +106,15 @@ package final class LiveQuery<Definition: LiveQueryDefinition>: FrameClient {
     /// The number of tasks the query still owns (its listener and running jobs; tests check it returns to zero).
     package var runningTasks: Int {
         tasks.count
+    }
+
+    /// The store version the shown output was read at, so a caller can tell whether what is shown reflects a commit
+    /// it knows of (a test waiting for the read a commit asked for, rather than for any application).
+    package var shownVersion: ShownVersion {
+        switch applied {
+        case .nothing: .nothing
+        case .version(_, let version): .read(version)
+        }
     }
 
     /// One frame: apply the ready result, drain the mailbox, start a read when something concerns the query.
@@ -259,6 +268,14 @@ nonisolated package struct LiveQueryStatistics: Sendable, Equatable {
     package var recordsDrained = 0
     /// The frame of the last application.
     package var lastApplication = LastApplication.never
+}
+
+/// The store version a query's shown output was read at.
+nonisolated package enum ShownVersion: Sendable, Equatable {
+    /// No output was applied yet.
+    case nothing
+    /// The shown output was read at this version.
+    case read(StoreVersion)
 }
 
 /// When a query last applied a result.

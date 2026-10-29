@@ -9,26 +9,30 @@ package import FabricCore
 /// (`CrossProcessCommitWatcher`). It runs as a child task of the owner's account runtime for the lifetime of
 /// its writer.
 ///
+/// The poster subscribes to the feed when it is made, not when `run()` starts, so a commit between the two is posted
+/// too, and a test that makes the poster, commits and then runs it sees one signal after exactly one window of its
+/// manual clock (backbone 3.7). Its wakeups and its window are tracked waits.
+///
 /// ```swift
-/// async let posting: Void = CommitSignalPoster(feed: feed, signals: signals, account: key,
-///                                              clock: TimeSource.system.continuous).run()
+/// let poster = CommitSignalPoster(feed: feed, signals: signals, account: key, clock: .continuous(of: time))
+/// await poster.run()   // a helper task of the owner's lease
 /// ```
 package struct CommitSignalPoster: Sendable {
     /// The trailing-edge window.
     package static let window: Duration = .milliseconds(100)
 
-    /// The owner's change feed.
-    private let feed: ChangeFeed
+    /// The owner's change feed, subscribed to every commit since the poster was made.
+    private let subscription: ChangeSubscription
     /// Cross-process wakeups.
     private let signals: any ProcessSignals
     /// The account the store belongs to.
     private let account: AccountKey
     /// The clock of the window.
-    private let clock: any Clock<Duration>
+    private let clock: OpenedClock
 
-    /// A poster for one account's store.
-    package init(feed: ChangeFeed, signals: any ProcessSignals, account: AccountKey, clock: any Clock<Duration>) {
-        self.feed = feed
+    /// A poster for one account's store, subscribed to `feed` from now on.
+    package init(feed: ChangeFeed, signals: any ProcessSignals, account: AccountKey, clock: OpenedClock) {
+        subscription = feed.subscribeToEveryCommit()
         self.signals = signals
         self.account = account
         self.clock = clock
@@ -36,7 +40,6 @@ package struct CommitSignalPoster: Sendable {
 
     /// Posts on the trailing edge of each window with commits, until the calling task is cancelled.
     package func run() async {
-        let subscription = feed.subscribeToEveryCommit()
         for await _ in subscription.wakeups {
             do {
                 try await clock.sleep(for: Self.window)

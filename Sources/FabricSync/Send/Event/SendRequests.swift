@@ -15,6 +15,10 @@ internal import Foundation
 /// ID; a retry, a restart or another owner resends the same bytes and ID (backbone 4.5, C34). The crash points
 /// around the `PUT` stand for a process killed after the freezing commit and after the server accepted it
 /// (DC 20.3), each ending this owner's run as a lost lease would.
+///
+/// A media ID, a file upload or the `PUT` the server refuses with a limit whose payload the user must see
+/// (`M_USER_LIMIT_EXCEEDED`, `M_RESOURCE_LIMIT_EXCEEDED`) answers `refused` with that payload instead of throwing, so its
+/// recording keeps it on the row as the item's failure (DC 12.3; CR-W6-16): a thrown failure carries only the code.
 struct SendRequests {
     /// The dependencies.
     let context: SendContext
@@ -79,7 +83,7 @@ struct SendRequests {
         } catch .rejected(.unrecognized, status: _) {
             return .createUnrecognized
         } catch {
-            throw RemoteFailure(error)
+            return try Self.refusal(error)
         }
     }
 
@@ -89,7 +93,10 @@ struct SendRequests {
             throw .classified(.localFault)
         }
         do {
-            return .uploaded(try await upload(thumbnail, mode: uploads.mode, part: .thumbnail, payload: payload, trace: trace))
+            switch try await upload(thumbnail, mode: uploads.mode, part: .thumbnail, payload: payload, trace: trace) {
+            case .uploaded(let uri): return .uploaded(uri)
+            case .refused: return .thumbnailSkipped
+            }
         } catch .rejected, .classified(.permanent) {
             return .thumbnailSkipped
         }
@@ -100,7 +107,10 @@ struct SendRequests {
         guard case .files(let uploads) = payload.media else {
             throw .classified(.localFault)
         }
-        return .uploaded(try await upload(uploads.file, mode: uploads.mode, part: .original, payload: payload, trace: trace))
+        switch try await upload(uploads.file, mode: uploads.mode, part: .original, payload: payload, trace: trace) {
+        case .uploaded(let uri): return .uploaded(uri)
+        case .refused(let failure): return .refused(failure)
+        }
     }
 
     /// One staged file with a known `Content-Length`: `PUT /_matrix/media/v3/upload/{server}/{mediaId}` to its
@@ -108,7 +118,7 @@ struct SendRequests {
     /// ciphertext as-is, or its decryption in a 0600 temporary file deleted when this step ends (DC 12.5).
     private func upload(
         _ upload: FileUpload, mode: UploadMode, part: TransferPart, payload: SendRoomEventPayload, trace: TraceID
-    ) async throws(RemoteFailure) -> MxcUri {
+    ) async throws(RemoteFailure) -> UploadAnswer {
         let staged = upload.staged
         let plaintext: PlaintextUpload?
         let file: StagedFile
@@ -132,13 +142,19 @@ struct SendRequests {
         }
         let request = UploadRequest(scope: context.device.scope, operation: operation, options: SendOptions(trace: trace))
         do {
-            return try await context.transfers.upload(request, progress: TransferID(owner: payload.transaction.rawValue, part: part)).uri
+            return .uploaded(try await context.transfers.upload(request, progress: TransferID(owner: payload.transaction.rawValue, part: part)).uri)
         } catch {
-            throw RemoteFailure(error)
+            guard let failure = SendFailure(limitOf: error) else {
+                throw RemoteFailure(error)
+            }
+            return .refused(failure)
         }
     }
 
-    /// `PUT /rooms/{roomId}/send/{eventType}/{txnId}` with the frozen bytes, after the custody wait.
+    /// `PUT /rooms/{roomId}/send/{eventType}/{txnId}` with the frozen bytes, after the custody wait. A server that refuses an
+    /// annotation with `400 M_DUPLICATE_ANNOTATION` says the user's annotation with that key already exists
+    /// (`event_annotations.md`, "Avoiding duplicate annotations"), which is what the reaction wanted, so it settles as done
+    /// rather than failing at the head of the room's lane; the same code on any other event is a rejection like any other.
     private func transmit(_ payload: SendRoomEventPayload, trace: TraceID) async throws(RemoteFailure) -> SendResponse {
         guard case .frozen(let frozen) = payload.stage else {
             throw .classified(.localFault)
@@ -157,8 +173,10 @@ struct SendRequests {
                 SendMessage(roomId: payload.room, eventType: frozen.wireType, txnId: payload.transaction, content: frozen.content),
                 scope: context.device.scope, options: SendOptions(priority: .userInitiated, trace: trace))
             event = received.value.eventId
+        } catch .rejected(.duplicateAnnotation, status: 400) where Self.isAnnotation(payload) {
+            return .duplicateAnnotation
         } catch {
-            throw RemoteFailure(error)
+            return try Self.refusal(error)
         }
         if case .fail = SendCrashPoints.afterPutBeforeRecord.reach() {
             throw .classified(.ownershipLost)
@@ -166,10 +184,31 @@ struct SendRequests {
         return .sent(event)
     }
 
+    /// Whether the item is an annotation (`m.reaction`, whose relation is always `m.annotation`, DC 8.4).
+    private static func isAnnotation(_ payload: SendRoomEventPayload) -> Bool {
+        payload.eventType.rawValue == "m.reaction"
+    }
+
+    /// The answer of a refusal: `refused` with the limit the error carries, else the failure thrown for the engine.
+    private static func refusal(_ failure: NetworkFailure) throws(RemoteFailure) -> SendResponse {
+        guard let limited = SendFailure(limitOf: failure) else {
+            throw RemoteFailure(failure)
+        }
+        return .refused(limited)
+    }
+
     /// The options of the step's reads: the caller (the engine) owns retries.
     private static func readOptions(_ trace: TraceID) -> ReadOptions {
         ReadOptions(base: SendOptions(priority: .userInitiated, trace: trace))
     }
+}
+
+/// What one file's upload came to.
+private enum UploadAnswer {
+    /// The file lives at this URI.
+    case uploaded(MxcUri)
+    /// The server refused it for a limit, which the item's failure keeps.
+    case refused(SendFailure)
 }
 
 /// The crash points of the send pipeline (DC 20.3; armed only in debug builds).

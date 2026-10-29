@@ -147,8 +147,8 @@ struct AccountOperationKindTests {
     @Test func restrictedAccountRefusalParksTheOperationAccountRestricted() async throws {
         // Arrange
         let fixture = try await OperationKindFixture.make()
-        fixture.sender.script(.deleteDevices, .failure(.authentication(.accountRestricted(.suspended))))
-        fixture.sender.script(.deleteDevices, .failure(.authentication(.accountRestricted(.locked))))
+        fixture.sender.script(.deleteDevices, .failure(.authentication(.accountRestricted(.suspended, reason: nil))))
+        fixture.sender.script(.deleteDevices, .failure(.authentication(.accountRestricted(.locked, reason: nil))))
         fixture.sender.script(.deleteDevices, .failure(.authentication(.tokenRejected(generation: .initial, softLogout: .hard))))
         let kind = AccountOperationKind<DeleteDevicesOperation>(context: fixture.context)
         let payload = AccountOperationPayload(DeleteDevicesOperation(devices: [try DeviceId("OLDDEVICE")]))

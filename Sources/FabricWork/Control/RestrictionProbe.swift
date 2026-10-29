@@ -1,4 +1,4 @@
-internal import FabricCore
+package import FabricCore
 package import FabricStore
 internal import os
 
@@ -30,20 +30,26 @@ package struct RestrictionProbe: Sendable {
     private let release: RestrictedWorkRelease
     /// The commit context of each transaction.
     private let context: WriteContextSource
+    /// The lease's clocks, which stamp a context without attention facts.
+    private let time: TimeSource
 
     /// A probe over the lease's writer, readers and feed, reopening intents of `kinds`.
-    package init(writer: FencedWriter, readers: ReaderPool, feed: ChangeFeed, kinds: IntentKindRegistry, context: WriteContextSource) {
+    package init(
+        writer: FencedWriter, readers: ReaderPool, feed: ChangeFeed, kinds: IntentKindRegistry, context: WriteContextSource,
+        time: TimeSource
+    ) {
         self.writer = writer
         self.readers = readers
         self.feed = feed
         release = RestrictedWorkRelease(kinds: kinds)
         self.context = context
+        self.time = time
     }
 
     /// Reopens every intent parked `accountRestricted`; returns them, oldest first.
     package func releaseAll() async throws(StoreFailure) -> [IntentID] {
         let release = release
-        return try await writer.write(.job(Self.job, TraceID.random()), context: context.context()) { txn throws(StoreFailure) in
+        return try await writer.write(.job(Self.job, TraceID.random()), context: context.context(on: time)) { txn throws(StoreFailure) in
             try release.release(in: &txn)
         }.value
     }
@@ -54,7 +60,7 @@ package struct RestrictionProbe: Sendable {
         let release = release
         let subscription = feed.subscribeToEveryCommit()
         var wakeups = subscription.wakeups.makeAsyncIterator()
-        let reopened = try await writer.write(.job(Self.job, TraceID.random()), context: context.context()) { txn throws(StoreFailure) in
+        let reopened = try await writer.write(.job(Self.job, TraceID.random()), context: context.context(on: time)) { txn throws(StoreFailure) in
             try release.reopenOldest(in: &txn)
         }.value
         guard let probe = reopened else {

@@ -30,7 +30,7 @@ package struct StoreID: Sendable, Hashable {
     }
 
     /// A new random store ID.
-    static func random() -> StoreID {
+    package static func random() -> StoreID {
         StoreID(validated: RandomBytes.sixteen())
     }
 
@@ -174,34 +174,53 @@ enum CoreOwnershipQuery: StoreQuery {
     var module: SchemaModuleID { .core }
 }
 
-/// Writes the first rows of a new account store (backbone 3.8).
+/// Writes the first rows of a new account store (backbone 3.8), or gives a copy of a created store its own identity
+/// (`AccountStoreFile.adopt`, CR-W13-28): the same columns and values, as an `UPDATE` of the copied row.
 enum CoreCreationStatement: StoreStatement {
     /// The `store_meta` row.
     case meta
+    /// The copied `store_meta` row, rewritten to what `meta` writes.
+    case adoptedMeta
 
     /// Store ID and lifecycle.
     typealias Bindings = Parameters<[UInt8], StoreLifecycle>
 
     /// The SQL.
-    var sql: StaticString { "INSERT INTO store_meta (id, store_id, commit_seq, lifecycle) VALUES (1, ?, 0, ?)" }
+    var sql: StaticString {
+        switch self {
+        case .meta: "INSERT INTO store_meta (id, store_id, commit_seq, lifecycle) VALUES (1, ?, 0, ?)"
+        case .adoptedMeta: "UPDATE store_meta SET store_id = ?, commit_seq = 0, lifecycle = ? WHERE id = 1"
+        }
+    }
     /// The core module.
     var module: SchemaModuleID { .core }
 }
 
-/// Writes the first `ownership` row of a new account store: generation 0, held by its creator.
+/// Writes the first `ownership` row of a new account store: generation 0, held by its creator; or rewrites a copied
+/// store's row to the same values for its own creator (`AccountStoreFile.adopt`, CR-W13-28).
 enum CoreCreationOwnershipStatement: StoreStatement {
     /// The `ownership` row.
     case ownership
+    /// The copied `ownership` row, rewritten to what `ownership` writes.
+    case adoptedOwnership
 
     /// Holder role, pid and build.
     typealias Bindings = Parameters<String, Int64, BuildNumber>
 
     /// The SQL.
     var sql: StaticString {
-        """
-        INSERT INTO ownership (id, generation, holder_role, holder_pid, holder_build, acquired_commit)
-        VALUES (1, 0, ?, ?, ?, 0)
-        """
+        switch self {
+        case .ownership:
+            """
+            INSERT INTO ownership (id, generation, holder_role, holder_pid, holder_build, acquired_commit)
+            VALUES (1, 0, ?, ?, ?, 0)
+            """
+        case .adoptedOwnership:
+            """
+            UPDATE ownership SET generation = 0, holder_role = ?, holder_pid = ?, holder_build = ?, acquired_commit = 0
+            WHERE id = 1
+            """
+        }
     }
 
     /// The core module.

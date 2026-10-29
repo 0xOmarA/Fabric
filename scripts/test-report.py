@@ -1,0 +1,1086 @@
+#!/usr/bin/env python3
+"""Per-test outcomes of a scripts/test.sh run, read from Swift Testing's event streams (ES 1.13.6, docs/TESTING.md).
+
+scripts/test.sh hands every `swift test` call a stream path (`--event-stream-output-path`) and an xUnit path, and
+lists each call in a manifest, one tab-separated line per call:
+
+    <label> <TAB> <exit status> <TAB> <stream path> <TAB> <seconds the call took> <TAB> <xUnit path>
+
+This script reads every stream, pairs each test's and each parameterized case's started and ended events by test ID,
+iteration and case ID, and derives one outcome per test: passed, failed, skipped or unfinished. It writes the JSON
+report (--json), build/test-report.md (--markdown) and build/test-work-items.json (--work-items), and exits 1 when the
+run fails, 0 when it passes and 2 when its own inputs are unusable.
+
+A run fails on:
+  - a failed test (an issue that counts as a failure, recorded in any of its iterations or cases);
+  - an issue that counts as a failure recorded outside any test (with no test ID, or against a suite);
+  - a missing stream, an unreadable line, a stream without a run, or fewer ended than started events (a test, case or
+    run that started and never ended: the test process crashed or was killed);
+  - a discovered test whose ID is listed in scripts/test-verdicts.txt, whatever the line's state;
+  - a `swift test` call that exited non-zero, or whose xUnit report names more failed tests than its stream;
+  - in `cost` mode only: a test or case whose own duration is over its class ceiling (scripts/test-classes.txt), or a
+    measured test that no row of that file classifies.
+
+Durations of a `run` (the suites run in parallel) include the time each test waited for the others: they are written
+to the report as queue-inclusive and never fail the run. `cost` runs each suite serially (`--no-parallel`), so a test's
+own duration is measured: one over its class target becomes a slow work item, one over its ceiling also fails the run.
+
+With --history (run-17 package E-HISTORY, docs/TESTING.md section 4), every finished iteration of every test (every
+case of a parameterized test whose stream carries case IDs) is recorded as passed or failed in the history database,
+keyed by the tree hash of the code under test (--tree, which scripts/test.sh computes). Unfinished tests are recorded
+apart as hang items and the slow work items of a `cost` run as slow items: neither is an outcome. A test that this run
+recorded and whose history on this tree now holds both a passed and a failed outcome of one case and suite variant
+(the label without `cost-`, so each locale is its own) is FLAKY: the run fails, and a verdict row is written with its
+attribution, `develop` when the tree is the tree of a first-parent develop commit (--develop-commit names it) or the
+history of the merge base's tree (--base-tree) already holds the same flip, `branch` otherwise. Nothing here writes a tracked file:
+the flake intake copies develop verdicts into scripts/test-verdicts.txt in the change that deletes the test.
+
+`test-report.py query flaky|slow|hang --history DB [--json]` (`scripts/test.sh report ...`) reads the history without
+writing it: the verdicts with their attribution and, for a develop verdict, the line the intake copies; the slow items
+of `cost` runs; the hang items.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import pathlib
+import re
+import sqlite3
+import statistics
+import sys
+import tempfile
+import time
+import xml.etree.ElementTree as ElementTree
+
+# A function test's ID ends with its source location (`File.swift:line:column`); the report's identity drops it, so a
+# test that moves inside its file keeps its identity.
+LOCATION_SUFFIX = re.compile(r"/[^/]+:\d+:\d+$")
+# The argument list of a function's name (`name(value:)`), which the verdict file's IDs leave out.
+ARGUMENT_LIST = re.compile(r"\([^()]*\)$")
+
+
+class InputError(Exception):
+    """A file this script was given cannot be used; the run cannot be judged."""
+
+
+def identity_of(test_id: str) -> str:
+    """The test's ID without its source location: `Module.Suite/name()`."""
+    return LOCATION_SUFFIX.sub("", test_id)
+
+
+def verdict_key_of(identity: str) -> str:
+    """The form scripts/test-verdicts.txt lists a test in: `Module.Suite/name`, without the argument list."""
+    return ARGUMENT_LIST.sub("", identity)
+
+
+def looks_like_function(test_id: str) -> bool:
+    """Whether an ID that no `test` record described names a function rather than a suite."""
+    return LOCATION_SUFFIX.search(test_id) is not None
+
+
+def read_verdicts(path: str) -> dict[str, str]:
+    """The deleted test IDs of scripts/test-verdicts.txt, each with the rest of its line."""
+    verdicts: dict[str, str] = {}
+    try:
+        with open(path, encoding="utf-8") as listing:
+            for number, raw in enumerate(listing, start=1):
+                line = raw.strip()
+                if not line or line.startswith("#"):
+                    continue
+                fields = [field.strip() for field in line.split("|")]
+                if not fields[0] or len(fields) < 4:
+                    raise InputError(f"{path}:{number}: a verdict line holds an ID and three |-separated fields")
+                verdicts[fields[0]] = " | ".join(fields[1:])
+    except OSError as error:
+        raise InputError(f"cannot read the verdict file {path}: {error.strerror}") from error
+    return verdicts
+
+
+class Classes:
+    """scripts/test-classes.txt: each test's class, and each class's target and ceiling in seconds."""
+
+    def __init__(self, path: str) -> None:
+        self.limits: dict[str, tuple[float, float]] = {}
+        self.prefixes: dict[str, str] = {}
+        try:
+            with open(path, encoding="utf-8") as listing:
+                lines = list(enumerate(listing, start=1))
+        except OSError as error:
+            raise InputError(f"cannot read the class file {path}: {error.strerror}") from error
+        for number, raw in lines:
+            words = raw.split("#", 1)[0].split()
+            if not words:
+                continue
+            if words[0] == "class" and len(words) == 4:
+                try:
+                    target, ceiling = float(words[2]), float(words[3])
+                except ValueError as error:
+                    raise InputError(f"{path}:{number}: a class's target and ceiling are seconds") from error
+                if not 0 < target < ceiling:
+                    raise InputError(f"{path}:{number}: a class's target must be positive and below its ceiling")
+                self.limits[words[1]] = (target, ceiling)
+            elif len(words) == 2 and words[0] != "class":
+                self.prefixes[words[0]] = words[1]
+            else:
+                raise InputError(f"{path}:{number}: expected `class <name> <target> <ceiling>` or `<test prefix> <class>`")
+        for prefix, name in self.prefixes.items():
+            if name not in self.limits:
+                raise InputError(f"{path}: {prefix} names the class {name}, which no `class` line defines")
+
+    def class_of(self, identity: str) -> str | None:
+        """The class of the longest prefix (a module, or a module and suites) that covers `identity`."""
+        best: str | None = None
+        for prefix in self.prefixes:
+            covers = identity == prefix or (identity.startswith(prefix) and identity[len(prefix)] in "./")
+            if covers and (best is None or len(prefix) > len(best)):
+                best = prefix
+        return None if best is None else self.prefixes[best]
+
+
+def read_budgets(path: str) -> dict[str, float]:
+    """scripts/test-budgets.txt: each suite's, the whole run's and lint's time budget in seconds (reported only)."""
+    budgets: dict[str, float] = {}
+    try:
+        with open(path, encoding="utf-8") as listing:
+            for number, raw in enumerate(listing, start=1):
+                words = raw.split("#", 1)[0].split()
+                if not words:
+                    continue
+                try:
+                    seconds = float(words[1]) if len(words) == 2 else 0.0
+                except ValueError:
+                    seconds = 0.0
+                if seconds <= 0:
+                    raise InputError(f"{path}:{number}: expected `<suite, all or lint> <seconds>`")
+                budgets[words[0]] = seconds
+    except OSError as error:
+        raise InputError(f"cannot read the budget file {path}: {error.strerror}") from error
+    return budgets
+
+
+class Pairing:
+    """Started and ended events of one test, case or run, and the instants of each pair."""
+
+    def __init__(self) -> None:
+        self.starts: list[float] = []
+        self.ends: list[float] = []
+
+    def unfinished(self) -> int:
+        """How many starts no end answers."""
+        return max(0, len(self.starts) - len(self.ends))
+
+    def durations(self) -> list[float]:
+        """Each pair's duration, starts and ends taken in order."""
+        return [max(0.0, end - start) for start, end in zip(sorted(self.starts), sorted(self.ends))]
+
+
+class TestRecord:
+    """Everything one stream says about one function test."""
+
+    def __init__(self, test_id: str, parameterized: bool, file: str | None) -> None:
+        self.test_id = test_id
+        self.identity = identity_of(test_id)
+        self.parameterized = parameterized
+        self.file = file
+        # Keyed by iteration (None: the event carried none, as a parameterized test's own events do).
+        self.runs: dict[int | None, Pairing] = {}
+        # Keyed by (iteration, case ID); the case ID is None when the stream carries none.
+        self.cases: dict[tuple[int | None, str | None], Pairing] = {}
+        self.case_names: dict[str | None, str] = {}
+        self.skipped = False
+        self.issues: list[dict] = []
+
+    def outcome(self) -> str:
+        """skipped, unfinished, failed or passed. A test the run discovered and never started (the stream of a
+        process that died before reaching it) is unfinished, like one that started and never ended."""
+        if self.skipped and not self.runs and not self.cases:
+            return "skipped"
+        if not self.runs and not self.cases:
+            return "unfinished"
+        if any(pairing.unfinished() for pairing in list(self.runs.values()) + list(self.cases.values())):
+            return "unfinished"
+        return "failed" if self.issues else "passed"
+
+    def iterations(self) -> int:
+        """How many iterations started: the iterations its cases carry (a parameterized test's own events carry
+        none) or its own events carry."""
+        if self.cases:
+            return len({iteration for iteration, _ in self.cases})
+        return len(self.runs)
+
+    def failed_iterations(self) -> int:
+        """How many iterations recorded a failure."""
+        return len({issue["iteration"] for issue in self.issues})
+
+    def seconds(self) -> float | None:
+        """The longest duration of the test itself across its iterations."""
+        durations = [duration for pairing in self.runs.values() for duration in pairing.durations()]
+        return max(durations) if durations else None
+
+    def measured_units(self) -> list[tuple[str, float]]:
+        """What `cost` checks against the class limits: each case of a parameterized test whose cases carry IDs,
+        otherwise each iteration of the test itself; each with a label naming it."""
+        units: list[tuple[str, float]] = []
+        if self.parameterized and any(case is not None for _, case in self.cases):
+            for (iteration, case), pairing in sorted(self.cases.items(), key=lambda item: str(item[0])):
+                for duration in pairing.durations():
+                    units.append((f"case {self.case_names.get(case, case)}", duration))
+            return units
+        for iteration, pairing in sorted(self.runs.items(), key=lambda item: str(item[0])):
+            for duration in pairing.durations():
+                units.append(("" if iteration in (None, 1) else f"iteration {iteration}", duration))
+        return units
+
+    def history_rows(self) -> list[dict]:
+        """The outcomes the history records for this test: one per finished iteration, or per finished iteration and
+        case when its cases carry IDs, each passed or failed. A skipped or unfinished test records none, so a hang
+        never counts as a failure. An issue that names no iteration (or, for a case, no case) fails every row it
+        could belong to; a failed test whose issues match no row fails all its rows, so a failure is never lost."""
+        if self.outcome() in ("skipped", "unfinished"):
+            return []
+        rows: list[dict] = []
+        if any(case is not None for _, case in self.cases):
+            for (iteration, case), pairing in sorted(self.cases.items(), key=lambda item: str(item[0])):
+                failed = any(
+                    issue["iteration"] in (iteration, None) and issue["case"] in (case, None) for issue in self.issues)
+                rows.append(self.history_row(iteration, case, self.case_names.get(case, case or ""), failed, pairing))
+        else:
+            pairings = self.runs
+            if self.cases:
+                # A parameterized test's own events carry no iteration; its cases (here without IDs) carry them.
+                pairings = {}
+                for (iteration, _), pairing in self.cases.items():
+                    merged = pairings.setdefault(iteration, Pairing())
+                    merged.starts += pairing.starts
+                    merged.ends += pairing.ends
+            for iteration, pairing in sorted(pairings.items(), key=lambda item: str(item[0])):
+                failed = any(issue["iteration"] in (iteration, None) for issue in self.issues)
+                rows.append(self.history_row(iteration, None, "", failed, pairing))
+        if self.issues and not any(row["outcome"] == "failed" for row in rows):
+            for row in rows:
+                row["outcome"] = "failed"
+        return rows
+
+    def history_row(self, iteration: int | None, case: str | None, name: str, failed: bool, pairing: Pairing) -> dict:
+        """One outcome row: its iteration, case (empty without one), outcome and longest duration in milliseconds."""
+        durations = pairing.durations()
+        return {
+            "iteration": iteration, "case": case or "", "caseName": name, "outcome": "failed" if failed else "passed",
+            "milliseconds": round(max(durations) * 1000) if durations else None,
+        }
+
+    def case_summaries(self) -> list[dict]:
+        """One entry per case, with its outcome and longest duration."""
+        summaries = []
+        for case in sorted({case for _, case in self.cases if case is not None}, key=str):
+            pairings = [pairing for (_, other), pairing in self.cases.items() if other == case]
+            failed = any(issue["case"] == case for issue in self.issues)
+            durations = [duration for pairing in pairings for duration in pairing.durations()]
+            if any(pairing.unfinished() for pairing in pairings):
+                outcome = "unfinished"
+            else:
+                outcome = "failed" if failed else "passed"
+            summaries.append({
+                "case": self.case_names.get(case, case), "outcome": outcome,
+                "seconds": max(durations) if durations else None,
+            })
+        return summaries
+
+
+class Stream:
+    """One `swift test` call: its manifest line and what its stream holds."""
+
+    def __init__(self, label: str, status: int, path: str, seconds: float, xunit: str) -> None:
+        self.label = label
+        self.status = status
+        self.path = path
+        self.seconds = seconds
+        self.xunit = xunit
+        self.problems: list[str] = []
+        self.tests: dict[str, TestRecord] = {}
+        self.suites: dict[str, Pairing] = {}
+        self.runs = Pairing()
+        self.loose_issues: list[str] = []
+
+    def record(self, test_id: str) -> TestRecord:
+        """The record of a function test, made on first sight."""
+        if test_id not in self.tests:
+            self.tests[test_id] = TestRecord(test_id, parameterized=False, file=None)
+        return self.tests[test_id]
+
+    def read(self) -> None:
+        """Reads the stream, noting every reason it cannot vouch for the call."""
+        if not os.path.isfile(self.path):
+            self.problems.append(
+                f"no event stream: swift test exited {self.status} without writing {self.path}; "
+                "the test process crashed or was killed")
+            return
+        kinds: dict[str, bool] = {}
+        with open(self.path, encoding="utf-8", errors="replace") as stream:
+            for number, line in enumerate(stream, start=1):
+                if not line.strip():
+                    continue
+                try:
+                    record = json.loads(line)
+                    payload = record["payload"]
+                    kind = record["kind"]
+                except (ValueError, KeyError, TypeError):
+                    self.problems.append(f"line {number} of the event stream is not an event-stream record")
+                    continue
+                if kind == "test":
+                    self.describe(payload, kinds)
+                elif kind == "event":
+                    self.apply(payload, kinds)
+        if not self.runs.starts:
+            self.problems.append(
+                f"the event stream holds no run although swift test exited {self.status}: nothing vouches for its tests")
+        if self.runs.unfinished():
+            self.problems.append(
+                f"{self.runs.unfinished()} of {len(self.runs.starts)} test runs started and never ended "
+                "(fewer ended than started events)")
+        for suite, pairing in sorted(self.suites.items()):
+            if pairing.unfinished():
+                self.problems.append(f"the suite {suite} started and never ended")
+
+    def describe(self, payload: dict, kinds: dict[str, bool]) -> None:
+        """A `test` record: a suite or function the run discovered."""
+        test_id = payload.get("id")
+        if not isinstance(test_id, str):
+            return
+        is_function = payload.get("kind") == "function"
+        kinds[test_id] = is_function
+        if is_function:
+            record = self.record(test_id)
+            record.parameterized = bool(payload.get("isParameterized"))
+            location = payload.get("sourceLocation") or {}
+            record.file = location.get("fileID") or record.file
+
+    def apply(self, payload: dict, kinds: dict[str, bool]) -> None:
+        """An `event` record."""
+        kind = payload.get("kind")
+        instant = (payload.get("instant") or {}).get("absolute")
+        moment = float(instant) if isinstance(instant, (int, float)) else 0.0
+        test_id = payload.get("testID")
+        iteration = payload.get("iteration")
+        case = (payload.get("_testCase") or {}).get("id")
+        if kind == "runStarted":
+            self.runs.starts.append(moment)
+            return
+        if kind == "runEnded":
+            self.runs.ends.append(moment)
+            return
+        if not isinstance(test_id, str):
+            if kind == "issueRecorded" and counts_as_failure(payload.get("issue") or {}):
+                self.loose_issues.append(issue_text(payload))
+            return
+        is_function = kinds.get(test_id, looks_like_function(test_id))
+        if kind in ("testStarted", "testEnded"):
+            if is_function:
+                pairing = self.record(test_id).runs.setdefault(iteration, Pairing())
+            else:
+                pairing = self.suites.setdefault(test_id, Pairing())
+            (pairing.starts if kind == "testStarted" else pairing.ends).append(moment)
+        elif kind in ("testCaseStarted", "testCaseEnded"):
+            record = self.record(test_id)
+            record.parameterized = True
+            pairing = record.cases.setdefault((iteration, case), Pairing())
+            (pairing.starts if kind == "testCaseStarted" else pairing.ends).append(moment)
+            name = (payload.get("_testCase") or {}).get("displayName")
+            if isinstance(name, str):
+                record.case_names[case] = name
+        elif kind == "testSkipped":
+            if is_function:
+                self.record(test_id).skipped = True
+        elif kind == "issueRecorded" and counts_as_failure(payload.get("issue") or {}):
+            if is_function:
+                self.record(test_id).issues.append({"iteration": iteration, "case": case, "text": issue_text(payload)})
+            else:
+                self.loose_issues.append(f"{test_id}: {issue_text(payload)}")
+
+    def xunit_failures(self) -> int | None:
+        """How many test cases the call's Swift Testing xUnit report marks failed; None without a readable report."""
+        candidates = [self.xunit[:-4] + "-swift-testing.xml" if self.xunit.endswith(".xml") else self.xunit, self.xunit]
+        for candidate in candidates:
+            if not os.path.isfile(candidate):
+                continue
+            try:
+                cases = ElementTree.parse(candidate).iter("testcase")
+                return sum(1 for case in cases if case.find("failure") is not None or case.find("error") is not None)
+            except ElementTree.ParseError:
+                return None
+        return None
+
+
+def counts_as_failure(issue: dict) -> bool:
+    """Whether an issue fails its test: Swift Testing's own verdict when the stream carries it, otherwise an issue
+    that is neither known nor a warning."""
+    if isinstance(issue.get("isFailure"), bool):
+        return issue["isFailure"]
+    return not issue.get("isKnown", False) and issue.get("severity", "error") != "warning"
+
+
+def issue_text(payload: dict) -> str:
+    """Where the issue was recorded, for the report."""
+    location = (payload.get("issue") or {}).get("sourceLocation") or {}
+    place = f"{location.get('fileID', '?')}:{location.get('line', '?')}" if location else "an unknown place"
+    return f"issue at {place}"
+
+
+def read_manifest(path: str) -> list[Stream]:
+    """The manifest scripts/test.sh wrote, one stream per `swift test` call."""
+    streams: list[Stream] = []
+    try:
+        with open(path, encoding="utf-8") as manifest:
+            for number, raw in enumerate(manifest, start=1):
+                if not raw.strip():
+                    continue
+                fields = raw.rstrip("\n").split("\t")
+                try:
+                    label, status, stream, seconds, xunit = fields
+                    streams.append(Stream(label, int(status), stream, float(seconds), xunit))
+                except ValueError as error:
+                    raise InputError(f"{path}:{number}: expected label, exit status, stream, seconds and xUnit path") from error
+    except FileNotFoundError:
+        return streams
+    except OSError as error:
+        raise InputError(f"cannot read the manifest {path}: {error.strerror}") from error
+    return streams
+
+
+def seconds_text(value: float | None) -> str:
+    """A duration for the report."""
+    return "-" if value is None else f"{value:.3f} s"
+
+
+class Report:
+    """The judgement of one run over all its streams."""
+
+    def __init__(self, arguments: argparse.Namespace) -> None:
+        self.mode = arguments.mode
+        self.streams = read_manifest(arguments.manifest)
+        self.verdicts = read_verdicts(arguments.verdicts)
+        self.classes = Classes(arguments.classes)
+        self.budgets = read_budgets(arguments.budgets)
+        self.run_seconds = arguments.run_seconds
+        self.lint_seconds = arguments.lint_seconds
+        self.failures: list[str] = []
+        self.tests: list[dict] = []
+        self.work_items: list[dict] = []
+        self.slow: list[dict] = []
+        self.listed: list[dict] = []
+        # Every judged test with the call it ran in, for the history.
+        self.judged: list[tuple[Stream, TestRecord]] = []
+        # The verdicts the history reached for this run (FLAKY tests), and what the history knows of the run.
+        self.flaky: list[dict] = []
+        self.history: dict | None = None
+
+    def judge(self) -> None:
+        """Reads every stream and collects every reason the run fails."""
+        if not self.streams:
+            self.failures.append("the run made no swift test call with an event stream to judge")
+        for stream in self.streams:
+            stream.read()
+            for problem in stream.problems:
+                self.failures.append(f"{stream.label}: {problem}")
+            if stream.status != 0:
+                self.failures.append(f"{stream.label}: swift test exited {stream.status}")
+            for issue in stream.loose_issues:
+                self.failures.append(f"{stream.label}: an issue outside any test: {issue}")
+            failed_in_stream = 0
+            for record in sorted(stream.tests.values(), key=lambda item: item.test_id):
+                failed_in_stream += self.judge_test(stream, record)
+            reported = stream.xunit_failures()
+            if reported is not None and reported > failed_in_stream:
+                self.failures.append(
+                    f"{stream.label}: the xUnit report names {reported} failed tests, the event stream {failed_in_stream}")
+
+    def judge_test(self, stream: Stream, record: TestRecord) -> int:
+        """Judges one test of one stream; returns 1 when it failed."""
+        outcome = record.outcome()
+        self.judged.append((stream, record))
+        test_class = self.classes.class_of(record.identity)
+        entry = {
+            "id": record.identity, "fullID": record.test_id, "suite": stream.label, "file": record.file,
+            "outcome": outcome, "class": test_class, "iterations": record.iterations(),
+            "failedIterations": record.failed_iterations(), "seconds": record.seconds(),
+            "secondsAre": "own" if self.mode == "cost" else "queue-inclusive", "cases": record.case_summaries(),
+            "issues": [issue["text"] for issue in record.issues],
+        }
+        self.tests.append(entry)
+        if outcome == "failed":
+            self.failures.append(f"FAILED {record.identity} ({stream.label}): {len(record.issues)} issue(s)")
+        if outcome == "unfinished":
+            self.failures.append(
+                f"UNFINISHED {record.identity} ({stream.label}): started and never ended; the process crashed, "
+                "hung or was killed")
+            self.work_items.append({
+                "kind": "unfinished", "testID": record.identity, "suite": stream.label, "file": record.file,
+                "class": test_class,
+            })
+        key = verdict_key_of(record.identity)
+        if key in self.verdicts:
+            self.failures.append(
+                f"DELETED {record.identity} ({stream.label}) is listed in scripts/test-verdicts.txt "
+                f"({self.verdicts[key]}) and still exists; delete it")
+            self.listed.append({"testID": record.identity, "suite": stream.label, "verdict": self.verdicts[key]})
+        if self.mode == "cost" and outcome != "skipped":
+            self.judge_cost(stream, record, test_class)
+        return 1 if outcome == "failed" else 0
+
+    def judge_cost(self, stream: Stream, record: TestRecord, test_class: str | None) -> None:
+        """A serial run's own durations against the test's class target and ceiling."""
+        units = record.measured_units()
+        if not units:
+            return
+        if test_class is None:
+            self.failures.append(
+                f"UNCLASSIFIED {record.identity} ({stream.label}): no row of scripts/test-classes.txt covers it")
+            return
+        target, ceiling = self.classes.limits[test_class]
+        for what, seconds in units:
+            if seconds <= target:
+                continue
+            breach = "ceiling" if seconds > ceiling else "target"
+            item = {
+                "kind": "slow", "breach": breach, "testID": record.identity, "unit": what, "suite": stream.label,
+                "file": record.file, "class": test_class, "observedSeconds": round(seconds, 3),
+                "targetSeconds": target, "ceilingSeconds": ceiling,
+            }
+            self.slow.append(item)
+            self.work_items.append(item)
+            if breach == "ceiling":
+                where = f" {what}" if what else ""
+                self.failures.append(
+                    f"CEILING {record.identity}{where} ({stream.label}): {seconds:.1f} s > {ceiling:g} s, the "
+                    f"{test_class} ceiling; a real-time wait or a hang, make it deterministic")
+
+    def suite_totals(self) -> list[dict]:
+        """Each suite's seconds against its budget, and the whole run's and lint's (reported, never gating)."""
+        totals: dict[str, float] = {}
+        for stream in self.streams:
+            name = stream.label.split("-", 1)[0]
+            totals[name] = totals.get(name, 0.0) + stream.seconds
+        if self.run_seconds is not None:
+            totals["all"] = self.run_seconds
+        if self.lint_seconds is not None:
+            totals["lint"] = self.lint_seconds
+        return [
+            {"name": name, "seconds": seconds, "budget": self.budgets.get(name)}
+            for name, seconds in sorted(totals.items())
+        ]
+
+    def as_json(self) -> dict:
+        """The JSON report."""
+        return {
+            "mode": self.mode, "passed": not self.failures, "failures": self.failures,
+            "streams": [
+                {
+                    "label": stream.label, "exitStatus": stream.status, "stream": stream.path, "xunit": stream.xunit,
+                    "seconds": stream.seconds, "problems": stream.problems,
+                }
+                for stream in self.streams
+            ],
+            "tests": self.tests, "slow": self.slow, "listedInVerdicts": self.listed,
+            "totals": self.suite_totals() if self.mode == "run" else [],
+            "flaky": self.flaky, "history": self.history,
+        }
+
+    def markdown(self) -> str:
+        """build/test-report.md."""
+        lines = [f"# Test report ({self.mode})", ""]
+        lines.append("Result: **FAILED**" if self.failures else "Result: passed")
+        lines.append("")
+        if self.mode == "run":
+            lines.append(
+                "Durations come from a parallel run and include the time each test waited for the others "
+                "(queue-inclusive); they never fail a run. `scripts/test.sh cost` measures each test's own duration.")
+        else:
+            lines.append(
+                "Durations come from serial runs (`--no-parallel`): each is the test's own. Over target is a slow "
+                "work item; over ceiling also fails the run. Nothing here marks a test flaky.")
+        lines.append("")
+        counts: dict[str, int] = {}
+        for test in self.tests:
+            counts[test["outcome"]] = counts.get(test["outcome"], 0) + 1
+        lines.append("Tests: " + (", ".join(f"{count} {outcome}" for outcome, count in sorted(counts.items())) or "none"))
+        lines.append("")
+        if self.failures:
+            lines += ["## Why the run failed", ""] + [f"- {failure}" for failure in self.failures] + [""]
+        if self.flaky:
+            lines += ["## Flaky: passed and failed on this tree", ""]
+            for verdict in self.flaky:
+                lines.append(
+                    f"- `{verdict['testID']}`, attributed to {verdict['attribution']}: "
+                    f"{ATTRIBUTION_MEANING[verdict['attribution']]}")
+                for flip in verdict["evidence"]:
+                    lines.append(f"  - {flip_text(flip)}")
+            lines.append("")
+        failed = [test for test in self.tests if test["outcome"] in ("failed", "unfinished")]
+        if failed:
+            lines += ["## Failed and unfinished tests", ""]
+            for test in failed:
+                lines.append(f"- {test['outcome']}: `{test['id']}` ({test['suite']}, {test['file']})")
+                for case in test["cases"]:
+                    if case["outcome"] != "passed":
+                        lines.append(f"  - case {case['case']}: {case['outcome']}")
+                for issue in test["issues"]:
+                    lines.append(f"  - {issue}")
+            lines.append("")
+        if self.slow:
+            lines += ["## Over target or ceiling (own durations)", "", "| Test | Case | Observed | Target | Ceiling |",
+                      "|---|---|---|---|---|"]
+            for item in sorted(self.slow, key=lambda item: -item["observedSeconds"] / item["targetSeconds"]):
+                lines.append(
+                    f"| `{item['testID']}` | {item['unit'] or '-'} | {item['observedSeconds']:.3f} s | "
+                    f"{item['targetSeconds']:g} s | {item['ceilingSeconds']:g} s |")
+            lines.append("")
+        timed = sorted((test for test in self.tests if test["seconds"] is not None), key=lambda test: -test["seconds"])
+        if timed:
+            lines += [f"## Longest tests ({'own' if self.mode == 'cost' else 'queue-inclusive'} durations)", "",
+                      "| Test | Suite | Class | Seconds |", "|---|---|---|---|"]
+            for test in timed[:25]:
+                lines.append(f"| `{test['id']}` | {test['suite']} | {test['class'] or '-'} | {test['seconds']:.3f} |")
+            lines.append("")
+        if self.mode == "run":
+            lines += ["## Suite totals against scripts/test-budgets.txt (reported, never gating)", "",
+                      "| Suite | Seconds | Budget |", "|---|---|---|"]
+            for total in self.suite_totals():
+                budget = "-" if total["budget"] is None else f"{total['budget']:g} s"
+                marker = " (over)" if total["budget"] is not None and total["seconds"] > total["budget"] else ""
+                lines.append(f"| {total['name']} | {total['seconds']:.0f} s{marker} | {budget} |")
+            lines.append("")
+        return "\n".join(lines)
+
+
+# The history's layout (docs/TESTING.md section 4). An outcome is passed or failed and nothing else: hangs and slow
+# items live in `items`, so they can never count toward a flip. `user_version` names the layout.
+HISTORY_VERSION = 1
+HISTORY_SCHEMA = """
+CREATE TABLE IF NOT EXISTS runs (
+    run INTEGER PRIMARY KEY,
+    label TEXT NOT NULL,
+    tree TEXT NOT NULL,
+    head TEXT NOT NULL,
+    dirty INTEGER NOT NULL CHECK (dirty IN (0, 1)),
+    base_commit TEXT,
+    base_tree TEXT,
+    develop_commit TEXT,
+    worktree TEXT NOT NULL,
+    mode TEXT NOT NULL CHECK (mode IN ('run', 'cost')),
+    recorded_at REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS outcomes (
+    run INTEGER NOT NULL REFERENCES runs (run),
+    tree TEXT NOT NULL,
+    variant TEXT NOT NULL,
+    suite TEXT NOT NULL,
+    test_id TEXT NOT NULL,
+    file TEXT,
+    case_id TEXT NOT NULL,
+    case_name TEXT NOT NULL,
+    iteration INTEGER,
+    outcome TEXT NOT NULL CHECK (outcome IN ('passed', 'failed')),
+    duration_ms INTEGER
+);
+CREATE INDEX IF NOT EXISTS outcomes_by_tree ON outcomes (tree, test_id);
+CREATE TABLE IF NOT EXISTS items (
+    run INTEGER NOT NULL REFERENCES runs (run),
+    tree TEXT NOT NULL,
+    kind TEXT NOT NULL CHECK (kind IN ('hang', 'slow')),
+    test_id TEXT NOT NULL,
+    suite TEXT NOT NULL,
+    file TEXT,
+    unit TEXT NOT NULL,
+    breach TEXT CHECK (breach IN ('target', 'ceiling')),
+    test_class TEXT,
+    observed_ms INTEGER,
+    target_seconds REAL,
+    ceiling_seconds REAL
+);
+CREATE TABLE IF NOT EXISTS verdicts (
+    test_id TEXT NOT NULL,
+    tree TEXT NOT NULL,
+    attribution TEXT NOT NULL CHECK (attribution IN ('develop', 'branch')),
+    file TEXT,
+    commit_id TEXT NOT NULL,
+    worktree TEXT NOT NULL,
+    evidence TEXT NOT NULL,
+    first_run INTEGER NOT NULL REFERENCES runs (run),
+    last_run INTEGER NOT NULL REFERENCES runs (run),
+    PRIMARY KEY (test_id, tree)
+);
+"""
+
+# A tree hash as git writes it: SHA-1, or SHA-256 in a repository that uses it.
+TREE_HASH = re.compile(r"^(?:[0-9a-f]{40}|[0-9a-f]{64})$")
+
+# What each attribution asks for, for the run's output.
+ATTRIBUTION_MEANING = {
+    "develop": "the tree is develop's or its merge base shows the same flip; the flake intake deletes the test and "
+               "copies its verdict line into scripts/test-verdicts.txt (scripts/test.sh report flaky)",
+    "branch": "the flip appears only on this branch's tree, so the branch is blocked until its code or its test is "
+              "deterministic; nothing is deleted",
+}
+
+
+def variant_of(label: str) -> str:
+    """The conditions a call ran its tests under: its label without `cost-`, so a serial and a parallel run of one
+    suite compare, while each locale of the locale suite stays its own."""
+    return label[len("cost-"):] if label.startswith("cost-") else label
+
+
+def flip_text(flip: dict) -> str:
+    """One flipping case of a verdict, for the run's output."""
+    case = f" case {flip['case']}" if flip["case"] else ""
+    return f"{flip['variant']}{case}: passed {flip['passed']} and failed {flip['failed']} times"
+
+
+class CodeIdentity:
+    """The code a run tested, as scripts/test.sh determined it from git."""
+
+    def __init__(self, arguments: argparse.Namespace) -> None:
+        missing = [name for name in ("tree", "head", "dirty", "worktree", "run_label")
+                   if getattr(arguments, name) is None]
+        if missing:
+            raise InputError("--history needs " + ", ".join("--" + name.replace("_", "-") for name in missing))
+        for name in ("tree", "base_tree"):
+            value = getattr(arguments, name)
+            if value is not None and not TREE_HASH.match(value):
+                raise InputError(f"--{name.replace('_', '-')} {value} is not a git tree hash")
+        if (arguments.base_tree is None) != (arguments.base_commit is None):
+            raise InputError("--base-commit and --base-tree go together")
+        self.tree: str = arguments.tree
+        self.head: str = arguments.head
+        self.dirty = arguments.dirty == "yes"
+        self.base_commit: str | None = arguments.base_commit
+        self.base_tree: str | None = arguments.base_tree
+        # The first-parent develop commit whose tree the run tested, if any.
+        self.develop_commit: str | None = arguments.develop_commit
+        self.worktree: str = arguments.worktree
+        self.label: str = arguments.run_label
+
+
+def open_history(path: str) -> sqlite3.Connection:
+    """The history database for writing, made with its layout on first use (WAL, so the runs of other worktrees
+    read while one writes); a database that already has the layout is not written here, so one that cannot be written
+    fails at the run's own transaction. A database of another layout is refused, never rewritten. Raises OSError when
+    the folder cannot be made and sqlite3.Error when the database cannot be opened or made."""
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    connection = sqlite3.connect(path, timeout=120, isolation_level=None)
+    try:
+        # The layout is read before WAL is asked for, since turning WAL on rewrites the header of a database that
+        # does not use it yet.
+        version = connection.execute("PRAGMA user_version").fetchone()[0]
+        if version not in (0, HISTORY_VERSION):
+            raise InputError(f"the history {path} has layout {version}, this script knows {HISTORY_VERSION}")
+        connection.execute("PRAGMA journal_mode = WAL")
+        if version == 0:
+            # One transaction, so a concurrent first run waits and then finds the layout made.
+            connection.executescript(
+                f"BEGIN IMMEDIATE; {HISTORY_SCHEMA} PRAGMA user_version = {HISTORY_VERSION}; COMMIT;")
+    except BaseException:
+        connection.close()
+        raise
+    return connection
+
+
+def flips_on(connection: sqlite3.Connection, tree: str, keys: set[tuple[str, str, str]]) -> dict[tuple[str, str, str], tuple[int, int]]:
+    """Of `keys` (variant, test ID, case ID), those whose outcomes on `tree` hold both a pass and a failure, each with
+    how many passed and how many failed outcomes the tree holds."""
+    rows = connection.execute(
+        "SELECT variant, test_id, case_id, SUM(outcome = 'passed'), SUM(outcome = 'failed') FROM outcomes "
+        "WHERE tree = ? GROUP BY variant, test_id, case_id "
+        "HAVING SUM(outcome = 'passed') > 0 AND SUM(outcome = 'failed') > 0", (tree,))
+    return {(variant, test, case): (passed, failed) for variant, test, case, passed, failed in rows
+            if (variant, test, case) in keys}
+
+
+def record_history(report: "Report", path: str, identity: CodeIdentity) -> None:
+    """Records the run's outcomes, hangs and slow items in one transaction, then reaches a verdict for every test this
+    run recorded whose history on the tree now holds both outcomes: it fails the run with a FLAKY line, becomes a
+    `flaky` work item and is written to `verdicts` with its attribution. A database that cannot be written makes the
+    run unjudgeable (InputError), never a pass."""
+    try:
+        connection = open_history(path)
+    except (sqlite3.Error, OSError) as error:
+        raise InputError(f"cannot open the history {path}: {error}") from error
+    try:
+        connection.execute("BEGIN IMMEDIATE")
+        run = connection.execute(
+            "INSERT INTO runs (label, tree, head, dirty, base_commit, base_tree, develop_commit, worktree, mode, "
+            "recorded_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (identity.label, identity.tree, identity.head, int(identity.dirty), identity.base_commit,
+             identity.base_tree, identity.develop_commit, identity.worktree, report.mode, time.time())).lastrowid
+        keys: set[tuple[str, str, str]] = set()
+        names: dict[tuple[str, str, str], str] = {}
+        files: dict[str, str | None] = {}
+        outcomes = 0
+        for stream, record in report.judged:
+            variant = variant_of(stream.label)
+            for row in record.history_rows():
+                connection.execute(
+                    "INSERT INTO outcomes (run, tree, variant, suite, test_id, file, case_id, case_name, iteration, "
+                    "outcome, duration_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    (run, identity.tree, variant, stream.label, record.identity, record.file, row["case"],
+                     row["caseName"], row["iteration"], row["outcome"], row["milliseconds"]))
+                key = (variant, record.identity, row["case"])
+                keys.add(key)
+                names[key] = row["caseName"]
+                files[record.identity] = record.file
+                outcomes += 1
+        items = {"hang": 0, "slow": 0}
+        for item in report.work_items:
+            kind = {"unfinished": "hang", "slow": "slow"}[item["kind"]]
+            observed = item.get("observedSeconds")
+            connection.execute(
+                "INSERT INTO items (run, tree, kind, test_id, suite, file, unit, breach, test_class, observed_ms, "
+                "target_seconds, ceiling_seconds) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (run, identity.tree, kind, item["testID"], item["suite"], item.get("file"), item.get("unit") or "",
+                 item.get("breach"), item.get("class"), None if observed is None else round(observed * 1000),
+                 item.get("targetSeconds"), item.get("ceilingSeconds")))
+            items[kind] += 1
+        flips = flips_on(connection, identity.tree, keys)
+        on_base = flips_on(connection, identity.base_tree, keys) if identity.base_tree else {}
+        by_test: dict[str, list[tuple[str, str, str]]] = {}
+        for key in sorted(flips):
+            by_test.setdefault(key[1], []).append(key)
+        for test_id, flipping in by_test.items():
+            shown_on_base = any(key in on_base for key in flipping)
+            attribution = "develop" if identity.develop_commit is not None or shown_on_base else "branch"
+            # The develop commit the verdict was reached on (the one with this tree, else the merge base whose
+            # history shows the flip); a branch verdict names the branch's commit.
+            commit = identity.develop_commit or (identity.base_commit if shown_on_base else None) or identity.head
+            evidence = [
+                {"variant": key[0], "case": names[key], "passed": flips[key][0], "failed": flips[key][1]}
+                for key in flipping
+            ]
+            connection.execute(
+                "INSERT INTO verdicts (test_id, tree, attribution, file, commit_id, worktree, evidence, first_run, "
+                "last_run) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (test_id, tree) DO UPDATE SET "
+                "attribution = CASE WHEN verdicts.attribution = 'develop' THEN 'develop' "
+                "ELSE excluded.attribution END, evidence = excluded.evidence, last_run = excluded.last_run",
+                (test_id, identity.tree, attribution, files.get(test_id), commit, identity.worktree,
+                 json.dumps(evidence, sort_keys=True), run, run))
+            verdict = {
+                "testID": test_id, "attribution": attribution, "tree": identity.tree, "file": files.get(test_id),
+                "evidence": evidence,
+            }
+            report.flaky.append(verdict)
+            report.work_items.append(dict(verdict, kind="flaky"))
+            report.failures.append(
+                f"FLAKY {test_id} ({'; '.join(flip_text(flip) for flip in evidence)}) on tree {identity.tree[:12]}, "
+                f"attributed to {attribution}: {ATTRIBUTION_MEANING[attribution]}")
+        connection.execute("COMMIT")
+        # Move the run into the database file, so a reader needs no log of this writer's.
+        connection.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+    except sqlite3.Error as error:
+        if connection.in_transaction:
+            connection.execute("ROLLBACK")
+        raise InputError(f"cannot record the history in {path}: {error}") from error
+    finally:
+        connection.close()
+    report.history = {
+        "database": path, "run": run, "tree": identity.tree, "head": identity.head, "dirty": identity.dirty,
+        "baseTree": identity.base_tree, "developCommit": identity.develop_commit, "outcomes": outcomes,
+        "hangs": items["hang"], "slow": items["slow"],
+    }
+
+
+def query_history(arguments: argparse.Namespace) -> int:
+    """`query flaky|slow|hang`: reads the history (read-only; a missing database is an empty history) and prints
+    one entry per verdict, slow test or hanging test, as text or as JSON."""
+    entries: list[dict] = []
+    if os.path.isfile(arguments.history):
+        try:
+            connection = open_for_reading(arguments.history)
+            try:
+                entries = QUERIES[arguments.query](connection)
+            finally:
+                connection.close()
+        except sqlite3.Error as error:
+            print(f"test-report: cannot read the history {arguments.history}: {error}", file=sys.stderr)
+            return 2
+    if arguments.json:
+        print(json.dumps(entries, indent=2, sort_keys=True))
+        return 0
+    if not entries:
+        print(f"no {arguments.query} entries in {arguments.history}")
+    for entry in entries:
+        print(TEXTS[arguments.query](entry))
+    return 0
+
+
+def open_for_reading(path: str) -> sqlite3.Connection:
+    """A connection that cannot change the history: read-only; or, where SQLite cannot open a WAL database read-only
+    before its shared-memory file exists (Apple's build, once the last writer removed it), an ordinary connection
+    with `query_only` set, which may create the empty log files but never changes the database."""
+    uri = pathlib.Path(os.path.abspath(path)).as_uri() + "?mode=ro"
+    connection: sqlite3.Connection | None = None
+    try:
+        connection = sqlite3.connect(uri, uri=True, timeout=120)
+        connection.execute("SELECT count(*) FROM sqlite_master").fetchone()
+        return connection
+    except sqlite3.OperationalError:
+        if connection is not None:
+            connection.close()
+        connection = sqlite3.connect(path, timeout=120)
+        connection.execute("PRAGMA query_only = 1")
+        return connection
+
+
+def flaky_entries(connection: sqlite3.Connection) -> list[dict]:
+    """Every verdict, newest first; a develop verdict carries the line the flake intake copies into
+    scripts/test-verdicts.txt."""
+    rows = connection.execute(
+        "SELECT v.test_id, v.tree, v.attribution, v.file, v.commit_id, v.worktree, v.evidence, r.recorded_at, "
+        "v.first_run, v.last_run FROM verdicts v JOIN runs r ON r.run = v.first_run "
+        "ORDER BY r.recorded_at DESC, v.test_id")
+    entries = []
+    for test_id, tree, attribution, file, commit, worktree, evidence, decided, first, last in rows:
+        line = f"{verdict_key_of(test_id)} | flaky | {commit[:8]} | pending flake-intake"
+        entries.append({
+            "testID": test_id, "tree": tree, "attribution": attribution, "file": file, "commit": commit,
+            "worktree": worktree, "evidence": json.loads(evidence), "decidedAt": decided, "firstRun": first,
+            "lastRun": last, "verdictLine": line if attribution == "develop" else None,
+        })
+    return entries
+
+
+def slow_entries(connection: sqlite3.Connection) -> list[dict]:
+    """Each test (each case or iteration measured) that a `cost` run found over its class target: how often, its
+    largest and its median own duration over its last 20 slow items, and its latest breach; worst first."""
+    rows = connection.execute(
+        "SELECT i.test_id, i.unit, i.suite, i.file, i.test_class, i.breach, i.observed_ms, i.target_seconds, "
+        "i.ceiling_seconds, i.tree FROM items i JOIN runs r ON r.run = i.run WHERE i.kind = 'slow' "
+        "ORDER BY r.recorded_at, i.rowid")
+    grouped: dict[tuple[str, str], dict] = {}
+    for test_id, unit, suite, file, test_class, breach, observed, target, ceiling, tree in rows:
+        entry = grouped.setdefault((test_id, unit), {"testID": test_id, "unit": unit, "observedMs": []})
+        entry.update({
+            "suite": suite, "file": file, "class": test_class, "latestBreach": breach, "targetSeconds": target,
+            "ceilingSeconds": ceiling, "latestTree": tree,
+        })
+        entry["observedMs"].append(observed or 0)
+    entries = []
+    for entry in grouped.values():
+        observed = entry.pop("observedMs")
+        entry.update({
+            "times": len(observed), "maxSeconds": max(observed) / 1000,
+            "medianSeconds": statistics.median(observed[-20:]) / 1000,
+        })
+        entries.append(entry)
+    return sorted(entries, key=lambda entry: (-entry["maxSeconds"] / (entry["targetSeconds"] or 1), entry["testID"]))
+
+
+def hang_entries(connection: sqlite3.Connection) -> list[dict]:
+    """Each test that started and never ended (the process crashed, hung or was killed): how often, in which
+    suites, and on which tree last; most frequent first."""
+    rows = connection.execute(
+        "SELECT i.test_id, i.suite, i.file, i.tree, r.recorded_at FROM items i JOIN runs r ON r.run = i.run "
+        "WHERE i.kind = 'hang' ORDER BY r.recorded_at, i.rowid")
+    grouped: dict[str, dict] = {}
+    for test_id, suite, file, tree, recorded in rows:
+        entry = grouped.setdefault(test_id, {"testID": test_id, "times": 0, "suites": []})
+        entry["times"] += 1
+        if suite not in entry["suites"]:
+            entry["suites"].append(suite)
+        entry.update({"file": file, "latestTree": tree, "latestAt": recorded})
+    return sorted(grouped.values(), key=lambda entry: (-entry["times"], entry["testID"]))
+
+
+def flaky_text(entry: dict) -> str:
+    """A verdict as text."""
+    flips = "; ".join(flip_text(flip) for flip in entry["evidence"])
+    text = f"{entry['attribution']:<7} {entry['testID']} on tree {entry['tree'][:12]} ({entry['worktree']}): {flips}"
+    if entry["verdictLine"]:
+        text += f"\n        verdict line: {entry['verdictLine']}"
+    return text
+
+
+def slow_text(entry: dict) -> str:
+    """A slow test as text."""
+    unit = f" {entry['unit']}" if entry["unit"] else ""
+    return (f"{entry['testID']}{unit} ({entry['class']}): {entry['times']} slow cost runs, max {entry['maxSeconds']:.3f} s, "
+            f"median {entry['medianSeconds']:.3f} s, target {entry['targetSeconds']:g} s, ceiling "
+            f"{entry['ceilingSeconds']:g} s, latest breach {entry['latestBreach']}")
+
+
+def hang_text(entry: dict) -> str:
+    """A hanging test as text."""
+    return (f"{entry['testID']}: unfinished {entry['times']} times in {', '.join(entry['suites'])}, latest on tree "
+            f"{entry['latestTree'][:12]}")
+
+
+QUERIES = {"flaky": flaky_entries, "slow": slow_entries, "hang": hang_entries}
+TEXTS = {"flaky": flaky_text, "slow": slow_text, "hang": hang_text}
+
+
+def write_atomically(path: str, text: str) -> None:
+    """Writes `text` to `path` through a temporary file beside it, so a reader never sees half a report."""
+    folder = os.path.dirname(os.path.abspath(path))
+    os.makedirs(folder, exist_ok=True)
+    descriptor, temporary = tempfile.mkstemp(prefix=".test-report-", dir=folder)
+    try:
+        with os.fdopen(descriptor, "w", encoding="utf-8") as output:
+            output.write(text)
+        os.replace(temporary, path)
+    except BaseException:
+        if os.path.exists(temporary):
+            os.unlink(temporary)
+        raise
+
+
+def main() -> int:
+    """Judges a run and writes its reports, or answers a history query (`query ...`)."""
+    if sys.argv[1:2] == ["query"]:
+        query = argparse.ArgumentParser(prog="test-report.py query", description="Reads the test history.")
+        query.add_argument("query", choices=sorted(QUERIES))
+        query.add_argument("--history", required=True)
+        query.add_argument("--json", action="store_true")
+        return query_history(query.parse_args(sys.argv[2:]))
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n", 1)[0])
+    parser.add_argument("--mode", choices=("run", "cost"), required=True)
+    parser.add_argument("--manifest", required=True)
+    parser.add_argument("--verdicts", required=True)
+    parser.add_argument("--classes", required=True)
+    parser.add_argument("--budgets", required=True)
+    parser.add_argument("--json", required=True)
+    parser.add_argument("--markdown", required=True)
+    parser.add_argument("--work-items", required=True)
+    parser.add_argument("--run-seconds", type=float)
+    parser.add_argument("--lint-seconds", type=float)
+    parser.add_argument("--history", help="the history database to record the run in")
+    parser.add_argument("--tree", help="the tree hash of the code under test")
+    parser.add_argument("--head", help="the commit checked out")
+    parser.add_argument("--dirty", choices=("yes", "no"), help="whether the work tree differed from it")
+    parser.add_argument("--base-commit", help="the merge base with develop")
+    parser.add_argument("--base-tree", help="its tree hash")
+    parser.add_argument("--develop-commit", help="the first-parent develop commit with the tree, if one has it")
+    parser.add_argument("--worktree", help="the work tree the run tested")
+    parser.add_argument("--run-label", help="the run's folder name")
+    arguments = parser.parse_args()
+    try:
+        report = Report(arguments)
+        identity = CodeIdentity(arguments) if arguments.history is not None else None
+        report.judge()
+        if identity is not None:
+            record_history(report, arguments.history, identity)
+    except InputError as error:
+        print(f"test-report: {error}", file=sys.stderr)
+        return 2
+    write_atomically(arguments.json, json.dumps(report.as_json(), indent=2, sort_keys=True) + "\n")
+    write_atomically(arguments.markdown, report.markdown() + "\n")
+    write_atomically(arguments.work_items, json.dumps(report.work_items, indent=2, sort_keys=True) + "\n")
+    for failure in report.failures:
+        print(f"test-report: {failure}", file=sys.stderr)
+    passed = sum(1 for test in report.tests if test["outcome"] == "passed")
+    print(
+        f"test-report: {len(report.tests)} tests, {passed} passed; {'FAILED' if report.failures else 'passed'} "
+        f"({arguments.markdown}, {len(report.work_items)} work items in {arguments.work_items})")
+    return 1 if report.failures else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

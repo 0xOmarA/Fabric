@@ -1,6 +1,7 @@
 import FabricCore
 import FabricStore
 import FabricTestScratchTesting
+import FabricTestTime
 import FabricWork
 import Synchronization
 import Testing
@@ -25,7 +26,7 @@ import Testing
         let beforeDeadline = try await harness.owner.header(join.id).state
 
         // Act
-        clock.advance(by: JoinKind.deadline)
+        await clock.advance(by: JoinKind.deadline)
         try await eventually("the join settles") { try await harness.owner.header(join.id) == .noRow }
         await running.stop()
 
@@ -54,7 +55,7 @@ import Testing
         let joinedBeforeDeadline = await server.joined
 
         // Act
-        clock.advance(by: JoinKind.deadline)
+        await clock.advance(by: JoinKind.deadline)
         try await eventually("the second join awaits observation with a new deadline") {
             let joins = await server.requests(of: .join).count
             let state = try await harness.owner.header(join.id).state

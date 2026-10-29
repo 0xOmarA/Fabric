@@ -83,7 +83,7 @@ struct ComposerDocumentWriter {
             var inner = format
             inner.link = target.url
             children.forEach { flatten($0, format: inner, into: &pieces) }
-        case .mention(let target, let children):
+        case .mention(let target, let children, _):
             pieces.append(.pill(target, VisibleText.of(children)))
         case .colored(_, let children), .spoiler(_, let children):
             children.forEach { flatten($0, format: format, into: &pieces) }

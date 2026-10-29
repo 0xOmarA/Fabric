@@ -4,10 +4,10 @@ Owner decision 18 (2026-10-27) sets these rules. Lint L17-L28 and the runner enf
 
 ## 1. The rules
 
-1. **No flaky test exists.** A test that passed and failed on the same tree of develop (or of a merge base) is deleted the same day.
+1. **No flaky test exists.** A test that passed and failed on the same tree is deleted the same day when that tree is one of develop (or of a merge base), or a branch tree whose changes do not touch the code the test runs through (the outcome history's attribution says which).
    - Its ID goes into `scripts/test-verdicts.txt`. Any run that still discovers that ID fails.
    - If its behaviour matters, a new deterministic test is written under a **new name**. The verdict line then gets `replaced-by <new ID>`, filled in only after the new test passed admission and its mutation proof.
-   - A flip seen only on a branch tree blocks that branch; the branch fixes the cause (production race or its own test). It deletes nothing.
+   - A flip seen only on a branch tree whose changes touch the code the test runs through blocks that branch; the branch fixes the cause (production race or its own test). It deletes nothing.
    - Not allowed: retries, rerun alone, longer timeouts, load exemptions, `Test.cancel` on a slow machine.
 2. **No test waits on real time.** Timeouts, intervals, expiries, backoff, debounce and scheduling run on an injected clock that the test advances. This holds for Swift tests and for the Python peers and proxy under `Tests/Peers`.
 3. **Leaks and growth are checked by exact counts** after N operations or N simulated hours (`ResourceCensus`, Activity's live tasks, clock sleepers, rows per table, open files, cache entries). Footprint, heap and slope readings never gate.
@@ -40,7 +40,8 @@ Owner decision 18 (2026-10-27) sets these rules. Lint L17-L28 and the runner enf
 
 ### Waiting
 
-- Wait on events: `CommitWait.until(feed:)` (fails at once when work is idle), continuation waiters on doubles (`awaitRequest`, `untilCalls(n)`, `awaitHeld`), model `settled()` hooks, `JSONLinePeer` answers by id, proxy `await_pending` / `await_finished` / `await_parked`.
+- Wait on events: `CommitWait.until(feed:idle:_:)` (FabricTestStore: reads at every commit and fails at once when `idle` reports the work idle, for an `Activity` no busy task and no pending external wait), continuation waiters on doubles (`awaitRequest`, `untilCalls(n)`, `awaitHeld`), model `settled()` hooks, `JSONLinePeer` answers by id, proxy `await_pending` / `await_finished` / `await_parked`.
+- The intent engine: `runUntilQuiescent()` starts the engine as a tracked task and returns once everything is at a wait, so a test asserts exact rows next; `watch(_:)` registers an outcome wait before the test acts; `stop()` ends the engine it started. `ChangeFeed.subscribed(atLeast:)` waits until the code under test listens before a test publishes (CR-W13-38).
 - Absence is asserted only after `settle()`, or after advancing past the deadline and settling.
 - No per-test `.timeLimit` (its clock starts before the test gets the main actor, so it counts queue time). The runner's no-progress watchdog is the only hang guard: no test finishes for 5 minutes. Its report names every unfinished test and its pending waits. A hang is a work item, never a flake verdict.
 
@@ -48,11 +49,13 @@ Owner decision 18 (2026-10-27) sets these rules. Lint L17-L28 and the runner enf
 
 - `ResourceCensus` (FabricCore, instance-scoped), `HeldBytes`, `WorkReading`, `ReadTransaction.statementSteps`, `SQLiteConnection` statement counters, the TestVFS sync ledger, `LayoutWorkMeter`. FabricHost exposes the census through the `census` control line.
 - Assert exact deltas between snapshots. Allowlist only append-only tables, each with an exact expected delta.
+- For scale invariance use `WorkScaling.expectIndependent(sizes: [n, 10 * n], tolerance: k)` or `expectAtMostLinear` (FabricTestStore) and assert `verdict.violations == []`. A `WorkReading`'s `pageRequests` is the pager's hits plus misses: the same at a cold and a warm cache. Its `commits` counts only on a connection whose WAL hook is observed (writers).
 
 ### Stores
 
-- Unit fixtures get account stores from `StoreTemplates`: a per-process template cloned with clonefile and given a fresh StoreID.
+- Unit fixtures get account stores from `StoreTemplates.createAccountStore` (FabricTestStore): one template per module set and build per process, made by the real `AccountStoreFile.create`, cloned per test (`AccountStoreFile.adopt`) and given a fresh StoreID (or the one login chose). Store creation tests keep `AccountStoreFile.create`.
 - Test processes register TestVFS as the default SQLite VFS. It forwards every call except `xSync`, which it records in the sync ledger. Pragmas stay production. Durability is asserted through the ledger: a power-safe commit makes exactly one FULL sync of the WAL.
+- Get a ledger with `TestStorage.world(at: root)` (FabricTestStore) before opening the store under `root`; only files opened afterwards join the world. Compare `world.ledger.since(before)`, never the whole ledger. Debug builds refuse a test-process store connection on any other VFS.
 - Never run blocking store creation on the cooperative pool or the main actor.
 
 ### Crash injection
@@ -60,12 +63,14 @@ Owner decision 18 (2026-10-27) sets these rules. Lint L17-L28 and the runner enf
 - Arm with `CrashPoints.withRules` (task-local `CrashScope`). The scope records its world: the root folder it owns. Process-wide arming exists only for spawned hosts.
 - Actions: `fail` (the transaction throws and rolls back), `halt` (kill the crash world: clone the root at that instant, drop later effects), `pause` (park until released).
 - Generic boundaries carry the file they write (`store.beforeCommit(path)`). In debug builds an out-of-scope reach of a boundary whose file lies under a live world's root is recorded as a fault of that world. A reach on another test's store is ignored. So parallel tests never trip each other.
+- `CrashWorld(root:)` (FabricTestStore) is one simulated process per incarnation: `run(rules:_:)` runs the body in a scope over the root, `process.spawn` starts its tasks and `process.onEnd` closes its stores. A `halt` clones the root under the TestVFS world lock (no `-shm`, no `.lock` files), drops every later SQLite call of the incarnation, cancels its tasks and swaps the clone in for the successor, which opens the same paths.
+- Doubles of state that outlives a process (the Keychain, a server, the notification center) check `CrashWorld.current` and drop the calls of a dead incarnation. `MemoryKeychain` (FabricTestStore; its `KeychainBackend` conformance is in FabricTestDoubles) does.
 - `CrashMatrix.run` dry-runs twice to list every boundary, kills at each, runs the successor, then runs a double-kill pass. It fails when a boundary fires other than exactly once, when the two dry runs differ, when a named point the scenario declares is missing from the list (lost task-local propagation), or when its world recorded an out-of-scope fault.
 - Disk full, I/O errors and power loss are TestVFS faults by I/O ordinal.
 
 ### Servers
 
-- In-process first: `MemoryHomeserver` (held requests, long polls on the test clock, request log, stateful routes each checked once against tuwunel in FabricInteropTests) and `InProcessPeer`.
+- In-process first: `MemoryHomeserver` (held requests, long polls on the test clock, request log, stateful routes each checked once against tuwunel in FabricInteropTests) and `InProcessPeer`. Every request parks until answered (`answer`, `fail`, `enqueue`, `answerAlways`, a route or `update`); a `/sync` with `since` is answered empty when the server clock passes its `timeout`. Wait for a request with `awaitRequest`, settle the server's source before advancing it (a long poll's deadline is a sleeper its arrival starts), and count with the log (`exchanges`, `count(matching:)`, `peakInFlight(matching:)`). Calls from a dead crash world are dropped. Quirk cases use `shape` (`unsignedAge`, `removing`, `lazyMembers`, `withoutDate`). A component that takes a `RequestSender` gets `sender(time:)` with its own source, which stamps its receipts; runtime and app compositions reach the server through `MemoryTransport`.
 - tuwunel only when tuwunel's behaviour is the subject. Get it through `ServerFarm.shared.tenant(configuration)` with unique users and `tenant.name(_:)`. Assert only tenant-owned entries on global surfaces.
 - Each test gets its own proxy listener. `virtualLongPoll` is on by default: no tenant's request count depends on another tenant. Turning it off needs the allowlisted `.realLongPoll(reason:)` option, and the proxy's sync counters refuse to answer while it is off.
 - Server timers (token expiry, long-poll timeout, `unsigned.age`, `Date`) run on the listener's virtual clock.
@@ -89,7 +94,7 @@ Owner decision 18 (2026-10-27) sets these rules. Lint L17-L28 and the runner enf
 | L19 | `eventually`, `eventuallyFinds`, `withinDeadline`, helpers taking timeout plus interval, `Task.yield` loops |
 | L20 | Footprint/heap/rusage/stopwatch APIs and suite names with Budget, Soak, Footprint or ending in LongTests, outside `*ReportTests` and FabricBench |
 | L21 | `FABRIC_PROXY_PROFILE`, quiet/alone markers, `MallocSpaceEfficient`, environment gates outside opt-in suites, any `.timeLimit` trait, `--no-parallel` in test.sh outside `cost` |
-| L22 | `addTask` in a loop of a non-discarding task group without `next()`/`waitForAll` |
+| L22 | `addTask` in a loop of a non-discarding task group, plain or tracked (`withTrackedTaskGroup`, `withTrackedThrowingTaskGroup`), without `next()`/`waitForAll` |
 | L23 | Untracked concurrency outside FabricCore/Time: raw task groups, `async let`, raw continuations, AsyncStream waits, Dispatch callbacks not declared external. Debt per module, zeroed by its clock package |
 | L24 | `TuwunelInstance.start`, `Process()`, `posix_spawn`, `processExitsWith`, `.realLongPoll` outside the allowlist |
 | L25 | Process-wide `CrashPoints.arm`, `terminate`, and any process kill in tests (`kill(` with SIGKILL, `ProcessController.kill`, `SystemHost.kill`, `ManagedProcess` kill) outside `scripts/allow/L25.txt`. Entries are tagged `store:<kind>` (at most one per store kind), `harness:` or `tooling:` |
@@ -97,15 +102,18 @@ Owner decision 18 (2026-10-27) sets these rules. Lint L17-L28 and the runner enf
 | L27 | Test-only APIs (TestVFS, StoreTemplates, CrashScope test actions) referenced from production targets |
 | L28 | Real time in `Tests/Peers/**/*.py`: `asyncio.sleep`, `time.time`, `time.monotonic`, `loop.time()` deadlines, outside the proxy's `clock.py` and `scripts/allow/L28.txt` |
 
-The design-token rule that W14.1 added to BB 1.7 as L17 (CR-W14-31) before these numbers were set becomes L29: the lint engine's port (L-ENGINE) moves its module, fixtures and messages, and BB 1.7 renumbers its row. Until then `scripts/lint.sh` prints it as L17.
+The design-token rule that W14.1 added to BB 1.7 as L17 (CR-W14-31) before these numbers were set is L29: the lint engine (CR-W13-24) moved its module, fixtures and messages, and BB 1.7 renumbered its row.
 
-Allowlists live in `scripts/allow/<rule>.txt`, one entry per line, each with a reason. Stale entries are findings. Migration debt lives in `scripts/debt/<rule>.txt` and can only shrink compared with develop (`lint.sh --gate`).
+Allowlists live in `scripts/allow/<rule>.txt`, one entry per line, each with a reason. Stale entries are findings. Migration debt lives in `scripts/debt/<rule>.txt` and can only shrink compared with develop (`lint.sh --gate`); the debt list a new rule brings with it is its seed. A debt entry's reason starts with the package that converts it (`path:symbol  # C-NET: why`), and `lint.sh --debt-owner <package>` lists that package's entries (exit 1 while any remain). L23's symbols are `<kind>#<n>`, the n-th site of that kind in the file: converting a site leaves the highest number stale, so its line is deleted.
 
 ## 4. The flake rule, mechanically
 
-- Every `swift test` writes a Swift Testing event stream. `scripts/test-report.py` records each test's outcome (passed or failed) in `.tools/test-history/history.sqlite`, keyed by tree hash. Durations are stored for reports only.
-- A test ID with both passed and failed rows on one tree makes the run print `FLAKY` and fail, and writes a verdict row into the history database. Unfinished (watchdog) and slow outcomes never count toward FLAKY.
-- Attribution: if the tree is develop's, or the merge base also shows the flip in the history, the verdict goes to the flake intake, which deletes the test and copies the line into the tracked `scripts/test-verdicts.txt` in the same change. If the flip appears only on a branch tree, the branch is blocked and must make the code or its test deterministic.
+- Every `swift test` writes a Swift Testing event stream, and the run is judged from it, never from the console (ES 1.13.6 step 4a): a failed test, an issue recorded outside any test, a missing stream, a stream with fewer ended than started events, a discovered ID listed in `scripts/test-verdicts.txt`, and a `swift test` call that exited non-zero each fail the run. Classes for `cost` live in `scripts/test-classes.txt`, suite budgets (reported, never gating) in `scripts/test-budgets.txt`; `build/test-report.md` and `build/test-work-items.json` hold the results.
+- `scripts/test-report.py` also records each test's outcome (passed or failed) in `.tools/test-history/history.sqlite` (SQLite, WAL, shared by every worktree through its `.tools` link), keyed by tree hash. Durations are stored for reports only. An outcome is recorded per finished iteration, and per case of a parameterized test whose stream carries case IDs, so one repeated run (`--repeat-until fail`) can already show a flip. A history that cannot be written fails the run (the report exits 2), so a run that recorded nothing never passes: an unwritable folder or database, a file that is not a database, or a database of another layout (`user_version`), which is refused and never rewritten.
+- The tree hash names the code under test: `scripts/test.sh` computes it before it builds (`scripts/test.sh tree` prints it). A clean work tree's is `HEAD^{tree}`; a dirty one's is the tree a temporary copy of the index writes after `git add -A`, so equal content (tracked and untracked, unignored files) hashes equal in every worktree and a merge that reproduces a tree shares its history. The real index, HEAD and every tracked file stay as they were.
+- A test that the run recorded and whose history on the tree holds both a passed and a failed outcome of one case under one suite variant (the call's label without `cost-`, so a serial and a parallel run compare while each locale stays its own) makes the run print `FLAKY` and fail, becomes a `flaky` work item and writes a verdict row into the history database. Unfinished (watchdog, crash) tests are recorded apart as hang items and a `cost` run's slow tests as slow items; neither ever counts toward FLAKY.
+- Attribution: `develop` if a first-parent develop commit has the tree, or the merge base's tree shows the same test's flip in the history; the verdict then goes to the flake intake, which deletes the test and copies its line into the tracked `scripts/test-verdicts.txt` in the same change (reason class `flaky`, the develop commit, `pending <package>`). `branch` if the flip appears only on the branch tree: the branch is blocked and must make the code or its test deterministic; nothing is deleted. A later run of the same tree that includes the test fails again; a new tree starts a new history.
+- `scripts/test.sh report flaky|slow|hang [--json]` reads the history without writing it: the verdicts with their attribution (and, for develop's, the line the intake copies), each slow test's count, largest and median own duration, and each hanging test's count and suites.
 - Nothing appends to tracked files during a run.
 
 ## 5. Admission checks for a new or changed test
@@ -114,7 +122,8 @@ Allowlists live in `scripts/allow/<rule>.txt`, one entry per line, each with a r
 2. `scripts/test.sh admit` passes:
    - It selects tests whose own files changed. A change to a test-support module adds one 20-repetition run of that module's self-tests, not its importers.
    - 20 repetitions with the enclosing suite at default width, then a contention pass at 4x CPU width. Any differing outcome refuses admission. The contention pass judges outcomes only.
-   - A serial pass (`--no-parallel`, 3 repetitions): a new test whose median is over its target, or any test over its ceiling, is refused.
+   - A serial pass (`--no-parallel`, 3 repetitions): a new test whose median is over its target, or any test over its ceiling, is refused. So is a test that fails or does not finish (the process crashed or hung inside it), and a changed test that did not run all 3 iterations, since its time cannot be judged.
+   - A pass that exits non-zero with no failed or unfinished test to blame ends in an error, never an admission.
 3. A mutation proof. The verifier names the production line each test guards, applies a minimal mutation, sees the test fail, and restores the line.
 4. No assertion is weaker than in the test it replaces. A replacement maps every old `#expect` to an equal or stronger one. A replacement has a new name.
 
@@ -134,3 +143,14 @@ During the overhaul T3 is replaced by the transition rule:
 - Cross-area regressions are left to the daily health run on develop, which bisects over merge commits.
 - Coverage gaps are tracked files that map to source paths: the pending lines of `scripts/test-verdicts.txt` (deleted tests not yet replaced) and `scripts/coverage-suspended.txt` (the functional and count clauses of Budget suites that stop gating once `bench` leaves `all`, each with its replacement package; CR-W13-16). A change touching one of those paths waits for the replacement package or brings its own deterministic tests for those clauses. The daily health run runs the Budget half of `bench`, non-gating, and turns a functional failure into a fix item.
 - A legacy test that fails on the branch runs once on the merge base. If it fails there too, it goes to flake intake. If it passes there, it blocks the change.
+
+Interim tools, until E-AFFECTED and E-ADMIT-GATE land (P0-PROCESS, CR-W13-21). They live in the untracked, shared `.tools/process` and keep their state in the main checkout's `.build/process`:
+
+- `verifykit tiers` prints a change's T1 and T2 checks under the transition rule. It reads `.build/process/targets.json`, which also holds the interim area map: the production folders each area folder of the four big targets is the primary test of.
+- `verifykit scan` greps the changed lines and changed `@Test` bodies for L17 to L21 and L28. It also refuses a test in a changed file that reuses an ID from `scripts/test-verdicts.txt`.
+- `verifykit admit` admits the tests whose own files changed, plus one 20-repetition run of a changed support module's self-tests. It runs 20 repetitions of the enclosing suites and a serial pass judged on median and ceiling. The serial pass also refuses a test that failed or did not finish and a changed test that missed an iteration. A non-zero exit with no failed test to blame (no failed or unfinished one in the serial pass) is an error. It has no contention pass; E-ADMIT-GATE adds that.
+- `verifykit mutate-one` applies one mutation, runs once and restores the file byte for byte.
+- `verifykit base-run` runs a legacy test that failed on the branch once on the merge base, in a detached worktree of the base. If it fails there too, it goes to `.build/run17/intake.jsonl`. If it passes there, or does not exist there, it blocks the change.
+- `verifykit gaps` lists the pending verdict lines and suspended Budget lines whose source paths a change touches. Each pending verdict line is mapped through the tree of its first commit, where the deleted suite still exists.
+- `health` is the daily health run. It runs on develop's tip at queue priority 0 in `.claude/worktrees/health`: the legacy `unit`, `ui`, `integration`, `interop` and `system` suites, and the Budget half of `bench`. `ui` holds FabricAppRoleTests since P0-RUNNER moved that target out of `unit`. `ui`, `integration`, `interop` and `system` run as filtered queue jobs of five area folders each, plus a last job that skips every suite the others name, so together the jobs run exactly the whole suite. A whole-suite job waits behind the agents' load limit and never starts. For the Budget half, bench.sh gets an empty `--measurements` folder, so no FabricBench scenario is built or timed. Nothing in it gates. `health bisect` skips a failing test that develop's `scripts/test-verdicts.txt` already lists: it is recorded as deleted and never probed. It runs each other failing test once on the previous run's commit, then searches the first-parent landings since then, probing each commit at most once. A failure that is already present goes to `.build/run17/intake.jsonl`. Otherwise the first failing landing gets a fix item. A Budget test's outcome depends on the machine's load, so the report marks its item as a lead for the replacement package, not a verdict on the landing.
+- `.build/process/leases.json` records the path leases. The exclusive infra paths are `Package.swift`, `scripts/test.sh`, `scripts/lint.sh`, `Sources/FabricTest*` and `Sources/FabricCore/Time`. A feature may add new test files in a folder that an overhaul package leases, but may not edit existing ones. `lease check` also reports the verdict and suspended-coverage paths a change touches.

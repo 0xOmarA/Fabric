@@ -25,7 +25,7 @@ struct KeyExportJobInteropTests {
         let exports = KeyTransfers<KeyExportRequest, KeyExportOutcome>()
         var jobs = DeferredJobRegistry()
         try jobs.register(ExportKeysJob(exports: exports, rounds: 10_000))
-        let drain = JobDrain(writer: core.writer, readers: core.readers, jobs: jobs, role: .app, jitter: .none)
+        let drain = JobDrain(writer: core.writer, readers: core.readers, jobs: jobs, role: .app, time: .system, jitter: .none)
         let ticket = exports.submit(KeyExportRequest(destination: file, passphrase: Passphrase("job export")))
 
         // Act

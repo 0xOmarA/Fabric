@@ -34,6 +34,8 @@ enum FuzzCorpus {
         "'", "=", "<br/>", "<img src=mxc://x.org/y>", "<span data-mx-maths=\"x\">", "<div data-mx-maths=\"y\">", "</div>", "</span>",
         "<pre>", "</pre>", "\n", "\r\n", "\t", "\u{0}", "\u{FEFF}", "\u{202E}", "\u{2066}", "https://", "@u:x.org", " ", "<mx-reply>",
         "<summary>", "<details>", "<caption>", "</ol>", "<ol start=-7>", "<font color=#123456>", "<h1>", "<hr>", "<xmp>", "<title>",
+        "<a href=\"matrix:u/a:x.org?action=chat\">", "<a href=\"matrix:roomid/r:x.org/e/e?via=x.org&amp;action=join\">", "?action=",
+        "&action=join", "&amp;action=chat&amp;action=chat", "?via=&action=JOIN", "%2F", "%",
     ]
 
     /// A spec or realistic shape with one to eight random edits.

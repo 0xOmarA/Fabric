@@ -24,7 +24,7 @@ import Testing
         let ownerInbox = try await fixture.inbox()
         let importer = CommandImporter(
             inbox: ownerInbox, writer: owner.writer,
-            handlers: try TestRegistry.handlers(kinds: try TestRegistry.kinds(server: FakeServer())))
+            handlers: try TestRegistry.handlers(kinds: try TestRegistry.kinds(server: FakeServer())), time: .system)
 
         // Act
         let receipt = try await submitter.submit(command)
@@ -59,10 +59,10 @@ import Testing
         }
         let owner = try await fixture.owner()
         let kinds = try TestRegistry.kinds(server: FakeServer())
-        let older = CommandImporter(inbox: inbox, writer: owner.writer, handlers: try TestRegistry.handlers(kinds: kinds))
+        let older = CommandImporter(inbox: inbox, writer: owner.writer, handlers: try TestRegistry.handlers(kinds: kinds), time: .system)
         var newerHandlers = try TestRegistry.handlers(kinds: kinds)
         try newerHandlers.register(FutureHandler(creator: IntentCreator(kinds: kinds)))
-        let newer = CommandImporter(inbox: inbox, writer: owner.writer, handlers: newerHandlers)
+        let newer = CommandImporter(inbox: inbox, writer: owner.writer, handlers: newerHandlers, time: .system)
 
         // Act
         let olderReport = try await older.importPending()
@@ -103,7 +103,7 @@ import Testing
         let first = try EngineHarness(owner: try await fixture.owner(), server: server)
         let failingImporter = CommandImporter(
             inbox: FailingDeleteInbox(inbox, deletes: .fail), writer: first.owner.writer,
-            handlers: try TestRegistry.handlers(kinds: first.kinds))
+            handlers: try TestRegistry.handlers(kinds: first.kinds), time: .system)
         let firstReport = try await failingImporter.importPending()
         let firstRun = first.startEngine()
         try await eventually("both intents succeed") { try await first.owner.allIntents().isEmpty }
@@ -111,7 +111,7 @@ import Testing
         await first.owner.release()
         let second = try EngineHarness(owner: try await fixture.owner(role: .host), server: server)
         let importer = CommandImporter(
-            inbox: inbox, writer: second.owner.writer, handlers: try TestRegistry.handlers(kinds: second.kinds))
+            inbox: inbox, writer: second.owner.writer, handlers: try TestRegistry.handlers(kinds: second.kinds), time: .system)
 
         // Act
         let secondReport = try await importer.importPending()
@@ -144,7 +144,7 @@ import Testing
         let inbox = try await fixture.inbox()
         let submitter = InboxCommandSubmitter(
             inbox: inbox, account: fixture.account, role: .app, signals: SilentSignals(), localImports: ImportTrigger())
-        let commands = try (0...CommandImporter.batchSize).map { index in
+        let commands = try (0...ImportPageSize.standard.rows).map { index in
             try Command(CreateRoomCommand(key: "room-\(index)"), lane: .independent, origin: .ui)
         }
         for command in commands {
@@ -154,7 +154,7 @@ import Testing
         let failing = FailingDeleteInbox(inbox, deletes: .fail)
         let importer = CommandImporter(
             inbox: failing, writer: owner.writer,
-            handlers: try TestRegistry.handlers(kinds: try TestRegistry.kinds(server: FakeServer())))
+            handlers: try TestRegistry.handlers(kinds: try TestRegistry.kinds(server: FakeServer())), time: .system)
         let ids = commands.map(\.id)
 
         // Act
@@ -199,7 +199,7 @@ import Testing
         let inbox = try await fixture.inbox()
         let submitter = InboxCommandSubmitter(
             inbox: inbox, account: fixture.account, role: .app, signals: SilentSignals(), localImports: ImportTrigger())
-        let futures = try (1...CommandImporter.batchSize).map { index in
+        let futures = try (1...ImportPageSize.standard.rows).map { index in
             try Command(FutureCommand(room: roomR, body: "future \(index)"), lane: .serial(.room(roomR)), origin: .ui)
         }
         let sendR = try Command(
@@ -212,10 +212,10 @@ import Testing
         }
         let owner = try await fixture.owner()
         let kinds = try TestRegistry.kinds(server: FakeServer())
-        let older = CommandImporter(inbox: inbox, writer: owner.writer, handlers: try TestRegistry.handlers(kinds: kinds))
+        let older = CommandImporter(inbox: inbox, writer: owner.writer, handlers: try TestRegistry.handlers(kinds: kinds), time: .system)
         var newerHandlers = try TestRegistry.handlers(kinds: kinds)
         try newerHandlers.register(FutureHandler(creator: IntentCreator(kinds: kinds)))
-        let newer = CommandImporter(inbox: inbox, writer: owner.writer, handlers: newerHandlers)
+        let newer = CommandImporter(inbox: inbox, writer: owner.writer, handlers: newerHandlers, time: .system)
 
         // Act
         let olderReport = try await older.importPending()
@@ -244,7 +244,7 @@ import Testing
         let inbox = try await fixture.inbox()
         let submitter = InboxCommandSubmitter(
             inbox: inbox, account: fixture.account, role: .app, signals: SilentSignals(), localImports: ImportTrigger())
-        let commands = try (1...CommandImporter.batchSize).map { index in
+        let commands = try (1...ImportPageSize.standard.rows).map { index in
             try Command(CreateRoomCommand(key: "room-\(index)"), lane: .independent, origin: .ui)
         }
         for command in commands {
@@ -255,13 +255,13 @@ import Testing
         let owner = try await fixture.owner()
         let importer = CommandImporter(
             inbox: submitting, writer: owner.writer,
-            handlers: try TestRegistry.handlers(kinds: try TestRegistry.kinds(server: FakeServer())))
+            handlers: try TestRegistry.handlers(kinds: try TestRegistry.kinds(server: FakeServer())), time: .system)
 
         // Act
         let report = try await importer.importPending()
 
         // Assert
-        let expectedPlacement = InboxAppend.appended(InboxSequence(value: Int64(CommandImporter.batchSize + 1)))
+        let expectedPlacement = InboxAppend.appended(InboxSequence(value: Int64(ImportPageSize.standard.rows + 1)))
         #expect(submitting.submissions == [.success(CommandReceipt(id: late.id, placement: expectedPlacement))])
         #expect(report.imported == commands.map(\.id) + [late.id])
         #expect(try await owner.allIntents().count == commands.count + 1)

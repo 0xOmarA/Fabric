@@ -182,6 +182,8 @@ package enum HealthSource: Sendable, Hashable {
     case sync
     /// The presentation reconciler: `posterStalled`.
     case poster
+    /// The account's requests: `resourceLimited` (`ResourceLimitWatch`, CR-W6-16).
+    case requests
 }
 
 /// What one source reports.

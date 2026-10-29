@@ -1,6 +1,8 @@
 package import FabricAccount
+internal import FabricAPI
 package import FabricCore
 internal import FabricE2EE
+internal import FabricNet
 package import FabricPresentation
 package import FabricRuntime
 package import FabricStore
@@ -59,10 +61,27 @@ nonisolated package struct AccountSurface: Sendable {
     package let searchDamage: AccountSearchDamage
     /// The server facts the store held when the surface opened: the first capabilities read their versions (ES 1.4.7).
     package let serverFacts: StoredServerFacts
+    /// The account's typing and presence, over whichever lease this process holds (`AccountEphemeral`): what the room's
+    /// typing line (`TypingModel`), the sidebar and the Details header read.
+    package let ephemeral: AccountEphemeral
+    /// The account's on-demand presence reads through its lease (none for a guest).
+    package let presence: AccountPresenceReads
+    /// Any room's notification state and the write of its setting: Hide Alerts, Notify for Every Message and the muted
+    /// marks (PN 1.12, DESIGN 3.4, 3.13).
+    package let notifications: RoomNotificationBackend
+    /// Any room's pinned list, Pin and Unpin, and the fetch of the pins the store lacks (DC 9.11; DESIGN 3.8.5, 3.13).
+    package let pins: AccountPins
 
     /// The account's key.
     package var key: AccountKey {
         account.key
+    }
+
+    /// A preview of rooms the account has not joined (ES 1.8.1, `room_previews.md`): summaries and peeks through the
+    /// account's directory reader, whose summary request follows the server's versions, held in memory only.
+    @MainActor
+    package func makeRoomPreview() -> RoomPreviewModel {
+        RoomPreviewModel(source: DirectoryReaderPreviews(reader: links.directory))
     }
 
     /// Opens the surface of `account` over `process`, or says why its store cannot be read.
@@ -84,7 +103,7 @@ nonisolated package struct AccountSurface: Sendable {
         let position = await FeedPosition.current(of: readers)
         let relay = AccountFeedRelay(
             account: account.key, ownership: process.runtime.coordinator, readers: readers, feed: feed, signals: process.signals,
-            sealing: environment.custodian.sealingKey(for: account.key), clock: environment.time.continuous, position: position)
+            sealing: environment.custodian.sealingKey(for: account.key), time: environment.time, position: position)
         let device = OwnDevice(user: account.userId, device: account.deviceId, account: account.key)
         let pagination = LeasePagination(device: device, coordinator: process.runtime.coordinator, sender: environment.network.sender, time: environment.time)
         let events = LeaseEventLoading(account: account.key, coordinator: process.runtime.coordinator, sender: environment.network.sender, time: environment.time)
@@ -92,7 +111,7 @@ nonisolated package struct AccountSurface: Sendable {
             account: account.key, coordinator: process.runtime.coordinator, sender: environment.network.sender, time: environment.time)
         let threads = LeaseThreads(device: device, coordinator: process.runtime.coordinator, sender: environment.network.sender, time: environment.time)
         let commands = AccountCommandSubmitter(account: account.key, accounts: accounts)
-        let directory = DirectoryReader(device: device, sender: environment.network.sender)
+        let directory = DirectoryReader(device: device, sender: environment.network.sender, versions: .recorded(StoredServerVersions(readers: readers)))
         let forms = RoomFormBackends(
             user: account.userId, commands: commands, readers: readers, feed: feed, directory: directory, outcomeClock: environment.time.continuous)
         let links = RoomLinks(directory: directory, user: account.userId, readers: readers, feed: feed, commands: commands)
@@ -115,7 +134,11 @@ nonisolated package struct AccountSurface: Sendable {
                 sends: SendSubmitter(submitter: commands, submissions: submissions), commands: commands, forms: forms,
                 links: links, media: AccountMedia(account: account, environment: environment, readers: readers, feed: feed, facts: facts, shared: process.media),
                 admin: admin,
-                owner: owner, searches: searches, searchDamage: searchDamage, serverFacts: facts))
+                owner: owner, searches: searches, searchDamage: searchDamage, serverFacts: facts,
+                ephemeral: environment.ephemeral.relay(for: account.key),
+                presence: AccountPresenceReads(account: account.key, coordinator: process.runtime.coordinator),
+                notifications: RoomNotificationBackend(user: account.userId, readers: readers, commands: commands),
+                pins: AccountPins(user: account.userId, readers: readers, commands: commands, events: events)))
     }
 
     /// The account's stored server facts, read from the store the last owner wrote so the first media request already
@@ -144,6 +167,24 @@ nonisolated package struct AccountSurface: Sendable {
         } catch {
             Log.ui.error("the inbox could not be opened for echoes: \(String(describing: error), privacy: .public)")
             return OutgoingRepository(readers: readers, submissions: submissions, inbox: .none)
+        }
+    }
+}
+
+/// The server's versions as the account's store last recorded them (`/versions` of the owner's last facts refresh), read
+/// on each ask so a refresh is seen; a store that cannot answer knows nothing, and the directory reader then asks the
+/// server.
+nonisolated struct StoredServerVersions: SupportedVersionsReading {
+    /// The account's reader pool.
+    let readers: ReaderPool
+
+    /// The recorded versions, or why they are not known.
+    func supportedVersions() async -> Knowledge<SupportedVersions> {
+        do {
+            return try await readers.read { snapshot throws(StoreFailure) in try ServerFactsRecord.read(in: snapshot) }.value.values.versions
+        } catch {
+            Log.ui.error("stored server versions unreadable: \(String(describing: error), privacy: .public)")
+            return .unknown(.notYetLoaded)
         }
     }
 }

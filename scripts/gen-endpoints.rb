@@ -1438,7 +1438,8 @@ class CatalogEmitter
     payload = {
       'M_UNKNOWN_TOKEN' => ['unknownToken', '(SoftLogout)'],
       'M_LIMIT_EXCEEDED' => ['limitExceeded', '(retryAfter: RetryDelay)'],
-      'M_RESOURCE_LIMIT_EXCEEDED' => ['resourceLimitExceeded', '(adminContact: UserText)'],
+      'M_RESOURCE_LIMIT_EXCEEDED' => ['resourceLimitExceeded', '(ResourceLimit)'],
+      'M_USER_LIMIT_EXCEEDED' => ['userLimitExceeded', '(UserLimit)'],
       'M_INCOMPATIBLE_ROOM_VERSION' => ['incompatibleRoomVersion', '(RoomVersionId)'],
       'M_WRONG_ROOM_KEYS_VERSION' => ['wrongRoomKeysVersion', '(current: BackupVersionID)']
     }

@@ -169,7 +169,7 @@ struct FixtureMigrationTests {
             target.store, modules: target.modules, connections: try ReaderCount(1), profile: .host, sealing: target.keys)
         return FixtureResult(
             fixture: fixture, recordedVersion: recorded,
-            slowUnits: report.applied.filter { $0.duration >= .milliseconds(100) }.map { "\($0.module) \($0.duration)" },
+            slowUnits: report.applied.filter { $0.duration.reported >= .milliseconds(100) }.map { "\($0.module) \($0.duration)" },
             state: OpenedStore.summary(outcome), auditMismatches: audit.mismatches.count,
             events: try RawStore.integer("SELECT count(*) FROM event", on: target.store),
             samples: try await FixtureSamples.read(fixture.module, readers: readers))
@@ -242,15 +242,16 @@ struct FixtureGrowth: Sendable {
     let payloadBytes: Int64
 
     /// Adds synthetic events until the store holds `events`; the statements are those of `sync` version 1, which
-    /// version 2 keeps for `event` (it only adds two guest tables), and a fixture of a later `sync` version needs its
-    /// own growth statements here.
+    /// versions 2 to 4 keep for `event` (they add guest, held-room, user-tag and rekey tables, change only the room
+    /// list's sort key and add the presence choice's status), and a fixture of a later `sync` version needs its own
+    /// growth statements here.
     ///
     /// The rows take the event numbers after the store's highest and IDs that sort in that order, so every insert
     /// appends to its indexes; the connection commits without syncing (`synchronous = OFF`), since the growth is the
     /// test's setup and the store's writer, opened afterwards, applies its own durability.
     func grow(_ store: StoreLocation) throws {
         let syncVersion = try RawStore.integer("SELECT version FROM schema_module WHERE module = 'sync'", on: store)
-        guard syncVersion == 1 || syncVersion == 2 else {
+        guard (1...4).contains(syncVersion) else {
             throw FixtureGrowthError.unknownSyncVersion(syncVersion)
         }
         let missing = events - (try RawStore.integer("SELECT count(*) FROM event", on: store))

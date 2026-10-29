@@ -8,6 +8,11 @@ internal import SQLite3
 /// opened in SQLite's multi-thread mode (`SQLITE_OPEN_NOMUTEX`). Statements are prepared once per connection
 /// and cached by their SQL text (DC 2.2). Every failure is returned as a classified `SQLiteFailure`.
 ///
+/// The connection counts its own work (`work`, a `WorkReading`): statements executed and prepared, SQLite's
+/// statement counters, commits its WAL hook saw and the pages it asked its pager for. Every statement counts,
+/// whether it came from `prepared`, `prepareUncached` or a script `execute` runs. Tests compare two readings
+/// to check performance by counted work instead of by a clock (docs/TESTING.md rule 4); nothing decides on them.
+///
 /// ```swift
 /// let connection = try SQLiteConnection(path: url.path, mode: .createIfMissing)
 /// try connection.execute("PRAGMA journal_mode = WAL")
@@ -17,15 +22,33 @@ internal import SQLite3
     private var lifecycle: ConnectionLifecycle
     /// Statements prepared on this connection, by SQL text.
     private var cache: [String: SQLiteStatement] = [:]
-    /// The virtual-machine steps of every statement counted with `countSteps(of:)` since the connection opened.
-    package private(set) var virtualMachineSteps: Int64 = 0
+    /// The connection's work counters, shared with its statements and its WAL hook, which add to them.
+    private let ledger = SQLiteWorkLedger()
     /// The observer `sqlite3_wal_hook` calls, kept alive for as long as SQLite may call it.
     private var walObserver: WALCommitObserver?
 
-    /// Opens the database file at `path`.
-    package init(path: String, mode: SQLiteOpenMode) throws(SQLiteFailure) {
+    /// Opens the database file at `path` on the process's default VFS.
+    package convenience init(path: String, mode: SQLiteOpenMode) throws(SQLiteFailure) {
+        try self.init(path: path, mode: mode, fileSystem: .processDefault)
+    }
+
+    /// Opens the database file at `path` on `fileSystem`.
+    ///
+    /// In a debug build of a process that runs tests, the test VFS is installed as the default before the first
+    /// connection opens (`SQLiteTestVFS.installInTestProcess`), so every store a test creates skips real flushes
+    /// and reports its syncs to the sync ledger.
+    package init(path: String, mode: SQLiteOpenMode, fileSystem: SQLiteFileSystem) throws(SQLiteFailure) {
+        #if DEBUG
+            SQLiteTestVFS.installInTestProcess()
+        #endif
         var opened: OpaquePointer?
-        let status = unsafe sqlite3_open_v2(path, &opened, mode.flags, nil)
+        let status: Int32
+        switch fileSystem {
+        case .processDefault:
+            status = unsafe sqlite3_open_v2(path, &opened, mode.flags, nil)
+        case .unix:
+            status = unsafe sqlite3_open_v2(path, &opened, mode.flags, "unix")
+        }
         guard let handle = unsafe opened else {
             throw SQLiteFailure(extendedCode: status, systemError: .none, message: "sqlite3_open_v2 returned no handle")
         }
@@ -38,13 +61,105 @@ internal import SQLite3
         unsafe lifecycle = .open(handle)
     }
 
-    /// Runs one or more SQL statements that return no rows (pragmas, DDL, transaction control).
+    /// The work this connection has done since it opened; subtract two readings for the work in between.
+    ///
+    /// After `close()` the reading stays at its last value, so a test can read it once the connection is gone.
+    package var work: WorkReading {
+        ledger.reading(pageRequests: pageRequests)
+    }
+
+    /// The SQLite virtual-machine steps of every statement run on this connection since it opened
+    /// (`WorkReading.virtualMachineSteps`); `WriteTransaction` and `ReadTransaction` count their work from it.
+    package var virtualMachineSteps: Int64 { ledger.virtualMachineSteps }
+
+    /// Runs of prepared statements since the connection opened (`WorkReading.executedStatements`).
+    package var executedStatements: Int64 { ledger.executedStatements }
+
+    /// Statements compiled since the connection opened; a cached statement adds none
+    /// (`WorkReading.preparedStatements`).
+    package var preparedStatements: Int64 { ledger.preparedStatements }
+
+    /// Steps forward of full table scans since the connection opened (`WorkReading.fullScanSteps`).
+    package var fullScanSteps: Int64 { ledger.fullScanSteps }
+
+    /// Sorts the plans of this connection's statements needed (`WorkReading.sorts`).
+    package var sorts: Int64 { ledger.sorts }
+
+    /// Steps forward of the loops that filled automatic indexes for this connection's statements
+    /// (`WorkReading.autoIndexSteps`).
+    package var autoIndexSteps: Int64 { ledger.autoIndexSteps }
+
+    /// Commits that appended frames to the write-ahead log, counted by the WAL hook once `observeWALCommits`
+    /// installed it (`WorkReading.commits`). The hook is not installed for counting alone, because installing it
+    /// turns off SQLite's automatic checkpoint, which only writers give up (DC 2.1).
+    package var commitCount: Int64 { ledger.commits }
+
+    /// Pages this connection asked its pager for, from cache or from disk, since it opened
+    /// (`WorkReading.pageRequests`).
+    ///
+    /// `sqlite3_db_status64` fails only for an unknown counter or a null handle, neither of which can reach it
+    /// here, so its status is not checked. A closed connection reports the count it had when it closed.
+    package var pageRequests: Int64 {
+        switch unsafe lifecycle {
+        case .open(let handle):
+            unsafe SQLiteConnection.pageRequests(of: handle)
+        case .closed(let finalPageRequests):
+            finalPageRequests
+        }
+    }
+
+    /// Runs one or more SQL statements in order, discarding any rows they return (pragmas, DDL, transaction
+    /// control, schema steps and scripts). The first failure stops the script and is thrown; the statements before
+    /// it stay done.
+    ///
+    /// Each statement is compiled, stepped to its end and finalised as an ordinary `SQLiteStatement`, as
+    /// `sqlite3_exec` would run it, so its work joins the ledger like any other statement's: one prepared and one
+    /// executed statement each, and its virtual-machine, full-scan, sort and automatic-index counts. Work a
+    /// schema step or a script does is therefore never missing from `work` or from a transaction's
+    /// `statementSteps`. Text that holds only whitespace or comments compiles to no statement and counts nothing.
     package func execute(_ sql: String) throws(SQLiteFailure) {
         let handle = try unsafe openHandle()
-        let status = unsafe sqlite3_exec(handle, sql, nil, nil, nil)
-        guard status == SQLITE_OK else {
-            throw unsafe SQLiteConnection.failure(of: handle, status: status)
+        let text = Array(sql.utf8CString)
+        let outcome = text.withUnsafeBufferPointer { buffer in
+            unsafe runScript(buffer, on: handle)
         }
+        if case .failure(let failure) = outcome {
+            throw failure
+        }
+    }
+
+    /// Compiles and runs each statement of the NUL-terminated SQL text in `script`, as `execute(_:)` describes;
+    /// returns the first failure instead of throwing, because the buffer's closure cannot throw a typed error.
+    private func runScript(_ script: UnsafeBufferPointer<CChar>, on handle: OpaquePointer)
+        -> Result<Void, SQLiteFailure>
+    {
+        guard let start = script.baseAddress else {
+            return .success(())
+        }
+        var cursor = unsafe start
+        while unsafe cursor.pointee != 0 {
+            var prepared: OpaquePointer?
+            var tail: UnsafePointer<CChar>?
+            let status = unsafe sqlite3_prepare_v3(handle, cursor, -1, 0, &prepared, &tail)
+            guard status == SQLITE_OK else {
+                return .failure(unsafe SQLiteConnection.failure(of: handle, status: status))
+            }
+            if let compiled = unsafe prepared {
+                ledger.preparedStatements &+= 1
+                let statement = unsafe SQLiteStatement(handle: compiled, connection: handle, ledger: ledger)
+                defer { statement.finalize() }
+                do {
+                    while try statement.step() == .row {}
+                } catch {
+                    return .failure(error)
+                }
+            }
+            guard let next = unsafe tail, unsafe next > cursor else {
+                return .success(())
+            }
+            unsafe cursor = unsafe next
+        }
+        return .success(())
     }
 
     /// The rowid of the most recent successful insert on this connection (`sqlite3_last_insert_rowid`).
@@ -79,7 +194,8 @@ internal import SQLite3
             throw SQLiteFailure(
                 extendedCode: SQLITE_MISUSE, systemError: .none, message: "the SQL text holds no statement")
         }
-        return unsafe SQLiteStatement(handle: statement, connection: handle)
+        ledger.preparedStatements &+= 1
+        return unsafe SQLiteStatement(handle: statement, connection: handle, ledger: ledger)
     }
 
     /// Calls `observer` after every commit that wrote frames to the write-ahead log, on the committing thread,
@@ -88,18 +204,13 @@ internal import SQLite3
     /// The hook replaces SQLite's automatic checkpoint (`wal_autocheckpoint` reads 0 afterwards), so the commit
     /// itself never checkpoints; the observer must return at once (it runs before `COMMIT` returns to the
     /// caller) and hands any checkpoint to another connection. Set it after the connection's pragmas, because
-    /// `PRAGMA wal_autocheckpoint` replaces the hook.
+    /// `PRAGMA wal_autocheckpoint` replaces the hook. From then on every such commit also adds one to
+    /// `commitCount`.
     package func observeWALCommits(_ observer: @escaping @Sendable (WALFrameCount) -> Void) throws(SQLiteFailure) {
         let handle = try unsafe openHandle()
-        let box = WALCommitObserver(observer)
+        let box = WALCommitObserver(observer, ledger: ledger)
         walObserver = box
         _ = unsafe sqlite3_wal_hook(handle, walCommitCallback, unsafe Unmanaged.passUnretained(box).toOpaque())
-    }
-
-    /// Adds the steps `statement` ran since its last count to `virtualMachineSteps`, so a caller can measure
-    /// the work of a span of statements by the difference of two readings.
-    package func countSteps(of statement: SQLiteStatement) {
-        virtualMachineSteps &+= statement.takeVirtualMachineSteps()
     }
 
     /// Sets a per-connection option of `sqlite3_db_config` and returns the state SQLite reports afterwards.
@@ -137,6 +248,18 @@ internal import SQLite3
         return unsafe sqlite3_limit(handle, limit.code, -1)
     }
 
+    /// The name of the VFS the connection's main database runs on (`SQLITE_FCNTL_VFS_POINTER`): `fabric-test` for
+    /// the test VFS, `unix` for the plain one.
+    package func fileSystemName() throws(SQLiteFailure) -> String {
+        let handle = try unsafe openHandle()
+        var vfs: UnsafeMutablePointer<sqlite3_vfs>?
+        let status = unsafe sqlite3_file_control(handle, "main", SQLITE_FCNTL_VFS_POINTER, &vfs)
+        guard status == SQLITE_OK, let vfs = unsafe vfs, let name = unsafe vfs.pointee.zName else {
+            throw unsafe SQLiteConnection.failure(of: handle, status: status == SQLITE_OK ? SQLITE_NOTFOUND : status)
+        }
+        return unsafe String(cString: name)
+    }
+
     /// Rows changed by the most recent `INSERT`, `UPDATE` or `DELETE` on this connection; compare-and-set
     /// writers read it, so a closed connection throws `misuse` rather than reporting that no row changed.
     package func changes() throws(SQLiteFailure) -> Int64 {
@@ -157,9 +280,9 @@ internal import SQLite3
         guard case .open(let handle) = unsafe lifecycle else {
             return
         }
-        unsafe lifecycle = .closed
         cache.values.forEach { $0.finalize() }
         cache.removeAll()
+        unsafe lifecycle = .closed(finalPageRequests: unsafe SQLiteConnection.pageRequests(of: handle))
         unsafe sqlite3_close_v2(handle)
         walObserver = nil
     }
@@ -201,6 +324,16 @@ internal import SQLite3
         }
     }
 
+    /// The pages the pager of `handle` served from its cache plus those it read, since the connection opened.
+    private static func pageRequests(of handle: OpaquePointer) -> Int64 {
+        var hits: Int64 = 0
+        var misses: Int64 = 0
+        var highwater: Int64 = 0
+        _ = unsafe sqlite3_db_status64(handle, SQLITE_DBSTATUS_CACHE_HIT, &hits, &highwater, 0)
+        _ = unsafe sqlite3_db_status64(handle, SQLITE_DBSTATUS_CACHE_MISS, &misses, &highwater, 0)
+        return hits &+ misses
+    }
+
     /// The handle, or `misuse` once the connection is closed.
     private func openHandle() throws(SQLiteFailure) -> OpaquePointer {
         switch unsafe lifecycle {
@@ -236,17 +369,24 @@ package struct WALFrameCount: Sendable, Hashable, Comparable {
 }
 
 /// The closure a connection's WAL hook calls, boxed so SQLite can hold it as its context pointer.
-private final class WALCommitObserver: Sendable {
+///
+/// Not `Sendable`: SQLite calls the hook on the committing thread, inside the `sqlite3_step` of the commit, which
+/// is the connection's own serial executor, so the ledger it adds to is never shared across threads.
+private final class WALCommitObserver {
     /// The observer.
     private let observer: @Sendable (WALFrameCount) -> Void
+    /// The connection's work counters, which count each observed commit.
+    private let ledger: SQLiteWorkLedger
 
-    /// Boxes `observer`.
-    init(_ observer: @escaping @Sendable (WALFrameCount) -> Void) {
+    /// Boxes `observer`, counting commits in `ledger`.
+    init(_ observer: @escaping @Sendable (WALFrameCount) -> Void, ledger: SQLiteWorkLedger) {
         self.observer = observer
+        self.ledger = ledger
     }
 
-    /// Reports `frames`.
+    /// Counts the commit and reports `frames`.
     func committed(_ frames: Int32) {
+        ledger.commits &+= 1
         observer(WALFrameCount(frames: Int64(frames)))
     }
 }
@@ -261,6 +401,14 @@ private func walCommitCallback(
     }
     unsafe Unmanaged<WALCommitObserver>.fromOpaque(context).takeUnretainedValue().committed(frames)
     return SQLITE_OK
+}
+
+/// Which VFS a connection opens its file on.
+package enum SQLiteFileSystem: Sendable, Hashable {
+    /// The process's default: the unix VFS in production, the test VFS in test processes.
+    case processDefault
+    /// The plain unix VFS, whatever the default is: the reference a test of the test VFS compares it with.
+    case unix
 }
 
 /// How a connection opens its file.
@@ -350,8 +498,8 @@ package enum SQLiteTransactionState: Sendable, Equatable {
 @unsafe private enum ConnectionLifecycle {
     /// Usable, with this handle.
     case open(OpaquePointer)
-    /// `close()` ran.
-    case closed
+    /// `close()` ran, when the pager had served this many page requests (the handle's counters are gone).
+    case closed(finalPageRequests: Int64)
 }
 
 /// The fixed-arity call of the variadic `sqlite3_db_config` for options of the "int int*" form.

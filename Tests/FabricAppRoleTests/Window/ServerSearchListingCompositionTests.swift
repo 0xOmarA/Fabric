@@ -1,0 +1,272 @@
+import AppKit
+import FabricAPI
+import FabricAccount
+import FabricAppRole
+import FabricCore
+import FabricJSON
+import FabricPresentation
+import FabricSearch
+import FabricStore
+import FabricSync
+import FabricTestScratchTesting
+import FabricUI
+import Observation
+import Testing
+
+/// "Search older messages on the server" as the production window composes it (DC 7.5, 14.9; ES 1.8.11; SEARCH-08;
+/// CR-W6-14, CR-W6-15): Edit › Search All Rooms builds its pane over the shown account's lease, so its model's server
+/// side is `ServerSearchSession` over the app's `LeaseServerSearch`, the runtime's `AccountServerSearch` and FabricNet's
+/// classification. Each test scripts `POST /search` on the wire and reads what the pane's model lists.
+///
+/// No wait has a clock or a time limit: a test waits for the account's ownership (`waitUntilOwned`) and then for the
+/// pane model's own observation callbacks (`untilResults`), so every count it reads is final.
+@MainActor
+@Suite(.serialized, .scratchDirectory)
+struct ServerSearchListingCompositionTests {
+    /// The path of the server search.
+    static let searchPath = "/_matrix/client/v3/search"
+    /// The scene's first room.
+    static let room = try! RoomId("!room0:fabric.test")
+
+    /// Searching "plans" finds nothing locally; the server's one result, "planning session" with the highlight
+    /// "planning", is listed after the server page, labelled as the server's, with the server's word to emphasise,
+    /// and stored by the runtime as an island, so opening it needs no `/context` or `/event` request.
+    @Test func serverResultTheLocalIndexCannotMatchIsListed() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1) { scene, account in
+            try await scene.sync(
+                [SceneMessage.text("$new:fabric.test", in: Self.room, body: "recent note", at: 1_700_000_200_000)], in: account.key,
+                history: .gapAbove("t-older"))
+            scene.transport.answer(.post, Self.searchPath, status: 200, body: Self.answer(results: [Self.planning], highlights: ["planning"]))
+        }
+        await open.waitUntilOwned()
+        let model = try Self.searchPane(of: open, for: "plans")
+        await Self.untilResults(of: model) { $0.server == .offered }
+        let localOnly = Self.events(of: model)
+
+        // Act
+        model.searchServer()
+        await Self.untilResults(of: model) { $0.server == .finished || Self.stopped($0.server) }
+        let results = try #require(Self.results(of: model))
+        let stored = try await open.scene.read(open.account.key) { snapshot throws(StoreFailure) in
+            try snapshot.query(EventArrivalQuery.ofEvent, "$planning:fabric.test")
+        }
+        let fetches = open.scene.transport.paths.filter { $0.contains("/context/") || $0.contains("/event/") }
+        await open.close()
+
+        // Assert
+        #expect(localOnly.isEmpty)
+        #expect(results.hits.map(\.event) == [try EventId("$planning:fabric.test")])
+        #expect(results.hits.map(results.source(of:)) == [.server])
+        #expect(results.hits.map(\.emphasis) == [.serverHighlights([UserText("planning")])])
+        #expect(results.hits.map(\.text) == [UserText("planning session")])
+        #expect(stored == [Arrival.serverSearch.rawValue])
+        #expect(fetches.isEmpty)
+    }
+
+    /// The server searches room names and topics: a returned `m.room.name` and `m.room.topic` change are listed with
+    /// their text (the topic's `text/plain` rendering of `m.topic`) and say what they are.
+    @Test func roomNameAndTopicServerResultsAreListed() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1) { scene, account in
+            try await scene.sync(
+                [SceneMessage.text("$new:fabric.test", in: Self.room, body: "recent note", at: 1_700_000_200_000)], in: account.key,
+                history: .gapAbove("t-older"))
+            scene.transport.answer(.post, Self.searchPath, status: 200, body: Self.answer(results: [Self.nameChange, Self.topicChange], highlights: ["budget"]))
+        }
+        await open.waitUntilOwned()
+        let model = try Self.searchPane(of: open, for: "budget")
+        await Self.untilResults(of: model) { $0.server == .offered }
+
+        // Act
+        model.searchServer()
+        await Self.untilResults(of: model) { $0.server == .finished || Self.stopped($0.server) }
+        let results = try #require(Self.results(of: model))
+        let fetches = open.scene.transport.paths.filter { $0.contains("/context/") || $0.contains("/event/") }
+        await open.close()
+
+        // Assert
+        #expect(results.hits.map(\.event) == [try EventId("$name:fabric.test"), try EventId("$topic:fabric.test")])
+        #expect(results.hits.map(\.kind) == [.roomNameChange, .roomTopicChange])
+        #expect(results.hits.map(\.text) == [UserText("Budget planning"), UserText("budget topic")])
+        #expect(fetches.isEmpty)
+    }
+
+    /// An account whose only room with older history is encrypted is never offered the server search, and asking
+    /// anyway sends no `POST /search`.
+    @Test func encryptedRoomWithGapsNeverOffersServerSearch() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, state: [0: [Self.encryption]]) { scene, account in
+            try await scene.sync(
+                [SceneMessage.text("$new:fabric.test", in: Self.room, body: "budget note", at: 1_700_000_200_000)], in: account.key,
+                history: .gapAbove("t-older"))
+            scene.transport.answer(.post, Self.searchPath, status: 200, body: Self.answer(results: [], highlights: []))
+        }
+        await open.waitUntilOwned()
+        let model = try Self.searchPane(of: open, for: "budget")
+        await Self.untilResults(of: model) { _ in true }
+
+        // Act
+        model.searchServer()
+        let results = try #require(Self.results(of: model))
+        let searches = open.scene.transport.count(.post, Self.searchPath)
+        await open.close()
+
+        // Assert
+        #expect(results.hits.map(\.event) == [try EventId("$new:fabric.test")])
+        #expect(results.server == .notOffered)
+        #expect(searches == 0)
+    }
+
+    /// Of an encrypted room, a room of unknown encryption and an unencrypted room, all with older history, the offer
+    /// shows, and the one request's filter names exactly the unencrypted room, so the typed term never goes out with
+    /// the others.
+    @Test func mixedRoomsSendOnlyTheUnencryptedRoomInTheFilter() async throws {
+        // Arrange
+        let rooms = try (0..<3).map { try RoomId("!room\($0):fabric.test") }
+        let open = try await OpenWindow.launch(rooms: 3, state: [0: [Self.encryption]]) { scene, account in
+            try await scene.sync(
+                rooms.enumerated().map { SceneMessage.text("$new\($0.offset):fabric.test", in: $0.element, body: "budget \($0.offset)", at: 1_700_000_200_000) },
+                in: account.key, history: .gapAbove("t-older"))
+            try await scene.writeAsOwner(of: account.key, projections: false) { txn throws(StoreFailure) in
+                guard case .interned(let nid) = try txn.lookup(rooms[1]) else {
+                    return
+                }
+                try txn.execute(EncryptionRowRemoval.ofRoom, nid, effect: .changes([.roomState: [.room(rooms[1])]]))
+            }
+            scene.transport.answer(.post, Self.searchPath, status: 200, body: Self.answer(results: [], highlights: []))
+        }
+        await open.waitUntilOwned()
+        let model = try Self.searchPane(of: open, for: "budget")
+        await Self.untilResults(of: model) { _ in true }
+        let offer = Self.results(of: model)?.server
+
+        // Act
+        model.searchServer()
+        await Self.untilResults(of: model) { $0.server == .finished || Self.stopped($0.server) }
+        let requests = open.scene.transport.requests(.post, Self.searchPath)
+        await open.close()
+
+        // Assert
+        #expect(offer == .offered)
+        #expect(requests.count == 1)
+        let body = try JSONDocument.parse(try #require(requests.first).body).root
+        let filter = try body["search_categories"]?["room_events"]?["filter"]?["rooms"]?.elements().map { try $0.string() }
+        #expect(filter == [rooms[2].rawValue])
+    }
+
+    /// A homeserver without `POST /search` (404 `M_UNRECOGNIZED`) ends the server search as unrecognized, not as a
+    /// failure a retry could cure, so the surface can say the server does not search (DESIGN 4.4, W14.4).
+    @Test func serverWithoutSearchEndsTheServerSearchAsUnrecognized() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1) { scene, account in
+            try await scene.sync(
+                [SceneMessage.text("$new:fabric.test", in: Self.room, body: "budget note", at: 1_700_000_200_000)], in: account.key,
+                history: .gapAbove("t-older"))
+            scene.transport.answer(.post, Self.searchPath, status: 404, body: #"{"errcode":"M_UNRECOGNIZED","error":"Unrecognized request"}"#)
+        }
+        await open.waitUntilOwned()
+        let model = try Self.searchPane(of: open, for: "budget")
+        await Self.untilResults(of: model) { $0.server == .offered }
+
+        // Act
+        model.searchServer()
+        await Self.untilResults(of: model) { $0.server != .searching }
+        let progress = Self.results(of: model)?.server
+        await open.close()
+
+        // Assert
+        #expect(progress == .failed(.unrecognized))
+    }
+
+    /// The pane Edit › Search All Rooms shows, its search started for `text`; its model is the one the window composed.
+    static func searchPane(of open: OpenWindow, for text: String) throws -> SearchModel {
+        open.window.perform(.searchAllRooms)
+        let pane = try #require(open.window.inspector.shown as? SearchPaneController)
+        pane.search(for: text)
+        return pane.model
+    }
+
+    /// Returns once `model` shows results that satisfy `done`, woken by the model's own observation callbacks.
+    static func untilResults(of model: SearchModel, _ done: @escaping @MainActor (SearchResults) -> Bool) async {
+        while !(results(of: model).map(done) ?? false), !Task.isCancelled {
+            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+                withObservationTracking {
+                    _ = model.state
+                } onChange: {
+                    continuation.resume()
+                }
+            }
+        }
+    }
+
+    /// The shown results, nil while none are shown.
+    static func results(of model: SearchModel) -> SearchResults? {
+        if case .results(let results) = model.state { results } else { nil }
+    }
+
+    /// The events listed.
+    static func events(of model: SearchModel) -> [EventId] {
+        results(of: model)?.hits.map(\.event) ?? []
+    }
+
+    /// Whether the server search stopped without listing: never offered, or its page failed.
+    static func stopped(_ progress: ServerSearchProgress) -> Bool {
+        switch progress {
+        case .notOffered, .failed: true
+        case .offered, .searching, .more, .finished: false
+        }
+    }
+
+    /// The room's `m.room.encryption`, set at join.
+    static let encryption = SceneState(type: "m.room.encryption", content: #"{"algorithm":"m.megolm.v1.aes-sha2"}"#)
+
+    /// The stemmed result.
+    static let planning =
+        #"{"event_id":"$planning:fabric.test","room_id":"!room0:fabric.test","type":"m.room.message","sender":"@alice:fabric.test","origin_server_ts":1700000100000,"content":{"msgtype":"m.text","body":"planning session"}}"#
+    /// A room name change.
+    static let nameChange =
+        #"{"event_id":"$name:fabric.test","room_id":"!room0:fabric.test","type":"m.room.name","state_key":"","sender":"@alice:fabric.test","origin_server_ts":1700000100000,"content":{"name":"Budget planning"}}"#
+    /// A topic change with an HTML and a plain rendering in `m.topic`.
+    static let topicChange =
+        #"{"event_id":"$topic:fabric.test","room_id":"!room0:fabric.test","type":"m.room.topic","state_key":"","sender":"@alice:fabric.test","origin_server_ts":1700000090000,"content":{"topic":"old budget topic","m.topic":{"m.text":[{"mimetype":"text/html","body":"<b>budget topic</b>"},{"body":"budget topic"}]}}}"#
+
+    /// A last page of `results` (event JSON, newest first), each with empty context, and `highlights`.
+    static func answer(results: [String], highlights: [String]) -> String {
+        let items = results.map { #"{"rank":1.0,"result":\#($0),"context":{"start":"t-before","end":"t-after","events_before":[],"events_after":[]}}"# }
+        let words = highlights.map { "\"\($0)\"" }.joined(separator: ",")
+        return #"{"search_categories":{"room_events":{"count":\#(results.count),"highlights":[\#(words)],"results":[\#(items.joined(separator: ","))]}}}"#
+    }
+}
+
+/// The first arrival of a stored event.
+enum EventArrivalQuery: StoreQuery {
+    /// By event ID.
+    case ofEvent
+
+    /// The event ID.
+    typealias Bindings = String
+    /// `event.first_arrival`.
+    typealias Row = Int64
+
+    /// The SQL.
+    var sql: StaticString {
+        "SELECT e.first_arrival FROM event AS e JOIN event_ref AS r ON r.event_nid = e.event_nid WHERE r.event_id = ?"
+    }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+}
+
+/// Removes a room's encryption row, leaving its encryption unknown.
+enum EncryptionRowRemoval: StoreStatement {
+    /// By room.
+    case ofRoom
+
+    /// The room.
+    typealias Bindings = RoomNid
+
+    /// The SQL.
+    var sql: StaticString { "DELETE FROM room_encryption WHERE room_nid = ?" }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+}

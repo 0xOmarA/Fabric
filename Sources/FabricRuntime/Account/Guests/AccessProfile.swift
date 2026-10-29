@@ -1,6 +1,7 @@
 package import FabricAccount
 internal import FabricE2EE
 internal import FabricNet
+package import FabricNotify
 internal import FabricSync
 
 /// Which work an owner composes (PN 1.3.7), chosen from the account's access when the owner is built: the row is re-read
@@ -86,6 +87,15 @@ package enum AccessProfile: Sendable, Equatable {
         switch self {
         case .member: .all
         case .guest: .versionsAndAuthMetadata
+        }
+    }
+
+    /// Whether the ledger rings with Answer and Decline (ES 1.4.7's Calls row): always for a member, and for a guest only
+    /// while the stored server facts advertise v1.2 (`GuestIncomingCalls`).
+    package var incomingCalls: any IncomingCallOffer {
+        switch self {
+        case .member: AnswerableCalls()
+        case .guest: GuestIncomingCalls()
         }
     }
 

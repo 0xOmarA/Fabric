@@ -5,8 +5,10 @@ import FabricCore
 import FabricNet
 import FabricStore
 import FabricSync
+import FabricTestDoubles
 import FabricTestHarness
 import FabricTestScratch
+import FabricTestStore
 import Foundation
 import Synchronization
 
@@ -354,8 +356,8 @@ final class CountingSignals: ProcessSignals {
     }
 
     /// No other process.
-    func incoming() -> AsyncStream<FabricStore.ProcessSignal> {
-        AsyncStream { $0.finish() }
+    func incoming() -> TrackedStream<FabricStore.ProcessSignal> {
+        .ended()
     }
 }
 
@@ -386,86 +388,6 @@ struct NoStoredCredentials: CredentialSource {
     func generationChanges(_ account: AccountKey) -> AsyncStream<CredentialGeneration> {
         AsyncStream { $0.finish() }
     }
-}
-
-/// A keychain in memory with the system's add, update, read and delete semantics, which can be locked.
-final class MemoryKeychain: KeychainBackend {
-    /// The items and the lock.
-    private let state = Mutex(MemoryKeychainState())
-
-    /// An empty keychain.
-    init() {}
-
-    /// Writes an item as login left it.
-    func place(_ item: KeychainItemName, bytes: [UInt8]) {
-        state.withLock { $0.items[item] = bytes }
-    }
-
-    /// The item's value, if any.
-    func value(of item: KeychainItemName) -> [UInt8]? {
-        state.withLock { $0.items[item] }
-    }
-
-    /// Locks or unlocks.
-    func set(_ lock: KeychainLock) {
-        state.withLock { $0.lock = lock }
-    }
-
-    /// Reads.
-    func read(_ item: KeychainItemName) -> KeychainRead {
-        state.withLock { state in
-            guard case .unlocked = state.lock else {
-                return .failed(.interactionNotAllowed)
-            }
-            return state.items[item].map { .found(SecretBytes($0)) } ?? .failed(.itemNotFound)
-        }
-    }
-
-    /// Adds without replacing.
-    func add(_ item: KeychainItemName, value: SecretBytes) -> KeychainStatus {
-        state.withLock { state in
-            guard case .unlocked = state.lock else {
-                return .interactionNotAllowed
-            }
-            guard state.items[item] == nil else {
-                return .duplicateItem
-            }
-            state.items[item] = value.withSecretBytes { $0 }
-            return .success
-        }
-    }
-
-    /// Replaces an existing item.
-    func update(_ item: KeychainItemName, value: SecretBytes) -> KeychainStatus {
-        state.withLock { state in
-            guard case .unlocked = state.lock else {
-                return .interactionNotAllowed
-            }
-            guard state.items[item] != nil else {
-                return .itemNotFound
-            }
-            state.items[item] = value.withSecretBytes { $0 }
-            return .success
-        }
-    }
-
-    /// Deletes.
-    func delete(_ item: KeychainItemName) -> KeychainStatus {
-        state.withLock { state in
-            guard case .unlocked = state.lock else {
-                return .interactionNotAllowed
-            }
-            return state.items.removeValue(forKey: item) == nil ? .itemNotFound : .success
-        }
-    }
-}
-
-/// The state of a `MemoryKeychain`.
-private struct MemoryKeychainState {
-    /// Item values.
-    var items: [KeychainItemName: [UInt8]] = [:]
-    /// The lock.
-    var lock = KeychainLock.unlocked
 }
 
 /// This Mac, with fixed answers.

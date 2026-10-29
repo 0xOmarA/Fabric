@@ -8,6 +8,7 @@ import FabricStore
 import FabricTestDoubles
 import FabricTestHarness
 import FabricTestScratch
+import FabricTestTime
 import Foundation
 import Synchronization
 
@@ -204,7 +205,7 @@ final class SessionFixture: Sendable {
         var moved = Duration.zero
         while moved < duration {
             let next = min(step, duration - moved)
-            clocks.advanceAwake(by: next)
+            await clocks.advance(by: next)
             moved += next
             for _ in 0..<50 {
                 await Task.yield()
@@ -406,7 +407,7 @@ private struct QuietSignals: ProcessSignals {
     func post(_ signal: FabricStore.ProcessSignal) {}
 
     /// No incoming signals.
-    func incoming() -> AsyncStream<FabricStore.ProcessSignal> {
-        AsyncStream { $0.finish() }
+    func incoming() -> TrackedStream<FabricStore.ProcessSignal> {
+        .ended()
     }
 }

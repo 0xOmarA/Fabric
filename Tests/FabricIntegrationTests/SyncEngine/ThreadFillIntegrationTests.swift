@@ -6,6 +6,7 @@ import FabricSync
 import FabricTestDoubles
 import FabricTestHarness
 import FabricTestScratchTesting
+import FabricTestTime
 import Foundation
 import Testing
 
@@ -45,7 +46,7 @@ struct ThreadFillIntegrationTests {
             let order = try await owner.read { snapshot throws(StoreFailure) in try EngineProbes.threadOrder(of: root, snapshot) }
             let remaining = try await owner.read { snapshot throws(StoreFailure) in try snapshot.query(ThreadGapsProbe.ofRoot, root.rawValue) }
             let relationRequests = try await fixture.net.proxy.counters().requests
-                .filter { ($0.key.removingPercentEncoding ?? $0.key).contains("/relations/\(root.rawValue)/m.thread") }.values.reduce(0, +)
+                .filter { ($0.key.removingPercentEncoding ?? $0.key).contains("/relations/\(root.rawValue)") }.values.reduce(0, +)
             await bob.stop()
 
             // Assert

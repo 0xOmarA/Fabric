@@ -47,10 +47,11 @@ final class TimelineWindow {
     let timeline: TimelineViewController
 
     /// A window over `store` whose publisher publishes into `sink`, timed by `clock`, with media interest registered
-    /// through `media` when given, whose models read through `reader` when given and the store's readers otherwise.
+    /// through `media` and inline images asked for through `inlineImages` when given, whose models read through
+    /// `reader` when given and the store's readers otherwise.
     init(
         store: ListsStore, clock: SteppedClock = SteppedClock(), sink: (any AttentionSink)? = nil, media: TimelineMediaInterest? = nil,
-        reader: (any SnapshotReading)? = nil
+        inlineImages: TimelineInlineImages? = nil, reader: (any SnapshotReading)? = nil
     ) {
         _ = NSApplication.shared
         self.store = store
@@ -64,7 +65,7 @@ final class TimelineWindow {
         let layout = TimelineTextLayout(heights: HeightCache(), prepared: PreparedTextCache(), names: NoMentionNames(), style: .standard)
         let environment = TimelineEnvironment(
             scheduler: scheduler, textLayout: layout, publisher: publisher, clock: clock, announcer: announcer, poster: poster,
-            actions: actions, media: media, locale: Locale(identifier: "en_US_POSIX"), typing: { _ in .notHandled })
+            actions: actions, media: media, inlineImages: inlineImages, locale: Locale(identifier: "en_US_POSIX"), typing: { _ in .notHandled })
         timeline = TimelineViewController(environment: environment)
         window = NSWindow(contentRect: NSRect(origin: .zero, size: Self.size), styleMask: [.titled, .resizable], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
@@ -78,7 +79,8 @@ final class TimelineWindow {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "UTC") ?? calendar.timeZone
         let context = TimelineContext(
-            account: ListsStore.account, ownUser: ListsStore.me, reader: reader, feed: store.feed, scheduler: scheduler,
+            account: ListsStore.account, ownUser: ListsStore.me, ownDevice: try! DeviceId("LISTS"), reader: reader, feed: store.feed,
+            scheduler: scheduler,
             pagination: pagination, events: ListsNoFetches(), echoes: ListsNoEchoes(), freshness: FreshnessBoard(), warm: warm,
             formatter: TimeFormatter(calendar: calendar, locale: Locale(identifier: "en_US_POSIX")))
         return TimelineModel(context: context, room: room, thread: .main)

@@ -26,6 +26,7 @@ internal import Synchronization
 ///
 /// ```swift
 /// let ledger = NotificationLedger(configuration: LedgerConfiguration(account: me, accountKey: key, plaintext: payloads,
+///                                                                    authenticity: StoredMessageAuthenticity(device: own),
 ///                                                                    homeserverClock: clock, vocabulary: words))
 /// let registry = try ProjectionRegistry([relations, summary, counts, calls, ledger])
 /// ```
@@ -94,6 +95,9 @@ package struct LedgerConfiguration: Sendable {
     package let accountKey: AccountKey
     /// Decrypted payloads of encrypted events (EI's reader through DC's adapter).
     package let plaintext: any RelationPlaintextSource
+    /// The authenticity of decrypted messages (EI's stored results evaluated by `TrustGraph`), for the exceptions of a
+    /// message notification's text (PN 1.7.10, CR-W7-22).
+    package let authenticity: any MessageAuthenticitySource
     /// The homeserver's clock (ring ends, alert generations, PN 1.9, 1.7.3).
     package let homeserverClock: any HomeserverClock
     /// The words previews insert for spoilers and structure.
@@ -102,19 +106,24 @@ package struct LedgerConfiguration: Sendable {
     package let policy: CatchUpPolicy
     /// The account's variant of DC's work, which words a guest's refused Accept (PN 1.3.7).
     package let profile: DataCoreProfile
+    /// Whether a ring can be answered and declined (ES 1.4.7): a guest not offered calls gets "Call from" instead.
+    package let incomingCalls: any IncomingCallOffer
 
-    /// A configuration from its parts; a full account's unless `profile` says otherwise.
+    /// A configuration from its parts; a full account's unless `profile` and `incomingCalls` say otherwise.
     package init(
-        account: UserId, accountKey: AccountKey, plaintext: any RelationPlaintextSource, homeserverClock: any HomeserverClock,
-        vocabulary: ProjectionVocabulary, policy: CatchUpPolicy = .standard, profile: DataCoreProfile = .member
+        account: UserId, accountKey: AccountKey, plaintext: any RelationPlaintextSource, authenticity: any MessageAuthenticitySource,
+        homeserverClock: any HomeserverClock, vocabulary: ProjectionVocabulary, policy: CatchUpPolicy = .standard, profile: DataCoreProfile = .member,
+        incomingCalls: any IncomingCallOffer = AnswerableCalls()
     ) {
         self.account = account
         self.accountKey = accountKey
         self.plaintext = plaintext
+        self.authenticity = authenticity
         self.homeserverClock = homeserverClock
         self.vocabulary = vocabulary
         self.policy = policy
         self.profile = profile
+        self.incomingCalls = incomingCalls
     }
 }
 

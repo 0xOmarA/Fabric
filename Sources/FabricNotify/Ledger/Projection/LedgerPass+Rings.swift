@@ -4,7 +4,10 @@ internal import FabricStore
 internal import FabricVoIP
 
 /// Step 7 of PN 1.7.4: rings decided over the room's whole delta after decryption (PN 1.9), presented in the ring
-/// lane with their own sound, ended by a settlement, the user leaving, or their deadline.
+/// lane with their own sound, ended by a settlement, the user leaving, or their deadline. An account not offered calls
+/// (`LedgerConfiguration.incomingCalls`, ES 1.4.7) is never rung: its live invite is a silent "Call from". A ring
+/// suppressed because the room is public, the push rules are silent or the invite is for another user is recorded in
+/// `notify_ring_ignored` in the same transaction, so the timeline can annotate the invite (CR-W7-21).
 extension LedgerPass {
     /// Decides a call invite's candidate; `nil` when the store holds no call record for it (it is then treated as an
     /// ordinary event).
@@ -44,6 +47,19 @@ extension LedgerPass {
         let room = try EventReads.roomLabel(room: row.room, roomId: roomId, in: txn)
         let caller = try EventReads.senderLabel(room: row.room, sender: event.sender, senderId: sender, in: txn)
         switch decision {
+        case .ring, .waiting:
+            // ES 1.4.7: a ring's Answer and Decline send `m.call.*` events, which an account not offered calls cannot
+            // send, so its invite is a silent "Call from" without them and leaves no ring to end.
+            guard try configuration.incomingCalls.availability(in: txn) == .answerable else {
+                draft(
+                    try builder.call(.callFrom, room: room, roomNid: row.room, invite: event.nid, caller: caller, callerId: sender, media: record.media),
+                    lane: .messages, claim: .silent)
+                return .shown(.individual)
+            }
+        case .noRing, .stop:
+            break
+        }
+        switch decision {
         case .ring(let remaining), .waiting(let remaining):
             let ringing: RingState
             let kind: CallNotificationKind
@@ -78,8 +94,15 @@ extension LedgerPass {
                 lane: .messages, claim: .silent)
             return .shown(.individual)
         case .noRing(.silentByRules):
+            try IgnoredRings.record(event.nid, room: row.room, roomId: roomId, reason: .silentByRules, in: &txn)
             return .suppressed(.silentByRules)
-        case .noRing(.ownCall), .noRing(.notForMe), .noRing(.publicRoom), .noRing(.alreadySettled), .stop:
+        case .noRing(.publicRoom):
+            try IgnoredRings.record(event.nid, room: row.room, roomId: roomId, reason: .publicRoom, in: &txn)
+            return .suppressed(.notApplicable)
+        case .noRing(.notForMe):
+            try IgnoredRings.record(event.nid, room: row.room, roomId: roomId, reason: .notForMe, in: &txn)
+            return .suppressed(.notApplicable)
+        case .noRing(.ownCall), .noRing(.alreadySettled), .stop:
             return .suppressed(.notApplicable)
         }
     }

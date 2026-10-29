@@ -122,7 +122,7 @@ struct MigrationResumeTests {
             writer: writer, context: SchemaFixture.context, trace: TraceID.random())
         _ = try await JobDrain(
             writer: writer, readers: try fixture.readers(), jobs: try MigrationScenarioModules.digestJobs(), role: .agent
-        ).drainAvailable()
+        , time: .system).drainAvailable()
         await writer.release()
         return try await fixture.readers().read { txn throws(StoreFailure) in
             DigestResult(rows: try txn.query(DigestRowsQuery.all, NoBindings()), job: try txn.migrationJob(EventDigestBackfill.id))

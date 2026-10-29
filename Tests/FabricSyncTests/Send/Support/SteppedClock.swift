@@ -1,0 +1,132 @@
+import FabricCore
+import Foundation
+import Synchronization
+
+/// A continuous clock the test moves by hand whose sleepers park until it is moved past their deadline, for the intent
+/// engine's retry delays (backbone 4.6): the engine is the only code on it, so each parked sleeper is a retry's.
+///
+/// Its readings are a `ManualClock`'s, so every component given its `timeSource` shares one timeline. A test waits for
+/// the engine to go to sleep (`waitForSleeper(ahead:)`, woken by the clock's own park notifications) before it moves
+/// the clock, so no retry is woken early and nothing waits on real time.
+///
+/// ```swift
+/// let clock = SteppedClock()
+/// await clock.waitForSleeper(ahead: .seconds(2))
+/// clock.advance(by: .seconds(2))
+/// ```
+final class SteppedClock: ContinuousInstantClock, Sendable {
+    /// The readings.
+    private let base = ManualClock()
+    /// The parked sleepers, by ticket.
+    private let sleepers = Mutex(SteppedSleepers())
+    /// Notified whenever a sleeper parks.
+    private let parked = WakeSignal()
+
+    /// A clock at the base clock's start.
+    init() {}
+
+    /// Both clocks of a time source are this clock.
+    var timeSource: TimeSource {
+        TimeSource(continuous: self, suspending: self)
+    }
+
+    /// The current reading.
+    var now: ContinuousClock.Instant {
+        base.now
+    }
+
+    /// The current reading, already a `ContinuousClock` instant.
+    var continuousInstant: ContinuousClock.Instant {
+        base.now
+    }
+
+    /// One nanosecond.
+    var minimumResolution: Duration { .nanoseconds(1) }
+
+    /// How far ahead of the clock each parked sleeper's deadline lies, nearest first.
+    var parkedLeads: [Duration] {
+        let now = base.now
+        return sleepers.withLock { $0.parked.values.map { now.duration(to: $0.deadline) }.sorted() }
+    }
+
+    /// Parks until the clock reaches `deadline`; returns at once when it already has, and throws `CancellationError`
+    /// when the task is cancelled first.
+    func sleep(until deadline: ContinuousClock.Instant, tolerance: Duration?) async throws {
+        let ticket = sleepers.withLock { state -> Int in
+            state.lastTicket += 1
+            return state.lastTicket
+        }
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
+                let now = base.now
+                let arrival = sleepers.withLock { state -> SteppedArrival in
+                    if Task.isCancelled {
+                        return .cancelled
+                    }
+                    if deadline <= now {
+                        return .due
+                    }
+                    state.parked[ticket] = SteppedSleeper(deadline: deadline, continuation: continuation)
+                    return .parked
+                }
+                switch arrival {
+                case .due: continuation.resume()
+                case .cancelled: continuation.resume(throwing: CancellationError())
+                case .parked: parked.notify()
+                }
+            }
+        } onCancel: {
+            sleepers.withLock { $0.parked.removeValue(forKey: ticket)?.continuation }?.resume(throwing: CancellationError())
+        }
+    }
+
+    /// Moves forward and wakes every sleeper due, earliest deadline first.
+    func advance(by duration: Duration) {
+        base.advance(by: max(duration, .zero))
+        let now = base.now
+        let due = sleepers.withLock { state -> [CheckedContinuation<Void, any Error>] in
+            let due = state.parked.filter { $0.value.deadline <= now }.sorted { $0.value.deadline < $1.value.deadline }
+            due.forEach { state.parked.removeValue(forKey: $0.key) }
+            return due.map(\.value.continuation)
+        }
+        due.forEach { $0.resume() }
+    }
+
+    /// Returns once a sleeper is parked whose deadline lies exactly `lead` after the clock's current reading, or the
+    /// calling task is cancelled.
+    func waitForSleeper(ahead lead: Duration) async {
+        while !Task.isCancelled {
+            let generation = parked.generation
+            if parkedLeads.contains(lead) {
+                return
+            }
+            await parked.wait(since: generation)
+        }
+    }
+}
+
+/// The parked sleepers of a `SteppedClock`.
+private struct SteppedSleepers {
+    /// The last ticket handed out.
+    var lastTicket = 0
+    /// Parked sleepers by ticket.
+    var parked: [Int: SteppedSleeper] = [:]
+}
+
+/// One parked sleeper.
+private struct SteppedSleeper {
+    /// When it wakes.
+    let deadline: ContinuousClock.Instant
+    /// How to wake it.
+    let continuation: CheckedContinuation<Void, any Error>
+}
+
+/// What a sleeper arriving at the clock does.
+private enum SteppedArrival {
+    /// Its deadline has passed.
+    case due
+    /// Its task was cancelled.
+    case cancelled
+    /// It waits for an advance.
+    case parked
+}

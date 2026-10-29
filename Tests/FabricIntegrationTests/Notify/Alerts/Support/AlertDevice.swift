@@ -11,6 +11,7 @@ import FabricSync
 import FabricTestDoubles
 import FabricTestHarness
 import FabricTestScratch
+import FabricTestTime
 import FabricVoIP
 import FabricWork
 import Foundation
@@ -92,7 +93,8 @@ final class AlertDevice: Sendable {
         let words = ProjectionVocabulary(spoiler: "spoiler", hiddenSpoiler: "spoiler, hidden", quote: "quote", codeBlock: "code block", listItem: "list item")
         let ledger = NotificationLedger(
             configuration: LedgerConfiguration(
-                account: own.user, accountKey: own.account, plaintext: DecryptedRelationPlaintext(), homeserverClock: LedgerHomeserverClock(clock: clock),
+                account: own.user, accountKey: own.account, plaintext: DecryptedRelationPlaintext(), authenticity: StoredMessageAuthenticity(device: own),
+                homeserverClock: LedgerHomeserverClock(clock: clock),
                 vocabulary: words))
         let projections: [any Projection] = [
             RelationsIndex(ownUser: own.user, plaintext: DecryptedRelationPlaintext()),
@@ -114,7 +116,7 @@ final class AlertDevice: Sendable {
     /// Runs the intent engine until no E2EE intent is pending, then stops it.
     func settle(timeout: Duration = .seconds(90)) async throws {
         let engine = IntentEngine(
-            writer: store.writer, readers: store.readers, feed: store.feed, kinds: kinds, conditions: AlwaysOnline(), jitter: .none)
+            writer: store.writer, readers: store.readers, feed: store.feed, kinds: kinds, conditions: AlwaysOnline(), time: .system, jitter: .none)
         let task = Task { try await engine.run() }
         defer { task.cancel() }
         while let next = try await store.read({ txn throws(StoreFailure) in try txn.query(LiveIntentProbe.live, NoBindings()) }).first {

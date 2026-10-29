@@ -6,8 +6,10 @@ extension CallSession {
     /// Applies a user action.
     mutating func user(_ action: CallUserAction, at now: CallInstant, _ out: inout EffectList) {
         switch (action, phase) {
+        case (.setMute(.screen, .unmuted), _):
+            return
         case (.answer(let capture), .incoming(let invite)):
-            enter(.answering(invite, .preparingMedia))
+            enter(.answering(invite, .preparingMedia, AnswerSetup(stream: capture.stream, mute: .unmuted)))
             out.append(.prepare(capture))
         case (.decline, .incoming(let invite)), (.hangUp, .incoming(let invite)):
             decline(invite, &out)
@@ -17,19 +19,71 @@ extension CallSession {
             (.hangUp, .renegotiating), (.decline, .inviting), (.decline, .answering), (.decline, .connecting),
             (.decline, .connected), (.decline, .renegotiating):
             end(.localHangup, hangingUp: .userHangup, &out)
-        case (.setMute(let track, let state), .connecting(let party, let since)):
-            enter(.connecting(party.muting(party.mute.setting(track, to: state)), since: since))
-            out.append(.setMute(party.session, track, state))
-        case (.setMute(let track, let state), .connected(let party, let media)):
-            enter(.connected(party.muting(party.mute.setting(track, to: state)), media))
-            out.append(.setMute(party.session, track, state))
-        case (.setMute(let track, let state), .renegotiating(let party, let negotiation)):
-            enter(.renegotiating(party.muting(party.mute.setting(track, to: state)), negotiation))
-            out.append(.setMute(party.session, track, state))
+        case (.setMute(let track, let state), .inviting(let invite)):
+            enter(.inviting(invite.muting(invite.mute.setting(track, to: state))))
+            out.append(.setMute(invite.session, track, state))
+        case (.setMute(let track, let state), .connecting(let party, _)), (.setMute(let track, let state), .connected(let party, _)),
+            (.setMute(let track, let state), .renegotiating(let party, _)):
+            mute(party, track, state, &out)
         case (.answer, .preparingInvite), (.answer, .inviting), (.answer, .answering), (.answer, .connecting),
             (.answer, .connected), (.answer, .renegotiating), (.answer, .ended), (.decline, .ended), (.hangUp, .ended),
-            (.setMute, .preparingInvite), (.setMute, .inviting), (.setMute, .incoming), (.setMute, .answering),
-            (.setMute, .ended):
+            (.setMute, .preparingInvite), (.setMute, .incoming), (.setMute, .answering), (.setMute, .ended):
+            return
+        }
+    }
+
+    /// Mutes or unmutes a track of an established call and, when that changes what the call's stream describes,
+    /// tells the peer in `m.call.sdp_stream_metadata_changed` (spec "Streams": no renegotiation is needed).
+    ///
+    /// The change is sent untracked: a refused metadata change leaves the mute in place and ends nothing
+    /// (CR-W14-17, "Mutes have no gate").
+    private mutating func mute(_ party: ConnectedParty, _ track: LocalTrackKind, _ state: MuteState, _ out: inout EffectList) {
+        out.append(.setMute(party.session, track, state))
+        describe(party, track, state, &out)
+    }
+
+    /// Records a track's new mute state in an established call and sends the stream's new description when it
+    /// changed.
+    private mutating func describe(_ party: ConnectedParty, _ track: LocalTrackKind, _ state: MuteState, _ out: inout EffectList) {
+        let muted = party.muting(party.mute.setting(track, to: state))
+        replaceParty(muted)
+        if muted.described != party.described {
+            sendUntracked(.streamMetadataChanged(muted.described), for: call, &out)
+        }
+    }
+
+    /// The screen capture of a call placed by sharing stopped on its own (the system's menu bar item, a closed
+    /// shared window): Stop Sharing, as if the user had chosen it, so the call goes on with `video_muted` and no
+    /// renegotiation (CR-W14-17 (1)). A call that shares no screen has no such capture, so nothing changes.
+    mutating func screenShareStopped(at now: CallInstant, _ out: inout EffectList) {
+        guard phase.screenStream != nil else {
+            return
+        }
+        user(.setMute(.screen, .muted), at: now, &out)
+    }
+
+    /// Asks the engine to share `selection` in the call's screen stream (the restart from the picker). The registry
+    /// only asks while the phase has one, so the effect always follows and its outcome always reaches the ticket.
+    mutating func shareScreen(_ selection: ScreenShareSelection, _ ticket: ShareTicket, _ out: inout EffectList) {
+        guard let session = phase.screenStream else {
+            return
+        }
+        out.append(.shareScreen(session, selection, ticket))
+    }
+
+    /// The engine shares a picked screen again in `session` (the restart from the picker, which already sends the
+    /// track): the screen is unmuted and the peer told through `m.call.sdp_stream_metadata_changed`, or, while the
+    /// invite rings, again once an answer is selected (CR-W14-17 (1), (5)).
+    mutating func screenShared(in session: MediaSessionID, _ out: inout EffectList) {
+        guard phase.screenStream == session else {
+            return
+        }
+        switch phase {
+        case .inviting(let invite):
+            enter(.inviting(invite.muting(invite.mute.setting(.screen, to: .unmuted))))
+        case .connecting(let party, _), .connected(let party, _), .renegotiating(let party, _):
+            describe(party, .screen, .unmuted, &out)
+        case .preparingInvite, .incoming, .answering, .ended:
             return
         }
     }
@@ -49,7 +103,7 @@ extension CallSession {
     mutating func memberLeft(_ user: UserId, _ out: inout EffectList) {
         let counterpart: UserId? =
             switch phase {
-            case .incoming(let invite), .answering(let invite, _): invite.caller.user
+            case .incoming(let invite), .answering(let invite, _, _): invite.caller.user
             case .inviting(let invite): invite.target.invitee
             case .preparingInvite(let setup): setup.target.invitee
             case .connecting(let party, _), .connected(let party, _), .renegotiating(let party, _): party.remote.user

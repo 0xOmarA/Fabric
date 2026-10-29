@@ -368,8 +368,13 @@ package enum MatrixErrorKind: Sendable, Hashable {
     case unknownToken(SoftLogout)
     /// `M_LIMIT_EXCEEDED`; the delay comes from `Retry-After` first, then `retry_after_ms`.
     case limitExceeded(retryAfter: RetryDelay)
-    /// `M_RESOURCE_LIMIT_EXCEEDED` with its required contact.
-    case resourceLimitExceeded(adminContact: UserText)
+    /// `M_RESOURCE_LIMIT_EXCEEDED` with its required `admin_contact` (absent when missing or malformed) and the
+    /// error's `error` text, which the account's `resourceLimited` health fact quotes (CR-W6-16).
+    case resourceLimitExceeded(ResourceLimit)
+    /// `M_USER_LIMIT_EXCEEDED` (v1.18) with its `info_uri`, kept only as an absolute `http` or `https` URL
+    /// (`LimitInfo.page`, else `.absent`), and `can_upgrade` (`LimitUpgrade.raisable`, else `.hard`, the spec's
+    /// default); a malformed member never fails the error (CR-W6-16).
+    case userLimitExceeded(UserLimit)
     /// `M_INCOMPATIBLE_ROOM_VERSION`.
     case incompatibleRoomVersion(RoomVersionId)
     /// `M_WRONG_ROOM_KEYS_VERSION` with the current backup version.
@@ -1004,7 +1009,7 @@ is a pure function; every rule is a unit test with a recorded `TransportOutcome`
 | HTTP 401 with `flows` | | `.interactiveAuthRequired(UIAChallenge)` |
 | HTTP 401 `M_UNKNOWN_TOKEN` | `soft_logout` absent is `.hard` | `.authentication(.tokenRejected(generation: g, softLogout:))` |
 | HTTP 401 without a Matrix body | backbone 5.1 | `.authentication(.tokenRejected(generation: g, softLogout: .hard))` |
-| `M_USER_LOCKED`, `M_USER_SUSPENDED` (any 4xx) | | `.authentication(.accountRestricted(.locked` or `.suspended))` |
+| `M_USER_LOCKED`, `M_USER_SUSPENDED` (any 4xx) | the error's `error` text is the reason (CR-W12-72) | `.authentication(.accountRestricted(.locked` or `.suspended, reason:))` |
 | OAuth token endpoint `invalid_grant` on a refresh grant | | `.authentication(.refreshRejected)` |
 | Other 4xx with an errcode | | `.rejected(kind, status:)` |
 | Other 4xx without a Matrix body | | `.rejected(.noMatrixBody, status:)` |
@@ -1202,7 +1207,13 @@ so the UI's owner-only demands (a `visibleGap` page past the cache, a
 typed waiting state of PN 1.3.3 ("Waiting for Fabric's background helper",
 rendered while the account's `OwnershipState` is
 `observing(.waitingForYield)`), at most that long, and run once as soon as the app owns; they need
-no second path through the inbox (attack R3-PERFORMANCE-10).
+no second path through the inbox (attack R3-PERFORMANCE-10). A demand no scroll repeats (a focused event's
+`/context`, a jump to date, a thread's first open) answers `ownershipLost` through `LeasePagination`, the timeline
+model shows it as waiting (`EventFocus.waitingForOwner`, `DateJump.waitingForOwner`) and asks once more when
+`PaginationRequesting.untilOwned()` returns, at the coordinator's change to `owning` (CR-W10-14). The coordinator's
+state decides, not its runtime: a lease that is tearing down keeps its runtime until the teardown ends but answers
+demands as if another process owned, so ownership that comes, goes and comes back while a link waits sends one
+`/context`, after the last change to `owning`.
 
 Stable-path hold: requests of `RateClass.authentication` that refresh tokens
 (`refresh`, the OAuth token endpoint with a refresh grant) are admitted only
@@ -1469,8 +1480,24 @@ hold; the session and the device ID are unchanged (C58 test).
   item, or the user doing the action again, parked item deleted or nothing
   parked at all. Either lift wakes the owner's `RestrictionReleaseLoop`,
   which reopens every restricted park. A `/sync` that succeeds never clears a
-  suspension, which lets reading go on; the session state reads the watch's
-  signals (W12.1's `RestrictionBoard` repair).
+  suspension, which lets reading go on. Every watch also signals into the
+  process's `RestrictionReports` (`RuntimeEnvironment.restrictions`), with the
+  server's reason (the error's `error` text). In both roles the process
+  runtime's `StoredLocks` keeps each lock with its reason in the registry
+  (`account_lock`, EI 1.5; a suspension is never stored, its parked intents
+  are its record), and an owner's watch starts locked from a stored lock, so
+  its first answered request clears it. The app composition holds one
+  `RestrictionBoard` (`AppProcess.restrictions`), started before the first
+  frame from the stored locks and following the reports while the runtime
+  runs; every `SessionModel` and `AccountHealthBanner` reads it through
+  `RegistrySessionFacts`, which falls back to the registry's stored lock for an
+  account the board has no report of (CR-W12-72). A Settings operation the
+  server refuses for a restriction ends parked `accountRestricted`;
+  `OwnerOperations` removes it (`IntentControl.dismiss`) so it no longer heads
+  `.serial(.accountSecurity)`, and the security and sessions panes end it as
+  `.failed(.accountRestricted(kind))`, the kind read from the owner's watch
+  (`RestrictionReading`); an identity operation stays parked so its journal
+  resumes when the restriction lifts.
 - UIA in operations (device deletion, password change, deactivation, 3PID
   changes, cross-signing upload): the parked intent's `UIAProgress` drives a
   sheet from `UIANextStep`; `m.oauth` opens the account-management URL; the
@@ -1525,14 +1552,33 @@ reason in each row is EI S12's list):
 
 | Area | Offered to a guest | Needs a full account |
 |------|--------------------|----------------------|
-| Messages | text, replies, threads, reactions, edits, polls, location, stickers from room packs; redaction on servers that advertise v1.18 or later (EI S13) | photos, files, voice messages and every other upload; redaction on older servers; reports |
-| Conversations | joining a room whose guest access is `can_join` (or not yet known) from a link, an alias, a preview or the directory; accepting an invite, whose room's guest access is usually unknown (below); joining the room that replaced an upgraded one (DC 9.10); previews and peeking of world-readable rooms; leaving; declining an invite; inviting, removing, banning and unbanning people as power levels allow, through the listed state write (`PUT /state/m.room.member/{userId}`, EI S12, DC 9.10) | New Message, New Room, starting a direct chat, asking to join (knock), forgetting a room |
-| Room settings | name, topic, join rules, history visibility, guest access (turning it off asks first, below), encryption, pins and power levels, and removing the room photo (a state write without an upload), as power levels allow | setting a room photo (an upload), addresses and directory visibility (the directory routes are not listed), room upgrade |
+| Messages | text, replies, threads, edits and location in an unencrypted room on every version (all `m.room.message`); reactions, polls, stickers from room packs and every send in an encrypted room, text included (`m.room.encrypted`), on servers that advertise v1.2 or later (`guest_access.md`: guests may send event types other than `m.room.message` only from v1.2; CR-W12-74); redaction on servers that advertise v1.18 or later (EI S13) | photos, files, voice messages and every other upload; reactions, polls, stickers and any send in an encrypted room on servers before v1.2; redaction on older servers; reports |
+| Conversations | joining a room whose guest access is `can_join` (or not yet known) from a link, an alias, a preview or the directory; accepting an invite, whose room's guest access is usually unknown (below); joining the room that replaced an upgraded one (DC 9.10); previews and peeking of world-readable rooms; leaving; declining an invite; inviting, removing, banning and unbanning people (accepting and declining someone's request to join, cancelling an invitation) as power levels allow, through the listed state write (`PUT /state/m.room.member/{userId}`, EI S12, DC 9.10), on servers that advertise v1.2 or later, where `guest_access.md` lists the state write (CR-W12-74) | inviting, removing, banning and unbanning on servers before v1.2; New Message, New Room, starting a direct chat, asking to join (knock), forgetting a room |
+| Room settings | name, topic, join rules, history visibility, guest access (turning it off asks first, below), encryption, pins, power levels and roles, the server ACL and the policy server, removing the room photo (a state write without an upload), a room pack's removals and renames (an edit that adds no image) and a name in one conversation (`/myroomnick`), as power levels allow, on servers that advertise v1.2 or later (each is `PUT /rooms/{roomId}/state`, listed for guests from v1.2; CR-W12-74) | every room setting, and a name in one conversation (`/myroomnick`, the own `m.room.member` event), on servers before v1.2; setting a room photo (an upload), addresses and directory visibility (the directory routes are not listed), room upgrade |
 | Organising | mark as read and as unread (kept on the Mac, DC 9.10) | favourites and low priority (tags), per-room notification levels, blocking people |
 | Finding | local search, the public directory list and people's profiles where the server answers them without a token, jump to an event | server search, directory search terms, the user directory, space browsing, mutual rooms, third-party networks, jump to a date |
-| Calls | calls in two-member rooms, without a relay: a guest never asks for TURN credentials, so only direct paths connect | none |
+| Calls | calls in two-member rooms, without a relay: a guest never asks for TURN credentials, so only direct paths connect; placing, answering and declining on servers that advertise v1.2 or later, since the `m.call.*` events (invite, answer, reject, hangup) are not `m.room.message` (CR-W12-74). Before v1.2, or while the server's versions are not known, an incoming call is not presented: no ring, ring mirror, call window, Join, Answer or Decline; the notification is a silent "Call from" (PN 1.9) and the timeline shows the call | calls on servers before v1.2, placed or answered |
 | Account | setting the display name, and removing it on servers that advertise v1.16 or later (1.2.7); the device list and renaming this Mac, key export and import, "Show when I'm online" (`set_presence` on `/sync`), verifying another person's device by comparing emoji, answered when asked or started from the person's card in any room the guest shares with them, in their direct chat when the guest has joined one and otherwise by message to their devices, never as a request posted in a group room (the trust stays on this Mac until an upgrade signs it with the account's new user-signing key, EI 1.24, 1.36) | removing the display name on older servers; profile photo, other profile fields, removing other devices, password, contact addresses, signing out everywhere, deactivation, cross-signing (a verified identity other devices can trust), recovery and key backup, pushers, integrations and widgets (OpenID) |
 | Settings | "Notifications on this Mac", notification privacy, background delivery, appearance, media, storage | read receipts and typing notifications (never sent by a guest), link previews (`preview_url` is not on the list, so a guest's rooms show none, 1.5.8), keywords and every push-rule choice, invitation permissions, blocked people |
+
+One account and room fact (CR-W12-74). `AccountCapabilities.availability(of:in:)` (FabricPresentation,
+`RoomActionAvailability.swift`) answers an action for one room's encryption (`CapabilityEncryption`, DC 9.4, as
+`RoomCapabilities` carries it): in an encrypted room every message event goes out as `m.room.encrypted`, so a guest's
+text, replies, edits and location there need v1.2 (`AccountAction.sendInEncryptedRoom`, whose sentence the explanation
+sheet shows), while in an unencrypted room they stay offered on every version. While the encryption is unknown, an
+action whose two readings agree follows them and one whose readings differ is `notYetKnown` (DESIGN 3.8.5, CR-W14-20):
+the composer sends and the server decides, and Reply, Reply in Thread and Edit stay in the message menu, as they do
+while the power levels are unknown. The composer, the message menu and hover bar (`TimelineRowAction.available`),
+the composer's room commands (`SlashCommandGate`, 1.8.6 rule 10), Details' Invite, Room Settings
+(`RoomSettingsModel.changeAvailability`: read-only and saving nothing while `changeRoomSettings` is not offered) and
+the calls (`AccountCalls`, which places no call and sends nothing while `placeCall` is not offered, and the Room
+menu's call commands) read this one fact. Incoming calls read it too: `CallIntake` hands the registry an invite only
+when the account calls' admission (`AccountCalls.inviteAdmission`) answers `answerable`, so an account not offered
+`placeCall` has no session to ring, show or answer and the refusal is the launch milestone `callNotOffered`; a
+notification's Answer or Decline (`AccountCalls.handle`) reads no invite and sends nothing then, the room being shown
+as for any notification. The owner's ledger, which has no `LiveCapabilities`, reads the same rule from the account
+store's server facts (`AccessProfile.incomingCalls`, PN 1.9 "Calls not offered"), so the agent never rings such an
+account with Answer and Decline.
 
 How the surfaces show it. Context menus and the message menu leave out a
 guest's `needsFullAccount` items, as Apple's apps leave out what does not
@@ -2067,7 +2113,9 @@ child of the composition's running group (nothing before the first frame). The
 window's one timeline asks the shown account's repository through
 `WindowMediaInterest` over FabricUI's `RepositoryMediaInterest` (a token is
 released with the source that issued it, even after the window switched
-accounts); a double-clicked media row opens its original through `MediaViewing`
+accounts), and the inline pictures and custom emotes of its text through
+`WindowInlineImages` over the account's `RepositoryInlineImages` (1.7.4) in the
+same way; a double-clicked media row opens its original through `MediaViewing`
 (Quick Look or the player window), Room Info's Media and Files opens the room's
 gallery window, and a file that does not open says why. The composer's
 attachment chips (FabricUI's `ComposerHost` gains
@@ -2311,6 +2359,32 @@ Interop (V11): `version` accepted as `"1"`, `1` or `0` (v0 invites without
 kept raw. `sdp_stream_metadata` absent means a single stream (spec
 compatibility rule).
 
+Streams (spec "Streams", CR-W14-17, CR-W14-36): a call sends exactly one
+stream, `CapturePlan.stream`: `fabric-usermedia` with purpose `m.usermedia`
+(the microphone and the camera or synthetic picture), or, for a call placed
+by sharing, `fabric-screenshare` with purpose `m.screenshare` holding the
+microphone's audio and the screen's video (a recorded deviation from
+`sdp_stream_metadata.yaml`). The invite, the answer and every
+`m.call.negotiate` carry its `sdp_stream_metadata` entry, with `audio_muted`
+and `video_muted` true for a muted or absent track. A mute change of an
+established call that changes the entry is sent untracked as
+`m.call.sdp_stream_metadata_changed`, so a refused one leaves the mute and
+the call as they are; a mute changed while the invite rings is applied at
+once and sent again in one metadata change right after the answer is
+selected. On receipt, `InviteSignal`, `AnswerSignal` and `NegotiateSignal`
+carry a `RemoteStreamDescription` (`.notDescribed`, or the decoded entries
+with unknown purposes kept), and `.streamMetadataChanged` carries the new
+entries. The call's description is fixed to `.notDescribed` when the
+peer's invite (callee) or selected answer (caller) has none; otherwise each
+negotiation or metadata change of the selected party replaces it, and other
+parties' and own echoes are ignored. The session hands it to the engine
+(`describeRemoteStreams`, effect `describeRemote`) before the description it
+came with is applied. An invite that lists an `m.screenshare` stream and no
+`m.usermedia` stream (`RemoteStreamDescription.placement == .bySharing`) is
+answered by `RegistryCallActions` with the microphone and no camera. A
+capture that fails while the invite is still being prepared ends the call
+with nothing sent, not even a hangup.
+
 App-role composition (W12.1, CR-W12-5): each account the window opens gets
 its `AccountCalls`: one registry over the process's one `WebRTCCallEngine`
 (constructed with the first account, its factory created at the first
@@ -2358,8 +2432,14 @@ package protocol CallMediaEngine: Sendable {
     func accept(_ session: MediaSessionID, _ answer: SessionDescription) async throws(CallMediaFailure)
     /// Adds remote candidates; the empty candidate ends remote gathering.
     func addRemote(_ session: MediaSessionID, _ candidates: [IceCandidate]) async
-    /// Mutes or unmutes a local track.
+    /// Mutes or unmutes a local track (`microphone`, `camera`, or `screen` for Stop Sharing in a call placed by
+    /// sharing; unmuting the screen does nothing, sharing starts again only through `shareScreen`).
     func setMute(_ session: MediaSessionID, _ track: LocalTrackKind, _ state: MuteState) async
+    /// Shares a picked screen again in a call placed by sharing: the capture switches to it, the same track sends
+    /// it, no renegotiation (CR-W14-36).
+    func shareScreen(_ session: MediaSessionID, _ selection: ScreenShareSelection) async throws(CallMediaFailure)
+    /// Applies the peer's `sdp_stream_metadata` (CR-W14-36).
+    func describeRemoteStreams(_ session: MediaSessionID, _ description: RemoteStreamDescription) async
     /// Local candidates, gathering and connection states, remote stream changes, stats.
     func events(_ session: MediaSessionID) -> AsyncStream<CallMediaEvent>
     /// Closes the peer connection and releases capture.
@@ -2429,36 +2509,80 @@ package enum CallMediaFailure: Error, Sendable, Equatable {
 - Track wrappers: the engine stores every `RTCVideoTrack` it renders and
   releases it only when the session ends (E6).
 - Capture authorisation (`CaptureAuthorizer`): status from
-  `AVCaptureDevice.authorizationStatus` (camera, microphone) and
-  `CGPreflightScreenCaptureAccess`; the app requests access before capture
-  (`AVCaptureDevice.requestAccess`, `CGRequestScreenCaptureAccess`); the
-  test host's policy is `neverRequest`, which yields `receiveOnly` audio and
-  `none` or `synthetic` video, so no automated test can trigger a TCC prompt
-  (E5).
+  `AVCaptureDevice.authorizationStatus` for the camera and the microphone
+  (`CaptureAccessProvider` takes a `CaptureDevice`, which has no screen); the
+  app requests their access before capture (`AVCaptureDevice.requestAccess`).
+  A screen is neither preflighted nor requested (CR-W14-17, CR-W14-36):
+  `SCContentSharingPicker` is the consent, and only ScreenCaptureKit's
+  user-declined error, when capture starts, fails as
+  `permissionDenied(.screen)` (`ScreenCaptureRefusal`); every other start
+  failure is `deviceUnavailable(.screen)`. The test host's policy is
+  `neverRequest`, which yields `receiveOnly` audio and `none` or `synthetic`
+  video, so no automated test can trigger a TCC prompt (E5).
 - Cameras: `RTCCameraVideoCapturer` with the system default unless pinned; a
   pinned camera that disappears falls back to the default; device
   connect/disconnect notifications re-evaluate. Audio input and output follow
   the macOS defaults (WebRTC's audio device module).
 - Screen share: `SCStream` sample buffers → `CMSampleBufferGetImageBuffer` →
-  `RTCCVPixelBuffer` → the screen source; a second video track with
-  `sdp_stream_metadata` purpose `m.screenshare`, added through
-  `m.call.negotiate` (not yet built: `CallUserAction` has no screen-share
-  action, so W8.4 supports screen share only as the session's video source at
-  prepare). CR-W14-17 supersedes this note once the audit repairs A105 and
-  A121 land: a call placed by sharing sends one `m.screenshare` stream holding
-  the microphone and the screen, and a connected call adds and removes a
-  second `m.screenshare` stream through `m.call.negotiate` (DESIGN 3.25).
-  The screen path then neither preflights nor requests screen-recording
-  access: `SCContentSharingPicker` is the consent, and a refusal arrives as
-  ScreenCaptureKit's user-declined error. The camera and microphone paths
-  above are unchanged.
+  `RTCCVPixelBuffer` → the screen source. A call placed by sharing (A105,
+  CR-W14-36) is `AccountCalls.startScreenShare(_:in:)` over the picked
+  content `AccountCalls.registerScreenContent(_:)` handed over as
+  `PickedScreenContent` (only FabricCallMedia may import ScreenCaptureKit,
+  lint L1): the plan is `CapturePlan(audio: .microphone, video:
+  .screen(selection))`, every track joins the one `fabric-screenshare` stream,
+  a selection the engine does not hold is refused as
+  `captureFailed(.noDevice(.screen))` before anything is prepared, and a
+  capture refused when it starts is `captureFailed` with that failure.
+  `setMute(_, .screen, .muted)` (Stop Sharing) disables the track and stops
+  the capture without renegotiating, and an `SCStream` that stops on its own
+  (the system's menu bar item, a closed shared window) reports
+  `CallMediaEvent.screenShareStopped`, which the session takes as the same
+  Stop Sharing, so the call goes on. Unmuting the screen through `setMute`
+  is ignored: the restart from the picker, or other content picked while
+  sharing, is `AccountCalls.shareScreen(_:in:)` →
+  `CallSessionRegistry.shareScreen(_:in:)`, which queues the session effect
+  `shareScreen` (in order with the session's other engine operations) and
+  returns a `ScreenShareOutcome`: the engine's `shareScreen` stops the
+  running `SCStream` and starts one on the new content feeding the same
+  source and track, and only once it runs does the session send `video_muted`
+  false (while the invite rings, after the answer is selected). A refusal
+  (`noDevice(.screen)` for content no longer picked, `permissionDenied(.screen)`
+  for the user-declined error, `deviceUnavailable(.screen)` otherwise) leaves
+  the screen muted and sends nothing; `noScreenStream` answers a call not
+  placed by sharing. Neither path touches the SDP (CR-W14-17 (1)). The camera
+  of a call placed by sharing, an `m.usermedia` stream added through
+  `m.call.negotiate`, needs the negotiate rules (A100) and the upgrade (A103)
+  and is W14.12's. Sharing during a connected call, a second `m.screenshare`
+  stream added and removed through `m.call.negotiate`, is A121's (CR-W14-17,
+  DESIGN 3.25).
+- Remote streams (A104, CR-W14-36): `RemoteRouting` decides from the
+  applied remote description's sections (`RemoteSections`: each section's
+  `a=mid`, kind, direction and first `a=msid` stream) and the peer's
+  `RemoteStreamDescription` which remote media is used. Streamless tracks are
+  ignored; a peer that does not describe its streams gives only its first
+  incoming stream, as the camera; a peer that does gives the streams it lists
+  as `m.usermedia` or `m.screenshare`, and unlisted or unknown-purpose
+  streams are ignored. The audio of every stream given plays, whatever its
+  `audio_muted` or `video_muted`; an ignored audio track is disabled. The
+  video of the first stream given of each purpose feeds that purpose's
+  renderers (`remoteVideoView(for:view:)`, `remoteVideoFrames(of:view:)` with
+  `RemoteVideoPurpose`), so a shared screen never draws as the camera; a
+  stream whose `video_muted` is true feeds none. The routing is recomputed
+  when a description is applied, the receivers change or the peer redescribes
+  its streams, and the engine reports it as `CallMediaEvent.remoteMedia`
+  (`RemoteMedia`: per purpose absent, or present with its audio and its
+  video drawn, muted or none), which `MediaState.drawn` keeps for the call
+  window. The display stays awake while any remote video is drawn, and the
+  setup interval ends at connection when no camera video is drawn.
 - Power: `ProcessInfo.beginActivity` with `.userInitiated`,
   `.idleSystemSleepDisabled` (and `.idleDisplaySleepDisabled` for video) from
   ICE connected until `ended` (V10, 1.6.4); safe API, no IOKit.
 - Surface (CR-W8-1): `CallMediaConfiguration`, `CaptureAccessPolicy`,
-  `CaptureAccessProvider`, and the engine's `prewarm`, `registerScreenContent`,
-  `remoteVideoView`, `localPreview`, `setStatisticsSampling`, `statistics`,
-  `remoteVideoFrames` and `resources`.
+  `CaptureAccessProvider` with `CaptureDevice`, `PickedScreenContent`,
+  `RemoteVideoPurpose`, and the engine's `prewarm`, `registerScreenContent`,
+  `forgetScreenContent`, `holdsScreenContent`, `remoteVideoView` (also per
+  view), `localPreview`, `setStatisticsSampling`, `statistics`,
+  `remoteVideoFrames` (also per view) and `resources` (CR-W14-36).
 - Stats: `statistics()` every 2 s only while the call window is visible
   (quality indicator).
 
@@ -2520,7 +2644,9 @@ package indirect enum RichBlock: Sendable, Hashable {
     case details(summary: [RichInline], body: [RichBlock])
     /// `hr`.
     case rule
-    /// `div data-mx-maths`: LaTeX source shown in monospace with the HTML fallback available.
+    /// `div data-mx-maths`: the LaTeX source and the sender's HTML fallback. Fabric renders no LaTeX, so the
+    /// timeline shows the fallback, and the source in monospace only when the fallback shows nothing
+    /// (`MathsDisplay`, CR-W3-16).
     case maths(source: UserText, fallback: [RichBlock])
 }
 
@@ -2542,7 +2668,8 @@ package indirect enum RichInline: Sendable, Hashable {
     /// with its declared size or a custom emote (`data-mx-emoticon` present, whatever its value, `title` kept,
     /// no declared size, since it is always sent at height 32) (`image_packs.md`).
     case inlineImage(MxcUri, alt: UserText, kind: InlineImageKind)
-    /// `span data-mx-maths`.
+    /// `span data-mx-maths`: shown like the block form, the fallback in the surrounding style, or the source in
+    /// monospace when the fallback shows nothing.
     case maths(source: UserText, fallback: [RichInline])
     /// `br`.
     case lineBreak
@@ -2591,6 +2718,31 @@ package indirect enum RichInline: Sendable, Hashable {
   inside code. A link whose visible text is itself a URL with a different host
   than its target gets a "destination differs" marker, and opening it confirms
   the real target.
+- `MatrixLink.parse(_:)` is the one parser of matrix.to permalinks and
+  `matrix:` URIs (CR-W14-35): it returns the target (`MentionTarget`) and,
+  for a `matrix:` URI only, its `action` (`MatrixURIAction.join` or
+  `.chat`; `appendices.md` lines 783-784 and 831-844). `join` is kept only on
+  a room or event target and `chat` only on a user; a mismatched, unknown,
+  empty, differently cased or repeated `action` is ignored without failing
+  the parse ("it has no meaning and is ignored otherwise"). matrix.to links
+  carry no action. `MentionTarget.fromLink` is its target-only view, which
+  pills, `m.mentions` and the HTML round trip use. `LinkScanner`'s
+  `.mention` match, the sanitized `RichInline.mention` and the laid-out
+  pill's `RegionTarget.mention` carry the action, so a clicked pill reaches
+  the window's link path (1.8.2) with the intent;
+  `HTMLSerializer` writes a mention with an action back as its `matrix:`
+  URI (`MatrixLink.matrixURI`) and every other mention as a matrix.to link,
+  so Fabric's own pills serialise byte for byte as before.
+- `Permalink.event(_:in:via:)` and `Permalink.room(_:canonicalAlias:via:)`
+  (FabricRichText, beside the encoder) write every link Fabric hands out:
+  Copy Link, W14.4's Copy Link to Conversation and any Share action. Every
+  component is percent-encoded (`appendices.md` 902-914: version 3 event IDs
+  hold `/` and `+`), a room with a canonical alias is linked by the alias
+  without `via`, and other links carry the servers of FabricSync's
+  `PermalinkServers` ("Routing", 966-990: the server of the most powerful
+  joined member at 50 or above, a version 12 creator first, then the most
+  populous; unique, at most three, never an IP literal or an ACL-denied
+  server).
 - `MentionExtractor.mentions(in:)` returns the user and room mentions of a
   document (for legacy events without `m.mentions`, and for the composer's
   `m.mentions`), the extraction DC asks for (20-data-core 21.4).
@@ -2598,6 +2750,49 @@ package indirect enum RichInline: Sendable, Hashable {
   store, synchronous lookup, no network); unknown members fall back to the
   link text and update in place when known, without changing the row height
   (pill width is reserved from the fallback text and remeasured off-main).
+- Maths (`data-mx-maths`, `instant_messaging.md`: a client SHOULD present the
+  fallback for syntax it cannot render): Fabric renders no LaTeX, so a maths
+  span or block draws the sender's HTML fallback like any other content (body
+  font, its own styles, links, pills and spoilers). Only a fallback that shows
+  nothing (no text but whitespace, no image, pill, list or `details`) is
+  replaced by the source in monospace, a code paragraph for a block, inline
+  code inside a table cell, so a message is never blank. `MathsDisplay`
+  (FabricRichText) is the one rule: the layout, table cells, the spoiler and
+  `details` counters and `VisibleText.shown(of:)` (the timeline's one-line
+  text, `TimelineText.summary`) follow it. The composer and the send-time
+  check (`VisibleText.of`) and every plain projection (1.7.5) read the source;
+  the row's VoiceOver label reads it too, as DESIGN [C41] and owner decision
+  16, answer 19 ask (CR-W3-16).
+- Mentions are drawn as a pill decoration behind their text in a translucent
+  accent tint; links get no decoration, only the link colour (`mentions.md`).
+- Inline pictures and received custom emotes (`img` with an `mxc` source,
+  `image_packs.md`): the layout reserves the slot (1.7.2) and its
+  `.inlineImage` decoration carries an `InlineImage` with the source, the alt
+  text and the `InlineImageKind` (an emote's `title`). `MessageTextView`
+  asks the timeline's `TimelineInlineImages` once per distinct source of the
+  text it shows, at the slot's longer side times the window's backing scale;
+  `RepositoryInlineImages` turns that into a `MediaRequest` for the plain
+  server thumbnail of `ThumbnailBucket.fitting(_:role: .content)`, role
+  `.content`, priority `.visible`, demand `.automatic` (an inline image is
+  never encrypted, so the 1.5.6 limit does not apply), over the account's
+  `MediaRepository` and its cache pools and authenticated-media path. An
+  `img` with any other scheme never becomes an image (the sanitizer keeps
+  its alt text), so it is never fetched. The decoded image is drawn
+  aspect-fit into the slot, clipped to the slot's 3 pt rounded rectangle;
+  the `tertiaryLabel` placeholder fills the slot while it loads and stays
+  after a failure. An animated image shows its first frame only: Fabric takes
+  the permission to pause animations (`image_packs.md`: clients MAY pause
+  animations) for inline images as for image rows. Hovering a slot shows a
+  standard tooltip: an emote's `title` (its shortcode), else the alt text,
+  none when both are empty. The interest is released with the text: when the
+  view shows another text or none (a reused row), when the row view leaves the
+  table (`tableView(_:didRemove:forRow:)`; AppKit may keep the view in its
+  reuse queue, so the view keeps its text, releases its images and asks again
+  when it is shown in the table again), and all at once when the timeline
+  stops or shows another room (`releaseAll`), so no inline image interest
+  outlives its row's place in the table (C78). W14.5's transcript keeps this fetch and
+  adds DESIGN [C41]'s aspect-ratio re-measure and alt-text fallback
+  (CR-W11-25).
 - Display names are always plain text; a display name that looks like a pill
   or HTML renders literally (RENDER-11); confusable disambiguation is DC's
   (`DisplayName` carries the decision).
@@ -2780,8 +2975,12 @@ names). Navigation is typed:
 package enum Destination: Sendable, Hashable {
     /// A room by ID or alias, with routing servers.
     case room(AccountKey, RoomOrAlias, via: [ServerName])
-    /// An event, in the main timeline or a thread.
+    /// An event, in the main timeline or a thread (notifications, search, pins).
     case event(AccountKey, RoomId, EventId, ThreadSelection)
+    /// A room or event a link named, with its `via` and intent (CR-W14-35).
+    case link(AccountKey, RoomLink)
+    /// The direct chat a `matrix:` URI asked for with `action=chat`.
+    case chat(AccountKey, UserId)
     /// A user's profile.
     case user(AccountKey, UserId)
     /// A call action from a notification.
@@ -2815,10 +3014,31 @@ argument, so a cold launch from a click always starts the UI role. A destination
 before the UI is ready is queued and applied after the first frame
 (DESKTOP-10). Links Fabric does not handle open through `NSWorkspace` (http,
 https, mailto only), with failures shown. Link parsing returns a
-`LinkResolution`: `destination(Destination)`, `aliasedEvent(AccountKey,
-RoomAlias, EventId, via:)` (a permalink to an event in a room named by alias:
-the alias is resolved by a server query before the event opens, because
-`Destination.event` holds a `RoomId`), `external(LinkURL)` or `unsupported`.
+`LinkResolution`: `destination(Destination)`, `external(LinkURL)` or
+`unsupported`. Every room and event link (a matrix.to permalink, a `matrix:`
+URI, a pill) is `Destination.link(AccountKey, RoomLink)`: the room by ID or
+alias, the event of a permalink, the link's `via` and its intent (`open`, or
+`join` for a room link with `action=join`; DESIGN 3.15 ignores `join` on an
+event link). The window opens every one through one membership-aware path,
+`RoomLinks.state(of:)` (CR-W14-35): an alias is resolved by a server query
+first and its servers join the `via`; then the store's own membership
+decides: joined opens at once (around the event of a permalink), invited
+shows the invite and never joins silently, anything else is
+`notJoined(RoomId, via:)`, which today asks the join question and joins
+through `via` (a refused join is said, worded for the account's access; one
+the store could not record is said as `/join` says it; each answer is counted
+in `MainWindowStatistics.linkJoinAnswers` once the join it started ended,
+whichever way), and which W14.10's preview opens in
+`AccountSurface.makeRoomPreview()`'s model instead. `Destination.event` stays
+the direct path of notifications, search and pins. A `matrix:` user URI with
+`action=chat` is `Destination.chat`: the existing direct chat
+(`DirectRooms.existing`, joined or invited) opens, and with none the user is
+asked before New Message's direct chat starts (`appendices.md`: "prompt for
+confirmation prior to creating the DM"). A `matrix:` URL handed to
+`application(_:open:)` is parsed by `ActivationQueue.open(urls:)` and queued
+like other targets until the window is ready, then opened for the account the
+window shows; one that names nothing Fabric opens, or arrives with no account
+shown, is logged and counted in `ActivationStatistics.refusedURLs`.
 
 #### 1.8.3 View models and per-frame application
 
@@ -2863,6 +3083,17 @@ the alias is resolved by a server query before the event opens, because
 - Badges from DC's counts: `exact(n)` shows n, `atLeast(n)` shows "n+"; a
   room in degraded health renders its last good summary with a repair marker
   and never empties the list (C88).
+- Previews: DC's summary preview, except that a latest message from a device
+  its owner has not cross-signed is never previewed: the read asks EI's
+  `TrustReader` for the latest event's authenticity (`LatestMessageReader`,
+  so `RoomListDefinition(own:)` and `RoomListModel(own:)` take this device and
+  listen to `trust`), and a `notCrossSigned` message shows as
+  `RoomPreview.fromUnverifiedDevice(sender)`, "Alice sent a message from an
+  unverified device", as its notification does (owner decision 16, answer 5;
+  PN 1.7.10; CR-W7-22). A device listed or cross-signed later changes only
+  trust and shows the text again at the read it starts; a latest message
+  decrypted later changes its summary, whose read decides the authenticity in
+  the same snapshot, so the list does not listen to `decryption`.
 - The filter field queries DC's local room index off-main, cancelled per
   keystroke, under one frame for 5,000 rooms (SEARCH-06/07).
 
@@ -2872,9 +3103,40 @@ the alias is resolved by a server query before the event opens, because
   from the store, gap items explicit). The scroll anchor (item ID plus offset)
   is stored in `ui.sqlite` per room for restoration without layout reads.
 - Items (pure builder): text, notice, emote, image, sticker, video, audio, file,
-  location, call event, verification request, state-change summary, collapsed
+  location, call event (an incoming invite whose ring PN suppressed is
+  `CallEventKind.ignored` with its reason, read from PN's `notify_ring_ignored`:
+  a public conversation, the notification settings, or another member the call
+  was for; PN 1.9, CR-W7-21), verification request, state-change summary, collapsed
   runs of membership and hidden events, redacted, undecryptable (with EI's typed
   reason), unsupported, gap (with fill state), day separator, read marker.
+- Per-item reads (audit A55 to A58 and A123; CR-W14-39 to CR-W14-42), each read
+  in the window's one snapshot. Edits: an event is an edit when its cleartext
+  `m.relates_to` says `m.replace` (an encrypted edit's relation is in the clear,
+  `event_replacements.md` 78 and 119); it folds into its original unless the
+  relations index refused it (`RelationInvalidReason` other than
+  `targetNotStored`), and then shows as an ordinary message of its own;
+  `m.new_content` replaces the original's content entirely, while the quote and
+  the thread stay the original's. Media items carry their caption (`filename`
+  present and different from `body`, the formatted form preferred) from the
+  shown revision. Every replying kind (message, media, sticker, location,
+  poll) carries its `ReplyMark`, and the model fetches each missing target from
+  `TimelineItemContent.reply`. Membership lines follow the `m.room.member`
+  transition table as DESIGN C11 gives it (`MembershipChange` with `reason`, the
+  knock outcomes,
+  `kickedAndBanned`, `profileChanged(ProfileChange)`, `thirdPartyInviteBound`;
+  no row for the no-change and must-never-happen cells, `leave` when
+  `prev_content` is absent); removals, bans, knocks, knock outcomes and any line
+  with a reason never fold into a collapsed run. State lines add the server ACL
+  difference, third-party invitations and their revocation, and a wiped policy
+  server. `EventHeader.authenticity` carries EI's `MessageAuthenticity` of the
+  shown content (a decrypted edit's when it applies) and `disclosure` collapses
+  a `notCrossSigned` message behind Show Message (owner decision 16, answer 5);
+  the window re-reads on any `trust` change, and only rows whose value changed
+  differ in the diff. Message and media items carry `MentionsOfYou`: the pills
+  that name the account's user (received messages only) and, apart from them,
+  whether the push rules highlighted the event, from DC's one unread
+  classification (`EventHighlights`, DC 11.2); the window re-reads on a
+  `pushRules` change.
 - Heights are measured off-main before a row is inserted; `heightOfRow` is a
   cache lookup; media rows use the reservation of 1.5.5. Cells are reused by
   kind, layer-backed (`wantsUpdateLayer`), manually framed (no Auto Layout in
@@ -2912,6 +3174,19 @@ the alias is resolved by a server query before the event opens, because
 - Receipts and typing never re-lay out message rows: receipt avatars occupy a
   fixed trailing area, and typing is a fixed-height row outside the table
   (PERF-15).
+- Per-item facts read in the row's snapshot (CR-W12-76, CR-W12-77): every event
+  row's `EventHeader` carries its pending redaction (`PendingRedactionMark`:
+  `none`, or a `PendingRedaction` from DC 12.7's `OutgoingRedactions.pending`,
+  `queued` or `sending`, an `unsend` of the account's own event or a `removal`
+  of another's, with its reason). `TimelineSnapshot` reads the room's queue once
+  per page, in the snapshot of the rows, so the mark clears in the frame the
+  redaction lands (the row turns `redacted`), is cancelled or is refused; the
+  window's live query listens to `outgoing` changes marked at one of the room's
+  events (not at the room alone, which an echo's phase marks), and the diff by
+  identity changes only that row. Each reaction pill's `OwnReactionMark` carries
+  what taking it back acts on: `reacted(EventId)` (redact the annotation) or
+  `sending(TransactionId)` (withdraw the queued item); `RoomActions.toggleReaction`
+  is the one headless place every reaction control calls (DC 8.4).
 - Room switch: the click is acknowledged in the same frame (selection and
   header from the summary); a warm room (items and layouts for 5 rooms, heights
   for 10) shows at once; a cold room shows after one reader query and off-main
@@ -2969,24 +3244,32 @@ single source of truth (DESKTOP-06). Rules, each a unit test driven through
    (DESIGN [C13], CR-W14-22).
 10. Slash commands are recognised only at the message start: `/me`, `/shrug`,
     `/plain` (sends the literal text), `/spoiler`, `/myroomnick`, `/topic`,
-    `/invite`, `/join`, `/leave`, `/ban`, `/kick`; an unknown command asks
+    `/invite`, `/join`, `/leave`, `/ban`, `/kick`, `/unban`; an unknown command asks
     whether to send it as text. A command with a missing or invalid argument
     (a user that is not a user ID, a `/join` target that is neither a room
     address nor a room ID) stays in the composer with a notice, so the user
     corrects it in place; the composer reads the `/join` target
     (`SlashAction.join(JoinTarget)`). The same holds for `/invite`, `/kick`,
-    `/ban` and `/topic` when the room's `RoomCapabilities` (DC 9.7) already
-    say the user lacks the power, or that a `/kick` or `/ban` target's level
+    `/ban`, `/unban` and `/topic` when the room's `RoomCapabilities` (DC 9.7) already
+    say the user lacks the power, or that a `/kick`, `/ban` or `/unban` target's level
     is the same as the user's or higher: the command stays in the composer,
     nothing is submitted, and the notice is that command's sentence (DESIGN
-    3.11, CR-W14-22). While the capabilities are unknown the command is
-    carried out and a refusal takes the sheet below. The room commands are
+    3.11, CR-W14-22, CR-W12-73); a command the account's capabilities do not
+    offer (a guest's on a server before v1.2, 1.4.7, `/myroomnick` included)
+    stays too, with the explanation sheet. `SlashCommandGate` (FabricPresentation) decides, reading
+    the composer's room through the timeline's live `RoomCapabilitiesModel`.
+    While the capabilities are unknown the command is carried out and a refusal
+    takes the sheet below: the window's `RoomModeration` reads the room's
+    capabilities from the store again before it records `/kick`, `/ban` or
+    `/unban` (records nothing on a known denial, records on an unknown answer),
+    and records the moderation commands in the order they were typed
+    (`OrderedJobs`). The room commands are
     handed to the window (`ComposerHost.composer(_:perform:)`), which
     carries them out for
     the composer's room through the menus' and forms' backends, each one
     command on the room's lane: `/invite` as Invite People, `/topic` as Room
     Info's topic change, `/myroomnick` as the own `m.room.member` event sent
-    again with the new `displayname` (other members kept), `/ban` and `/kick`
+    again with the new `displayname` (other members kept), `/ban`, `/kick` and `/unban`
     as `sync.membership` with the typed reason, `/join #alias` resolved by the
     server and `/join !room` joined directly, the room shown once joined.
     Typing the command with its argument is the decision, so none of them
@@ -3183,11 +3466,22 @@ use and Clear Media Cache, auto-download limit, link previews), calls
 (devices, permissions), advanced (Export Logs…, developer: view source
 toggle). Verification sheets (SAS emoji with the generated localised table, QR
 display and scan via camera) and recovery setup are SwiftUI forms over EI's
-models. Search UI: one field, local results first with coverage labels (DC's
+models. A received request offering no method Fabric runs has its own step
+(`incomingRequestWithoutSupportedMethod`), which says so and offers Decline
+alone; each step's request answers come from `VerificationStep.requestAnswers`.
+A sheet the window opened for an incoming request and the user never touched
+closes by itself when the request ends elsewhere (the requester's cancel, an
+answer on another own device, its prompt deadline), and with two open requests
+the newest is offered; a sheet the user acted on keeps its result, whose
+sentence names this device's cancel cause, so a found mismatch never reads as
+the user's cancel (CR-W7-23, CR-W7-24). Search UI: one field, local results first with coverage labels (DC's
 coverage per room), server results for unencrypted history merged by event ID
-and labelled (a "Search Older Messages on the Server" button under the results
-while a searched room's stored history does not reach its start; each press
-asks for one page, CR-W6-11); queries carry sequence numbers and only current results apply;
+and labelled, every result of a page listed with its text, its kind (a message,
+a room name or topic change) and the server's highlights, including the ones
+the local query cannot match (a "Search Older Messages on the Server" button
+under the results while a searched unencrypted room's stored history does not
+reach its start, DC 14.9; each press asks for one page, CR-W6-11, CR-W6-14,
+CR-W6-15); queries carry sequence numbers and only current results apply;
 opening a result opens an event-focused timeline (DC) (SEARCH-05/08/09). The UI
 offers no relevance order: results are newest message first (DC 14.5, where
 `bm25()` carries no information, D23).
@@ -3387,13 +3681,11 @@ or memory-only UI (C81).
 ### 1.10 Performance budgets and the benchmark harness
 
 Release builds on this machine (backbone 0.3 environment). Budgets may only be
-tightened (backbone 9.1); each gating row has a scenario that fails the build
-when missed or regressed by more than 10% against its committed baseline (Law
-22). ES-B18 and ES-B19 are reporting rows (backbone 9.1): they run in the same
-suites and their results are recorded, but a missed time budget is reported to
-the owner as the sliding-sync trigger and gates no package; only ES-B18's clause
-"no main-thread interval over 50 ms" fails the build (attack
-R3-PERFORMANCE-05).
+tightened (backbone 9.1). Each row is protected by a counted test in the ui,
+integration or unit suite (backbone Law 22, owner decision 18); the scenario
+column names the release-report measurement, which never fails a run or holds a
+package's Done (CR-W13-26). ES-B18 and ES-B19 are the owner's sliding-sync
+trigger (attack R3-PERFORMANCE-05).
 
 | ID | Metric | Budget | Scenario |
 |----|--------|--------|----------|
@@ -3413,9 +3705,9 @@ R3-PERFORMANCE-05).
 | ES-B14 | Scrolling 2,000 voice messages and 2,000 12 MP photos top to bottom and back | peak footprint under 400 MB; downloads only within visible ± 2 screens; footprint back within 10% of the start | `app.mediaScroll` |
 | ES-B15 | Upload and download of a 4 GB encrypted file | footprint delta under 64 MB, a bound on what the transfer pipeline holds (MEM-05): read in a process that runs only the transfer, launched in the system allocator's space-efficient mode (`MallocSpaceEfficient=1`, PN F-PN33; CR-W13-13), so buffers the pipeline already freed do not count; decrypted file equals the source | `media.transfer4G` (long suite) |
 | ES-B16 | Catch-up of 300 updated rooms | one UI application per frame; no main-thread interval over 50 ms | BB-A8 |
-| ES-B17 | Call setup, Fabric to aiortc on loopback, no TURN | invite sent to first remote frame p95 under 1.5 s | Budget suite in `FabricCallMediaTests` (CR-W8-1) |
+| ES-B17 | Call setup, Fabric to aiortc on loopback, no TURN | invite sent to first remote frame p95 under 1.5 s | `call.setup` in `CallSetupReportTests` (FabricCallMediaTests, report); gated by `CallSetupSignallingTests` (FabricVoIPTests): no timer and no TURN request on the setup path (CR-W13-26) |
 | ES-B18 (reporting) | First sign-in to a large account: seeded tuwunel (`seeded(.largeAccount)`, 1.13.1: 3,000 rooms, 200 encrypted rooms of 300 members), loopback | first 60 rooms rendered p95 under 10 s after the token arrives; store `initialized` under 120 s; no main-thread interval over 50 ms | `app.firstSyncLargeAccount` (gui) |
-| ES-B19 (reporting) | Wake to live on the same account after 48 h asleep (20,000 events in 1,500 rooms arrived meanwhile), agent role owning | a message nio sends 30 s after wake is notified p95 within 30 s of being sent; a call invite sent then rings with at least 20 s of its 60 s lifetime left | `system.wakeToLiveLargeAccount` (system) |
+| ES-B19 (reporting) | Wake to live on the same account after 48 h asleep (20,000 events in 1,500 rooms arrived meanwhile), agent role owning | a message nio sends 30 s after wake is notified p95 within 30 s of being sent; a call invite sent then rings with at least 20 s of its 60 s lifetime left | `system.wakeToLiveLargeAccount.*` in `WakeToLiveReportTests` (FabricSystemTests, report) |
 
 Harness:
 
@@ -3435,10 +3727,17 @@ Harness:
   `phys_footprint` and its lifetime maximum (`proc_pid_rusage` on its own pid,
   read in the app role's BB 1.6 island `OwnFootprintIsland.swift`, CR-W12-10),
   so no tool inspects the app from outside; CPU comes from `ps -o time=` deltas.
-- `scripts/bench.sh --compare` runs each scenario five times, compares medians
-  with `.build/benchmarks/baselines/<host>.json` and fails on a miss; `--record`
-  updates baselines in a reviewed diff. `app.*` scenarios need the logged-in GUI
-  session and run in `scripts/test.sh gui`.
+- `scripts/bench.sh --report` runs each scenario five times and prints the
+  median of the runs' median, p95 and p99 beside the row's target and the
+  previous milestone's figure (`.build/benchmarks/reports/<host>/<milestone>.json`, the
+  one with the latest `recordedAt`), marking a figure over its target or more
+  than 10% worse as a work item. It exits 0 whatever the figures, 70 only when a
+  scenario's functional check fails (its run exits non-zero), and 64 on bad
+  arguments; `--commit-milestone NAME` writes the report as
+  `.build/benchmarks/reports/<host>/NAME.json` in ignored local storage, and `--include
+  DIR` joins the figures the `*ReportTests` suites wrote (`ReportRun`, figure
+  format 3) (CR-W13-26). `app.*` scenarios need the logged-in GUI session and
+  run in `AppGuiReportTests` (`gui --opt-in`).
 - Always-on guards in every test: the backbone's main run-loop observer (an
   interval over 100 ms fails the test; over 16 ms emits a `ui.mainThreadStall`
   signpost event) and, in system tests, the fault proxy's request counters.
@@ -3907,6 +4206,28 @@ every answer through unfollowed, redirects and `Set-Cookie` included. The produc
 
 #### 1.13.5 Other helpers
 
+The test VFS (`SQLiteTestVFS` in FabricSQLite, reached through FabricTestStore's
+`TestStorage`; CR-W13-31): debug builds of every test process register it as
+SQLite's default VFS before their first connection, and FabricStore refuses a
+test-process connection on any other VFS. It forwards every call to the unix VFS
+(real files, WAL index and POSIX locks) except `xSync`, which it never flushes, so
+no test waits on the disk's flushes and the pragmas stay production. A test
+registers a world (the files opened under a root) before opening its store; the
+world's sync ledger records every write, truncate, sync (file role, `FULL` or
+`NORMAL`) and delete with its I/O ordinal, so durability is asserted by exact
+counts: a power-safe commit makes one full sync of the WAL, a crash-safe commit
+none, a checkpoint one full sync of the main file. Faults by ordinal: `kill` (the
+world dies at that call; its handler clones the root under the world's lock and
+every later call is dropped), `full` (one write refused with `SQLITE_FULL`),
+`fullUntilReleased` and `ioError`. Power cuts build an image of the root with all
+unsynced writes lost, a seeded subset lost or one write torn inside a sector;
+`TestVFSTests` proves pass-through by digest against the plain unix VFS.
+Crash worlds (FabricTestStore, DC 20.3, CR-W13-32) build on it: `CrashWorld`
+runs a composition in process, one incarnation at a time, and a `halt` crash
+rule kills the incarnation by cloning its root under the world lock and dropping
+everything it does afterwards; the successor opens the clone on the same path.
+`CrashMatrix` kills a scenario at every boundary it reaches, once and during
+recovery, and judges each recovered state with the scenario's oracle.
 `DiskImage` (64 MB APFS image through `hdiutil`, no root) for disk-full tests;
 `FixtureHTTP` (Python) serving a folder on 127.0.0.1: OpenGraph pages for URL
 previews, and the answers of an application service under
@@ -3915,6 +4236,35 @@ every request it answers (path with query, `Authorization`) on its output, so a
 test checks what tuwunel forwarded; a `Process`
 controller in the harness for SIGKILL, SIGSTOP and SIGCONT of hosts at named
 crash points (backbone `CrashPoint`).
+
+Work counts (docs/TESTING.md rule 4, CR-W13-30): every `SQLiteConnection`
+counts its own work and `work` returns it as a `WorkReading` (statements
+executed, statements prepared, virtual-machine steps, full-scan steps, sorts,
+automatic-index steps, commits its WAL hook saw, pager page requests);
+`after - before` isolates one operation. Statements add their counts
+themselves when a run ends, so no caller can leave work uncounted; `execute`
+runs each statement of its script as such a statement (prepared, stepped to
+its end, finalised), so pragmas, transaction control, schema steps and scripts
+count like any other statement.
+`ReadTransaction.statementSteps` and `WriteTransaction.statementSteps` count a
+snapshot's and a transaction's own steps. `WorkScaling.expectIndependent` and
+`expectAtMostLinear` (FabricTestStore) run one operation at several sizes and
+return a verdict whose `violations` name each size that broke the bound; a
+test asserts `verdict.violations == []`.
+
+The memory homeserver (`MemoryHomeserver` in FabricTestServer, docs/TESTING.md
+2 "Servers", CR-W13-43) is the in-process server: it runs on a manual clock of
+its own and parks every request until the test, a scripted answer, a stateful
+route or the long-poll rule answers it, so a parked request is a tracked wait
+and nothing resolves without a stimulus. A `/sync` with `since` is answered
+empty (`next_batch` kept at `since`) when the server clock passes its
+`timeout`. Its request log counts exactly and wakes `awaitRequest` on arrival;
+calls from a dead crash-world incarnation are dropped; answers carry the
+server clock's `Date` and the shaping a quirk case asks for (`unsigned.age`,
+omitted fields, lazy members). Components that take a `RequestSender` use
+`sender(time:)` with their own time source, which stamps their receipts (the
+server clock only dates the answers); runtime and app compositions reach it
+through FabricNet's real coordinator over `MemoryTransport` (FabricTestDoubles).
 
 #### 1.13.6 The runner
 
@@ -3938,7 +4288,12 @@ offscreen windows only, no screen capture, no permission and no session
 beyond the one every AppKit test uses; its Budget suites go to `bench`;
 DESIGN.md 4.4 and 5; CR-W14-14), `all` (everything except `keychain`,
 `platform`, `gui`, `profile`, `gui-automation`, `bench`, `design`, whose renders
-take minutes). There is no `long` suite (CR-W13-23). A run whose environment sets
+take minutes), `cost [suite]` (never part of `all`: the named suite, or every suite
+of `all`, run serially with `--no-parallel` so each test's own duration is measured;
+CR-W13-25), `report flaky|slow|hang [--json]` (reads the outcome history of step
+4b and never writes it: no build, no run folder; CR-W13-33), `tree` (prints the
+tree hash a run of this work tree records its outcomes under; CR-W13-33). There is
+no `long` suite (CR-W13-23). A run whose environment sets
 `FABRIC_PROXY_PROFILE` is refused before anything starts: no whole suite runs under
 one fault-proxy profile.
 
@@ -3969,7 +4324,54 @@ one fault-proxy profile.
    Budget run and hands its other extra arguments to `bench.sh` (CR-W0-13).
    The dispatch-only subcommands (`profile`, `gui-automation`, `gui-notify`)
    run no `swift test` of the runner's, so they refuse a `--filter` instead of
-   dropping it and running everything (CR-W0-15).
+   dropping it and running everything (CR-W0-15). Every `swift test` call also
+   gets `--event-stream-output-path <run>/events-<label>.jsonl` and
+   `--xunit-output <run>/xunit-<label>.xml`, runs with
+   `SWT_EXPERIMENTAL_EVENT_STREAM_FIELDS_ENABLED=1` (each parameterized case's
+   events then carry the case's ID) and is listed in `<run>/streams.tsv` with its
+   exit status and seconds (CR-W13-25).
+4a. Judgement (CR-W13-25): `scripts/test-report.py` reads every stream of the
+   run, never the console. It pairs each test's started and ended events by test
+   ID and iteration, and each case's by case ID, and derives passed, failed (an
+   issue that counts as a failure), skipped or unfinished (started and never
+   ended, or discovered and never started). The run fails on a failed test; on a
+   missing stream (SwiftPM writes none when a test process crashes), a stream
+   without a run, an unreadable line, or fewer ended than started events of a
+   test, case, suite or run; on a discovered test whose `Module.Suite/name` is
+   listed in `scripts/test-verdicts.txt`, whatever the line's state; on an issue
+   recorded outside any test (with no test ID, or against a suite); on a call
+   that exited non-zero or whose xUnit report names more failed tests than its
+   stream. Durations of ordinary runs are queue-inclusive (the tests run in
+   parallel) and never fail a run; `build/test-report.md` lists the longest and
+   each suite's total beside `scripts/test-budgets.txt`. A `cost` run checks each
+   test's own duration (each case's, for a parameterized test) against its class
+   in `scripts/test-classes.txt` (unit: target 1 s, ceiling 10 s; process,
+   integration, interop, calls, system, ui, design and platform: 10 s and 60 s;
+   the longest module or `Module.Suite` prefix decides, and every test target
+   has a row): over the target it is a slow work item, over the ceiling it also
+   fails the run, and an unclassified test fails it. A slow test is never marked
+   flaky. Outputs: `build/test-report.md`, `build/test-work-items.json`
+   (`slow` with its breach, `unfinished`) and `<run>/test-report.json`. The
+   stream format is pinned by streams recorded with the toolchain in use
+   (`Tests/FabricToolingTests/Fixtures/events`, with their recorder package).
+4b. History (CR-W13-33, docs/TESTING.md section 4): before the build the runner
+   names the code under test by its tree hash (`HEAD^{tree}` when the work tree
+   is clean, otherwise the tree a temporary copy of the index writes after
+   `git add -A`; the real index, HEAD and every tracked file stay as they were),
+   finds the first-parent develop commit with that tree, if any, and the merge
+   base with `develop` and its tree. The report records each finished
+   iteration's (each case's) passed or failed outcome under the tree in
+   `.tools/test-history/history.sqlite` (WAL, shared by every worktree), and
+   unfinished tests and a cost run's slow tests apart as hang and slow items. A
+   test this run recorded whose history on the tree holds both outcomes of one
+   case and suite variant (the label without `cost-`) prints `FLAKY`, fails the
+   run, becomes a `flaky` work item and gets a verdict row attributed to
+   `develop` (the tree is a develop commit's, or the merge base's tree shows the
+   same test's flip) or to `branch`. A history that cannot be written (its
+   folder or database unwritable, a damaged file, or a database of another
+   layout, which is refused and never rewritten) fails the run. Nothing writes a
+   tracked file: the flake intake copies a develop verdict's
+   line into `scripts/test-verdicts.txt` in the change that deletes the test.
 5. Afterwards: restore every setting `FabricTestDriver` changed and quit it,
    killing it if it does not answer (platform suite; a setting that stays
    changed is named and fails the run); kill any process still holding a
@@ -4076,7 +4478,7 @@ in section 4.
 | 19 Cancel stale work | Media interest cancellation; search sequence numbers; view-model jobs discarded when a newer `StoreVersion` arrived | U `staleQueryResultIsDiscarded` |
 | 20 Every resource has an owner | View models own subscriptions (isolated `deinit`); media interest reference counts; call sessions own capture, power activity and track wrappers | U `endedCallReleasesCaptureAndPowerActivity` (fake engine and capture) |
 | 21 Coalesce | `FrameScheduler`; fixed-size receipt and typing elements; progress at 10 Hz; badge at 1 Hz | BB-A8; U `receiptStreamDoesNotRelayoutRows` |
-| 22 Budgets enforced | 1.10 | `scripts/bench.sh --compare` |
+| 22 Budgets protected by counts | 1.10 | the counted test of each ES-B row; release report `scripts/bench.sh --report` |
 | 23 Observability without secrets | 1.11 | BB-A17 with ES additions |
 | 24 Safe strings and locales | `FabricStrings`, positional formatting, bidi isolation, L4 | C104, C105 tests |
 
@@ -4108,7 +4510,7 @@ in section 4.
 | PERF-10 blocking platform calls | No file, database, network, Keychain or UserNotifications call on the main actor | stall detector |
 | PERF-11 logging cost | Lazy `Logger` interpolation; one line per request; transitions only | U `retryLoopLogsTransitionsNotAttempts` |
 | PERF-12 slow servers as frozen UI | Long operations are intents or jobs with progress; UI never awaits a request | I `slowJoinShowsProgressAndUiStaysResponsive` |
-| PERF-13 unmeasured regressions | 1.10 | `scripts/bench.sh --compare` |
+| PERF-13 unmeasured regressions | 1.10 | the counted test of each ES-B row; release report `scripts/bench.sh --report` |
 | PERF-14 slow room switching | Same-frame acknowledgement, warm LRU, cold budget, stored anchors | ES-B2, ES-B3 |
 | PERF-15 ephemeral data | Fixed-size receipt and typing elements; DC's latest-value maps | U `receiptStreamDoesNotRelayoutRows` |
 | MEM-03 leaks over uptime | Owned subscriptions, interest reference counts, sessions released on `ended` | U `closedRoomReleasesViewModelAndSubscriptions` (weak references) |
@@ -4220,7 +4622,7 @@ tests and typed-error tests (weaker oracle, 4.2).
 | `password_management.yaml` | 3 | `changePassword` idempotentWrite + UIA; token requests nonIdempotent (authentication) | Settings → Accounts → Change Password… (DESIGN 3.24.2) and sign-in "Forgot password" (ES UI); tuwunel ✗ MSISDN |
 | `peeking_events.yaml` | 1 | read (pagination) | Previews of world-readable rooms (DC), room preview UI (ES) |
 | `policy_server.yaml` | 1 | read (fetch) | Implemented; no client feature (server-oriented well-known); read anonymously from `https://<hostname of the named server>`, port dropped; tuwunel ✗ |
-| `presence.yaml` | 2 | read (fetch), idempotentWrite (send) | Latest-value presence (DC); own presence setting and indicators (ES). DC's half is built: `sync.setPresence` keeps the choice in `presence_outbox`, intent kind `sync.presence` sends `setPresence`, the app's `/sync` carries the choice as `set_presence` and `EphemeralState` keeps every user's latest report (DC 6.3, 6.4, 12.1, CR-W6-10); `getPresence` is used only by the integration test that reads a choice back. Not built yet: no Settings control submits `sync.setPresence` and no view reads `EphemeralState`; the control and the indicators come with the interface phase |
+| `presence.yaml` | 2 | read (fetch), idempotentWrite (send) | Latest-value presence (DC); own presence setting and indicators (ES). DC's half is built: `sync.setPresence` keeps the choice in `presence_outbox`, intent kind `sync.presence` sends `setPresence`, the app's `/sync` carries the choice as `set_presence` and `EphemeralState` keeps every user's latest report with the last-active instant, status message, name and avatar (DC 6.3, 6.4, 12.1, CR-W6-10). The runtime holds one `EphemeralState` per lease and exposes it read-only through the account's `AccountEphemeral` relay (`AccountSurface.ephemeral`), which every observer subscribes to with a stream of its own and which goes empty when the lease ends; `getPresence` is the on-demand read `PresenceReads` (single-flight per user, merged only when asked after the map's entry arrived; `AccountSurface.presence`, members only) (CR-W6-13). Not built yet: the Settings control and the indicators, which come with W14.8 and W14.9 (the typing line, `TypingModel`, with W14.5) |
 | `profile.yaml` | 4 | read with negative cache (fetch), idempotentWrite (send) | Profile editing intent `edge.profileEdit` and profile views (ES) |
 | `pusher.yaml` | 2 | read (fetch), idempotentWrite (send) | Settings → Notifications → Other apps lists existing pushers and removes one (DESIGN 3.24.5); Fabric registers none (the agent is the delivery path) |
 | `pushrules.yaml` | 9 | read (fetch), idempotentWrite (send) | Shared-document editor (DC), evaluator (PN), notification settings UI (ES) |
@@ -4230,9 +4632,9 @@ tests and typed-error tests (weaker oracle, 4.2).
 | `refresh.yaml` | 1 | nonIdempotent (authentication) | `TokenRefresher` (EI) under 1.4.4 |
 | `registration.yaml` | 4 | `register` nonIdempotent + UIA, token requests nonIdempotent, availability read (authentication) | Sign-up (ES design, EI executor); guest sign-in (`kind=guest`, `SignInFlows.signInAsGuest`) stored as a guest account; the guest upgrade with `guest_access_token`, which the YAML's schema lacks and FabricAPI's `RegisterRequest.guestAccessToken` adds (EI 1.36, 1.4.3); tuwunel ✗ MSISDN token, ✗ in-place upgrade (`M_USER_IN_USE`, EI T7; tested through the proxy's emulation, 4.2) |
 | `registration_tokens.yaml` | 1 | read (authentication) | Sign-up form validation (ES): `RegistrationModel` checks each token typed into the `m.login.registration_token` stage before it is sent (1.4.3 "Registration") |
-| `relations.yaml` | 3 | read (pagination) | Relations back-fill (DC) |
+| `relations.yaml` | 3 | read (pagination) | Relations back-fill (DC): a thread gap is filled with `GET /relations/{root}?dir=b&recurse=true`, without `rel_type`, so the relations to back-filled replies come with them (DC 8.5 "Filling", CR-W5-17) |
 | `report_content.yaml` | 3 | nonIdempotent (send) | The `sync.roomAdmin` actions `reportEvent`, `reportRoom` and `reportUser` (DC 12.1), which the report sheets' `Reporting` backend submits and follows to the server's answer (ES, CR-W12-68) |
-| `room_event_by_timestamp.yaml` | 1 | read (fetch) | "Jump to date" (ES) over event-focused timelines (DC) |
+| `room_event_by_timestamp.yaml` | 1 | read (fetch) | "Jump to date" (ES) over event-focused timelines (DC): `PaginationDemand.focusDate`, `TimelineModel.focus(at:direction:)`, offered from v1.6 and never to a guest (DC 9.9, CR-W5-16) |
 | `room_initial_sync.yaml` | 1 | read (fetch) | Implemented, not used (DC uses state and messages) |
 | `room_send.yaml` | 1 | idempotentWrite (send) | Send intents (DC), including call signalling on call lanes (ES) |
 | `room_state.yaml` | 1 | idempotentWrite (send) | State intents (DC); room settings (ES); a guest's invites, removals, bans and unbans as `m.room.member` writes (DC 9.10, 1.4.7) |
@@ -4243,8 +4645,8 @@ tests and typed-error tests (weaker oracle, 4.2).
 | `space_hierarchy.yaml` | 1 | read (fetch) | Space graph and explorer (DC, ES UI) |
 | `sso_login_redirect.yaml` | 2 | browser navigation, never sent by the coordinator | `SSORedirectLocator` (FabricAPI) builds the URL for `ASWebAuthenticationSession` (ES) |
 | `support.yaml` | 1 | read (fetch) | Help → Contact Server Support (ES); read anonymously from `https://<hostname of the user's server name>`, never the client API base URL, and a 404 means no support information |
-| `sync.yaml` | 1 | read (sync, long poll) | Sync engine (DC) |
-| `tags.yaml` | 3 | read (fetch), idempotentWrite (send) | Tag intents (DC); favourites and low priority (ES) |
+| `sync.yaml` | 1 | read (sync, long poll) | Sync engine (DC); the skeleton sets `include_leave` to learn held rooms (DC 6.5, 10.5) |
+| `tags.yaml` | 3 | read (fetch), idempotentWrite (send) | Tag intents (DC; a name over 255 bytes is refused before writing, DC 13.3); favourites, low priority and user tags (ES) |
 | `third_party_lookup.yaml` | 6 | read (fetch) | Directory protocol browser (ES); tested with an appservice registration served by `FixtureHTTP` (1.13.1): protocol list, single protocol, and locations and users by protocol with their fields against the bridge's answers; tuwunel answers the reverse lookups by third-party alias and user ID with empty lists (no namespace routing), so their non-empty answers are judged by the specification's examples (weaker oracle) |
 | `third_party_membership.yaml` | 1 | idempotentWrite (send) | Invite by email (DC intent, ES sheet); tuwunel rejects third-party invites (typed-error test) |
 | `threads_list.yaml` | 1 | read (pagination) | Threads panel (DC, ES UI) |
@@ -4272,38 +4674,38 @@ persisted metadata (1.2.1).
 | `end_to_end_encryption.md` | Encrypted attachment I/O (1.5.6), shields, verification and recovery UI | EI everything else |
 | `event_annotations.md` | Reaction picker and rendering, byte-exact keys | DC aggregation |
 | `event_context.md` | Jump to event | DC |
-| `event_replacements.md` | Edit composer, lossless round trip | DC applies edits |
+| `event_replacements.md` | Edit composer, lossless round trip; the timeline item recognises an edit from its cleartext `m.relates_to` (an encrypted edit too) and shows one the relations index refused as an ordinary message (CR-W14-39) | DC applies edits |
 | `guest_access.md` | Guest sign-in when the server allows guest registration (`SignInFlows.signInAsGuest`, 1.4.3), stored as a guest account (EI 1.36, owner decision 13; the guest mode CR-W12-16 left open); `GuestAdmission` and the coordinator's guest rule (1.2.7, 1.3.7), so a guest token goes only with the module's 26 operations, and the entries the module added later only on servers that advertise their version; offered only on servers that advertise v1.2 or later; `AccountCapabilities`, the guest pages, the explanation sheet, the upgrade sheet, invitations, removals and bans through the listed state write (with the invite sheet's hint for a guest inviting someone on another server), the join failures and the room that stops allowing guests, and the removal's "Leave conversations", withheld while an upgrade is unresolved (1.4.7); no URL previews for a guest (1.5.8); room settings: the form's guest-access switch (`RoomSettings.guests`, `RoomSettingChange.guests`, written with `RoomGuestAccess.command(in:)`), whose change away from `can_join` made by a guest asks first, because the server then removes every guest, the guest included (1.4.7) | DC (9.10), EI (1.36), PN (1.3.7) |
 | `history_visibility.md` | Room settings; "history may be shared" indicator | DC, EI |
 | `ignore_users.md` | Ignore actions and hidden rendering | DC |
-| `image_packs.md` | Composer autocomplete and sticker picker from packs (W14.7 wires both to `ImagePacks`, `ImagePackSuggestions`, `RichInline.customEmote(_:)` and `StickerContent(packImage:)`); inline `img` rendering, with `InlineImageKind.customEmote` exactly when `data-mx-emoticon` is present (1.7.2) | DC account and room data |
+| `image_packs.md` | Composer autocomplete and sticker picker from packs (W14.7 wires both to `ImagePacks`, `ImagePackSuggestions`, `RichInline.customEmote(_:)` and `StickerContent(packImage:)`); inline `img` rendering, with `InlineImageKind.customEmote` exactly when `data-mx-emoticon` is present (1.7.2), each received emote and inline picture fetched as the plain thumbnail of its slot through the account's `MediaRepository`, drawn in its slot over a placeholder and named by its title or alt text in a tooltip (1.7.4; `InlineImageLayoutTests`, `InlineImageTests`, `InlineImageCompositionTests`) | DC account and room data |
 | `instant_messaging.md` | `FabricRichText` (HTML subset, spoilers, maths fallback, captions), msgtype cells, Markdown shortcuts | DC content model |
 | `invite_permission.md` | Settings UI for `m.invite_permission_config`; Invite People and `/invite` report `M_INVITE_BLOCKED` once the server answered (CR-W12-68) | DC enforcement in invites |
 | `mentions.md` | Composer pills and `m.mentions` | DC/PN highlight evaluation |
 | `moderation_policies.md` | Policy events rendered as state tiles: `StateChange.policyRule(target, ModerationPolicyOutcome)` from the timeline's classifier (an empty, undecodable or redacted rule is the removal form); W14.5 draws them as system events | DC |
 | `mutual_rooms.md` | Profile "rooms in common" | |
 | `openid.md` | Endpoint only | |
-| `policy_servers.md` | Endpoint only; `m.room.policy` shows as the state tile `StateChange.policyServer` | DC renders related state |
+| `policy_servers.md` | Endpoint only; `m.room.policy` shows as the state tile `StateChange.policyServer`, and content that is wiped or lacks a required field as `.policyServer(nil)`, the removal (CR-W14-40) | DC renders related state |
 | `presence.md` | Presence indicators, own presence setting (interface phase; see `presence.yaml` in 3.1) | DC latest-value map |
 | `push.md` | Notification settings UI | PN evaluator and ledger, DC rules editor |
-| `read_markers.md` | Read-marker line, `AttentionFacts` publication | DC, PN `ReceiptGate` |
-| `receipts.md` | `AttentionFacts` publication, receipt summaries in rows | DC, PN `ReceiptGate` |
+| `read_markers.md` | Read-marker line, `AttentionFacts` publication. The line and Go > Jump to First Unread sit after the room's `m.fully_read` when it is stored and its event is placed in main, and after the effective read position (receipts) only when no marker is resolved (`ReadMarkerLine`, `FirstUnreadSearch`): a marker another client moves without a receipt moves the line, and counts stay receipt-based | DC, PN `ReceiptGate` |
+| `receipts.md` | `AttentionFacts` publication, receipt summaries in rows: `ReadersSummaryModel` projects other users' `m.read` receipts (unthreaded or of the scope, never `main` for a thread reply; never the own user or an ignored user) onto the newest own message of the main timeline and of an open thread, newest receipt first with names, and the reader's time in a room of two (DC `OwnMessageReaders`); it is a value of its own woken by `othersReceipts`, so receipts never re-lay out rows (PERF-15). W14.5 draws it | DC, PN `ReceiptGate` |
 | `recent_emoji.md` | Emoji picker ordering | DC account data |
 | `reference_relations.md` | Reference rendering | DC |
 | `report_content.md` | Report sheets over the `sync.roomAdmin` report actions | DC 12.1 |
-| `rich_replies.md` | Reply rendering, fallback stripping, reply composer (no fallbacks sent) | DC relation |
+| `rich_replies.md` | Reply rendering, fallback stripping, reply composer (no fallbacks sent); every replying content kind (text, media, sticker, location, poll) carries its quote, and an in-thread reply (`is_falling_back` false or absent) quotes its target (CR-W14-39) | DC relation |
 | `room_previews.md` | Room preview UI, also for a guest, whose join button follows the preview's `guest_can_join` (1.4.7) | DC peeking |
-| `room_upgrades.md` | Tombstone banner, upgrade UI | DC |
+| `room_upgrades.md` | Tombstone banner, upgrade UI; the tombstone is a timeline line naming the replacement room (`StateChange.tombstone`) | DC |
 | `search.md` | Search UI | DC FabricSearch |
 | `secrets.md` | Recovery UI | EI |
 | `send_to_device.md` | | EI, DC |
-| `server_acls.md` | Room settings display | DC |
-| `server_notices.md` | Server notice room presentation; a refused leave or decline (`M_CANNOT_LEAVE_SERVER_NOTICE_ROOM`) keeps the room and says why (CR-W12-68) | DC |
+| `server_acls.md` | Room settings display; a timeline line describing each change against the previous content (`StateChange.serverACL`, CR-W14-40) | DC |
+| `server_notices.md` | Server notice room presentation; a refused leave or decline (`M_CANNOT_LEAVE_SERVER_NOTICE_ROOM`) keeps the room and says why (CR-W12-68); the active notices (MAP §20 fact `serverNotice(active)`, consumed by W14.13's card and left out of W14.8's Pinned Messages) are `AccountSession.serverNotices`, the window's `AccountServerNotices` over DC's `ActiveServerNoticesReading`, whose pins `AccountPins` reads with the same classifier (DC 9.11, CR-W3-18) | DC |
 | `spaces.md` | Spaces rail, explorer, child ordering display | DC space graph |
 | `sso_login.md` | SSO flows (1.4.3), `SystemWebAuthenticator` | EI executor |
-| `stickers.md` | Sticker cells and sending from image packs | DC send |
-| `tags.md` | Favourites and low-priority sections | DC |
-| `third_party_invites.md` | Invite-by-email sheet (identity server from discovery) | DC |
+| `stickers.md` | Sticker cells and sending from image packs; an incoming `m.sticker` (clear or encrypted) is a sticker media row whose image the timeline requests | DC send |
+| `tags.md` | Favourites and low-priority sections in each tag's `order`; user tags (`u.*` and names without a namespace) by display name for the Tags filter, W14.4 (CR-W14-18) | DC: the namespaces (`TagName.meaning`), the sort key with the tag order and the user-tag index and per-tag query (DC 10.5, CR-W3-15) |
+| `third_party_invites.md` | Invite-by-email sheet (identity server from discovery); timeline lines for an invitation by its `display_name`, its revocation, and the member invite that binds it (`StateChange.thirdPartyInvite`, `.thirdPartyInviteRevoked`, `MembershipChangeKind.thirdPartyInviteBound`, CR-W14-40) | DC |
 | `third_party_networks.md` | Directory protocol browser | |
 | `threading.md` | Thread panel and thread composer | DC |
 | `typing_notifications.md` | Composer typing signals, fixed typing row | DC |

@@ -10,11 +10,15 @@ internal import FabricVoIP
 /// `FabricStrings`' single-pass formatter, isolated in FSI/PDI, and never scanned again. Every key has a base
 /// template compiled into the binary and the resolver drops unusable translations, so a broken translation can
 /// never suppress a notification or leave it blank (C104). The privacy level was applied when the ledger built the
-/// text, so nothing hidden is here to render.
+/// text, so nothing hidden is here to render. The warning of a message from another user's session names the session
+/// owner by user ID, which a display name cannot imitate; W14.14's presenter may show DC's label instead where
+/// DESIGN 3.27's rules allow (CR-W7-22).
 ///
 /// | Text | Title | Subtitle | Body |
 /// |------|-------|----------|------|
 /// | message, placeholder | room, or the sender in a two-member room | sender in group rooms | preview, "New message" |
+/// | message from another user's session | as a message | as a message | "Unconfirmed sender, via" the owner's user ID, then the preview on its own line (alone at `senderOnly`) |
+/// | message from an unverified device | as a message | as a message | "Alice sent a message from an unverified device", no preview |
 /// | invite, calls, summary, alerts naming a room | room | none | the case's string |
 /// | activity, verification request, health | "Fabric" | none | the case's string |
 ///
@@ -36,6 +40,16 @@ package struct NotificationTextRenderer: Sendable {
         switch text {
         case .message(let room, let sender, let preview):
             return conversation(room: room, sender: sender, body: body(of: preview, sender: sender))
+        case .messageViaOtherUsersDevice(let room, let sender, let owner, let preview):
+            let warning = L10n.notificationUnconfirmedSenderVia(owner: UserText(owner.user.rawValue), resolver: resolver)
+            let shown: String =
+                switch preview {
+                case .hidden: warning
+                case .text, .emote, .media, .file, .poll: warning + "\n" + body(of: preview, sender: sender)
+                }
+            return conversation(room: room, sender: sender, body: shown)
+        case .messageFromUnverifiedDevice(let room, let sender):
+            return conversation(room: room, sender: sender, body: L10n.notificationFromUnverifiedDevice(sender: sender.userText, resolver: resolver))
         case .newMessage(let room, let sender):
             return conversation(room: room, sender: sender, body: L10n.notificationNewMessage(resolver: resolver))
         case .invite(let room, let inviter):
@@ -56,9 +70,9 @@ package struct NotificationTextRenderer: Sendable {
             return roomTitled(room, body: L10n.roomSummary(room: RoomLabelText.userText(room), count: count.messages, resolver: resolver))
         case .activity:
             return fabricTitled(body: L10n.notificationNewActivity(resolver: resolver))
-        case .verificationRequest(_, .ownDevice):
+        case .verificationRequest(_, .ownDevice, _):
             return fabricTitled(body: L10n.verificationRequestOwnDevice(resolver: resolver))
-        case .verificationRequest(_, .user(let requester)):
+        case .verificationRequest(_, .user(let requester), _):
             return fabricTitled(body: L10n.verificationRequestUser(requester: requester.userText, resolver: resolver))
         case .responseNotSent(let room, .guestsNotAllowed):
             return roomTitled(room, body: L10n.responseNotSentGuestsNotAllowed(resolver: resolver))

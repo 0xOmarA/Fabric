@@ -53,7 +53,9 @@ struct AlertFixture: Sendable {
         let homeserver = ControlledHomeserverClock()
         let words = ProjectionVocabulary(spoiler: "spoiler", hiddenSpoiler: "spoiler, hidden", quote: "quote", codeBlock: "code block", listItem: "list item")
         let ledger = NotificationLedger(
-            configuration: LedgerConfiguration(account: me, accountKey: account, plaintext: plaintext, homeserverClock: homeserver, vocabulary: words))
+            configuration: LedgerConfiguration(
+                account: me, accountKey: account, plaintext: plaintext, authenticity: StoredMessageAuthenticity(device: device), homeserverClock: homeserver,
+                vocabulary: words))
         let alerts = NotificationAlertSources(ledger: ledger, device: device)
         let base: [any Projection] = [
             RelationsIndex(ownUser: me, plaintext: plaintext), RoomSummary(ownUser: me, plaintext: plaintext, previewWords: words),
@@ -129,7 +131,7 @@ struct AlertFixture: Sendable {
 
     /// Runs the intent engine until `id` settles, then stops it.
     func settle(_ id: IntentID) async throws {
-        let engine = IntentEngine(writer: writer, readers: readers, feed: feed, kinds: kinds, conditions: AlwaysOnline(), jitter: .none)
+        let engine = IntentEngine(writer: writer, readers: readers, feed: feed, kinds: kinds, conditions: AlwaysOnline(), time: .system, jitter: .none)
         let task = Task { try await engine.run() }
         _ = await engine.handle(for: id).outcome()
         task.cancel()
@@ -260,7 +262,7 @@ struct AlwaysOnline: WorkConditions {
     }
 
     /// No changes.
-    func events() -> AsyncStream<WorkConditionEvent> {
-        AsyncStream { $0.finish() }
+    func events() -> TrackedStream<WorkConditionEvent> {
+        .ended()
     }
 }

@@ -1,6 +1,7 @@
 package import AppKit
 internal import FabricAccount
 internal import FabricCore
+internal import FabricE2EE
 internal import FabricPresentation
 internal import FabricRuntime
 internal import FabricSearch
@@ -25,8 +26,9 @@ internal import os
 /// | Bigger, Smaller, Actual Size | the size can move that way | the timeline restyled at the new size, kept in the window's preferences |
 /// | Help | always | the Help window |
 extension MainWindowController: MenuCommandHandling {
-    /// The reactions Room › React offers, most used first.
-    package static let quickReactions = ["👍", "❤️", "😂", "😮", "😢", "🎉"]
+    /// The reactions Room › React offers, most used first, each as an annotation key carries it: a single code point with
+    /// an emoji presentation sequence ends with U+FE0F (`ReactionKey.outgoing`, `m.reaction`'s schema).
+    package static let quickReactions = ["👍", "❤", "😂", "😮", "😢", "🎉"].map(ReactionKey.outgoing)
 
     /// Whether `command` applies now.
     package func canPerform(_ command: MenuCommand) -> Bool {
@@ -179,7 +181,8 @@ extension MainWindowController: MenuCommandHandling {
             .contains(action)
     }
 
-    /// Room › React (and the row's React action): asks for the reaction, then sends it as an annotation.
+    /// Room › React (and the row's React action): asks for the reaction, then toggles it (`RoomActions.toggleReaction`): a
+    /// key the user already gave is taken back, any other is sent as an annotation, never twice.
     func react(to event: EventId, in timeline: TimelineKey) {
         guard let session, session.surface.key == timeline.account else {
             return
@@ -191,7 +194,7 @@ extension MainWindowController: MenuCommandHandling {
             }
             self?.tasks.spawn {
                 do {
-                    try await actions.react(to: event, in: timeline.room, with: key)
+                    try await actions.toggleReaction(on: event, in: timeline.room, key: key)
                 } catch {
                     Log.ui.error("a reaction could not be recorded: \(String(describing: error), privacy: .public)")
                 }
@@ -328,7 +331,9 @@ extension MainWindowController: MenuCommandHandling {
         }
         threads.show(
             ThreadListModel(
-                room: room, account: session.surface.account.userId, reader: session.surface.readers, feed: session.surface.feed,
+                room: room,
+                own: OwnDevice(user: session.surface.account.userId, device: session.surface.account.deviceId, account: session.surface.key),
+                reader: session.surface.readers, feed: session.surface.feed,
                 scheduler: scheduler, formatter: TimeFormatter(calendar: .autoupdatingCurrent, locale: parts.locale), history: session.surface.threads,
                 events: session.surface.events))
         inspect(.threads(room), controller: threads)
@@ -347,17 +352,17 @@ extension MainWindowController: MenuCommandHandling {
             guard let self, let session, session.shownRoom == room else {
                 return
             }
-            let form: NSViewController =
+            let form: RoomInfoSettings =
                 switch reading {
                 case .settings(let settings):
-                    FormHosting.roomSettings(RoomSettingsModel(room: room, settings: settings, editor: forms.settings, capabilities: session.capabilities))
-                case .unavailable: StatusLineController(text: AppCopy.roomInfoUnavailable)
+                    .form(RoomSettingsModel(room: room, settings: settings, editor: forms.settings, capabilities: session.capabilities))
+                case .unavailable: .unavailable
                 }
             let actions = RoomInfoActions(
                 invite: { [weak self] room in self?.presentInvite(to: room) }, gallery: { [weak self] room in self?.showGallery(of: room) },
                 report: { [weak self] room in self?.presentReport(.room(room)) }, explore: { [weak self] space in self?.presentSpaceExplorer(of: space) })
             let buttons = RoomInfoButton.offered(by: session.capabilities.current, isSpace: isSpace)
-            self.inspect(.roomInfo(room), controller: RoomInfoController(room: room, buttons: buttons, form: form, actions: actions))
+            self.inspect(.roomInfo(room), controller: RoomInfoController(room: room, buttons: buttons, settings: form, actions: actions))
         }
     }
 
@@ -377,7 +382,8 @@ extension MainWindowController: MenuCommandHandling {
         let readers = session.surface.readers
         let server: SearchServerSide =
             switch session.capabilities.availability(of: .serverSearch) {
-            case .offered: .available(ServerSearchSession(readers: readers, source: session.surface.serverSearch))
+            case .offered:
+                .available(ServerSearchSession(readers: readers, source: session.surface.serverSearch, plaintext: DecryptedPayloadSearchSource()))
             case .needsFullAccount: .localOnly
             }
         let model = SearchModel(session: session.surface.searches.messageSession(), server: server)

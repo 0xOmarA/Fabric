@@ -13,6 +13,7 @@ import FabricSync
 import FabricTestDoubles
 import FabricTestHarness
 import FabricTestScratch
+import FabricTestStore
 import FabricUI
 import FabricWork
 import Foundation
@@ -208,7 +209,7 @@ final class GuestScenario: Sendable {
             renderer: NotificationTextRenderer(resolver: L10nResolver(translations: [:])),
             vocabulary: ProjectionVocabulary(spoiler: "spoiler", hiddenSpoiler: "hidden", quote: "quote", codeBlock: "code", listItem: "item"),
             temporary: TemporaryPlaintextRoot(url: try TestScratch.newFolder(named: "plaintext")), uploadLimit: UnknownUploadLimit(),
-            deliveredList: .shared, probe: NoHolderProbe())
+            deliveredList: .shared, probe: NoHolderProbe(), resources: ResourceCensus(activity: .untracked))
         return GuestScenario(
             instance: instance, proxy: proxy, coordinator: coordinator, homeserver: homeserver, paths: paths, keychain: keychain,
             custodian: custodian, registry: registry, logouts: try await PendingServerLogouts.open(paths, profile: .host), environment: environment)

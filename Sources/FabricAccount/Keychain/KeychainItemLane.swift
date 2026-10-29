@@ -1,3 +1,4 @@
+internal import FabricCore
 internal import Foundation
 internal import Synchronization
 
@@ -20,10 +21,14 @@ final class KeychainItemLane: Sendable {
         self.threadName = threadName
     }
 
-    /// Queues `job` behind the item's earlier calls, starting the lane's thread if none runs.
+    /// Queues `job` behind the item's earlier calls, starting the lane's thread if none runs. The job runs in the
+    /// caller's crash scope (`CrashPoints.bound`, debug builds only), which a task-local value does not carry onto the
+    /// lane's thread: a Keychain double then sees the caller's crash-world incarnation and drops the calls of a dead
+    /// one (DC 20.3, CR-W13-32).
     func enqueue(_ job: @escaping @Sendable () -> Void) {
+        let bound = CrashPoints.bound(job)
         let startThread = state.withLock { state -> Bool in
-            state.jobs.append(job)
+            state.jobs.append(bound)
             switch state.drainer {
             case .running:
                 return false

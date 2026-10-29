@@ -14,6 +14,8 @@ import FabricSync
 import FabricTestDoubles
 import FabricTestHarness
 import FabricTestScratch
+import FabricTestStore
+import FabricTestTime
 import FabricWork
 import Foundation
 import Synchronization
@@ -233,7 +235,7 @@ final class RuntimeScenario: Sendable {
             renderer: NotificationTextRenderer(resolver: L10nResolver(translations: [:])),
             vocabulary: ProjectionVocabulary(spoiler: "spoiler", hiddenSpoiler: "hidden", quote: "quote", codeBlock: "code", listItem: "item"),
             temporary: TemporaryPlaintextRoot(url: try TestScratch.newFolder(named: "plaintext")), uploadLimit: UnknownUploadLimit(),
-            deliveredList: .shared, probe: NoHolderProbe())
+            deliveredList: .shared, probe: NoHolderProbe(), resources: ResourceCensus(activity: clocks.activity))
         return RuntimeScenario(
             instance: instance, proxy: proxy, coordinator: coordinator, homeserver: homeserver, paths: paths, keychain: keychain,
             namespace: namespace, custodian: custodian, registry: registry, logouts: try await PendingServerLogouts.open(paths, profile: .host),

@@ -4,8 +4,8 @@ internal import Foundation
 ///
 /// A template is what a fresh tuwunel leaves behind after a clean start and stop: the RocksDB folder with the
 /// server name and, when configured, the admin room. Instances then start from an APFS clone (`clonefile(2)`,
-/// copy-on-write, one system call for the whole folder and no process spawned), which is what makes
-/// `tuwunelStartsFromTemplateUnderOneSecond` possible.
+/// copy-on-write, one system call for the whole folder and no process spawned), which is what keeps a server start
+/// under a second (PLAN W0.5; a figure for people, never a test oracle since owner decision 18).
 struct TemplateBuilder: Sendable {
     /// Where tuwunel and the run folder are.
     let environment: HarnessEnvironment

@@ -1041,7 +1041,9 @@ counts treat them as notifying.
 State events other than the tombstone, membership, every relation-only event and
 an `m.server_notice` message outside the server-notices room (DC 9.9) never
 count, so a room whose newest events are hidden never stays unread
-(U4); marking read targets the newest event of the room whatever its type.
+(U4); marking read targets the newest event of the room whatever its type that
+the user did not send (the spec says clients should not send read receipts for
+their own events; the newest own event already counts toward the read position).
 
 ### 1.7 The notification ledger (FabricNotify)
 
@@ -1207,7 +1209,73 @@ CREATE TABLE notify_presented (          -- what the operating system should sho
 ) STRICT, WITHOUT ROWID;
 
 CREATE INDEX notify_presented_pending ON notify_presented (lane, decision_seq) WHERE state = 1;
+
+-- Version 2 (CR-W7-19, CR-W7-21): created empty by the module's step from version 1, schema only.
+CREATE TABLE notify_history (            -- the stored, bounded history of highlight and notify decisions
+  record_id       INTEGER PRIMARY KEY,   -- order of recording (ties of origin_ts)
+  room_nid        INTEGER NOT NULL,      -- room integers are never released
+  event_id        TEXT    NOT NULL UNIQUE, -- by ID, not event_ref integer: a record pins no integer (DC 16)
+  thread_kind     INTEGER NOT NULL,      -- ThreadKind: 1 main, 2 thread
+  thread_root_id  TEXT,
+  kind            INTEGER NOT NULL,      -- HistoryKind: 1 highlight, 2 notify
+  origin_ts       INTEGER NOT NULL,      -- the event's origin_server_ts, copied so it outlives the event row
+  CHECK ((thread_kind = 2) = (thread_root_id IS NOT NULL))
+) STRICT;
+
+CREATE INDEX notify_history_newest ON notify_history (kind, origin_ts);
+CREATE INDEX notify_history_room ON notify_history (kind, room_nid, origin_ts);
+
+CREATE TABLE notify_ring_ignored (       -- why an incoming invite's ring was suppressed (1.9)
+  invite_nid  INTEGER PRIMARY KEY,
+  room_nid    INTEGER NOT NULL,
+  reason      INTEGER NOT NULL           -- IgnoredRingReason: 1 publicRoom, 2 silentByRules, 3 notForMe
+) STRICT;
 ```
+
+`notify_history` (CR-W7-19; owner decision 16, answer 17) is the history the
+Mentions list (DESIGN [S5], W14.4) and the Dock's Mentions section (DESIGN
+3.28, W14.14) read. The ledger records every decision that notifies for a
+message it could read (a clear event, or an encrypted one once decrypted; an
+undecryptable envelope's decision is not the event's), with its kind
+(`highlight` when the decision carries the `highlight` tweak: a mention of
+the user, `@room` from a sender allowed to notify the room by `m.mentions`,
+`.m.rule.is_room_mention` or the legacy `.m.rule.roomnotif`, a keyword, any
+other highlight rule; `notify` otherwise), in the transaction that decides it
+and before delivery, focus, age or the catch-up budget decide what the
+notification becomes: a mention read on another device before it could be
+shown, viewed in the timeline, too old to notify, or arriving with "Notifications
+on this Mac" off is recorded all the same. A catch-up mention is recorded where
+its decision is made: at intake, in the response's ranking (a pending one left
+undetermined by a partial segment, and one the ranking finds too old, which it
+evaluates for the record only), or in the re-evaluation after it decrypts. An
+encrypted message is recorded once it decrypts whatever its candidate became
+meanwhile: waiting, shown as a placeholder, summarised, or closed (too old,
+read, viewed, delivery off, expired) while undecryptable; only a candidate
+closed because the user left the room or ignored the sender, or because the
+message was redacted, is not. A later decision of the same event (a
+provisional decision replaced, 1.7.6) replaces the kind. Calls, MatrixRTC
+notifications and invites are not recorded. The table is kept apart from
+`notify_presented`, whose terminal rows the prune removes, so a mention
+outlives its notification. FabricNotify's `NotificationHistory` reads the
+highlight records only: newest first by `origin_ts` then `record_id`, one page
+after a cursor, of every room or of a set of rooms
+(`highlights(_:page:in:)`), and the conversations with highlights by their
+newest one, at most N (`conversationsWithHighlights(limit:in:)`); a record
+whose event was redacted since is left out, and each record carries the room,
+the event and its thread, so a row opens the message (`Destination.event`).
+FabricPresentation's `MentionsDefinition` is the list's live query. Each
+account's store holds its own history; a surface that lists every account
+merges the accounts' reads by time (DESIGN 3.28 lists one Mentions list per
+account). A record names its message and thread root by event ID, so eviction
+keeps the record and still releases the event's integer (DC 16 "Interning";
+every message from another member of a notifying room is a record, so records
+naming integers would keep up to 10,000 of them per account), and the record
+opens the message from the server. A forgotten room's records, those of
+messages evicted before included, go after its events and before its
+timeline, at most the chunk's 500 rows a chunk, so the room stays waiting
+until none is left (DC 16 "Forgotten rooms", Law 11); while its compaction
+mark waits the reads leave the room out, so no list names a conversation the
+user forgot.
 
 Retention (deferred job `notify.prune`, owner only, 50 ms chunks) runs on one
 clock, `decision_seq`, so no row an identifier depends on can be pruned before
@@ -1220,6 +1288,18 @@ the presented rows that carry the identifier (round 3: R3-NOTIFICATIONS-03):
 | `notify_summary`, `notify_alert` of kind `quarantinedActivity` | never: one small row per room keeps the room's generation counter, so a generation is never reused; deleted only with the room's rows when the room is forgotten |
 | terminal candidates, ended rings | older than the newest 10,000 commits (nothing derives an identifier from them: candidate and ring identifiers use event nids, which are never reused) |
 | `notify_episode` | in the transaction that leaves it applied with no gap work (1.7.5) |
+| `notify_history` | beyond the newest 5,000 records of its kind by `origin_ts` (each kind counted on its own, so notify records never push a highlight out; CR-W7-19); fewer under a smaller store budget, below |
+| `notify_ring_ignored` | beyond the newest 2,000 invites (CR-W7-21); fewer under a smaller store budget, below |
+
+The history and the suppressed rings outlive their events, so eviction never
+shrinks them; they take a share of the store budget instead (DC 16 "Store
+budget", `LedgerRetention`). In every compaction run the pruning phase trims
+them, oldest first and at most 500 rows a chunk, to what the budget in force
+pays for: one record of each kind per 800,000 bytes and one suppressed ring
+per 2,000,000 bytes, never more than the counts above. At the default 4 GB the
+two bounds agree (5,000 and 2,000, under 0.1% of the budget); a thousandth of
+the budget keeps a thousandth of the rows, so the store's residue scales with
+its budget as its events do (`simulatedYearStaysUnderTheStoreLimit`).
 
 Every input of the prune is in the same power-safe store, so no prune can
 outrun a cursor kept elsewhere (round 2: R2-INTEGRITY-04). No row is needed to
@@ -1366,7 +1446,7 @@ Other sources:
 |--------|----------------|-------|
 | Own membership transition to `invite` (stripped state) | committed by a sync segment; DC 9.2's `InviteVisibility` shows the invite (inviter not ignored, invitations not blocked by `m.invite_permission_config`); a hidden invite gets its row as `suppressed(.notApplicable)` | a gappy batch that also carries the user's join (the transition seen is `join`) |
 | Pending candidates that decrypt or gain context | re-evaluated, whatever the origin (decryption chunk, key-share batch, state fetch) | |
-| `notify_alert` `verificationRequest` | EI records a verification flow in phase `requested` with role responder from an own device (to-device) or addressed to the user in a room (EI 1.24) and marks `trust`; EI's reader gives the flow's `expiresAt` (a `ServerInstant` at most 10 minutes after receipt, EI 1.24) and it has not passed. An in-room request event (an `m.room.message` with msgtype `m.key.verification.request` whose `to` is the user) is placed like any event, but its candidate is recorded as `suppressed(.representedByAlert)`: one event, one notification (round 2: R2-NOTIFICATIONS-13) | the flow leaves `requested`, or `LedgerDeadlines` reaches `expires_at` (job `notify.deadlinesDue`): alert withdrawn whether or not EI has committed the flow's timeout yet |
+| `notify_alert` `verificationRequest` | EI records a verification flow in phase `requested` with role responder from an own device (to-device) or addressed to the user in a room (EI 1.24) and marks `trust`; EI's reader gives the flow's `expiresAt`, the request's prompt deadline (a `ServerInstant`: the earlier of the request's timestamp plus 10 minutes and its receipt plus 2 minutes, EI 1.24, CR-W7-25), and it has not passed. An in-room request event (an `m.room.message` with msgtype `m.key.verification.request` whose `to` is the user) is placed like any event, but its candidate is recorded as `suppressed(.representedByAlert)`: one event, one notification (round 2: R2-NOTIFICATIONS-13) | the flow leaves `requested`, or `LedgerDeadlines` reaches `expires_at` (job `notify.deadlinesDue`): alert withdrawn whether or not EI has committed the flow's timeout yet |
 | `notify_alert` `responseNotSent` | an intent whose command came from a notification response (`CommandOrigin.notificationResponse`) parks or fails (DC marks `outgoing`) | the intent is no longer parked or failed (it succeeded, was cancelled, or the user's retry put it back to pending): alert withdrawn; a later park or failure raises a new generation, and a dismissed alert is not announced again while its reply waits (CR-W8-4) |
 | `notify_alert` `quarantinedActivity` | a room's delta was quarantined (backbone 2.7, DC 6.9). When the room's alert row is `withdrawn`, the quarantine starts generation + 1 at once; when it is `dismissed`, it starts generation + 1 once the homeserver clock is at least one hour past `shown_at`; when it is `shown`, nothing new is presented (if the user had already dismissed it and the reconciler has not yet learned that, the next quarantine after the hour re-announces; the quarantined events themselves are notified by the gap fill below, so the alert is never their only notification). The row is never pruned (1.7.1), so a generation is never reused. So a room whose repair has stopped (DC 6.9) re-announces new activity at most hourly after each dismissal and is never silently mute (round 2: R2-NOTIFICATIONS-05, R2-INTEGRITY-06; R1-B14; round 3: R3-NOTIFICATIONS-03) | repair verifies (DC 6.9): alert withdrawn. Nothing is re-ingested: DC turns the quarantined delta into a sealed live end plus a gap with cause `quarantined` whose fill starts from the response's `next_batch` and is bounded by the request's `since`, so it returns the quarantined timeline itself (DC 6.9, round 3: R3-INTEGRITY-01), and DC applies the delta's own receipts, `m.fully_read` and room account data in the quarantine transaction, outside the rolled-back room savepoint (DC 6.9, round 3: R3-INTEGRITY-03). The quarantined events are then placed by that gap's fill (the notification gap fill of step 11, a visible-gap page, the unread prefetch) at their server position and become candidates there by the one rule, with `ReadPosition` already covering what the user read on another device, whether or not repair has finished |
 
@@ -1705,6 +1785,11 @@ package struct PresentationRequest: Sendable, Equatable, JSONCodable {
 package enum NotificationText: Sendable, Equatable, JSONCodable {
     /// A message: room label, sender label, preview.
     case message(room: RoomLabel, sender: SenderLabel, preview: MessagePreview)
+    /// A message whose session another user's cross-signed device created (a bridge): the
+    /// claimed sender, the session's owner the warning names, and the preview (CR-W7-22).
+    case messageViaOtherUsersDevice(room: RoomLabel, sender: SenderLabel, owner: SessionOwner, preview: MessagePreview)
+    /// A message from a device its owner has not cross-signed: never any preview (CR-W7-22).
+    case messageFromUnverifiedDevice(room: RoomLabel, sender: SenderLabel)
     /// A placeholder for an undecryptable message.
     case newMessage(room: RoomLabel, sender: SenderLabel)
     /// An invite, built from stripped state.
@@ -1721,10 +1806,10 @@ package enum NotificationText: Sendable, Equatable, JSONCodable {
     case summary(room: RoomLabel, count: SummaryCount)
     /// Content withheld by the privacy setting.
     case activity(AccountLabel)
-    /// Another own device (or a user in a room) asks to verify (1.7.3, EI 1.24).
-    /// CR-W14-23: gains `supportedMethod: Bool` (1.7.10) with the headless repair that
-    /// DESIGN.md 4.4 assigns (A45); until then the case is as declared here.
-    case verificationRequest(account: AccountLabel, requester: VerificationRequester)
+    /// Another own device (or a user in a room) asks to verify (1.7.3, EI 1.24);
+    /// `supportedMethod` is false for a request offering no method Fabric runs
+    /// (1.7.10, CR-W14-23, built by A45: CR-W7-23).
+    case verificationRequest(account: AccountLabel, requester: VerificationRequester, supportedMethod: Bool)
     /// A message sent from a notification reply could not be sent and waits in the app.
     case responseNotSent(room: RoomLabel, reason: NotSentReason)
     /// New activity in a room whose latest batch Fabric could not process (repair running).
@@ -1754,6 +1839,31 @@ package enum MessagePreview: Sendable, Equatable, JSONCodable {
 | `full` (default) | room, or sender in two-member rooms | sender in group rooms | preview |
 | `senderOnly` | room or sender | sender | "New message" |
 | `hidden` | "Fabric" | none | "New activity" |
+
+Authenticity exceptions (CR-W7-22; spec `end_to_end_encryption.md` lines 81
+to 91; owner decision 16, answer 5; EI 1.23). For a decrypted message the
+builder reads EI's authenticity of the event whose content the notification
+shows (`MessageAuthenticitySource`, in production `StoredMessageAuthenticity`:
+EI's stored decryption evaluated by `TrustGraph` in the ledger's transaction),
+the original and, when the effective content is an encrypted edit's, that
+edit too; the stricter of the two applies (`notCrossSigned` over
+`otherUsersDevice` over the rest):
+
+| Authenticity | `full` | `senderOnly` | `hidden` |
+|--------------|--------|--------------|----------|
+| `otherUsersDevice(owner)` | `messageViaOtherUsersDevice`: body "Unconfirmed sender, via" the owner's user ID, then the preview on its own line | the warning alone | "New activity" |
+| `notCrossSigned` | `messageFromUnverifiedDevice`: body "Alice sent a message from an unverified device"; no preview of any kind (text, emote, file name, poll question, media kind) is built, so none reaches the presented row | the same | "New activity" |
+| the seven others (`verified`, `crossSignedUnverifiedUser`, `identitylessDevice`, `unauthenticatedSource`, `sharedByInviter`, `deletedDevice`, `senderIdentityChanged`) and clear events | the table above | the table above | "New activity" |
+
+The owner is named by user ID, which no display name can imitate; the
+`SessionOwner` also carries DC's label, which W14.14 may show where DESIGN
+3.27 allows. A placeholder whose event decrypts later takes the exception of
+its decryption in its silent update (1.7.6). A posted notification keeps its
+exception when trust changes later: an update (an edit, a resolved sender
+name) is built from the authenticity its posted text carries, made stricter
+only by an encrypted edit's own, so a `messageFromUnverifiedDevice`
+notification never gains its content and a warning is never removed. The room
+list follows the same rule for its preview (ES 1.8.4, `RoomPreview.fromUnverifiedDevice`).
 
 Content is built at commit time by `NotificationContentBuilder` from the room
 summary label (DC), the disambiguated sender label (DC, a `Knowledge<SenderLabel>`,
@@ -1791,7 +1901,7 @@ states), so the ledger has two layers:
 
 | Layer | Content | `rebuild` |
 |-------|---------|-----------|
-| Decision journal | horizons, candidate existence (one per placement after the horizon), arrival class, episode and the presentation the episode ranking granted, age, focus suppression, grace and ring outcomes, generations and dismissals | kept as recorded (primary for the ledger); the audit also checks that every event placed in main after the horizon has exactly one candidate row or a pruned-candidate commit older than the retention window (attack R1-IC-01: a missing candidate is now detectable) |
+| Decision journal | horizons, candidate existence (one per placement after the horizon), arrival class, episode and the presentation the episode ranking granted, age, focus suppression, grace and ring outcomes, generations and dismissals | kept as recorded (primary for the ledger); the audit also checks that every event placed in main after the horizon has exactly one candidate row or a pruned-candidate commit older than the retention window (attack R1-IC-01: a missing candidate is now detectable); a forgotten or removed-from-list room is not audited from the forget's recording on (DC 16): while its forget mark is stored the compaction deletes its events and placements chunk by chunk and the journal keeps its candidates as recorded, so its placements no longer say which candidates it must hold, and once the mark is gone the room has no main sequence left to check against; the mark goes in the transaction that deletes the timeline structure, so the audit's verdict never depends on how far the deletion got (CR-W3-14) |
 | Derived state | every state reachable from the journal plus receipts, redactions, membership, decryption, ignored list, summaries | recomputed; the audit (BB-A9) requires equality |
 | Presented rows | `notify_presented` | kept; the audit checks consistency: every shown candidate, placeholder, shown summary and shown alert has a `pending` or `delivered` row (or a `dismissed` one), and every withdrawn one has a `withdrawn` row or none |
 
@@ -2026,10 +2136,10 @@ withdrawn when the card goes: the earlier of the request's timestamp plus 10
 minutes and its receipt plus 2 minutes, a matching cancel, or another own
 device's `m.key.verification.ready`. For this the content case carries the
 fact, `verificationRequest(account:requester:supportedMethod: Bool)`, read
-from EI's reader of open requested flows (1.7.3), which gains the request's
-`methods` and that deadline. The declaration above changes with that
-headless repair (DESIGN.md 4.4: A45 and A47); W14.14 builds the category and
-the poster's choice over it (CR-W14-23).
+from EI's reader of open requested flows (1.7.3), which carries the request's
+`methods` with `RequestSupport` and that deadline (DESIGN.md 4.4: A45 and A47,
+built as CR-W7-23 and CR-W7-25; a payload written before reads `true`); W14.14
+builds the category and the poster's choice over it (CR-W14-23).
 
 Both roles register the same categories at start (`setNotificationCategories`
 is per bundle, so the set is identical whichever role registered last). Both
@@ -2256,6 +2366,7 @@ package enum RingOutcome: Int, Sendable, Equatable {
 | Unknown age | A `live` invite with unknown age rings for min(lifetime, 60 s) from receipt. A missing age is never read as zero (V2). |
 | `catchUp` invite | Never rings. If its clamped age plus time since receipt is under its lifetime and it is not settled, it is shown as an individual `missedCall`-style "Call from <caller>" notification with Call Back; otherwise as a missed call. |
 | Busy | CallState reports an active call of this account: `waiting` (category `callWaiting`, no ring sound, no re-alert). |
+| Calls not offered | ES 1.4.7's Calls row (CR-W12-74): a ring's Answer and Decline send `m.call.answer`, `m.call.reject` or `m.call.hangup`, which are not `m.room.message`, and `guest_access.md` lets a guest send them only from v1.2. Before a `ring` or `waiting` is presented the ledger asks `LedgerConfiguration.incomingCalls` (`IncomingCallOffer`, read in the ledger's transaction): `AnswerableCalls` for a member, `GuestIncomingCalls` for a guest, which is `answerable` only while the account store's server facts advertise v1.2 or later (`AccessProfile.incomingCalls`, wired by `AccountComposition`). When it answers `notOffered`, nothing rings and no ring row is written: the invite is one silent "Call from <caller>" notification in the messages lane (the `catchUp` row's presentation, category `missedCall`), so no Answer or Decline is ever offered, and the timeline shows the call. |
 | Present | Ring lane: `present` with category `ring`, sound `fabric-ring.caf` (always: a ring never shares the sound budget of messages, so a ring in a later segment of a catch-up response rings at once, round 2: R2-INTEGRITY-07), for the remaining lifetime of the Start row (ended by the Deadline row). Every 25 s of awake time from the ring's present decision, while the call is `ringing` and its presented row `delivered`, `LedgerDeadlines` commits a `re-alert` decision (1.8.2) as a `notify.deadlinesDue` job; the reconciler adds it after reading the delivered list, so a re-add replaces the one notification, a ring the user closed is recorded `dismissed` and re-alerts stop (the call keeps ringing elsewhere and in the app), and a ring withdrawn by a hangup is never re-added (round 3: R3-NOTIFICATIONS-05). |
 | Stop | Any `RingOutcome`: `withdraw` the ring. `callerEnded` and `expired` add a `missedCall` present (exempt from catch-up limits); `answeredElsewhere`, `declinedElsewhere`, `answeredHere`, `declinedHere` add nothing (V3). |
 | Deadline | `LedgerDeadlines` (owner, lease-scoped) holds a `ContinuousClock` deadline per ring and commits `notify.deadlinesDue` at the deadline, which ends the ring as `expired`. The ring row also persists its end as a `ServerInstant` (`ends_at`): the `Date` header of the response that carried the invite plus remaining (backbone 3.7); no sending-server clock enters it. Sync keeps its normal long poll during rings (V10). |
@@ -2263,6 +2374,7 @@ package enum RingOutcome: Int, Sendable, Equatable {
 | Encrypted DM | An undecryptable event's type is unknown, so it cannot be recognised as a call before decryption. It follows 1.7.6: within 8 s a key turns it into a ring; after 8 s the DM placeholder (sound by `.m.rule.encrypted_room_one_to_one`) alerts at once and is replaced by the ring when the key arrives inside the lifetime. The ring's remaining lifetime is the Start row's, counted from the invite's receipt, never from the key's: the owner keeps the arrival instant behind the placeholder until the placeholder is replaced, updated or withdrawn (CR-W7-16). |
 | Not v1.19 | MatrixRTC notifications (`m.rtc.notification`, `org.matrix.msc4075.*`) are ordinary events: no ring, category `unsupportedCall` when the rules notify. |
 | Foreground app | The system ring is the only ringing sound; ES's in-app call panel is silent. |
+| Ignored | An incoming invite whose ring the decision suppressed because the room is public (`publicRoom`), the push rules are silent for it (`silentByRules`: `.m.rule.call` off or the room muted) or it names another member as `invitee` (`notForMe`) is recorded in `notify_ring_ignored` with that reason, in the transaction that decided it (CR-W7-21; spec `voip_events.md` "Invitees": a client that suppresses ringing still shows the invite and annotates that it was ignored). The row is written once and never rewritten when the join rule or the rules change later. `ownCall`, `alreadySettled`, `expired`, `unknownAgeOutsideLive` and `catchUpArrival` invites, invites that rang, and invites from history fetched below the horizon have none. ES's timeline reads it for the invite's row (`IgnoredRings.reason`, `CallEventKind.ignored`: "Call from Alice · Silenced", or "Call from Alice to Bob" for another member); `notify.prune` keeps the newest 2,000 rows and a forgotten room's rows go with its events. |
 
 ### 1.10 Delivery health and "notifications paused"
 
@@ -2316,6 +2428,11 @@ package enum DeliveryProblem: Sendable, Equatable {
     case catchUpKeepsFailing
     /// Account scope: five identical unparseable responses (backbone 2.7).
     case serverResponsesUnreadable
+    /// Account scope: a request of the account was refused with `M_RESOURCE_LIMIT_EXCEEDED`, with the error's
+    /// `admin_contact` and message, and whether the sync engine's maintenance retry waits on it (`syncRetrying`, the
+    /// card cannot be dismissed) or only the user's requests were refused (`awaitingUser`); codes
+    /// `resourceLimited.syncRetrying` and `resourceLimited.awaitingUser` (CR-W6-16).
+    case resourceLimited(ResourceLimit, retry: LimitRetry)
     /// Account scope: the agent should own the account but has not acquired it for 2 minutes.
     case ownershipUnavailable
     /// Account scope: pending presented rows made no progress for 5 minutes of awake time.
@@ -2365,6 +2482,7 @@ unsatisfied unless stated.
 | Sync loop progress | owner | no committed segment, completed request or received response byte for twice the current request's deadline (first-byte deadline before the first byte, idle deadline after; ES 1.2.1) of awake time on a satisfied path | loop restarted, `fault` log (backbone 6.4); a response that is still arriving is never cut (attack R1-P2) |
 | `syncStalled` | owner | 10 minutes awake on a satisfied path without a committed segment and without received bytes, excluding time in which a computed request (ES 1.2.1 `TimeoutProfile.computed`: skeleton, `timeout = 0`, bootstrap chunk) is inside its first-byte deadline; a run of computed attempts counts as stalled only once their cumulative first-byte waiting exceeds 30 minutes. A long poll repeated with an escalated first-byte deadline after a first-byte timeout is never excluded: it stays a long poll for health (backbone 9.1), because a missed first byte is as likely a dead path as a computing server (round 3: R3-PERFORMANCE-01) | degraded. While bytes flow without a commit the state is `catchingUp(.slowLink)`, and while a computed request waits within its deadline it is `catchingUp(.serverPreparing)`: both are shown as progress, never as a problem and never as a health notice (round 2: R2-PERFORMANCE-12) |
 | `serverResponsesUnreadable` | owner | backbone 2.7 rule | degraded |
+| `resourceLimited` | owner | a request of the account refused with `M_RESOURCE_LIMIT_EXCEEDED` (`ResourceLimitWatch`, source `requests`); cleared when a later state-changing request (its endpoint's `EffectClass` is a write, never a `GET` or a query `POST` such as `/keys/query`), or a request of a refused kind (the sync engine's own retry of `/sync`), is answered (CR-W6-16) | degraded |
 | `ownershipUnavailable` | agent | `app.lock` free, store initialised, not owning for 2 minutes awake | degraded, holder record logged |
 | `posterStalled` | owner | pending presented rows and no reconciler pass that recorded progress for 5 minutes awake (component restarted after 60 s) | degraded |
 | `sessionEnded`, `storageUnavailable`, `storeIntegrity`, `sealingKeyUnavailable` (except `locked`) | any | definitive state | degraded at once |
@@ -2655,10 +2773,10 @@ have open in the meantime.
 | Seen | `isSeen(row, at: now)`: `window == .keyAndVisible`, `session == .active`, `now − lastInput < 120 s` (system-wide last input), and `now − row.visibleSince ≥ 1 s`. Thread events count only in the open thread view (a thread behind a disclosure is not displayed). |
 | Target | Per (room, thread): the newest seen event not sent by the user. |
 | Type | `m.read` or `m.read.private` from `notify_prefs.receipt_visibility` at the moment of reading. If the server advertises no v1.4 support, private receipts are never sent (no public fallback) and threaded receipts become unthreaded. |
-| Threads | Main timeline: `thread_id: "main"`; thread view: `thread_id: <root>`; mark room as read: one unthreaded receipt at the newest event of the room, whatever its type (U3, U4). |
-| Read marker | `m.fully_read` moves to the receipt target when every event from the current marker to the target is stored contiguously (no gap) and was scrolled past; sent in the same `/read_markers` request. Never backwards (U10). |
+| Threads | Main timeline: `thread_id: "main"`; thread view: `thread_id: <root>`; mark room as read: one unthreaded receipt at the newest event of the room, whatever its type, not sent by the user (U3, U4); when there is none after the stored own receipt, no receipt is sent and the marked-unread flag is still reset. |
+| Read marker | `m.fully_read` moves to the receipt target when every event from the current marker to the target is stored contiguously (no gap) and was scrolled past; sent in the same `/read_markers` request. Never backwards (U10): DC's import compares every target with the room's stored `m.fully_read` (the server's from sync, or the last echo) and drops a target at or before it, or one it cannot order because the stored marker's event is not placed, so a relaunch or a marker set on another device never moves the server's marker back (DC 11.5, CR-W3-17). |
 | Marked unread | Set to false when the room is opened for display and on mark room read (spec). Opening is reported by the `ReceiptGateDriver` (`GateDecision.openedRoom`): a room is opened when its timeline (main or a thread) becomes the one shown in a key, visible window of an active session, once per showing; losing and regaining the window or moving into one of its threads keeps it open, showing another room or no timeline ends the showing. The app's sink submits DC's `setMarkedUnread(room, false)` before that evaluation's receipts; DC imports it as a no-op when the account already holds false (11.5: not after an own unthreaded receipt cleared the flag only locally), so opening a room writes account data only for a room the server may still show as marked unread, applied locally at import and published by whichever process owns the account, like the receipts (PN-S30). Mark room read (the room action, or a notification action that marks the whole room) needs no separate command: DC publishes the reset with any imported unthreaded receipt whose echo clears a set flag (11.5). |
-| Durability | DC's receipt intent per (room, thread, type), coalesced to the newest position, never behind the effective position, applied locally at command import (so the ledger withdraws at once), executed by whichever process owns the account (U9). |
+| Durability | DC's receipt intent per (room, thread, type), coalesced to the newest position, never behind the effective position (the import drops a target at or before the stored own receipt of the same type and thread, DC 11.5), applied locally at command import (so the ledger withdraws at once), executed by whichever process owns the account (U9). |
 | Rate | At most one command per (room, thread) per second. |
 | Agent | Has no attention source (`AttentionFacts.none`) and no allowlisted file that builds `seen`; its only receipts come from Mark as Read (C5). |
 | Guest account | The gate decides exactly as above and submits the same commands; DC holds a guest's receipts, fully-read marker and marked-unread flag locally and publishes them only after an upgrade (DC 9.10). The "Send read receipts" choice is not offered to a guest. |
@@ -2678,10 +2796,13 @@ pure) computes the patch from the latest server rules:
 | Room: default | delete the room rule and the mute override |
 | Group rooms: mentions and keywords only | `PUT …/underride/.m.rule.message/enabled false` and `.m.rule.encrypted/enabled false` |
 | Direct chats on or off | `enabled` of `.m.rule.room_one_to_one` and `.m.rule.encrypted_room_one_to_one` |
-| Keywords | content rules with `pattern`, actions notify, sound default, highlight |
+| Keyword added | a content rule whose `pattern` is the keyword exactly as typed, actions notify, sound default, highlight. Its rule ID is the keyword itself when `pushrules.yaml` allows it as a user rule ID (`SharedDocumentKey.RuleID.isUserDefinable`: not empty, no leading `.`, no `/` or `\`), as other clients write it, and no content rule holds that ID; otherwise the unpadded URL-safe base64 of the keyword's UTF-8 bytes (the spec's own content rule examples), with `-2`, `-3`, … while taken, so `.net` or `c/c++` can be added. A content rule of the same pattern under any ID (compared case-insensitively, as the spec matches) is reused instead of adding a second: nothing when it is enabled and notifies, else its actions set and it enabled. Matrix globs have no escape (appendices, "Glob-style matching"), so `*` and `?` in a keyword stay wildcards |
+| Keyword removed | every non-dot content rule whose pattern is the keyword (case-insensitively), whatever its ID |
+| Keyword list | the patterns, not the rule IDs, of the non-dot content rules that are enabled and notify, once each case-insensitively, in rule order (`NotificationRuleSummary.keywords`) |
 | Calls, invites | `enabled` of `.m.rule.call`, `.m.rule.invite_for_me` |
 | Notifications on this Mac | local `notify_prefs.device_delivery` only, never a push rule |
 | Everything off on every device | shown when `.m.rule.master` is enabled; Fabric offers to disable it, never enables it |
+| One room's state (Hide Alerts, Notify for Every Message, the muted marks; DESIGN 3.4, 3.13) | read, not an edit: `NotificationRulesReading.room(_:of:in:)` gives any room's `RoomNotificationState` from the store alone, a room with no rule included: `setting` from `NotificationSettingsEditor.roomSetting`, `alertsHidden` for the mute override or a room rule without `notify` (both are what Hide Alerts writes, by the "Notify me when my name is mentioned" setting at the time), and `defaultLevel` as push evaluation of a plain message in the room reaches it (1.6.2): the underrides in the account's order, disabled rules skipped (they never match), and the first enabled default underride whose spec shape matches the room decides (`.m.rule.encrypted_room_one_to_one` or `.m.rule.room_one_to_one` need exactly two joined members, counted as the ledger counts them; `.m.rule.encrypted` and `.m.rule.message` match any count; the encrypted rules match an encrypted room, the clear ones any other; an unknown count reads as a group, an unknown encryption as clear): every message when that rule notifies, mentions and keywords only when it does not or when no default matches. So with Direct chats off a two-member room still reads every message through `.m.rule.message` or `.m.rule.encrypted` while those are enabled. `.m.rule.call` and user-defined underrides do not decide the level (a message never matches the first; the conditions of the others need the event, and Fabric writes none). Surfaces follow it on `roomInterest` (push rules, membership, room state) and `touches(_:room:)`; the app role's `AccountSurface.notifications` (`RoomNotificationBackend`) reads it and writes the room choices above through the pane's own path (`PushRuleEditSubmitter`) |
 | A guest account | the local rows only: "Notifications on this Mac", the privacy choice and background delivery (1.2.3); every push-rule row is left out under the pane's guest line (DESIGN 3.24), because `/pushrules` is not on `guest_access.md`'s list (1.3.7) |
 
 ### 1.13 Startup state machines
@@ -2954,7 +3075,7 @@ Unit (`FabricPushTests`, `FabricNotifyTests`, `FabricRuntimeTests`, no network):
 | PN-T17 | `gapFillContinuesUntilNothingOlderCanNotify` | Continuation rule table (1.7.7): continues past 2 pages; stops at gap closed, own join placed, oldest event older than 7 days, 50 pages; priority becomes `deep` after 2 pages; unknown ages continue to the cap (round 2: R2-NOTIFICATIONS-02). |
 | PN-T18 | `recurringSubjectsStartANewGenerationAfterDismissal` | Summary: dismissed, then a later summarised candidate starts generation + 1 with its own count; a shown summary is updated, never re-presented; a withdrawn one starts a new generation. Quarantine alert: dismissed, a new quarantine within the hour presents nothing, one after the hour on the homeserver clock presents generation + 1; withdrawn then quarantined again presents at once. After `notify.prune` has run with 20,000 decisions and 20,000 commits (every terminal presented row of the room pruned), the next summary and alert of the room still take an unused generation and are presented. A summary dismissed in the OS while candidates join it before the next pass: the pass records the dismissal and presents generation + 1 with exactly the candidates decided after the last add (round 2: R2-NOTIFICATIONS-05, R2-INTEGRITY-06; round 3: R3-NOTIFICATIONS-03, R3-NOTIFICATIONS-08). |
 | PN-T19 | `authorizationStatesGovernPosting` | Each `PresenterAuthorization` with pending, delivered and withdrawn rows: only `authorized` adds; under `notDetermined`, `denied` and `alertsOff` a never-added row is rejected once it has waited 120 s of awake time (at once when inherited) and removals continue; a grant 60 s after the first decision adds it with its sound; a grant after two days of `notDetermined` with 300 decisions adds only decisions made after the grant; `notDetermined` requests in the UI role at activation, once per instance in the headless role (round 2: R2-NOTIFICATIONS-09; round 3: R3-NOTIFICATIONS-04). |
-| PN-T20 | `verificationRequestHasOneNotificationAndExpires` | An in-room request addressed to the user: candidate `suppressed(.representedByAlert)`, one alert; a deadline at `expires_at` withdraws it through `notify.deadlinesDue` without any EI commit; a request addressed to someone else is an ordinary candidate (round 2: R2-NOTIFICATIONS-13). |
+| PN-T20 | `verificationRequestHasOneNotificationAndExpires` | An in-room request addressed to the user: candidate `suppressed(.representedByAlert)`, one alert; a deadline at `expires_at` withdraws it through `notify.deadlinesDue` without any EI commit; a request addressed to someone else is an ordinary candidate (round 2: R2-NOTIFICATIONS-13). With `verificationRequestAlertWithdrawnAtThePromptDeadline` (CR-W7-25): a request EI took in the moment it was sent is shown at its receipt plus 119.999 s and withdrawn at plus 120 s, before EI commits the timeout; `alertOfARequestWithoutSupportedMethodCarriesIt` (CR-W7-23): the alert's text carries `supportedMethod`. |
 | PN-T21 | `unknownSenderIsPresentedAtOnceAndUpdatedSilently` | A live message whose sender label is `.unknown(.partialData)`: presented in its own transaction with the full user ID; the lookup's state apply then produces one silent `.passive` update with the display name once the OS was given the present, and an update keeping the present's sound and interruption while it was not (`nameArrivingBeforeTheFirstAddKeepsThePresentsSound`, CR-W11-18); the same after a dismissal or withdrawal produces nothing; privacy `hidden` produces no update (1.7.10; round 2: R2-PERFORMANCE-02). |
 | PN-T22 | `registrationWritesTheStampBeforeRegisterAndAcceptsOnlyARunningAgent` | `AgentRegistrar` over a fake `ServiceManagementRegistration` and `agent.sqlite`: on a first registration, a moved bundle and a second copy, the stamp names the new path before `register()` is called; an agent reading it is wanted; verification rejects an `agent_status` in `dormant` (any reason), an old `instance_id` and a dead pid, and accepts `running` with a fresh instance of this build; an in-place update (same path, new build) never makes the new agent dormant; an agent of another copy idles and never calls `unregister()` (round 3: R3-NOTIFICATIONS-01, R3-INTEGRITY-09). |
 | PN-T23 | `gapWorkFollowsItsIntentThroughCoalescing` | Property over random coalescings of a gap with work (while its intent is queued, and while a page is in flight) with gaps with and without work: the intent finds its row by `intent_id` on every page and fills the merged gap; when both had work exactly one row survives, keeping its own `intent_id`, and the other intent ends; no row without a live intent remains (round 3: R3-INTEGRITY-04). |
@@ -3272,7 +3393,7 @@ with `--root` and `--no-agent-registration`.
 |-----------|----------|
 | `LedgerReadModel` (DC 21.1, the only way the ledger reads DC rows) | Inside the transaction: `placedInMain`, the events first placed in a room's main sequence in this transaction with their order keys, as `PlacedEvent` (below), whatever the writer, islands spliced at the live end included (after a transaction that applies a sync batch or a skeleton event, every event of that batch is in main, DC 7.3; no `/messages` page is ever merged at the live end, and repair places no events, DC 6.9); own membership transitions with stripped-state labels, including transitions applied locally from intent outcomes; for each own `m.room.member` event with membership `join` placed in main, DC's classification `OwnJoinKind` (`transition`: the previous own membership was not `join`, known from `unsigned.prev_content` or the stored previous own member event; `profileChange`; `unclassified`); gaps placed in this transaction with their order keys, including the gap DC records at the live end when own membership enters `joined` with a limited timeline (also for a room whose main sequence is empty) and the `quarantined` gap of a quarantined delta (DC 6.9); gaps deleted by coalescing, as (surviving ID, deleted ID), the survivor always a gap that already existed and keeps its ID (DC 7.3); gaps that became `unavailable` in this transaction (1.7.7 rule 4); whether this transaction advances the sync position (1.7.5); redaction state per event; the sender label per event as `Knowledge<SenderLabel>` (DC 9.3); rooms seen for the first time and whether this transaction is a new store's skeleton. |
 | Event age | Each stored event keeps `Knowledge<EventAge>` of `unsigned.age` at receipt, clamped as in backbone 3.7 (a duration, not an instant). |
-| Read positions | DC's `ReadPosition.effective(room, scope)` (receipts, `m.fully_read`, newest own event, own join), the same function counts use; the own-join term is the join transition event, never a later own profile change (which would cover post-join events); Fabric's own receipt applied locally at command import; a quarantined delta's own receipts, `m.fully_read` and room account data applied in the quarantine transaction, outside the rolled-back room savepoint, so the quarantine gap's fill never presents what was read elsewhere (DC 6.9, round 3: R3-INTEGRITY-03). |
+| Read positions | DC's `ReadPosition.effective(room, scope)` (the own `m.read` and `m.read.private` receipts, the newest own event, the own join), the same function counts use; `m.fully_read` is not a term of it and is read separately (the withdrawal in `RoomReduction`, the timeline's read-marker line, DC `ReadMarkerLine`, CR-W14-37); the own-join term is the join transition event, never a later own profile change (which would cover post-join events); Fabric's own receipt applied locally at command import; a quarantined delta's own receipts, `m.fully_read` and room account data applied in the quarantine transaction, outside the rolled-back room savepoint, so the quarantine gap's fill never presents what was read elsewhere (DC 6.9, round 3: R3-INTEGRITY-03). |
 | `PushContextSource` (backbone) | `PushEvaluationContext` with `Knowledge` values; `enqueueStateFetch(room:needs:)` in the transaction for undetermined evaluations. |
 | Labels | Room label (summary name, member count), disambiguated sender label as `Knowledge<SenderLabel>` (`.unknown(.partialData)` while a `sync.resolveSenders` lookup is pending, DC 9.3; the lookup's state apply marks `membership` for the room), effective content of an event (latest valid edit), message type and `to` of in-room verification requests, ignored-user set, room join rule. |
 | Notification gap fill | `createNotificationGapFill(room:gap:priority:)` in the transaction returns the `sync.notificationGapFill` intent ID (DC 7.4); the intent's payload holds the room only. Its pages commit with `CommitOrigin.pagination(trace, .notificationGapFill)`; a "gap closed" or "gap `unavailable`" mark in the page's transaction. Before each page the intent asks `GapFillWorkSource.assignment(for:)` (declared by DC in FabricSync, implemented by PN in FabricNotify over `notify_gap_work` by `intent_id`), which returns the gap and priority the row carrying its ID names now, or `.ended`; a page whose gap was merged while it was in flight is discarded as stale by DC's record step and the next page follows the row (1.7.7 rule 5). There is no page count in DC (round 3: R3-INTEGRITY-04). The quarantine gap's fill starts from the response's `next_batch` and is bounded by the request's `since` (DC 6.9, round 3: R3-INTEGRITY-01). |
@@ -3323,7 +3444,7 @@ package enum OwnJoinKind: Sendable, Equatable {
 |-----------|----------|
 | Decrypted payload reader | Inside the transaction: clear event of a decrypted event, or an undecryptable state; `decryption` marks in the key's transaction (backbone 2.3). |
 | Sealing key in the agent | `SealingKeyProvider` reads without user interaction, typed `Unavailability`; on `sealingAccessRequested(account)` the agent performs one read with interaction allowed while the user is present; the agent holds only `SealingKeyMaintainer` (EI 1.6). Under the Apple Development identity both roles are one code identity, so the headless role reads the item the UI role created without a prompt, also after rebuilds (F-PN12, F-PN13; platform test PN-P5). |
-| Verification flows | A `trust` mark at `.user(own)` when a flow enters or leaves `requested`, and a reader of open requested flows (requester device or user, flow ID, request timestamp, `expiresAt` as a `ServerInstant` at most 10 minutes after receipt on the homeserver clock) for the `verificationRequest` alert (EI 1.24); EI commits the flow's `done(.timedOut)` when `expiresAt` passes, so "Verify" never opens a dead flow, while PN withdraws the alert at the same deadline on its own (1.7.3). |
+| Verification flows | A `trust` mark at `.user(own)` when a flow enters or leaves `requested`, and a reader of open requested flows (requester device or user, flow ID, the request's `methods` and `RequestSupport`, request timestamp, receipt, and `expiresAt`, the prompt deadline: the earlier of the timestamp plus 10 minutes and the receipt plus 2 minutes, as a `ServerInstant` on the homeserver clock, CR-W7-25) for the `verificationRequest` alert (EI 1.24); EI commits the flow's `done(.timedOut)` when `expiresAt` passes, so "Verify" never opens a dead flow, while PN withdraws the alert at the same deadline on its own (1.7.3). |
 | Custody and identity (EI 5.1; what PN provides in return is EI 5.2 P1) | `StoreCustody.check` before acquisition and `IdentityGate.onAcquire(bootSession:in:)` in the first fenced transaction (1.3.2); `CustodyMirror` (`ensure(atLeast:)`), lease-scoped: the coordinator constructs it with the owner components and tears it down only after its in-flight Keychain watermark write finished, before the writer closes (1.3.2, EI 1.7); `WipeLeaseProvider`, declared by EI and implemented by PN's coordinator as `acquireForWipe(account)` for the logout journal's `wipingLocal` step (1.3.2, EI 1.11). |
 | Session and integrity state | Typed `sessionEnded` and store-integrity results per account, mapped by the runtime to `DeliveryProblem`. |
 | Logout journal | One order (round 3: R3-NOTIFICATIONS-10): at `stoppingOwners` every process tears the account's runtime down (`YieldReason.loggingOut`: no last reconciler pass, `/sync` cancelled); `wipingLocal` obtains the lease through `acquireForWipe` (1.3.2) and, holding it, calls PN's `NotificationWipe.removeDelivered(account:)`, which removes every delivered notification with the account's prefix and touches no store, before it deletes the directory; whichever role runs the step, nothing else needs to converge (1.8.5; EI 1.11, EI P3). The journal reaches `NotificationWipe` only through EI's `NotificationWiping` protocol (declared in FabricAccount, EI 5.1); FabricRuntime supplies the conformance as an adapter over `NotificationWipe`, so the wave-5 logout journal (PLAN W5.3) never depends on FabricNotify. |

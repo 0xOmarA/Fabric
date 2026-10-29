@@ -128,6 +128,7 @@ struct DirectoryReaderTests {
                 {"room_id":"!swift:example.org","name":"Swift","num_joined_members":7,"world_readable":false,"guest_can_join":true,\
                 "join_rule":"restricted","allowed_room_ids":["!space:example.org"],"room_version":"11","membership":"invite"}
                 """))
+        server.script(GetVersions.self, always: .json(#"{"versions":["v1.15"]}"#))
         let reader = DirectoryReader(device: Self.device, sender: server)
         let target = RoomOrAlias.alias(try RoomAlias("#swift:matrix.example.net"))
 
@@ -144,6 +145,68 @@ struct DirectoryReaderTests {
         #expect(summary.membership == .invited)
         #expect(options.negativeCaching == .key(.roomSummary(target)))
         #expect(options.base.dependency == .remoteServer(try ServerName("matrix.example.net")))
+    }
+
+    /// The summary request follows the server's `/versions` (DESIGN 3.15's summary gate): the stable path from v1.15, MSC3266's
+    /// unstable path on a server that lists only `im.nheko.summary` (its prefixed room version read too), and no request on a
+    /// server that serves neither, which reads as the server's `M_UNRECOGNIZED`.
+    @Test(arguments: [
+        SummaryGateCase(versions: #"{"versions":["v1.15"]}"#, stable: 1, unstable: 0, served: true),
+        SummaryGateCase(versions: #"{"versions":["v1.14"],"unstable_features":{"im.nheko.summary":true}}"#, stable: 0, unstable: 1, served: true),
+        SummaryGateCase(versions: #"{"versions":["v1.16"],"unstable_features":{"im.nheko.summary":true}}"#, stable: 1, unstable: 0, served: true),
+        SummaryGateCase(versions: #"{"versions":["v1.14"],"unstable_features":{"im.nheko.summary":false}}"#, stable: 0, unstable: 0, served: false),
+        SummaryGateCase(versions: #"{"versions":["v1.14"]}"#, stable: 0, unstable: 0, served: false),
+    ])
+    func summaryRequestFollowsTheAdvertisedVersions(_ gate: SummaryGateCase) async throws {
+        // Arrange
+        let server = AdminServer()
+        let answer = #"{"room_id":"!swift:example.org","num_joined_members":3,"world_readable":false,"guest_can_join":false,"im.nheko.summary.room_version":"10"}"#
+        server.script(GetRoomSummary.self, always: .json(answer))
+        server.script(GetRoomSummaryUnstable.self, always: .json(answer))
+        server.script(GetVersions.self, always: .json(gate.versions))
+        let reader = DirectoryReader(device: Self.device, sender: server)
+        let target = RoomOrAlias.room(AdminHarness.swiftRoom)
+
+        // Act
+        let outcome: Result<RoomPreviewSummary, NetworkFailure>
+        do throws(NetworkFailure) {
+            outcome = .success(try await reader.summary(of: target, via: [Self.remote]))
+        } catch {
+            outcome = .failure(error)
+        }
+
+        // Assert
+        #expect(server.count(of: GetRoomSummary.self) == gate.stable)
+        #expect(server.count(of: GetRoomSummaryUnstable.self) == gate.unstable)
+        switch outcome {
+        case .success(let summary):
+            #expect(gate.served)
+            #expect(summary.roomVersion == (gate.unstable == 1 ? "10" : nil))
+        case .failure(let failure):
+            #expect(!gate.served)
+            #expect(failure == .rejected(.unrecognized, status: 404))
+        }
+        #expect(server.readOptions(of: GetRoomSummaryUnstable.self).map(\.negativeCaching) == Array(repeating: .key(.roomSummary(target)), count: gate.unstable))
+    }
+
+    /// Versions the store recorded spare the `/versions` request; while the store knows none, the server is asked.
+    @Test func recordedVersionsSpareTheVersionsRequest() async throws {
+        // Arrange
+        let server = AdminServer()
+        server.script(GetRoomSummary.self, always: .json(#"{"room_id":"!swift:example.org","num_joined_members":3,"world_readable":false,"guest_can_join":false}"#))
+        server.script(GetVersions.self, always: .json(#"{"versions":["v1.15"]}"#))
+        let recorded = DirectoryReader(device: Self.device, sender: server, versions: .recorded(FixedVersions(.known(SupportedVersions(versions: ["v1.15"])))))
+        let unknown = DirectoryReader(device: Self.device, sender: server, versions: .recorded(FixedVersions(.unknown(.notYetLoaded))))
+
+        // Act
+        _ = try await recorded.summary(of: .room(AdminHarness.swiftRoom), via: [])
+        let askedAfterRecorded = server.count(of: GetVersions.self)
+        _ = try await unknown.summary(of: .room(AdminHarness.swiftRoom), via: [])
+
+        // Assert
+        #expect(askedAfterRecorded == 0)
+        #expect(server.count(of: GetVersions.self) == 1)
+        #expect(server.count(of: GetRoomSummary.self) == 2)
     }
 
     /// A peek reads the room's `initialSync` when the server serves it, with the events and state of its answer.
@@ -530,4 +593,35 @@ private struct AskedState: Sendable {
     var users: [UserId] = []
     /// Kinds.
     var kinds: [RegisterKind] = []
+}
+
+/// One server's `/versions` answer and the summary requests it should get.
+struct SummaryGateCase: Sendable, CustomTestStringConvertible {
+    /// The `/versions` body.
+    let versions: String
+    /// Requests to the stable path.
+    let stable: Int
+    /// Requests to the unstable path.
+    let unstable: Int
+    /// Whether a summary is had at all.
+    let served: Bool
+
+    /// The versions, as the argument label.
+    var testDescription: String { versions }
+}
+
+/// Versions a store recorded, fixed for a test.
+struct FixedVersions: SupportedVersionsReading {
+    /// What the store holds.
+    let versions: Knowledge<SupportedVersions>
+
+    /// A source answering `versions`.
+    init(_ versions: Knowledge<SupportedVersions>) {
+        self.versions = versions
+    }
+
+    /// The fixed answer.
+    func supportedVersions() async -> Knowledge<SupportedVersions> {
+        versions
+    }
 }

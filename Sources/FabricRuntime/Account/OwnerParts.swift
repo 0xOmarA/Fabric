@@ -60,6 +60,11 @@ struct OwnerParts: Sendable {
     let processConditions: ProcessConditions
     /// The agent's crash-loop count, when this process keeps one.
     let crashLoop: CrashLoopTracking
+    /// The lease's typing and presence: one value for the whole lease, handed to every supervised sync run so a
+    /// watchdog restart keeps the maps, and attached to the account's relay (`AccountEphemeral`) until the lease ends.
+    let ephemeral: EphemeralState
+    /// The on-demand presence reads over `ephemeral`, for a member only: guests do not use presence (owner decision 13).
+    let presenceReads: PresenceReadStanding
 
     /// Builds every owner component over `writer` (PN 1.3.2 `acquiring → owning`).
     static func build(
@@ -121,6 +126,12 @@ struct OwnerParts: Sendable {
         }
         let trigger = ImportTrigger()
         await environment.network.control.ownershipAcquired()
+        let ephemeral = environment.ephemeral.relay(for: context.key).beginLease()
+        let presenceReads: PresenceReadStanding =
+            switch context.access {
+            case .member: .composed(PresenceReads(sender: context.sender, account: context.key, ephemeral: ephemeral, time: environment.time))
+            case .guest: .notOffered
+            }
         return OwnerParts(
             context: context, environment: environment, writer: writer, readers: readers, feed: feed, assembly: assembly, mirror: mirror,
             custody: custody, stop: SyncStopSwitch(), stops: SyncStops(),
@@ -133,10 +144,12 @@ struct OwnerParts: Sendable {
                 service: assembly.services.verification, writer: writer, readers: readers, feed: feed, continuous: environment.time.continuous),
             refresher: refresher,
             submitter: InboxCommandSubmitter(inbox: inbox, account: context.key, role: role.processRole, signals: environment.signals, localImports: trigger),
-            importer: CommandImporter(inbox: inbox, writer: writer, handlers: assembly.handlers, context: environment.attention.workContexts),
+            importer: CommandImporter(
+                inbox: inbox, writer: writer, handlers: assembly.handlers, time: environment.time,
+                context: environment.attention.workContexts),
             importTrigger: trigger, importWakeups: RuntimeBroadcast(buffer: 1), drainWakeups: RuntimeBroadcast(buffer: 1),
             refreshMoments: RuntimeBroadcast(), conditions: AccountWorkConditions(process: conditions, generation: CredentialEpoch(0)),
-            processConditions: conditions, crashLoop: crashLoop)
+            processConditions: conditions, crashLoop: crashLoop, ephemeral: ephemeral, presenceReads: presenceReads)
     }
 
     /// The user's retired accounts on this Mac, read from the registry before the first transaction (EI 1.11, 1.12): the
@@ -248,7 +261,8 @@ struct OwnerParts: Sendable {
             sender: WatchedSender(base: context.sender, watchdog: watchdog, beforeRequest: teardownCheck), bytes: context.bytes,
             crypto: assembly.services.ingest, verification: assembly.services.verification, kinds: assembly.kinds, user: context.user, role: context.role.syncRole, time: environment.time,
             observer: SyncWatch(watchdog: watchdog, liveness: liveness), contexts: environment.attention.syncContexts,
-            jitter: environment.syncJitter, activity: environment.activity, machine: machineClock, absentRooms: context.access.dataCore.absentRooms,
+            ephemeral: ephemeral, jitter: environment.syncJitter, activity: environment.activity, machine: machineClock,
+            absentRooms: context.access.dataCore.absentRooms,
             directAcceptance: context.access.dataCore.directAcceptance)
     }
 
@@ -264,10 +278,11 @@ struct OwnerParts: Sendable {
 
     /// The owner's background work: the intent engine, the deferred-job drain, the cross-signing readiness (EI 1.12;
     /// not in a guest owner, which has no cross-signing identity, PN 1.3.7), the server facts refresh (ES 1.2.5), the
-    /// release of work an account restriction parked (CR-W0-17) and, in the app, the bootstrap, each returning when
-    /// stopped or fenced. A yielding owner stops them with the reconciler's loop, before the last pass (backbone 3.3,
-    /// 9.1): a stopped loop finishes the step or chunk in hand and starts nothing, so the last pass does not share the
-    /// one reader and the writer with a backlog the next owner resumes from the store anyway.
+    /// release of work an account restriction parked (CR-W0-17), the resource-limit health fact (CR-W6-16) and, in the
+    /// app, the bootstrap, each returning when stopped or fenced. A yielding owner stops them with the reconciler's loop,
+    /// before the last pass (backbone 3.3, 9.1): a stopped loop finishes the step or chunk in hand and starts nothing, so
+    /// the last pass does not share the one reader and the writer with a backlog the next owner resumes from the store
+    /// anyway.
     func workLoops(supervisor: LoopSupervisor) -> [@Sendable () async -> LoopEnd] {
         let writer = writer
         let readers = readers
@@ -276,15 +291,22 @@ struct OwnerParts: Sendable {
         let jobs = assembly.jobs
         let conditions = conditions
         let time = environment.time
+        let backoff = environment.syncJitter
         let contexts = environment.attention.workContexts
         let role = context.role.drainRole
         let drainWakeups = drainWakeups
         let own = context.own
         let facts = factsParts
         let restrictions = context.restrictions
+        let limits = context.limits
+        let board = environment.board
         var loops: [@Sendable () async -> LoopEnd] = [
             Self.supervised(supervisor) {
-                IntentLoop { IntentEngine(writer: writer, readers: readers, feed: feed, kinds: kinds, conditions: conditions, time: time, context: contexts) }
+                IntentLoop {
+                    IntentEngine(
+                        writer: writer, readers: readers, feed: feed, kinds: kinds, conditions: conditions, time: time,
+                        jitter: JitterSource { backoff.next() }, context: contexts)
+                }
             },
             Self.supervised(supervisor) {
                 DrainLoop(drain: { JobDrain(writer: writer, readers: readers, jobs: jobs, role: role, time: time, context: contexts) }, wakeups: drainWakeups)
@@ -292,9 +314,10 @@ struct OwnerParts: Sendable {
             Self.supervised(supervisor) { ServerFactsLoop(parts: facts) },
             Self.supervised(supervisor) {
                 RestrictionReleaseLoop(
-                    probe: RestrictionProbe(writer: writer, readers: readers, feed: feed, kinds: kinds, context: contexts), watch: restrictions,
+                    probe: RestrictionProbe(writer: writer, readers: readers, feed: feed, kinds: kinds, context: contexts, time: time), watch: restrictions,
                     time: time)
             },
+            Self.supervised(supervisor) { ResourceLimitReporting(watch: limits, board: board) },
         ]
         switch context.access {
         case .member:
@@ -331,13 +354,12 @@ struct OwnerParts: Sendable {
     /// The owner's other supervised loops (command import and the ledger's and verification's deadlines), each
     /// returning when stopped or fenced; they run until the last pass is done.
     func otherLoops(supervisor: LoopSupervisor) -> [@Sendable () async -> LoopEnd] {
-        let time = environment.time
         let importer = importer
         let importWakeups = importWakeups
         let ledgerDeadlines = ledgerDeadlines
         let verificationDeadlines = verificationDeadlines
         return [
-            Self.supervised(supervisor) { ImportLoop(importer: importer, wakeups: importWakeups, clock: time.continuous) },
+            Self.supervised(supervisor) { ImportLoop(importer: importer, wakeups: importWakeups) },
             Self.supervised(supervisor) { LedgerDeadlinesLoop(deadlines: ledgerDeadlines) },
             Self.supervised(supervisor) { VerificationDeadlinesLoop(deadlines: verificationDeadlines) },
         ]

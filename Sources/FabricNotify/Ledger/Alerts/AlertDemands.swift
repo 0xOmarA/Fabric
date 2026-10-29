@@ -36,7 +36,7 @@ struct AlertDemands {
     /// at `expiresAt`, compared with the next owner's first `Date`).
     private func requests<Store: AlertSourceReading & ~Copyable>(in store: borrowing Store) throws(StoreFailure) -> [AlertDemand] {
         try VerificationFlowStore.all(own: device, in: store).compactMap { flow -> AlertDemand? in
-            guard flow.identity.role == .responder, case .requested = flow.state.phase else {
+            guard flow.identity.role == .responder, case .requested(let request) = flow.state.phase else {
                 return nil
             }
             if case .known(let now) = homeserverNow, now >= flow.expiresAt {
@@ -44,7 +44,10 @@ struct AlertDemands {
             }
             return AlertDemand(
                 key: .verificationFlow(flow.identity.id.rawValue),
-                origin: .verification(PendingVerification(peer: flow.identity.peerUser, device: flow.identity.peerDevice, transport: flow.identity.transport, expiresAt: flow.expiresAt)))
+                origin: .verification(
+                    PendingVerification(
+                        peer: flow.identity.peerUser, device: flow.identity.peerDevice, transport: flow.identity.transport,
+                        supportedMethod: request.sharesAMethod, expiresAt: flow.expiresAt)))
         }
     }
 
@@ -118,7 +121,10 @@ struct PendingVerification: Sendable, Equatable {
     let device: DeviceId?
     /// To-device, or in a DM room.
     let transport: FlowTransport
-    /// When the request expires on the homeserver clock (EI 1.24).
+    /// Whether the request offers a method Fabric supports (EI's `RequestInfo.sharesAMethod`, PN 1.7.10).
+    let supportedMethod: Bool
+    /// The request's prompt deadline on the homeserver clock: the earlier of its timestamp plus 10 minutes and its
+    /// receipt plus 2 minutes (EI 1.24).
     let expiresAt: ServerInstant
 }
 

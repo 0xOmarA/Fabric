@@ -689,7 +689,7 @@ CREATE TABLE verification_flow (
   peer_user_nid  INTEGER NOT NULL,
   peer_device    TEXT,                   -- NULL until a device answers (to-device fan-out)
   role           INTEGER NOT NULL,       -- FlowRole: 1 initiator, 2 responder
-  phase          BLOB    NOT NULL,       -- sealed encoded VerificationState (includes ephemeral SAS key)
+  phase          BLOB    NOT NULL,       -- sealed encoded VerificationState (includes ephemeral SAS key) and startedAt, the ServerInstant the flow began (CR-W7-25)
   pinned_keys    BLOB    NOT NULL,       -- keys fixed at the start (spec "fix the keys being verified")
   expires_at     INTEGER NOT NULL,       -- ServerInstant ms (S9)
   outcome        INTEGER,                -- VerificationResult code once terminal
@@ -781,6 +781,12 @@ CREATE TABLE pending_guest_leave (       -- a removed guest's rooms to leave aft
   account_key    TEXT    NOT NULL,       --   added by the same migration step as account.access
   room_id        TEXT    NOT NULL,       -- a room the guest had joined or was invited to
   PRIMARY KEY (account_key, room_id)
+) STRICT;
+
+-- module account_lock (v1, CR-W12-72): the lock the server last put on an account (1.11)
+CREATE TABLE account_lock (
+  account_key    TEXT    PRIMARY KEY,    -- a registry row's AccountKey; removed with the row
+  reason         TEXT                    -- the error's `error` text; NULL when the server gave none
 ) STRICT;
 ```
 
@@ -1473,7 +1479,14 @@ Refresh sequence (single flight per account inside the owner):
    item, or the same action done again with nothing parked; the rest are
    reopened then. Nothing else, `/sync` included, proves it lifted. An
    attachment's upload counts as a request like any other: its refusal marks
-   the account restricted and its later answer proves the lift (CR-W0-19). Transport errors, 5xx, HTML bodies and
+   the account restricted and its later answer proves the lift (CR-W0-19).
+   Whichever role owns the account stores a lock, with the server's reason,
+   in the registry's `account_lock` (either writer, `StoredLocks`) and removes
+   it when the lock is proven lifted or the account is found suspended
+   instead; a suspension is never stored. A process that starts owning the
+   account starts its restriction watch from the stored lock, so its first
+   answered request clears it, and the app shows the account locked from its
+   first frame (CR-W12-72). Transport errors, 5xx, HTML bodies and
    metadata failures are never definitive (C58); they return
    `CredentialRecovery.retryLater(failure)` to the coordinator.
 
@@ -2245,7 +2258,12 @@ verify; the session's `sender_user_nid` must equal the event's `sender`, and
 when it does not (a bridge bot encrypting for its users) the event decrypts
 with the authenticity `otherUsersDevice(owner)` and the warning the spec
 requires, but only if the creator device is cross-signed by its owner (spec
-lines 81 to 91); otherwise it is `invalid(.senderMismatch)`. `m.relates_to` inside the payload is
+lines 81 to 91); otherwise it is `invalid(.senderMismatch)`. The warning is
+shown wherever such a message is: on the transcript (W14.5) and on its
+notification (PN 1.7.10, CR-W7-22: "Unconfirmed sender, via" the owner's user
+ID). A message whose authenticity is `notCrossSigned` is never shown in a
+notification or a room-list preview: both say the sender sent a message from
+an unverified device (owner decision 16, answer 5; PN 1.7.10, ES 1.8.4). `m.relates_to` inside the payload is
 removed; the cleartext copy is authoritative (S7). A redacted event never
 enters the decryptor, and DC's redaction step calls
 `DecryptionService.eventRedacted`, which deletes the event's
@@ -2414,7 +2432,10 @@ time from stored inputs (device rows, cross-signing keys, pins, private keys,
 session provenance, sender evidence), so a change to any input (a
 verification, an identity change, a deleted device, a better key copy) shows
 in the next read; readers re-query on `trust` or `decryption` change records
-(Law 4; backup report modes 5 and 10; verification report mode 5).
+(Law 4; backup report modes 5 and 10; verification report mode 5). The timeline
+is such a reader: each decrypted row's `EventHeader.authenticity` comes from
+`TrustReader.authenticity` in the window's snapshot, and the window re-reads on
+any `trust` mark (ES 1.8.5, CR-W14-41).
 
 ```swift
 /// This account's own cross-signing state (backbone 5.5).
@@ -2514,14 +2535,28 @@ package enum VerificationResult: Sendable, Equatable {
     case verified(VerifiedSubjects)
     /// The peer is verified but secrets did not arrive; "retry transfer" needs no new SAS (C68).
     case verifiedWithoutSecrets(missing: Set<SecretName>)
-    /// Cancelled by either side with the spec code.
+    /// Cancelled by either side with the spec code; a cancel of this device carries its cause (CR-W7-23).
     case cancelled(by: CancelParty, code: CancelCode)
-    /// No progress within 10 minutes (S9).
+    /// No progress within 10 minutes, 10 minutes since the flow began, or an unanswered request past its prompt
+    /// deadline (S9, CR-W7-25).
     case timedOut
     /// A typed failure (signature rejected, key mismatch, upload confirmation failed, an in-room event not
     /// sent: `notSent(TerminalReason)`, CR-W7-9; the DM a request needed not
     /// created: `chatNotCreated(TerminalReason)`, CR-W7-10).
     case failed(VerificationFailure)
+}
+
+/// Who cancelled: this device with its cause, or the peer (CR-W7-23).
+package enum CancelParty: Sendable, Equatable {
+    case local(LocalCancelCause)
+    case peer
+}
+
+/// Why this device cancelled; the wire code stays the spec's, the cause is what the user is told (DESIGN 3.14.10).
+/// A row written before causes existed reads as `.user`.
+package enum LocalCancelCause: Sendable, Equatable, CaseIterable {
+    case user, codesDiffer, scannedCodeIncorrect, reciprocateSecretMismatch, sasMacMismatch, commitmentMismatch,
+        repeatedAttempt, protocolViolation
 }
 
 /// The pure transition function; effects are executed by intents after the new phase commits.
@@ -2541,8 +2576,14 @@ Transition rules (verification report mode 4, spec S9):
 | Both sides send `start` with the same method | the start from the lexicographically larger user ID, then device ID, is ignored |
 | Both send `start` with different methods | cancel `m.unexpected_message` |
 | Event for an unknown flow ID | cancel `m.unknown_transaction`, except `start` (legacy request-less start, accepted from nio, N1) and `cancel` |
+| In-room event of a flow this device does not know (CR-W7-24) | opens nothing and sends nothing (spec: users not named in a request's `to`, other than its sender, ignore the events relating to it; another own device's request is not this device's), unless this device's own request to the event's sender in that room is queued or in flight with its event ID not recorded (`VerificationRoomTransport.ownRequest`, DC's send rows): then a placeholder (`origin: .awaitingOwnRequest`) holds the event until `recordInRoomRequest` adopts it. A placeholder is never read by `flows` or `requestedFlows`, its cancel and its deadline send nothing, and an expired one is deleted |
+| A request, legacy start or in-room request from a device that already has an open attempt with this device, its keys not yet verified (CR-W7-24) | every such attempt and the new one end `cancelled(by: .local(.repeatedAttempt), code: .unexpectedMessage)`, each sending `m.unexpected_message` to that device (to-device) or relating to its request (in-room): the spec ("cancel all attempts with that device") names no code. Requests from other devices of the same user, and one after the earlier flow ended, are not repeats |
 | Request older than 10 minutes or more than 5 minutes ahead (server time) | ignored |
-| Flow without progress for 10 minutes (a `requested` flow: `expiresAt`, below) | `done(.timedOut)` and `m.timeout` |
+| A received request the user has not answered (CR-W7-25) | its prompt deadline: the earlier of its `timestamp` (`origin_server_ts` in a room) plus 10 minutes and its receipt plus 2 minutes; a legacy start, which has no timestamp, its receipt plus 2 minutes; then `done(.timedOut)` with nothing sent. Accepting moves the flow to the deadlines below |
+| Flow without progress for 10 minutes, or 10 minutes after it began (CR-W7-25) | `done(.timedOut)` and `m.timeout`. Every progress before `confirmingSignatures` sets the deadline to the earlier of the progress plus 10 minutes and `startedAt` plus 10 minutes (`startedAt`: the request's receipt for a responder, the recording of this device's request for an initiator, sealed with the phase); `confirmingSignatures` and `awaitingSecrets` keep the idle rule alone |
+| A request offering no method Fabric runs (`RequestInfo.sharesAMethod` false, CR-W7-23) | nothing is sent and Accept is ignored (spec: tell the user no supported method was found and let them reject it by hand); the user's decline sends `m.user` |
+| The ready this device answers with (CR-W7-23) | `RequestInfo.readyMethods`: `m.sas.v1` when the requester offers it; `m.qr_code.show.v1` when it offers `m.qr_code.scan.v1`, and `m.qr_code.scan.v1` when it offers `m.qr_code.show.v1`, each with `m.reciprocate.v1` on both sides; `m.reciprocate.v1` when either QR method is in. Showing answers scanning, never the same name |
+| A mismatch this device finds (CR-W7-23) | the spec code goes out and the result names the cause: `scannedCodeIncorrect` (a scanned code that does not decode, names another flow or carries keys other than the stored ones, `m.key_mismatch`), `reciprocateSecretMismatch` (an attack was attempted, `m.key_mismatch`), `sasMacMismatch` (`m.key_mismatch`), `commitmentMismatch` (`m.mismatched_commitment`), `protocolViolation` (an unexpected, invalid or unusable message); the user's own Cancel is `user` and They Don't Match `codesDiffer` |
 | One of our in-room events failed for good in DC's send pipeline (`sendFailed`, CR-W7-9) | before the keys are verified `done(.failed(.notSent(reason)))`, nothing sent; afterwards ignored |
 | One own device accepts a fan-out request | the others get `cancel` `m.accepted` |
 | User declines | `cancel` `m.user` to every device asked |
@@ -2633,13 +2674,20 @@ state are persisted, so the handover changes nothing). The notification is
 withdrawn when the flow leaves `requested` or expires. The agent never accepts
 or starts SAS on its own.
 
-Requested flows reader and expiry (round 2: R2-NOTIFICATIONS-13). EI provides
-PN with a reader of open requested flows (requester device or user, flow ID,
-request timestamp, `expiresAt`). `expiresAt` is a `ServerInstant` on the
-homeserver clock: the request's timestamp (S9) plus 10 minutes, clamped so it
-is at most 10 minutes after receipt (a request timestamp in the future, up to
-the 5 minutes S9 tolerates, cannot extend the flow), where the receipt instant
-is the `Date` header of the response that delivered it (backbone 3.7). EI
+Requested flows reader and expiry (round 2: R2-NOTIFICATIONS-13, CR-W7-23,
+CR-W7-25). EI provides PN with a reader of open requested flows, newest
+received first (the one a single prompt offers): requester device or user,
+flow ID, the request's `methods` and whether Fabric supports one of them
+(`RequestSupport`, from `RequestInfo.sharesAMethod`, PN 1.7.10), request
+timestamp, receipt (`receivedAt`) and `expiresAt`. `expiresAt` is the prompt
+deadline, a `ServerInstant` on the homeserver clock: the earlier of the
+request's timestamp (S9) plus 10 minutes and its receipt plus 2 minutes (spec
+"Key verification framework": the prompt is dismissed "10 minutes after the
+`timestamp` ... or 2 minutes after Bob's client receives the message,
+whichever comes first"), where the receipt instant is the `Date` header of the
+response that delivered it (backbone 3.7). The prompt also goes at once on the
+requester's cancel and on another own device's answer (`m.accepted`, or in a
+room that device's ready), both of which end the flow. EI
 commits `done(.timedOut)` when `expiresAt` passes, through a deadline scoped to
 the owner's lease and evaluated on the homeserver clock: a new owner (after a
 handover) compares `expiresAt` with the `Date` header of its first response
@@ -3007,8 +3055,10 @@ characters beginning with `Es`, with or without spaces every four characters
 
 ### 1.33 Performance budgets
 
-Release build, this machine class; measured by `FabricBench` (EI folder)
-with a 10% regression gate (Law 22). Derived from B1.
+Release build, this machine class; measured by `FabricBench` (EI folder) into the
+non-gating release report (Law 22, CR-W13-26), and protected by counted tests
+(decryptions performed, at most 200 inline per transaction, zero decryptions
+before the first frame: `DecryptionCountTests`). Derived from B1.
 
 | Operation | Budget |
 |-----------|--------|
@@ -3139,7 +3189,12 @@ attempt is a new operation with what the user enters then. So
 `OwnerOperations.run` removes an account operation's intent once it read its
 failure (`IntentControl.cancel` of the failed row, in the owner) and a failed
 account operation never stays the failed head of `.serial(.accountSecurity)`
-in front of the user's next account or identity operation. Identity
+in front of the user's next account or identity operation. An account
+operation a lock or suspension refused (parked `accountRestricted`) is removed
+the same way (`IntentControl.dismiss`, CR-W12-72), and the settings end it as
+`.failed(.accountRestricted(kind))`, so the owner's restriction release never
+sends it again after the user saw it refused; an identity operation so refused
+stays parked and its journal resumes when the restriction lifts. Identity
 operations keep their failed intents (1.28: the user's retry resumes the
 journal); `OwnerOperations.follow`, which `SecurityGateway` uses for them,
 removes nothing. Known limit: an account operation that fails while no
@@ -3530,7 +3585,7 @@ folder). Counterparts are named per test; section 4 gives the oracle level.
 | 18 | Several encryption decisions and secret stores drift apart | One `EncryptionService.decide`, one `SharingPolicy`, one `TrustGraph`, one `KeyCustodian` (E8). | Element iOS decided encryption separately on the image path (element-ios#5567). | `everyContentTypeUsesTheSameDecision` (ET) |
 | 19 | Sends and key shares race per room | Room sends are serialized in the room lane; shares are dependencies of the send (1.18). | | `blockedSendsQueueInOrderAndDeliverAfterAcknowledge` (IT) |
 | 21 | Thousands of key requests delay room keys | Requests and cancellations collapse into `incoming_request` rows before any answer is built (1.16). | Element processed 31,550 requests FIFO before room keys (element-desktop#1571). | `requestBacklogDoesNotDelayRoomKey` (IT; 5,000 requests and one key from nio) |
-| 22 | Crypto performance regresses unnoticed | Budgets of 1.33 in `FabricBench` with a 10% gate. | Element had no budgets. | `FabricBench` EI suite |
+| 22 | Crypto performance regresses unnoticed | Counted tests of 1.33's rows; `FabricBench` times them into the release report (CR-W13-26). | Element had no budgets. | `FabricBench` EI suite |
 | 23 | UTDs undiagnosable; secrets in logs | Correlation IDs inside to-device content, hashed session IDs, typed UTD reasons, unloggable secret types (1.32). | Element added `org.matrix.msgid` in 2022 and redacted `Debug` per type after leaks. Leaks do not compile here. | `utdTraceableAcrossSenderAndReceiverLogs` (ST), BB-A17 |
 | 24 | Locale-dependent handling of recovery input | Recovery keys decode with an ASCII alphabet and Unicode whitespace stripping; passphrases are used as their exact UTF-8 bytes; no locale APIs (backbone 8.6). | | `recoveryInputDecodesUnderTurkishAndArabicLocales` (CT) |
 
@@ -3729,7 +3784,7 @@ decisions). Every EI test states its level in its documentation comment.
 | Decryption, UTD index, late keys | nio, tuwunel | | | | `lateKeyUpdatesTimelineSummaryThreadQuoteAndLedger` |
 | Key requests and forwarding | nio requests and forwards | | unsolicited forward from another user | | `unsolicitedForwardedKeyIgnored` |
 | Cross-signing, trust | tuwunel `device_signing` and `signatures` (T4) | Ed25519 | `xsign_driver.py` | | `uncrossSignedDeviceOfVerifiedUserWithheld`, `peerIdentityResetShownOnNextSync` |
-| Verification | nio legacy to-device SAS | `Sas`, `calculate_mac`, `calculate_mac_invalid_base64` | `verify_driver.py` (request/ready, in-room, QR, crafted mismatches) | QR example, decimal layout | `nioSasAsInitiatorAndResponderWithDuplicatedEvents`, `sasWithMismatchedKeyIdCancelsKeyMismatch` |
+| Verification | nio legacy to-device SAS | `Sas`, `calculate_mac`, `calculate_mac_invalid_base64` | `verify_driver.py` (request/ready, in-room, crafted mismatches; no QR commands yet, CR-W7-23) | QR example, decimal layout; QR codes of other clients built byte by byte from the spec in the machine tests (modes 0x00 to 0x02, wrong keys, wrong secret) | `nioSasAsInitiatorAndResponderWithDuplicatedEvents`, `sasWithMismatchedKeyIdCancelsKeyMismatch`, `qrMode01OwnDeviceTrustingMasterVerifiesBothWays` |
 | Secret storage and recovery | tuwunel account data | | `ssss_driver.py`, `checker.py` | recovery-key encoding | `eachInconsistentConfigurationReportsVerdictAndRepairs` |
 | Key backup | tuwunel backup endpoints | `PkEncryption`/`PkDecryption` | `backup_driver.py` (signatures, malformed sessions) | | `simultaneousBackupEnableYieldsOneVersion`, `malformedBackupSessionsImportedOrRejectedLikeVodozemac` |
 | Identity operations | tuwunel UIA and MSC3967 | | `checker.py` | | `identityResetConvergesAfterKillAtEveryStep` |
@@ -3762,7 +3817,7 @@ decisions). Every EI test states its level in its documentation comment.
 | `Peers/EI/nio_e2ee.py` | `login` (after raw two-step UIA registration, since nio's `register_with_token` fails on tuwunel), explicit `keys_upload`, `keys_query`, `keys_claim` after each sync (nio's plain sync does not), `send_encrypted`, `await_decrypted`, `request_key`, `export_keys`, `import_keys`, `sas_start`, `sas_accept`, `sas_confirm`, `encrypt_attachment`, `decrypt_attachment`, `claim_all_one_time_keys`, `delete_device` |
 | `Peers/EI/vodo_oracle.py` | Olm and Megolm encrypt or decrypt on given state, accept/reject classification of given bytes, SAS bytes and MACs, `PkEncryption`/`PkDecryption`, Olm message field parsing for duplicate detection |
 | `Peers/EI/xsign_driver.py` | create cross-signing keys for a nio user (vodozemac accounts as signing keys), sign devices, reset identity, upload an unsigned device |
-| `Peers/EI/verify_driver.py` | request/ready/start SAS and QR flows per spec, crafted key IDs and keys, sending or withholding secrets |
+| `Peers/EI/verify_driver.py` | request/ready/start SAS flows per spec, crafted key IDs and keys, sending or withholding secrets (QR commands not built yet: the QR payload, scanning Fabric's code and `m.reciprocate.v1` with a chosen secret wait for the driver's event-driven rewrite, CR-W7-23) |
 | `Peers/EI/ssss_driver.py`, `backup_driver.py`, `bundle_driver.py`, `checker.py` | secret-storage configurations per verdict, passphrase keys, recovery-key encoding; backup versions with chosen signatures and malformed sessions; bundle send and receive; independent consistency checker for identity, secret storage and backup |
 
 ### 4.5 Benchmarks (`FabricBench`, EI folder)
@@ -3770,7 +3825,7 @@ decisions). Every EI test states its level in its documentation comment.
 `megolmDecrypt500Events`, `toDevice100RoomKeys`, `keyShare1000Devices`,
 `backupVersionChange400kSessions`, `backupUploadChunk`, `restore20kSessions`,
 `import300MBExport` (resident memory), `coldStartZeroDecryptions`,
-`redecrypt200OnLateKey`, `fourHundredForwardedKeysDecryptAtMostTwoHundredInline`. Budgets in 1.33; 10% regression fails the run.
+`redecrypt200OnLateKey`, `fourHundredForwardedKeysDecryptAtMostTwoHundredInline`. Targets in 1.33, reported only; each run still checks its counts, and the count rows gate in `DecryptionCountTests` (CR-W13-26).
 `fourHundredForwardedKeysDecryptAtMostTwoHundredInline` has no time budget
 of its own: every run checks exactly 200 events decrypted inline and 200
 sessions deferred to `e2ee.redecrypt`, and its time is gated on the
@@ -3829,7 +3884,7 @@ From DC:
 | D11 | The post-commit `CommitObserver` of DC 15 on the owner's writer, so EI's `CustodyMirror` starts the Keychain watermark write right after a commit that advanced the watermark; `StoreIdentity` keeps carrying `commitSeq` for diagnostics only | 1.7 |
 | D12 | Media send steps that use the staged ciphertext and the `EncryptedFile` from the command payload (DC 12.5): upload it as-is when the decision is `encrypt`, decrypt it into a temporary file for the upload when the decision is `plaintext`; no `encryptAttachment` step | 1.29 |
 | D13 | `EncryptedEventSource` (declared in FabricE2EE's `DecryptionSources` with `EventMembershipSource`, which is D1's membership at an event, PN's `NotificationRelevance` and the key backup's `SessionBackupStatus`): the stored encrypted events among a set of `event_nid`s with their container room, read inside the writer transaction, so a late key and `e2ee.redecrypt` decrypt events of earlier transactions | 1.20 |
-| D14 | In-room verification (1.24): `VerificationRoomTransport` implemented by DC's `VerificationRoomSends` (the request into the user's direct chat, creating it through `sync.openDM` when there is none, and every flow event on the room's verification lane, encrypted with `SendPurpose.verification(peer:)`; the request's event ID handed to `recordInRoomRequest` in the send's recording transaction); inside each room savepoint of a stream response, after decryption, every event the merge placed in main that is an `m.room.message` request or an `m.key.verification.*` event (decrypted, with the envelope's cleartext `m.relates_to`) handed in timeline order to `receiveInRoom`; a verification send's definitive failure handed back through `SendRoomEventKind.failing` (`VerificationLaneFailures`): `report(.sendFailed(reason), to: flow)` for a flow event, with the flow's later queued events discarded, `recordUnsentInRoomRequest(to:chat:reason:)` for a request (`chat: .room(room)`), and a `sync.openDM` for a request that fails for good handed back through `OpenDMKind.failing` (`chat: .notCreated` before the room exists) | 1.24, CR-W7-9, CR-W7-10 |
+| D14 | In-room verification (1.24): `VerificationRoomTransport` implemented by DC's `VerificationRoomSends` (the request into the user's direct chat, creating it through `sync.openDM` when there is none, and every flow event on the room's verification lane, encrypted with `SendPurpose.verification(peer:)`; the request's event ID handed to `recordInRoomRequest` in the send's recording transaction; `ownRequest(to:in:)` answering from the room's send rows whether a request of this device to that user is queued or in flight with its event ID not recorded, the only case in which an in-room event of an unknown flow is kept, CR-W7-24); inside each room savepoint of a stream response, after decryption, every event the merge placed in main that is an `m.room.message` request or an `m.key.verification.*` event (decrypted, with the envelope's cleartext `m.relates_to`) handed in timeline order to `receiveInRoom`; a verification send's definitive failure handed back through `SendRoomEventKind.failing` (`VerificationLaneFailures`): `report(.sendFailed(reason), to: flow)` for a flow event, with the flow's later queued events discarded, `recordUnsentInRoomRequest(to:chat:reason:)` for a request (`chat: .room(room)`), and a `sync.openDM` for a request that fails for good handed back through `OpenDMKind.failing` (`chat: .notCreated` before the room exists) | 1.24, CR-W7-9, CR-W7-10 |
 | D15 | The guest profile's DC parts (DC 9.10): receipts, the fully-read marker and the marked-unread flag held locally, held direct acceptances, no `m.recent_emoji` record, joins through `POST /rooms/{roomId}/join`, invites, removals, bans and unbans through `PUT /rooms/{roomId}/state/m.room.member/{userId}` with no `e2ee.shareHistory` dependency, redaction through `PUT /send`, absent rooms settled from the own member state, thread gaps filled through `/messages` or closed from stored rows, a tombstone's successor joined by room ID with the held direct flag copied and no shared-document edit, the wording of a leave the guest's own server wrote for it when its room stops allowing guests, the publication of what was held when the upgrade's member owner starts, and `sync.carryHeld` from a store retired `replacedAtUpgrade` | 1.36 |
 
 From PN:

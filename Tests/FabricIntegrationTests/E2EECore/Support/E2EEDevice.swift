@@ -131,7 +131,7 @@ final class E2EEDevice: Sendable {
     /// An engine over this device's store and kinds.
     private func makeEngine() -> IntentEngine {
         IntentEngine(
-            writer: store.writer, readers: store.readers, feed: store.feed, kinds: kinds, conditions: AlwaysOnline(),
+            writer: store.writer, readers: store.readers, feed: store.feed, kinds: kinds, conditions: AlwaysOnline(), time: .system,
             jitter: .none)
     }
 }
@@ -181,8 +181,8 @@ struct AlwaysOnline: WorkConditions {
     }
 
     /// No changes.
-    func events() -> AsyncStream<WorkConditionEvent> {
-        AsyncStream { $0.finish() }
+    func events() -> TrackedStream<WorkConditionEvent> {
+        .ended()
     }
 }
 
