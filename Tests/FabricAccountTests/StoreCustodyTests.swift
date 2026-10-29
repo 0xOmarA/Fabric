@@ -76,7 +76,8 @@ struct StoreCustodyTests {
         }
         #expect(slotReason == fault.reason)
         #expect(readReason == fault.reason)
-        #expect(fixture.keychain.counts.writes == writesBefore)
+        #expect(writesBefore == 0)
+        #expect(fixture.keychain.counts.writes == 0)
         #expect(fixture.keychain.value(of: fixture.item) == itemBefore)
         try #expect(fixture.storeDigest() == digestBefore)
         #expect(rowAfter == rowBefore)
