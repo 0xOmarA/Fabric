@@ -1,14 +1,15 @@
 package import FabricAPI
 import FabricCore
 import FabricJSON
+import FabricTestServer
 import Foundation
 
 /// The conformance that `FakeRequestSender` names in its own documentation (PLAN W0.6 hand-off): now that
 /// FabricAPI declares `RequestSender` and `Endpoint`, an endpoint is mapped to a `FakeRequest` (method, path
 /// with query, body bytes) and the scripted answer back to a typed `Received` value, so code under test
-/// that takes a `RequestSender` runs against a script. The classification of scripted HTTP errors follows
-/// ES 1.3.4 in the cases the unit tests of other packages need; the real rules and their tests are
-/// FabricNet's `FailureClassifier`.
+/// that takes a `RequestSender` runs against a script. Scripted HTTP errors are classified as `MemoryHomeserver`
+/// classifies them (`ServerAnswerClassification`, ES 1.3.4 in the cases the unit tests of other packages need); the
+/// real rules and their tests are FabricNet's `FailureClassifier`.
 extension FakeRequestSender: RequestSender {
     /// Records the request the endpoint renders and answers it from the script; a held request waits for the test's
     /// answer, and its cancellation is `NetworkFailure.cancelled`.
@@ -83,25 +84,9 @@ extension FakeRequestSender: RequestSender {
         }
     }
 
-    /// Classifies a scripted HTTP error answer: the status first, then the Matrix error body.
+    /// Classifies a scripted HTTP error answer as the memory homeserver does: the status first, then the Matrix error
+    /// body.
     private static func classify(status: Int, body: Data) -> NetworkFailure {
-        let document = try? JSONDocument.parse([UInt8](body))
-        let flows = document.flatMap { try? UIAChallenge(json: $0.root) }
-        let error = document.flatMap { try? MatrixErrorBody(json: $0.root) }
-        switch (status, flows, error?.kind) {
-        case (429, _, .some(.limitExceeded(let delay))): return .rateLimited(retryAfter: delay.duration)
-        case (429, _, _): return .rateLimited(retryAfter: nil)
-        case (501, _, _): return .rejected(.unrecognized, status: status)
-        case (500...599, _, _): return .serverUnavailable(status: status)
-        case (401, .some(let challenge), _): return .interactiveAuthRequired(challenge)
-        case (_, _, .some(.unknownToken(let softLogout))):
-            return .authentication(.tokenRejected(generation: .initial, softLogout: softLogout))
-        case (_, _, .some(.userLocked)): return .authentication(.accountRestricted(.locked, reason: error?.message))
-        case (_, _, .some(.userSuspended)): return .authentication(.accountRestricted(.suspended, reason: error?.message))
-        case (_, _, .some(let kind)): return .rejected(kind, status: status)
-        case (401, _, _): return .authentication(.tokenRejected(generation: .initial, softLogout: .hard))
-        case (404, _, _), (405, _, _): return .rejected(.unrecognized, status: status)
-        default: return .rejected(.noMatrixBody, status: status)
-        }
+        ServerAnswerClassification.failure(status: status, body: [UInt8](body))
     }
 }

@@ -4240,6 +4240,20 @@ snapshot's and a transaction's own steps. `WorkScaling.expectIndependent` and
 return a verdict whose `violations` name each size that broke the bound; a
 test asserts `verdict.violations == []`.
 
+The memory homeserver (`MemoryHomeserver` in FabricTestServer, docs/TESTING.md
+2 "Servers", CR-W13-43) is the in-process server: it runs on a manual clock of
+its own and parks every request until the test, a scripted answer, a stateful
+route or the long-poll rule answers it, so a parked request is a tracked wait
+and nothing resolves without a stimulus. A `/sync` with `since` is answered
+empty (`next_batch` kept at `since`) when the server clock passes its
+`timeout`. Its request log counts exactly and wakes `awaitRequest` on arrival;
+calls from a dead crash-world incarnation are dropped; answers carry the
+server clock's `Date` and the shaping a quirk case asks for (`unsigned.age`,
+omitted fields, lazy members). Components that take a `RequestSender` use
+`sender(time:)` with their own time source, which stamps their receipts (the
+server clock only dates the answers); runtime and app compositions reach it
+through FabricNet's real coordinator over `MemoryTransport` (FabricTestDoubles).
+
 #### 1.13.6 The runner
 
 `scripts/test.sh <suite> [--coverage] [-- extra swift test arguments]`, suites
