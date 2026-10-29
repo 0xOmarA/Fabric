@@ -18,17 +18,17 @@ struct AccountOperationPermissionTests {
     /// grant.
     @Test func withheldOperationsSendNothingAndFailNotPermittedByServer() async throws {
         // Arrange
-        let password = try await OperationKindFixture.make(
+        let password = try OperationKindFixture.make(
             facts: FixedServerFacts(ServerFactsExamples.policy(capabilities: ServerCapabilities(changePassword: BooleanCapability(enabled: false)))))
-        let contacts = try await OperationKindFixture.make(
+        let contacts = try OperationKindFixture.make(
             facts: FixedServerFacts(ServerFactsExamples.policy(capabilities: ServerCapabilities(threePidChanges: BooleanCapability(enabled: false)))))
-        let profile = try await OperationKindFixture.make(
+        let profile = try OperationKindFixture.make(
             facts: FixedServerFacts(
                 ServerFactsExamples.policy(
                     versions: ["v1.15"], capabilities: ServerCapabilities(profileFields: ProfileFieldsCapability(enabled: true, disallowed: ["avatar_url"])))))
-        let moderation = try await OperationKindFixture.make(
+        let moderation = try OperationKindFixture.make(
             facts: FixedServerFacts(ServerFactsExamples.policy(capabilities: ServerCapabilities(accountModeration: AccountModerationCapability(lock: true)))))
-        let none = try await OperationKindFixture.make()
+        let none = try OperationKindFixture.make()
         let bob = try UserId("@bob:example.org")
 
         // Act
@@ -64,7 +64,7 @@ struct AccountOperationPermissionTests {
     /// account.
     @Test func allowedOperationsAreSentNextToWithheldOnes() async throws {
         // Arrange
-        let fixture = try await OperationKindFixture.make(
+        let fixture = try OperationKindFixture.make(
             facts: FixedServerFacts(
                 ServerFactsExamples.policy(
                     capabilities: ServerCapabilities(
@@ -94,7 +94,7 @@ struct AccountOperationPermissionTests {
     @Test func oauthServerWithholdsTheNativeAccountActions() async throws {
         // Arrange
         let metadata = try ServerFactsExamples.oauth(page: "https://account.example.org/", actions: [.accountDeactivate, .deviceDelete])
-        let fixture = try await OperationKindFixture.make(facts: FixedServerFacts(ServerFactsExamples.policy(metadata: metadata)))
+        let fixture = try OperationKindFixture.make(facts: FixedServerFacts(ServerFactsExamples.policy(metadata: metadata)))
         fixture.sender.script(.updateDevice, .value(JSONObject()))
         let old = try DeviceId("OLDLAPTOP")
 
@@ -119,7 +119,7 @@ struct AccountOperationPermissionTests {
     /// which withholds the change, so `/versions` is never needed and `POST /account/password` never goes out.
     @Test func unrecordedFactsAreReadOnceBeforeTheRequest() async throws {
         // Arrange
-        let fixture = try await OperationKindFixture.make(facts: FixedServerFacts.neverRecorded)
+        let fixture = try OperationKindFixture.make(facts: FixedServerFacts.neverRecorded)
         fixture.sender.script(.getVersions, .value(SupportedVersions(versions: ["v1.16"])))
         fixture.sender.script(.getCapabilities, .value(ServerCapabilities(changePassword: BooleanCapability(enabled: false))))
         fixture.sender.script(.getAuthMetadata, .failure(.rejected(.unrecognized, status: 404)))
@@ -138,7 +138,7 @@ struct AccountOperationPermissionTests {
     /// engine as the request would be) and the request is not sent on a guess.
     @Test func unreadableFactsFailTheStepWithoutSending() async throws {
         // Arrange
-        let fixture = try await OperationKindFixture.make(facts: FixedServerFacts.neverRecorded)
+        let fixture = try OperationKindFixture.make(facts: FixedServerFacts.neverRecorded)
         fixture.sender.script(.getAuthMetadata, .failure(.connectivity(.noPath)))
         let kind = AccountOperationKind<AdministrativeContactOperation>(context: fixture.context)
 

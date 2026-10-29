@@ -36,7 +36,7 @@ package struct ServerFactsLoop: SupervisedLoop {
     /// writer is fenced.
     package func run(liveness: LivenessReporter) async throws(LoopExit) {
         let events = parts.conditions.subscribe()
-        let awake = MeasuredClock(parts.awake)
+        let awake = OpenedClock(parts.awake, activity: Activity.current)
         let moments = RefreshMoments()
         do {
             try await refresh()
@@ -83,12 +83,12 @@ package struct ServerFactsLoop: SupervisedLoop {
 
     /// The app's timer: a periodic trigger once 6 hours of awake time passed since the later of the last refresh and the
     /// last trigger, so a refresh still running when the timer fires never makes it fire again at once.
-    private static func tick(awake: MeasuredClock, moments: RefreshMoments, sink: AsyncStream<FactsTrigger>.Continuation) async {
+    private static func tick(awake: OpenedClock, moments: RefreshMoments, sink: AsyncStream<FactsTrigger>.Continuation) async {
         var fired = Duration.zero
         while !Task.isCancelled {
             let reading = max(moments.last, fired) + ServerFactsSchedule.appPeriod
             do {
-                try await awake.sleep(until: reading)
+                try await awake.sleep(until: ClockReading(sinceOrigin: reading))
             } catch {
                 return
             }

@@ -218,17 +218,6 @@ private struct SwitchState {
     var starts = 0
 }
 
-/// A fixed sealing key.
-struct FixedKey: SealingKeyProvider {
-    /// The key.
-    func currentSealingKey() -> SealingKeyRead {
-        guard let key = try? SealingKey(SecretBytes(Array(repeating: 9, count: 32))) else {
-            return .unavailable(.interactionRequired)
-        }
-        return .available(key)
-    }
-}
-
 /// Every stored checklist row.
 enum BootstrapRowsProbe: StoreQuery {
     /// All rows.

@@ -14,7 +14,7 @@ package import FabricWork
 /// | `fetchEncryptionState` | remote read | `GET /state/m.room.encryption/` (C86) |
 /// | `fetchMembers` | remote read | `GET /members?at=` (C17) |
 /// | `checkLimits` | local | `m.upload.size` before any byte moves (C91) |
-/// | `createMedia`, `uploadThumbnail`, `uploadFile` | remote | the staged ciphertext as-is for an encrypted room, decrypted into a 0600 temporary file for one confirmed unencrypted (C94); a server answering `create` with `M_UNRECOGNIZED` gets `POST /upload` for each part (ES 1.3.8) |
+/// | `createMedia`, `uploadThumbnail`, `uploadFile` | remote | the staged ciphertext as-is for an encrypted room, decrypted into a 0600 temporary file for one confirmed unencrypted (C94); a server answering `create` with `M_UNRECOGNIZED` gets `POST /upload` for each part (ES 1.3.8); an expired media ID is replaced once (R181) |
 /// | `prepareShares` | local, readiness-gated | EI's `prepareShares`; waits as EI's recheck says |
 /// | `encrypt` / `freeze` | local, `.freezesRequest` | runs only when the `PUT` can go out at once (custody mirror writable, key shares settled); commits the exact bytes and, for ciphertext, the custody watermark (C34) |
 /// | `transmit` | remote | waits for `CustodyMirror.ensure(atLeast:)`, then `PUT /send/{type}/{txnId}` with the committed bytes; its recording is DC's `record` step. `400 M_DUPLICATE_ANNOTATION` on an annotation means the user already reacted with that key: the item settles as done and leaves the lane |
@@ -44,8 +44,10 @@ package struct SendRoomEventKind: IntentKind {
     /// build that knows only version 1 neither runs nor writes a version 2 payload (backbone 4.2), so it never
     /// sends a verification event without handing its request's event ID to EI. Version 3 adds the upload state
     /// `direct` (`POST /upload` for a server that does not recognise `create`, CR-W7-13), which a version 2 build
-    /// could not decode.
-    package static let payloadVersions = DeclaredPayloadVersions(oldestReadable: 1, current: 3)
+    /// could not decode. Version 4 adds a reserved media ID's `unused_expires_at` (`"expires"`) and a part's renewal
+    /// after an expired ID (`"renewal"`, R181): a version 3 payload reads with no expiry and its IDs original, and a
+    /// version 3 build never runs a version 4 payload, whose replaced ID it would not bound.
+    package static let payloadVersions = DeclaredPayloadVersions(oldestReadable: 1, current: 4)
 
     /// The steps' dependencies.
     let context: SendContext
@@ -144,7 +146,11 @@ package struct SendRoomEventKind: IntentKind {
     }
 
     /// The same bytes and transaction ID again (backbone 4.5): reads are read again, an upload goes to the same
-    /// media ID, and the `PUT` is deduplicated by its transaction ID.
+    /// media ID, and the `PUT` is deduplicated by its transaction ID. A media ID the server let expire (its
+    /// `unused_expires_at` passed on the homeserver's clock, or the upload answered `404 M_NOT_FOUND`) is not resent
+    /// to: the part gets a new ID from `createMedia` once, a thumbnail is re-created rather than skipped, and a
+    /// replacement that expires too fails the file (and leaves the thumbnail out) unless the user's Try Again came since
+    /// (R181).
     package func resumption(of step: SendRoomEventStep) -> Resumption<SendRoomEventStep> {
         .resendCommittedBytes
     }
@@ -200,14 +206,17 @@ package enum SendResponse: Sendable {
     case encryptionState(EncryptionStateAnswer)
     /// The room's member events.
     case members([ReceivedEvent])
-    /// A media ID reserved for the next file.
-    case created(MxcUri)
+    /// A media ID reserved for the next file, with its expiry.
+    case created(ReservedMedia)
     /// The server does not recognise `create`: every file still without a media ID goes up with `POST /upload`.
     case createUnrecognized
     /// The file or thumbnail now lives at this URI.
     case uploaded(MxcUri)
     /// The thumbnail upload was refused; the message goes out without it (C91).
     case thumbnailSkipped
+    /// The part's reserved media ID expired (`unused_expires_at` passed, or `404 M_NOT_FOUND` on its `PUT`): the
+    /// recording reserves a new one once (R181).
+    case mediaExpired
     /// The server's event ID for the `PUT`.
     case sent(EventId)
     /// The server refused an annotation with `400 M_DUPLICATE_ANNOTATION` (`event_annotations.md`, "Avoiding duplicate

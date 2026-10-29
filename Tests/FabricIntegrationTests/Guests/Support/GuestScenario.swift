@@ -215,7 +215,7 @@ final class GuestScenario: Sendable {
             board: board, attention: AttentionSource(idle: ScenarioInput(), time: .system), time: .system, build: BuildStamp(bytes: [9, 1]),
             renderer: NotificationTextRenderer(resolver: L10nResolver(translations: [:])),
             vocabulary: ProjectionVocabulary(spoiler: "spoiler", hiddenSpoiler: "hidden", quote: "quote", codeBlock: "code", listItem: "item"),
-            temporary: TemporaryPlaintextRoot(url: try TestScratch.newFolder(named: "plaintext")), uploadLimit: UnknownUploadLimit(),
+            temporary: TemporaryPlaintextRoot(url: try TestScratch.newFolder(named: "plaintext")),
             deliveredList: .shared, probe: NoHolderProbe(), resources: ResourceCensus(activity: .untracked))
         return GuestScenario(
             instance: instance, proxy: proxy, coordinator: coordinator, homeserver: homeserver, paths: paths, keychain: keychain,

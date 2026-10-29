@@ -7,44 +7,60 @@ internal import os
 /// The role locks of backbone 3.1 and 3.3, over `flock` (F1): `app.lock`, held exclusively by the running UI role
 /// for its life and probed with `LOCK_SH` by the agent, and `agent.lock`, the agent singleton's. A lock binds to its
 /// open file description, so it holds across `SIGSTOP` and the kernel releases it when its holder dies; blocking
-/// waits run on a dedicated thread, never the cooperative pool (backbone 6.1). `flock` takes integers only, so no
-/// `unsafe` code is needed.
+/// waits run on a dedicated thread, never the cooperative pool (backbone 6.1), and are external waits of the activity
+/// (backbone 3.7). A non-blocking attempt returns at once, so it runs on the calling task, and the app lock's retries
+/// sleep on the injected continuous clock: a test on a manual clock moves through the retry window by advancing it.
+/// `flock` takes integers only, so no `unsafe` code is needed.
 ///
 /// ```swift
-/// switch await RoleLock.acquireApp(paths, retryFor: .milliseconds(500)) { ... }   // the UI role's instanceLock
+/// switch await RoleLock.acquireApp(paths, retryFor: .milliseconds(500), time: time) { ... }   // the UI role's instanceLock
 /// if RoleLock.isAppRunning(paths) { yield() }                                     // the agent, at every boundary
 /// await RoleLock.waitForAppToQuit(paths)                                          // the agent's standby
 /// ```
 package enum RoleLock {
-    /// Takes `app.lock` exclusively, retrying for `retryFor` (the agent probes it with `LOCK_SH`, PN 1.13); a lock
-    /// still held after that means another UI instance runs.
-    package static func acquireApp(_ paths: FabricPaths, retryFor: Duration) async -> RoleLockAttempt {
-        await DedicatedLockThread.run {
-            let deadline = ContinuousClock.now + retryFor
-            while true {
-                switch lock(paths.appLock, operation: LOCK_EX | LOCK_NB) {
-                case .locked(let handle):
-                    return .acquired(HeldRoleLock(handle: handle))
-                case .held:
-                    guard ContinuousClock.now < deadline else {
-                        return .heldByAnotherInstance
-                    }
-                    Thread.sleep(forTimeInterval: 0.02)
-                case .failed(let code):
-                    return .failed(errno: code)
+    /// How long a held `app.lock` waits between two attempts.
+    package static let appRetryInterval: Duration = .milliseconds(20)
+
+    /// Takes `app.lock` exclusively, retrying for `retryFor` of `time`'s continuous clock (the agent probes it with
+    /// `LOCK_SH`, PN 1.13); a lock still held after that means another UI instance runs.
+    ///
+    /// It tries at once and then every `appRetryInterval`, and once more exactly when `retryFor` has passed, so a holder
+    /// that quits within the window is always found gone. A cancelled caller stops retrying and is told the lock is held,
+    /// which it was at the last attempt.
+    package static func acquireApp(_ paths: FabricPaths, retryFor: Duration, time: TimeSource) async -> RoleLockAttempt {
+        let clock = OpenedClock.continuous(of: time)
+        let deadline = clock.now.advanced(by: retryFor)
+        while true {
+            switch lock(paths.appLock, operation: LOCK_EX | LOCK_NB) {
+            case .locked(let handle):
+                return .acquired(HeldRoleLock(handle: handle))
+            case .held:
+                guard clock.now < deadline else {
+                    return .heldByAnotherInstance
                 }
+                do {
+                    try await clock.sleep(until: min(clock.now.advanced(by: appRetryInterval), deadline))
+                } catch {
+                    return .heldByAnotherInstance
+                }
+            case .failed(let code):
+                return .failed(errno: code)
             }
         }
     }
 
+    /// `acquireApp(_:retryFor:time:)` on the system clocks, for the callers that do not inject their clocks into the lock
+    /// yet (FabricHost's role start until H-CLOCK, the agent bundle's system test) until they pass theirs.
+    package static func acquireApp(_ paths: FabricPaths, retryFor: Duration) async -> RoleLockAttempt {
+        await acquireApp(paths, retryFor: retryFor, time: .system)
+    }
+
     /// Takes `agent.lock` exclusively without waiting (PN 1.2.4: a second agent instance exits).
     package static func acquireAgent(_ paths: FabricPaths) async -> RoleLockAttempt {
-        await DedicatedLockThread.run {
-            switch lock(paths.agentLock, operation: LOCK_EX | LOCK_NB) {
-            case .locked(let handle): .acquired(HeldRoleLock(handle: handle))
-            case .held: .heldByAnotherInstance
-            case .failed(let code): .failed(errno: code)
-            }
+        switch lock(paths.agentLock, operation: LOCK_EX | LOCK_NB) {
+        case .locked(let handle): .acquired(HeldRoleLock(handle: handle))
+        case .held: .heldByAnotherInstance
+        case .failed(let code): .failed(errno: code)
         }
     }
 
@@ -212,12 +228,13 @@ private enum FlockResult {
     case failed(Int32)
 }
 
-/// Blocking lock work on a thread of its own, so `flock` waits never occupy the cooperative pool (backbone 6.1).
+/// Blocking lock work on a thread of its own, so `flock` waits never occupy the cooperative pool (backbone 6.1); the
+/// caller waits on it as an external wait (backbone 3.7), since only the lock's holder ends it.
 private enum DedicatedLockThread {
     /// Runs `work` on a new thread and resumes with its result.
     static func run<Result: Sendable>(_ work: @escaping @Sendable () -> Result) async -> Result {
-        await withCheckedContinuation { continuation in
-            let thread = Thread { continuation.resume(returning: work()) }
+        await ExternalWait.wait(on: "runtime.rolelock") { (resumer: TrackedResumer<Result, Never>) in
+            let thread = Thread { resumer.resume(returning: work()) }
             thread.name = "app.fabric.runtime.rolelock"
             thread.start()
         }

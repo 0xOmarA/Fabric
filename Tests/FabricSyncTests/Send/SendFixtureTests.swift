@@ -102,6 +102,21 @@ struct SendFixtureTests {
         },
     ]
 
+    /// Version 4 payloads of `sync.sendRoomEvent` (R181), frozen at release: a reserved media ID with its
+    /// `unused_expires_at` and a part whose ID replaced an expired one; and the first payloads of `sync.setRoomPhoto` and
+    /// its command (R184).
+    static let releasedVersionFour: [Fixture] = [
+        Fixture(name: "sendRoomEvent media with expiry and renewal", json: #"{"room":"!r:x.test","lane":"room","txn":"fabA","type":"m.room.message","target":{"target":"none"},"media":{"mode":"plaintext","file":{"staged":\#(Self.staged),"state":{"upload":"created","uri":"mxc://x.test/m2","expires":1700000086400},"renewal":"replaced"},"thumbnail":{"thumbnail":"file","upload":{"staged":\#(Self.staged),"state":{"upload":"pending"},"renewal":"replaced"}}},"stage":{"stage":"fresh"}}"#) {
+            try SendRoomEventPayload(json: $0).jsonValue()
+        },
+        Fixture(name: "setRoomPhoto", json: #"{"command":{"room":"!r:x.test","image":\#(Self.staged),"w":64,"h":48},"upload":{"staged":\#(Self.staged),"state":{"upload":"created","uri":"mxc://x.test/p1"}}}"#) {
+            try SetRoomPhotoPayload(json: $0).jsonValue()
+        },
+        Fixture(name: "setRoomPhoto command", json: #"{"room":"!r:x.test","image":\#(Self.staged)}"#) {
+            try SetRoomPhotoCommand(json: $0).jsonValue()
+        },
+    ]
+
     /// A staged file's payload form: a leaf name, the size and MIME type, and a 32-byte key, IV and hash.
     private static let staged =
         #"{"name":"0123abcd","size":10,"mimetype":"image/png","key":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA","iv":"AAAAAAAAAAAAAAAAAAAAAA","sha256":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}"#
@@ -130,6 +145,40 @@ struct SendFixtureTests {
 
         // Assert
         #expect(encoded == (try document.root.value()))
+    }
+
+    /// Each version 4 payload decodes into the value it encodes back to, its expiry and renewal kept.
+    @Test(arguments: releasedVersionFour)
+    func versionFourPayloadDecodesIntoTheValueItEncodes(_ fixture: Fixture) throws {
+        // Arrange
+        let document = try JSONDocument.parse(Array(fixture.json.utf8))
+
+        // Act
+        let encoded = try fixture.roundTrip(document.root)
+
+        // Assert
+        #expect(encoded == (try document.root.value()))
+    }
+
+    /// A media payload written before version 4 reads its reserved media ID with no expiry and as the original one, so
+    /// it is uploaded to as before and may still be replaced once; this build writes version 4 and reads from version 1.
+    @Test func mediaPayloadBeforeVersionFourReadsWithoutExpiryAsAnOriginalId() throws {
+        // Arrange
+        let fixture = try #require(Self.released.first { $0.name == "sendRoomEvent media" })
+        let document = try JSONDocument.parse(Array(fixture.json.utf8))
+
+        // Act
+        let payload = try SendRoomEventKind.decodePayload(document.root, version: try PayloadVersion(3))
+        let versions = SendRoomEventKind.payloadVersions
+
+        // Assert
+        guard case .files(let uploads) = payload.media else {
+            Issue.record("no files: \(payload.media)")
+            return
+        }
+        #expect(uploads.file.state == .created(ReservedMedia(uri: try MxcUri("mxc://x.test/m1"), expiry: .unstated)))
+        #expect(uploads.file.renewal == .original)
+        #expect(versions == DeclaredPayloadVersions(oldestReadable: 1, current: 4))
     }
 
     /// A staged file whose name could leave the staging folder is refused when its payload is read.

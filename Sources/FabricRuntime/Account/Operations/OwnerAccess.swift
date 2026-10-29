@@ -51,8 +51,8 @@ package struct OwnerAccess: Sendable {
         self.feed = feed
     }
 
-    /// The account's runtime while this process owns it, waiting up to `ownerWait` for an acquisition under way; nil when
-    /// the account is not owned here by then.
+    /// The account's runtime while this process owns it, waiting up to `ownerWait` of `time`'s continuous clock for an
+    /// acquisition under way; nil when the account is not owned here by then.
     package func runtime() async -> AccountRuntime? {
         if let runtime = await coordinator.runtime(of: account) {
             return runtime
@@ -60,12 +60,13 @@ package struct OwnerAccess: Sendable {
         let coordinator = coordinator
         let account = account
         let feed = feed
-        return await withTaskGroup(of: AccountRuntime?.self) { group in
-            group.addTask {
+        let clock = OpenedClock.continuous(of: time)
+        return await withTrackedTaskGroup(in: time.activity, of: AccountRuntime?.self) { group in
+            group.addTask("ownerAccess.owner") {
                 await CommitWait.until(feed: feed) { await coordinator.runtime(of: account) }
             }
-            group.addTask {
-                try? await Task.sleep(for: Self.ownerWait)
+            group.addTask("ownerAccess.bound") {
+                try? await clock.sleep(for: Self.ownerWait)
                 return nil
             }
             let first = await group.next() ?? nil

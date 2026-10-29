@@ -16,11 +16,10 @@ struct JoinedRoomsReconciliationTests {
         // Arrange
         let local = try await Self.engineWithTwoJoinedRooms()
         local.server.answer(since: nil, with: .body(SyntheticSync.response(nextBatch: "fresh")))
-        local.server.answer(since: "fresh", with: .body(SyntheticSync.response(nextBatch: "fresh")))
         local.server.answerJoinedRooms([Self.kept])
 
         // Act
-        try await local.sync { snapshot throws(StoreFailure) in try Self.membership(of: Self.gone, snapshot) == .left }
+        try await local.apply(through: "fresh")
         let kept = try await local.read { snapshot throws(StoreFailure) in try Self.membership(of: Self.kept, snapshot) }
         let gone = try await local.read { snapshot throws(StoreFailure) in try Self.membership(of: Self.gone, snapshot) }
 
@@ -37,13 +36,9 @@ struct JoinedRoomsReconciliationTests {
         let probe = ContextProbe()
         let local = try await Self.engineWithTwoJoinedRooms(probes: [probe])
         local.server.answer(since: nil, with: .body(SyntheticSync.response(nextBatch: "fresh")))
-        local.server.answer(since: "fresh", with: .body(SyntheticSync.response(nextBatch: "fresh")))
-        let server = local.server
 
         // Act
-        _ = try await local.run(observer: LoopObserver(), time: .system) {
-            server.requests.contains { $0.since?.rawValue == "fresh" }
-        }
+        try await local.apply(through: "fresh")
         let kept = try await local.read { snapshot throws(StoreFailure) in try Self.membership(of: Self.kept, snapshot) }
         let gone = try await local.read { snapshot throws(StoreFailure) in try Self.membership(of: Self.gone, snapshot) }
 
@@ -61,14 +56,10 @@ struct JoinedRoomsReconciliationTests {
         let local = try await Self.engineWithTwoJoinedRooms()
         local.server.answer(
             since: nil, with: .body(SyntheticSync.response(nextBatch: "fresh", joined: [Self.joinedRoom(Self.kept), Self.joinedRoom(Self.gone)])))
-        local.server.answer(since: "fresh", with: .body(SyntheticSync.response(nextBatch: "fresh")))
         local.server.answerJoinedRooms([])
-        let server = local.server
 
         // Act
-        _ = try await local.run(observer: LoopObserver(), time: .system) {
-            server.requests.contains { $0.since?.rawValue == "fresh" }
-        }
+        try await local.apply(through: "fresh")
         let kept = try await local.read { snapshot throws(StoreFailure) in try Self.membership(of: Self.kept, snapshot) }
         let gone = try await local.read { snapshot throws(StoreFailure) in try Self.membership(of: Self.gone, snapshot) }
 
@@ -90,12 +81,7 @@ struct JoinedRoomsReconciliationTests {
     private static func engineWithTwoJoinedRooms(probes: [any Projection] = []) async throws -> LocalEngine {
         let local = try await LocalEngine.make(probes: probes)
         local.server.answer(since: nil, with: .body(SyntheticSync.response(nextBatch: "s1", joined: [joinedRoom(kept), joinedRoom(gone)])))
-        local.server.answer(since: "s1", with: .body(SyntheticSync.response(nextBatch: "s1")))
-        try await local.sync { snapshot throws(StoreFailure) in
-            let first = try membership(of: kept, snapshot)
-            let second = try membership(of: gone, snapshot)
-            return first == .joined && second == .joined
-        }
+        try await local.apply(through: "s1")
         try await local.storePosition(token: "s1", epoch: 1, digest: Array(repeating: 7, count: 32))
         return local
     }
