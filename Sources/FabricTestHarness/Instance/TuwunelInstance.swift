@@ -218,7 +218,7 @@ package actor TuwunelInstance {
     }
 
     /// Ends the server (its lifeline closes: tuwunel gets `SIGTERM`, then `SIGKILL` after
-    /// `ManagedProcess.shutdownGrace`), and once it is gone puts the slot back (into the test's reservation or the
+    /// its `ProcessSpec.lifelineGrace`), and once it is gone puts the slot back (into the test's reservation or the
     /// pool) and deletes the instance folder unless `retaining` keeps it or `FABRIC_KEEP_RUN_DIRS=1` asks to. A
     /// cancelled task stops the server all the same.
     package func stop(retaining: DirectoryRetention = .discard) async {
