@@ -11,16 +11,19 @@ import Testing
 /// costs what the chunk changed, never what the room holds. The work is counted in SQLite virtual-machine
 /// steps (`WriteTransaction.projectionSteps`), not timed, so the check is exact in every build: a projection
 /// that reads the whole room (a full recompute of member names, a scan for the commit's member rows, a count
-/// of every member) visits more rows in the larger room and fails it.
-@Suite(.serialized, .scratchDirectory)
+/// of every member) visits more rows in the larger room and fails it. The rooms are 250 and 2,500 members: no store
+/// runs `ANALYZE`, so query plans do not depend on table sizes, and any scan or count that grows with the room shows as
+/// a step difference at any tenfold ratio; 2,500 still crosses a fill transaction (`fillChunk`) and the member-name
+/// rebuild batch of 250.
+@Suite(.scratchDirectory)
 struct SnapshotChunkWorkTests {
-    /// The same chunk (new members, renames, a name collision and a departure) applied to rooms of 1,000 and
-    /// 20,000 members runs exactly as many projection steps in both, and both rooms' summaries and member
-    /// names equal a rebuild afterwards.
-    @Test func snapshotChunkProjectionWorkIsEqualInRoomsOfOneThousandAndTwentyThousandMembers() async throws {
+    /// The same chunk (new members, renames, a name collision and a departure) applied to rooms of 250 and 2,500
+    /// members runs exactly as many projection steps in both, and both rooms' summaries and member names equal a
+    /// rebuild afterwards.
+    @Test func snapshotChunkProjectionWorkIsEqualInRoomsOfTwoHundredFiftyAndTwoThousandFiveHundredMembers() async throws {
         // Arrange
-        let small = try await SnapshotChunkRoom.make(members: 1_000)
-        let large = try await SnapshotChunkRoom.make(members: 20_000)
+        let small = try await SnapshotChunkRoom.make(members: 250)
+        let large = try await SnapshotChunkRoom.make(members: 2_500)
 
         // Act
         let smallSteps = try await small.projectionSteps(applying: SnapshotChunkRoom.chunk(small.room))
@@ -30,7 +33,7 @@ struct SnapshotChunkWorkTests {
 
         // Assert
         #expect(smallSteps > 0)
-        #expect(largeSteps == smallSteps, "1,000 members: \(smallSteps) steps; 20,000 members: \(largeSteps) steps")
+        #expect(largeSteps == smallSteps, "250 members: \(smallSteps) steps; 2,500 members: \(largeSteps) steps")
         #expect(smallAudit.isEmpty, "\(smallAudit)")
         #expect(largeAudit.isEmpty, "\(largeAudit)")
     }
@@ -38,13 +41,13 @@ struct SnapshotChunkWorkTests {
     /// Law 11 for a room with neither a name nor an alias (DC 10.2): its name lists up to five heroes and counts
     /// the other members, which come from the maintained `room_member_count` and an index-ordered read of at
     /// most five members per membership, so one member's rename runs exactly as many projection steps in a room
-    /// of 1,000 members as in one of 20,000, and both rooms are named by their first five members by user ID
-    /// (byte order, where `:` sorts after the digits, so `@u100:` precedes `@u10:` and `@u10000:` precedes
-    /// `@u1000:`) with the rest counted.
-    @Test func unnamedRoomMemberChangeProjectionWorkIsEqualInRoomsOfOneThousandAndTwentyThousandMembers() async throws {
+    /// of 250 members as in one of 2,500, and both rooms are named by their first five members by user ID (byte
+    /// order, where `:` sorts after the digits, so `@u100:` precedes `@u10:` and `@u1000:` precedes `@u100:`) with the
+    /// rest counted.
+    @Test func unnamedRoomMemberChangeProjectionWorkIsEqualInRoomsOfTwoHundredFiftyAndTwoThousandFiveHundredMembers() async throws {
         // Arrange
-        let small = try await SnapshotChunkRoom.make(members: 1_000, name: nil)
-        let large = try await SnapshotChunkRoom.make(members: 20_000, name: nil)
+        let small = try await SnapshotChunkRoom.make(members: 250, name: nil)
+        let large = try await SnapshotChunkRoom.make(members: 2_500, name: nil)
 
         // Act
         let smallSteps = try await small.projectionSteps(applying: SnapshotChunkRoom.rename(small.room))
@@ -56,9 +59,9 @@ struct SnapshotChunkWorkTests {
 
         // Assert
         #expect(smallSteps > 0)
-        #expect(largeSteps == smallSteps, "1,000 members: \(smallSteps) steps; 20,000 members: \(largeSteps) steps")
-        #expect(smallName == .heroes(["User 0", "User 100", "User 101", "User 102", "User 103"].map(UserText.init), others: 995))
-        #expect(largeName == .heroes(["User 0", "User 10000", "User 10001", "User 10002", "User 10003"].map(UserText.init), others: 19_995))
+        #expect(largeSteps == smallSteps, "250 members: \(smallSteps) steps; 2,500 members: \(largeSteps) steps")
+        #expect(smallName == .heroes(["User 0", "User 100", "User 101", "User 102", "User 103"].map(UserText.init), others: 245))
+        #expect(largeName == .heroes(["User 0", "User 1000", "User 1001", "User 1002", "User 1003"].map(UserText.init), others: 2_495))
         #expect(smallAudit.isEmpty, "\(smallAudit)")
         #expect(largeAudit.isEmpty, "\(largeAudit)")
     }
@@ -104,7 +107,7 @@ struct SnapshotChunkRoom {
     static func chunk(_ room: ServerRoom) throws -> [Decoded<TimelineEvent>] {
         let joins = (0..<50).map { member(room, user: "@chunk\($0):server.example", membership: "join", name: "Chunk \($0)") }
         let renames = (0..<10).map { member(room, user: "@u\($0):server.example", membership: "join", name: "Renamed \($0)") }
-        let collision = member(room, user: "@twin:server.example", membership: "join", name: "User 500")
+        let collision = member(room, user: "@twin:server.example", membership: "join", name: "User 200")
         let departure = member(room, user: "@u20:server.example", membership: "leave", name: "User 20")
         return try decoded(joins + renames + [collision, departure], room: room)
     }
@@ -129,10 +132,11 @@ struct SnapshotChunkRoom {
         try await apply(events, position: .subsequent)
     }
 
-    /// The mismatches the projection audit finds in the room's summary and member names.
+    /// The mismatches the projection audit finds in the room's summary and member names: an audit of `RoomSummary`
+    /// alone, so the other projections' digests are not computed only to be dropped.
     func summaryAudit() async throws -> [ProjectionMismatch] {
-        let audit = ProjectionAudit(registry: try ProjectionRegistry(projections), readers: fixture.readers)
-        return try await audit.audit([.room(room.room)]).mismatches.filter { $0.projection == RoomSummary.name }
+        let audit = ProjectionAudit(registry: try ProjectionRegistry(projections.filter { type(of: $0).name == RoomSummary.name }), readers: fixture.readers)
+        return try await audit.audit([.room(room.room)]).mismatches
     }
 
     /// Applies `events` as one snapshot chunk, runs the projections in the same transaction and returns the

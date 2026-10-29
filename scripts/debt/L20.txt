@@ -94,7 +94,6 @@ Tests/FabricSyncTests/Normalize/Support/CursorWorkload.swift:/usr/bin/footprint 
 Tests/FabricSyncTests/Normalize/Support/CursorWorkload.swift:ChildFootprint  # U-SYNC-ENGINE: footprint, heap or rusage reading
 Tests/FabricSyncTests/Normalize/Support/CursorWorkload.swift:ChildFootprintError  # U-SYNC-ENGINE: footprint, heap or rusage reading
 Tests/FabricSyncTests/Normalize/Support/CursorWorkload.swift:CursorFootprintReport  # U-SYNC-ENGINE: footprint, heap or rusage reading
-Tests/FabricSyncTests/Repair/RepairBudgetTests.swift:RepairBudgetTests  # U-SYNC-RECEIPTS-ADMIN: measurement suite name
 Tests/FabricSyncTests/RoomListVolumeTests.swift:RoomListBudgetTests  # P-STORE-COUNTS: measurement suite name
 Tests/FabricSyncTests/Summaries/SummaryBudgetTests.swift:SummaryBudgetTests  # U-SYNC-MODEL: measurement suite name
 Tests/FabricSystemTests/AgentRole/AgentAllocatorModeTests.swift:freedMemoryLeavesTheFootprintOnlyInTheSpaceEfficientMode  # S-REAL-PROCESS: footprint, heap or rusage reading
