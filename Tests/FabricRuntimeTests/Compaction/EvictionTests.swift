@@ -12,63 +12,65 @@ import Testing
 /// main sequence, a gap with the boundary token takes their place, and nothing derived from them stays behind.
 @Suite(.scratchDirectory)
 struct EvictionTests {
-    /// 5,600 messages in sync batches of 100 (each batch's oldest event carries its `prev_batch` as page boundary),
-    /// a reaction among the oldest, the account read to the newest; the store far over a 1-byte budget. The run keeps
-    /// exactly the newest 5,000 events, the oldest item becomes a gap of cause `eviction` whose backward token is the
-    /// boundary token of the first kept event (the 601st, whose batch `prev_batch` is `h-p6`), and the evicted events
-    /// leave with their rows, search documents, relation rows and page boundaries.
+    /// The newest-kept rule at a policy's own count (production's 5,000 is pinned by `CompactionConstantsTests`, so
+    /// the rule runs here at 100 over pages of 10): 160 messages in sync batches of 10 (each batch's oldest event
+    /// carries its `prev_batch` as page boundary), a reaction among the oldest, the account read to the newest; the
+    /// store far over a 1-byte budget. The run keeps exactly the newest 100 events, the oldest item becomes a gap of
+    /// cause `eviction` whose backward token is the boundary token of the first kept event (the 61st, whose batch
+    /// `prev_batch` is `h-p6`), and the evicted events leave with their rows, search documents, relation rows and page
+    /// boundaries.
     @Test func evictionKeepsTheNewest5000AndLeavesAGapWithTheBoundaryToken() async throws {
         // Arrange
-        let store = try await CompactionStore.make()
+        let store = try await CompactionStore.make(spacing: CompactionStore.spacing(10))
         let room = try RoomId("!history:example.org")
         try await store.join(room)
-        var events = (0..<5_600).map { TestEvent.message("$h\($0)", body: "h word\($0)", at: 1_700_000_100_000 + Int64($0)) }
+        var events = (0..<160).map { TestEvent.message("$h\($0)", body: "h word\($0)", at: 1_700_000_100_000 + Int64($0)) }
         events[10] = TestEvent.reaction("$h10", to: "$h5", at: 1_700_000_100_010)
         try await store.syncBatches(events, prefix: "h", in: room)
-        try await store.read(upTo: try EventId("$h5599"), in: room)
+        try await store.read(upTo: try EventId("$h159"), in: room)
         try await store.endGapWork()
         let searchBefore = try await store.count(.searchRows)
         let relationsBefore = try await store.count(.relations)
         let eventsBefore = try await store.count(.events)
 
         // Act
-        try await store.drain(store.job(policy: CompactionStore.policy()))
+        try await store.drain(store.job(policy: CompactionStore.policy(kept: 100)))
         let main = try await store.main(of: room)
         let gap = try await store.gap(try #require(main.first?.gap))
 
         // Assert
-        #expect(main.filter { $0.kind == 1 }.count == 5_000)
+        #expect(main.filter { $0.kind == 1 }.count == 100)
         #expect(main.first?.kind == 2)
-        #expect(main.dropFirst().first?.event == "$h600")
-        #expect(main.last?.event == "$h5599")
+        #expect(main.dropFirst().first?.event == "$h60")
+        #expect(main.last?.event == "$h159")
         #expect(gap?.backward == "h-p6")
         #expect(gap?.cause == GapCause.eviction.rawValue)
         #expect(relationsBefore == 1)
         #expect(try await store.count(.relations) == 0)
-        #expect(searchBefore - (try await store.count(.searchRows)) == 599)
-        #expect(try await store.count(.boundaries) == 50)
-        #expect(eventsBefore - (try await store.count(.events)) == 600)
+        #expect(searchBefore - (try await store.count(.searchRows)) == 59)
+        #expect(try await store.count(.boundaries) == 10)
+        #expect(eventsBefore - (try await store.count(.events)) == 60)
         await store.release()
     }
 
-    /// PN 1.7.3: room A (300 messages, horizon at its first) is evicted down to its newest 50; its horizon moves to the
-    /// first kept event in the evicting transaction, and a page that brings the evicted range back places every event
-    /// below it, so none can become a notification candidate again; the page records its `end` as a boundary. Room B
-    /// has a gap whose notification gap fill is open, with 100 messages after it: the range beside that gap is never
-    /// evicted, and the gap keeps its token and its work.
+    /// PN 1.7.3, over pages of 10: room A (30 messages, horizon at its first) is evicted down to its newest 5; its
+    /// horizon moves to the first kept event in the evicting transaction, and a page that brings the evicted range back
+    /// places every event below it, so none can become a notification candidate again; the page records its `end` as a
+    /// boundary. Room B has a gap whose notification gap fill is open, with 20 messages after it: the range beside that
+    /// gap is never evicted, and the gap keeps its token and its work.
     @Test func evictionMovesTheNotifyHorizonAndNeverCrossesOpenGapWork() async throws {
         // Arrange
-        let store = try await CompactionStore.make()
+        let store = try await CompactionStore.make(spacing: CompactionStore.spacing(10))
         let roomA = try RoomId("!a:example.org")
         let roomB = try RoomId("!b:example.org")
         try await store.join(roomA)
         try await store.join(roomB)
-        let historyA = try await store.history(300, prefix: "a", in: roomA)
-        try await store.history(100, prefix: "b", in: roomB)
-        let laterB = (100..<300).map { TestEvent.message("$b\($0)", body: "b word\($0)", at: 1_700_000_200_000 + Int64($0)) }
+        let historyA = try await store.history(30, prefix: "a", in: roomA)
+        try await store.history(10, prefix: "b", in: roomB)
+        let laterB = (10..<30).map { TestEvent.message("$b\($0)", body: "b word\($0)", at: 1_700_000_200_000 + Int64($0)) }
         try await store.syncBatches(laterB, prefix: "b2", in: roomB, firstLimited: .limited)
-        try await store.read(upTo: historyA[299], in: roomA)
-        try await store.read(upTo: try EventId("$b299"), in: roomB)
+        try await store.read(upTo: historyA[29], in: roomA)
+        try await store.read(upTo: try EventId("$b29"), in: roomB)
         try await store.endGapWork()
         try await store.setHorizon(of: roomA, at: historyA[0])
         let itemsB = try await store.main(of: roomB)
@@ -78,19 +80,19 @@ struct EvictionTests {
         let boundariesBefore = try await store.count(.boundaries)
 
         // Act
-        try await store.drain(store.job(policy: CompactionStore.policy(kept: 50)))
+        try await store.drain(store.job(policy: CompactionStore.policy(kept: 5)))
         let mainA = try await store.main(of: roomA)
         let horizon = try #require(try await store.horizon(of: roomA))
         let evictionGap = try #require(mainA.first?.gap)
-        let returning = (100..<200).reversed().map { TestEvent.message("$a\($0)", body: "a word\($0)", at: 1_700_000_100_000 + Int64($0)) }
+        let returning = (10..<20).reversed().map { TestEvent.message("$a\($0)", body: "a word\($0)", at: 1_700_000_100_000 + Int64($0)) }
         let page = try await store.page(returning, into: GapID(evictionGap), end: "a-p1", in: roomA)
         let mainB = try await store.main(of: roomB)
 
         // Assert
-        let keptFrom = try #require(mainA.first { $0.event == "$a200" }?.key)
+        let keptFrom = try #require(mainA.first { $0.event == "$a20" }?.key)
         #expect(horizon.key == keptFrom)
         #expect(horizon.cause == HorizonCause.eviction.rawValue)
-        #expect(page.placedInMain.count == 100)
+        #expect(page.placedInMain.count == 10)
         #expect(page.placedInMain.allSatisfy { $0.order.bytes.lexicographicallyPrecedes(horizon.key) })
         #expect(try await store.count(.boundaries) == boundariesBefore - 1)
         #expect(mainB == mainBBefore)
@@ -99,17 +101,18 @@ struct EvictionTests {
         await store.release()
     }
 
-    /// DC 16 "Interning" (attack R2-PERFORMANCE-07): after its candidates were pruned, 300 messages are evicted down to
-    /// the newest 50. The evicted events keep their `event_ref` row only where a kept row names them (Alice's receipt
-    /// at `$r5`, a fetch-by-ID record of `$r7`); the rest lose it, the greatest integer is never handed out again, and a
-    /// page that brings `$r8` back interns it anew above every integer used before.
+    /// DC 16 "Interning" (attack R2-PERFORMANCE-07), over pages of 10: after its candidates were pruned, 30 messages
+    /// are evicted down to the newest 5 (the 20 of the two older pages leave). The evicted events keep their `event_ref`
+    /// row only where a kept row names them (Alice's receipt at `$r5`, a fetch-by-ID record of `$r7`); the other 18 lose
+    /// it, the greatest integer is never handed out again, and a page that brings `$r8` back interns it anew above every
+    /// integer used before.
     @Test func evictionDeletesOnlyUnreferencedEventRefs() async throws {
         // Arrange
-        let store = try await CompactionStore.make()
+        let store = try await CompactionStore.make(spacing: CompactionStore.spacing(10))
         let room = try RoomId("!refs:example.org")
         try await store.join(room)
-        let history = try await store.history(300, prefix: "r", in: room)
-        try await store.read(upTo: history[299], in: room)
+        let history = try await store.history(30, prefix: "r", in: room)
+        try await store.read(upTo: history[29], in: room)
         try await store.receipt(of: CompactionStore.alice, at: history[5], in: room)
         try await store.recordFetch(of: history[7], in: room, outcome: .stored, atCommit: 1)
         try await store.endGapWork()
@@ -119,7 +122,7 @@ struct EvictionTests {
         let oldNid = try #require(try await store.nid(of: history[8]))
 
         // Act
-        try await store.drain(store.job(policy: CompactionStore.policy(kept: 50)))
+        try await store.drain(store.job(policy: CompactionStore.policy(kept: 5)))
         let referencesAfter = try await store.count(.eventReferences)
         let kept = [try await store.isInterned(history[5]), try await store.isInterned(history[7]), try await store.isInterned(history[8])]
         let gap = try #require(try await store.main(of: room).first?.gap)
@@ -128,15 +131,52 @@ struct EvictionTests {
 
         // Assert
         #expect(kept == [true, true, false])
-        #expect(referencesBefore - referencesAfter == 198)
+        #expect(referencesBefore - referencesAfter == 18)
         #expect(try await store.count(.maxEventNid) >= greatest)
         #expect(newNid.value > greatest)
         #expect(newNid != oldNid)
         await store.release()
     }
 
-    /// DC 16 "Deleted rows": after its candidates were pruned, 300 messages are evicted down to the newest 50 (the
-    /// newest page of 100 stays) while one kept row of one table names `$n5` and nothing else does: a receipt, a
+    /// DC 16 "Interning", over pages of 10: 30 messages whose notification candidates are not pruned yet, Alice's receipt
+    /// at `$r5`; eviction keeps the newest 5, so the 20 events of the two older pages leave while a candidate (and for
+    /// `$r5` the receipt too) still names each: all 20 keep their `event_ref` row and are recorded as interning residue.
+    /// Once the candidates are pruned and Alice's receipt moves on to the newest message, the next run releases all 20
+    /// rows and their records, so the residue follows the rows that name it rather than every event ever evicted.
+    @Test func evictedEventsReleaseTheirIntegersOnceNoKeptRowNamesThem() async throws {
+        // Arrange
+        let store = try await CompactionStore.make(spacing: CompactionStore.spacing(10))
+        let room = try RoomId("!residue:example.org")
+        try await store.join(room)
+        let history = try await store.history(30, prefix: "r", in: room)
+        try await store.read(upTo: history[29], in: room)
+        try await store.receipt(of: CompactionStore.alice, at: history[5], in: room)
+        try await store.endGapWork()
+        let job = store.job(policy: CompactionStore.policy(kept: 5, periodCommits: 1))
+        let referencesBefore = try await store.count(.eventReferences)
+        try await store.drain(job)
+        let referencesAfterEviction = try await store.count(.eventReferences)
+        let marksAfterEviction = try await store.count(.residueMarks)
+        let greatest = try await store.count(.maxEventNid)
+
+        // Act
+        try await store.pruneCandidates()
+        try await store.receipt(of: CompactionStore.alice, at: history[29], in: room)
+        try await store.drain(job)
+
+        // Assert
+        #expect(try await store.count(.messages, in: room) == 10)
+        #expect(referencesAfterEviction == referencesBefore)
+        #expect(marksAfterEviction == 20)
+        #expect(referencesBefore - (try await store.count(.eventReferences)) == 20)
+        #expect(try await store.count(.residueMarks) == 0)
+        #expect(!(try await store.isInterned(history[5])))
+        #expect(try await store.count(.maxEventNid) == greatest)
+        await store.release()
+    }
+
+    /// DC 16 "Deleted rows", over pages of 10: after its candidates were pruned, 30 messages are evicted down to the
+    /// newest 5 (the newest page of 10 stays) while one kept row of one table names `$n5` and nothing else does: a receipt, a
     /// threaded receipt's root, a desired own marker or its thread root, a thread unread scope's root or the fully-read
     /// marker (a second event the row names is the newest, which stays; a thread's latest reply is never evicted, the
     /// thread holds it in place). `$n5` keeps its `event_ref` row, so the row's integer still resolves to its event ID,
@@ -144,64 +184,66 @@ struct EvictionTests {
     @Test(arguments: KeptNamingRow.outsideThreads)
     func evictionKeepsTheEventReferenceThatOneKeptRowNames(_ row: KeptNamingRow) async throws {
         // Arrange
-        let store = try await CompactionStore.make()
+        let store = try await CompactionStore.make(spacing: CompactionStore.spacing(10))
         let room = try RoomId("!names:example.org")
         try await store.join(room)
-        let history = try await store.history(300, prefix: "n", in: room)
-        try await store.read(upTo: history[299], in: room)
-        try await store.name(history[5], by: row, alongside: history[299], in: room)
+        let history = try await store.history(30, prefix: "n", in: room)
+        try await store.read(upTo: history[29], in: room)
+        try await store.name(history[5], by: row, alongside: history[29], in: room)
         try await store.endGapWork()
         try await store.pruneCandidates()
 
         // Act
-        try await store.drain(store.job(policy: CompactionStore.policy(kept: 50)))
+        try await store.drain(store.job(policy: CompactionStore.policy(kept: 5)))
         let interned = [try await store.isInterned(history[5]), try await store.isInterned(history[6])]
 
         // Assert
-        #expect(try await store.count(.messages, in: room) == 100)
+        #expect(try await store.count(.messages, in: room) == 10)
         #expect(interned == [true, false], "\(row)")
         await store.release()
     }
 
-    /// Law 11, DC 17 "Job chunk transaction": two rooms of 1,200 read messages evicted down to their newest 200, each in a
-    /// store of its own; in the small one Alice and one more member hold a receipt at the 101st message, in the large
-    /// one Alice and 6,000 more members. Whether a kept receipt names an evicted event is a seek of that event, never a read
-    /// of every receipt of the room, so the costliest eviction chunk of the large room runs no more virtual-machine
-    /// steps than the costliest of the small one (counted, not timed), and in both the receipt keeps the named event's
-    /// `event_ref` row.
+    /// Law 11, DC 17 "Job chunk transaction", over pages of 10 and chunks of at most 20 events: two rooms of 120 read
+    /// messages evicted down to their newest 20, each in a store of its own; in the small one Alice and one more member
+    /// hold a receipt at the 11th message, in the large one Alice and 600 more members, 30 times a chunk's events.
+    /// Whether a kept receipt names an evicted event is a seek of that event, never a read of every receipt of the room,
+    /// so the costliest eviction chunk of the large room runs no more virtual-machine steps than the costliest of the
+    /// small one (counted, not timed; a read of the receipts would add hundreds), and in both the receipt keeps the
+    /// named event's `event_ref` row.
     @Test func evictionChunkCostDoesNotGrowWithTheReceiptsOfTheRoomsMembers() async throws {
         // Arrange
-        let small = try await CompactionStore.make(named: "small")
-        let large = try await CompactionStore.make(named: "large")
+        let small = try await CompactionStore.make(named: "small", spacing: CompactionStore.spacing(10))
+        let large = try await CompactionStore.make(named: "large", spacing: CompactionStore.spacing(10))
         let room = try RoomId("!crowd:example.org")
         try await small.join(room)
         try await large.join(room)
-        let smallHistory = try await small.history(1_200, prefix: "c", in: room)
-        let largeHistory = try await large.history(1_200, prefix: "c", in: room)
-        try await small.read(upTo: smallHistory[1_199], in: room)
-        try await large.read(upTo: largeHistory[1_199], in: room)
-        try await small.receipt(of: CompactionStore.alice, at: smallHistory[100], in: room)
-        try await large.receipt(of: CompactionStore.alice, at: largeHistory[100], in: room)
-        try await small.receipts(ofMembers: 1, at: smallHistory[100], in: room)
-        try await large.receipts(ofMembers: 6_000, at: largeHistory[100], in: room)
+        let smallHistory = try await small.history(120, prefix: "c", in: room)
+        let largeHistory = try await large.history(120, prefix: "c", in: room)
+        try await small.read(upTo: smallHistory[119], in: room)
+        try await large.read(upTo: largeHistory[119], in: room)
+        try await small.receipt(of: CompactionStore.alice, at: smallHistory[10], in: room)
+        try await large.receipt(of: CompactionStore.alice, at: largeHistory[10], in: room)
+        try await small.receipts(ofMembers: 1, at: smallHistory[10], in: room)
+        try await large.receipts(ofMembers: 600, at: largeHistory[10], in: room)
         try await small.endGapWork()
         try await large.endGapWork()
         try await small.pruneCandidates()
         try await large.pruneCandidates()
 
         // Act
-        let smallChunks = try await small.drainMeasuring(small.job(policy: CompactionStore.policy(kept: 200))).filter { $0.processedRows > 0 }
-        let largeChunks = try await large.drainMeasuring(large.job(policy: CompactionStore.policy(kept: 200))).filter { $0.processedRows > 0 }
+        let smallChunks = try await small.drainMeasuring(small.job(policy: CompactionStore.policy(kept: 20))).filter { $0.processedRows > 0 }
+        let largeChunks = try await large.drainMeasuring(large.job(policy: CompactionStore.policy(kept: 20))).filter { $0.processedRows > 0 }
         let smallCostliest = try #require(smallChunks.map(\.steps).max())
         let largeCostliest = try #require(largeChunks.map(\.steps).max())
 
         // Assert
         #expect(largeCostliest <= smallCostliest, "large \(largeCostliest) steps, small \(smallCostliest) steps")
-        #expect(try await small.count(.messages, in: room) == 200)
-        #expect(try await large.count(.messages, in: room) == 200)
-        #expect(try await small.isInterned(smallHistory[100]))
-        #expect(try await large.isInterned(largeHistory[100]))
-        #expect(!(try await large.isInterned(largeHistory[99])))
+        #expect(smallChunks.count == largeChunks.count)
+        #expect(try await small.count(.messages, in: room) == 20)
+        #expect(try await large.count(.messages, in: room) == 20)
+        #expect(try await small.isInterned(smallHistory[10]))
+        #expect(try await large.isInterned(largeHistory[10]))
+        #expect(!(try await large.isInterned(largeHistory[9])))
         await small.release()
         await large.release()
     }

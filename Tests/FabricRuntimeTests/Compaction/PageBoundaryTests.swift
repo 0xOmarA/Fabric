@@ -9,8 +9,8 @@ import Testing
 @Suite(.scratchDirectory)
 struct PageBoundaryTests {
     /// A busy room's live sync batches each carry a `prev_batch`, but a boundary is recorded only when the newest one
-    /// before the batch is at least 100 main items away: 300 messages in 30 batches of 10 leave exactly three
-    /// boundaries, on the 1st, the 101st and the 201st message, not one per batch.
+    /// before the batch is at least production's 100 main items away: 201 messages in 21 batches of 10 (the last batch
+    /// holds one) leave exactly three boundaries, on the 1st, the 101st and the 201st message, not one per batch.
     @Test func syncBatchesRecordABoundaryAtMostEveryHundredItems() async throws {
         // Arrange
         let store = try await CompactionStore.make()
@@ -18,7 +18,7 @@ struct PageBoundaryTests {
         try await store.join(room)
 
         // Act
-        try await store.history(300, prefix: "s", in: room, batch: 10)
+        try await store.history(201, prefix: "s", in: room, batch: 10)
         let boundaries = try await store.boundaryEvents(of: room)
 
         // Assert

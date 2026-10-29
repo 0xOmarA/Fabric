@@ -3,6 +3,7 @@ import FabricRuntime
 import FabricStore
 import FabricSync
 import FabricTestScratchTesting
+import FabricTestTime
 import FabricWork
 import Testing
 
@@ -13,7 +14,7 @@ struct CompactionTriggerTests {
     /// 200 messages, the newest 10,000 kept (nothing is evictable) and a 1-byte budget: the run ends over budget and
     /// records the size it reached. More messages that grow the store by less than 5% start no run; once the store has
     /// grown 5% past that size the trigger fires again (attack R2-PERFORMANCE-07; the system variant is W13.1's).
-    @Test(.timeLimit(.minutes(2))) func overLimitCompactionDoesNotRetrigger() async throws {
+    @Test func overLimitCompactionDoesNotRetrigger() async throws {
         // Arrange
         let store = try await CompactionStore.make()
         let room = try RoomId("!full:example.org")
@@ -52,7 +53,7 @@ struct CompactionTriggerTests {
     /// A store under budget whose job has not run for fewer than the policy's commits: neither a homeserver clock moved
     /// a year ahead nor a drain woken again (the agent's safety pass) starts a run, so time alone never compacts and an
     /// idle agent does nothing for it; the commits that pass the threshold do.
-    @Test(.timeLimit(.minutes(2))) func compactionIsNeverTriggeredByTime() async throws {
+    @Test func compactionIsNeverTriggeredByTime() async throws {
         // Arrange
         let store = try await CompactionStore.make()
         let room = try RoomId("!idle:example.org")
@@ -94,10 +95,11 @@ struct CompactionTriggerTests {
         try await store.read { snapshot throws(StoreFailure) in try StoreSpace.measure(in: snapshot).live }
     }
 
-    /// A drain in the agent's role running only `job`.
+    /// A drain in the agent's role running only `job`, on a manual clock nothing advances and without jitter: a
+    /// failed chunk's backoff could only end on a clock the test moves, so a drain never waits on real time.
     private static func drain(_ job: CompactionJob, store: CompactionStore) throws -> JobDrain {
         var jobs = DeferredJobRegistry()
         try jobs.register(job)
-        return JobDrain(writer: store.writer, readers: store.readers, jobs: jobs, role: .agent, time: .system)
+        return JobDrain(writer: store.writer, readers: store.readers, jobs: jobs, role: .agent, time: ManualTimeSource().timeSource, jitter: .none)
     }
 }
