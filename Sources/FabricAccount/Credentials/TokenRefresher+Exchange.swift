@@ -53,8 +53,9 @@ extension TokenRefresher {
         }
     }
 
-    /// A rejected token of a session without a refresh token (a legacy password login, EI 1.9): `soft_logout:
-    /// true` asks for the same-device re-login; otherwise `whoami` confirms before the device counts as gone.
+    /// A rejected token of a session without a refresh token (a legacy login whose server issued none, EI 1.9):
+    /// `soft_logout: true` asks for the same-device re-login; otherwise `whoami` confirms before the device counts
+    /// as gone.
     private func rejectedWithoutRefreshToken(_ row: CredentialsSnapshot, trigger: RefreshTrigger) async -> RefreshOutcome {
         switch trigger {
         case .rejected(_, .soft):

@@ -64,6 +64,17 @@ package enum EndableSession: Sendable, Equatable {
     case oauth(OAuthEnding)
 }
 
+extension EndableSession {
+    /// The session of `tokens`, ended with `api`, the API that issued them: the legacy access token, or the OAuth
+    /// pair with the session persisted at sign-in (sign-in's discards, which hold a session no store recorded).
+    package init(api: CredentialAPI, tokens: IssuedTokens) {
+        switch api {
+        case .legacy: self = .legacy(tokens.access)
+        case .oauth(let session): self = .oauth(OAuthEnding(session: session, access: tokens.access, refresh: tokens.refresh))
+        }
+    }
+}
+
 /// The OAuth half of an endable session.
 package struct OAuthEnding: Sendable, Equatable {
     /// The session persisted at sign-in: the client ID and the revocation endpoint.
