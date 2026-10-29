@@ -1,6 +1,7 @@
 import FabricAPI
 import FabricCore
 import FabricNet
+import FabricTestTime
 import Testing
 
 /// The idle budget and the credential edge (ES 1.3.7, 1.3.9).
@@ -23,17 +24,16 @@ struct IdleAndCredentialTests {
                     await network.observe(.pathUnsatisfied)
                     await network.observe(.pathSatisfied(PrimaryInterface(name: "en0")))
                 }
-                await settle()
-                await network.advance(by: .seconds(60), step: .seconds(1))
+                await network.advance(by: .seconds(60))
             }
             return IdleObservation(
-                epoch: await fixture.coordinator.currentEpoch.value, sleepers: fixture.clock.sleeperCount,
+                epoch: await fixture.coordinator.currentEpoch.value, sleepers: fixture.time.sleeperCount,
                 inFlight: fixture.coordinator.exchangesInFlight)
         }
 
         // Assert
         #expect(fixture.transport.requests.isEmpty)
-        #expect(observed.epoch >= 7)
+        #expect(observed.epoch == 9)
         #expect(observed.sleepers == 0)
         #expect(observed.inFlight == 0)
     }
@@ -45,7 +45,7 @@ struct IdleAndCredentialTests {
         let fixture = try CoordinatorFixture()
         let generation1 = try CredentialGeneration(1)
         fixture.credentials.scriptRecoveries([.retry(with: generation1)])
-        async let read = outcome { () throws(NetworkFailure) in
+        let read = fixture.call { () throws(NetworkFailure) in
             try await fixture.coordinator.read(GetCapabilities(), scope: fixture.scope, options: ReadOptions(base: fixture.options()))
         }
         let first = await fixture.transport.next()
@@ -55,7 +55,7 @@ struct IdleAndCredentialTests {
         first.respond(status: 401, body: #"{"errcode":"M_UNKNOWN_TOKEN"}"#)
         let second = await fixture.transport.next()
         second.respond(status: 200, body: #"{"capabilities":{}}"#)
-        let failure = await read.failure
+        let failure = await read.value.failure
 
         // Assert
         #expect(failure == nil)
@@ -70,21 +70,22 @@ struct IdleAndCredentialTests {
         // Arrange
         let fixture = try CoordinatorFixture()
         fixture.credentials.scriptRecoveries([.waitForOwner, .softLoggedOut])
-        async let read = outcome { () throws(NetworkFailure) in
+        let read = fixture.call { () throws(NetworkFailure) in
             try await fixture.coordinator.read(GetCapabilities(), scope: fixture.scope, options: ReadOptions(base: fixture.options()))
         }
         await fixture.transport.next().respond(status: 401, body: #"{"errcode":"M_UNKNOWN_TOKEN","soft_logout":true}"#)
-        await fixture.credentials.waitForRejections(atLeast: 1)
-        await settle()
+        await fixture.settle()
         let sentWhileWaiting = fixture.transport.requests.count
+        let rejectionsWhileWaiting = fixture.credentials.rejections.count
 
         // Act
         fixture.credentials.set(.token(AccessToken("token-1"), try CredentialGeneration(1), .member))
         await fixture.transport.next().respond(status: 401, body: #"{"errcode":"M_UNKNOWN_TOKEN","soft_logout":true}"#)
-        let failure = await read.failure
+        let failure = await read.value.failure
 
         // Assert
         #expect(sentWhileWaiting == 1)
+        #expect(rejectionsWhileWaiting == 1)
         #expect(failure == .authentication(.notSignedIn))
         #expect(fixture.credentials.rejections.map(\.softLogout) == [.soft, .soft])
     }
@@ -95,17 +96,17 @@ struct IdleAndCredentialTests {
         // Arrange
         let fixture = try CoordinatorFixture()
         fixture.credentials.set(.unavailable(.locked))
-        async let read = outcome { () throws(NetworkFailure) in
+        let read = fixture.call { () throws(NetworkFailure) in
             try await fixture.coordinator.read(GetCapabilities(), scope: fixture.scope, options: ReadOptions(base: fixture.options()))
         }
-        await settle()
+        await fixture.settle()
         let sentWhileLocked = fixture.transport.requests.count
 
         // Act
         fixture.credentials.set(.token(AccessToken("token-2"), try CredentialGeneration(2), .member))
         let exchange = await fixture.transport.next()
         exchange.respond(status: 200, body: #"{"capabilities":{}}"#)
-        let failure = await read.failure
+        let failure = await read.value.failure
 
         // Assert
         #expect(sentWhileLocked == 0)
@@ -122,26 +123,25 @@ struct IdleAndCredentialTests {
         let credentials = ScriptedCredentials(subscription: .replaysLastGeneration)
         let fixture = try CoordinatorFixture(credentials: credentials)
         credentials.set(.unavailable(.locked))
-        async let read = outcome { () throws(NetworkFailure) in
+        let read = fixture.call { () throws(NetworkFailure) in
             try await fixture.coordinator.read(GetCapabilities(), scope: fixture.scope, options: ReadOptions(base: fixture.options()))
         }
-        await credentials.waitForReads(atLeast: 2)
+        await fixture.settle()
         let readsWhileLocked = credentials.reads
-        await settle(turns: 2_000)
-        let readsAfterWaiting = credentials.reads
+        let subscriptionsWhileLocked = credentials.subscriptions
         let sentWhileLocked = fixture.transport.requests.count
 
         // Act
         credentials.set(.token(AccessToken("token-0"), .initial, .member))
         let exchange = await fixture.transport.next()
         exchange.respond(status: 200, body: #"{"capabilities":{}}"#)
-        let failure = await read.failure
-        await settle()
+        let failure = await read.value.failure
+        await fixture.settle()
 
         // Assert
         #expect(sentWhileLocked == 0)
-        #expect((1...2).contains(readsWhileLocked))
-        #expect(readsAfterWaiting == readsWhileLocked)
+        #expect(readsWhileLocked == 2)
+        #expect(subscriptionsWhileLocked == 1)
         #expect(failure == nil)
         #expect(fixture.transport.requests.count == 1)
         #expect(exchange.request.authorization == .bearer(AccessToken("token-0")))
@@ -152,19 +152,49 @@ struct IdleAndCredentialTests {
     @Test func retryingReadBacksOffAfterServerErrorThenSucceeds() async throws {
         // Arrange
         let fixture = try CoordinatorFixture()
-        async let read = outcome { () throws(NetworkFailure) in
+        let read = fixture.call { () throws(NetworkFailure) in
             try await fixture.coordinator.read(
                 GetCapabilities(), scope: fixture.scope, options: ReadOptions(base: fixture.options(), retry: .retryRead(.userVisible)))
         }
         await fixture.transport.next().respond(status: 503, headers: ["Content-Type": "text/html"], body: "<html>busy</html>")
 
         // Act
-        await fixture.clock.waitForSleeper(dueWithin: .seconds(2))
-        await fixture.clock.advance(by: .seconds(2), step: .milliseconds(100))
+        await fixture.advance(by: .seconds(2) - .nanoseconds(1))
+        let requestsBeforeBackoffEnds = fixture.transport.requests.count
+        await fixture.advance(by: .nanoseconds(1))
         await fixture.transport.next().respond(status: 200, body: #"{"capabilities":{}}"#)
-        let received = await read
+        let received = await read.value
 
         // Assert
+        #expect(requestsBeforeBackoffEnds == 1)
+        #expect((try? received.get())?.trace.attempt == 2)
+        #expect(fixture.transport.requests.count == 2)
+    }
+
+    /// The retry's jitter comes from the coordinator's configuration (backbone 4.6): with a factor of 0.25 the first
+    /// retry after a 503 waits exactly a quarter of the policy's 2 s backoff.
+    @Test func retryWaitsTheBackoffScaledByTheConfiguredJitter() async throws {
+        // Arrange
+        let quarter = try Jitter(0.25)
+        let fixture = try CoordinatorFixture(jitter: JitterSource { quarter })
+        let read = fixture.call { () throws(NetworkFailure) in
+            try await fixture.coordinator.read(
+                GetCapabilities(), scope: fixture.scope, options: ReadOptions(base: fixture.options(), retry: .retryRead(.userVisible)))
+        }
+        await fixture.transport.next().respond(status: 503, headers: ["Content-Type": "text/html"], body: "<html>busy</html>")
+
+        // Act
+        await fixture.advance(by: .milliseconds(500) - .nanoseconds(1))
+        let requestsBeforeScaledBackoffEnds = fixture.transport.requests.count
+        await fixture.advance(by: .nanoseconds(1))
+        let requestsWhenScaledBackoffEnds = fixture.transport.requests.count
+        await fixture.advance(by: .seconds(2))
+        await fixture.transport.next().respond(status: 200, body: #"{"capabilities":{}}"#)
+        let received = await read.value
+
+        // Assert
+        #expect(requestsBeforeScaledBackoffEnds == 1)
+        #expect(requestsWhenScaledBackoffEnds == 2)
         #expect((try? received.get())?.trace.attempt == 2)
         #expect(fixture.transport.requests.count == 2)
     }

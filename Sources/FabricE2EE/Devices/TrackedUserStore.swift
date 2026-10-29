@@ -126,8 +126,20 @@ package struct TrackedUserRecord: Sendable, Equatable {
     package let listState: DeviceListState
     /// The dirty generation.
     package let generation: DirtyGeneration
+    /// The dirty generation the last applied query covered (`applied_gen`): an answer to an older query must not
+    /// overwrite the list it made fresh (EI 1.14).
+    package let applied: AppliedListGeneration
     /// When the server last confirmed the list.
     package let validation: ListValidation
+}
+
+/// Which dirty generation the last query that made a user's list fresh covered (`tracked_user.applied_gen`), so
+/// an answer that completes after a newer one is told apart from one merely overtaken by a dirty mark (EI 1.14).
+package enum AppliedListGeneration: Sendable, Equatable {
+    /// No query has made the list fresh yet.
+    case neverApplied
+    /// The last query that made the list fresh was issued at this generation.
+    case covering(DirtyGeneration)
 }
 
 /// What `track` did.

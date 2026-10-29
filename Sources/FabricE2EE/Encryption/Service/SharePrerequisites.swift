@@ -53,7 +53,7 @@ struct SharePrerequisites {
         return .met(
             ShareInputs(
                 settings: settings, users: users, now: now,
-                history: Self.sharedHistory(try context.facts.historyVisibility(of: room, in: txn)),
+                history: HistorySharingRule.sessions(under: try context.facts.historyVisibility(of: room, in: txn)),
                 policy: try context.policy.policy(for: room, in: txn), own: own))
     }
 
@@ -65,16 +65,6 @@ struct SharePrerequisites {
             recipients.users
         case .verification(let peer):
             own == peer ? [own] : [own, peer]
-        }
-    }
-
-    /// The `shared_history` flag a session created under `visibility` carries (spec "Shareable encryption
-    /// sessions"): shared for `shared` and `world_readable` (and the `shared` default when the state is absent),
-    /// not shared otherwise, including while the visibility is unknown, which can only share less.
-    static func sharedHistory(_ visibility: Knowledge<HistoryVisibility>) -> SharedHistory {
-        switch visibility {
-        case .known(.shared), .known(.worldReadable), .confirmedAbsent: .shared
-        case .known(.joined), .known(.invited), .known(.unknown), .unknown, .unavailable: .notShared
         }
     }
 

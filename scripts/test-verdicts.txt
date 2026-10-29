@@ -111,7 +111,7 @@ FabricBenchTests.BenchRunnerTests/reportCarriesTheScenarioGate | retired-gate | 
 FabricBenchTests.TimingSamplesTests/gatingReportWithoutALimitOmitsItsKey | retired-gate | 04c01a07 | replaced-by FabricBenchTests.TimingSamplesTests/reportWithoutATargetWritesNoTargetKey
 FabricBenchTests.TimingSamplesTests/reportCarriesTheDeclaredGateClassAndLimit | retired-gate | 04c01a07 | replaced-by FabricBenchTests.TimingSamplesTests/reportWritesTheDeclaredTargetAndUnitUnderTheScriptsKeys
 FabricCallMediaTests.CallSetupBudgetTests/callSetupFromInviteToFirstRemoteFrameStaysUnderBudget | stopwatch-budget | e15803ce | replaced-by FabricVoIPTests.CallSetupSignallingTests/callSetupSignallingHasNoTimerAndNoTurnRequest
-FabricCallMediaTests.WebRTCCallEngineTests/sampledSessionThatReceivedNothingReadsAsPoor | wall-clock-wait | e15803ce | pending C-MEDIA-VOIP-NOTIFY
+FabricCallMediaTests.WebRTCCallEngineTests/sampledSessionThatReceivedNothingReadsAsPoor | wall-clock-wait | e15803ce | replaced-by FabricCallMediaTests.WebRTCCallEngineTests/samplerTakesOneSampleAfterExactlyTwoSeconds
 FabricCoreTests.SpillStreamTests/memoryTouchedByTheTestProcessStaysOutOfTheStateArrayBound | footprint-reading | e15803ce | pending LK-STREAMING
 FabricCoreTests.SpillStreamTests/stateArrayStreamsInPartsWithinFixedMemory | footprint-reading | e15803ce | pending LK-STREAMING
 FabricCoreTests.SpillStreamTests/streamReaderYieldsRoomsWithinFixedMemory | footprint-reading | e15803ce | pending LK-STREAMING
@@ -203,6 +203,7 @@ FabricIntegrationTests.YieldIntegrationTests/yieldCancelsRequestWithoutBytesAndF
 FabricInteropTests.GuestEncryptionInteropTests/guestEncryptedChatWorksWithoutCrossSigningOrBackup | wall-clock-wait | e15803ce | pending I-GUEST
 FabricInteropTests.GuestVerificationInteropTests/guestVerifiesAnotherPersonsDeviceBySasWithoutUploadingSignatures | wall-clock-wait | e15803ce | pending I-GUEST
 FabricNetTests.ResponseCollectorFootprintTests/twentyMebibyteBodyWithoutLengthSpillsWithinAFewMegabytes | footprint-reading | e15803ce | pending LK-STREAMING
+FabricNetTests.SystemSleepTests/sleepReturnsAtItsDeadline | wall-clock-wait | ffd3a6b3 | retired
 FabricNotifyTests.FinalSegmentFootprintTests/finalSegmentRankingHoldsViewsNotEvaluatedEvents | footprint-reading | e15803ce | pending U-NOTIFY
 FabricNotifyTests.FinalSegmentFootprintTests/finalSegmentRankingKeepsOnlyCandidatesThatMayTakeASlot | footprint-reading | e15803ce | pending U-NOTIFY
 FabricNotifyTests.RingLedgerTests/lateKeyRingAfterItsPlaceholderEndsFromTheInvitesReceipt | wall-clock-wait | e15803ce | pending U-NOTIFY

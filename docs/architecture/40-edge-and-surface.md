@@ -847,6 +847,17 @@ policy     2xx: decode (@concurrent above 64 KiB) ─▶ Received<Response>
 record     breaker and negative-cache updates; connectivity model; one log line; signpost end
 ```
 
+Every wait in the pipeline is one a manual clock can see (backbone 3.7,
+CR-W13-40): the admission gates wait on the coordinator's `WakeSignal`, raced
+against a pause's or breaker's end by `OpenedClock.wait(until:or:since:)`; a
+slot wait is a `TrackedContinuation` granted by the release; a caller on the
+wire waits for the transport's completion as an `ExternalWait` on
+`net.exchange`, with the deadline watch beside it as the tracked child
+`net.exchange.deadlines`; credential waits read `CredentialSource`'s
+`TrackedStream`; the epoch debounce timers are tracked children of `follow`.
+A test on `ManualTimeSource` runs its calls as tracked tasks, so `settle()`
+returns once each caller has reached one of these waits.
+
 #### 1.3.2 API
 
 ```swift
@@ -980,7 +991,7 @@ Two `URLSession`s per process, created once, shared by all accounts:
 
 | Session | Rate classes | Configuration | Why |
 |---------|--------------|---------------|-----|
-| `api` | sync, send, pagination, fetch, keys, maintenance, authentication | `.ephemeral` base; `urlCache = nil`, `httpCookieStorage = nil`, `httpShouldSetCookies = false`, `urlCredentialStorage = nil`, `requestCachePolicy = .reloadIgnoringLocalCacheData`, `waitsForConnectivity = false`, `httpMaximumConnectionsPerHost = 6`, `tlsMinimumSupportedProtocolVersion = .TLSv12`, `timeoutIntervalForResource = 7 days`, system proxy settings untouched (PAC, HTTP, SOCKS honoured, N11), `User-Agent: Fabric/<version> (macOS <version>)`. Per-request `timeoutInterval` from `TimeoutProfile` (E10). | No implicit caches or cookies, so memory is bounded (MEM-06, C80) and no state outlives a request. The coordinator gates connectivity itself, so URLSession never waits invisibly. |
+| `api` | sync, send, pagination, fetch, keys, maintenance, authentication | `.ephemeral` base; `urlCache = nil`, `httpCookieStorage = nil`, `httpShouldSetCookies = false`, `urlCredentialStorage = nil`, `requestCachePolicy = .reloadIgnoringLocalCacheData`, `waitsForConnectivity = false`, `httpMaximumConnectionsPerHost = 6`, `tlsMinimumSupportedProtocolVersion = .TLSv12`, `timeoutIntervalForResource = 7 days`, system proxy settings untouched (PAC, HTTP, SOCKS honoured, N11), `User-Agent: Fabric/<version> (macOS <version>)`. Per-request `timeoutInterval` a backstop 60 s behind the later of the `TimeoutProfile` deadlines (E10), which the coordinator times itself (`TransportBackstop.after`); under a manual clock (`CoordinatorConfiguration.backstops == .disabled`, CR-W13-40) none, so only the coordinator's deadline ends a request a test holds, and the request gets the 7-day resource limit. | No implicit caches or cookies, so memory is bounded (MEM-06, C80) and no state outlives a request. The coordinator gates connectivity itself, so URLSession never waits invisibly. |
 | `transfer` | mediaDownload, mediaUpload | same base; uploads stream from files (`uploadTask(with:fromFile:)` gives a known `Content-Length`, C91); downloads go to files; `httpMaximumConnectionsPerHost = 4`. Created lazily (the agent creates it only to resume an upload intent it inherited). | A 2 GB transfer never shares a connection with `/sync`, so it cannot delay the long poll. |
 
 A session delegate implements `willPerformHTTPRedirection`: redirects within
@@ -1100,9 +1111,10 @@ request.
 The coordinator retries only reads that ask for it (`retryRead(profile)`),
 under `RetryPolicy.decide` (backbone 4.6); side effects are retried by the
 intent engine with the same committed bytes, and `/sync` by DC's engine. The
-coordinator never chooses a delay of its own. Attempt counters reset on a
-network epoch change, on wake and on ownership acquisition, at most once per
-60 s (backbone 4.6).
+coordinator never chooses a delay of its own; its jitter comes from
+`CoordinatorConfiguration.jitter` (`JitterSource.random` in production, a fixed
+factor in tests, CR-W13-40). Attempt counters reset on a network epoch change,
+on wake and on ownership acquisition, at most once per 60 s (backbone 4.6).
 
 #### 1.3.7 Credentials, connectivity and network epochs
 
@@ -1831,8 +1843,9 @@ package enum MediaFailure: Error, Sendable, Equatable {
 
 /// When a failed fetch may run again.
 package enum MediaRetry: Sendable, Equatable {
-    /// At this instant (backoff), counted against the hourly budget.
-    case at(ContinuousClock.Instant)
+    /// At this reading of the repository's awake `OpenedClock` (backoff), counted against the hourly budget
+    /// (CR-W4-3, CR-W13-42).
+    case at(ClockReading)
     /// On the next network epoch (wake, path change).
     case afterNetworkChange
     /// Only on explicit user action (hash mismatch, unsupported format, too large).
@@ -1902,8 +1915,10 @@ running when the redaction arrived (MEDIA-09).
 Memory: `DecodedImageCache` (actor) costs entries by decoded bytes
 (`bytesPerRow × height`), cap `min(256 MiB, physical memory / 32)` for content
 plus a 32 MiB avatar pool; purges to 25% on a memory-pressure warning
-(`DispatchSource.makeMemoryPressureSource`), to zero on critical, and to 50%
-when the app is hidden. Nothing caches full-resolution decodes for timeline
+(`DispatchSource.makeMemoryPressureSource`, fed to the repository's purge loop
+as a `TrackedStream` by `MemoryPressureFeed.system()`; a composition without
+the system's events passes `MemoryPressureFeed.none()`, CR-W13-42), to zero on
+critical, and to 50% when the app is hidden. Nothing caches full-resolution decodes for timeline
 display (MEM-11).
 
 #### 1.5.4 Decoding
@@ -2440,8 +2455,9 @@ package protocol CallMediaEngine: Sendable {
     func shareScreen(_ session: MediaSessionID, _ selection: ScreenShareSelection) async throws(CallMediaFailure)
     /// Applies the peer's `sdp_stream_metadata` (CR-W14-36).
     func describeRemoteStreams(_ session: MediaSessionID, _ description: RemoteStreamDescription) async
-    /// Local candidates, gathering and connection states, remote stream changes, stats.
-    func events(_ session: MediaSessionID) -> AsyncStream<CallMediaEvent>
+    /// Local candidates, gathering and connection states, remote stream changes, stats; a `TrackedStream`, so the
+    /// registry's follower parks as a tracked wait (BB 3.7, CR-W13-42).
+    func events(_ session: MediaSessionID) -> TrackedStream<CallMediaEvent>
     /// Closes the peer connection and releases capture.
     func end(_ session: MediaSessionID) async
 }
@@ -2584,7 +2600,22 @@ package enum CallMediaFailure: Error, Sendable, Equatable {
   view), `localPreview`, `setStatisticsSampling`, `statistics`,
   `remoteVideoFrames` (also per view) and `resources` (CR-W14-36).
 - Stats: `statistics()` every 2 s only while the call window is visible
-  (quality indicator).
+  (quality indicator). The engine takes the composition's `TimeSource`
+  (`WebRTCCallEngine(configuration:time:)`, CR-W13-42): the quality sampler
+  and the synthetic capture are tick loops on its continuous clock, tracked
+  roots of its activity that the sampler and the capture own and cancel
+  (BB 6.4, 3.7), so a test on a manual clock sees exactly one sample after
+  exactly 2 s and exactly 31 synthetic frames in 1 s (frames are due on the
+  grid `n / 30` s after start and stamped with the point they were due at).
+  A late tick (a main-actor stall, or a machine sleep, which the continuous
+  clock counts) is followed by the first grid point after the clock's
+  reading, never by the ticks it missed: like the DispatchSource timers the
+  loops replaced, missed ticks merge into one, so a call window left open
+  across an hour of sleep takes one sample on wake, not 1,800, and the
+  synthetic capture draws no burst on the main actor (`TickGrid`).
+  WebRTC's statistics answer is an
+  `ExternalWait`; a sample answered after sampling paused is dropped. The
+  engine's event streams and `remoteVideoFrames` are `TrackedStream`s.
 
 #### 1.6.7 Call UI
 
@@ -4803,7 +4834,7 @@ persisted metadata (1.2.1).
 
 | Interface | Shape | Used by |
 |-----------|-------|---------|
-| `CredentialSource` (declared in FabricAPI) | `current(for:) -> CredentialRead` (EI 1.10: `token(AccessToken, CredentialGeneration, TokenAccess)`, the access declared in FabricAPI beside it, EI 1.36, `unavailable(Unavailability)`, `notSignedIn(AccountStage)`); `tokenRejected(_:) -> CredentialRecovery` with cases `retry(with:)`, `waitForOwner`, `retryLater(NetworkFailure)`, `softLoggedOut`, `deviceRevoked`; `generationChanges(_:) -> AsyncStream<CredentialGeneration>` | coordinator (1.3.7) |
+| `CredentialSource` (declared in FabricAPI) | `current(for:) -> CredentialRead` (EI 1.10: `token(AccessToken, CredentialGeneration, TokenAccess)`, the access declared in FabricAPI beside it, EI 1.36, `unavailable(Unavailability)`, `notSignedIn(AccountStage)`); `tokenRejected(_:) -> CredentialRecovery` with cases `retry(with:)`, `waitForOwner`, `retryLater(NetworkFailure)`, `softLoggedOut`, `deviceRevoked`; `generationChanges(_:) -> TrackedStream<CredentialGeneration>` (a tracked wait, backbone 3.7, CR-W13-40) | coordinator (1.3.7) |
 | `TokenRefresher` behaviour | the order of 1.4.4 and EI 1.10: re-read, `inFlight` committed, refresh after a stable path, new pair, generation and homeserver-clock schedule committed power-safe in the account store (no Keychain write), then first use; replay of an `inFlight` refresh first by the next owner; proactive refresh at half-life from the persisted schedule in whichever process owns, at a quiet moment; transient failures never end a session | C57, C58 |
 | Sign-in executor | runs the FabricAPI discovery outcomes, `AuthorizationAttempt`, device grant polling and UIA plans; persists `HomeserverProfile`, OAuth client registration per issuer, auth metadata | sign-in UI |
 | `WebAuthenticator` | `authenticate(_ request: WebAuthRequest) async throws(WebAuthFailure) -> WebAuthResult`; `WebAuthRequest { url, completion }` with `WebAuthCompletion.callback(scheme:)` (OAuth, SSO) or `.userDismissal` (UIA fallback and `m.oauth` pages, which never redirect: closing the sheet is the completion and the caller resubmits); `WebAuthResult.callback(URL)` or `.dismissed` | `SystemWebAuthenticator` |
