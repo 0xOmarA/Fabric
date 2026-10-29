@@ -11,9 +11,14 @@ import Foundation
 /// stand-in answers every module check (`-c`) at once and hands anything else to the system's Python, so the real
 /// `scripts/test-report.py` judges the run; the real test classes and budgets sit beside it, and `test-verdicts.txt` is
 /// `verdicts` (`listInVerdicts(_:)`), empty at first. `swift test` writes the event stream it is asked for: the file
-/// `FAKE_SWIFT_EVENTS` names, none when that is `none`, otherwise a run without tests; it exits with
-/// `FAKE_SWIFT_TEST_STATUS` (default 0); each `swift test` call also records, in `eventFieldsLog`, the value it was
-/// given for `SWT_EXPERIMENTAL_EVENT_STREAM_FIELDS_ENABLED` (`unset` without one). For the
+/// `FAKE_SWIFT_EVENTS` names, none when that is `none`, otherwise a run without tests; a serial call (`--no-parallel`)
+/// writes `FAKE_SWIFT_SERIAL_EVENTS` and a call given `SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH` writes
+/// `FAKE_SWIFT_CONTENTION_EVENTS` instead when they are set, so the passes of an admission run each get a stream of
+/// their own; it exits with `FAKE_SWIFT_TEST_STATUS` (default 0), or for those calls with `FAKE_SWIFT_SERIAL_STATUS` and
+/// `FAKE_SWIFT_CONTENTION_STATUS` when set; each `swift test` call also records, in
+/// `eventFieldsLog`, the value it was given for `SWT_EXPERIMENTAL_EVENT_STREAM_FIELDS_ENABLED` (`unset` without one),
+/// and in `widthLog` the one for `SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH`. `scripts/lint.sh` exits with
+/// `FAKE_LINT_STATUS` (default 0). For the
 /// platform suite, `scripts/bundle-test-driver.sh` records each call in `bundleLog` and prints a bundle path, and
 /// `open` starts `fake-driver --channel <folder>` instead of a bundle. Like the real driver it skips requests written
 /// before it started and writes a `hello` status from `FAKE_DRIVER_ACCESSIBILITY`, `FAKE_DRIVER_JOURNAL` (the
@@ -46,6 +51,8 @@ struct RunnerStandIns {
     /// One line per `swift test` call, holding its `SWT_EXPERIMENTAL_EVENT_STREAM_FIELDS_ENABLED` or `unset`: without
     /// the variable a real stream carries no case IDs, so `cost` could not measure each case.
     let eventFieldsLog: URL
+    /// One line per `swift test` call, holding its `SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH` or `unset`.
+    let widthLog: URL
     /// One line per run of the stand-in benchmark gate, holding its arguments.
     let benchLog: URL
     /// One line per call of the stand-in driver assembly script.
@@ -142,6 +149,7 @@ struct RunnerStandIns {
         let lintLog = scratch.appending(path: "lint.log")
         let environmentLog = scratch.appending(path: "environment.log")
         let eventFieldsLog = scratch.appending(path: "event-fields.log")
+        let widthLog = scratch.appending(path: "width.log")
         let benchLog = scratch.appending(path: "bench.log")
         let bundleLog = scratch.appending(path: "bundle.log")
         let driverLog = scratch.appending(path: "driver.log")
@@ -153,6 +161,7 @@ struct RunnerStandIns {
             if [ $# -gt 0 ]; then printf '%s\\t%s\\n' "${FABRIC_SCRATCH_PATH-unset}" "$*"; else echo "${FABRIC_SCRATCH_PATH-unset}"; fi \\
                 >> "$LINT_LOG"
             \(recordEnvironment("lint"))
+            exit "${FAKE_LINT_STATUS:-0}"
             """,
             to: scripts.appending(path: "lint.sh"))
         try writeExecutable("#!/bin/sh\nexit 0\n", to: scripts.appending(path: "fetch-webrtc.sh"))
@@ -189,21 +198,32 @@ struct RunnerStandIns {
             fi
             if [[ "$1" == test ]]; then
                 echo "${SWT_EXPERIMENTAL_EVENT_STREAM_FIELDS_ENABLED-unset}" >> "$EVENT_FIELDS_LOG"
+                echo "${SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH-unset}" >> "$WIDTH_LOG"
+                events="${FAKE_SWIFT_EVENTS-}"
+                status="${FAKE_SWIFT_TEST_STATUS:-0}"
+                case " $* " in
+                    *" --no-parallel "*)
+                        events="${FAKE_SWIFT_SERIAL_EVENTS:-$events}"; status="${FAKE_SWIFT_SERIAL_STATUS:-$status}" ;;
+                esac
+                if [[ -n "${SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH-}" ]]; then
+                    events="${FAKE_SWIFT_CONTENTION_EVENTS:-$events}"
+                    status="${FAKE_SWIFT_CONTENTION_STATUS:-$status}"
+                fi
                 stream=""
                 previous=""
                 for argument; do
                     [[ "$previous" == --event-stream-output-path ]] && stream="$argument"
                     previous="$argument"
                 done
-                if [[ -n "$stream" && "${FAKE_SWIFT_EVENTS-}" != none ]]; then
-                    if [[ -n "${FAKE_SWIFT_EVENTS-}" ]]; then
-                        cp "$FAKE_SWIFT_EVENTS" "$stream"
+                if [[ -n "$stream" && "$events" != none ]]; then
+                    if [[ -n "$events" ]]; then
+                        cp "$events" "$stream"
                     else
                         printf '%s\\n' '{"kind":"event","payload":{"instant":{"absolute":1},"kind":"runStarted","messages":[]},"version":"6.4.0"}' \
                             '{"kind":"event","payload":{"instant":{"absolute":2},"kind":"runEnded","messages":[]},"version":"6.4.0"}' > "$stream"
                     fi
                 fi
-                exit "${FAKE_SWIFT_TEST_STATUS:-0}"
+                exit "$status"
             fi
             exit 0
 
@@ -281,13 +301,15 @@ struct RunnerStandIns {
         let standIns = RunnerStandIns(
             scratch: scratch, runner: scripts.appending(path: "test.sh"), swiftLog: swiftLog,
             lintLog: lintLog,
-            environmentLog: environmentLog, eventFieldsLog: eventFieldsLog, benchLog: benchLog, bundleLog: bundleLog, driverLog: driverLog,
+            environmentLog: environmentLog, eventFieldsLog: eventFieldsLog, widthLog: widthLog, benchLog: benchLog,
+            bundleLog: bundleLog, driverLog: driverLog,
             lsregisterLog: lsregisterLog, launchServicesDatabase: launchServicesDatabase, home: home, verdicts: verdicts,
             environment: [
                 "PATH": path, "SWIFT_LOG": swiftLog.path(),
                 "LINT_LOG": lintLog.path(),
                 "ENVIRONMENT_LOG": environmentLog.path(percentEncoded: false),
                 "EVENT_FIELDS_LOG": eventFieldsLog.path(percentEncoded: false), "BENCH_LOG": benchLog.path(),
+                "WIDTH_LOG": widthLog.path(percentEncoded: false),
                 "BUNDLE_LOG": bundleLog.path(),
                 "DRIVER_LOG": driverLog.path(), "LSREGISTER_LOG": lsregisterLog.path(percentEncoded: false),
                 "LAUNCH_SERVICES_DATABASE": launchServicesDatabase.path(percentEncoded: false),
