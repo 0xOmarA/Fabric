@@ -3077,6 +3077,17 @@ shown, is logged and counted in `ActivationStatistics.refusedURLs`.
 - Badges from DC's counts: `exact(n)` shows n, `atLeast(n)` shows "n+"; a
   room in degraded health renders its last good summary with a repair marker
   and never empties the list (C88).
+- Previews: DC's summary preview, except that a latest message from a device
+  its owner has not cross-signed is never previewed: the read asks EI's
+  `TrustReader` for the latest event's authenticity (`LatestMessageReader`,
+  so `RoomListDefinition(own:)` and `RoomListModel(own:)` take this device and
+  listen to `trust`), and a `notCrossSigned` message shows as
+  `RoomPreview.fromUnverifiedDevice(sender)`, "Alice sent a message from an
+  unverified device", as its notification does (owner decision 16, answer 5;
+  PN 1.7.10; CR-W7-22). A device listed or cross-signed later changes only
+  trust and shows the text again at the read it starts; a latest message
+  decrypted later changes its summary, whose read decides the authenticity in
+  the same snapshot, so the list does not listen to `decryption`.
 - The filter field queries DC's local room index off-main, cancelled per
   keystroke, under one frame for 5,000 rooms (SEARCH-06/07).
 
@@ -3086,7 +3097,10 @@ shown, is logged and counted in `ActivationStatistics.refusedURLs`.
   from the store, gap items explicit). The scroll anchor (item ID plus offset)
   is stored in `ui.sqlite` per room for restoration without layout reads.
 - Items (pure builder): text, notice, emote, image, sticker, video, audio, file,
-  location, call event, verification request, state-change summary, collapsed
+  location, call event (an incoming invite whose ring PN suppressed is
+  `CallEventKind.ignored` with its reason, read from PN's `notify_ring_ignored`:
+  a public conversation, the notification settings, or another member the call
+  was for; PN 1.9, CR-W7-21), verification request, state-change summary, collapsed
   runs of membership and hidden events, redacted, undecryptable (with EI's typed
   reason), unsupported, gap (with fill state), day separator, read marker.
 - Per-item reads (audit A55 to A58 and A123; CR-W14-39 to CR-W14-42), each read
@@ -3456,9 +3470,12 @@ the newest is offered; a sheet the user acted on keeps its result, whose
 sentence names this device's cancel cause, so a found mismatch never reads as
 the user's cancel (CR-W7-23, CR-W7-24). Search UI: one field, local results first with coverage labels (DC's
 coverage per room), server results for unencrypted history merged by event ID
-and labelled (a "Search Older Messages on the Server" button under the results
-while a searched room's stored history does not reach its start; each press
-asks for one page, CR-W6-11); queries carry sequence numbers and only current results apply;
+and labelled, every result of a page listed with its text, its kind (a message,
+a room name or topic change) and the server's highlights, including the ones
+the local query cannot match (a "Search Older Messages on the Server" button
+under the results while a searched unencrypted room's stored history does not
+reach its start, DC 14.9; each press asks for one page, CR-W6-11, CR-W6-14,
+CR-W6-15); queries carry sequence numbers and only current results apply;
 opening a result opens an event-focused timeline (DC) (SEARCH-05/08/09). The UI
 offers no relevance order: results are newest message first (DC 14.5, where
 `bm25()` carries no information, D23).
@@ -4626,7 +4643,7 @@ persisted metadata (1.2.1).
 | `secrets.md` | Recovery UI | EI |
 | `send_to_device.md` | | EI, DC |
 | `server_acls.md` | Room settings display; a timeline line describing each change against the previous content (`StateChange.serverACL`, CR-W14-40) | DC |
-| `server_notices.md` | Server notice room presentation; a refused leave or decline (`M_CANNOT_LEAVE_SERVER_NOTICE_ROOM`) keeps the room and says why (CR-W12-68) | DC |
+| `server_notices.md` | Server notice room presentation; a refused leave or decline (`M_CANNOT_LEAVE_SERVER_NOTICE_ROOM`) keeps the room and says why (CR-W12-68); the active notices (MAP §20 fact `serverNotice(active)`, consumed by W14.13's card and left out of W14.8's Pinned Messages) are `AccountSession.serverNotices`, the window's `AccountServerNotices` over DC's `ActiveServerNoticesReading`, whose pins `AccountPins` reads with the same classifier (DC 9.11, CR-W3-18) | DC |
 | `spaces.md` | Spaces rail, explorer, child ordering display | DC space graph |
 | `sso_login.md` | SSO flows (1.4.3), `SystemWebAuthenticator` | EI executor |
 | `stickers.md` | Sticker cells and sending from image packs; an incoming `m.sticker` (clear or encrypted) is a sticker media row whose image the timeline requests | DC send |

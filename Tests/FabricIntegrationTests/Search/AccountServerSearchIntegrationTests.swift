@@ -48,7 +48,7 @@ struct AccountServerSearchIntegrationTests {
             var pages: [[ServerSearchResult]] = []
             pagination: while true {
                 switch await pager.next() {
-                case .page(let results, _): pages.append(results)
+                case .page(let page, _): pages.append(page.results)
                 case .end: break pagination
                 case .failed(let failure): throw failure
                 case .stoppedAfterFailure: throw SearchIntegrationError.stopped
