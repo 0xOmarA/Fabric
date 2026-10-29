@@ -33,7 +33,7 @@ package struct MCPClientPeer: Sendable {
     /// moment the SDK writes its fallback `initialize` (a paused host, as an agent behind launchd's throttle is).
     @discardableResult
     package func connect(
-        _ server: MCPServerCommand, era: MCPClientEra, pausing: Int32? = nil, timeout: Duration = .seconds(90)
+        _ server: MCPServerCommand, era: MCPClientEra, pausing: Int32? = nil
     ) async throws(HarnessFailure) -> String {
         var arguments: JSONObject = [
             "command": .string(server.executable.path(percentEncoded: false)), "args": .array(server.arguments.map { .string($0) }),
@@ -42,7 +42,7 @@ package struct MCPClientPeer: Sendable {
         if let pausing {
             arguments["pause_pid"] = .string(String(pausing))
         }
-        let result = try await peer.send("connect", .object(arguments), timeout: timeout)
+        let result = try await peer.send("connect", .object(arguments))
         return (try? result.decode(String.self, at: "protocol_version")) ?? ""
     }
 
@@ -54,12 +54,12 @@ package struct MCPClientPeer: Sendable {
 
     /// Calls a tool with a payload of `payloadBytes` characters.
     package func callTool(_ name: String, payloadBytes: Int) async throws(HarnessFailure) -> JSONView {
-        try await peer.send("call_tool", ["name": .string(name), "payload_bytes": .number(JSONNumber(payloadBytes))], timeout: .seconds(120))
+        try await peer.send("call_tool", ["name": .string(name), "payload_bytes": .number(JSONNumber(payloadBytes))])
     }
 
     /// Reads a resource; blobs come back as their size and SHA-256.
     package func readResource(_ uri: String) async throws(HarnessFailure) -> JSONView {
-        try await peer.send("read_resource", ["uri": .string(uri)], timeout: .seconds(120))
+        try await peer.send("read_resource", ["uri": .string(uri)])
     }
 
     /// Disconnects; the SDK stops the server process.

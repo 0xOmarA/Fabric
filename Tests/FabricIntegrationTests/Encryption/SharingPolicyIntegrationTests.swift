@@ -46,10 +46,10 @@ struct SharingPolicyIntegrationTests {
             }
             try await nio.syncOnce()
             let received = try await nio.waitForMessage(body: "for cross-signed devices only")
-            let notice = try await unsignedNio.peer.waitForEvent(named: "to_device", timeout: .seconds(60)) { data in
+            let notice = try await unsignedNio.peer.waitForEvent(named: "to_device") { data in
                 (try? data.member("source").decode(String.self, at: "type")) == "m.room_key.withheld"
             }
-            let undecryptable = try await unsignedNio.peer.waitForEvent(named: "undecryptable", timeout: .seconds(60)) { data in
+            let undecryptable = try await unsignedNio.peer.waitForEvent(named: "undecryptable") { data in
                 (try? data.decode(String.self, at: "event_id")) == sent.event.rawValue
             }
 
@@ -155,7 +155,7 @@ struct SharingPolicyIntegrationTests {
                     sent: [sentFirst.event.rawValue, sentSecond.event.rawValue])
             }
             _ = try await nio.peer.send("start_sync", ["timeout_ms": .number(JSONNumber(1_000))])
-            _ = try await nio.waitForMessage(body: "second in the lane", timeout: .seconds(60))
+            _ = try await nio.waitForMessage(body: "second in the lane")
             let delivered = nio.peer.events(named: "room_message").filter { event in
                 (try? event.data.decode(String.self, at: "body")).map { $0.hasSuffix("in the lane") } ?? false
             }

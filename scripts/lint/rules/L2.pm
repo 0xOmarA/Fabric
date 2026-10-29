@@ -23,6 +23,7 @@ our @ISLAND_FILES = (
     'Sources/FabricHost/Environment/OwnFootprintIsland.swift',
     'Sources/FabricAppRole/Launch/OwnFootprintIsland.swift',
     'Sources/FabricTestHarness/Process/OwnFootprintIsland.swift',
+    'Sources/FabricTestHarness/Process/KernelCallsIsland.swift',
     'Tests/FabricDesignTests/Support/ViewTreeIsland.swift',
 );
 

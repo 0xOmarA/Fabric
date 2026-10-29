@@ -25,7 +25,7 @@ package struct ProtocolOnlyHostProcess: Sendable {
                     output: .lines))
             let peer = JSONLinePeer(process: process)
             do {
-                _ = try await peer.waitForEvent(named: "accessListening", timeout: .seconds(30))
+                _ = try await peer.waitForEvent(named: "accessListening")
                 return ProtocolOnlyHostProcess(peer: peer, port: port, executable: executable)
             } catch {
                 lastFailure = error

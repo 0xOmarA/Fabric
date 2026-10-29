@@ -2,7 +2,7 @@ import Darwin
 import Foundation
 import Testing
 
-import FabricTestHarness
+@testable import FabricTestHarness
 
 /// The processes of a crashed or cancelled test, found from outside the test process that started them.
 enum LeftoverProcesses {
@@ -33,9 +33,23 @@ enum LeftoverProcesses {
         }
     }
 
-    /// `parent` and every process below it, from `pgrep -P`.
+    /// `parent` and every process below it, from one `ps` listing of every process's parent (one tool run however
+    /// deep the tree, where a `pgrep -P` per level ran one per process).
     static func tree(of parent: Int32) -> [Int32] {
-        [parent] + lines("/usr/bin/pgrep", ["-P", String(parent)]).compactMap { Int32($0) }.flatMap { tree(of: $0) }
+        var children: [Int32: [Int32]] = [:]
+        for line in lines("/bin/ps", ["-ax", "-o", "pid=,ppid="]) {
+            let fields = line.split(separator: " ").compactMap { Int32($0) }
+            if fields.count == 2 {
+                children[fields[1], default: []].append(fields[0])
+            }
+        }
+        var found: [Int32] = []
+        var pending = [parent]
+        while let next = pending.popLast() {
+            found.append(next)
+            pending.append(contentsOf: children[next] ?? [])
+        }
+        return found
     }
 
     /// Deletes `folder` when `clean` says the test left nothing running in it, unless `FABRIC_KEEP_RUN_DIRS=1`
@@ -82,22 +96,22 @@ enum CrashingChild {
     /// The line prefix of the processes the child started, reported just before it kills itself.
     static let processesPrefix = "PROCESSES "
 
-    /// Starts what a server test starts, through the harness's own entry points: a tuwunel instance (building its
-    /// template first, since the child is a fresh process), a registered user, a nio peer and a fault proxy.
-    static func startServerPeerAndProxy() async throws -> StartedProcesses {
-        let instance = try await TuwunelInstance.start(InstanceVariant(suite: "lifeline", serverName: "crash.test"))
-        let account = try await instance.registerUser(prefix: "crash")
-        let nio = try await NioPeer.start(account: account, homeserver: instance.baseURL)
-        let proxy = try await FaultProxy.start(upstream: instance.baseURL)
-        return StartedProcesses(instance: instance, nio: nio, proxy: proxy)
+    /// Starts what a server test starts, through the harness's own launch paths: the stand-in server `standIn`
+    /// through `TuwunelLauncher` in `directory` (under its lifeline wrapper, ready once it listens and answered
+    /// `/versions`), and two scripted peers through `PythonPeer`, as the nio peer and the fault proxy start. The peers
+    /// start side by side: neither needs the other.
+    static func startServerAndPeers(standIn: URL, directory: URL) async throws -> StartedProcesses {
+        let server = try await StandInServer.launcher(executable: standIn).start(
+            variant: InstanceVariant(suite: "lifeline"), directory: directory, registrationToken: "lifeline")
+        async let first = PythonPeer.launch(name: "lifeline-peer-a", script: "harness/scripted_peer.py")
+        async let second = PythonPeer.launch(name: "lifeline-peer-b", script: "harness/scripted_peer.py")
+        return StartedProcesses(server: server.process, peers: [try await first, try await second])
     }
 
-    /// Reports every process `started` consists of: the server and the processes below it (its lifeline reader
-    /// and the reader's `cat`), the nio peer and the proxy.
+    /// Reports every process `started` consists of: the server and the processes below it (its lifeline reader,
+    /// which the wrapper starts before it becomes the server, and the reader's `cat`), and the peers.
     static func reportProcesses(of started: StartedProcesses) {
-        let processes =
-            LeftoverProcesses.tree(of: started.instance.process.processIdentifier)
-            + [started.nio.peer.process.processIdentifier, started.proxy.peer.process.processIdentifier]
+        let processes = LeftoverProcesses.tree(of: started.server.processIdentifier) + started.peers.map(\.process.processIdentifier)
         write(processesPrefix + processes.map(String.init).joined(separator: " "))
     }
 
@@ -153,39 +167,16 @@ enum CrashingChild {
         """
     }
 
-    /// Launches the Python counterpart `script` (below `Tests/Peers`) as `PythonPeer` does, logging to `folder`.
-    private static func python(
-        script: String, arguments: [String], name: String, in folder: URL
-    ) throws(HarnessFailure) -> ManagedProcess {
-        let environment = HarnessEnvironment.current
-        return try ManagedProcess.launch(
-            ProcessSpec(
-                name: name, executable: environment.python,
-                arguments: [environment.peersDirectory.appending(path: script).path(percentEncoded: false)] + arguments,
-                environment: [
-                    "PYTHONUNBUFFERED": "1", "PYTHONDONTWRITEBYTECODE": "1", "TMPDIR": folder.path(percentEncoded: false),
-                ],
-                logFile: folder.appending(path: "\(name).log", directoryHint: .notDirectory), input: .commands,
-                output: .lines))
-    }
-
-    /// Reports that the child begins `phase`.
-    private static func report(phase: String) {
-        write(phasePrefix + phase)
-    }
-
     /// Writes `line` to standard output at once, so it reaches the parent even if the child dies right after.
     private static func write(_ line: String) {
         FileHandle.standardOutput.write(Data((line + "\n").utf8))
     }
 }
 
-/// What `CrashingChild.startServerPeerAndProxy()` started.
+/// What `CrashingChild.startServerAndPeers(standIn:directory:)` started.
 struct StartedProcesses: Sendable {
-    /// The server.
-    let instance: TuwunelInstance
-    /// The nio peer, signed in on the server.
-    let nio: NioPeer
-    /// The proxy in front of the server.
-    let proxy: FaultProxy
+    /// The server, under its lifeline wrapper.
+    let server: ManagedProcess
+    /// The peers, on their command pipes.
+    let peers: [JSONLinePeer]
 }
