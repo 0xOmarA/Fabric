@@ -341,10 +341,12 @@ struct SignInCompositionTests {
             body: #"{"user_id":"@me:fabric.test","access_token":"issued-token","device_id":"NEWDEVICE"}"#)
     }
 
-    /// Answers discovery with matrix.org's own answers (`MatrixOrgAnswers`) and dynamic client registration at its
-    /// authorisation server; any other request fails as not connected.
+    /// Answers discovery with matrix.org's own answers (`MatrixOrgAnswers`), the status check of the identity server its
+    /// well-known file declares as vector.im answers it, and dynamic client registration at its authorisation server; any
+    /// other request fails as not connected.
     static func scriptMatrixOrg(on transport: CountingTransport) {
         transport.answer(.get, "/.well-known/matrix/client", status: 200, body: MatrixOrgAnswers.wellKnown)
+        transport.answer(.get, "/_matrix/identity/v2", status: 200, body: MatrixOrgAnswers.identityStatus)
         transport.answer(.get, "/_matrix/client/versions", status: 200, body: MatrixOrgAnswers.versions)
         transport.answer(.get, "/_matrix/client/v1/auth_metadata", status: 200, body: MatrixOrgAnswers.authMetadata)
         transport.answer(.get, "/_matrix/client/v3/login", status: 200, body: MatrixOrgAnswers.loginFlows)
