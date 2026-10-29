@@ -1207,7 +1207,13 @@ so the UI's owner-only demands (a `visibleGap` page past the cache, a
 typed waiting state of PN 1.3.3 ("Waiting for Fabric's background helper",
 rendered while the account's `OwnershipState` is
 `observing(.waitingForYield)`), at most that long, and run once as soon as the app owns; they need
-no second path through the inbox (attack R3-PERFORMANCE-10).
+no second path through the inbox (attack R3-PERFORMANCE-10). A demand no scroll repeats (a focused event's
+`/context`, a jump to date, a thread's first open) answers `ownershipLost` through `LeasePagination`, the timeline
+model shows it as waiting (`EventFocus.waitingForOwner`, `DateJump.waitingForOwner`) and asks once more when
+`PaginationRequesting.untilOwned()` returns, at the coordinator's change to `owning` (CR-W10-14). The coordinator's
+state decides, not its runtime: a lease that is tearing down keeps its runtime until the teardown ends but answers
+demands as if another process owned, so ownership that comes, goes and comes back while a link waits sends one
+`/context`, after the last change to `owning`.
 
 Stable-path hold: requests of `RateClass.authentication` that refresh tokens
 (`refresh`, the OAuth token endpoint with a refresh grant) are admitted only
@@ -4209,6 +4215,20 @@ snapshot's and a transaction's own steps. `WorkScaling.expectIndependent` and
 return a verdict whose `violations` name each size that broke the bound; a
 test asserts `verdict.violations == []`.
 
+The memory homeserver (`MemoryHomeserver` in FabricTestServer, docs/TESTING.md
+2 "Servers", CR-W13-43) is the in-process server: it runs on a manual clock of
+its own and parks every request until the test, a scripted answer, a stateful
+route or the long-poll rule answers it, so a parked request is a tracked wait
+and nothing resolves without a stimulus. A `/sync` with `since` is answered
+empty (`next_batch` kept at `since`) when the server clock passes its
+`timeout`. Its request log counts exactly and wakes `awaitRequest` on arrival;
+calls from a dead crash-world incarnation are dropped; answers carry the
+server clock's `Date` and the shaping a quirk case asks for (`unsigned.age`,
+omitted fields, lazy members). Components that take a `RequestSender` use
+`sender(time:)` with their own time source, which stamps their receipts (the
+server clock only dates the answers); runtime and app compositions reach it
+through FabricNet's real coordinator over `MemoryTransport` (FabricTestDoubles).
+
 #### 1.13.6 The runner
 
 `scripts/test.sh <suite> [--coverage] [-- extra swift test arguments]`, suites
@@ -4575,9 +4595,9 @@ tests and typed-error tests (weaker oracle, 4.2).
 | `refresh.yaml` | 1 | nonIdempotent (authentication) | `TokenRefresher` (EI) under 1.4.4 |
 | `registration.yaml` | 4 | `register` nonIdempotent + UIA, token requests nonIdempotent, availability read (authentication) | Sign-up (ES design, EI executor); guest sign-in (`kind=guest`, `SignInFlows.signInAsGuest`) stored as a guest account; the guest upgrade with `guest_access_token`, which the YAML's schema lacks and FabricAPI's `RegisterRequest.guestAccessToken` adds (EI 1.36, 1.4.3); tuwunel ✗ MSISDN token, ✗ in-place upgrade (`M_USER_IN_USE`, EI T7; tested through the proxy's emulation, 4.2) |
 | `registration_tokens.yaml` | 1 | read (authentication) | Sign-up form validation (ES): `RegistrationModel` checks each token typed into the `m.login.registration_token` stage before it is sent (1.4.3 "Registration") |
-| `relations.yaml` | 3 | read (pagination) | Relations back-fill (DC) |
+| `relations.yaml` | 3 | read (pagination) | Relations back-fill (DC): a thread gap is filled with `GET /relations/{root}?dir=b&recurse=true`, without `rel_type`, so the relations to back-filled replies come with them (DC 8.5 "Filling", CR-W5-17) |
 | `report_content.yaml` | 3 | nonIdempotent (send) | The `sync.roomAdmin` actions `reportEvent`, `reportRoom` and `reportUser` (DC 12.1), which the report sheets' `Reporting` backend submits and follows to the server's answer (ES, CR-W12-68) |
-| `room_event_by_timestamp.yaml` | 1 | read (fetch) | "Jump to date" (ES) over event-focused timelines (DC) |
+| `room_event_by_timestamp.yaml` | 1 | read (fetch) | "Jump to date" (ES) over event-focused timelines (DC): `PaginationDemand.focusDate`, `TimelineModel.focus(at:direction:)`, offered from v1.6 and never to a guest (DC 9.9, CR-W5-16) |
 | `room_initial_sync.yaml` | 1 | read (fetch) | Implemented, not used (DC uses state and messages) |
 | `room_send.yaml` | 1 | idempotentWrite (send) | Send intents (DC), including call signalling on call lanes (ES) |
 | `room_state.yaml` | 1 | idempotentWrite (send) | State intents (DC); room settings (ES); a guest's invites, removals, bans and unbans as `m.room.member` writes (DC 9.10, 1.4.7) |
