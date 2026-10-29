@@ -9,7 +9,6 @@ package import FabricStore
 package import FabricUI
 internal import FabricWork
 package import Foundation
-internal import Observation
 internal import os
 
 /// Settings › Accounts' own profile (ES 1.4.7 "profile photo, other profile fields", ES 3.2; R094, R163, owner decision
@@ -35,9 +34,9 @@ internal import os
 /// await profile.refresh()
 /// if case .editable = profile.editability.displayName { _ = await profile.setDisplayName("Ada") }
 /// ```
-package final class ProfileSettings: Observable {
-    /// Observation bookkeeping.
-    private let registrar = ObservationRegistrar()
+package final class ProfileSettings {
+    /// Called after the profile or the editability changed (the Accounts form redraws).
+    package var changed: () -> Void = {}
     /// What the backend works with.
     private let parts: ProfileParts
     /// The background work (the member follower).
@@ -71,14 +70,12 @@ package final class ProfileSettings: Observable {
 
     /// The user's own profile as the server holds it.
     package var profile: OwnProfileState {
-        registrar.access(self, keyPath: \.profile)
-        return storedProfile
+        storedProfile
     }
 
     /// Which fields the server lets the user change.
     package var editability: ProfileEditability {
-        registrar.access(self, keyPath: \.editability)
-        return storedEditability
+        storedEditability
     }
 
     /// "Share my time zone": not offered, off, or on with the zone the profile shares.
@@ -100,13 +97,9 @@ package final class ProfileSettings: Observable {
     /// Reads the policy and the profile again, and keeps a shared time zone current.
     package func refresh() async {
         let policy = await parts.permissions.policy(trace: TraceID.random())
-        registrar.withMutation(of: self, keyPath: \.editability) {
-            storedEditability = ProfileEditability(policy)
-        }
-        let read = await parts.readProfile()
-        registrar.withMutation(of: self, keyPath: \.profile) {
-            storedProfile = read
-        }
+        storedEditability = ProfileEditability(policy)
+        storedProfile = await parts.readProfile()
+        changed()
         _ = await keepTimeZoneCurrent()
     }
 
@@ -226,8 +219,9 @@ package final class ProfileSettings: Observable {
     /// Why the server withholds `operation`, when it does; an undetermined answer lets the owner's send step decide.
     private func refusal(of operation: ProfileEditOperation) async -> ServerRefusal? {
         let policy = await parts.permissions.policy(trace: TraceID.random())
-        registrar.withMutation(of: self, keyPath: \.editability) {
+        if storedEditability != ProfileEditability(policy) {
             storedEditability = ProfileEditability(policy)
+            changed()
         }
         if case .withheld(let refusal) = operation.permission(under: policy) {
             return refusal

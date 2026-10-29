@@ -118,9 +118,9 @@ package final class AccountSettings {
 
     /// Keeps a shared time zone current: every change of the Mac's time zone is told to `model`.
     private func followSystemTimeZone(of model: ProfileSettings) {
-        let changes = NotificationCenter.default.notifications(named: .NSSystemTimeZoneDidChange).map { _ in () }
+        let changes = SystemTimeZoneChanges(center: .default)
         tasks.spawn { [weak model] in
-            for await _ in changes {
+            while case .changed = await changes.next() {
                 _ = await model?.systemTimeZoneChanged()
             }
         }
