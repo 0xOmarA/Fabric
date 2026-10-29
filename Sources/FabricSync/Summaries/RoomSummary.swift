@@ -54,10 +54,13 @@ package struct RoomSummary: Projection {
     private let pointer: LatestEventPointer
 
     /// The projection for `ownUser`'s store, reading decrypted payloads from `plaintext` and inserting
-    /// `previewWords` (localised by the caller from FabricStrings) into previews.
-    package init(ownUser: UserId, plaintext: any RelationPlaintextSource, previewWords: ProjectionVocabulary) {
+    /// `previewWords` (localised by the caller from FabricStrings) into previews, scanning for the latest item within
+    /// `limits` (`standard` in production; `LatestEventScanJob` must be given the same).
+    package init(
+        ownUser: UserId, plaintext: any RelationPlaintextSource, previewWords: ProjectionVocabulary, limits: LatestEventLimits = .standard
+    ) {
         self.ownUser = ownUser
-        pointer = LatestEventPointer(reading: LatestEventReading(ownUser: ownUser, plaintext: plaintext, words: previewWords))
+        pointer = LatestEventPointer(reading: LatestEventReading(ownUser: ownUser, plaintext: plaintext, words: previewWords), limits: limits)
     }
 
     /// Recomputes the rooms named by the dirty scopes (DC 4.1, O(changed rows)).

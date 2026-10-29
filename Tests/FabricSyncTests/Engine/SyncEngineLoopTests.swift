@@ -3,13 +3,14 @@ import FabricCore
 import FabricStore
 import FabricSync
 import FabricTestScratchTesting
+import FabricTestTime
 import Foundation
 import Synchronization
 import Testing
 
 /// The engine's loop over a scripted server (DC 6.3 steps 2, 4 and 6 and the failure table; 6.2, 6.8; backbone 2.3).
-/// The script stands in for the server so each failure sequence is exact; backoff runs on a clock whose sleeps end at
-/// once, so the delays are counted, not waited. Weaker oracle: the expected decisions are the design's tables.
+/// The script stands in for the server so each failure sequence is exact; backoff runs on a manual clock whose
+/// sleepers a `SleeperWaker` wakes at their deadlines, so the delays are counted, not waited. Weaker oracle: the expected decisions are the design's tables.
 @Suite(.scratchDirectory)
 struct SyncEngineLoopTests {
     /// From the third consecutive long poll that returns at once with no data and the same `next_batch`, the engine
@@ -20,11 +21,14 @@ struct SyncEngineLoopTests {
         local.server.answer(since: nil, with: .body(SyntheticSync.response(nextBatch: "s1")))
         local.server.answer(since: "s1", with: .body(SyntheticSync.response(nextBatch: "s1")))
         let observer = LoopObserver()
+        let time = ManualTimeSource()
+        let waker = SleeperWaker.start(time)
 
         // Act
-        let outcome = try await local.run(observer: observer, time: ImmediateClock().timeSource) {
+        let outcome = try await local.run(observer: observer, time: time.timeSource) {
             observer.recordedActivities.contains(.backingOff(.nonAdvancing(consecutive: 4)))
         }
+        waker.cancel()
 
         // Assert
         let backoffs = observer.recordedActivities.compactMap { activity -> Int? in
@@ -44,11 +48,14 @@ struct SyncEngineLoopTests {
         let local = try await LocalEngine.make()
         local.server.answer(since: nil, with: .body(Array("{\"next_batch\": \"s1\", \"rooms\": {".utf8)))
         let observer = LoopObserver()
+        let time = ManualTimeSource()
+        let waker = SleeperWaker.start(time)
 
         // Act
-        let outcome = try await local.run(observer: observer, time: ImmediateClock().timeSource) {
+        let outcome = try await local.run(observer: observer, time: time.timeSource) {
             local.server.requests.count >= 7
         }
+        waker.cancel()
 
         // Assert
         let unreadable = observer.recordedActivities.compactMap { activity -> Int? in
@@ -133,13 +140,15 @@ struct SyncEngineLoopTests {
         let local = try await LocalEngine.make()
         let locked = ScriptedSyncAnswer.failure(.authentication(.accountRestricted(.locked, reason: nil)))
         local.server.enqueue(Array(repeating: locked, count: 10) + [.body(SyntheticSync.response(nextBatch: "s1"))])
-        let clock = ImmediateClock()
-        let observer = FirstApplyObserver(clock: clock)
+        let time = ManualTimeSource()
+        let observer = FirstApplyObserver(clock: time.continuous)
+        let waker = SleeperWaker.start(time)
 
         // Act
-        let stop = try await local.sync(observer: observer, time: clock.timeSource) { snapshot throws(StoreFailure) in
+        let stop = try await local.sync(observer: observer, time: time.timeSource) { snapshot throws(StoreFailure) in
             try CatchUpScript.position(snapshot) == "s1"
         }
+        waker.cancel()
 
         // Assert
         let blocked = observer.recorded.recordedActivities.filter { $0 == .blocked(.credentials(.userActionRequired)) }
@@ -160,14 +169,17 @@ struct SyncEngineLoopTests {
         ended.server.answer(since: nil, with: .failure(.authentication(.notSignedIn)))
         let limitedObserver = LoopObserver()
         let endedObserver = LoopObserver()
+        let time = ManualTimeSource()
+        let waker = SleeperWaker.start(time)
 
         // Act
-        let limitedOutcome = try await limited.run(observer: limitedObserver, time: ImmediateClock().timeSource) {
+        let limitedOutcome = try await limited.run(observer: limitedObserver, time: time.timeSource) {
             limited.server.requests.count >= 3
         }
-        let endedOutcome = try await ended.run(observer: endedObserver, time: ImmediateClock().timeSource) {
+        let endedOutcome = try await ended.run(observer: endedObserver, time: time.timeSource) {
             ended.server.requests.count >= 1
         }
+        waker.cancel()
 
         // Assert
         #expect(limitedObserver.recordedActivities.contains(.blocked(.resourceLimit)))
@@ -186,13 +198,13 @@ struct SyncEngineLoopTests {
 private final class FirstApplyObserver: SyncObserver {
     /// The activity and health record.
     let recorded = LoopObserver()
-    /// The engine's clock.
-    private let clock: ImmediateClock
+    /// The engine's continuous clock.
+    private let clock: ManualClock
     /// The clock's movement at the first `applying`, once seen.
     private let firstApply = Mutex<Duration?>(nil)
 
     /// An observer reading `clock`.
-    init(clock: ImmediateClock) {
+    init(clock: ManualClock) {
         self.clock = clock
     }
 
@@ -204,7 +216,7 @@ private final class FirstApplyObserver: SyncObserver {
     /// Records the activity, and the clock at the first `applying`.
     func activity(_ activity: SyncActivity) {
         if case .applying = activity {
-            let elapsed = clock.elapsed
+            let elapsed = clock.now.offset
             firstApply.withLock { $0 = $0 ?? elapsed }
         }
         recorded.activity(activity)

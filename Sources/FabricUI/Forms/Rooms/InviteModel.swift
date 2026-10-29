@@ -74,14 +74,16 @@ package final class InviteModel: StateModel<InviteState> {
 
     /// A form inviting to `room` through `inviter`, suggesting people found by `people`, hinting as `hints` say.
     package init(
-        room: RoomId, inviter: any RoomInviting, people: any PeopleFinding, hints: InviteHints = .none, clock: any Clock<Duration> = ContinuousClock()
+        room: RoomId, inviter: any RoomInviting, people: any PeopleFinding, hints: InviteHints = .none, time: TimeSource
     ) {
         self.room = room
         self.hints = hints
         self.inviter = inviter
-        suggestions = PeopleSuggestionsModel(finder: people, clock: clock)
-        runner = AttemptRunner(clock: clock)
+        suggestions = PeopleSuggestionsModel(finder: people, time: time)
+        runner = AttemptRunner(time: time)
         super.init(.editing([]))
+        settles(on: runner)
+        settles(on: suggestions)
     }
 
     /// The number of tasks still running (tests and diagnostics).

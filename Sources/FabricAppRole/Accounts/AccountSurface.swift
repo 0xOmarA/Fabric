@@ -87,7 +87,7 @@ nonisolated package struct AccountSurface: Sendable {
     /// account's directory reader, whose summary request follows the server's versions, held in memory only.
     @MainActor
     package func makeRoomPreview() -> RoomPreviewModel {
-        RoomPreviewModel(source: DirectoryReaderPreviews(reader: links.directory))
+        RoomPreviewModel(source: DirectoryReaderPreviews(reader: links.directory), time: .system)
     }
 
     /// Opens the surface of `account` over `process`, or says why its store cannot be read.

@@ -5,7 +5,7 @@ internal import FabricStore
 /// A newly placed or changed event replaces the pointer only when it is a candidate newer than the pointer:
 /// O(1) per changed event, and a hidden or state event never triggers a scan. Only when the pointed event stops
 /// qualifying (redacted, edited into a hidden form, decrypted to a hidden type, moved out of the main sequence)
-/// does the pointer scan backwards from it, at most `scanBound` items; if none qualifies within the bound the
+/// does the pointer scan backwards from it, at most `limits.scanBound` items; if none qualifies within the bound the
 /// room shows no latest item and `LatestEventScanJob` continues the scan in chunks below the last item read.
 /// While such a scan is unfinished a changed candidate replaces the pointer only when it lies above the last
 /// item read: one further back could hide a newer candidate nobody has read, which the job then finds.
@@ -15,13 +15,10 @@ internal import FabricStore
 /// `select` is the full computation the rebuild and the audit use: the same candidacy formula, scanning the
 /// whole main sequence in chunks; it equals the incremental pointer once every scan mark is drained.
 struct LatestEventPointer {
-    /// The most items one incremental scan reads (DC 10.3).
-    static let scanBound = 200
-    /// The items one chunk of a full scan reads.
-    static let fullScanChunk = 500
-
     /// The candidacy and outgoing reads.
     let reading: LatestEventReading
+    /// The bounds of the scans.
+    let limits: LatestEventLimits
 
     /// The pointer after a commit that changed `changes` in `room`, starting from the stored `old`.
     ///
@@ -89,10 +86,10 @@ struct LatestEventPointer {
         throws(StoreFailure) -> BoundedScan
     {
         guard let pointed else {
-            return try boundedScan(main, below: nil, limit: Self.scanBound, in: store)
+            return try boundedScan(main, below: nil, limit: limits.scanBound, in: store)
         }
         guard case .candidate(let basis) = try reading.qualification(of: pointed.event, in: store) else {
-            return try boundedScan(main, below: pointed.order, limit: Self.scanBound, in: store)
+            return try boundedScan(main, below: pointed.order, limit: limits.scanBound, in: store)
         }
         return .found(QualifiedCandidate(event: pointed.event, order: pointed.order, basis: basis))
     }
@@ -107,7 +104,7 @@ struct LatestEventPointer {
         }
         var below: OrderKey?
         while true {
-            switch try boundedScan(main, below: below, limit: Self.fullScanChunk, in: store) {
+            switch try boundedScan(main, below: below, limit: limits.fullScanChunk, in: store) {
             case .found(let found):
                 return try shown(found, in: store)
             case .reachedStart:
@@ -175,4 +172,44 @@ private struct PointedSlot {
     let event: EventNid
     /// Its key.
     let order: OrderKey
+}
+
+/// The bounds of the latest-event scans (DC 10.3, CR-W13-37): an incremental scan reads at most `scanBound` items below
+/// the pointer, and a full scan (the rebuild, the audit, `LatestEventScanJob`) reads `fullScanChunk` items at a time.
+///
+/// Production uses `standard`, DC 10.3's 200 and 500. A test lowers them so that a handful of items reach the bound and
+/// the job's chunks; the initialiser refuses a bound below one item.
+///
+/// ```swift
+/// let summary = RoomSummary(ownUser: me, plaintext: plaintext, previewWords: words, limits: .standard)
+/// let small = try LatestEventLimits(scanBound: 4, fullScanChunk: 3)
+/// ```
+package struct LatestEventLimits: Sendable, Hashable {
+    /// The most items one incremental scan reads.
+    package let scanBound: Int
+    /// The items one chunk of a full scan reads.
+    package let fullScanChunk: Int
+
+    /// DC 10.3's bounds: 200 items per incremental scan, 500 per full-scan chunk.
+    package static let standard = LatestEventLimits(validatedScanBound: 200, fullScanChunk: 500)
+
+    /// Limits of `scanBound` and `fullScanChunk` items, both positive.
+    package init(scanBound: Int, fullScanChunk: Int) throws(LatestEventLimitsError) {
+        guard scanBound > 0, fullScanChunk > 0 else {
+            throw .notPositive
+        }
+        self.init(validatedScanBound: scanBound, fullScanChunk: fullScanChunk)
+    }
+
+    /// Limits known to be positive.
+    private init(validatedScanBound scanBound: Int, fullScanChunk: Int) {
+        self.scanBound = scanBound
+        self.fullScanChunk = fullScanChunk
+    }
+}
+
+/// Why latest-event limits were refused.
+package enum LatestEventLimitsError: Error, Sendable, Equatable {
+    /// A bound was zero or negative.
+    case notPositive
 }

@@ -129,7 +129,7 @@ package final class SettingsPanes {
             model.load()
             return FormHosting.storage(model)
         case .advanced:
-            return FormHosting.logExport(LogExportModel(exporter: window.exporter), chooser: window.chooser)
+            return FormHosting.logExport(LogExportModel(exporter: window.exporter, time: .system), chooser: window.chooser)
         }
     }
 
