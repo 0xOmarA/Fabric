@@ -16,8 +16,6 @@ Sources/FabricTestHarness/Support/Eventually.swift:eventually-finds#2  # I-HARNE
 Sources/FabricTestHarness/Support/Eventually.swift:timeout-interval#1  # I-HARNESS: timeout and interval helper
 Sources/FabricTestHarness/Support/Eventually.swift:timeout-interval#2  # I-HARNESS: timeout and interval helper
 Sources/FabricTestHarness/Support/WithinDeadline.swift:within-deadline#1  # I-HARNESS: withinDeadline
-Tests/FabricAccountTests/Support/ManualClock.swift:yield-loop#1  # C-ACCOUNT-E2EE: Task.yield loop
-Tests/FabricAccountTests/TestDoubleWaitTests.swift:yield-loop#1  # U-ACCOUNT: Task.yield loop
 Tests/FabricAppRoleTests/Accounts/AccountFeedRelayTests.swift:yield-loop#1  # U-APP-SCENE: Task.yield loop
 Tests/FabricAppRoleTests/Accounts/AccountFeedRelayTests.swift:yield-loop#2  # U-APP-SCENE: Task.yield loop
 Tests/FabricAppRoleTests/Accounts/AccountFeedRelayTests.swift:yield-loop#3  # U-APP-SCENE: Task.yield loop
@@ -191,10 +189,6 @@ Tests/FabricIntegrationTests/ViewModels/Support/CatchUpScenario.swift:eventually
 Tests/FabricIntegrationTests/ViewModels/Support/CatchUpScenario.swift:eventually#2  # I-QUIRKS: eventually poll
 Tests/FabricInteropTests/E2EECore/Support/CoreDevice.swift:within-deadline#1  # I-SEND-DOCS: withinDeadline
 Tests/FabricMCPTests/ListenStreamTests.swift:yield-loop#1  # U-MISC: Task.yield loop
-Tests/FabricMediaTests/Support/ManualClock.swift:yield-loop#1  # C-MEDIA-VOIP-NOTIFY: Task.yield loop
-Tests/FabricMediaTests/Support/ManualClock.swift:yield-loop#2  # C-MEDIA-VOIP-NOTIFY: Task.yield loop
-Tests/FabricMediaTests/Support/ManualClock.swift:yield-loop#3  # C-MEDIA-VOIP-NOTIFY: Task.yield loop
-Tests/FabricMediaTests/Support/RepositoryHarness.swift:yield-loop#1  # C-MEDIA-VOIP-NOTIFY: Task.yield loop
 Tests/FabricNetTests/NetworkFollowProgressTests.swift:yield-loop#1  # C-NET: Task.yield loop
 Tests/FabricNetTests/Support/CoordinatorFixture.swift:yield-loop#1  # C-NET: Task.yield loop
 Tests/FabricNetTests/Support/CoordinatorFixture.swift:yield-loop#2  # C-NET: Task.yield loop

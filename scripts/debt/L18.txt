@@ -3,11 +3,6 @@
 # TimeSource or OpenedClock (`scripts/lint.sh --debt-owner <OWNER>`). `scripts/lint.sh --gate` refuses any entry develop
 # does not have, so the list only shrinks. Converting a site leaves the highest number of its class in that file
 # stale: delete that line.
-Sources/FabricAccount/Keychain/KeychainSelfTest.swift:clock-now#1  # C-ACCOUNT-E2EE: real clock read
-Sources/FabricAccount/Keychain/KeychainSelfTest.swift:clock-now#2  # C-ACCOUNT-E2EE: real clock read
-Sources/FabricAccount/Keychain/KeychainSelfTest.swift:clock-now#3  # C-ACCOUNT-E2EE: real clock read
-Sources/FabricAccount/Keychain/KeychainSelfTest.swift:clock-now#4  # C-ACCOUNT-E2EE: real clock read
-Sources/FabricAccount/Keychain/KeychainSelfTest.swift:system-time#1  # C-ACCOUNT-E2EE: TimeSource.system
 Sources/FabricAgentRole/AgentFeeds.swift:async-after#1  # C-AGENT: asyncAfter
 Sources/FabricAgentRole/AgentFeeds.swift:dispatch-now#1  # C-AGENT: DispatchTime.now
 Sources/FabricAgentRole/AgentLaunchOptions.swift:clock-construction#1  # C-AGENT: real clock constructed
@@ -16,18 +11,25 @@ Sources/FabricAgentRole/AgentProcess.swift:clock-construction#1  # C-AGENT: real
 Sources/FabricAgentRole/AgentRole.swift:clock-construction#1  # C-AGENT: real clock constructed
 Sources/FabricAgentRole/AgentRuntimes.swift:system-time#1  # C-AGENT: TimeSource.system
 Sources/FabricAgentRole/AgentRuntimes.swift:system-time#2  # C-AGENT: TimeSource.system
+Sources/FabricAppRole/Accounts/AccountSurface.swift:system-time#1  # C-APP: TimeSource.system
 Sources/FabricAppRole/AppRole.swift:dispatch-now#1  # C-APP: DispatchTime.now
 Sources/FabricAppRole/AppRole.swift:wait-timeout#1  # C-APP: wait with a real timeout
 Sources/FabricAppRole/Launch/LaunchRecording.swift:clock-reading#1  # C-APP: system clock reading
 Sources/FabricAppRole/Launch/PerfScenarioDriver.swift:clock-reading#1  # C-APP: system clock reading
 Sources/FabricAppRole/Launch/PerfScenarioDriver.swift:clock-reading#2  # C-APP: system clock reading
+Sources/FabricAppRole/Launch/SelfTest.swift:system-time#1  # C-APP: TimeSource.system
+Sources/FabricAppRole/Settings/SettingsWindowController.swift:system-time#1  # C-APP: TimeSource.system
+Sources/FabricAppRole/Window/AccountSession.swift:system-time#1  # C-APP: TimeSource.system
 Sources/FabricAppRole/Window/InterfaceParts.swift:system-instant-clock#1  # C-APP: SystemInstantClock
-Sources/FabricCallMedia/Capture/SyntheticCapture.swift:dispatch-now#1  # C-MEDIA-VOIP-NOTIFY: DispatchTime.now
-Sources/FabricCallMedia/Capture/SyntheticCapture.swift:dispatch-now#2  # C-MEDIA-VOIP-NOTIFY: DispatchTime.now
-Sources/FabricCallMedia/Capture/SyntheticCapture.swift:timer#1  # C-MEDIA-VOIP-NOTIFY: Timer
-Sources/FabricCallMedia/Observation/StatisticsSampler.swift:dispatch-now#1  # C-MEDIA-VOIP-NOTIFY: DispatchTime.now
-Sources/FabricCallMedia/Observation/StatisticsSampler.swift:timer#1  # C-MEDIA-VOIP-NOTIFY: Timer
-Sources/FabricE2EE/Encryption/Service/EncryptionContext.swift:default-clock#1  # C-ACCOUNT-E2EE: real clock as a default
+Sources/FabricAppRole/Window/InterfaceParts.swift:system-time#1  # C-APP: TimeSource.system
+Sources/FabricAppRole/Window/MainWindowController+Commands.swift:system-time#1  # C-APP: TimeSource.system
+Sources/FabricAppRole/Window/MainWindowController+Commands.swift:system-time#2  # C-APP: TimeSource.system
+Sources/FabricAppRole/Window/MainWindowController+Commands.swift:system-time#3  # C-APP: TimeSource.system
+Sources/FabricAppRole/Window/MainWindowController+Forms.swift:system-time#1  # C-APP: TimeSource.system
+Sources/FabricAppRole/Window/MainWindowController+Forms.swift:system-time#2  # C-APP: TimeSource.system
+Sources/FabricAppRole/Window/MainWindowController+Forms.swift:system-time#3  # C-APP: TimeSource.system
+Sources/FabricAppRole/Window/MainWindowController.swift:system-time#1  # C-APP: TimeSource.system
+Sources/FabricAppRole/Window/Security/AccountVerifications.swift:system-time#1  # C-APP: TimeSource.system
 Sources/FabricHost/Control/HostController+Identity.swift:clock-now#1  # H-CLOCK: real clock read
 Sources/FabricHost/Control/HostController+Identity.swift:clock-now#2  # H-CLOCK: real clock read
 Sources/FabricHost/Control/HostController+Identity.swift:task-sleep#1  # H-CLOCK: Task.sleep
@@ -46,7 +48,6 @@ Sources/FabricPlatform/Launch/ApplicationLauncher.swift:dispatch-now#1  # C-APP:
 Sources/FabricPlatformProbe/Probes/ActivationProbe.swift:async-after#1  # C-APP: asyncAfter
 Sources/FabricPlatformProbe/Probes/ActivationProbe.swift:dispatch-now#1  # C-APP: DispatchTime.now
 Sources/FabricPlatformProbe/Recording/ProbeRecorder.swift:dispatch-now#1  # C-APP: DispatchTime.now
-Sources/FabricPresentation/Directory/RoomPreviewModel.swift:default-clock#1  # C-UI: real clock as a default
 Sources/FabricRuntime/Account/AccountRuntime+Teardown.swift:task-sleep#1  # C-RT-A: Task.sleep
 Sources/FabricRuntime/Account/Guests/GuestUpgrade.swift:clock-now#1  # C-RT-A: real clock read
 Sources/FabricRuntime/Account/Operations/OwnerAccess.swift:task-sleep#1  # C-RT-A: Task.sleep
@@ -55,32 +56,3 @@ Sources/FabricRuntime/Ownership/RoleLocks.swift:clock-now#2  # C-RT-A: real cloc
 Sources/FabricRuntime/Ownership/RoleLocks.swift:thread-sleep#1  # C-RT-A: Thread.sleep
 Sources/FabricRuntime/Receipts/ReceiptGateDriver.swift:clock-construction#1  # C-APP: real clock constructed
 Sources/FabricRuntime/Receipts/ReceiptGateDriver.swift:clock-now#1  # C-APP: real clock read
-Sources/FabricSync/Bootstrap/BootstrapJob.swift:clock-now#1  # C-SYNC: real clock read
-Sources/FabricSync/Bootstrap/BootstrapJob.swift:clock-now#2  # C-SYNC: real clock read
-Sources/FabricSync/Engine/MachineReceipt.swift:clock-now#1  # C-SYNC: real clock read
-Sources/FabricSync/Engine/MachineReceipt.swift:clock-reading#1  # C-SYNC: system clock reading
-Sources/FabricSync/Engine/SyncEngine+Response.swift:clock-now#1  # C-SYNC: real clock read
-Sources/FabricSync/Engine/SyncEngine+Response.swift:clock-now#2  # C-SYNC: real clock read
-Sources/FabricSync/Repair/ChunkedRoomRebuild.swift:clock-now#1  # C-SYNC: real clock read
-Sources/FabricSync/Repair/ChunkedRoomRebuild.swift:clock-now#2  # C-SYNC: real clock read
-Sources/FabricSync/Repair/StateSnapshotSteps.swift:clock-now#1  # C-SYNC: real clock read
-Sources/FabricSync/Repair/StateSnapshotSteps.swift:clock-now#2  # C-SYNC: real clock read
-Sources/FabricSync/Rooms/Admin/RoomAdminRequests.swift:default-clock#1  # C-SYNC: real clock as a default
-Sources/FabricSync/Send/Event/SendContext.swift:default-clock#1  # C-SYNC: real clock as a default
-Sources/FabricTestDoubles/Base/Timeline/SyntheticTimelineSeeder.swift:clock-now#1  # C-SYNC: real clock read
-Sources/FabricUI/Composer/Controller/ComposerHost.swift:clock-now#1  # C-UI: real clock read
-Sources/FabricUI/Composer/Controller/ComposerHost.swift:task-sleep#1  # C-UI: Task.sleep
-Sources/FabricUI/Forms/Advanced/LogExportModel.swift:default-clock#1  # C-UI: real clock as a default
-Sources/FabricUI/Forms/Banners/HealthBannerModel.swift:clock-construction#1  # C-UI: real clock constructed
-Sources/FabricUI/Forms/Notifications/NotificationSettingsModel.swift:default-clock#1  # C-UI: real clock as a default
-Sources/FabricUI/Forms/Rooms/CreateRoomModel.swift:default-clock#1  # C-UI: real clock as a default
-Sources/FabricUI/Forms/Rooms/DirectoryModel.swift:default-clock#1  # C-UI: real clock as a default
-Sources/FabricUI/Forms/Rooms/InviteModel.swift:default-clock#1  # C-UI: real clock as a default
-Sources/FabricUI/Forms/Rooms/PeopleSuggestionsModel.swift:default-clock#1  # C-UI: real clock as a default
-Sources/FabricUI/Forms/Rooms/ReportModel.swift:default-clock#1  # C-UI: real clock as a default
-Sources/FabricUI/Forms/Rooms/RoomSettingsModel.swift:default-clock#1  # C-UI: real clock as a default
-Sources/FabricUI/Forms/Rooms/SpaceExplorerModel.swift:default-clock#1  # C-UI: real clock as a default
-Sources/FabricUI/Forms/Security/SecurityActionModel.swift:default-clock#1  # C-UI: real clock as a default
-Sources/FabricUI/Forms/Security/VerificationSheetModel.swift:default-clock#1  # C-UI: real clock as a default
-Sources/FabricUI/Forms/Sessions/SessionsModel.swift:default-clock#1  # C-UI: real clock as a default
-Sources/FabricUI/Forms/Support/AttemptRunner.swift:default-clock#1  # C-UI: real clock as a default
