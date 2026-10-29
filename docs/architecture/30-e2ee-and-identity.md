@@ -2258,7 +2258,12 @@ verify; the session's `sender_user_nid` must equal the event's `sender`, and
 when it does not (a bridge bot encrypting for its users) the event decrypts
 with the authenticity `otherUsersDevice(owner)` and the warning the spec
 requires, but only if the creator device is cross-signed by its owner (spec
-lines 81 to 91); otherwise it is `invalid(.senderMismatch)`. `m.relates_to` inside the payload is
+lines 81 to 91); otherwise it is `invalid(.senderMismatch)`. The warning is
+shown wherever such a message is: on the transcript (W14.5) and on its
+notification (PN 1.7.10, CR-W7-22: "Unconfirmed sender, via" the owner's user
+ID). A message whose authenticity is `notCrossSigned` is never shown in a
+notification or a room-list preview: both say the sender sent a message from
+an unverified device (owner decision 16, answer 5; PN 1.7.10, ES 1.8.4). `m.relates_to` inside the payload is
 removed; the cleartext copy is authoritative (S7). A redacted event never
 enters the decryptor, and DC's redaction step calls
 `DecryptionService.eventRedacted`, which deletes the event's
