@@ -4,28 +4,6 @@
 # it external (ExternalWait), or moves it to scripts/allow/L23.txt with a reason. `scripts/lint.sh --debt-owner
 # <OWNER>` lists a package's entries; `scripts/lint.sh --gate` refuses any entry develop does not have, so the list
 # only shrinks. Converting a site leaves the highest number of its kind in that file stale: delete that line.
-Sources/FabricAccount/AccountManagement/Departure/AccountDeparture.swift:task-group#1  # C-ACCOUNT-E2EE: raw task group
-Sources/FabricAccount/Binding/CustodyMirror.swift:async-stream#1  # C-ACCOUNT-E2EE: plain AsyncStream
-Sources/FabricAccount/Binding/CustodyMirror.swift:continuation#1  # C-ACCOUNT-E2EE: raw continuation
-Sources/FabricAccount/Credentials/ProactiveRefreshTimer.swift:async-stream#1  # C-ACCOUNT-E2EE: plain AsyncStream
-Sources/FabricAccount/Credentials/ProactiveRefreshTimer.swift:task-group#1  # C-ACCOUNT-E2EE: raw task group
-Sources/FabricAccount/Credentials/ProactiveRefreshTimer.swift:task-group#2  # C-ACCOUNT-E2EE: raw task group
-Sources/FabricAccount/Credentials/RefreshFlight.swift:continuation#1  # C-ACCOUNT-E2EE: raw continuation
-Sources/FabricAccount/Credentials/TimerSignal.swift:continuation#1  # C-ACCOUNT-E2EE: raw continuation
-Sources/FabricAccount/Credentials/TokenRefresher.swift:async-stream#1  # C-ACCOUNT-E2EE: plain AsyncStream
-Sources/FabricAccount/Credentials/TokenRefresher.swift:task-group#1  # C-ACCOUNT-E2EE: raw task group
-Sources/FabricAccount/Credentials/TokenRefresher.swift:task-group#2  # C-ACCOUNT-E2EE: raw task group
-Sources/FabricAccount/Guests/GuestUpgradeQueue.swift:continuation#1  # C-ACCOUNT-E2EE: raw continuation
-Sources/FabricAccount/Keychain/AccountSealingKey.swift:async-stream#1  # C-ACCOUNT-E2EE: plain AsyncStream
-Sources/FabricAccount/Keychain/Broadcast.swift:async-stream#1  # C-ACCOUNT-E2EE: plain AsyncStream
-Sources/FabricAccount/Keychain/Broadcast.swift:async-stream#2  # C-ACCOUNT-E2EE: plain AsyncStream
-Sources/FabricAccount/Keychain/KeyCustodian.swift:async-stream#1  # C-ACCOUNT-E2EE: plain AsyncStream
-Sources/FabricAccount/Keychain/KeychainCall.swift:task-group#1  # C-ACCOUNT-E2EE: raw task group
-Sources/FabricAccount/Keychain/KeychainCall.swift:continuation#1  # C-ACCOUNT-E2EE: raw continuation
-Sources/FabricAccount/Keychain/WithdrawableJob.swift:continuation#1  # C-ACCOUNT-E2EE: raw continuation
-Sources/FabricAccount/Login/SignInFlows+Discovery.swift:task-group#1  # C-ACCOUNT-E2EE: raw task group
-Sources/FabricAccount/Logout/RegistryJournalRunner.swift:async-stream#1  # C-ACCOUNT-E2EE: plain AsyncStream
-Sources/FabricAccount/Logout/RegistryJournalRunner.swift:task-group#1  # C-ACCOUNT-E2EE: raw task group
 Sources/FabricAgentRole/AgentFeeds.swift:async-stream#1  # C-AGENT: plain AsyncStream
 Sources/FabricAgentRole/AgentFeeds.swift:async-stream#2  # C-AGENT: plain AsyncStream
 Sources/FabricAgentRole/AgentFeeds.swift:async-stream#3  # C-AGENT: plain AsyncStream
@@ -82,12 +60,6 @@ Sources/FabricCallMedia/Engine/WebRTCCallEngine.swift:async-stream#2  # C-MEDIA-
 Sources/FabricCallMedia/Engine/WebRTCCallEngine.swift:async-stream#3  # C-MEDIA-VOIP-NOTIFY: plain AsyncStream
 Sources/FabricCallMedia/Engine/WebRTCCallEngine.swift:async-stream#4  # C-MEDIA-VOIP-NOTIFY: plain AsyncStream
 Sources/FabricCallMedia/Observation/StatisticsSampler.swift:callback#1  # C-MEDIA-VOIP-NOTIFY: system callback outside ExternalWait
-Sources/FabricE2EE/Export/Requests/KeyTransfers.swift:async-stream#1  # C-ACCOUNT-E2EE: plain AsyncStream
-Sources/FabricE2EE/Export/Requests/KeyTransfers.swift:async-stream#2  # C-ACCOUNT-E2EE: plain AsyncStream
-Sources/FabricE2EE/Identity/Operations/Backup/BackupRowWaiter.swift:task-group#1  # C-ACCOUNT-E2EE: raw task group
-Sources/FabricE2EE/Verification/Service/DeadlineSignal.swift:continuation#1  # C-ACCOUNT-E2EE: raw continuation
-Sources/FabricE2EE/Verification/Service/VerificationDeadlines.swift:task-group#1  # C-ACCOUNT-E2EE: raw task group
-Sources/FabricE2EE/Verification/Service/VerificationDeadlines.swift:task-group#2  # C-ACCOUNT-E2EE: raw task group
 Sources/FabricHost/AgentAccess/Listener/HostAccessListener.swift:async-stream#1  # H-CLOCK: plain AsyncStream
 Sources/FabricHost/AgentAccess/Listener/HostAccessListener.swift:async-stream#2  # H-CLOCK: plain AsyncStream
 Sources/FabricHost/AgentAccess/Listener/HostAccessListener.swift:async-stream#3  # H-CLOCK: plain AsyncStream
@@ -252,7 +224,6 @@ Sources/FabricRuntime/Process/AccountReports.swift:task-group#1  # C-RT-B: raw t
 Sources/FabricRuntime/Process/ProcessRuntime.swift:task-group#1  # C-RT-B: raw task group
 Sources/FabricRuntime/Process/ProcessRuntime.swift:async-stream#1  # C-RT-B: plain AsyncStream
 Sources/FabricRuntime/Process/ProcessRuntime.swift:async-stream#2  # C-RT-B: plain AsyncStream
-Sources/FabricRuntime/Process/ProcessRuntime.swift:async-stream#3  # C-RT-B: plain AsyncStream
 Sources/FabricRuntime/Process/ProcessRuntime.swift:task-group#2  # C-RT-B: raw task group
 Sources/FabricRuntime/Process/ProcessRuntime.swift:task-group#3  # C-RT-B: raw task group
 Sources/FabricRuntime/Process/RuntimeNetwork.swift:async-stream#1  # C-RT-B: plain AsyncStream

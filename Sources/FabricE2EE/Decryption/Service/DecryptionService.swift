@@ -34,27 +34,30 @@ package struct DecryptionService: Sendable {
     package let meter: DecryptionMeter
 
     /// Waiting events one transaction decrypts inline, across every key it imports (backbone 2.3, EI 1.20).
-    package static let inlineBudget = 200
+    package let inlineBudget: DecryptionBudget
 
     /// A service for `device`, creating key requests through `creator` (whose registry holds `RequestKeyKind`)
     /// and reading other subsystems through `sources`.
     package init(
         device: OwnDevice, creator: IntentCreator, sources: DecryptionSources, cache: MegolmRatchetCache = MegolmRatchetCache(),
-        meter: DecryptionMeter = DecryptionMeter()
+        meter: DecryptionMeter = DecryptionMeter(), inlineBudget: DecryptionBudget = .standard
     ) {
-        self.init(device: device, creator: creator, sources: sources, requests: .ownDevices, cache: cache, meter: meter)
+        self.init(
+            device: device, creator: creator, sources: sources, requests: .ownDevices, cache: cache, meter: meter, inlineBudget: inlineBudget)
     }
 
     /// A service for `device` that asks for keys as `requests` says (a guest asks nobody, EI 1.22, 1.36).
     package init(
         device: OwnDevice, creator: IntentCreator, sources: DecryptionSources, requests policy: KeyRequestPolicy,
-        cache: MegolmRatchetCache = MegolmRatchetCache(), meter: DecryptionMeter = DecryptionMeter()
+        cache: MegolmRatchetCache = MegolmRatchetCache(), meter: DecryptionMeter = DecryptionMeter(),
+        inlineBudget: DecryptionBudget = .standard
     ) {
         self.device = device
         self.sources = sources
         requests = KeyRequests(device: device, creator: creator, policy: policy)
         self.cache = cache
         self.meter = meter
+        self.inlineBudget = inlineBudget
     }
 
     /// Pre-decrypts `events` of `room` against `snapshot` (DC's prepare stage): events already decrypted are
@@ -213,5 +216,21 @@ struct CryptoSessionID {
         }
         self.text = text
         crypto = FabricCrypto.MegolmSessionId(signingKey: key)
+    }
+}
+
+/// How many waiting events one transaction decrypts inline when it imports keys (backbone 2.3, EI 1.20): the rest are
+/// marked for `e2ee.redecrypt`, so a key that unlocks thousands of events never holds the writer for long.
+package struct DecryptionBudget: Sendable, Equatable {
+    /// Waiting events decrypted inline per transaction.
+    package let inlineEvents: Int
+
+    /// Production: 200 events per transaction.
+    package static let standard = DecryptionBudget(inlineEvents: 200)
+
+    /// A budget of `inlineEvents`, raised to one when below, so a transaction that imports a key decrypts at least one
+    /// of its events.
+    package init(inlineEvents: Int) {
+        self.inlineEvents = max(inlineEvents, 1)
     }
 }

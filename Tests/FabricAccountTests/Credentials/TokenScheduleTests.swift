@@ -1,6 +1,7 @@
 import FabricAPI
 import FabricAccount
 import FabricCore
+import FabricTestTime
 import Testing
 
 /// The persisted refresh schedule and the homeserver-clock estimate (EI 1.10; Law 14, auth report A6). Weaker
@@ -69,15 +70,15 @@ struct TokenScheduleTests {
     }
 
     /// The estimate is unknown before any `Date`, then the newest `Date` plus the continuous time since.
-    @Test func estimateIsNewestDatePlusContinuousTimeSince() {
+    @Test func estimateIsNewestDatePlusContinuousTimeSince() async {
         // Arrange
-        let clock = ManualClock()
-        let estimate = ServerClockEstimate(time: clock.timeSource)
+        let time = ManualTimeSource()
+        let estimate = ServerClockEstimate(time: time.timeSource)
         let before = estimate.now
 
         // Act
         estimate.observe(.known(ServerInstant(milliseconds: 1_000_000)))
-        clock.advance(by: .seconds(30))
+        await time.advance(by: .seconds(30))
         let after = estimate.now
 
         // Assert
@@ -86,12 +87,12 @@ struct TokenScheduleTests {
     }
 
     /// A delayed answer whose `Date` is older than the current estimate never moves it backwards.
-    @Test func olderDateNeverMovesTheEstimateBack() {
+    @Test func olderDateNeverMovesTheEstimateBack() async {
         // Arrange
-        let clock = ManualClock()
-        let estimate = ServerClockEstimate(time: clock.timeSource)
+        let time = ManualTimeSource()
+        let estimate = ServerClockEstimate(time: time.timeSource)
         estimate.observe(.known(ServerInstant(milliseconds: 1_000_000)))
-        clock.advance(by: .seconds(10))
+        await time.advance(by: .seconds(10))
 
         // Act
         estimate.observe(.known(ServerInstant(milliseconds: 1_005_000)))

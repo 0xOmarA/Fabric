@@ -1,4 +1,4 @@
-internal import FabricCore
+package import FabricCore
 internal import FabricCrypto
 internal import FabricStore
 internal import Foundation
@@ -18,15 +18,17 @@ internal import Foundation
 /// | `mirror-latency` | reads the test item, then 50 watermark mirror writes | `outcome`, `p50Microseconds`, `p99Microseconds` |
 /// | `cleanup` | deletes the test item | `outcome` |
 package enum KeychainSelfTest {
-    /// Runs the case named by `arguments` (`<case> <run> <result-file>`) and writes its result file.
-    package static func run(_ arguments: [String]) async -> SelfTestOutcome {
+    /// Runs the case named by `arguments` (`<case> <run> <result-file>`) and writes its result file. The custodian's
+    /// deadlines run on `time` (the app's composition root passes the system clocks); the reported durations are
+    /// `Stopwatch` readings, diagnostics that no decision reads (backbone 3.7).
+    package static func run(_ arguments: [String], time: TimeSource) async -> SelfTestOutcome {
         guard arguments.count == 3, let selfCase = SelfTestCase(rawValue: arguments[0]),
             let account = try? AccountKey(testAccount)
         else {
             return .usage
         }
         let namespace = KeychainNamespace.testRun(arguments[1])
-        let custodian = KeyCustodian(backend: SystemKeychain(), namespace: namespace, time: .system)
+        let custodian = KeyCustodian(backend: SystemKeychain(), namespace: namespace, time: time)
         let lines = await perform(selfCase, account: account, custodian: custodian)
         do {
             try lines.joined(separator: "\n").write(to: URL(filePath: arguments[2]), atomically: true, encoding: .utf8)
@@ -57,10 +59,10 @@ package enum KeychainSelfTest {
             let wait = await custodian.perform(on: item, account: account, deadline: .userInitiated) { $0.add(item, value: value) }
             return ["outcome=" + describe(wait)]
         case .read:
-            let start = ContinuousClock.now
+            let watch = Stopwatch.start()
             let read = await custodian.readSealingItem(account, deadline: .background)
-            let elapsed = ContinuousClock.now - start
-            return ["outcome=" + describe(read), "milliseconds=\(elapsed / .milliseconds(1))"]
+            let elapsed = watch.elapsed()
+            return ["outcome=" + describe(read), "milliseconds=\(elapsed.reported / .milliseconds(1))"]
         case .mirrorLatency:
             return await mirrorLatency(account: account, custodian: custodian)
         case .cleanup:
@@ -81,13 +83,13 @@ package enum KeychainSelfTest {
         let store = MirroredStore(storeID: item.storeID, keyCheck: KeyCheck.of(item))
         var micros: [Double] = []
         for value in 1...UInt64(50) {
-            let start = ContinuousClock.now
+            let watch = Stopwatch.start()
             do {
                 _ = try await custodian.maintainer.recordWatermark(CustodyWatermark(value), for: account, store: store)
             } catch {
                 return ["outcome=failed:\(error)"]
             }
-            micros.append((ContinuousClock.now - start) / .microseconds(1))
+            micros.append(watch.elapsed().reported / .microseconds(1))
         }
         let sorted = micros.sorted()
         let p50 = sorted.dropFirst(sorted.count / 2).first ?? 0

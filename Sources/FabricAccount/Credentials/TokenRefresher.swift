@@ -44,7 +44,7 @@ package actor TokenRefresher {
     /// This process's estimate of the homeserver clock.
     let estimate: ServerClockEstimate
     /// The continuous clock the yield's wait is measured on.
-    let clock: ElapsedClock
+    let clock: OpenedClock
     /// The process's clocks: the `now` of the refresher's transactions (backbone 3.7).
     let time: TimeSource
     /// What the store's row holds, as last read or committed by this refresher (the only writer of the row
@@ -85,7 +85,7 @@ package actor TokenRefresher {
         }
         return TokenRefresher(
             writer: writer, account: account, registry: registry, sender: sender, estimate: estimate,
-            clock: ElapsedClock(time.continuous), time: time, known: KnownCredentials(snapshot),
+            clock: .continuous(of: time), time: time, known: KnownCredentials(snapshot),
             standing: await standing(of: account, in: registry))
     }
 
@@ -160,7 +160,7 @@ package actor TokenRefresher {
     }
 
     /// Schedule changes from now on: a new pair's schedule after each commit.
-    package nonisolated func scheduleChanges() -> AsyncStream<TokenSchedule> {
+    package nonisolated func scheduleChanges() -> TrackedStream<TokenSchedule> {
         scheduleUpdates.subscribe()
     }
 
@@ -173,27 +173,13 @@ package actor TokenRefresher {
         guard case .refreshing(let flight) = running else {
             return .nothingInFlight
         }
-        let clock = clock
-        let deadline = clock.now.advanced(by: limit)
-        let finish = await withTaskGroup(of: InFlightFinish.self) { group in
-            group.addTask {
-                _ = await flight.outcome()
-                return .settled
+        let finish: InFlightFinish =
+            switch await clock.wait(for: limit, or: flight.ended, since: RefreshFlight.running) {
+            case .signalled, .cancelled: .settled
+            case .deadline: .abandoned
             }
-            group.addTask {
-                do {
-                    try await clock.sleep(until: deadline)
-                    return .abandoned
-                } catch {
-                    return .settled
-                }
-            }
-            let first = await group.next() ?? .settled
-            if case .abandoned = first {
-                flight.abort.notify()
-            }
-            group.cancelAll()
-            return first
+        if case .abandoned = finish {
+            flight.abort.notify()
         }
         _ = await flight.outcome()
         return finish
@@ -280,10 +266,10 @@ package actor TokenRefresher {
         _ flight: RefreshFlight, _ body: @escaping @Sendable () async -> RefreshOutcome
     ) async -> RefreshOutcome {
         let abort = flight.abort
-        return await withTaskGroup(of: RefreshOutcome?.self) { group in
-            group.addTask { await body() }
-            group.addTask {
-                await abort.wait(since: 0)
+        return await withTrackedTaskGroup(in: time.activity, of: RefreshOutcome?.self) { group in
+            group.addTask("refresh.run") { await body() }
+            group.addTask("refresh.abort") {
+                await abort.wait(since: RefreshFlight.running)
                 return nil
             }
             let first = await group.next() ?? nil
@@ -333,7 +319,7 @@ package actor TokenRefresher {
     /// A refresher over an already read row.
     private init(
         writer: FencedWriter, account: AccountKey, registry: AccountRegistry, sender: any RequestSender,
-        estimate: ServerClockEstimate, clock: ElapsedClock, time: TimeSource, known: KnownCredentials, standing: SessionStanding
+        estimate: ServerClockEstimate, clock: OpenedClock, time: TimeSource, known: KnownCredentials, standing: SessionStanding
     ) {
         self.writer = writer
         self.account = account

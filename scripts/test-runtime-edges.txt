@@ -1,0 +1,69 @@
+# Run-time edges the package graph does not show (scripts/affected.py; docs/TESTING.md section 6).
+#
+# SOURCE -> TOKEN... # why
+#
+# SOURCE is a target of Package.swift, or a repository path (a folder ends with /).
+# - A target source makes each named test target depend on it at run time: a change anywhere in the target's
+#   dependency closure reaches those test targets, which the area map then narrows like any other dependent.
+#   Target edges name whole test targets.
+# - A path source adds its tokens to every changed path it covers; a path that no other rule maps maps to them alone.
+# TOKEN is a test target, `Target/Area` (an area of scripts/area-map.json), `@Module` or `@Module/Folder` (what a
+# change of that source folder selects, never wide), `lint`, `not-run` (opt-in or interface-driven tests no suite of
+# `all` runs) or `none` (nothing builds or reads the path).
+#
+# FabricToolingTests (AffectedSelectionTests) fails when a test target launches a built executable without a target
+# edge, or reads a repository path, a peer or a peer command family without a path edge covering it.
+
+# Executables the tests launch from the build products folder, and the self-tests of test-support modules whose
+# test target is not named after them.
+FabricHost -> FabricSystemTests FabricInteropTests  # SystemHost and ProtocolLayerInteropTests launch FABRIC_HOST_BIN
+Fabric -> FabricSystemTests FabricPlatformChecks  # AgentRoleProcessTests and RoleDispatchTests run the Fabric executable
+FabricMCPBridge -> FabricMCPRelayTests  # BridgeExecutableTests runs fabric-mcp from the build products folder
+FabricPlatformProbe -> FabricPlatformChecks  # scripts/bundle.sh bundles it for the platform checks
+FabricTestDriver -> FabricPlatformChecks  # the platform checks drive the interface through the bundled test driver
+FabricTestScratchTesting -> FabricTestScratchTests  # the scratch facility's self-tests cover its testing trait
+FabricTestTime -> FabricCoreTests  # ManualTimeSourceTests are the manual clock's self-tests
+FabricTestStore -> FabricStoreTests  # StoreTemplateEquivalenceTests and the crash matrix tests are its self-tests
+
+# Python peers, by folder: the areas that start them or send their ext_<owner>_ commands, and the harness folders
+# that do it for them.
+Tests/Peers/ -> @FabricTestHarness/Environment  # HarnessEnvironment locates the peers folder
+Tests/Peers/EI/ -> FabricIntegrationTests/Backup FabricIntegrationTests/E2EECore FabricIntegrationTests/Encryption FabricIntegrationTests/IdentityOperations FabricIntegrationTests/Notify FabricIntegrationTests/SyncEngine FabricIntegrationTests/Verification FabricInteropTests/Crypto FabricRuntimeTests FabricSystemTests/Backbone FabricSystemTests/EI FabricSystemTests/PN @FabricTestHarness/Design  # identity drivers, the vodozemac oracle and ext_ei_ commands
+Tests/Peers/calls/ -> FabricCallMediaTests FabricSystemTests/AppRole  # the aiortc call peer and its frame code
+Tests/Peers/design/ -> @FabricTestHarness/Design  # ext_design_ commands of the design corpus
+Tests/Peers/mcp/ -> @FabricTestHarness/AgentAccess  # the MCP client peer
+Tests/Peers/media/ -> FabricIntegrationTests/Media @FabricTestHarness/Design  # the fixture HTTP server and ext_media_ commands
+Tests/Peers/nio/ -> FabricCallMediaTests FabricSystemTests/AppRole @FabricTestHarness/AgentAccess @FabricTestHarness/Peers  # the nio peer every NioPeer starts
+Tests/Peers/platform/ -> FabricSystemTests/AgentRole  # the allocator probe
+Tests/Peers/proxy/ -> FabricAPITests FabricIntegrationTests/Harness @FabricTestHarness/Proxy @FabricTestHarness/Support  # the fault proxy and its rules
+Tests/Peers/seed/ -> @FabricTestHarness/Seeded  # the large-account seeder
+Tests/Peers/send/ -> FabricIntegrationTests/Send  # ext_send_ commands
+Tests/Peers/soak/ -> FabricSystemTests/AgentRole FabricSystemTests/Hardening  # ext_soak_ commands
+Tests/Peers/sync/ -> FabricIntegrationTests/Send FabricIntegrationTests/SyncEngine FabricSystemTests/PN @FabricTestHarness/Design  # ext_sync_ commands
+
+# Repository files tests read.
+Tests/Fixtures/spec/ -> FabricAPITests  # SpecFixtures reads the checked-in spec manifest, error codes and examples
+Tests/Fixtures/unicode/ -> FabricSyncTests  # ReactionKeyTests reads emoji-variation-sequences.txt
+Tests/FabricStoreTests/Fixtures/ -> FabricRuntimeTests FabricSyncTests  # schema fixtures shared with the runtime and sync tests
+Tests/FabricDesignTests/Fixtures/ -> FabricUITests/Design  # ReferenceMeasurementTests reads ReferenceMeasurements.json
+Localization/ -> FabricStringsTests  # the strings tests check en.strings against the generated catalogue
+Packaging/ -> FabricToolingTests FabricSystemTests/Backbone FabricPlatformChecks  # bundle templates, icons and the agent plist
+scripts/bench.sh -> FabricBenchTests FabricTestScratchTests  # bench tests and the scratch facility's bench folder test
+scripts/bundle.sh -> FabricAccountTests FabricSystemTests/AgentRole FabricSystemTests/AppRole FabricPlatformChecks  # bundle rigs build the app with it
+scripts/bundle-test-driver.sh -> FabricPlatformChecks  # assembles the platform checks' interface driver
+scripts/check-unloggable.sh -> FabricCoreTests  # WrapperTests runs it against the core wrappers
+scripts/gen-endpoints.rb -> FabricAPITests  # ManifestTests regenerates the endpoint table
+scripts/gen-strings.rb -> FabricStringsTests  # the strings tests run the generator
+scripts/large-tables.txt -> FabricSyncTests  # StatementPlanTests reads the large-table list
+scripts/lint.sh -> FabricE2EETests  # CryptoStateLintTests runs lint on a fixture root
+scripts/test.sh -> FabricAccountTests FabricTestScratchTests  # SignedBundleLaunchTests and ScratchScopeTests read the runner
+Sources/Fabric/main.swift -> FabricToolingTests  # ManifestTests and AgentRoleManifestTests read the role dispatch
+Sources/FabricTestDriver/Channel/DriverProtocol.swift -> FabricToolingTests  # DriverProtocolCopyTests compares it with the platform copy
+Tests/Platform/Support/DriverProtocol.swift -> FabricToolingTests  # the platform checks' copy of the driver protocol
+Sources/FabricAgentRole/ -> FabricAccountTests  # SealingKeyCreatorConstructionTests scans the agent role's sources
+
+# Paths nothing builds or reads, or that only opt-in, interface-driven runs use.
+Tests/XCUI/ -> not-run  # XCUITests run by scripts/gui-automation.sh, opt-in
+Prototypes/ -> none  # a separate package of design prototypes; no target or test reads it
+Benchmarks/ -> none  # FabricBench report output; report-only, never gates
+.gitignore -> none  # read by git only
