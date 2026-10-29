@@ -14,9 +14,10 @@ extension SignInFlows {
     ///
     /// Pass: the pair is stored as the next generation and the registry moves `softLoggedOut → active`, so
     /// parked work resumes with the store, the Olm account and the sync position untouched. Fail (the server
-    /// dropped or replaced the device): the new token is logged out and the account retires with
+    /// dropped or replaced the device): the new session is ended and the account retires with
     /// `deviceRevoked(.keysMissingAfterReauth)`; the store stays byte-identical for salvage. A sign-in as another
-    /// user is logged out and changes nothing.
+    /// user, a continuity check that could not run and a pair the store could not take are ended too and change
+    /// nothing. Every discarded session is ended with the API that issued it (`logOut(_:)`).
     package func reauthenticate(
         _ account: RegisteredAccount, with method: ReauthMethod, keys: DeviceIdentityKeys, refresher: TokenRefresher,
         registry: AccountRegistry
@@ -135,16 +136,11 @@ extension SignInFlows {
         }
     }
 
-    /// Logs the re-authentication's own token out (best effort: a failure leaves a server device that the
-    /// sessions list offers for removal).
+    /// Ends the re-authentication's own session with the API that issued it (EI 1.11): `POST /logout` after a
+    /// password or SSO sign-in, RFC 7009 revocation of the access and then the refresh token after an OAuth one,
+    /// never the legacy logout for an OAuth token. Best effort, as `discard(_:issuedBy:on:)`.
     func logOut(_ session: SignedInSession) async {
-        do throws(NetworkFailure) {
-            _ = try await sender.send(
-                Logout(), scope: .provisional(ProvisionalCredential(homeserver: session.homeserver, token: session.tokens.access)),
-                options: options())
-        } catch {
-            Log.identity.notice("could not log out the re-authentication's token: \(String(describing: error.failureClass), privacy: .public)")
-        }
+        await discard(session.tokens, issuedBy: session.api, on: session.homeserver)
     }
 }
 
@@ -197,9 +193,9 @@ package enum ReauthFailure: Error, Sendable, Equatable {
     case signIn(SignInFailure)
     /// The OAuth sign-in failed.
     case oauth(OAuthFailure)
-    /// The user signed in as someone else; that token was logged out.
+    /// The user signed in as someone else; that session was ended.
     case differentUser(UserId)
-    /// The continuity check could not be made; the new token was logged out and the account stays soft logged
+    /// The continuity check could not be made; the new session was ended and the account stays soft logged
     /// out, so the user can try again.
     case continuityUnchecked(NetworkFailure)
     /// The new pair could not be stored.

@@ -6,7 +6,7 @@ import FabricStore
 import Foundation
 import Synchronization
 
-/// A bound account store with legacy credentials, its sealing-key item in a `KeychainDouble`, an `active` registry
+/// A bound account store with legacy (or OAuth) credentials, its sealing-key item in a `KeychainDouble`, an `active` registry
 /// row, and recording doubles for everything FabricRuntime wires into the logout journal: the wipe lease, the
 /// notification removal and the request coordinator.
 struct JournalFixture {
@@ -30,14 +30,32 @@ struct JournalFixture {
     /// The token the store's credentials hold.
     static let token = "token-of-the-device-to-sign-out"
 
-    /// A fixture whose server answers every logout with 2xx.
-    static func make() async throws -> JournalFixture {
+    /// The OAuth session of `make(credentials: .oauth)`: client `client-1` and a declared revocation endpoint.
+    static let oauthSession = OAuthSession(
+        issuer: "https://auth.example.org/", clientId: "client-1", tokenEndpoint: try! EndpointURL("https://auth.example.org/oauth2/token"),
+        revocationEndpoint: try! EndpointURL("https://auth.example.org/oauth2/revoke"))
+
+    /// The refresh token of `make(credentials: .oauth)`.
+    static let oauthRefresh = "refresh-of-the-device-to-sign-out"
+
+    /// A fixture whose store holds `credentials` (legacy by default) and whose server answers every logout with 2xx.
+    static func make(credentials: JournalCredentials = .legacy) async throws -> JournalFixture {
         let custody = try await CustodyFixture.make()
         guard case .usable = await custody.custody.check(custody.account, deadline: .background) else {
             throw FixtureError.storeSetup
         }
         let writer = try await custody.writer()
-        try await CustodyFixture.storeCredentials(writer, token: token, generation: 0)
+        switch credentials {
+        case .legacy:
+            try await CustodyFixture.storeCredentials(writer, token: token, generation: 0)
+        case .oauth:
+            let tokens = IssuedTokens(
+                access: AccessToken(token), refresh: .issued(RefreshToken(oauthRefresh)), lifetime: .unstated,
+                issuedAt: .unknown(.notReportedByServer))
+            _ = try await writer.write(.commandImport(TraceID.random()), context: CustodyFixture.context) { txn throws(StoreFailure) in
+                try CredentialsRecord.create(NewCredentials(api: .oauth(oauthSession), tokens: tokens), in: &txn)
+            }
+        }
         await writer.release()
         let signals = RecordingSignals()
         let registry = try await custody.activeRegistry(as: .app, signals: signals)
@@ -86,6 +104,14 @@ struct JournalFixture {
     func stage() async throws -> AccountStage {
         try await custody.registryRow(registry).stage
     }
+}
+
+/// Which API issued the credentials a journal fixture's store holds.
+enum JournalCredentials: Sendable {
+    /// Legacy: an access token only.
+    case legacy
+    /// OAuth 2.0: `JournalFixture.oauthSession` with an access and a refresh token.
+    case oauth
 }
 
 /// What the journal's collaborators saw, in order.

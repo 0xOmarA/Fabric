@@ -68,7 +68,9 @@ extension SignInFlows {
     }
 
     /// `GET /account/whoami` with the new access token: the session's user, and a check that the server granted
-    /// the device the scope asked for.
+    /// the device the scope asked for. Tokens that end in neither a session nor a known owner (whoami failed, or
+    /// the server granted another device) are revoked before the failure is thrown, so no unwanted device and
+    /// token pair stays live on the server.
     func confirmed(
         _ tokens: IssuedTokens, device: DeviceId, api: CredentialAPI, on homeserver: HomeserverURL
     ) async throws(OAuthFailure) -> SignedInSession {
@@ -80,9 +82,11 @@ extension SignInFlows {
             estimate.observe(received.serverDate)
             owner = received.value
         } catch {
+            await discard(tokens, issuedBy: api, on: homeserver)
             throw .identity(error)
         }
         guard owner.deviceId == device else {
+            await discard(tokens, issuedBy: api, on: homeserver)
             throw .deviceMismatch(requested: device, granted: owner.deviceId)
         }
         return SignedInSession(homeserver: homeserver, userId: owner.userId, deviceId: device, api: api, tokens: tokens)
