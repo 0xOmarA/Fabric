@@ -7,8 +7,8 @@ package import Foundation
 /// Everything the send kinds read and call outside their payloads (DC 12.4, 12.5): the account, the request
 /// coordinator and its transfers, DC's room facts as EI reads them, EI's encryption service and verification
 /// flows, the custody mirror, the store's readers and change feed (for readiness waits), the account's staging
-/// folder, the root of decrypt-for-upload's temporary plaintext, the server's upload limit, and the homeserver's clock,
-/// against which a reserved media ID's `unused_expires_at` is read.
+/// folder, the root of decrypt-for-upload's temporary plaintext, the server's upload limit and advertised versions, and
+/// the homeserver's clock, against which a reserved media ID's `unused_expires_at` is read.
 ///
 /// One context serves every send kind of one owned account; the runtime builds it with the account's
 /// `EncryptionService`, so the decision, the shares and the encryption of a send use one wait registry.
@@ -16,7 +16,8 @@ package import Foundation
 /// ```swift
 /// let context = SendContext(device: own, sender: coordinator, transfers: coordinator, facts: roomFacts, encryption: service,
 ///                           verification: flows, custody: mirror, readers: readers, feed: feed, staging: paths.staging,
-///                           temporary: .current, uploadLimit: StoredUploadLimit(), homeserverClock: clock, time: lease.time)
+///                           temporary: .current, uploadLimit: StoredUploadLimit(), versions: StoredServerVersions(readers: readers),
+///                           homeserverClock: clock, time: lease.time)
 /// try SendPipeline(context: context).register(into: &kinds)
 /// ```
 package struct SendContext: Sendable {
@@ -44,6 +45,9 @@ package struct SendContext: Sendable {
     package let temporary: TemporaryPlaintextRoot
     /// The server's `m.upload.size`.
     package let uploadLimit: any UploadLimitSource
+    /// The versions the server advertised, as the store last recorded them: the parameter name a join's or knock's
+    /// servers travel under (`JoinRouting`, N05).
+    package let versions: any SupportedVersionsReading
     /// The homeserver's clock (EI's estimate from response `Date`s): a reserved media ID whose `unused_expires_at` it
     /// passed gets a new ID without its bytes being sent to the dead one (R181).
     package let homeserverClock: any HomeserverClock
@@ -54,7 +58,7 @@ package struct SendContext: Sendable {
     package init(
         device: OwnDevice, sender: any RequestSender, transfers: any TransferSender, facts: any RoomFactsSource, encryption: EncryptionService,
         verification: VerificationService, custody: any SendCustody, readers: ReaderPool, feed: ChangeFeed, staging: URL, temporary: TemporaryPlaintextRoot,
-        uploadLimit: any UploadLimitSource, homeserverClock: any HomeserverClock, time: TimeSource
+        uploadLimit: any UploadLimitSource, versions: any SupportedVersionsReading, homeserverClock: any HomeserverClock, time: TimeSource
     ) {
         self.device = device
         self.sender = sender
@@ -68,6 +72,7 @@ package struct SendContext: Sendable {
         self.staging = staging
         self.temporary = temporary
         self.uploadLimit = uploadLimit
+        self.versions = versions
         self.homeserverClock = homeserverClock
         self.time = time
     }
