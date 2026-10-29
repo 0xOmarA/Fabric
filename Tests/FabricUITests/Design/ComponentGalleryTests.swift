@@ -110,14 +110,12 @@ struct ComponentGalleryTests {
     }
 
     /// One render written to disk: `<folder>/gallery/<sheet>.<appearance>.<contrast>.<width>x<height>` with `.png` and
-    /// `.json` and nothing else; the PNG is RGB in sRGB at the sidecar's scale of 2 and holds exactly the drawn pixels,
-    /// which are the sheet's two bands stacked; the sidecar on disk decodes to the one returned.
+    /// `.json` and nothing else; the PNG is RGB in sRGB at the sidecar's scale of 2 and holds exactly the drawn pixels;
+    /// the sidecar on disk decodes to the one returned.
     @Test func galleryFileIsAnSRGBPNGAtScaleTwoBesideItsSidecar() throws {
         // Arrange
         let folder = try TestScratch.newFolder(named: "gallery-file")
         let drawing = try GalleryRenderer.draw(.unreadMarks, appearance: .highContrastDark)
-        let upper = try PixelGrid(GalleryRenderer.draw(.unreadMarks, appearance: .highContrastDark, band: .upper).bitmap)
-        let lower = try PixelGrid(GalleryRenderer.draw(.unreadMarks, appearance: .highContrastDark, band: .lower).bitmap)
 
         // Act
         let render = try GalleryRenderer.write(drawing, into: folder)
@@ -134,7 +132,6 @@ struct ComponentGalleryTests {
         #expect(render.sidecar.scale == 2)
         #expect(written.pixelsWide == Int(size.width) * render.sidecar.scale && written.pixelsHigh == Int(size.height) * render.sidecar.scale)
         #expect(try PixelGrid(written) == PixelGrid(drawing.bitmap))
-        #expect(try upper.stacked(over: lower) == PixelGrid(drawing.bitmap))
         let decoded = try JSONDecoder().decode(GallerySidecar.self, from: Data(contentsOf: render.sidecarURL))
         #expect(decoded == drawing.sidecar)
     }
@@ -370,6 +367,22 @@ struct ComponentGalleryTests {
             }
         }
         return box
+    }
+
+    /// A sheet's upper and lower bands, drawn apart, are its whole drawing cut at a row: stacked, they hold exactly
+    /// the whole sheet's pixels, so the band render cases check the pixels a render writes.
+    @Test func galleryBandsStackIntoTheWholeSheet() throws {
+        // Arrange
+        let whole = try PixelGrid(GalleryRenderer.draw(.unreadMarks, appearance: .highContrastDark).bitmap)
+
+        // Act
+        let upper = try GalleryRenderer.draw(.unreadMarks, appearance: .highContrastDark, band: .upper)
+        let lower = try GalleryRenderer.draw(.unreadMarks, appearance: .highContrastDark, band: .lower)
+
+        // Assert
+        #expect(upper.region.maxY == lower.region.minY && upper.region.minY == 0 && lower.region.maxY == CGFloat(upper.sidecar.size.height))
+        #expect(upper.region.height > 0 && lower.region.height > 0)
+        #expect(try PixelGrid(upper.bitmap).stacked(over: PixelGrid(lower.bitmap)) == whole)
     }
 
     /// With `FABRIC_DESIGN_RENDERS` naming a folder, the whole gallery is rendered there for the critic (DESIGN.md 5.6);
