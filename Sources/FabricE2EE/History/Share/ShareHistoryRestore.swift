@@ -23,13 +23,15 @@ internal import os
 /// restore and the share builds its bundle from what the store holds.
 ///
 /// ```swift
-/// let restore = ShareHistoryRestore(device: own, sender: coordinator, readers: readers, decryption: service, fetches: fetches)
+/// let restore = ShareHistoryRestore(
+///     limits: .standard, device: own, sender: coordinator, readers: readers, decryption: service, fetches: fetches)
 /// let outcome = try await restore.fetch(room, options: options)     // runRemote(.restore)
 /// return try restore.merge(progress, of: payload, in: &txn)          // runLocal(.merge)
 /// ```
 struct ShareHistoryRestore {
-    /// Copies merged per transaction, as many as a restore chunk (EI 1.27).
-    static let sessionsPerCommit = BackupRestoreJob.sessionsPerCommit
+    /// How many copies one merge step merges in its transaction, the full restore's chunk (EI 1.27): held as the
+    /// limits themselves so `ShareHistoryKind` reports the very value the merges use.
+    let limits: BackupRestoreLimits
 
     /// This device.
     let device: OwnDevice
@@ -92,7 +94,7 @@ struct ShareHistoryRestore {
         }
     }
 
-    /// Merges the next batch of the held fetch in this transaction, at most `sessionsPerCommit` copies.
+    /// Merges the next batch of the held fetch in this transaction, at most `limits.sessionsPerCommit` copies.
     func merge(_ restore: ShareRestore, of payload: ShareHistoryPayload, in txn: inout WriteTransaction)
         throws(StoreFailure) -> StepResult<ShareHistoryStep, ShareHistoryPayload>
     {
@@ -115,7 +117,7 @@ struct ShareHistoryRestore {
             return .next(.restore, payload.at(.restoring(ShareRestore(counts: restore.counts, position: .fetching))))
         }
         let start = min(cursor.merged, sessions.count)
-        let end = start + min(Self.sessionsPerCommit, sessions.count - start)
+        let end = start + min(limits.sessionsPerCommit, sessions.count - start)
         let counts = try BackupImport(decryption: decryption).apply(
             Array(sessions[start..<end]), room: room, version: cursor.version, generation: state.generation, in: &txn)
         let total = RestoreRoomCounts(imported: restore.counts.imported + counts.imported, rejected: restore.counts.rejected + counts.rejected)

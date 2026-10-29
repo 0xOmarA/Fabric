@@ -146,9 +146,9 @@ package struct AccountDeparture: Sendable {
         let runner = runner
         let session = session
         let account = account
-        return await withTaskGroup(of: DepartureRace.self) { group in
-            group.addTask { .operation(await runner.run(operation, responder: responder)) }
-            group.addTask { .sessionEnded(await session.sessionEnd(of: account)) }
+        return await withTrackedTaskGroup(in: .current, of: DepartureRace.self) { group in
+            group.addTask("departure.operation") { .operation(await runner.run(operation, responder: responder)) }
+            group.addTask("departure.sessionEnd") { .sessionEnded(await session.sessionEnd(of: account)) }
             var ended: DeviceSessionEnd?
             while let next = await group.next() {
                 switch next {
