@@ -77,11 +77,11 @@ package struct RoomUpgradePlan: Sendable, Equatable {
     }
 
     /// The creators carried to a room of version `target` unless the caller changes them: the room's creators other
-    /// than the upgrader, when both the room's version and `target` have `additional_creators` (version 12 on). An
-    /// older room's create sender holds an ordinary power level, so making them a creator of the new room would raise
-    /// them above every level; a target without the feature ignores the field, so nothing is sent.
+    /// than the upgrader, when the room's version has `additional_creators` (version 12 on) and `target` may have them.
+    /// An older room's create sender holds an ordinary power level, so making them a creator of the new room would raise
+    /// them above every level; a known target without the feature would ignore the field, so nothing is sent to it.
     package func carriedCreators(to target: RoomVersion) -> [UserId] {
-        guard Self.hasAdditionalCreators(target), Self.hasAdditionalCreators(advice.current), case .known(let known) = creators else {
+        guard Self.mayHaveAdditionalCreators(target), Self.hasAdditionalCreators(advice.current), case .known(let known) = creators else {
             return []
         }
         return known.users.filter { $0 != upgrader }
@@ -112,7 +112,7 @@ package struct RoomUpgradePlan: Sendable, Equatable {
         let additional: [UserId] =
             switch choice {
             case .carried: carriedCreators(to: version)
-            case .chosen(let chosen): Self.hasAdditionalCreators(version) ? Self.unique(chosen.filter { $0 != upgrader }) : []
+            case .chosen(let chosen): Self.mayHaveAdditionalCreators(version) ? Self.unique(chosen.filter { $0 != upgrader }) : []
             }
         return RoomAdminCommand(.upgradeRoom(room, version: version.rawValue, additionalCreators: additional))
     }
@@ -123,6 +123,17 @@ package struct RoomUpgradePlan: Sendable, Equatable {
             return false
         }
         return known.rules.features.contains(.additionalCreators)
+    }
+
+    /// Whether an upgrade to `version` should carry `additional_creators`: a known version that has them, or a version
+    /// this build does not know, since `room_upgrades.yaml` has a server ignore the field "when upgrading to a room
+    /// version which doesn't support additional creators", so sending it loses nothing and keeps the creators where the
+    /// newer version has them.
+    private static func mayHaveAdditionalCreators(_ version: RoomVersion) -> Bool {
+        guard case .known = version else {
+            return true
+        }
+        return hasAdditionalCreators(version)
     }
 
     /// `users` without repetitions, first occurrence kept.
@@ -161,7 +172,7 @@ package enum UpgradeCreators: Sendable, Equatable {
     /// The room's creators other than the upgrader, where both versions have them (`carriedCreators(to:)`).
     case carried
     /// The users the caller chose after adding or removing creators; the upgrader is left out, being the new room's
-    /// creator already, and a target without `additional_creators` sends none.
+    /// creator already, and a known target without `additional_creators` sends none.
     case chosen([UserId])
 }
 
