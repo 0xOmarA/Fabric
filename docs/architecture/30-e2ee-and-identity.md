@@ -453,6 +453,14 @@ CREATE TABLE device_bootstrap (
   intent_id  BLOB                    -- intent driving the item; NULL when none is in flight
 ) STRICT, WITHOUT ROWID;
 
+CREATE TABLE identity_session (     -- one row per identity server the account used (module version 3, 1.37)
+  server     TEXT    PRIMARY KEY,    -- IdentityServerURL text; also the sealed token's row key
+  token      BLOB,                   -- sealed IdentityAccessToken from /_matrix/identity/v2/account/register; NULL
+                                     --   while Fabric holds none for the server (not yet registered, or logged out)
+  unhashed   INTEGER NOT NULL DEFAULT 1 -- UnhashedLookupConsent: 1 notGiven, 2 given (the user's consent to clear-text
+                                     --   lookups a none-only /hash_details needs; a new server starts without it)
+) STRICT, WITHOUT ROWID;
+
 -- schema module "e2ee" (FabricE2EE)
 
 CREATE TABLE olm_account (
