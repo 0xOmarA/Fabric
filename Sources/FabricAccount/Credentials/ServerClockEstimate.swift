@@ -18,13 +18,13 @@ internal import Synchronization
 /// ```
 package final class ServerClockEstimate: Sendable {
     /// The continuous clock the elapsed time is measured on.
-    private let clock: ElapsedClock
+    private let clock: OpenedClock
     /// The observation the estimate extrapolates from.
     private let anchor = Mutex(ClockAnchor.nothingSeen)
 
     /// An estimate that has seen no `Date` yet, measuring elapsed time on `time.continuous`.
     package init(time: TimeSource) {
-        clock = ElapsedClock(time.continuous)
+        clock = .continuous(of: time)
     }
 
     /// Takes `serverDate` into account when it is known and newer than the current estimate, so an answer that
@@ -63,5 +63,5 @@ private enum ClockAnchor: Sendable {
     /// No `Date` header seen in this process.
     case nothingSeen
     /// The newest `Date` seen, and when on the continuous clock it was seen.
-    case seen(ServerInstant, at: ElapsedInstant)
+    case seen(ServerInstant, at: ClockReading)
 }

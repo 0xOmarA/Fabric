@@ -20,7 +20,7 @@ internal import os
 /// clock measures elapsed time on, runs `run()` for the lease and cancels it when the lease ends.
 ///
 /// ```swift
-/// let deadlines = VerificationDeadlines(service: service, writer: writer, readers: readers, feed: feed, continuous: time.continuous)
+/// let deadlines = VerificationDeadlines(service: service, writer: writer, readers: readers, feed: feed, time: time)
 /// group.addTask { try await deadlines.run() }   // cancelled with the lease
 /// ```
 package actor VerificationDeadlines {
@@ -36,37 +36,40 @@ package actor VerificationDeadlines {
     /// The writer's change feed.
     private let feed: ChangeFeed
     /// The continuous clock the homeserver clock measures elapsed time on; the timer sleeps on it.
-    private let continuous: any Clock<Duration>
+    private let clock: OpenedClock
     /// The same clock read as `ContinuousClock` instants: the `now` of the timer's transactions (backbone 3.7).
     private let instants: ContinuousReading
-    /// Wakes the loop when a flow or the homeserver's time may have changed.
-    private let signal = DeadlineSignal()
+    /// The activity the timer's tasks are counted in.
+    private let activity: Activity
+    /// Wakes the loop when a flow or the homeserver's time may have changed (a tracked wait).
+    private let signal = WakeSignal()
     /// Whether the last pass knew the homeserver's time.
     private var homeserverTime = HomeserverTimeState.unknown
 
     /// A timer over `service`'s flows, committing through `writer`, reading through `readers`, woken by `feed`
-    /// and sleeping on `continuous`.
-    package init(service: VerificationService, writer: FencedWriter, readers: ReaderPool, feed: ChangeFeed, continuous: any Clock<Duration>) {
+    /// and sleeping on `time.continuous`.
+    package init(service: VerificationService, writer: FencedWriter, readers: ReaderPool, feed: ChangeFeed, time: TimeSource) {
         self.service = service
         self.writer = writer
         self.readers = readers
         self.feed = feed
-        self.continuous = continuous
-        instants = ContinuousReading(continuous)
+        clock = .continuous(of: time)
+        instants = ContinuousReading(time.continuous)
+        activity = time.activity
     }
 
     /// Runs until the calling task is cancelled (the lease ends); throws when the store fails, `fenced` included,
     /// so the runtime treats it like its other owner loops.
     package func run() async throws(StoreFailure) {
         let subscription = feed.subscribeToEveryCommit()
-        let end = await withTaskGroup(of: DeadlinesEnd.self) { group in
-            group.addTask {
+        let end = await withTrackedTaskGroup(in: activity, of: DeadlinesEnd.self) { group in
+            group.addTask("verificationDeadlines.commits") {
                 for await _ in subscription.wakeups {
                     await self.commitsArrived(subscription.drain())
                 }
                 return .stopped
             }
-            group.addTask {
+            group.addTask("verificationDeadlines.loop") {
                 await self.loop()
             }
             let first = await group.next() ?? .stopped
@@ -129,38 +132,20 @@ package actor VerificationDeadlines {
         return plan.next.map(DeadlineWait.until) ?? .forChange
     }
 
-    /// Waits for a change after `generation` and, for a deadline, at most until the homeserver clock reaches it.
+    /// Waits for a change after `generation` and, for a deadline, at most until the homeserver clock reaches it. The
+    /// continuous reading is taken before the homeserver's time, so time that passes between the two reads, or before
+    /// the wait starts, only makes the wake earlier, never later; an unknown homeserver time ends the wait at once.
     private func wait(_ wait: DeadlineWait, since generation: Int) async {
-        let signal = signal
         switch wait {
         case .forChange:
             await signal.wait(since: generation)
         case .until(let deadline):
-            let clock = continuous
-            let homeserver = service.clock
-            await withTaskGroup(of: Void.self) { group in
-                group.addTask { await signal.wait(since: generation) }
-                group.addTask { await Self.sleep(on: clock, until: deadline, homeserver: homeserver) }
-                await group.next()
-                group.cancelAll()
+            let start = clock.now
+            guard case .known(let now) = service.clock.now() else {
+                return
             }
+            _ = await clock.wait(until: start.advanced(by: now.duration(to: deadline)), or: signal, since: generation)
         }
-    }
-
-    /// Sleeps on `clock` until `homeserver` reaches `deadline`.
-    private static func sleep(on clock: any Clock<Duration>, until deadline: ServerInstant, homeserver: any HomeserverClock) async {
-        await sleep(opened: clock, until: deadline, homeserver: homeserver)
-    }
-
-    /// Sleeps until an absolute instant of `clock`: the continuous instant is read before the homeserver's time,
-    /// so time that passes between the two reads, or before the sleep starts, only makes the wake earlier, never
-    /// later.
-    private static func sleep<C: Clock<Duration>>(opened clock: C, until deadline: ServerInstant, homeserver: any HomeserverClock) async {
-        let start = clock.now
-        guard case .known(let now) = homeserver.now() else {
-            return
-        }
-        try? await clock.sleep(until: start.advanced(by: now.duration(to: deadline)), tolerance: nil)
     }
 }
 
