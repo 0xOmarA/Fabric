@@ -34,6 +34,8 @@ struct VerificationBench {
     let own: OwnDevice
     /// The homeserver clock.
     let clock: SettableHomeserverClock
+    /// The local clocks the encryption context bounds its share waits on; nothing advances them, so no bound elapses.
+    let time: ManualTimeSource
     /// DC's in-room transport.
     let transport: VerificationRoomSends
     /// The service under test.
@@ -44,16 +46,16 @@ struct VerificationBench {
         let harness = try await SendHarness.make(projections: .relationsAndSummaries)
         try await harness.createOlmAccount()
         try await harness.setDirect(room, user: alice)
-        return try compose(harness)
+        return try compose(harness, time: ManualTimeSource())
     }
 
     /// A new service and clock at `start` over `bench`'s store, as the next owner of the account starts them.
     static func reopen(_ bench: VerificationBench) async throws -> VerificationBench {
-        try compose(bench.harness)
+        try compose(bench.harness, time: bench.time)
     }
 
-    /// The service of the account over `harness`'s store.
-    private static func compose(_ harness: SendHarness) throws -> VerificationBench {
+    /// The service of the account over `harness`'s store, its local clocks `time`'s.
+    private static func compose(_ harness: SendHarness, time: ManualTimeSource) throws -> VerificationBench {
         let own = OwnDevice(user: SendHarness.me, device: try DeviceId("SENDDEVICE"), account: harness.schema.store.account)
         var kinds = harness.kinds
         try kinds.register(QueryKeysKind(device: own, sender: harness.server))
@@ -62,9 +64,10 @@ struct VerificationBench {
         let clock = SettableHomeserverClock(start)
         let transport = VerificationRoomSends(account: SendHarness.me, creator: creator)
         let release = BlockedSendRelease(
-            context: EncryptionContext(device: own, facts: SyncRoomFacts(account: SendHarness.me), homeserverClock: clock), kinds: kinds)
+            context: EncryptionContext(device: own, facts: SyncRoomFacts(account: SendHarness.me), homeserverClock: clock, time: time.timeSource),
+            kinds: kinds)
         let service = VerificationService(device: own, creator: creator, clock: clock, room: transport, release: release)
-        return VerificationBench(harness: harness, own: own, clock: clock, transport: transport, service: service)
+        return VerificationBench(harness: harness, own: own, clock: clock, time: time, transport: transport, service: service)
     }
 
     /// Runs `body` with the service in one write.
@@ -151,16 +154,22 @@ struct VerificationBench {
         try await harness.read { snapshot throws(StoreFailure) in try snapshot.query(BenchIntents.ofKind, SendRoomEventKind.id.rawValue).map(\.id) }
     }
 
-    /// Runs the harness's intent engine, on a clock whose sleeps end at once, until intent `id` ends; returns its outcome.
+    /// Runs the harness's intent engine until intent `id` ends and returns its outcome. The engine runs on a manual
+    /// time source whose sleepers a `SleeperWaker` wakes as soon as they park, so a retry's backoff ends at once in
+    /// clock time and nothing waits on real time; the waker stops after the engine task ends.
     func runUntilDone(_ id: IntentID) async -> IntentOutcome {
+        let time = ManualTimeSource()
+        let waker = SleeperWaker.start(time)
         let engine = IntentEngine(
             writer: harness.writer, readers: harness.readers, feed: harness.feed, kinds: harness.kinds, conditions: AlwaysOnline(),
-            time: ImmediateClock().timeSource, jitter: .none)
+            time: time.timeSource, jitter: .none)
         let handle = engine.handle(for: id)
         let task = Task { try await engine.run() }
         let outcome = await handle.outcome()
         task.cancel()
         _ = await task.result
+        waker.cancel()
+        _ = await waker.value
         return outcome
     }
 

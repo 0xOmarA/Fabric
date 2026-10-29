@@ -1,14 +1,14 @@
 internal import Foundation
 
 /// One `applyState` transaction's reading of a spill file (DC 6.9): records are read on demand from the transaction's
-/// cursor, one batch at a time, so a transaction that stops at its time bound has read only the records it applied,
-/// never the rest of a 2,000-event chunk (attack R1-P6).
+/// cursor, one batch at a time, so a transaction holds only the batch it applies, never a whole 2,000-event chunk
+/// (attack R1-P6).
 ///
 /// A reference type because it owns the open file handle, which it closes when it is released.
 ///
 /// ```swift
 /// guard case .opened(let reader) = try spill.open(from: cursor, limits: .standard) else { return .missing }
-/// let batch = try reader.nextBatch()     // apply it, then read the next batch while time remains
+/// let batch = try reader.nextBatch()     // apply it, then read the next batch until one comes back empty
 /// if case .last = reader.position { ... }  // the snapshot's last record is applied
 /// ```
 final class SpillReader {
@@ -59,7 +59,7 @@ final class SpillReader {
     /// once a bound or the end of the file is reached.
     func nextBatch() throws(SpillFailure) -> [SpillRecord] {
         var batch: [SpillRecord] = []
-        while batch.count < max(limits.batch, 1), let record = try nextRecord() {
+        while batch.count < limits.batch, let record = try nextRecord() {
             batch.append(record)
         }
         return batch
@@ -132,24 +132,44 @@ enum SpillChunkPosition: Sendable, Equatable {
     case last
 }
 
-/// The bounds of one `applyState` transaction (DC 6.9: at most 2,000 state keys or 2 MiB; DC 17: under 50 ms).
+/// The bounds of one `applyState` transaction (DC 6.9: at most 2,000 state keys or 2 MiB; CR-W13-37).
 ///
-/// The key and byte bounds cap what a transaction reads; the time bound stops it early, after whole batches of `batch`
-/// events, once `time` has passed since its step began (the epoch check and opening the file included), so a slow disk,
-/// a loaded machine or a debug build never stretches one transaction past the budget (attack R1-P6). Batches are small
-/// so that the last one overshoots `time` by little; the rest of the 50 ms is left to the commit and the projection
-/// pass, whose work grows with the keys the chunk wrote. The cursor then points at the first event not applied, and the
-/// next transaction continues there.
-struct SnapshotChunkLimits: Sendable, Hashable {
+/// The key and byte bounds cap what a transaction reads and writes; they are counts, never a time, so the chunk
+/// boundaries of a snapshot are the same on every machine, under any load and in every run, and a crash injected at a
+/// chunk boundary lands on the same keys each time. Batches of `batch` events keep what the transaction holds in memory
+/// small. The cursor then points at the first event not applied, and the next transaction continues there.
+///
+/// Production uses `standard`. The validating initialiser exists so a test sees several chunks in a room of a handful
+/// of keys; it refuses a bound that is not positive.
+package struct SnapshotChunkLimits: Sendable, Hashable {
     /// The most events per chunk.
-    let events: Int
+    package let events: Int
     /// The most event bytes per chunk, unless one event alone is larger.
-    let bytes: Int
-    /// The events applied between two looks at the clock.
-    let batch: Int
-    /// The time after which a chunk applies no further batch.
-    let time: Duration
+    package let bytes: Int
+    /// The events read and applied at a time.
+    package let batch: Int
 
-    /// 2,000 keys or 2 MiB, batches of 25, 25 ms.
-    static let standard = SnapshotChunkLimits(events: 2_000, bytes: 2 * 1_024 * 1_024, batch: 25, time: .milliseconds(25))
+    /// 2,000 keys or 2 MiB, batches of 25.
+    package static let standard = SnapshotChunkLimits(validatedEvents: 2_000, bytes: 2 * 1_024 * 1_024, batch: 25)
+
+    /// Limits of `events` events or `bytes` event bytes per chunk, read `batch` at a time, every bound positive.
+    package init(events: Int, bytes: Int, batch: Int) throws(SnapshotChunkLimitsError) {
+        guard events > 0, bytes > 0, batch > 0 else {
+            throw .notPositive
+        }
+        self.init(validatedEvents: events, bytes: bytes, batch: batch)
+    }
+
+    /// Limits known to be positive.
+    private init(validatedEvents events: Int, bytes: Int, batch: Int) {
+        self.events = events
+        self.bytes = bytes
+        self.batch = batch
+    }
+}
+
+/// Why snapshot chunk limits were refused.
+package enum SnapshotChunkLimitsError: Error, Sendable, Equatable {
+    /// A bound was zero or negative.
+    case notPositive
 }

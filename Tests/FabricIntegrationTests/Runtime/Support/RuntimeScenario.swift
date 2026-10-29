@@ -324,9 +324,9 @@ struct TracedSyncBytes: ResponseByteSource {
     let log: SyncTraceLog
 
     /// Records `trace` and follows it on the coordinator.
-    func receivedBytes(of trace: TraceID) -> AsyncStream<Int> {
+    func forwardReceivedBytes(of trace: TraceID, to receive: @Sendable (Int) -> Void) async {
         log.record(trace)
-        return base.receivedBytes(of: trace)
+        await base.forwardReceivedBytes(of: trace, to: receive)
     }
 
     /// The coordinator's answer.

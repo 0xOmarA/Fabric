@@ -4,6 +4,7 @@ import FabricJSON
 import FabricStore
 import FabricSync
 import FabricTestScratchTesting
+import FabricTestTime
 import Testing
 
 /// The pagination controller against a scripted homeserver (DC 7.4): targets, budget, single flight, the
@@ -58,7 +59,7 @@ struct PaginationControllerTests {
         for _ in 0..<3 {
             results.append(await fixture.controller.paginate(.visibleGap(gap, targetVisibleItems: target)))
             fills.append(try await fixture.fill(of: gap))
-            fixture.clock.advance(by: .seconds(3_600))
+            await fixture.clock.advance(by: .seconds(3_600))
         }
         let refused = await fixture.controller.paginate(.visibleGap(gap, targetVisibleItems: target))
         let boundariesWhileFailing = try await fixture.shape().shape.main.filter { if case .boundary = $0 { true } else { false } }
@@ -97,7 +98,7 @@ struct PaginationControllerTests {
         let transient = await fixture.controller.paginate(.visibleGap(gap, targetVisibleItems: target))
         let waiting = await fixture.controller.paginate(.visibleGap(gap, targetVisibleItems: target))
         let afterTransient = try await fixture.fill(of: gap)
-        fixture.clock.advance(by: .seconds(120))
+        await fixture.clock.advance(by: .seconds(120))
         let definitive = await fixture.controller.paginate(.visibleGap(gap, targetVisibleItems: target))
         let afterDefinitive = try await fixture.fill(of: gap)
         let shape = try await fixture.shape()

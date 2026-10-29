@@ -6,7 +6,7 @@ package import FabricWork
 /// Continues a latest-event scan that hit the incremental bound (DC 10.3, attack R1-P5): when the pointed
 /// event stops qualifying and no candidate lies within 200 items before it, the summary shows no latest item
 /// and leaves a `latestEventScan` mark naming the room and the last item read; this job reads further back in
-/// chunks of `LatestEventPointer.fullScanChunk` items, each chunk one short transaction, until it finds a
+/// chunks of `LatestEventLimits.fullScanChunk` items, each chunk one short transaction, until it finds a
 /// candidate, reaches the start of the main sequence, or finds that the room has a latest item again.
 ///
 /// A mark's item is the room's integer (eight big-endian bytes) followed by the stored bytes of the order key
@@ -34,9 +34,12 @@ package struct LatestEventScanJob: DeferredJob {
     /// The candidacy reads and the bounded scan.
     private let pointer: LatestEventPointer
 
-    /// The job for `ownUser`'s store, with the summary projection's payload source and preview words.
-    package init(ownUser: UserId, plaintext: any RelationPlaintextSource, previewWords: ProjectionVocabulary) {
-        pointer = LatestEventPointer(reading: LatestEventReading(ownUser: ownUser, plaintext: plaintext, words: previewWords))
+    /// The job for `ownUser`'s store, with the summary projection's payload source, preview words and scan limits
+    /// (the summary's own, `standard` in production).
+    package init(
+        ownUser: UserId, plaintext: any RelationPlaintextSource, previewWords: ProjectionVocabulary, limits: LatestEventLimits = .standard
+    ) {
+        pointer = LatestEventPointer(reading: LatestEventReading(ownUser: ownUser, plaintext: plaintext, words: previewWords), limits: limits)
     }
 
     /// Adds the mark that continues `room`'s scan below `key`.
@@ -72,7 +75,7 @@ package struct LatestEventScanJob: DeferredJob {
         else {
             return
         }
-        switch try pointer.boundedScan(main, below: mark.below, limit: LatestEventPointer.fullScanChunk, in: txn) {
+        switch try pointer.boundedScan(main, below: mark.below, limit: pointer.limits.fullScanChunk, in: txn) {
         case .found(let found):
             let shown = try pointer.shown(found, in: txn)
             let value = SummaryRowValue(

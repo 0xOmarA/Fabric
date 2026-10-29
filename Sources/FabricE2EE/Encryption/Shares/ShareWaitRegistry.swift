@@ -20,18 +20,18 @@ final class ShareWaitRegistry: Sendable {
     static let reclaimInterval = Duration.seconds(3_600)
 
     /// Elapsed time on the injected continuous clock.
-    private let clock: ElapsedClock
+    private let clock: OpenedClock
     /// The waits, claims and notices.
     private let state = Mutex(RegistryState())
 
-    /// A registry measuring on `continuous`.
-    init(continuous: any Clock<Duration>) {
-        clock = ElapsedClock(continuous)
+    /// A registry measuring on `clock`.
+    init(clock: OpenedClock) {
+        self.clock = clock
     }
 
     /// How long `send` has waited in `phase`; the first call starts the wait.
     func elapsed(_ phase: WaitPhase, of send: IntentID) -> Duration {
-        let now = clock.sinceStart()
+        let now = clock.elapsed()
         return state.withLock { state in
             let start = state.sends[send, default: SendWaits()].starts[phase] ?? now
             state.sends[send, default: SendWaits()].starts[phase] = start
@@ -51,7 +51,7 @@ final class ShareWaitRegistry: Sendable {
 
     /// Records that `devices` were claimed now.
     func recordClaims(devices: [DeviceAddress]) {
-        let now = clock.sinceStart()
+        let now = clock.elapsed()
         state.withLock { state in
             for device in devices {
                 state.claimedAt[device] = now
@@ -61,7 +61,7 @@ final class ShareWaitRegistry: Sendable {
 
     /// Whether `device` was claimed in this process less than the reclaim interval ago.
     func recentlyClaimed(_ device: DeviceAddress) -> Bool {
-        let now = clock.sinceStart()
+        let now = clock.elapsed()
         return state.withLock { state in
             state.claimedAt[device].map { now - $0 < Self.reclaimInterval } ?? false
         }

@@ -26,7 +26,9 @@ package actor KeyCustodian {
     /// The blocking calls.
     private let backend: any KeychainBackend
     /// The clock deadlines are measured on.
-    private let clock: any Clock<Duration>
+    private let clock: OpenedClock
+    /// The activity the deadline races are counted in.
+    private let activity: Activity
     /// One serial lane per item.
     private var lanes: [KeychainItemName: KeychainItemLane] = [:]
     /// The read call of each item, outstanding or answered.
@@ -43,7 +45,8 @@ package actor KeyCustodian {
     package init(backend: any KeychainBackend, namespace: KeychainNamespace, time: TimeSource) {
         self.backend = backend
         self.namespace = namespace
-        clock = time.continuous
+        clock = .continuous(of: time)
+        activity = time.activity
     }
 
     /// The maintenance capability every process gets (app and agent).
@@ -57,7 +60,7 @@ package actor KeyCustodian {
     }
 
     /// The accounts whose outstanding read answered after some caller's deadline.
-    package nonisolated func lateAnswers() -> AsyncStream<AccountKey> {
+    package nonisolated func lateAnswers() -> TrackedStream<AccountKey> {
         late.subscribe()
     }
 
@@ -66,7 +69,7 @@ package actor KeyCustodian {
         let interval = Signposts.begin(.identityKeychain)
         defer { interval.end() }
         let call = outstandingRead(of: namespace.sealingKeyItem(account), account: account)
-        switch await call.wait(within: deadline.limit, clock: clock) {
+        switch await call.wait(within: deadline.limit, clock: clock, activity: activity) {
         case .answered(.found(let value)):
             switch SealingItem.decode(value) {
             case .decoded(let item): return .present(item)
@@ -101,7 +104,7 @@ package actor KeyCustodian {
         let call = KeychainCall<Answer>(lateAnswer: { [late] in late.send(account) })
         let backend = backend
         lane(for: item).enqueue { call.answer(body(backend)) }
-        return await call.wait(within: deadline.limit, clock: clock)
+        return await call.wait(within: deadline.limit, clock: clock, activity: activity)
     }
 
     /// Runs the watermark mirror's `body` on `item`'s lane like `perform`, and keeps the job until
@@ -117,7 +120,7 @@ package actor KeyCustodian {
         mirrorWrites[item] = (mirrorWrites[item] ?? []).filter(\.isOutstanding) + [job]
         let backend = backend
         lane(for: item).enqueue { job.run { call.answer(body(backend)) } }
-        return await call.wait(within: deadline.limit, clock: clock)
+        return await call.wait(within: deadline.limit, clock: clock, activity: activity)
     }
 
     /// Returns once no mirror job of `item` can touch it any more: queued ones are withdrawn and never run, so

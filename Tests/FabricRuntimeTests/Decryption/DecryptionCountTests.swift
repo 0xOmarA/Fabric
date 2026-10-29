@@ -111,7 +111,7 @@ struct DecryptionCountTests {
         // Assert
         #expect(waiting.undecryptable == [.keyNotYetReceived: 300])
         #expect(delivery.stored == 2)
-        #expect(DecryptionService.inlineBudget == 200)
+        #expect(DecryptionBudget.standard.inlineEvents == 200)
         #expect(delivery.lateKeys.attempted == 200)
         #expect(delivery.lateKeys.decrypted == 200)
         #expect(delivery.lateKeys.deferredSessions == 1)

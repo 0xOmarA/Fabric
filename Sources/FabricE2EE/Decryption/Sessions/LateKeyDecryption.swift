@@ -17,7 +17,7 @@ extension DecryptionService {
     func decryptWaiting(_ waiting: WaitingSessions, in txn: inout WriteTransaction) throws(StoreFailure)
         -> LateKeySummary
     {
-        let run = try decryptWaiting(of: waiting.sessions, budget: Self.inlineBudget, in: &txn)
+        let run = try decryptWaiting(of: waiting.sessions, budget: inlineBudget.inlineEvents, in: &txn)
         for (session, priority) in run.leftOver {
             try RedecryptMarks.mark(session, priority: priority, in: &txn)
         }

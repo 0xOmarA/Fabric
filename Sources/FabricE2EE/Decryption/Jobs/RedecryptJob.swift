@@ -24,18 +24,15 @@ package struct RedecryptJob: DeferredJob {
     package static let drainPolicy = DrainPolicy.anyOwner
     /// Level 2: decrypted content is what the user is waiting to read.
     package static let priority = JobPriority.high
-    /// Waiting events decrypted per chunk.
-    package static let eventsPerChunk = 100
-    /// Marked sessions read per chunk: as many as events, so sessions with one waiting event each still fill a
-    /// chunk.
-    static let sessionsPerChunk = 100
-
     /// The decryption service.
     private let decryption: DecryptionService
+    /// How many waiting events and marked sessions one chunk takes.
+    package let limits: RedecryptLimits
 
-    /// A job decrypting with `decryption`.
-    package init(decryption: DecryptionService) {
+    /// A job decrypting with `decryption`, `limits` per chunk (production uses the standard limits).
+    package init(decryption: DecryptionService, limits: RedecryptLimits = .standard) {
         self.decryption = decryption
+        self.limits = limits
     }
 
     /// Whether any session is marked.
@@ -52,12 +49,12 @@ package struct RedecryptJob: DeferredJob {
     /// Decrypts the next waiting events and removes the marks of the sessions it finished.
     package func commit(_ output: Int64, in txn: inout WriteTransaction) throws(StoreFailure) -> JobOutcome {
         let focused = try focusedSessions(in: txn)
-        let next = try RedecryptMarks.next(limit: Self.sessionsPerChunk, in: txn).filter { !focused.contains($0) }
+        let next = try RedecryptMarks.next(limit: limits.sessionsPerChunk, in: txn).filter { !focused.contains($0) }
         let sessions = focused + next
         guard !sessions.isEmpty else {
             return .drained
         }
-        let run = try decryption.decryptWaiting(of: sessions, budget: Self.eventsPerChunk, in: &txn)
+        let run = try decryption.decryptWaiting(of: sessions, budget: limits.eventsPerChunk, in: &txn)
         for session in sessions where run.summary.attempted == 0 || run.leftOver[session] == nil {
             try RedecryptMarks.remove(session, in: &txn)
         }
@@ -74,9 +71,28 @@ package struct RedecryptJob: DeferredJob {
         else {
             return []
         }
-        return try txn.query(FocusedMarksQuery.byRoom, Parameters(room, Int64(Self.sessionsPerChunk))).compactMap {
+        return try txn.query(FocusedMarksQuery.byRoom, Parameters(room, Int64(limits.sessionsPerChunk))).compactMap {
             try? MegolmSessionId($0)
         }
+    }
+}
+
+/// How much one chunk of `e2ee.redecrypt` decrypts (EI 1.20, 1.33): the waiting events decrypted in one transaction
+/// and the marked sessions read for them.
+package struct RedecryptLimits: Sendable, Equatable {
+    /// Waiting events decrypted per chunk.
+    package let eventsPerChunk: Int
+    /// Marked sessions read per chunk.
+    package let sessionsPerChunk: Int
+
+    /// Production: 100 events per chunk (well under the 50 ms chunk budget at EI 1.33's 20 ms per 200) and as many
+    /// sessions, so sessions with one waiting event each still fill a chunk.
+    package static let standard = RedecryptLimits(eventsPerChunk: 100, sessionsPerChunk: 100)
+
+    /// Limits from their parts; counts below one are raised to one, so every chunk makes progress.
+    package init(eventsPerChunk: Int, sessionsPerChunk: Int) {
+        self.eventsPerChunk = max(eventsPerChunk, 1)
+        self.sessionsPerChunk = max(sessionsPerChunk, 1)
     }
 }
 

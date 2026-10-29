@@ -28,7 +28,7 @@ package import FabricStore
 /// same formula over the same inputs, and commits between two chunks run `apply`, which keeps the keys they
 /// touch equal to it.
 struct RelationsRebuildRun {
-    /// Events read per batch, between two checks of the budget.
+    /// Events read per batch, between two checks of the budget (it divides `RoomRebuildBudget.standard`).
     static let batch: Int64 = 200
 
     /// The room.
@@ -51,31 +51,41 @@ struct RelationsRebuildRun {
     /// The marks every write of the rebuild makes, as `rebuild` does.
     private var marks: Set<DirtyScope> { [.room(roomId)] }
 
-    /// Runs the rebuild from `phase` until `budget` is spent or the tail is written; the first chunk deletes the
-    /// room's stray relation rows first.
+    /// Runs the rebuild from `phase` until the chunk walked `budget.keys` events or the tail is written; the first
+    /// chunk deletes the room's stray relation rows first.
     func chunk(from phase: RelationsRebuildPhase, within budget: RoomRebuildBudget, in txn: inout WriteTransaction)
         throws(StoreFailure) -> RoomRebuildChunk<RelationsRebuildCursor>
     {
         if case .rows(after: .none) = phase {
             try txn.execute(RelationsRebuildWrite.strayRelations, room, effect: .changes([.relations: marks]))
         }
-        return try resume(from: phase, within: budget, in: &txn)
+        var walked = 0
+        return try resume(from: phase, within: budget, walked: &walked, in: &txn)
     }
 
-    /// Runs the phases from `phase` until `budget` is spent or the tail is written.
-    private func resume(from phase: RelationsRebuildPhase, within budget: RoomRebuildBudget, in txn: inout WriteTransaction)
-        throws(StoreFailure) -> RoomRebuildChunk<RelationsRebuildCursor>
-    {
+    /// Runs the phases from `phase` until the chunk walked `budget.keys` events, counted in `walked` across the phases
+    /// of the chunk, or the tail is written.
+    private func resume(
+        from phase: RelationsRebuildPhase, within budget: RoomRebuildBudget, walked: inout Int, in txn: inout WriteTransaction
+    ) throws(StoreFailure) -> RoomRebuildChunk<RelationsRebuildCursor> {
         switch phase {
         case .rows(let after):
-            switch try rewriteEvents(after: after, within: budget, in: &txn, writing: rewriteRows) {
+            switch try rewriteEvents(after: after, within: budget, walked: &walked, in: &txn, writing: rewriteRows) {
             case .more(let last): return .more(.rows(through: last))
-            case .finished: return budget.isSpent ? .more(.rowsFinished) : try resume(from: .effective(after: nil), within: budget, in: &txn)
+            case .finished:
+                guard !budget.isSpent(after: walked) else {
+                    return .more(.rowsFinished)
+                }
+                return try resume(from: .effective(after: nil), within: budget, walked: &walked, in: &txn)
             }
         case .effective(let after):
-            switch try rewriteEvents(after: after, within: budget, in: &txn, writing: rewriteEffective) {
+            switch try rewriteEvents(after: after, within: budget, walked: &walked, in: &txn, writing: rewriteEffective) {
             case .more(let last): return .more(.effective(through: last))
-            case .finished: return budget.isSpent ? .more(.effectiveFinished) : try resume(from: .tail, within: budget, in: &txn)
+            case .finished:
+                guard !budget.isSpent(after: walked) else {
+                    return .more(.effectiveFinished)
+                }
+                return try resume(from: .tail, within: budget, walked: &walked, in: &txn)
             }
         case .tail:
             try rewriteTail(in: &txn)
@@ -83,23 +93,24 @@ struct RelationsRebuildRun {
         }
     }
 
-    /// Walks the room's events after `after` a batch at a time, writing each batch with `write`, until the
-    /// budget is spent or every event is done.
+    /// Walks the room's events after `after` a batch at a time, writing each batch with `write` and counting its
+    /// events in `walked`, until the chunk walked `budget.keys` events or every event is done.
     private func rewriteEvents(
-        after: RoomEventKey?, within budget: RoomRebuildBudget, in txn: inout WriteTransaction,
+        after: RoomEventKey?, within budget: RoomRebuildBudget, walked: inout Int, in txn: inout WriteTransaction,
         writing write: ([RelationEvent], inout RelationFormulas, inout WriteTransaction) throws(StoreFailure) -> Void
     ) throws(StoreFailure) -> EventWalk {
         let bindings = RoomEventBatchBindings(room: room, after: after, limit: Self.batch)
         let events = try txn.query(bindings.query, bindings)
         var formulas = RelationFormulas(plaintextSource: plaintext, preloaded: events)
         try write(events, &formulas, &txn)
+        walked += events.count
         guard events.count == Self.batch, let last = events.last.map(RoomEventKey.init) else {
             return .finished
         }
-        guard !budget.isSpent else {
+        guard !budget.isSpent(after: walked) else {
             return .more(last)
         }
-        return try rewriteEvents(after: last, within: budget, in: &txn, writing: write)
+        return try rewriteEvents(after: last, within: budget, walked: &walked, in: &txn, writing: write)
     }
 
     /// Phase 1 for one batch: the relation row and the thread assignment of each event, none for an event that
