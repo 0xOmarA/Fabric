@@ -6,14 +6,21 @@ import FabricSQLite
 import FabricStore
 import FabricSync
 import FabricTestScratch
+import FabricTestStore
+import FabricTestTime
 import Foundation
+import Synchronization
 
 /// A temporary account store holding every module `AccountRuntime` registers so far (DC's, FabricAccount's
 /// `account` and FabricE2EE's `e2ee`), with the writer, readers and raw access the crypto-state tests use.
 ///
+/// A fresh store is cloned from the process's template (`StoreTemplates`, docs/TESTING.md 2) rather than created, and
+/// the fixture opens one reader pool, on first use, for all its reads: creating the store and opening reader
+/// connections were most of a test's time, and neither is what these tests are about.
+///
 /// These tests live in `FabricRuntimeTests` because FabricE2EE's repositories write a table of FabricAccount's
 /// module (`identity_binding`), and FabricRuntime is the lowest target that links both.
-struct CryptoStore {
+struct CryptoStore: Sendable {
     /// The folder of the root.
     let rootURL: URL
     /// The account's store.
@@ -22,27 +29,37 @@ struct CryptoStore {
     let modules: SchemaModuleSet
     /// The sealing key source.
     let keys: FixtureSealingKey
+    /// The fixture's one reader pool, opened by the first read.
+    private let pool: ReaderSlot
 
-    /// A store under `rootURL`, created unless the caller copies an existing file there.
-    init(rootURL: URL, creation: StoreCreation = .create) throws {
+    /// The fixture of a store under `rootURL` that the caller creates or copies there.
+    init(rootURL: URL) throws {
         self.rootURL = rootURL
         store = StoreLocation(root: FabricPaths(root: rootURL), account: try AccountKey("fedcba9876543210fedcba9876543210"))
         modules = try Self.moduleSet()
         keys = FixtureSealingKey()
-        if case .create = creation {
-            _ = try AccountStoreFile.create(store, modules: modules, creator: .app)
-        }
+        pool = ReaderSlot()
     }
 
-    /// A fresh store.
-    static func fresh() throws -> CryptoStore {
-        try CryptoStore(rootURL: TestScratch.newFolder(named: "crypto"))
+    /// A fresh store, cloned from the process's template of `moduleSet()`.
+    static func fresh() async throws -> CryptoStore {
+        let fixture = try CryptoStore(rootURL: TestScratch.newFolder(named: "crypto"))
+        _ = try await StoreTemplates.createAccountStore(fixture.store, modules: fixture.modules, creator: .app)
+        return fixture
+    }
+
+    /// A fresh store made by the real creation path (`AccountStoreFile.create`), for the fixture generator: the files
+    /// it publishes are what a created store holds, whatever the templates do.
+    static func created() throws -> CryptoStore {
+        let fixture = try CryptoStore(rootURL: TestScratch.newFolder(named: "crypto"))
+        _ = try AccountStoreFile.create(fixture.store, modules: fixture.modules, creator: .app)
+        return fixture
     }
 
     /// A fresh store with its identity binding written at watermark 0, as login leaves it; its writer publishes to
     /// `feed`.
     static func bound(feed: ChangeFeed = ChangeFeed()) async throws -> BoundStore {
-        let fixture = try fresh()
+        let fixture = try await fresh()
         let writer = try await fixture.writer(feed: feed)
         try await write(writer) { txn throws(StoreFailure) in try RawBinding.insert(in: &txn) }
         return BoundStore(fixture: fixture, writer: writer)
@@ -65,9 +82,14 @@ struct CryptoStore {
         return try FencedWriter(store: store, lease: lease, registry: .empty, sealing: keys, feed: feed)
     }
 
-    /// A reader pool on the store.
+    /// The fixture's reader pool on the store, opened by the first call once the store file exists; every later call
+    /// returns the same pool.
     func readers() throws -> ReaderPool {
-        try ReaderPool(store: store, connections: ReaderCount(2), profile: .host, sealing: keys)
+        let store = store
+        let keys = keys
+        return try pool.pool { () throws(StoreFailure) in
+            try ReaderPool(store: store, connections: .forRole(.host), profile: .host, sealing: keys)
+        }
     }
 
     /// Runs `body` in one fenced write as a test commit and returns the committed value with its record.
@@ -85,10 +107,34 @@ struct CryptoStore {
         try await readers.read(body).value
     }
 
-    /// A commit context for tests.
+    /// A commit context for tests, at the fixed instant of `TestInstant`.
     static var context: CommitContext {
-        let now = ContinuousClock.now
-        return CommitContext(attention: .none, now: now, receivedAt: now)
+        CommitContext(attention: .none, now: TestInstant.now, receivedAt: TestInstant.now)
+    }
+}
+
+/// The one instant the store fixtures' commit contexts carry: a manual clock's start, so no fixture reads the real
+/// clock (docs/TESTING.md rule 2) and every run commits at the same instant.
+enum TestInstant {
+    /// The instant.
+    static let now = FabricTestTime.ManualClock().continuousInstant
+}
+
+/// A reader pool opened on first use and shared by every later read of one fixture.
+final class ReaderSlot: Sendable {
+    /// The pool, once opened.
+    private let opened = Mutex<ReaderPool?>(nil)
+
+    /// The pool, opened with `open` by the first call.
+    func pool(_ open: () throws(StoreFailure) -> ReaderPool) throws(StoreFailure) -> ReaderPool {
+        try opened.withLock { (slot: inout ReaderPool?) throws(StoreFailure) -> ReaderPool in
+            if let pool = slot {
+                return pool
+            }
+            let pool = try open()
+            slot = pool
+            return pool
+        }
     }
 }
 
@@ -98,14 +144,6 @@ struct BoundStore {
     let fixture: CryptoStore
     /// Its writer.
     let writer: FencedWriter
-}
-
-/// Whether a `CryptoStore` creates its file.
-enum StoreCreation {
-    /// Create the account store.
-    case create
-    /// Use the file the test copies into place.
-    case useExisting
 }
 
 /// A sealing key source holding one fixed key, derived from a label so a fixture generator and its readers
