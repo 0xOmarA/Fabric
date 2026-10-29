@@ -199,6 +199,7 @@ FabricIntegrationTests.VerifierRulesIntegrationTests/verifiedDeviceWithoutSelfSi
 FabricIntegrationTests.YieldIntegrationTests/yieldCancelsRequestWithoutBytesAndFinishesFlowingResponse | stopwatch-budget | e15803ce | pending S-HANDOVER
 FabricInteropTests.GuestEncryptionInteropTests/guestEncryptedChatWorksWithoutCrossSigningOrBackup | wall-clock-wait | e15803ce | pending I-GUEST
 FabricInteropTests.GuestVerificationInteropTests/guestVerifiesAnotherPersonsDeviceBySasWithoutUploadingSignatures | wall-clock-wait | e15803ce | pending I-GUEST
+FabricNetTests.FactsAndHelpersTests/uploadPreflightRefusesFilesAboveTheKnownLimit | dead-support | 448e8644 | pending AG:media-limits
 FabricNetTests.ResponseCollectorFootprintTests/twentyMebibyteBodyWithoutLengthSpillsWithinAFewMegabytes | footprint-reading | e15803ce | pending LK-STREAMING
 FabricNotifyTests.FinalSegmentFootprintTests/finalSegmentRankingHoldsViewsNotEvaluatedEvents | footprint-reading | e15803ce | pending U-NOTIFY
 FabricNotifyTests.FinalSegmentFootprintTests/finalSegmentRankingKeepsOnlyCandidatesThatMayTakeASlot | footprint-reading | e15803ce | pending U-NOTIFY
