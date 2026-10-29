@@ -30,6 +30,26 @@ package protocol PowerCutScenario: Sendable {
     /// What the next process finds in the image `image` of the root after a power cut: it opens the files as
     /// production does and reads them. A refusal is a reading too, so this never throws.
     func read(_ image: URL) async -> Reading
+
+    /// Writes into the fresh image folder `image`, at the cut's instant (on the cutting thread, under the world's lock),
+    /// the state outside SQLite that survives a power cut and that `read` needs, such as a Keychain double's items. It
+    /// must not touch the world's files. By default nothing.
+    func captureOutside(into image: URL)
+
+    /// The path of a file relative to the root as the matrix compares the two runs' calls: a scenario whose files
+    /// carry a name the operation draws at random (a new account's folder) maps it to a fixed one. By default the
+    /// path itself.
+    func comparablePath(_ relative: String) -> String
+}
+
+extension PowerCutScenario {
+    /// Nothing outside SQLite to capture.
+    package func captureOutside(into image: URL) {}
+
+    /// The path as it is.
+    package func comparablePath(_ relative: String) -> String {
+        relative
+    }
 }
 
 /// Cuts the power at every instant an operation changes what its files hold durably, under each power-loss model,
@@ -121,7 +141,7 @@ package enum PowerCutMatrix {
     ) async throws(PowerCutMatrixFailure<Scenario.Failure>) -> PowerCutRun {
         let root = try folders.freshRoot()
         let world = try folders.world(at: root)
-        let shelf = PowerCutShelf(folder: try folders.imageFolder(), imaging: imaging)
+        let shelf = PowerCutShelf(folder: try folders.imageFolder(), imaging: imaging) { image in scenario.captureOutside(into: image) }
         let ordinals = Set(imaging.keys.compactMap { point -> SQLiteIOOrdinal? in
             if case .beforeCall(let ordinal) = point { ordinal } else { nil }
         })
@@ -143,7 +163,7 @@ package enum PowerCutMatrix {
         }
         world.observe([]) { _, _ in }
         let callsAfterStep = steps.callsAfterStep
-        let calls = PowerCutCalls(world.ledger).through(callsAfterStep.last ?? 0)
+        let calls = PowerCutCalls(world.ledger) { scenario.comparablePath($0) }.through(callsAfterStep.last ?? 0)
         try folders.remove(root)
         if let imageFailure = shelf.failure {
             throw .image(imageFailure)
@@ -345,9 +365,10 @@ private struct PowerCutCalls {
     let events: [PowerCutCall]
 
     /// The calls of `ledger`.
-    init(_ ledger: SQLiteSyncLedger) {
+    /// The calls of `ledger`, each file named as `paths` maps it.
+    init(_ ledger: SQLiteSyncLedger, paths: (String) -> String) {
         events = ledger.events.map { event in
-            PowerCutCall(ordinal: event.ordinal.value, file: event.file, role: event.role, operation: event.operation)
+            PowerCutCall(ordinal: event.ordinal.value, file: paths(event.file), role: event.role, operation: event.operation)
         }
     }
 
@@ -434,13 +455,16 @@ private final class PowerCutShelf: Sendable {
     private let folder: URL
     /// The models of each cut.
     private let imaging: [PowerCutPoint: [PowerLossModel]]
+    /// Writes the state outside SQLite into an image.
+    private let outside: @Sendable (URL) -> Void
     /// The images built so far, and the first failure.
     private let state = Mutex(PowerCutShelfState())
 
-    /// A shelf building, at each cut of `imaging`, one image per model in `folder`.
-    init(folder: URL, imaging: [PowerCutPoint: [PowerLossModel]]) {
+    /// A shelf building, at each cut of `imaging`, one image per model in `folder`, each completed by `outside`.
+    init(folder: URL, imaging: [PowerCutPoint: [PowerLossModel]], outside: @escaping @Sendable (URL) -> Void) {
         self.folder = folder
         self.imaging = imaging
+        self.outside = outside
     }
 
     /// Builds the images of `point` from the world at `instant`.
@@ -454,6 +478,7 @@ private final class PowerCutShelf: Sendable {
             let image = folder.appending(path: "cut-\(number)-\(index)", directoryHint: .isDirectory)
             do throws(PowerLossFailure) {
                 try instant.image(model, into: image)
+                outside(image)
             } catch {
                 state.withLock { state in
                     if state.failure == nil {
