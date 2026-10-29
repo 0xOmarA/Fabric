@@ -156,6 +156,8 @@ struct IdentitySessionTests {
         // Act
         try await unit.setGlobal("m.identity_server", content: "{\"base_url\":\"https://two.example.org\"}")
         let moved = try await unit.session.credentials(interaction: .none, trace: TraceID.random())
+        let oneLiveAfterMove = unit.server.liveTokens(at: "https://one.example.org")
+        let oneTokenAfterMove = try await unit.token(at: "https://one.example.org")
         try await unit.setGlobal("m.identity_server", content: #"{"base_url":null}"#)
         let off = await Self.failure { () async throws(IdentityAccessFailure) in
             _ = try await unit.session.credentials(interaction: .none, trace: TraceID.random())
@@ -165,6 +167,8 @@ struct IdentitySessionTests {
 
         // Assert
         #expect(moved.server == (try IdentityServerURL(validating: "https://two.example.org")))
+        #expect(oneLiveAfterMove.isEmpty)
+        #expect(oneTokenAfterMove == .none)
         #expect(off == .disabled)
         #expect(unit.server.lines(at: "https://one.example.org") == ["POST /_matrix/identity/v2/account/register", "POST /_matrix/identity/v2/account/logout"])
         #expect(unit.server.lines(at: "https://two.example.org") == ["POST /_matrix/identity/v2/account/register", "POST /_matrix/identity/v2/account/logout"])

@@ -32,8 +32,8 @@ struct PusherRemovalTests {
     }
 
     /// A removal recorded through the inbox survives the owner it was imported under: the next owner's engine, over the
-    /// same store, sends it once and the intent is done; a server that no longer has the pusher (`M_NOT_FOUND`) also
-    /// ends it done.
+    /// same store, sends it once and the intent is done, its row kept as succeeded for Settings to follow; a server that
+    /// no longer has the pusher (`M_NOT_FOUND`) also ends it done, never failed.
     @Test func pusherRemovalSurvivesRestart() async throws {
         // Arrange
         let server = AdminServer()
@@ -49,12 +49,14 @@ struct PusherRemovalTests {
         // Act
         try await next.runEngine()
         let left = try await next.liveIntents()
+        let succeeded = try await next.succeededIntents()
 
         // Assert
         #expect(queued == 2)
         #expect(server.count(of: RemovePusher.self) == 2)
         #expect(Set(server.bodies(of: RemovePusher.self)).count == 2)
         #expect(left == 0)
+        #expect(succeeded == 2)
     }
 }
 
@@ -127,12 +129,20 @@ private struct PusherRemovalUnit {
     func liveIntents() async throws -> Int64 {
         try await schema.readers().read { snapshot throws(StoreFailure) in try snapshot.query(PusherIntentCount.live, NoBindings()).first ?? 0 }.value
     }
+
+    /// How many intents succeeded (kept for display).
+    func succeededIntents() async throws -> Int64 {
+        try await schema.readers().read { snapshot throws(StoreFailure) in try snapshot.query(PusherIntentCount.succeeded, NoBindings()).first ?? 0 }
+            .value
+    }
 }
 
-/// Counts the live `sync.removePusher` intents.
+/// Counts `sync.removePusher` intents by state.
 private enum PusherIntentCount: StoreQuery {
-    /// The count.
+    /// The live ones.
     case live
+    /// The succeeded ones, kept for display.
+    case succeeded
 
     /// No parameters.
     typealias Bindings = NoBindings
@@ -140,7 +150,12 @@ private enum PusherIntentCount: StoreQuery {
     typealias Row = Int64
 
     /// The SQL.
-    var sql: StaticString { "SELECT count(*) FROM intent WHERE kind = 'sync.removePusher' AND state IN (1, 2, 3)" }
+    var sql: StaticString {
+        switch self {
+        case .live: "SELECT count(*) FROM intent WHERE kind = 'sync.removePusher' AND state IN (1, 2, 3)"
+        case .succeeded: "SELECT count(*) FROM intent WHERE kind = 'sync.removePusher' AND state = 4"
+        }
+    }
     /// `work`.
     var module: SchemaModuleID { WorkModule.id }
 }
