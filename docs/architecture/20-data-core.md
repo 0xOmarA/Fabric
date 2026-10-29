@@ -3750,7 +3750,7 @@ are DC's.
 | Room list update after a batch touching 500 rooms | 50 ms (R7) | `sync.commit` |
 | Timeline window open from the store, 60 rows | 3 ms query | `timeline.window` |
 | Pagination page apply, 50 events | 20 ms | `store.transaction` |
-| Merge property test, 10^5 operations | under 10 s in CI | |
+| Merge property tests, seed corpora reaching every merge feature of the 3,000-scenario sweep (CR-W13-58) | under 1 s each (unit test); the sweep itself is the opt-in `MergeSweepTool`, never a gate | |
 | Member list first page, 10,000-member room | 10 ms query, 200 ms to first screen after fetch (M13) | |
 | Message search first page, 1,000,000 indexed events | 100 ms (SEARCH-07), account-wide and scoped to one quiet 300-message room for a term in 60% of the account's messages, warm and after a cold launch: reported by `SearchFirstPageReportTests`; gated as counted work (`firstPageStepsAreEqualAtTenAndHundredThousandDocuments`: the candidate statement keeps FTS5's rowid order with no temporary B-tree, and each first page runs one candidate batch, examines exactly its 30 hits and runs the same statement steps over 10,000 and 100,000 documents and on fresh readers, CR-W13-51) | `search.query` |
 | Room switcher keystroke, 5,000 rooms | 16 ms p99 | `search.query` |
@@ -3900,7 +3900,7 @@ mechanism is backbone-wide and DC's part is named.
 | Server: `/sync` quirks | 6.4 rules. | `leaveAndInviteSectionsResolveToInvite`, `duplicateEventOneItem`, `oldEventLiveNoNotification`, `sameNextBatchTenTimesBounded` [P] |
 | Server: clock skew | 10.4 clamping; no wall clock. | `skewedClockAndYear2100TimestampDoNotReorder` |
 | Server: duplicate data | Upserts by natural identity. | `duplicateEventsAndRoomsCommitOnce` [P] |
-| Rooms: space graph | 9.6. | `grandchildThroughUnjoinedSubspaceAppears` [T N], `spaceCycleDoesNotHang`, `spaceOrderIsTotal` (property), `invalidHierarchyTokenRestarts` [P] |
+| Rooms: space graph | 9.6. | `grandchildThroughUnjoinedSubspaceAppears` [T N], `spaceCycleReadsEachSpaceEdgeOnce` (termination by counted edge reads, CR-W13-58), `spaceOrderIsTotal` (property), `invalidHierarchyTokenRestarts` [P] |
 | Rooms: upgrades | 9.8. | `upgradeShowsOneEntryCarriesTagsAndRules` [T N], `tombstoneLoopKeepsSyncing` [P] |
 | Rooms: join/leave/create before local | Observation and local application. | `aliasJoinNoDuplicateAndJoin504StillJoins` [T P], `killMidJoinResumes` [T] |
 | Rooms: power levels | 9.7, 13. | `v12CapabilitiesMatchSpecTable` [T N], `concurrentPowerLevelEditsBothPersist` [T N] |
@@ -4142,6 +4142,19 @@ names state scenario and outcome; assertions check returned data.
 `tokenizerMatchesSubstringSemantics` (random Unicode text: a query that is a
 substring after folding is always found; candidates that are not substrings
 are always filtered), `unreadCountsEqualBruteForce`.
+
+Each runs a bounded, deterministic domain chosen so that the run proves what a large random sample only made likely
+(docs/TESTING.md rule 4, CR-W13-58). The merge properties run checked-in seed corpora; every merge they make records
+a `MergeFeature` (the kind of merge, such as a sync with a rewritten `limited` flag, an overlapping backward page, a
+`/context` racing a sync or a later page of the final fill, crossed with what its `MergeReport` shows: inserted,
+folded from an island, placed in an island, gap created, folded, closed or coalesced, boundary placed, live end
+continued or broken, nothing placed), and each test asserts that its corpus reaches exactly the features the full
+3,000-scenario sweep reaches, so a corpus that stops reaching a path fails. The sweep is `MergeSweepTool`, run only
+on request (`FABRIC_MERGE_SWEEP=1`): it fails naming any failing seed, which then joins its corpus, and prints a
+greedy covering corpus. Order keys are checked for every pair of a catalogue of boundary keys (smallest and largest
+majors, adjacent majors, fractions of one to eight bytes) and against open sides, and the one-spot length bound by
+the exact bounds the 100,000th insertion at one spot sees; sort keys and space child orders over the products of
+their fields' boundary values.
 
 ### 20.5 Static checks
 
