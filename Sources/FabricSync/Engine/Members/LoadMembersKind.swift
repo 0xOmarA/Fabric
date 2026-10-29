@@ -12,8 +12,9 @@ package import FabricWork
 /// otherwise it records the stored position token as `at`, the pending commit and the room's epochs
 /// (`MemberFetchPlan`, as `sync.resolveSenders` does). `fetchMembers` sends `GET /rooms/{roomId}/members?at=<token>`
 /// with no size ceiling and spills the answer to the intent's spill file. `applyMembers` then writes the member
-/// events in bounded parts, each its own transaction of at most `MemberPartLimits.standard` (2,000 events or 2 MiB of
-/// their bytes, the state parts of backbone 2.1 and DC 6.9), with the stream-wins rule (a key the stream wrote after
+/// events in bounded parts, each its own transaction of at most `SnapshotChunkLimits.standard` (2,000 events or 2 MiB
+/// of their bytes, read 25 at a time: the state parts of backbone 2.1 and the snapshot chunks of DC 6.9, counted, never
+/// timed), with the stream-wins rule (a key the stream wrote after
 /// the plan keeps the stream's value). Every part first checks the room's `room_epoch` and `live_gap_seq` against the
 /// plan: a reset or a non-contiguous batch in between plans again. Only the last part marks the list complete and
 /// settles the room's pending sender lookups, so no reader takes a half-written list as complete; `discardSpill`
@@ -48,8 +49,9 @@ package struct LoadMembersKind: IntentKind {
     private let scope: RequestScope
     /// The account's files, for the spill file.
     private let paths: AccountPaths
-    /// The bounds of one part.
-    private let limits: MemberPartLimits
+    /// The bounds of one part: the snapshot chunks of DC 6.9, so a member list and a state snapshot are written in the
+    /// same bounded transactions.
+    private let limits: SnapshotChunkLimits
 
     /// A kind reading through `sender` for `account`, spilling under `paths`, in parts of the standard bounds.
     package init(sender: any RequestSender, account: AccountKey, paths: AccountPaths) {
@@ -57,7 +59,7 @@ package struct LoadMembersKind: IntentKind {
     }
 
     /// A kind with explicit part bounds (tests exercise several parts with few members).
-    package init(sender: any RequestSender, account: AccountKey, paths: AccountPaths, limits: MemberPartLimits) {
+    package init(sender: any RequestSender, account: AccountKey, paths: AccountPaths, limits: SnapshotChunkLimits) {
         self.sender = sender
         scope = .account(account)
         self.paths = paths
@@ -195,7 +197,7 @@ package struct LoadMembersKind: IntentKind {
         }
         let reader: SpillReader
         do {
-            switch try StateSnapshotSpill(paths: paths, intent: payload.intent).open(from: SpillCursor(offset: offset), limits: limits.spill) {
+            switch try StateSnapshotSpill(paths: paths, intent: payload.intent).open(from: SpillCursor(offset: offset), limits: limits) {
             case .missing: return .next(.plan, payload.at(.planning))
             case .opened(let opened): reader = opened
             }
@@ -270,40 +272,4 @@ package enum MemberLoadResponse: Sendable, Equatable {
     case spilled
     /// The server refused the read definitively.
     case rejected(ErrorCode)
-}
-
-/// The bounds of one `applyMembers` part: the state parts of backbone 2.1 and the snapshot chunks of DC 6.9.
-package struct MemberPartLimits: Sendable, Hashable {
-    /// The most member events in one part.
-    package let events: Int
-    /// The most member event bytes in one part, unless one event alone is larger.
-    package let bytes: Int
-
-    /// 2,000 events or 2 MiB.
-    package static let standard = MemberPartLimits(validated: 2_000, bytes: 2 * 1_024 * 1_024)
-
-    /// Bounds with both values positive.
-    package init(events: Int, bytes: Int) throws(MemberPartLimitsError) {
-        guard events > 0, bytes > 0 else {
-            throw .notPositive
-        }
-        self.init(validated: events, bytes: bytes)
-    }
-
-    /// Bounds already checked.
-    private init(validated events: Int, bytes: Int) {
-        self.events = events
-        self.bytes = bytes
-    }
-
-    /// The spill reader's bounds: whole parts, read in batches of 25 records; a part never stops on time.
-    var spill: SnapshotChunkLimits {
-        SnapshotChunkLimits(events: events, bytes: bytes, batch: 25, time: .zero)
-    }
-}
-
-/// Why part bounds were refused.
-package enum MemberPartLimitsError: Error, Sendable, Equatable {
-    /// A bound was zero or negative, which would make a part that writes nothing.
-    case notPositive
 }

@@ -67,7 +67,7 @@ struct LoadMembersTests {
     @Test func membersAreWrittenInBoundedPartsAndCompleteOnlyWithTheLast() async throws {
         // Arrange
         let synced = try await Self.synced(members: 8)
-        let kind = synced.kind(limits: try MemberPartLimits(events: 3, bytes: 1_048_576))
+        let kind = synced.kind(limits: try SnapshotChunkLimits(events: 3, bytes: 1_048_576, batch: 25))
         var payload = try await synced.planned(by: kind)
         _ = try await kind.runRemote(.fetchMembers, payload, trace: TraceID.random())
         payload = try await synced.recorded(.spilled, payload, by: kind)
@@ -100,7 +100,7 @@ struct LoadMembersTests {
     @Test func aMissingSpillFileBetweenPartsPlansTheReadAgain() async throws {
         // Arrange
         let synced = try await Self.synced(members: 8)
-        let kind = synced.kind(limits: try MemberPartLimits(events: 3, bytes: 1_048_576))
+        let kind = synced.kind(limits: try SnapshotChunkLimits(events: 3, bytes: 1_048_576, batch: 25))
         var payload = try await synced.planned(by: kind)
         _ = try await kind.runRemote(.fetchMembers, payload, trace: TraceID.random())
         payload = try await synced.recorded(.spilled, payload, by: kind)
@@ -219,7 +219,7 @@ struct SyncedRoom: Sendable {
     let kinds: IntentKindRegistry
 
     /// A kind over the server with the part bounds `limits`.
-    func kind(limits: MemberPartLimits) -> LoadMembersKind {
+    func kind(limits: SnapshotChunkLimits) -> LoadMembersKind {
         LoadMembersKind(sender: server, account: local.fixture.store.account, paths: local.fixture.store.paths, limits: limits)
     }
 
