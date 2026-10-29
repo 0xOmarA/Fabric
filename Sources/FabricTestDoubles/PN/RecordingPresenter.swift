@@ -134,7 +134,7 @@ package actor RecordingPresenter: NotificationPresenter {
         addCount += 1
         let due = addWaiters.filter { $0.count <= addCount }
         addWaiters.removeAll { $0.count <= addCount }
-        due.forEach { $0.continuation.resume() }
+        due.forEach { $0.resumer.resume(returning: ()) }
         if let hold = addHold {
             addHold = nil
             await hold.pause()
@@ -142,12 +142,14 @@ package actor RecordingPresenter: NotificationPresenter {
     }
 
     /// Returns once this presenter has made `count` adds: the signal a test waits on while the reconciler runs its
-    /// own loop.
+    /// own loop. The wait is a tracked wait (backbone 3.7): the add that makes the count wakes it.
     package func addsReached(_ count: Int) async {
         guard addCount < count else {
             return
         }
-        await withCheckedContinuation { addWaiters.append(AddWaiter(count: count, continuation: $0)) }
+        await TrackedContinuation.wait { (resumer: TrackedResumer<Void, Never>) in
+            addWaiters.append(AddWaiter(count: count, resumer: resumer))
+        }
     }
 
     /// Records the removal of the listed identifiers among `identifiers`. It asks the center which of them are
@@ -238,7 +240,7 @@ private struct AddWaiter {
     /// The count it waits for.
     let count: Int
     /// How to wake it.
-    let continuation: CheckedContinuation<Void, Never>
+    let resumer: TrackedResumer<Void, Never>
 }
 
 /// How the user answers a permission prompt.

@@ -6,9 +6,14 @@ package import FabricStore
 /// Which devices receive room keys (EI 1.18; an account setting with a per-room override): the one sharing
 /// policy of the subsystem (E8).
 ///
-/// The default shares with all devices of users who publish no cross-signing identity, so Fabric can talk to
-/// clients without cross-signing (nio, N1); for users who do publish one, devices they did not cross-sign get
-/// `m.unverified` withheld notices, which blocks device injection by a server (C64).
+/// The account's default is the spec's (owner decision 15; `end_to_end_encryption.md`, "Clients SHOULD NOT send
+/// encrypted to-device messages, such as room keys ... to non-cross-signed devices by default"): only devices their
+/// owner cross-signed receive keys, and every other device gets an `m.unverified` withheld notice, which also blocks
+/// device injection by a server (C64). The user may loosen it to `crossSignedOrIdentityless`, which also shares with
+/// every device of a user who publishes no cross-signing identity (clients without cross-signing, such as nio), or
+/// tighten it to `verifiedUsersOnly`, account-wide or for one room (`SharingPolicyCommand`, `StoredSharingPolicy`).
+///
+/// The stored code of each case (`sharing_policy_*.policy`) and its command name never change.
 ///
 /// ```swift
 /// switch policy.evaluate(DeviceStanding(identity: .publishes(pin: .pinned), crossSigning: .notCrossSigned)) {
@@ -16,13 +21,34 @@ package import FabricStore
 /// case .withhold(let code): ...   // m.unverified
 /// }
 /// ```
-package enum SharingPolicy: Sendable, Hashable {
-    /// Default: cross-signed devices of users with an identity, all devices of users with no identity.
-    case crossSignedOrIdentityless
-    /// Only devices cross-signed by their owner (the spec's recommended default).
-    case crossSignedOnly
+package enum SharingPolicy: Int64, PersistedCode, CaseIterable, Sendable, Hashable {
+    /// Cross-signed devices of users with an identity, and all devices of users with no identity.
+    case crossSignedOrIdentityless = 1
+    /// Only devices cross-signed by their owner (the spec's recommended default, the account default).
+    case crossSignedOnly = 2
     /// Only devices of users this account verified, cross-signed by them.
-    case verifiedUsersOnly
+    case verifiedUsersOnly = 3
+
+    /// The policy of an account that never chose one, and of a room without an override in such an account (owner
+    /// decision 15): the one place the default is named.
+    package static let accountDefault = SharingPolicy.crossSignedOnly
+
+    /// The policy's name in a command payload.
+    package var name: String {
+        switch self {
+        case .crossSignedOrIdentityless: "crossSignedOrIdentityless"
+        case .crossSignedOnly: "crossSignedOnly"
+        case .verifiedUsersOnly: "verifiedUsersOnly"
+        }
+    }
+
+    /// The policy named `name`; a name this build does not know is refused.
+    package init(name: String) throws(JSONDecodingError) {
+        guard let policy = Self.allCases.first(where: { $0.name == name }) else {
+            throw JSONDecodingError(.constraint(JSONConstraintViolation(rule: "e2ee.sharingPolicy.policy")))
+        }
+        self = policy
+    }
 
     /// Whether a device of the given standing receives the key.
     package func evaluate(_ standing: DeviceStanding) -> DeviceVerdict {
@@ -101,21 +127,29 @@ package enum DeviceVerdict: Sendable, Hashable {
     case withhold(WithheldCode)
 }
 
-/// The account's sharing policy for a room: the account setting with its per-room override (EI 1.18). The
-/// command `setSharingPolicy` writes the setting; until a setting store exists the default applies.
+/// The account's sharing policy for a room: the account setting with its per-room override (EI 1.18), read in the
+/// transaction that plans a share. Production reads the store (`StoredSharingPolicy`); a composition without a
+/// setting store answers one fixed policy (`FixedSharingPolicy`).
 package protocol SharingPolicySource: Sendable {
     /// The policy that applies to `room`.
     func policy(for room: RoomId, in txn: borrowing WriteTransaction) throws(StoreFailure) -> SharingPolicy
 }
 
-/// The policy source of an account that never changed the setting: `crossSignedOrIdentityless` everywhere.
-package struct DefaultSharingPolicy: SharingPolicySource {
-    /// The default source.
-    package init() {}
+/// One policy everywhere: the source of a composition that keeps no setting (unit, interop and integration units that
+/// build the encryption service over their own parts), which names its policy explicitly (owner decision 15: a test
+/// with a peer that does not cross-sign chooses `crossSignedOrIdentityless` or cross-signs the peer).
+package struct FixedSharingPolicy: SharingPolicySource {
+    /// The policy answered.
+    private let fixed: SharingPolicy
 
-    /// `crossSignedOrIdentityless`.
+    /// A source answering `policy` for every room.
+    package init(_ policy: SharingPolicy) {
+        fixed = policy
+    }
+
+    /// The fixed policy.
     package func policy(for room: RoomId, in txn: borrowing WriteTransaction) throws(StoreFailure) -> SharingPolicy {
-        .crossSignedOrIdentityless
+        fixed
     }
 }
 

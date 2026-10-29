@@ -278,7 +278,6 @@ Tests/FabricInteropTests/Encryption/EncryptionServiceInteropTests.swift:encryptW
 Tests/FabricInteropTests/Encryption/EncryptionServiceInteropTests.swift:everyContentTypeUsesTheSameDecision  # I-SEND-DOCS: per-test time limit; the watchdog is the hang guard
 Tests/FabricInteropTests/Encryption/EncryptionServiceInteropTests.swift:retiringMarkRefusesPreparedSessionWhateverTheTrigger  # I-SEND-DOCS: per-test time limit; the watchdog is the hang guard
 Tests/FabricInteropTests/IdentityGate/BootChangeContainmentInteropTests.swift:bootChangeRetiresSessionOfSendPreparedBeforeSnapshot  # I-SEND-DOCS: per-test time limit; the watchdog is the hang guard
-Tests/FabricMediaTests/ImageDecodingTests.swift:decodeGateAdmitsFourThenHighestPriorityMostRecentFirst  # C-MEDIA-VOIP-NOTIFY: per-test time limit; the watchdog is the hang guard
 Tests/FabricMediaTests/MediaRepositoryTests.swift:authenticatedFactsArrivingLaterStopTheLegacyFallback  # E-WATCHDOG: per-test time limit; the watchdog is the hang guard
 Tests/FabricMediaTests/MediaRepositoryTests.swift:authenticatedGenerationFailsOnUnrecognizedWithoutLegacyFallback  # E-WATCHDOG: per-test time limit; the watchdog is the hang guard
 Tests/FabricMediaTests/MediaRepositoryTests.swift:bytesImageIOCannotDecodeFailImageViewButServeFileView  # E-WATCHDOG: per-test time limit; the watchdog is the hang guard
@@ -286,10 +285,7 @@ Tests/FabricMediaTests/MediaRepositoryTests.swift:corruptedEncryptedDownloadFail
 Tests/FabricMediaTests/MediaRepositoryTests.swift:evictionRemovesCachedRepresentationsOfRedactedURIs  # E-WATCHDOG: per-test time limit; the watchdog is the hang guard
 Tests/FabricMediaTests/MediaRepositoryTests.swift:largeEncryptedOriginalWaitsForUserThenDownloadsOnRequest  # E-WATCHDOG: per-test time limit; the watchdog is the hang guard
 Tests/FabricMediaTests/MediaRepositoryTests.swift:legacyFactsSendTheFirstDownloadToTheLegacyEndpoint  # E-WATCHDOG: per-test time limit; the watchdog is the hang guard
-Tests/FabricMediaTests/MediaRepositoryTests.swift:notYetUploadedRetriesAndLoadsOnceUploaded  # E-WATCHDOG: per-test time limit; the watchdog is the hang guard
-Tests/FabricMediaTests/MediaRepositoryTests.swift:scrolledAwayDownloadIsCancelledAfterTwoSecondsUnlessViewReturns  # E-WATCHDOG: per-test time limit; the watchdog is the hang guard
 Tests/FabricMediaTests/MediaRepositoryTests.swift:sentImageIsImportedFromStagedCiphertextWithoutDownload  # E-WATCHDOG: per-test time limit; the watchdog is the hang guard
-Tests/FabricMediaTests/MediaRepositoryTests.swift:thumbnailAnswering500IsRequestedAtMostFiveTimesPerHourAndAgainAfterEpoch  # E-WATCHDOG: per-test time limit; the watchdog is the hang guard
 Tests/FabricMediaTests/MediaRepositoryTests.swift:twoViewsOfOneResourceShareOneDownloadAndOneDecode  # E-WATCHDOG: per-test time limit; the watchdog is the hang guard
 Tests/FabricMediaTests/MediaRepositoryTests.swift:unknownFactsKeepTheLegacyFamilyTheServerTaught  # E-WATCHDOG: per-test time limit; the watchdog is the hang guard
 Tests/FabricMediaTests/MediaRepositoryTests.swift:unknownGenerationFallsBackToLegacyOnUnrecognizedAndCaches  # E-WATCHDOG: per-test time limit; the watchdog is the hang guard

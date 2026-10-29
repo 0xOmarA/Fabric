@@ -83,7 +83,7 @@ struct VerificationPromptAlertTests {
         let clock = FixtureHomeserverTime(clock: fixture.homeserver)
         let release = BlockedSendRelease(
             context: EncryptionContext(
-                device: AlertFixture.device, facts: UnknownRoomFacts(), homeserverClock: clock, time: ManualTimeSource().timeSource),
+                device: AlertFixture.device, facts: UnknownRoomFacts(), policy: FixedSharingPolicy(.crossSignedOrIdentityless), homeserverClock: clock, time: ManualTimeSource().timeSource),
             kinds: kinds)
         return VerificationService(
             device: AlertFixture.device, creator: IntentCreator(kinds: kinds), clock: clock, room: UnavailableRoomTransport(), release: release)

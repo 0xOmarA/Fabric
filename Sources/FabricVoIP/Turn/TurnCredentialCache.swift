@@ -35,7 +35,7 @@ package actor TurnCredentialCache: IceServerSource {
     /// The account whose homeserver is asked.
     private let account: AccountKey
     /// The clock entries age on.
-    private let clock: CallClock
+    private let clock: OpenedClock
     /// What is cached.
     private var entry: TurnEntry = .empty
     /// Whether a fetch is in flight, and the callers waiting for it.
@@ -52,7 +52,7 @@ package actor TurnCredentialCache: IceServerSource {
     package init(sender: any RequestSender, account: AccountKey, time: TimeSource, requests: TurnRequests) {
         self.sender = sender
         self.account = account
-        clock = CallClock(time)
+        clock = OpenedClock.continuous(of: time)
         self.requests = requests
     }
 
@@ -90,15 +90,15 @@ package actor TurnCredentialCache: IceServerSource {
         }
         switch fetching {
         case .inFlight(let waiters):
-            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-                fetching = .inFlight(waiters + [continuation])
+            await TrackedContinuation.wait { (resumer: TrackedResumer<Void, Never>) in
+                fetching = .inFlight(waiters + [resumer])
             }
         case .idle:
             fetching = .inFlight([])
             let fetched = await Self.fetch(through: sender, account: account)
             apply(fetched)
             if case .inFlight(let waiters) = fetching {
-                waiters.forEach { $0.resume() }
+                waiters.forEach { $0.resume(returning: ()) }
             }
             fetching = .idle
         }
@@ -193,13 +193,13 @@ private enum TurnEntry: Sendable {
     /// Nothing usable.
     case empty
     /// Fetched at an instant with the response's `ttl`.
-    case fetched(TurnConfiguration, at: CallInstant, ttl: Duration)
+    case fetched(TurnConfiguration, at: ClockReading, ttl: Duration)
     /// A 404 at an instant.
-    case confirmedAbsent(at: CallInstant)
+    case confirmedAbsent(at: ClockReading)
 
     /// Whether the entry should be fetched again at `now`: older than half its `ttl`, or an absence older than
     /// 6 hours.
-    func isStale(at now: CallInstant) -> Bool {
+    func isStale(at now: ClockReading) -> Bool {
         switch self {
         case .empty: true
         case .fetched(_, let at, let ttl): at.advanced(by: ttl / 2) <= now
@@ -208,7 +208,7 @@ private enum TurnEntry: Sendable {
     }
 
     /// The servers usable at `now`: none once the credentials expired.
-    func servers(at now: CallInstant) -> [IceServer] {
+    func servers(at now: ClockReading) -> [IceServer] {
         switch self {
         case .fetched(let configuration, let at, let ttl) where now < at.advanced(by: ttl): configuration.servers
         case .empty, .fetched, .confirmedAbsent: []
@@ -220,8 +220,8 @@ private enum TurnEntry: Sendable {
 private enum FetchProgress {
     /// No fetch.
     case idle
-    /// One fetch, with the callers waiting for it.
-    case inFlight([CheckedContinuation<Void, Never>])
+    /// One fetch, with the callers waiting for it (tracked waits, backbone 3.7).
+    case inFlight([TrackedResumer<Void, Never>])
 }
 
 /// The outcome of one fetch.

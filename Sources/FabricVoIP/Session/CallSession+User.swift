@@ -4,7 +4,7 @@ internal import FabricProtocol
 /// User actions, room membership, network changes and signalling progress (ES 1.6.4).
 extension CallSession {
     /// Applies a user action.
-    mutating func user(_ action: CallUserAction, at now: CallInstant, _ out: inout EffectList) {
+    mutating func user(_ action: CallUserAction, at now: ClockReading, _ out: inout EffectList) {
         switch (action, phase) {
         case (.setMute(.screen, .unmuted), _):
             return
@@ -55,7 +55,7 @@ extension CallSession {
     /// The screen capture of a call placed by sharing stopped on its own (the system's menu bar item, a closed
     /// shared window): Stop Sharing, as if the user had chosen it, so the call goes on with `video_muted` and no
     /// renegotiation (CR-W14-17 (1)). A call that shares no screen has no such capture, so nothing changes.
-    mutating func screenShareStopped(at now: CallInstant, _ out: inout EffectList) {
+    mutating func screenShareStopped(at now: ClockReading, _ out: inout EffectList) {
         guard phase.screenStream != nil else {
             return
         }
@@ -116,7 +116,7 @@ extension CallSession {
     }
 
     /// A network epoch change restarts ICE of a connected call while the restart is available.
-    mutating func networkChanged(at now: CallInstant, _ out: inout EffectList) {
+    mutating func networkChanged(at now: ClockReading, _ out: inout EffectList) {
         guard case .connected(let party, let media) = phase, case .available = party.restart else {
             return
         }
@@ -124,7 +124,7 @@ extension CallSession {
     }
 
     /// Starts the one ICE restart: a restart offer through `m.call.negotiate`.
-    mutating func restartIce(_ party: ConnectedParty, _ media: MediaState, at now: CallInstant, _ out: inout EffectList) {
+    mutating func restartIce(_ party: ConnectedParty, _ media: MediaState, at now: ClockReading, _ out: inout EffectList) {
         let ice: IceConnectionState =
             switch media.link {
             case .stable: .connected
@@ -139,7 +139,7 @@ extension CallSession {
 
     /// Applies a signalling send's progress.
     mutating func signalling(
-        _ ticket: SignalTicket, _ progress: CallSignalProgress, at now: CallInstant, _ out: inout EffectList
+        _ ticket: SignalTicket, _ progress: CallSignalProgress, at now: ClockReading, _ out: inout EffectList
     ) {
         guard signalling.tracks(ticket) else {
             return
