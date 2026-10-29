@@ -6,67 +6,137 @@ import Foundation
 import SwiftUI
 import Testing
 
-/// The component gallery (W14.1, DESIGN.md 5.3 set A): every component of W14.1 in every state, rendered offscreen in
-/// four appearances with sidecars.
+/// The component gallery (W14.1, DESIGN.md 5.3 set A): every component of W14.1 in every state, laid out offscreen in
+/// four appearances with sidecars (checked without drawing), drawn in memory one sheet and appearance at a time, and
+/// written as files once; the full set of files is written only by the opt-in `galleryRendersIntoTheRenderFolder`.
 @MainActor
-@Suite(.serialized, .scratchDirectory, .timeLimit(.minutes(10)))
+@Suite(.scratchDirectory)
 struct ComponentGalleryTests {
-    /// Every sheet renders in light, dark, high-contrast light and high-contrast dark: a 2x sRGB PNG and a sidecar whose
-    /// cells are exactly the states the component's enumerations define, each cell drawing something (more than one
-    /// colour inside the component's frame), the appearances differing, every two-sided bubble variant drawn on both
-    /// sides, Increase Contrast adding the edge to received bubbles, received photos and cards and to nothing of one's
-    /// own, own bubbles carrying their gradient stops, the state sheet's bubbles recording their selection and waiting
-    /// state with a waiting bubble faded as a whole, every colour swatch naming the role it paints with its resolved
-    /// colour (5.4 step 6), and no window ever shown.
-    @Test func componentGalleryRendersEveryStateInFourAppearances() throws {
+    /// Laid out in `appearance` and described without drawing, a sheet's sidecar holds exactly the states its
+    /// component's enumerations define, each with its component, at scale 2 in whole points, and no layout shows its
+    /// window (the renderer refuses one that does). On the bubble sheet every two-sided variant is laid out on both
+    /// sides, Increase Contrast adds the edge to received bubbles, received photos and cards and to nothing of one's
+    /// own, and own bubbles carry their two gradient stops; on the state sheet the bubbles record their selection and
+    /// waiting state, a waiting bubble faded as a whole (0.6, 0.8 under Increase Contrast); on the colour sheet every
+    /// swatch names the role it paints with its resolved colour (5.4 step 6).
+    @Test(arguments: GallerySheet.allCases, DesignAppearance.allCases)
+    func gallerySidecarHoldsEveryStateWithItsEdgesFillsAndSwatches(sheet: GallerySheet, appearance: DesignAppearance) throws {
         // Arrange
-        let folder = try TestScratch.newFolder(named: "gallery")
+        let required = ComponentGallery.requiredStates(of: sheet)
 
         // Act
-        let renders = try GalleryRenderer.renderAll(into: folder)
-        let visible = NSApp?.windows.filter(\.isVisible) ?? []
+        let sidecar = try GalleryRenderer.sidecar(of: sheet, appearance: appearance)
 
         // Assert
-        #expect(renders.count == GallerySheet.allCases.count * DesignAppearance.allCases.count)
-        #expect(visible.isEmpty)
-        for render in renders {
-            try Self.check(render)
+        #expect(sidecar.cells.map(\.state) == required)
+        #expect(sidecar.scale == 2 && sidecar.sheet == sheet.rawValue && sidecar.appearance == appearance.rawValue)
+        #expect(sidecar.size.width == sidecar.size.width.rounded() && sidecar.size.height == sidecar.size.height.rounded(), "\(sidecar.size)")
+        #expect(sidecar.cells.allSatisfy { !$0.views.isEmpty })
+        switch sheet {
+        case .bubbles: Self.checkBubbles(sidecar, in: appearance)
+        case .bubbleStates: try Self.checkBubbleStates(sidecar, in: appearance)
+        case .colours: try Self.checkSwatches(sidecar, in: appearance)
+        default: break
         }
-        let corners: [GallerySheet: [UInt32]] = Dictionary(grouping: renders) { (render: GalleryRender) in render.sheet }
-            .mapValues { (group: [GalleryRender]) in group.map { Self.colour(in: $0.bitmap, x: 2, y: 2) } }
-        for (sheet, colours) in corners {
-            #expect(Set(colours.prefix(2)).count == 2, "\(sheet): light and dark draw alike")
+    }
+
+    /// The bubble sheet's edges, sides and gradient stops in `appearance`.
+    static func checkBubbles(_ sidecar: GallerySidecar, in appearance: DesignAppearance) {
+        let edged = ["received-", "card-", "media-received-"], never = ["sent-", "plain-", "media-sent-", "bare-"]
+        let flags = sidecar.cells.filter { cell in edged.contains { cell.state.hasPrefix($0) } }.compactMap { $0.views.first?.bubble?.edge }
+        let plain = sidecar.cells.filter { cell in never.contains { cell.state.hasPrefix($0) } }.compactMap { $0.views.first?.bubble?.edge }
+        #expect(flags.count == 4 * 4 && flags.allSatisfy { $0 == appearance.isHighContrast })
+        #expect(plain.count == 5 * 4 && plain.allSatisfy { !$0 })
+        let sides = Set(sidecar.cells.compactMap { cell in cell.views.first?.bubble.map { "\(cell.state.prefix { $0 != "-" }) \($0.side)" } })
+        #expect(sides.isSuperset(of: ["stroked sent", "stroked received", "media sent", "media received", "card sent", "card received", "bare sent", "bare received"]))
+        let stops = sidecar.cells.filter { $0.state.hasPrefix("sent-") }.compactMap { $0.views.first?.bubble?.fillStops }
+        #expect(!stops.isEmpty && stops.allSatisfy { $0.count == 2 })
+    }
+
+    /// The state sheet's selection and waiting states and their opacity in `appearance`.
+    static func checkBubbleStates(_ sidecar: GallerySidecar, in appearance: DesignAppearance) throws {
+        let pending = appearance.isHighContrast ? 0.8 : 0.6
+        let states = sidecar.cells.filter { $0.state.hasSuffix("-pending") || $0.state.hasSuffix("-settled") }
+        #expect(states.count == 8)
+        for cell in states {
+            let view = try #require(cell.views.first, "\(cell.state)")
+            let bubble = try #require(view.bubble, "\(cell.state)")
+            #expect(cell.state.hasSuffix("-\(bubble.selection)-\(bubble.waiting)"), "\(cell.state)")
+            #expect(abs(view.alpha - (bubble.waiting == "pending" ? pending : 1)) < 0.001, "\(cell.state)")
         }
-        for render in renders where render.sheet == .bubbles {
-            let edged = ["received-", "card-", "media-received-"], never = ["sent-", "plain-", "media-sent-", "bare-"]
-            let flags = render.sidecar.cells.filter { cell in edged.contains { cell.state.hasPrefix($0) } }.compactMap { $0.views.first?.bubble?.edge }
-            let plain = render.sidecar.cells.filter { cell in never.contains { cell.state.hasPrefix($0) } }.compactMap { $0.views.first?.bubble?.edge }
-            #expect(flags.count == 4 * 4 && flags.allSatisfy { $0 == render.appearance.isHighContrast }, "\(render.appearance)")
-            #expect(plain.count == 5 * 4 && plain.allSatisfy { !$0 }, "\(render.appearance)")
-            let sides = Set(render.sidecar.cells.compactMap { cell in cell.views.first?.bubble.map { "\(cell.state.prefix { $0 != "-" }) \($0.side)" } })
-            #expect(sides.isSuperset(of: ["stroked sent", "stroked received", "media sent", "media received", "card sent", "card received", "bare sent", "bare received"]))
-            let stops = render.sidecar.cells.filter { $0.state.hasPrefix("sent-") }.compactMap { $0.views.first?.bubble?.fillStops }
-            #expect(!stops.isEmpty && stops.allSatisfy { $0.count == 2 }, "\(render.appearance)")
+    }
+
+    /// Every swatch of the colour sheet names its role with the role's colour resolved in `appearance`.
+    static func checkSwatches(_ sidecar: GallerySidecar, in appearance: DesignAppearance) throws {
+        #expect(!sidecar.cells.isEmpty)
+        for cell in sidecar.cells {
+            let named = try #require(cell.views.first?.colours, "\(cell.state)")
+            let role = try #require(ColourRole(rawValue: cell.state), "\(cell.state)")
+            let hex = Self.hex(FabricColor.resolved(role, in: appearance))
+            #expect(named.contains("fill \(cell.state) \(hex)"), "\(cell.state): \(named)")
         }
-        for render in renders where render.sheet == .bubbleStates {
-            let pending = render.appearance.isHighContrast ? 0.8 : 0.6
-            let states = render.sidecar.cells.filter { $0.state.hasSuffix("-pending") || $0.state.hasSuffix("-settled") }
-            #expect(states.count == 8, "\(render.appearance)")
-            for cell in states {
-                let view = try #require(cell.views.first, "\(cell.state)")
-                let bubble = try #require(view.bubble, "\(cell.state)")
-                #expect(cell.state.hasSuffix("-\(bubble.selection)-\(bubble.waiting)"), "\(cell.state)")
-                #expect(abs(view.alpha - (bubble.waiting == "pending" ? pending : 1)) < 0.001, "\(cell.state) \(render.appearance)")
-            }
+    }
+
+    /// Drawn in memory a band at a time, a sheet's band is 2 pixels per point of its region whatever the display, its
+    /// outer corner shows the window colour as the appearance draws it (light and dark differ), and every cell's
+    /// component in the band draws something: more than one colour inside its frame. The two bands split at a row,
+    /// so together they check every cell.
+    @Test(arguments: GalleryRenderCase.all, GalleryBand.allCases)
+    func everyGalleryCellDrawsOverItsAppearancesBackground(of render: GalleryRenderCase, band: GalleryBand) throws {
+        // Arrange
+        let window = FabricColor.color(.overlayOpaque)
+
+        // Act
+        let drawing = try GalleryRenderer.draw(render.sheet, appearance: render.appearance, band: band)
+        let grid = try PixelGrid(drawing.bitmap)
+
+        // Assert
+        let region = drawing.region
+        #expect(region.height > 0 && region.width == CGFloat(drawing.sidecar.size.width), "\(region)")
+        #expect(grid.width == Int(region.width) * 2 && grid.height == Int(region.height) * 2, "\(region): \(grid.width) x \(grid.height) pixels")
+        let light = FabricColor.components(of: window, in: .light), dark = FabricColor.components(of: window, in: .dark)
+        #expect(light.deltaE(to: dark) > 10)
+        let expected = render.appearance.isDark ? dark : light
+        let corner = band == .upper ? grid[x: 2, y: 2] : grid[x: grid.width - 3, y: grid.height - 3]
+        #expect(corner.deltaE(to: expected) < 1, "corner #\(String(corner.hex, radix: 16))")
+        let cells = drawing.sidecar.cells.filter { region.contains(CGPoint(x: $0.frame.x, y: $0.frame.y)) }
+        for cell in cells {
+            let component = try #require(cell.views.first, "\(cell.state)")
+            #expect(region.contains(CGRect(x: cell.frame.x, y: cell.frame.y, width: cell.frame.width, height: cell.frame.height)), "\(cell.state) crosses the band")
+            let frame = GallerySidecar.Frame(
+                CGRect(x: component.frame.x - region.minX, y: component.frame.y - region.minY, width: component.frame.width, height: component.frame.height))
+            #expect(Self.distinctColours(in: grid, frame: frame, scale: 2) > 1, "\(cell.state) is blank")
         }
-        for render in renders where render.sheet == .colours {
-            for cell in render.sidecar.cells {
-                let colours = try #require(cell.views.first?.colours, "\(cell.state)")
-                let role = try #require(ColourRole(rawValue: cell.state), "\(cell.state)")
-                let hex = Self.hex(FabricColor.resolved(role, in: render.appearance))
-                #expect(colours.contains("fill \(cell.state) \(hex)"), "\(cell.state) \(render.appearance): \(colours)")
-            }
-        }
+    }
+
+    /// One render written to disk: `<folder>/gallery/<sheet>.<appearance>.<contrast>.<width>x<height>` with `.png` and
+    /// `.json` and nothing else; the PNG is RGB in sRGB at the sidecar's scale of 2 and holds exactly the drawn pixels,
+    /// which are the sheet's two bands stacked; the sidecar on disk decodes to the one returned.
+    @Test func galleryFileIsAnSRGBPNGAtScaleTwoBesideItsSidecar() throws {
+        // Arrange
+        let folder = try TestScratch.newFolder(named: "gallery-file")
+        let drawing = try GalleryRenderer.draw(.unreadMarks, appearance: .highContrastDark)
+        let upper = try PixelGrid(GalleryRenderer.draw(.unreadMarks, appearance: .highContrastDark, band: .upper).bitmap)
+        let lower = try PixelGrid(GalleryRenderer.draw(.unreadMarks, appearance: .highContrastDark, band: .lower).bitmap)
+
+        // Act
+        let render = try GalleryRenderer.write(drawing, into: folder)
+
+        // Assert
+        let size = drawing.sidecar.size
+        let stem = "C3-unread-marks.dark.high.\(Int(size.width))x\(Int(size.height))"
+        let gallery = folder.appending(path: "gallery", directoryHint: .isDirectory)
+        #expect(render.png == gallery.appending(path: stem + ".png") && render.sidecarURL == gallery.appending(path: stem + ".json"))
+        #expect(try FileManager.default.contentsOfDirectory(atPath: gallery.path(percentEncoded: false)).sorted() == [stem + ".json", stem + ".png"])
+        let written = try #require(NSBitmapImageRep(data: Data(contentsOf: render.png)))
+        #expect(written.colorSpace.colorSpaceModel == NSColorSpace.Model.rgb)
+        #expect(written.colorSpace.localizedName?.contains("sRGB") == true, "\(written.colorSpace)")
+        #expect(render.sidecar.scale == 2)
+        #expect(written.pixelsWide == Int(size.width) * render.sidecar.scale && written.pixelsHigh == Int(size.height) * render.sidecar.scale)
+        #expect(try PixelGrid(written) == PixelGrid(drawing.bitmap))
+        #expect(try upper.stacked(over: lower) == PixelGrid(drawing.bitmap))
+        let decoded = try JSONDecoder().decode(GallerySidecar.self, from: Data(contentsOf: render.sidecarURL))
+        #expect(decoded == drawing.sidecar)
     }
 
     /// A columns form's explanation draws in the secondary label colour, not the row labels' colour, in dark and light
@@ -88,12 +158,12 @@ struct ComponentGalleryTests {
             sheet.addSubview(host)
             window.layoutIfNeeded()
             sheet.layoutSubtreeIfNeeded()
-            let bitmap = try GalleryRenderer.bitmap(of: sheet)
-            let scale = bitmap.pixelsWide / 200
-            let pixel = try #require(bitmap.colorAt(x: Int(host.frame.midX) * scale, y: Int(host.frame.midY) * scale))
+            let grid = try PixelGrid(GalleryRenderer.bitmap(of: sheet))
+            let scale = grid.width / 200
+            let pixel = grid[x: Int(host.frame.midX) * scale, y: Int(host.frame.midY) * scale]
             window.close()
             let expected = FabricColor.resolved(.secondaryLabel, in: appearance).over(FabricColor.resolved(.overlayOpaque, in: appearance))
-            return LabelReading(drawn: SRGBValue(red: pixel.redComponent, green: pixel.greenComponent, blue: pixel.blueComponent), expected: expected)
+            return LabelReading(drawn: SRGBValue(red: pixel.red, green: pixel.green, blue: pixel.blue), expected: expected)
         }
         let grouped = try #require(
             ComponentGallery.cells(of: .forms, appearance: .dark, options: .standard).first { $0.state == "\(FormLayout.groupedSheet)" })
@@ -138,13 +208,13 @@ struct ComponentGalleryTests {
         sheet.displayIfNeeded()
 
         // Act
-        let bitmap = try GalleryRenderer.bitmap(of: sheet)
+        let grid = try PixelGrid(GalleryRenderer.bitmap(of: sheet))
         window.contentView = nil
         window.close()
-        let scale = bitmap.pixelsWide / max(1, Int(sheet.bounds.width))
-        let background = Self.colour(in: bitmap, x: 1, y: 1)
-        let widest = (0..<bitmap.pixelsHigh).map { y in
-            Self.longestRun(in: bitmap, y: y, differingFrom: background)
+        let scale = grid.width / max(1, Int(sheet.bounds.width))
+        let background = grid.hex(x: 1, y: 1)
+        let widest = (0..<grid.height).map { y in
+            Self.longestRun(in: grid, y: y, differingFrom: background)
         }.max { $0.count < $1.count }
 
         // Assert
@@ -155,10 +225,10 @@ struct ComponentGalleryTests {
     }
 
     /// The longest run of pixels in row `y` whose colour is not `background`.
-    static func longestRun(in bitmap: NSBitmapImageRep, y: Int, differingFrom background: UInt32) -> ClosedRange<Int> {
+    static func longestRun(in grid: PixelGrid, y: Int, differingFrom background: UInt32) -> ClosedRange<Int> {
         var best = 0...0, start: Int?
-        for x in 0...bitmap.pixelsWide {
-            let differs = x < bitmap.pixelsWide && colour(in: bitmap, x: x, y: y) != background
+        for x in 0...grid.width {
+            let differs = x < grid.width && grid.hex(x: x, y: y) != background
             switch (differs, start) {
             case (true, nil): start = x
             case (false, let first?):
@@ -202,12 +272,12 @@ struct ComponentGalleryTests {
             sheet.addSubview(field)
             window.layoutIfNeeded()
             sheet.layoutSubtreeIfNeeded()
-            let bitmap = try GalleryRenderer.bitmap(of: sheet)
-            let scale = bitmap.pixelsWide / 200
-            let pixel = try #require(bitmap.colorAt(x: 40 * scale, y: 30 * scale))
+            let grid = try PixelGrid(GalleryRenderer.bitmap(of: sheet))
+            let scale = grid.width / 200
+            let pixel = grid[x: 40 * scale, y: 30 * scale]
             window.close()
             let expected = FabricColor.resolved(role, in: appearance).over(FabricColor.resolved(.overlayOpaque, in: appearance))
-            return LabelReading(drawn: SRGBValue(red: pixel.redComponent, green: pixel.greenComponent, blue: pixel.blueComponent), expected: expected)
+            return LabelReading(drawn: SRGBValue(red: pixel.red, green: pixel.green, blue: pixel.blue), expected: expected)
         }
 
         // Assert
@@ -264,12 +334,10 @@ struct ComponentGalleryTests {
                 if replaced {
                     #expect(OffscreenLabels.prepareForCaching(sheet) == 1)
                 }
-                guard let rep = sheet.bitmapImageRepForCachingDisplay(in: sheet.bounds) else {
-                    throw GalleryRenderError.bitmap
-                }
+                let rep = try GalleryRenderer.blankBitmap(size: sheet.bounds.size)
                 sheet.cacheDisplay(in: sheet.bounds, to: rep)
                 window.close()
-                return Self.inkBox(in: rep)
+                return try Self.inkBox(in: PixelGrid(rep))
             }
         }
 
@@ -291,36 +359,17 @@ struct ComponentGalleryTests {
     }
 
     /// The pixel box of every pixel brighter than the dark window background by more than a quarter.
-    static func inkBox(in bitmap: NSBitmapImageRep) -> InkBox {
+    static func inkBox(in grid: PixelGrid) -> InkBox {
         var box = InkBox(minX: Int.max, minY: Int.max, maxX: Int.min, maxY: Int.min)
-        for y in 0..<bitmap.pixelsHigh {
-            for x in 0..<bitmap.pixelsWide {
-                guard let colour = bitmap.colorAt(x: x, y: y), colour.redComponent > 0.4 else {
+        for y in 0..<grid.height {
+            for x in 0..<grid.width {
+                guard grid[x: x, y: y].red > 0.4 else {
                     continue
                 }
                 box = InkBox(minX: min(box.minX, x), minY: min(box.minY, y), maxX: max(box.maxX, x), maxY: max(box.maxY, y))
             }
         }
         return box
-    }
-
-    /// One render's files: the PNG exists, is sRGB at the sidecar's scale, the sidecar on disk equals the one returned,
-    /// its cells are exactly the sheet's required states, and every cell draws something.
-    static func check(_ render: GalleryRender) throws {
-        let label = "\(render.sheet.rawValue) \(render.appearance)"
-        let data = try Data(contentsOf: render.png)
-        let written = try #require(NSBitmapImageRep(data: data), "\(label)")
-        #expect(written.colorSpace.colorSpaceModel == NSColorSpace.Model.rgb, "\(label)")
-        #expect(written.colorSpace.localizedName?.contains("sRGB") == true, "\(label)")
-        #expect(written.pixelsWide == Int(render.sidecar.size.width) * render.sidecar.scale, "\(label)")
-        #expect(render.sidecar.scale == 2, "\(label)")
-        let decoded = try JSONDecoder().decode(GallerySidecar.self, from: Data(contentsOf: render.sidecarURL))
-        #expect(decoded == render.sidecar, "\(label)")
-        #expect(decoded.cells.map(\.state) == ComponentGallery.requiredStates(of: render.sheet), "\(label)")
-        for cell in decoded.cells {
-            let component = try #require(cell.views.first, "\(label) \(cell.state)")
-            #expect(distinctColours(in: written, frame: component.frame, scale: decoded.scale) > 1, "\(label) \(cell.state) is blank")
-        }
     }
 
     /// With `FABRIC_DESIGN_RENDERS` naming a folder, the whole gallery is rendered there for the critic (DESIGN.md 5.6);
@@ -337,29 +386,22 @@ struct ComponentGalleryTests {
         #expect(renders.count == GallerySheet.allCases.count * DesignAppearance.allCases.count)
     }
 
-    /// How many different colours the bitmap shows inside `frame` (points, y down), sampled every pixel row and column.
-    static func distinctColours(in bitmap: NSBitmapImageRep, frame: GallerySidecar.Frame, scale: Int) -> Int {
+    /// How many different colours the grid shows inside `frame` (points, y down), sampled every second pixel row and
+    /// column, counting no further than three.
+    static func distinctColours(in grid: PixelGrid, frame: GallerySidecar.Frame, scale: Int) -> Int {
         var colours: Set<UInt32> = []
         let factor = Double(scale)
-        let minX = max(0, Int(frame.x * factor)), maxX = min(bitmap.pixelsWide, Int((frame.x + frame.width) * factor))
-        let minY = max(0, Int(frame.y * factor)), maxY = min(bitmap.pixelsHigh, Int((frame.y + frame.height) * factor))
+        let minX = max(0, Int(frame.x * factor)), maxX = min(grid.width, Int((frame.x + frame.width) * factor))
+        let minY = max(0, Int(frame.y * factor)), maxY = min(grid.height, Int((frame.y + frame.height) * factor))
         for y in stride(from: minY, to: maxY, by: 2) {
             for x in stride(from: minX, to: maxX, by: 2) {
-                colours.insert(colour(in: bitmap, x: x, y: y))
+                colours.insert(grid.hex(x: x, y: y))
                 if colours.count > 2 {
                     return colours.count
                 }
             }
         }
         return colours.count
-    }
-
-    /// A pixel's colour as `0xRRGGBB`.
-    static func colour(in bitmap: NSBitmapImageRep, x: Int, y: Int) -> UInt32 {
-        guard let colour = bitmap.colorAt(x: x, y: y) else {
-            return 0
-        }
-        return SRGBValue(red: colour.redComponent, green: colour.greenComponent, blue: colour.blueComponent).hex
     }
 }
 
@@ -455,4 +497,20 @@ private struct ScrollFit {
     let document: CGFloat
     /// The visible height.
     let visible: CGFloat
+}
+
+/// One sheet in one appearance, as a parameterized render test's argument.
+struct GalleryRenderCase: Sendable, CustomTestStringConvertible {
+    /// Every sheet in every appearance.
+    static let all = GallerySheet.allCases.flatMap { sheet in DesignAppearance.allCases.map { GalleryRenderCase(sheet: sheet, appearance: $0) } }
+
+    /// The sheet.
+    let sheet: GallerySheet
+    /// The appearance.
+    let appearance: DesignAppearance
+
+    /// The case as test reports name it.
+    var testDescription: String {
+        "\(sheet.rawValue) \(appearance.rawValue)"
+    }
 }

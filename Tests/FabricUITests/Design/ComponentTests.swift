@@ -130,8 +130,8 @@ struct ComponentTests {
         backdrop.displayIfNeeded()
 
         // Act
-        let bitmap = try GalleryRenderer.bitmap(of: backdrop)
-        let bands = Self.inkBands(in: bitmap, scale: CGFloat(bitmap.pixelsWide) / backdrop.bounds.width, background: FabricColor.resolved(.overlayOpaque, in: .dark))
+        let grid = try PixelGrid(GalleryRenderer.bitmap(of: backdrop))
+        let bands = Self.inkBands(in: grid, scale: CGFloat(grid.width) / backdrop.bounds.width, background: FabricColor.resolved(.overlayOpaque, in: .dark))
         window.contentView = nil
         window.close()
         let label = FabricColor.resolved(.label, in: .dark).over(FabricColor.resolved(.overlayOpaque, in: .dark))
@@ -153,17 +153,15 @@ struct ComponentTests {
 
     /// The horizontal bands of a render whose pixels differ from `background`, top first, in points (y down) at `scale`
     /// pixels per point, with the colour of each band's brightest pixel.
-    static func inkBands(in bitmap: NSBitmapImageRep, scale: CGFloat, background: SRGBValue) -> [InkBand] {
+    static func inkBands(in grid: PixelGrid, scale: CGFloat, background: SRGBValue) -> [InkBand] {
         var bands: [InkBand] = []
         var open: InkBand?
-        for y in 0...bitmap.pixelsHigh {
+        for y in 0...grid.height {
             var row: InkBand?
-            if y < bitmap.pixelsHigh {
-                for x in 0..<bitmap.pixelsWide {
-                    guard let colour = bitmap.colorAt(x: x, y: y) else {
-                        continue
-                    }
-                    let value = SRGBValue(red: colour.redComponent, green: colour.greenComponent, blue: colour.blueComponent)
+            if y < grid.height {
+                for x in 0..<grid.width {
+                    let pixel = grid[x: x, y: y]
+                    let value = SRGBValue(red: pixel.red, green: pixel.green, blue: pixel.blue)
                     guard abs(value.red - background.red) > 0.08 || abs(value.green - background.green) > 0.08 || abs(value.blue - background.blue) > 0.08 else {
                         continue
                     }
@@ -319,9 +317,9 @@ struct ComponentTests {
         backdrop.displayIfNeeded()
 
         // Act
-        let bitmap = try GalleryRenderer.bitmap(of: backdrop)
+        let grid = try PixelGrid(GalleryRenderer.bitmap(of: backdrop))
         let background = FabricColor.resolved(.overlayOpaque, in: .dark)
-        let bands = Self.inkBands(in: bitmap, scale: CGFloat(bitmap.pixelsWide) / backdrop.bounds.width, background: background)
+        let bands = Self.inkBands(in: grid, scale: CGFloat(grid.width) / backdrop.bounds.width, background: background)
         window.contentView = nil
         window.close()
         let secondary = FabricColor.resolved(.secondaryLabel, in: .dark).over(background)
@@ -352,8 +350,8 @@ struct ComponentTests {
         let liveTint = circle.button.contentTintColor
 
         // Act
-        let bitmap = try GalleryRenderer.bitmap(of: backdrop)
-        let bands = Self.inkBands(in: bitmap, scale: CGFloat(bitmap.pixelsWide) / backdrop.bounds.width, background: SRGBValue(hex: 0x000000))
+        let grid = try PixelGrid(GalleryRenderer.bitmap(of: backdrop))
+        let bands = Self.inkBands(in: grid, scale: CGFloat(grid.width) / backdrop.bounds.width, background: SRGBValue(hex: 0x000000))
         window.contentView = nil
         window.close()
 
@@ -369,7 +367,7 @@ struct ComponentTests {
     /// notice titled with its server and Show Notice trailing; no card takes Return.
     @Test func galleryCardsSayWhatTheSpecSays() throws {
         // Arrange
-        let spec = try SpecTables.design().split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        let spec = try SpecTables.prose(of: ["### 3.14", "### 3.20"])
 
         // Act
         let identity = GalleryCard.identityChange.content

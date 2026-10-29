@@ -1,0 +1,145 @@
+import AppKit
+import FabricUI
+import Foundation
+
+/// The pixels of a render or an image, drawn once into 8-bit RGBA in sRGB and read as plain bytes, so a probe that
+/// scans every pixel allocates nothing per pixel (`NSBitmapImageRep.colorAt` makes an `NSColor` for each one). Row 0 is
+/// the top row, as `colorAt` counts.
+///
+/// ```swift
+/// let grid = try PixelGrid(try GalleryRenderer.bitmap(of: view))
+/// let corner = grid.hex(x: 2, y: 2)
+/// ```
+struct PixelGrid: Equatable {
+    /// Columns.
+    let width: Int
+    /// Rows.
+    let height: Int
+    /// Bytes from one row's start to the next's.
+    private let bytesPerRow: Int
+    /// Premultiplied red, green, blue and alpha bytes, row by row from the top.
+    private let bytes: Data
+
+    /// The pixels of `rep`, converted into sRGB if it is in another colour space. A render's bitmap
+    /// (`GalleryRenderer.blankBitmap`) already has the grid's layout, so its bytes are taken as they are.
+    init(_ rep: NSBitmapImageRep) throws(PixelGridError) {
+        guard let image = rep.cgImage else {
+            throw .unreadable
+        }
+        if let grid = Self(layoutOf: image) {
+            self = grid
+        } else {
+            try self.init(image: image)
+        }
+    }
+
+    /// The bytes of `image` when it is already 8-bit RGBA, premultiplied alpha last, in sRGB; nothing otherwise.
+    private init?(layoutOf image: CGImage) {
+        guard image.bitsPerPixel == 32, image.bitsPerComponent == 8, image.alphaInfo == .premultipliedLast,
+            image.byteOrderInfo == .orderDefault || image.byteOrderInfo == .order32Big, image.colorSpace?.name == CGColorSpace.sRGB,
+            let data = image.dataProvider?.data as Data?, data.count >= image.bytesPerRow * image.height
+        else {
+            return nil
+        }
+        self.init(width: image.width, height: image.height, bytesPerRow: image.bytesPerRow, bytes: data)
+    }
+
+    /// The pixels of `image`, converted into sRGB if it is in another colour space.
+    init(image: CGImage) throws(PixelGridError) {
+        try self.init(width: image.width, height: image.height) { context in
+            context.cgContext.interpolationQuality = .none
+            context.cgContext.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        }
+    }
+
+    /// `image` drawn to fill exactly `width` by `height` pixels, so its geometry is read at a fixed pixel size
+    /// whatever representations it carries and whatever the display's backing scale.
+    @MainActor
+    init(drawing image: NSImage, width: Int, height: Int) throws(PixelGridError) {
+        try self.init(width: width, height: height) { context in
+            image.draw(in: CGRect(x: 0, y: 0, width: width, height: height))
+        }
+    }
+
+    /// A grid of `width` by `height` pixels that `draw` paints, as the current graphics context, into a transparent
+    /// 8-bit RGBA sRGB bitmap (`GalleryRenderer.blankBitmap`), read back as bytes.
+    private init(width: Int, height: Int, draw: (NSGraphicsContext) -> Void) throws(PixelGridError) {
+        guard let rep = try? GalleryRenderer.blankBitmap(pixelsWide: width, pixelsHigh: height), let context = NSGraphicsContext(bitmapImageRep: rep) else {
+            throw .unreadable
+        }
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = context
+        draw(context)
+        context.flushGraphics()
+        NSGraphicsContext.restoreGraphicsState()
+        guard let drawn = rep.cgImage, let data = drawn.dataProvider?.data as Data?, drawn.bitsPerPixel == 32, drawn.alphaInfo == .premultipliedLast,
+            drawn.width == width, drawn.height == height, data.count >= drawn.bytesPerRow * height
+        else {
+            throw .unreadable
+        }
+        self.init(width: width, height: height, bytesPerRow: drawn.bytesPerRow, bytes: data)
+    }
+
+    /// The colour at (`x`, `y`) with its alpha, un-premultiplied; transparent black outside the grid.
+    subscript(x x: Int, y y: Int) -> SRGBValue {
+        guard x >= 0, y >= 0, x < width, y < height else {
+            return SRGBValue(red: 0, green: 0, blue: 0, alpha: 0)
+        }
+        let offset = bytes.startIndex + y * bytesPerRow + x * 4
+        let alpha = CGFloat(bytes[offset + 3]) / 255
+        guard alpha > 0 else {
+            return SRGBValue(red: 0, green: 0, blue: 0, alpha: 0)
+        }
+        return SRGBValue(
+            red: min(1, CGFloat(bytes[offset]) / 255 / alpha), green: min(1, CGFloat(bytes[offset + 1]) / 255 / alpha),
+            blue: min(1, CGFloat(bytes[offset + 2]) / 255 / alpha), alpha: alpha)
+    }
+
+    /// This grid with `lower` below it, when both are as wide; nothing otherwise.
+    func stacked(over lower: PixelGrid) -> PixelGrid? {
+        guard width == lower.width else {
+            return nil
+        }
+        var joined = Data()
+        for y in 0..<height {
+            joined.append(row(y))
+        }
+        for y in 0..<lower.height {
+            joined.append(lower.row(y))
+        }
+        return PixelGrid(width: width, height: height + lower.height, bytesPerRow: width * 4, bytes: joined)
+    }
+
+    /// A grid over `bytes` as they are.
+    private init(width: Int, height: Int, bytesPerRow: Int, bytes: Data) {
+        self.width = width
+        self.height = height
+        self.bytesPerRow = bytesPerRow
+        self.bytes = bytes
+    }
+
+    /// Whether two grids hold the same pixels, byte for byte, whatever padding ends their rows.
+    static func == (left: PixelGrid, right: PixelGrid) -> Bool {
+        guard left.width == right.width, left.height == right.height else {
+            return false
+        }
+        return (0..<left.height).allSatisfy { y in left.row(y) == right.row(y) }
+    }
+
+    /// The bytes of row `y`, padding left out.
+    private func row(_ y: Int) -> Data {
+        let start = bytes.startIndex + y * bytesPerRow
+        return bytes[start..<(start + width * 4)]
+    }
+
+    /// The colour at (`x`, `y`) as `0xRRGGBB`, alpha left out.
+    func hex(x: Int, y: Int) -> UInt32 {
+        self[x: x, y: y].hex
+    }
+}
+
+/// Why a grid could not be made.
+enum PixelGridError: Error {
+    /// The image has no pixels, or no sRGB bitmap could hold them in the expected layout.
+    case unreadable
+}

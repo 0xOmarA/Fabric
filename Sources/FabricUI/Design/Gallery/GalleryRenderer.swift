@@ -1,11 +1,15 @@
 package import AppKit
+internal import CoreImage
 package import Foundation
 
 /// Renders the component gallery offscreen (DESIGN.md 5.4): each sheet in a window that is never ordered onto the
-/// screen, drawn with `cacheDisplay(in:to:)` into a 2x bitmap, converted to sRGB and written as a PNG with a sidecar
-/// JSON beside it. Nothing reads the screen and nothing asks for a permission.
+/// screen, drawn with `cacheDisplay(in:to:)` into a bitmap made at an explicit pixel size (scale 2) in sRGB, and
+/// written as a PNG with a sidecar JSON beside it. Nothing reads the screen, the display's backing scale or its colour
+/// space, and nothing asks for a permission.
 ///
-/// Files are named as the render matrix names them:
+/// A render has three steps, so tests take only the ones they check: `sidecar(of:appearance:)` lays a sheet out and
+/// describes it without drawing; `draw(_:appearance:)` also draws it into memory; `write(_:into:)` encodes a drawing
+/// and writes its files. Files are named as the render matrix names them:
 /// `<folder>/gallery/<sheet>.<appearance>.<contrast>.<width>x<height>.png` and `.json`.
 ///
 /// ```swift
@@ -21,6 +25,8 @@ package enum GalleryRenderer {
     package static let padding: CGFloat = 12
     /// The height of a cell's caption.
     package static let captionHeight: CGFloat = 16
+    /// Pixels per point of every render (DESIGN.md 5.4): fixed, so a render is the same on every display.
+    package static let scale = 2
 
     /// Renders every sheet in every appearance into `folder`, returning what was written.
     package static func renderAll(into folder: URL) throws(GalleryRenderError) -> [GalleryRender] {
@@ -39,8 +45,59 @@ package enum GalleryRenderer {
         DisplayOptions(contrast: appearance.isHighContrast ? .increased : .standard)
     }
 
-    /// Renders `sheet` in `appearance` into `folder`.
+    /// Renders `sheet` in `appearance` into `folder`: drawn, then written.
     package static func render(_ sheet: GallerySheet, appearance: DesignAppearance, into folder: URL) throws(GalleryRenderError) -> GalleryRender {
+        try write(draw(sheet, appearance: appearance), into: folder)
+    }
+
+    /// The sidecar of `sheet` laid out in `appearance`, with nothing drawn: the cells, their frames and every view's
+    /// recorded state, as a render would write them.
+    package static func sidecar(of sheet: GallerySheet, appearance: DesignAppearance) throws(GalleryRenderError) -> GallerySidecar {
+        try withSheet(sheet, appearance: appearance) { placed throws(GalleryRenderError) in placed.sidecar }
+    }
+
+    /// `sheet` laid out and drawn in `appearance`, in memory: its sidecar and its bitmap, nothing encoded or written.
+    package static func draw(_ sheet: GallerySheet, appearance: DesignAppearance) throws(GalleryRenderError) -> GalleryDrawing {
+        try withSheet(sheet, appearance: appearance) { placed throws(GalleryRenderError) in
+            GalleryDrawing(sheet: sheet, appearance: appearance, sidecar: placed.sidecar, bitmap: try bitmap(of: placed.view))
+        }
+    }
+
+    /// `sheet` laid out in `appearance` with only `band` of it drawn, in memory: a test that checks every cell's pixels
+    /// draws a tall sheet in two parts, so no one step draws the whole sheet's pixels at once.
+    package static func draw(_ sheet: GallerySheet, appearance: DesignAppearance, band: GalleryBand) throws(GalleryRenderError) -> GalleryBandDrawing {
+        try withSheet(sheet, appearance: appearance) { placed throws(GalleryRenderError) in
+            let region = band.region(in: placed.sidecar)
+            return GalleryBandDrawing(sheet: sheet, appearance: appearance, sidecar: placed.sidecar, band: band, region: region, bitmap: try bitmap(of: placed.view, in: region))
+        }
+    }
+
+    /// Encodes `drawing` as a PNG and writes it with its sidecar under `folder/gallery/`.
+    package static func write(_ drawing: GalleryDrawing, into folder: URL) throws(GalleryRenderError) -> GalleryRender {
+        guard let data = drawing.bitmap.representation(using: .png, properties: [:]) else {
+            throw .bitmap
+        }
+        let directory = folder.appending(path: "gallery", directoryHint: .isDirectory)
+        let png = directory.appending(path: drawing.fileName + ".png")
+        let sidecarURL = directory.appending(path: drawing.fileName + ".json")
+        do {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            try data.write(to: png)
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+            try encoder.encode(drawing.sidecar).write(to: sidecarURL)
+        } catch {
+            throw .write(png.path(percentEncoded: false), String(describing: error))
+        }
+        return GalleryRender(sheet: drawing.sheet, appearance: drawing.appearance, png: png, sidecarURL: sidecarURL, sidecar: drawing.sidecar, bitmap: drawing.bitmap)
+    }
+
+    /// Lays `sheet` out in `appearance` in a borderless window that is never ordered in, made ready for caching
+    /// (`OffscreenLabels`, `OffscreenGlass`) so its sidecar records what a render draws, and hands it to `body`; the
+    /// window is closed afterwards whatever `body` did.
+    private static func withSheet<Result>(
+        _ sheet: GallerySheet, appearance: DesignAppearance, _ body: (PlacedSheet) throws(GalleryRenderError) -> Result
+    ) throws(GalleryRenderError) -> Result {
         let options = options(for: appearance)
         let cells = ComponentGallery.cells(of: sheet, appearance: appearance, options: options)
         let layout = SheetLayout(cells: cells, width: sheetWidth, cellWidth: cellWidth, padding: padding, captionHeight: captionHeight)
@@ -49,6 +106,10 @@ package enum GalleryRenderer {
         window.isReleasedWhenClosed = false
         window.appearance = appearance.appearance
         window.contentView = sheetView
+        defer {
+            window.contentView = nil
+            window.close()
+        }
         for (cell, frame) in zip(cells, layout.cellFrames) {
             sheetView.add(cell, in: frame)
         }
@@ -57,69 +118,129 @@ package enum GalleryRenderer {
         for cell in cells {
             cell.view.layoutSubtreeIfNeeded()
         }
+        OffscreenLabels.prepareForCaching(sheetView)
+        OffscreenGlass.prepareForCaching(sheetView)
         sheetView.displayIfNeeded()
         guard !window.isVisible else {
             throw .windowShown
         }
-        let bitmap = try snapshot(sheetView)
-        let name = "\(sheet.rawValue).\(appearance.isDark ? "dark" : "light").\(appearance.isHighContrast ? "high" : "standard")"
-            + ".\(Int(layout.size.width))x\(Int(layout.size.height))"
-        let directory = folder.appending(path: "gallery", directoryHint: .isDirectory)
-        let png = directory.appending(path: name + ".png")
-        let sidecarURL = directory.appending(path: name + ".json")
         let sidecar = GallerySidecar(
-            sheet: sheet.rawValue, appearance: appearance.rawValue, options: GallerySidecar.Options(options), scale: bitmap.rep.pixelsWide / max(1, Int(layout.size.width)),
+            sheet: sheet.rawValue, appearance: appearance.rawValue, options: GallerySidecar.Options(options), scale: scale,
             size: GallerySidecar.Size(layout.size), cells: zip(cells, layout.cellFrames).map { cell, frame in
                 GallerySidecar.Cell(state: cell.state, frame: GallerySidecar.Frame(frame), views: GallerySidecar.views(in: cell.view, root: sheetView, appearance: appearance))
             })
-        do {
-            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-            try bitmap.png.write(to: png)
-            let encoder = JSONEncoder()
-            encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-            try encoder.encode(sidecar).write(to: sidecarURL)
-        } catch {
-            throw .write(png.path(percentEncoded: false), String(describing: error))
-        }
-        window.contentView = nil
-        window.close()
-        return GalleryRender(sheet: sheet, appearance: appearance, png: png, sidecarURL: sidecarURL, sidecar: sidecar, bitmap: bitmap.rep)
+        return try body(PlacedSheet(view: sheetView, sidecar: sidecar))
     }
 
-    /// Draws `view` into a bitmap at the window's backing scale (2 on this Mac's Retina display) and converts it to
-    /// sRGB.
-    private static func snapshot(_ view: NSView) throws(GalleryRenderError) -> RenderedBitmap {
-        let srgb = try bitmap(of: view)
-        guard let png = srgb.representation(using: .png, properties: [:]) else {
-            throw .bitmap
-        }
-        return RenderedBitmap(rep: srgb, png: png)
-    }
-
-    /// `view` cached into a bitmap at its window's backing scale and converted to sRGB, with AppKit's labels made ready
-    /// first so their text draws once (`OffscreenLabels`) and label roles on glass drawn at full opacity
-    /// (`OffscreenGlass`), as DESIGN.md 5.4 makes every render.
+    /// `view` drawn into a new bitmap of `scale` pixels per point in sRGB, starting transparent, with AppKit's labels
+    /// made ready first so their text draws once (`OffscreenLabels`) and label roles on glass drawn at full opacity
+    /// (`OffscreenGlass`), as DESIGN.md 5.4 makes every render. The bitmap's size and colour space never depend on the
+    /// display, and AppKit converts every colour into sRGB as it draws, so no whole-image conversion follows.
     package static func bitmap(of view: NSView) throws(GalleryRenderError) -> NSBitmapImageRep {
-        guard let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else {
-            throw .bitmap
-        }
+        try bitmap(of: view, in: view.bounds)
+    }
+
+    /// `rect` of `view` (in its coordinates) drawn as `bitmap(of:)` draws a whole view.
+    private static func bitmap(of view: NSView, in rect: CGRect) throws(GalleryRenderError) -> NSBitmapImageRep {
+        let rep = try blankBitmap(size: rect.size)
         OffscreenLabels.prepareForCaching(view)
         OffscreenGlass.prepareForCaching(view)
-        view.cacheDisplay(in: view.bounds, to: rep)
-        guard let srgb = rep.converting(to: .sRGB, renderingIntent: .default) else {
+        view.cacheDisplay(in: rect, to: rep)
+        return rep
+    }
+
+    /// A transparent bitmap `size` points large at `scale` pixels per point, for `cacheDisplay(in:to:)`: its pixel size
+    /// is the caller's, never the display's backing scale.
+    package static func blankBitmap(size: CGSize) throws(GalleryRenderError) -> NSBitmapImageRep {
+        let rep = try blankBitmap(pixelsWide: Int((size.width * CGFloat(scale)).rounded(.up)), pixelsHigh: Int((size.height * CGFloat(scale)).rounded(.up)))
+        rep.size = size
+        return rep
+    }
+
+    /// A transparent bitmap of exactly `pixelsWide` by `pixelsHigh` pixels, 8-bit RGBA with premultiplied alpha last,
+    /// tagged sRGB, so whatever draws into it is converted into sRGB as it draws. Its pixels come from Core Image
+    /// without colour management (a clear image needs none), which is the one way to make an empty bitmap of a chosen
+    /// layout without raw pointers.
+    nonisolated package static func blankBitmap(pixelsWide: Int, pixelsHigh: Int) throws(GalleryRenderError) -> NSBitmapImageRep {
+        guard pixelsWide > 0, pixelsHigh > 0, let srgb = CGColorSpace(name: CGColorSpace.sRGB) else {
             throw .bitmap
         }
-        return srgb
+        let clear = CIImage(color: .clear).cropped(to: CGRect(x: 0, y: 0, width: pixelsWide, height: pixelsHigh))
+        let context = CIContext(options: [.workingColorSpace: NSNull(), .outputColorSpace: NSNull()])
+        guard let pixels = context.createCGImage(clear, from: clear.extent, format: .RGBA8, colorSpace: srgb) else {
+            throw .bitmap
+        }
+        return NSBitmapImageRep(cgImage: pixels)
     }
 }
 
-/// A bitmap and its PNG data.
+/// A sheet laid out in its offscreen window, for the duration of one render step.
 @MainActor
-private struct RenderedBitmap {
-    /// The sRGB bitmap.
-    let rep: NSBitmapImageRep
-    /// The PNG.
-    let png: Data
+private struct PlacedSheet {
+    /// The sheet's view, in its window.
+    let view: NSView
+    /// What the sheet holds, as a render records it.
+    let sidecar: GallerySidecar
+}
+
+/// One sheet drawn in memory: what `GalleryRenderer.write(_:into:)` encodes, and what render tests read without
+/// touching the disk.
+@MainActor
+package struct GalleryDrawing {
+    /// The sheet.
+    package let sheet: GallerySheet
+    /// The appearance.
+    package let appearance: DesignAppearance
+    /// The sheet's sidecar.
+    package let sidecar: GallerySidecar
+    /// The drawn sRGB bitmap, `GalleryRenderer.scale` pixels per point.
+    package let bitmap: NSBitmapImageRep
+
+    /// The file name both files share, without extension: `<sheet>.<light|dark>.<standard|high>.<width>x<height>`.
+    package var fileName: String {
+        "\(sheet.rawValue).\(appearance.isDark ? "dark" : "light").\(appearance.isHighContrast ? "high" : "standard")"
+            + ".\(Int(sidecar.size.width))x\(Int(sidecar.size.height))"
+    }
+}
+
+/// One of the two parts a sheet is drawn in by `GalleryRenderer.draw(_:appearance:band:)`, split at a row of cells, so
+/// every cell lies wholly in one part.
+nonisolated package enum GalleryBand: Sendable, Hashable, CaseIterable {
+    /// From the sheet's top to the first row of cells that starts in its lower half (or to its last row's top).
+    case upper
+    /// From there to the sheet's bottom.
+    case lower
+
+    /// The band's rectangle in a sheet `sidecar` describes, in whole points with y down. The split is the top of the
+    /// first row starting at or below half the sheet's height, or of the last row when none does, rounded down to a
+    /// whole point (rows are a padding apart, so no cell of the row above reaches it); a row's top is below the sheet's
+    /// top padding, so both bands have height.
+    package func region(in sidecar: GallerySidecar) -> CGRect {
+        let width = CGFloat(sidecar.size.width), height = CGFloat(sidecar.size.height)
+        let tops = Set(sidecar.cells.map { CGFloat($0.frame.y).rounded(.down) }).sorted()
+        let split = tops.first { $0 >= height / 2 } ?? tops.last ?? (height / 2).rounded(.down)
+        switch self {
+        case .upper: return CGRect(x: 0, y: 0, width: width, height: split)
+        case .lower: return CGRect(x: 0, y: split, width: width, height: height - split)
+        }
+    }
+}
+
+/// One band of a sheet drawn in memory, with the whole sheet's sidecar; never written to disk.
+@MainActor
+package struct GalleryBandDrawing {
+    /// The sheet.
+    package let sheet: GallerySheet
+    /// The appearance.
+    package let appearance: DesignAppearance
+    /// The whole sheet's sidecar.
+    package let sidecar: GallerySidecar
+    /// The band drawn.
+    package let band: GalleryBand
+    /// The band's rectangle in the sheet, in points with y down; the bitmap's top left pixel is its origin.
+    package let region: CGRect
+    /// The band drawn in sRGB, `GalleryRenderer.scale` pixels per point.
+    package let bitmap: NSBitmapImageRep
 }
 
 /// One rendered sheet.
@@ -154,7 +275,7 @@ nonisolated package enum GalleryRenderError: Error, Sendable, Equatable {
 private struct SheetLayout {
     /// Each cell's frame in the sheet (flipped: y down), caption included.
     let cellFrames: [CGRect]
-    /// The sheet's size.
+    /// The sheet's size, in whole points.
     let size: CGSize
 
     /// Lays out `cells` in a sheet `width` wide.
@@ -174,7 +295,9 @@ private struct SheetLayout {
             rowHeight = max(rowHeight, cellSize.height)
         }
         cellFrames = frames
-        size = CGSize(width: width, height: y + rowHeight + padding)
+        // Whole points: a window gives its content view a whole-point height, so a fractional one would make the drawn
+        // sheet taller than its sidecar and its file name says.
+        size = CGSize(width: width, height: (y + rowHeight + padding).rounded(.up))
     }
 }
 
