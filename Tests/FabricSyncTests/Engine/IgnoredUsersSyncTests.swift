@@ -37,23 +37,20 @@ struct IgnoredUsersSyncTests {
         // Arrange
         let local = try await LocalEngine.make()
         local.server.answer(since: nil, with: .body(Self.response("s1", ignored: [], withRooms: true)))
-        local.server.answer(since: "s1", with: .body(Self.response("s1", ignored: nil, withRooms: false)))
-        try await local.sync { snapshot throws(StoreFailure) in try CatchUpScript.position(snapshot) == "s1" }
+        try await local.apply(through: "s1")
         let listed = try await Self.listedRooms(local)
         let windows = TimelineWindows(reader: RepositoryReader(readers: local.readers, area: .timeline, migrations: .empty))
         let room = try RoomId(Self.shared)
 
         // Act
         local.server.answer(since: "s1", with: .body(Self.response("s2", ignored: [Self.bob, Self.carol], withRooms: false)))
-        local.server.answer(since: "s2", with: .body(Self.response("s2", ignored: nil, withRooms: false)))
-        try await local.sync { snapshot throws(StoreFailure) in try CatchUpScript.position(snapshot) == "s2" }
+        try await local.apply(through: "s2")
         let hiddenList = try await Self.listedRooms(local)
         let hiddenSenders = try await Self.senders(windows, room)
         let refreshesWhileIgnored = try await local.read { snapshot throws(StoreFailure) in try snapshot.query(RefreshKeyQuery.all, NoBindings()) }
         let marks = local.feed.subscribe([.accountData])
         local.server.answer(since: "s2", with: .body(Self.response("s3", ignored: [], withRooms: false)))
-        local.server.answer(since: "s3", with: .body(Self.response("s3", ignored: nil, withRooms: false)))
-        try await local.sync { snapshot throws(StoreFailure) in try CatchUpScript.position(snapshot) == "s3" }
+        try await local.apply(through: "s3")
         let markedRooms = Set(marks.drain().flatMap { $0.changes.scopes(of: .accountData) })
         let restoredList = try await Self.listedRooms(local)
         let restoredSenders = try await Self.senders(windows, room)

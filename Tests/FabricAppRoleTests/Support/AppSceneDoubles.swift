@@ -189,7 +189,8 @@ final class CountingTransport: HTTPTransport {
         let body: [UInt8] =
             switch request.body {
             case .bytes(let bytes): bytes
-            case .none, .file: []
+            case .file(let file): (try? Data(contentsOf: file.url)).map(Array.init) ?? []
+            case .none: []
             }
         let seen = SeenRequest(query: query, authorization: request.authorization, body: body)
         let released = deferred.withLock { $0.removeValue(forKey: "\(request.method) \(path)") } ?? []
@@ -299,7 +300,7 @@ struct SeenRequest: Sendable {
     let query: [URLQueryItem]
     /// Its credential: the signed-in account's bearer token when an account's sender sent it.
     let authorization: RequestAuthorization
-    /// Its body bytes; empty for a request without a body or one that streams a file.
+    /// Its body bytes, read from the file when it streams one (an upload); empty for a request without a body.
     let body: [UInt8]
 
     /// Its body as JSON, `nil` when it is not JSON.

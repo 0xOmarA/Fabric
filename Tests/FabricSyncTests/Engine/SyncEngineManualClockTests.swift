@@ -18,10 +18,10 @@ struct SyncEngineManualClockTests {
         let local = try await LocalEngine.make()
         local.server.answer(since: nil, with: .body(SyntheticSync.response(nextBatch: "s1")))
         local.server.answer(since: "s1", with: .body(SyntheticSync.response(nextBatch: "s1")))
-        let time = ManualTimeSource()
+        let time = local.time
         let observer = LoopObserver()
         let stop = SyncStopSwitch()
-        let engine = SyncEngine(parts: local.parts(observer: observer, time: time.timeSource), stop: stop)
+        let engine = SyncEngine(parts: local.parts(observer: observer), stop: stop)
         let run = time.activity.throwingRoot("sync.engine") { try await engine.run() }
         await time.settle()
         let firstDeadline = time.nextDeadline

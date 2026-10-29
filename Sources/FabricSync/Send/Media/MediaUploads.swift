@@ -19,9 +19,9 @@ package enum SendMedia: Sendable, Equatable, JSONCodable {
             let thumbnail: ThumbnailUpload =
                 switch files.thumbnail {
                 case .none: .none
-                case .some(let staged): .file(FileUpload(staged: staged, state: .pending))
+                case .some(let staged): .file(FileUpload(staged: staged, state: .pending, renewal: .original))
                 }
-            self = .files(MediaUploads(mode: .undecided, file: FileUpload(staged: files.file, state: .pending), thumbnail: thumbnail))
+            self = .files(MediaUploads(mode: .undecided, file: FileUpload(staged: files.file, state: .pending, renewal: .original), thumbnail: thumbnail))
         }
     }
 
@@ -77,9 +77,9 @@ package struct MediaUploads: Sendable, Equatable, JSONCodable {
         let thumbnail: ThumbnailUpload =
             switch self.thumbnail {
             case .none: .none
-            case .file(let upload), .skipped(let upload): .file(FileUpload(staged: upload.staged, state: .pending))
+            case .file(let upload), .skipped(let upload): .file(FileUpload(staged: upload.staged, state: .pending, renewal: .original))
             }
-        return MediaUploads(mode: mode, file: FileUpload(staged: file.staged, state: .pending), thumbnail: thumbnail)
+        return MediaUploads(mode: mode, file: FileUpload(staged: file.staged, state: .pending, renewal: .original), thumbnail: thumbnail)
     }
 
     /// Whether every file that goes up is uploaded.
@@ -119,10 +119,10 @@ package struct MediaUploads: Sendable, Equatable, JSONCodable {
     func direct() -> MediaUploads {
         let thumbnail: ThumbnailUpload =
             switch self.thumbnail {
-            case .file(let upload) where upload.state == .pending: .file(FileUpload(staged: upload.staged, state: .direct))
+            case .file(let upload) where upload.state == .pending: .file(upload.with(.direct))
             case .none, .file, .skipped: self.thumbnail
             }
-        let file = self.file.state == .pending ? FileUpload(staged: self.file.staged, state: .direct) : self.file
+        let file = self.file.state == .pending ? self.file.with(.direct) : self.file
         return MediaUploads(mode: mode, file: file, thumbnail: thumbnail)
     }
 
@@ -152,7 +152,12 @@ package struct MediaUploads: Sendable, Equatable, JSONCodable {
 
     /// The same uploads with the file's state replaced.
     func withFile(_ state: UploadState) -> MediaUploads {
-        MediaUploads(mode: mode, file: FileUpload(staged: file.staged, state: state), thumbnail: thumbnail)
+        MediaUploads(mode: mode, file: file.with(state), thumbnail: thumbnail)
+    }
+
+    /// The same uploads with the file replaced.
+    func withFile(_ file: FileUpload) -> MediaUploads {
+        MediaUploads(mode: mode, file: file, thumbnail: thumbnail)
     }
 
     /// The same uploads with the thumbnail replaced.
@@ -191,22 +196,115 @@ package struct FileUpload: Sendable, Equatable, JSONCodable {
     package let staged: StagedUpload
     /// The upload's progress.
     package let state: UploadState
+    /// Whether the media ID it goes to replaced one the server let expire (`unused_expires_at`, a `404 M_NOT_FOUND` on the
+    /// upload), which bounds the replacements a server that answers every upload that way can cause (R181).
+    package let renewal: MediaIdRenewal
 
     /// An upload from its parts.
-    package init(staged: StagedUpload, state: UploadState) {
+    package init(staged: StagedUpload, state: UploadState, renewal: MediaIdRenewal) {
         self.staged = staged
         self.state = state
+        self.renewal = renewal
     }
 
-    /// Decodes `{"staged", "state"}`.
+    /// Decodes `{"staged", "state", "renewal"?}`: a payload of version 3 or older has no `renewal` and holds an original
+    /// media ID.
     package init(json: JSONView) throws(JSONDecodingError) {
         staged = try json.decode(StagedUpload.self, at: "staged")
         state = try json.decode(UploadState.self, at: "state")
+        renewal = json["renewal"] == nil ? .original : try json.decode(MediaIdRenewal.self, at: "renewal")
     }
 
-    /// Encodes `{"staged", "state"}`.
+    /// Encodes `{"staged", "state"}`, with `"renewal"` only once the media ID was replaced, so an upload that never
+    /// expired encodes as version 3 wrote it.
     package func jsonValue() -> JSONValue {
-        ["staged": staged.jsonValue(), "state": state.jsonValue()]
+        var members = [JSONObject.Member(key: "staged", value: staged.jsonValue()), JSONObject.Member(key: "state", value: state.jsonValue())]
+        if case .replacedExpired = renewal {
+            members.append(JSONObject.Member(key: "renewal", value: renewal.jsonValue()))
+        }
+        return .object(JSONObject(members: members))
+    }
+
+    /// The same file with its progress replaced and its renewal kept.
+    func with(_ state: UploadState) -> FileUpload {
+        FileUpload(staged: staged, state: state, renewal: renewal)
+    }
+
+    /// What the server's expiry of this file's media ID leads to (R181; `content-repo.yaml` createContent and the 404 of
+    /// uploadContentToMXC): an original ID is replaced once, the file pending again for a new `create`; an ID that
+    /// already replaced an expired one is replaced again only when `retried` (the user's Try Again since the last
+    /// failure), so a server that lets every ID expire at once never makes the send loop between `create` and the upload.
+    func afterExpiry(retried: Bool) -> MediaIdExpiryOutcome {
+        switch (renewal, retried) {
+        case (.original, _), (.replacedExpired, true): .replace(FileUpload(staged: staged, state: .pending, renewal: .replacedExpired))
+        case (.replacedExpired, false): .exhausted
+        }
+    }
+}
+
+/// Whether a file's media ID is its first or replaced one the server let expire (R181).
+package enum MediaIdRenewal: String, Sendable, Hashable, JSONCodable {
+    /// The first media ID `create` reserved for the file, or none yet.
+    case original
+    /// A media ID that replaced one the server let expire.
+    case replacedExpired = "replaced"
+
+    /// Decodes the raw value.
+    package init(json: JSONView) throws(JSONDecodingError) {
+        guard let renewal = MediaIdRenewal(rawValue: try json.string()) else {
+            throw SendText.violation("sync.send.renewal")
+        }
+        self = renewal
+    }
+
+    /// Encodes the raw value.
+    package func jsonValue() -> JSONValue {
+        .string(rawValue)
+    }
+}
+
+/// What an expired media ID leads to (`FileUpload.afterExpiry(retried:)`).
+enum MediaIdExpiryOutcome: Sendable, Equatable {
+    /// The file goes up again under a new media ID: this upload, pending and marked as replaced.
+    case replace(FileUpload)
+    /// The replacement expired too without the user retrying: the part fails (the file) or is left out (a thumbnail).
+    case exhausted
+}
+
+/// A media ID `POST /_matrix/media/v1/create` reserved, and until when the server keeps it unused (`unused_expires_at`,
+/// `content-repo.yaml` createContent: "the maximum POSIX millisecond timestamp to complete the upload").
+package struct ReservedMedia: Sendable, Equatable {
+    /// The `mxc://` URI the bytes go to.
+    package let uri: MxcUri
+    /// When the server lets the ID go unused.
+    package let expiry: MediaIdExpiry
+
+    /// A reservation from its parts.
+    package init(uri: MxcUri, expiry: MediaIdExpiry) {
+        self.uri = uri
+        self.expiry = expiry
+    }
+
+    /// Whether the server's clock `now` passed the expiry: an unstated expiry or an unknown clock never has, and the
+    /// server's `404 M_NOT_FOUND` then says it.
+    func hasExpired(at now: Knowledge<ServerInstant>) -> Bool {
+        guard case .at(let expiry) = expiry, case .known(let now) = now else {
+            return false
+        }
+        return now >= expiry
+    }
+}
+
+/// When a reserved media ID expires unused.
+package enum MediaIdExpiry: Sendable, Hashable {
+    /// The server stated no expiry (the field is optional), or the payload predates version 4.
+    case unstated
+    /// The server's `unused_expires_at`, on the homeserver's clock.
+    case at(ServerInstant)
+
+    /// The expiry of a `create` answer's `unused_expires_at`.
+    init(unusedExpiresAt: Int64?) {
+        self = unusedExpiresAt.map { .at(ServerInstant(milliseconds: $0)) } ?? .unstated
     }
 }
 
@@ -243,8 +341,8 @@ package enum ThumbnailUpload: Sendable, Equatable, JSONCodable {
 package enum UploadState: Sendable, Equatable, JSONCodable {
     /// No media ID yet.
     case pending
-    /// A media ID is reserved; the bytes are not confirmed there yet.
-    case created(MxcUri)
+    /// A media ID is reserved, until its expiry; the bytes are not confirmed there yet.
+    case created(ReservedMedia)
     /// The server does not recognise `create`: the bytes go up with `POST /upload` and the server allocates the
     /// URI (ES 1.3.8). An outcome-unknown repeat may orphan one media object; the event references only the URI
     /// of the answered upload.
@@ -260,11 +358,15 @@ package enum UploadState: Sendable, Equatable, JSONCodable {
         }
     }
 
-    /// Decodes `{"upload": "<case>", "uri"}` (`direct` has no `uri`).
+    /// Decodes `{"upload": "<case>", "uri"}` (`direct` has no `uri`; `created` has `"expires"` when the server stated
+    /// one, which a payload of version 3 or older never holds).
     package init(json: JSONView) throws(JSONDecodingError) {
         switch try json.decode(String.self, at: "upload") {
         case "pending": self = .pending
-        case "created": self = .created(try json.decode(MxcUri.self, at: "uri"))
+        case "created":
+            let expiry: MediaIdExpiry =
+                json["expires"] == nil ? .unstated : .at(ServerInstant(milliseconds: try json.decode(Int64.self, at: "expires")))
+            self = .created(ReservedMedia(uri: try json.decode(MxcUri.self, at: "uri"), expiry: expiry))
         case "direct": self = .direct
         case "uploaded": self = .uploaded(try json.decode(MxcUri.self, at: "uri"))
         default: throw SendText.violation("sync.send.uploadState")
@@ -275,7 +377,11 @@ package enum UploadState: Sendable, Equatable, JSONCodable {
     package func jsonValue() -> JSONValue {
         switch self {
         case .pending: ["upload": "pending"]
-        case .created(let uri): ["upload": "created", "uri": uri.jsonValue()]
+        case .created(let reserved):
+            switch reserved.expiry {
+            case .unstated: ["upload": "created", "uri": reserved.uri.jsonValue()]
+            case .at(let expiry): ["upload": "created", "uri": reserved.uri.jsonValue(), "expires": .number(JSONNumber(expiry.milliseconds))]
+            }
         case .direct: ["upload": "direct"]
         case .uploaded(let uri): ["upload": "uploaded", "uri": uri.jsonValue()]
         }
