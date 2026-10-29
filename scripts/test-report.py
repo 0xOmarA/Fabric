@@ -40,7 +40,10 @@ scripts/affected.py --admit (--admission): its calls are labelled `admit-repeat-
 `admit-serial-` before the suite, each pass repeated --repetitions, --contention-repetitions and --serial-repetitions
 times. Every reason a run fails refuses admission; on top, the plan's refused suites, a test of a changed file that a
 pass ran no iteration of, skipped, or ran fewer iterations than asked while nothing failed, a new test whose median own
-duration in the serial pass is over its class target, and a test whose outcomes differ between passes. The serial pass
+duration in the serial pass is over its class target, and a test whose outcomes differ between passes. A skip is no
+refusal for a test whose function or enclosing type scripts/allow/L21.txt lists for its file (an opt-in test, a
+child-process entry, a generator the owner runs by hand): skipped in every pass of a suite, it is listed as not run
+with the allowlist's reason; skipped in one pass and finished in another, it is refused as differing. The serial pass
 measures own durations like `cost` (slow work items, a ceiling breach fails); the other passes' durations are never
 judged. Every iteration of every pass is recorded in the history (as a `run`), each pass under its suite's variant.
 
@@ -813,11 +816,25 @@ def unit_medians(record: TestRecord) -> list[tuple[str, float]]:
     return [(unit, statistics.median(values)) for unit, values in sorted(groups.items())]
 
 
+def gate_of(identity: str, gated: dict[str, str]) -> str | None:
+    """The reason of the scripts/allow/L21.txt entry of a changed test's file (its plan entry's `gated`, symbol to
+    reason) that names the test's function or one of its enclosing types, or None: `Module.Outer/Inner/name(a:)` is
+    named by `name`, `Outer` and `Inner`."""
+    parts = identity.split("/")
+    types = [parts[0].split(".", 1)[-1]] + parts[1:-1] if len(parts) > 1 else []
+    for symbol in [function_name(identity)] + types:
+        if symbol in gated:
+            return gated[symbol]
+    return None
+
+
 def judge_admission(report: "Report") -> None:
     """The admission's own refusals (docs/TESTING.md section 5), added to the run's failures: the plan's refused
-    suites; each test of a changed file that did not run in a pass the plan ran for its suite, was skipped, or ran
-    fewer iterations than the pass asks while nothing failed; a new test whose median own duration in the serial pass
-    is over its class target; and every test whose outcomes differ between passes. Failed and unfinished tests, a
+    suites; each test of a changed file that did not run in a pass the plan ran for its suite, was skipped (unless its
+    file's scripts/allow/L21.txt entries name it, `gate_of`), or ran fewer iterations than the pass asks while nothing
+    failed; a new test whose median own duration in the serial pass is over its class target; every test whose
+    outcomes differ between passes; and a listed test skipped in one pass and finished in another. A listed test
+    skipped in every pass of a suite is listed as not run, with the allowlist's reason. Failed and unfinished tests, a
     breach of a ceiling and an unclassified test in the serial pass are failures of the run already (`judge`)."""
     plan = report.plan or {}
     refusals: list[str] = [f"{item['what']}: {item['reason']}" for item in plan["refused"]]
@@ -829,6 +846,7 @@ def judge_admission(report: "Report") -> None:
         else:
             by_pass[name].append(stream)
     summaries = []
+    gated_skips: dict[tuple[str, str], tuple[list[str], str]] = {}
     for test in plan["tests"]:
         summary = {"fileID": test["fileID"], "name": test["name"], "new": bool(test["new"]), "medians": []}
         summaries.append(summary)
@@ -848,7 +866,10 @@ def judge_admission(report: "Report") -> None:
                                                     for other in stream.tests.values())
                 for record in hits:
                     outcome = record.outcome()
-                    if outcome == "skipped":
+                    reason = gate_of(record.identity, test.get("gated") or {}) if outcome == "skipped" else None
+                    if outcome == "skipped" and reason is not None:
+                        gated_skips.setdefault((label, record.identity), ([], reason))[0].append(name)
+                    elif outcome == "skipped":
                         refusals.append(f"{record.identity}: skipped in the {name} pass of {label}; a new or changed "
                                         "test must run")
                     elif outcome == "passed" and quiet and record.iterations() < report.iterations[name]:
@@ -857,12 +878,22 @@ def judge_admission(report: "Report") -> None:
                     if name == "serial" and test["new"] and outcome == "passed":
                         judge_median(report, record, label, summary, refusals)
     refusals += differing_outcomes(report)
+    finished = finished_outcomes(report)
+    not_run = list(plan.get("notRun", []))
+    for (label, identity), (skipped, reason) in sorted(gated_skips.items()):
+        outcomes = finished.get((label, identity))
+        if outcomes:
+            ran = " and ".join(f"{outcome} in the {', '.join(sorted(passes))} pass"
+                               for outcome, passes in sorted(outcomes.items()))
+            refusals.append(f"{identity}: skipped in the {', '.join(dict.fromkeys(skipped))} pass and {ran} of {label}")
+        elif not any(item["what"] == identity for item in not_run):
+            not_run.append({"what": identity, "reason": f"skipped, as scripts/allow/L21.txt allows: {reason}"})
     for refusal in refusals:
         report.failures.append(f"REFUSED {refusal}")
     report.admission = {
         "verdict": "refused" if report.failures else "admitted", "refusals": refusals, "tests": summaries,
         "runs": [{"suite": run["suite"], "repeat": run["repeat"], "judged": run.get("judged")} for run in plan["runs"]],
-        "iterations": report.iterations, "notRun": plan.get("notRun", []), "notes": plan.get("notes", []),
+        "iterations": report.iterations, "notRun": not_run, "notes": plan.get("notes", []),
     }
 
 
@@ -880,9 +911,8 @@ def judge_median(report: "Report", record: TestRecord, label: str, summary: dict
                             f"{target:g} s (serial pass of {label})")
 
 
-def differing_outcomes(report: "Report") -> list[str]:
-    """Every test whose finished outcomes differ between the passes of one suite variant: a pass in one pass and a
-    failure in another means the outcome depends on width or order."""
+def finished_outcomes(report: "Report") -> dict[tuple[str, str], dict[str, set[str]]]:
+    """Per suite variant and test, the passes each finished outcome (passed, failed) came from."""
     seen: dict[tuple[str, str], dict[str, set[str]]] = {}
     for stream in report.streams:
         name, label = pass_of(stream.label)
@@ -892,8 +922,14 @@ def differing_outcomes(report: "Report") -> list[str]:
             outcome = record.outcome()
             if outcome in ("passed", "failed"):
                 seen.setdefault((label, record.identity), {}).setdefault(outcome, set()).add(name)
+    return seen
+
+
+def differing_outcomes(report: "Report") -> list[str]:
+    """Every test whose finished outcomes differ between the passes of one suite variant: a pass in one pass and a
+    failure in another means the outcome depends on width or order."""
     found = []
-    for (label, identity), outcomes in sorted(seen.items()):
+    for (label, identity), outcomes in sorted(finished_outcomes(report).items()):
         if len(outcomes) > 1:
             passed = ", ".join(sorted(outcomes["passed"]))
             failed = ", ".join(sorted(outcomes["failed"]))
