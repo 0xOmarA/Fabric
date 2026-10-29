@@ -191,6 +191,7 @@ Tests/FabricNetTests/SystemSleepTests.swift:system-time#1  # C-NET: TimeSource.s
 Tests/FabricNotifyTests/Ledger/Alerts/Support/AlertFixture.swift:clock-now#1  # P-STORE-COUNTS: real clock read
 Tests/FabricNotifyTests/Ledger/Alerts/Support/AlertFixture.swift:system-time#1  # P-STORE-COUNTS: TimeSource.system
 Tests/FabricNotifyTests/Ledger/InheritedGraceTests.swift:clock-now#1  # P-STORE-COUNTS: real clock read
+Tests/FabricNotifyTests/Ledger/NotifyMigrationTests.swift:clock-now#1  # P-STORE-COUNTS: real clock read
 Tests/FabricNotifyTests/Rings/RingLedgerTests.swift:clock-now#1  # S-CALLS: real clock read
 Tests/FabricNotifyTests/Support/LedgerFixture.swift:clock-now#1  # U-NOTIFY: real clock read
 Tests/FabricNotifyTests/Support/LedgerFixture.swift:system-time#1  # U-NOTIFY: TimeSource.system
