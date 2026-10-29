@@ -1831,8 +1831,9 @@ package enum MediaFailure: Error, Sendable, Equatable {
 
 /// When a failed fetch may run again.
 package enum MediaRetry: Sendable, Equatable {
-    /// At this instant (backoff), counted against the hourly budget.
-    case at(ContinuousClock.Instant)
+    /// At this reading of the repository's awake `OpenedClock` (backoff), counted against the hourly budget
+    /// (CR-W4-3, CR-W13-42).
+    case at(ClockReading)
     /// On the next network epoch (wake, path change).
     case afterNetworkChange
     /// Only on explicit user action (hash mismatch, unsupported format, too large).
@@ -1902,8 +1903,10 @@ running when the redaction arrived (MEDIA-09).
 Memory: `DecodedImageCache` (actor) costs entries by decoded bytes
 (`bytesPerRow × height`), cap `min(256 MiB, physical memory / 32)` for content
 plus a 32 MiB avatar pool; purges to 25% on a memory-pressure warning
-(`DispatchSource.makeMemoryPressureSource`), to zero on critical, and to 50%
-when the app is hidden. Nothing caches full-resolution decodes for timeline
+(`DispatchSource.makeMemoryPressureSource`, fed to the repository's purge loop
+as a `TrackedStream` by `MemoryPressureFeed.system()`; a composition without
+the system's events passes `MemoryPressureFeed.none()`, CR-W13-42), to zero on
+critical, and to 50% when the app is hidden. Nothing caches full-resolution decodes for timeline
 display (MEM-11).
 
 #### 1.5.4 Decoding
@@ -2440,8 +2443,9 @@ package protocol CallMediaEngine: Sendable {
     func shareScreen(_ session: MediaSessionID, _ selection: ScreenShareSelection) async throws(CallMediaFailure)
     /// Applies the peer's `sdp_stream_metadata` (CR-W14-36).
     func describeRemoteStreams(_ session: MediaSessionID, _ description: RemoteStreamDescription) async
-    /// Local candidates, gathering and connection states, remote stream changes, stats.
-    func events(_ session: MediaSessionID) -> AsyncStream<CallMediaEvent>
+    /// Local candidates, gathering and connection states, remote stream changes, stats; a `TrackedStream`, so the
+    /// registry's follower parks as a tracked wait (BB 3.7, CR-W13-42).
+    func events(_ session: MediaSessionID) -> TrackedStream<CallMediaEvent>
     /// Closes the peer connection and releases capture.
     func end(_ session: MediaSessionID) async
 }
@@ -2584,7 +2588,22 @@ package enum CallMediaFailure: Error, Sendable, Equatable {
   view), `localPreview`, `setStatisticsSampling`, `statistics`,
   `remoteVideoFrames` (also per view) and `resources` (CR-W14-36).
 - Stats: `statistics()` every 2 s only while the call window is visible
-  (quality indicator).
+  (quality indicator). The engine takes the composition's `TimeSource`
+  (`WebRTCCallEngine(configuration:time:)`, CR-W13-42): the quality sampler
+  and the synthetic capture are tick loops on its continuous clock, tracked
+  roots of its activity that the sampler and the capture own and cancel
+  (BB 6.4, 3.7), so a test on a manual clock sees exactly one sample after
+  exactly 2 s and exactly 31 synthetic frames in 1 s (frames are due on the
+  grid `n / 30` s after start and stamped with the point they were due at).
+  A late tick (a main-actor stall, or a machine sleep, which the continuous
+  clock counts) is followed by the first grid point after the clock's
+  reading, never by the ticks it missed: like the DispatchSource timers the
+  loops replaced, missed ticks merge into one, so a call window left open
+  across an hour of sleep takes one sample on wake, not 1,800, and the
+  synthetic capture draws no burst on the main actor (`TickGrid`).
+  WebRTC's statistics answer is an
+  `ExternalWait`; a sample answered after sampling paused is dropped. The
+  engine's event streams and `remoteVideoFrames` are `TrackedStream`s.
 
 #### 1.6.7 Call UI
 

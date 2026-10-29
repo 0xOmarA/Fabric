@@ -1,3 +1,5 @@
+internal import FabricCore
+
 /// The undelivered signalling sends of one session and the deadline they impose (ES 1.6.4, attack R1-IC-12).
 ///
 /// A send's 10 s counts from its first transmit attempt, never from submission: a send that waits for key
@@ -16,7 +18,7 @@ struct SignallingTracker: Sendable, Equatable {
     }
 
     /// Records a transmit attempt; only the first one starts the deadline.
-    mutating func attempted(_ ticket: SignalTicket, at now: CallInstant) {
+    mutating func attempted(_ ticket: SignalTicket, at now: ClockReading) {
         guard let signal = pending[ticket], case .notAttempted = signal.transmit else {
             return
         }
@@ -34,12 +36,12 @@ struct SignallingTracker: Sendable, Equatable {
     }
 
     /// The earliest instant at which a tracked send is late.
-    var deadline: CallInstant? {
+    var deadline: ClockReading? {
         pending.values.compactMap(\.deadline).min()
     }
 
     /// Whether a tracked send is late at `now`.
-    func isLate(at now: CallInstant) -> Bool {
+    func isLate(at now: ClockReading) -> Bool {
         deadline.map { $0 <= now } ?? false
     }
 }
@@ -59,7 +61,7 @@ enum DeliveryBound: Sendable, Equatable {
     /// Only the transmit deadline applies.
     case transmitOnly
     /// The send must be delivered by this instant (the end of the invite's lifetime).
-    case by(CallInstant)
+    case by(ClockReading)
 }
 
 /// One undelivered send.
@@ -72,13 +74,13 @@ private struct PendingSignal: Sendable, Equatable {
     let bound: DeliveryBound
 
     /// The instant it becomes late: 10 s after the first attempt, or the delivery bound, whichever is first.
-    var deadline: CallInstant? {
-        let transmitted: CallInstant? =
+    var deadline: ClockReading? {
+        let transmitted: ClockReading? =
             switch transmit {
             case .notAttempted: nil
             case .attempted(let since): since.advanced(by: SignallingTracker.transmitDeadline)
             }
-        let bounded: CallInstant? =
+        let bounded: ClockReading? =
             switch bound {
             case .transmitOnly: nil
             case .by(let instant): instant
@@ -92,5 +94,5 @@ private enum TransmitState: Sendable, Equatable {
     /// Still waiting (lane, key shares, identity gate).
     case notAttempted
     /// First issued at this instant.
-    case attempted(since: CallInstant)
+    case attempted(since: ClockReading)
 }

@@ -1,8 +1,11 @@
 # Allowlist of lint L23 (untracked concurrency; BB 1.7, 3.7). Files whose waits are on the real world on purpose:
-# the test harness, the test driver and the bench run real processes and the system clock, never a manual clock.
+# the test harness, the test driver and the bench run real processes and the system clock, never a manual clock; a
+# system event bridge (a device or memory-pressure observer) only feeds or changes state that a tracked wait reads.
 # One file per line, `path  # reason`; an entry that lifts no finding is itself a finding.
 Sources/FabricBench/E2EE/PreDecryptionScenarios.swift  # bench: measures real time and runs outside the gating suites (ES 1.13)
 Sources/FabricBench/EdgeAndSurface/NetScenarios.swift  # bench: measures real time and runs outside the gating suites (ES 1.13)
+Sources/FabricCallMedia/Capture/CameraCapture.swift  # camera connect and disconnect notifications: real devices, never opened under the automated capture policy (ES E5); they switch the camera and wake no tracked wait
+Sources/FabricMedia/Cache/MemoryPressureFeed.swift  # the system memory-pressure source feeding a TrackedStream: an outside stimulus that wakes the tracked purge loop, never a wait of its own; tests compose MemoryPressureFeed.none()
 Sources/FabricPresentation/Frame/NotificationObservation.swift  # the one NotificationCenter registration of FabricPresentation and FabricUI: synchronous main-actor handlers that apply a change of the system (bounds, key and occlusion state, activation, time zone, accessibility options), on which no task waits (BB 3.7, CR-W13-41)
 Sources/FabricTestDriver/Commands/CommandExecutor.swift  # test driver process: drives the real window server and app processes on the system clock (ES 1.13)
 Sources/FabricTestHarness/Instance/HarnessPool.swift  # test harness: waits on real processes, servers and sockets on the system clock by design (ES 1.13)
