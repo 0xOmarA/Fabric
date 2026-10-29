@@ -64,7 +64,7 @@ nonisolated package struct RegistrySessionFacts: SessionFactsSource {
     }
 
     /// The board's changes, by account.
-    package func restrictionChanges() -> AsyncStream<AccountKey> {
+    package func restrictionChanges() -> TrackedStream<AccountKey> {
         restrictions.changes()
     }
 
@@ -116,14 +116,12 @@ nonisolated package struct RegistrySessionFacts: SessionFactsSource {
 /// group.addTask { await board.follow(signals) }
 /// ```
 nonisolated package final class RestrictionBoard: Sendable {
-    /// What this process knows of each account.
-    private let reported: Mutex<[AccountKey: RestrictionFact]>
-    /// Each account whose fact changed.
-    private let changed = RuntimeBroadcast<AccountKey>()
+    /// What this process knows of each account, and the subscribers of its changes.
+    private let state: Mutex<RestrictionBoardState>
 
     /// A board that starts from the registry's `stored` locks.
     package init(stored: [AccountKey: AccountLock] = [:]) {
-        reported = Mutex(stored.mapValues { RestrictionFact.restricted(.locked, reason: $0.reason) })
+        state = Mutex(RestrictionBoardState(reported: stored.mapValues { RestrictionFact.restricted(.locked, reason: $0.reason) }))
     }
 
     /// What is known about `account`: unrestricted when nothing was reported.
@@ -133,13 +131,27 @@ nonisolated package final class RestrictionBoard: Sendable {
 
     /// What this process reported for `account`, none when it reported nothing.
     package func report(of account: AccountKey) -> RestrictionFact? {
-        reported.withLock { $0[account] }
+        state.withLock { $0.reported[account] }
     }
 
-    /// Every account whose fact changes after the call.
-    package func changes() -> AsyncStream<AccountKey> {
-        changed.subscribe()
+    /// Every account whose fact changes after the call, buffering the newest 64 (backbone 3.7, CR-W13-41: a tracked
+    /// stream, so a model's listener parked on it is idle to a manual clock).
+    package func changes() -> TrackedStream<AccountKey> {
+        let pair = TrackedStream<AccountKey>.makeStream(bufferingPolicy: .bufferingNewest(Self.buffer))
+        let continuation = pair.continuation
+        let number = state.withLock { state in
+            state.lastSubscriber &+= 1
+            state.subscribers[state.lastSubscriber] = continuation
+            return state.lastSubscriber
+        }
+        continuation.onTermination = { [weak self] _ in
+            _ = self?.state.withLock { $0.subscribers.removeValue(forKey: number) }
+        }
+        return pair.stream
     }
+
+    /// How many changes a subscriber that does not read keeps before dropping the oldest.
+    private static let buffer = 64
 
     /// Applies one signal of the process's restriction reports.
     package func apply(_ signal: AccountRestrictionSignal) {
@@ -158,13 +170,25 @@ nonisolated package final class RestrictionBoard: Sendable {
 
     /// Records `fact` for `account`, announcing a change.
     private func set(_ fact: RestrictionFact, for account: AccountKey) {
-        let before = reported.withLock { reported -> RestrictionFact? in
-            defer { reported[account] = fact }
-            return reported[account]
+        let subscribers = state.withLock { state -> [TrackedStream<AccountKey>.Continuation] in
+            guard state.reported[account] != fact else {
+                return []
+            }
+            state.reported[account] = fact
+            return Array(state.subscribers.values)
         }
-        guard before != fact else {
-            return
+        for subscriber in subscribers {
+            subscriber.yield(account)
         }
-        changed.publish(account)
     }
+}
+
+/// What a `RestrictionBoard` holds.
+nonisolated private struct RestrictionBoardState: Sendable {
+    /// What this process knows of each account.
+    var reported: [AccountKey: RestrictionFact]
+    /// The change streams by number.
+    var subscribers: [UInt64: TrackedStream<AccountKey>.Continuation] = [:]
+    /// The number of the last subscriber.
+    var lastSubscriber: UInt64 = 0
 }
