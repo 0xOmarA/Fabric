@@ -21,8 +21,8 @@ import Testing
 /// send's `checkLimits` step before any media ID or byte is asked for. Under the limit, or with no limit stated, the file
 /// uploads. Weaker oracle: the homeserver's answers are scripted as a spec-following server sends them.
 ///
-/// No wait has a clock or a time limit: a test waits for the account's ownership, for commits (`CommitWait`) or for the
-/// write on the wire (`firstWrite(under:)`).
+/// No wait has a clock or a time limit: a test waits for the account's ownership, for commits (`CommitWait`) or, once a
+/// file was staged, for the write on the wire (`firstWrite(under:)`).
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct UploadLimitCompositionTests {
@@ -37,10 +37,12 @@ struct UploadLimitCompositionTests {
 
     /// The server states 1000 bytes: the composer's 2000-byte file is refused as too large before anything is staged,
     /// and a 2000-byte file already staged ends blocked with the limit; no media ID is created and nothing is uploaded.
+    /// The server would refuse such an upload `413 M_TOO_LARGE`, so a file let through ends failed instead.
     @Test func fileOverTheServersLimitIsBlockedBeforeUpload() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1) { scene, _ in
             scene.transport.answer(.get, Self.configPath, status: 200, body: #"{"m.upload.size":1000}"#)
+            Self.scriptUploads(scene.transport, uploadStatus: 413, uploadBody: #"{"errcode":"M_TOO_LARGE","error":"too large"}"#)
         }
         await open.waitUntilOwned()
         let surface = open.session.surface
@@ -78,7 +80,7 @@ struct UploadLimitCompositionTests {
         // Act
         let prepared = await MediaSends(media: surface.media, sends: surface.sends)
             .send(.bytes(Data(repeating: 7, count: 500), name: "small.bin"), in: Self.room, thread: .main)
-        let upload = await open.scene.transport.firstWrite(under: Self.uploadPrefix + "/")
+        let upload = prepared == .sent ? await open.scene.transport.firstWrite(under: Self.uploadPrefix + "/") : nil
         await open.close()
 
         // Assert
@@ -102,7 +104,7 @@ struct UploadLimitCompositionTests {
         // Act
         let prepared = await MediaSends(media: surface.media, sends: surface.sends)
             .send(.bytes(Data(repeating: 7, count: 2_000), name: "big.bin"), in: Self.room, thread: .main)
-        let upload = await open.scene.transport.firstWrite(under: Self.uploadPrefix + "/")
+        let upload = prepared == .sent ? await open.scene.transport.firstWrite(under: Self.uploadPrefix + "/") : nil
         await open.close()
 
         // Assert
@@ -111,10 +113,13 @@ struct UploadLimitCompositionTests {
         #expect(upload?.method == .put)
     }
 
-    /// Answers `create`, the upload to the created ID and the message's `PUT` as a server that takes them.
-    static func scriptUploads(_ transport: CountingTransport) {
+    /// Answers `create`, the upload to the created ID (`uploadStatus` with `uploadBody`, taken unless said otherwise) and
+    /// the message's `PUT` as a server that takes them.
+    static func scriptUploads(
+        _ transport: CountingTransport, uploadStatus: Int = 200, uploadBody: String = #"{"content_uri":"mxc://fabric.test/upload1"}"#
+    ) {
         transport.answer(.post, createPath, status: 200, body: #"{"content_uri":"mxc://fabric.test/upload1"}"#)
-        transport.answer(.put, pathPrefix: uploadPrefix + "/", status: 200, body: #"{"content_uri":"mxc://fabric.test/upload1"}"#)
+        transport.answer(.put, pathPrefix: uploadPrefix + "/", status: uploadStatus, body: uploadBody)
         transport.answer(.put, pathPrefix: "/_matrix/client/v3/rooms/\(room.rawValue)/send/", status: 200, body: #"{"event_id":"$file:fabric.test"}"#)
     }
 
