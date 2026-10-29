@@ -9,8 +9,11 @@ import Testing
 /// The reset probe of the sign-in sheet's methods page (DESIGN 3.22's probe rule, decision 15): sent once the server
 /// is discovered and only for a page with the password method, waited for in step 1, bounded to 5 s, retried after a
 /// temporary answer on its schedule while the link waits disabled, and kept for the server once definitive. The clock
-/// is the test's, so every deadline passes exactly when the test advances it, and `pendingDelays` tells the probe's
-/// 5 s bound from a retry's delay before the test moves time.
+/// is the test's, so every deadline passes exactly when the test advances it: each test waits for the sleeps it expects
+/// to park or drop (`sleepers(_:)`) and for the calls it expects (`untilCalls(_:)`), reads the delay each sleep parked
+/// with (`pendingDelays`), and advances by it, so a wrong delay fails an assertion instead of leaving a wait open. A
+/// probe bounded by the 5 s limit answers only once that limit's sleep parked, so every bounded probe parks exactly one
+/// sleep before its retry's delay and `parks(_:)` names the sleep a test reads.
 @MainActor
 struct ResetProbeTests {
     /// The account the scripted completion would create.
@@ -67,7 +70,9 @@ struct ResetProbeTests {
         // Arrange
         let clock = ManualTestClock()
         let answer = Gate()
+        let arrived = Gate()
         let harness = Self.sheet(profile: Self.passwordServer, clock: clock) { _ in
+            await arrived.open()
             await answer.wait()
             return .offered(.phone)
         }
@@ -76,7 +81,7 @@ struct ResetProbeTests {
 
         // Act
         model.submitServer("example.org")
-        await yieldUntil { harness.backend.calls.count == 2 }
+        await arrived.wait()
         let waiting = model.state
         await answer.open()
         let first = await awaitState(of: model) { if case .choosing = $0 { true } else { false } }
@@ -110,18 +115,24 @@ struct ResetProbeTests {
         }
         let model = harness.model
         model.submitServer("example.org")
-        await yieldUntil { clock.pendingDelays == [.seconds(5)] && never.sleeperCount == 1 }
+        await never.sleepers(1)
+        await clock.sleepers(1)
+        let limit = clock.pendingDelays
 
         // Act
-        clock.advance(by: .milliseconds(4_999))
+        clock.advance(by: (limit.first ?? .zero) - .milliseconds(1))
         let beforeTheLimit = model.state
         clock.advance(by: .milliseconds(1))
         let timedOut = await awaitState(of: model) { if case .choosing = $0 { true } else { false } }
-        await yieldUntil { clock.pendingDelays == [.seconds(5)] && never.sleeperCount == 0 }
-        clock.advance(by: .seconds(5))
-        await yieldUntil { harness.backend.calls.count == 3 }
+        await never.sleepers(0)
+        await clock.sleepers(1)
+        let retry = clock.pendingDelays
+        clock.advance(by: retry.first ?? .zero)
+        await harness.backend.untilCalls(3)
 
         // Assert
+        #expect(limit == [.seconds(5)])
+        #expect(retry == [.seconds(5)])
         #expect(beforeTheLimit == .discovering)
         #expect(timedOut == .choosing(Self.page(.temporary(.unavailable)), nil))
         #expect(Self.page(.temporary(.unavailable)).passwordReset == .checking)
@@ -134,31 +145,35 @@ struct ResetProbeTests {
     @Test func temporaryAnswersAreRetriedAfter5And15And45SecondsThenTheLinkGivesUp() async throws {
         // Arrange
         let clock = ManualTestClock()
-        let harness = Self.sheet(profile: Self.passwordServer, clock: clock) { _ in .temporary(.unavailable) }
+        let harness = Self.sheet(profile: Self.passwordServer, clock: clock) { _ in
+            await clock.sleepers(1)
+            return .temporary(.unavailable)
+        }
         let model = harness.model
         model.submitServer("example.org")
         _ = await awaitState(of: model) { if case .choosing = $0 { true } else { false } }
 
         // Act
-        var remaining: [[Duration]] = []
-        for (sent, delay) in [Duration.seconds(5), .seconds(15), .seconds(45)].enumerated() {
-            await yieldUntil { clock.pendingDelays == [delay] }
-            clock.advance(by: delay - .milliseconds(1))
-            remaining.append(clock.pendingDelays)
-            clock.advance(by: .milliseconds(1))
-            await yieldUntil { harness.backend.calls.count == sent + 3 }
+        var delays: [[Duration]] = []
+        for sent in 0..<3 {
+            await clock.parks(2 * sent + 2)
+            let pending = clock.pendingDelays
+            delays.append(pending)
+            clock.advance(by: pending.first ?? .zero)
+            await harness.backend.untilCalls(sent + 3)
         }
-        let gaveUp = await awaitState(of: model) { $0 == .choosing(Self.page(.temporary(.unavailable), gaveUp: true), nil) }
-        await yieldUntil { model.runningTasks == 0 }
+        let gaveUp = await awaitState(of: model) { if case .choosing(let options, _) = $0 { !options.passwordReset.isChecking } else { false } }
+        let runningAfterGivingUp = model.runningTasks
         let pendingAfterGivingUp = clock.pendingDelays
         model.chooseAnotherServer()
         model.submitServer("example.org")
-        await yieldUntil { harness.backend.calls.count == 7 }
+        await harness.backend.untilCalls(7)
 
         // Assert
-        #expect(remaining == [[.milliseconds(1)], [.milliseconds(1)], [.milliseconds(1)]])
+        #expect(delays == [[.seconds(5)], [.seconds(15)], [.seconds(45)]])
         #expect(gaveUp == .choosing(Self.page(.temporary(.unavailable), gaveUp: true), nil))
         #expect(Self.page(.temporary(.unavailable), gaveUp: true).passwordReset == .didNotAnswer)
+        #expect(runningAfterGivingUp == 0)
         #expect(pendingAfterGivingUp.isEmpty)
         #expect(Self.immediateProbes(harness.backend) == 5)
     }
@@ -177,16 +192,22 @@ struct ResetProbeTests {
                 await refusal.wait()
                 throw .wrongCredentials
             },
-            probe: { _ in answers.next() })
+            probe: { whenOffline in
+                if whenOffline == .failImmediately {
+                    await clock.sleepers(1)
+                }
+                return answers.next()
+            })
         let model = harness.model
         model.submitServer("example.org")
         _ = await awaitState(of: model) { if case .choosing = $0 { true } else { false } }
-        await yieldUntil { clock.pendingDelays == [.seconds(30)] }
+        await clock.parks(2)
+        let scheduled = clock.pendingDelays
         model.signIn(user: "ada", password: "pw")
-        await yieldUntil { harness.backend.calls.count == 3 }
+        await harness.backend.untilCalls(3)
 
         // Act
-        clock.advance(by: .seconds(29))
+        clock.advance(by: (scheduled.first ?? .zero) - .seconds(1))
         let remaining = clock.pendingDelays
         clock.advance(by: .seconds(1))
         let enabledWhileWorking = await awaitState(of: model) { $0 == .working(Self.page(.offered(.email)), .password) }
@@ -194,6 +215,7 @@ struct ResetProbeTests {
         let refused = await awaitState(of: model) { if case .choosing(_, .some) = $0 { true } else { false } }
 
         // Assert
+        #expect(scheduled == [.seconds(30)])
         #expect(remaining == [.seconds(1)])
         #expect(
             harness.backend.calls.dropFirst() == [

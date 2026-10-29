@@ -159,7 +159,7 @@ struct LoginTokenModelTests {
         let model = await Self.model(issuer, clock: clock)
         model.generate()
         let limited = await awaitState(of: model) { if case .rateLimited = $0.activity { true } else { false } }
-        await yieldUntil { clock.sleeperCount == 1 }
+        await clock.sleepers(1)
 
         // Act
         model.generate()
@@ -168,7 +168,7 @@ struct LoginTokenModelTests {
         let requestsWhileWaiting = issuer.requestCount
         clock.advance(by: .seconds(29))
         let lastSecond = await awaitState(of: model) { $0.activity == .rateLimited(remaining: .seconds(1)) }
-        await yieldUntil { clock.sleeperCount == 1 }
+        await clock.sleepers(1)
         clock.advance(by: .seconds(1))
         let waited = await awaitState(of: model) { $0.activity == .idle }
         model.generate()
@@ -192,21 +192,22 @@ struct LoginTokenModelTests {
         let model = await Self.model(issuer, clock: clock)
         model.generate()
         let shown = await awaitState(of: model) { if case .showing = $0.activity { true } else { false } }
-        await yieldUntil { clock.sleeperCount == 1 }
+        await clock.sleepers(1)
 
         // Act
         clock.advance(by: .seconds(119))
         let lastSecond = await awaitState(of: model) { $0.activity == .showing(Self.token, remaining: .seconds(1)) }
-        await yieldUntil { clock.sleeperCount == 1 }
+        await clock.sleepers(1)
         clock.advance(by: .seconds(1))
         let ended = await awaitState(of: model) { $0.activity == .expired }
-        await yieldUntil { model.runningTasks == 1 }
+        let running = model.runningTasks
 
         // Assert
         #expect(shown.activity == .showing(Self.token, remaining: .seconds(120)))
         #expect(lastSecond.activity == .showing(Self.token, remaining: .seconds(1)))
         #expect(ended == LoginTokenState(availability: .available, activity: .expired))
-        #expect(model.runningTasks == 1)
+        #expect(running == 1)
+        #expect(clock.sleeperCount == 0)
     }
 
     /// The server's password stage is asked through the shared authentication sheet; the password the user enters
@@ -298,13 +299,13 @@ struct LoginTokenModelTests {
 
         // Act
         model.dismiss()
-        await yieldUntil { model.runningTasks == 1 }
+        let running = model.runningTasks
         issuer.report(.unavailable(.disabled))
         let followed = await awaitState(of: model) { !$0.availability.isAvailable }
 
         // Assert
         #expect(followed == LoginTokenState(availability: .unavailable(.disabled), activity: .idle))
-        #expect(model.runningTasks == 1)
+        #expect(running == 1)
         #expect(clock.sleeperCount == 0)
     }
 }

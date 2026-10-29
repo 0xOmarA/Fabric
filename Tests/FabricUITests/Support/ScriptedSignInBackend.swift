@@ -104,8 +104,8 @@ final class ScriptedSignInBackend: SignInBackend, Sendable {
 
     /// The scripted answers.
     private let script: Script
-    /// The calls so far.
-    private let log = Mutex<[BackendCall]>([])
+    /// The calls so far and the tests waiting for a number of them.
+    private let log = Mutex(CallLog())
 
     /// A backend answering by `script`.
     init(_ script: Script) {
@@ -114,12 +114,42 @@ final class ScriptedSignInBackend: SignInBackend, Sendable {
 
     /// The calls so far, in order.
     var calls: [BackendCall] {
-        log.withLock { $0 }
+        log.withLock { $0.calls }
+    }
+
+    /// Returns once the backend received at least `count` calls, so a test waits for the call itself (an event, never
+    /// a poll) before it reads `calls` or moves the clock.
+    func untilCalls(_ count: Int) async {
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            let reached = log.withLock { log -> Bool in
+                guard log.calls.count < count else {
+                    return true
+                }
+                log.waiters.append(CallWaiter(count: count, continuation: continuation))
+                return false
+            }
+            if reached {
+                continuation.resume()
+            }
+        }
+    }
+
+    /// Records `call` and releases the tests waiting for this many calls.
+    private func record(_ call: BackendCall) {
+        let released = log.withLock { log -> [CheckedContinuation<Void, Never>] in
+            log.calls.append(call)
+            let reached = log.waiters.filter { $0.count <= log.calls.count }
+            log.waiters.removeAll { $0.count <= log.calls.count }
+            return reached.map(\.continuation)
+        }
+        for continuation in released {
+            continuation.resume()
+        }
     }
 
     /// Records and answers discovery.
     func discover(_ input: DiscoveryInput) async -> DiscoveryOutcome {
-        log.withLock { $0.append(.discover(input)) }
+        record(.discover(input))
         return await script.discovery(input)
     }
 
@@ -127,7 +157,7 @@ final class ScriptedSignInBackend: SignInBackend, Sendable {
     func signIn(user: UserIdentifier, password: Passphrase, on homeserver: HomeserverURL, deviceName: String?) async throws(SignInFailure)
         -> SignedInSession
     {
-        log.withLock { $0.append(.password(user)) }
+        record(.password(user))
         return try await script.password()
     }
 
@@ -135,7 +165,7 @@ final class ScriptedSignInBackend: SignInBackend, Sendable {
     func signInWithSSO(on homeserver: HomeserverURL, provider: SSOProvider, intent: AuthorizationIntent, deviceName: String?) async throws(SignInFailure)
         -> SignedInSession
     {
-        log.withLock { $0.append(.singleSignOn(provider)) }
+        record(.singleSignOn(provider))
         return try await script.singleSignOn()
     }
 
@@ -143,7 +173,7 @@ final class ScriptedSignInBackend: SignInBackend, Sendable {
     func signInWithOAuth(metadata: AuthServerMetadata, on homeserver: HomeserverURL, intent: AuthorizationIntent) async throws(OAuthFailure)
         -> SignedInSession
     {
-        log.withLock { $0.append(.oauth(intent)) }
+        record(.oauth(intent))
         return try await script.oauth()
     }
 
@@ -151,13 +181,13 @@ final class ScriptedSignInBackend: SignInBackend, Sendable {
     func signInWithDeviceGrant(metadata: AuthServerMetadata, on homeserver: HomeserverURL, presenter: any DeviceGrantPresenter) async throws(OAuthFailure)
         -> SignedInSession
     {
-        log.withLock { $0.append(.deviceGrant) }
+        record(.deviceGrant)
         return try await script.deviceGrant(presenter)
     }
 
     /// Records and answers a guest registration.
     func signInAsGuest(on homeserver: HomeserverURL, deviceName: String?) async throws(SignInFailure) -> GuestSession {
-        log.withLock { $0.append(.guest) }
+        record(.guest)
         return try await script.guest()
     }
 
@@ -165,37 +195,37 @@ final class ScriptedSignInBackend: SignInBackend, Sendable {
     func register(username: String, password: StrongPassword, on homeserver: HomeserverURL, deviceName: String?, responder: any UIAResponder)
         async throws(SignInFailure) -> SignedInSession
     {
-        log.withLock { $0.append(.register(username)) }
+        record(.register(username))
         return try await script.register(responder)
     }
 
     /// Records and answers an availability check.
     func usernameIsAvailable(_ username: String, on homeserver: HomeserverURL) async throws(NetworkFailure) -> Bool {
-        log.withLock { $0.append(.availability(username)) }
+        record(.availability(username))
         return try await script.availability()
     }
 
     /// Records and answers a registration-token validity check.
     func registrationTokenIsValid(_ token: String, on homeserver: HomeserverURL) async throws(NetworkFailure) -> Bool {
-        log.withLock { $0.append(.tokenValidity(token)) }
+        record(.tokenValidity(token))
         return try await script.tokenValidity(token)
     }
 
     /// Records and answers a reset probe.
     func probePasswordReset(on homeserver: HomeserverURL, whenOffline: OfflineBehavior) async -> ResetProbeAnswer {
-        log.withLock { $0.append(.resetProbe(whenOffline)) }
+        record(.resetProbe(whenOffline))
         return await script.resetProbe(whenOffline)
     }
 
     /// Records and answers a reset link or code request.
     func requestPasswordReset(_ contact: ResetContact, hosts: ValidationHosts) async throws(NetworkFailure) -> PasswordResetRequest {
-        log.withLock { $0.append(.resetRequest(contact)) }
+        record(.resetRequest(contact))
         return try await script.resetRequest(contact, hosts)
     }
 
     /// Records and answers a reset code submission.
     func submitPasswordResetCode(_ code: ValidationCode, for session: PasswordResetSession) async throws(NetworkFailure) -> TokenSubmission {
-        log.withLock { $0.append(.resetCode(code.revealForSubmission())) }
+        record(.resetCode(code.revealForSubmission()))
         return try await script.resetCode(session)
     }
 
@@ -203,13 +233,13 @@ final class ScriptedSignInBackend: SignInBackend, Sendable {
     func resetPassword(_ session: PasswordResetSession, to newPassword: StrongPassword, otherSessions: OtherSessions) async throws(NetworkFailure)
         -> PasswordResetOutcome
     {
-        log.withLock { $0.append(.reset(newPassword.passphrase.revealForAuthentication(), otherSessions)) }
+        record(.reset(newPassword.passphrase.revealForAuthentication(), otherSessions))
         return try await script.reset(session)
     }
 
     /// Records and answers a sign-in with a login token.
     func signIn(loginToken: String, on homeserver: HomeserverURL, deviceName: String?) async throws(SignInFailure) -> SignedInSession {
-        log.withLock { $0.append(.loginToken(loginToken)) }
+        record(.loginToken(loginToken))
         return try await script.loginToken(loginToken)
     }
 }
@@ -253,4 +283,20 @@ final class ScriptedAccountCompletion: AccountCompleting, Sendable {
         await gate?.wait()
         return try result.get()
     }
+}
+
+/// The calls a scripted backend received and the tests waiting for a number of them.
+private struct CallLog {
+    /// The calls, in order.
+    var calls: [BackendCall] = []
+    /// The tests waiting until the log holds a number of calls.
+    var waiters: [CallWaiter] = []
+}
+
+/// A test waiting until a scripted backend received `count` calls.
+private struct CallWaiter {
+    /// The number of calls it waits for.
+    let count: Int
+    /// How to wake it.
+    let continuation: CheckedContinuation<Void, Never>
 }

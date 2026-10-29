@@ -33,6 +33,38 @@ final class ManualTestClock: Clock, Sendable {
         var sleepers: [Int: Sleeper] = [:]
         /// Sleepers cancelled before they parked.
         var cancelledEarly: Set<Int> = []
+        /// The tests waiting for a number of sleepers.
+        var countWaiters: [CountWaiter] = []
+        /// How many sleeps parked since the clock was made.
+        var parks = 0
+        /// The tests waiting for a number of parked sleeps.
+        var parkWaiters: [CountWaiter] = []
+
+        /// Counts a parked sleep and takes the waits it completes: those for the new number of sleepers and those for
+        /// at most the new number of parks.
+        mutating func parked() -> [CheckedContinuation<Void, Never>] {
+            parks += 1
+            let total = parks
+            let reached = parkWaiters.filter { $0.count <= total }
+            parkWaiters.removeAll { $0.count <= total }
+            return reached.map(\.continuation) + reachedCount()
+        }
+
+        /// Takes the waits for the current number of sleepers, which their caller resumes outside the lock.
+        mutating func reachedCount() -> [CheckedContinuation<Void, Never>] {
+            let count = sleepers.count
+            let reached = countWaiters.filter { $0.count == count }
+            countWaiters.removeAll { $0.count == count }
+            return reached.map(\.continuation)
+        }
+    }
+
+    /// A test waiting until exactly `count` tasks wait for their instant, or until `count` sleeps parked.
+    private struct CountWaiter {
+        /// The number it waits for.
+        let count: Int
+        /// How to wake it.
+        let continuation: CheckedContinuation<Void, Never>
     }
 
     /// A parked sleeper.
@@ -49,8 +81,8 @@ final class ManualTestClock: Clock, Sendable {
         case cancelled
         /// Its instant already passed.
         case due
-        /// It waits.
-        case parked
+        /// It waits; the tests waiting for the new number of sleepers are released.
+        case parked([CheckedContinuation<Void, Never>])
     }
 
     /// The timeline.
@@ -93,38 +125,91 @@ final class ManualTestClock: Clock, Sendable {
                         return .due
                     }
                     state.sleepers[id] = Sleeper(deadline: deadline.offset, continuation: continuation)
-                    return .parked
+                    return .parked(state.parked())
                 }
                 switch arrival {
                 case .cancelled: continuation.resume(throwing: CancellationError())
                 case .due: continuation.resume()
-                case .parked: break
+                case .parked(let released): released.forEach { $0.resume() }
                 }
             }
         } onCancel: {
-            let parked = state.withLock { state -> CheckedContinuation<Void, any Error>? in
+            let woken = state.withLock { state -> CancelledSleep? in
                 if let sleeper = state.sleepers.removeValue(forKey: id) {
-                    return sleeper.continuation
+                    return CancelledSleep(sleeper: sleeper.continuation, released: state.reachedCount())
                 }
                 state.cancelledEarly.insert(id)
                 return nil
             }
-            parked?.resume(throwing: CancellationError())
+            woken?.sleeper.resume(throwing: CancellationError())
+            woken?.released.forEach { $0.resume() }
+        }
+    }
+
+    /// Returns once exactly `count` tasks wait for their instant, so a test moves the timeline only after the code
+    /// under test parked its sleeps or dropped them (an event, never a poll).
+    func sleepers(_ count: Int) async {
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            let reached = state.withLock { state -> Bool in
+                guard state.sleepers.count != count else {
+                    return true
+                }
+                state.countWaiters.append(CountWaiter(count: count, continuation: continuation))
+                return false
+            }
+            if reached {
+                continuation.resume()
+            }
+        }
+    }
+
+    /// Returns once `total` sleeps have parked since the clock was made, so a test that knows the order in which the
+    /// code under test sleeps reads `pendingDelays` right after a given sleep parked, even when a shorter-lived sleep
+    /// parked and was dropped before it.
+    func parks(_ total: Int) async {
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            let reached = state.withLock { state -> Bool in
+                guard state.parks < total else {
+                    return true
+                }
+                state.parkWaiters.append(CountWaiter(count: total, continuation: continuation))
+                return false
+            }
+            if reached {
+                continuation.resume()
+            }
         }
     }
 
     /// Moves the timeline forward and wakes every sleeper whose instant has come.
     func advance(by duration: Duration) {
-        let due = state.withLock { state -> [CheckedContinuation<Void, any Error>] in
+        let woken = state.withLock { state -> AdvanceWake in
             state.now += duration
             let ready = state.sleepers.filter { $0.value.deadline <= state.now }
             for id in ready.keys {
                 state.sleepers[id] = nil
             }
-            return ready.values.map(\.continuation)
+            return AdvanceWake(due: ready.values.map(\.continuation), released: ready.isEmpty ? [] : state.reachedCount())
         }
-        for continuation in due {
+        for continuation in woken.due {
             continuation.resume()
         }
+        woken.released.forEach { $0.resume() }
+    }
+
+    /// A sleep cancelled while parked and the tests waiting for the number of sleepers it left.
+    private struct CancelledSleep {
+        /// The cancelled sleeper.
+        let sleeper: CheckedContinuation<Void, any Error>
+        /// The released count waits.
+        let released: [CheckedContinuation<Void, Never>]
+    }
+
+    /// The sleepers an advance woke and the tests waiting for the number of sleepers it left.
+    private struct AdvanceWake {
+        /// The woken sleepers.
+        let due: [CheckedContinuation<Void, any Error>]
+        /// The released count waits.
+        let released: [CheckedContinuation<Void, Never>]
     }
 }
