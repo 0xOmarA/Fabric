@@ -6,8 +6,9 @@ import FabricTestHarness
 
 /// Self-tests of the multiplexed fault proxy (ES 1.13.3) on an in-process `CannedUpstream`: the listeners of one host
 /// keep their rules, counters and credentials apart, waits run on the listener's virtual clock, the listener reports
-/// its open and parked requests, and stopping cancels what is in flight at once. No tuwunel and no real-time wait:
-/// every wait is a proxy answer to `await_pending`, `await_parked` or `await_finished`, or a client's own answer.
+/// its open and parked requests, and stopping cancels what is in flight at once. No real-time wait: every wait is a
+/// proxy answer to `await_pending`, `await_parked` or `await_finished`, or a client's own answer. Only the tenant test
+/// uses tuwunel (a farm server), since the tokens it guards are the ones the tenant's registrations issue.
 struct ProxyListenerTests {
     /// A held request is open and parked while it waits for its release; once released and written back, the listener
     /// reports nothing open and the log shows the forwarded answer, finished.
@@ -194,6 +195,33 @@ struct ProxyListenerTests {
             #expect(counters.foreignToken == 1)
             #expect(fixture.upstream.requests.map { $0.headers["authorization"] } == ["Bearer token-mine"])
         }
+    }
+
+    /// Two tenants of one farm server each open their listener before registering a user: each registration is
+    /// claimed for its tenant, so the first tenant's listener refuses the second tenant's user and forwards its own.
+    @Test func tenantListenerRefusesTheUserAnotherTenantRegisteredAfterItOpened() async throws {
+        // Arrange
+        let mine = try await ServerFarm.shared.tenant()
+        let theirs = try await ServerFarm.shared.tenant()
+        let proxy = try await mine.proxy(clock: .virtual)
+        let theirProxy = try await theirs.proxy(clock: .virtual)
+        let alice = try await mine.registerUser(prefix: "alice")
+        let bob = try await theirs.registerUser(prefix: "bob")
+        let whoami = RawAdminRequest(method: .get, path: "/_matrix/client/v3/account/whoami")
+        let client = HarnessHTTP(baseURL: proxy.url)
+
+        // Act
+        let foreign = try await client.send(whoami, bearer: bob.accessToken)
+        let own = try await client.send(whoami, bearer: alice.accessToken)
+        let counters = try await proxy.counters()
+        await proxy.stop()
+        await theirProxy.stop()
+
+        // Assert
+        #expect(foreign.status == 500)
+        #expect(own.status == 200)
+        #expect(counters.foreignToken == 1)
+        #expect(counters.requests == ["GET /_matrix/client/v3/account/whoami": 2])
     }
 
     /// A frozen listener parks an arriving request before forwarding it, as a stopped server would leave it; the thaw
