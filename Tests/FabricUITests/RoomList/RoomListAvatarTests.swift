@@ -12,7 +12,7 @@ import Testing
 /// The room list's avatars (ES 1.8.4): a row of a room with an avatar asks the avatar images for it and shows the
 /// image once decoded, a room without one asks nothing and keeps its initial.
 @MainActor
-@Suite(.serialized, .scratchDirectory, .timeLimit(.minutes(1)))
+@Suite(.serialized, .scratchDirectory)
 struct RoomListAvatarTests {
     /// A room with `m.room.avatar` shows its image in its row; a room without keeps the initial.
     @Test func rowOfARoomWithAnAvatarShowsTheDecodedImage() async throws {

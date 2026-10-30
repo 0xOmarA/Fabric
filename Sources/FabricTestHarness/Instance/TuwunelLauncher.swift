@@ -8,7 +8,8 @@ internal import Foundation
 /// then exactly one `GET /_matrix/client/versions`, which must answer 200. Both are events, not polls: the line is
 /// awaited as tuwunel appends it to its log (`ProcessOutput.watchedLog`), and the server's exit ends that wait with
 /// its log tail. Once tuwunel logs the line its socket listens, so the one request is answered; there is no
-/// deadline and no retry, and a server that hangs while starting is the test's guard's to report.
+/// deadline and no retry, and a server that hangs while starting is a hang the runner's no-progress watchdog
+/// reports, naming this wait (`PendingWaits`).
 struct TuwunelLauncher: Sendable {
     /// Where tuwunel and the other tools are.
     let environment: HarnessEnvironment

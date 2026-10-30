@@ -80,6 +80,35 @@ struct RunnerHangGuardTests {
         #expect(report.hang?.stoppedWith == "SIGTERM")
         #expect(report.failures.contains { $0.hasPrefix("unit: HANG: no test ended for 86400 s") })
     }
+
+    /// Without an injected interval the watchdog waits five minutes for a test to end, and an hour in the design
+    /// suite, whose renders take minutes inside one test.
+    @Test(arguments: [DefaultInterval(suite: "unit", seconds: 300), DefaultInterval(suite: "design", seconds: 3600)])
+    func watchdogIntervalDefaultsToFiveMinutesAndAnHourForDesign(expected: DefaultInterval) throws {
+        // Arrange
+        let repository = try RunnerStandIns.make()
+        defer { try? FileManager.default.removeItem(at: repository.scratch) }
+        let hang = try HangingSwift(in: repository, mode: "honouring-term", intervalSeconds: nil)
+
+        // Act
+        let run = try Tooling.run(repository.runner, arguments: [expected.suite], environment: hang.environment)
+        let report = try HangReport.latest(in: repository)
+
+        // Assert
+        #expect(run.status == 1)
+        #expect(report.hang?.intervalSeconds == expected.seconds)
+    }
+}
+
+/// A suite and the watchdog interval it runs under by default.
+struct DefaultInterval: Sendable, CustomTestStringConvertible {
+    /// The suite of scripts/test.sh.
+    let suite: String
+    /// Its interval in seconds.
+    let seconds: Int
+
+    /// The suite's name, for the case's name.
+    var testDescription: String { suite }
 }
 
 /// The stand-in environment of a run whose `swift test` never exits: the recorded Beta bundle, ended, and the Alpha
@@ -90,8 +119,9 @@ struct HangingSwift {
     let environment: [String: String]
 
     /// Writes the streams, the journal and the FIFO into the repository's scratch folder; `mode` is the stand-in's
-    /// `FAKE_SWIFT_HANGS` and `graceSeconds` the watchdog's grace.
-    init(in repository: RunnerStandIns, mode: String, graceSeconds: Int = 0) throws {
+    /// `FAKE_SWIFT_HANGS`, `graceSeconds` the watchdog's grace and `intervalSeconds` its interval (the runner's
+    /// default when nil).
+    init(in repository: RunnerStandIns, mode: String, graceSeconds: Int = 0, intervalSeconds: Int? = 86400) throws {
         let recorded = try EventStream.recorded("recorded-parallel")
         let streams = repository.scratch.appending(path: "hang-streams", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: streams, withIntermediateDirectories: true)
@@ -119,11 +149,13 @@ struct HangingSwift {
         }
         try repository.classify("RecorderBetaTests", as: "unit")
         try repository.classify("RecorderAlphaTests", as: "unit")
+        // An empty interval is the runner's default, whatever the test process inherited.
         environment = repository.environment.merging([
             "FAKE_SWIFT_HANGS": mode, "FAKE_SWIFT_HANG_STREAMS": streams.path(percentEncoded: false),
             "FAKE_SWIFT_HANG_WAITS": journal.path(percentEncoded: false),
             "FAKE_SWIFT_HANG_BLOCK": block.path(percentEncoded: false),
-            "FABRIC_WATCHDOG_SECONDS": "86400", "FABRIC_WATCHDOG_GRACE_SECONDS": String(graceSeconds),
+            "FABRIC_WATCHDOG_SECONDS": intervalSeconds.map(String.init) ?? "",
+            "FABRIC_WATCHDOG_GRACE_SECONDS": String(graceSeconds),
         ]) { _, new in new }
     }
 }

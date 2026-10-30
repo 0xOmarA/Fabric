@@ -11,7 +11,7 @@ import Testing
 /// The attention facts as the real window, table and publisher produce them, judged by PN's predicates and receipt
 /// gate on a stepped clock (ES 1.8.12, 4.1; C5, attack R1-B2).
 @MainActor
-@Suite(.serialized, .scratchDirectory, .timeLimit(.minutes(1)))
+@Suite(.serialized, .scratchDirectory)
 struct AttentionThroughTimelineTests {
     /// The room.
     static let room = try! RoomId("!attention:example.org")

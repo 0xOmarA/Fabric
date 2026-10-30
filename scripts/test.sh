@@ -127,7 +127,7 @@
 #
 # Hang guard (run-17 package E-WATCHDOG, docs/TESTING.md section 2, Waiting): no test has a time limit; every `swift
 # test` call runs under a no-progress watchdog instead (`WATCHDOG`). It fires when no test (no parameterized case)
-# ends for FABRIC_WATCHDOG_SECONDS (300), counted from the events the test processes write into their own streams, so
+# ends for FABRIC_WATCHDOG_SECONDS (300; 3600 for the design suite, whose renders take minutes), counted from the events the test processes write into their own streams, so
 # a long run that keeps finishing tests never trips it and its total time is never limited. When it fires it saves
 # those streams into the call's stream (SwiftPM writes the call's stream only when every test process ended), sends
 # SIGTERM to swift test and every process under it, SIGKILL to what is left after FABRIC_WATCHDOG_GRACE_SECONDS (10),
@@ -963,6 +963,9 @@ ADMIT_SERIAL_REPETITIONS=3
 # SwiftPM starts each test process in a process group of its own, so the watchdog signals the process tree under its
 # child (from `ps`), not a group. A SIGTERM, SIGINT or SIGHUP to the watchdog (a cancelled run) goes on to that tree.
 WATCHDOG_SECONDS="${FABRIC_WATCHDOG_SECONDS:-300}"
+# The design suite (FabricDesignTests, outside `all`, never gating; CR-W14-14) renders for minutes inside one test, so
+# its interval is an hour, the longest time limit its tests carried, unless FABRIC_WATCHDOG_SECONDS names one.
+DESIGN_WATCHDOG_SECONDS="${FABRIC_WATCHDOG_SECONDS:-3600}"
 WATCHDOG_GRACE_SECONDS="${FABRIC_WATCHDOG_GRACE_SECONDS:-10}"
 [[ "$WATCHDOG_SECONDS" =~ ^[0-9]+$ && "$WATCHDOG_SECONDS" -ge 1 ]] \
     || fail "FABRIC_WATCHDOG_SECONDS must be a whole number of seconds, at least 1"
@@ -1057,7 +1060,7 @@ swift_test() {
     rm -f "$stream" "$waits" "$hang"
     : > "$waits"
     (cd "$REPO_ROOT" && SWT_EXPERIMENTAL_EVENT_STREAM_FIELDS_ENABLED=1 FABRIC_PENDING_WAITS="$waits" \
-        perl -e "$WATCHDOG" "$WATCHDOG_SECONDS" "$WATCHDOG_GRACE_SECONDS" "$TMPDIR" "$stream" "$hang" -- \
+        perl -e "$WATCHDOG" "${CALL_WATCHDOG_SECONDS:-$WATCHDOG_SECONDS}" "$WATCHDOG_GRACE_SECONDS" "$TMPDIR" "$stream" "$hang" -- \
         swift test --skip-build "${SWIFT_FLAGS[@]}" \
         ${serial[@]+"${serial[@]}"} --event-stream-output-path "$stream" --xunit-output "$xunit" \
         ${NARROWED[@]+"${NARROWED[@]}"} ${PASS_ARGS[@]+"${PASS_ARGS[@]}"} ${EXTRA[@]+"${EXTRA[@]}"}) 2>&1 | tee "$log"
@@ -1166,7 +1169,7 @@ run_suite() {
         calls) swift_test calls --filter "$CALLS_SUITES" ;;
         system) swift_test system --filter FabricSystemTests --skip Budget ;;
         ui) swift_test ui --filter FabricUITests --filter FabricAppRoleTests --skip Budget ;;
-        design) swift_test design --filter FabricDesignTests --skip Budget ;;
+        design) CALL_WATCHDOG_SECONDS="$DESIGN_WATCHDOG_SECONDS" swift_test design --filter FabricDesignTests --skip Budget ;;
         keychain) swift_test keychain --filter Keychain ;;
         platform)
             local status=0 restore=complete
