@@ -21,7 +21,7 @@ import Testing
 /// them (tuwunel's own successor, which lists the co-creators, needs the shared server farm).
 ///
 /// No wait has a clock or a time limit: each waits for the window's own answer, which ends with the commit that made
-/// it, or for intents to appear (`waitForIntent`).
+/// it, or for a commit after which the store holds an intent that stays (`CommitWait`).
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct RoomUpgradeCompositionTests {
@@ -54,27 +54,36 @@ struct RoomUpgradeCompositionTests {
     ]
 
     /// Go to New Room joins the successor by room ID through the tombstone sender's server, under the name the server's
-    /// versions call for, queues the settings' migration and answers joined; once joined, it opens the successor and
-    /// sends nothing more.
+    /// versions call for, and answers joined; the settings' migration, which waits for that join, then carries the old
+    /// room's tag to the successor as a shared-document edit of the successor's tags; once joined, Go to New Room opens
+    /// the successor and sends nothing more. The tag edit's request is never answered, so its intent stays in the store
+    /// whatever the machine's speed: the wait reads a state that, once reached, holds.
     @Test(arguments: successorCases)
-    func goToNewRoomJoinsThroughTheTombstoneSendersServerAndMigrates(_ routing: SuccessorCase) async throws {
+    func goToNewRoomJoinsThroughTheTombstoneSendersServerAndCarriesTheTags(_ routing: SuccessorCase) async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1, state: [0: [Self.tombstone]]) { scene, account in
             scene.transport.answer(.post, Self.successorJoin, status: 200, body: #"{"room_id":"!new:elsewhere.example"}"#)
+            try await scene.syncRoomAccountData(Self.old, type: "m.tag", content: #"{"tags":{"m.favourite":{"order":0.5}}}"#, in: account.key)
             try await scene.recordFacts(versions: routing.versions, of: account.key)
         }
         await open.waitUntilOwned()
         let upgrades = open.session.surface.upgrades
+        let successorTags = LaneKey.sharedDocument(.roomTags(Self.successor)).encoded
+        let readers = open.session.surface.readers
 
         // Act
         let first = await upgrades.goToSuccessor(from: Self.old, access: .member)
-        try await open.scene.waitForIntent("sync.migrateRoomSettings", of: open.account.key, feed: open.session.surface.feed)
+        let edits = await CommitWait.until(feed: open.session.surface.feed) { () async -> [String]? in
+            let lanes = try? await readers.read { snapshot throws(StoreFailure) in try snapshot.query(IntentLanesOfKind.byKind, "sync.sharedDocumentEdit") }.value
+            return lanes?.contains(successorTags) == true ? lanes : nil
+        }
         let second = await upgrades.goToSuccessor(from: Self.old, access: .member)
         let joins = open.scene.transport.requests(.post, Self.successorJoin)
         await open.close()
 
         // Assert
         #expect(first == .joined(.successor(Self.successor)))
+        #expect(edits == [successorTags])
         #expect(second == .open(.successor(Self.successor)))
         #expect(joins.map { JoinRoutingCompositionTests.items($0) } == [[ServerItem(name: routing.parameter, value: "elsewhere.example")]])
     }
@@ -285,4 +294,20 @@ struct RoomUpgradeCompositionTests {
         #expect(!kinds.contains("sync.roomAdmin"))
         #expect(sent.isEmpty)
     }
+}
+
+/// The stored lanes of the intents of one kind, in creation order.
+enum IntentLanesOfKind: StoreQuery {
+    /// By kind.
+    case byKind
+
+    /// The kind.
+    typealias Bindings = String
+    /// The lane's stored text.
+    typealias Row = String
+
+    /// The SQL.
+    var sql: StaticString { "SELECT lane FROM intent WHERE kind = ? AND lane IS NOT NULL ORDER BY created_commit" }
+    /// `work`.
+    var module: SchemaModuleID { SchemaModuleID("work") }
 }
