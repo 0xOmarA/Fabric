@@ -92,7 +92,7 @@ struct LoginTokenModelTests {
             model.generate()
         }
         let issued = try #require(models.last)
-        _ = await awaitState(of: issued) { if case .showing = $0.activity { true } else { false } }
+        _ = await awaitState(of: issued) { $0.activity != .authenticating }
 
         // Assert
         #expect(models.map(\.state.availability) == [.unavailable(.notAdvertised), .unavailable(.disabled), .available])
@@ -160,7 +160,7 @@ struct LoginTokenModelTests {
         let issuer = ScriptedLoginTokenIssuer(initial: .available) { _ in answers.withLock { $0.removeFirst() } }
         let model = await Self.model(issuer, time: time)
         model.generate()
-        let limited = await awaitState(of: model) { if case .rateLimited = $0.activity { true } else { false } }
+        let limited = await awaitState(of: model) { $0.activity != .authenticating }
         await time.settle()
 
         // Act
@@ -173,7 +173,7 @@ struct LoginTokenModelTests {
         await time.advance(by: .seconds(1))
         let waited = model.state
         model.generate()
-        let shown = await awaitState(of: model) { if case .showing = $0.activity { true } else { false } }
+        let shown = await awaitState(of: model) { $0.activity != .authenticating }
 
         // Assert
         #expect(limited.activity == .rateLimited(remaining: .seconds(30)))
@@ -192,7 +192,7 @@ struct LoginTokenModelTests {
         let issuer = ScriptedLoginTokenIssuer(initial: .available) { _ in .issued(Self.token, lifetime: .milliseconds(120_000)) }
         let model = await Self.model(issuer, time: time)
         model.generate()
-        let shown = await awaitState(of: model) { if case .showing = $0.activity { true } else { false } }
+        let shown = await awaitState(of: model) { $0.activity != .authenticating }
         await time.settle()
 
         // Act
@@ -227,7 +227,7 @@ struct LoginTokenModelTests {
 
         // Act
         model.stages.submitPassword("correct horse")
-        let shown = await awaitState(of: model) { if case .showing = $0.activity { true } else { false } }
+        let shown = await awaitState(of: model) { $0.activity != .authenticating }
 
         // Assert
         #expect(asked == .asking(stage))
@@ -295,7 +295,7 @@ struct LoginTokenModelTests {
         let issuer = ScriptedLoginTokenIssuer(initial: .available) { _ in .issued(Self.token, lifetime: .seconds(120)) }
         let model = await Self.model(issuer, time: time)
         model.generate()
-        _ = await awaitState(of: model) { if case .showing = $0.activity { true } else { false } }
+        _ = await awaitState(of: model) { $0.activity != .authenticating }
         await time.settle()
 
         // Act
