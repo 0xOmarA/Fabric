@@ -29,7 +29,8 @@ import Testing
 @Suite(.serialized, .scratchDirectory, .reservedServerSlots(1))
 struct SignInCodeIntegrationTests {
     /// With `m.get_login_token` enabled in the account's recorded facts the action is available: the password stage is
-    /// answered and tuwunel issues a token valid for at most two minutes. A second device whose `/login` lists
+    /// answered and tuwunel issues a token whose lifetime is exactly the `login_token_ttl` it was configured with (the
+    /// harness gives one year, so no step can cross a real expiry). A second device whose `/login` lists
     /// `m.login.token` with `get_login_token: true` signs in with the pasted token (whitespace around it trimmed) as the
     /// same user on a new device, which tuwunel's `whoami` confirms; the same token a second time is refused with the
     /// sign-in code's notice.
@@ -37,6 +38,7 @@ struct SignInCodeIntegrationTests {
         try await GuestScenario.with(InstanceVariant(suite: "signin-codes")) { @MainActor scenario in
             // Arrange
             let alice = try await scenario.instance.registerUser(prefix: "codes")
+            let configuredLifetime = try Self.loginTokenLifetime(of: scenario.instance)
             _ = try await scenario.proxy.addRule(
                 .exactPath("/_matrix/client/v3/capabilities", method: .get),
                 .rewrite([.set(path: "capabilities", value: Self.capabilities(["enabled": true]))]))
@@ -86,7 +88,7 @@ struct SignInCodeIntegrationTests {
             #expect(gate == .available)
             #expect(asked == [.collectPassword(.user(alice.userID.rawValue))])
             #expect(tokenRequests == 2)
-            #expect(lifetime > .zero && lifetime <= .seconds(120))
+            #expect(lifetime == configuredLifetime)
             #expect(signedIn == .signedIn(SignInCodeCompletion.account))
             #expect(sessions.map(\.userId) == [alice.userID])
             #expect(sessions.first?.deviceId != alice.deviceID)
@@ -103,6 +105,15 @@ struct SignInCodeIntegrationTests {
     /// The `capabilities` object the proxy serves: the default room version and `m.get_login_token` as given.
     static func capabilities(_ getLoginToken: JSONValue) -> JSONValue {
         ["m.room_versions": ["default": "11", "available": ["11": "stable"]], "m.get_login_token": getLoginToken]
+    }
+
+    /// The lifetime of the login tokens `instance` issues: the `login_token_ttl` (milliseconds) of its `tuwunel.toml`.
+    static func loginTokenLifetime(of instance: TuwunelInstance) throws -> Duration {
+        let configuration = try String(contentsOf: instance.directory.appending(path: "tuwunel.toml"), encoding: .utf8)
+        guard let match = configuration.firstMatch(of: /login_token_ttl = ([0-9]+)/), let milliseconds = Int64(match.output.1) else {
+            throw SignInCodeFailure.noLoginTokenLifetime
+        }
+        return .milliseconds(milliseconds)
     }
 
     /// The account the sheet created.
@@ -159,6 +170,8 @@ enum SignInCodeFailure: Error {
     case notSignedIn(String)
     /// The owner's store holds no capabilities answer.
     case capabilitiesNotRecorded(String)
+    /// The server's configuration names no login-token lifetime.
+    case noLoginTokenLifetime
 }
 
 /// Account creation on the second device, recording the sessions it was given instead of creating stores: the oracle
