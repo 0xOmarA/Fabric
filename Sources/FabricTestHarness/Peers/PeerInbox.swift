@@ -33,6 +33,12 @@ final class PeerInbox: Sendable {
         guard let document = try? JSONDocument.parse(Array(line.utf8)) else {
             return
         }
+        receive(document: document)
+    }
+
+    /// Takes one parsed output line, as `receive(_:)` does; a `PeerHost` parses each line once to find the peer it
+    /// names and hands the document to that peer's inbox.
+    func receive(document: JSONDocument) {
         let root = document.root
         if let event = root[JSONKey("event")], let name = try? event.string(), let data = root[JSONKey("data")] {
             deliver(PeerEvent(name: name, data: data))
