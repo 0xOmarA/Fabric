@@ -75,20 +75,16 @@ extension MainWindowController {
     }
 
     /// Sends `files` to the shown room (the composer's attachment chips, or pasted text sent as a file), one media
-    /// message each, in order; a file that could not be sent tells the user why.
-    func sendFiles(_ files: [FileToSend]) {
+    /// message each, in order, placed as the composer's `placement` says (its thread, or the reply being written); a
+    /// file that could not be sent tells the user why.
+    func sendFiles(_ files: [FileToSend], placement: MessagePlacement) {
         guard let session, let room = session.shownRoom else {
             return
         }
-        let thread: SendThread =
-            switch session.shownThread ?? .main {
-            case .main: .main
-            case .thread(let root): .thread(root: root)
-            }
         let sends = session.mediaSends
         tasks.spawn { [weak self] in
             for file in files {
-                let outcome = await sends.send(file, in: room, thread: thread)
+                let outcome = await sends.send(file, in: room, placement: placement, caption: .none)
                 self?.statistics.filesSent += outcome == .sent ? 1 : 0
                 switch outcome {
                 case .sent: break

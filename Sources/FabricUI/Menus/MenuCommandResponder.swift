@@ -11,6 +11,9 @@ package import AppKit
 package final class MenuCommandResponder: NSResponder, NSMenuItemValidation, NSWindowDelegate {
     /// Who carries the commands out.
     package weak var handler: (any MenuCommandHandling)?
+    /// What the window does as it closes: the shown account's composers let go of their rooms, so typing stops
+    /// (ES 1.8.6 rule 11).
+    package var closing: @MainActor () -> Void = {}
 
     /// A responder sending commands to `handler`.
     package init(handler: any MenuCommandHandling) {
@@ -21,6 +24,11 @@ package final class MenuCommandResponder: NSResponder, NSMenuItemValidation, NSW
     /// Responders are built in code only.
     required init?(coder: NSCoder) {
         nil
+    }
+
+    /// The window is closing.
+    package func windowWillClose(_ notification: Notification) {
+        closing()
     }
 
     /// Performs the Fabric command the sender carries.

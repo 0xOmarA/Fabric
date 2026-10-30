@@ -1,0 +1,69 @@
+import AppKit
+import FabricAppRole
+import FabricCore
+import FabricPresentation
+import FabricStore
+import FabricSync
+import FabricTestScratchTesting
+import FabricUI
+import Foundation
+import Testing
+
+/// Typing stops when the user stops (`typing_notifications.md` 23 to 31; ES 1.8.6 rule 11; R087), through the production
+/// composition: a pause of `TypingPolicy.idleLimit` with text left in the field, measured on the scene's clock, and a
+/// switch to another room each record the room's typing state as stopped, which the owner sends; before, both waited for
+/// the server's 10 s timeout. The oracle is the room's desired typing state in the store (`typing_outbox`).
+@MainActor
+@Suite(.serialized, .scratchDirectory)
+struct TypingStopCompositionTests {
+    /// A keystroke announces typing; once the scene's clock passes the idle limit with nothing typed, the room's typing
+    /// state is stopped, and not a moment before.
+    @Test func typingStopsAfterAPauseOnTheInjectedClock() async throws {
+        // Arrange
+        let clock = SceneClock()
+        let open = try await OpenWindow.launch(rooms: 1, time: clock.timeSource, syncJitter: .none)
+        let room = open.rooms[0]
+        open.session.open(room, origin: .keyboard)
+        let composer = try #require(open.window.pane.composer)
+        composer.textView.insertText("h", replacementRange: NSRange(location: NSNotFound, length: 0))
+        let typing = try await open.scene.waitForTypingState(.typing, of: room, account: open.account.key, feed: open.session.surface.feed)
+        await clock.waitForSleeper(ahead: TypingPolicy.idleLimit)
+
+        // Act
+        clock.advance(by: TypingPolicy.idleLimit - .milliseconds(1))
+        await open.scene.settle { true }
+        let announcedBefore = open.session.composing.announcedRooms
+        clock.advance(by: .milliseconds(1))
+        let stopped = try await open.scene.waitForTypingState(.stopped, of: room, account: open.account.key, feed: open.session.surface.feed)
+        let announcedAfter = open.session.composing.announcedRooms
+        await open.close()
+
+        // Assert
+        #expect(typing == .typing)
+        #expect(announcedBefore == [room])
+        #expect(stopped == .stopped)
+        #expect(announcedAfter.isEmpty)
+        #expect(composer.textView.string == "h")
+    }
+
+    /// Text typed in one room and left there: showing another room stops the first room's typing at once.
+    @Test func typingStopsAtOnceOnARoomSwitch() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 2)
+        let first = open.rooms[0]
+        open.session.open(first, origin: .keyboard)
+        let composer = try #require(open.window.pane.composer)
+        composer.textView.insertText("half a thought", replacementRange: NSRange(location: NSNotFound, length: 0))
+        let typing = try await open.scene.waitForTypingState(.typing, of: first, account: open.account.key, feed: open.session.surface.feed)
+
+        // Act
+        open.session.open(open.rooms[1], origin: .keyboard)
+        let stopped = try await open.scene.waitForTypingState(.stopped, of: first, account: open.account.key, feed: open.session.surface.feed)
+        await open.close()
+
+        // Assert
+        #expect(typing == .typing)
+        #expect(stopped == .stopped)
+        #expect(open.session.composing.announcedRooms.isEmpty)
+    }
+}

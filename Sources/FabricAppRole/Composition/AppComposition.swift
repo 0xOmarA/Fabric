@@ -183,8 +183,8 @@ package final class AppComposition {
         phase = .failed
     }
 
-    /// The app is quitting (`applicationShouldTerminate`): every account yields and `run(_:)` returns once every lease
-    /// ended. During the launch the runtime is never started and `run(_:)` returns once the first frame was drawn.
+    /// The app is quitting (`applicationShouldTerminate`): the shown account's typing stops (ES 1.8.6 rule 11), every
+    /// account yields and `run(_:)` returns once every lease ended. During the launch the runtime is never started and `run(_:)` returns once the first frame was drawn.
     /// Returns whether `run(_:)` is still to end (otherwise the app can terminate at once).
     package func quit() async -> QuitProgress {
         switch phase {
@@ -193,6 +193,7 @@ package final class AppComposition {
             return .stopping
         case .running:
             phase = .quitting
+            window?.session?.composing.releaseAll()
             guard let process else {
                 return .nothingToStop
             }

@@ -1,0 +1,296 @@
+package import FabricCore
+internal import FabricJSON
+internal import Foundation
+internal import FabricProtocol
+package import FabricStore
+internal import FabricSync
+internal import os
+
+/// What the composer's `@` and `#` completions offer (ES 1.8.6 rule 4; `mentions.md` 57 to 77; R027), read from DC's
+/// member, timeline and room-state rows of the account's store: no index of its own.
+///
+/// - `@` offers the shown room's joined members, the account's own user left out (a self-mention notifies no one,
+///   `mentions.md` 34 to 36). A member matches when its room name (DC's disambiguated name) or its user ID starts with
+///   the typed text, or one of their words does, ignoring case and diacritics. Members who spoke most recently come
+///   first, then the rest by name; at most `limit`.
+/// - `@room` is offered for a typed prefix of "room" only when the account's power reaches `notifications.room`
+///   (`RoomCapabilities.mentionRoom` known `allowed`): a mention the server would not let notify is never offered.
+/// - `#` offers joined rooms by their canonical and alternative aliases; a room's pill names its canonical alias, else
+///   the alias that matched.
+///
+/// ```swift
+/// let candidates = MentionCandidates(readers: surface.readers, own: me)
+/// let members = await candidates.members(of: room, matching: "ali", limit: 50)
+/// ```
+nonisolated package struct MentionCandidates: Sendable {
+    /// The most members or rooms one completion offers.
+    package static let limit = 50
+    /// How many of the room's newest messages decide who spoke recently.
+    package static let speakerWindow: Int64 = 200
+    /// The word `@room` completes from.
+    package static let roomWord = "room"
+
+    /// The account's readers.
+    private let readers: ReaderPool
+    /// The account's own user.
+    private let own: UserId
+
+    /// Candidates of the account whose store `readers` read and whose user is `own`.
+    package init(readers: ReaderPool, own: UserId) {
+        self.readers = readers
+        self.own = own
+    }
+
+    /// The joined members of `room` matching `text`, recent speakers first, at most `limit` (and `MentionCandidates.limit`).
+    package func members(of room: RoomId, matching text: String, limit: Int) async -> [MemberCandidate] {
+        let own = own
+        let count = min(max(limit, 0), Self.limit)
+        do {
+            return try await readers.read { snapshot throws(StoreFailure) in
+                try Self.members(of: room, matching: text, limit: count, own: own, in: snapshot)
+            }.value
+        } catch {
+            Log.ui.error("a room's members could not be read for a mention: \(String(describing: error), privacy: .public)")
+            return []
+        }
+    }
+
+    /// Whether `@room` is offered for `text` in `room`: the text starts the word "room" and the account may notify the
+    /// room.
+    package func offersRoomMention(in room: RoomId, matching text: String) async -> Bool {
+        guard Self.fold(Self.roomWord).hasPrefix(Self.fold(text)) else {
+            return false
+        }
+        let own = own
+        do {
+            return try await readers.read { snapshot throws(StoreFailure) in
+                try RoomFacts(account: own).capabilities(of: room, in: snapshot).mentionRoom == .allowed
+            }.value
+        } catch {
+            Log.ui.error("a room's power levels could not be read for @room: \(String(describing: error), privacy: .public)")
+            return false
+        }
+    }
+
+    /// The joined rooms with an alias matching `text`, at most `limit` (and `MentionCandidates.limit`), by alias.
+    package func rooms(matching text: String, limit: Int) async -> [RoomCandidate] {
+        let own = own
+        let count = min(max(limit, 0), Self.limit)
+        do {
+            return try await readers.read { snapshot throws(StoreFailure) in try Self.rooms(matching: text, limit: count, own: own, in: snapshot) }.value
+        } catch {
+            Log.ui.error("the joined rooms could not be read for a room link: \(String(describing: error), privacy: .public)")
+            return []
+        }
+    }
+
+    /// The members of `room` in `snapshot` matching `text`.
+    static func members(of room: RoomId, matching text: String, limit: Int, own: UserId, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
+        -> [MemberCandidate]
+    {
+        guard limit > 0, case .interned(let nid) = try snapshot.lookup(room) else {
+            return []
+        }
+        let typed = fold(text)
+        let matching = try snapshot.query(MentionMemberQuery.joined, nid.value).compactMap { row -> MemberCandidate? in
+            guard row.user != own else {
+                return nil
+            }
+            let name = row.name ?? row.displayName ?? row.user.rawValue
+            let words = [name, String(row.user.rawValue.dropFirst())]
+            guard typed.isEmpty || words.contains(where: { matches(typed, in: $0) }) else {
+                return nil
+            }
+            return MemberCandidate(user: row.user, name: name)
+        }
+        var recency: [UserId: Int] = [:]
+        for (index, speaker) in try snapshot.query(RecentSpeakerQuery.newest, Parameters(nid.value, speakerWindow)).enumerated()
+        where recency[speaker.user] == nil {
+            recency[speaker.user] = index
+        }
+        let ordered = matching.sorted { left, right in
+            switch (recency[left.user], recency[right.user]) {
+            case (let l?, let r?): l < r
+            case (.some, .none): true
+            case (.none, .some): false
+            case (.none, .none): (fold(left.name), left.user.rawValue) < (fold(right.name), right.user.rawValue)
+            }
+        }
+        return Array(ordered.prefix(limit))
+    }
+
+    /// The joined rooms in `snapshot` with an alias matching `text`.
+    static func rooms(matching text: String, limit: Int, own: UserId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [RoomCandidate] {
+        guard limit > 0 else {
+            return []
+        }
+        let typed = fold(text)
+        let facts = RoomFacts(account: own)
+        var found: [RoomCandidate] = []
+        for joined in try snapshot.query(JoinedRoomQuery.all, NoBindings()) {
+            let room = joined.room
+            guard case .content(let view) = try facts.state("m.room.canonical_alias", of: room, in: snapshot),
+                let content = try? CanonicalAliasContent(json: view)
+            else {
+                continue
+            }
+            let aliases = (content.alias.map { [$0] } ?? []) + (content.altAliases ?? [])
+            guard let matched = aliases.first(where: { typed.isEmpty || matches(typed, in: String($0.rawValue.dropFirst())) }) else {
+                continue
+            }
+            found.append(RoomCandidate(room: room, alias: content.alias ?? matched))
+        }
+        return Array(found.sorted { $0.alias.rawValue < $1.alias.rawValue }.prefix(limit))
+    }
+
+    /// Whether the folded `typed` starts `text` or one of its words (split at spaces, punctuation and the separators of
+    /// user IDs and aliases), ignoring case and diacritics.
+    static func matches(_ typed: String, in text: String) -> Bool {
+        let folded = fold(text)
+        guard !folded.hasPrefix(typed) else {
+            return true
+        }
+        return folded.split(whereSeparator: { !$0.isLetter && !$0.isNumber }).contains { $0.hasPrefix(typed) }
+    }
+
+    /// `text` without case and diacritics.
+    static func fold(_ text: String) -> String {
+        text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+    }
+}
+
+/// A member a mention completion offers.
+nonisolated package struct MemberCandidate: Sendable, Hashable {
+    /// The member.
+    package let user: UserId
+    /// The member's name in the room (DC's disambiguated name), else the display name, else the user ID: the pill's text.
+    package let name: String
+}
+
+/// A room a room-link completion offers.
+nonisolated package struct RoomCandidate: Sendable, Hashable {
+    /// The room.
+    package let room: RoomId
+    /// The alias the pill names: the canonical one, else the one that matched.
+    package let alias: RoomAlias
+}
+
+/// The joined members of a room with their names (DC 9.3's `room_member` and `member_display`).
+nonisolated enum MentionMemberQuery: StoreQuery {
+    /// Every joined member of one room.
+    case joined
+
+    /// The room integer.
+    typealias Bindings = Int64
+    /// One member.
+    typealias Row = MentionMemberRow
+
+    /// The SQL.
+    var sql: StaticString {
+        """
+        SELECT m.user_id, m.display_name, d.name
+        FROM room_member AS m
+        LEFT JOIN member_display AS d ON d.room_nid = m.room_nid AND d.user_nid = m.user_nid
+        WHERE m.room_nid = ?1 AND m.membership = 1
+        """
+    }
+
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+    /// Runs once per completion keystroke, off the main actor, never per frame.
+    var heat: StatementHeat { .ordinary }
+}
+
+/// One joined member.
+nonisolated struct MentionMemberRow: SQLRowDecodable, Sendable {
+    /// The member.
+    let user: UserId
+    /// The display name its member event sets, when any.
+    let displayName: String?
+    /// DC's disambiguated name, when the summary projection wrote one.
+    let name: String?
+
+    /// Decodes `user_id, display_name, name`; a user ID that no longer parses is `corruptRow(.outOfRange)`.
+    init(row: borrowing RowCursor) throws(StoreFailure) {
+        guard let user = try? UserId(try row.text(0)) else {
+            throw row.failure(0, .outOfRange)
+        }
+        self.user = user
+        displayName = try row.optionalText(1)
+        name = try row.optionalText(2)
+    }
+}
+
+/// The senders of a room's newest messages, newest first.
+nonisolated enum RecentSpeakerQuery: StoreQuery {
+    /// The newest.
+    case newest
+
+    /// The room integer and how many messages are looked at.
+    typealias Bindings = Parameters<Int64, Int64>
+    /// One sender.
+    typealias Row = MentionUserRow
+
+    /// The SQL.
+    var sql: StaticString {
+        """
+        SELECT u.user_id FROM event AS e JOIN user_ref AS u ON u.user_nid = e.sender_nid
+        WHERE e.room_nid = ?1 AND e.type IN ('m.room.message', 'm.room.encrypted', 'm.sticker')
+        ORDER BY e.event_nid DESC LIMIT ?2
+        """
+    }
+
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+    /// Runs once per completion keystroke, off the main actor, never per frame.
+    var heat: StatementHeat { .ordinary }
+}
+
+/// The rooms the account has joined.
+nonisolated enum JoinedRoomQuery: StoreQuery {
+    /// All of them.
+    case all
+
+    /// None.
+    typealias Bindings = NoBindings
+    /// One room.
+    typealias Row = JoinedRoomRow
+
+    /// The SQL.
+    var sql: StaticString {
+        "SELECT r.room_id FROM room_meta AS m JOIN room_ref AS r ON r.room_nid = m.room_nid WHERE m.own_membership = 1"
+    }
+
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+    /// Runs once per completion keystroke, off the main actor, never per frame.
+    var heat: StatementHeat { .ordinary }
+}
+
+/// One user ID column.
+nonisolated struct MentionUserRow: SQLRowDecodable, Sendable {
+    /// The user.
+    let user: UserId
+
+    /// Decodes `user_id`; text that no longer parses is `corruptRow(.outOfRange)`.
+    init(row: borrowing RowCursor) throws(StoreFailure) {
+        guard let user = try? UserId(try row.text(0)) else {
+            throw row.failure(0, .outOfRange)
+        }
+        self.user = user
+    }
+}
+
+/// One room ID column.
+nonisolated struct JoinedRoomRow: SQLRowDecodable, Sendable {
+    /// The room.
+    let room: RoomId
+
+    /// Decodes `room_id`; text that no longer parses is `corruptRow(.outOfRange)`.
+    init(row: borrowing RowCursor) throws(StoreFailure) {
+        guard let room = try? RoomId(try row.text(0)) else {
+            throw row.failure(0, .outOfRange)
+        }
+        self.room = room
+    }
+}

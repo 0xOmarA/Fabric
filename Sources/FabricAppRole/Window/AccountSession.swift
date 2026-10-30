@@ -61,6 +61,10 @@ package final class AccountSession {
     package let inlineImages: RepositoryInlineImages
     /// Sends the composer's files.
     package let mediaSends: MediaSends
+    /// Sends stickers from image packs, placed as the composer's text would be (W14.7's picker).
+    package let stickerSends: StickerSends
+    /// Sends one-off locations, placed as the composer's text would be (W14.7's Add menu).
+    package let locationSends: LocationSends
     /// Fetches the originals the viewers show.
     package let mediaOpener: MediaOpener
     /// Opens media in Quick Look or a player window.
@@ -119,9 +123,12 @@ package final class AccountSession {
             repository: surface.media.repository, scale: services.pane.hostWindow?.backingScaleFactor ?? 2, limit: services.downloadLimit)
         inlineImages = RepositoryInlineImages(repository: surface.media.repository)
         mediaSends = MediaSends(media: surface.media, sends: surface.sends)
+        let threadFallback = StoredThreadFallback(readers: surface.readers)
+        stickerSends = StickerSends(sends: surface.sends, fallback: threadFallback, capabilities: capabilities)
+        locationSends = LocationSends(sends: surface.sends, source: surface.location, fallback: threadFallback, capabilities: capabilities)
         mediaOpener = MediaOpener(files: surface.media.repository)
         viewing = MediaViewing(opener: mediaOpener)
-        composing = ComposingCommands(commands: surface.commands, capabilities: capabilities)
+        composing = ComposingCommands(commands: surface.commands, capabilities: capabilities, time: surface.time)
         serverNotices = AccountServerNotices(readers: surface.readers, feed: surface.feed, events: surface.events)
         verifications = AccountVerifications(
             device: OwnDevice(user: surface.account.userId, device: surface.account.deviceId, account: surface.key), readers: surface.readers,
@@ -296,16 +303,25 @@ package final class AccountSession {
     }
 
     /// Shows `room` at `anchor` in the timeline with its composer, selects its row and keeps it as the selection.
+    ///
+    /// The composer belongs to `thread`: in a thread's view (View › Threads, a thread notification) everything typed goes
+    /// into that thread (R077). It writes as the account's user, whom its `m.mentions` never name (R009), and a thread
+    /// message's fallback names the thread's latest message (R086). The composer of the room shown before lets go of its
+    /// room, so a typing notification it announced stops at once (ES 1.8.6 rule 11).
     package func show(_ room: RoomId, anchor: TimelineAnchor, thread: ThreadSelection) {
         let model = TimelineModel(context: services.context(for: surface, capabilities: capabilities), room: room, thread: thread, anchor: anchor)
+        let composerModel = ComposerModel(
+            room: room, own: surface.account.userId, timeline: thread, sender: surface.sends, fallback: StoredThreadFallback(readers: surface.readers),
+            capabilities: capabilities, rules: .live(model.roomCapabilities))
         let composer = ComposerController(
             configuration: ComposerConfiguration(
-                model: ComposerModel(room: room, sender: surface.sends, capabilities: capabilities, rules: .live(model.roomCapabilities)),
-                draftKey: DraftKey(account: surface.key, room: room, thread: thread), drafts: services.drafts,
-                suggestions: ComposerSuggestions(room: room, loading: surface.memberLoading),
-                time: .system, presentation: services.presentation))
+                model: composerModel, draftKey: DraftKey(account: surface.key, room: room, thread: thread), drafts: services.drafts,
+                suggestions: ComposerSuggestions(
+                    room: room, loading: surface.memberLoading, candidates: MentionCandidates(readers: surface.readers, own: surface.account.userId)),
+                time: surface.time, presentation: services.presentation))
         composer.signalSink = composing
         if case .room(let previous, _, _) = shown {
+            composing.release(previous)
             services.focus.unregister(.mainComposer(previous))
             services.focus.unregister(.timeline(previous))
         }
