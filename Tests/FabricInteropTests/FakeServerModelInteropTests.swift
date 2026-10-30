@@ -291,9 +291,10 @@ struct FakeServerModelInteropTests {
 
     /// The timeline window: an initial `/sync` gives a room's last ten events, `limited`, with the state from before
     /// them; an incremental `/sync` gives a room joined since then only the events after `since` (the join), still
-    /// `limited` and with the state before them, and a room joined before only its new events, not `limited`, without
-    /// state.
-    @Test func syncWindowIsTheLastTenEventsInitiallyAndTheEventsSinceAfterwards() async throws {
+    /// `limited` and with the state before them; a room joined before gives its new events, not `limited`, without
+    /// state, while they are ten or fewer, and with thirteen new events only the last ten, `limited`, with the state
+    /// the three skipped events changed.
+    @Test func syncWindowIsTheLastTenEventsInitiallyAndTheLastTenSinceAfterwards() async throws {
         // Arrange
         let tuwunel = try await TuwunelRuleServer.make(guests: false)
 
@@ -309,6 +310,7 @@ struct FakeServerModelInteropTests {
             "initial: 10 events, limited true, first w3, last w12; state \(state)",
             "joined since: 1 events, limited true, first Bob's join, last Bob's join; state \(state)",
             "joined before: 2 events, limited false, first Bob's join, last w13; state ",
+            "thirteen since: 10 events, limited true, first w16, last w25; state m.room.topic",
         ]
         #expect(model == expected)
         #expect(real == expected)
@@ -717,8 +719,8 @@ struct FakeServerModelInteropTests {
         ]
     }
 
-    /// Alice sends twelve messages w1 to w12 in a new room; her initial `/sync`, Bob's after he joins, and Alice's
-    /// after a thirteenth.
+    /// Alice sends twelve messages w1 to w12 in a new room; her initial `/sync`, Bob's after he joins, Alice's after a
+    /// thirteenth, and Alice's after a topic change and twelve more, w14 to w25.
     static func windowFacts(on server: some RuleServer) async throws -> [String] {
         let alice = try await server.user("alice")
         let bob = try await server.user("bob")
@@ -733,6 +735,11 @@ struct FakeServerModelInteropTests {
         let joined = try await server.sync(bob, since: bobSince)
         _ = try await server.call(.put, "\(roomPath)/send/m.room.message/w13", body: ["body": "w13"], as: alice)
         let later = try await server.sync(alice, since: initial.json.field("next_batch")?.textValue)
+        _ = try await server.call(.put, "\(roomPath)/state/m.room.topic/", body: ["topic": "gap"], as: alice)
+        for number in 14...25 {
+            _ = try await server.call(.put, "\(roomPath)/send/m.room.message/w\(number)", body: ["body": .string("w\(number)")], as: alice)
+        }
+        let gap = try await server.sync(alice, since: later.json.field("next_batch")?.textValue)
         func label(_ event: JSONValue?) -> String {
             if event?.field("type")?.textValue == "m.room.member" {
                 return event?.field("state_key")?.textValue == bob.userId ? "Bob's join" : "a membership"
@@ -756,6 +763,7 @@ struct FakeServerModelInteropTests {
         return [
             "initial: \(window(initial)); state \(state(initial))", "joined since: \(window(joined)); state \(state(joined))",
             "joined before: \(window(later)); state \(state(later))",
+            "thirteen since: \(window(gap)); state \(state(gap))",
         ]
     }
 

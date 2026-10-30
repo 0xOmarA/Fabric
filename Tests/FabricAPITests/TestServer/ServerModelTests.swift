@@ -8,7 +8,8 @@ import Testing
 
 /// `ServerModel`: the stateful routes' own mechanics that a single request to tuwunel cannot show (FakeServerModelInteropTests
 /// checks each rule against tuwunel): parked long polls answered by the write that concerns them, to-device queues
-/// dropped on acknowledgement, the strict guest gate, the emulated guest upgrades and request-sender callers.
+/// dropped on acknowledgement, the timeline window at a configured limit, the strict guest gate, the emulated guest
+/// upgrades and request-sender callers.
 struct ServerModelTests {
     /// Bob's and Carol's long polls are parked; Alice's message in the room Bob shares with her answers Bob's poll at
     /// once with the message, from the send's route, while Carol's poll stays parked.
@@ -77,6 +78,34 @@ struct ServerModelTests {
         #expect(again.json?.field("to_device")?.field("events")?.arrayElements?.count == 1)
         #expect(later.json?.field("to_device") == nil)
         #expect(world.model.queuedToDevice(for: bob) == 0)
+    }
+
+    /// With a timeline limit of three, Bob's incremental `/sync` over exactly three new messages gives all three, not
+    /// `limited` and without state; over a topic change and three more it gives only the three messages, `limited`,
+    /// with the topic the skipped gap changed, and its `prev_batch` stands right before them: a `/sync` from it gives
+    /// the same three, whole.
+    @Test func incrementalWindowIsWholeUpToTheLimitAndBeyondItTheLastEventsWithTheGapsState() async throws {
+        // Arrange
+        let world = try await ModelWorld.make(time: ManualTimeSource(), timelineLimit: 3)
+        let since = try await world.bob.since()
+        for number in 1...3 {
+            _ = await world.alice.call(.put, "rooms/\(world.roomPath)/send/m.room.message/a\(number)", body: ["body": .string("a\(number)")])
+        }
+
+        // Act
+        let whole = await world.bob.call(.get, "sync", query: ["since": since, "timeout": "0"])
+        _ = await world.alice.call(.put, "rooms/\(world.roomPath)/state/m.room.topic/", body: ["topic": "gap"])
+        for number in 4...6 {
+            _ = await world.alice.call(.put, "rooms/\(world.roomPath)/send/m.room.message/a\(number)", body: ["body": .string("a\(number)")])
+        }
+        let capped = await world.bob.call(.get, "sync", query: ["since": whole.nextBatch, "timeout": "0"])
+        let fromPrevBatch = await world.bob.call(
+            .get, "sync", query: ["since": capped.section(world.room)?.field("timeline")?.field("prev_batch")?.textValue ?? "", "timeout": "0"])
+
+        // Assert
+        #expect(whole.window(world.room) == "a1,a2,a3; limited false; state none")
+        #expect(capped.window(world.room) == "a4,a5,a6; limited true; state m.room.topic")
+        #expect(fromPrevBatch.window(world.room) == "a4,a5,a6; limited false; state none")
     }
 
     /// Under the strict gate a guest's `POST /createRoom` is refused 403 `M_GUEST_ACCESS_FORBIDDEN` and counted, its
@@ -249,10 +278,11 @@ struct ModelWorld {
         room.replacingOccurrences(of: "!", with: "%21").replacingOccurrences(of: ":", with: "%3A")
     }
 
-    /// The world on a server with clock `time`, set up through the routes.
-    static func make(time: ManualTimeSource) async throws -> ModelWorld {
+    /// The world on a server with clock `time` whose `/sync` gives at most `timelineLimit` events of a room, set up
+    /// through the routes.
+    static func make(time: ManualTimeSource, timelineLimit: Int = 10) async throws -> ModelWorld {
         let server = MemoryHomeserver(time: time)
-        let model = ServerModel(server: server)
+        let model = ServerModel(server: server, timelineLimit: timelineLimit)
         let alice = ModelClient(server: server, account: try model.registerUser("alice"))
         let bobAccount = try model.registerUser("bob")
         let bob = ModelClient(server: server, account: bobAccount)
@@ -303,4 +333,28 @@ struct ModelAnswer {
     let status: Int
     /// The body as JSON.
     let json: JSONValue?
+}
+
+extension ModelAnswer {
+    /// The `/sync` answer's `next_batch`, empty when absent.
+    var nextBatch: String {
+        json?.field("next_batch")?.textValue ?? ""
+    }
+
+    /// The `/sync` answer's section for joined room `room`.
+    func section(_ room: String) -> JSONValue? {
+        json?.field("rooms")?.field("join")?.field(room)
+    }
+
+    /// A `/sync` answer's window of joined room `room` written out: the timeline's message bodies (`-` for an event
+    /// without one), whether it is `limited`, and the types of its state events sorted, or `none`.
+    func window(_ room: String) -> String {
+        let section = section(room)
+        let bodies = section?.field("timeline")?.field("events")?.arrayElements?.map {
+            $0.field("content")?.field("body")?.textValue ?? "-"
+        } ?? []
+        let limited = section?.field("timeline")?.field("limited") == true
+        let state = section?.field("state")?.field("events")?.arrayElements?.compactMap { $0.field("type")?.textValue }.sorted() ?? []
+        return "\(bodies.joined(separator: ",")); limited \(limited); state \(state.isEmpty ? "none" : state.joined(separator: ","))"
+    }
 }

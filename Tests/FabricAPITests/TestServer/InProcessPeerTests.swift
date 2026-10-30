@@ -10,9 +10,10 @@ import Testing
 /// decryption with exact counts, late keys, replays and devices whose keys are not self-signed (docs/TESTING.md 2,
 /// "Servers").
 struct InProcessPeerTests {
-    /// Alice sends a hundred messages and rotates her session before the 26th, 51st and 76th: Bob decrypts every one,
-    /// four sessions of 25 messages at indices 0 to 24, from four room keys that arrived over one Olm session on one
-    /// claimed one-time key, with no failure, replay or waiting event.
+    /// Alice sends a hundred messages and rotates her session before the 26th, 51st and 76th, and Bob syncs after every
+    /// tenth, so each window holds all ten new events as tuwunel's ten-event window gives them: Bob decrypts every
+    /// one, four sessions of 25 messages at indices 0 to 24, from four room keys that arrived over one Olm session on
+    /// one claimed one-time key, with no failure, replay or waiting event.
     @Test func peerDecryptsAHundredMessagesAcrossThreeRotationsWithExactCounts() async throws {
         // Arrange
         let world = try await PeerWorld.make()
@@ -26,8 +27,10 @@ struct InProcessPeerTests {
                 await alice.rotate(room)
             }
             try await alice.send(text: "message \(number)", in: room)
+            if number.isMultiple(of: 10) {
+                try await bob.sync()
+            }
         }
-        try await bob.sync()
 
         // Assert
         let decrypted = await bob.messages(in: room).compactMap(DecryptedMessage.init)

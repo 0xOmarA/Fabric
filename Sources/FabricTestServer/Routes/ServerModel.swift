@@ -34,7 +34,7 @@ package final class ServerModel: Sendable {
     private let state: ModelStore
 
     /// A model of a server called `serverName` whose registration-token stage takes `registrationToken`, added to
-    /// `server` as routes; the first `/sync` of a room gives at most `timelineLimit` events.
+    /// `server` as routes; every `/sync` gives at most the last `timelineLimit` events of a room.
     package init(
         server: MemoryHomeserver, serverName: String = "example.org",
         registrationToken: String = "model-registration-token", guests: GuestRegistration = .allowed,

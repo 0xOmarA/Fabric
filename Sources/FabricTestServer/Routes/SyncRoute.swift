@@ -5,9 +5,11 @@ import FabricJSON
 /// next stream position, and `next_batch` is `m<position>`.
 ///
 /// For a device and `since` the answer holds what has a later position and concerns the device:
-/// - `rooms.join`: a room joined at `since` gives its later events, with `limited: false`; a room joined since gives
-///   its events after `since` (at most the last `timelineLimit`), always `limited`, as tuwunel does; every joined room
-///   of an initial sync gives the last `timelineLimit` events, `limited` when older ones exist; the last two with the
+/// - `rooms.join`: a room joined at `since` gives its later events, with `limited: false` and no state while they are
+///   at most `timelineLimit`; with more it gives the last `timelineLimit`, `limited`, with the state the skipped gap
+///   changed (each changed piece as it stands before the window), as tuwunel does; a room joined since gives its
+///   events after `since` (at most the last `timelineLimit`), always `limited`, as tuwunel does; every joined room of
+///   an initial sync gives the last `timelineLimit` events, `limited` when older ones exist; the last two with the
 ///   state before their events;
 /// - `rooms.invite`: a room the user was invited to since, with stripped `create`, `join_rules`, `name`, the inviter's
 ///   membership and the invite;
@@ -107,34 +109,43 @@ extension ModelState {
         return sections
     }
 
-    /// A joined room's section in `window`: incremental when the user was joined at `since`, else at most the last
-    /// `timelineLimit` events of the window with the state before them; `nil` when an incremental one has nothing.
+    /// A joined room's section in `window`: at most the last `timelineLimit` events of the window; for a user joined
+    /// at `since` all of them without state when they fit, else the state the skipped gap changed; otherwise the state
+    /// before them; `nil` when an incremental one has nothing.
     private func joinedSection(_ room: RoomRecord, user: String, window: TimelineWindow) -> JSONValue? {
         var members: [ModelMember]
         let accountData: [JSONValue]
         switch window {
         case .joinedAt(let since):
             accountData = latestAccountData(of: user, room: room.id, after: since)
-            let events = room.events.filter { $0.position > since }
-            guard !events.isEmpty || !accountData.isEmpty else {
+            let first = room.events.firstIndex { $0.position > since } ?? room.events.count
+            let start = max(room.events.count &- timelineLimit, first)
+            guard start < room.events.count || !accountData.isEmpty else {
                 return nil
             }
-            members = [
-                ModelMember(
-                    "timeline",
-                    .members([
-                        ModelMember("events", .array(events.map { $0.clientEvent(for: user) })),
-                        ModelMember("limited", false), ModelMember("prev_batch", .string("m\(since)")),
-                    ]))
-            ]
+            if start == first {
+                members = [
+                    ModelMember(
+                        "timeline",
+                        .members([
+                            ModelMember("events", .array(room.events[first...].map { $0.clientEvent(for: user) })),
+                            ModelMember("limited", false), ModelMember("prev_batch", .string("m\(since)")),
+                        ]))
+                ]
+            } else {
+                let atSince = room.state(after: first)
+                let gapState = room.state(after: start).filter { atSince[$0.key] != $0.value }
+                members = lastEvents(of: room, for: user, from: start, state: gapState, limited: true)
+            }
         case .joinedSince(let since):
             accountData = latestAccountData(of: user, room: room.id, after: since)
             let first = room.events.firstIndex { $0.position > since } ?? room.events.count
-            members = lastEvents(of: room, for: user, from: max(room.events.count &- timelineLimit, first), limited: true)
+            let start = max(room.events.count &- timelineLimit, first)
+            members = lastEvents(of: room, for: user, from: start, state: room.state(after: start), limited: true)
         case .initial:
             accountData = latestAccountData(of: user, room: room.id, after: 0)
             let start = max(room.events.count &- timelineLimit, 0)
-            members = lastEvents(of: room, for: user, from: start, limited: start > 0)
+            members = lastEvents(of: room, for: user, from: start, state: room.state(after: start), limited: start > 0)
         }
         if !accountData.isEmpty {
             members.append(ModelMember("account_data", .members([ModelMember("events", .array(accountData))])))
@@ -142,10 +153,12 @@ extension ModelState {
         return .members(members)
     }
 
-    /// The `state` and `timeline` of a section whose timeline holds `room`'s events from index `start` on: the state
-    /// before them, and `limited` as given.
-    private func lastEvents(of room: RoomRecord, for user: String, from start: Int, limited: Bool) -> [ModelMember] {
-        let state = room.events(of: room.state(after: start))
+    /// The `state` and `timeline` of a section whose timeline holds `room`'s events from index `start` on: `state` as
+    /// given (the full state before them, or only what a skipped gap changed), and `limited` as given.
+    private func lastEvents(
+        of room: RoomRecord, for user: String, from start: Int, state pieces: [StateKey: Int], limited: Bool
+    ) -> [ModelMember] {
+        let state = room.events(of: pieces)
         return [
             ModelMember("state", .members([ModelMember("events", .array(state.map { $0.clientEvent(for: user) }))])),
             ModelMember(
@@ -212,7 +225,8 @@ extension ModelState {
 private enum TimelineWindow {
     /// An initial `/sync`: the room's last events.
     case initial
-    /// An incremental `/sync` from a position at which the user was already joined: the events after it.
+    /// An incremental `/sync` from a position at which the user was already joined: the events after it, at most the
+    /// last `timelineLimit`.
     case joinedAt(Int)
     /// An incremental `/sync` from a position before the user joined: the events after it, ending in the join.
     case joinedSince(Int)

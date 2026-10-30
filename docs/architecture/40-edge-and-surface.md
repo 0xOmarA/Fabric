@@ -4525,7 +4525,9 @@ and fallback keys claimed in key-ID order, account data and a `/sync` built
 from one stream, answered on arrival so a write answers the parked `/sync` it
 concerns. Where tuwunel and the spec differ the model follows tuwunel (room
 version 12, `transaction_id` to every device of the sender, a room joined
-since the last `/sync` given only the events since, state reads by others
+since the last `/sync` given only the events since, every `/sync` window
+at most a room's last ten events, `limited` with the state a skipped gap
+changed, state reads by others
 404, guests not restricted, a guest upgrade ignored as T7 says); the strict
 guest list
 (`GuestAccessOracle`, read from the spec copy's `guest_access.md`) and the
