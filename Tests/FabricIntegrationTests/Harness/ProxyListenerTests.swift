@@ -1,0 +1,270 @@
+import FabricJSON
+import Foundation
+import Testing
+
+import FabricTestHarness
+
+/// Self-tests of the multiplexed fault proxy (ES 1.13.3) on an in-process `CannedUpstream`: the listeners of one host
+/// keep their rules, counters and credentials apart, waits run on the listener's virtual clock, the listener reports
+/// its open and parked requests, and stopping cancels what is in flight at once. No tuwunel and no real-time wait:
+/// every wait is a proxy answer to `await_pending`, `await_parked` or `await_finished`, or a client's own answer.
+struct ProxyListenerTests {
+    /// A held request is open and parked while it waits for its release; once released and written back, the listener
+    /// reports nothing open and the log shows the forwarded answer, finished.
+    @Test func heldRequestIsOpenAndParkedUntilReleasedAndWrittenBack() async throws {
+        try await ListenerFixture.with(clock: .virtual) { fixture in
+            // Arrange
+            try await fixture.proxy.addRule(.exactPath(ListenerFixture.versionsPath), .hold(name: "held", until: .release))
+            async let answer = fixture.client.send(ListenerFixture.versions)
+            let held = try await fixture.proxy.awaitPending(.holdsNamed("held"), .atLeast(1))
+
+            // Act
+            let released = try await fixture.proxy.release(name: "held")
+            let response = try await answer
+            let written = try await fixture.proxy.awaitParked(.everyOpenRequest)
+            let log = try await fixture.proxy.finishedLog()
+
+            // Assert
+            #expect(held.inFlight == 1)
+            #expect(held.parked == 1)
+            #expect(released == 1)
+            #expect(response.status == 200)
+            #expect(written.inFlight == 0)
+            #expect(written.parked == 0)
+            #expect(log.map(\.status) == [200])
+            #expect(log.map(\.progress) == [.finished])
+            #expect(fixture.upstream.requests.map(\.path) == [ListenerFixture.versionsPath])
+        }
+    }
+
+    /// A body throttled to 50 bytes a second is written in steps due every 100 ms from the body's start, so one
+    /// advance of two seconds releases all twenty steps: the whole body arrives and nothing stays open or parked.
+    @Test func oneAdvanceReleasesEveryThrottleStepThatCameDue() async throws {
+        try await ListenerFixture.with(clock: .virtual) { fixture in
+            // Arrange
+            let body = Array(repeating: UInt8(ascii: "x"), count: 100)
+            fixture.upstream.add(CannedRoute(method: .get, path: "/media", response: CannedResponse(status: 200, body: body)))
+            try await fixture.proxy.addRule(.exactPath("/media"), .throttle(bytesPerSecond: 50))
+            async let answer = fixture.client.send(RawAdminRequest(method: .get, path: "/media"))
+            let throttled = try await fixture.proxy.awaitParked(.exactly(1))
+
+            // Act
+            try await fixture.proxy.advanceClock(by: .seconds(2))
+            let settled = try await fixture.proxy.awaitParked(.everyOpenRequest)
+            let log = try await fixture.proxy.log()
+
+            // Assert
+            #expect(throttled.nextDeadline == .milliseconds(100))
+            #expect(settled.inFlight == 0)
+            #expect(settled.waitingMilliseconds.isEmpty)
+            #expect(log.map(\.bytesOut) == [100])
+            #expect(log.map(\.progress) == [.finished])
+            #expect(try await answer.body == Data(body))
+        }
+    }
+
+    /// A hold until the server answers asks the server once, then waits its 100 ms interval on the listener's clock:
+    /// without an advance it asks no more, and the advance after the server changed releases the answer.
+    @Test func holdUntilTheServerAnswersAsksAgainOnlyWhenTheListenerClockPassesItsInterval() async throws {
+        try await ListenerFixture.with(clock: .virtual) { fixture in
+            // Arrange
+            try await fixture.proxy.addRule(
+                .exactPath(ListenerFixture.versionsPath), .hold(name: "state", until: .serverAnswers(path: "/state", token: nil)))
+            async let answer = fixture.client.send(ListenerFixture.versions)
+            let waiting = try await fixture.proxy.awaitPending(.waiting, .atLeast(1))
+            let asksBeforeAdvance = fixture.upstream.requests.filter { $0.path == "/state" }.count
+            fixture.upstream.add(CannedRoute(method: .get, path: "/state", response: .json(["ready": true])))
+
+            // Act
+            try await fixture.proxy.advanceClock(by: .milliseconds(100))
+            let response = try await answer
+            let settled = try await fixture.proxy.awaitParked(.everyOpenRequest)
+
+            // Assert
+            #expect(waiting.nextDeadline == .milliseconds(100))
+            #expect(waiting.parked == 1)
+            #expect(asksBeforeAdvance == 1)
+            #expect(response.status == 200)
+            #expect(fixture.upstream.requests.filter { $0.path == "/state" }.count == 2)
+            #expect(settled.inFlight == 0)
+        }
+    }
+
+    /// Stopping a host while one of its listeners black-holes a request cancels that request and closes its
+    /// connection: the client fails at once instead of waiting, and the host exits by itself, no kill needed.
+    @Test func stoppingAHostWithARequestInFlightCancelsItAndExitsByItself() async throws {
+        // Arrange
+        let upstream = try await CannedUpstream.start(routes: [ListenerFixture.versionsRoute])
+        let host = try await ProxyHost.launch()
+        let proxy = try await host.open(upstream: upstream.url, clock: .virtual)
+        try await proxy.addRule(.any, .blackHole)
+        async let answer = HarnessHTTP(baseURL: proxy.url).send(ListenerFixture.versions)
+        let swallowed = try await proxy.awaitPending(.blackHoles, .atLeast(1))
+
+        // Act
+        let stop = try await host.stop()
+        let outcome: ClientOutcome
+        do {
+            outcome = .answered(try await answer.status)
+        } catch {
+            outcome = .failed
+        }
+        upstream.stop()
+
+        // Assert
+        #expect(swallowed.parked == 1)
+        #expect(stop.cancelledRequests == 1)
+        #expect(stop.exit == .exited(0))
+        #expect(outcome == .failed)
+        #expect(upstream.requests.isEmpty)
+    }
+
+    /// Closing one listener cancels its held request and leaves the other listener of the same host serving.
+    @Test func closingOneListenerCancelsItsHeldRequestAndLeavesTheOtherServing() async throws {
+        try await ListenerFixture.with(clock: .virtual) { fixture in
+            // Arrange
+            let other = try await fixture.proxy.host.open(upstream: fixture.upstream.url, clock: .virtual)
+            try await fixture.proxy.addRule(.any, .hold(name: "closing", until: .release))
+            async let answer = fixture.client.send(ListenerFixture.versions)
+            _ = try await fixture.proxy.awaitPending(.holdsNamed("closing"), .atLeast(1))
+
+            // Act
+            let cancelled = try await fixture.proxy.close()
+            let outcome: ClientOutcome
+            do {
+                outcome = .answered(try await answer.status)
+            } catch {
+                outcome = .failed
+            }
+            let otherResponse = try await HarnessHTTP(baseURL: other.url).send(ListenerFixture.versions)
+            await other.stop()
+
+            // Assert
+            #expect(cancelled == 1)
+            #expect(outcome == .failed)
+            #expect(otherResponse.status == 200)
+        }
+    }
+
+    /// Two listeners of one host in front of one upstream keep their own rules and counters: the rule of the first
+    /// answers its request without forwarding it, while the second forwards its own.
+    @Test func listenersOfOneHostKeepTheirOwnRulesAndCounters() async throws {
+        try await ListenerFixture.with(clock: .virtual) { fixture in
+            // Arrange
+            let other = try await fixture.proxy.host.open(upstream: fixture.upstream.url, clock: .virtual)
+            try await fixture.proxy.addRule(.any, .replace(ReplacementResponse(status: 503, body: .text("down")), forward: .never))
+
+            // Act
+            let replaced = try await fixture.client.send(ListenerFixture.versions)
+            let forwarded = try await HarnessHTTP(baseURL: other.url).send(ListenerFixture.versions)
+            let firstCounters = try await fixture.proxy.counters()
+            let otherCounters = try await other.counters()
+            await other.stop()
+
+            // Assert
+            #expect(replaced.status == 503)
+            #expect(forwarded.status == 200)
+            #expect(firstCounters.requests == ["GET \(ListenerFixture.versionsPath)": 1])
+            #expect(otherCounters.requests == ["GET \(ListenerFixture.versionsPath)": 1])
+            #expect(fixture.upstream.requests.count == 1)
+        }
+    }
+
+    /// A tenant's listener answers a request carrying another tenant's token with 500 and counts it, without
+    /// forwarding it, and forwards the tenant's own token.
+    @Test func tenantListenerRefusesAnotherTenantsTokenAndCountsIt() async throws {
+        try await ListenerFixture.with(clock: .virtual) { fixture in
+            // Arrange
+            let host = fixture.proxy.host
+            let mine = try await host.open(
+                upstream: fixture.upstream.url, clock: .virtual, owner: .tenant(tag: "mine-tenant", tokens: ["token-mine"]))
+            try await host.claim(tokens: ["token-theirs"], forTenant: "their-tenant")
+            let client = HarnessHTTP(baseURL: mine.url)
+
+            // Act
+            let foreign = try await client.send(ListenerFixture.versions, bearer: "token-theirs")
+            let own = try await client.send(ListenerFixture.versions, bearer: "token-mine")
+            let counters = try await mine.counters()
+            await mine.stop()
+
+            // Assert
+            #expect(foreign.status == 500)
+            #expect(own.status == 200)
+            #expect(counters.foreignToken == 1)
+            #expect(fixture.upstream.requests.map { $0.headers["authorization"] } == ["Bearer token-mine"])
+        }
+    }
+
+    /// A frozen listener parks an arriving request before forwarding it, as a stopped server would leave it; the thaw
+    /// lets it reach the server and be answered.
+    @Test func frozenListenerParksArrivingRequestsUntilTheThaw() async throws {
+        try await ListenerFixture.with(clock: .virtual) { fixture in
+            // Arrange
+            try await fixture.proxy.freeze()
+            async let answer = fixture.client.send(ListenerFixture.versions)
+            let frozen = try await fixture.proxy.awaitPending(.open, .atLeast(1))
+            let reachedWhileFrozen = fixture.upstream.requests.count
+
+            // Act
+            try await fixture.proxy.thaw()
+            let response = try await answer
+            let thawed = try await fixture.proxy.awaitParked(.everyOpenRequest)
+
+            // Assert
+            #expect(frozen.parked == 1)
+            #expect(frozen.frozen == .frozen)
+            #expect(reachedWhileFrozen == 0)
+            #expect(response.status == 200)
+            #expect(thawed.frozen == .serving)
+            #expect(fixture.upstream.requests.count == 1)
+        }
+    }
+}
+
+/// How a client's request through a listener ended.
+enum ClientOutcome: Equatable {
+    /// It got an answer with this status.
+    case answered(Int)
+    /// Its connection closed without an answer.
+    case failed
+}
+
+/// A canned upstream answering `/versions` and a listener of the shared proxy host in front of it, stopped after the
+/// test's body whatever it does.
+struct ListenerFixture: Sendable {
+    /// The path every test asks for.
+    static let versionsPath = "/_matrix/client/versions"
+    /// The upstream's answer to it.
+    static let versionsRoute = CannedRoute(method: .get, path: versionsPath, response: .json(["versions": ["v1.11"]]))
+    /// The request for it.
+    static let versions = RawAdminRequest(method: .get, path: versionsPath)
+
+    /// The upstream.
+    let upstream: CannedUpstream
+    /// The listener under test.
+    let proxy: FaultProxy
+    /// A client of the listener.
+    let client: HarnessHTTP
+
+    /// Runs `body` with an upstream and a listener on `clock`, and stops both afterwards.
+    static func with(clock: ProxyClock, body: (ListenerFixture) async throws -> Void) async throws {
+        let upstream = try await CannedUpstream.start(routes: [versionsRoute])
+        let proxy: FaultProxy
+        do {
+            proxy = try await ProxyHost.shared().open(upstream: upstream.url, clock: clock)
+        } catch {
+            upstream.stop()
+            throw error
+        }
+        let fixture = ListenerFixture(upstream: upstream, proxy: proxy, client: HarnessHTTP(baseURL: proxy.url))
+        do {
+            try await body(fixture)
+        } catch {
+            await proxy.stop()
+            upstream.stop()
+            throw error
+        }
+        await proxy.stop()
+        upstream.stop()
+    }
+}

@@ -156,7 +156,8 @@ class Listener:
         self.recorded = []
         self.guests = GuestRules(host.catalog)
         self.black_holes = 0
-        self.parked = 0
+        # The parks other than clock sleeps, each with the test that tells whether it still holds its request.
+        self._parks = {}
         self.foreign_token = 0
         self.previous = {}
         # The handler tasks of the requests this listener handles now, cancelled when it closes.
@@ -216,33 +217,42 @@ class Listener:
         return len(handlers)
 
     # Parking: waits only the test ends.
+    #
+    # A request is parked from the moment it waits on something only the test ends until the test ended it, not until
+    # its task next runs: a sleeper on the virtual clock counts while its deadline has not come, a hold until it is
+    # released, a frozen request until the thaw, a black hole until the listener closes. So right after an advance or
+    # a release, the requests it woke count as open and not parked, and ``await_parked`` waits for them to reach their
+    # next park or to finish instead of answering with the state before they moved.
+
+    @property
+    def parked(self):
+        sleeping = len(self.clock.waiting())
+        return sleeping + sum(1 for holds in self._parks.values() if holds())
 
     @contextlib.contextmanager
-    def parking(self):
-        self.parked += 1
+    def parking(self, holds):
+        """Parks the current request while ``holds()`` is true (the test has not yet ended the wait)."""
+        token = object()
+        self._parks[token] = holds
         self.changes.notify()
         try:
             yield
         finally:
-            self.parked -= 1
+            del self._parks[token]
             self.changes.notify()
 
     async def sleep(self, seconds):
         await self.sleep_until(self.clock.now() + seconds)
 
     async def sleep_until(self, deadline):
-        """Waits on the listener's clock; on the virtual clock the request is parked meanwhile."""
-        if self.clock.kind == "virtual":
-            with self.parking():
-                await self.clock.sleep_until(deadline)
-        else:
-            await self.clock.sleep_until(deadline)
+        """Waits on the listener's clock; a sleeper on the virtual clock is parked until its deadline comes."""
+        await self.clock.sleep_until(deadline)
 
     async def _gate(self):
         """Waits, parked, while the listener is frozen."""
         while self.frozen is not None:
             thawed = self.frozen
-            with self.parking():
+            with self.parking(lambda: not thawed.is_set()):
                 await thawed.wait()
 
     def freeze(self):
@@ -351,7 +361,7 @@ class Listener:
                 await self.sleep(fault["milliseconds"] / 1000)
             elif kind == "black_hole":
                 self.black_holes += 1
-                with self.parking():
+                with self.parking(lambda: True):
                     await asyncio.get_running_loop().create_future()
             elif kind == "replace" and fault.get("forward", "never") == "never":
                 return await self._write(request, entry, plan, *_replacement(fault))
@@ -535,7 +545,7 @@ class Hold:
         on the listener's clock (or until a release), and asks again."""
         condition = self.until
         if not condition:
-            with listener.parking():
+            with listener.parking(lambda: not self._event.is_set()):
                 await self._event.wait()
             return
         while not self._event.is_set():
@@ -817,6 +827,7 @@ class ControlLoop:
             if args.get("hold") in (None, hold.id) and args.get("name") in (None, hold.name):
                 hold.release()
                 released += 1
+        listener.changes.notify()
         return {"released": released}
 
     async def cmd_advance_clock(self, listener, args):
