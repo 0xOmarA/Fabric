@@ -164,17 +164,35 @@ package struct OAuthClientMetadata: JSONCodable, Sendable, Equatable {
     ]
 }
 
-/// The redirect URIs of the channels: one custom scheme, the bundle identifier, for OAuth and SSO alike.
+/// The redirect URIs of the channels: one custom scheme, the bundle identifier, for OAuth and SSO alike; each SSO
+/// attempt adds its own identifier to the SSO callback.
 package enum OAuthRedirect {
     /// `<bundle id>:/oauth/callback`.
     package static func oauthCallback(channel: Channel) -> String {
         "\(channel.bundleIdentifier):/oauth/callback"
     }
 
-    /// `<bundle id>:/sso/callback`.
+    /// `<bundle id>:/sso/callback`: the path every legacy SSO callback must come back to, without the attempt's
+    /// query.
     package static func ssoCallback(channel: Channel) -> String {
         "\(channel.bundleIdentifier):/sso/callback"
     }
+
+    /// `<bundle id>:/sso/callback?attempt=<id>`: the `redirectUrl` of one legacy SSO attempt, whose single-use
+    /// identifier the callback must carry back (sso_login.md, security consideration 2); the server adds
+    /// `loginToken` to its query.
+    package static func ssoCallback(channel: Channel, attempt: SSOAttemptIdentifier) -> String {
+        "\(ssoCallback(channel: channel))?\(SSOCallbackQuery.attempt)=\(attempt.text)"
+    }
+}
+
+/// The query item names of a legacy SSO callback, shared by the redirect that sets them and the reader that checks
+/// them.
+package enum SSOCallbackQuery {
+    /// The item carrying the attempt's identifier, which Fabric puts in its `redirectUrl`.
+    package static let attempt = "attempt"
+    /// The item the server adds with the token for `POST /login` (`m.login.token`).
+    package static let loginToken = "loginToken"
 }
 
 /// What dynamic registration answers: the client ID to use in every later request.
