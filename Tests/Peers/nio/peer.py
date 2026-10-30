@@ -35,8 +35,22 @@ import json
 import logging
 
 import nio
+from nio.store import DefaultStore
+from peewee import SqliteDatabase
 
 LOG = logging.getLogger("nio-peer")
+
+
+class ScratchStore(DefaultStore):
+    """nio's default store without flushes: a peer's store is scratch, deleted when the peer closes and never
+    reopened after a crash, so its SQLite commits need not wait for the disk (nio's default flushes on every one,
+    which made a login cost a fifth of a second)."""
+
+    def _create_database(self):
+        return SqliteDatabase(
+            self.database_path,
+            pragmas={"foreign_keys": 1, "secure_delete": 1, "synchronous": 0, "journal_mode": "memory"},
+        )
 
 
 class PeerError(Exception):
@@ -119,6 +133,7 @@ class Peer:
             request_timeout=0,
             max_timeouts=0,
             max_limit_exceeded=0,
+            store=ScratchStore,
         )
         user_id = args["user_id"]
         device_id = args.get("device_id")
