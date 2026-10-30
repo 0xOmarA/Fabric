@@ -280,8 +280,10 @@ package actor DesignCorpus {
     func fabricSend(type: String, content: JSONObject, in room: RoomId, witness: CorpusPerson) async throws(CorpusFailure) -> EventId {
         let marker = UUID().uuidString
         let marked = JSONObject(members: content.members + [JSONObject.Member(key: "app.fabric.corpus", value: .string(marker))])
-        try await fabric.send(type: type, content: marked, in: room)
         let peer = try await peer(witness)
+        /* A witness whose device Fabric does not know yet would never get the event's room key. */
+        try await fabric.waitForDevice(peer.account.deviceID, of: peer.account.userID, beforeSendingIn: room)
+        try await fabric.send(type: type, content: marked, in: room)
         let answer = try await harness { () async throws(HarnessFailure) -> JSONView in
             try await peer.peer.send("ext_design_find", ["marker": .string(marker), "room": .string(room.rawValue)])
         }
@@ -430,6 +432,9 @@ package protocol CorpusFabric: Sendable {
     /// Waits until Fabric's store holds `user`'s identity as verified and since changed (EI's
     /// `verifiedThenChanged`): Fabric learned an identity reset, so its trust policy holds a send to `user` back.
     func waitForChangedIdentity(of user: UserId) async throws(CorpusFailure)
+    /// Waits until Fabric's store lists `device` of `user` when Fabric holds `room` as encrypted, so the room key of
+    /// Fabric's next send there is shared with that device; returns at once when Fabric holds `room` as unencrypted.
+    func waitForDevice(_ device: DeviceId, of user: UserId, beforeSendingIn room: RoomId) async throws(CorpusFailure)
     /// Accepts the verification request of `transaction` from the sheet the window shows for it.
     func acceptVerification(_ transaction: String) async throws(CorpusFailure)
     /// Confirms the codes of the verification `transaction` once its sheet compares them.
