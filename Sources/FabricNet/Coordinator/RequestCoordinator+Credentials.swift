@@ -6,16 +6,19 @@ internal import os
 /// leads to. The coordinator never refreshes and never deletes; it asks EI's `CredentialSource` and acts on
 /// the answer.
 extension RequestCoordinator {
-    /// The homeserver a request goes to.
-    func homeserver(of scope: RequestScope) async throws(NetworkFailure) -> HomeserverURL {
+    /// Where a request in `scope` goes: the homeserver, or an identity server, whose requests go to their absolute
+    /// address and whose answers never count for any homeserver's connectivity (ES 1.2.8).
+    func origin(of scope: RequestScope) async throws(NetworkFailure) -> RequestOrigin {
         switch scope {
         case .anonymous(let homeserver):
-            return homeserver
+            return .homeserver(homeserver)
         case .provisional(let credential):
-            return credential.homeserver
+            return .homeserver(credential.homeserver)
+        case .identityServer:
+            return .identityServer
         case .account(let account):
             switch await configuration.accounts.homeserver(of: account) {
-            case .found(let homeserver): return homeserver
+            case .found(let homeserver): return .homeserver(homeserver)
             case .notRegistered: throw .authentication(.notSignedIn)
             }
         }
@@ -38,13 +41,18 @@ extension RequestCoordinator {
             switch request.auth {
             case .none: return GrantedAuthorization(header: .none, used: .none)
             case .optionalToken, .accessToken: return GrantedAuthorization(header: .bearer(credential.token), used: .none)
+            case .identityToken: throw .localFault(.misroutedRequest)
             }
+        case .identityServer(let identity):
+            return try Self.identityAuthorization(for: request, credential: identity.credential)
         case .account(let key):
             account = key
         }
         switch request.auth {
         case .none:
             return GrantedAuthorization(header: .none, used: .none)
+        case .identityToken:
+            throw .localFault(.misroutedRequest)
         case .optionalToken:
             switch await configuration.credentials.current(for: account) {
             case .token(let token, let generation, .member):
@@ -60,6 +68,23 @@ extension RequestCoordinator {
             }
         case .accessToken:
             return try await requiredToken(of: account, for: request)
+        }
+    }
+
+    /// The identity server's own token for a request that needs it, nothing for one that does not (ES 1.2.8): the
+    /// homeserver's credentials are never read in an identity scope, and a homeserver requirement there is misrouted.
+    private static func identityAuthorization(for request: PreparedRequest, credential: IdentityCredential) throws(NetworkFailure)
+        -> GrantedAuthorization
+    {
+        switch (request.auth, credential) {
+        case (.none, _):
+            return GrantedAuthorization(header: .none, used: .none)
+        case (.identityToken, .token(let token)):
+            return GrantedAuthorization(header: .identityBearer(token), used: .none)
+        case (.identityToken, .anonymous):
+            throw .localFault(.missingIdentityToken)
+        case (.optionalToken, _), (.accessToken, _):
+            throw .localFault(.misroutedRequest)
         }
     }
 
@@ -141,6 +166,14 @@ extension RequestCoordinator {
         }
         throw .cancelled
     }
+}
+
+/// Where a request goes (`RequestCoordinator.origin(of:)`).
+enum RequestOrigin: Sendable {
+    /// The scope's homeserver: path targets are appended to its base URL and its answers feed its connectivity.
+    case homeserver(HomeserverURL)
+    /// An identity server, whose requests carry their absolute address (ES 1.2.8).
+    case identityServer
 }
 
 /// The credential a request carries and what the classifier must know about it.

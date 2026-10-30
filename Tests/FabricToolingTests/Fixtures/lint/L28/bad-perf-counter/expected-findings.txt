@@ -1,0 +1,2 @@
+L28 Tests/Peers/demo/ext_demo.py:8: real time in a Python peer (time.perf_counter); answer on events or wait on the proxy's clock (Tests/Peers/proxy/clock.py) (docs/TESTING.md 2) [perf-counter#1]
+L28 Tests/Peers/demo/ext_demo.py:10: real time in a Python peer (time.perf_counter); answer on events or wait on the proxy's clock (Tests/Peers/proxy/clock.py) (docs/TESTING.md 2) [perf-counter#2]

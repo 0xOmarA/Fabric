@@ -179,15 +179,22 @@ package enum ContentErasure: Sendable, Equatable {
 
 /// `account.administrativeContact` (EI 1.34; `administrative_contact.yaml`): adds a validated email address or
 /// phone number to the account (`POST /account/3pid/add`, behind user-interactive authentication) or removes one
-/// (`POST /account/3pid/delete`), and binds one to an identity server (`POST /account/3pid/bind`) or unbinds it
-/// (`POST /account/3pid/unbind`). The validation itself (`ValidationTokens`, the link the user follows) happens in
-/// the settings sheet before the operation is submitted; the deprecated `POST /account/3pid` is never sent.
-/// Binding and unbinding are not served by every homeserver (tuwunel answers `M_UNRECOGNIZED`); the refusal ends
-/// the intent with the server's code, which the sheet shows.
+/// (`POST /account/3pid/delete`), and binds one at the account's identity server (`POST /account/3pid/bind`) or
+/// unbinds it (`POST /account/3pid/unbind`). The validation itself (`ValidationTokens` for the homeserver,
+/// `IdentityValidation` for the identity server) happens in the settings sheet before the operation is submitted; the
+/// deprecated `POST /account/3pid` is never sent.
+///
+/// A bind names the identity server whose validation session it presents, and nothing else: the `id_server` and the
+/// `id_access_token` come from the account's identity session when the request is made (EI 1.37), so no identity
+/// token is ever written into the intent. A bind prepared for another identity server than the account uses by then,
+/// or made while the session refuses (no server chosen, none wanted, terms to accept), sends nothing and ends with the
+/// refusal's code (`IdentityRefusal`). Binding and unbinding are not served by every homeserver (tuwunel answers
+/// `M_UNRECOGNIZED`); the refusal ends the intent with the server's code, which the sheet shows.
 ///
 /// ```swift
-/// let contact = try await ValidationTokens(sender: coordinator).contactEmail(address, at: homeserver, trace: .random())
-/// let operation = AdministrativeContactOperation.add(contact)
+/// let session = try await IdentityValidation(identity: session).requestEmail(address, interaction: .user(sheet), trace: .random())
+/// // the user follows the link, then:
+/// let operation = AdministrativeContactOperation.bind(IdentityServerBinding(contact: session.contact, server: session.server))
 /// ```
 package enum AdministrativeContactOperation: AccountOperation {
     /// `account.administrativeContact`.
@@ -201,11 +208,10 @@ package enum AdministrativeContactOperation: AccountOperation {
     case add(ValidatedContact)
     /// Removes a contact.
     case remove(medium: Delete3pidFromAccountRequestMedium, address: String)
-    /// Binds a contact the user validated through an identity server to that server, so others find the account
-    /// by it.
+    /// Binds a contact the user validated at an identity server to that server, so others find the account by it.
     case bind(IdentityServerBinding)
-    /// Unbinds a contact from the identity server it was bound to, or from the one the homeserver remembers.
-    case unbind(medium: Unbind3pidFromAccountRequestMedium, address: String, identityServer: IdentityServerChoice)
+    /// Unbinds a contact from the identity server it names, or from the one the homeserver remembers.
+    case unbind(medium: Unbind3pidFromAccountRequestMedium, address: String, identityServer: UnbindTarget)
 
     /// Adding and removing need `contactChanges` (`m.3pid_changes`, absent means allowed; an OAuth server's account
     /// page); binding and unbinding at an identity server change no contact of the account and are always sent.
@@ -216,7 +222,7 @@ package enum AdministrativeContactOperation: AccountOperation {
         }
     }
 
-    /// `POST /account/3pid/add`, `/delete`, `/bind` or `/unbind`.
+    /// `POST /account/3pid/add`, `/delete` or `/unbind`; a bind goes through `attempt`, which needs the identity session.
     package func send(auth: InteractiveAuthSubmission, in context: OperationContext, trace: TraceID) async throws(NetworkFailure) {
         switch self {
         case .add(let contact):
@@ -225,20 +231,71 @@ package enum AdministrativeContactOperation: AccountOperation {
         case .remove(let medium, let address):
             let body = Delete3pidFromAccountRequest(medium: medium, address: address)
             _ = try await context.sender.send(Delete3pidFromAccount(request: body), scope: context.scope, options: context.options(trace))
-        case .bind(let binding):
-            let body = Bind3PIDRequest(
-                clientSecret: binding.contact.clientSecret, idServer: binding.identityServer, idAccessToken: binding.identityServerToken,
-                sid: binding.contact.sid)
-            _ = try await context.sender.send(Bind3PID(request: body), scope: context.scope, options: context.options(trace))
+        case .bind:
+            throw .localFault(.unclassifiedTransportOutcome)
         case .unbind(let medium, let address, let identityServer):
             let body = Unbind3pidFromAccountRequest(idServer: identityServer.idServer, medium: medium, address: address)
             _ = try await context.sender.send(Unbind3pidFromAccount(request: body), scope: context.scope, options: context.options(trace))
         }
     }
 
+    /// A bind takes the identity server and its token from the account's identity session, with nobody at hand to ask
+    /// for terms; every other action is its request.
+    package func attempt(auth: InteractiveAuthSubmission, in context: OperationContext, trace: TraceID) async throws(OperationAttemptFailure) {
+        guard case .bind(let binding) = self else {
+            do {
+                try await send(auth: auth, in: context, trace: trace)
+            } catch {
+                throw .network(error)
+            }
+            return
+        }
+        let credentials = try await Self.credentials(for: binding, in: context, trace: trace)
+        let body = Bind3PIDRequest(
+            clientSecret: binding.contact.clientSecret, idServer: credentials.idServer, idAccessToken: credentials.token, sid: binding.contact.sid)
+        do {
+            _ = try await context.sender.send(Bind3PID(request: body), scope: context.scope, options: context.options(trace))
+        } catch {
+            throw .network(error)
+        }
+    }
+
+    /// The identity session's server and token, which must be the server `binding` was validated at.
+    private static func credentials(for binding: IdentityServerBinding, in context: OperationContext, trace: TraceID)
+        async throws(OperationAttemptFailure) -> IdentityServerCredentials
+    {
+        guard case .session(let identity) = context.identity else {
+            throw try refusal(IdentityRefusal.identityServerNotChosen)
+        }
+        let credentials: IdentityServerCredentials
+        do {
+            credentials = try await identity.credentials(interaction: .none, trace: trace)
+        } catch {
+            switch error {
+            case .network(let failure): throw .network(failure)
+            case .storeUnavailable: throw .storage
+            case .notYetKnown, .unanswered, .disabled, .misconfigured, .termsRequired, .termsDeclined, .notRegistered:
+                throw try refusal(error.refusalCode ?? IdentityRefusal.identityServerNotChosen)
+            }
+        }
+        guard credentials.server == binding.server else {
+            throw try refusal(IdentityRefusal.identityServerChanged)
+        }
+        return credentials
+    }
+
+    /// The refusal of `code`.
+    private static func refusal(_ code: String) throws(OperationAttemptFailure) -> OperationAttemptFailure {
+        guard let errorCode = try? ErrorCode(code) else {
+            throw .network(.localFault(.unclassifiedTransportOutcome))
+        }
+        return .refused(errorCode)
+    }
+
     /// Decodes `{"action": "add", "sid": s, "clientSecret": c}`, `{"action": "remove", "medium": m, "address": a}`,
-    /// `{"action": "bind", "sid": s, "clientSecret": c, "idServer": i, "idAccessToken": t}` or
-    /// `{"action": "unbind", "medium": m, "address": a, "idServer": i?}`.
+    /// `{"action": "bind", "sid": s, "clientSecret": c, "idServer": url}` or
+    /// `{"action": "unbind", "medium": m, "address": a, "idServer": i?}`. A bind of an earlier build named the server by
+    /// its host (`id.example.org`), read as `https://` that host; the token it carried is never read.
     package init(json: JSONView) throws(JSONDecodingError) {
         switch try json.decode(String.self, at: "action") {
         case "add":
@@ -249,14 +306,16 @@ package enum AdministrativeContactOperation: AccountOperation {
                 medium: try json.decode(Delete3pidFromAccountRequestMedium.self, at: "medium"),
                 address: try json.decode(String.self, at: "address"))
         case "bind":
+            let text = try json.decode(String.self, at: "idServer")
+            guard let server = try? IdentityServerURL(validating: text.contains("://") ? text : "https://" + text) else {
+                throw JSONDecodingError(path: [.key("idServer")], failure: .constraint(JSONConstraintViolation(rule: "account.administrativeContact.idServer")))
+            }
             self = .bind(
                 IdentityServerBinding(
-                    contact: ValidatedContact(
-                        sid: try json.decode(String.self, at: "sid"), clientSecret: try json.decode(String.self, at: "clientSecret")),
-                    identityServer: try json.decode(String.self, at: "idServer"),
-                    identityServerToken: try json.decode(String.self, at: "idAccessToken")))
+                    contact: ValidatedContact(sid: try json.decode(String.self, at: "sid"), clientSecret: try json.decode(String.self, at: "clientSecret")),
+                    server: server))
         case "unbind":
-            let identityServer: IdentityServerChoice =
+            let identityServer: UnbindTarget =
                 switch try json.decodeOptional(String.self, at: "idServer") {
                 case .some(let server): .named(server)
                 case .none: .remembered
@@ -279,7 +338,7 @@ package enum AdministrativeContactOperation: AccountOperation {
         case .bind(let binding):
             return [
                 "action": "bind", "sid": .string(binding.contact.sid), "clientSecret": .string(binding.contact.clientSecret),
-                "idServer": .string(binding.identityServer), "idAccessToken": .string(binding.identityServerToken),
+                "idServer": binding.server.jsonValue(),
             ]
         case .unbind(let medium, let address, let identityServer):
             var members: [JSONObject.Member] = [
@@ -294,28 +353,25 @@ package enum AdministrativeContactOperation: AccountOperation {
     }
 }
 
-/// A contact validated through an identity server, and the server to bind it to.
+/// A contact validated at an identity server, to bind there.
 package struct IdentityServerBinding: Sendable, Equatable {
     /// The identity server's validation session.
     package let contact: ValidatedContact
-    /// The identity server's host name (`id_server`), without scheme.
-    package let identityServer: String
-    /// The access token Fabric holds for that identity server (`id_access_token`).
-    package let identityServerToken: String
+    /// The identity server the session belongs to.
+    package let server: IdentityServerURL
 
-    /// A binding of `contact` to `identityServer`, authorised by `identityServerToken`.
-    package init(contact: ValidatedContact, identityServer: String, identityServerToken: String) {
+    /// A binding of `contact` at `server`.
+    package init(contact: ValidatedContact, server: IdentityServerURL) {
         self.contact = contact
-        self.identityServer = identityServer
-        self.identityServerToken = identityServerToken
+        self.server = server
     }
 }
 
 /// Which identity server an unbind addresses.
-package enum IdentityServerChoice: Sendable, Equatable {
+package enum UnbindTarget: Sendable, Equatable {
     /// The one the homeserver remembers the contact was bound through (`id_server` absent).
     case remembered
-    /// This one (`id_server`).
+    /// This one (`id_server`, its host and port).
     case named(String)
 
     /// The `id_server` member.
@@ -327,7 +383,8 @@ package enum IdentityServerChoice: Sendable, Equatable {
     }
 }
 
-/// A third-party identifier the user validated through the homeserver's `requestToken` session.
+/// A third-party identifier the user validated through a `requestToken` session: the homeserver's for an add, the
+/// identity server's for a bind.
 package struct ValidatedContact: Sendable, Equatable {
     /// The validation session ID.
     package let sid: String

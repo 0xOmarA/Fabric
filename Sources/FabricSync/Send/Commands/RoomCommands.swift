@@ -152,22 +152,30 @@ package struct CreateRoomCommand: CommandPayload {
     /// One encoding so far.
     package static let payloadVersions = DeclaredPayloadVersions.firstOnly
 
-    /// The request.
+    /// The request; its `invite_3pid` is never sent as given (it would carry an identity token), only `thirdParty` is.
     package let request: CreateRoomRequest
+    /// The people invited by email address or phone number, whose `invite_3pid` objects get the identity session's
+    /// credentials when the request is made (EI 1.37).
+    package let thirdParty: [ThirdPartyInvitee]
 
-    /// A command for `request`.
-    package init(request: CreateRoomRequest) {
+    /// A command for `request`, inviting `thirdParty` by their addresses.
+    package init(request: CreateRoomRequest, thirdParty: [ThirdPartyInvitee] = []) {
         self.request = request
+        self.thirdParty = thirdParty
     }
 
-    /// Decodes `{"request"}`.
+    /// Decodes `{"request", "thirdParty"?}`.
     package init(json: JSONView) throws(JSONDecodingError) {
         request = try json.decode(CreateRoomRequest.self, at: "request")
+        thirdParty = try json.decodeOptional([ThirdPartyInvitee].self, at: "thirdParty") ?? []
     }
 
-    /// Encodes `{"request"}`.
+    /// Encodes `{"request", "thirdParty"?}`.
     package func jsonValue() -> JSONValue {
-        ["request": request.jsonValue()]
+        guard !thirdParty.isEmpty else {
+            return ["request": request.jsonValue()]
+        }
+        return ["request": request.jsonValue(), "thirdParty": .array(thirdParty.map { $0.jsonValue() })]
     }
 }
 

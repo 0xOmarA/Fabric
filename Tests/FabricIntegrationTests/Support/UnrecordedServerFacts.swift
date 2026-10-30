@@ -30,6 +30,11 @@ struct FixedPolicyFacts: StoredServerFactsSource {
 
 /// Policies the integration tests state.
 extension AccountManagementPolicy {
+    /// A legacy v1.16 server that lists no account capability: every account action is native, so an operation's
+    /// request leaves without the policy reading anything from the server.
+    static let legacy = AccountManagementPolicy(
+        versions: .known(SupportedVersions(versions: ["v1.16"])), capabilities: .known(ServerCapabilities()), authMetadata: .confirmedAbsent)
+
     /// A legacy v1.16 server whose `m.account_moderation` grants locking and suspending.
     static let moderating = AccountManagementPolicy(
         versions: .known(SupportedVersions(versions: ["v1.16"])),
