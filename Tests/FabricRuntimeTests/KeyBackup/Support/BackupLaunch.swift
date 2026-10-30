@@ -11,6 +11,7 @@ import FabricSync
 import FabricTestServer
 import FabricTestTime
 import FabricWork
+import Foundation
 
 /// One launch of the production `ProcessRuntime` whose requests go to a `MemoryHomeserver`, for the capability tests of
 /// key backup's account data and bootstrap item (EI 1.12, 1.27; the A49 and A50 repairs): `m.key_backup` arrives in a
@@ -39,6 +40,10 @@ struct BackupLaunch: Sendable {
     let server: MemoryHomeserver
     /// The process runtime and the account's runtime.
     let launch: PolicyLaunch
+    /// The app process's environment the runtime runs over; a relaunch runs a new runtime over the same one.
+    let unit: RuntimeUnit
+    /// The signed-in account.
+    let account: RegisteredAccount
 
     /// A restore's fetch of one room's keys (`GET /room_keys/keys/{roomId}`), answered with no sessions so the restore the
     /// held key starts finishes at once.
@@ -47,12 +52,24 @@ struct BackupLaunch: Sendable {
     /// Starts a process runtime that owns a signed-in account of `access`; the server's wall clock reads the instant the
     /// launch tells the account's homeserver clock, so the `Date` of an answer never moves that clock.
     static func start(access: AccountAccess = .member) async throws -> BackupLaunch {
+        try await signedIn(access: access).launch()
+    }
+
+    /// A signed-in account of `access` over a new server and environment, whose runtime has not started yet: a crash test
+    /// starts it inside the crash scope over `root` it arms.
+    static func signedIn(access: AccountAccess = .member) async throws -> BackupAccount {
         let time = ManualTimeSource()
         let server = MemoryHomeserver(time: time, epoch: PolicyLaunch.now)
         server.answerAlways(Self.roomRestore, with: .response(.ok(["sessions": .object(JSONObject())])))
         let unit = try await RuntimeUnit.make(sender: server.sender(time: time.timeSource))
-        let account = try await unit.signIn(access: access)
-        return BackupLaunch(server: server, launch: try await PolicyLaunch.start(unit, account: account))
+        return BackupAccount(server: server, unit: unit, account: try await unit.signIn(access: access))
+    }
+
+    /// Quits this launch's runtime, as a restart of the app does, and starts a new one over the same environment, store
+    /// and server: whatever the first left in its journals the second resumes.
+    func relaunch() async throws -> BackupLaunch {
+        await launch.quit()
+        return try await BackupAccount(server: server, unit: unit, account: account).launch()
     }
 
     /// The account's own device.
@@ -207,6 +224,31 @@ struct BackupLaunch: Sendable {
     func quit() async {
         await launch.quit()
         server.shutDown()
+    }
+}
+
+/// A signed-in account, its server and its app process's environment, before or between launches of its runtime.
+struct BackupAccount: Sendable {
+    /// The homeserver.
+    let server: MemoryHomeserver
+    /// The app process's environment.
+    let unit: RuntimeUnit
+    /// The signed-in account.
+    let account: RegisteredAccount
+
+    /// The data root every store of the account lies under: the world a crash scope arms.
+    var root: URL {
+        unit.paths.root
+    }
+
+    /// The account-data document `type`'s path for the account.
+    func accountDataPath(_ type: String) -> String {
+        ServerRequest(GetAccountData(userId: account.userId, type: type), scope: .anonymous(try! HomeserverURL(validating: "https://memory.invalid"))).path
+    }
+
+    /// Starts a process runtime that owns the account.
+    func launch() async throws -> BackupLaunch {
+        BackupLaunch(server: server, launch: try await PolicyLaunch.start(unit, account: account), unit: unit, account: account)
     }
 }
 
