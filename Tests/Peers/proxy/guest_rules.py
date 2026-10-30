@@ -178,9 +178,8 @@ def _base_path(document):
 class GuestRules:
     """The proxy's guest state: the strict rule, the known guest tokens and the upgrade emulation."""
 
-    def __init__(self, spec_dir):
-        self.spec_dir = spec_dir
-        self._entries = None
+    def __init__(self, catalog):
+        self.catalog = catalog
         self.strict = False
         self.guest_tokens = set()
         self.revoked_tokens = set()
@@ -190,11 +189,8 @@ class GuestRules:
 
     @property
     def entries(self):
-        if self._entries is None:
-            if self.spec_dir is None:
-                raise GuestRuleError("guest_strict needs --spec-dir")
-            self._entries = load_guest_list(self.spec_dir)
-        return self._entries
+        """The module's list, read once per proxy process however many listeners use it (``Catalog``)."""
+        return self.catalog.guest_entries()
 
     def configure_strict(self, args):
         self.strict = bool(args.get("enabled", True))

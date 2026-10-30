@@ -132,6 +132,17 @@ class Counters:
     def entries_since(self, index):
         return [entry.describe() for entry in self._entries if entry.index >= index]
 
+    def unfinished(self, indices):
+        """The indices among ``indices`` whose entries are still in flight. An index the log no longer holds (it
+        dropped its oldest entries) or never held counts as finished: nothing is left to wait for."""
+        held = {entry.index: entry for entry in self._entries}
+        return [index for index in indices if index in held and held[index].duration is None]
+
+    def entries_at(self, indices):
+        """The entries the log still holds among ``indices``, in log order."""
+        wanted = set(indices)
+        return [entry.describe() for entry in self._entries if entry.index in wanted]
+
 
 def operation_of(path):
     """The path with identifiers collapsed: ``/rooms/!a:x/send/m.room.message/42`` has the operation

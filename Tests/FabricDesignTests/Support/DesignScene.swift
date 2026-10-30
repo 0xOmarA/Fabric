@@ -76,7 +76,7 @@ final class DesignScene {
         self.me = me
         processes = [
             StartedProcess(name: "tuwunel", processIdentifier: instance.process.processIdentifier),
-            StartedProcess(name: "fault proxy", processIdentifier: proxy.peer.process.processIdentifier),
+            StartedProcess(name: "fault proxy", processIdentifier: proxy.host.processIdentifier),
         ]
         let exportFile = try TestScratch.newFolder(named: "design-export").appending(path: "fabric-logs.txt")
         let root: URL
@@ -152,7 +152,7 @@ final class DesignScene {
         let instance = try await TuwunelInstance.start(variant)
         let proxy: FaultProxy
         do {
-            proxy = try await FaultProxy.start(upstream: instance.baseURL)
+            proxy = try await FaultProxy.start(upstream: instance.baseURL, hosting: .own)
         } catch {
             await instance.stop(retaining: .keep)
             throw error
