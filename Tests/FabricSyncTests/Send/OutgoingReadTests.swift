@@ -31,4 +31,56 @@ struct OutgoingReadTests {
         #expect(items.map(\.phase) == [.queued, .queued])
     }
 
+    /// A refused item is the one entry of the "not sent" list, with its server reason; an item sent in another room
+    /// afterwards is not in it. The refused send fails for good and the other succeeds, each with exactly one `PUT`.
+    @Test func refusedItemIsTheOnlyFailedItemBesideASentOne() async throws {
+        // Arrange
+        let harness = try await SendHarness.make()
+        let other = try RoomId("!other:example.org")
+        try await harness.join(other)
+        harness.server.refuse(1, with: .forbidden, status: 403)
+        let refused = try SendHarness.text("refused")
+        let sent = SendRoomEventCommand(room: other, transaction: .generate(), eventType: try EventType("m.room.message"), content: SendHarness.content("fine"))
+        let forbidden = try ErrorCode("M_FORBIDDEN")
+
+        // Act
+        let refusedOutcome = try await harness.settle(try await harness.submit(refused))
+        let sentOutcome = try await harness.settle(try await harness.submit(sent))
+        let failed = try await harness.repository.failedItems()
+
+        // Assert
+        #expect(refusedOutcome == .failed(.rejected(forbidden)))
+        #expect(sentOutcome == .succeeded)
+        #expect(failed.map(\.transaction) == [refused.transaction])
+        #expect(failed.map(\.queue) == [.failed(.rejected(forbidden))])
+        #expect(harness.server.puts.map(\.transaction) == [refused.transaction, sent.transaction])
+    }
+
+    /// A reply from a notification that the server refuses is the one notification response that did not go out, with
+    /// its room and the server's reason; a refused send from the app's interface, in another room, is not one.
+    @Test func notificationReplyTheServerRefusesIsTheOnlyUnsentResponse() async throws {
+        // Arrange
+        let harness = try await SendHarness.make()
+        let other = try RoomId("!typed:example.org")
+        try await harness.join(other)
+        let notification = try NotificationIdentifier("fab1.m.test")
+        harness.server.refuse(2, with: .forbidden, status: 403)
+        let reply = try SendHarness.text("from the banner")
+        let typed = SendRoomEventCommand(room: other, transaction: .generate(), eventType: try EventType("m.room.message"), content: SendHarness.content("typed"))
+        let replyIntent = try await harness.submit(reply, origin: .notificationResponse(notification))
+        let typedIntent = try await harness.submit(typed)
+        let forbidden = try ErrorCode("M_FORBIDDEN")
+
+        // Act
+        let outcomes = try await harness.settle([replyIntent, typedIntent])
+        let unsent = try await harness.read { snapshot throws(StoreFailure) in try UnsentResponses.read(in: snapshot) }
+
+        // Assert
+        #expect(outcomes == [.failed(.rejected(forbidden)), .failed(.rejected(forbidden))])
+        #expect(unsent.map(\.notification) == [notification])
+        #expect(unsent.map(\.room) == [SendHarness.room])
+        #expect(unsent.map(\.reason) == [.failed(.rejected(forbidden))])
+        #expect(harness.server.puts.count == 2)
+        #expect(Set(harness.server.puts.map(\.transaction)) == [reply.transaction, typed.transaction])
+    }
 }

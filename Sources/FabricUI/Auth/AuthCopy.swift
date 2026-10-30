@@ -111,6 +111,9 @@ nonisolated package enum AuthCopy {
         case .signInMethodsUnreachable(let failure): "The server's sign-in methods could not be read. \(connection(ConnectionNotice(failure)))"
         case .noSignInMethods: "This server offers no way to sign in that Fabric supports."
         case .insecurePublicHost: "Only servers on your local network may be used without encryption."
+        case .identityServerInvalid: "The server named an identity server with an address that is not valid."
+        case .identityServerUnreachable(let failure):
+            "The identity server the server named did not answer. \(connection(ConnectionNotice(failure)))"
         case .cancelled: "The lookup was cancelled."
         }
     }

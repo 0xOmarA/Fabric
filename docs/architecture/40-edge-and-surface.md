@@ -595,6 +595,10 @@ package enum DiscoveryProblem: Sendable, Hashable {
     case unsupportedVersions(SupportedVersions)
     /// Plain http to a public host.
     case insecurePublicHost
+    /// `.well-known` declares an identity server whose `base_url` is not an absolute `https` URL (1.4.3 step 6).
+    case identityServerInvalid
+    /// The declared identity server's status check failed or did not answer an object (1.4.3 step 6).
+    case identityServerUnreachable(NetworkFailure)
     /// The user cancelled.
     case cancelled
 }
@@ -603,7 +607,8 @@ package enum DiscoveryProblem: Sendable, Hashable {
 package struct HomeserverProfile: Sendable, Hashable, JSONCodable {
     /// Base URL.
     package let baseURL: HomeserverURL
-    /// Identity server from `.well-known`, when present.
+    /// The identity server `.well-known` declared and discovery validated (step 6 of 1.4.3); EI 1.37 offers it as
+    /// the recommendation of the identity question, never uses it unasked.
     package let identityServer: IdentityServerChoice
     /// `/versions` result.
     package let versions: SupportedVersions
@@ -615,8 +620,8 @@ package struct HomeserverProfile: Sendable, Hashable, JSONCodable {
 package enum IdentityServerChoice: Sendable, Hashable, JSONCodable {
     /// None declared.
     case none
-    /// Declared and validated.
-    case declared(URL)
+    /// Declared by `.well-known` with an `https` base URL whose status check (`GET /_matrix/identity/v2`) answered.
+    case declared(IdentityServerURL)
 }
 
 /// How the server lets clients sign in.
@@ -777,9 +782,13 @@ package enum ThumbnailAnimation: Sendable, Hashable {
 }
 ```
 
-`MediaDownload` sets `allow_redirect=true` for authenticated endpoints, and
-the transport strips `Authorization` on any redirect to another origin
-(1.3.3). Media URLs with tokens never leave the process: Quick Look, drag-out
+Authenticated media may be redirected with 307 or 308 at the server's choice
+(`downloadRedirect`, `thumbnailRedirect` in `authed-content-repo.yaml`; those
+endpoints have no `allow_redirect` parameter), typically to a content
+delivery network; the transport removes `Authorization` from every hop that
+leaves the homeserver's origin (1.3.3). Legacy media is never redirected:
+Fabric never sends `allow_redirect`, so the server must answer with the
+content itself. Media URLs with tokens never leave the process: Quick Look, drag-out
 and "Open With" receive local files written by FabricMedia (C92, C63).
 
 Avatars pick their bucket by the size they are drawn at (CR-W14-9, DESIGN.md
@@ -864,6 +873,71 @@ refuses it), never an operation outside the module. The fault proxy's
 `guest_strict` rule follows the versions the server's `/versions` answer
 advertises after the proxy's own rewrites (1.13.3), so a guest's request for an
 entry its server's version lacks still turns a guest suite red.
+
+#### 1.2.8 The identity server
+
+Fabric talks to an identity server (`identity-service-api.md`) for four
+things only: registering the account there, its terms, hashed lookups of
+email addresses and phone numbers, and validating an address before the
+homeserver binds it. The session that holds the identity token, the
+selection from `m.identity_server` and the terms flow are EI 1.37; this
+section is the wire (CR-W2-15).
+
+- **Types.** `scripts/gen-endpoints.rb` reads every operation of
+  `data/api/identity/*.yaml` into `Sources/FabricAPI/Endpoints/Identity*/`
+  (types prefixed `Identity`, `OperationID` raw values `identity.<operationId>`).
+  They conform to `IdentityServiceEndpoint` and live under the families
+  `APIBase.identityV2` (`/_matrix/identity/v2`) and `.identityUnversioned`
+  (`/_matrix/identity`), which `APIBase.isIdentityService` tells apart from
+  every homeserver family. Every operation that may carry a token requires
+  `AuthRequirement.identityToken`. The POST/PUT empty-object rule of CR-W2-11
+  applies to identity bodies too, with `POST /account/logout` the only
+  bodiless exception (identity-service-api.md:41-45). The identity error codes
+  (`M_TERMS_NOT_SIGNED`, `M_INVALID_PEPPER`, `M_SESSION_NOT_VALIDATED`,
+  `M_NO_VALID_SESSION`, `M_SESSION_EXPIRED`, `M_INVALID_EMAIL`,
+  `M_EMAIL_SEND_ERROR`, `M_INVALID_ADDRESS`, `M_SEND_ERROR`, ...) are typed
+  `MatrixErrorKind` cases.
+- **`IdentityServerURL`.** An absolute `https` URL, trailing slash removed;
+  `http` is refused even for a local host (identity-service-api.md:37-39:
+  "HTTPS is required"), unlike `HomeserverURL.insecureLocal`. Its
+  `serverName` (host and port) is the `id_server` member of homeserver
+  requests that name it.
+- **Scope.** `RequestScope.identityServer(IdentityServerScope)` names the
+  requester (`IdentityRequester`: discovery, an account, or the logout
+  journal), the identity server and an `IdentityCredential`
+  (`.anonymous` for the status check, `/versions`, `/terms` and
+  `/account/register`; `.token(IdentityAccessToken)` otherwise). The
+  coordinator sends only `IdentityServiceEndpoint`s in that scope and refuses
+  an identity endpoint in any other scope, before a byte is sent
+  (`localFault(.misroutedRequest)`); an endpoint requiring the identity token
+  in a scope without one is `localFault(.missingIdentityToken)`. The token goes
+  only in `Authorization: Bearer` (`RequestAuthorization.identityBearer`),
+  never the deprecated `access_token` query and never with the homeserver's
+  token; the homeserver's credential source is never consulted. Three callers
+  build this scope: discovery for the declared server's status check (1.4.3
+  step 6), the identity session for the account's selected server or the one
+  the user is checking (EI 1.37), and the logout journal for a server whose
+  token the account held (EI 1.11), so those are the identity servers 1.4.3's
+  contacted-hosts rule allows.
+- **Failures.** A 401 from an identity server is
+  `.authentication(.identityTokenRejected)`, a permanent failure of that
+  request that never enters 1.3.7's credential recovery; the session registers
+  again (EI 1.37). A 403 `M_TERMS_NOT_SIGNED` is
+  `.rejected(.termsNotSigned, status: 403)`, which the session turns into its
+  terms flow. Identity requests use the `authentication` rate class for the
+  status check, `/versions`, registration and terms (with `discovery`
+  timeouts for the status check and `/versions`), and `fetch` for the rest.
+- **`IdentityAccessToken`.** A FabricCore secret wrapper (backbone 7.3) with
+  the one accessor `revealForAuthorizationHeader()`, used by the header and
+  by the JSON form of the `id_access_token` members (`Bind3PIDRequest`,
+  `Invite3pid`); `scripts/check-unloggable.sh` lists it.
+- **Lookup hashing.** `IdentityLookupHashing` builds the queries of
+  `POST /lookup` (identity-service-api.md "sha256", "none"): `<address>
+  <medium> <pepper>` through SHA-256, URL-safe unpadded base64, or the plain
+  `<address> <medium>` for `none`. `ThreePidAddress` normalises an email
+  address to lower case and a phone number to its digits (MSISDN) and refuses
+  anything else. `IdentityLookupAlgorithm.choice(offered:)` prefers `sha256`
+  and allows `none` only when it is the only algorithm offered.
 
 ### 1.3 FabricNet: the request coordinator
 
@@ -1047,9 +1121,19 @@ Two `URLSession`s per process, created once, shared by all accounts:
 | `api` | sync, send, pagination, fetch, keys, maintenance, authentication | `.ephemeral` base; `urlCache = nil`, `httpCookieStorage = nil`, `httpShouldSetCookies = false`, `urlCredentialStorage = nil`, `requestCachePolicy = .reloadIgnoringLocalCacheData`, `waitsForConnectivity = false`, `httpMaximumConnectionsPerHost = 6`, `tlsMinimumSupportedProtocolVersion = .TLSv12`, `timeoutIntervalForResource = 7 days`, system proxy settings untouched (PAC, HTTP, SOCKS honoured, N11), `User-Agent: Fabric/<version> (macOS <version>)`. Per-request `timeoutInterval` a backstop 60 s behind the later of the `TimeoutProfile` deadlines (E10), which the coordinator times itself (`TransportBackstop.after`); under a manual clock (`CoordinatorConfiguration.backstops == .disabled`, CR-W13-40) none, so only the coordinator's deadline ends a request a test holds, and the request gets the 7-day resource limit. | No implicit caches or cookies, so memory is bounded (MEM-06, C80) and no state outlives a request. The coordinator gates connectivity itself, so URLSession never waits invisibly. |
 | `transfer` | mediaDownload, mediaUpload | same base; uploads stream from files (`uploadTask(with:fromFile:)` gives a known `Content-Length`, C91); downloads go to files; `httpMaximumConnectionsPerHost = 4`. Created lazily (the agent creates it only to resume an upload intent it inherited). | A 2 GB transfer never shares a connection with `/sync`, so it cannot delay the long poll. |
 
-A session delegate implements `willPerformHTTPRedirection`: redirects within
-the same origin keep headers; a redirect to another scheme, host or port
-removes `Authorization` (authenticated media with `allow_redirect=true`). The
+A session delegate implements `willPerformHTTPRedirection`: a hop within the
+request's origin carries the original request's `Authorization` (URLSession
+itself offers every redirect hop without it, so the delegate copies the value
+`AuthorizationHeader.apply` set on the original request back onto the hop); a
+hop to another origin goes without `Authorization`, and so does every later hop
+of that request, even one back to the original origin. Origins compare lowercased scheme and host and the port
+with the scheme's default filled in (http 80, https 443), so `https://h/` and
+`https://h:443/` are one origin (`URLOrigin`). Authenticated media are the
+redirected requests (307/308 at the server's choice, 1.2.6). The delegate
+records the removal on the task's collector, and the response carries it as
+`TransportResponse.credentials == .withheldOnRedirect`, so a 401 or 403 from a
+server that never saw the token is a plain rejection (1.3.4), never the end of
+the session (CR-W3-13). The
 access token is inserted by exactly one function,
 `AuthorizationHeader.apply(_:to:)` in
 `Sources/FabricNet/Transport/AuthorizationHeader.swift`, the only FabricNet
@@ -1070,12 +1154,14 @@ is a pure function; every rule is a unit test with a recorded `TransportOutcome`
 | HTTP 429 with any body, or `M_LIMIT_EXCEEDED` with any status | `Retry-After` header (delta seconds, or HTTP date minus the response's `Date`), else `retry_after_ms`, else `.notGiven` | `.rateLimited(retryAfter:)` |
 | HTTP 500 to 599 except 501, any body (HTML proxy pages included) | status before body | `.serverUnavailable(status:)` |
 | HTTP 501, or 404/405 without a Matrix JSON body | endpoint not implemented | `.rejected(.unrecognized, status:)` |
+| HTTP 401 or 403 after a redirect withheld `Authorization` (`credentials == .withheldOnRedirect`, 1.3.3) | the answering server never saw the token; checked before every row below | `.rejected(kind or .noMatrixBody, status:)`, never `tokenRejected`, `accountRestricted` or UIA (CR-W3-13) |
 | HTTP 401 with `flows` | | `.interactiveAuthRequired(UIAChallenge)` |
 | HTTP 401 `M_UNKNOWN_TOKEN` | `soft_logout` absent is `.hard` | `.authentication(.tokenRejected(generation: g, softLogout:))` |
 | HTTP 401 without a Matrix body | backbone 5.1 | `.authentication(.tokenRejected(generation: g, softLogout: .hard))` |
 | `M_USER_LOCKED`, `M_USER_SUSPENDED` (any 4xx) | the error's `error` text is the reason (CR-W12-72) | `.authentication(.accountRestricted(.locked` or `.suspended, reason:))` |
 | OAuth token endpoint `invalid_grant` on a refresh grant | | `.authentication(.refreshRejected)` |
-| Other 4xx with an errcode | | `.rejected(kind, status:)` |
+| `M_UNKNOWN` (any 4xx) | the status decides (client-server-api `_index.md` 82-91); 401 never rejects the token | `.rejected(.unauthorized` / `.forbidden` / `.notFound` / `.unrecognized` / `.tooLarge` / `.unknown, status:)` for 401 / 403 / 404 / 405 / 413 / any other 4xx, the received status kept (CR-W3-12) |
+| Other 4xx with an errcode | the code decides whatever the status (`400 M_NOT_FOUND` is `.notFound`) | `.rejected(kind, status:)` |
 | Other 4xx without a Matrix body | | `.rejected(.noMatrixBody, status:)` |
 | 2xx whose body does not decode; unexpected 3xx | | `.protocolViolation(ResponseDecodingError)` |
 
@@ -1416,9 +1502,23 @@ Discovery (spec algorithm, `RateClass.authentication`, `TimeoutProfile.discovery
 5. Plain `http` to a public host gives `.failed(.insecurePublicHost)`; to
    loopback, private ranges or `.local` it is `HomeserverURL.insecureLocal`
    with a warning (N11).
+6. `m.identity_server` in `.well-known` (spec discovery step 6, CR-W2-15): a
+   `base_url` that is not an absolute `https` URL (`IdentityServerURL`, 1.2.8)
+   gives `.failed(.identityServerInvalid)`; the property without `base_url`
+   gives `.prompt(.wellKnownInvalid)`; otherwise `GET
+   <base_url>/_matrix/identity/v2` (`DiscoveryRequest.identityStatus`, the
+   `pingV2` status check, never `/_matrix/identity/versions`) is sent in
+   parallel with `/versions`, and a failure or a non-object answer gives
+   `.failed(.identityServerUnreachable(failure))`; a `/versions` failure wins
+   over a failed status check. A 200 object keeps
+   `IdentityServerChoice.declared(IdentityServerURL)`. Without the property no
+   identity request is made. A stored profile whose identity URL is `http` or
+   no longer valid still decodes, as `.none`, and logs why.
 
-Only the user's homeserver, its declared identity server and its declared
-authorisation server are ever contacted (A9, STARTUP-04).
+Only the user's homeserver, its declared authorisation server and the identity
+server the user chose or is checking (EI 1.37, which never contacts one before
+the user answered the identity question) are ever contacted (A9, STARTUP-04);
+the declared identity server's status check above is part of discovery.
 
 Which methods the sheet offers follows from the profile (`SignInOptions`,
 CR-W12-45). Fabric is an OAuth 2.0 aware client (spec v1.18 "OAuth 2.0 aware
@@ -1449,11 +1549,11 @@ re-authentication sheet (1.4.5) uses the same options.
 
 | Method | Sequence |
 |--------|----------|
-| Password (legacy) | `POST /login` `{type: m.login.password, identifier: {type: m.id.user, user}, password, refresh_token: false, initial_device_display_name}` (legacy logins take no refresh token, EI 1.9). Response: `access_token`, `expires_in_ms` (optional), `device_id`. |
-| OAuth authorisation code | 1. Dynamic client registration with the metadata of 1.2.4 (registration cached per issuer in the registry by EI). 2. Generate the device ID (10 random characters `A-Z`) and an `AuthorizationAttempt` (state, PKCE S256, scope with the device ID, `response_type=code`, `response_mode=query`, `prompt=create` for sign-up). 3. `WebAuthenticator.authenticate` opens it in `ASWebAuthenticationSession` with the bundle identifier as callback scheme. 4. Parse the callback; a state mismatch is ignored (the session keeps waiting until cancelled). 5. Exchange the code (consuming the attempt) with `grant_type=authorization_code` and the verifier. 6. `GET /account/whoami` confirms user and device. |
+| Password (legacy) | `POST /login` `{type: m.login.password, identifier: {type: m.id.user, user}, password, refresh_token: true, initial_device_display_name}` (every legacy login, the login-token, SSO, registration and same-device ones too, asks for a refresh token, EI 1.9, owner decision 11, CR-W4-14). Response: `access_token`, `refresh_token` and `expires_in_ms` (optional), `device_id`. |
+| OAuth authorisation code | 1. Dynamic client registration with the metadata of 1.2.4 at the start of each flow (client-server API "Client registration": a new registration for every sign-in, sign-up, re-authentication and device grant, never a cached `client_id`; re-presenting one attempt stays inside its flow); the client ID is kept in the session's `OAuthSession` (CR-W4-11). 2. Generate the device ID (10 random characters `A-Z`) and an `AuthorizationAttempt` (state, PKCE S256, scope with the device ID, `response_type=code`, `response_mode=query`, `prompt=create` for sign-up). 3. `WebAuthenticator.authenticate` opens it in `ASWebAuthenticationSession` with the bundle identifier as callback scheme. 4. Parse the callback; a state mismatch is ignored (the session keeps waiting until cancelled). 5. Exchange the code (consuming the attempt) with `grant_type=authorization_code` and the verifier. 6. `GET /account/whoami` confirms user and device. |
 | OAuth device grant ("Sign in with another device") | `POST device_authorization_endpoint` with the same scope; show `user_code` and `verification_uri_complete` as text and a QR image (CoreImage `CIQRCodeGenerator`); poll the token endpoint every `interval` seconds (default 5) on ContinuousClock, adding 5 s on `slow_down`, stopping on `expired_token` or `access_denied`. |
-| Legacy SSO | `ASWebAuthenticationSession` on `/login/sso/redirect[/{idpId}]?redirectUrl=<bundle id>:/sso/callback` (the same single scheme as OAuth, which EI 1.9 uses too; 6.1 O3); the callback's `loginToken` goes to `POST /login {type: m.login.token}`. |
-| Registration | One way per server (`SignInOptions.accountCreation`, CR-W12-45): OAuth when the metadata supports `prompt=create`, otherwise legacy beside the password method, never legacy where `m.login.sso` sets `oauth_aware_preferred`. OAuth: authorisation code with `prompt=create`. Legacy: `POST /register` driven by the UIA planner (registration token, terms, email, phone number with the code of its text message and Resend Code, dummy, fallback pages; terms are accepted policy by policy, and invalid terms parameters end the registration with `SignInNotice.registrationAbandoned(.invalidParameters(.terms(_)))`, 1.2.3, 1.4.5); the sign-up form checks each registration token the user types with `GET /register/m.login.registration_token/validity` first and asks again at once for one the server calls invalid, sending it anyway when the check itself fails (the stage decides). |
+| Legacy SSO | `ASWebAuthenticationSession` on `/login/sso/redirect[/{idpId}]?redirectUrl=<bundle id>:/sso/callback?attempt=<id>` (the same single scheme as OAuth, which EI 1.9 uses too; 6.1 O3), where `<id>` is a fresh single-use `SSOAttemptIdentifier` (32 URL-safe random characters) of each attempt (sign-in, sign-up, SSO re-authentication; `sso_login.md` security considerations 1 and 2). `SSOCallback.loginToken` takes a callback only on exactly the SSO callback path with exactly one `attempt` equal to the waiting attempt's and exactly one non-empty `loginToken`; any other callback (an unsolicited URL another process or page opens, a replay of an earlier attempt's) is ignored and the sheet opens again, at most three times in all, like a `state` mismatch of the code grant, then the attempt ends as `callbackInvalid`. Only the accepted callback's `loginToken` goes to `POST /login {type: m.login.token}` (CR-W4-11). |
+| Registration | One way per server (`SignInOptions.accountCreation`, CR-W12-45): OAuth when the metadata supports `prompt=create`, otherwise legacy beside the password method, never legacy where `m.login.sso` sets `oauth_aware_preferred`. OAuth: authorisation code with `prompt=create`. Legacy: `POST /register` with `refresh_token: true` (EI 1.9) driven by the UIA planner (registration token, terms, email, phone number with the code of its text message and Resend Code, dummy, fallback pages; terms are accepted policy by policy, and invalid terms parameters end the registration with `SignInNotice.registrationAbandoned(.invalidParameters(.terms(_)))`, 1.2.3, 1.4.5); the sign-up form checks each registration token the user types with `GET /register/m.login.registration_token/validity` first and asks again at once for one the server calls invalid, sending it anyway when the check itself fails (the stage decides). |
 | Guest | Offered on the method page beside registration when the server's legacy registration may be used (no `m.login.sso` with `oauth_aware_preferred`, EI S14) and the server advertises v1.2 or later (EI 1.36). `POST /register?kind=guest` with only `initial_device_display_name` (`SignInFlows.signInAsGuest`, CR-W12-16); a refusal (`M_GUEST_ACCESS_FORBIDDEN`, `M_FORBIDDEN`) is `methodNotOffered` and the page says the server does not allow guests. The `GuestSession` becomes a stored guest account (`AccountGrant.guest`, EI 1.36); an optional name typed on the page is queued in the store's creation transaction as an `edge.profileEdit` intent (`set` of `displayname`, the account-security lane's existing profile writer, 3.2) and set as the display name once the account's owner runs. The headless parts are W12.4's and the pages W14.11's: `SignInOptions.guest` (from the discovery profile's versions and flows) decides whether the method page offers it, `SignInModel.continueAsGuest(name:)` runs it as `SignInWork.guest` and ends in `signedIn` like any method, `SignInBackend` gains `signInAsGuest(on:deviceName:)` (`SignInFlows` conforms already) and `AccountCompleting` takes an `AccountGrant`; a member sign-in whose user and homeserver are those of a stored `active` or `softLoggedOut` guest completes as `replacingGuest`, which retires that guest when the new row becomes `active` (EI 1.9). |
 | Guest upgrade | From the guest account (1.4.7): `POST /register` with `guest_access_token`, `username` = the guest's localpart, the new password and `device_id` = the guest's device, through the same UIA planner as registration; EI's `GuestUpgrade` runs it as its journal and returns a `GuestUpgradeOutcome` (EI 1.36). |
 
@@ -4876,7 +4976,7 @@ tests and typed-error tests (weaker oracle, 4.2).
 | `policy_server.yaml` | 1 | read (fetch) | Implemented; no client feature (server-oriented well-known); read anonymously from `https://<hostname of the named server>`, port dropped; tuwunel ✗ |
 | `presence.yaml` | 2 | read (fetch), idempotentWrite (send) | Latest-value presence (DC); own presence setting and indicators (ES). DC's half is built: `sync.setPresence` keeps the choice in `presence_outbox`, intent kind `sync.presence` sends `setPresence`, the app's `/sync` carries the choice as `set_presence` and `EphemeralState` keeps every user's latest report with the last-active instant, status message, name and avatar (DC 6.3, 6.4, 12.1, CR-W6-10). The runtime holds one `EphemeralState` per lease and exposes it read-only through the account's `AccountEphemeral` relay (`AccountSurface.ephemeral`), which every observer subscribes to with a stream of its own and which goes empty when the lease ends; `getPresence` is the on-demand read `PresenceReads` (single-flight per user, merged only when asked after the map's entry arrived; `AccountSurface.presence`, members only) (CR-W6-13). Not built yet: the Settings control and the indicators, which come with W14.8 and W14.9 (the typing line, `TypingModel`, with W14.5) |
 | `profile.yaml` | 4 | read with negative cache (fetch), idempotentWrite (send) | Profile editing intent `edge.profileEdit` and profile views (ES) |
-| `pusher.yaml` | 2 | read (fetch), idempotentWrite (send) | Settings → Notifications → Other apps lists existing pushers and removes one (DESIGN 3.24.5); Fabric registers none (the agent is the delivery path) |
+| `pusher.yaml` | 2 | read (fetch), idempotentWrite (send) | Settings → Notifications → Other apps lists existing pushers and removes one (DESIGN 3.24.5) through `AccountSurface.pushers` (`PusherSettings`: the list, and `sync.removePusher`, `POST /pushers/set` with an explicit `"kind": null`, DC 12.1); `PusherSummary` keeps the push key as an opaque non-printing `PusherKey`; Fabric registers none (the agent is the delivery path) |
 | `pushrules.yaml` | 9 | read (fetch), idempotentWrite (send) | Shared-document editor (DC), evaluator (PN), notification settings UI (ES) |
 | `read_markers.yaml` | 1 | idempotentWrite (send) | Receipt intents (DC) from PN's `ReceiptGate` over ES's `AttentionFacts` |
 | `receipts.yaml` | 1 | idempotentWrite (send) | Same |
@@ -4895,12 +4995,12 @@ tests and typed-error tests (weaker oracle, 4.2).
 | `rooms.yaml` | 5 | read (fetch) | State, members, single events (DC) |
 | `search.yaml` | 1 | read (maintenance) | Server search for unencrypted history (DC FabricSearch); merged results UI (ES) |
 | `space_hierarchy.yaml` | 1 | read (fetch) | Space graph and explorer (DC, ES UI) |
-| `sso_login_redirect.yaml` | 2 | browser navigation, never sent by the coordinator | `SSORedirectLocator` (FabricAPI) builds the URL for `ASWebAuthenticationSession` (ES) |
+| `sso_login_redirect.yaml` | 2 | browser navigation, never sent by the coordinator | `SSORedirectLocator` (FabricAPI) builds the URL, with the attempt's identifier in `redirectUrl`, for `ASWebAuthenticationSession` (ES) |
 | `support.yaml` | 1 | read (fetch) | Help → Contact Server Support (ES); read anonymously from `https://<hostname of the user's server name>`, never the client API base URL, and a 404 means no support information |
 | `sync.yaml` | 1 | read (sync, long poll) | Sync engine (DC); the skeleton sets `include_leave` to learn held rooms (DC 6.5, 10.5) |
 | `tags.yaml` | 3 | read (fetch), idempotentWrite (send) | Tag intents (DC; a name over 255 bytes is refused before writing, DC 13.3); favourites, low priority and user tags (ES) |
 | `third_party_lookup.yaml` | 6 | read (fetch) | Directory protocol browser (ES); tested with an appservice registration served by `FixtureHTTP` (1.13.1): protocol list, single protocol, and locations and users by protocol with their fields against the bridge's answers; tuwunel answers the reverse lookups by third-party alias and user ID with empty lists (no namespace routing), so their non-empty answers are judged by the specification's examples (weaker oracle) |
-| `third_party_membership.yaml` | 1 | idempotentWrite (send) | Invite by email (DC intent, ES sheet); tuwunel rejects third-party invites (typed-error test) |
+| `third_party_membership.yaml` | 1 | idempotentWrite (send) | Invite by email (DC intent `sync.roomAdmin` `inviteByThirdParty`, ES sheet) after a lookup (EI 1.37 `AddressInvitations`), `id_server` and `id_access_token` from the identity session when the request is made, never stored; tuwunel rejects third-party invites (typed-error test) |
 | `threads_list.yaml` | 1 | read (pagination) | Threads panel (DC, ES UI) |
 | `to_device.yaml` | 1 | idempotentWrite (keys) | EI |
 | `typing.yaml` | 1 | idempotentWrite (send) | Best-effort typing (DC) from the composer (ES) |
@@ -4914,6 +5014,22 @@ The four OAuth server endpoints (registration, token, revocation, device
 authorisation) are additional `Endpoint` types with absolute URLs from the
 persisted metadata (1.2.1), and so is the `submit_url` of a token request
 (`SubmitValidationToken`, 1.2.1).
+
+Identity Service API files (`data/api/identity`, 11 files, PLAN 2.3): every
+operation is an `IdentityServiceEndpoint` (1.2.8), sent to an identity server
+only, in its own scope with its own token; no identity server runs in the
+harness (tuwunel is a homeserver), so their behaviour is tested against the
+specification's examples and an in-process identity server double written
+from the specification (weaker oracle).
+
+| File | Use |
+|------|-----|
+| `versions.yaml`, `v2_ping.yaml` | Discovery step 6 and the check of a typed server use `GET /_matrix/identity/v2` (1.4.3, EI 1.37); `/versions` is typed only |
+| `v2_auth.yaml` | Registration with an OpenID token, `GET /account` confirmation, logout when the server changes and at sign-out (EI 1.37) |
+| `v2_terms.yaml` | The terms flow (EI 1.37) |
+| `v2_lookup.yaml` | `/hash_details` and hashed `/lookup` before invitations by address and in the server check (EI 1.37) |
+| `v2_email_associations.yaml`, `v2_phone_associations.yaml` | Validation before a bind (`IdentityValidation`, EI 1.37) |
+| `v2_associations.yaml`, `v2_store_invite.yaml`, `v2_invitation_signing.yaml`, `v2_pubkey.yaml` | Typed endpoints only: binds and invitation storage go through the homeserver (`bind3PID`, `/invite` with `id_server`) |
 
 ### 3.2 Modules
 
@@ -4937,7 +5053,7 @@ persisted metadata (1.2.1), and so is the `submit_url` of a token request
 | `mentions.md` | Composer pills and `m.mentions` | DC/PN highlight evaluation |
 | `moderation_policies.md` | Policy events rendered as state tiles: `StateChange.policyRule(target, ModerationPolicyOutcome)` from the timeline's classifier (an empty, undecodable or redacted rule is the removal form); W14.5 draws them as system events | DC |
 | `mutual_rooms.md` | Profile "rooms in common" | |
-| `openid.md` | Endpoint only | |
+| `openid.md` | Identity-server registration (EI 1.37, W5.3): the OpenID token is exchanged at the identity server's `/account/register` | EI |
 | `policy_servers.md` | Endpoint only; `m.room.policy` shows as the state tile `StateChange.policyServer`, and content that is wiped or lacks a required field as `.policyServer(nil)`, the removal (CR-W14-40) | DC renders related state |
 | `presence.md` | Presence indicators, own presence setting (interface phase; see `presence.yaml` in 3.1) | DC latest-value map |
 | `push.md` | Notification settings UI | PN evaluator and ledger, DC rules editor |
@@ -4958,7 +5074,7 @@ persisted metadata (1.2.1), and so is the `submit_url` of a token request
 | `sso_login.md` | SSO flows (1.4.3), `SystemWebAuthenticator` | EI executor |
 | `stickers.md` | Sticker cells and sending from image packs; an incoming `m.sticker` (clear or encrypted) is a sticker media row whose image the timeline requests | DC send |
 | `tags.md` | Favourites and low-priority sections in each tag's `order`; user tags (`u.*` and names without a namespace) by display name for the Tags filter, W14.4 (CR-W14-18) | DC: the namespaces (`TagName.meaning`), the sort key with the tag order and the user-tag index and per-tag query (DC 10.5, CR-W3-15) |
-| `third_party_invites.md` | Invite-by-email sheet (identity server from discovery); timeline lines for an invitation by its `display_name`, its revocation, and the member invite that binds it (`StateChange.thirdPartyInvite`, `.thirdPartyInviteRevoked`, `MembershipChangeKind.thirdPartyInviteBound`, CR-W14-40) | DC |
+| `third_party_invites.md` | Invite-by-email sheet (identity server from `m.identity_server`, chosen through the identity question whose recommendation is discovery's; null turns identity-server features off; EI 1.37); timeline lines for an invitation by its `display_name`, its revocation, and the member invite that binds it (`StateChange.thirdPartyInvite`, `.thirdPartyInviteRevoked`, `MembershipChangeKind.thirdPartyInviteBound`, CR-W14-40) | DC |
 | `third_party_networks.md` | Directory protocol browser | |
 | `threading.md` | Thread panel and thread composer | DC |
 | `typing_notifications.md` | Composer typing signals, fixed typing row | DC |
@@ -5073,7 +5189,7 @@ persisted metadata (1.2.1), and so is the `submit_url` of a token request
 |-----------|-------|---------|
 | `CredentialSource` (declared in FabricAPI) | `current(for:) -> CredentialRead` (EI 1.10: `token(AccessToken, CredentialGeneration, TokenAccess)`, the access declared in FabricAPI beside it, EI 1.36, `unavailable(Unavailability)`, `notSignedIn(AccountStage)`); `tokenRejected(_:) -> CredentialRecovery` with cases `retry(with:)`, `waitForOwner`, `retryLater(NetworkFailure)`, `softLoggedOut`, `deviceRevoked`; `generationChanges(_:) -> TrackedStream<CredentialGeneration>` (a tracked wait, backbone 3.7, CR-W13-40) | coordinator (1.3.7) |
 | `TokenRefresher` behaviour | the order of 1.4.4 and EI 1.10: re-read, `inFlight` committed, refresh after a stable path, new pair, generation and homeserver-clock schedule committed power-safe in the account store (no Keychain write), then first use; replay of an `inFlight` refresh first by the next owner; proactive refresh at half-life from the persisted schedule in whichever process owns, at a quiet moment; transient failures never end a session | C57, C58 |
-| Sign-in executor | runs the FabricAPI discovery outcomes, `AuthorizationAttempt`, device grant polling and UIA plans; persists `HomeserverProfile`, OAuth client registration per issuer, auth metadata | sign-in UI |
+| Sign-in executor | runs the FabricAPI discovery outcomes, `AuthorizationAttempt`, device grant polling and UIA plans; persists `HomeserverProfile` and auth metadata; registers a new OAuth client at the start of every authorisation flow and keeps its `client_id` only in the session's `OAuthSession` (CR-W4-11) | sign-in UI |
 | `WebAuthenticator` | `authenticate(_ request: WebAuthRequest) async throws(WebAuthFailure) -> WebAuthResult`; `WebAuthRequest { url, completion }` with `WebAuthCompletion.callback(scheme:)` (OAuth, SSO) or `.userDismissal` (UIA fallback and `m.oauth` pages, which never redirect: closing the sheet is the completion and the caller resubmits); `WebAuthResult.callback(URL)` or `.dismissed` | `SystemWebAuthenticator` |
 | Attachment cipher (FabricCrypto, EI 1.29) | `AttachmentDecryptor` streaming over chunks, hashing ciphertext as it goes, with `finish()` reporting `.hashMatches` or a mismatch, and a memory sink as well as a staging-file sink; `AttachmentCipher` streaming from a source into a staged file, used by `MediaPreparer` | 1.5.6, 1.5.7 |
 | Session facts | credential state, registry stage, soft-logout flag, restriction, logout journal progress, orphaned-store detection, bootstrap checklist | `SessionPresentation`, banners |

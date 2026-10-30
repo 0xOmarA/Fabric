@@ -1418,7 +1418,7 @@ Sync-specific interpretation of `NetworkFailure` (on top of backbone 5.1):
 | `connectivity` | `blocked(.offline)` until the path is satisfied, then immediately retry. |
 | `outcomeUnknown`, `serverUnavailable`, `rateLimited`, 404 or 405 without a Matrix body (a proxy misconfiguration) | Retry under `RetryProfile.userVisible`; health `serverUnreachable` after 3 attempts; never terminal (C52, server report mode 5). |
 | `protocolViolation` (2xx, document not parseable) | Retry with backoff; after 5 identical failures `SyncHealth.unreadableResponses`, keep retrying at the cap (backbone 2.7). |
-| `rejected` with `M_UNKNOWN_POS`, or `M_INVALID_PARAM`/`M_UNKNOWN` on a request that carried `since`, three times in a row with backoff | Continuity loss (6.8). |
+| `rejected` with `M_UNKNOWN_POS`, or `M_INVALID_PARAM`/`M_UNKNOWN` on a request that carried `since`, three times in a row with backoff | Continuity loss (6.8). `M_UNKNOWN` here is the classifier's `.unknown`, which since CR-W3-12 is a 400 or another 4xx without a narrower meaning: a `404 M_UNKNOWN` on `/sync` is `.notFound` and retried as an unreachable server like any other rejection, never counted toward continuity loss. |
 | `rejected(M_RESOURCE_LIMIT_EXCEEDED)` | `blocked(.resourceLimit)`, `SyncHealth.resourceLimited(ResourceLimit)` with the server's message and `admin_contact`; retry under `maintenance` profile. The account's `ResourceLimitWatch` (fed by `AccountSender` from every request of the account, `/sync` included) makes it the `resourceLimited(limit, retry: .syncRetrying)` health fact (PN 1.10.1) until a later state-changing request (its endpoint's `EffectClass` is a write, never a `GET` or a query `POST` such as `/keys/query`) or a request of a refused kind (the next `/sync` the server answers) succeeds; a refused send or upload makes it `retry: .awaitingUser` (CR-W6-16). |
 | `authentication`, `interactiveAuthRequired` | `blocked(.credentials)`; EI's credential recovery decides (backbone 5.1). |
 
@@ -3111,6 +3111,8 @@ send never delays a receipt. The agent never originates receipts on its own
 | (internal) carry settings to an upgraded room | `sync.migrateRoomSettings` (9.8) | `.independent` | `userVisible` | creates shared-document edits (13); a guest's copies its held direct flags instead (9.10) |
 | (internal) notification gap fill | `sync.notificationGapFill` (7.4) | `.independent` | `mustSucceed` | local |
 | report, alias, directory visibility, upgrade room | `sync.roomAdmin` | `.independent` | `userVisible` | `response` |
+| invite by email address or phone number (EI 1.37 `AddressInvitations`: each address looked up first at the identity server) | a bound address: `sync.membership` invite of its Matrix user; an unbound email address: `sync.roomAdmin` `inviteByThirdParty(room, ThirdPartyInvitee)`, whose payload holds the identity server URL, medium and address and whose `invite_3pid` gets `id_server` and `id_access_token` from the identity session when the request is made (a refusal ends it before any request with `IdentityRefusal`'s code); in a new room, `sync.createRoom` with `CreateRoomCommand.thirdParty`, its `invite_3pid` built the same way and never stored (CR-W12-84) | as the kinds named | `userVisible` | `response` |
+| remove a pusher (Settings › Notifications, `pusher.yaml` `"kind": null`) | `sync.removePusher` (`RemovePusherCommand(PusherIdentity)`: the app ID and the opaque `PusherKey` the list gave): one `POST /pushers/set` `{"app_id", "pushkey", "kind": null}`, idempotent, `M_NOT_FOUND` is already done (CR-W12-85) | `.independent` | `userVisible` | `response` |
 
 ### 12.2 Lanes and dependencies
 
@@ -3405,6 +3407,8 @@ and a sync of an older value does not clobber the user's in-progress edit
 | `m.secret_storage.default_key` | switchDefault(to:), switchDefault(expected:, to:) | `switchDefault(to:)` writes `to` (latest == `to` succeeds without a PUT). The compare-and-set form: latest == `expected` writes `to`; latest == `to` succeeds without a PUT; anything else is `preconditionFailed(latest)`. `expected: none` means the document is absent or has no `key` (EI 1.28 `setupRecovery`). |
 | `app.fabric.rollback_marker.<device_id>` | advanceMarker(storeId, watermark) | Precondition: latest absent, or the same `store_id` and its watermark ≤ the new one; then writes `{store_id, watermark, v: 1}`, keeping unknown fields; else `preconditionFailed(latest)`, which EI maps to a store retirement (EI 1.7). |
 | `m.key_backup` | set(enabled) | Writes `enabled` as a boolean; unknown keys kept (EI 1.27). |
+| `m.identity_server` | use(url), disable | Writes `base_url` as the chosen `https` URL text or `null`; other keys kept. Written only for the user's answer to the identity question or a choice in Settings, never for a default (EI 1.37; spec "Clients SHOULD NOT update the account data with the default identity server"). |
+| `m.accepted_terms` | accept(urls) | Appends each URL `accepted` lacks, in order, once; earlier URLs and other keys kept; an `accepted` that is not an array parks `documentNeedsAttention` (EI 1.37). |
 
 ---
 

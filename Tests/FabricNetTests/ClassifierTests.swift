@@ -64,10 +64,13 @@ struct ClassifierCase: Sendable, CustomTestStringConvertible {
         ClassifierCase(name: name, outcome: outcome, effect: effect, authorization: authorization, family: family, expected: expected)
     }
 
-    /// A response outcome.
-    static func response(_ status: Int, headers: [String: String] = [:], body: String = "") -> TransportOutcome {
+    /// A response outcome; `credentials` says whether a redirect withheld `Authorization` before it.
+    static func response(
+        _ status: Int, headers: [String: String] = [:], body: String = "", credentials: CredentialDelivery = .asSent
+    ) -> TransportOutcome {
         let fields = headers.sorted { $0.key < $1.key }.map { ResponseHeaders.Field(name: $0.key, value: $0.value) }
-        return .response(TransportResponse(status: status, headers: ResponseHeaders(fields: fields), body: .memory(Array(body.utf8))))
+        return .response(
+            TransportResponse(status: status, headers: ResponseHeaders(fields: fields), body: .memory(Array(body.utf8)), credentials: credentials))
     }
 
     /// The generation the rows send.
@@ -77,7 +80,9 @@ struct ClassifierCase: Sendable, CustomTestStringConvertible {
     static let nginxPage = "<html><head><title>502 Bad Gateway</title></head><body><center><h1>502 Bad Gateway</h1></center></body></html>"
 
     /// The rows.
-    static let table: [ClassifierCase] = cancellations + notStarted + lostAfterStart + rateLimits + serverErrors + clientErrors + oauth + others
+    static let table: [ClassifierCase] =
+        cancellations + notStarted + lostAfterStart + rateLimits + serverErrors + clientErrors + unknownByStatus + withheldCredentials + oauth
+        + others
 
     /// Fabric's own cancellations.
     static let cancellations: [ClassifierCase] = [
@@ -147,6 +152,38 @@ struct ClassifierCase: Sendable, CustomTestStringConvertible {
         row("403 M_FORBIDDEN", response(403, body: #"{"errcode":"M_FORBIDDEN","error":"nope"}"#), expected: .failure(.rejected(.forbidden, status: 403))),
         row("400 HTML never parsed as JSON", response(400, headers: ["Content-Type": "text/html"], body: #"<html>{"errcode":"M_FORBIDDEN"}</html>"#), expected: .failure(.rejected(.noMatrixBody, status: 400))),
         row("400 text/plain starting with {", response(400, headers: ["Content-Type": "text/plain"], body: #"  {"errcode":"M_BAD_JSON"}"#), expected: .failure(.rejected(.badJson, status: 400))),
+    ]
+
+    /// `M_UNKNOWN` takes its kind from the status (client-server-api `_index.md`, "Standard error response"); any
+    /// other code keeps its kind whatever the status, and a 401 `M_UNKNOWN` never rejects the token.
+    static let unknownByStatus: [ClassifierCase] = [
+        row("404 M_UNKNOWN", response(404, headers: ["Content-Type": "application/json"], body: #"{"errcode":"M_UNKNOWN","error":"Not a known room"}"#), expected: .failure(.rejected(.notFound, status: 404))),
+        row("403 M_UNKNOWN", response(403, body: #"{"errcode":"M_UNKNOWN"}"#), expected: .failure(.rejected(.forbidden, status: 403))),
+        row("405 M_UNKNOWN", response(405, body: #"{"errcode":"M_UNKNOWN"}"#), expected: .failure(.rejected(.unrecognized, status: 405))),
+        row("413 M_UNKNOWN", response(413, body: #"{"errcode":"M_UNKNOWN"}"#), effect: .nonIdempotentWrite, expected: .failure(.rejected(.tooLarge, status: 413))),
+        row("401 M_UNKNOWN with a token", response(401, body: #"{"errcode":"M_UNKNOWN"}"#), expected: .failure(.rejected(.unauthorized, status: 401))),
+        row("400 M_UNKNOWN", response(400, body: #"{"errcode":"M_UNKNOWN"}"#), expected: .failure(.rejected(.unknown, status: 400))),
+        row("409 M_UNKNOWN", response(409, body: #"{"errcode":"M_UNKNOWN"}"#), effect: .idempotentWrite, expected: .failure(.rejected(.unknown, status: 409))),
+        row("400 M_NOT_FOUND", response(400, body: #"{"errcode":"M_NOT_FOUND"}"#), expected: .failure(.rejected(.notFound, status: 400))),
+        row("404 M_FORBIDDEN", response(404, body: #"{"errcode":"M_FORBIDDEN"}"#), expected: .failure(.rejected(.forbidden, status: 404))),
+        row("400 M_USER_LOCKED keeps its precedence", response(400, body: #"{"errcode":"M_USER_LOCKED"}"#), expected: .failure(.authentication(.accountRestricted(.locked, reason: nil)))),
+        row("OAuth endpoint 404 M_UNKNOWN Matrix body", response(404, body: #"{"errcode":"M_UNKNOWN"}"#), authorization: .none, family: .oauthOther, expected: .failure(.rejected(.notFound, status: 404))),
+        row("OAuth token endpoint 403 M_UNKNOWN Matrix body", response(403, body: #"{"errcode":"M_UNKNOWN"}"#), effect: .nonIdempotentWrite, authorization: .none, family: .oauthToken(.other), expected: .failure(.rejected(.forbidden, status: 403))),
+    ]
+
+    /// Answers from a server a cross-origin redirect withheld the token from (ES 1.3.3): a 401 or 403 is a plain
+    /// rejection, never a rejected token, a restricted account or a UIA challenge; other statuses keep their rows.
+    static let withheldCredentials: [ClassifierCase] = [
+        row("withheld 401 without a body", response(401, credentials: .withheldOnRedirect), expected: .failure(.rejected(.noMatrixBody, status: 401))),
+        row("withheld 401 HTML", response(401, headers: ["Content-Type": "text/html"], body: "<html>Unauthorized</html>", credentials: .withheldOnRedirect), expected: .failure(.rejected(.noMatrixBody, status: 401))),
+        row("withheld 401 M_UNKNOWN_TOKEN", response(401, body: #"{"errcode":"M_UNKNOWN_TOKEN"}"#, credentials: .withheldOnRedirect), expected: .failure(.rejected(.unknownToken(.hard), status: 401))),
+        row("withheld 401 M_MISSING_TOKEN", response(401, body: #"{"errcode":"M_MISSING_TOKEN"}"#, credentials: .withheldOnRedirect), expected: .failure(.rejected(.missingToken, status: 401))),
+        row("withheld 401 with flows", response(401, body: #"{"flows":[{"stages":["m.login.password"]}],"session":"abc"}"#, credentials: .withheldOnRedirect), effect: .idempotentWrite, expected: .failure(.rejected(.noMatrixBody, status: 401))),
+        row("withheld 403 M_USER_LOCKED", response(403, body: #"{"errcode":"M_USER_LOCKED"}"#, credentials: .withheldOnRedirect), expected: .failure(.rejected(.userLocked, status: 403))),
+        row("withheld 403 M_UNKNOWN", response(403, body: #"{"errcode":"M_UNKNOWN"}"#, credentials: .withheldOnRedirect), expected: .failure(.rejected(.forbidden, status: 403))),
+        row("withheld 404 bare", response(404, credentials: .withheldOnRedirect), expected: .failure(.rejected(.unrecognized, status: 404))),
+        row("withheld 429", response(429, headers: ["Retry-After": "3"], credentials: .withheldOnRedirect), expected: .failure(.rateLimited(retryAfter: .seconds(3)))),
+        row("withheld 200", response(200, body: "bytes", credentials: .withheldOnRedirect), expected: .success(status: 200)),
     ]
 
     /// OAuth token endpoint answers.

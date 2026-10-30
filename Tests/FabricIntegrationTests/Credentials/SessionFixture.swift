@@ -8,6 +8,7 @@ import FabricStore
 import FabricTestDoubles
 import FabricTestHarness
 import FabricTestScratch
+import FabricTestStore
 import FabricTestTime
 import Foundation
 import Synchronization
@@ -62,9 +63,11 @@ final class SessionFixture: Sendable {
     /// The current owner.
     private let current: Mutex<SessionOwner?>
 
-    /// Runs `body` against a fresh server with `tokens`, signed in, and tears everything down afterwards.
+    /// Runs `body` against a fresh server with `tokens`, signed in by `signIn`, its items in a `keychain` double,
+    /// and tears everything down afterwards.
     static func with<Result: Sendable>(
-        tokens: TokenPolicy, suite: String, body: @Sendable (SessionFixture) async throws -> Result
+        tokens: TokenPolicy, suite: String, keychain: SessionKeychain = .readOnly, signIn: SessionSignIn = .oauth,
+        body: @Sendable (SessionFixture) async throws -> Result
     ) async throws -> Result {
         let instance = try await TuwunelInstance.start(
             InstanceVariant(suite: suite, listening: .reserved, oauth: .native, tokens: tokens))
@@ -81,7 +84,8 @@ final class SessionFixture: Sendable {
         let result: Swift.Result<Result, any Error> = await withTaskGroup(of: Void.self) { group in
             let outcome: Swift.Result<Result, any Error>
             do {
-                let fixture = try await SessionFixture.make(instance: instance, proxy: proxy, alice: alice, network: network)
+                let fixture = try await SessionFixture.make(
+                    instance: instance, proxy: proxy, alice: alice, keychain: keychain, signIn: signIn, network: network)
                 group.addTask { await fixture.coordinator.follow(observations) }
                 outcome = .success(try await fixture.run(body))
             } catch {
@@ -244,7 +248,8 @@ final class SessionFixture: Sendable {
 
     /// Signs in and builds the account around the session.
     private static func make(
-        instance: TuwunelInstance, proxy: FaultProxy, alice: TestAccount, network: AsyncStream<NetworkObservation>.Continuation
+        instance: TuwunelInstance, proxy: FaultProxy, alice: TestAccount, keychain kind: SessionKeychain, signIn: SessionSignIn,
+        network: AsyncStream<NetworkObservation>.Continuation
     ) async throws -> SessionFixture {
         let paths = FabricPaths(root: try TestScratch.newFolder(named: "session"))
         let account = try AccountKey("a43a43a43a43a43a43a43a43a43a43a4")
@@ -265,10 +270,14 @@ final class SessionFixture: Sendable {
         guard case .ready(let profile) = await flows.discover(.url(homeserver)), case .oauth(let metadata, _) = profile.auth else {
             throw SessionSetupError.noOAuth
         }
-        let session = try await flows.signInWithOAuth(metadata: metadata, on: homeserver)
+        let session = try await signIn.session(flows: flows, metadata: metadata, homeserver: homeserver, instance: instance, alice: alice)
         let store = StoreLocation(root: paths, account: account)
         let modules = try SchemaModuleSet.accountStore([DataCoreModule.self, AccountModule.self])
-        let keychain = LockableKeychain()
+        let keychain: any PlacingKeychain =
+            switch kind {
+            case .readOnly: LockableKeychain()
+            case .writable: MemoryKeychain()
+            }
         let namespace = KeychainNamespace.testRun("w43-session")
         let custodian = KeyCustodian(backend: keychain, namespace: namespace, time: .system)
         try await bind(
@@ -289,7 +298,7 @@ final class SessionFixture: Sendable {
     /// writes the session's `credentials` row in the creation transaction's form.
     private static func bind(
         _ store: StoreLocation, modules: SchemaModuleSet, session: SignedInSession, account: AccountKey,
-        keychain: LockableKeychain, namespace: KeychainNamespace, custodian: KeyCustodian, root: FabricPaths
+        keychain: any PlacingKeychain, namespace: KeychainNamespace, custodian: KeyCustodian, root: FabricPaths
     ) async throws {
         let storeID = try AccountStoreFile.create(store, modules: modules, creator: .app)
         let keyBytes = (0..<32).map { UInt8(($0 * 13 + 7) % 256) }
@@ -363,6 +372,26 @@ final class SessionFixture: Sendable {
         current = Mutex(nil)
     }
 }
+
+/// Which keychain double holds a session fixture's items.
+enum SessionKeychain: Sendable {
+    /// `LockableKeychain`: reads only, every write refused; the credential tests never write an item, so a write
+    /// would be a defect they catch.
+    case readOnly
+    /// `MemoryKeychain`: the system's add, update, read and delete semantics, for the logout journal, which saves
+    /// and deletes its pending-logout item and deletes the sealing key.
+    case writable
+}
+
+/// A keychain double a fixture can seed with an item as login left it.
+protocol PlacingKeychain: KeychainBackend {
+    /// Writes `item` with `bytes` without going through the custodian.
+    func place(_ item: KeychainItemName, bytes: [UInt8])
+}
+
+extension LockableKeychain: PlacingKeychain {}
+
+extension MemoryKeychain: PlacingKeychain {}
 
 /// One owner of the fixture's account.
 struct SessionOwner: Sendable {

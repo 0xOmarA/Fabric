@@ -61,7 +61,7 @@ package final class MemoryTransport: HTTPTransport {
         let caller: ServerCaller =
             switch request.authorization {
             case .bearer(let token): .bearer(token)
-            case .none: .anonymous
+            case .identityBearer, .none: .anonymous
             }
         return ServerRequest(
             request.method, request.url.path(percentEncoded: true),

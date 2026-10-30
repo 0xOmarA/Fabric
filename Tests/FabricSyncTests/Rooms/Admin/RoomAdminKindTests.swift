@@ -44,7 +44,7 @@ struct RoomAdminKindTests {
         // Arrange
         let user = try UserId("@bob:example.org")
         let event = try EventId("$e:example.org")
-        let invitee = ThirdPartyInvitee(identityServer: "id.example.org", identityToken: "t", medium: "msisdn", address: "+4915112345678")
+        let invitee = ThirdPartyInvitee(identityServer: try IdentityServerURL(validating: "https://id.example.org"), address: try ThreePidAddress(phone: "+4915112345678"))
         let actions: [RoomAdminAction] = [
             .publishAlias(Self.alias, room: AdminHarness.room), .removeAlias(Self.alias, room: AdminHarness.room),
             .setDirectoryVisibility(AdminHarness.room, .unlisted), .reportEvent(AdminHarness.room, event, reason: .none),

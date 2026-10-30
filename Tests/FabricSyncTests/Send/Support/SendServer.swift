@@ -5,6 +5,7 @@ import FabricJSON
 import FabricProtocol
 import FabricStore
 import FabricSync
+import FabricTestTime
 import Foundation
 import Synchronization
 
@@ -15,6 +16,17 @@ import Synchronization
 /// `POST /media/v1/create` answered `M_UNRECOGNIZED` (a server that only knows `POST /upload`), have created media IDs
 /// stated with an `unused_expires_at` or expire on their upload (`404 M_NOT_FOUND`), and record the state writes it is
 /// sent, each answered with an event ID.
+///
+/// It keeps account data (global and per room) as a server does, one whole document per request path: a `PUT` replaces
+/// the document and a `GET` answers it, or 404 `M_NOT_FOUND` when none was written, so a shared-document edit the send
+/// pipeline queues (`m.direct` after a direct invite's join, recent emoji after a reaction) reads its own write back and
+/// ends, instead of looping on a server that never stores it.
+///
+/// A held `PUT` parks at a tracked wait, so a manual time source's `settle()` and the engine's `runUntilQuiescent()`
+/// return while it is held. `awaitHeld(_:settling:)`, `awaitPuts(_:settling:)` and `awaitRequest(_:settling:)` wait
+/// until the engine's clocks are quiescent and then say whether the server got there: a request that will never come
+/// (the behaviour under test is wrong) ends the wait as `idleWithout` at once instead of leaving the test waiting, and
+/// none of them involves a deadline.
 final class ScriptedSendServer: RequestSender, TransferSender {
     /// The script, the log and the parked `PUT`s.
     private let state = Mutex(SendServerState())
@@ -34,12 +46,47 @@ final class ScriptedSendServer: RequestSender, TransferSender {
 
     /// Lets held `PUT`s go on, and later ones pass.
     func release() {
-        let parked = state.withLock { state -> [CheckedContinuation<Void, Never>] in
+        let parked = state.withLock { state -> [TrackedResumer<Void, Never>] in
             state.holding = .none
             defer { state.parked = [] }
             return state.parked
         }
-        parked.forEach { $0.resume() }
+        parked.forEach { $0.resume(returning: ()) }
+    }
+
+    /// Whether `count` room-event `PUT`s are parked in `hold()` once `time`'s tracked tasks have nothing left to do.
+    func awaitHeld(_ count: Int, settling time: ManualTimeSource) async -> ServerWait {
+        await time.settle()
+        return held >= count ? .reached : .idleWithout
+    }
+
+    /// Whether `count` room-event `PUT`s (refused and failed ones included) have been received once `time`'s tracked
+    /// tasks have nothing left to do.
+    func awaitPuts(_ count: Int, settling time: ManualTimeSource) async -> ServerWait {
+        await time.settle()
+        return puts.count >= count ? .reached : .idleWithout
+    }
+
+    /// Whether a request whose line (`METHOD path`, as `requests` logs it) is `line` has been received once `time`'s
+    /// tracked tasks have nothing left to do.
+    func awaitRequest(_ line: String, settling time: ManualTimeSource) async -> ServerWait {
+        await time.settle()
+        return requests.contains(line) ? .reached : .idleWithout
+    }
+
+    /// The account-data document a `PUT` to `path` stored, if any.
+    func document(at path: String) -> JSONObject? {
+        state.withLock { $0.documents[path] }
+    }
+
+    /// The request path of the account's global account data of `type`, as `requests` and `document(at:)` key it.
+    static func accountDataPath(of user: UserId, type: String) -> String {
+        path(of: GetAccountData(userId: user, type: type))
+    }
+
+    /// The decoded request path of `endpoint`.
+    static func path<E: Endpoint>(of endpoint: E) -> String {
+        endpoint.target.removingPercentEncoding ?? endpoint.target
     }
 
     /// Answers the next `count` room-event `PUT`s `502 Bad Gateway`, a failure worth retrying.
@@ -158,8 +205,17 @@ final class ScriptedSendServer: RequestSender, TransferSender {
         state.withLock { $0.parked.count }
     }
 
+    /// Every request received through `send` and `read`, as `METHOD path` with the path decoded, oldest first.
+    var requests: [String] {
+        state.withLock { $0.requests }
+    }
+
     /// Answers a request from the script.
     func send<E: Endpoint>(_ endpoint: E, scope: RequestScope, options: SendOptions) async throws(NetworkFailure) -> Received<E.Response> {
+        let path = log(endpoint)
+        if Self.isAccountData(path) {
+            return try accountData(endpoint, at: path, trace: options.trace)
+        }
         if endpoint is CreateContent {
             let answer = state.withLock { state -> MediaCreationAnswer in
                 state.mediaCreations += 1
@@ -260,16 +316,16 @@ final class ScriptedSendServer: RequestSender, TransferSender {
         if let refusal {
             throw .rejected(refusal.kind, status: refusal.status)
         }
-        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+        await TrackedContinuation.wait { (resumer: TrackedResumer<Void, Never>) in
             let resumeNow = state.withLock { state -> Bool in
                 guard state.holding.holds(put.txnId) else {
                     return true
                 }
-                state.parked.append(continuation)
+                state.parked.append(resumer)
                 return false
             }
             if resumeNow {
-                continuation.resume()
+                resumer.resume(returning: ())
             }
         }
         return try Self.answer(E.self, json: #"{"event_id":"$\#(put.txnId.rawValue)"}"#, trace: options.trace)
@@ -278,6 +334,10 @@ final class ScriptedSendServer: RequestSender, TransferSender {
     /// Answers a read: 404 for any state key, no joined room (a room creation's read-back finds none), an empty
     /// member list otherwise.
     func read<E: ReadEndpoint>(_ endpoint: E, scope: RequestScope, options: ReadOptions) async throws(NetworkFailure) -> Received<E.Response> {
+        let path = log(endpoint)
+        if Self.isAccountData(path) {
+            return try accountData(endpoint, at: path, trace: options.base.trace)
+        }
         if let read = endpoint as? GetRoomStateWithKey {
             let held = state.withLock { state -> String? in
                 read.eventType.rawValue == "m.room.member" ? state.members?.memberships[read.stateKey.rawValue] : nil
@@ -337,6 +397,42 @@ final class ScriptedSendServer: RequestSender, TransferSender {
         throw .localFault(.unbuildableRequest(.invalidURL))
     }
 
+    /// Logs `endpoint` as `METHOD path` and returns the decoded path.
+    private func log<E: Endpoint>(_ endpoint: E) -> String {
+        let path = Self.path(of: endpoint)
+        state.withLock { $0.requests.append("\(E.method.rawValue) \(path)") }
+        return path
+    }
+
+    /// Whether `path` is an account-data document's, global (`/user/{userId}/account_data/{type}`) or per room
+    /// (`/user/{userId}/rooms/{roomId}/account_data/{type}`).
+    private static func isAccountData(_ path: String) -> Bool {
+        path.contains("/account_data/")
+    }
+
+    /// Answers an account-data request from the stored documents: a `PUT` stores its body's object and answers `{}`, a
+    /// `GET` answers the stored object or 404 `M_NOT_FOUND`.
+    private func accountData<E: Endpoint>(_ endpoint: E, at path: String, trace: TraceID) throws(NetworkFailure) -> Received<E.Response> {
+        let answer = state.withLock { state -> JSONObject? in
+            switch (E.method, endpoint.body) {
+            case (.put, .json(let encoded)):
+                guard let root = try? JSONDocument.parse(encoded.bytes).root, let object = try? JSONObject(json: root) else {
+                    return nil
+                }
+                state.documents[path] = object
+                return JSONObject(members: [])
+            case (.get, _):
+                return state.documents[path]
+            case (.put, _), (.post, _), (.delete, _):
+                return nil
+            }
+        }
+        guard let answer else {
+            throw .rejected(.notFound, status: 404)
+        }
+        return try Self.answer(E.self, json: String(decoding: JSONValue.object(answer).encoded(), as: UTF8.self), trace: trace)
+    }
+
     /// The user an invite request invites: `POST /invite`'s user, or the state key of a member event stating `invite`.
     private static func invitee(of endpoint: some Endpoint) -> String? {
         if let invite = endpoint as? InviteUser {
@@ -367,7 +463,7 @@ private struct SendServerState: Sendable {
     /// Which `PUT`s are held.
     var holding = PutHold.none
     /// Held `PUT`s.
-    var parked: [CheckedContinuation<Void, Never>] = []
+    var parked: [TrackedResumer<Void, Never>] = []
     /// Refusals for the next `PUT`s.
     var refusals: [SendRefusal] = []
     /// The `PUT`s received.
@@ -406,6 +502,18 @@ private struct SendServerState: Sendable {
     var stateWrites: [ServedStateWrite] = []
     /// The room's member list, when the test keeps one.
     var members: MemberList?
+    /// Every request through `send` and `read`, as `METHOD path`.
+    var requests: [String] = []
+    /// Account-data documents by decoded request path.
+    var documents: [String: JSONObject] = [:]
+}
+
+/// Whether the server got where a test waited for it to get.
+enum ServerWait: Sendable, Equatable {
+    /// It did.
+    case reached
+    /// Everything on the engine's clocks waits for a stimulus and the server never got there.
+    case idleWithout
 }
 
 /// The member list of `ScriptedSendServer.keepMembers(joiningOnInvite:)`.

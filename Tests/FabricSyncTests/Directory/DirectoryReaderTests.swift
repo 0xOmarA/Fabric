@@ -301,8 +301,9 @@ struct DirectoryReaderTests {
         #expect(peek.end == "t9")
     }
 
-    /// The pushers list shows what other clients registered and never the push key, which identifies a device.
-    @Test func pushersListOmitsThePushKey() async throws {
+    /// The pushers list shows what other clients registered and keeps each push key, which its removal names, as an
+    /// opaque handle that never prints, since it identifies a device.
+    @Test func pusherSummaryNeverPrintsThePushkey() async throws {
         // Arrange
         let server = AdminServer()
         server.script(
@@ -319,7 +320,13 @@ struct DirectoryReaderTests {
 
         // Assert
         #expect(
-            pushers == [PusherSummary(kind: "http", appId: "org.example.app", appName: UserText("Example"), deviceName: UserText("Omar's phone"), language: "en")])
+            pushers == [
+                PusherSummary(
+                    identity: PusherIdentity(appId: "org.example.app", pushkey: PusherKey("secret-device-key")), kind: "http",
+                    appName: UserText("Example"), deviceName: UserText("Omar's phone"), language: "en")
+            ])
+        #expect(pushers.first?.identity.pushkey.revealForRequest() == "secret-device-key")
+        #expect(!String(reflecting: pushers).contains("secret-d"))
         #expect(!"\(pushers)".contains("secret-device-key"))
     }
 
