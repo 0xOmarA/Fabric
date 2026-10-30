@@ -156,6 +156,8 @@ class Listener:
         self.recorded = []
         self.guests = GuestRules(host.catalog)
         self.black_holes = 0
+        # Requests received and not yet fully written back; kept apart from the counters, which a test may reset.
+        self.open = 0
         # The parks other than clock sleeps, each with the test that tells whether it still holds its request.
         self._parks = {}
         self.foreign_token = 0
@@ -276,7 +278,7 @@ class Listener:
         if measure == "black_holes":
             return self.black_holes
         if measure == "open":
-            return self.counters.in_flight_total()
+            return self.open
         if measure == "parked":
             return self.parked
         raise RuleError(f"unknown pending measure {measure!r}; known: {', '.join(PENDING_MEASURES)}")
@@ -286,7 +288,7 @@ class Listener:
             "waiting": self.clock.waiting(),
             "holds": [hold.describe() for hold in self.holds.values()],
             "black_holes": self.black_holes,
-            "open": self.counters.in_flight_total(),
+            "open": self.open,
             "parked": self.parked,
             "next_deadline_milliseconds": self.clock.next_deadline(),
             "frozen": self.frozen is not None,
@@ -319,12 +321,14 @@ class Listener:
             context = RequestContext(request, self.spec)
             body = await request.read()
             entry = self.counters.begin(context, len(body))
+            self.open += 1
             self.changes.notify()
             await self._gate()
             return await self._pipeline(request, context, body, entry)
         finally:
             if entry is not None:
                 self.counters.end(entry)
+                self.open -= 1
             self.tasks.discard(task)
             self.changes.notify()
 
@@ -809,7 +813,7 @@ class ControlLoop:
         target = args.get("equals")
 
         def settled():
-            open_requests = listener.counters.in_flight_total()
+            open_requests = listener.open
             return open_requests == listener.parked and (target is None or open_requests == target)
 
         await listener.wait_until(settled)

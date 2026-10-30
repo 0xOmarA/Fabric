@@ -364,13 +364,12 @@ private enum CannedParser {
             return .incomplete
         }
         let head = String(decoding: bytes[..<end], as: UTF8.self)
-        var lines = head.components(separatedBy: "\r\n")
-        let requestLine = lines.removeFirst().split(separator: " ")
-        guard requestLine.count == 3 else {
+        let lines = head.components(separatedBy: "\r\n")
+        guard let requestLine = lines.first?.split(separator: " "), requestLine.count == 3 else {
             return .malformed
         }
         var headers: [String: String] = [:]
-        for line in lines {
+        for line in lines.dropFirst() {
             guard let colon = line.firstIndex(of: ":") else {
                 return .malformed
             }
