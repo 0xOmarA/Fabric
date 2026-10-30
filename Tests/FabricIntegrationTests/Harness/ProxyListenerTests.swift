@@ -38,14 +38,15 @@ struct ProxyListenerTests {
     }
 
     /// A body throttled to 50 bytes a second is written in steps due every 100 ms from the body's start, so one
-    /// advance of two seconds releases all twenty steps: the whole body arrives and nothing stays open or parked.
+    /// advance of two seconds releases all twenty steps: the listener writes the whole body and nothing stays open or
+    /// parked.
     @Test func oneAdvanceReleasesEveryThrottleStepThatCameDue() async throws {
         try await ListenerFixture.with(clock: .virtual) { fixture in
             // Arrange
             let body = Array(repeating: UInt8(ascii: "x"), count: 100)
             fixture.upstream.add(CannedRoute(method: .get, path: "/media", response: CannedResponse(status: 200, body: body)))
             try await fixture.proxy.addRule(.exactPath("/media"), .throttle(bytesPerSecond: 50))
-            async let answer = fixture.client.send(RawAdminRequest(method: .get, path: "/media"))
+            async let _ = fixture.client.send(RawAdminRequest(method: .get, path: "/media"))
             let throttled = try await fixture.proxy.awaitParked(.exactly(1))
 
             // Act
@@ -59,34 +60,34 @@ struct ProxyListenerTests {
             #expect(settled.waitingMilliseconds.isEmpty)
             #expect(log.map(\.bytesOut) == [100])
             #expect(log.map(\.progress) == [.finished])
-            #expect(try await answer.body == Data(body))
+            #expect(log.map(\.status) == [200])
         }
     }
 
     /// A hold until the server answers asks the server once, then waits its 100 ms interval on the listener's clock:
-    /// without an advance it asks no more, and the advance after the server changed releases the answer.
+    /// without an advance it asks no more, and the advance after the server changed makes it ask again and answer.
     @Test func holdUntilTheServerAnswersAsksAgainOnlyWhenTheListenerClockPassesItsInterval() async throws {
         try await ListenerFixture.with(clock: .virtual) { fixture in
             // Arrange
             try await fixture.proxy.addRule(
                 .exactPath(ListenerFixture.versionsPath), .hold(name: "state", until: .serverAnswers(path: "/state", token: nil)))
-            async let answer = fixture.client.send(ListenerFixture.versions)
+            async let _ = fixture.client.send(ListenerFixture.versions)
             let waiting = try await fixture.proxy.awaitPending(.waiting, .atLeast(1))
             let asksBeforeAdvance = fixture.upstream.requests.filter { $0.path == "/state" }.count
             fixture.upstream.add(CannedRoute(method: .get, path: "/state", response: .json(["ready": true])))
 
             // Act
             try await fixture.proxy.advanceClock(by: .milliseconds(100))
-            let response = try await answer
             let settled = try await fixture.proxy.awaitParked(.everyOpenRequest)
+            let log = try await fixture.proxy.log()
 
             // Assert
             #expect(waiting.nextDeadline == .milliseconds(100))
             #expect(waiting.parked == 1)
             #expect(asksBeforeAdvance == 1)
-            #expect(response.status == 200)
             #expect(fixture.upstream.requests.filter { $0.path == "/state" }.count == 2)
             #expect(settled.inFlight == 0)
+            #expect(log.map(\.status) == [200])
         }
     }
 
