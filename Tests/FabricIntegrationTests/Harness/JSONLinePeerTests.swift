@@ -121,6 +121,26 @@ import Testing
         #expect(holder.process.exit == .exited(0))
     }
 
+    /// A command the peer never answers is a pending wait of the test that sent it, naming the peer, the command and
+    /// its id, so the runner's watchdog can report it; cancelling the command ends the wait.
+    @Test func unansweredCommandIsAPendingWaitOfItsTestUntilItIsCancelled() async throws {
+        // Arrange
+        let peer = try Self.scriptedPeer()
+        let own = RunningTest.test(id: String(describing: try #require(Test.current).id))
+        let silent = Task { try await peer.send("silent") }
+
+        // Act
+        let pending = await PendingWaits.shared.sighting { $0.test == own && $0.awaits.hasPrefix("scripted-peer to answer") }
+        silent.cancel()
+        await #expect(throws: HarnessFailure.self) { _ = try await silent.value }
+        let left = PendingWaits.shared.pending.filter { $0.test == own }
+        await peer.stop()
+
+        // Assert
+        #expect(pending.awaits == "scripted-peer to answer silent (command 1)")
+        #expect(left.isEmpty)
+    }
+
     /// Cancelling the task of a command the peer never answers ends the wait as cancelled, and the peer still serves
     /// the next command.
     @Test func cancelledCommandWaitEndsCancelledAndThePeerKeepsServing() async throws {
