@@ -26,6 +26,14 @@ protocol RuleServer: Sendable {
     func connection(for account: RuleAccount) -> any PeerConnection
     /// `base` made unique on the server: a username or name no other test of a shared server uses.
     func unique(_ base: String) -> String
+    /// The `/sync` requests the server has received: the model's request log; 0 on tuwunel, whose arrivals the test
+    /// cannot see.
+    func syncsReceived() -> Int
+    /// Returns once the server holds its `count`-th `/sync`: from the model's request log; at once on tuwunel.
+    func awaitSync(count: Int) async
+    /// Ends the requests the server still holds: the model shuts down, so a long poll no write answered fails at once
+    /// instead of waiting for a clock nobody moves; nothing on tuwunel, whose long poll ends at its own `timeout`.
+    func endHeldRequests()
 }
 
 extension RuleServer {
@@ -155,6 +163,18 @@ final class ModelRuleServer: RuleServer {
         base
     }
 
+    func syncsReceived() -> Int {
+        server.count(matching: .sync)
+    }
+
+    func awaitSync(count: Int) async {
+        _ = await server.awaitRequest(.sync, count: count)
+    }
+
+    func endHeldRequests() {
+        server.shutDown()
+    }
+
     /// The model account behind `account`.
     func modelAccount(_ account: RuleAccount) throws -> ModelAccount {
         try accounts.account(for: account.token)
@@ -266,6 +286,14 @@ struct TuwunelRuleServer: RuleServer {
     func unique(_ base: String) -> String {
         tenant.name(base)
     }
+
+    func syncsReceived() -> Int {
+        0
+    }
+
+    func awaitSync(count: Int) async {}
+
+    func endHeldRequests() {}
 
     /// The harness's method for a client-API method.
     static func harnessMethod(_ method: FabricAPI.HTTPMethod) -> FabricTestHarness.HTTPMethod {

@@ -264,8 +264,10 @@ struct FakeServerModelInteropTests {
         #expect(real == expected)
     }
 
-    /// A long poll from before a send is answered with the send's event: on the model by the send itself, on tuwunel
-    /// when the event is written (well before the poll's timeout).
+    /// A long poll from before a send is answered with the send's event: on the model by the send itself, the poll
+    /// parked before the send and the server ended right after it, so a send that does not answer the poll fails the
+    /// check; on tuwunel when the event is written (well before the poll's timeout), or at once when the poll arrives
+    /// after the send, which the test cannot order on a real server.
     @Test func longPollFromBeforeASendIsAnsweredWithItsEvent() async throws {
         // Arrange
         let tuwunel = try await TuwunelRuleServer.make(guests: false)
@@ -637,11 +639,14 @@ struct FakeServerModelInteropTests {
         let room = try await server.createRoom(alice, ["invite": [.string(bob.userId)]])
         _ = try await server.call(.post, "rooms/\(RulePath.segment(room))/join", body: [:], as: bob)
         let since = try await server.since(bob)
+        let earlierSyncs = server.syncsReceived()
         let poll = Task { try await server.call(.get, "sync", query: ["since": since, "timeout": "8000"], body: nil, as: bob) }
+        await server.awaitSync(count: earlierSyncs + 1)
         let sent = try await server.call(.put, "rooms/\(RulePath.segment(room))/send/m.room.message/p1", body: ["body": "x"], as: alice)
-        let answer = try await poll.value
-        let ids = Self.timeline(answer, room: room, section: "join").compactMap { $0.field("event_id")?.textValue }
-        return ["poll answered with the event: \(ids.contains(sent.json.field("event_id")?.textValue ?? "-"))"]
+        server.endHeldRequests()
+        let answer = try? await poll.value
+        let ids = answer.map { Self.timeline($0, room: room, section: "join") }?.compactMap { $0.field("event_id")?.textValue }
+        return ["poll answered with the event: \(ids?.contains(sent.json.field("event_id")?.textValue ?? "-") == true)"]
     }
 
     /// Ten messages from Alice's peer to Bob's, rotating before the sixth; Bob syncs after the fifth and the tenth.

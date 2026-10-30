@@ -28,14 +28,19 @@ struct ServerModelTests {
 
         // Act
         let sent = await world.alice.call(.put, "rooms/\(world.roomPath)/send/m.room.message/t1", body: ["body": "hi"])
-        let dispositions = world.server.exchanges(matching: .sync).map(\.disposition)
+        let polls = world.server.exchanges(matching: .sync).filter {
+            $0.request.query.contains(QueryItem(name: "timeout", value: "30000"))
+        }
+        let bobPollAtSend = polls.first { $0.request.caller == .bearer(world.bobAccount.accessToken) }?.disposition
+        let carolPollAtSend = polls.first { $0.request.caller == carol.account.map { .bearer($0.accessToken) } }?.disposition
         world.server.shutDown()
         let answer = await bobPoll.value
         let carolAnswer = await carolPoll.value
 
         // Assert
         #expect(sent.status == 200)
-        #expect(dispositions.suffix(2) == [.answered(status: 200, by: .route("model.rooms")), .parked])
+        #expect(bobPollAtSend == .answered(status: 200, by: .route("model.rooms")))
+        #expect(carolPollAtSend == .parked)
         let events = answer.json?.field("rooms")?.field("join")?.field(world.room)?.field("timeline")?.field("events")
         #expect(events?.arrayElements?.map { $0.field("event_id")?.textValue } == [sent.json?.field("event_id")?.textValue])
         #expect(carolAnswer.status == 0)
