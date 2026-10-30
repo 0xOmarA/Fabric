@@ -160,6 +160,64 @@ struct SecurityRecoveryCompositionTests {
         #expect(writes == [])
     }
 
+    /// With the user's consent to it, removing the other copies of the backup key puts `m.megolm_backup.v1` back with only
+    /// its copy under the default key, reads it back, and ends done.
+    @Test func removingOtherCopiesWithConsentKeepsOnlyTheDefaultKeysCopy() async throws {
+        // Arrange
+        let document = Self.accountData + "m.megolm_backup.v1"
+        let kept = #"{"iv":"aaaaaaaaaaaaaaaaaaaaaa==","ciphertext":"a2VwdA","mac":"bWFjbWFjbWFjbWFjbWFjbWFjbWFjbWFjbWFjbWFjbWE="}"#
+        let dropped = #"{"iv":"bbbbbbbbbbbbbbbbbbbbbb==","ciphertext":"b2xk","mac":"bWFjbWFjbWFjbWFjbWFjbWFjbWFjbWFjbWFjbWFjbWE="}"#
+        let open = try await Self.launch(version: try BackupPrivateKey.generate()) { scene, _ in
+            scene.transport.answer(.get, document, status: 200, body: #"{"encrypted":{"k1":\#(kept),"k2":\#(dropped)}}"#)
+            scene.transport.answer(.put, document, status: 200, body: "{}")
+            scene.transport.answer(.get, document, status: 200, body: #"{"encrypted":{"k1":\#(kept)}}"#, onceStarted: .put, document)
+        }
+        let gateway = Self.gateway(open)
+        let consent = DestructiveConsent(confirming: .secretStorageCopies(open.session.surface.key))
+
+        // Act
+        let result = await gateway.perform(.removeOtherCopies(.megolmBackupV1, [try SecretStorageKeyId("k2")]), consent: consent, responder: LateSheet())
+        let bodies = open.scene.transport.requests(.put, document).map { try? JSONDocument.parse($0.body).root.decode(JSONValue.self) }
+        let expected = try JSONDocument.parse(Array(#"{"encrypted":{"k1":\#(kept)}}"#.utf8)).root.decode(JSONValue.self)
+        await open.close()
+
+        // Assert
+        #expect(result.normalised == .completed(.done))
+        #expect(bodies == [expected])
+    }
+
+    /// Re-encrypting under the default key with the key a secret is under: a wrong entry for that key is refused before
+    /// anything runs; the right one first adopts the identity with it (the server here publishes no identity, so the
+    /// adoption ends `secretsDoNotMatchIdentity` and the re-encryption never starts). Nothing is written either way.
+    @Test func reencryptingWithTheOtherKeyAdoptsWithItFirst() async throws {
+        // Arrange
+        let storage = SecretStorageKey.generate()
+        let other = SecretStorageKey.generate()
+        let open = try await Self.launch(version: try BackupPrivateKey.generate()) { scene, account in
+            try await Self.storeSecretStorage(describing: storage, in: account, of: scene, also: other)
+            for secret in ["m.cross_signing.master", "m.cross_signing.self_signing", "m.cross_signing.user_signing", "m.megolm_backup.v1"] {
+                scene.transport.answer(.get, Self.accountData + secret, status: 404, body: #"{"errcode":"M_NOT_FOUND","error":"no"}"#)
+            }
+            scene.transport.answer(.post, "/_matrix/client/v3/keys/query", status: 200, body: "{}")
+        }
+        let gateway = Self.gateway(open)
+        let wrong = RecoveryKeyCodec.encode(try BackupPrivateKey.generate().key.secret)
+
+        // Act
+        let withWrongOther = await gateway.perform(
+            .reencryptUnderDefault(defaultKey: .recoveryKey(storage.recoveryKey), otherKey: .recoveryKey(wrong)), consent: nil, responder: LateSheet())
+        let withOther = await gateway.perform(
+            .reencryptUnderDefault(defaultKey: .recoveryKey(storage.recoveryKey), otherKey: .recoveryKey(other.recoveryKey)), consent: nil,
+            responder: LateSheet())
+        let writes = open.scene.transport.paths(.put, prefix: Self.accountData)
+        await open.close()
+
+        // Assert
+        #expect(withWrongOther == .refused(.recoveryInputWrong))
+        #expect(withOther == .identityOperationEnded(.secretsDoNotMatchIdentity))
+        #expect(writes == [])
+    }
+
     /// Launches the app over one room with `GET /room_keys/version` answering a version opened by `key`, lets `prepare`
     /// script more, and returns once the owner recorded that version.
     static func launch(version key: BackupPrivateKey, prepare: @escaping (AppScene, RegisteredAccount) async throws -> Void = { _, _ in })
