@@ -152,7 +152,7 @@ struct AccountOperationIntegrationTests {
             var suspensions: [ModerationSwitch] = []
             for action in [ModerationAction.lock(.on), .lock(.off), .suspend(.on), .suspend(.off)] {
                 let intent = try await harness.submit(AccountOperationCommand(AdminModerationOperation(user: bob.userID, action: action)))
-                _ = try await harness.settle(intent, as: .gone)
+                try await harness.run(until: intent, settles: .gone)
                 switch action {
                 case .lock: locks.append(try await reads.lock(of: bob.userID, trace: trace))
                 case .suspend: suspensions.append(try await reads.suspension(of: bob.userID, trace: trace))
@@ -240,10 +240,10 @@ struct AccountOperationIntegrationTests {
             let phone = await netOutcome { () async throws(NetworkFailure) in
                 try await tokens.contactPhone(PhoneNumber(country: "GB", number: "07700900000"), at: homeserver, trace: TraceID.random())
             }
-            _ = try await harness.settle(add, as: .gone)
+            try await harness.run(until: add, settles: .gone)
             let addReason = try await harness.terminalReason(of: add)
             let dismissed = try await harness.dismiss(add)
-            let removed = try await harness.settle(remove, as: .gone)
+            let removed = try await harness.run(until: remove, settles: .gone)
 
             // Assert
             let emailBody = try JSONDocument.parse(harness.sender.requests(.requestTokenTo3PIDEmail).first?.body ?? []).root
