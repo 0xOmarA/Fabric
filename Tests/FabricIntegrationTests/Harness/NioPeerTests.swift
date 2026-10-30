@@ -190,13 +190,14 @@ import FabricTestScratchTesting
         let failure = await #expect(throws: HarnessFailure.self) {
             try await closed.peer.send("whoami")
         }
+        let storeRemains = FileManager.default.fileExists(atPath: closed.placement.store.path(percentEncoded: false))
         let whoami = try await open.peer.send("whoami")
         let openPeers = host.openPeers
         await host.stop()
 
         // Assert
         #expect(failure == .peerClosed(name: closed.placement.name))
-        #expect(!FileManager.default.fileExists(atPath: closed.placement.store.path(percentEncoded: false)))
+        #expect(!storeRemains)
         #expect(try whoami.decode(String.self, at: "user_id") == "@kept:fabric.test")
         #expect(openPeers == 1)
     }
