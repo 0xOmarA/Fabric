@@ -8,14 +8,14 @@ import Foundation
 import Testing
 
 /// Server administration through the app's adapter (`AdminModeration`, as `AccountSettings.moderation` composes it)
-/// against tuwunel, whose first registered user is its administrator and whose `m.account_moderation` grants lock and
+/// against tuwunel, whose operator is its administrator and whose `m.account_moderation` grants lock and
 /// suspend to administrators only (R164): the administrator locks, unlocks, suspends and reads whois of a user of the
 /// server; nobody is offered moderation of a remote user, and a user who is no administrator is offered none.
 @Suite(.serialized, .scratchDirectory, .reservedServerSlots(1))
 struct AdminModerationIntegrationTests {
     /// Lock: the state reads locked and Bob's own requests are refused `M_USER_LOCKED`; unlock: the state reads unlocked.
     @Test func adminLocksAndUnlocksAUserThroughTheApp() async throws {
-        try await AccountPolicyRun.with { run in
+        try await AccountPolicyRun.with(signedIn: .administrator) { run in
             // Arrange
             let bob = try await run.scenario.instance.registerUser(prefix: "bob")
             let moderation = run.moderation
@@ -39,7 +39,7 @@ struct AdminModerationIntegrationTests {
 
     /// Suspend and unsuspend: the state reads suspended, then not.
     @Test func adminSuspendsAUserThroughTheApp() async throws {
-        try await AccountPolicyRun.with { run in
+        try await AccountPolicyRun.with(signedIn: .administrator) { run in
             // Arrange
             let bob = try await run.scenario.instance.registerUser(prefix: "bob")
             let moderation = run.moderation
@@ -60,7 +60,7 @@ struct AdminModerationIntegrationTests {
     /// Whois of Bob, who has made requests: the report names Bob and lists the connection tuwunel recorded, under the
     /// session key tuwunel uses for every session (empty, so unattributed).
     @Test func adminWhoisListsTheUsersConnections() async throws {
-        try await AccountPolicyRun.with { run in
+        try await AccountPolicyRun.with(signedIn: .administrator) { run in
             // Arrange
             let bob = try await run.scenario.instance.registerUser(prefix: "bob")
             _ = try await run.scenario.instance.request(RawAdminRequest(method: .get, path: "/_matrix/client/v3/account/whoami"), as: bob)
@@ -83,7 +83,7 @@ struct AdminModerationIntegrationTests {
     /// offered moderation of a remote user, neither change sends a `PUT /admin/...`, and the server refuses their whois
     /// as from someone who is no administrator (`M_FORBIDDEN`).
     @Test func moderationIsNotOfferedToANonAdminOrForARemoteUser() async throws {
-        try await AccountPolicyRun.with(separateAdministrator: true) { run in
+        try await AccountPolicyRun.with(signedIn: .member) { run in
             // Arrange
             let administrator = try #require(run.administrator)
             let remote = try UserId("@someone:remote.example")

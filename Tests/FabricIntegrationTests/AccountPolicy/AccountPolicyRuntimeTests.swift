@@ -63,7 +63,7 @@ struct AccountPolicyRuntimeTests {
 
     /// Without `m.account_moderation` the administrator's lock of bob is withheld: no `PUT /admin/lock/{userId}`.
     @Test func adminLockIsWithheldWithoutModerationCapability() async throws {
-        try await AccountPolicyRun.with(capabilities: [:]) { run in
+        try await AccountPolicyRun.with(capabilities: [:], signedIn: .administrator) { run in
             // Arrange
             let bob = try await run.scenario.instance.registerUser(prefix: "bob")
 
@@ -79,7 +79,7 @@ struct AccountPolicyRuntimeTests {
 
     /// With `m.account_moderation: {lock: true}` the same lock reaches tuwunel, which then reports bob locked.
     @Test func adminLockSucceedsWhenTheCapabilityGrantsIt() async throws {
-        try await AccountPolicyRun.with(capabilities: ["m.account_moderation": ["lock": true]]) { run in
+        try await AccountPolicyRun.with(capabilities: ["m.account_moderation": ["lock": true]], signedIn: .administrator) { run in
             // Arrange
             let bob = try await run.scenario.instance.registerUser(prefix: "bob")
 

@@ -13,8 +13,8 @@ import Synchronization
 /// with the Settings adapters of the account built by the factories `AccountSettings` uses (`ProfileSettings.composed`,
 /// `AdminModeration.composed`) over the owner's parts: the account-policy integration tests' starting point.
 ///
-/// tuwunel makes the first user registered on a new instance its administrator, so `with(...)` registers the user it
-/// signs in first unless the test asks for an administrator who is someone else. The proxy can answer
+/// The server's administrator is the operator its template registered first (`TuwunelInstance.admin()`, CR-W13-56), so
+/// `with(...)` signs in a user it registers, who is no administrator, unless the test asks for the operator. The proxy can answer
 /// `GET /capabilities` with a document the test names, set before the runtime starts, so the stored server facts and
 /// every policy read see it. Every step waits on an event that is sure to come (the sheet's state, the coordinator's
 /// ownership changes, the intents' commits); nothing polls or keeps a deadline (docs/TESTING.md 2).
@@ -64,14 +64,21 @@ struct AccountPolicyRun: Sendable {
     /// The runtime's ownership coordinator.
     let runtimeCoordinator: OwnershipCoordinator
 
-    /// Runs `body` with a user signed in, `/capabilities` answered with `capabilities` when given, and, when
-    /// `separateAdministrator` is set, another user registered first so the signed-in user is no administrator.
+    /// Runs `body` with `signedIn` signed in and `/capabilities` answered with `capabilities` when given.
     static func with(
-        capabilities: JSONValue? = nil, separateAdministrator: Bool = false, _ body: @Sendable (AccountPolicyRun) async throws -> Void
+        capabilities: JSONValue? = nil, signedIn: AccountPolicyUser = .member, _ body: @Sendable (AccountPolicyRun) async throws -> Void
     ) async throws {
         try await GuestScenario.with(InstanceVariant(suite: "accountpolicy")) { scenario in
-            let administrator = separateAdministrator ? try await scenario.instance.registerUser(prefix: "admin") : nil
-            let user = try await scenario.instance.registerUser(prefix: "alice")
+            let user: TestAccount
+            let administrator: TestAccount?
+            switch signedIn {
+            case .administrator:
+                user = try await scenario.instance.admin()
+                administrator = nil
+            case .member:
+                user = try await scenario.instance.registerUser(prefix: "alice")
+                administrator = try await scenario.instance.admin()
+            }
             if let capabilities {
                 let document: JSONValue = ["capabilities": capabilities]
                 _ = try await scenario.proxy.addRule(
@@ -183,6 +190,14 @@ final class MacTimeZone: Sendable {
         }
         zone.withLock { $0 = moved }
     }
+}
+
+/// Who a run signs in.
+enum AccountPolicyUser: Sendable {
+    /// The server's administrator, its operator.
+    case administrator
+    /// A user the test registers, who is no administrator; the run's `administrator` is the operator.
+    case member
 }
 
 /// Why a run could not start.
