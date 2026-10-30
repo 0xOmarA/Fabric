@@ -4280,7 +4280,10 @@ the lifeline and awaits the exit, whatever the task's cancellation, before the
 slot goes back to the pool, so a server never outlives its slot; the wrapper's
 SIGKILL makes that exit certain, so the wait has no deadline. Python
 counterparts run with `TMPDIR` set to their run folder, so a killed one leaves
-its scratch files (nio's store) there and nowhere else.
+its scratch files (nio's stores) there and nowhere else, and with
+`PYTHONPYCACHEPREFIX` set to the run folder's `pycache`, so the run's
+interpreters share one bytecode cache and none writes `__pycache__` into the
+repository (CR-W13-61).
 
 Process I/O is event-driven and has no deadline (CR-W13-22). A process's
 output arrives in its `LineBuffer` as lines the moment it is written: a pipe's
@@ -4364,9 +4367,32 @@ waiting task ends its wait (CR-W13-22):
 ← {"event": "room_message", "data": {...}}
 ```
 
+The nio peers of a test process share one Python process, the peer host
+(`peer_host.py`, `PeerHost`; CR-W13-61): `NioPeer.start` opens its peer on the
+process-wide host, launched by the first peer and ended by its lifeline when
+the test process exits. Each peer has its own nio client and its own store
+folder (deleted when it closes); the host loads each extension folder's
+`ext_*.py` modules once and registers them on every peer that names the
+folder. Every line to and from the host names its peer (`"peer"`), and the host
+answers `open_peer` with its process identifier, the store folder, the modules
+that open loaded and the bytecode cache; `close_peer` cancels the peer's
+commands in flight, closes its client and deletes its store, after which a wait
+on that peer fails with `HarnessFailure.peerClosed` while the host serves the
+others. `PeerHost` reads the host's output once and hands each line to the
+inbox of the peer it names; when the host's output ends, every peer's waits
+fail with the host's exit and log tail. A test that ends a peer's process
+opens it on a host of its own (`PeerHost.launch()`), never on the shared one.
+The design corpus does the same, since a design run stops every process it
+started. Nothing in a nio peer waits on real time: nio is configured with no
+request deadline and no retries (a refused connection raises, a 429 is
+returned as the error), a store whose SQLite commits do not flush (the store
+is scratch), and a background sync (`start_sync`) that fails is reported as a
+`sync_failed` event, after which the loop rests until the next command for
+that peer (any but `status`) starts the next sync.
+
 | Peer | Process | Built from | Commands (ES-owned modules; other owners add `ext_<owner>_*.py`) |
 |------|---------|-----------|------------------------------------------------------------------|
-| nio | `Tests/Peers/nio/peer.py` | matrix-nio 0.26 (vodozemac crypto) | login (users registered by the harness with raw UIA, because nio's `register_with_token` fails on tuwunel), `sync_once` followed by key upload, query and claim (nio's plain sync does none of them), create and join rooms, send text, HTML, encrypted and plain media (with info fields, including the malformed corpus of C93), reactions, edits, redactions, replies with and without legacy fallbacks, display-name changes, `m.call.*` events with arbitrary content (version variants), raw events from a corpus file |
+| nio | `Tests/Peers/nio/peer.py`, hosted by `Tests/Peers/nio/peer_host.py` | matrix-nio 0.26 (vodozemac crypto) | login (users registered by the harness with raw UIA, because nio's `register_with_token` fails on tuwunel), `sync_once` followed by key upload, query and claim (nio's plain sync does none of them), create and join rooms, send text, HTML, encrypted and plain media (with info fields, including the malformed corpus of C93), reactions, edits, redactions, replies with and without legacy fallbacks, display-name changes, `m.call.*` events with arbitrary content (version variants), raw events from a corpus file |
 | aiortc call peer | `Tests/Peers/calls/call_peer.py` | aiortc 1.15 + matrix-nio | a complete independent 1:1 caller and callee: signalling through nio (`m.call.invite`, `answer`, `candidates`, `select_answer`, `reject`, `hangup`, `negotiate`), media through aiortc (440 Hz tone, video frames carrying a frame counter), `expect_video_frames(n)` decoding the counter, `stats`, `glare_invite(at:)` |
 | vodozemac oracle | `Tests/Peers/vodozemac/oracle.py` | vodozemac 0.10, pycryptodome | EI-owned; ES uses `attachment_encrypt` and `attachment_decrypt` (AES-CTR plus SHA-256 per spec) for the encrypted-media checks |
 
