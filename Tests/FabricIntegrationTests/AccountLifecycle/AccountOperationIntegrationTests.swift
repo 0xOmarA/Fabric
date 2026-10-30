@@ -117,11 +117,11 @@ struct AccountOperationIntegrationTests {
             // Arrange
             let change = ChangePasswordOperation(newPassword: try StrongPassword("A-new-password-for-alice-1"), otherSessions: .keep)
             let intent = try await harness.submit(AccountOperationCommand(change))
-            try await harness.settle(intent, until: .parked)
+            try await harness.run(until: intent, settles: .parked)
             try await harness.answer(intent, as: ChangePasswordOperation.self, with: .password(Passphrase(harness.alice.password)))
 
             // Act
-            let settled = try await harness.settle(intent, until: .gone)
+            let settled = try await harness.run(until: intent, settles: .gone)
 
             // Assert
             #expect(settled == .gone)

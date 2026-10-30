@@ -22,9 +22,9 @@ import Testing
 /// server's side is the subject: tuwunel's UIA for the request, its token's single use, and its `whoami` of the session.
 ///
 /// Every wait is on an event that is sure to come (docs/TESTING.md 2, "Waiting"): the sheets' own state changes, the
-/// coordinator's ownership changes and the commits of the account's store. The second device measures its reset probe's
-/// 5 s on a manual clock that never moves, so no step depends on how fast tuwunel answers; the runner's watchdog is the
-/// only hang guard.
+/// coordinator's ownership changes and the commits of the account's store. The token's sign-in flows and the second
+/// device's reset probe (its 5 s) run on a manual clock that never moves, so no step depends on how fast tuwunel answers;
+/// the runner's watchdog is the only hang guard.
 @MainActor
 @Suite(.serialized, .scratchDirectory, .reservedServerSlots(1))
 struct SignInCodeIntegrationTests {
@@ -47,9 +47,10 @@ struct SignInCodeIntegrationTests {
             let account = try Self.account(of: await scenario.signInOnTheSheet(user: alice.userID.rawValue, password: alice.password))
             let owner = try await scenario.acquired(account, in: runtime)
             let recorded = try await Self.recordedCapabilities(in: owner)
+            let clock = ManualTimeSource().timeSource
             let flows = SignInFlows(
-                sender: scenario.coordinator, authenticator: NoBrowser(), channel: .release, estimate: ServerClockEstimate(time: .system),
-                time: .system)
+                sender: scenario.coordinator, authenticator: NoBrowser(), channel: .release, estimate: ServerClockEstimate(time: clock),
+                time: clock)
             let tokens = AccountLoginTokens(
                 account: account, homeserver: scenario.homeserver, user: alice.userID, readers: owner.readers, feed: owner.feed, flows: flows)
             let responder = ScriptedUIAResponder(answers: [.password(Passphrase(alice.password))])
