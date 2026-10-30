@@ -125,7 +125,21 @@
 #   gui-automation scripts/gui-automation.sh
 #   gui-notify     scripts/gui-automation.sh gui-notify
 #
+# Hang guard (run-17 package E-WATCHDOG, docs/TESTING.md section 2, Waiting): no test has a time limit; every `swift
+# test` call runs under a no-progress watchdog instead (`WATCHDOG`). It fires when no test (no parameterized case)
+# ends for FABRIC_WATCHDOG_SECONDS (300), counted from the events the test processes write into their own streams, so
+# a long run that keeps finishing tests never trips it and its total time is never limited. When it fires it saves
+# those streams into the call's stream (SwiftPM writes the call's stream only when every test process ended), sends
+# SIGTERM to swift test and every process under it, SIGKILL to what is left after FABRIC_WATCHDOG_GRACE_SECONDS (10),
+# and writes <run>/hang-<label>.json. The harness journals what each test awaits (FabricTestHarness `PendingWaits`) to
+# <run>/waits-<label>.jsonl, named in FABRIC_PENDING_WAITS, so the report lists every unfinished test with its pending
+# waits as hang work items. The run fails; a hang is never an outcome, so it gets no FLAKY verdict, and nothing
+# retries. SIGUSR1 to the watchdog (the parent of `swift test`) fires it at once: someone looking at a stuck run ends
+# it with its report, and the runner's own tests fire it the moment their stand-in has written its stream, so they
+# wait on no clock.
+#
 # Environment overrides: FABRIC_TUWUNEL, FABRIC_PYTHON, FABRIC_MAX_SERVERS, FABRIC_KEEP_RUN_DIRS=1, FABRIC_SCRATCH_PATH,
+# FABRIC_WATCHDOG_SECONDS and FABRIC_WATCHDOG_GRACE_SECONDS (whole seconds, the interval at least 1),
 # FABRIC_LSREGISTER (LaunchServices' lsregister, replaced only by the runner's own tests).
 # Refused: FABRIC_PROXY_PROFILE. A whole suite never runs under one fault-proxy profile; a test whose behaviour depends
 # on a server quirk names its profiles as cases of its own (docs/TESTING.md, PLAN section 0), so a run with the
@@ -941,6 +955,91 @@ ADMIT_REPETITIONS=20
 ADMIT_CONTENTION_REPETITIONS=5
 ADMIT_SERIAL_REPETITIONS=3
 
+# The no-progress watchdog every `swift test` call runs under (see the header): perl WATCHDOG INTERVAL GRACE TMPDIR
+# STREAM HANG -- COMMAND... runs COMMAND as its child and exits with the child's status (128 + the signal for one a
+# signal ended), or with 124 after it stopped the child. Progress is a `testEnded` or `testCaseEnded` event in a test
+# process's own stream (SwiftPM's `swiftpm-test-output-*/event-stream-<n>-<bundle>.jsonl` folders in TMPDIR that
+# appeared after the start) or in STREAM; a one-second SIGALRM tick reads what was appended since the last tick.
+# SwiftPM starts each test process in a process group of its own, so the watchdog signals the process tree under its
+# child (from `ps`), not a group. A SIGTERM, SIGINT or SIGHUP to the watchdog (a cancelled run) goes on to that tree.
+WATCHDOG_SECONDS="${FABRIC_WATCHDOG_SECONDS:-300}"
+WATCHDOG_GRACE_SECONDS="${FABRIC_WATCHDOG_GRACE_SECONDS:-10}"
+[[ "$WATCHDOG_SECONDS" =~ ^[0-9]+$ && "$WATCHDOG_SECONDS" -ge 1 ]] \
+    || fail "FABRIC_WATCHDOG_SECONDS must be a whole number of seconds, at least 1"
+[[ "$WATCHDOG_GRACE_SECONDS" =~ ^[0-9]+$ ]] || fail "FABRIC_WATCHDOG_GRACE_SECONDS must be a whole number of seconds"
+WATCHDOG='
+use strict;
+use warnings;
+use JSON::PP ();
+use POSIX ();
+my ($interval, $grace, $tmp, $stream, $hang, $separator, @command) = @ARGV;
+die "watchdog: no command\n" unless defined $separator && $separator eq "--" && @command;
+sub listing { my ($folder, $pattern) = @_; opendir(my $dh, $folder) or return (); my @names = grep { /$pattern/ } readdir($dh); closedir($dh); return map { "$folder/$_" } @names; }
+my %earlier = map { $_ => 1 } listing($tmp, qr/^swiftpm-test-output-/);
+sub index_of { my ($path) = @_; return $path =~ m{/event-stream-(\d+)-[^/]*$} ? $1 : 0; }
+sub own_streams { return sort { index_of($a) <=> index_of($b) || $a cmp $b } map { listing($_, qr/^event-stream-.*\.jsonl$/) } grep { !$earlier{$_} && -d $_ } listing($tmp, qr/^swiftpm-test-output-/); }
+my %offset;
+sub ended_since_last_look {
+    my $ended = 0;
+    for my $file (own_streams(), $stream) {
+        open(my $fh, "<", $file) or next;
+        seek($fh, $offset{$file} // 0, 0);
+        while (my $line = <$fh>) {
+            last unless $line =~ /\n\z/;
+            $offset{$file} = tell($fh);
+            $ended++ if $line =~ /"kind"\s*:\s*"test(?:Case)?Ended"/;
+        }
+        close($fh);
+    }
+    return $ended;
+}
+sub tree {
+    my ($root) = @_;
+    my %children;
+    for (`/bin/ps -A -o pid= -o ppid=`) { my ($pid, $parent) = split; push @{ $children{$parent} }, $pid if defined $parent; }
+    my @all = ($root);
+    for (my $i = 0; $i < @all; $i++) { push @all, @{ $children{ $all[$i] } // [] }; }
+    return @all;
+}
+sub status_of { my ($wait) = @_; return POSIX::WIFSIGNALED($wait) ? 128 + POSIX::WTERMSIG($wait) : POSIX::WEXITSTATUS($wait); }
+my (%flag, $waiting);
+for my $signal (qw(ALRM USR1 TERM INT HUP)) { $SIG{$signal} = sub { $flag{$signal} = 1; die "woke\n" if $waiting; }; }
+my $child = fork();
+die "watchdog: cannot fork: $!\n" unless defined $child;
+if ($child == 0) { exec { $command[0] } @command or do { print STDERR "watchdog: cannot run $command[0]: $!\n"; POSIX::_exit(127); }; }
+my $idle = 0;
+alarm 1;
+while (1) {
+    my $reaped = eval { $waiting = 1; die "woke\n" if %flag; my $done = waitpid($child, 0); $waiting = 0; $done; };
+    $waiting = 0;
+    if (defined $reaped && $reaped == $child) { alarm 0; exit status_of($?); }
+    for my $signal (grep { $flag{$_} } qw(TERM INT HUP)) { delete $flag{$signal}; kill $signal, tree($child); }
+    if (delete $flag{ALRM}) {
+        $idle = ended_since_last_look() > 0 ? 0 : $idle + 1;
+        $flag{USR1} = 1 if $idle >= $interval;
+        alarm 1;
+    }
+    last if $flag{USR1};
+}
+alarm 0;
+my @tree = tree($child);
+my $saved = "";
+for my $file (own_streams()) { open(my $fh, "<", $file) or next; local $/; $saved .= <$fh> // ""; close($fh); }
+kill "TERM", @tree;
+my $stopped = "SIGTERM";
+my $until = time + $grace;
+while (time < $until && grep { kill 0, $_ } @tree) { waitpid($child, POSIX::WNOHANG()); select(undef, undef, undef, 0.1); }
+my @left = grep { kill 0, $_ } @tree;
+if (@left) { kill "KILL", @left; $stopped = "SIGKILL"; }
+waitpid($child, 0);
+if (length $saved) { open(my $fh, ">", $stream) or die "watchdog: cannot write $stream: $!\n"; print $fh $saved; close($fh); }
+open(my $out, ">", $hang) or die "watchdog: cannot write $hang: $!\n";
+print $out JSON::PP->new->canonical->encode({ intervalSeconds => $interval + 0, stoppedWith => $stopped, processes => scalar(@tree), journal => $ENV{FABRIC_PENDING_WAITS} // "" }), "\n";
+close($out);
+print STDERR "test.sh: HANG no test ended for $interval s: stopped swift test (", scalar(@tree), " processes) with $stopped (report: $hang)\n";
+exit 124;
+'
+
 # swift_test LABEL ARGS...: one `swift test` run, narrowed by the caller's --filter patterns (`narrow`), writing its
 # event stream and xUnit report into the run folder and listing them in STREAMS; a filter that matches nothing is
 # announced, not hidden. SWT_EXPERIMENTAL_EVENT_STREAM_FIELDS_ENABLED makes each parameterized case's events carry the
@@ -952,14 +1051,18 @@ swift_test() {
     [[ -n "$ADMIT_PASS" ]] && label="admit-$ADMIT_PASS-$label"
     local log="$FABRIC_RUN_DIR/swift-test-$label.log" stream="$FABRIC_RUN_DIR/events-$label.jsonl"
     local xunit="$FABRIC_RUN_DIR/xunit-$label.xml" status started=$SECONDS serial=()
+    local waits="$FABRIC_RUN_DIR/waits-$label.jsonl" hang="$FABRIC_RUN_DIR/hang-$label.json"
     [[ $COST -eq 1 || "$ADMIT_PASS" == serial ]] && serial=("${COST_SERIAL[@]}")
     narrow "$@"
-    rm -f "$stream"
-    (cd "$REPO_ROOT" && SWT_EXPERIMENTAL_EVENT_STREAM_FIELDS_ENABLED=1 swift test --skip-build "${SWIFT_FLAGS[@]}" \
+    rm -f "$stream" "$waits" "$hang"
+    : > "$waits"
+    (cd "$REPO_ROOT" && SWT_EXPERIMENTAL_EVENT_STREAM_FIELDS_ENABLED=1 FABRIC_PENDING_WAITS="$waits" \
+        perl -e "$WATCHDOG" "$WATCHDOG_SECONDS" "$WATCHDOG_GRACE_SECONDS" "$TMPDIR" "$stream" "$hang" -- \
+        swift test --skip-build "${SWIFT_FLAGS[@]}" \
         ${serial[@]+"${serial[@]}"} --event-stream-output-path "$stream" --xunit-output "$xunit" \
         ${NARROWED[@]+"${NARROWED[@]}"} ${PASS_ARGS[@]+"${PASS_ARGS[@]}"} ${EXTRA[@]+"${EXTRA[@]}"}) 2>&1 | tee "$log"
     status="${PIPESTATUS[0]}"
-    printf '%s\t%s\t%s\t%s\t%s\n' "$label" "$status" "$stream" "$((SECONDS - started))" "$xunit" >> "$STREAMS"
+    printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$label" "$status" "$stream" "$((SECONDS - started))" "$xunit" "$hang" >> "$STREAMS"
     if grep -q "No matching test cases were run" "$log"; then
         echo "test.sh: NOTICE suite $label matched no tests" >&2
     fi

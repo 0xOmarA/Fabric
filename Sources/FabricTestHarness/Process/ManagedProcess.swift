@@ -17,7 +17,8 @@ internal import Synchronization
 ///
 /// Nothing here polls or has a deadline (ES 1.13.1): output arrives as lines (`output`, `lines`) the moment the
 /// process writes them, and `exited()` resumes when the kernel reports the exit. A wait that never ends is a hang,
-/// which the test's own guard reports with what it was waiting for.
+/// which the runner's no-progress watchdog reports with what it was waiting for (the exit waits are registered in
+/// `PendingWaits`).
 package final class ManagedProcess: Sendable {
     /// A short name for failures and logs (`tuwunel`, `nio-peer`).
     package let name: String
@@ -217,14 +218,14 @@ package final class ManagedProcess: Sendable {
     /// the harness starts does end once its lifeline closes: a peer exits at the end of its input, and the wrapper
     /// of any other program sends `SIGKILL` after its grace.
     package func exited() async -> ProcessExit {
-        await exitState.wait()
+        await PendingWaits.shared.awaiting("\(name) to exit") { await exitState.wait() }
     }
 
     /// Waits for the process to end, as a step of a test rather than of a cleanup: the exit is expected but not
     /// certain (a host that should leave on its own, a child that should reach its crash point), so cancellation of
     /// the waiting task (the test's time limit) ends the wait with `HarnessFailure.cancelled`. There is no deadline.
     package func waitForExit() async throws(HarnessFailure) -> ProcessExit {
-        guard let exit = await exitState.wait(unlessCancelled: ()) else {
+        guard let exit = await PendingWaits.shared.awaiting("\(name) to exit", { await exitState.wait(unlessCancelled: ()) }) else {
             throw .cancelled(what: "\(name) to exit")
         }
         return exit

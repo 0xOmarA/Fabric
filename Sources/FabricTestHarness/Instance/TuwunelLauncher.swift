@@ -104,7 +104,10 @@ struct TuwunelLauncher: Sendable {
     private func waitUntilReady(process: ManagedProcess, configuredPort: UInt16?) async throws(HarnessFailure) -> URL {
         let marker = Self.listeningMarker
         let port: UInt16
-        switch await process.output.firstLine(where: { $0.contains(marker) }) {
+        let readiness = await PendingWaits.shared.awaiting("\(process.name) to log its listening address") {
+            await process.output.firstLine(where: { $0.contains(marker) })
+        }
+        switch readiness {
         case .found(let line):
             guard let listening = Self.listeningPort(in: line) else {
                 throw .notReady(name: process.name, reason: "no port in \(line)", logTail: process.logTail(lines: 40))

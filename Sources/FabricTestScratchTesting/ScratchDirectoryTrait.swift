@@ -34,15 +34,20 @@ package struct ScratchDirectoryTrait: TestTrait, SuiteTrait, TestScoping {
 
     /// Runs the test case inside a scope named after the test, rethrowing the case's own error unchanged so
     /// Swift Testing reports it (and recognises `#require` failures) as if no scope were there.
+    ///
+    /// The case also runs as `RunningTest.test(id:)` with the test's event-stream ID, so the harness's pending
+    /// waits name the test they belong to when the runner's watchdog reports a hang.
     @concurrent package func provideScope(
         for test: Test, testCase: Test.Case?, performing function: @concurrent @Sendable () async throws -> Void
     ) async throws {
-        do throws(ScratchScopeFailure<any Error>) {
-            try await withScratchDirectory(named: test.name) { (_: URL) async throws in try await function() }
-        } catch {
-            switch error {
-            case .scratch(let failure): throw failure
-            case .body(let failure): throw failure
+        try await RunningTest.$current.withValue(.test(id: String(describing: test.id))) { () async throws in
+            do throws(ScratchScopeFailure<any Error>) {
+                try await withScratchDirectory(named: test.name) { (_: URL) async throws in try await function() }
+            } catch {
+                switch error {
+                case .scratch(let failure): throw failure
+                case .body(let failure): throw failure
+                }
             }
         }
     }

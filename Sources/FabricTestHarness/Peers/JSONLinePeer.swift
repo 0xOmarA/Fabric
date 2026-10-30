@@ -18,8 +18,8 @@ internal import Foundation
 /// Nothing polls (ES 1.13.2): the peer watches its process's output, parses each line as it arrives and resumes the
 /// caller waiting for that answer id or event name. When the output ends (the counterpart died), every waiting
 /// caller fails with the process's exit and log tail. There is no per-wait deadline; a counterpart that never
-/// answers is a hang the test's guard reports, and cancelling the waiting task ends the wait with
-/// `HarnessFailure.cancelled`.
+/// answers is a hang the runner's no-progress watchdog reports, naming the command or event from the pending-wait
+/// registry (`PendingWaits`), and cancelling the waiting task ends the wait with `HarnessFailure.cancelled`.
 package final class JSONLinePeer: Sendable {
     /// The counterpart process.
     package let process: ManagedProcess
@@ -50,7 +50,10 @@ package final class JSONLinePeer: Sendable {
         let identifier = inbox.nextIdentifier()
         let message: JSONValue = ["id": .number(JSONNumber(identifier)), "cmd": .string(command), "args": arguments]
         try process.send(line: String(decoding: message.encoded(), as: UTF8.self))
-        switch await inbox.answer(to: identifier) {
+        let answer = await PendingWaits.shared.awaiting("\(process.name) to answer \(command) (command \(identifier))") {
+            await inbox.answer(to: identifier)
+        }
+        switch answer {
         case .arrived(let answer):
             return try answer.result()
         case .ended:
@@ -80,7 +83,10 @@ package final class JSONLinePeer: Sendable {
     ) async throws(HarnessFailure) -> PeerEvent {
         var position = 0
         while true {
-            switch await inbox.event(named: name, from: position) {
+            let arrival = await PendingWaits.shared.awaiting("\(process.name) event \(name) (from event \(position))") {
+                await inbox.event(named: name, from: position)
+            }
+            switch arrival {
             case .arrived(let event, let index):
                 if predicate(event.data) {
                     return event
