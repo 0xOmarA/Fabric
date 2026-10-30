@@ -4524,8 +4524,10 @@ device, to-device queues acknowledged by a later `since`, keys with one-time
 and fallback keys claimed in key-ID order, account data and a `/sync` built
 from one stream, answered on arrival so a write answers the parked `/sync` it
 concerns. Where tuwunel and the spec differ the model follows tuwunel (room
-version 12, `transaction_id` to every device of the sender, guests not
-restricted, a guest upgrade ignored as T7 says); the strict guest list
+version 12, `transaction_id` to every device of the sender, a room joined
+since the last `/sync` given only the events since, state reads by others
+404, guests not restricted, a guest upgrade ignored as T7 says); the strict
+guest list
 (`GuestAccessOracle`, read from the spec copy's `guest_access.md`) and the
 upgrading server are opt-in emulations ported from the proxy's
 `guest_rules.py`. `FakeServerModelInteropTests` checks every modelled rule

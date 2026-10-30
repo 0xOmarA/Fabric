@@ -34,7 +34,8 @@ struct FakeServerModelInteropTests {
     }
 
     /// A room's creation writes the same state for each preset: version 12, `invite` and `can_join` guest access for
-    /// private rooms and the default, `public` and no guest access for `public_chat`, shared history.
+    /// private rooms and the default, `public` and no guest access for `public_chat`, shared history; a name, a topic
+    /// and `initial_state` entries become state.
     @Test func roomCreationWritesThePresetsState() async throws {
         // Arrange
         let tuwunel = try await TuwunelRuleServer.make(guests: false)
@@ -50,14 +51,16 @@ struct FakeServerModelInteropTests {
             "default: version 12, \(privateState), invite, can_join, shared",
             "private_chat: version 12, \(privateState), invite, can_join, shared",
             "public_chat: version 12, m.room.create,m.room.history_visibility,m.room.join_rules,m.room.member,m.room.power_levels, public, none, shared",
+            "named: m.room.name n, m.room.topic t, org.fabric.rule {\"v\":1}",
         ]
         #expect(model == expected)
         #expect(real == expected)
     }
 
     /// Membership: a non-member's send and an uninvited join of an invite-only room are refused, a public room is
-    /// joined, an invite shows the invitee the room's stripped state, a joined user cannot be invited, and joins and
-    /// leaves move the room between the sync sections with the user's own membership event.
+    /// joined, an invite shows the invitee the room's stripped state, a joined user cannot be invited, joining again
+    /// changes nothing, and joins and leaves move the room between the sync sections with the user's own membership
+    /// event.
     @Test func membershipFollowsTheJoinRulesAndMovesBetweenSyncSections() async throws {
         // Arrange
         let tuwunel = try await TuwunelRuleServer.make(guests: false)
@@ -70,7 +73,8 @@ struct FakeServerModelInteropTests {
         let expected = [
             "non-member send: 403 M_FORBIDDEN", "join without invite: 403 M_FORBIDDEN", "join public room: 200",
             "invite: 200", "invite state: m.room.create -,m.room.join_rules -,m.room.member invitee,m.room.member inviter",
-            "invite a joined user: 403 M_FORBIDDEN", "join: 200", "after join: joined true, invited false, own join true",
+            "invite a joined user: 403 M_FORBIDDEN", "join: 200", "join again: 200",
+            "after join: joined true, invited false, own joins 1",
             "leave: 200", "after leave: left true, last event own leave",
         ]
         #expect(model == expected)
@@ -264,6 +268,52 @@ struct FakeServerModelInteropTests {
         #expect(real == expected)
     }
 
+    /// State: a joined member writes state under a type and a state key and reads back the latest content; a type
+    /// never written, or written only under another key, is 404 `M_NOT_FOUND`; an invited user who has not joined may
+    /// not write it (403 `M_FORBIDDEN`), and reading it is 404 `M_NOT_FOUND` for the invitee and a stranger alike.
+    @Test func stateIsWrittenByJoinedMembersAndNotFoundForOthers() async throws {
+        // Arrange
+        let tuwunel = try await TuwunelRuleServer.make(guests: false)
+
+        // Act
+        let model = try await Self.stateFacts(on: ModelRuleServer())
+        let real = try await Self.stateFacts(on: tuwunel)
+
+        // Assert
+        let expected = [
+            "write: 200,200", #"read: {"topic":"second"}"#, "keyed write: 200", #"keyed read: {"v":1}"#,
+            "other key: 404 M_NOT_FOUND", "never written: 404 M_NOT_FOUND", "invitee write: 403 M_FORBIDDEN",
+            "invitee read: 404 M_NOT_FOUND", "stranger read: 404 M_NOT_FOUND",
+        ]
+        #expect(model == expected)
+        #expect(real == expected)
+    }
+
+    /// The timeline window: an initial `/sync` gives a room's last ten events, `limited`, with the state from before
+    /// them; an incremental `/sync` gives a room joined since then only the events after `since` (the join), still
+    /// `limited` and with the state before them, and a room joined before only its new events, not `limited`, without
+    /// state.
+    @Test func syncWindowIsTheLastTenEventsInitiallyAndTheEventsSinceAfterwards() async throws {
+        // Arrange
+        let tuwunel = try await TuwunelRuleServer.make(guests: false)
+
+        // Act
+        let model = try await Self.windowFacts(on: ModelRuleServer())
+        let real = try await Self.windowFacts(on: tuwunel)
+
+        // Assert
+        let state =
+            "m.room.create,m.room.guest_access,m.room.history_visibility,m.room.join_rules,m.room.member Alice,"
+            + "m.room.member Bob,m.room.power_levels"
+        let expected = [
+            "initial: 10 events, limited true, first w3, last w12; state \(state)",
+            "joined since: 1 events, limited true, first Bob's join, last Bob's join; state \(state)",
+            "joined before: 2 events, limited false, first Bob's join, last w13; state ",
+        ]
+        #expect(model == expected)
+        #expect(real == expected)
+    }
+
     /// A long poll from before a send is answered with the send's event: on the model by the send itself, the poll
     /// parked before the send and the server ended right after it, so a send that does not answer the poll fails the
     /// check; on tuwunel when the event is written (well before the poll's timeout), or at once when the poll arrives
@@ -340,6 +390,17 @@ struct FakeServerModelInteropTests {
                     + "\(content("m.room.join_rules", "join_rule")), \(content("m.room.guest_access", "guest_access")), "
                     + content("m.room.history_visibility", "history_visibility"))
         }
+        let named = try await server.createRoom(
+            alice,
+            [
+                "name": "n", "topic": "t",
+                "initial_state": [["type": "org.fabric.rule", "state_key": "", "content": ["v": 1]]],
+            ])
+        let state = "rooms/\(RulePath.segment(named))/state"
+        let name = try await server.call(.get, "\(state)/m.room.name/", as: alice).json.field("name")?.textValue ?? "none"
+        let topic = try await server.call(.get, "\(state)/m.room.topic/", as: alice).json.field("topic")?.textValue ?? "none"
+        let initial = Self.canonical(try await server.call(.get, "\(state)/org.fabric.rule/", as: alice).json)
+        facts.append("named: m.room.name \(name), m.room.topic \(topic), org.fabric.rule \(initial)")
         return facts
     }
 
@@ -373,14 +434,15 @@ struct FakeServerModelInteropTests {
             "invite a joined user: "
                 + (try await server.call(.post, "\(roomPath)/invite", body: ["user_id": .string(alice.userId)], as: alice)).outcome)
         facts.append("join: " + (try await server.call(.post, "\(roomPath)/join", body: [:], as: bob)).outcome)
+        facts.append("join again: " + (try await server.call(.post, "\(roomPath)/join", body: [:], as: bob)).outcome)
         let joined = try await server.sync(bob, since: invited.json.field("next_batch")?.textValue)
-        let ownJoin = Self.timeline(joined, room: room, section: "join").contains {
+        let ownJoins = Self.timeline(joined, room: room, section: "join").filter {
             $0.field("type")?.textValue == "m.room.member" && $0.field("state_key")?.textValue == bob.userId
                 && $0.field("content")?.field("membership")?.textValue == "join"
         }
         facts.append(
             "after join: joined \(joined.json.field("rooms")?.field("join")?.field(room) != nil), "
-                + "invited \(joined.json.field("rooms")?.field("invite")?.field(room) != nil), own join \(ownJoin)")
+                + "invited \(joined.json.field("rooms")?.field("invite")?.field(room) != nil), own joins \(ownJoins.count)")
         facts.append("leave: " + (try await server.call(.post, "\(roomPath)/leave", body: [:], as: bob)).outcome)
         let left = try await server.sync(bob, since: joined.json.field("next_batch")?.textValue)
         let last = Self.timeline(left, room: room, section: "leave").last
@@ -629,6 +691,71 @@ struct FakeServerModelInteropTests {
         return [
             "members: " + Self.keys(event?.removing(["unsigned"]) ?? .null),
             "transaction ID for another user: \(event?.field("unsigned")?.field("transaction_id") != nil)",
+        ]
+    }
+
+    /// Writes and reads state as a member and as an invitee.
+    static func stateFacts(on server: some RuleServer) async throws -> [String] {
+        let alice = try await server.user("alice")
+        let bob = try await server.user("bob")
+        let carol = try await server.user("carol")
+        let room = try await server.createRoom(alice, ["invite": [.string(bob.userId)]])
+        let state = "rooms/\(RulePath.segment(room))/state"
+        let first = try await server.call(.put, "\(state)/m.room.topic/", body: ["topic": "first"], as: alice)
+        let second = try await server.call(.put, "\(state)/m.room.topic/", body: ["topic": "second"], as: alice)
+        let keyed = try await server.call(.put, "\(state)/org.fabric.rule/k", body: ["v": 1], as: alice)
+        return [
+            "write: \(first.outcome),\(second.outcome)",
+            "read: " + Self.canonical(try await server.call(.get, "\(state)/m.room.topic/", as: alice).json),
+            "keyed write: \(keyed.outcome)",
+            "keyed read: " + Self.canonical(try await server.call(.get, "\(state)/org.fabric.rule/k", as: alice).json),
+            "other key: " + (try await server.call(.get, "\(state)/org.fabric.rule/", as: alice)).outcome,
+            "never written: " + (try await server.call(.get, "\(state)/m.room.name/", as: alice)).outcome,
+            "invitee write: " + (try await server.call(.put, "\(state)/m.room.topic/", body: ["topic": "b"], as: bob)).outcome,
+            "invitee read: " + (try await server.call(.get, "\(state)/m.room.topic/", as: bob)).outcome,
+            "stranger read: " + (try await server.call(.get, "\(state)/m.room.topic/", as: carol)).outcome,
+        ]
+    }
+
+    /// Alice sends twelve messages w1 to w12 in a new room; her initial `/sync`, Bob's after he joins, and Alice's
+    /// after a thirteenth.
+    static func windowFacts(on server: some RuleServer) async throws -> [String] {
+        let alice = try await server.user("alice")
+        let bob = try await server.user("bob")
+        let room = try await server.createRoom(alice, ["invite": [.string(bob.userId)]])
+        let roomPath = "rooms/\(RulePath.segment(room))"
+        for number in 1...12 {
+            _ = try await server.call(.put, "\(roomPath)/send/m.room.message/w\(number)", body: ["body": .string("w\(number)")], as: alice)
+        }
+        let initial = try await server.sync(alice, since: nil)
+        let bobSince = try await server.since(bob)
+        _ = try await server.call(.post, "\(roomPath)/join", body: [:], as: bob)
+        let joined = try await server.sync(bob, since: bobSince)
+        _ = try await server.call(.put, "\(roomPath)/send/m.room.message/w13", body: ["body": "w13"], as: alice)
+        let later = try await server.sync(alice, since: initial.json.field("next_batch")?.textValue)
+        func label(_ event: JSONValue?) -> String {
+            if event?.field("type")?.textValue == "m.room.member" {
+                return event?.field("state_key")?.textValue == bob.userId ? "Bob's join" : "a membership"
+            }
+            return event?.field("content")?.field("body")?.textValue ?? "none"
+        }
+        func window(_ sync: RuleAnswer) -> String {
+            let section = sync.json.field("rooms")?.field("join")?.field(room)
+            let events = Self.timeline(sync, room: room, section: "join")
+            return "\(events.count) events, limited \(section?.field("timeline")?.field("limited") == true), "
+                + "first \(label(events.first)), last \(label(events.last))"
+        }
+        func state(_ sync: RuleAnswer) -> String {
+            let events = sync.json.field("rooms")?.field("join")?.field(room)?.field("state")?.field("events")?.arrayElements ?? []
+            return events.map { event in
+                let key = event.field("state_key")?.textValue ?? ""
+                let owner = key.isEmpty ? "" : key == alice.userId ? " Alice" : key == bob.userId ? " Bob" : " other"
+                return (event.field("type")?.textValue ?? "?") + owner
+            }.sorted().joined(separator: ",")
+        }
+        return [
+            "initial: \(window(initial)); state \(state(initial))", "joined since: \(window(joined)); state \(state(joined))",
+            "joined before: \(window(later)); state \(state(later))",
         ]
     }
 

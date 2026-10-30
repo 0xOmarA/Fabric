@@ -10,7 +10,7 @@ import FabricJSON
 ///   `initial_state`, the name, the topic and the invites.
 /// - A join needs an invite or the `public` join rule, and a guest needs `can_join` guest access; joining again
 ///   changes nothing. Only a joined user sends, invites or writes state, and only a user who is not joined or banned is
-///   invited.
+///   invited. Only a joined user reads state; anyone else, invited or not, gets 404 `M_NOT_FOUND`, as from tuwunel.
 /// - `PUT /send/{type}/{txnId}` is idempotent per device: the same transaction ID from the same device answers the
 ///   event it made; another device of the same user makes a new event.
 extension ModelState {
@@ -163,7 +163,7 @@ extension ModelState {
         -> ServerResponse
     {
         guard let record = rooms[room], record.membership(of: device.user) == "join" else {
-            throw .forbidden("M_FORBIDDEN: You don't have permission to view this room.")
+            throw .notFound("M_NOT_FOUND: You don't have permission to view this room.")
         }
         guard let type else {
             return .ok(.array(record.events(of: record.state).map { $0.clientEvent(for: device.user) }))
