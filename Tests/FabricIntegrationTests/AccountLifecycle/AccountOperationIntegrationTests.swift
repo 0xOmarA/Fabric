@@ -109,12 +109,13 @@ struct AccountOperationIntegrationTests {
     }
 
     /// A password change behind UIA keeps the other sessions (`logout_devices: false`, EI 3.1): afterwards the new
-    /// password signs in, the old one does not, and Fabric's own token still works. Each run of the engine waits on the
-    /// store's commits, never on a clock.
+    /// password signs in, the old one does not, and both Fabric's own token and a second device alice signed in before
+    /// the change still work. Each run of the engine waits on the store's commits, never on a clock.
     @Test(.reservedServerSlots(1))
     func passwordChangeKeepsOtherSessions() async throws {
         try await AccountOperationHarness.with { harness in
             // Arrange
+            let other = try await harness.secondDevice()
             let change = ChangePasswordOperation(newPassword: try StrongPassword("A-new-password-for-alice-1"), otherSessions: .keep)
             let intent = try await harness.submit(AccountOperationCommand(change))
             try await harness.run(until: intent, settles: .parked)
@@ -128,6 +129,7 @@ struct AccountOperationIntegrationTests {
             #expect(try await harness.passwordLogin("A-new-password-for-alice-1") == 200)
             #expect(try await harness.passwordLogin(harness.alice.password) == 403)
             #expect(try await harness.tokenAccepted(harness.alice))
+            #expect(try await harness.tokenAccepted(other))
         }
     }
 
