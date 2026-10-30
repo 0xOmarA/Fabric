@@ -87,7 +87,7 @@ struct DisableBackupResumeTests {
 
     /// Launches the account's runtime inside the calling crash scope, starts `disableBackup` with cross-signing declined
     /// (so no bootstrap takes the account-security lane), lets `steer` act on the server, and returns once the scope's
-    /// `halt` killed the runtime and the runtime has quit.
+    /// `halt` killed the runtime, or the operation ended without dying (no boundary then), and the runtime has quit.
     private static func startDisabling(
         _ account: BackupAccount, untilKilled deaths: AsyncStream<CrashBoundary>, steer: @Sendable (MemoryHomeserver) async -> Void
     ) async throws -> KilledOperation {
@@ -95,9 +95,20 @@ struct DisableBackupResumeTests {
         try await launch.declineCrossSigning()
         let operation = try await launch.startOperation(PreparedIdentityOperation.disableBackup())
         await steer(account.server)
-        var iterator = deaths.makeAsyncIterator()
-        let boundary = await iterator.next()
-        await launch.launch.quit()
+        let boundary = await withTaskGroup(of: CrashBoundary?.self) { group -> CrashBoundary? in
+            group.addTask {
+                var iterator = deaths.makeAsyncIterator()
+                return await iterator.next()
+            }
+            group.addTask {
+                _ = try? await launch.ended(operation)
+                return nil
+            }
+            let first = await group.next() ?? nil
+            await launch.launch.quit()
+            group.cancelAll()
+            return first
+        }
         return KilledOperation(operation: operation, boundary: boundary)
     }
 

@@ -30,7 +30,8 @@ struct SecurityRecoveryCompositionTests {
 
     /// A backup made by another client without secret storage: the user types its decryption key where the recovery key
     /// goes. It opens the current version, so it is held as entered by the user, the version is trusted by it, and the
-    /// restore starts fetching rooms; nothing is written to secret storage.
+    /// restore starts fetching rooms; nothing is written to secret storage. The restore's first fetch is awaited only
+    /// once the key was accepted, so a refusal fails the test instead of waiting for a fetch that never comes.
     @Test func backupKeyEnteredAsRecoveryRestoresAndTrustsTheBackup() async throws {
         // Arrange
         let key = try BackupPrivateKey.generate()
@@ -39,7 +40,9 @@ struct SecurityRecoveryCompositionTests {
 
         // Act
         let result = await gateway.perform(.enterRecovery(.recoveryKey(RecoveryKeyCodec.encode(key.key.secret))), consent: nil, responder: LateSheet())
-        await open.scene.transport.waitForRequests(1, .get, prefix: "/_matrix/client/v3/room_keys/keys/")
+        if result == .completed(.backupKeyAccepted) {
+            await open.scene.transport.waitForRequests(1, .get, prefix: "/_matrix/client/v3/room_keys/keys/")
+        }
         let backup = try await Self.backup(open)
         let writes = open.scene.transport.paths(.put, prefix: Self.accountData)
         await open.close()
