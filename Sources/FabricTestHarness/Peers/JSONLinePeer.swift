@@ -114,7 +114,8 @@ package final class JSONLinePeer: Sendable {
     /// `SIGSTOP` is let run first, so it can read the end of its input.
     ///
     /// A counterpart whose exit waits for another one's (an agent host standing by on the app host's `app.lock`
-    /// quits only once the app has) is stopped with the others through `stop(together:)` instead.
+    /// quits only once the app has) is stopped with the others through `stop(together:)` instead. A peer on a
+    /// `PeerHost` is closed on its host instead, which keeps running (`stop(together:)`).
     package func stop() async {
         await Self.stop(together: [self])
     }
