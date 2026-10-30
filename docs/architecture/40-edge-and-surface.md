@@ -4316,8 +4316,13 @@ island `KernelCallsIsland.swift`. Short tools (`check_spec.py`, `shasum`) run
 through the asynchronous `CommandRunner`, which holds no thread while they run;
 only `DiskImage` and `OpenVolumeFiles`, called where nothing can be awaited (an
 exit hook, initialisers), spawn `hdiutil` and `lsof` synchronously
-(`BlockingCommand`). A hang is caught by the test's guard, which names what
-the wait was for. A test with a `.timeLimit` that starts
+(`BlockingCommand`). A hang is caught by the runner's no-progress watchdog
+(1.13.6 step 4c), which names what the wait was for: every harness wait
+without a deadline (a peer's answer or event, tuwunel's listening line, a
+process's exit) is held in the pending-wait registry `PendingWaits` against the
+test whose task began it (the `.scratchDirectory` trait names the case by its
+event-stream ID through `RunningTest`) and journalled to the file the runner
+names in `FABRIC_PENDING_WAITS` (CR-W13-62). A test with a `.timeLimit` that starts
 servers carries `.reservedServerSlots(n)` beside it: the trait builds the
 template and takes its `n` slots together (`HarnessPool.reserve`) in the test
 function's scope, which Swift Testing runs outside the time limit of each case,
@@ -4355,7 +4360,10 @@ one. `JSONLinePeer` parses each line as it arrives and resumes the command
 waiting for that id or the event waiter for that name; nothing is polled and no
 wait has a deadline. When the peer's output ends, every waiter fails with
 `HarnessFailure.processExited`, the exit and the log tail; cancelling the
-waiting task ends its wait (CR-W13-22):
+waiting task ends its wait (CR-W13-22). Each command and event wait is a
+pending wait of its test (`PendingWaits`, "nio-alice to answer sync_once
+(command 4)"), so a counterpart that never answers is reported by the runner's
+watchdog with the wait named (CR-W13-62):
 
 ```
 → {"id": 7, "cmd": "send_text", "args": {"room": "!r:fabric.test", "body": "hi"}}
@@ -4642,6 +4650,28 @@ one fault-proxy profile.
    layout, which is refused and never rewritten) fails the run. Nothing writes a
    tracked file: the flake intake copies a develop verdict's
    line into `scripts/test-verdicts.txt` in the change that deletes the test.
+4c. Hang guard (CR-W13-62, docs/TESTING.md section 2): no test carries a
+   `.timeLimit` (lint L21). Every `swift test` call runs under a no-progress
+   watchdog, a perl parent of `swift test`: once a second it reads what the test
+   processes appended to their own streams (SwiftPM's
+   `swiftpm-test-output-*/event-stream-<n>-<bundle>.jsonl` in TMPDIR; the
+   call's own stream is written only when every test process ended), and when
+   no `testEnded` or `testCaseEnded` event came for `FABRIC_WATCHDOG_SECONDS`
+   (300; 3600 for `design`, whose renders take minutes inside one test) it
+   fires. It copies those streams into the call's stream, sends SIGTERM to
+   `swift test` and every process under it (the tree from `ps`: SwiftPM puts
+   each test process in a process group of its own), SIGKILL to what is left
+   after `FABRIC_WATCHDOG_GRACE_SECONDS` (10), writes `<run>/hang-<label>.json`
+   (interval, last signal, process count, journal) and exits 124; SIGUSR1 to
+   the watchdog fires it at once. The harness journals every wait to
+   `<run>/waits-<label>.jsonl` (`FABRIC_PENDING_WAITS`; one line when a wait
+   begins, with its process, test and words, one when it ends). The report
+   lists the stop as a `HANG` failure of the call and every unfinished test of
+   it as an `unfinished` work item with `stoppedBy: watchdog` and the waits
+   still pending for it; waits of no unfinished test are listed with the call.
+   A total run time is never limited, a hang is a hang item in the history and
+   never an outcome, so it reaches no FLAKY verdict, and nothing retries. The
+   watchdog passes SIGTERM, SIGINT and SIGHUP it receives on to the tree.
 5. Afterwards: restore every setting `FabricTestDriver` changed and quit it,
    killing it if it does not answer (platform suite; a setting that stays
    changed is named and fails the run); kill any process still holding a
