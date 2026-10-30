@@ -12,9 +12,6 @@ Tests/Peers/design/ext_design_corpus.py:time-monotonic#1  # U-UI-GALLERY: time.m
 Tests/Peers/design/ext_design_corpus.py:time-monotonic#2  # U-UI-GALLERY: time.monotonic deadline
 Tests/Peers/design/ext_design_corpus.py:time-time#1  # U-UI-GALLERY: time.time
 Tests/Peers/nio/peer.py:asyncio-sleep#1  # F-PEER-HOST: asyncio.sleep
-Tests/Peers/proxy/fault_proxy.py:asyncio-sleep#1  # F-PROXY-MUX: asyncio.sleep
-Tests/Peers/proxy/fault_proxy.py:asyncio-sleep#2  # F-PROXY-MUX: asyncio.sleep
-Tests/Peers/proxy/fault_proxy.py:asyncio-sleep#3  # F-PROXY-MUX: asyncio.sleep
 Tests/Peers/proxy/profiles.py:time-time#1  # F-PROXY-TIMERS: time.time
 Tests/Peers/sync/ext_sync_keys.py:time-monotonic#1  # I-SYNC-ENGINE: time.monotonic deadline
 Tests/Peers/sync/ext_sync_keys.py:time-monotonic#2  # I-SYNC-ENGINE: time.monotonic deadline
