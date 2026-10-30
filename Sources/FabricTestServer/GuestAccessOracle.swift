@@ -284,6 +284,7 @@ enum OpenAPIPaths {
             if indent == 2, content.hasSuffix(":") {
                 flush()
                 path = String(content.dropLast()).trimmingCharacters(in: CharacterSet(charactersIn: "\"'"))
+                    .trimmingCharacters(in: .whitespaces)
             } else if indent == 4, content.hasSuffix(":") {
                 flush()
                 method = HTTPMethod(rawValue: String(content.dropLast()).uppercased())

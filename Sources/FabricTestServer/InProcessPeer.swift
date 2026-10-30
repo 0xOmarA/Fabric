@@ -595,11 +595,15 @@ package actor InProcessPeer {
             type: type, content: plaintext.field("content") ?? .members([]), session: sessionId, index: decryption.index.value)
     }
 
-    /// Decrypts the waiting events whose session has arrived.
+    /// Decrypts the waiting events whose session has arrived; the others keep waiting without another attempt.
     private func retryWaiting() {
         let pending = waiting
         waiting = []
         for event in pending {
+            guard let session = event.content.field("session_id")?.textValue, inbound[session] != nil else {
+                waiting.append(event)
+                continue
+            }
             let outcome = decryptMegolm(event.content, room: event.room, eventId: event.eventId)
             if case .undecryptable(.missingSession) = outcome {
                 waiting.append(event)

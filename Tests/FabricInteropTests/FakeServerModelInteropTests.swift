@@ -97,8 +97,9 @@ struct FakeServerModelInteropTests {
     }
 
     /// Keys: uploads count one-time keys per algorithm and ignore an ID uploaded again; a query answers the uploaded
-    /// device keys; claims hand out one-time keys in key-ID order, then the fallback key, which stays and is marked
-    /// used; an unknown device gets nothing.
+    /// device keys (besides the `unsigned` a server may add, such as tuwunel's device display name); claims hand out
+    /// one-time keys in key-ID order, then the fallback key, which stays and is marked used; an unknown device gets
+    /// nothing.
     @Test func keysAreCountedClaimedInKeyOrderThenFromTheFallback() async throws {
         // Arrange
         let tuwunel = try await TuwunelRuleServer.make(guests: false)
@@ -455,7 +456,7 @@ struct FakeServerModelInteropTests {
         var facts = ["uploads: \(counts(first)),\(counts(again)),\(counts(fallback))", "sync: \(try await left())"]
         let query = try await server.call(.post, "keys/query", body: ["device_keys": .object(JSONObject(members: [.init(key: JSONKey(bob.userId), value: [])]))], as: alice)
         let answered = query.json.field("device_keys")?.field(bob.userId)?.field(device)
-        facts.append("query answers the uploaded keys: \(Self.canonical(answered) == Self.canonical(deviceKeys))")
+        facts.append("query answers the uploaded keys: \(Self.canonical(answered?.removing(["unsigned"])) == Self.canonical(deviceKeys))")
         let claim: JSONValue = [
             "one_time_keys": .object(
                 JSONObject(members: [

@@ -28,18 +28,17 @@ struct ServerModelTests {
 
         // Act
         let sent = await world.alice.call(.put, "rooms/\(world.roomPath)/send/m.room.message/t1", body: ["body": "hi"])
+        let dispositions = world.server.exchanges(matching: .sync).map(\.disposition)
+        world.server.shutDown()
         let answer = await bobPoll.value
+        let carolAnswer = await carolPoll.value
 
         // Assert
         #expect(sent.status == 200)
+        #expect(dispositions.suffix(2) == [.answered(status: 200, by: .route("model.rooms")), .parked])
         let events = answer.json?.field("rooms")?.field("join")?.field(world.room)?.field("timeline")?.field("events")
         #expect(events?.arrayElements?.map { $0.field("event_id")?.textValue } == [sent.json?.field("event_id")?.textValue])
-        #expect(world.server.exchanges(matching: .sync).last?.disposition == .parked)
-        #expect(
-            world.server.exchanges(matching: .sync).map(\.disposition).filter { $0 == .answered(status: 200, by: .route("model.rooms")) }
-                .count == 1)
-        world.server.shutDown()
-        _ = await carolPoll.value
+        #expect(carolAnswer.status == 0)
     }
 
     /// A to-device message sent twice under one transaction ID is queued once; a `/sync` from before it delivers it, a
@@ -159,12 +158,15 @@ struct ServerModelTests {
         await time.settle()
 
         // Act
-        let rejected = await poll.value
+        let pollAtStage = world.server.exchanges(matching: .sync).last?.disposition
         let heldWhileParked = world.server.parked.map(\.request.path)
         let released = world.model.releaseHeldUpgrade()
         let answer = await upgrade.value
+        world.server.shutDown()
+        let rejected = await poll.value
 
         // Assert
+        #expect(pollAtStage == .answered(status: 401, by: .route("model.register")))
         #expect(rejected.status == 401)
         #expect(heldWhileParked == ["/_matrix/client/v3/register"])
         #expect(released)
