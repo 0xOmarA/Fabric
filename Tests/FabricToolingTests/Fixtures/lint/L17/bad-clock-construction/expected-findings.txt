@@ -1,0 +1,1 @@
+L17 Tests/FabricCoreTests/ClockUserTests.swift:11: real time in test code (ContinuousClock() or SuspendingClock()); drive time through a ManualTimeSource the test advances (docs/TESTING.md 2) [clock-construction#1]

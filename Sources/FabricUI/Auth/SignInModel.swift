@@ -1,6 +1,6 @@
 package import FabricAPI
 package import FabricAccount
-internal import FabricCore
+package import FabricCore
 internal import FabricPresentation
 internal import Foundation
 
@@ -30,8 +30,12 @@ package final class SignInModel: StateModel<SignInState> {
     private var attempt = 0
     /// How many results were thrown away because their attempt was stale (tests and diagnostics).
     package private(set) var discardedResults = 0
-    /// Measures the reset probe's 5 s and the delays before it is sent again.
-    private let clock: any Clock<Duration>
+    /// Measures the reset probe's 5 s and the delays before it is sent again: the continuous clock of the sheet's time
+    /// source (backbone 3.7, CR-W13-41).
+    private let clock: OpenedClock
+    /// The tracked tasks of the sheet's time source, which the reset probe runs as, so a test that moves a manual clock
+    /// past a delay reads the probe's next state when `advance` returns.
+    private let activity: Activity
     /// The reset probe's retries; separate from `tasks` so a sign-in attempt, or cancelling one, never stops them.
     private let probes = ModelTasks()
     /// The number of the methods page whose reset probe may still change it; a new look-up makes older ones stale.
@@ -42,15 +46,18 @@ package final class SignInModel: StateModel<SignInState> {
     /// with the same server sends no second probe (DESIGN 3.22).
     private var resetVerdicts: [HomeserverURL: ResetProbeAnswer] = [:]
 
-    /// A sheet signing in through `backend`, creating accounts through `accounts`, timing the reset probe on
-    /// `clock`, which has no default so every composition says whose time the probe's waits run on (docs/TESTING.md 2,
-    /// "Clock").
-    package init(backend: any SignInBackend, accounts: any AccountCompleting, deviceName: String?, clock: any Clock<Duration>) {
+    /// A sheet signing in through `backend`, creating accounts through `accounts`, timing the reset probe on the
+    /// continuous clock of `time`, which has no default so every composition says whose time the probe's waits run on
+    /// (docs/TESTING.md 2, "Clock").
+    package init(backend: any SignInBackend, accounts: any AccountCompleting, deviceName: String?, time: TimeSource) {
         self.backend = backend
         self.accounts = accounts
         self.deviceName = deviceName
-        self.clock = clock
+        clock = .continuous(of: time)
+        activity = time.activity
         super.init(.askingServer(nil))
+        settles(on: tasks)
+        settles(on: creations)
     }
 
     /// The number of tasks still running (tests and diagnostics): zero means every started attempt, stale ones,
@@ -323,6 +330,7 @@ package final class SignInModel: StateModel<SignInState> {
         let round = probeRound
         let backend = backend
         let clock = clock
+        let activity = activity
         let limit: Duration? =
             switch whenOffline {
             case .failImmediately: Self.probeLimit
@@ -336,13 +344,14 @@ package final class SignInModel: StateModel<SignInState> {
                     return
                 }
             }
-            let answer = await Self.probe(backend, on: options.homeserver, whenOffline: whenOffline, within: limit, clock: clock)
+            let answer = await Self.probe(
+                backend, on: options.homeserver, whenOffline: whenOffline, within: limit, clock: clock, activity: activity)
             self?.probed(answer, options: options, retry: retry, round: round)
         }
         if retry == 0 {
-            tasks.spawn(work)
+            tasks.spawn(tracked: activity, "signIn.resetProbe", work)
         } else {
-            probes.spawn(work)
+            probes.spawn(tracked: activity, "signIn.resetProbeRetry", work)
         }
     }
 
@@ -396,15 +405,16 @@ package final class SignInModel: StateModel<SignInState> {
         }
     }
 
-    /// The reset probe through `backend`, counted as a temporary answer when `limit` passes on `clock` first.
+    /// The reset probe through `backend`, counted as a temporary answer when `limit` passes on `clock` first; the
+    /// probe and its limit are tracked children of `activity`.
     nonisolated private static func probe(
         _ backend: any SignInBackend, on homeserver: HomeserverURL, whenOffline: OfflineBehavior, within limit: Duration?,
-        clock: any Clock<Duration>
+        clock: OpenedClock, activity: Activity
     ) async -> ResetProbeAnswer {
         guard let limit else {
             return await backend.probePasswordReset(on: homeserver, whenOffline: whenOffline)
         }
-        return await withTrackedTaskGroup(in: .untracked, of: ResetProbeAnswer?.self) { group in
+        return await withTrackedTaskGroup(in: activity, of: ResetProbeAnswer?.self) { group in
             group.addTask("signIn.resetProbe") {
                 await backend.probePasswordReset(on: homeserver, whenOffline: whenOffline)
             }

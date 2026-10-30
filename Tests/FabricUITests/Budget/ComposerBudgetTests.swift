@@ -30,7 +30,7 @@ struct ComposerBudgetTests {
         let controller = ComposerController(
             configuration: ComposerConfiguration(
                 model: ComposerModel(room: ComposerFixture.room, sender: sender), draftKey: ComposerFixture.draftKey, drafts: RecordingDrafts(),
-                suggestions: ListSuggestions(names: [])))
+                suggestions: ListSuggestions(names: []), time: .system, presentation: .offscreen(SurfaceRecorder())))
         let sends = 60
         let clock = ContinuousClock()
 

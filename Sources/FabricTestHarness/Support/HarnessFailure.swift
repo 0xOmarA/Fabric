@@ -23,6 +23,9 @@ package enum HarnessFailure: Error, Sendable, Equatable {
     case invalidVariant(reason: String)
     /// A condition did not hold within its timeout (see `eventually`).
     case timedOut(what: String)
+    /// A wait that has no deadline ended because its task was cancelled (the test's time limit or the run's
+    /// watchdog); `what` names what it waited for.
+    case cancelled(what: String)
     /// A request could not be sent or its response not read.
     case transport(reason: String)
     /// A server answered with a status the harness did not expect.
@@ -38,6 +41,12 @@ package enum HarnessFailure: Error, Sendable, Equatable {
     /// A test started a server while every slot of its reservation was in use (it runs more servers at once than
     /// it reserved) or after the reservation ended.
     case reservationExhausted(reserved: Int)
+    /// A test asked `ServerFarm` for a tenant of a configuration no shared server may have
+    /// (`ServerConfiguration.sharing`); such a test owns its server through `TuwunelInstance.start`.
+    case unshareable(ExclusiveReason)
+    /// A tenant's operator command named a user or room the tenant neither registered nor claimed
+    /// (`TestTenant.operatorCommand`), which on a shared server may be another test's.
+    case outsideTenant(identifier: String)
     /// The test scratch facility could not provide the folder of this process, where the run folder lives when
     /// no runner named one.
     case scratchUnavailable(ScratchFailure)

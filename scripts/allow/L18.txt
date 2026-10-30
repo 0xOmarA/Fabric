@@ -1,0 +1,18 @@
+# Allowlist of lint L18 (real time in Sources; BB 1.7, docs/TESTING.md sections 2 and 3): the clock adapters, the composition
+# roots that choose the system clock, and the test harness, driver and bench files that wait on the real world by
+# design. One file per line, `path  # reason`; an entry that lifts no finding is itself a finding.
+Sources/FabricAppRole/Composition/AppSystem.swift  # composition root: the app role chooses the system TimeSource here
+Sources/FabricBench/DataCore/UnreadBenchStore.swift  # bench: measures real time and runs outside the gating suites (docs/TESTING.md rule 4)
+Sources/FabricBench/E2EE/DecryptionBenchStore.swift  # bench: measures real time and runs outside the gating suites (docs/TESTING.md rule 4)
+Sources/FabricBench/EdgeAndSurface/NetScenarios.swift  # bench: measures real time and runs outside the gating suites (docs/TESTING.md rule 4)
+Sources/FabricBench/Framework/BenchRunner.swift  # bench: measures real time and runs outside the gating suites (docs/TESTING.md rule 4)
+Sources/FabricCore/Time/Stopwatch.swift  # clock adapter: Stopwatch, diagnostic durations only, never a deadline
+Sources/FabricCore/Time/SystemSleep.swift  # clock adapter: the system sleep behind TimeSource.system
+Sources/FabricCore/Time/Time.swift  # clock adapter: TimeSource.system, the system clocks every composition root hands down
+Sources/FabricMCPRelay/Pump/RelayEndpoints.swift  # clock adapter: SystemRelayClock, the system clock of the relay pump, which takes any RelayClock
+Sources/FabricTestDriver/Channel/DriverChannel.swift  # test driver process: drives the real window server and app processes on the system clock (ES 1.13)
+Sources/FabricTestDriver/Commands/Deadline.swift  # test driver process: drives the real window server and app processes on the system clock (ES 1.13)
+Sources/FabricTestHarness/Design/DesignCorpus+Rows.swift  # design corpus (scripts/test.sh design, outside `all`): seeds a real tuwunel for the wave 14 renders; L17/L19/L28 debt converts its waits
+Sources/FabricTestHarness/Support/Eventually.swift  # test harness: the polling helpers themselves; L19 debt removes their callers and then the files
+Sources/FabricTestHarness/Support/WithinDeadline.swift  # test harness: the polling helpers themselves; L19 debt removes their callers and then the files
+Sources/FabricTestTime/ManualClock.swift  # test clock: anchors its instants at one real reading and never waits on it

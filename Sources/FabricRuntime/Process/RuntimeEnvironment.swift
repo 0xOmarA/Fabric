@@ -43,6 +43,11 @@ package struct RuntimeEnvironment: Sendable {
     package let attention: AttentionSource
     /// The clocks.
     package let time: TimeSource
+    /// Stamps every owner's sync receipts with the machine's clock (backbone 2.3, CR-W13-4), so the next owner's first
+    /// response keeps an observation window: `MachineClock.system` in the host's boot session in every production
+    /// composition root (`unavailable` when the boot session cannot be read, so an owner change starts `unobserved`), a
+    /// manual clock's stamps (`MachineClock.manual`) in a host or a test on one.
+    package let machine: MachineClock
     /// The backoff jitter of every owner's sync engine and intent engine (backbone 4.6): `random` in every composition
     /// root; a test that drives sync's backoff or an intent's retries on its clock fixes it, so each delay is the exact
     /// one it advances by.
@@ -55,8 +60,6 @@ package struct RuntimeEnvironment: Sendable {
     package let vocabulary: ProjectionVocabulary
     /// Where decrypt-for-upload writes temporary plaintext.
     package let temporary: TemporaryPlaintextRoot
-    /// The homeserver's upload limit.
-    package let uploadLimit: any UploadLimitSource
     /// Whether the delivered list survives rebuilds (PN 1.8.5).
     package let deliveredList: DeliveredListMode
     /// Confirms a lock holder before escalation (app only).
@@ -103,18 +106,20 @@ package struct RuntimeEnvironment: Sendable {
     /// An environment from its parts; `registrations` and `migrations` stay `current` unless a test host or a suite
     /// bundle chooses otherwise, `activity` and `safetyPasses` do nothing unless the agent's root supplies them,
     /// `boundaryYield` stays `atBoundaries` unless the test host ignores yields, the account set is read from
-    /// `registry` unless a test names another source, and sync's jitter stays `random` unless a test fixes it. `resources`
+    /// `registry` unless a test names another source, sync's jitter stays `random` unless a test fixes it, and receipts
+    /// are stamped with the machine's clock in `host`'s boot session unless a root on a manual clock names its own. `resources`
     /// has no default: the root builds it over `time.activity` and hands the same census to the parts it builds first.
     package init(
         role: RuntimeRole, paths: FabricPaths, network: RuntimeNetwork, registry: AccountRegistry, credentials: CredentialStore,
         custodian: KeyCustodian, host: any HostIdentitySource, bindings: any BindingSource, signals: any ProcessSignals,
         systemEvents: any SystemEvents, presenter: any NotificationPresenter, authorization: AuthorizationMonitor, board: HealthBoard,
         attention: AttentionSource, time: TimeSource, build: BuildStamp, renderer: NotificationTextRenderer, vocabulary: ProjectionVocabulary,
-        temporary: TemporaryPlaintextRoot, uploadLimit: any UploadLimitSource, deliveredList: DeliveredListMode, probe: any HolderProbe,
+        temporary: TemporaryPlaintextRoot, deliveredList: DeliveredListMode, probe: any HolderProbe,
         resources: ResourceCensus, registrations: RegistrationRelease = .current, activity: any ActivityAssertions = NoActivityAssertions(),
         safetyPasses: any SafetyPassObserver = NoSafetyPassObserver(), migrations: DataMigrationSet = .current,
         boundaryYield: BoundaryYield = .atBoundaries, accountSet: AccountSetReading = .fromRegistry,
-        creationRecoveries: any CreationRecoveryObserver = NoCreationRecoveryObserver(), syncJitter: SyncJitter = .random
+        creationRecoveries: any CreationRecoveryObserver = NoCreationRecoveryObserver(), syncJitter: SyncJitter = .random,
+        machine: MachineStamping = .hostBootSession
     ) {
         self.role = role
         self.paths = paths
@@ -135,7 +140,6 @@ package struct RuntimeEnvironment: Sendable {
         self.renderer = renderer
         self.vocabulary = vocabulary
         self.temporary = temporary
-        self.uploadLimit = uploadLimit
         self.deliveredList = deliveredList
         self.probe = probe
         self.resources = resources
@@ -147,6 +151,7 @@ package struct RuntimeEnvironment: Sendable {
         self.accountSet = accountSet
         self.creationRecoveries = creationRecoveries
         self.syncJitter = syncJitter
+        self.machine = machine.clock(host: host)
     }
 
     /// The creation recovery of this process (EI 1.9): the app's registry and Keychain custody, skipping the creations
@@ -164,6 +169,29 @@ package struct RuntimeEnvironment: Sendable {
     }
 }
 
+/// Which machine clock an environment stamps sync receipts with (backbone 2.3, CR-W13-4, CR-W13-37).
+package enum MachineStamping: Sendable {
+    /// The machine's raw monotonic clock in the boot session `host` reads, read once when the environment is built:
+    /// every production composition root. A boot session that cannot be read stamps nothing.
+    case hostBootSession
+    /// A clock the composition root built: `MachineClock.manual(epoch:bootSession:)` in a host or a test on a manual
+    /// clock, so receipts move only when the test moves time.
+    case clock(MachineClock)
+
+    /// The clock this choice names for an environment over `host`.
+    func clock(host: any HostIdentitySource) -> MachineClock {
+        switch self {
+        case .hostBootSession:
+            guard let boot = try? host.bootSession() else {
+                return .unavailable
+            }
+            return .system(bootSession: boot.bytes)
+        case .clock(let clock):
+            return clock
+        }
+    }
+}
+
 /// Hears what the launch's creation recovery resolved (EI 1.9), so the test host can report it as an event.
 package protocol CreationRecoveryObserver: Sendable {
     /// The recovery before the first acquisition resolved `resolutions` (empty on almost every launch).
@@ -177,15 +205,4 @@ package struct NoCreationRecoveryObserver: CreationRecoveryObserver {
 
     /// Does nothing.
     package func recovered(_ resolutions: [CreationResolution]) async {}
-}
-
-/// An upload limit nobody has read: sends then rely on the server's own refusal (DC 12.5).
-package struct UnknownUploadLimit: UploadLimitSource {
-    /// The source.
-    package init() {}
-
-    /// Always unknown.
-    package func uploadLimit() -> UploadLimit {
-        .unknown
-    }
 }

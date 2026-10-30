@@ -1,3 +1,5 @@
+import FabricCore
+
 /// The pure machine that turns network observations into epoch advances (ES 1.3.7).
 ///
 /// A wake advances the epoch at once and folds the path updates of the next 2 s into it, so the common wake
@@ -12,7 +14,7 @@ struct EpochDebouncer: Sendable {
     /// The advance waiting for its debounce, if any.
     private var pending: PendingEpoch?
     /// Path updates before this instant fold into the last wake.
-    private var wakeFoldUntil: NetInstant?
+    private var wakeFoldUntil: ClockReading?
     /// The next timer token.
     private var nextToken = 0
 
@@ -20,7 +22,7 @@ struct EpochDebouncer: Sendable {
     static let settleTime: Duration = .seconds(2)
 
     /// Applies an observation at `now`.
-    mutating func observe(_ observation: NetworkObservation, now: NetInstant) -> ObservationEffects {
+    mutating func observe(_ observation: NetworkObservation, now: ClockReading) -> ObservationEffects {
         let before = path.condition
         let action: DebounceAction
         switch observation {
@@ -40,7 +42,7 @@ struct EpochDebouncer: Sendable {
     }
 
     /// A debounce timer fired: the pending cause, when the timer is still the current one and due.
-    mutating func fire(token: Int, now: NetInstant) -> EpochCause? {
+    mutating func fire(token: Int, now: ClockReading) -> EpochCause? {
         guard let pending, pending.token == token, now >= pending.due else {
             return nil
         }
@@ -50,7 +52,7 @@ struct EpochDebouncer: Sendable {
 
     /// Where the pending advance stands at `now`, reported through `RequestCoordinator.networkFollowProgress`
     /// so a driver of the clock can wait for a due timer to fire.
-    func debounce(now: NetInstant) -> DebounceProgress {
+    func debounce(now: ClockReading) -> DebounceProgress {
         switch pending {
         case .none: .idle
         case .some(let waiting): now < waiting.due ? .settling : .due
@@ -59,7 +61,7 @@ struct EpochDebouncer: Sendable {
 
     /// Whether the path has been satisfied for `duration` without interruption at `now`; an unobserved path
     /// counts as stable, since nothing shows it is still associating.
-    func pathStable(for duration: Duration, now: NetInstant) -> PathStability {
+    func pathStable(for duration: Duration, now: ClockReading) -> PathStability {
         switch path {
         case .unobserved: .stable
         case .unsatisfied: .unsatisfied
@@ -69,7 +71,7 @@ struct EpochDebouncer: Sendable {
     }
 
     /// A satisfied observation.
-    private mutating func pathSatisfied(_ interface: PrimaryInterface, now: NetInstant) -> DebounceAction {
+    private mutating func pathSatisfied(_ interface: PrimaryInterface, now: ClockReading) -> DebounceAction {
         let previous = path
         let folding = wakeFoldUntil.map { now < $0 } ?? false
         switch previous {
@@ -100,7 +102,7 @@ struct EpochDebouncer: Sendable {
     }
 
     /// Starts (or restarts) the debounce of `cause`.
-    private mutating func schedule(_ cause: EpochCause, baseline: PrimaryInterface?, now: NetInstant) -> DebounceAction {
+    private mutating func schedule(_ cause: EpochCause, baseline: PrimaryInterface?, now: ClockReading) -> DebounceAction {
         nextToken += 1
         let due = now.advanced(by: Self.settleTime)
         pending = PendingEpoch(cause: cause, due: due, baseline: baseline, token: nextToken)
@@ -115,7 +117,7 @@ enum PathPhase: Sendable, Equatable {
     /// Unsatisfied.
     case unsatisfied
     /// Satisfied through `interface`, continuously since `since`.
-    case satisfied(PrimaryInterface, since: NetInstant)
+    case satisfied(PrimaryInterface, since: ClockReading)
 
     /// The gate's view of the phase.
     var condition: PathCondition {
@@ -131,7 +133,7 @@ enum PathStability: Sendable, Equatable {
     /// Satisfied long enough.
     case stable
     /// Satisfied, but not for long enough yet.
-    case settling(until: NetInstant)
+    case settling(until: ClockReading)
     /// Unsatisfied.
     case unsatisfied
 }
@@ -151,7 +153,7 @@ enum DebounceAction: Sendable, Equatable {
     /// Advance the epoch now.
     case advanceNow(EpochCause)
     /// Call `fire(token:now:)` at the instant.
-    case schedule(token: Int, at: NetInstant)
+    case schedule(token: Int, at: ClockReading)
     /// The pending timer is void.
     case cancelSchedule
 }
@@ -161,7 +163,7 @@ private struct PendingEpoch: Sendable {
     /// Why it will advance.
     let cause: EpochCause
     /// When it is due.
-    let due: NetInstant
+    let due: ClockReading
     /// The interface the burst started from, for interface changes.
     let baseline: PrimaryInterface?
     /// The timer that may fire it.

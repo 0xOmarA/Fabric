@@ -101,12 +101,27 @@ package actor HarnessPool {
         waiters.count
     }
 
-    /// Creates the next numbered folder of `suite` under the run directory.
+    /// Creates the next numbered folder of `suite` under the run directory, one no other process has.
+    ///
+    /// Processes share a run folder (an exit-test child runs in its parent's), and each counts from 0, so a number
+    /// another process created already is skipped: the folder is created exclusively, and an existing one means the
+    /// next number. A folder left by a killed child is never reused, so a template is never cloned onto its database.
     package func allocateDirectory(suite: String) throws(HarnessFailure) -> URL {
-        let number = nextNumber[suite, default: 0]
-        nextNumber[suite] = number + 1
-        let directory = try environment.runDirectory().appending(path: "\(suite)/\(number)", directoryHint: .isDirectory)
-        return try Self.createDirectory(directory)
+        let parent = try Self.createDirectory(try environment.runDirectory().appending(path: suite, directoryHint: .isDirectory))
+        while true {
+            let number = nextNumber[suite, default: 0]
+            nextNumber[suite] = number + 1
+            let directory = parent.appending(path: "\(number)", directoryHint: .isDirectory)
+            do {
+                try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+                return directory
+            } catch CocoaError.fileWriteFileExists {
+                continue
+            } catch {
+                /* FileManager throws Cocoa errors; their text is the reason. */
+                throw .fileSystem(operation: "create folder", path: directory.path(), reason: "\(error)")
+            }
+        }
     }
 
     /// The folder of the run, created on demand.
@@ -150,7 +165,7 @@ package actor HarnessPool {
     }
 
     /// Creates `directory` with its parents.
-    private static func createDirectory(_ directory: URL) throws(HarnessFailure) -> URL {
+    static func createDirectory(_ directory: URL) throws(HarnessFailure) -> URL {
         do {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         } catch {

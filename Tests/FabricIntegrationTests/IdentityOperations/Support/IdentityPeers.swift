@@ -49,8 +49,8 @@ struct IdentityPeer: Sendable {
 
     /// One command.
     @discardableResult
-    func send(_ command: String, _ arguments: JSONValue = .object(JSONObject()), timeout: Duration = .seconds(120)) async throws -> JSONView {
-        try await peer.send(command, arguments, timeout: timeout)
+    func send(_ command: String, _ arguments: JSONValue = .object(JSONObject())) async throws -> JSONView {
+        try await peer.send(command, arguments)
     }
 }
 

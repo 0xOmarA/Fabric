@@ -96,7 +96,7 @@ package final class AccountSettings {
             manager: DeviceSessions(
                 device: device, sender: context.environment.network.sender, operations: operations, offer: offer, commands: surface.commands,
                 restrictions: surface.owner),
-            stages: stages, capabilities: capabilities)
+            stages: stages, capabilities: capabilities, time: context.environment.time)
         sessionsModel = model
         model.load()
         discoverLinks()
@@ -113,7 +113,7 @@ package final class AccountSettings {
         let issuer = AccountLoginTokens(
             account: surface.key, homeserver: surface.account.homeserver, user: surface.account.userId, readers: surface.readers,
             feed: surface.feed, flows: context.discovery)
-        let model = LoginTokenModel(issuer: issuer, stages: stages, clock: context.environment.time.continuous)
+        let model = LoginTokenModel(issuer: issuer, stages: stages, time: context.environment.time)
         loginTokenModel = model
         model.start()
         return model
@@ -160,7 +160,7 @@ package final class AccountSettings {
         }
         let gateway = SecurityGateway(
             device: device, owner: surface.owner, readers: surface.readers, operations: operations, commands: surface.commands, verify: verify)
-        let model = SecurityActionModel(account: surface.key, gateway: gateway, stages: stages, capabilities: capabilities)
+        let model = SecurityActionModel(account: surface.key, gateway: gateway, stages: stages, capabilities: capabilities, time: context.environment.time)
         securityActionsModel = model
         return model
     }
@@ -207,7 +207,8 @@ package final class AccountSettings {
                 case (.read(let snapshot), .ready(let model)):
                     model.update(snapshot)
                 case (.read(let snapshot), .notStarted), (.read(let snapshot), .loading), (.read(let snapshot), .unreadable):
-                    self.notifications = .ready(NotificationSettingsModel(snapshot: snapshot, controller: backend, capabilities: self.capabilities))
+                    self.notifications = .ready(NotificationSettingsModel(
+                            snapshot: snapshot, controller: backend, capabilities: self.capabilities, time: self.context.environment.time))
                 case (.unreadable, .ready):
                     break
                 case (.unreadable(let failure), .notStarted), (.unreadable(let failure), .loading), (.unreadable(let failure), .unreadable):

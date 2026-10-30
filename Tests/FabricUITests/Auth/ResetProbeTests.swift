@@ -1,5 +1,6 @@
 import FabricAPI
 import FabricCore
+import FabricTestTime
 import Synchronization
 import Testing
 
@@ -8,12 +9,11 @@ import Testing
 
 /// The reset probe of the sign-in sheet's methods page (DESIGN 3.22's probe rule, decision 15): sent once the server
 /// is discovered and only for a page with the password method, waited for in step 1, bounded to 5 s, retried after a
-/// temporary answer on its schedule while the link waits disabled, and kept for the server once definitive. The clock
-/// is the test's, so every deadline passes exactly when the test advances it: each test waits for the sleeps it expects
-/// to park or drop (`sleepers(_:)`) and for the calls it expects (`untilCalls(_:)`), reads the delay each sleep parked
-/// with (`pendingDelays`), and advances by it, so a wrong delay fails an assertion instead of leaving a wait open. A
-/// probe bounded by the 5 s limit answers only once that limit's sleep parked, so every bounded probe parks exactly one
-/// sleep before its retry's delay and `parks(_:)` names the sleep a test reads.
+/// temporary answer on its schedule while the link waits disabled, and kept for the server once definitive. Time is the
+/// test's `ManualTimeSource`: the probe and its retries are tracked tasks of its activity, so after `settle()` every
+/// sleep the probe means to take has parked and after `advance(by:)` the woken probe has answered and parked its next
+/// sleep. Each test reads the delay a sleep parked with (`pending(on:)`) and advances by it, so a wrong delay fails an
+/// assertion instead of leaving a wait open; doubles that hold a probe wait on latches, which are tracked waits too.
 @MainActor
 struct ResetProbeTests {
     /// The account the scripted completion would create.
@@ -24,9 +24,9 @@ struct ResetProbeTests {
     nonisolated private static let ssoServer = AuthFixtures.legacyProfile([LoginFlow(type: .sso)])
 
     /// A sheet over a backend whose discovery finds `profile`, whose probe answers through `probe` and whose password
-    /// sign-in answers through `password`, timed on `clock`.
+    /// sign-in answers through `password`, timed on `time`.
     private static func sheet(
-        profile: HomeserverProfile, clock: ManualTestClock,
+        profile: HomeserverProfile, time: ManualTimeSource,
         password: @escaping @Sendable () async throws(SignInFailure) -> SignedInSession = { throw .wrongCredentials },
         probe: @escaping @Sendable (OfflineBehavior) async -> ResetProbeAnswer
     ) -> ProbeHarness {
@@ -35,13 +35,19 @@ struct ResetProbeTests {
         script.resetProbe = probe
         script.password = password
         let backend = ScriptedSignInBackend(script)
-        let model = SignInModel(backend: backend, accounts: ScriptedAccountCompletion(.success(account)), deviceName: nil, clock: clock)
+        let model = SignInModel(backend: backend, accounts: ScriptedAccountCompletion(.success(account)), deviceName: nil, time: time.timeSource)
         return ProbeHarness(model: model, backend: backend)
     }
 
     /// The methods page of the password server with the reset as `answer` left it.
     nonisolated private static func page(_ answer: ResetProbeAnswer, gaveUp: Bool = false) -> SignInOptions {
         SignInOptions(passwordServer).applying(answer, gaveUp: gaveUp)
+    }
+
+    /// How far each sleep parked on `time`'s continuous clock lies ahead, shortest first.
+    private static func pending(on time: ManualTimeSource) -> [Duration] {
+        let now = time.continuous.now.offset
+        return time.continuous.sleepers.map { $0.deadline - now }.sorted()
     }
 
     /// How many reset probes `backend` received that fail at once offline.
@@ -68,22 +74,22 @@ struct ResetProbeTests {
     /// method is never probed and has no reset.
     @Test func probeIsAwaitedOnceAndKeptForTheServer() async throws {
         // Arrange
-        let clock = ManualTestClock()
-        let answer = Gate()
-        let arrived = Gate()
-        let harness = Self.sheet(profile: Self.passwordServer, clock: clock) { _ in
-            await arrived.open()
-            await answer.wait()
+        let time = ManualTimeSource()
+        let answer = EventLatch()
+        let arrived = EventLatch()
+        let harness = Self.sheet(profile: Self.passwordServer, time: time) { _ in
+            arrived.open()
+            _ = await answer.wait()
             return .offered(.phone)
         }
-        let ssoOnly = Self.sheet(profile: Self.ssoServer, clock: clock) { _ in .offered(.email) }
+        let ssoOnly = Self.sheet(profile: Self.ssoServer, time: time) { _ in .offered(.email) }
         let model = harness.model
 
         // Act
         model.submitServer("example.org")
-        await arrived.wait()
+        _ = await arrived.wait()
         let waiting = model.state
-        await answer.open()
+        answer.open()
         let first = await awaitState(of: model) { if case .choosing = $0 { true } else { false } }
         model.chooseAnotherServer()
         model.submitServer("example.org")
@@ -107,28 +113,25 @@ struct ResetProbeTests {
     /// (`.checking`, "Checking with example.org…"), no reset can be started, and the probe is sent again 5 s later.
     @Test func unansweredProbeCountsAsATimeoutAfterFiveSeconds() async throws {
         // Arrange
-        let clock = ManualTestClock()
-        let never = ManualTestClock()
-        let harness = Self.sheet(profile: Self.passwordServer, clock: clock) { _ in
-            try? await never.sleep(for: .seconds(1))
+        let time = ManualTimeSource()
+        let never = EventLatch()
+        let harness = Self.sheet(profile: Self.passwordServer, time: time) { _ in
+            _ = await never.wait()
             return .offered(.email)
         }
         let model = harness.model
         model.submitServer("example.org")
-        await never.sleepers(1)
-        await clock.sleepers(1)
-        let limit = clock.pendingDelays
+        await harness.backend.untilCalls(2)
+        await time.settle()
+        let limit = Self.pending(on: time)
 
         // Act
-        clock.advance(by: (limit.first ?? .zero) - .milliseconds(1))
+        await time.advance(by: (limit.first ?? .zero) - .milliseconds(1))
         let beforeTheLimit = model.state
-        clock.advance(by: .milliseconds(1))
-        let timedOut = await awaitState(of: model) { if case .choosing = $0 { true } else { false } }
-        await never.sleepers(0)
-        await clock.sleepers(1)
-        let retry = clock.pendingDelays
-        clock.advance(by: retry.first ?? .zero)
-        await harness.backend.untilCalls(3)
+        await time.advance(by: .milliseconds(1))
+        let timedOut = model.state
+        let retry = Self.pending(on: time)
+        await time.advance(by: retry.first ?? .zero)
 
         // Assert
         #expect(limit == [.seconds(5)])
@@ -144,27 +147,23 @@ struct ResetProbeTests {
     /// disabled with "didn't answer" and nothing more is sent, and the next look-up of the server probes again.
     @Test func temporaryAnswersAreRetriedAfter5And15And45SecondsThenTheLinkGivesUp() async throws {
         // Arrange
-        let clock = ManualTestClock()
-        let harness = Self.sheet(profile: Self.passwordServer, clock: clock) { _ in
-            await clock.sleepers(1)
-            return .temporary(.unavailable)
-        }
+        let time = ManualTimeSource()
+        let harness = Self.sheet(profile: Self.passwordServer, time: time) { _ in .temporary(.unavailable) }
         let model = harness.model
         model.submitServer("example.org")
         _ = await awaitState(of: model) { if case .choosing = $0 { true } else { false } }
+        await time.settle()
 
         // Act
         var delays: [[Duration]] = []
-        for sent in 0..<3 {
-            await clock.parks(2 * sent + 2)
-            let pending = clock.pendingDelays
+        for _ in 0..<3 {
+            let pending = Self.pending(on: time)
             delays.append(pending)
-            clock.advance(by: pending.first ?? .zero)
-            await harness.backend.untilCalls(sent + 3)
+            await time.advance(by: pending.first ?? .zero)
         }
-        let gaveUp = await awaitState(of: model) { if case .choosing(let options, _) = $0 { !options.passwordReset.isChecking } else { false } }
+        let gaveUp = model.state
         let runningAfterGivingUp = model.runningTasks
-        let pendingAfterGivingUp = clock.pendingDelays
+        let pendingAfterGivingUp = Self.pending(on: time)
         model.chooseAnotherServer()
         model.submitServer("example.org")
         await harness.backend.untilCalls(7)
@@ -183,35 +182,30 @@ struct ResetProbeTests {
     /// a sign-in attempt runs from it.
     @Test func rateLimitedProbeWaitsTheServersDelayAndOfflineWaitsForTheNetwork() async throws {
         // Arrange
-        let clock = ManualTestClock()
-        let refusal = Gate()
+        let time = ManualTimeSource()
+        let refusal = EventLatch()
         let answers = ProbeScript([.temporary(.rateLimited(retryAfter: .seconds(30))), .temporary(.offline), .offered(.email)])
         let harness = Self.sheet(
-            profile: Self.passwordServer, clock: clock,
+            profile: Self.passwordServer, time: time,
             password: { () async throws(SignInFailure) -> SignedInSession in
-                await refusal.wait()
+                _ = await refusal.wait()
                 throw .wrongCredentials
             },
-            probe: { whenOffline in
-                if whenOffline == .failImmediately {
-                    await clock.sleepers(1)
-                }
-                return answers.next()
-            })
+            probe: { _ in answers.next() })
         let model = harness.model
         model.submitServer("example.org")
         _ = await awaitState(of: model) { if case .choosing = $0 { true } else { false } }
-        await clock.parks(2)
-        let scheduled = clock.pendingDelays
+        await time.settle()
+        let scheduled = Self.pending(on: time)
         model.signIn(user: "ada", password: "pw")
         await harness.backend.untilCalls(3)
 
         // Act
-        clock.advance(by: (scheduled.first ?? .zero) - .seconds(1))
-        let remaining = clock.pendingDelays
-        clock.advance(by: .seconds(1))
-        let enabledWhileWorking = await awaitState(of: model) { $0 == .working(Self.page(.offered(.email)), .password) }
-        await refusal.open()
+        await time.advance(by: (scheduled.first ?? .zero) - .seconds(1))
+        let remaining = Self.pending(on: time)
+        await time.advance(by: .seconds(1))
+        let enabledWhileWorking = model.state
+        refusal.open()
         let refused = await awaitState(of: model) { if case .choosing(_, .some) = $0 { true } else { false } }
 
         // Assert

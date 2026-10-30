@@ -59,7 +59,7 @@ nonisolated package enum ReauthNotice: Sendable, Equatable {
     case signIn(SignInNotice)
     /// The user signed in as someone else; that sign-in was logged out and nothing changed.
     case differentUser(UserId)
-    /// The continuity check could not be made; the new token was logged out and the user may try again.
+    /// The continuity check could not be made; the new session was ended and the user may try again.
     case continuityUnchecked(ConnectionNotice)
     /// The new token could not be stored.
     case storeFailed
@@ -95,6 +95,7 @@ package final class ReauthenticationModel: StateModel<ReauthState> {
         self.backend = backend
         self.options = options
         super.init(.choosing(nil))
+        settles(on: tasks)
     }
 
     /// The number of tasks still running (tests and diagnostics).

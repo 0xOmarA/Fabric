@@ -13,17 +13,19 @@
 package enum SyncModule: SchemaModule {
     /// `sync`.
     package static let id = SchemaModuleID.sync
-    /// Version 4: version 3 with the status message of the user's presence choice (`presence_outbox.status`, DC 12.1).
+    /// Version 5: version 4 with the accepted third-party invitation tokens of each room (`accepted_invite_token`,
+    /// DC 9.9). Version 4 added the status message of the user's presence choice (`presence_outbox.status`, DC 12.1).
     /// Version 3 added the rooms held after a removal or a ban (`held_room`), the index of user tags (`room_user_tag`),
     /// and the room-list sort key that carries the tag's `order` after the section (DC 10.5), whose rewrite
     /// `room_list_rekey` drives.
-    package static let currentVersion = SchemaVersion.fourth
-    /// Every build reads version 4: an older build reads `room_list_entry` only in `sort_key` order, which version 3's
+    package static let currentVersion = SchemaVersion.fifth
+    /// Every build reads version 5: an older build reads `room_list_entry` only in `sort_key` order, which version 3's
     /// layout keeps a total order, never queries the new tables, and reads `presence_outbox` by named columns.
     package static let minReaderBuild = BuildFloor.anyBuild
-    /// Every build writes version 4: an older build writing a 25-byte key beside 34-byte ones is overwritten by the
-    /// next commit of the room under this build, keys of two layouts never compare equal, and a presence choice an older
-    /// build records leaves `status` as the user last set it.
+    /// Every build writes version 5: an older build writing a 25-byte key beside 34-byte ones is overwritten by the
+    /// next commit of the room under this build, keys of two layouts never compare equal, a presence choice an older
+    /// build records leaves `status` as the user last set it, and a token an older build does not record is recorded
+    /// again by the next member event that carries it (every join's state block does).
     package static let minWriterBuild = BuildFloor.anyBuild
     /// The tables of DC 3.2 to 3.5, in section order.
     package static let creation: [StaticString] =
@@ -33,7 +35,10 @@ package enum SyncModule: SchemaModule {
     /// byte (so the list never mixes layouts and stays in activity order meanwhile), and every listed room is named in
     /// `room_list_rekey`, so `RoomListRekeyJob` writes its entry and user tags again with the tag's `order` in bounded
     /// chunks after the first frame (DC 2.6, 10.5). Version 3 to 4: `presence_outbox.status`, absent in every existing
-    /// row (a choice made before it carried no status message; schema only, DC 12.1).
+    /// row (a choice made before it carried no status message; schema only, DC 12.1). Version 4 to 5:
+    /// `accepted_invite_token`, filled from the stored member events that name a third-party invitation (their
+    /// content and `unsigned.prev_content`), so an invitation accepted before the upgrade is not listed as pending
+    /// (DC 9.9); the byte search keeps the step to one pass over `event` that parses only those events.
     package static let steps: [MigrationStep] = [
         MigrationStep(
             from: .first,
@@ -86,6 +91,29 @@ package enum SyncModule: SchemaModule {
         MigrationStep(
             from: .third,
             statements: ["ALTER TABLE presence_outbox ADD COLUMN status TEXT"],
+            followUp: .schemaOnly),
+        MigrationStep(
+            from: .fourth,
+            statements: [
+                """
+                CREATE TABLE accepted_invite_token (
+                  room_nid   INTEGER NOT NULL,
+                  token      TEXT    NOT NULL,            -- third_party_invite.signed.token of a member event or its prev_content
+                  PRIMARY KEY (room_nid, token)
+                ) STRICT, WITHOUT ROWID
+                """,
+                """
+                INSERT INTO accepted_invite_token (room_nid, token)
+                SELECT room_nid, token FROM (
+                  SELECT room_nid, json_extract(CAST(raw AS TEXT), '$.content.third_party_invite.signed.token') AS token
+                  FROM event WHERE type = 'm.room.member' AND instr(raw, CAST('third_party_invite' AS BLOB)) > 0 AND json_valid(CAST(raw AS TEXT))
+                  UNION
+                  SELECT room_nid, json_extract(CAST(raw AS TEXT), '$.unsigned.prev_content.third_party_invite.signed.token') AS token
+                  FROM event WHERE type = 'm.room.member' AND instr(raw, CAST('third_party_invite' AS BLOB)) > 0 AND json_valid(CAST(raw AS TEXT))
+                ) WHERE typeof(token) = 'text'
+                ON CONFLICT (room_nid, token) DO NOTHING
+                """,
+            ],
             followUp: .schemaOnly),
     ]
 }

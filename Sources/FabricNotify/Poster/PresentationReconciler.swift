@@ -52,6 +52,10 @@ package actor PresentationReconciler {
     private let parts: ReconcilerParts
     /// The clocks.
     private let time: TimeSource
+    /// Continuous time: the coalescing delay, retries and the last pass's bound.
+    private let continuous: OpenedClock
+    /// Awake time: the timed pass's wait.
+    private let suspending: OpenedClock
     /// Awake time since the instance started.
     private let awake: AwakeTimeline
     /// Wakes the loop.
@@ -68,8 +72,8 @@ package actor PresentationReconciler {
     private var progress = PosterProgress.progressing
     /// Whether a pass runs.
     private var passing = false
-    /// Passes waiting for the running one.
-    private var passWaiters: [CheckedContinuation<Void, Never>] = []
+    /// Passes waiting for the running one, each a tracked wait (backbone 3.7).
+    private var passWaiters: [TrackedResumer<Void, Never>] = []
     /// Where the loop of `run()` is: waiting for a signal, or anywhere else.
     private var parking = LoopParking.elsewhere
 
@@ -77,6 +81,8 @@ package actor PresentationReconciler {
     package init(parts: ReconcilerParts, time: TimeSource) {
         self.parts = parts
         self.time = time
+        continuous = OpenedClock.continuous(of: time)
+        suspending = OpenedClock.suspending(of: time)
         awake = AwakeTimeline(clock: time.suspending)
     }
 
@@ -122,18 +128,19 @@ package actor PresentationReconciler {
     }
 
     /// Runs passes until the calling task is cancelled (the lease ends); throws when the store fails, `fenced`
-    /// included, so the runtime treats it like its other owner loops.
+    /// included, so the runtime treats it like its other owner loops. Both children are tracked tasks of the time
+    /// source's activity (backbone 3.7).
     package func run() async throws(StoreFailure) {
         let subscription = parts.feed.subscribe([.notificationLedger])
         let signal = signal
-        let end = await withTaskGroup(of: LoopEnd.self) { group in
-            group.addTask {
+        let end = await withTrackedTaskGroup(in: time.activity, of: LoopEnd.self) { group in
+            group.addTask("notify.reconcile.feed") {
                 for await _ in subscription.wakeups {
                     signal.absorb(subscription)
                 }
                 return .stopped
             }
-            group.addTask {
+            group.addTask("notify.reconcile.loop") {
                 await self.loop(feed: subscription)
             }
             let first = await group.next() ?? .stopped
@@ -149,16 +156,16 @@ package actor PresentationReconciler {
     /// step (before an add or before its record), and whatever it added unrecorded is found in the delivered list
     /// by the next owner and recorded without a second add (PN 1.8.4).
     package func finalPass() async {
-        let clock = time.continuous
-        await withTaskGroup(of: Void.self) { group in
-            group.addTask {
+        let clock = continuous
+        await withTrackedTaskGroup(in: time.activity, of: Void.self) { group in
+            group.addTask("notify.reconcile.last") {
                 do {
                     _ = try await self.pass(kind: .last)
                 } catch {
                     Log.notifications.error("last reconciler pass failed: \(String(describing: error), privacy: .public)")
                 }
             }
-            group.addTask {
+            group.addTask("notify.reconcile.lastBound") {
                 try? await clock.sleep(for: Self.finalPassBound)
             }
             await group.next()
@@ -368,7 +375,9 @@ package actor PresentationReconciler {
             passing = true
             return
         }
-        await withCheckedContinuation { passWaiters.append($0) }
+        await TrackedContinuation.wait { (resumer: TrackedResumer<Void, Never>) in
+            passWaiters.append(resumer)
+        }
     }
 
     /// Hands the pass to the next waiter, or ends it.
@@ -377,7 +386,7 @@ package actor PresentationReconciler {
             passing = false
             return
         }
-        passWaiters.removeFirst().resume()
+        passWaiters.removeFirst().resume(returning: ())
     }
 
     /// Passes and waits until cancelled or the store fails; `feed` is the subscription whose commits signal it.
@@ -401,12 +410,11 @@ package actor PresentationReconciler {
         return .stopped
     }
 
-    /// Waits as `next` says, then coalesces commits for 50 ms when a signal ended the wait. While it waits for a
-    /// signal, `parking` says so (`settlement()`).
+    /// Waits as `next` says, then coalesces commits for 50 ms when a signal ended the wait; the timed pass (the safety
+    /// pass, a waiting row becoming stale) runs at its instant. While it waits for a signal, `parking` says so
+    /// (`settlement()`). The wait for a trigger or the timed pass is one `OpenedClock.wait(for:or:since:)` on awake
+    /// time, two tracked children of which the first to end decides.
     private func wait(for next: NextPass, since generation: Int, feed: ChangeSubscription) async {
-        let signal = signal
-        let continuous = time.continuous
-        let suspending = time.suspending
         let timeout: Duration
         switch next {
         case .immediately:
@@ -420,18 +428,13 @@ package actor PresentationReconciler {
             return
         }
         parking = .awaitingSignal(since: generation, feed: feed, timedPass: awake.elapsed() + timeout)
-        await Self.race(signal: signal, since: generation, clock: suspending, timeout: timeout)
+        let woken = await suspending.wait(for: timeout, or: signal.wake, since: generation)
         parking = .elsewhere
-        try? await continuous.sleep(for: Self.coalescing)
-    }
-
-    /// Returns when the signal passes `generation` or `timeout` passes on `clock`.
-    private static func race(signal: ReconcileSignal, since generation: Int, clock: any Clock<Duration>, timeout: Duration) async {
-        await withTaskGroup(of: Void.self) { group in
-            group.addTask { await signal.wait(since: generation) }
-            group.addTask { try? await clock.sleep(for: timeout) }
-            await group.next()
-            group.cancelAll()
+        switch woken {
+        case .signalled:
+            try? await continuous.sleep(for: Self.coalescing)
+        case .deadline, .cancelled:
+            return
         }
     }
 }

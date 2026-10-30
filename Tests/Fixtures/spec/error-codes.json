@@ -53,6 +53,20 @@
     "M_WEAK_PASSWORD",
     "M_WRONG_ROOM_KEYS_VERSION"
   ],
+  "identityCodes": [
+    "M_DESTINATION_REJECTED",
+    "M_EMAIL_SEND_ERROR",
+    "M_INVALID_ADDRESS",
+    "M_INVALID_EMAIL",
+    "M_INVALID_PEPPER",
+    "M_MISSING_PARAMS",
+    "M_NO_VALID_SESSION",
+    "M_SEND_ERROR",
+    "M_SESSION_EXPIRED",
+    "M_SESSION_NOT_VALIDATED",
+    "M_TERMS_NOT_SIGNED",
+    "M_TOKEN_INCORRECT"
+  ],
   "designCodes": [
     "M_UNKNOWN_POS"
   ]

@@ -1,0 +1,220 @@
+import Darwin
+import FabricTestScratch
+import FabricTestScratchTesting
+import Foundation
+import Testing
+
+@testable import FabricTestHarness
+
+/// Tests of the harness's event-driven process I/O (ES 1.13.1): output lines and exits are awaited as events, a
+/// server's readiness is its listening line plus exactly one `/versions` request, template clones and short tools
+/// spawn nothing they do not need. The processes are stand-ins that print only what the test hands them, so no
+/// outcome depends on how fast the machine is.
+@Suite(.scratchDirectory) struct ProcessIOTests {
+    /// `cat` reading commands: each line the test writes comes back as one output line, on demand.
+    private static func echo(named name: String, output: ProcessOutput) throws -> ManagedProcess {
+        let folder = try TestScratch.newFolder(named: name)
+        return try ManagedProcess.launch(
+            ProcessSpec(
+                name: name, executable: URL(filePath: "/bin/cat"), logFile: folder.appending(path: "\(name).log"),
+                input: .commands, output: output))
+    }
+
+    /// Each line written to an echoing process is awaited as it comes back, the exit is awaited once its input
+    /// closed, and the line stream holds exactly what was echoed.
+    @Test func echoedLinesArriveOnDemandAndTheExitIsAwaited() async throws {
+        // Arrange
+        let process = try Self.echo(named: "echo-lines", output: .lines)
+
+        // Act
+        try process.send(line: "one")
+        let first = await process.output.firstLine { $0 == "one" }
+        try process.send(line: "two")
+        let second = await process.output.firstLine(from: 1) { _ in true }
+        process.closeInput()
+        let exit = await process.exited()
+        var streamed: [String] = []
+        for await line in process.lines {
+            streamed.append(line)
+        }
+
+        // Assert
+        #expect(first == .found("one"))
+        #expect(second == .found("two"))
+        #expect(exit == .exited(0))
+        #expect(streamed == ["one", "two"])
+    }
+
+    /// A test step's wait for an exit ends with `HarnessFailure.cancelled` when its task is cancelled, while a cleanup's
+    /// wait for the same process still ends with the exit once it comes.
+    @Test func exitWaitOfATestStepEndsOnCancellationAndTheCleanupWaitGetsTheExit() async throws {
+        // Arrange
+        let process = try Self.echo(named: "echo-exit", output: .lines)
+        let step = Task { try await process.waitForExit() }
+
+        // Act
+        step.cancel()
+        let failure = await #expect(throws: HarnessFailure.self) { _ = try await step.value }
+        process.closeInput()
+        let exit = await process.exited()
+
+        // Assert
+        #expect(failure == .cancelled(what: "echo-exit to exit"))
+        #expect(exit == .exited(0))
+    }
+
+    /// A watched log delivers each line the process appends to its log file as a line event, keeps the file as the
+    /// log, and ends its line stream at the exit, so a wait for a line that never came ends instead of hanging.
+    @Test func watchedLogDeliversAppendedLinesAndEndsAtTheExit() async throws {
+        // Arrange
+        let process = try Self.echo(named: "echo-log", output: .watchedLog)
+
+        // Act
+        try process.send(line: #"INFO Listening on ["tcp:127.0.0.1:4242"]"#)
+        let listening = await process.output.firstLine { $0.contains("Listening on") }
+        process.closeInput()
+        let exit = await process.exited()
+        let missing = await process.output.firstLine { $0.contains("never logged") }
+
+        // Assert
+        #expect(listening == .found(#"INFO Listening on ["tcp:127.0.0.1:4242"]"#))
+        #expect(exit == .exited(0))
+        #expect(missing == .ended)
+        #expect(process.logTail(lines: 5).contains("Listening on"))
+    }
+
+    /// The default spec gives a wrapped program the production grace, which the wrapper renders as fifty 100 ms
+    /// checks before `SIGKILL`; the immediate grace renders none.
+    @Test func defaultSpecRendersTheProductionGraceAsFiftyChecks() throws {
+        // Arrange
+        let spec = ProcessSpec(
+            name: "any", executable: URL(filePath: "/usr/bin/true"), logFile: try TestScratch.newFolder(named: "grace").appending(path: "any.log"))
+
+        // Act
+        let standard = ManagedProcess.lifelineScript(grace: spec.lifelineGrace)
+        let immediate = ManagedProcess.lifelineScript(grace: .immediate)
+
+        // Assert
+        #expect(spec.lifelineGrace == .standard)
+        #expect(LifelineGrace.standard.duration == .seconds(5))
+        #expect(standard.contains("while [ $n -lt 50 ]"))
+        #expect(immediate.contains("while [ $n -lt 0 ]"))
+    }
+
+    /// A short tool's status and both of its streams come back once it exited, also when it writes far more than a
+    /// pipe holds before it reads its input.
+    @Test func commandRunnerReturnsStatusAndBothStreamsOfAToolThatWritesBeforeReading() async throws {
+        // Arrange
+        let script = "head -c 200000 /dev/zero | tr '\\0' a; cat >&2; exit 3"
+
+        // Act
+        let output = try await CommandRunner.run("/bin/sh", ["-c", script], input: Data("from the input".utf8))
+
+        // Assert
+        #expect(output.status == 3)
+        #expect(output.standardOutput == String(repeating: "a", count: 200_000))
+        #expect(output.standardError == "from the input")
+    }
+
+    /// A template clone copies the whole folder tree in one call and refuses a destination that exists, naming it.
+    @Test func templateCloneCopiesTheTreeAndRefusesAnExistingDestination() throws {
+        // Arrange
+        let folder = try TestScratch.newFolder(named: "clone")
+        let source = folder.appending(path: "template/db", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: source.appending(path: "nested"), withIntermediateDirectories: true)
+        try Data("rocks".utf8).write(to: source.appending(path: "nested/CURRENT"))
+        let destination = folder.appending(path: "instance-db", directoryHint: .isDirectory)
+
+        // Act
+        try TemplateBuilder.clone(source, to: destination)
+        let again = #expect(throws: HarnessFailure.self) { try TemplateBuilder.clone(source, to: destination) }
+
+        // Assert
+        #expect(try Data(contentsOf: destination.appending(path: "nested/CURRENT")) == Data("rocks".utf8))
+        guard case .fileSystem(let operation, _, let reason) = again else {
+            Issue.record("expected a file-system failure, got \(String(describing: again))")
+            return
+        }
+        #expect(operation.contains("instance-db"))
+        #expect(reason.contains("errno \(EEXIST)"))
+    }
+
+    /// The kernel's process table answers for this process and for a pid that is not in use.
+    @Test func processStatusReadsTheKernelTableWithoutATool() {
+        // Arrange
+        let own = getpid()
+
+        // Act
+        let running = ProcessStatus.of(own)
+        let unused = ProcessStatus.of(Int32.max)
+
+        // Assert
+        #expect(running == .running)
+        #expect(unused == .gone)
+    }
+
+    /// A server that logs its listening line is asked for `/versions` exactly once and is then ready on the port it
+    /// logged; a server that exits before it listens fails the start with its exit and log.
+    @Test func readinessIsTheListeningLineAndOneVersionsRequest() async throws {
+        // Arrange
+        let folder = try TestScratch.newFolder(named: "readiness")
+        let standIn = try StandInServer.write(named: "fake-ok", in: folder, script: StandInServer.answering(status: 200))
+        let launcher = StandInServer.launcher(executable: standIn)
+
+        // Act
+        let running = try await launcher.start(
+            configuration: ServerConfiguration(), directory: folder.appending(path: "server"), registrationToken: "t")
+        await TuwunelLauncher.terminate(running.process)
+        let requests = running.process.logTail(lines: 50).split(separator: "\n").filter { $0.hasPrefix("REQUEST ") }
+
+        // Assert
+        #expect(requests == ["REQUEST GET /_matrix/client/versions"])
+        #expect(running.baseURL.port.map { $0 > 0 } == true)
+    }
+
+    /// A `/versions` answer other than 200 after the listening line fails the start at once, after that one request:
+    /// readiness is never retried.
+    @Test func versionsAnswerOtherThanOkFailsTheStartAfterOneRequest() async throws {
+        // Arrange
+        let folder = try TestScratch.newFolder(named: "not-ready")
+        let standIn = try StandInServer.write(named: "fake-503", in: folder, script: StandInServer.answering(status: 503))
+        let launcher = StandInServer.launcher(executable: standIn)
+
+        // Act
+        let failure = await #expect(throws: HarnessFailure.self) {
+            _ = try await launcher.start(
+                configuration: ServerConfiguration(), directory: folder.appending(path: "server"), registrationToken: "t")
+        }
+
+        // Assert
+        guard case .notReady(_, let reason, let tail) = failure else {
+            Issue.record("expected notReady, got \(String(describing: failure))")
+            return
+        }
+        #expect(reason.contains("503"))
+        #expect(tail.split(separator: "\n").filter { $0.hasPrefix("REQUEST ") } == ["REQUEST GET /_matrix/client/versions"])
+    }
+
+    /// A server that exits before its listening line fails the start with its own exit and log, at its exit.
+    @Test func serverExitingBeforeItListensFailsTheStartWithItsExitAndLog() async throws {
+        // Arrange
+        let folder = try TestScratch.newFolder(named: "early-exit")
+        let standIn = try StandInServer.write(named: "fake-exit", in: folder, script: "echo 'fatal: no database' >&2\nexit 4")
+        let launcher = StandInServer.launcher(executable: standIn)
+
+        // Act
+        let failure = await #expect(throws: HarnessFailure.self) {
+            _ = try await launcher.start(
+                configuration: ServerConfiguration(), directory: folder.appending(path: "server"), registrationToken: "t")
+        }
+
+        // Assert
+        guard case .processExited(let name, let exit, let tail) = failure else {
+            Issue.record("expected processExited, got \(String(describing: failure))")
+            return
+        }
+        #expect(name == "tuwunel")
+        #expect(exit == .exited(4))
+        #expect(tail.contains("fatal: no database"))
+    }
+}

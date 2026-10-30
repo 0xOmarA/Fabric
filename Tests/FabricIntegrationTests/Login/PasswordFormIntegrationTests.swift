@@ -62,7 +62,7 @@ struct PasswordFormIntegrationTests {
     @Test func emailSignInSendsAThirdPartyIdentifierAndAnUnknownOneIsWrongCredentials() async throws {
         try await LoginEnvironment.with(variant: InstanceVariant(suite: "w114-3pid-login")) { @MainActor env in
             // Arrange
-            let model = SignInModel(backend: env.flows, accounts: NoAccountCompletion(), deviceName: nil, clock: ManualClock())
+            let model = SignInModel(backend: env.flows, accounts: NoAccountCompletion(), deviceName: nil, time: ManualTimeSource().timeSource)
             model.submitServer(env.proxy.url.absoluteString)
             let methods = await untilState(of: model) { if case .discovering = $0 { false } else { true } }
             _ = try await env.proxy.addRule(.exactPath("/_matrix/client/v3/login", method: .post), .record, times: 1)

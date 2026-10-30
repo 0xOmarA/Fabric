@@ -4,6 +4,7 @@ import FabricJSON
 import FabricStore
 import FabricSync
 import FabricTestScratchTesting
+import FabricTestTime
 import Foundation
 import Testing
 
@@ -95,7 +96,7 @@ struct ThreadPaginationTests {
         // Act
         let waiting = await thread.fixture.controller.paginate(.threadGap(thread.newerGap, targetReplies: target))
         let requestsWhileWaiting = await thread.fixture.server.requests(.relations).count
-        thread.fixture.clock.advance(by: .seconds(3_600))
+        await thread.fixture.clock.advance(by: .seconds(3_600))
         let retried = await thread.fixture.controller.paginate(.threadGap(thread.newerGap, targetReplies: target))
 
         // Assert

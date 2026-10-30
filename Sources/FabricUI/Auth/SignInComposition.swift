@@ -41,7 +41,7 @@ package struct SignInComposition {
         let accounts = CreatedAccounts(completion: completion, created: created)
         backend = flows
         self.accounts = accounts
-        model = SignInModel(backend: flows, accounts: accounts, deviceName: deviceName, clock: environment.time.continuous)
+        model = SignInModel(backend: flows, accounts: accounts, deviceName: deviceName, time: environment.time)
     }
 }
 

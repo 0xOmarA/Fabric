@@ -32,9 +32,11 @@ package struct CreateRoomKind: IntentKind {
     private let steps: RoomCreationSteps
 
     /// A kind sending for `device` through `sender`, creating its follow-up intents through `kinds` (the
-    /// shared-document edit kinds and `SendRoomEventKind`).
-    package init(device: OwnDevice, sender: any RequestSender, kinds: IntentKindRegistry) {
-        steps = RoomCreationSteps(device: device, sender: sender, documents: SharedDocumentImport(kinds: kinds), sends: IntentCreator(kinds: kinds))
+    /// shared-document edit kinds and `SendRoomEventKind`), and taking the identity server credentials of a room created
+    /// with addresses from `identity`.
+    package init(device: OwnDevice, sender: any RequestSender, kinds: IntentKindRegistry, identity: IdentityReach = .notComposed) {
+        steps = RoomCreationSteps(
+            device: device, sender: sender, documents: SharedDocumentImport(kinds: kinds), sends: IntentCreator(kinds: kinds), identity: identity)
     }
 
     /// See `RoomCreationSteps`.
@@ -119,7 +121,8 @@ package struct OpenDMKind: IntentKind {
     /// shared-document edit kinds and `SendRoomEventKind`), and handing a verification chat's failure to
     /// `verification`.
     package init(device: OwnDevice, sender: any RequestSender, kinds: IntentKindRegistry, verification: VerificationService) {
-        steps = RoomCreationSteps(device: device, sender: sender, documents: SharedDocumentImport(kinds: kinds), sends: IntentCreator(kinds: kinds))
+        steps = RoomCreationSteps(
+            device: device, sender: sender, documents: SharedDocumentImport(kinds: kinds), sends: IntentCreator(kinds: kinds), identity: .notComposed)
         self.verification = verification
     }
 
@@ -213,7 +216,7 @@ struct CreateRoomHandler: CommandHandler {
 
     /// Creates the intent.
     func handle(_ command: ImportedCommand<CreateRoomCommand>, in txn: inout WriteTransaction) throws(StoreFailure) {
-        let payload = RoomCreationPayload(request: command.payload.request, purpose: .room)
+        let payload = RoomCreationPayload(request: command.payload.request, thirdParty: command.payload.thirdParty, purpose: .room)
         _ = try creator.insert(NewIntent<CreateRoomKind>(command: command.context, payload: payload), in: &txn)
     }
 }

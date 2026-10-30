@@ -80,7 +80,7 @@ struct AdminOwner: Sendable {
         try kinds.register(SendToDeviceKind(device: own, sender: sender, custody: custody))
         try kinds.register(RequestKeyKind(device: own, sender: sender, custody: custody))
         try kinds.register(RepairChannelKind(device: own, sender: sender, custody: custody, tracker: DeviceTracker(creator: IntentCreator(kinds: kinds))))
-        let encryptionContext = EncryptionContext(device: own, facts: DCRoomFacts(account: me), homeserverClock: LocalHomeserverClock(), time: .system)
+        let encryptionContext = EncryptionContext(device: own, facts: DCRoomFacts(account: me), policy: FixedSharingPolicy(.crossSignedOrIdentityless), homeserverClock: LocalHomeserverClock(), time: .system)
         try kinds.register(CompleteSharesKind(context: encryptionContext, creator: IntentCreator(kinds: kinds)))
         let editor = SharedDocumentEditor(account: me, accountKey: net.account, sender: sender)
         try kinds.register(SharedDocumentEditKind<UserDocuments>(editor: editor))
@@ -94,10 +94,14 @@ struct AdminOwner: Sendable {
                 device: own, creator: IntentCreator(kinds: kinds), clock: LocalHomeserverClock(), room: UnavailableRoomTransport(),
                 release: BlockedSendRelease(context: encryptionContext, kinds: kinds)),
             custody: custody, readers: readers,
-            feed: feed, staging: staging, temporary: setup.temporary, uploadLimit: FixedUploadLimit(limit: setup.uploadLimit))
+            feed: feed, staging: staging, temporary: setup.temporary, uploadLimit: FixedUploadLimit(limit: setup.uploadLimit), homeserverClock: LocalHomeserverClock(),
+            time: .system)
         let pipeline = SendPipeline(context: context)
         try pipeline.register(into: &kinds)
-        let administration = RoomAdminPipeline(context: RoomAdminContext(device: own, sender: sender, readers: readers, feed: feed))
+        let administration = RoomAdminPipeline(
+            context: RoomAdminContext(
+                device: own, sender: sender, readers: readers, feed: feed, time: .system,
+                identity: .session(try FixedIdentityAccess(server: "https://identity.example.org", token: "idtoken"))))
         try administration.register(into: &kinds)
         var handlers = CommandHandlerRegistry()
         try pipeline.register(into: &handlers, kinds: kinds)
@@ -162,7 +166,7 @@ struct AdminOwner: Sendable {
 
     /// Verification flows whose room events go nowhere: the directory tests never verify in a room.
     private func unwiredVerification() -> VerificationService {
-        let context = EncryptionContext(device: own, facts: DCRoomFacts(account: fixture.alice), homeserverClock: LocalHomeserverClock(), time: .system)
+        let context = EncryptionContext(device: own, facts: DCRoomFacts(account: fixture.alice), policy: FixedSharingPolicy(.crossSignedOrIdentityless), homeserverClock: LocalHomeserverClock(), time: .system)
         return VerificationService(
             device: own, creator: IntentCreator(kinds: kinds), clock: LocalHomeserverClock(), room: UnavailableRoomTransport(),
             release: BlockedSendRelease(context: context, kinds: kinds))
@@ -296,6 +300,30 @@ extension AdminOwner {
                 }
             }
         }
+    }
+
+    /// How `intent` settled, read now and again after each commit of the owner's writer: no clock and no deadline, so a
+    /// loaded machine slows the wait instead of failing it (docs/TESTING.md); the commit that settles the intent is the
+    /// one that wakes it.
+    func settledOnCommits(_ intent: IntentID) async throws -> IntentSettlement {
+        let settled = await CommitWait.until(feed: feed) { () async -> IntentSettlement? in
+            switch try? await self.intent(intent) {
+            case .none: return nil
+            case .noRow: return .gone
+            case .found(let header):
+                switch header.state {
+                case .succeeded: return .succeeded
+                case .failed: return .failed
+                case .parked: return .parked
+                case .cancelled: return .gone
+                case .pending, .awaitingObservation: return nil
+                }
+            }
+        }
+        guard let settled else {
+            throw HarnessFailure.malformed(what: "the intent's settlement", reason: "the wait was cancelled or the feed ended first")
+        }
+        return settled
     }
 
     /// Why `intent` ended as it did, `nil` when its row is gone.

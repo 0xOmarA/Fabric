@@ -155,7 +155,8 @@ nonisolated package struct LoginTokenState: Sendable, Equatable {
 /// It is offered only to an account whose tokens the legacy API issued, while its server facts list
 /// `m.get_login_token` with `enabled: true` (`LoginTokenAvailability`, owner decision 15). Generating asks through the authentication sheet the account's panes
 /// share, because the server must always ask the user again. The token is held only in `state` while it is shown: the
-/// countdown runs on the injected clock and clears it when the lifetime the server stated has passed (counted from when
+/// countdown runs on the continuous clock of the injected time source, as a tracked task of its activity (backbone 3.7),
+/// and clears it when the lifetime the server stated has passed (counted from when
 /// the answer reached the model, so it can only end later than the server's by the time the answer travelled), and
 /// `dismiss()` clears it at once. Nothing writes it to a log or a store. A rate-limit answer is a temporary state: the
 /// wait it states (60 seconds when it states none) counts down on the same clock, `generate()` does nothing while it
@@ -171,7 +172,9 @@ package final class LoginTokenModel: StateModel<LoginTokenState> {
     /// The sheet that answers the request's authentication.
     package let stages: UIAStageModel
     /// Measures the countdown.
-    private let clock: any Clock<Duration>
+    private let clock: OpenedClock
+    /// The tracked tasks of the time source, which the countdowns run as.
+    private let activity: Activity
     /// Follows the availability.
     private let follower = ModelTasks()
     /// The running request.
@@ -181,12 +184,13 @@ package final class LoginTokenModel: StateModel<LoginTokenState> {
     /// The number of the request that may still change the state; older requests are stale.
     private var attempt = 0
 
-    /// A model over `issuer`, with `stages` for the authentication and the countdown on `clock`, which has no default so
-    /// every composition says whose time the countdown runs on (docs/TESTING.md 2, "Clock").
-    package init(issuer: any LoginTokenIssuing, stages: UIAStageModel, clock: any Clock<Duration>) {
+    /// A model over `issuer`, with `stages` for the authentication and the countdown on the continuous clock of `time`,
+    /// which has no default so every composition says whose time the countdown runs on (docs/TESTING.md 2, "Clock").
+    package init(issuer: any LoginTokenIssuing, stages: UIAStageModel, time: TimeSource) {
         self.issuer = issuer
         self.stages = stages
-        self.clock = clock
+        clock = .continuous(of: time)
+        activity = time.activity
         super.init(LoginTokenState(availability: .unavailable(.notYetKnown), activity: .idle))
     }
 
@@ -284,7 +288,7 @@ package final class LoginTokenModel: StateModel<LoginTokenState> {
     /// Counts the lifetime of `token` down second by second and clears it when it has passed.
     private func count(down token: LoginTokenText, lifetime: Duration, attempt mine: Int) {
         let clock = clock
-        countdown.spawn { [weak self] in
+        countdown.spawn(tracked: activity, "loginToken.expiry") { [weak self] in
             let ended = await Self.countDown(lifetime, on: clock) { remaining in
                 self?.tick(token, remaining: remaining, attempt: mine)
             }
@@ -298,7 +302,7 @@ package final class LoginTokenModel: StateModel<LoginTokenState> {
     /// Counts the server's wait down second by second and returns to idle when it has passed.
     private func wait(out delay: Duration, attempt mine: Int) {
         let clock = clock
-        countdown.spawn { [weak self] in
+        countdown.spawn(tracked: activity, "loginToken.rateLimit") { [weak self] in
             let ended = await Self.countDown(delay, on: clock) { remaining in
                 self?.waiting(remaining: remaining, attempt: mine)
             }
@@ -353,15 +357,13 @@ package final class LoginTokenModel: StateModel<LoginTokenState> {
     /// Sleeps on `clock` until each whole second of `lifetime` has passed, reporting the time left after each, and the
     /// rest of it at the end; the deadlines are fixed from the start, so a late wakeup never stretches the lifetime.
     /// Returns whether the lifetime passed (false when the task was cancelled first).
-    private static func countDown<C: Clock<Duration>>(
-        _ lifetime: Duration, on clock: C, report: @MainActor (Duration) -> Void
-    ) async -> Bool {
+    private static func countDown(_ lifetime: Duration, on clock: OpenedClock, report: @MainActor (Duration) -> Void) async -> Bool {
         let start = clock.now
         var elapsed = Duration.zero
         while elapsed < lifetime {
             let next = min(elapsed + .seconds(1), lifetime)
             do {
-                try await clock.sleep(until: start.advanced(by: next), tolerance: nil)
+                try await clock.sleep(until: start.advanced(by: next))
             } catch {
                 return false
             }

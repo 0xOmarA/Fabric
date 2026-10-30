@@ -1,0 +1,4 @@
+# Allowlist of lint L19 (deadline polling in test code; BB 1.7, docs/TESTING.md sections 2 and 3). One file per line,
+# `path  # reason`; an entry that lifts no finding is itself a finding.
+Tests/FabricCallMediaTests/CallSetupReportTests.swift  # report suite (scripts/test.sh report): real scenarios whose figures never gate (docs/TESTING.md rule 4)
+Tests/FabricSystemTests/AppRole/AppGuiReportTests.swift  # report suite (scripts/test.sh report): real scenarios whose figures never gate (docs/TESTING.md rule 4)

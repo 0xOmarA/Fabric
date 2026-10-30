@@ -11,7 +11,7 @@ internal import Foundation
 /// ```swift
 /// let host = try ProcessController.launch(spec, crashPoints: [CrashPointRule(name: "sync.afterSegment",
 ///     index: .exactly(2), action: .terminate)])
-/// let exit = try await host.waitForCrash(timeout: .seconds(30))
+/// let exit = try await host.waitForCrash()
 /// ```
 package struct ProcessController: Sendable {
     /// The controlled process.
@@ -35,41 +35,49 @@ package struct ProcessController: Sendable {
 
     /// Ends the process with `SIGKILL` and waits until the kernel reports it gone.
     @discardableResult
-    package func kill(timeout: Duration = .seconds(10)) async throws(HarnessFailure) -> ProcessExit {
+    package func kill() async -> ProcessExit {
         process.send(.kill)
-        guard let exit = await process.waitForExit(timeout: timeout) else {
-            throw .timedOut(what: "\(process.name) to die after SIGKILL")
-        }
-        return exit
+        return await process.exited()
     }
 
-    /// Freezes the process with `SIGSTOP` and waits until the kernel reports it stopped.
-    package func stop(timeout: Duration = .seconds(10)) async throws(HarnessFailure) {
+    /// Freezes the process with `SIGSTOP` and returns once the kernel reports it stopped.
+    ///
+    /// The kernel's report is awaited, not polled: a thread of its own blocks in `waitid` for the stop, without
+    /// reaping anything. A process that exits instead fails with its exit and log tail.
+    package func stop() async throws(HarnessFailure) {
         process.send(.stop)
-        try await eventually("\(process.name) to stop", timeout: timeout) {
-            ProcessStatus.of(process.processIdentifier) == .stopped
-        }
+        try await awaitChild(.stopped)
     }
 
-    /// Lets a stopped process run again and waits until it is no longer stopped.
-    package func resume(timeout: Duration = .seconds(10)) async throws(HarnessFailure) {
+    /// Lets a process that `stop()` froze run again and returns once the kernel reports it continued.
+    package func resume() async throws(HarnessFailure) {
         process.send(.resume)
-        try await eventually("\(process.name) to resume", timeout: timeout) {
-            ProcessStatus.of(process.processIdentifier) != .stopped
-        }
+        try await awaitChild(.continued)
     }
 
     /// Waits for a crash point to kill the process and returns how it ended; fails when the process ends any
     /// other way (a typo in a rule makes the child exit with a status instead, which this reports).
     @discardableResult
-    package func waitForCrash(timeout: Duration = .seconds(30)) async throws(HarnessFailure) -> ProcessExit {
-        guard let exit = await process.waitForExit(timeout: timeout) else {
-            throw .timedOut(what: "\(process.name) to reach its crash point")
-        }
+    package func waitForCrash() async throws(HarnessFailure) -> ProcessExit {
+        let exit = try await process.waitForExit()
         guard exit == .signaled(SIGKILL) else {
             throw .processExited(name: process.name, exit: exit, logTail: process.logTail(lines: 50))
         }
         return exit
+    }
+
+    /// Returns once the process reached `change`; throws its exit when it ended instead.
+    private func awaitChild(_ change: ChildStateChange) async throws(HarnessFailure) {
+        let pid = process.processIdentifier
+        let outcome = await withCheckedContinuation { (continuation: CheckedContinuation<ChildStateOutcome, Never>) in
+            Thread.detachNewThread {
+                continuation.resume(returning: KernelCalls.blockUntil(change, of: pid))
+            }
+        }
+        guard outcome == .reached(change) else {
+            let exit = await process.exited()
+            throw .processExited(name: process.name, exit: exit, logTail: process.logTail(lines: 50))
+        }
     }
 }
 
@@ -91,25 +99,17 @@ extension CrashPointRule {
     }
 }
 
-/// What `ps` says about a process.
+/// What the kernel's process table says about a process.
 package enum ProcessStatus: Sendable, Equatable {
     /// Running or sleeping.
     case running
     /// Stopped by a signal.
     case stopped
-    /// Not in the process table.
+    /// Not in the process table, or a zombie waiting to be reaped.
     case gone
 
-    /// The status of `pid` right now.
+    /// The status of `pid` right now, read with `proc_pidinfo` (no tool is spawned).
     package static func of(_ pid: Int32) -> ProcessStatus {
-        guard let output = try? CommandRunner.run("/bin/ps", ["-o", "stat=", "-p", String(pid)]) else {
-            return .gone
-        }
-        return switch output.text.trimmingCharacters(in: .whitespacesAndNewlines).first {
-        case .none: .gone
-        case "T": .stopped
-        case "Z": .gone
-        default: .running
-        }
+        KernelCalls.status(of: pid)
     }
 }

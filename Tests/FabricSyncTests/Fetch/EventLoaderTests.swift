@@ -3,12 +3,60 @@ import FabricCore
 import FabricStore
 import FabricSync
 import FabricTestScratchTesting
+import FabricTestTime
 import Testing
 
 /// The fetch-by-ID loader and focused views against a scripted homeserver (DC 7.5, 8.8). The scripted server is
 /// a weaker oracle; `FetchIntegrationTests` runs the same loads against tuwunel through the fault proxy.
 @Suite(.serialized, .scratchDirectory)
 struct EventLoaderTests {
+    /// Three loads of one ID while its request is held share that request: the first leads it, the two that arrive
+    /// meanwhile join its flight (both are parked on it once the manual clock settles), and all three get the event,
+    /// stored unplaced; a later load is served from the store, a 404 is remembered, and a later load of the missing ID
+    /// answers without a request: two requests in all.
+    @Test func loadsArrivingWhileTheRequestIsHeldJoinItAndANotFoundIsRemembered() async throws {
+        // Arrange
+        let fixture = try await PaginationFixture.make(try ServerRoom(tag: "el", head: 21))
+        try await fixture.createRoom()
+        let loader = EventLoader(
+            sender: fixture.server, account: fixture.schema.store.account, readers: fixture.readers, writer: fixture.writer,
+            settlement: FetchedEventSettlement(account: PaginationFixture.me, payloads: NoStoredPayloads()), time: fixture.time)
+        let room = fixture.room.room
+        let target = try fixture.room.eventID(7)
+        let missing = try EventId("$elmissing")
+        await fixture.server.hold(.event)
+
+        // Act
+        let first = fixture.clock.activity.root("load.first") { await loader.load(target, in: room, trace: .random()) }
+        await fixture.server.awaitHeld(.event, count: 1)
+        let second = fixture.clock.activity.root("load.second") { await loader.load(target, in: room, trace: .random()) }
+        let third = fixture.clock.activity.root("load.third") { await loader.load(target, in: room, trace: .random()) }
+        await fixture.clock.settle()
+        let joined = await loader.waitingLoads(of: target, in: room)
+        let heldRequests = await fixture.server.requests(.event).count
+        await fixture.server.release(.event)
+        let shared = [await first.value, await second.value, await third.value]
+        let again = await loader.load(target, in: room, trace: .random())
+        let notFound = await loader.load(missing, in: room, trace: .random())
+        let remembered = await loader.load(missing, in: room, trace: .random())
+        let requests = await fixture.server.requests(.event).map(\.target)
+
+        // Assert
+        guard case .stored(let loaded) = shared[0] else {
+            Issue.record("not stored: \(shared[0])")
+            return
+        }
+        #expect(joined == 2)
+        #expect(heldRequests == 1)
+        #expect(loaded.event == target)
+        #expect(loaded.placement == .unplaced)
+        #expect(shared.allSatisfy { $0 == shared[0] })
+        #expect(again == shared[0])
+        #expect(notFound == .notFound)
+        #expect(remembered == .notFound)
+        #expect(requests.count == 2)
+    }
+
     /// DC 7.5: a permalink to an event the store lacks becomes an island around it, bounded by gaps; opening it
     /// again is served from the store without a request; paging forward through the island's newer gap reaches
     /// main and folds the island into it.

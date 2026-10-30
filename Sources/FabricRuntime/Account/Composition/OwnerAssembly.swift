@@ -37,17 +37,22 @@ package struct OwnerAssembly: Sendable {
     package let jobs: DeferredJobRegistry
     /// The crypto services over the complete registry.
     package let services: CryptoServices
+    /// The account's identity server session (EI 1.37), over the complete registry's shared-document edits.
+    package let identity: IdentitySession
 
     /// The assembly of one lease.
     package init(context: AccountContext, lease: LeaseParts) throws(CompositionFailure) {
         let empty = IntentKindRegistry()
         let first = try Self.services(context: context, lease: lease, kinds: empty)
-        let complete = try Self.kinds(context: context, lease: lease, services: first, registry: empty)
+        let complete = try Self.kinds(
+            context: context, lease: lease, services: first, registry: empty, identity: Self.identity(context: context, lease: lease, kinds: empty))
         let creator = IntentCreator(kinds: complete)
         let services = try Self.services(context: context, lease: lease, kinds: complete)
-        kinds = try Self.kinds(context: context, lease: lease, services: services, registry: complete)
+        let identity = Self.identity(context: context, lease: lease, kinds: complete)
+        kinds = try Self.kinds(context: context, lease: lease, services: services, registry: complete, identity: identity)
         self.services = services
-        handlers = try Self.handlers(context: context, lease: lease, kinds: kinds, services: services)
+        self.identity = identity
+        handlers = try Self.handlers(context: context, lease: lease, kinds: kinds, services: services, identity: identity)
         jobs = try Self.jobs(context: context, lease: lease, kinds: kinds, services: services, creator: creator)
     }
 
@@ -60,7 +65,8 @@ package struct OwnerAssembly: Sendable {
             events: StoredEncryptedEvents(), membership: HistoryVisibilityMembership(account: context.user), relevance: LedgerRelevance(),
             backup: context.access.backupStatus)
         let decryption = DecryptionService(device: context.own, creator: creator, sources: sources, requests: context.access.keyRequests)
-        let encryptionContext = EncryptionContext(device: context.own, facts: facts, homeserverClock: context.homeserverClock, time: lease.time)
+        let encryptionContext = EncryptionContext(
+            device: context.own, facts: facts, policy: sharingPolicy, homeserverClock: context.homeserverClock, time: lease.time)
         let release = BlockedSendRelease(context: encryptionContext, kinds: kinds)
         let room = VerificationRoomSends(account: context.user, creator: creator, chats: context.access.verificationChats)
         let verification = VerificationService(
@@ -76,10 +82,11 @@ package struct OwnerAssembly: Sendable {
             gate: IdentityGate(creator: creator), keys: KeyMaintenance(creator: creator))
     }
 
-    /// Every intent kind of DC, EI and ES's account operations, built over `services` and creators over `registry`.
-    private static func kinds(context: AccountContext, lease: LeaseParts, services: CryptoServices, registry: IntentKindRegistry)
-        throws(CompositionFailure) -> IntentKindRegistry
-    {
+    /// Every intent kind of DC, EI and ES's account operations, built over `services`, creators over `registry` and the
+    /// lease's identity session `identity` (3PID binding, third-party invites).
+    private static func kinds(
+        context: AccountContext, lease: LeaseParts, services: CryptoServices, registry: IntentKindRegistry, identity: IdentitySession
+    ) throws(CompositionFailure) -> IntentKindRegistry {
         var kinds = IntentKindRegistry()
         let creator = IntentCreator(kinds: registry)
         let sender = context.sender
@@ -98,6 +105,7 @@ package struct OwnerAssembly: Sendable {
             try kinds.register(RepairRoomKind(steps: steps, account: me, projections: lease.projections))
             try kinds.register(RefreshRoomStateKind(steps: steps))
             try kinds.register(ResolveSendersKind(sender: sender, account: context.key))
+            try kinds.register(LoadMembersKind(sender: sender, account: context.key, paths: context.store.paths))
             try kinds.register(
                 VerifyOwnMembershipKind(
                     sender: sender, account: context.key, user: me, kinds: registry, acceptance: context.access.dataCore.directAcceptance))
@@ -132,47 +140,80 @@ package struct OwnerAssembly: Sendable {
                         progress: BackupRowWaiter(readers: lease.readers, feed: lease.feed, time: lease.time), creator: creator)))
             try kinds.register(ConfirmIdentityKind(marker: marker, retirements: RegistryRetirements(registry: lease.registry, account: context.key)))
             try AccountManagement.register(
-                into: &kinds, context: OperationContext(sender: sender, account: context.key, user: me, homeserver: context.account.homeserver))
-            try SendPipeline(context: sendContext(context: context, lease: lease, services: services), profile: context.access.dataCore)
+                into: &kinds,
+                context: OperationContext(
+                    sender: sender, account: context.key, user: me, homeserver: context.account.homeserver, identity: .session(identity)))
+            try SendPipeline(context: sendContext(context: context, lease: lease, services: services, identity: identity), profile: context.access.dataCore)
                 .register(into: &kinds)
-            try roomAdmin(context: context, lease: lease).register(into: &kinds)
+            try roomAdmin(context: context, lease: lease, identity: identity).register(into: &kinds)
+            try PusherRemoval(device: own, sender: sender).register(into: &kinds)
         } catch {
             throw .kinds(error)
         }
         return try context.registrations.kinds(kinds)
     }
 
-    /// DC's send context of the lease.
-    private static func sendContext(context: AccountContext, lease: LeaseParts, services: CryptoServices) -> SendContext {
+    /// The identity session of the lease, queuing its shared-document edits as intents of `kinds`: the first pass's
+    /// session, over the empty registry, only lets the first pass build its kinds, which never run.
+    private static func identity(context: AccountContext, lease: LeaseParts, kinds: IntentKindRegistry) -> IdentitySession {
+        IdentitySession(
+            account: context.key, user: context.user, sender: context.sender,
+            storage: IdentitySessionStorage(
+                readers: lease.readers, writer: lease.writer, context: lease.commitContext, documents: SharedDocumentImport(kinds: kinds)),
+            languages: lease.languages)
+    }
+
+    /// DC's send context of the lease, whose room creations with addresses take their identity server credentials from
+    /// `identity`.
+    private static func sendContext(context: AccountContext, lease: LeaseParts, services: CryptoServices, identity: IdentitySession) -> SendContext {
         SendContext(
             device: context.own, sender: context.sender, transfers: context.transfers, facts: services.facts, encryption: services.encryption,
             verification: services.verification, custody: lease.custody, readers: lease.readers, feed: lease.feed, staging: context.store.paths.staging, temporary: context.temporary,
-            uploadLimit: context.uploadLimit, time: lease.time)
+            uploadLimit: context.uploadLimit, homeserverClock: context.homeserverClock, time: lease.time, identity: .session(identity))
     }
 
-    /// The room administration pipeline (`sync.roomAdmin`, `sync.migrateRoomSettings`) of the lease.
-    private static func roomAdmin(context: AccountContext, lease: LeaseParts) -> RoomAdminPipeline {
+    /// The room administration pipeline (`sync.roomAdmin`, `sync.migrateRoomSettings`) of the lease, whose third-party
+    /// invitations take their identity server credentials from `identity`.
+    private static func roomAdmin(context: AccountContext, lease: LeaseParts, identity: IdentitySession) -> RoomAdminPipeline {
         RoomAdminPipeline(
-            context: RoomAdminContext(device: context.own, sender: context.sender, readers: lease.readers, feed: lease.feed, time: lease.time),
+            context: RoomAdminContext(
+                device: context.own, sender: context.sender, readers: lease.readers, feed: lease.feed, time: lease.time,
+                identity: .session(identity)),
             successorWait: .standard, profile: context.access.dataCore)
     }
 
-    /// Every command handler over the complete `kinds`.
-    private static func handlers(context: AccountContext, lease: LeaseParts, kinds: IntentKindRegistry, services: CryptoServices)
-        throws(CompositionFailure) -> CommandHandlerRegistry
+    /// The sharing policy every lease's encryption applies (EI 1.18, owner decision 15): the stored setting, the room's
+    /// override before the account's choice before `SharingPolicy.accountDefault`, read in each share's transaction.
+    package static let sharingPolicy: any SharingPolicySource = StoredSharingPolicy()
+
+    /// EI's local commands on trust and key sharing (EI 1.34): `e2ee.pin` (acknowledge a changed identity, withdraw a
+    /// verification), whose acknowledgement reopens the sends it unblocks through `release`, and `e2ee.sharingPolicy`
+    /// (`setSharingPolicy`), whose setting the next share of each room reads through `sharingPolicy`.
+    package static func registerTrustCommands(into handlers: inout CommandHandlerRegistry, release: BlockedSendRelease)
+        throws(CommandRegistrationError)
     {
+        try handlers.register(PinCommandHandler(release: release))
+        try handlers.register(SharingPolicyCommandHandler())
+    }
+
+    /// Every command handler over the complete `kinds`.
+    private static func handlers(
+        context: AccountContext, lease: LeaseParts, kinds: IntentKindRegistry, services: CryptoServices, identity: IdentitySession
+    ) throws(CompositionFailure) -> CommandHandlerRegistry {
         var handlers = CommandHandlerRegistry()
         do throws(CommandRegistrationError) {
-            try SendPipeline(context: sendContext(context: context, lease: lease, services: services), profile: context.access.dataCore)
+            try SendPipeline(context: sendContext(context: context, lease: lease, services: services, identity: identity), profile: context.access.dataCore)
                 .register(into: &handlers, kinds: kinds)
-            try roomAdmin(context: context, lease: lease).register(into: &handlers, kinds: kinds)
+            try roomAdmin(context: context, lease: lease, identity: identity).register(into: &handlers, kinds: kinds)
+            try PusherRemoval(device: context.own, sender: context.sender).register(into: &handlers, kinds: kinds)
             try MarkerImport(account: context.user, kinds: kinds, publication: context.access.dataCore.markers).register(into: &handlers)
             try OwnEphemeralImport(kinds: kinds, publication: context.access.dataCore.ephemeral).register(into: &handlers)
             try SharedDocumentImport(kinds: kinds).register(into: &handlers)
             try handlers.register(RepairRoomCommandHandler(anomalies: RoomAnomalies(kinds: kinds)))
+            try handlers.register(LoadMembersCommandHandler(creator: IntentCreator(kinds: kinds)))
             try AccountManagement.registerHandlers(into: &handlers, kinds: kinds)
             try handlers.register(VerificationCommandHandler(service: services.verification))
-            try handlers.register(PinCommandHandler(release: services.release))
+            try registerTrustCommands(into: &handlers, release: services.release)
             try StorageCommandImport(clock: context.homeserverClock).register(into: &handlers)
             try HeldRoomImport().register(into: &handlers)
         } catch {
@@ -267,12 +308,17 @@ package struct LeaseParts: Sendable {
     package let salvage: any RetiredSalvageSources
     /// The user's retired guest stores, read with them (`sync.carryHeld`, DC 9.10).
     package let held: any HeldValueSources
+    /// The commit context of a write the lease makes for a user's action (the identity session's).
+    package let commitContext: @Sendable () -> CommitContext
+    /// The user's preferred languages, most preferred first (an identity server's terms are shown in the first it
+    /// offers).
+    package let languages: [String]
 
     /// Parts from their values.
     package init(
         writer: FencedWriter, readers: ReaderPool, feed: ChangeFeed, projections: [any Projection], registryOfProjections: ProjectionRegistry,
         custody: GateCustody, registry: AccountRegistry, inputIdle: any InputIdleSource, time: TimeSource, salvage: any RetiredSalvageSources,
-        held: any HeldValueSources
+        held: any HeldValueSources, commitContext: @escaping @Sendable () -> CommitContext, languages: [String]
     ) {
         self.writer = writer
         self.readers = readers
@@ -285,6 +331,8 @@ package struct LeaseParts: Sendable {
         self.time = time
         self.salvage = salvage
         self.held = held
+        self.commitContext = commitContext
+        self.languages = languages
     }
 }
 

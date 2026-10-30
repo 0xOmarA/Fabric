@@ -1,6 +1,7 @@
 import FabricAPI
 import FabricAccount
 import FabricCore
+import FabricTestTime
 import Synchronization
 import Testing
 
@@ -60,9 +61,10 @@ struct LoginTokenModelTests {
     /// The token every issuing scenario receives.
     nonisolated private static let token = LoginTokenText("syt_login_token_ABC")
 
-    /// A model over `issuer`, following its availability, with the countdown on `clock`.
-    private static func model(_ issuer: ScriptedLoginTokenIssuer, clock: ManualTestClock = ManualTestClock()) async -> LoginTokenModel {
-        let model = LoginTokenModel(issuer: issuer, stages: UIAStageModel(), clock: clock)
+    /// A model over `issuer`, following its availability, with the countdown on `time`'s continuous clock as tracked
+    /// tasks, so after `settle()` a countdown has parked and after `advance(by:)` it has counted the passed time.
+    private static func model(_ issuer: ScriptedLoginTokenIssuer, time: ManualTimeSource = ManualTimeSource()) async -> LoginTokenModel {
+        let model = LoginTokenModel(issuer: issuer, stages: UIAStageModel(), time: time.timeSource)
         model.start()
         _ = await awaitState(of: model) { $0.availability != .unavailable(.notYetKnown) }
         return model
@@ -153,24 +155,23 @@ struct LoginTokenModelTests {
     /// sheet does nothing while it runs, and once it has passed a new request is sent.
     @Test func rateLimitedRequestWaitsBeforeAnotherCodeMayBeRequested() async throws {
         // Arrange
-        let clock = ManualTestClock()
+        let time = ManualTimeSource()
         let answers = Mutex<[LoginTokenIssue]>([.rateLimited(retryAfter: .seconds(30)), .issued(Self.token, lifetime: .seconds(120))])
         let issuer = ScriptedLoginTokenIssuer(initial: .available) { _ in answers.withLock { $0.removeFirst() } }
-        let model = await Self.model(issuer, clock: clock)
+        let model = await Self.model(issuer, time: time)
         model.generate()
         let limited = await awaitState(of: model) { if case .rateLimited = $0.activity { true } else { false } }
-        await clock.sleepers(1)
+        await time.settle()
 
         // Act
         model.generate()
         model.dismiss()
         let whileWaiting = model.state.activity
         let requestsWhileWaiting = issuer.requestCount
-        clock.advance(by: .seconds(29))
-        let lastSecond = await awaitState(of: model) { $0.activity == .rateLimited(remaining: .seconds(1)) }
-        await clock.sleepers(1)
-        clock.advance(by: .seconds(1))
-        let waited = await awaitState(of: model) { $0.activity == .idle }
+        await time.advance(by: .seconds(29))
+        let lastSecond = model.state
+        await time.advance(by: .seconds(1))
+        let waited = model.state
         model.generate()
         let shown = await awaitState(of: model) { if case .showing = $0.activity { true } else { false } }
 
@@ -187,19 +188,18 @@ struct LoginTokenModelTests {
     /// A token valid for 120 000 ms counts down on the clock and is cleared exactly when the lifetime has passed.
     @Test func loginTokenExpiresAndIsCleared() async throws {
         // Arrange
-        let clock = ManualTestClock()
+        let time = ManualTimeSource()
         let issuer = ScriptedLoginTokenIssuer(initial: .available) { _ in .issued(Self.token, lifetime: .milliseconds(120_000)) }
-        let model = await Self.model(issuer, clock: clock)
+        let model = await Self.model(issuer, time: time)
         model.generate()
         let shown = await awaitState(of: model) { if case .showing = $0.activity { true } else { false } }
-        await clock.sleepers(1)
+        await time.settle()
 
         // Act
-        clock.advance(by: .seconds(119))
-        let lastSecond = await awaitState(of: model) { $0.activity == .showing(Self.token, remaining: .seconds(1)) }
-        await clock.sleepers(1)
-        clock.advance(by: .seconds(1))
-        let ended = await awaitState(of: model) { $0.activity == .expired }
+        await time.advance(by: .seconds(119))
+        let lastSecond = model.state
+        await time.advance(by: .seconds(1))
+        let ended = model.state
         let running = model.runningTasks
 
         // Assert
@@ -207,7 +207,7 @@ struct LoginTokenModelTests {
         #expect(lastSecond.activity == .showing(Self.token, remaining: .seconds(1)))
         #expect(ended == LoginTokenState(availability: .available, activity: .expired))
         #expect(running == 1)
-        #expect(clock.sleeperCount == 0)
+        #expect(time.sleeperCount == 0)
     }
 
     /// The server's password stage is asked through the shared authentication sheet; the password the user enters
@@ -291,14 +291,16 @@ struct LoginTokenModelTests {
     /// Dismissing a shown token clears it and stops its countdown; a later change of the facts still reaches the model.
     @Test func dismissingClearsTheTokenAndTheFactsKeepFollowing() async throws {
         // Arrange
-        let clock = ManualTestClock()
+        let time = ManualTimeSource()
         let issuer = ScriptedLoginTokenIssuer(initial: .available) { _ in .issued(Self.token, lifetime: .seconds(120)) }
-        let model = await Self.model(issuer, clock: clock)
+        let model = await Self.model(issuer, time: time)
         model.generate()
         _ = await awaitState(of: model) { if case .showing = $0.activity { true } else { false } }
+        await time.settle()
 
         // Act
         model.dismiss()
+        await time.settle()
         let running = model.runningTasks
         issuer.report(.unavailable(.disabled))
         let followed = await awaitState(of: model) { !$0.availability.isAvailable }
@@ -306,7 +308,7 @@ struct LoginTokenModelTests {
         // Assert
         #expect(followed == LoginTokenState(availability: .unavailable(.disabled), activity: .idle))
         #expect(running == 1)
-        #expect(clock.sleeperCount == 0)
+        #expect(time.sleeperCount == 0)
     }
 }
 

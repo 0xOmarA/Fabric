@@ -7,6 +7,7 @@ internal import FabricNotify
 internal import FabricStore
 internal import FabricSync
 internal import FabricWork
+internal import Foundation
 internal import os
 
 /// The owner components of one lease (PN 1.3.5; backbone 3.4): built from the writer after acquisition, destroyed
@@ -66,6 +67,16 @@ struct OwnerParts: Sendable {
     /// The on-demand presence reads over `ephemeral`, for a member only: guests do not use presence (owner decision 13).
     let presenceReads: PresenceReadStanding
 
+    /// The language codes of the user's preferred languages, most preferred first, without repeats (`fr-CA` and `fr`
+    /// are both `fr`).
+    private static func preferredLanguages() -> [String] {
+        Locale.preferredLanguages.reduce(into: [String]()) { codes, identifier in
+            if let code = Locale(identifier: identifier).language.languageCode?.identifier, !codes.contains(code) {
+                codes.append(code)
+            }
+        }
+    }
+
     /// Builds every owner component over `writer` (PN 1.3.2 `acquiring → owning`).
     static func build(
         context: AccountContext, environment: RuntimeEnvironment, composition: AccountComposition, writer: FencedWriter, feed: ChangeFeed,
@@ -91,7 +102,9 @@ struct OwnerParts: Sendable {
                     writer: writer, readers: readers, feed: feed, projections: composition.projections, registryOfProjections: composition.registry,
                     custody: custody, registry: environment.registry, inputIdle: environment.attention.idleSource, time: environment.time,
                     salvage: RuntimeSalvageSources(retired: retired, environment: environment),
-                    held: RuntimeHeldSources(retired: retired, environment: environment)))
+                    held: RuntimeHeldSources(retired: retired, environment: environment),
+                    commitContext: { [attention = environment.attention, time = environment.time] in attention.context(receivedAt: time.continuousNow) },
+                    languages: Self.preferredLanguages()))
         } catch {
             throw .composition(error)
         }
@@ -261,19 +274,9 @@ struct OwnerParts: Sendable {
             sender: WatchedSender(base: context.sender, watchdog: watchdog, beforeRequest: teardownCheck), bytes: context.bytes,
             crypto: assembly.services.ingest, verification: assembly.services.verification, kinds: assembly.kinds, user: context.user, role: context.role.syncRole, time: environment.time,
             observer: SyncWatch(watchdog: watchdog, liveness: liveness), contexts: environment.attention.syncContexts,
-            ephemeral: ephemeral, jitter: environment.syncJitter, activity: environment.activity, machine: machineClock,
+            ephemeral: ephemeral, jitter: environment.syncJitter, activity: environment.activity, machine: environment.machine,
             absentRooms: context.access.dataCore.absentRooms,
             directAcceptance: context.access.dataCore.directAcceptance)
-    }
-
-    /// The machine's clock in this boot session, which stamps every receipt so the next owner's first response keeps
-    /// an observation window (BB CR-W13-4); without a readable boot session nothing is stamped and an owner change
-    /// starts `unobserved`, as it did before.
-    private var machineClock: MachineClock {
-        guard let boot = try? environment.host.bootSession() else {
-            return .unavailable
-        }
-        return .system(bootSession: boot.bytes)
     }
 
     /// The owner's background work: the intent engine, the deferred-job drain, the cross-signing readiness (EI 1.12;

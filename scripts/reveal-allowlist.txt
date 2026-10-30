@@ -91,3 +91,7 @@ Sources/FabricRuntime/Account/Wiring/ServerPeopleDirectory.swift
 Sources/FabricTestStore/MemoryKeychain.swift
 # FabricAccount: the one file that puts a typed validation code into its submit_url body (EI 1.34, CR-W5-13).
 Sources/FabricAccount/AccountManagement/Tokens/TokenSubmission.swift
+# FabricSync: a pusher's push key leaves its non-printing PusherKey only for the removal's payload JSON and its request
+# body (DC 12.1, CR-W12-85).
+Sources/FabricSync/Directory/DirectoryReader+Account.swift
+Sources/FabricSync/Directory/PusherRemoval.swift

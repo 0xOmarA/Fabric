@@ -137,7 +137,7 @@ struct SignInCodeIntegrationTests {
 
     /// A second device's sign-in page that looked `server` up, once the look-up and its reset probe have ended.
     static func methodsPage(flows: SignInFlows, completion: SignInCodeCompletion, server: HomeserverURL) async -> SignInModel {
-        let model = SignInModel(backend: flows, accounts: completion, deviceName: "Second Mac", clock: ManualClock())
+        let model = SignInModel(backend: flows, accounts: completion, deviceName: "Second Mac", time: ManualTimeSource().timeSource)
         model.submitServer(server.baseText)
         _ = await untilState(of: model) { if case .discovering = $0 { false } else { true } }
         return model

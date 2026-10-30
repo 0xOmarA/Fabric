@@ -28,8 +28,8 @@ struct ProxyProfileTests {
 
             // Act
             let minimal = try await fixture.viaProxy.send(fixture.syncRequest(), bearer: fixture.alice.accessToken)
-            let baselineVerdict = try SpecOracle.verdict(for: baseline, method: .get, path: path)
-            let minimalVerdict = try SpecOracle.verdict(for: minimal, method: .get, path: path)
+            let baselineVerdict = try await SpecOracle.verdict(for: baseline, method: .get, path: path)
+            let minimalVerdict = try await SpecOracle.verdict(for: minimal, method: .get, path: path)
 
             // Assert
             guard case .described(let baselineValidity, let baselineOmissible) = baselineVerdict else {
@@ -61,12 +61,12 @@ struct ProxyProfileTests {
     }
 
     /// The oracle itself is not vacuous: a sync response without its required `next_batch` is invalid.
-    @Test func specOracleRejectsASyncResponseMissingItsRequiredField() throws {
+    @Test func specOracleRejectsASyncResponseMissingItsRequiredField() async throws {
         // Arrange
         let response = RawJSONResponse(status: 200, headers: [:], body: Data(#"{"rooms":{}}"#.utf8))
 
         // Act
-        let verdict = try SpecOracle.verdict(for: response, method: .get, path: "/_matrix/client/v3/sync")
+        let verdict = try await SpecOracle.verdict(for: response, method: .get, path: "/_matrix/client/v3/sync")
 
         // Assert
         guard case .described(.invalid(let errors), _) = verdict else {

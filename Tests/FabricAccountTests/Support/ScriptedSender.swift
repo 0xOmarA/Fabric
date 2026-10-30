@@ -1,6 +1,7 @@
 import FabricAPI
 import FabricCore
 import FabricTestTime
+import Foundation
 import Synchronization
 
 /// A `RequestSender` that answers each operation from a script and records every request, for the sign-in and
@@ -38,7 +39,8 @@ final class ScriptedSender: RequestSender {
         let answer = state.withLock { state -> ScriptedAnswer? in
             state.sent.append(
                 SentRequest(
-                    operation: E.operation, scope: scope, target: endpoint.target, query: endpoint.query, body: Self.bytes(of: endpoint.body)))
+                    operation: E.operation, location: endpoint.location, scope: scope, target: endpoint.target,
+                    query: endpoint.query, body: Self.bytes(of: endpoint.body)))
             guard var queue = state.answers[E.operation], !queue.isEmpty else {
                 return nil
             }
@@ -112,9 +114,11 @@ enum ScriptedAnswer: Sendable {
 struct SentRequest: Sendable {
     /// The operation.
     let operation: OperationID
+    /// Where it went: a homeserver path or an absolute OAuth endpoint.
+    let location: EndpointLocation
     /// Whose credentials it used.
     let scope: RequestScope
-    /// The path and query, or the whole URL of an absolute endpoint.
+    /// The request target: the path with its query, or an absolute endpoint's URL.
     let target: String
     /// The query parameters.
     let query: [QueryItem]
@@ -124,6 +128,11 @@ struct SentRequest: Sendable {
     /// The body as text.
     var text: String {
         body.map { String(decoding: $0, as: UTF8.self) } ?? ""
+    }
+
+    /// The fields of a form body, in order, decoded (`token`, `token_type_hint`, `client_id` of a revocation).
+    var formFields: [QueryItem] {
+        (URLComponents(string: "form:?" + text)?.queryItems ?? []).map { QueryItem(name: $0.name, value: $0.value ?? "") }
     }
 }
 
@@ -223,4 +232,64 @@ private struct SenderScript {
     var answers: [OperationID: [ScriptedAnswer]] = [:]
     /// Requests in arrival order.
     var sent: [SentRequest] = []
+}
+
+/// A request as the logout and discard tests compare it: the operation, where it went, whose credentials it used
+/// and its form fields, so one `==` checks a whole sequence of server logouts and revocations.
+struct RequestShape: Sendable, Equatable, CustomStringConvertible {
+    /// The operation.
+    let operation: OperationID
+    /// Where it went.
+    let location: EndpointLocation
+    /// Whose credentials it used.
+    let scope: RequestScope
+    /// The form fields, empty for a request without a form body.
+    let fields: [QueryItem]
+
+    /// The shape of a recorded request.
+    init(_ request: SentRequest) {
+        operation = request.operation
+        location = request.location
+        scope = request.scope
+        fields = request.formFields
+    }
+
+    /// A shape of the given parts.
+    private init(operation: OperationID, location: EndpointLocation, scope: RequestScope, fields: [QueryItem]) {
+        self.operation = operation
+        self.location = location
+        self.scope = scope
+        self.fields = fields
+    }
+
+    /// An RFC 7009 revocation of `token` with `hint` by `clientId` at `endpoint`, sent anonymously for `homeserver`.
+    static func revocation(
+        of token: String, hint: String, clientId: String, at endpoint: EndpointURL, for homeserver: HomeserverURL
+    ) -> RequestShape {
+        RequestShape(
+            operation: .oauthRevoke, location: .absolute(endpoint), scope: .anonymous(homeserver),
+            fields: [
+                QueryItem(name: "token", value: token), QueryItem(name: "token_type_hint", value: hint),
+                QueryItem(name: "client_id", value: clientId),
+            ])
+    }
+
+    /// `POST /logout` under `token` of `homeserver`.
+    static func logout(with token: String, of homeserver: HomeserverURL) -> RequestShape {
+        RequestShape(
+            operation: .logout, location: Logout().location,
+            scope: .provisional(ProvisionalCredential(homeserver: homeserver, token: AccessToken(token))), fields: [])
+    }
+
+    /// The operation, the address and the fields, for failure messages (tokens are test values).
+    var description: String {
+        "\(operation) \(location) \(fields.map { "\($0.name)=\($0.value)" }.joined(separator: "&"))"
+    }
+}
+
+extension ScriptedSender {
+    /// The server logouts and revocations so far, in order: what ending a session sent.
+    var sessionEndings: [RequestShape] {
+        requests.filter { $0.operation == .logout || $0.operation == .oauthRevoke }.map(RequestShape.init)
+    }
 }

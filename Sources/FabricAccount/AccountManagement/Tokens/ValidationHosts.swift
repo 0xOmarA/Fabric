@@ -19,7 +19,7 @@ package struct ValidationHosts: Sendable, Hashable {
 
     /// The hosts of `homeserver`, of the identity server `identityServer` (when one is declared) and of the
     /// authorisation server `issuer` (when the server delegates to one).
-    package init(homeserver: HomeserverURL, identityServer: HomeserverURL?, issuer: String?) {
+    package init(homeserver: HomeserverURL, identityServer: IdentityServerURL?, issuer: String?) {
         self.homeserver = homeserver
         let hosts = [homeserver.url.host(), identityServer?.url.host(), issuer.flatMap { URL(string: $0)?.host() }]
         secureHosts = Set(hosts.compactMap { $0?.lowercased() }.filter { !$0.isEmpty })
@@ -28,7 +28,7 @@ package struct ValidationHosts: Sendable, Hashable {
     /// The hosts of a discovered server: its base URL, the identity server of its `.well-known` and the issuer of
     /// its authorisation-server metadata.
     package init(_ profile: HomeserverProfile) {
-        let identityServer: HomeserverURL? =
+        let identityServer: IdentityServerURL? =
             switch profile.identityServer {
             case .none: nil
             case .declared(let url): url

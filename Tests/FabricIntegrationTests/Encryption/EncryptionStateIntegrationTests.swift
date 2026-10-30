@@ -93,7 +93,7 @@ struct EncryptionStateIntegrationTests {
                 return results
             }
             _ = try await nio.peer.send("start_sync", ["timeout_ms": .number(JSONNumber(1_000))])
-            _ = try await nio.waitForMessage(body: "text after the strip", timeout: .seconds(60))
+            _ = try await nio.waitForMessage(body: "text after the strip")
             let ids = try sent.map { try $0.sent().event.rawValue }
             let seen = ["room_message", "room_event", "undecryptable"].flatMap { nio.peer.events(named: $0) }.filter { event in
                 (try? event.data.decode(String.self, at: "event_id")).map(ids.contains) ?? false

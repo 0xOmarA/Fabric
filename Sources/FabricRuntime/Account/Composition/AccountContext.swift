@@ -47,7 +47,7 @@ package struct AccountContext: Sendable {
     package let vocabulary: ProjectionVocabulary
     /// Where decrypt-for-upload writes temporary plaintext.
     package let temporary: TemporaryPlaintextRoot
-    /// The homeserver's upload limit.
+    /// The homeserver's upload limit: the account's stored server facts, read inside each send's transaction (R031).
     package let uploadLimit: any UploadLimitSource
     /// Key exports the UI asked for.
     package let exports: KeyTransfers<KeyExportRequest, KeyExportOutcome>
@@ -78,7 +78,7 @@ package struct AccountContext: Sendable {
         bytes = environment.network.bytes
         vocabulary = environment.vocabulary
         temporary = environment.temporary
-        uploadLimit = environment.uploadLimit
+        uploadLimit = StoredUploadLimit()
         exports = KeyTransfers()
         imports = KeyTransfers()
         registrations = environment.registrations

@@ -1,3 +1,4 @@
+package import FabricCore
 package import FabricStore
 
 /// A transaction the `CryptoState/` repositories can read through: a reader snapshot or the owner's write
@@ -17,6 +18,8 @@ package protocol CryptoStateSource: ~Copyable {
     func query<S: StoreQuery>(_ statement: S, _ bindings: S.Bindings) throws(StoreFailure) -> [S.Row]
     /// Opens a value sealed for one row of one column; a value moved from another row is `corruptRow`.
     func unseal(_ blob: SealedBlob, column: SealedColumn, rowKey: [UInt8]) throws(StoreFailure) -> [UInt8]
+    /// The room's interned integer, if the store has interned it (a read never interns).
+    func lookup(_ room: RoomId) throws(StoreFailure) -> InternLookup<RoomNid>
 }
 
 /// A reader snapshot (any process) serves crypto-state reads.

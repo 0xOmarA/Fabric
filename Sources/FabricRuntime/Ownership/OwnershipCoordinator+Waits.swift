@@ -52,7 +52,7 @@ extension OwnershipCoordinator {
             await changed.wait(since: generation)
             return
         }
-        let awake = MeasuredClock(environment.time.suspending)
+        let awake = OpenedClock.suspending(of: environment.time)
         let reported = await withTaskGroup(of: UnavailabilityTimer.self) { group in
             group.addTask {
                 await changed.wait(since: generation)

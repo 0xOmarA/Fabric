@@ -4,12 +4,13 @@ import FabricJSON
 import FabricStore
 import FabricSync
 import FabricTestScratchTesting
+import FabricTestTime
 import Synchronization
 import Testing
 
 /// The yield rule of the engine's request (backbone 3.3, DC 6.3 step 5; BB-A33): a `requested` stop finishes a response
 /// that has received a byte and cancels one that has not, deciding by what the byte source knows when the yield arrives.
-@Suite(.scratchDirectory, .timeLimit(.minutes(1)))
+@Suite(.scratchDirectory)
 struct SyncEngineYieldTests {
     /// The response's head has arrived but no body count was published yet when the yield arrives: the engine asks the
     /// byte source, keeps the request, and applies the response before it stops. Before, it read only the published
@@ -17,10 +18,10 @@ struct SyncEngineYieldTests {
     @Test func yieldAfterTheHeadFinishesTheResponse() async throws {
         // Arrange
         let local = try await LocalEngine.make()
-        let server = HeadFirstServer(body: SyntheticSync.response(nextBatch: "s1"))
+        let server = HeadFirstServer(body: SyntheticSync.response(nextBatch: "s1"), receivedAt: local.time.continuous.continuousInstant)
         let parts = SyncEngineParts(
             store: local.fixture.store, writer: local.writer, readers: local.readers, sender: server, bytes: server, crypto: local.crypto,
-            verification: local.verification, kinds: local.kinds, user: LocalEngine.me, role: .agent, time: .system, observer: SilentSyncObserver(),
+            verification: local.verification, kinds: local.kinds, user: LocalEngine.me, role: .agent, time: local.time.timeSource, observer: SilentSyncObserver(),
             jitter: .none)
         let stop = SyncStopSwitch()
         let engine = SyncEngine(parts: parts, stop: stop)
@@ -55,14 +56,17 @@ struct SyncEngineYieldTests {
 private final class HeadFirstServer: RequestSender, ResponseByteSource {
     /// The first response's body.
     private let body: [UInt8]
+    /// The instant the response is received at, on the test's manual clock.
+    private let receivedAt: ContinuousClock.Instant
     /// The first request and what happened to it.
     private let state = Mutex(HeadFirstState())
     /// Woken by every change of `state`.
     private let changed = ChangeSignal()
 
-    /// A server answering the first request with `body`.
-    init(body: [UInt8]) {
+    /// A server answering the first request with `body`, received at `receivedAt`.
+    init(body: [UInt8], receivedAt: ContinuousClock.Instant) {
         self.body = body
+        self.receivedAt = receivedAt
     }
 
     /// The first `/sync` holds its body until `release()` or its cancellation; a later `/sync` waits until cancelled and
@@ -96,7 +100,7 @@ private final class HeadFirstServer: RequestSender, ResponseByteSource {
         do {
             let response = try E.decode(HTTPResponse(status: 200, body: .memory(body)))
             return Received(
-                value: response, receivedAt: ContinuousClock.now, serverDate: .unknown(.notReportedByServer), trace: RequestTrace(id: options.trace, attempt: 1))
+                value: response, receivedAt: receivedAt, serverDate: .unknown(.notReportedByServer), trace: RequestTrace(id: options.trace, attempt: 1))
         } catch {
             throw .protocolViolation(error)
         }
@@ -107,9 +111,9 @@ private final class HeadFirstServer: RequestSender, ResponseByteSource {
         try await send(endpoint, scope: scope, options: options.base)
     }
 
-    /// No body count is ever published.
-    func receivedBytes(of trace: TraceID) -> AsyncStream<Int> {
-        AsyncStream { _ in }
+    /// No body count is ever published: waits, as a tracked wait, until the request's task cancels it.
+    func forwardReceivedBytes(of trace: TraceID, to receive: @Sendable (Int) -> Void) async {
+        await WakeSignal().wait(since: 0)
     }
 
     /// The first request's head is in; recorded as the engine's decision when it asks first.

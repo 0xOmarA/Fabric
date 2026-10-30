@@ -101,7 +101,7 @@ package actor EventLoader {
     private func fetch(_ key: LoadKey, trace: TraceID) async -> EventLoad {
         switch slots.acquire(key.room) {
         case .acquired: break
-        case .mustWait: await withCheckedContinuation { slots.wait(for: key.room, $0) }
+        case .mustWait: await TrackedContinuation.wait { slots.wait(for: key.room, $0) }
         }
         let answer: Result<Received<ReceivedEvent>, NetworkFailure>
         do {

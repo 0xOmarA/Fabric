@@ -113,7 +113,7 @@ enum ResetKillPoint: Sendable, CustomTestStringConvertible {
         let killed = try await doomed.waitForCrashPoint(timeout: .seconds(30))
         let resumed = try await scenario.launch(.app)
         try await resumed.waitForOwning(account.key)
-        let status = try await resumed.identity("status", account: account, timeout: .seconds(180))
+        let status = try await resumed.identity("status", account: account)
         let key = try survivor?.key ?? (answer ?? status).decode(String.self, at: "key")
         let verdict = try await IdentityChecker.with(account.user, in: scenario) { checker in try await checker.check(keys: [key]) }
         return ResetKillRun(killed: killed, outcome: try status.decode(String.self, at: "outcome"), verdict: verdict, oldKey: oldKey)

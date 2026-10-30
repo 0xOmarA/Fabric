@@ -1,6 +1,7 @@
 import FabricAPI
 import FabricCore
 import FabricJSON
+import FabricTestTime
 import Testing
 
 @testable import FabricAccount
@@ -21,7 +22,7 @@ struct SignInModelTests {
         script.discovery = { _ in .ready(profile) }
         let backend = ScriptedSignInBackend(script)
         let accounts = completion ?? ScriptedAccountCompletion(.success(account))
-        let model = SignInModel(backend: backend, accounts: accounts, deviceName: "Fabric on this Mac", clock: ManualTestClock())
+        let model = SignInModel(backend: backend, accounts: accounts, deviceName: "Fabric on this Mac", time: ManualTimeSource().timeSource)
         model.submitServer("example.org")
         _ = await awaitState(of: model) { if case .choosing = $0 { true } else { false } }
         return SignInHarness(model: model, backend: backend, accounts: accounts)
@@ -45,7 +46,7 @@ struct SignInModelTests {
         var script = ScriptedSignInBackend.Script()
         script.discovery = { _ in .ready(Self.passwordAndSSO) }
         let backend = ScriptedSignInBackend(script)
-        let model = SignInModel(backend: backend, accounts: ScriptedAccountCompletion(.success(Self.account)), deviceName: nil, clock: ManualTestClock())
+        let model = SignInModel(backend: backend, accounts: ScriptedAccountCompletion(.success(Self.account)), deviceName: nil, time: ManualTimeSource().timeSource)
 
         // Act
         model.submitServer("  example.org ")
@@ -63,7 +64,7 @@ struct SignInModelTests {
     @Test func emptyServerFieldShowsTheEntryProblemWithoutARequest() {
         // Arrange
         let backend = ScriptedSignInBackend(ScriptedSignInBackend.Script())
-        let model = SignInModel(backend: backend, accounts: ScriptedAccountCompletion(.success(Self.account)), deviceName: nil, clock: ManualTestClock())
+        let model = SignInModel(backend: backend, accounts: ScriptedAccountCompletion(.success(Self.account)), deviceName: nil, time: ManualTimeSource().timeSource)
 
         // Act
         model.submitServer("   ")
@@ -81,7 +82,7 @@ struct SignInModelTests {
             if case .url = input { .ready(Self.passwordAndSSO) } else { .prompt(.wellKnownInvalid) }
         }
         let backend = ScriptedSignInBackend(script)
-        let model = SignInModel(backend: backend, accounts: ScriptedAccountCompletion(.success(Self.account)), deviceName: nil, clock: ManualTestClock())
+        let model = SignInModel(backend: backend, accounts: ScriptedAccountCompletion(.success(Self.account)), deviceName: nil, time: ManualTimeSource().timeSource)
         model.submitServer("example.org")
         let prompted = await awaitState(of: model) { if case .confirmingServer = $0 { true } else { false } }
 
@@ -102,7 +103,7 @@ struct SignInModelTests {
         script.discovery = { _ in .failed(.unsupportedVersions(AuthFixtures.versions)) }
         let model = SignInModel(
             backend: ScriptedSignInBackend(script), accounts: ScriptedAccountCompletion(.success(Self.account)), deviceName: nil,
-            clock: ManualTestClock())
+            time: ManualTimeSource().timeSource)
 
         // Act
         model.submitServer("example.org")
@@ -119,7 +120,7 @@ struct SignInModelTests {
         script.discovery = { _ in .ready(AuthFixtures.legacyProfile([])) }
         let model = SignInModel(
             backend: ScriptedSignInBackend(script), accounts: ScriptedAccountCompletion(.success(Self.account)), deviceName: nil,
-            clock: ManualTestClock())
+            time: ManualTimeSource().timeSource)
 
         // Act
         model.submitServer("example.org")
@@ -418,7 +419,7 @@ struct SignInModelTests {
         }
         let model = SignInModel(
             backend: ScriptedSignInBackend(script), accounts: ScriptedAccountCompletion(.success(Self.account)), deviceName: nil,
-            clock: ManualTestClock())
+            time: ManualTimeSource().timeSource)
         model.submitServer("example.org")
 
         // Act

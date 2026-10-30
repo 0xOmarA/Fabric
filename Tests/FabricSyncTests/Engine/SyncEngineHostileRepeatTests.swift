@@ -9,7 +9,7 @@ import Testing
 /// profile builds them (PLAN W13.1; DC 6.4 "Item isolation", DC 7.3 step 2): the batch's new events reach the live end
 /// of the room that keeps the repeated inert event, as of any other room (the sweep's catch-up presentation test saw one
 /// room of 300 keep its preview because its new message went below that event).
-@Suite(.scratchDirectory, .timeLimit(.minutes(1)))
+@Suite(.scratchDirectory)
 struct SyncEngineHostileRepeatTests {
     /// The skeleton's timeline holds a message and then an event whose content is not an object (identity readable:
     /// kept inert); the next batch repeats that message, carries a new message twice, junk items and the inert event
@@ -26,11 +26,10 @@ struct SyncEngineHostileRepeatTests {
             + [SyntheticSync.message("$new", sender: Self.me, body: "new"), SyntheticSync.message("$new", sender: Self.me, body: "new")] + Self.spliced
         local.server.answer(since: nil, with: .body(SyntheticSync.response(nextBatch: "s1", joined: [SyntheticSync.room(Self.room, state: state, timeline: first)])))
         local.server.answer(since: "s1", with: .body(SyntheticSync.response(nextBatch: "s2", joined: [SyntheticSync.room(Self.room, state: [], timeline: second)])))
-        local.server.answer(since: "s2", with: .body(SyntheticSync.response(nextBatch: "s2")))
         let room = Self.room
 
         // Act
-        try await local.sync { snapshot throws(StoreFailure) in try Self.token(in: snapshot) == "s2" }
+        try await local.apply(through: "s2")
         let main = try await local.read { snapshot throws(StoreFailure) in try snapshot.query(MainEventsQuery.ofRoom, room) }
 
         // Assert
@@ -45,11 +44,10 @@ struct SyncEngineHostileRepeatTests {
         let state = SyntheticSync.baseState(room: Self.room, creator: Self.me, encrypted: false) + [SyntheticSync.ownJoin(of: Self.room, user: Self.me)]
         let timeline = [SyntheticSync.message("$from-bob", sender: "@bob:example.org", body: "hello")] + Self.spliced
         local.server.answer(since: nil, with: .body(SyntheticSync.response(nextBatch: "s1", joined: [SyntheticSync.room(Self.room, state: state, timeline: timeline)])))
-        local.server.answer(since: "s1", with: .body(SyntheticSync.response(nextBatch: "s1")))
         let room = try RoomId(Self.room)
 
         // Act
-        try await local.sync { snapshot throws(StoreFailure) in try Self.token(in: snapshot) == "s1" }
+        try await local.apply(through: "s1")
         let counts = try await local.read { snapshot throws(StoreFailure) in try UnreadRead.counts(of: room, account: LocalEngine.me, in: snapshot) }
 
         // Assert

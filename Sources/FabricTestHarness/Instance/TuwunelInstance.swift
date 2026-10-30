@@ -41,8 +41,8 @@ package actor TuwunelInstance {
     private let slot: SlotLease
     /// The client registration and callback relay of a legacy SSO variant; `nil` for every other variant.
     private let broker: SSOBroker?
-    /// Users registered so far, the first one being the admin of an admin-room variant.
-    private var accounts: [TestAccount] = []
+    /// The server's admin: the operator account its template registered, or why there is none.
+    private let operatorAccount: OperatorPresence
     /// Whether the server is up or `stop` already ran.
     private var lifecycle = Lifecycle.running
     /// The sweep's proxy in front of the server, absent outside a sweep.
@@ -51,9 +51,10 @@ package actor TuwunelInstance {
     /// Wraps a started server.
     private init(
         variant: InstanceVariant, directory: URL, running: TuwunelLauncher.Running, slot: SlotLease, broker: SSOBroker?,
-        sweepProxy: FaultProxy?
+        sweepProxy: FaultProxy?, operatorAccount: OperatorPresence
     ) {
         self.variant = variant
+        self.operatorAccount = operatorAccount
         self.directory = directory
         process = running.process
         baseURL = sweepProxy?.url ?? running.baseURL
@@ -81,14 +82,14 @@ package actor TuwunelInstance {
         do throws(HarnessFailure) {
             let directory = try await pool.allocateDirectory(suite: variant.suite)
             let launcher = TuwunelLauncher(environment: environment)
-            let template = try await databaseSource(for: variant, pool: pool, launcher: launcher)
-            try TemplateBuilder.clone(template, to: directory.appending(path: "db", directoryHint: .isDirectory))
+            let source = try await databaseSource(for: variant, environment: environment)
+            try TemplateBuilder.clone(source.database, to: directory.appending(path: "db", directoryHint: .isDirectory))
             let token = UUID().uuidString.lowercased()
             let broker = try await brokerIfNeeded(for: variant)
             do throws(HarnessFailure) {
                 let placement = try await SweepPlacement.of(variant, in: environment)
                 let running = try await launcher.start(
-                    variant: variant, directory: directory, registrationToken: token, identityProvider: broker?.settings,
+                    configuration: variant.configuration, directory: directory, registrationToken: token, identityProvider: broker?.settings,
                     advertised: placement.advertised)
                 let proxy: FaultProxy?
                 do throws(HarnessFailure) {
@@ -99,7 +100,8 @@ package actor TuwunelInstance {
                     throw error
                 }
                 return TuwunelInstance(
-                    variant: variant, directory: directory, running: running, slot: slot, broker: broker, sweepProxy: proxy)
+                    variant: variant, directory: directory, running: running, slot: slot, broker: broker, sweepProxy: proxy,
+                    operatorAccount: source.operatorAccount)
             } catch {
                 await broker?.stop()
                 throw error
@@ -118,11 +120,12 @@ package actor TuwunelInstance {
         }
     }
 
-    /// Builds the template database of `variant` now, so the next `start` of it only clones. A variant whose
-    /// database comes from a prebuilt folder has nothing to build.
-    package static func prepareTemplate(for variant: InstanceVariant) async throws(HarnessFailure) {
-        let launcher = TuwunelLauncher(environment: HarnessEnvironment.current)
-        _ = try await databaseSource(for: variant, pool: HarnessPool.shared, launcher: launcher)
+    /// Builds the template database of `variant` now, so the next `start` of it only clones, and returns its folder
+    /// (a variant whose `DatabaseSource.prebuilt` names it, as an exit-test child of the same run does). A
+    /// variant whose database comes from a prebuilt folder has nothing to build.
+    @discardableResult
+    package static func prepareTemplate(for variant: InstanceVariant) async throws(HarnessFailure) -> URL {
+        try await databaseSource(for: variant, environment: HarnessEnvironment.current).database
     }
 
     /// Runs `body` against a fresh instance and stops it afterwards, whatever `body` does.
@@ -155,21 +158,23 @@ package actor TuwunelInstance {
     /// Registers a user by raw two-step UIA with the instance's registration token (never through FabricAPI).
     package func registerUser(prefix: String) async throws(HarnessFailure) -> TestAccount {
         let localpart = "\(prefix.lowercased())-\(UUID().uuidString.lowercased().prefix(8))"
-        let account = try await RawUIARegistration(http: http, registrationToken: registrationToken)
+        return try await RawUIARegistration(http: http, registrationToken: registrationToken)
             .register(localpart: localpart, password: "pw-\(UUID().uuidString.lowercased())")
-        accounts.append(account)
-        return account
     }
 
-    /// The first registered user of an admin-room variant; registers it when nobody has registered yet.
+    /// The server's admin: the operator account its template registered first, whatever the test registered since.
+    ///
+    /// A variant without the admin room has no admin to act as, and a prebuilt database names no operator.
     package func admin() async throws(HarnessFailure) -> TestAccount {
         guard variant.adminRoom == .created else {
             throw .invalidVariant(reason: "this variant has no admin room, so no user is admin")
         }
-        if let first = accounts.first {
-            return first
+        switch operatorAccount {
+        case .registered(let account):
+            return account
+        case .unknown:
+            throw .invalidVariant(reason: "a prebuilt database names no operator account")
         }
-        return try await registerUser(prefix: "admin")
     }
 
     /// Runs `command` in the admin room as the admin user (the operator of a `GuestAccounts.allowedWithOperator` variant),
@@ -177,21 +182,27 @@ package actor TuwunelInstance {
     /// messages that start with `!admin`.
     package func operatorCommand(_ command: String) async throws(HarnessFailure) {
         let admin = try await admin()
-        let alias = "#admins:\(variant.serverName)".addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""
-        let path = "/_matrix/client/v3/directory/room/\(alias)"
-        let resolved = try await http.send(RawAdminRequest(method: .get, path: path), bearer: admin.accessToken)
-            .requiring(status: 200..<300, path: path)
-        let room: String
-        do {
-            room = try resolved.document().root.decode(String.self, at: "room_id")
-        } catch {
-            throw .malformed(what: "the admin room's alias", reason: String(describing: error))
-        }
+        let room = try await adminRoomID()
         let encoded = room.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? room
         let body: JSONValue = ["msgtype": "m.text", "body": .string("!admin \(command)")]
         _ = try await http.send(
             RawAdminRequest(method: .put, path: "/_matrix/client/v3/rooms/\(encoded)/send/m.room.message/op-\(UUID().uuidString)", body: body),
             bearer: admin.accessToken)
+    }
+
+    /// The admin room's ID, resolved from its `#admins` alias as the admin. Only the operator is a member, so a test
+    /// that reads what tuwunel posts there (reports, command answers) reads it as `admin()`, never as its own users.
+    package func adminRoomID() async throws(HarnessFailure) -> String {
+        let admin = try await admin()
+        let alias = "#admins:\(variant.serverName)".addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""
+        let path = "/_matrix/client/v3/directory/room/\(alias)"
+        let resolved = try await http.send(RawAdminRequest(method: .get, path: path), bearer: admin.accessToken)
+            .requiring(status: 200..<300, path: path)
+        do {
+            return try resolved.document().root.decode(String.self, at: "room_id")
+        } catch {
+            throw .malformed(what: "the admin room's alias", reason: String(describing: error))
+        }
     }
 
     /// Raw admin request as the admin user.
@@ -216,7 +227,7 @@ package actor TuwunelInstance {
     }
 
     /// Ends the server (its lifeline closes: tuwunel gets `SIGTERM`, then `SIGKILL` after
-    /// `ManagedProcess.shutdownGrace`), and once it is gone puts the slot back (into the test's reservation or the
+    /// its `ProcessSpec.lifelineGrace`), and once it is gone puts the slot back (into the test's reservation or the
     /// pool) and deletes the instance folder unless `retaining` keeps it or `FABRIC_KEEP_RUN_DIRS=1` asks to. A
     /// cancelled task stops the server all the same.
     package func stop(retaining: DirectoryRetention = .discard) async {
@@ -257,22 +268,34 @@ package actor TuwunelInstance {
         }
     }
 
-    /// The folder of the database to clone for `variant`, built once per run for template databases.
+    /// The database to clone for `variant` and its operator, the template built once per run for template databases.
     private static func databaseSource(
-        for variant: InstanceVariant, pool: HarnessPool, launcher: TuwunelLauncher
-    ) async throws(HarnessFailure) -> URL {
+        for variant: InstanceVariant, environment: HarnessEnvironment
+    ) async throws(HarnessFailure) -> DatabaseStart {
         switch variant.database {
         case .prebuilt(let folder):
-            return folder
+            return DatabaseStart(database: folder, operatorAccount: .unknown)
         case .freshTemplate:
-            let runDirectory = try await pool.runDirectory()
-            let builder = TemplateBuilder(environment: launcher.environment, launcher: launcher)
-            return try await TemplateStore.shared.template(key: variant.templateKey) {
-                () async throws(HarnessFailure) -> URL in
-                try await builder.build(for: variant, in: runDirectory)
-            }
+            let template = try await TemplateStore.shared.template(for: variant.configuration, environment: environment)
+            return DatabaseStart(database: template.database, operatorAccount: .registered(template.operatorAccount))
         }
     }
+}
+
+/// The database an exclusive instance starts from and the admin it has.
+private struct DatabaseStart: Sendable {
+    /// The folder to clone.
+    let database: URL
+    /// The operator account in it.
+    let operatorAccount: OperatorPresence
+}
+
+/// Whether the harness knows a server's operator account.
+private enum OperatorPresence: Sendable, Equatable {
+    /// The template registered this account first.
+    case registered(TestAccount)
+    /// The database was seeded elsewhere (`DatabaseSource.prebuilt`); no manifest names its admin.
+    case unknown
 }
 
 /// Where the sweep's proxy listens and what the server advertises: a server whose variant must know its URL before

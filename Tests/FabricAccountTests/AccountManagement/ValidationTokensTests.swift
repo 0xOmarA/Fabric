@@ -13,7 +13,7 @@ struct ValidationTokensTests {
     private static let homeserver = try! HomeserverURL(validating: "https://matrix.example.org")
     /// The hosts of a homeserver with an identity server and no authorisation server.
     private static let hosts = ValidationHosts(
-        homeserver: homeserver, identityServer: try! HomeserverURL(validating: "https://id.example.org"), issuer: nil)
+        homeserver: homeserver, identityServer: try! IdentityServerURL(validating: "https://id.example.org"), issuer: nil)
     /// A `submit_url` on the homeserver.
     private static let submitURL = "https://matrix.example.org/_matrix/client/unstable/add_threepid/msisdn/submit_token"
 
@@ -174,7 +174,7 @@ struct ValidationTokensTests {
     @Test func validationHostsAreTheHomeserverItsIdentityServerAndItsIssuer() throws {
         // Arrange
         let secure = ValidationHosts(
-            homeserver: Self.homeserver, identityServer: try HomeserverURL(validating: "https://id.example.org"),
+            homeserver: Self.homeserver, identityServer: try IdentityServerURL(validating: "https://id.example.org"),
             issuer: "https://auth.example.org/")
         let local = ValidationHosts(homeserver: try HomeserverURL(validating: "http://127.0.0.1:8008"), identityServer: nil, issuer: nil)
 

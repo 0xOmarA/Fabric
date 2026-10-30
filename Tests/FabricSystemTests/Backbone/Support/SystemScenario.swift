@@ -189,11 +189,11 @@ final class SystemScenario: Sendable {
         }
     }
 
-    /// Stops every host and peer.
+    /// Stops every host and peer. The hosts' lifelines all close before any exit is awaited
+    /// (`JSONLinePeer.stop(together:)`): an agent host standing by on the app host's `app.lock` quits only once the
+    /// app has, so stopping the hosts one by one in launch order (agent first) would wait for the agent for good.
     private func tearDown() async {
-        for host in hosts.withLock({ $0 }) {
-            await host.stop()
-        }
+        await JSONLinePeer.stop(together: hosts.withLock { $0 }.map(\.channel))
         for peer in peers.withLock({ $0 }) {
             await peer.stop()
         }

@@ -209,7 +209,7 @@ private final class ResetSheet {
     /// takes the reset the methods page offers.
     static func open(on env: LoginEnvironment) async -> ResetSheet {
         let completion = RecordingCompletion()
-        let signIn = SignInModel(backend: env.flows, accounts: completion, deviceName: nil, clock: ManualClock())
+        let signIn = SignInModel(backend: env.flows, accounts: completion, deviceName: nil, time: ManualTimeSource().timeSource)
         signIn.submitServer(env.homeserver.baseText)
         _ = await untilState(of: signIn) { if case .discovering = $0 { false } else { true } }
         return ResetSheet(signIn: signIn, completion: completion, reset: signIn.makePasswordReset())
