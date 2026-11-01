@@ -316,12 +316,14 @@ extension RoomPreviewModelTests {
         #expect(preview.summary.id == Self.second)
     }
 
-    /// A poll that fails keeps the events shown and is asked again from the same token after a pause that grows with
-    /// each failure in a row; the next answer appends as usual.
-    @Test func failedPollKeepsTheEventsAndTriesAgainAfterAPause() async throws {
+    /// A poll that fails keeps the events shown and is asked again from the same token only once the pause after it has
+    /// passed on the model's clock, a pause that grows with each failure in a row (2 s, then 5 s); the next answer
+    /// appends as usual. The clock moves only when the test advances it by exactly the pause the model asked for, so
+    /// what is shown between two polls is read while the model sleeps.
+    @Test func failedPollShowsTheKeptEventsWhileItsGrowingPauseRunsOnTheManualClock() async throws {
         // Arrange
         let previews = ScriptedPreviews()
-        let clock = PausesClock()
+        let time = ManualTimeSource()
         let first = PreviewSamples.message("$one", body: "one")
         let second = PreviewSamples.message("$two", body: "two")
         previews.answer(.room(Self.first), summary: .success(PreviewSamples.summary(Self.first, worldReadable: true)))
@@ -329,19 +331,32 @@ extension RoomPreviewModelTests {
         previews.answerPolls(
             Self.first,
             [.failure(.connectivity(.dns)), .failure(.serverUnavailable(status: 502)), .success(RoomPeek(events: [second], state: [], end: "t2"))])
-        let model = RoomPreviewModel(source: previews, time: TimeSource(continuous: clock, suspending: clock))
+        let model = RoomPreviewModel(source: previews, time: time.timeSource)
+        model.open(.room(Self.first), via: [])
+        await time.continuous.sleepers(atLeast: 1)
+        let afterFirstFailure = model.state.peek?.events
+        let pollsDuringFirstPause = previews.polls.count
+        let firstPause = time.nextDeadline?.after
 
         // Act
-        model.open(.room(Self.first), via: [])
-        await previews.untilPolled(2)
-        let afterFailure = model.state.peek?.events
+        await time.advance(by: .seconds(2))
+        await time.continuous.sleepers(atLeast: 1)
+        let afterSecondFailure = model.state.peek?.events
+        let pollsDuringSecondPause = previews.polls.count
+        let secondPause = time.nextDeadline?.after
+        await time.advance(by: .seconds(5))
         await previews.untilPolled(4)
 
         // Assert
-        #expect(afterFailure == [first])
+        #expect(afterFirstFailure == [first])
+        #expect(pollsDuringFirstPause == 1)
+        #expect(firstPause == .seconds(2))
+        #expect(afterSecondFailure == [first])
+        #expect(pollsDuringSecondPause == 2)
+        #expect(secondPause == .seconds(5))
         #expect(previews.polls.map(\.token) == ["t1", "t1", "t1", "t2"])
-        #expect(clock.pauses == [.seconds(2), .seconds(5)])
         #expect(model.state.peek?.events == [first, second])
+        #expect(time.sleeperCount == 0)
     }
 
     /// A poll the server refuses ends the following and keeps what is shown: asking again would be refused again.
@@ -440,64 +455,6 @@ struct PeekPoll: Sendable, Equatable {
     let room: RoomId
     /// The token it was asked from.
     let token: String
-}
-
-/// A continuous clock whose sleeps end at once, recording how long each one was asked to be.
-final class PausesClock: Clock, Sendable {
-    /// The reading and the pauses asked.
-    private let state = Mutex(PausesReading())
-
-    /// The current reading.
-    var now: ImmediateInstant {
-        state.withLock { $0.now }
-    }
-
-    /// No resolution limit.
-    var minimumResolution: Duration { .zero }
-
-    /// The pauses asked, in order.
-    var pauses: [Duration] {
-        state.withLock { $0.pauses }
-    }
-
-    /// Records the pause to `deadline`, moves the clock there and returns, unless the task is cancelled.
-    func sleep(until deadline: ImmediateInstant, tolerance: Duration?) async throws {
-        try Task.checkCancellation()
-        state.withLock { reading in
-            reading.pauses.append(reading.now.duration(to: deadline))
-            reading.now = max(reading.now, deadline)
-        }
-        await Task.yield()
-    }
-}
-
-/// The reading of a `PausesClock`.
-private struct PausesReading: Sendable {
-    /// The current instant.
-    var now = ImmediateInstant(offset: .zero)
-    /// The pauses asked.
-    var pauses: [Duration] = []
-}
-
-/// An instant of a `PausesClock`.
-struct ImmediateInstant: InstantProtocol {
-    /// The offset from the clock's origin.
-    let offset: Duration
-
-    /// The instant `duration` later.
-    func advanced(by duration: Duration) -> ImmediateInstant {
-        ImmediateInstant(offset: offset + duration)
-    }
-
-    /// The duration to `other`.
-    func duration(to other: ImmediateInstant) -> Duration {
-        other.offset - offset
-    }
-
-    /// Orders by offset.
-    static func < (lhs: ImmediateInstant, rhs: ImmediateInstant) -> Bool {
-        lhs.offset < rhs.offset
-    }
 }
 
 /// A preview source scripted per room: summaries and peeks by target, one summary optionally held until released.

@@ -25,6 +25,11 @@ struct TimelineReleaseTests {
     /// timeline model survives, the change feed has exactly the subscriptions it had before, the warm windows hold the
     /// last five rooms, the height cache the last ten with every row of each, and the prepared lines the last five,
     /// within their byte budget.
+    ///
+    /// A query whose read ended after its room's first application has asked for a frame, and a frame scheduler holds
+    /// the queries that asked until that frame runs (FabricUI's display link does too). Opening the next room runs it;
+    /// after the last room the test runs that one frame itself, so what it counts no longer depends on whether a read
+    /// was still in flight when the room closed.
     @Test func closingTwelveTimelinesReleasesEveryModelAndKeepsEachCacheAtItsRoomBound() async throws {
         // Arrange
         let store = try await PresentationStore.make()
@@ -54,6 +59,7 @@ struct TimelineReleaseTests {
             }
             model = nil
         }
+        frames.tick()
 
         // Assert
         #expect(released.count == Self.rooms.count)

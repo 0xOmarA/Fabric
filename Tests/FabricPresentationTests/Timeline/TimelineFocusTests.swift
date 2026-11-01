@@ -87,9 +87,10 @@ struct TimelineFocusTests {
 
     /// DC answers that the focused message is not found: the commits that follow ask nothing more, while `refresh()`
     /// and focusing again on the same message each ask once more (DC 7.5: asked once per focus, never by every
-    /// commit). The failed request's task ends before the commit (the test waits for the model's own root to fall back
-    /// to its listeners, an event-driven wait), so the model's task count after the commit's frame is its listeners
-    /// alone unless that read asked again.
+    /// commit). The failed request's task ends before the commit: the test waits, through the model's observation
+    /// callbacks, for the focus to read `notFound`, which the request's task sets in the same main-actor step in which
+    /// it returns, so the model's task count after the commit's frame is its listeners alone unless that read asked
+    /// again.
     @Test func failedFocusIsAskedAgainOnlyByRefreshOrRefocusNotByCommits() async throws {
         // Arrange
         let store = try await PresentationStore.make()
@@ -100,14 +101,13 @@ struct TimelineFocusTests {
         let model = TimelineModel(context: store.timelineContext(frames: frames, pagination: pagination), room: Self.room, thread: .main)
         await frames.run { model.statistics.applications == 1 }
         let listening = model.runningTasks
-        let ownListening = model.ownTasks
         let old = try EventId("$old")
         model.focus(on: old)
         await frames.run { model.statistics.applications == 2 }
         await pagination.untilWaiting()
         let tasksAsking = model.runningTasks
         pagination.releaseAll(with: .focused(.notFound))
-        await model.untilOwnTasks(atMost: ownListening)
+        await untilObserved { model.focus == .notFound(old) }
 
         // Act
         try await store.sync([TestMessage("$newer", in: Self.room, body: "still newer", at: Self.day + 10_000)])
@@ -119,7 +119,7 @@ struct TimelineFocusTests {
         await pagination.untilWaiting()
         let demandsAfterRefresh = pagination.demands
         pagination.releaseAll(with: .focused(.notFound))
-        await model.untilOwnTasks(atMost: ownListening)
+        await untilObserved { model.focus == .notFound(old) }
         model.focus(on: old)
         await frames.run { model.statistics.applications == 5 }
         await pagination.untilWaiting()

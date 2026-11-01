@@ -225,20 +225,6 @@ package final class TimelineModel: Observable {
         tasks.count + query.runningTasks
     }
 
-    /// The tasks the model's own root runs, its query's left out: its listeners and its asks of DC (a focus, a date
-    /// jump, a reply target, an owner wait), which `untilOwnTasks(atMost:)` waits on.
-    package var ownTasks: Int {
-        tasks.count
-    }
-
-    /// Returns `.reached` once at most `limit` tasks of the model's own root run (`ownTasks`), re-checked as each
-    /// returns, or `.cancelled` when the caller is cancelled first: a test waits here for an ask of DC to end instead of
-    /// yielding in a loop (`ModelTasks.untilRunning(atMost:)`).
-    @discardableResult
-    package func untilOwnTasks(atMost limit: Int) async -> TasksWaitEnd {
-        await tasks.untilRunning(atMost: limit)
-    }
-
     /// The view's top came near the window's top: fill a gap, grow the window, or move it toward older rows.
     package func loadOlder() {
         guard case .loaded(let loaded) = storedContent else {

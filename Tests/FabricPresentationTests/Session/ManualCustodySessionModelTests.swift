@@ -19,7 +19,7 @@ struct ManualCustodySessionModelTests {
     /// A relaunch while the Keychain refuses interaction shows `credentialsUnavailable(.interactionRequired)` and offers
     /// no action at all (no sign-in), and this process's custody check fails; once the Keychain answers, the check
     /// publishes the key without the custody clock moving, and the same model turns `active` without being rebuilt.
-    @Test func unavailableKeychainOnManualCustodyShowsWaitingStateWithoutSignIn() async throws {
+    @Test func unreadableSealingKeyOnManualCustodyShowsWaitingStateWithoutSignIn() async throws {
         // Arrange
         let fixture = try await SessionFixture.signedIn()
         fixture.keychain.setAnswering(false)

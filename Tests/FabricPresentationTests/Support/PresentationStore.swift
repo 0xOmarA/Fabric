@@ -65,7 +65,7 @@ struct PresentationStore: Sendable {
     /// the main actor.
     @concurrent static func composed() async throws -> PresentationStore {
         let composition = try AccountComposition(
-            device: own, homeserverClock: ObservedHomeserverClock(continuous: PausesClock()), vocabulary: words, access: .member)
+            device: own, homeserverClock: ObservedHomeserverClock(continuous: ManualClock()), vocabulary: words, access: .member)
         return try await make(projections: composition.projections)
     }
 

@@ -216,10 +216,11 @@ FabricNotifyTests.FinalSegmentFootprintTests/finalSegmentRankingKeepsOnlyCandida
 FabricNotifyTests.RingLedgerTests/lateKeyRingAfterItsPlaceholderEndsFromTheInvitesReceipt | wall-clock-wait | e15803ce | pending U-NOTIFY
 FabricPlatformTests.BundleBuildReaderTests/watchNoticesARemovedAndReplacedBundle | wall-clock-wait | e15803ce | pending C-APP
 FabricPlatformTests.LogExportTests/logExportStreamsBothProcessesAndScansSecrets | wall-clock-wait | e15803ce | pending U-MISC
-FabricPresentationTests.SessionModelTests/confirmedRemovalHandsOneConsentForTheAccountToTheJournal | wall-clock-wait | e15803ce | pending U-PRES
-FabricPresentationTests.SessionModelTests/dismissingDeviceRevokedSheetDeletesNothing | wall-clock-wait | e15803ce | pending U-PRES
-FabricPresentationTests.SessionModelTests/keychainUnavailableShowsWaitingStateWithoutSignIn | wall-clock-wait | e15803ce | pending U-PRES
-FabricPresentationTests.TimelineFootprintTests/openingAndClosing100RoomsReturnsToBaselineFootprint | flaky | 1f7755f8 | pending U-PRES
+FabricPresentationTests.RoomPreviewModelTests/failedPollKeepsTheEventsAndTriesAgainAfterAPause | scheduler-race | 996ba622 | replaced-by FabricPresentationTests.RoomPreviewModelTests/failedPollShowsTheKeptEventsWhileItsGrowingPauseRunsOnTheManualClock
+FabricPresentationTests.SessionModelTests/confirmedRemovalHandsOneConsentForTheAccountToTheJournal | wall-clock-wait | e15803ce | replaced-by FabricPresentationTests.ManualCustodySessionModelTests/confirmedRemovalOnManualCustodyHandsTheJournalOneConsentForTheAccount
+FabricPresentationTests.SessionModelTests/dismissingDeviceRevokedSheetDeletesNothing | wall-clock-wait | e15803ce | replaced-by FabricPresentationTests.ManualCustodySessionModelTests/dismissingTheRevokedDeviceSheetOnManualCustodyDeletesNothing
+FabricPresentationTests.SessionModelTests/keychainUnavailableShowsWaitingStateWithoutSignIn | wall-clock-wait | e15803ce | replaced-by FabricPresentationTests.ManualCustodySessionModelTests/unreadableSealingKeyOnManualCustodyShowsWaitingStateWithoutSignIn
+FabricPresentationTests.TimelineFootprintTests/openingAndClosing100RoomsReturnsToBaselineFootprint | flaky | 1f7755f8 | replaced-by FabricPresentationTests.TimelineReleaseTests/closingTwelveTimelinesReleasesEveryModelAndKeepsEachCacheAtItsRoomBound
 FabricRichTextTests.MarkdownShortcutTests/hundredKilobytesOfDelimitersTypeInBoundedTime | stopwatch-budget | e15803ce | pending U-MISC
 FabricRuntimeTests.AccountReportsTests/changesBetweenOpeningAndRunningAreDelivered | wall-clock-wait | e15803ce | pending U-RT-UNIT
 FabricRuntimeTests.AccountSearchDamageTests/damageReportedWhileNotOwnedHereWritesNothing | wall-clock-wait | e15803ce | pending U-RT-UNIT
