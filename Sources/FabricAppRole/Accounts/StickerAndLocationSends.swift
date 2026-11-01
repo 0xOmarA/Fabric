@@ -5,6 +5,7 @@ package import FabricRuntime
 internal import FabricStrings
 internal import Foundation
 package import FabricSync
+internal import FabricWork
 internal import os
 
 /// Sends a sticker from an image pack (`stickers.md`, `image_packs.md` "Sending stickers"; R083) through the account's

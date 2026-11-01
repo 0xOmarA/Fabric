@@ -1,4 +1,5 @@
 import AppKit
+import FabricAccount
 import FabricAppRole
 import FabricCore
 import FabricJSON
@@ -91,7 +92,7 @@ struct MentionSuggestionCompositionTests {
     @Test func hashSuggestionInsertsTheCanonicalAliasLink() async throws {
         // Arrange
         let aliases = SceneState(
-            type: "m.room.canonical_alias", content: #"{"alias":"\#(Self.general.rawValue)","alt_aliases":["#lobby:fabric.test"]}"#)
+            type: "m.room.canonical_alias", content: ##"{"alias":"\##(Self.general.rawValue)","alt_aliases":["#lobby:fabric.test"]}"##)
         let open = try await OpenWindow.launch(rooms: 2, state: [1: [aliases]])
         let room = open.rooms[0]
         open.session.open(room, origin: .keyboard)

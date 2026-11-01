@@ -165,7 +165,7 @@ enum ComposerTraffic {
 /// Member access on materialised JSON.
 extension JSONValue {
     /// The member `key` of an object, or `nil` for a missing member or a value that is not an object.
-    fileprivate subscript(member key: JSONKey) -> JSONValue? {
+    subscript(member key: JSONKey) -> JSONValue? {
         guard case .object(let object) = self else {
             return nil
         }
