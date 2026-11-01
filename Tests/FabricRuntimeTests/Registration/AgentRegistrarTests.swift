@@ -57,7 +57,8 @@ struct AgentRegistrarTests {
 
     /// PN 1.2.3 step 6 counts awake time: an agent that is never accepted is looked for during exactly the 10 s bound,
     /// then unregistered and registered once more, and looked for again for exactly 10 s before
-    /// `notRunning(.noLiveAgent)`, with no poll left sleeping afterwards.
+    /// `notRunning(.noLiveAgent)`, with no poll left sleeping. The reconcile is cancelled once the second bound is read, so
+    /// a registrar that looks longer fails the sleeper count instead of waiting for time nobody advances.
     @Test func unacceptedAgentIsLookedForExactlyTheBoundAfterEachRegistration() async throws {
         // Arrange
         let rig = try await RegistrationRig.make()
@@ -73,14 +74,16 @@ struct AgentRegistrarTests {
         await rig.time.advance(by: RegistrationRig.bound - .milliseconds(1))
         let sleepersBeforeTheSecondBound = rig.time.sleeperCount
         await rig.time.advance(by: .milliseconds(1))
+        let sleepersAtTheSecondBound = rig.time.sleeperCount
+        reconciling.cancel()
         let state = try await reconciling.value.get()
 
         // Assert
         #expect(callsBeforeTheFirstBound == ["register"])
         #expect(callsAtTheFirstBound == ["register", "unregister", "register"])
         #expect(sleepersBeforeTheSecondBound == 1)
+        #expect(sleepersAtTheSecondBound == 0)
         #expect(state == .notRunning(.noLiveAgent))
-        #expect(rig.time.sleeperCount == 0)
     }
 
     /// An in-place update keeps the bundle path: the new build re-registers over the old stamp, and the agent it starts
