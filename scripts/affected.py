@@ -26,7 +26,8 @@ Path to selection, first rule that applies:
   none of its areas does. An area-mapped target that the graph reaches but no area matches is reported as narrowed out
   (cross-area effects are the daily health run's).
 - test: a file of a test target selects the target, or for an area-mapped one the file's area. A changed file without
-  tests of its own (support code) selects the whole target.
+  tests of its own (support code) selects the whole target, and so does a file inside a folder Package.swift excludes
+  from the target (a fixture: data its tests read, never compiled, whatever it declares).
 - path edges of scripts/test-runtime-edges.txt add their targets to any path they cover; a path covered only by them
   maps to them.
 - scripts/**: FabricToolingTests; lint inputs (scripts/lint/, allow/, debt/, scripts/*.txt) also run lint.
@@ -44,7 +45,8 @@ files changed, and one run of the self-tests of a changed test-support module, n
   function. Its tests are listed, each `new` when the merge base's version of the file does not declare it and each
   with the symbols scripts/allow/L21.txt lists for its file (`gated`, symbol to reason; scripts/test-report.py admits
   a skip of a test one of them names). A file without tests (a helper) selects nothing; a non-Swift file of a test
-  target neither.
+  target neither, nor any file Package.swift excludes from its target (a fixture: data for another test, never
+  compiled), which the plan notes as not admitted.
 - A changed file of a test-support module (Sources/FabricTest*, Sources/Fabric*Testing, and every module
   scripts/support-self-tests.txt names) adds the self-tests that file declares for it to the repetition pass only; such
   a module without a line there is refused, so a new support module declares its self-tests (or `none`).
@@ -161,11 +163,13 @@ def load_graph(repo, graph_file, cache_dir):
 
 
 class Graph:
-    """The package's targets: kind, folder and direct dependencies, plus the runtime edges added as dependencies."""
+    """The package's targets: kind, folder, excluded paths and direct dependencies, plus the runtime edges added as
+    dependencies."""
 
     def __init__(self, dump):
         self.kind = {}
         self.folder = {}
+        self.excludes = {}
         self.deps = {}
         for target in dump.get('targets', []):
             name = target['name']
@@ -173,6 +177,9 @@ class Graph:
             self.kind[name] = kind
             default = 'Tests/' if kind == 'test' else 'Sources/'
             self.folder[name] = (target.get('path') or default + name).rstrip('/')
+            # `exclude:` of the manifest, relative to the target's folder: SwiftPM neither compiles nor bundles them.
+            self.excludes[name] = [os.path.normpath(os.path.join(self.folder[name], entry))
+                                   for entry in target.get('exclude', []) or []]
             names = []
             for dependency in target.get('dependencies', []):
                 for value in dependency.values():
@@ -215,6 +222,11 @@ class Graph:
             if path.startswith(folder) and (best is None or len(folder) > len(self.folder[best]) + 1):
                 best = name
         return best
+
+    def excluded(self, target, path):
+        """True when `path` (a file or folder of the repository) lies in what Package.swift excludes from `target`."""
+        path = path.rstrip('/')
+        return any(path == entry or path.startswith(entry + '/') for entry in self.excludes.get(target, ()))
 
     def source_target_of(self, path):
         """The non-test target whose folder holds `path`, or None."""
@@ -446,6 +458,9 @@ class Mapper:
         if not self.areas.has(target):
             selection.add(target, None, 'holds the changed file %s' % path)
             return
+        if self.graph.excluded(target, path):
+            selection.add(target, None, 'holds %s, which Package.swift excludes from it (data its tests read)' % path)
+            return
         area = self.areas.area_of(self.graph, target, path)
         if area is None:
             selection.add(target, None, 'holds %s, whose folder scripts/area-map.json does not list' % path)
@@ -516,16 +531,18 @@ class Mapper:
         return kind, flags
 
 
-def test_files(repo, folder, recursive):
-    """Swift files with tests under a folder (relative to the repository)."""
+def test_files(repo, graph, target, folder, recursive):
+    """Swift files with tests under a folder (relative to the repository) of `target`, less what Package.swift excludes
+    from the target: a fixture declaring tests is never compiled into it."""
     out = []
     base = os.path.join(repo, folder)
     for dirpath, dirnames, filenames in os.walk(base):
-        dirnames.sort()
+        relative = os.path.relpath(dirpath, repo)
+        dirnames[:] = sorted(d for d in dirnames if not graph.excluded(target, os.path.join(relative, d)))
         if not recursive and dirpath != base:
             continue
         for name in sorted(filenames):
-            if not name.endswith('.swift'):
+            if not name.endswith('.swift') or graph.excluded(target, os.path.join(relative, name)):
                 continue
             try:
                 with open(os.path.join(dirpath, name), encoding='utf-8', errors='replace') as handle:
@@ -561,12 +578,13 @@ def suites_of(repo, graph, selection, notes):
         areas = selection.targets[target]
         folder = graph.folder[target]
         if areas is None:
-            files = test_files(repo, folder, True)
+            files = test_files(repo, graph, target, folder, True)
             piece = re.escape(target) + '\\.'
         else:
             files = []
             for area in sorted(areas):
-                found = test_files(repo, folder if area == '(root)' else folder + '/' + area, area != '(root)')
+                found = test_files(repo, graph, target, folder if area == '(root)' else folder + '/' + area,
+                                   area != '(root)')
                 if not found:
                     notes.append('%s/%s holds no tests' % (target, area))
                 files.extend(found)
@@ -936,6 +954,10 @@ def admit(repo, paths, merge_base, graph, self_tests):
         target = graph.test_target_of(path) if path.startswith('Tests/') else None
         if target is None:
             continue
+        if graph.excluded(target, path):
+            plan.notes.append('%s is excluded from %s by Package.swift: data for another test, never compiled; not '
+                              'admitted' % (path, target))
+            continue
         if target in NOT_RUN:
             plan.not_run.append({'what': path, 'reason': NOT_RUN[target]})
             continue
@@ -960,10 +982,10 @@ def admit_support(repo, plan, graph, module, self_tests):
         target = graph.test_target_of(token)
         folder = graph.folder[target]
         if token.rstrip('/') == folder:
-            files = test_files(repo, folder, True)
+            files = test_files(repo, graph, target, folder, True)
             piece = re.escape(target) + '\\.'
         else:
-            files = test_files(repo, token.rstrip('/'), True) if token.endswith('/') else [token]
+            files = test_files(repo, graph, target, token.rstrip('/'), True) if token.endswith('/') else [token]
             piece = re.escape(target) + '\\.' + file_pattern(files)
         suite = SUITES.get(target, 'unit')
         plan.add(suite, piece, False, reason)

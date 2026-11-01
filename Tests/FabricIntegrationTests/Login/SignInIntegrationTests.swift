@@ -177,7 +177,7 @@ extension SignInIntegrationTests {
 
     /// "Sign in another device": `POST /login/get_token` completes tuwunel's UIA with the account password, and
     /// the token it returns signs a new device in through `m.login.token` exactly once; the same token a second
-    /// time is refused as wrong credentials.
+    /// time is refused as wrong credentials. Its lifetime is the one the server granted (`login_token_ttl`).
     @Test func generatedLoginTokenSignsInAnotherDeviceExactlyOnce() async throws {
         try await LoginEnvironment.with(variant: InstanceVariant(suite: "w43-login-token")) { env in
             // Arrange
@@ -199,7 +199,8 @@ extension SignInIntegrationTests {
 
             // Assert
             #expect(responder.asked.map(\.step) == [.collectPassword(.user(localpart))])
-            #expect(generated.expiresInMs > 0 && generated.expiresInMs <= 120_000)
+            #expect(generated.expiresInMs > 0)
+            #expect(generated.expiresInMs == TuwunelConfiguration.loginTokenLifetimeMs)
             #expect(session.userId == env.alice.userID)
             #expect(session.deviceId != env.alice.deviceID)
             #expect(owner == DeviceOwner(user: env.alice.userID.rawValue, device: session.deviceId.rawValue))
