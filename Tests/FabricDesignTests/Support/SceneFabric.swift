@@ -155,21 +155,6 @@ extension SceneFabric {
         }
     }
 
-    /// Waits until the account's store lists `device` of `user`, unless it holds `room` as unencrypted.
-    func waitForDevice(_ device: DeviceId, of user: UserId, beforeSendingIn room: RoomId) async throws(CorpusFailure) {
-        try await perform("device \(device.rawValue) of \(user.rawValue)") { session in
-            let account = session.surface.account
-            let reader = TrustReader(device: OwnDevice(user: account.userId, device: account.deviceId, account: account.key))
-            let facts = RoomFacts(account: account.userId)
-            try await self.scene.waitForStore("device \(device.rawValue) of \(user.rawValue)") { snapshot throws(StoreFailure) in
-                if case .unencrypted = try facts.encryption(of: room, in: snapshot) {
-                    return true
-                }
-                return try reader.deviceTrust(of: user, device: device, in: snapshot) != .unknown
-            }
-        }
-    }
-
     /// Accepts the request from the sheet the window shows for its flow.
     func acceptVerification(_ transaction: String) async throws(CorpusFailure) {
         try await perform("accept verification \(transaction)") { session in
