@@ -1133,7 +1133,8 @@ Rules and their checks:
   split them (CR-W13-54): `gallerySidecarHoldsEveryStateWithItsEdgesFillsAndSwatches` per sheet and appearance without
   drawing, `everyGalleryCellDrawsOverItsAppearancesBackground` per sheet, appearance and band (whole rows, at most
   600 pt) in memory, `galleryFileIsAnSRGBPNGAtScaleTwoBesideItsSidecar` for one written sheet,
-  `galleryBandsStackIntoTheWholeSheet` and `galleryBandsCutTheSheetAtRowsWithinTheirHeight`; their cases extend to the
+  `galleryBandsStackIntoTheWholeSheet`, `galleryBandHidesNothingThatDrawsIntoIt` and
+  `galleryBandsCutTheSheetAtRowsWithinTheirHeight`; their cases extend to the
   Reduce Transparency, inactive-window and scale-2 renders named above.
 
 ### 2.2 Typography
@@ -19430,7 +19431,7 @@ every set the surface's states belong to.
 
 | Surface | Package | Renders (sets) | Specific checks beyond the audits |
 |---------|---------|----------------|-----------------------------------|
-| Tokens, theme, components C28 to C70 | W14.16 | the gallery | `designTokensMatchTheSpecTables`, `customRolesHaveFourValues`, `tokensMatchReferenceMeasurements`, `textPairsMeetContrast`, `driftLimitsAdmitSlackAndRejectTheFirstRenders`, `darkCardIsNeutral`, `darkSelectionNoBrighterThanSlack`, `monogramHueIsStableAcrossRuns`, `transcriptScaleHasSevenStepsWithFourteenInTheMiddle`, `listFollowsTheSidebarSize`, the string table test, `fieldIsStatic`, `listWashMatchesTheField`, `displayOptionsAndKeyStateRedrawOnce`, `gallerySidecarHoldsEveryStateWithItsEdgesFillsAndSwatches`, `everyGalleryCellDrawsOverItsAppearancesBackground`, `galleryFileIsAnSRGBPNGAtScaleTwoBesideItsSidecar`, `galleryBandsStackIntoTheWholeSheet`, `galleryBandsCutTheSheetAtRowsWithinTheirHeight` |
+| Tokens, theme, components C28 to C70 | W14.16 | the gallery | `designTokensMatchTheSpecTables`, `customRolesHaveFourValues`, `tokensMatchReferenceMeasurements`, `textPairsMeetContrast`, `driftLimitsAdmitSlackAndRejectTheFirstRenders`, `darkCardIsNeutral`, `darkSelectionNoBrighterThanSlack`, `monogramHueIsStableAcrossRuns`, `transcriptScaleHasSevenStepsWithFourteenInTheMiddle`, `listFollowsTheSidebarSize`, the string table test, `fieldIsStatic`, `listWashMatchesTheField`, `displayOptionsAndKeyStateRedrawOnce`, `gallerySidecarHoldsEveryStateWithItsEdgesFillsAndSwatches`, `everyGalleryCellDrawsOverItsAppearancesBackground`, `galleryFileIsAnSRGBPNGAtScaleTwoBesideItsSidecar`, `galleryBandsStackIntoTheWholeSheet`, `galleryBandHidesNothingThatDrawsIntoIt`, `galleryBandsCutTheSheetAtRowsWithinTheirHeight` |
 | The harness | W14.17 | its self-test renders | `designCorpusSeedsEveryListedState`, `designCorpusScriptsMatchTuwunel`, `designSceneEndsQuiescent`, `renderMatrixCoversEveryStateTable`, `criticPacketNeverIncludesReferencesInTheRepository`, every audit's planted-mistake test, the cost measurement of 5.1 |
 | [S3] window, field, band, rail, cards | W14.3 | A, B, C, D, G, I, J, K, R, V | 3.3.7's list, `mainWindowGlassInventory`, `shellRendersRoleValues`, `shellGoesEdgeToEdgeBelowTheThreshold`, `edgeToEdgeAppliesAtEveryWidthWhenFloatingIsNotAllowed`, `fieldShowsOnlyInItsRegions`, `themeIsDataOnly`, `cardsCarryTheirSeparation`, `rightToLeftMirrorsTheShell`, `f6CyclesTheFiveRegions`; `GlassScreenCheck` items 1, 2, 3 and 8 |
 | [S4] list | W14.4 | A, C, F, H, I, K, R | 3.4.11's list, the unread-mark tests, `listPaneTextIsLightInBothModes`, the menu-parity renders |
