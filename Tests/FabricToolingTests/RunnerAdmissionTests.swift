@@ -377,6 +377,46 @@ struct RunnerAdmissionTests {
         #expect(plan.notes.contains { $0.hasPrefix("Tests/RecorderBetaTests/Support.swift declares no tests") })
     }
 
+    /// A changed file inside a folder Package.swift excludes from its test target (a lint fixture shaped like a test
+    /// file) is never compiled: it admits nothing, whatever `@Test` it declares, and the plan notes it as not
+    /// admitted, while the changed test file beside it is admitted as before.
+    @Test func changedExcludedFixtureAdmitsNothingAndItsNeighbourStillIs() throws {
+        // Arrange
+        let fixture = try AdmissionFixture.make(change: .excludedFixture)
+        let piece = #"RecorderBetaTests\.SharedNameTests(?:[/.]|$)"#
+
+        // Act
+        let plan = try fixture.plan()
+
+        // Assert
+        #expect(plan.runs == [AdmissionPlan.Run(suite: "unit", repeat: "^(?:\(piece))", judged: "^(?:\(piece))")])
+        #expect(plan.tests.map { "\($0.name) \($0.new)" } == ["same true"])
+        #expect(plan.refused.isEmpty && plan.notRun.isEmpty)
+        #expect(plan.notes == [
+            "\(AdmissionFixture.excludedFixture) is excluded from RecorderBetaTests by Package.swift: data for another test, "
+                + "never compiled; not admitted",
+        ])
+    }
+
+    /// A change holding an excluded fixture that declares tests is admitted when its real test passes every pass: no
+    /// pass is asked to run the fixture's tests, so none is refused as not run.
+    @Test func excludedFixtureDeclaringTestsLeavesTheAdmissionToTheRealTest() throws {
+        // Arrange
+        let fixture = try AdmissionFixture.make(change: .excludedFixture)
+        let environment = try fixture.streams(
+            repeat: AdmissionIteration.fast(20), contention: AdmissionIteration.fast(5), serial: AdmissionIteration.fast(3))
+
+        // Act
+        let run = try fixture.runner(["admit"], environment: environment)
+        let report = try fixture.admissionReport()
+
+        // Assert
+        #expect(run.status == 0, "\(run.standardError)")
+        #expect(report.admission?.verdict == "admitted")
+        #expect(report.admission?.refusals.isEmpty == true)
+        #expect(report.admission?.tests.map(\.name) == ["same"])
+    }
+
     /// Each changed suite goes to the suite of scripts/test.sh that runs it, or is refused or listed as not run: a
     /// CallsTests suite to `calls` alone, a WireBytes test of a unit target to `locale` alone and of a target suite to
     /// both, a Keychain or Gui test of a unit target is not run (it needs the owner), a LongTests suite is refused, and
@@ -697,13 +737,16 @@ enum AdmissionChange {
     /// The base declares `same()`; the change adds `added()` to its suite and a file-scope `loose()`, edits the helper,
     /// FabricTestTime and FabricTestOrphan.
     case mixed
+    /// The new test of `newTest`, and a file declaring `ClockUserTests.sleeps()` in RecorderBetaTests' excluded
+    /// Fixtures folder (``AdmissionFixture/excludedFixture``).
+    case excludedFixture
 }
 
 /// A throwaway repository for admission: ``RunnerStandIns`` with scripts/affected.py, a graph of its own and its
 /// self-tests file, committed on `develop`, and a change in the work tree. The graph holds three test-support modules,
 /// FabricTestTime (whose self-tests are `ClockSelfTests`), FabricTestOrphan and FabricOrphanTesting (both undeclared),
 /// and the test targets FabricCoreTests (`ClockSelfTests`, and `ImporterTests`, which uses the clock),
-/// RecorderBetaTests and FabricIntegrationTests (run by `integration`).
+/// RecorderBetaTests (whose `Fixtures` folder the manifest excludes) and FabricIntegrationTests (run by `integration`).
 struct AdmissionFixture {
     /// The stand-ins and their repository.
     let standIns: RunnerStandIns
@@ -721,7 +764,8 @@ struct AdmissionFixture {
           {"name": "FabricTestOrphan", "type": "regular", "dependencies": [], "path": null},
           {"name": "FabricOrphanTesting", "type": "regular", "dependencies": [], "path": null},
           {"name": "FabricCoreTests", "type": "test", "dependencies": [{"target": ["FabricTestTime", null]}], "path": null},
-          {"name": "RecorderBetaTests", "type": "test", "dependencies": [{"target": ["FabricTestTime", null]}], "path": null},
+          {"name": "RecorderBetaTests", "type": "test", "dependencies": [{"target": ["FabricTestTime", null]}], "path": null,
+           "exclude": ["Fixtures"]},
           {"name": "FabricIntegrationTests", "type": "test", "dependencies": [], "path": null}
         ]}
         """
@@ -736,6 +780,9 @@ struct AdmissionFixture {
         "Tests/RecorderBetaTests/Support.swift": "enum Support {}\n",
         "scripts/support-self-tests.txt": "FabricTestTime -> Tests/FabricCoreTests/ClockSelfTests.swift  # the fixture's self-tests\n",
     ]
+
+    /// A lint fixture shaped like a test file of another target, in RecorderBetaTests' excluded Fixtures folder.
+    static let excludedFixture = "Tests/RecorderBetaTests/Fixtures/lint/L17/bad-case/Tests/FabricCoreTests/ClockUserTests.swift"
 
     /// The Beta test file declaring `same()`, with `extra` inside the suite and `after` it.
     static func betaFile(extra: String = "", after: String = "") -> String {
@@ -784,6 +831,11 @@ struct AdmissionFixture {
                 "Tests/RecorderBetaTests/Support.swift": "enum Support { static let changed = 1 }\n",
                 "Sources/FabricTestTime/Clock.swift": "struct Clock { var ticks = 0 }\n",
                 "Sources/FabricTestOrphan/Orphan.swift": "struct Orphan { var changed = true }\n",
+            ]
+        case .excludedFixture:
+            [
+                "Tests/RecorderBetaTests/BetaTests.swift": betaFile(),
+                excludedFixture: "struct ClockUserTests {\n    @Test func sleeps() {}\n}\n",
             ]
         }
     }
