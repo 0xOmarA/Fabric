@@ -156,12 +156,10 @@ extension ComposerController: ComposerTextViewActions {
         autocomplete.visibility
     }
 
-    /// Whether a reply or edit is active.
+    /// Whether a reply, an edit or a thread started from the main timeline is active: anything but the composer's
+    /// resting mode, which Escape returns to.
     package var replyState: ReplyState {
-        switch model.mode {
-        case .reply, .edit: .replyingOrEditing
-        case .new, .thread: .none
-        }
+        model.mode == model.restingMode ? .none : .replyingOrEditing
     }
 
     /// Sends.

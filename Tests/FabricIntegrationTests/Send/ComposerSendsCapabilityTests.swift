@@ -1,0 +1,293 @@
+import FabricAPI
+import FabricAppRole
+import FabricCore
+import FabricJSON
+import FabricPresentation
+import FabricProtocol
+import FabricRichText
+import FabricRuntime
+import FabricStore
+import FabricSync
+import FabricTestHarness
+import FabricTestScratchTesting
+import Foundation
+import Testing
+
+/// What the composer's sends look like on tuwunel, through the app's production composition (`AppSurfaceScenario`; R086,
+/// R021, R009, R083, R084, R027): the server's copy of each event is the oracle, read by the account's other client or by
+/// the member it mentions.
+///
+/// Nothing waits on a clock: each wait is for the account's next commit (`CommitWait`), until the store holds what the
+/// next step needs (the room, a sent item's event ID, the remote echo placed in the thread's order).
+@MainActor
+@Suite(.serialized, .scratchDirectory, .reservedServerSlots(1))
+struct ComposerSendsCapabilityTests {
+    /// Two messages typed into a thread's composer: the second's fallback names the first, read from the thread's order
+    /// once the first's remote echo arrived, not the root.
+    @Test func secondThreadMessageFallsBackToTheFirst() async throws {
+        try await AppSurfaceScenario.with(InstanceVariant(suite: "a91-fallback"), user: "alice") { scenario in
+            // Arrange
+            let room = try await Self.room(of: scenario, inviting: [])
+            let root = try await Self.serverSide(scenario).send("where?", in: room)
+            try await Self.untilStored(scenario.surface, "the root") { snapshot throws(StoreFailure) in
+                try snapshot.lookup(root).isInterned ? true : nil
+            }
+            let composer = Self.composer(of: scenario, in: room, timeline: .thread(root: root))
+
+            // Act
+            let first = try await Self.send(RichContent.document(plainBody: "the cafe"), through: composer, scenario: scenario)
+            try await Self.untilStored(scenario.surface, "the first message in the thread") { snapshot throws(StoreFailure) in
+                try StoredThreadFallback.target(inThreadOf: root, in: snapshot) == .latest(first) ? true : nil
+            }
+            let second = try await Self.send(RichContent.document(plainBody: "at noon"), through: composer, scenario: scenario)
+            let served = try await Self.event(second, in: room, scenario: scenario)
+
+            // Assert
+            #expect(served.relation?["rel_type"] == "m.thread")
+            #expect(served.relation?["event_id"] == .string(root.rawValue))
+            #expect(served.relation?["is_falling_back"] == true)
+            #expect(served.relation?["m.in_reply_to"] == ["event_id": .string(first.rawValue)])
+        }
+    }
+
+    /// A file sent into a thread is a thread message on the server: the root's `m.thread` relations list it.
+    @Test func fileSentInAThreadIsListedByTheRootsThreadRelations() async throws {
+        try await AppSurfaceScenario.with(InstanceVariant(suite: "a92-thread-file"), user: "alice") { scenario in
+            // Arrange
+            let room = try await Self.room(of: scenario, inviting: [])
+            let root = try await Self.serverSide(scenario).send("photos here", in: room)
+            let sends = MediaSends(media: scenario.surface.media, sends: scenario.surface.sends)
+            let png = try #require(Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="))
+
+            // Act
+            let outcome = await sends.send(.bytes(png, name: "dot.png"), in: room, placement: .thread(root: root), caption: .none)
+            let file = try await Self.untilSent(scenario, in: room) { $0.kind == .message || $0.kind == .media }
+            let listed = try await Self.threadRelations(of: root, in: room, scenario: scenario)
+
+            // Assert
+            #expect(outcome == .sent)
+            #expect(listed.contains(file))
+        }
+    }
+
+    /// A pill of the sender and one of Bob: the server's event, as Bob reads it, mentions Bob alone.
+    @Test func sendingASelfPillOmitsOwnIdFromMentions() async throws {
+        try await AppSurfaceScenario.with(InstanceVariant(suite: "a93-self-pill"), user: "alice") { scenario in
+            // Arrange
+            let bob = try await scenario.instance.registerUser(prefix: "bob")
+            let room = try await Self.room(of: scenario, inviting: [bob.userID])
+            try await ServerSide(bob, at: scenario.instance.baseURL).join(room)
+            let composer = Self.composer(of: scenario, in: room, timeline: .main)
+            let draft = RichDocument(blocks: [
+                .paragraph([.mention(.user(scenario.user.userID), [.text("me")]), .text(" and "), .mention(.user(bob.userID), [.text("Bob")])])
+            ])
+
+            // Act
+            let sent = try await Self.send(draft, through: composer, scenario: scenario)
+            let served = try await Self.event(sent, in: room, as: bob, scenario: scenario)
+
+            // Assert
+            #expect(served.content["m.mentions"] == ["user_ids": [.string(bob.userID.rawValue)]])
+        }
+    }
+
+    /// A sticker from the production path is an `m.sticker` on the server with the pack image's body, info and url.
+    @Test func stickerSentThroughTheSendPathIsAStickerEvent() async throws {
+        try await AppSurfaceScenario.with(InstanceVariant(suite: "a95-sticker"), user: "alice") { scenario in
+            // Arrange
+            let room = try await Self.room(of: scenario, inviting: [])
+            let image = ImagePackImage(shortcode: "wave", url: try MxcUri("mxc://fabric.test/wave"), body: "Waving hand")
+            let sends = StickerSends(sends: scenario.surface.sends, fallback: RootThreadFallback(), capabilities: LiveCapabilities(.member))
+
+            // Act
+            let outcome = await sends.send(image, in: room, placement: .main)
+            let sticker = try await Self.untilSent(scenario, in: room) { $0.kind == .sticker }
+            let served = try await Self.event(sticker, in: room, scenario: scenario)
+
+            // Assert
+            #expect(outcome == .sent)
+            #expect(served.type == "m.sticker")
+            #expect(served.content["body"] == "Waving hand")
+            #expect(served.content["url"] == "mxc://fabric.test/wave")
+            #expect(served.content["info"] == .object(JSONObject()))
+        }
+    }
+
+    /// A location from a fixed source is an `m.location` on the server with the exact `geo_uri`.
+    @Test func locationSentThroughTheSendPathCarriesTheGeoURI() async throws {
+        try await AppSurfaceScenario.with(InstanceVariant(suite: "a95-location"), user: "alice") { scenario in
+            // Arrange
+            let room = try await Self.room(of: scenario, inviting: [])
+            let source = FixedLocationSource(.fix(LocationFix(latitude: 48.137_154, longitude: 11.576_124, altitude: .unknown, accuracy: 12)))
+            let sends = LocationSends(sends: scenario.surface.sends, source: source, fallback: RootThreadFallback(), capabilities: LiveCapabilities(.member))
+
+            // Act
+            let outcome = await sends.send(in: room, placement: .main)
+            let location = try await Self.untilSent(scenario, in: room) { $0.kind == .location }
+            let served = try await Self.event(location, in: room, scenario: scenario)
+
+            // Assert
+            #expect(outcome == .sent)
+            #expect(served.content["msgtype"] == "m.location")
+            #expect(served.content["geo_uri"] == "geo:48.137154,11.576124;u=12")
+        }
+    }
+
+    /// A pill of Bob notifies Bob: his `/notifications` lists the event as a highlight (`.m.rule.is_user_mention`).
+    @Test func mentionOfBobIsAHighlightInBobsNotifications() async throws {
+        try await AppSurfaceScenario.with(InstanceVariant(suite: "a97-highlight"), user: "alice") { scenario in
+            // Arrange
+            let bob = try await scenario.instance.registerUser(prefix: "bob")
+            let room = try await Self.room(of: scenario, inviting: [bob.userID])
+            try await ServerSide(bob, at: scenario.instance.baseURL).join(room)
+            let composer = Self.composer(of: scenario, in: room, timeline: .main)
+            let draft = RichDocument(blocks: [.paragraph([.text("hi "), .mention(.user(bob.userID), [.text("Bob")])])])
+
+            // Act
+            let sent = try await Self.send(draft, through: composer, scenario: scenario)
+            let notifications = try await Self.notifications(of: bob, scenario: scenario)
+
+            // Assert
+            #expect(notifications[sent] == true)
+        }
+    }
+
+    // MARK: Support
+
+    /// A room the account's other client creates, inviting `users`, once the app's store holds it.
+    static func room(of scenario: AppSurfaceScenario, inviting users: [UserId]) async throws -> RoomId {
+        let room = try await serverSide(scenario).createRoom(inviting: users)
+        try await untilStored(scenario.surface, "the room") { snapshot throws(StoreFailure) in
+            try snapshot.lookup(room).isInterned ? true : nil
+        }
+        return room
+    }
+
+    /// The account's other client.
+    static func serverSide(_ scenario: AppSurfaceScenario) -> ServerSide {
+        ServerSide(scenario.user, at: scenario.instance.baseURL)
+    }
+
+    /// The production composer of `room` on the scenario's surface, writing in `timeline`.
+    static func composer(of scenario: AppSurfaceScenario, in room: RoomId, timeline: ThreadSelection) -> ComposerModel {
+        ComposerModel(
+            room: room, own: scenario.user.userID, timeline: timeline, sender: scenario.surface.sends,
+            fallback: StoredThreadFallback(readers: scenario.surface.readers))
+    }
+
+    /// Sends `draft` through `composer` and returns the event the server gave it.
+    static func send(_ draft: RichDocument, through composer: ComposerModel, scenario: AppSurfaceScenario) async throws -> EventId {
+        guard case .sent(let transaction) = await composer.send(draft) else {
+            throw ComposerCapabilityError.notSent
+        }
+        return try await untilStored(scenario.surface, "the sent event") { snapshot throws(StoreFailure) -> EventId? in
+            guard case .found(let record) = try OutgoingRows.record(of: transaction, in: snapshot), case .sent(let event) = record.phase else {
+                return nil
+            }
+            return event
+        }
+    }
+
+    /// The event of the first outgoing item of `room` that `accept` takes, once the server gave it one.
+    static func untilSent(_ scenario: AppSurfaceScenario, in room: RoomId, where accept: @escaping @Sendable (OutgoingItem) -> Bool) async throws -> EventId {
+        let echoes = scenario.surface.echoes
+        guard
+            let event = await CommitWait.until(
+                feed: scenario.surface.feed,
+                { () async -> EventId? in
+                    guard let item = try? await echoes.echoes(in: room).first(where: accept), case .sent(let event) = item.phase else {
+                        return nil
+                    }
+                    return event
+                })
+        else {
+            throw ComposerCapabilityError.notSent
+        }
+        return event
+    }
+
+    /// The first value `read` finds, read now and after each of the account's commits.
+    @discardableResult
+    static func untilStored<Value: Sendable>(
+        _ surface: AccountSurface, _ what: String, _ read: @escaping @Sendable (borrowing ReadTransaction) throws(StoreFailure) -> Value?
+    ) async throws -> Value {
+        let readers = surface.readers
+        guard let found = await CommitWait.until(feed: surface.feed, { () async -> Value? in (try? await readers.read(read).value) ?? nil }) else {
+            throw CapabilityWaitError.stoppedWaiting(what)
+        }
+        return found
+    }
+
+    /// `event` of `room` as the server serves it to `reader` (the account's other client unless said otherwise).
+    static func event(_ event: EventId, in room: RoomId, as reader: TestAccount? = nil, scenario: AppSurfaceScenario) async throws -> ServedEvent {
+        let path = "/_matrix/client/v3/rooms/\(segment(room.rawValue))/event/\(segment(event.rawValue))"
+        let response = try await scenario.instance.request(RawAdminRequest(method: .get, path: path), as: reader ?? scenario.user)
+            .requiring(status: 200..<300, path: "event")
+        guard case .object(let served) = try response.document().root.value(), case .string(let type)? = served["type"],
+            case .object(let content)? = served["content"]
+        else {
+            throw ComposerCapabilityError.malformed
+        }
+        return ServedEvent(type: type, content: content)
+    }
+
+    /// The event IDs the server relates to `root` with `m.thread`.
+    static func threadRelations(of root: EventId, in room: RoomId, scenario: AppSurfaceScenario) async throws -> [EventId] {
+        let path = "/_matrix/client/v1/rooms/\(segment(room.rawValue))/relations/\(segment(root.rawValue))/m.thread"
+        let response = try await scenario.instance.request(RawAdminRequest(method: .get, path: path), as: scenario.user)
+            .requiring(status: 200..<300, path: "relations")
+        return try response.document().root.member("chunk").elements().map { try EventId(try $0.decode(String.self, at: "event_id")) }
+    }
+
+    /// Each event `account`'s `/notifications` lists, with whether it is a highlight.
+    static func notifications(of account: TestAccount, scenario: AppSurfaceScenario) async throws -> [EventId: Bool] {
+        let response = try await scenario.instance.request(RawAdminRequest(method: .get, path: "/_matrix/client/v3/notifications"), as: account)
+            .requiring(status: 200..<300, path: "notifications")
+        var found: [EventId: Bool] = [:]
+        for notification in try response.document().root.member("notifications").elements() {
+            let event = try EventId(try notification.member("event").decode(String.self, at: "event_id"))
+            let actions = try notification.member("actions").elements()
+            found[event] = actions.contains { action in
+                (try? action.decode(String.self, at: "set_tweak")) == "highlight" && (try? action.decode(Bool.self, at: "value")) != false
+            }
+        }
+        return found
+    }
+
+    /// `text` as one path segment.
+    static func segment(_ text: String) -> String {
+        text.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed.subtracting(CharacterSet(charactersIn: "/?#"))) ?? text
+    }
+}
+
+/// An event as the server serves it.
+struct ServedEvent: Sendable {
+    /// Its type.
+    let type: String
+    /// Its content.
+    let content: JSONObject
+
+    /// Its `m.relates_to`, when it has one.
+    var relation: JSONObject? {
+        guard case .object(let relation)? = content["m.relates_to"] else {
+            return nil
+        }
+        return relation
+    }
+}
+
+/// Why a composer capability test could not go on.
+enum ComposerCapabilityError: Error {
+    /// The send was not recorded or never went out.
+    case notSent
+    /// The server's answer was not an event.
+    case malformed
+}
+
+/// Whether an interning lookup found its identifier.
+extension InternLookup {
+    /// Whether the identifier is interned.
+    var isInterned: Bool {
+        if case .interned = self { true } else { false }
+    }
+}

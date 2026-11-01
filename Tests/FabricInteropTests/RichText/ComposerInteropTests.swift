@@ -14,10 +14,11 @@ import Testing
 /// The composer's text goes through `MarkdownShortcuts` (as typed) and `OutgoingText`; the resulting content
 /// is sent to tuwunel with the sender's token over raw HTTP (Fabric's send pipeline is a later package), and
 /// a nio user in the room reads the events back from tuwunel. nio's own event parser supplies `body`, and the
-/// spec's `m.room.message$m.text` schema (Python `jsonschema`) checks every event as received.
+/// spec's `m.room.message$m.text` schema (Python `jsonschema`) checks every event as received. The body is the visible
+/// text for every draft but a spoiler's, whose body is the spec's `[Spoiler]` fallback (`SpoilerInteropTests`).
 @Suite(.scratchDirectory) struct ComposerInteropTests {
-    /// The C98 corpus and a few formatted drafts, sent by Fabric and read by nio: nio receives exactly the
-    /// visible text as `body`, plain drafts carry no `format`, formatted drafts carry `matrix.to` links for
+    /// The C98 corpus and a few formatted drafts, none with a spoiler, sent by Fabric and read by nio: nio receives
+    /// exactly the visible text as `body`, plain drafts carry no `format`, formatted drafts carry `matrix.to` links for
     /// pills and the pill's user in `m.mentions`, and every event validates against the spec schema.
     ///
     /// The 100 KB run of `(` is typed in full by the unit test `adversarialComposerTextIsSentExactlyAsTyped`;

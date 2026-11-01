@@ -2,8 +2,8 @@ internal import FabricAPI
 package import FabricCore
 internal import FabricJSON
 package import FabricMedia
-package import FabricProtocol
-package import FabricPresentation
+internal import FabricProtocol
+internal import FabricPresentation
 package import FabricRichText
 package import FabricSync
 package import Foundation
