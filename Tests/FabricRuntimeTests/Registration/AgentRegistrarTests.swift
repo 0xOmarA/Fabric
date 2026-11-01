@@ -3,12 +3,13 @@ import FabricNotify
 import FabricRuntime
 import FabricStore
 import FabricTestScratchTesting
+import FabricTestTime
 import Testing
 
 /// PN-T22 and the rest of PN 1.2.3's registration state machine: the stamp names this copy before `register()`, so the
 /// agent launchd starts reads itself as the registered copy; verification accepts only a `running` agent of this build
 /// with a fresh instance and a live headless pid; not wanted means unregistered (R3-NOTIFICATIONS-01, R3-INTEGRITY-09).
-@Suite(.scratchDirectory, .timeLimit(.minutes(1)))
+@Suite(.scratchDirectory)
 struct AgentRegistrarTests {
     /// PN-T22: on a first registration, a moved bundle and a second copy, `register()` finds the stamp naming this
     /// copy's path and build, the agent it starts reads itself wanted, and the agent's `running` report is accepted.
@@ -47,11 +48,39 @@ struct AgentRegistrarTests {
         let launchd = rig.launchd(status: .notRegistered, agent: agent)
 
         // Act
-        let state = try await rig.registrar(launchd).reconcile()
+        let state = try await rig.reconcileThroughBothWindows(rig.registrar(launchd))
 
         // Assert
         #expect(state == .notRunning(.noLiveAgent))
         #expect(launchd.calls == ["register", "unregister", "register"])
+    }
+
+    /// PN 1.2.3 step 6 counts awake time: an agent that is never accepted is looked for during exactly the 10 s bound,
+    /// then unregistered and registered once more, and looked for again for exactly 10 s before
+    /// `notRunning(.noLiveAgent)`, with no poll left sleeping afterwards.
+    @Test func unacceptedAgentIsLookedForExactlyTheBoundAfterEachRegistration() async throws {
+        // Arrange
+        let rig = try await RegistrationRig.make()
+        try await rig.addAccount()
+        let launchd = rig.launchd(status: .notRegistered, agent: .dies)
+        let reconciling = await rig.startReconcile(rig.registrar(launchd))
+
+        // Act
+        await rig.time.advance(by: RegistrationRig.bound - .milliseconds(1))
+        let callsBeforeTheFirstBound = launchd.calls
+        await rig.time.advance(by: .milliseconds(1))
+        let callsAtTheFirstBound = launchd.calls
+        await rig.time.advance(by: RegistrationRig.bound - .milliseconds(1))
+        let sleepersBeforeTheSecondBound = rig.time.sleeperCount
+        await rig.time.advance(by: .milliseconds(1))
+        let state = try await reconciling.value.get()
+
+        // Assert
+        #expect(callsBeforeTheFirstBound == ["register"])
+        #expect(callsAtTheFirstBound == ["register", "unregister", "register"])
+        #expect(sleepersBeforeTheSecondBound == 1)
+        #expect(state == .notRunning(.noLiveAgent))
+        #expect(rig.time.sleeperCount == 0)
     }
 
     /// An in-place update keeps the bundle path: the new build re-registers over the old stamp, and the agent it starts
@@ -105,7 +134,7 @@ struct AgentRegistrarTests {
         let launchd = rig.launchd(status: .enabled, agent: .staysDormant(.dormantNoAccounts))
 
         // Act
-        let state = try await rig.registrar(launchd).reconcile()
+        let state = try await rig.reconcileThroughBothWindows(rig.registrar(launchd))
 
         // Assert
         #expect(launchd.calls == ["unregister", "register"])

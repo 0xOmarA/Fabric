@@ -308,7 +308,6 @@ Tests/FabricRuntimeTests/E2EECore/CryptoIngestTests.swift:failedRepairDoesNotBlo
 Tests/FabricRuntimeTests/E2EECore/KeysChangesTests.swift:keysChangesListingOwnUserAsLeftKeepsItTracked  # U-RT-STORE: per-test time limit; the watchdog is the hang guard
 Tests/FabricRuntimeTests/E2EECore/KeysChangesTests.swift:refusedKeysChangesDirtiesEveryTrackedUser  # U-RT-STORE: per-test time limit; the watchdog is the hang guard
 Tests/FabricRuntimeTests/E2EECore/KeysChangesTests.swift:restartedStreamAsksKeysChangesAndDirtiesOnlyListedUsers  # U-RT-STORE: per-test time limit; the watchdog is the hang guard
-Tests/FabricRuntimeTests/Registration/AgentRegistrarTests.swift:AgentRegistrarTests  # P-STORE-COUNTS: per-test time limit; the watchdog is the hang guard
 Tests/FabricRuntimeTests/Runtime/AccountReportsTests.swift:problemShownBeforeOpeningIsDelivered  # U-RT-UNIT: per-test time limit; the watchdog is the hang guard
 Tests/FabricRuntimeTests/Runtime/ActivationPermissionTests.swift:activationOfTheUIRoleRequestsAnUndecidedPermission  # U-RT-UNIT: per-test time limit; the watchdog is the hang guard
 Tests/FabricRuntimeTests/Runtime/CreationRecoveryTests.swift:aCreationThatFailsAfterItsCommitPointIsFinished  # U-RT-UNIT: per-test time limit; the watchdog is the hang guard
