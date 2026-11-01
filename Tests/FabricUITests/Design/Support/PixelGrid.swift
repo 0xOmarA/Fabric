@@ -163,6 +163,17 @@ struct PixelGrid: Equatable {
         return min(1, CGFloat(bytes[offset]) / CGFloat(alpha))
     }
 
+    /// The four stored bytes at (`x`, `y`) (premultiplied red, green, blue and alpha) as one `0xRRGGBBAA` word; 0
+    /// outside the grid. Two pixels with the same word have the same colour, so a scan compares words before it works
+    /// out a colour, which costs a division per channel.
+    func packed(x: Int, y: Int) -> UInt32 {
+        guard x >= 0, y >= 0, x < width, y < height else {
+            return 0
+        }
+        let offset = y * bytesPerRow + x * 4
+        return UInt32(bytes[offset]) << 24 | UInt32(bytes[offset + 1]) << 16 | UInt32(bytes[offset + 2]) << 8 | UInt32(bytes[offset + 3])
+    }
+
     /// The colour at (`x`, `y`) as `0xRRGGBB`, alpha left out.
     func hex(x: Int, y: Int) -> UInt32 {
         self[x: x, y: y].hex

@@ -83,6 +83,25 @@ package enum GalleryRenderer {
         }
     }
 
+    /// `band` of `sheet` laid out once in `appearance` and drawn twice: first with every view of the sheet visible,
+    /// clipped to the band (the rows of the whole sheet's drawing), then with the views outside the band hidden, as
+    /// `draw(_:appearance:band:)` draws it. A test compares the two to show that hiding the rest of the sheet changes
+    /// none of the band's pixels, without paying for a drawing of the whole sheet. Throws `noSuchBand` when the sheet
+    /// has fewer bands.
+    package static func drawBandBothWays(_ sheet: GallerySheet, appearance: DesignAppearance, band: GalleryBand) throws(GalleryRenderError) -> GalleryBandComparison {
+        try withSheet(sheet, appearance: appearance) { placed throws(GalleryRenderError) in
+            guard let region = band.region(in: placed.sidecar) else {
+                throw .noSuchBand(band.index)
+            }
+            let everyView = try bitmap(of: placed.view, in: region)
+            for view in placed.view.subviews where !view.frame.intersects(region) {
+                view.isHidden = true
+            }
+            let drawing = GalleryBandDrawing(sheet: sheet, appearance: appearance, sidecar: placed.sidecar, band: band, region: region, bitmap: try bitmap(of: placed.view, in: region))
+            return GalleryBandComparison(band: drawing, everyView: everyView)
+        }
+    }
+
     /// Encodes `drawing` as a PNG and writes it with its sidecar under `folder/gallery/`.
     package static func write(_ drawing: GalleryDrawing, into folder: URL) throws(GalleryRenderError) -> GalleryRender {
         guard let data = drawing.bitmap.representation(using: .png, properties: [:]) else {
@@ -300,6 +319,15 @@ package struct GalleryBandDrawing {
     package let region: CGRect
     /// The band drawn in sRGB, `GalleryRenderer.scale` pixels per point.
     package let bitmap: NSBitmapImageRep
+}
+
+/// One band drawn both ways by `GalleryRenderer.drawBandBothWays(_:appearance:band:)`.
+@MainActor
+package struct GalleryBandComparison {
+    /// The band drawn with the sheet's views outside it hidden, as `GalleryRenderer.draw(_:appearance:band:)` draws it.
+    package let band: GalleryBandDrawing
+    /// The same rectangle drawn first, with every view of the sheet visible: the band's rows of the whole drawing.
+    package let everyView: NSBitmapImageRep
 }
 
 /// One rendered sheet.

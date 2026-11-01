@@ -214,9 +214,9 @@ struct ComponentGalleryTests {
         window.contentView = nil
         window.close()
         let scale = grid.width / max(1, Int(sheet.bounds.width))
-        let background = grid.hex(x: 1, y: 1)
+        let background = grid.hex(x: 1, y: 1), word = grid.packed(x: 1, y: 1)
         let widest = (0..<grid.height).map { y in
-            Self.longestRun(in: grid, y: y, differingFrom: background)
+            Self.longestRun(in: grid, y: y, differingFrom: background, word: word)
         }.max { $0.count < $1.count }
 
         // Assert
@@ -226,11 +226,12 @@ struct ComponentGalleryTests {
         #expect(abs(CGFloat(line.upperBound + 1) / CGFloat(scale) - (sheet.bounds.width - FormSectionBreak.inset)) <= 1, "\(line)")
     }
 
-    /// The longest run of pixels in row `y` whose colour is not `background`.
-    static func longestRun(in grid: PixelGrid, y: Int, differingFrom background: UInt32) -> ClosedRange<Int> {
+    /// The longest run of pixels in row `y` whose colour is not `background`; `word`, the stored bytes of a pixel of
+    /// that colour (`PixelGrid.packed`), lets the scan skip such pixels without working their colour out.
+    static func longestRun(in grid: PixelGrid, y: Int, differingFrom background: UInt32, word: UInt32) -> ClosedRange<Int> {
         var best = 0...0, start: Int?
         for x in 0...grid.width {
-            let differs = x < grid.width && grid.hex(x: x, y: y) != background
+            let differs = x < grid.width && grid.packed(x: x, y: y) != word && grid.hex(x: x, y: y) != background
             switch (differs, start) {
             case (true, nil): start = x
             case (false, let first?):
@@ -293,64 +294,41 @@ struct ComponentGalleryTests {
     /// The text a render draws in place of AppKit's label fast path lands where the fast path puts it: with an opaque
     /// colour, whose double drawing does not show, the ink of a one-line, a centred, a truncated and a wrapped label at
     /// its fitting width, and of a one-line label at its intrinsic width, covers the same pixels within one pixel either
-    /// way (DESIGN.md 5.4).
-    @Test func offscreenLabelTextDrawsWhereTheFastPathDraws() throws {
+    /// way (DESIGN.md 5.4). One case per label.
+    @Test(arguments: FastPathLabel.allCases)
+    func offscreenLabelTextDrawsWhereTheFastPathDraws(for label: FastPathLabel) throws {
         // Arrange
-        let words = "Bring the extra rope for the second pitch, and the small cams too."
-        let makers: [() -> NSTextField] = [
-            { NSTextField(labelWithString: "No Conversation Selected") },
-            {
-                let field = NSTextField(labelWithString: "Messages you receive appear here.")
-                field.alignment = .center
-                return field
-            },
-            {
-                let field = NSTextField(labelWithString: words)
-                field.lineBreakMode = .byTruncatingTail
-                return field
-            },
-            {
-                let field = NSTextField(wrappingLabelWithString: words)
-                field.preferredMaxLayoutWidth = 200
-                return field
-            },
-        ]
-        let widths: [LabelWidth] = [.fitting, .fitting, .fitting, .fitting, .intrinsic]
+        let ways = [false, true]
 
         // Act
-        let pairs = try zip(makers + [makers[0]], widths).map { make, width -> [InkBox] in
-            try [false, true].map { replaced in
-                let sheet = SolidSheet(frame: CGRect(x: 0, y: 0, width: 260, height: 90))
-                let window = NSWindow(contentRect: sheet.frame, styleMask: [.borderless], backing: .buffered, defer: true)
-                window.isReleasedWhenClosed = false
-                window.appearance = DesignAppearance.dark.appearance
-                window.contentView = sheet
-                let field = make()
-                field.font = FabricFont.font(.bubbleBody)
-                field.textColor = SRGBValue(hex: 0xFFFFFF).color
-                let size = width == .fitting ? field.fittingSize : field.intrinsicContentSize
-                field.frame = CGRect(x: 10, y: 10, width: min(size.width, 200), height: size.height)
-                sheet.addSubview(field)
-                window.layoutIfNeeded()
-                sheet.layoutSubtreeIfNeeded()
-                if replaced {
-                    #expect(OffscreenLabels.prepareForCaching(sheet) == 1)
-                }
-                let rep = try GalleryRenderer.blankBitmap(size: sheet.bounds.size)
-                sheet.cacheDisplay(in: sheet.bounds, to: rep)
-                window.close()
-                return try Self.inkBox(in: PixelGrid(rep))
-            }
+        let boxes = try ways.map { replaced in
+            let sheet = SolidSheet(frame: CGRect(x: 0, y: 0, width: 260, height: 90))
+            let window = NSWindow(contentRect: sheet.frame, styleMask: [.borderless], backing: .buffered, defer: true)
+            window.isReleasedWhenClosed = false
+            window.appearance = DesignAppearance.dark.appearance
+            window.contentView = sheet
+            let field = label.field()
+            field.font = FabricFont.font(.bubbleBody)
+            field.textColor = SRGBValue(hex: 0xFFFFFF).color
+            let size = label.width == .fitting ? field.fittingSize : field.intrinsicContentSize
+            field.frame = CGRect(x: 10, y: 10, width: min(size.width, 200), height: size.height)
+            sheet.addSubview(field)
+            window.layoutIfNeeded()
+            sheet.layoutSubtreeIfNeeded()
+            let prepared = replaced ? OffscreenLabels.prepareForCaching(sheet) : 0
+            let rep = try GalleryRenderer.blankBitmap(size: sheet.bounds.size)
+            sheet.cacheDisplay(in: sheet.bounds, to: rep)
+            window.close()
+            return LabelInk(prepared: prepared, box: Self.inkBox(in: try PixelGrid(rep)))
         }
 
         // Assert
-        for (index, pair) in pairs.enumerated() {
-            let fastPath = pair[0], replaced = pair[1]
-            #expect(fastPath.maxX > fastPath.minX && fastPath.maxY > fastPath.minY, "\(index): no ink")
-            #expect(
-                abs(fastPath.minX - replaced.minX) <= 1 && abs(fastPath.maxX - replaced.maxX) <= 1 && abs(fastPath.minY - replaced.minY) <= 1
-                    && abs(fastPath.maxY - replaced.maxY) <= 1, "\(index): \(fastPath) vs \(replaced)")
-        }
+        let fastPath = boxes[0].box, replaced = boxes[1].box
+        #expect(boxes.map(\.prepared) == [0, 1])
+        #expect(fastPath.maxX > fastPath.minX && fastPath.maxY > fastPath.minY, "\(label): no ink")
+        #expect(
+            abs(fastPath.minX - replaced.minX) <= 1 && abs(fastPath.maxX - replaced.maxX) <= 1 && abs(fastPath.minY - replaced.minY) <= 1
+                && abs(fastPath.maxY - replaced.maxY) <= 1, "\(label): \(fastPath) vs \(replaced)")
     }
 
     /// `RRGGBBAA` of a value, as the sidecar writes it.
@@ -374,11 +352,10 @@ struct ComponentGalleryTests {
         return box
     }
 
-    /// A sheet's band, drawn with the cells outside it hidden, holds exactly the whole sheet's drawing in its rows,
-    /// for every band of a sheet of text and SwiftUI symbols and of one of bubbles with tails, selection and focus
-    /// rings: the bands, which tile the sheet, stack into the whole drawing, so the band render cases check the pixels
-    /// a render writes.
-    @Test(arguments: GalleryRenderCase.all.filter { [.emptyStates, .bubbleStates].contains($0.sheet) && $0.appearance == .highContrastDark })
+    /// A band of a sheet of text and SwiftUI symbols, drawn with the views outside it hidden, holds exactly the whole
+    /// sheet's drawing in its rows, for every band of the sheet: the bands, which tile the sheet, stack into the whole
+    /// drawing, so the band render cases check the pixels a render writes.
+    @Test(arguments: GalleryRenderCase.all.filter { $0.sheet == .emptyStates && $0.appearance == .highContrastDark })
     func galleryBandsStackIntoTheWholeSheet(of render: GalleryRenderCase) throws {
         // Arrange
         let whole = try PixelGrid(GalleryRenderer.draw(render.sheet, appearance: render.appearance).bitmap)
@@ -392,6 +369,27 @@ struct ComponentGalleryTests {
         let rows = whole.cropped(x: 0, y: Int(region.minY) * 2, width: whole.width, height: Int(region.height) * 2)
         #expect(rows != nil, "\(region) in \(whole.height / 2) pt")
         #expect(try PixelGrid(drawing.bitmap) == rows)
+    }
+
+    /// On the sheet of bubbles with tails, selection and focus rings, every band drawn with the views outside it
+    /// hidden holds exactly what the same rectangle holds with every view of the sheet drawing: nothing of a hidden
+    /// row (a tail, a ring, a shadow) reaches into the band, so hiding it drops no pixel of the whole drawing. The
+    /// rectangle drawn with every view is the band's rows of the whole drawing, which the stacking cases check on the
+    /// sheet of text and symbols.
+    @Test(arguments: GalleryRenderCase.all.filter { $0.sheet == .bubbleStates && $0.appearance == .highContrastDark })
+    func galleryBandHidesNothingThatDrawsIntoIt(of render: GalleryRenderCase) throws {
+        // Arrange
+        let sheet = render.sheet, appearance = render.appearance
+
+        // Act
+        let comparison = try GalleryRenderer.drawBandBothWays(sheet, appearance: appearance, band: render.band)
+
+        // Assert
+        let region = comparison.band.region
+        #expect(region == render.band.region(in: comparison.band.sidecar), "\(region)")
+        let hidden = try PixelGrid(comparison.band.bitmap), everyView = try PixelGrid(comparison.everyView)
+        #expect(hidden.width == Int(region.width) * 2 && hidden.height == Int(region.height) * 2, "\(region): \(hidden.width) x \(hidden.height) pixels")
+        #expect(hidden == everyView)
     }
 
     /// The bands cut a sheet at row tops, top to bottom without gaps or overlaps: each takes as many whole rows as fit
@@ -522,6 +520,57 @@ struct InkBox: CustomStringConvertible {
     var description: String {
         "x \(minX)...\(maxX) y \(minY)...\(maxY)"
     }
+}
+
+/// One label of the fast-path probe: how it is made and the width it is given.
+enum FastPathLabel: CaseIterable, Sendable {
+    /// A one-line label at its fitting width.
+    case oneLine
+    /// A centred one-line label at its fitting width.
+    case centred
+    /// A label truncated at its tail, at its fitting width.
+    case truncated
+    /// A wrapping label 200 pt wide, at its fitting width.
+    case wrapped
+    /// A one-line label at its intrinsic width.
+    case oneLineIntrinsic
+
+    /// Words long enough to truncate and wrap.
+    private static let words = "Bring the extra rope for the second pitch, and the small cams too."
+
+    /// A new field for the label, before its font, colour and frame are set.
+    @MainActor
+    func field() -> NSTextField {
+        switch self {
+        case .oneLine, .oneLineIntrinsic:
+            return NSTextField(labelWithString: "No Conversation Selected")
+        case .centred:
+            let field = NSTextField(labelWithString: "Messages you receive appear here.")
+            field.alignment = .center
+            return field
+        case .truncated:
+            let field = NSTextField(labelWithString: Self.words)
+            field.lineBreakMode = .byTruncatingTail
+            return field
+        case .wrapped:
+            let field = NSTextField(wrappingLabelWithString: Self.words)
+            field.preferredMaxLayoutWidth = 200
+            return field
+        }
+    }
+
+    /// The width the probe gives the field.
+    var width: LabelWidth {
+        self == .oneLineIntrinsic ? .intrinsic : .fitting
+    }
+}
+
+/// What one drawing of a fast-path label left: how many labels were prepared for caching first, and the ink's box.
+struct LabelInk {
+    /// Labels `OffscreenLabels.prepareForCaching` replaced before the drawing.
+    let prepared: Int
+    /// The box of the drawn ink, in pixels.
+    let box: InkBox
 }
 
 /// The width a label probe gives its field.

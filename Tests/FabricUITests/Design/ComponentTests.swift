@@ -156,13 +156,21 @@ struct ComponentTests {
     static func inkBands(in grid: PixelGrid, scale: CGFloat, background: SRGBValue) -> [InkBand] {
         var bands: [InkBand] = []
         var open: InkBand?
+        // The stored word of the last pixel found within the background's tolerance: most pixels are that one colour, so
+        // they are skipped without working their colour out.
+        var plain: UInt32?
         for y in 0...grid.height {
             var row: InkBand?
             if y < grid.height {
                 for x in 0..<grid.width {
+                    let word = grid.packed(x: x, y: y)
+                    guard word != plain else {
+                        continue
+                    }
                     let pixel = grid[x: x, y: y]
                     let value = SRGBValue(red: pixel.red, green: pixel.green, blue: pixel.blue)
                     guard abs(value.red - background.red) > 0.08 || abs(value.green - background.green) > 0.08 || abs(value.blue - background.blue) > 0.08 else {
+                        plain = word
                         continue
                     }
                     let point = CGFloat(x) / scale, top = CGFloat(y) / scale
