@@ -313,6 +313,25 @@ struct AffectedFixtureTests {
         #expect(result.selection == ["FabricIntegrationTests/Host"])
     }
 
+    /// A changed file inside a folder Package.swift excludes from an area-mapped target (a fixture shaped like a test
+    /// file, never compiled) selects the whole target, as data its tests read, not the area it lies in; and what it
+    /// declares routes the target to no suite of its own (a `CallsTests` suite there adds no `calls` run).
+    @Test func excludedFixtureSelectsItsWholeTargetAndNoSuiteOfItsOwn() throws {
+        // Arrange
+        let fixture = try AffectedFixture.make()
+        let path = "Tests/FabricIntegrationTests/Fixtures/Calls/VideoCallsTests.swift"
+        let url = fixture.root.appending(path: path)
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try "struct VideoCallsTests {\n    @Test func connects() {}\n}\n".write(to: url, atomically: true, encoding: .utf8)
+
+        // Act
+        let result = try fixture.map([path])
+
+        // Assert
+        #expect(result.selection == ["FabricIntegrationTests"])
+        #expect(result.suites == ["integration": #"^(?:FabricIntegrationTests\.)"#])
+    }
+
     /// The graph comes from the dump cached under the manifest's SHA-256: a manifest SwiftPM could not even evaluate
     /// maps through its cached dump, and no `swift package` call is made.
     @Test func cachedDumpOfTheManifestIsUsedWithoutEvaluatingIt() throws {
@@ -684,7 +703,8 @@ enum RunnerSuites {
 
 /// A throwaway repository with a graph of its own, for the mapper's rules and the runner's `affected` suite:
 /// FabricAccount and FabricSync (which depends on it), each with an area-mapped own test target; FabricIntegrationTests
-/// with the areas SyncEngine, Login and Host; FabricHost, which FabricIntegrationTests launches.
+/// with the areas SyncEngine, Login, Host and Fixtures (a folder the manifest excludes from it); FabricHost, which
+/// FabricIntegrationTests launches.
 struct AffectedFixture {
     /// The repository root.
     let root: URL
@@ -700,7 +720,8 @@ struct AffectedFixture {
           {"name": "FabricHost", "type": "executable", "dependencies": [{"byName": ["FabricSync", null]}], "path": null},
           {"name": "FabricAccountTests", "type": "test", "dependencies": [{"target": ["FabricAccount", null]}], "path": null},
           {"name": "FabricSyncTests", "type": "test", "dependencies": [{"target": ["FabricSync", null]}], "path": null},
-          {"name": "FabricIntegrationTests", "type": "test", "dependencies": [{"target": ["FabricSync", null]}], "path": null}
+          {"name": "FabricIntegrationTests", "type": "test", "dependencies": [{"target": ["FabricSync", null]}], "path": null,
+           "exclude": ["Fixtures"]}
         ]}
         """
 
@@ -708,7 +729,9 @@ struct AffectedFixture {
     static let areaMap = """
         {"targets": {
           "FabricSyncTests": {"areas": {"SyncEngine": ["FabricSync/Engine"], "Login": ["FabricAccount"], "(root)": []}},
-          "FabricIntegrationTests": {"areas": {"SyncEngine": ["FabricSync/Engine"], "Login": ["FabricAccount"], "Host": ["FabricHost"]}}
+          "FabricIntegrationTests": {
+            "areas": {"SyncEngine": ["FabricSync/Engine"], "Login": ["FabricAccount"], "Host": ["FabricHost"], "Fixtures": []}
+          }
         }}
         """
 
