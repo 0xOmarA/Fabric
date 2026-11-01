@@ -28,12 +28,10 @@ struct LintRoot {
             environment: environment)
     }
 
-    /// Runs git in the root with a fixed identity, failing the test's setup when git fails.
+    /// Runs git in the root with the fixed identity and configuration of ``Tooling/gitIsolation``, failing the
+    /// test's setup when git fails.
     func git(_ arguments: [String]) throws {
-        let result = try Tooling.run(
-            URL(filePath: "/usr/bin/git"),
-            arguments: ["-C", url.path(percentEncoded: false), "-c", "user.name=Lint", "-c", "user.email=lint@example.invalid"]
-                + arguments)
+        let result = try Tooling.run(URL(filePath: "/usr/bin/git"), arguments: ["-C", url.path(percentEncoded: false)] + arguments)
         guard result.status == 0 else {
             throw ToolingError.scratchSetupFailed("git \(arguments.joined(separator: " ")): \(result.standardError)")
         }
