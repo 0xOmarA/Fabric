@@ -76,10 +76,7 @@ package enum GalleryRenderer {
             guard let region = band.region(in: placed.sidecar) else {
                 throw .noSuchBand(band.index)
             }
-            for view in placed.view.subviews where !view.frame.intersects(region) {
-                view.isHidden = true
-            }
-            return GalleryBandDrawing(sheet: sheet, appearance: appearance, sidecar: placed.sidecar, band: band, region: region, bitmap: try bitmap(of: placed.view, in: region))
+            return try bandDrawing(of: placed, sheet: sheet, appearance: appearance, band: band, region: region)
         }
     }
 
@@ -94,12 +91,21 @@ package enum GalleryRenderer {
                 throw .noSuchBand(band.index)
             }
             let everyView = try bitmap(of: placed.view, in: region)
-            for view in placed.view.subviews where !view.frame.intersects(region) {
-                view.isHidden = true
-            }
-            let drawing = GalleryBandDrawing(sheet: sheet, appearance: appearance, sidecar: placed.sidecar, band: band, region: region, bitmap: try bitmap(of: placed.view, in: region))
+            let drawing = try bandDrawing(of: placed, sheet: sheet, appearance: appearance, band: band, region: region)
             return GalleryBandComparison(band: drawing, everyView: everyView)
         }
+    }
+
+    /// `region` (`band`'s rectangle) of the placed sheet drawn with the sheet's backgrounds, captions and components
+    /// that lie wholly outside it hidden, the one band drawing both `draw(_:appearance:band:)` and
+    /// `drawBandBothWays(_:appearance:band:)` make.
+    private static func bandDrawing(
+        of placed: PlacedSheet, sheet: GallerySheet, appearance: DesignAppearance, band: GalleryBand, region: CGRect
+    ) throws(GalleryRenderError) -> GalleryBandDrawing {
+        for view in placed.view.subviews where !view.frame.intersects(region) {
+            view.isHidden = true
+        }
+        return GalleryBandDrawing(sheet: sheet, appearance: appearance, sidecar: placed.sidecar, band: band, region: region, bitmap: try bitmap(of: placed.view, in: region))
     }
 
     /// Encodes `drawing` as a PNG and writes it with its sidecar under `folder/gallery/`.
