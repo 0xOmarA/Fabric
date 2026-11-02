@@ -7,7 +7,10 @@ internal import Foundation
 /// stops, continues or exits, so a stop or resume is awaited instead of polled; `clonefile(2)` clones a template
 /// database folder in one call instead of spawning `cp -c -R`; `proc_listchildpids` lists a process's children into a
 /// buffer instead of spawning `ps`; `kevent` registers and waits for a process's fork through a `struct kevent`, so a
-/// test waits for a process another one started as an event. The values leave the file as plain Swift enums.
+/// test waits for a process another one started as an event; `connect`, `poll`, `send`, `recv`, `getsockname` and
+/// `setsockopt` take a `sockaddr_in`, a `pollfd`, byte buffers and option values through pointers, so the harness's raw
+/// loopback clients (`LoopbackConnection`) reach a port on a socket of their own. The values leave the file as plain
+/// Swift enums.
 enum KernelCalls {
     /// The state of process `pid` in the kernel's process table.
     static func status(of pid: Int32) -> ProcessStatus {
@@ -127,6 +130,107 @@ extension KernelCalls {
 }
 
 extension KernelCalls {
+    /// Connects a new TCP socket to `127.0.0.1:port` from a port the kernel picks, without `SIGPIPE` and
+    /// non-blocking: the socket and its local port, or `nil` with the socket closed when the connect was refused or
+    /// failed. The connect itself blocks the calling thread until the kernel decided it.
+    static func connectLoopback(to port: UInt16) -> LoopbackSocket? {
+        let descriptor = socket(AF_INET, SOCK_STREAM, 0)
+        guard descriptor >= 0 else {
+            return nil
+        }
+        var noSignal: Int32 = 1
+        var address = sockaddr_in()
+        address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+        address.sin_family = sa_family_t(AF_INET)
+        address.sin_port = port.bigEndian
+        address.sin_addr = in_addr(s_addr: UInt32(0x7F00_0001).bigEndian)
+        let length = socklen_t(MemoryLayout<sockaddr_in>.size)
+        guard unsafe setsockopt(descriptor, SOL_SOCKET, SO_NOSIGPIPE, &noSignal, socklen_t(MemoryLayout<Int32>.size)) == 0,
+            fcntl(descriptor, F_SETFL, fcntl(descriptor, F_GETFL) | O_NONBLOCK) == 0
+        else {
+            close(descriptor)
+            return nil
+        }
+        let started = withUnsafePointer(to: &address) {
+            unsafe $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { unsafe connect(descriptor, $0, length) }
+        }
+        guard started == 0 || errno == EINPROGRESS || errno == EINTR, connectSucceeded(descriptor),
+            let local = localPort(of: descriptor)
+        else {
+            close(descriptor)
+            return nil
+        }
+        return LoopbackSocket(descriptor: descriptor, localPort: local)
+    }
+
+    /// Blocks the calling thread until the connect `socket` started is decided, and answers whether it succeeded.
+    private static func connectSucceeded(_ socket: Int32) -> Bool {
+        var watched = pollfd(fd: socket, events: Int16(POLLOUT), revents: 0)
+        while unsafe poll(&watched, 1, -1) < 0 {
+            guard errno == EINTR else {
+                return false
+            }
+        }
+        var failure: Int32 = 0
+        var length = socklen_t(MemoryLayout<Int32>.size)
+        return unsafe getsockopt(socket, SOL_SOCKET, SO_ERROR, &failure, &length) == 0 && failure == 0
+    }
+
+    /// The port of `127.0.0.1` that `socket` is bound to.
+    private static func localPort(of socket: Int32) -> UInt16? {
+        var address = sockaddr_in()
+        var length = socklen_t(MemoryLayout<sockaddr_in>.size)
+        let named = withUnsafeMutablePointer(to: &address) {
+            unsafe $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { unsafe getsockname(socket, $0, &length) }
+        }
+        return named == 0 ? UInt16(bigEndian: address.sin_port) : nil
+    }
+
+    /// Blocks the calling thread until `socket` can be read, or with `writing` also written, or has ended; `nil` when
+    /// the wait itself failed. An ended connection counts as both, so the next read or write sees the end.
+    static func awaitTransfer(on socket: Int32, writing: Bool) -> SocketReadiness? {
+        var watched = pollfd(fd: socket, events: Int16(POLLIN) | (writing ? Int16(POLLOUT) : 0), revents: 0)
+        while unsafe poll(&watched, 1, -1) < 0 {
+            guard errno == EINTR else {
+                return nil
+            }
+        }
+        let ended = watched.revents & Int16(POLLERR | POLLHUP) != 0
+        return SocketReadiness(
+            readable: ended || watched.revents & Int16(POLLIN) != 0, writable: ended || watched.revents & Int16(POLLOUT) != 0)
+    }
+
+    /// Writes as much of `bytes` from `offset` on as `socket` takes now.
+    static func transmit(_ bytes: [UInt8], from offset: Int, on socket: Int32) -> SocketSend {
+        let sent = bytes.withUnsafeBytes { unsafe send(socket, $0.baseAddress.map { unsafe $0 + offset }, bytes.count &- offset, 0) }
+        guard sent < 0 else {
+            return .sent(sent)
+        }
+        return errno == EAGAIN || errno == EINTR ? .wouldBlock : .failed
+    }
+
+    /// Reads what arrived on `socket`, up to 64 KiB.
+    static func receive(on socket: Int32) -> SocketReceive {
+        var chunk = [UInt8](repeating: 0, count: 65_536)
+        let count = chunk.withUnsafeMutableBytes { unsafe recv(socket, $0.baseAddress, $0.count, 0) }
+        guard count <= 0 else {
+            return .received(Array(chunk.prefix(count)))
+        }
+        return count < 0 && (errno == EAGAIN || errno == EINTR) ? .wouldBlock : .ended
+    }
+
+    /// Closes `socket`; `resetting` closes it with a reset, so its port is free at once (no `TIME_WAIT`, no
+    /// `LAST_ACK`).
+    static func closeSocket(_ socket: Int32, resetting: Bool) {
+        if resetting {
+            var abort = linger(l_onoff: 1, l_linger: 0)
+            _ = unsafe setsockopt(socket, SOL_SOCKET, SO_LINGER, &abort, socklen_t(MemoryLayout<linger>.size))
+        }
+        close(socket)
+    }
+}
+
+extension KernelCalls {
     /// The `NOTE_FORK` flag of a process event.
     fileprivate static let forkEvent = UInt32(truncatingIfNeeded: NOTE_FORK)
     /// The `NOTE_EXIT` flag of a process event.
@@ -157,6 +261,42 @@ enum ChildStateOutcome: Sendable, Equatable {
     case reached(ChildStateChange)
     /// The child exited (or was already reaped) instead.
     case gone
+}
+
+/// A connected loopback socket (`KernelCalls.connectLoopback(to:)`).
+struct LoopbackSocket: Sendable, Equatable {
+    /// The socket, non-blocking.
+    let descriptor: Int32
+    /// The port of `127.0.0.1` the kernel picked for it.
+    let localPort: UInt16
+}
+
+/// What a socket can do now (`KernelCalls.awaitTransfer(on:writing:)`).
+struct SocketReadiness: Sendable, Equatable {
+    /// A read finds bytes or the end.
+    let readable: Bool
+    /// A write takes bytes or finds the end.
+    let writable: Bool
+}
+
+/// How a write to a socket went (`KernelCalls.transmit(_:from:on:)`).
+enum SocketSend: Sendable, Equatable {
+    /// This many bytes went out.
+    case sent(Int)
+    /// The socket took nothing now.
+    case wouldBlock
+    /// The connection is closed or reset.
+    case failed
+}
+
+/// How a read from a socket went (`KernelCalls.receive(on:)`).
+enum SocketReceive: Sendable, Equatable {
+    /// These bytes arrived.
+    case received([UInt8])
+    /// Nothing arrived yet.
+    case wouldBlock
+    /// The other side closed the connection, or it failed.
+    case ended
 }
 
 /// The result of a `clonefile(2)` call.

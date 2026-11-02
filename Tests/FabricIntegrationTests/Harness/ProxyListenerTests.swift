@@ -1,6 +1,5 @@
 import FabricJSON
 import Foundation
-import Network
 import Testing
 
 import FabricTestHarness
@@ -268,29 +267,28 @@ struct ProxyListenerTests {
     }
 
     /// The canned upstream answers a request naming another authority than its own address, without Fetch metadata,
-    /// 421 and lists it apart without logging or routing it, so its log holds only what the proxy forwarded. The
-    /// stray's connect first finds its source address pair in use (`EADDRINUSE`), as heavy loopback traffic sometimes
-    /// leaves it, and waits: restarted once the port is free, the request goes out and is listed exactly once, and
-    /// while it waited it was a pending wait of its own.
-    @Test func cannedUpstreamAnswersAStrayForAnotherAuthority421AndListsItOnceAfterItsConnectWaited() async throws {
+    /// 421 and lists it apart without logging or routing it, so its log holds only what the proxy forwarded. It listens
+    /// on a former peer port (`FormerPeerPort`), as the kernel's recycled ports often make it, to which
+    /// Network.framework refuses this process every connection: the stray still reaches it and is listed exactly once,
+    /// and the test's own request is answered and the only one logged.
+    @Test func cannedUpstreamAnswersAStrayForAnotherAuthority421AndListsItOnceOnAFormerPeerPort() async throws {
         // Arrange
-        let upstream = try await CannedUpstream.start(routes: [ListenerFixture.versionsRoute])
+        let former = try await FormerPeerPort.make()
+        let upstream = try await CannedUpstream.start(routes: [ListenerFixture.versionsRoute], on: former.port)
         let port = try #require(upstream.url.port)
 
         // Act
-        let stray = try await TakenPortStray.send(
-            path: ListenerFixture.versionsPath, authority: "localhost:\(port)", to: upstream)
+        let stray = await StrayRequest.send(
+            path: ListenerFixture.versionsPath, authority: "localhost:\(port)", to: upstream.url)
         let own = try await HarnessHTTP(baseURL: upstream.url).send(ListenerFixture.versions)
         let logged = upstream.requests
         let strays = upstream.strays
         upstream.stop()
+        former.listener.stop()
 
         // Assert
-        #expect(stray.outcome == .answered(status: 421))
-        #expect(stray.restartErrors.first == .posix(.EADDRINUSE))
-        #expect(stray.restartErrors.allSatisfy { $0 == .posix(.EADDRINUSE) })
-        #expect(stray.waitsAtTheFirstRestart == ["127.0.0.1:\(port) to answer the stray GET \(ListenerFixture.versionsPath)"])
-        #expect(stray.waitsAfterTheAnswer.isEmpty)
+        #expect(port == Int(former.port))
+        #expect(stray == .answered(status: 421))
         #expect(own.status == 200)
         #expect(logged.map(\.path) == [ListenerFixture.versionsPath])
         #expect(strays.filter { $0.hasSuffix(ListenerFixture.versionsPath) } == ["GET \(ListenerFixture.versionsPath)"])
@@ -326,28 +324,27 @@ struct ProxyListenerTests {
     }
 
     /// The canned upstream answers a probe of its own address from Node's `fetch` 421 and lists it apart, without
-    /// logging or routing it. The probe's connect first finds its source address pair in use (`EADDRINUSE`) and
-    /// waits: restarted once the port is free, the probe goes out and is listed exactly once, and while it waited it
-    /// was a pending wait of its own.
-    @Test func cannedUpstreamAnswersAFetchProbeOfItsOwnAddress421AndListsItOnceAfterItsConnectWaited() async throws {
+    /// logging or routing it. It listens on a former peer port (`FormerPeerPort`), to which Network.framework refuses
+    /// this process every connection: the probe still reaches it and is listed exactly once, and the test's own
+    /// request is answered and the only one logged.
+    @Test func cannedUpstreamAnswersAFetchProbeOfItsOwnAddress421AndListsItOnceOnAFormerPeerPort() async throws {
         // Arrange
-        let upstream = try await CannedUpstream.start(routes: [ListenerFixture.versionsRoute])
+        let former = try await FormerPeerPort.make()
+        let upstream = try await CannedUpstream.start(routes: [ListenerFixture.versionsRoute], on: former.port)
         let port = try #require(upstream.url.port)
 
         // Act
-        let stray = try await TakenPortStray.send(
-            path: ListenerFixture.probePath, authority: "127.0.0.1:\(port)", headers: StrayRequest.nodeFetch, to: upstream)
+        let stray = await StrayRequest.send(
+            path: ListenerFixture.probePath, authority: "127.0.0.1:\(port)", headers: StrayRequest.nodeFetch, to: upstream.url)
         let own = try await HarnessHTTP(baseURL: upstream.url).send(ListenerFixture.versions)
         let logged = upstream.requests
         let strays = upstream.strays
         upstream.stop()
+        former.listener.stop()
 
         // Assert
-        #expect(stray.outcome == .answered(status: 421))
-        #expect(stray.restartErrors.first == .posix(.EADDRINUSE))
-        #expect(stray.restartErrors.allSatisfy { $0 == .posix(.EADDRINUSE) })
-        #expect(stray.waitsAtTheFirstRestart == ["127.0.0.1:\(port) to answer the stray GET \(ListenerFixture.probePath)"])
-        #expect(stray.waitsAfterTheAnswer.isEmpty)
+        #expect(port == Int(former.port))
+        #expect(stray == .answered(status: 421))
         #expect(own.status == 200)
         #expect(logged.map(\.path) == [ListenerFixture.versionsPath])
         #expect(strays.filter { $0.hasSuffix(ListenerFixture.probePath) } == ["GET \(ListenerFixture.probePath)"])
@@ -565,32 +562,5 @@ struct ListenerFixture: Sendable {
         }
         await proxy.stop()
         upstream.stop()
-    }
-}
-
-/// A stray request sent from a loopback port that a listener of its own holds (`TakenSourcePort`), so its connect finds
-/// the source address pair in use and waits; the first restart of the connect frees the port.
-struct TakenPortStray: Sendable {
-    /// How the stray ended.
-    let outcome: StrayOutcome
-    /// The error of each restart of the connect, in order.
-    let restartErrors: [NWError]
-    /// The pending waits naming the upstream's port at the connect's first restart; `nil` when it never restarted.
-    let waitsAtTheFirstRestart: [String]?
-    /// The pending waits naming the upstream's port once the stray ended.
-    let waitsAfterTheAnswer: [String]
-
-    /// Sends `GET path` with `Host: authority` and `headers` to `upstream` from a taken source port.
-    static func send(
-        path: String, authority: String, headers: [String: String] = [:], to upstream: CannedUpstream
-    ) async throws -> TakenPortStray {
-        let port = try #require(upstream.url.port)
-        let taken = try await TakenSourcePort.take(toward: port)
-        let outcome = await StrayRequest.send(
-            path: path, authority: authority, headers: headers, from: taken.port, to: upstream.url, restarting: taken.restarting)
-        taken.release()
-        return TakenPortStray(
-            outcome: outcome, restartErrors: taken.errors, waitsAtTheFirstRestart: taken.waitsAtTheFirstRestart,
-            waitsAfterTheAnswer: LoopbackWaits.naming(port: port))
     }
 }

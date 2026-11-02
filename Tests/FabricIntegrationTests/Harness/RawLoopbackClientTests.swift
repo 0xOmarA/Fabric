@@ -1,103 +1,100 @@
+import FabricTestScratchTesting
 import Foundation
-import Network
-import Synchronization
 import Testing
 
-@testable import FabricTestHarness
+import FabricTestHarness
 
-/// Self-tests of the raw loopback clients of the harness, `StrayRequest` and the upload of `RawUpload`: which waiting
-/// connects they restart (`WaitingConnect`), and that a request to a port nothing listens on ends at once without an
-/// answer. Neither has a deadline, so a refused connect they restarted would repeat for good: every test's restart
-/// hook ends the client on a restart it does not expect, which then fails the test instead of hanging it.
-struct RawLoopbackClientTests {
-    /// A waiting connect is restarted only while nothing was sent and only when its source address pair was in use; a
-    /// refused connect, any other error and a connection that already sent its request end.
-    @Test func waitingConnectRestartsOnlyAnUnsentConnectWhoseSourceAddressPairIsInUse() {
+/// Self-tests of the raw loopback clients of the harness, `StrayRequest` and the upload of `RawUpload`, on the port
+/// that broke them while they ran on Network.framework: a former peer port (`FormerPeerPort`), to which that framework
+/// refuses this process every connection with `EADDRINUSE`. A request there reaches a server that listens, and ends
+/// without an answer as soon as its connect is refused when nothing does. Neither client has a deadline: each is a
+/// pending wait of its own while it waits (the stray's is checked by the fault proxy's black-hole test, the upload's
+/// here, behind the same black hole).
+@Suite(.scratchDirectory) struct RawLoopbackClientTests {
+    /// A stray to a former peer port nothing listens on ends without an answer once its connect is refused, and its
+    /// wait is over when it returned.
+    @Test func strayToAFormerPeerPortNothingListensOnEndsWithoutAnAnswer() async throws {
         // Arrange
-        let ending: [NWError] = [
-            .posix(.ECONNREFUSED), .posix(.ECONNRESET), .posix(.ETIMEDOUT), .posix(.ENETDOWN), .posix(.EADDRNOTAVAIL),
-            .dns(-65_554), .tls(-9_806),
-        ]
+        let former = try await FormerPeerPort.make()
+        let url = try #require(URL(string: "http://127.0.0.1:\(former.port)"))
 
         // Act
-        let unsentInUse = WaitingConnect(.posix(.EADDRINUSE), sent: false)
-        let sentInUse = WaitingConnect(.posix(.EADDRINUSE), sent: true)
-        let others = ending.map { WaitingConnect($0, sent: false) }
-        let othersSent = ending.map { WaitingConnect($0, sent: true) }
-
-        // Assert
-        #expect(unsentInUse == .restart)
-        #expect(sentInUse == .end)
-        #expect(others == Array(repeating: .end, count: ending.count))
-        #expect(othersSent == Array(repeating: .end, count: ending.count))
-    }
-
-    /// A stray to a loopback port nothing listens on ends without an answer as soon as its connect is refused: the
-    /// refusal is never restarted, and the stray's wait is over once it returned.
-    @Test func strayToAPortNothingListensOnEndsWithoutAnAnswerAndItsRefusalIsNeverRestarted() async throws {
-        // Arrange
-        let port = try await PortReservation.reserve()
-        let url = try #require(URL(string: "http://127.0.0.1:\(port)"))
-        let restarts = RefusedConnectRestarts()
-
-        // Act
-        let stray = await StrayRequest.send(
-            path: "/stray-to-a-closed-port", authority: "127.0.0.1:\(port)", to: url, restarting: restarts.restarting)
+        let stray = await StrayRequest.send(path: "/stray-to-a-closed-port", authority: "127.0.0.1:\(former.port)", to: url)
+        let waitsAfter = LoopbackWaits.naming(port: Int(former.port))
+        former.listener.stop()
 
         // Assert
         #expect(stray == .noAnswer)
-        #expect(restarts.afterAnotherError.isEmpty)
-        #expect(LoopbackWaits.naming(port: Int(port)).isEmpty)
+        #expect(waitsAfter.isEmpty)
     }
 
-    /// An upload whose connect first finds its source port taken waits, is restarted once the port is free and is
-    /// answered: the server got it once, whole, and while it waited it was a pending wait of its own.
-    @Test func uploadFromATakenSourcePortIsRestartedSentOnceAndAnswered() async throws {
+    /// An upload to a server listening on a former peer port reaches it once, whole, and gets its answer, and the
+    /// upload's wait is over when it returned.
+    @Test func uploadToAFormerPeerPortIsSentOnceWholeAndAnswered() async throws {
         // Arrange
-        let upstream = try await CannedUpstream.start(routes: [
-            CannedRoute(method: .post, path: "/upload", response: CannedResponse(status: 413))
-        ])
+        let former = try await FormerPeerPort.make()
+        let upstream = try await CannedUpstream.start(
+            routes: [CannedRoute(method: .post, path: "/upload", response: CannedResponse(status: 413))], on: former.port)
         let port = try #require(upstream.url.port)
-        let taken = try await TakenSourcePort.take(toward: port)
 
         // Act
-        let upload = await RawUpload.send(
-            path: "/upload", bodyBytes: 64, token: "token-of-the-upload", from: taken.port, to: upstream.url,
-            restarting: taken.restarting)
-        taken.release()
+        let upload = await RawUpload.send(path: "/upload", bodyBytes: 64, token: "token-of-the-upload", to: upstream.url)
         let logged = upstream.requests
         let waitsAfter = LoopbackWaits.naming(port: port)
         upstream.stop()
+        former.listener.stop()
 
         // Assert
+        #expect(port == Int(former.port))
         #expect(upload == .answered(status: 413))
-        #expect(taken.errors.first == .posix(.EADDRINUSE))
-        #expect(taken.errors.allSatisfy { $0 == .posix(.EADDRINUSE) })
-        #expect(taken.waitsAtTheFirstRestart == ["127.0.0.1:\(port) to answer the upload POST /upload"])
-        #expect(waitsAfter.isEmpty)
         #expect(logged.map(\.method) == ["POST"])
         #expect(logged.map(\.path) == ["/upload"])
-        #expect(logged.map(\.body.count) == [64])
+        #expect(logged.map(\.body) == [[UInt8](repeating: 0, count: 64)])
         #expect(logged.map { $0.headers["authorization"] } == ["Bearer token-of-the-upload"])
+        #expect(waitsAfter.isEmpty)
     }
 
-    /// An upload to a loopback port nothing listens on ends without an answer as soon as its connect is refused: the
-    /// refusal is never restarted, and the upload's wait is over once it returned.
-    @Test func uploadToAPortNothingListensOnEndsWithoutAnAnswerAndItsRefusalIsNeverRestarted() async throws {
+    /// An upload to a former peer port nothing listens on ends without an answer once its connect is refused, and its
+    /// wait is over when it returned.
+    @Test func uploadToAFormerPeerPortNothingListensOnEndsWithoutAnAnswer() async throws {
         // Arrange
-        let port = try await PortReservation.reserve()
-        let url = try #require(URL(string: "http://127.0.0.1:\(port)"))
-        let restarts = RefusedConnectRestarts()
+        let former = try await FormerPeerPort.make()
+        let url = try #require(URL(string: "http://127.0.0.1:\(former.port)"))
 
         // Act
-        let upload = await RawUpload.send(
-            path: "/upload-to-a-closed-port", bodyBytes: 64, token: "token-of-the-upload", to: url,
-            restarting: restarts.restarting)
+        let upload = await RawUpload.send(path: "/upload-to-a-closed-port", bodyBytes: 64, token: "token-of-the-upload", to: url)
+        let waitsAfter = LoopbackWaits.naming(port: Int(former.port))
+        former.listener.stop()
 
         // Assert
         #expect(upload == .noAnswer)
-        #expect(restarts.afterAnotherError.isEmpty)
-        #expect(LoopbackWaits.naming(port: Int(port)).isEmpty)
+        #expect(waitsAfter.isEmpty)
+    }
+
+    /// An upload the fault proxy black-holes is a pending wait of its own for as long as it is swallowed, and closing
+    /// the listener ends it without an answer and ends the wait; the upstream never saw it.
+    @Test func uploadIsAPendingWaitOfItsOwnUntilTheListenerSwallowingItCloses() async throws {
+        try await ProxyFixture.with { fixture in
+            // Arrange
+            let url = fixture.proxy.url
+            let port = try #require(url.port)
+            try await fixture.proxy.addRule(.exactPath("/upload-hole"), .blackHole)
+            let upload = Task { await RawUpload.send(path: "/upload-hole", bodyBytes: 64, token: "token-of-the-upload", to: url) }
+            _ = try await fixture.proxy.awaitPending(.blackHoles, .exactly(1))
+
+            // Act
+            let waitsWhileSwallowed = LoopbackWaits.naming(port: port)
+            let cancelled = try await fixture.proxy.close()
+            let outcome = await upload.value
+            let waitsAfter = LoopbackWaits.naming(port: port)
+
+            // Assert
+            #expect(waitsWhileSwallowed == ["127.0.0.1:\(port) to answer the upload POST /upload-hole"])
+            #expect(cancelled == 1)
+            #expect(outcome == .noAnswer)
+            #expect(waitsAfter.isEmpty)
+            #expect(fixture.upstream.requests.isEmpty)
+        }
     }
 }
 
@@ -109,87 +106,36 @@ enum LoopbackWaits {
     }
 }
 
-/// A loopback port a listener of its own holds, for a raw client (`StrayRequest`, `RawUpload`) to leave from, so the
-/// client's connect finds its source address pair in use and waits (`EADDRINUSE`). The client's first restart frees
-/// the port; each restart is recorded with its error, and the first also with the pending waits naming the client's
-/// server then.
-final class TakenSourcePort: Sendable {
-    /// The taken port.
+/// A free loopback port that a connection accepted by a listener of this process came from: a client left from it to
+/// reach a canned upstream, which answered and closed first, and the client then reset its end, so nothing holds the
+/// port. Network.framework refuses every connection of this process to such a port with `EADDRINUSE`, whether or not
+/// a server listens there, which is how the canned upstream's stray tests flaked once the kernel recycled such a port
+/// for their upstream.
+struct FormerPeerPort: Sendable {
+    /// The free port.
     let port: UInt16
-    /// The listener holding the port until the first restart.
-    private let occupant: CannedUpstream
-    /// The loopback port of the client's server.
-    private let server: Int
-    /// What the restarts saw.
-    private let seen = Mutex(SeenRestarts())
+    /// The upstream that accepted the connection from the port; the test stops it when it is done.
+    let listener: CannedUpstream
 
-    /// A port held by a listener of its own.
-    private init(port: UInt16, occupant: CannedUpstream, server: Int) {
-        self.port = port
-        self.occupant = occupant
-        self.server = server
-    }
-
-    /// Takes a port for a client of the server at the loopback port `server`.
-    static func take(toward server: Int) async throws -> TakenSourcePort {
-        let occupant = try await CannedUpstream.start()
-        let port = try #require(occupant.url.port.flatMap { UInt16(exactly: $0) })
-        return TakenSourcePort(port: port, occupant: occupant, server: server)
-    }
-
-    /// The errors of the restarts so far, in order.
-    var errors: [NWError] {
-        seen.withLock { $0.errors }
-    }
-
-    /// The pending waits naming the server at the first restart; `nil` while there was none.
-    var waitsAtTheFirstRestart: [String]? {
-        seen.withLock { $0.waitsAtTheFirst }
-    }
-
-    /// The client's restart hook: records the restart, frees the port and lets the restart go on.
-    func restarting(_ error: NWError) -> Bool {
-        let waits = LoopbackWaits.naming(port: server)
-        seen.withLock { seen in
-            seen.errors.append(error)
-            seen.waitsAtTheFirst = seen.waitsAtTheFirst ?? waits
+    /// Sends a request from a port the kernel picks to a new canned upstream and frees the port once it was answered.
+    static func make() async throws -> FormerPeerPort {
+        let listener = try await CannedUpstream.start()
+        let target = try #require(listener.url.port.flatMap { UInt16(exactly: $0) })
+        let request = Array("GET /from-the-former-peer-port HTTP/1.1\r\nHost: 127.0.0.1:\(target)\r\nConnection: close\r\n\r\n".utf8)
+        let sent = await withCheckedContinuation { (continuation: CheckedContinuation<(port: UInt16, answer: [UInt8])?, Never>) in
+            DispatchQueue(label: "fabric.former-peer-port").async {
+                guard let connection = LoopbackConnection(port: target) else {
+                    continuation.resume(returning: nil)
+                    return
+                }
+                let answer = connection.exchange(sending: request)
+                connection.reset()
+                continuation.resume(returning: (connection.localPort, answer))
+            }
         }
-        occupant.stop()
-        return true
-    }
-
-    /// Frees the port when no restart did.
-    func release() {
-        occupant.stop()
-    }
-}
-
-/// What the restarts of a client leaving from a `TakenSourcePort` saw.
-private struct SeenRestarts {
-    /// The error of each restart, in order.
-    var errors: [NWError] = []
-    /// The pending waits naming the client's server at the first restart.
-    var waitsAtTheFirst: [String]?
-}
-
-/// The restart hook of a raw client whose server nothing listens for. A restart after the source address pair was in
-/// use goes on, as `WaitingConnect` asks of a connect the kernel could not place; any other restart is recorded and
-/// ends the client, so a client that restarted its refused connect fails the test instead of repeating for good.
-final class RefusedConnectRestarts: Sendable {
-    /// The errors of the restarts after an error other than `EADDRINUSE`.
-    private let others = Mutex<[NWError]>([])
-
-    /// The errors of the restarts asked for after an error other than `EADDRINUSE`, in order.
-    var afterAnotherError: [NWError] {
-        others.withLock { $0 }
-    }
-
-    /// The client's restart hook.
-    func restarting(_ error: NWError) -> Bool {
-        if case .posix(.EADDRINUSE) = error {
-            return true
-        }
-        others.withLock { $0.append(error) }
-        return false
+        let peer = try #require(sent)
+        try #require(String(decoding: peer.answer.prefix(12), as: UTF8.self) == "HTTP/1.1 404")
+        try #require(listener.requests.map(\.path) == ["/from-the-former-peer-port"])
+        return FormerPeerPort(port: peer.port, listener: listener)
     }
 }
