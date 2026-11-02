@@ -516,6 +516,8 @@ FabricUITests.DirectoryAndSpaceTests/searchShowsItsFirstPageAndLoadMoreAppendsTh
 FabricUITests.DirectoryAndSpaceTests/spaceExplorerPagesAndJoinsOneChild | wall-clock-wait | e15803ce | replaced-by FabricUITests.DirectoryAndSpaceTests/spaceExplorerPagesAndJoinsOneChildOnAManualClock
 FabricWorkTests.CommandsSurviveKillTests/commandsSurviveKillBeforeImport | wall-clock-wait | 448e8644 | replaced-by FabricIntegrationTests.RealKillParityTests/inboxRealKillMatchesTheInProcessHalt
 FabricWorkTests.IntentEngineFootprintTests/reconcilesOverTwentyThousandLiveIntentsHoldOneSnapshotOfRows | footprint-reading | e15803ce | pending U-WORK
+FabricWorkTests.IntentEngineHandoverBudgetTests/engineWithTwentyNineHundredLiveIntentsStopsWithinHandoverBudget | stopwatch-budget | ae77ee06 | replaced-by FabricWorkTests.IntentEngineWorkTests/stoppedEngineStartsNoPlanAndAbsorbsNoEventWhileAnotherWriterCommits
+FabricWorkTests.IntentEngineHandoverBudgetTests/twentyNineHundredPendingIntentsSucceedWithinBudget | stopwatch-budget | ae77ee06 | replaced-by FabricWorkTests.IntentEngineWorkTests/reconcileReadsEachLiveRowOnceInStepsLinearInTheQueue, FabricWorkTests.IntentEngineWorkTests/twoHundredNinetyIndependentIntentsAllSucceed
 FabricWorkTests.ObservationTests/handleResolvesOnlyAfterTheStoreShowsTheEffect | wall-clock-wait | e15803ce | pending U-WORK
 FabricWorkTests.RetryTests/attemptResetsAtMostOncePerMinute | wall-clock-wait | e15803ce | pending U-WORK
 FabricWorkTests.RetryTests/cancelBeforeFreezeDeletesTheIntentAndParksItsDependents | wall-clock-wait | e15803ce | pending U-WORK

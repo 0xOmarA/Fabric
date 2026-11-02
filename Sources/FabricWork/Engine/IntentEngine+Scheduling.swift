@@ -23,6 +23,7 @@ extension IntentEngine {
             Log.intents.error("intent engine could not read the store: \(String(describing: error), privacy: .public)")
             return
         }
+        statistics.read(rows: snapshot.headers.count, steps: snapshot.statementSteps)
         guard !Task.isCancelled else {
             return
         }
@@ -186,6 +187,7 @@ extension IntentEngine {
         mailbox: EngineMailbox, group: inout TrackedDiscardingTaskGroup
     ) {
         tracking[header.id]?.activity = .running(slot)
+        statistics.started()
         let plan = StepPlan(
             header: header, kind: registered, action: action, localAttempt: tracking[header.id]?.localAttempt ?? .first)
         let runner = runner
