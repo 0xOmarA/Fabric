@@ -26,7 +26,10 @@ internal import Foundation
 enum FontRegistryWarmUp {
     /// Reached once the warm-up font and the maths fallback fonts have been created; reading it is free after the
     /// first time.
-    static let ready: Void = {
+    static let ready: Void = warmUp()
+
+    /// Creates the system font, then typesets `mathsSample` in it so its fallback fonts are made too.
+    private static func warmUp() {
         guard let font = CTFontCreateUIFontForLanguage(.system, 13, nil) else {
             return
         }
@@ -34,7 +37,7 @@ enum FontRegistryWarmUp {
         CFAttributedStringSetAttribute(
             string as CFMutableAttributedString, CFRange(location: 0, length: string.length), kCTFontAttributeName, font)
         _ = CTLineGetGlyphCount(CTLineCreateWithAttributedString(string))
-    }()
+    }
 
     /// One character of each maths repertoire the typesetter draws: italic, bold, double-struck, script and fraktur
     /// letters, italic Greek, large operators, integrals, relations, arrows, delimiters, primes and accents.

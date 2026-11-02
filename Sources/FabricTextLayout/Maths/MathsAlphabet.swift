@@ -110,7 +110,10 @@ enum MathsAlphabet: Hashable, Sendable {
     /// LaTeX's `\epsilon` and `\phi` are the lunate and stroked forms (U+03F5, U+03D5) and `\varepsilon` and
     /// `\varphi` the ordinary ones, the reverse of Unicode's names, so each maps to the italic code point of the form
     /// LaTeX draws.
-    static let greek: [String: String] = {
+    static let greek: [String: String] = makeGreek()
+
+    /// Builds `greek` from the code points of LaTeX's letters.
+    private static func makeGreek() -> [String: String] {
         let small: [(String, UInt32)] = [
             ("alpha", 0x1D6FC), ("beta", 0x1D6FD), ("gamma", 0x1D6FE), ("delta", 0x1D6FF), ("epsilon", 0x1D716),
             ("varepsilon", 0x1D700), ("zeta", 0x1D701), ("eta", 0x1D702), ("theta", 0x1D703), ("vartheta", 0x1D717),
@@ -133,5 +136,5 @@ enum MathsAlphabet: Hashable, Sendable {
             }
         }
         return table
-    }()
+    }
 }

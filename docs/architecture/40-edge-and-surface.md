@@ -2803,9 +2803,9 @@ package indirect enum RichBlock: Sendable, Hashable {
     case details(summary: [RichInline], body: [RichBlock])
     /// `hr`.
     case rule
-    /// `div data-mx-maths`: the LaTeX source and the sender's HTML fallback. Fabric renders no LaTeX, so the
-    /// timeline shows the fallback, and the source in monospace only when the fallback shows nothing
-    /// (`MathsDisplay`, CR-W3-16).
+    /// `div data-mx-maths`: the LaTeX source and the sender's HTML fallback. The timeline typesets the source
+    /// (W12.6, CR-W12-99); a source the typesetter cannot set shows the fallback, and the source in monospace only
+    /// when the fallback shows nothing (`MathsDisplay`, CR-W3-16).
     case maths(source: UserText, fallback: [RichBlock])
 }
 
@@ -2909,16 +2909,53 @@ package indirect enum RichInline: Sendable, Hashable {
   store, synchronous lookup, no network); unknown members fall back to the
   link text and update in place when known, without changing the row height
   (pill width is reserved from the fallback text and remeasured off-main).
-- Maths (`data-mx-maths`, `instant_messaging.md`: a client SHOULD present the
-  fallback for syntax it cannot render): Fabric renders no LaTeX, so a maths
-  span or block draws the sender's HTML fallback like any other content (body
-  font, its own styles, links, pills and spoilers). Only a fallback that shows
-  nothing (no text but whitespace, no image, pill, list or `details`) is
-  replaced by the source in monospace, a code paragraph for a block, inline
-  code inside a table cell, so a message is never blank. `MathsDisplay`
-  (FabricRichText) is the one rule: the layout, table cells, the spoiler and
-  `details` counters and `VisibleText.shown(of:)` (the timeline's one-line
-  text, `TimelineText.summary`) follow it. The composer and the send-time
+- Maths (`data-mx-maths`, `instant_messaging.md`: clients SHOULD support the
+  basic LaTeX2e and TeX maths commands and present the fallback for syntax they
+  cannot render; owner decision 16, answers 9 and 19; W12.6, CR-W12-99):
+  FabricTextLayout's own typesetter (`Sources/FabricTextLayout/Maths/`, no web
+  view, no third-party renderer) sets a formula off the main thread inside the
+  layout functions like any prepared text. `MathsParser` reads the source into
+  a maths list, all of it or nothing: groups, scripts and primes, `\frac`,
+  `\dfrac`, `\tfrac`, `\binom`, `\sqrt` with an index, `\left`, `\middle`,
+  `\right` and `\big` to `\Bigg`, the Greek letters of LaTeX2e and their
+  `var` forms (mapped to the Unicode maths italic letters, capitals upright),
+  relations, binary operations, arrows and symbols, large operators with
+  `\limits` and `\nolimits`, the named functions and `\operatorname`,
+  accents, `\overline` and `\underline`, the maths alphabets (`\mathbf`,
+  `\mathbb`, `\mathcal`, `\mathfrak` and the rest, as Unicode maths
+  alphanumerics), `\text`, explicit spaces, style switches and the `matrix`
+  family, `cases`, `aligned` and `array`. It expands no macros, refuses every
+  other command and environment, and bounds the source (4,096 characters), the
+  nesting (32) and the item count (2,000), which meets the specification's
+  security warning. `MathsTypesetter` lays the list out by the TeXbook's
+  Appendix G (styles, the spacing table, rules 11 to 19) with Computer
+  Modern's parameters as fractions of the em and the body font's own x-height
+  and maths axis (the middle of its minus sign), measuring glyph runs with
+  Core Text in the bubble's font, colour and size; the cascade supplies the
+  maths code points (STIX Two Math), and `FontRegistryWarmUp` makes those
+  fallback fonts once before any parallel layout. An inline formula is set in
+  text style as one object character whose run delegate reserves its width,
+  height and depth; a block formula is set in display style as its own
+  paragraph on the code block background; a formula wider than its column is
+  set again smaller, down to half size. Whether a formula is typeset depends
+  on its source alone (`MathsFormula.typesets`), never on the width, so the
+  spoiler and `details` counters agree with the writer. A source the
+  typesetter cannot set is never typeset in part: the formula draws the
+  sender's HTML fallback like any other content (body font, its own styles,
+  links, pills and spoilers). Only a fallback that shows nothing (no text but
+  whitespace, no image, pill, list or `details`) is replaced by the source in
+  monospace, a code paragraph for a block, inline code inside a table cell, so
+  a message is never blank. `MathsDisplay` (FabricRichText) is that fallback
+  rule: the layout, table cells, the spoiler and `details` counters and
+  `VisibleText.shown(of:)` (the timeline's one-line text,
+  `TimelineText.summary`) follow it. Every formula keeps its source:
+  `PreparedText.maths` lists each formula's `MathsRegion` (source, range,
+  rectangles, `MathsPresentation` typeset, fallback or source),
+  `mathsRegion(at:)` finds the one under the pointer for the source view's
+  tooltip, `accessibilityText(in:)` reads every formula as its source,
+  `text(in:)` copies a typeset formula as its source, and
+  `drawMaths(in:)` draws the typeset formulas after the lines and before the
+  decorations over them (`MessageTextView`), so a spoiler still covers one. The composer and the send-time
   check (`VisibleText.of`) and every plain projection (1.7.5) read the source;
   the row's VoiceOver label reads it too, as DESIGN [C41] and owner decision
   16, answer 19 ask (CR-W3-16).
@@ -3905,7 +3942,7 @@ trigger (attack R3-PERFORMANCE-05).
 | ES-B5 | Typing at 30 keys/s in a room with 10,000 members while 50 events/s arrive elsewhere | main-thread time per keystroke p99 under 8 ms; no store, crypto or network signpost interval starts on the main thread | `app.typing` |
 | ES-B6 | Send to echo visible | p95 16 ms (backbone) | `app.sendEcho` |
 | ES-B7 | HTML to `RichDocument` | p50 20 µs typical; 64 KiB worst case under 5 ms | `richtext.parse` |
-| ES-B8 | Measuring a typical message at 600 pt | p50 60 µs | `layout.measure` |
+| ES-B8 | Measuring a typical message at 600 pt; the same with two typeset formulas (W12.6) | p50 60 µs | `layout.measure`, `layout.measure.maths` |
 | ES-B9 | 4000 × 3000 JPEG decoded to 400 px | under 15 ms | `media.decode` |
 | ES-B10 | Coordinator overhead per request (admission, classification; fake transport) | p99 under 50 µs | `net.coordinator` |
 | ES-B11 | App idle CPU with 1,000 rooms, receipts and typing streaming into another room: window frontmost and static / occluded / minimised | under 2% / 0.5% / 0.5%; no Core Animation animation on a layer outside the visible bounds | `app.idleCPU` |

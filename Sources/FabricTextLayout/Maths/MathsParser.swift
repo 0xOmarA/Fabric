@@ -595,7 +595,10 @@ struct MathsParser: Sendable {
     ]
 
     /// The fixed-size delimiter commands.
-    private static let delimiterSteps: [String: MathsDelimiterStep] = {
+    private static let delimiterSteps: [String: MathsDelimiterStep] = makeDelimiterSteps()
+
+    /// Builds `delimiterSteps`: each size with its plain, `l`, `r` and `m` forms.
+    private static func makeDelimiterSteps() -> [String: MathsDelimiterStep] {
         var table: [String: MathsDelimiterStep] = [:]
         for (base, step) in [("big", MathsDelimiterStep.big), ("Big", .bigger), ("bigg", .biggest), ("Bigg", .huge)] {
             for suffix in ["", "l", "r", "m"] {
@@ -603,7 +606,7 @@ struct MathsParser: Sendable {
             }
         }
         return table
-    }()
+    }
 
     /// The commands that give their argument an atom class (`\mathrel{…}`).
     private static let classCommands: [String: MathsAtomKind] = [

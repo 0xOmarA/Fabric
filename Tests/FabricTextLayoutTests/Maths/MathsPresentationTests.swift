@@ -23,7 +23,7 @@ struct MathsPresentationTests {
         let cases = [
             (#"before <span data-mx-maths="\unknowncmd{x}">x<sup>2</sup> <b>y</b></span> after"#, "before x<sup>2</sup> <b>y</b> after"),
             (#"<span data-mx-maths="\begin{tikzpicture}x\end{tikzpicture}">t<i>z</i></span>"#, "t<i>z</i>"),
-            (#"<span data-mx-maths="\frac{a}{b">a/<u>b</u></span>"#, "a/<u>b</u>"),
+            ("<span data-mx-maths=\"\\frac{a}{b\">a/<u>b</u></span>", "a/<u>b</u>"),
             (#"<div data-mx-maths="\unknowncmd"><p>x<sup>2</sup></p><p><i>y</i></p></div>"#, "<p>x<sup>2</sup></p><p><i>y</i></p>"),
             (#"<div data-mx-maths="\begin{xymatrix}a\end{xymatrix}"><p><b>m</b></p></div>"#, "<p><b>m</b></p>"),
         ]

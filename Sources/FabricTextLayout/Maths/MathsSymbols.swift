@@ -41,7 +41,10 @@ enum MathsSymbols: Sendable {
 
     /// The single-symbol commands: relations, binary operations, arrows, delimiters used as ordinary symbols and
     /// miscellaneous symbols.
-    private static let symbols: [String: MathsSymbolRow] = {
+    private static let symbols: [String: MathsSymbolRow] = makeSymbols()
+
+    /// Builds `symbols` from the class tables.
+    private static func makeSymbols() -> [String: MathsSymbolRow] {
         var table: [String: MathsSymbolRow] = [:]
         for (names, text) in relations {
             for name in names {
@@ -68,7 +71,7 @@ enum MathsSymbols: Sendable {
         table["ldotp"] = MathsSymbolRow(kind: .punctuation, text: ".")
         table["cdotp"] = MathsSymbolRow(kind: .punctuation, text: "\u{22C5}")
         return table
-    }()
+    }
 
     /// Relations (class 3 of TeX's mathcodes).
     private static let relations: [([String], String)] = [
@@ -163,7 +166,10 @@ enum MathsSymbols: Sendable {
     ]
 
     /// Named functions, set upright as large operators, and whether they take limits in display style (`\lim_{x \to 0}`).
-    private static let operatorNames: [String: MathsLargeOperatorRow] = {
+    private static let operatorNames: [String: MathsLargeOperatorRow] = makeOperatorNames()
+
+    /// Builds `operatorNames`: the functions set beside, then those that take limits.
+    private static func makeOperatorNames() -> [String: MathsLargeOperatorRow] {
         let beside = [
             "arccos", "arcsin", "arctan", "arg", "cos", "cosh", "cot", "coth", "csc", "deg", "dim", "exp", "hom", "ker",
             "lg", "ln", "log", "sec", "sin", "sinh", "tan", "tanh",
@@ -179,10 +185,13 @@ enum MathsSymbols: Sendable {
         table["liminf"] = MathsLargeOperatorRow(text: "lim inf", takesLimits: true)
         table["limsup"] = MathsLargeOperatorRow(text: "lim sup", takesLimits: true)
         return table
-    }()
+    }
 
     /// The class of non-ASCII symbols typed directly, so `a ≤ b` spaces like `a \le b`.
-    private static let unicodeKinds: [Character: MathsAtomKind] = {
+    private static let unicodeKinds: [Character: MathsAtomKind] = makeUnicodeKinds()
+
+    /// Builds `unicodeKinds` from the relation, binary and operator tables.
+    private static func makeUnicodeKinds() -> [Character: MathsAtomKind] {
         var table: [Character: MathsAtomKind] = [:]
         for (_, text) in relations {
             if let character = text.first, text.count == 1 {
@@ -201,7 +210,7 @@ enum MathsSymbols: Sendable {
         }
         table["\u{2212}"] = .binary
         return table
-    }()
+    }
 }
 
 /// What a symbol command stands for.
