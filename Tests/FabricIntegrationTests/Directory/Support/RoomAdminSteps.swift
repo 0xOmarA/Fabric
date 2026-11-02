@@ -19,8 +19,10 @@ import Foundation
 ///
 /// The oracle of every test is tuwunel's own state, read with `GET /rooms/{roomId}/state/{eventType}/{stateKey}` (or
 /// the directory endpoints) as a user, never through Fabric. Setting a room up goes straight to the server too, so the
-/// code under test never prepares its own preconditions. Every wait is for a commit after which the account's store
-/// holds what the step needs (`CommitWait`), or for a backend's own answer; none is on a clock.
+/// code under test never prepares its own preconditions; what a backend decides from the room's stored state is put in
+/// the room's creation (its initial state), which the room's first sync carries whole. Every wait is for a commit after
+/// which the account's store holds what the step needs (`CommitWait`), or for a backend's own answer; none is on a
+/// clock.
 @MainActor
 enum RoomAdminSteps {
     /// Creates a room from the `createRoom` body `body` as the scenario's user on the server, and returns once the
@@ -46,33 +48,38 @@ enum RoomAdminSteps {
         }
     }
 
-    /// The event the account's store holds at `type` and `stateKey` of `room` (its event NID), nil when it holds none.
-    static func storedEvent(_ type: String, stateKey: String = "", of room: RoomId, in scenario: AppSurfaceScenario) async throws -> Int64? {
+    /// The newest event of `type` and `stateKey` in `room` the account's store holds (its event NID, which grows with
+    /// each arrival), nil when it holds none: what a timeline brought, whether or not the room's state took it.
+    static func newestEvent(_ type: String, stateKey: String = "", of room: RoomId, in scenario: AppSurfaceScenario) async throws -> Int64? {
         try await scenario.surface.readers.read { snapshot throws(StoreFailure) in
-            try Self.event(type, stateKey: stateKey, of: room, in: snapshot)
+            try Self.newest(type, stateKey: stateKey, of: room, in: snapshot)
         }.value
     }
 
-    /// Returns once the account's store holds an event at `type` and `stateKey` of `room` other than `previous` (nil:
-    /// any event): the sync echo of a write the server took, whatever content it carries, so a write of the wrong
-    /// content ends the wait as surely as the right one does.
-    static func untilReplaced(_ type: String, stateKey: String = "", of room: RoomId, previous: Int64?, in scenario: AppSurfaceScenario) async throws {
+    /// Returns once the account's store holds an event of `type` and `stateKey` in `room` newer than `previous` (nil:
+    /// any): sync's echo of a write the server took, whatever content it carries, so a write of the wrong content ends
+    /// the wait as surely as the right one does. The wait is on the event's arrival, not on the room's state: a server
+    /// that computes `state_after` from a state older than the timeline it sends (seen from tuwunel 1.9.3 under load)
+    /// still sends the event, but the state may never take it.
+    static func untilArrived(_ type: String, stateKey: String = "", of room: RoomId, after previous: Int64?, in scenario: AppSurfaceScenario)
+        async throws
+    {
         try await UpgradeSteps.untilStored(scenario, "a new \(type) event of \(room)") { snapshot throws(StoreFailure) in
-            guard let current = try Self.event(type, stateKey: stateKey, of: room, in: snapshot), current != previous else {
+            guard let newest = try Self.newest(type, stateKey: stateKey, of: room, in: snapshot), newest > (previous ?? 0) else {
                 return nil
             }
             return true
         }
     }
 
-    /// The event NID of `room`'s state at `type` and `stateKey` in a snapshot.
-    nonisolated private static func event(_ type: String, stateKey: String, of room: RoomId, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
+    /// The newest event NID of `type` and `stateKey` in `room` in a snapshot.
+    nonisolated private static func newest(_ type: String, stateKey: String, of room: RoomId, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
         -> Int64?
     {
         guard case .interned(let nid) = try snapshot.lookup(room) else {
             return nil
         }
-        return try snapshot.query(StoredStateEventProbe.byKey, Parameters(nid, type, stateKey)).first
+        return try snapshot.query(NewestEventProbe.byKey, Parameters(nid, type, stateKey)).first
     }
 
     /// The server's state content of `room` at `type` and `stateKey`, as `reader` reads it; nil when the server answers
@@ -112,13 +119,6 @@ enum RoomAdminSteps {
         let path = "/_matrix/client/v3/rooms/\(PublishedRooms.encoded(room.rawValue))/state/\(type)/\(PublishedRooms.encoded(stateKey))"
         _ = try await scenario.instance.request(RawAdminRequest(method: .put, path: path, body: content), as: writer)
             .requiring(status: 200..<300, path: type)
-    }
-
-    /// Publishes `alias` for `room` in the server's directory as `writer`, not through the app.
-    static func publish(_ alias: RoomAlias, for room: RoomId, as writer: TestAccount, in scenario: AppSurfaceScenario) async throws {
-        let path = "/_matrix/client/v3/directory/room/\(PublishedRooms.encoded(alias.rawValue))"
-        _ = try await scenario.instance.request(RawAdminRequest(method: .put, path: path, body: ["room_id": .string(room.rawValue)]), as: writer)
-            .requiring(status: 200..<300, path: "directory/room")
     }
 
     /// The account's server facts once the store holds facts `accept` takes, read now and after each commit: the
@@ -190,8 +190,8 @@ struct ServerRead: Sendable, Equatable {
     let content: JSONObject?
 }
 
-/// The event NID of a room's state key.
-private enum StoredStateEventProbe: StoreQuery {
+/// The newest stored event of one type and state key in a room.
+private enum NewestEventProbe: StoreQuery {
     /// By room, type and state key.
     case byKey
 
@@ -201,7 +201,7 @@ private enum StoredStateEventProbe: StoreQuery {
     typealias Row = Int64
 
     /// The SQL.
-    var sql: StaticString { "SELECT event_nid FROM room_state WHERE room_nid = ? AND type = ? AND state_key = ?" }
+    var sql: StaticString { "SELECT event_nid FROM event WHERE room_nid = ? AND type = ? AND state_key = ? ORDER BY event_nid DESC LIMIT 1" }
     /// `sync`.
     var module: SchemaModuleID { .sync }
 }

@@ -106,6 +106,7 @@ nonisolated package struct IntentFollower: Sendable {
                 }
                 guard case .found(let header) = try IntentRecords.header(of: intent, in: snapshot) else {
                     switch try effect.endWithoutRow(after: sighting, in: snapshot) {
+                    case .settled: return .ended(.accepted)
                     case .withdrawn: return .ended(.withdrawn)
                     case .notEnded: return .running(sighting)
                     }
@@ -174,9 +175,9 @@ nonisolated package protocol CommandEffect: Sendable {
     func holds(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Bool
     /// What it means that `snapshot`, which does not show the effect, holds no row of the intent, after reads that
     /// found it as `sighting` says: for an effect the kind writes in the transaction that settles the intent, a row
-    /// seen and gone was withdrawn and one never seen may still wait in the inbox; an effect that sync brings after
-    /// the succeeded row was deleted is waited for unless the store proves a withdrawal (`StateDocumentEditLanded`,
-    /// `StateWriteLanded`).
+    /// seen and gone was withdrawn and one never seen may still wait in the inbox; a kind that deletes its succeeded
+    /// row before sync brings the effect reads what its settlement leaves (`StateDocumentEditLanded`) or waits for the
+    /// effect (`StateWriteLanded`).
     func endWithoutRow(after sighting: IntentSighting, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> RowlessEnd
 }
 
@@ -193,9 +194,11 @@ nonisolated extension CommandEffect {
 
 /// What a command whose intent has no row, and whose effect the store does not show, ended as.
 nonisolated package enum RowlessEnd: Sendable, Equatable {
+    /// Its kind settled it as a success: the server took it, and sync's echo of it may still be to come.
+    case settled
     /// It was cancelled or removed before the server took it.
     case withdrawn
-    /// Not yet: the command may still wait in the inbox, or its kind settled it and sync's echo is still to come.
+    /// Not yet: the command may still wait in the inbox, or its kind settled it unseen and the effect is still to come.
     case notEnded
 }
 

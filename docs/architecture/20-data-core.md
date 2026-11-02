@@ -3463,10 +3463,13 @@ tells them apart: it is written with the intent at import and deleted only
 when the kind settles the intent, in the same transaction
 (`SharedDocumentPending.holdsEcho`), while a cancel or a dismissal deletes the
 intent alone. An edit whose row is gone with its echo still stored was
-withdrawn; one gone with its echo was settled (a failure the kind settles
-keeps its failed row), and its effect is shown once sync brings the server's
-copy, which the follower waits for (`SharedDocumentMerge.isEffectPresent` on
-the synced copy, the rule `verify` applies to the server's).
+withdrawn; one the follower saw and that is gone with its echo succeeded (a
+failure the kind settles keeps its failed row), without waiting for sync,
+which may bring the server's copy late or, from a server that computes
+`state_after` from a state older than its timeline, never. The synced copy
+showing the edit's effect (`SharedDocumentMerge.isEffectPresent`, the rule
+`verify` applies to the server's copy) also ends it, which is all that decides
+for an edit the follower never saw.
 
 ### 13.3 Merge rules
 

@@ -71,12 +71,12 @@ struct RoomAccessCapabilityTests {
             // Arrange
             let space = try await RoomAdminSteps.roomHeld(Self.space(named: "Team"), in: scenario)
             let room = try await RoomAdminSteps.roomHeld(["preset": "private_chat", "room_version": "10", "name": "Plans"], in: scenario)
-            let before = try await RoomAdminSteps.storedEvent("m.room.join_rules", of: room, in: scenario)
+            let before = try await RoomAdminSteps.newestEvent("m.room.join_rules", of: room, in: scenario)
 
             // Act
             let outcome = await scenario.surface.forms.settings.apply(.joinRule(.restricted([space])), in: room)
             if outcome == .applied {
-                try await RoomAdminSteps.untilReplaced("m.room.join_rules", of: room, previous: before, in: scenario)
+                try await RoomAdminSteps.untilArrived("m.room.join_rules", of: room, after: before, in: scenario)
             }
             let rule = try await RoomAdminSteps.serverState("m.room.join_rules", of: room, readBy: scenario.user, in: scenario)
 

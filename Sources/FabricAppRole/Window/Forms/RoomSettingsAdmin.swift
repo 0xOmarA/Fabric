@@ -407,11 +407,11 @@ nonisolated enum CommandLanding: Sendable, Equatable {
 
 /// A shared-document edit of a room's state, as the store shows it once the server took it: the synced copy of its
 /// document has the edit's effect (`SharedDocumentMerge.isEffectPresent`, the rule the kind's own `verify` applies to
-/// the server's copy). The succeeded row is deleted in the transaction that settles it, before sync brings the server's
-/// echo, so an intent gone with its echo (`SharedDocumentPending.holdsEcho`) awaits the effect, while one gone with its
-/// echo still stored was cancelled or removed. A cancelled edit whose echo a later edit of the same document already
-/// pruned is waited on until the caller stops. Room Settings edits only state documents; any other document is never
-/// shown here.
+/// the server's copy), or the kind settled it. The succeeded row is deleted in the transaction that settles it, with
+/// its echo and before sync brings the server's copy, so an intent a read found and that is gone with its echo
+/// (`SharedDocumentPending.holdsEcho`) succeeded, while one gone with its echo still stored was cancelled or removed. A
+/// cancelled edit whose echo a later edit of the same document already pruned reads as settled. Room Settings edits
+/// only state documents; any other document is never shown here.
 nonisolated struct StateDocumentEditLanded: CommandEffect {
     /// The edit.
     let edit: KeyedDocumentEdit
@@ -441,10 +441,18 @@ nonisolated struct StateDocumentEditLanded: CommandEffect {
     }
 
     /// Withdrawn while the edit's echo is still stored (written with the intent at its import, so this holds whether
-    /// or not a read found the row); otherwise not ended: not imported yet, or settled by its kind and awaiting sync's
-    /// echo.
+    /// or not a read found the row). Gone with its echo after a read found the row, the kind settled it, and only a
+    /// success leaves no failed row: settled, without waiting for sync's echo, which a server can deliver late or, in
+    /// a `state_after` it computed from a state older than its timeline, never. Never found and gone with its echo, it
+    /// may still wait in the inbox: not ended, and the synced effect decides.
     func endWithoutRow(after sighting: IntentSighting, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> RowlessEnd {
-        try SharedDocumentPending.holdsEcho(of: intent, in: snapshot) ? .withdrawn : .notEnded
+        if try SharedDocumentPending.holdsEcho(of: intent, in: snapshot) {
+            return .withdrawn
+        }
+        switch sighting {
+        case .seen: return .settled
+        case .notYetSeen: return .notEnded
+        }
     }
 }
 

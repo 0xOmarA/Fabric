@@ -23,7 +23,7 @@ import Testing
 /// state as the account's user.
 ///
 /// Every backend is the one `AccountSurface` hands the window (`admin.spacePlacement`, `forms.creator`). Nothing waits
-/// on a clock: an edit is followed to the sync echo of a new event at its state key, whatever it carries.
+/// on a clock: an edit is followed to the arrival of a new event at its state key, whatever it carries.
 @MainActor
 @Suite(.serialized, .scratchDirectory, .reservedServerSlots(1))
 struct SpacePlacementCapabilityTests {
@@ -43,8 +43,8 @@ struct SpacePlacementCapabilityTests {
             // Act
             let outcome = await scenario.surface.admin.spacePlacement.place(room, in: space)
             if case .queued = outcome {
-                try await RoomAdminSteps.untilReplaced("m.space.child", stateKey: room.rawValue, of: space, previous: nil, in: scenario)
-                try await RoomAdminSteps.untilReplaced("m.space.parent", stateKey: space.rawValue, of: room, previous: nil, in: scenario)
+                try await RoomAdminSteps.untilArrived("m.space.child", stateKey: room.rawValue, of: space, after: nil, in: scenario)
+                try await RoomAdminSteps.untilArrived("m.space.parent", stateKey: space.rawValue, of: room, after: nil, in: scenario)
             }
             let child = try await RoomAdminSteps.serverState("m.space.child", stateKey: room.rawValue, of: space, readBy: scenario.user, in: scenario)
             let parent = try await RoomAdminSteps.serverState("m.space.parent", stateKey: space.rawValue, of: room, readBy: scenario.user, in: scenario)
@@ -58,26 +58,25 @@ struct SpacePlacementCapabilityTests {
     }
 
     /// R139: taking Plans out of Team, which the server shows linked both ways, writes `{}` to Team's child event for
-    /// Plans and to Plans' parent event for Team.
+    /// Plans and to Plans' parent event for Team. Plans names Team as its canonical parent from its creation, the link
+    /// the backend reads from the store; Team's child event, which it does not read, is put on the server afterwards.
     @Test func removingARoomFromASpaceClearsBoth() async throws {
         try await AppSurfaceScenario.with(InstanceVariant(suite: "ag-spaces-remove"), user: "alice") { scenario in
             // Arrange
             let space = try await RoomAdminSteps.roomHeld(RoomAccessCapabilityTests.space(named: "Team"), in: scenario)
-            let room = try await RoomAdminSteps.roomHeld(["preset": "private_chat", "name": "Plans"], in: scenario)
             let via = Self.ownVia(scenario)
+            let parentLink: JSONValue = ["type": "m.space.parent", "state_key": .string(space.rawValue), "content": ["via": via, "canonical": true]]
+            let room = try await RoomAdminSteps.roomHeld(["preset": "private_chat", "name": "Plans", "initial_state": [parentLink]], in: scenario)
             try await RoomAdminSteps.putState("m.space.child", stateKey: room.rawValue, of: space, content: ["via": via], as: scenario.user, in: scenario)
-            try await RoomAdminSteps.putState(
-                "m.space.parent", stateKey: space.rawValue, of: room, content: ["via": via, "canonical": true], as: scenario.user, in: scenario)
-            try await RoomAdminSteps.untilReplaced("m.space.child", stateKey: room.rawValue, of: space, previous: nil, in: scenario)
-            try await RoomAdminSteps.untilReplaced("m.space.parent", stateKey: space.rawValue, of: room, previous: nil, in: scenario)
-            let childBefore = try await RoomAdminSteps.storedEvent("m.space.child", stateKey: room.rawValue, of: space, in: scenario)
-            let parentBefore = try await RoomAdminSteps.storedEvent("m.space.parent", stateKey: space.rawValue, of: room, in: scenario)
+            try await RoomAdminSteps.untilArrived("m.space.child", stateKey: room.rawValue, of: space, after: nil, in: scenario)
+            let childBefore = try await RoomAdminSteps.newestEvent("m.space.child", stateKey: room.rawValue, of: space, in: scenario)
+            let parentBefore = try await RoomAdminSteps.newestEvent("m.space.parent", stateKey: space.rawValue, of: room, in: scenario)
 
             // Act
             let outcome = await scenario.surface.admin.spacePlacement.remove(room, from: space)
             if case .queued = outcome {
-                try await RoomAdminSteps.untilReplaced("m.space.child", stateKey: room.rawValue, of: space, previous: childBefore, in: scenario)
-                try await RoomAdminSteps.untilReplaced("m.space.parent", stateKey: space.rawValue, of: room, previous: parentBefore, in: scenario)
+                try await RoomAdminSteps.untilArrived("m.space.child", stateKey: room.rawValue, of: space, after: childBefore, in: scenario)
+                try await RoomAdminSteps.untilArrived("m.space.parent", stateKey: space.rawValue, of: room, after: parentBefore, in: scenario)
             }
             let child = try await RoomAdminSteps.serverState("m.space.child", stateKey: room.rawValue, of: space, readBy: scenario.user, in: scenario)
             let parent = try await RoomAdminSteps.serverState("m.space.parent", stateKey: space.rawValue, of: room, readBy: scenario.user, in: scenario)
@@ -102,7 +101,7 @@ struct SpacePlacementCapabilityTests {
             var child: JSONObject?
             var parent: JSONObject?
             if let room {
-                try await RoomAdminSteps.untilReplaced("m.space.child", stateKey: room.rawValue, of: space, previous: nil, in: scenario)
+                try await RoomAdminSteps.untilArrived("m.space.child", stateKey: room.rawValue, of: space, after: nil, in: scenario)
                 child = try await RoomAdminSteps.serverState("m.space.child", stateKey: room.rawValue, of: space, readBy: scenario.user, in: scenario)
                 parent = try await RoomAdminSteps.serverState("m.space.parent", stateKey: space.rawValue, of: room, readBy: scenario.user, in: scenario)
             }

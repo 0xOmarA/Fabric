@@ -89,14 +89,13 @@ struct RoomAddressCapabilityTests {
 
     /// R056: removing #plans, the room's main address, deletes it from the directory and clears it from
     /// `m.room.canonical_alias` (the edit Room Settings queues before the removal and follows with it), so the room no
-    /// longer names an address that resolves nowhere.
+    /// longer names an address that resolves nowhere. The room is created with the address (`room_alias_name`), which
+    /// the server publishes and names as the main address in the room's initial state, where the backend reads it.
     @Test func removingTheMainAddressClearsTheCanonicalAlias() async throws {
         try await AppSurfaceScenario.with(InstanceVariant(suite: "ag-address-remove-main"), user: "alice") { scenario in
             // Arrange
-            let room = try await RoomAdminSteps.roomHeld(["preset": "private_chat", "name": "Plans"], in: scenario)
+            let room = try await RoomAdminSteps.roomHeld(["preset": "private_chat", "name": "Plans", "room_alias_name": "plans"], in: scenario)
             let main = try Self.alias("plans", in: scenario)
-            try await RoomAdminSteps.publish(main, for: room, as: scenario.user, in: scenario)
-            try await RoomAdminSteps.putState("m.room.canonical_alias", of: room, content: ["alias": .string(main.rawValue)], as: scenario.user, in: scenario)
             let user = scenario.user.userID
             try await UpgradeSteps.untilStored(scenario, "the main address") { snapshot throws(StoreFailure) in
                 guard case .known(let addresses) = try RoomAddresses.read(of: room, for: user, in: snapshot), addresses.main == main else {
