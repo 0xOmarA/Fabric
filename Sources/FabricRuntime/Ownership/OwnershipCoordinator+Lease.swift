@@ -31,7 +31,9 @@ extension OwnershipCoordinator {
 
     /// Hands the logout journal's wipe the account's lease (EI 1.11, PN 1.3.2): the own runtime's held lock when this
     /// process owns the account, otherwise a lock taken after any other holder yielded. Cancelling the caller ends a
-    /// wait for that holder at once (`cancelled`); a lock the abandoned wait obtains later is released.
+    /// wait for that holder at once (`cancelled`); a lock the abandoned wait obtains later is released. An account
+    /// directory another process's journal already retired, before the lock was opened or while this one waited for
+    /// it, ends with `alreadyWiped`, and the directory is not created again.
     package func acquireForWipe(_ account: AccountKey) async throws(WipeLeaseFailure) -> any WipeLease {
         if let slot = slots[account], let runtime = slot.runtime {
             let handed = await TrackedContinuation.wait { (resumer: TrackedResumer<HandOver, Never>) in
@@ -51,6 +53,9 @@ extension OwnershipCoordinator {
         switch await Self.acquireUntilReleased(acquirer: acquirer, store: store, role: role) {
         case .acquired(let acquired):
             holder = acquired
+        case .failed(.accountDirectoryMissing):
+            Log.ownership.notice("the account directory was already wiped; no wipe lease is taken")
+            throw .alreadyWiped
         case .failed(.heldBy), .failed(.schemaTooNew), .failed(.storeNotInitialized):
             throw .store(.constraint(ConstraintName(kind: .storeInvariant, detail: "wipe lease refused")))
         case .failed(.store(let failure)):
@@ -208,10 +213,11 @@ extension OwnershipCoordinator {
         return (try? await readers.read { snapshot throws(StoreFailure) in try snapshot.storeMeta().commitSeq.value }.value) ?? 0
     }
 
-    /// What an acquisition failure means.
+    /// What an acquisition failure means. A missing account directory is retried: the next attempt's stage check finds
+    /// the logout that wiped it, or its custody check the missing store (EI 1.7), and each blocks with its own reason.
     func refusal(_ failure: OwnershipFailure, account: AccountKey) async -> LeaseOutcome {
         switch failure {
-        case .heldBy:
+        case .heldBy, .accountDirectoryMissing:
             return .retry
         case .schemaTooNew(let version):
             await environment.board.report(.problem(.storageUnavailable(.readOnly(version))), from: .ownership, account: account)

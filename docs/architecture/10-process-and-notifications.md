@@ -494,7 +494,12 @@ otherwise it acquires `owner.lock` itself, first posting `yieldRequested` (a
 holder that has not yet read the `loggingOut` stage yields with
 `YieldReason.loggingOut`, backbone 3.3), and hands that lock over. A caller
 that is cancelled while it waits for another holder gets
-`WipeLeaseFailure.cancelled` at once (CR-W9-4). The stage
+`WipeLeaseFailure.cancelled` at once (CR-W9-4). When the account
+directory is no longer at its path (another process's journal retired it
+before this lease opened `owner.lock`, or while this lease waited for that
+journal's lock), `acquireForWipe` fails `WipeLeaseFailure.alreadyWiped`: the
+acquisition never creates the directory (backbone 3.2 step 1), and the journal
+goes on as for a directory already gone (EI 1.11, CR-W13-71). The stage
 re-check above does not refuse this path, because the journal's stage is
 `loggingOut(.wipingLocal)` by construction. Holding the lock proves that no
 owner, and so no reconciler of the account, remains (round 2:

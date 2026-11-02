@@ -267,7 +267,7 @@ struct LocalRemains: Sendable, Equatable {
 
 /// Wipe leases taken the way PN's `OwnershipCoordinator` takes them when its process does not own the account:
 /// `owner.lock` through `FileLeaseAcquirer`, waiting for any holder, handed over as a writer whose release ends
-/// the lease.
+/// the lease; a directory already retired is `alreadyWiped`.
 struct FileWipeLeases: WipeLeaseProvider {
     /// The data root.
     let paths: FabricPaths
@@ -285,6 +285,9 @@ struct FileWipeLeases: WipeLeaseProvider {
         do throws(OwnershipFailure) {
             lease = try await FileLeaseAcquirer(modules: modules).acquire(store, as: .app, wait: .untilReleased)
         } catch {
+            if error == .accountDirectoryMissing {
+                throw .alreadyWiped
+            }
             throw .store(.constraint(ConstraintName(kind: .storeInvariant, detail: "lease: \(error)")))
         }
         do throws(StoreFailure) {
