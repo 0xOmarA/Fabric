@@ -2306,9 +2306,11 @@ section advises.
   (E1). The loader maps the framework in both roles of the executable; only
   the UI role's composition root ever constructs a factory (1.1).
 - `scripts/bundle.sh` copies `WebRTC.framework` into `Contents/Frameworks` and
-  signs it before the app (1.12). No hardened runtime, so library validation
-  does not reject the re-signed framework and no entitlement is needed for the
-  camera and microphone; the `Info.plist` usage strings are required (1.12).
+  signs it before the app (1.12) with the app's identity. The app runs with the
+  hardened runtime (backbone 1.4, CR-W12-88): library validation admits the
+  re-signed framework because it carries the app's Team ID (AA-P5), and the
+  camera, microphone and location need the entitlements of
+  `Packaging/Fabric.entitlements` besides the `Info.plist` usage strings (1.12).
 
 #### 1.6.3 Call state projection (both roles)
 
@@ -4083,7 +4085,8 @@ permission.
    check (lint L15) and the agent-role closure check (backbone G3) have already
    run in the build.
 7. Sign inside out: `WebRTC.framework`, then the app (`codesign --force --sign
-   <sha1 from Identity.plist> --identifier <bundle id> --timestamp=none`), no hardened runtime (backbone 1.4). The
+   <sha1 from Identity.plist> --identifier <bundle id> --timestamp=none`), the app with `--options runtime
+   --entitlements Packaging/Fabric.entitlements` (backbone 1.4, CR-W12-88). The
    identity is the owner's Apple Development certificate (Personal Team,
    issued through Xcode, private key in the login keychain), named by its SHA-1
    in `Packaging/Identity.plist` and checked against `security find-identity
@@ -4095,7 +4098,10 @@ permission.
 8. ES: check `codesign --verify --deep --strict`; `codesign -dr -` must contain
    `identifier "<bundle id>"` and `anchor apple generic` and no `cdhash`
    (the stable designated requirement every Keychain ACL and the notification
-   permission depend on, EI K11), otherwise the script fails; the production
+   permission depend on, EI K11), otherwise the script fails; an identity-signed
+   app carries the `runtime` flag and exactly the entitlements of
+   `Packaging/Fabric.entitlements`, and an ad-hoc unit-test bundle's app carries
+   no `runtime` flag (CR-W12-88); the production
    `Info.plist` contains no `OSLogPreferences`; `--audit` builds a separate
    `build/FabricAudit.app` with `OSLogPreferences` (debug and private data
    persisted) for the secrets audit only. The audit bundle has its own bundle

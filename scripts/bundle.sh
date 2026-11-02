@@ -33,7 +33,9 @@
 # suite bundle, and a signing identity that `security find-identity -v -p codesigning` does not list as a valid
 # Apple Development identity (an untrusted or self-signed certificate is never valid there). After signing,
 # `codesign -dr -` must show the bundle identifier, `anchor apple generic`, the identity's leaf common name and
-# the developer intermediate's marker, and no `cdhash`, otherwise the bundle is removed and the run fails.
+# the developer intermediate's marker, and no `cdhash`, otherwise the bundle is removed and the run fails. An app signed
+# with the identity carries the hardened runtime and exactly the entitlements of Packaging/Fabric.entitlements (no
+# disable-library-validation, probe AA-P5); an ad-hoc unit-test bundle's app is not hardened (CR-W12-58, CR-W12-88).
 #
 # The last line of standard output of `assemble` is the path of the finished bundle.
 # Exit status: 0 done, 1 refused or failed, 64 bad arguments.
@@ -43,6 +45,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd -P)"
 SWIFTPM_CACHE="$REPO_ROOT/.tools/swiftpm-cache"
 TEMPLATE="$REPO_ROOT/Packaging/agent.plist.template"
+ENTITLEMENTS="$REPO_ROOT/Packaging/Fabric.entitlements"
 BUILD_IDENTITY="$REPO_ROOT/Sources/FabricCore/Paths/BuildIdentity.swift"
 DEVELOPER_MARKER='certificate 1[field.1.2.840.113635.100.6.2.1]'
 
@@ -174,12 +177,20 @@ check_agent_plist() {
 }
 
 # sign_bundle APP IDENTIFIER: inside out, the frameworks, the agent-access helper (its own identifier
-# <identifier>.mcp, the hardened runtime and no entitlements, AA 3.2) and then the app, no timestamp, no hardened
-# runtime for the app.
+# <identifier>.mcp, the hardened runtime and no entitlements, AA 3.2) and then the app, no timestamp. Signed with the
+# identity, the app carries the hardened runtime and exactly the entitlements of Packaging/Fabric.entitlements (backbone
+# 1.4, CR-W12-58, CR-W12-88): microphone, camera and location, which a hardened process is refused without, and no
+# disable-library-validation, which probe AA-P5 showed the re-signed WebRTC framework does not need. An ad-hoc
+# unit-test bundle's app is not hardened: library validation refuses an ad-hoc framework in an ad-hoc hardened process
+# (neither has a Team ID), so its WebRTC would not load.
 sign_bundle() {
     local app="$1" identifier="$2" signer framework
+    local hardening=(--options runtime --entitlements "$ENTITLEMENTS")
     signer="$SIGNING_SHA1"
-    [[ "$SIGN_MODE" == adhoc ]] && signer=-
+    if [[ "$SIGN_MODE" == adhoc ]]; then
+        signer=-
+        hardening=()
+    fi
     for framework in "$app"/Contents/Frameworks/*.framework; do
         [[ -d "$framework" ]] || continue
         codesign --force --sign "$signer" --timestamp=none "$framework" >/dev/null 2>&1 \
@@ -189,8 +200,8 @@ sign_bundle() {
         codesign --force --sign "$signer" --identifier "$identifier.mcp" --options runtime --timestamp=none \
             "$app/Contents/Helpers/fabric-mcp" >/dev/null 2>&1 || fail "codesign failed on the fabric-mcp helper"
     fi
-    codesign --force --sign "$signer" --identifier "$identifier" --timestamp=none "$app" >/dev/null 2>&1 \
-        || fail "codesign failed on $app"
+    codesign --force --sign "$signer" --identifier "$identifier" ${hardening[@]+"${hardening[@]}"} --timestamp=none "$app" \
+        >/dev/null 2>&1 || fail "codesign failed on $app"
 }
 
 # verify_bundle APP: the post-signing checks of PN 1.2.2 and ES 1.12 step 8; fails naming the first violation.
@@ -202,6 +213,7 @@ verify_bundle() {
     codesign --verify --deep --strict "$app" >/dev/null 2>&1 || fail "codesign --verify --deep --strict rejects $app"
     requirement="$(codesign -dr - "$app" 2>/dev/null)" || fail "codesign -dr - failed on $app"
     check_requirement "$app" "$requirement" "$identifier"
+    check_app_hardening "$app"
     verify_helper "$app" "$identifier"
     nested="$(find "$app/Contents" -mindepth 1 \( -name '*.app' -o -name LoginItems \) -print -quit)"
     [[ -z "$nested" ]] || fail "$app holds a nested bundle at $nested; there is exactly one bundle (PN 1.2.1)"
@@ -232,6 +244,26 @@ check_requirement() {
         || fail "the designated requirement of $code does not name the leaf \"$SIGNING_NAME\": $requirement"
     [[ "$requirement" == *"$DEVELOPER_MARKER"* ]] \
         || fail "the designated requirement of $code lacks the developer intermediate marker: $requirement"
+}
+
+# check_app_hardening APP: the app signed with the identity carries the hardened runtime (the `runtime` flag) and
+# exactly the entitlements of Packaging/Fabric.entitlements, compared as sorted JSON, so neither a missing one nor an
+# added one (disable-library-validation, allow-dyld-environment-variables, get-task-allow) passes; the app of an ad-hoc
+# unit-test bundle carries no hardened runtime, which would keep its ad-hoc WebRTC framework from loading (CR-W12-88).
+check_app_hardening() {
+    local app="$1" details expected actual
+    details="$(codesign -dv "$app" 2>&1)" || fail "codesign -dv failed on $app"
+    if [[ $ACCEPT_ADHOC -eq 1 && "$details" == *"Signature=adhoc"* ]]; then
+        [[ ! "$details" =~ flags=0x[0-9a-f]+\(([a-z-]+,)*runtime(,[a-z-]+)*\) ]] \
+            || fail "$app is ad-hoc signed with the hardened runtime, which refuses its ad-hoc WebRTC framework"
+        return 0
+    fi
+    [[ "$details" =~ flags=0x[0-9a-f]+\(([a-z-]+,)*runtime(,[a-z-]+)*\) ]] || fail "$app lacks the hardened runtime"
+    expected="$(plutil -convert json -o - "$ENTITLEMENTS" | jq -S -c .)" || fail "cannot read $ENTITLEMENTS"
+    actual="$(codesign -d --entitlements - --xml "$app" 2>/dev/null)" || fail "codesign cannot read the entitlements of $app"
+    [[ -n "$actual" ]] || fail "$app carries no entitlements; it needs those of $ENTITLEMENTS"
+    actual="$(printf '%s' "$actual" | plutil -convert json -o - - | jq -S -c .)" || fail "cannot read the entitlements of $app"
+    [[ "$actual" == "$expected" ]] || fail "the entitlements of $app $actual differ from those of $ENTITLEMENTS $expected"
 }
 
 # verify_helper APP IDENTIFIER: the agent-access helper, when the bundle has one, is signed as <identifier>.mcp with

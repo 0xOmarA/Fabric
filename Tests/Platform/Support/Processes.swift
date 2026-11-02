@@ -24,12 +24,13 @@ enum Processes {
     /// scripts and SwiftPM, which a child may start, put `mktemp` folders, lock files and `TemporaryDirectory.*`
     /// folders there, and the test process's own `TMPDIR` would keep them for good. With a `timeout`, a child still running at its end is terminated and the
     /// call throws `timedOut`, so a child blocked on a dialog nobody answers cannot stall an unattended run.
+    /// `environment` is added to the inherited one (AA-P5 sets `DYLD_INSERT_LIBRARIES` through it).
     static func run(
-        _ executable: URL, arguments: [String] = [], timeout: Duration? = nil
+        _ executable: URL, arguments: [String] = [], environment: [String: String] = [:], timeout: Duration? = nil
     ) throws(PlatformCheckError) -> ProcessOutcome {
         do throws(ScratchScopeFailure<PlatformCheckError>) {
             return try withScratchDirectory(named: "process-output") { (scratch: URL) throws(PlatformCheckError) in
-                try run(executable, arguments: arguments, timeout: timeout, outputIn: scratch)
+                try run(executable, arguments: arguments, environment: environment, timeout: timeout, outputIn: scratch)
             }
         } catch {
             throw error.folded { .fileFailed("cannot create a scratch folder for \(executable.lastPathComponent): \($0)") }
@@ -38,7 +39,7 @@ enum Processes {
 
     /// Runs `executable` with its output files in `scratch`, a folder of the caller's scope.
     private static func run(
-        _ executable: URL, arguments: [String], timeout: Duration?, outputIn scratch: URL
+        _ executable: URL, arguments: [String], environment: [String: String], timeout: Duration?, outputIn scratch: URL
     ) throws(PlatformCheckError) -> ProcessOutcome {
         let outputURL = scratch.appending(path: "stdout")
         let errorURL = scratch.appending(path: "stderr")
@@ -52,6 +53,7 @@ enum Processes {
             try FileManager.default.createDirectory(at: temporaryFolder, withIntermediateDirectories: true)
             process.environment = inheritedEnvironment
                 .merging(["TMPDIR": temporaryFolder.path(percentEncoded: false)]) { _, new in new }
+                .merging(environment) { _, new in new }
             let output = try FileHandle(forWritingTo: outputURL)
             let error = try FileHandle(forWritingTo: errorURL)
             process.standardOutput = output

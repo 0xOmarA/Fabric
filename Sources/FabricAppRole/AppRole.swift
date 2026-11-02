@@ -43,8 +43,8 @@ package enum AppRole {
         let arguments = CommandLine.arguments
         let options = AppLaunchOptions.read(bundle: .main, arguments: arguments, environment: ProcessInfo.processInfo.environment)
         let recording = recording(of: options)
-        if case .webrtc = options.selfTest {
-            exit(BlockingWait.value(within: .seconds(30), orElse: EXIT_FAILURE) { await SelfTest.webrtc(recording: recording) })
+        if let selfTest = SelfTest(options.selfTest) {
+            selfTest.runAndExit(recording: recording)
         }
         let paths: FabricPaths
         do {
