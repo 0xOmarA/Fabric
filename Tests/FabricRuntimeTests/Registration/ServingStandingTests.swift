@@ -9,6 +9,57 @@ import Testing
 /// processes run: every standing maps to its plan, demand narrows an on-demand episode's scope, an ended demand lingers
 /// 120 s of the injected clock, an unreadable standing changes nothing, and a plan is reported only when it changed.
 struct ServingStandingTests {
+    /// AA-T13 over every input of agent access 2.3's table: the stamp (absent, another copy's, this copy's), background
+    /// delivery (on, off, unknown), agent access (on, off, unknown) and the account set, read with the launchd stamp and
+    /// in the agent host's stampless form (the host is always the registered copy, `AgentStanding.unstamped`). Each row's
+    /// standing is the table's; a standing becomes `stop` only when neither preference wants the agent; and with delivery
+    /// not on and agent access on, demand for an account gives `own(.only([account]), .silent)`, and no demand idles.
+    @Test func servingStandingPlansHold() throws {
+        // Arrange
+        let own = BundlePath(stored: "/Applications/Fabric.app")
+        let stamps: [StampReading] = [
+            .absent, .present(RegistrationStamp(build: BuildStamp(bytes: [1]), path: BundlePath(stored: "/Volumes/Copy/Fabric.app"))),
+            .present(RegistrationStamp(build: BuildStamp(bytes: [2]), path: own)),
+        ]
+        let deliveries: [PreferenceReading] = [.known(.on), .known(.off), .unrecognized(9)]
+        let accesses: [AgentAccessReading] = [.known(.on), .known(.off), .unrecognized(9)]
+        let presences: [AccountPresence] = [.none, .some]
+        let alice = try AccountKey("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
+        var rows: [StandingRow] = []
+        for stamp in stamps {
+            for delivery in deliveries {
+                for access in accesses {
+                    for accounts in presences {
+                        rows.append(StandingRow(stamp: stamp, delivery: delivery, access: access, accounts: accounts, own: stamp != .absent && stamp != stamps[1]))
+                    }
+                }
+            }
+        }
+
+        // Act
+        let stamped = rows.map { AgentStanding.evaluate(delivery: $0.delivery, access: $0.access, accounts: $0.accounts, stamp: $0.stamp, own: own) }
+        let stampless = rows.map { AgentStanding.unstamped(delivery: $0.delivery, access: $0.access, accounts: $0.accounts) }
+        let idlePlans = stamped.map { ServingStanding.plan(for: $0, owning: []) }
+        let demandedPlans = stamped.map { ServingStanding.plan(for: $0, owning: [alice]) }
+
+        // Assert
+        for (index, row) in rows.enumerated() {
+            #expect(stamped[index] == row.expected, "\(row)")
+            #expect(stampless[index] == row.expectedStampless, "\(row)")
+            let stops: Bool
+            if case .stop = idlePlans[index] {
+                stops = true
+            } else {
+                stops = false
+            }
+            #expect(stops == (row.own && !row.wantsDelivery && !row.servesAccess), "\(row)")
+            if row.own, !row.delivers, row.servesAccess, row.accounts == .some {
+                #expect(idlePlans[index] == .idle(.noDemand), "\(row)")
+                #expect(demandedPlans[index] == .own(OwnershipPlan(scope: .only([alice]), posting: .silent)), "\(row)")
+            }
+        }
+    }
+
     /// Every row of the plan table, with and without demand.
     @Test func everyStandingMapsToItsPlan() throws {
         // Arrange
@@ -130,5 +181,47 @@ private final class FixedStanding: AgentStandingSource {
     /// The reading.
     func read() async -> StandingRead {
         reading.withLock { $0 }
+    }
+}
+
+/// One input row of agent access 2.3's standing table, with the table's answer.
+private struct StandingRow: Sendable, CustomStringConvertible {
+    /// The registration stamp.
+    let stamp: StampReading
+    /// Background delivery.
+    let delivery: PreferenceReading
+    /// Agent access.
+    let access: AgentAccessReading
+    /// The account set.
+    let accounts: AccountPresence
+    /// Whether the stamp names this copy.
+    let own: Bool
+
+    /// Whether delivery is on.
+    var delivers: Bool { delivery == .known(.on) }
+    /// Whether agent access is on.
+    var servesAccess: Bool { access == .known(.on) }
+    /// Whether background delivery wants the agent: on, with an account to deliver for.
+    var wantsDelivery: Bool { delivers && accounts == .some }
+
+    /// The table's standing for this copy's own path, which the stampless host always reads.
+    var expectedStampless: WantedOutcome {
+        switch (delivers, servesAccess, accounts) {
+        case (true, _, .some): .wanted
+        case (_, true, .none): .serving(.noAccounts)
+        case (false, true, .some): .serving(.onDemand)
+        case (false, false, _): .dormant(.userTurnedOff)
+        case (true, false, .none): .dormant(.noAccounts)
+        }
+    }
+
+    /// The table's standing with the stamp.
+    var expected: WantedOutcome {
+        own ? expectedStampless : .dormant(.notTheRegisteredCopy)
+    }
+
+    /// The row, for a failing expectation.
+    var description: String {
+        "stamp \(stamp), delivery \(delivery), access \(access), accounts \(accounts)"
     }
 }
