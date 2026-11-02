@@ -142,12 +142,13 @@ struct AccountSecurityCompositionTests {
     }
 
     /// A new password that misses the spec's parts is refused with what it misses before any intent is written or any
-    /// request leaves.
+    /// request leaves, although the server would accept it.
     @Test func weakPasswordIsRefusedBeforeAnyRequest() async throws {
         // Arrange
         let open = try await Self.launch(.legacy(capabilities: "{}"))
         await open.waitUntilOwned()
         let transport = open.scene.transport
+        transport.answer(.post, "/_matrix/client/v3/account/password", status: 200, body: "{}")
 
         // Act
         let outcome = await open.session.settings.accountSecurity.changePassword(current: nil, new: "password", otherSessions: .keep)

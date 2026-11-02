@@ -5,7 +5,7 @@ internal import FabricPresentation
 package import FabricRuntime
 package import FabricStore
 internal import FabricProtocol
-internal import FabricSync
+package import FabricSync
 internal import FabricWork
 package import Foundation
 internal import os
@@ -325,15 +325,18 @@ package struct ContactParts {
     }
 }
 
-/// What the account is offered of its addresses.
-nonisolated private struct ContactOffers: Sendable, Equatable {
+/// What the account is offered of its addresses: adding and removing follow `contactChanges` (the OAuth account page,
+/// or `m.3pid_changes`); "Let people find me" follows `contactBinding` (`m.3pid_changes` on every server) and the
+/// account's identity server choice, offered at a chosen server, asked for first while the user has not chosen, and
+/// absent under None (DESIGN 3.24.1).
+nonisolated package struct ContactOffers: Sendable, Equatable {
     /// Adding and removing.
-    let changes: AccountActionOffer
+    package let changes: AccountActionOffer
     /// "Let people find me".
-    let findMe: FindMeOffer
+    package let findMe: FindMeOffer
 
     /// What `policy` offers an account of `access` whose identity server `selection` names (none when it cannot be read).
-    init(policy: AccountManagementPolicy, access: AccountAccess, selection: IdentityServerSelection?) {
+    package init(policy: AccountManagementPolicy, access: AccountAccess, selection: IdentityServerSelection?) {
         guard case .member = access else {
             changes = .needsFullAccount
             findMe = .needsFullAccount
