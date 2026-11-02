@@ -4556,12 +4556,23 @@ concerns. Where tuwunel and the spec differ the model follows tuwunel (room
 version 12, `transaction_id` to every device of the sender, a room joined
 since the last `/sync` given only the events since, every `/sync` window
 at most a room's last ten events, `limited` with the state a skipped gap
-changed, state reads by others
-404, an invite's stripped state tuwunel's list (create, join rules, canonical
+changed, a state read by a user who is neither a member nor, in a `shared`
+room, a former member 404 for a piece of state and 403 for the whole, an
+invite's stripped state tuwunel's list (create, join rules, canonical
 alias, name, avatar, the inviter's membership, encryption and topic, as far as
 the room has them, and the invite), a join of a room the server does not hold
-500 `M_UNKNOWN` as tuwunel answers when it has no server to join through,
-guests not restricted, a guest upgrade ignored as T7 says); the strict
+500 `M_UNKNOWN` as tuwunel answers when it has no server to join through, a
+send or a state write for such a room 500 `M_UNKNOWN` too, a leave 200
+whatever the caller's membership (one from neither a join nor an invite writes
+no event but marks the room left, so the next incremental `/sync` lists it
+under `rooms.leave` once, a room the server does not hold with an empty
+timeline and a stand-in leave), the user's own and room mates' key uploads in
+the `device_lists.changed` of an initial `/sync` as of an incremental one,
+guests not restricted, a guest upgrade ignored as T7 says). Two differences
+from tuwunel are deliberate and no fact compares them: a device's creation is
+no device-list change in the model, and its room-mate test for
+`device_lists.changed` uses the rooms the users share at the `/sync`, not
+those the uploader was in at the upload (CR-W13-59). The strict
 guest list
 (`GuestAccessOracle`, read from the spec copy's `guest_access.md`) and the
 upgrading server are opt-in emulations ported from the proxy's
