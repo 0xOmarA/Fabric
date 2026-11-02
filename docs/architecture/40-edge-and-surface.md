@@ -4364,9 +4364,12 @@ waiting for that id or the event waiter for that name; nothing is polled and no
 wait has a deadline. When the peer's output ends, every waiter fails with
 `HarnessFailure.processExited`, the exit and the log tail; cancelling the
 waiting task ends its wait (CR-W13-22). Each command and event wait is a
-pending wait of its test (`PendingWaits`, "nio-alice to answer sync_once
-(command 4)"), so a counterpart that never answers is reported by the runner's
-watchdog with the wait named (CR-W13-62):
+pending wait of its test (`PendingWaits`, "1:@alice:fabric.test to answer
+sync_once (command 3)"), so a counterpart that never answers is reported by the
+runner's watchdog with the wait named (CR-W13-62). A wait names its peer: a
+peer with a process of its own by the process's name, a peer on a `PeerHost` by
+its name on the host, since every hosted peer shares the host's process and
+counts its command ids on its own:
 
 ```
 → {"id": 7, "cmd": "send_text", "args": {"room": "!r:fabric.test", "body": "hi"}}
@@ -4692,7 +4695,12 @@ one fault-proxy profile.
    each test process in a process group of its own), SIGKILL to what is left
    after `FABRIC_WATCHDOG_GRACE_SECONDS` (10), writes `<run>/hang-<label>.json`
    (interval, last signal, process count, journal) and exits 124; SIGUSR1 to
-   the watchdog fires it at once. The harness journals every wait to
+   the watchdog fires it at once. The runner's own tests replace the
+   one-second alarm with ticks they send (`FABRIC_WATCHDOG_TICKS`, a FIFO on
+   which the watchdog acknowledges each tick with the number of ticks no test
+   ended in), so they check that progress restarts the count, and that only a
+   complete end line in a stream folder that appeared after the start counts,
+   without waiting on a clock. The harness journals every wait to
    `<run>/waits-<label>.jsonl` (`FABRIC_PENDING_WAITS`; one line when a wait
    begins, with its process, test and words, one when it ends; every test
    process of the call appends to that one file with `O_APPEND`, so no

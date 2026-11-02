@@ -44,7 +44,7 @@ Owner decision 18 (2026-10-27) sets these rules. Lint L17-L28 and the runner enf
 - The intent engine: `runUntilQuiescent()` starts the engine as a tracked task and returns once everything is at a wait, so a test asserts exact rows next; `watch(_:)` registers an outcome wait before the test acts; `stop()` ends the engine it started. `ChangeFeed.subscribed(atLeast:)` waits until the code under test listens before a test publishes (CR-W13-38).
 - Absence is asserted only after `settle()`, or after advancing past the deadline and settling.
 - No per-test `.timeLimit` (its clock starts before the test gets the main actor, so it counts queue time). The runner's no-progress watchdog is the only hang guard: no test finishes for 5 minutes (an hour in `design`, whose renders take minutes). It then stops `swift test` and everything under it, and its report names every unfinished test and its pending waits. A hang is a work item, never a flake verdict, and nothing retries.
-- A harness wait without a deadline registers what it waits for: `PendingWaits.shared.awaiting("nio-alice to answer sync_once") { ... }` (FabricTestHarness). Peer commands and events, tuwunel's listening line and process exits already do. The `.scratchDirectory` trait names the test the wait belongs to.
+- A harness wait without a deadline registers what it waits for: `PendingWaits.shared.awaiting("tuwunel-7 to exit") { ... }` (FabricTestHarness). Peer commands and events, tuwunel's listening line and process exits already do. The `.scratchDirectory` trait names the test the wait belongs to.
 
 ### Counters
 

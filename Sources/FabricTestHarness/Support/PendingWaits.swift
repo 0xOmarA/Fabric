@@ -17,7 +17,7 @@ internal import os
 /// is wedged too hard to answer a signal, and the watchdog reads it after the kill:
 ///
 /// ```
-/// {"wait":3,"process":4711,"test":"FabricIntegrationTests.NioPeerTests/send()/NioPeerTests.swift:20:6","awaits":"nio-alice to answer sync_once"}
+/// {"wait":3,"process":4711,"test":"FabricIntegrationTests.NioPeerTests/send()/NioPeerTests.swift:20:6","awaits":"1:@alice:fabric.test to answer sync_once (command 3)"}
 /// {"done":3,"process":4711}
 /// ```
 package enum PendingWaits {
@@ -36,7 +36,7 @@ package struct PendingWait: Sendable, Equatable {
     package let number: Int
     /// The test whose task began the wait.
     package let test: RunningTest
-    /// What it waits for, in words: "nio-alice to answer sync_once".
+    /// What it waits for, in words, naming the counterpart: "1:@alice:fabric.test to answer sync_once (command 3)".
     package let awaits: String
 }
 
