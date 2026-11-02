@@ -2,6 +2,7 @@ package import FabricAccount
 internal import FabricAPI
 package import FabricCore
 package import FabricMedia
+package import FabricPresentation
 internal import FabricNet
 package import FabricRuntime
 package import FabricStore
@@ -42,6 +43,10 @@ nonisolated package struct AccountMedia: Sendable {
     package let temporary: TemporaryPlaintextArea
     /// Keeps the repository's endpoint generation on the stored server facts.
     private let follower: ServerFactsFollower
+    /// The account's user, whom a media message's `m.mentions` never names.
+    package let user: UserId
+    /// Reads a thread's latest message, which a file sent into the thread falls back to (R021, R086).
+    package let threadFallback: StoredThreadFallback
 
     /// The media of `account` over `environment`, reading the account's staged uploads through `readers`, starting with
     /// the endpoint generation of `facts` (the stored server facts the surface read) and following `feed` for later ones,
@@ -57,6 +62,8 @@ nonisolated package struct AccountMedia: Sendable {
         self.temporary = temporary
         staging = paths.staging
         self.readers = readers
+        user = account.userId
+        threadFallback = StoredThreadFallback(readers: readers)
         let repository = MediaRepository(
             MediaDependencies(
                 scope: .account(account.key), homeserver: account.userId.server, generation: facts.mediaEndpointGeneration(for: account.access),

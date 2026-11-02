@@ -20,7 +20,6 @@ Sources/FabricAppRole/Launch/PerfScenarioDriver.swift:clock-reading#1  # C-APP: 
 Sources/FabricAppRole/Launch/PerfScenarioDriver.swift:clock-reading#2  # C-APP: system clock reading
 Sources/FabricAppRole/Launch/SelfTest.swift:system-time#1  # C-APP: TimeSource.system
 Sources/FabricAppRole/Settings/SettingsWindowController.swift:system-time#1  # C-APP: TimeSource.system
-Sources/FabricAppRole/Window/AccountSession.swift:system-time#1  # C-APP: TimeSource.system
 Sources/FabricAppRole/Window/InterfaceParts.swift:system-instant-clock#1  # C-APP: SystemInstantClock
 Sources/FabricAppRole/Window/InterfaceParts.swift:system-time#1  # C-APP: TimeSource.system
 Sources/FabricAppRole/Window/MainWindowController+Commands.swift:system-time#1  # C-APP: TimeSource.system

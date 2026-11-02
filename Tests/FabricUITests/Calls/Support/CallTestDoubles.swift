@@ -67,6 +67,63 @@ final class RecordingActions: CallActions {
     }
 }
 
+/// Call actions that pass every request on to `inner` and record it once `inner` has returned, so a test awaits the
+/// end of the request a press started (the registry's last effect of a hang-up) instead of polling the registry.
+@MainActor
+final class CompletingActions: CallActions {
+    /// The actions every request goes to.
+    private let inner: any CallActions
+    /// The requests `inner` returned from, in order.
+    private let finished: AsyncStream<RecordedAction>
+    /// The producing side.
+    private let sink: AsyncStream<RecordedAction>.Continuation
+
+    /// Actions over `inner`.
+    init(_ inner: any CallActions) {
+        self.inner = inner
+        (finished, sink) = AsyncStream.makeStream(of: RecordedAction.self)
+    }
+
+    /// The next `count` requests that `inner` returned from, waiting for them.
+    func completed(_ count: Int) async -> [RecordedAction] {
+        var received: [RecordedAction] = []
+        guard count > 0 else {
+            return received
+        }
+        for await action in finished {
+            received.append(action)
+            if received.count == count {
+                break
+            }
+        }
+        return received
+    }
+
+    /// Answers through `inner`, then records it.
+    func answer(in room: RoomId) async {
+        await inner.answer(in: room)
+        sink.yield(.answer(room))
+    }
+
+    /// Declines through `inner`, then records it.
+    func decline(in room: RoomId) async {
+        await inner.decline(in: room)
+        sink.yield(.decline(room))
+    }
+
+    /// Hangs up through `inner`, then records it.
+    func hangUp(in room: RoomId) async {
+        await inner.hangUp(in: room)
+        sink.yield(.hangUp(room))
+    }
+
+    /// Mutes or unmutes through `inner`, then records it.
+    func setMute(_ track: LocalTrackKind, _ state: MuteState, in room: RoomId) async {
+        await inner.setMute(track, state, in: room)
+        sink.yield(.setMute(track, state, room))
+    }
+}
+
 /// Call surfaces that draw nothing and record what the window told the engine about its visibility.
 @MainActor
 final class QuietSurfaces: CallVideoSurfaces {
