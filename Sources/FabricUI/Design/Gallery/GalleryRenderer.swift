@@ -153,6 +153,7 @@ package enum GalleryRenderer {
         let cells = ComponentGallery.cells(of: sheet, appearance: appearance, options: options)
         let layout = SheetLayout(cells: cells, width: sheetWidth, cellWidth: cellWidth, padding: padding, captionHeight: captionHeight)
         let sheetView = GallerySheetView(frame: CGRect(origin: .zero, size: layout.size))
+        sheetView.contrast = options.contrast
         let window = NSWindow(contentRect: sheetView.frame, styleMask: [.borderless], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
         window.appearance = appearance.appearance
@@ -398,6 +399,9 @@ private struct SheetLayout {
 
 /// The sheet: the window background with every cell's background, caption and component.
 private final class GallerySheetView: NSView {
+    /// The contrast the sheet is drawn with, for the cells' surfaces.
+    var contrast: ContrastSetting = .standard
+
     /// Sheets lay out top to bottom.
     override var isFlipped: Bool {
         true
@@ -405,11 +409,11 @@ private final class GallerySheetView: NSView {
 
     /// Adds `cell` in `frame`: its background, its caption above, its component centred below.
     func add(_ cell: GalleryCell, in frame: CGRect) {
-        let background = GalleryCellBackground(frame: frame, background: cell.background)
+        let background = GalleryCellBackground(frame: frame, background: cell.background, contrast: contrast)
         addSubview(background)
         let caption = NSTextField(labelWithString: cell.state)
-        caption.font = FabricFont.font(.searchMeta)
-        caption.textColor = FabricColor.color(.secondaryLabel)
+        caption.font = FabricFont.font(.popoverDetail)
+        caption.textColor = FabricColor.color(.metaText)
         caption.frame = CGRect(x: frame.minX + 8, y: frame.minY + 4, width: frame.width - 16, height: GalleryRenderer.captionHeight)
         addSubview(caption)
         let content = cell.view.frame.size
@@ -421,7 +425,7 @@ private final class GallerySheetView: NSView {
 
     /// Fills the window background.
     override func draw(_ dirtyRect: NSRect) {
-        FabricColor.color(.overlayOpaque).setFill()
+        FabricColor.color(.cardBackground).setFill()
         dirtyRect.fill()
     }
 }
@@ -430,10 +434,13 @@ private final class GallerySheetView: NSView {
 private final class GalleryCellBackground: NSView {
     /// What it stands for.
     let background: GalleryBackground
+    /// The contrast the sheet is drawn with.
+    let contrast: ContrastSetting
 
     /// A background of `background`.
-    init(frame: CGRect, background: GalleryBackground) {
+    init(frame: CGRect, background: GalleryBackground, contrast: ContrastSetting) {
         self.background = background
+        self.contrast = contrast
         super.init(frame: frame)
     }
 
@@ -444,7 +451,7 @@ private final class GalleryCellBackground: NSView {
 
     /// Fills the cell.
     override func draw(_ dirtyRect: NSRect) {
-        background.colour.setFill()
+        background.colour(in: DesignAppearance(effectiveAppearance, contrast: contrast)).color.setFill()
         NSBezierPath(roundedRect: bounds, xRadius: 8, yRadius: 8).fill()
     }
 }

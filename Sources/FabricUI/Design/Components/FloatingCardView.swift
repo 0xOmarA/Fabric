@@ -1,0 +1,271 @@
+package import AppKit
+
+/// Which of 2.9.12's layouts a card sits in, and where.
+nonisolated package struct CardPlacement: Sendable, Hashable {
+    /// The shell's layout.
+    package var layout: CardLayout
+    /// Whether the card is the leading pane (the list pane takes this).
+    package var isLeadingPane: Bool
+    /// Whether the card is the trailing card (it meets the window's bottom trailing corner).
+    package var isTrailingPane: Bool
+
+    /// A placement; the conversation card alone is the trailing card in the floating layout by default.
+    package init(layout: CardLayout = .floating, isLeadingPane: Bool = false, isTrailingPane: Bool = true) {
+        self.layout = layout
+        self.isLeadingPane = isLeadingPane
+        self.isTrailingPane = isTrailingPane
+    }
+
+    /// The radii 2.4 gives the card here: 12 pt at all four corners floating and in full screen (where the square
+    /// window drops the concentric corners to their 12 pt minimum); edge to edge, 12 pt only at the leading pane's top
+    /// leading and the trailing card's top trailing corner, the window's 20 pt at the trailing card's bottom trailing
+    /// corner, every other corner square.
+    package var radii: CornerRadii {
+        let card = FabricMetric[.cardRadius]
+        switch layout {
+        case .floating, .fullScreen:
+            return CornerRadii(uniform: card)
+        case .edgeToEdge:
+            return CornerRadii(
+                topLeading: isLeadingPane ? card : FabricMetric[.cardRadiusEdge],
+                topTrailing: isTrailingPane ? card : FabricMetric[.cardRadiusEdge], bottomLeading: FabricMetric[.cardRadiusEdge],
+                bottomTrailing: isTrailingPane ? FabricMetric[.windowCorner] : FabricMetric[.cardRadiusEdge])
+        }
+    }
+}
+
+/// The shell's layouts (2.9.12).
+nonisolated package enum CardLayout: Sendable, Hashable, CaseIterable {
+    /// 8 pt gutters of field around the cards.
+    case floating
+    /// No gutters: below `narrowWidth`, or when floating is not allowed.
+    case edgeToEdge
+    /// The window in full screen: square, so the cards keep fixed 12 pt corners.
+    case fullScreen
+}
+
+/// A card's four corner radii, by reading direction.
+nonisolated package struct CornerRadii: Sendable, Hashable {
+    /// The top leading corner.
+    package let topLeading: CGFloat
+    /// The top trailing corner.
+    package let topTrailing: CGFloat
+    /// The bottom leading corner.
+    package let bottomLeading: CGFloat
+    /// The bottom trailing corner.
+    package let bottomTrailing: CGFloat
+
+    /// Four radii.
+    package init(topLeading: CGFloat, topTrailing: CGFloat, bottomLeading: CGFloat, bottomTrailing: CGFloat) {
+        self.topLeading = topLeading
+        self.topTrailing = topTrailing
+        self.bottomLeading = bottomLeading
+        self.bottomTrailing = bottomTrailing
+    }
+
+    /// The same radius at every corner.
+    package init(uniform radius: CGFloat) {
+        self.init(topLeading: radius, topTrailing: radius, bottomLeading: radius, bottomTrailing: radius)
+    }
+
+    /// Whether every corner has the same radius, which a layer's `cornerRadius` can draw alone.
+    package var isUniform: Bool {
+        topLeading == topTrailing && topLeading == bottomLeading && topLeading == bottomTrailing
+    }
+}
+
+/// The opaque rounded card of DESIGN.md C30 and 2.9.6: `cardBackground`, 12 pt corners through 2.4's corner
+/// configuration, separated from the field by `cardShadow` in light, by `cardRim` and `cardHighlight` in dark, and by
+/// `cardEdge` under Increase Contrast. Used by the conversation, right, search results and search preview cards.
+///
+/// On macOS 27 the card overrides `cornerConfiguration` with fixed top corners and `.containerConcentric(12)` bottom
+/// corners at the 8 pt gutter, as 2.4's code does, and applies `effectiveCornerRadii`; R1's on-screen probe settles
+/// whether the split view resolves the concentric corners to the window's. Offscreen, where there is no window corner,
+/// the placement's radii apply.
+///
+/// ```swift
+/// let card = FloatingCardView(options: .shared)
+/// card.placement = CardPlacement(layout: .floating)
+/// card.contentView.addSubview(transcript)
+/// ```
+package final class FloatingCardView: NSView {
+    /// The rounded, clipped surface the card's content goes into.
+    package let contentView: NSView
+    /// The display options the card's own drawing follows (Increase Contrast gives it `cardEdge`).
+    package let options: DisplayOptionsSource
+    /// The placement, which sets the corners.
+    package var placement = CardPlacement() {
+        didSet {
+            guard placement != oldValue else {
+                return
+            }
+            if #available(macOS 27.0, *) {
+                invalidateCornerConfiguration()
+            }
+            needsLayout = true
+        }
+    }
+    /// The tight shadow, then the soft one (2.6.6 `cardShadow`), behind the surface.
+    private let shadows = [CALayer(), CALayer()]
+    /// The dark mode's 1 pt highlight along the top.
+    private let highlight = CALayer()
+    /// The display-options registration.
+    private var registration: DisplayOptionsRegistration?
+    /// The radii applied last, from the system's effective radii or the placement.
+    package private(set) var appliedRadii = CornerRadii(uniform: 12)
+
+    /// A card following `options`.
+    package init(options: DisplayOptionsSource, frame: CGRect = .zero) {
+        self.options = options
+        contentView = NSView(frame: CGRect(origin: .zero, size: frame.size))
+        super.init(frame: frame)
+        wantsLayer = true
+        layer?.masksToBounds = false
+        for shadow in shadows {
+            layer?.addSublayer(shadow)
+        }
+        contentView.wantsLayer = true
+        contentView.autoresizingMask = [.width, .height]
+        contentView.layer?.cornerCurve = .continuous
+        contentView.layer?.masksToBounds = true
+        addSubview(contentView)
+        contentView.layer?.addSublayer(highlight)
+        registration = options.observe { [weak self] _ in
+            self?.needsLayout = true
+        }
+    }
+
+    /// Cards are never decoded from archives.
+    package required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// Cancels the observation.
+    isolated deinit {
+        registration?.cancel()
+    }
+
+    /// 2.4's corner configuration: fixed 12 pt top corners and bottom corners concentric with the window at the
+    /// 8 pt gutter; edge to edge, 12 pt top corners only where the placement keeps them and the window's corner at the
+    /// trailing card's bottom trailing corner.
+    @available(macOS 27.0, *)
+    override package var cornerConfiguration: NSViewCornerConfiguration? {
+        let fixed = NSViewCornerRadius.fixed(FabricMetric[.cardRadius])
+        let square = NSViewCornerRadius.fixed(0)
+        switch placement.layout {
+        case .floating:
+            let bottom = NSViewCornerRadius.containerConcentric(FabricMetric[.cardRadius])
+            return .corners(topLeftRadius: fixed, topRightRadius: fixed, bottomLeftRadius: bottom, bottomRightRadius: bottom)
+        case .fullScreen:
+            return .corners(topLeftRadius: fixed, topRightRadius: fixed, bottomLeftRadius: fixed, bottomRightRadius: fixed)
+        case .edgeToEdge:
+            let leftToRight = userInterfaceLayoutDirection == .leftToRight
+            let leading = placement.isLeadingPane ? fixed : square
+            let trailing = placement.isTrailingPane ? fixed : square
+            let window = placement.isTrailingPane ? NSViewCornerRadius.containerConcentric : square
+            return .corners(
+                topLeftRadius: leftToRight ? leading : trailing, topRightRadius: leftToRight ? trailing : leading,
+                bottomLeftRadius: leftToRight ? square : window, bottomRightRadius: leftToRight ? window : square)
+        }
+    }
+
+    /// Lays out again when the system resolves the corners anew.
+    @available(macOS 27.0, *)
+    override package func viewDidChangeEffectiveCornerRadii() {
+        super.viewDidChangeEffectiveCornerRadii()
+        needsLayout = true
+    }
+
+    /// The radii the card draws: the placement's (2.4). `effectiveCornerRadii` is not read: under strict memory safety
+    /// the SDK's accessor is an unsafe construct outside BB 1.6's island files, and at the 8 pt gutter the concentric
+    /// value equals the fixed 12 pt the placement gives; R1's on-screen probe compares the two on a real window.
+    package var resolvedRadii: CornerRadii {
+        placement.radii
+    }
+
+    /// Lays the surface out and applies its corners, colours and separation.
+    override package func layout() {
+        super.layout()
+        contentView.frame = bounds
+        applyLook()
+    }
+
+    /// An appearance change re-resolves every colour (3.0 `rolesResolveAtDrawTime`).
+    override package func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        needsLayout = true
+    }
+
+    /// The appearance the card's colours resolve in.
+    package var designAppearance: DesignAppearance {
+        DesignAppearance(effectiveAppearance, contrast: options.options.contrast)
+    }
+
+    /// Applies 2.9.6: the fill, the corners, and the separation of the appearance.
+    private func applyLook() {
+        let appearance = designAppearance
+        let radii = resolvedRadii
+        appliedRadii = radii
+        guard let surface = contentView.layer else {
+            return
+        }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        defer { CATransaction.commit() }
+        surface.backgroundColor = FabricColor.resolved(.cardBackground, in: appearance).color.cgColor
+        let path = Self.path(in: bounds, radii: radii, flipped: contentView.isFlipped, leftToRight: userInterfaceLayoutDirection == .leftToRight)
+        if radii.isUniform {
+            surface.mask = nil
+            surface.cornerRadius = radii.topLeading
+        } else {
+            surface.cornerRadius = 0
+            let mask = CAShapeLayer()
+            mask.path = path
+            surface.mask = mask
+        }
+        let edgeRole: ColourRole? = appearance.isHighContrast ? .cardEdge : (FabricColor.draws(.cardRim, in: appearance) ? .cardRim : nil)
+        if let edgeRole, radii.isUniform {
+            surface.borderWidth = edgeRole.strokeWidth(in: appearance) ?? 0
+            surface.borderColor = FabricColor.resolved(edgeRole, in: appearance).color.cgColor
+        } else {
+            surface.borderWidth = 0
+        }
+        if FabricColor.draws(.cardHighlight, in: appearance) {
+            highlight.isHidden = false
+            highlight.backgroundColor = FabricColor.resolved(.cardHighlight, in: appearance).color.cgColor
+            highlight.frame = CGRect(x: 0, y: contentView.isFlipped ? 0 : bounds.height - 1, width: bounds.width, height: 1)
+        } else {
+            highlight.isHidden = true
+        }
+        let shadowValues = CardShadow.shadows(in: appearance)
+        for (index, shadow) in shadows.enumerated() {
+            guard index < shadowValues.count else {
+                shadow.isHidden = true
+                continue
+            }
+            let value = shadowValues[index]
+            shadow.isHidden = false
+            shadow.frame = bounds
+            shadow.shadowPath = path
+            shadow.shadowColor = value.colour.withAlpha(1).color.cgColor
+            shadow.shadowOpacity = Float(value.colour.alpha)
+            shadow.shadowRadius = value.blur / 2
+            shadow.shadowOffset = CGSize(width: 0, height: isFlipped ? value.offsetY : -value.offsetY)
+        }
+    }
+
+    /// The card's outline with `radii`, in a space that is flipped (top-left) or not, mirrored right to left.
+    nonisolated package static func path(in rect: CGRect, radii: CornerRadii, flipped: Bool, leftToRight: Bool = true) -> CGPath {
+        let left = leftToRight ? (top: radii.topLeading, bottom: radii.bottomLeading) : (top: radii.topTrailing, bottom: radii.bottomTrailing)
+        let right = leftToRight ? (top: radii.topTrailing, bottom: radii.bottomTrailing) : (top: radii.topLeading, bottom: radii.bottomLeading)
+        let topY = flipped ? rect.minY : rect.maxY, bottomY = flipped ? rect.maxY : rect.minY
+        let path = CGMutablePath()
+        path.move(to: CGPoint(x: rect.minX + left.bottom, y: bottomY))
+        path.addArc(tangent1End: CGPoint(x: rect.maxX, y: bottomY), tangent2End: CGPoint(x: rect.maxX, y: topY), radius: right.bottom)
+        path.addArc(tangent1End: CGPoint(x: rect.maxX, y: topY), tangent2End: CGPoint(x: rect.minX, y: topY), radius: right.top)
+        path.addArc(tangent1End: CGPoint(x: rect.minX, y: topY), tangent2End: CGPoint(x: rect.minX, y: bottomY), radius: left.top)
+        path.addArc(tangent1End: CGPoint(x: rect.minX, y: bottomY), tangent2End: CGPoint(x: rect.maxX, y: bottomY), radius: left.bottom)
+        path.closeSubpath()
+        return path
+    }
+}

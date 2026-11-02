@@ -454,13 +454,13 @@ package enum TextDecorationStyle {
     package static func color(of kind: DecorationKind) -> NSColor {
         switch kind {
         case .pill: LegacyStyle.timelinePillFill
-        case .spoiler: FabricColor.color(.label)
+        case .spoiler: LegacyStyle.color(.label)
         case .inlineCode, .codeBlock: LegacyStyle.codeDecoration
         case .highlight(let color):
             NSColor(srgbRed: CGFloat(color.red) / 255, green: CGFloat(color.green) / 255, blue: CGFloat(color.blue) / 255, alpha: 1)
-        case .strikethrough: FabricColor.color(.label)
-        case .inlineImage: FabricColor.color(.tertiaryLabel)
-        case .quoteBar, .rule: FabricColor.color(.separator)
+        case .strikethrough: LegacyStyle.color(.label)
+        case .inlineImage: LegacyStyle.color(.tertiaryLabel)
+        case .quoteBar, .rule: LegacyStyle.color(.separator)
         }
     }
 }

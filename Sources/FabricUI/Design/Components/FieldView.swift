@@ -1,0 +1,284 @@
+package import AppKit
+
+/// The state the field and the wash draw in, shared by one window's `FieldView` and `ListWashView`, so both redraw
+/// once on each of 2.9.4's four triggers and always line up.
+@MainActor
+package final class FieldState {
+    /// The theme drawn.
+    package let theme: FabricTheme
+    /// The reading direction.
+    package var direction: FieldDirection {
+        didSet { if direction != oldValue { changed() } }
+    }
+    /// The accessibility display options (Reduce Transparency and Increase Contrast reach the field).
+    package private(set) var options: DisplayOptions
+    /// The window's key state.
+    package private(set) var keyState: WindowKeyState
+    /// The views drawn from this state.
+    private var views: [WeakFieldDrawer] = []
+    /// The display-options registration, cancelled with the state.
+    private var registration: DisplayOptionsRegistration?
+
+    /// A state for one window: `options` is observed, so a change of the person's settings redraws once.
+    package init(theme: FabricTheme = .current, options: DisplayOptionsSource, keyState: WindowKeyState = .key, direction: FieldDirection = .leftToRight) {
+        self.theme = theme
+        self.options = options.options
+        self.keyState = keyState
+        self.direction = direction
+        registration = options.observe { [weak self] options in
+            self?.update(options: options)
+        }
+    }
+
+    /// Cancels the observation.
+    isolated deinit {
+        registration?.cancel()
+    }
+
+    /// Applies new display options; unchanged options redraw nothing.
+    package func update(options: DisplayOptions) {
+        guard options != self.options else {
+            return
+        }
+        self.options = options
+        changed()
+    }
+
+    /// Applies a key-state change (2.9.9); an unchanged state redraws nothing.
+    package func update(keyState: WindowKeyState) {
+        guard keyState != self.keyState else {
+            return
+        }
+        self.keyState = keyState
+        changed()
+    }
+
+    /// The painter's conditions in `appearance` (the views' effective appearance).
+    package func conditions(in appearance: NSAppearance) -> FieldConditions {
+        FieldConditions(
+            appearance: DesignAppearance(appearance, contrast: options.contrast), transparency: options.transparency, keyState: keyState,
+            direction: direction)
+    }
+
+    /// Registers a view that draws from this state.
+    fileprivate func register(_ view: any FieldDrawer) {
+        views.removeAll { $0.view == nil }
+        views.append(WeakFieldDrawer(view: view))
+    }
+
+    /// Marks every registered view for one redraw.
+    private func changed() {
+        for entry in views {
+            entry.view?.needsDisplay = true
+        }
+    }
+}
+
+/// A view that draws from a `FieldState`.
+@MainActor
+private protocol FieldDrawer: NSView {}
+
+/// A weak reference to a registered view.
+@MainActor
+private struct WeakFieldDrawer {
+    /// The view, while it lives.
+    weak var view: (any FieldDrawer)?
+}
+
+/// The field (DESIGN.md C30, 2.9.4): the main window's root view, behind the split view, drawn by `FieldPainter`,
+/// opaque and static. It holds the rail and the split view, is no accessibility element and never animates; it
+/// redraws only when its size, its effective appearance, the display options or the key state change, and counts its
+/// draws so `fieldIsStatic` can prove it.
+///
+/// ```swift
+/// let field = FieldView(state: FieldState(options: .shared))
+/// window.contentView = field
+/// field.addSubview(rail); field.addSubview(splitView.view)
+/// ```
+package final class FieldView: NSView, FieldDrawer {
+    /// The shared state.
+    package let state: FieldState
+    /// How many times the field has drawn (a work count, never a time).
+    package private(set) var drawCount = 0
+
+    /// A field drawing from `state`.
+    package init(state: FieldState, frame: CGRect = .zero) {
+        self.state = state
+        super.init(frame: frame)
+        wantsLayer = true
+        layerContentsRedrawPolicy = .onSetNeedsDisplay
+        setAccessibilityElement(false)
+        state.register(self)
+    }
+
+    /// Fields are never decoded from archives.
+    package required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// The field's coordinates run from the top leading corner, as 2.6.2 states its centres.
+    override package var isFlipped: Bool {
+        true
+    }
+
+    /// Opaque: nothing shows through the field.
+    override package var isOpaque: Bool {
+        true
+    }
+
+    /// The field never animates, so no layer action runs on it.
+    override package func makeBackingLayer() -> CALayer {
+        let layer = CALayer()
+        layer.actions = ["contents": NSNull(), "bounds": NSNull(), "position": NSNull()]
+        return layer
+    }
+
+    /// A size change is one of the four triggers.
+    override package func setFrameSize(_ newSize: NSSize) {
+        let changed = newSize != frame.size
+        super.setFrameSize(newSize)
+        if changed {
+            needsDisplay = true
+        }
+    }
+
+    /// An appearance change is one of the four triggers.
+    override package func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        needsDisplay = true
+    }
+
+    /// The painter for the current bounds and conditions.
+    package var painter: FieldPainter {
+        FieldPainter(theme: state.theme, size: bounds.size, conditions: state.conditions(in: effectiveAppearance))
+    }
+
+    /// Draws the field.
+    override package func draw(_ dirtyRect: NSRect) {
+        guard let context = NSGraphicsContext.current?.cgContext else {
+            return
+        }
+        drawCount &+= 1
+        painter.draw(in: context, rect: dirtyRect)
+    }
+}
+
+/// The list pane's frost (DESIGN.md 2.9.5): the field mixed toward `listWash` at the same window point, drawn, not
+/// sampled. It fills the sidebar item's whole area: the frost inside the rounded pane and the unmixed field outside its
+/// corners, so no pixel of the system material shows. Rows draw on it exactly; nothing in it is vibrant.
+package final class ListWashView: NSView, FieldDrawer {
+    /// The shared state.
+    package let state: FieldState
+    /// The window's field, whose coordinates the wash evaluates in.
+    package weak var field: FieldView?
+    /// How many times the wash has drawn.
+    package private(set) var drawCount = 0
+    /// The pane's corners, as the leading pane takes them (2.4): 12 pt floating, 12 pt only at the top leading corner
+    /// edge to edge.
+    package var corners: PaneCorners = .floating {
+        didSet { if corners != oldValue { needsDisplay = true } }
+    }
+
+    /// A wash drawing from `state` over `field`.
+    package init(state: FieldState, field: FieldView, frame: CGRect = .zero) {
+        self.state = state
+        self.field = field
+        super.init(frame: frame)
+        wantsLayer = true
+        layerContentsRedrawPolicy = .onSetNeedsDisplay
+        state.register(self)
+    }
+
+    /// Washes are never decoded from archives.
+    package required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// Top-left coordinates, as the field's.
+    override package var isFlipped: Bool {
+        true
+    }
+
+    /// Nothing in the list pane is vibrant: the wash is opaque and offscreen renders have no vibrancy (2.9.5).
+    override package var allowsVibrancy: Bool {
+        false
+    }
+
+    /// No layer action runs on the wash.
+    override package func makeBackingLayer() -> CALayer {
+        let layer = CALayer()
+        layer.actions = ["contents": NSNull(), "bounds": NSNull(), "position": NSNull()]
+        return layer
+    }
+
+    /// A size change redraws the wash.
+    override package func setFrameSize(_ newSize: NSSize) {
+        let changed = newSize != frame.size
+        super.setFrameSize(newSize)
+        if changed {
+            needsDisplay = true
+        }
+    }
+
+    /// A move redraws the wash too: the field under it is another part of the window.
+    override package func setFrameOrigin(_ newOrigin: NSPoint) {
+        let changed = newOrigin != frame.origin
+        super.setFrameOrigin(newOrigin)
+        if changed {
+            needsDisplay = true
+        }
+    }
+
+    /// An appearance change redraws the wash.
+    override package func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        needsDisplay = true
+    }
+
+    /// The pane's rectangle in the field's window coordinates.
+    package var paneRectInField: CGRect {
+        guard let field else {
+            return bounds
+        }
+        return convert(bounds, to: field)
+    }
+
+    /// The field's painter, or one for the wash's own size when no field is attached.
+    private var painter: FieldPainter {
+        field?.painter ?? FieldPainter(theme: state.theme, size: bounds.size, conditions: state.conditions(in: effectiveAppearance))
+    }
+
+    /// Draws the field at this place of the window, then the wash inside the rounded pane.
+    override package func draw(_ dirtyRect: NSRect) {
+        guard let context = NSGraphicsContext.current?.cgContext else {
+            return
+        }
+        drawCount &+= 1
+        let pane = paneRectInField
+        context.saveGState()
+        context.translateBy(x: -pane.minX, y: -pane.minY)
+        let painter = painter
+        painter.draw(in: context, rect: pane)
+        painter.drawWash(in: context, paneRect: pane, clip: corners.path(in: pane))
+        context.restoreGState()
+    }
+}
+
+/// The list pane's corner shape (2.4, 2.9.12).
+nonisolated package enum PaneCorners: Sendable, Hashable, CaseIterable {
+    /// The floating layout: 12 pt at all four corners.
+    case floating
+    /// Edge to edge: 12 pt at the top leading corner, every other corner square.
+    case edgeToEdge
+
+    /// The pane's outline in `rect` (top-left coordinates, left to right).
+    package func path(in rect: CGRect) -> CGPath {
+        let radius = FabricMetric[.cardRadius]
+        switch self {
+        case .floating:
+            return Shapes.roundedRect(rect, radius: radius)
+        case .edgeToEdge:
+            return FloatingCardView.path(in: rect, radii: CornerRadii(topLeading: radius, topTrailing: 0, bottomLeading: 0, bottomTrailing: 0), flipped: true)
+        }
+    }
+}

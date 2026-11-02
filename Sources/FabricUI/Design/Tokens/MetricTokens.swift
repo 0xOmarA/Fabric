@@ -1,0 +1,626 @@
+package import QuartzCore
+
+// The tokens of DESIGN.md 2.3 to 2.5, generated from the tables by the W14.16 token generator and reviewed;
+// `designTokensMatchTheSpecTables` reads the tables again and fails on any difference.
+
+/// The spacing, radius and size tokens of DESIGN.md 2.3 to 2.5. The raw value is the token's name in the tables (a
+/// row such as `runTop` / `runBottom` is two tokens). `numbers` holds the values in the order the table writes them,
+/// so the token test compares them with the cell; `FabricMetric` gives each use its typed value from them.
+nonisolated package enum MetricToken: String, CaseIterable, Sendable {
+    /// 2.3: general spacing on the 4 pt grid
+    case space2
+    /// 2.3: general spacing on the 4 pt grid
+    case space4
+    /// 2.3: general spacing on the 4 pt grid
+    case space6
+    /// 2.3: general spacing on the 4 pt grid
+    case space8
+    /// 2.3: general spacing on the 4 pt grid
+    case space12
+    /// 2.3: general spacing on the 4 pt grid
+    case space16
+    /// 2.3: general spacing on the 4 pt grid
+    case space20
+    /// 2.3: general spacing on the 4 pt grid
+    case space24
+    /// 2.3: general spacing on the 4 pt grid
+    case space32
+    /// 2.3: the field between the list pane and the cards, between cards, and from the cards and the list pane to the window's trailing and bottom edges
+    case cardGutter
+    /// 2.3: how far a card view insets its card from a split edge it shares with a neighbour, so two neighbours leave `cardGutter`; from a window edge the inset is `cardGutter`
+    case cardSharedInset
+    /// 2.3: the band's bottom edge to the account tile (y 50)
+    case railAccountTop
+    /// 2.3: the account tile's bottom to Home's tile (y 102)
+    case railTabTop
+    /// 2.3: a tab's tile to its label
+    case railLabelGap
+    /// 2.3: the hairline's top (y 282) to the first space tile (y 294)
+    case railSpaceTop
+    /// 2.3: the fade over the scrolling space region's clipped edges, and the gap between the region and the +
+    case railSpaceFade
+    /// 2.3: the window's bottom edge to the top of the + circle and of the own avatar
+    case railCreateFromBottom
+    /// 2.3: the window's bottom edge to the top of the + circle and of the own avatar
+    case railAvatarFromBottom
+    /// 2.3: the scope name from the leading edge; the last header button from the trailing edge; buttons 4 apart
+    case listHeaderLeading
+    /// 2.3: the scope name from the leading edge; the last header button from the trailing edge; buttons 4 apart
+    case listHeaderTrailing
+    /// 2.3: the header's top to the scope name's baseline; the topic's baseline 20 below it
+    case listTitleBaseline
+    /// 2.3: above every section header but the first
+    case listSectionGap
+    /// 2.3: the section chevron's centre and the section label's leading edge; a section symbol sits at 30 with the label 8 after it
+    case listChevronCentre
+    /// 2.3: the section chevron's centre and the section label's leading edge; a section symbol sits at 30 with the label 8 after it
+    case listSectionLabel
+    /// 2.3: the hover, selection and drop pills to both sides of the pane
+    case listRowInset
+    /// 2.3: the leading slot's column; the name starts at 42
+    case listGlyphColumn
+    /// 2.3: the trailing slot's end, and a count pill's trailing edge, to the pane's trailing edge
+    case listTrailingInset
+    /// 2.3: between the items of a row's trailing slot
+    case listTrailingGap
+    /// 2.3: the name to its suffix
+    case listSuffixGap
+    /// 2.3: the lowest health line's bottom to the pane's bottom; the "Unread mentions" capsule floats 8 above the top line
+    case healthLineBottom
+    /// 2.3: the card's leading edge to the avatar column, and the text column's trailing margin
+    case messageMargin
+    /// 2.3: the 36 pt avatar to the text column, which starts at 68
+    case avatarToText
+    /// 2.3: above and below the first row of a run
+    case runTop
+    /// 2.3: above and below the first row of a run
+    case runBottom
+    /// 2.3: above and below a continuation row
+    case continuationTop
+    /// 2.3: above and below a continuation row
+    case continuationBottom
+    /// 2.3: the name to the name-row time
+    case nameToTime
+    /// 2.3: the time to the reply context
+    case timeToContext
+    /// 2.3: the reply context (or the time) to the badge slot
+    case contextToBadge
+    /// 2.3: the 4 pt quote bar to the quoted text
+    case quoteBarGap
+    /// 2.3: above the file name over media
+    case fileNameAbove
+    /// 2.3: above media
+    case mediaAbove
+    /// 2.3: above code blocks and link previews
+    case blockAbove
+    /// 2.3: above the replies bar
+    case repliesAbove
+    /// 2.3: above the reaction row
+    case reactionsAbove
+    /// 2.3: above the status line
+    case statusAbove
+    /// 2.3: between reaction pills, across and between wrapped rows
+    case reactionGap
+    /// 2.3: inside a reaction pill, each side; emoji to count 4
+    case reactionPadding
+    /// 2.3: between the replies bar's avatars; avatars to count and count to the last-reply text
+    case repliersGap
+    /// 2.3: between the replies bar's avatars; avatars to count and count to the last-reply text
+    case repliesGap
+    /// 2.3: between the status line's reader avatars
+    case readersGap
+    /// 2.3: inside a code block; its copy button 4 inside the top trailing corner
+    case codePadding
+    /// 2.3: inside polls; link previews and file cards inset their content 10
+    case cardPadding
+    /// 2.3: system rows
+    case systemRowGap
+    /// 2.3: the room intro at the top of history; title to body 4, body to the encryption line 6
+    case introInsets
+    /// 2.3: the card header's title row (the star button at 14) and tab row; the capsules end 12 before the trailing edge
+    case headerLeading
+    /// 2.3: the card header's title row (the star button at 14) and tab row; the capsules end 12 before the trailing edge
+    case headerTrailing
+    /// 2.3: the star to the kind glyph or avatar; the kind to the name; the name to the chevron
+    case headerKindGap
+    /// 2.3: the star to the kind glyph or avatar; the kind to the name; the name to the chevron
+    case headerNameGap
+    /// 2.3: the star to the kind glyph or avatar; the kind to the name; the name to the chevron
+    case headerChevronGap
+    /// 2.3: the chevron (or name) to the badge slot; the badge slot to the topic, and the topic to the capsules
+    case headerBadgeGap
+    /// 2.3: the chevron (or name) to the badge slot; the badge slot to the topic, and the topic to the capsules
+    case headerTopicGap
+    /// 2.3: between header capsules (the container's `spacing` is 0, C35)
+    case headerCapsuleGap
+    /// 2.3: between header tabs; a tab's symbol to its label; the tab dot or count 4 after the label
+    case tabGap
+    /// 2.3: between header tabs; a tab's symbol to its label; the tab dot or count 4 after the label
+    case tabSymbolGap
+    /// 2.3: the hover bar's top above the row's top (8 inside the row on the first row under the header); its trailing edge inside the card's trailing edge
+    case hoverBarRise
+    /// 2.3: the hover bar's top above the row's top (8 inside the row on the first row under the header); its trailing edge inside the card's trailing edge
+    case hoverBarInset
+    /// 2.3: the header's hard edge to the jump pills and the sticky date pill; pills 8 apart
+    case jumpPillTop
+    /// 2.3: the composer to both sides of its card
+    case composerSideInset
+    /// 2.3: the composer's bottom edge to the card's bottom edge
+    case composerBottom
+    /// 2.3: the 18 pt typing strip's bottom edge to the card's bottom edge; the typing line 24 inside the card's leading edge, the Return hint ending 24 inside its trailing edge
+    case typingStripBottom
+    /// 2.3: the composer's edge to the + and to Send in the one-row layout
+    case composerInset
+    /// 2.3: fill rows to the composer's top and sides, and between fill rows
+    case composerFillInset
+    /// 2.3: the newest message's bottom to the composer's top at the newest position
+    case historyEndGap
+    /// 2.3: tier-3 banners to both card sides, below the header's hairline and above the message list
+    case bannerInset
+    /// 2.3: the results card's group titles, rows and notes to its sides; result cards 6 apart, inset 14
+    case searchContentInset
+    /// 2.3: a sheet's content to its edges; buttons 8 apart
+    case sheetPadding
+    /// 2.3: the Settings window's content width, kept until 3.24 is redrawn
+    case formWidth
+    /// 2.4: the window with a compact toolbar (square in full screen); the system draws it, Fabric reads it through the container and uses the number only in offscreen renders, which have no window
+    case windowCorner
+    /// 2.4: the floating cards and the list pane: top corners fixed, bottom corners concentric with the window (20 − 8 = 12, minimum 12)
+    case cardRadius
+    /// 2.4: while `cardGutter` is 0, every card and list pane corner except the leading pane's top leading corner and the trailing card's top trailing corner (which keep 12) and the trailing card's bottom trailing corner (which takes the window's 20)
+    case cardRadiusEdge
+    /// 2.4: every avatar, monogram and skeleton block
+    case avatarRadius
+    /// 2.4: the account tile, rail tab tiles, space tiles, the own avatar in the rail, and their fills; the + is a circle
+    case railTileRadius
+    /// 2.4: the chosen space's 2 pt ring, its inner edge 2 pt outside the tile, concentric with it
+    case railRingRadius
+    /// 2.4: hover, selection and drop pills of list rows; section header hover; list header buttons and the scope button
+    case listPillRadius
+    /// 2.4: a section's drop-target block, inset 4
+    case dropTargetRadius
+    /// 2.4: the header's star button and title button hover fills; a header capsule cell's hover is a 24 pt circle
+    case headerButtonRadius
+    /// 2.4: the 2 pt selected-tab underline
+    case tabUnderlineRadius
+    /// 2.4: the composer, the inline editor and the join and replacement bars, at every height
+    case composerRadius
+    /// 2.4: fill rows inside the composer (14 − 6)
+    case composerFillRadius
+    /// 2.4: hover and pressed fills of the hover bar's 31 pt cells, 2.5 pt inside the 36 pt bar (18 − 2.5)
+    case hoverCellRadius
+    /// 2.4: images, video, file cards, link previews, polls and photo-group cells, with their 1 pt `hairline` edge
+    case mediaRadius
+    /// 2.4: code blocks; poll option rows; the replies bar's hover fill; picker cell fills
+    case codeRadius
+    /// 2.4: inline code and mention pills
+    case inlineRadius
+    /// 2.4: search match backgrounds on the matched words
+    case matchRadius
+    /// 2.4: a reply quote's 40 pt media thumbnail
+    case quoteThumbnailRadius
+    /// 2.4: message result cards
+    case searchCardRadius
+    /// 2.4: conversation result tiles; file result tiles
+    case searchTileRadius
+    /// 2.4: tier-3 banners, content cards inside sheets, the QR card, the verification emoji tiles
+    case bannerRadius
+    /// 2.4: the 36 pt tile of a local notice band
+    case localNoticeTileRadius
+    /// 2.4: skeleton bars (8 pt tall)
+    case skeletonBarRadius
+    /// 2.4: the 2 pt focus ring Fabric draws around a keyboard-selected row, inset 2 pt
+    case focusRadius
+    /// 2.4: the call window's self view
+    case selfViewRadius
+    /// 2.5: the frame is autosaved (ES 1.8.10); 3.3's `minimumWindowIs760By480`
+    case windowDefault
+    /// 2.5: the frame is autosaved (ES 1.8.10); 3.3's `minimumWindowIs760By480`
+    case windowMinimum
+    /// 2.5: below it the shell goes edge to edge (2.9.12) and search results replace the conversation
+    case narrowWidth
+    /// 2.5: below it, opening the right card collapses the list pane (3.3.3's `rightCardCollapsesListPaneBelow1100`)
+    case listCollapseWidth
+    /// 2.5: the window's `.unifiedCompact` toolbar; the field shows under its transparent band
+    case toolbarBand
+    /// 2.5: every glass item in the band: Show Sidebar, the Back and Forward capsule, the search field, the in-call item
+    case toolbarItem
+    /// 2.5: the Show Sidebar circle's leading edge from the window's leading edge
+    case showSidebarLeading
+    /// 2.5: one capsule ending 8 before the search field
+    case backForward
+    /// 2.5: 289 at 760, 418 at 1100, 547 at 1440, 640 at 1680 and wider
+    case searchFieldWidth
+    /// 2.5: on the field, outside the sidebar split item; every tile centred on x 36
+    case railWidth
+    /// 2.5: the account tile, tab tiles, space tiles, the + circle and the own avatar
+    case railTile
+    /// 2.5: tab tiles at y 102, 162 and 222; tile 36, gap 3, an 11 pt label line, then the next tile
+    case railTabPitch
+    /// 2.5: absent when the account has no spaces
+    case railHairline
+    /// 2.5: space tiles from y 294, in a region from y 288 to 12 above the +, scrolling with no scroller
+    case railSpacePitch
+    /// 2.5: its centre 2 pt inside the tile's top trailing corner on each axis, with a 2 pt cut-out
+    case railBadge
+    /// 2.5: at the same place as the badge
+    case railDot
+    /// 2.5: the chosen space's ring, its inner edge 2 outside the tile
+    case railRing
+    /// 2.5: a drag ending below 200 snaps to 56; from 56, a drag ending above 128 snaps to 200 (3.3.3's `listPaneSnapsToIconOnlyBelow200`)
+    case listWidth
+    /// 2.5:
+    case listHeader
+    /// 2.5: Filter and New Message, 15 pt symbols
+    case listHeaderButton
+    /// 2.5: compact rows, section headers, the "N more" row
+    case listRowPitch
+    /// 2.5: the hover, selection and drop pill, 1 pt clear above and below
+    case listPill
+    /// 2.5: DMs and people rows, the count tile
+    case listRowAvatar
+    /// 2.5: `number` and `lock` in the glyph column
+    case listRoomGlyph
+    /// 2.5: the trailing slot's glyphs
+    case listTrailingGlyph
+    /// 2.5: the count and mention pills
+    case listCountPill
+    /// 2.5: the unread dot under Differentiate Without Color and the hollow dot; the invitation dot
+    case unreadDot
+    /// 2.5: the unread dot under Differentiate Without Color and the hollow dot; the invitation dot
+    case invitationDot
+    /// 2.5: standard density and the DMs view; text from x 62
+    case standardRow
+    /// 2.5: the Mentions view
+    case mentionsRow
+    /// 2.5: an icon-only row's pill holding a 20 pt avatar or glyph
+    case iconOnlyPill
+    /// 2.5: at most two lines, then "N more…"
+    case healthLine
+    /// 2.5: glass, 8 above the top health line
+    case unreadMentionsCapsule
+    /// 2.5: its centre 0.3 of its diameter inside the avatar's bottom trailing corner; away is a ring (1.5 pt, 2 pt above 24)
+    case presenceDot
+    /// 2.5: the server notices seal, a room's space, the account tile's second account (14 pt)
+    case cornerBadge
+    /// 2.5: the conversation card's minimum width
+    case contentMinimum
+    /// 2.5: the thread card [C54] and the profile in its slot [S13]
+    case rightCardWidth
+    /// 2.5: the results card beside the chosen conversation
+    case searchResultsWidth
+    /// 2.5: every card header (conversation, thread, profile, search results, search preview); the hard scroll edge sits at 78
+    case headerHeight
+    /// 2.5: the plain favourite button at x 14
+    case headerStar
+    /// 2.5: the facepile, call split and actions capsules; the right card's ⋯ and close capsule
+    case headerCapsule
+    /// 2.5: three at most, each overlapping the previous by 5
+    case facepileAvatar
+    /// 2.5: a one-to-one conversation's avatar, or a group's member stack, in the title row
+    case headerKindAvatar
+    /// 2.5: 6 leading and 8 trailing padding
+    case notEncryptedBadge
+    /// 2.5: the selected tab, under its symbol and label, on the hairline
+    case tabUnderline
+    /// 2.5: the Threads tab's unread dot; the replies bar's unread dot
+    case tabDot
+    /// 2.5: the avatar column of every message row at every text size
+    case messageAvatar
+    /// 2.5: the text column ends at the smaller of this limit and 20 before the card's trailing edge (C40)
+    case readableMeasure
+    /// 2.5: media fit inside at the aspect the event reserves (ES 1.5.5), never upscaled
+    case mediaBox
+    /// 2.5:
+    case fileCard
+    /// 2.5: unencrypted rooms only (1.3)
+    case linkPreview
+    /// 2.5:
+    case pollCard
+    /// 2.5: reply quotes
+    case quoteBar
+    /// 2.5: reply quotes
+    case quoteThumbnail
+    /// 2.5: the leading bar of the mention-of-you, open-thread-root and jump-flash tints
+    case rowTintBar
+    /// 2.5: a code block's copy cell
+    case codeCopyButton
+    /// 2.5: emoji 14 (a pack image 16), count 12
+    case reactionPill
+    /// 2.5: the thread summary; its hover fill reaches the text column's end or 520
+    case repliesBar
+    /// 2.5: the status line, 18 pt tall with avatars
+    case readerAvatar
+    /// 2.5: the not-delivered glyph in the avatar gutter
+    case failureGlyph
+    /// 2.5: the inline pill on a centred hairline; the sticky pill is glass while scrolling
+    case dateDivider
+    /// 2.5: the rule from the text column's start to 16 before the trailing edge
+    case newLine
+    /// 2.5:
+    case hoverBar
+    /// 2.5: 12 pt symbol, 13 pt label, 12 pt padding
+    case jumpPill
+    /// 2.5:
+    case composerOneRow
+    /// 2.5: when the text wraps, a fill row is present or Aa is on; always in a card narrower than `composerNarrow`
+    case composerTwoRow
+    /// 2.5:
+    case composerNarrow
+    /// 2.5: the + in a fill circle; tool cells with no gap; Send
+    case composerPlus
+    /// 2.5: the + in a fill circle; tool cells with no gap; Send
+    case composerToolCell
+    /// 2.5: the + in a fill circle; tool cells with no gap; Send
+    case composerSend
+    /// 2.5: inside the glass
+    case composerFillRows
+    /// 2.5:
+    case typingStrip
+    /// 2.5: in the band's avatar column
+    case localNoticeTile
+    /// 2.5: tier-3 banners under the header
+    case banner
+    /// 2.5: the toolbar's one prominent item, during a call
+    case inCallItem
+    /// 2.5: over the conversation card's bottom trailing corner while the call window is hidden
+    case callCapsule
+    /// 2.5: the call window
+    case callControl
+    /// 2.5: the call window
+    case callSelfView
+    /// 2.5: readers, reactions
+    case popoverList
+    /// 2.5: "Why?"
+    case sentencePopover
+    /// 2.5:
+    case reactionPicker
+    /// 2.5:
+    case searchConversationRow
+    /// 2.5: message result cards
+    case searchResultAvatar
+    /// 2.5: the Files tab of results
+    case searchFileTile
+    /// 2.5: the Files tab of results
+    case searchDocumentRow
+    /// 2.5: the search field's suggestions
+    case suggestionRow
+    /// 2.5:
+    case serverSearchButton
+    /// 2.5: a DM's intro
+    case introAvatar
+    /// 2.5: the popover from a name
+    case profileCard
+    /// 2.5: the profile in the right card's slot
+    case profilePanelAvatar
+    /// 2.5: the account tile's menu items
+    case accountMenuAvatar
+    /// 2.5: Members in room details
+    case memberRow
+    /// 2.5: the verification sheet
+    case verificationEmojiTile
+    /// 2.5:
+    case sheetWidth
+    /// 2.5: the list's full empty state; the locked page and the store that cannot open
+    case listEmptySymbol
+    /// 2.5: the list's full empty state; the locked page and the store that cannot open
+    case fullPageSymbol
+    /// 2.5: after 150 ms of loading, no shimmer
+    case skeleton
+
+    /// The values in the order the table writes them.
+    package var numbers: [CGFloat] {
+        switch self {
+        case .space2: [2]
+        case .space4: [4]
+        case .space6: [6]
+        case .space8: [8]
+        case .space12: [12]
+        case .space16: [16]
+        case .space20: [20]
+        case .space24: [24]
+        case .space32: [32]
+        case .cardGutter: [8, 0]
+        case .cardSharedInset: [4]
+        case .railAccountTop: [10]
+        case .railTabTop: [16]
+        case .railLabelGap: [3]
+        case .railSpaceTop: [12]
+        case .railSpaceFade: [12]
+        case .railCreateFromBottom: [108]
+        case .railAvatarFromBottom: [60]
+        case .listHeaderLeading: [16]
+        case .listHeaderTrailing: [12]
+        case .listTitleBaseline: [29]
+        case .listSectionGap: [6]
+        case .listChevronCentre: [20]
+        case .listSectionLabel: [30]
+        case .listRowInset: [8]
+        case .listGlyphColumn: [16, 34]
+        case .listTrailingInset: [16]
+        case .listTrailingGap: [4]
+        case .listSuffixGap: [6]
+        case .healthLineBottom: [8]
+        case .messageMargin: [20]
+        case .avatarToText: [12]
+        case .runTop: [6]
+        case .runBottom: [5]
+        case .continuationTop: [1]
+        case .continuationBottom: [2]
+        case .nameToTime: [6]
+        case .timeToContext: [8]
+        case .contextToBadge: [6]
+        case .quoteBarGap: [8]
+        case .fileNameAbove: [2]
+        case .mediaAbove: [4]
+        case .blockAbove: [6]
+        case .repliesAbove: [4]
+        case .reactionsAbove: [5]
+        case .statusAbove: [4]
+        case .reactionGap: [4]
+        case .reactionPadding: [8]
+        case .repliersGap: [4]
+        case .repliesGap: [8]
+        case .readersGap: [2]
+        case .codePadding: [8, 10]
+        case .cardPadding: [12]
+        case .systemRowGap: [4, 4, 24]
+        case .introInsets: [20, 12]
+        case .headerLeading: [14]
+        case .headerTrailing: [12]
+        case .headerKindGap: [6]
+        case .headerNameGap: [5]
+        case .headerChevronGap: [2]
+        case .headerBadgeGap: [6]
+        case .headerTopicGap: [12]
+        case .headerCapsuleGap: [8]
+        case .tabGap: [20]
+        case .tabSymbolGap: [5]
+        case .hoverBarRise: [18]
+        case .hoverBarInset: [18]
+        case .jumpPillTop: [8]
+        case .composerSideInset: [16]
+        case .composerBottom: [28]
+        case .typingStripBottom: [6]
+        case .composerInset: [8]
+        case .composerFillInset: [6]
+        case .historyEndGap: [10]
+        case .bannerInset: [8]
+        case .searchContentInset: [18]
+        case .sheetPadding: [24]
+        case .formWidth: [600]
+        case .windowCorner: [20]
+        case .cardRadius: [12]
+        case .cardRadiusEdge: [0]
+        case .avatarRadius: [3.5, 14, 4, 16, 4.5, 18, 5, 20, 6, 24, 7, 28, 7.5, 32, 8, 36, 9, 40, 12, 72, 14, 96, 0.5]
+        case .railTileRadius: [10]
+        case .railRingRadius: [14]
+        case .listPillRadius: [6, 8]
+        case .dropTargetRadius: [8]
+        case .headerButtonRadius: [6]
+        case .tabUnderlineRadius: [1]
+        case .composerRadius: [14]
+        case .composerFillRadius: [8]
+        case .hoverCellRadius: [15.5]
+        case .mediaRadius: [8]
+        case .codeRadius: [6]
+        case .inlineRadius: [3]
+        case .matchRadius: [3]
+        case .quoteThumbnailRadius: [4]
+        case .searchCardRadius: [10]
+        case .searchTileRadius: [8]
+        case .bannerRadius: [12]
+        case .localNoticeTileRadius: [8]
+        case .skeletonBarRadius: [4]
+        case .focusRadius: [6]
+        case .selfViewRadius: [10]
+        case .windowDefault: [1280, 800]
+        case .windowMinimum: [760, 480]
+        case .narrowWidth: [980]
+        case .listCollapseWidth: [1100]
+        case .toolbarBand: [40]
+        case .toolbarItem: [28]
+        case .showSidebarLeading: [84]
+        case .backForward: [66, 28]
+        case .searchFieldWidth: [38, 280, 640]
+        case .railWidth: [72]
+        case .railTile: [36]
+        case .railTabPitch: [60]
+        case .railHairline: [24, 1, 282]
+        case .railSpacePitch: [48]
+        case .railBadge: [17, 17, 5]
+        case .railDot: [10]
+        case .railRing: [2]
+        case .listWidth: [260, 200, 420, 56]
+        case .listHeader: [62, 46]
+        case .listHeaderButton: [26, 24]
+        case .listRowPitch: [28, 24, 32]
+        case .listPill: [2, 26, 28, 16]
+        case .listRowAvatar: [20, 18, 24]
+        case .listRoomGlyph: [14.5, 13, 16.5]
+        case .listTrailingGlyph: [14, 12, 16]
+        case .listCountPill: [18, 18, 5.5, 16, 20]
+        case .unreadDot: [6]
+        case .invitationDot: [8]
+        case .standardRow: [64, 36, 56, 32, 72, 40]
+        case .mentionsRow: [76, 28]
+        case .iconOnlyPill: [40]
+        case .healthLine: [28, 36]
+        case .unreadMentionsCapsule: [28]
+        case .presenceDot: [7, 18, 8, 20, 9, 24, 10, 28, 11, 32, 12, 36, 13, 40, 18, 72, 22, 96]
+        case .cornerBadge: [40, 10]
+        case .contentMinimum: [400]
+        case .rightCardWidth: [400, 320, 520]
+        case .searchResultsWidth: [2, 400, 600]
+        case .headerHeight: [78, 44, 34, 1]
+        case .headerStar: [28, 28]
+        case .headerCapsule: [28, 30, 28]
+        case .facepileAvatar: [20]
+        case .headerKindAvatar: [24]
+        case .notEncryptedBadge: [20]
+        case .tabUnderline: [2]
+        case .tabDot: [6]
+        case .messageAvatar: [36]
+        case .readableMeasure: [820]
+        case .mediaBox: [360, 360, 60]
+        case .fileCard: [360, 60, 40]
+        case .linkPreview: [420, 220, 80]
+        case .pollCard: [420, 32, 4]
+        case .quoteBar: [4]
+        case .quoteThumbnail: [40]
+        case .rowTintBar: [3]
+        case .codeCopyButton: [24]
+        case .reactionPill: [24, 24, 32]
+        case .repliesBar: [26, 20]
+        case .readerAvatar: [16]
+        case .failureGlyph: [16]
+        case .dateDivider: [30, 24, 26]
+        case .newLine: [16]
+        case .hoverBar: [36, 31, 1, 16]
+        case .jumpPill: [28]
+        case .composerOneRow: [44]
+        case .composerTwoRow: [84, 21, 40]
+        case .composerNarrow: [480]
+        case .composerPlus: [28]
+        case .composerToolCell: [30, 30]
+        case .composerSend: [40, 28]
+        case .composerFillRows: [44, 28, 28, 32]
+        case .typingStrip: [18]
+        case .localNoticeTile: [36]
+        case .banner: [16, 20]
+        case .inCallItem: [28]
+        case .callCapsule: [36]
+        case .callControl: [44]
+        case .callSelfView: [200, 125]
+        case .popoverList: [300, 420, 36, 28, 20]
+        case .sentencePopover: [280, 14]
+        case .reactionPicker: [344, 420, 32, 36, 8, 28, 40]
+        case .searchConversationRow: [46, 32]
+        case .searchResultAvatar: [28]
+        case .searchFileTile: [96]
+        case .searchDocumentRow: [52]
+        case .suggestionRow: [32, 20, 64]
+        case .serverSearchButton: [34]
+        case .introAvatar: [72]
+        case .profileCard: [320, 72]
+        case .profilePanelAvatar: [96]
+        case .accountMenuAvatar: [28]
+        case .memberRow: [48, 36]
+        case .verificationEmojiTile: [64]
+        case .sheetWidth: [420, 520, 640]
+        case .listEmptySymbol: [28]
+        case .fullPageSymbol: [48]
+        case .skeleton: [8, 10]
+        }
+    }
+
+    /// What the token follows: 2.3's "× s" column (transcript or list); 2.4 and 2.5 tokens give their list values in
+    /// the numbers and are otherwise fixed.
+    package var scaling: MetricScaling {
+        switch self {
+        case .runTop, .runBottom, .continuationTop, .continuationBottom, .nameToTime, .timeToContext, .contextToBadge, .quoteBarGap, .fileNameAbove, .mediaAbove, .blockAbove, .repliesAbove, .reactionsAbove, .statusAbove, .reactionGap, .reactionPadding, .repliersGap, .repliesGap, .readersGap, .codePadding, .cardPadding, .systemRowGap: .transcript
+        case .listSectionGap: .list
+        default: .fixed
+        }
+    }
+}
