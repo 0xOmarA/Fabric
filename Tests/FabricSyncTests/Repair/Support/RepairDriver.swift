@@ -7,7 +7,7 @@ import Foundation
 
 /// Runs one `sync.repairRoom` step at a time, the way the intent engine does (a local step in one fenced
 /// transaction, a remote step outside any transaction followed by its record, the payload persisted as JSON
-/// between steps), so a test can interleave other commits between the steps and time each transaction.
+/// between steps), so a test can interleave other commits between the steps and count each step's transactions.
 struct RepairDriver {
     /// The store and kinds.
     let fixture: PaginationFixture
@@ -17,7 +17,7 @@ struct RepairDriver {
     private(set) var payload: RepairRoomPayload
     /// Where the repair stands.
     private(set) var state: RepairDriverState = .running
-    /// The duration of every transaction of each step, in order.
+    /// Every transaction the driver ran, in order, by the step it belonged to.
     private(set) var transactions: [RepairTransaction] = []
 
     /// A new repair of the fixture's room for `reason`.
@@ -25,6 +25,15 @@ struct RepairDriver {
         self.fixture = fixture
         step = .capture
         payload = RepairRoomPayload(intent: .random(), room: fixture.room.room, reason: reason)
+    }
+
+    /// A driver that picks up `interrupted` where its last committed step left it: the step and payload a new owner
+    /// reads from the intent's row after a crash or a handover (a step whose transaction failed committed nothing, so
+    /// the row still holds its input), with an empty transaction log.
+    init(resuming interrupted: RepairDriver) {
+        fixture = interrupted.fixture
+        step = interrupted.step
+        payload = interrupted.payload
     }
 
     /// Runs the next step.
@@ -35,18 +44,15 @@ struct RepairDriver {
         let kind = fixture.repair
         let current = step
         let input = payload
-        let clock = ContinuousClock()
         let result: StepResult<RepairStep, RepairRoomPayload>
         switch kind.placement(of: current) {
         case .local:
-            let start = clock.now
             result = try await fixture.write { txn throws(StoreFailure) in try kind.runLocal(current, input, in: &txn) }
-            transactions.append(RepairTransaction(step: current, duration: start.duration(to: clock.now)))
+            transactions.append(RepairTransaction(step: current))
         case .remote:
             let response = try await kind.runRemote(current, input, trace: .random())
-            let start = clock.now
             result = try await fixture.write { txn throws(StoreFailure) in try kind.record(current, response, input, in: &txn) }
-            transactions.append(RepairTransaction(step: current, duration: start.duration(to: clock.now)))
+            transactions.append(RepairTransaction(step: current))
         }
         switch result {
         case .next(let next, let nextPayload):
@@ -77,7 +83,7 @@ struct RepairDriver {
 }
 
 /// Where a driven repair stands.
-enum RepairDriverState: Equatable {
+enum RepairDriverState: Sendable, Equatable {
     /// More steps follow.
     case running
     /// It succeeded.
@@ -90,14 +96,13 @@ enum RepairDriverState: Equatable {
 struct RepairTransaction: Sendable, Equatable {
     /// The step.
     let step: RepairStep
-    /// How long its transaction took.
-    let duration: Duration
 }
 
 /// State events served by the scripted `/state`.
 enum ScriptedState {
-    /// The room's `m.room.create` and member events of `members` users, joined.
-    static func room(_ server: ServerRoom, members: Int, name: String? = nil) -> [JSONValue] {
+    /// The room's `m.room.create` and member events of `members` users, the first `joined` of them joined (all unless
+    /// given) and the rest left, as a server's state lists every user who was ever a member.
+    static func room(_ server: ServerRoom, members: Int, joined: Int? = nil, name: String? = nil) -> [JSONValue] {
         let create: JSONValue = [
             "event_id": .string("$\(server.tag)e0"), "room_id": .string(server.room.rawValue), "sender": "@peer:server.example",
             "type": "m.room.create", "state_key": "", "origin_server_ts": 1_700_000_000_000,
@@ -107,7 +112,7 @@ enum ScriptedState {
             [
                 "event_id": .string("$\(server.tag)m\(index)"), "room_id": .string(server.room.rawValue), "sender": .string("@u\(index):server.example"),
                 "type": "m.room.member", "state_key": .string("@u\(index):server.example"), "origin_server_ts": 1_700_000_000_001,
-                "content": ["membership": "join", "displayname": .string("User \(index)")],
+                "content": ["membership": .string(index < (joined ?? members) ? "join" : "leave"), "displayname": .string("User \(index)")],
             ]
         }
         let nameEvent: [JSONValue] =

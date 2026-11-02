@@ -60,7 +60,7 @@ struct RepairPassTests {
             try anomalies.report(.encryptionDowngrade, room: roomID, trace: .random(), in: &txn)
         }
         if case .repairQueued(let intent) = next {
-            _ = await fixture.run(intent)
+            _ = try await fixture.run(intent)
         }
         let afterNext = try await fixture.read { snapshot throws(StoreFailure) in try RoomHealthStore.health(of: roomID, in: snapshot) }
         let last = try await fixture.write { txn throws(StoreFailure) in

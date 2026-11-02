@@ -57,7 +57,7 @@ struct PaginationFixture {
         _ room: ServerRoom, projections: [any Projection] = [], payloads: any FetchedEventPayloads = NoStoredPayloads(),
         snapshotLimits: SnapshotChunkLimits = .standard, rebuildBudget: RoomRebuildBudget = .standard
     ) async throws -> PaginationFixture {
-        let schema = try SchemaFixture.fresh()
+        let schema = try await SchemaFixture.templated()
         let lease = try await FileLeaseAcquirer(modules: schema.modules, build: BuildIdentity.buildNumber).acquire(schema.store, as: .app, wait: .immediate)
         let feed = ChangeFeed()
         let writer = try FencedWriter(
@@ -127,14 +127,16 @@ struct PaginationFixture {
         return intent
     }
 
-    /// Runs an intent engine until `intent` settles, then stops it.
-    func run(_ intent: IntentID) async -> IntentOutcome {
-        let engine = IntentEngine(writer: writer, readers: readers, feed: feed, kinds: kinds, conditions: AlwaysOnline(), time: .system, jitter: .none)
-        let task = Task { try await engine.run() }
-        let outcome = await engine.handle(for: intent).outcome()
-        task.cancel()
-        _ = await task.result
-        return outcome
+    /// Runs an intent engine on the fixture's clock until everything it set in motion waits, then stops it, and
+    /// returns the outcome of `intent`: the outcome it settled with, or `engineStopped` when it still waited (a retry
+    /// timer only the test's clock can end). The watch is registered before the engine starts, so the outcome never
+    /// races the engine.
+    func run(_ intent: IntentID) async throws -> IntentOutcome {
+        let engine = IntentEngine(writer: writer, readers: readers, feed: feed, kinds: kinds, conditions: AlwaysOnline(), time: time, jitter: .none)
+        let watch = await engine.watch(intent)
+        _ = try await engine.runUntilQuiescent()
+        await engine.stop()
+        return await watch.outcome()
     }
 
     /// The gap row's fill code and attempts, or `nil` when the gap is gone.

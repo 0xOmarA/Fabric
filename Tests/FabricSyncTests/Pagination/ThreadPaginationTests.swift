@@ -137,9 +137,9 @@ struct ThreadPaginationTests {
         await thread.fixture.server.script(.relations, .body(["chunk": thread.events([30, 29]), "next_batch": "r1"]))
         await thread.fixture.server.hold(.relations)
         let first = Task { await controller.paginate(.threadGap(gap, targetReplies: target)) }
-        try await waitUntil { await thread.fixture.server.waiting(.relations) == 1 }
+        await thread.fixture.server.awaitHeld(.relations, count: 1)
         let second = Task { await controller.paginate(.threadGap(gap, targetReplies: target)) }
-        try await waitUntil { await controller.waitingThreadDemands(of: gap) == 1 }
+        await controller.awaitWaitingThreadDemands(of: gap, count: 1)
 
         // Act
         await thread.fixture.server.release(.relations)

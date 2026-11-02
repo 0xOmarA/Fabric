@@ -53,12 +53,13 @@ enum FlowContextBuilder {
     }
 
     /// What this device holds: trust in the own master key, the self-signing and user-signing keys matching the
-    /// published ones, and whether a backup version is known.
+    /// published ones, and what it knows of the server's backup version (read, not read yet, or absent).
     static func standing(of own: OwnDevice, in txn: borrowing WriteTransaction) throws(StoreFailure) -> OwnStanding {
         let backup: BackupKnowledge =
-            switch try BackupAuthRead.current(in: txn) {
+            switch try BackupStateStore.current(in: txn).version {
             case .known: .versionKnown
-            case .noVersion: .noVersion
+            case .neverRead: .notYetRead
+            case .confirmedAbsent: .noVersion
             }
         return OwnStanding(
             ownMaster: try TrustGraph.ownMaster(of: own, in: txn), selfSigning: try holding(.selfSigning, own: own, in: txn),

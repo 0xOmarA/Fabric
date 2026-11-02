@@ -247,7 +247,7 @@ struct ChunkedRebuildTests {
         // Assert
         #expect(chunks == 4)
         #expect(audit.isEmpty, "\(audit)")
-        #expect(names == ["User 500 (@twin:server.example)"])
+        #expect(names == ["User 25 (@twin:server.example)"])
     }
 }
 

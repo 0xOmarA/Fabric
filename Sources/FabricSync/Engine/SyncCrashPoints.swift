@@ -15,6 +15,7 @@ package import FabricStore
 /// | `sync.afterSegment(k)` | after unit `k` committed |
 /// | `sync.afterStatePart(k)` | after a state part committed, `k` its unit index |
 /// | `sync.afterCommitBeforePublish` | after the final unit committed, before the engine reports it |
+/// | `repair.afterStateChunk` | after the writes of a `sync.repairRoom` `applyState` chunk, inside its transaction; a crash world's `k+1`-th reach is chunk `k` of the snapshot it applies |
 package enum SyncCrashPoints {
     /// After pass 1.
     package static let afterParse = CrashPoint("sync.afterParse")
@@ -22,6 +23,11 @@ package enum SyncCrashPoints {
     package static let beforeCommit = CrashPoint("sync.beforeCommit")
     /// After the final unit committed, before the engine publishes its outcome.
     package static let afterCommitBeforePublish = CrashPoint("sync.afterCommitBeforePublish")
+
+    /// After an `applyState` chunk of a repair wrote its keys, before its transaction commits. The point has no index:
+    /// the chunk's ordinal is not persisted (the payload holds the spill offset only), so a test singles chunk `k` out
+    /// as the world's `k+1`-th reach (`CrashScopeMatch.occurrence`).
+    package static let afterStateChunk = CrashPoint("repair.afterStateChunk")
 
     /// After unit `index` committed.
     package static func afterSegment(_ index: Int) -> CrashPoint {
