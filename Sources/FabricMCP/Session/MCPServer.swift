@@ -2,7 +2,9 @@ import FabricCore
 import FabricMCPRelay
 
 /// The accept loop (agent access 2.1): one `ConnectionServer` per connection, at most `connections` at once; a
-/// connection past the bound is closed with `tooManyConnections`.
+/// connection past the bound is closed with `tooManyConnections`. The connections run as children of a tracked
+/// discarding group in the caller's activity (backbone 3.7), so a tracked caller sees them reach their waits and an
+/// ended connection leaves nothing behind in the group.
 package struct MCPServer: Sendable {
     /// Where connections come from.
     private let listener: any MCPListener
@@ -30,16 +32,16 @@ package struct MCPServer: Sendable {
     /// Serves until the listener stops; every connection ends with the calling task.
     package func run() async {
         let count = OpenConnections()
-        await withTaskGroup(of: Void.self) { group in
+        await withTrackedDiscardingTaskGroup(in: Activity.current) { group in
             var number = 0
             for await connection in listener.connections() {
                 guard await count.open(below: connections) else {
-                    group.addTask { await connection.close(.tooManyConnections) }
+                    group.addTask("mcp.refuse") { await connection.close(.tooManyConnections) }
                     continue
                 }
                 number += 1
                 let server = ConnectionServer(connection: connection, handler: handler, limits: limits, number: number, admit: admit)
-                group.addTask {
+                group.addTask("mcp.connection") {
                     await server.run()
                     await count.closed()
                 }

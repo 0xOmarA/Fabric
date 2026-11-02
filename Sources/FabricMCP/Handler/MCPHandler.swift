@@ -1,3 +1,4 @@
+package import FabricCore
 package import FabricJSON
 package import FabricMCPRelay
 
@@ -21,8 +22,9 @@ package protocol MCPHandler: Sendable {
     func listPrompts(for peer: PeerContext, page: ListPage) async throws(MCPFault) -> PromptListing
     /// One prompt; `-32602` for an unknown name.
     func getPrompt(_ get: PromptGetRequest, for peer: PeerContext) async throws(MCPFault) -> PromptResult
-    /// Changes a listen stream or a legacy session asked for, filtered by the handler at send time.
-    func changes(for peer: PeerContext, interest: ChangeInterest) async -> AsyncStream<ServerChange>
+    /// Changes a listen stream or a legacy session asked for, filtered by the handler at send time; a tracked stream, so
+    /// the connection's feed parks at a tracked wait between changes (backbone 3.7).
+    func changes(for peer: PeerContext, interest: ChangeInterest) async -> TrackedStream<ServerChange>
 }
 
 /// Who is on a connection, as the transport measured it (agent access 3.5). The protocol layer carries it without
