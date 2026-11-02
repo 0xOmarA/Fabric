@@ -142,7 +142,14 @@ package struct OwnerAssembly: Sendable {
             try AccountManagement.register(
                 into: &kinds,
                 context: OperationContext(
-                    sender: sender, account: context.key, user: me, homeserver: context.account.homeserver, identity: .session(identity)))
+                    sender: sender, account: context.key, user: me, homeserver: context.account.homeserver,
+                    facts: StoredPolicyFacts(readers: lease.readers, access: context.account.access), identity: .session(identity)))
+            try kinds.register(
+                ProfilePhotoKind(
+                    context: ProfilePhotoContext(
+                        sender: sender, transfers: context.transfers, account: context.key, user: me,
+                        staging: ProfilePhotoStaging(staging: context.store.paths.staging), facts: StoredPolicyFacts(readers: lease.readers, access: context.account.access),
+                        limit: StoredPolicyFacts(readers: lease.readers, access: context.account.access))))
             try SendPipeline(context: sendContext(context: context, lease: lease, services: services, identity: identity), profile: context.access.dataCore)
                 .register(into: &kinds)
             try roomAdmin(context: context, lease: lease, identity: identity).register(into: &kinds)
