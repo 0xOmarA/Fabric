@@ -28,11 +28,14 @@ extension LedgerPass {
                 flags.insert(.decryptionPending)
             }
             let ownMembership = event.event.type == "m.room.member" && event.event.stateKey == configuration.account.rawValue
+            let mention = mine ? .decided(false) : reading?.mention ?? .decided(false)
+            if case .pending = mention {
+                journalHoldsPending = true
+            }
             try configuration.arrivals.recordPlaced(
                 ArrivalPlacement(
                     room: room, event: event.event.nid, type: event.event.type, sender: event.event.sender, stateKey: event.event.stateKey,
-                    ownMembership: ownMembership, flags: flags, mention: mine ? .decided(false) : reading?.mention ?? .decided(false),
-                    serverTimestamp: nil),
+                    ownMembership: ownMembership, flags: flags, mention: mention, serverTimestamp: nil),
                 in: &txn)
         }
     }
@@ -60,6 +63,9 @@ extension LedgerPass {
             } else {
                 mention = .decided(false)
             }
+            if case .pending = mention {
+                journalHoldsPending = true
+            }
             try configuration.arrivals.recordSettle(of: reference.nid, mention: mention, in: &txn)
         }
     }
@@ -72,8 +78,18 @@ extension LedgerPass {
 
     /// A candidate that stopped waiting for context by any other path (read, withdrawn, its membership ended, ranked):
     /// a journal row of its event still waiting is settled as not mentioning the user, so no row holds the watermark
-    /// past the ledger's decision. A row the evaluation settled first is not waiting any more and stays as it is.
-    func settleArrivalMention(of event: EventNid, in txn: inout WriteTransaction) throws(StoreFailure) {
+    /// past the ledger's decision. A row the evaluation settled first is not waiting any more and stays as it is. While
+    /// no row waits (read once per pass), nothing is written.
+    mutating func settleArrivalMention(of event: EventNid, in txn: inout WriteTransaction) throws(StoreFailure) {
+        guard case .recording = configuration.arrivals.recording.current else {
+            return
+        }
+        if journalHoldsPending == nil {
+            journalHoldsPending = try configuration.arrivals.holdsPendingMention(in: txn)
+        }
+        guard journalHoldsPending == true else {
+            return
+        }
         try configuration.arrivals.settleMention(of: event, mentionsMe: false, in: &txn)
     }
 

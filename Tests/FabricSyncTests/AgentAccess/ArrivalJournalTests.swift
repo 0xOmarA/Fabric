@@ -158,7 +158,7 @@ struct ArrivalJournalTests {
 
         // Assert
         #expect(report.deleted == [evicted])
-        #expect(after.rows.compactMap(\.event) == [try EventId("$kept")])
+        #expect(after.rows.map(\.event) == [try EventId("$kept")])
         guard case .notInterned = after.interned else {
             Issue.record("a journal row kept the evicted event's event_ref row")
             return

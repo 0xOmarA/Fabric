@@ -143,6 +143,7 @@ package enum SyncModule: SchemaModule {
         ) STRICT
         """,
         "CREATE INDEX access_arrival_event ON access_arrival (event_nid) WHERE event_nid IS NOT NULL",
+        "CREATE INDEX access_arrival_pending ON access_arrival (seq) WHERE (flags & 32) != 0",
         """
         CREATE TABLE access_arrival_epoch (
           id            INTEGER PRIMARY KEY CHECK (id = 1),

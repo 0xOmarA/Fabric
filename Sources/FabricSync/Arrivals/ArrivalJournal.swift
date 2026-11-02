@@ -80,6 +80,12 @@ package struct ArrivalJournal: ToDeviceArrivalSink {
             in: &txn)
     }
 
+    /// Whether any row waits for its highlight (one partial-index lookup): the ledger asks once per pass before it settles
+    /// candidates' rows in place, so a pass with nothing waiting costs no update per candidate.
+    package func holdsPendingMention(in txn: borrowing WriteTransaction) throws(StoreFailure) -> Bool {
+        try txn.query(ArrivalScalarQuery.firstPending, NoBindings()).first != nil
+    }
+
     /// Whether the journal already holds a row of `event`: a re-placement of it is never an arrival again.
     package func holdsRow(of event: EventNid, in txn: borrowing WriteTransaction) throws(StoreFailure) -> Bool {
         try txn.query(ArrivalEventQuery.anyRow, event).first != nil

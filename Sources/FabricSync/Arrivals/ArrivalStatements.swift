@@ -123,6 +123,8 @@ enum ArrivalScalarQuery: StoreQuery {
     case newestSeq
     /// The newest arrival time.
     case newestArrival
+    /// The first row whose highlight is undecided.
+    case firstPending
 
     /// No parameters.
     typealias Bindings = NoBindings
@@ -134,6 +136,7 @@ enum ArrivalScalarQuery: StoreQuery {
         switch self {
         case .newestSeq: "SELECT seq FROM access_arrival ORDER BY seq DESC LIMIT 1"
         case .newestArrival: "SELECT arrived_ms FROM access_arrival ORDER BY seq DESC LIMIT 1"
+        case .firstPending: "SELECT seq FROM access_arrival WHERE (flags & 32) != 0 ORDER BY seq LIMIT 1"
         }
     }
 

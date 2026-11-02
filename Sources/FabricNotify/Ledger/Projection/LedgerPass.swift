@@ -57,6 +57,9 @@ struct LedgerPass {
     let callChanges: [EventId: CallRecordChange]
     /// What intake learned of each new candidate's event for the arrival journal (agent access 8.2), by event integer.
     var arrivalReadings: [Int64: ArrivalReading] = [:]
+    /// Whether the journal holds a row waiting for its highlight: read once when a candidate first settles in the pass,
+    /// set whenever the pass writes such a row.
+    var journalHoldsPending: Bool?
 
     /// Prepares a pass: creates the state rows on first use and reads the account's facts.
     init(
