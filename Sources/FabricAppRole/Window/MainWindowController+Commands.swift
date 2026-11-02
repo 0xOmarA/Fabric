@@ -178,7 +178,8 @@ extension MainWindowController: MenuCommandHandling {
         guard let model = timeline.model, timeline.displayed.indices.contains(row) else {
             return false
         }
-        return TimelineRowAction.available(for: timeline.displayed[row], capabilities: model.capabilities.current, room: .read(model.roomCapabilities.current))
+        return TimelineRowAction.available(
+            for: timeline.displayed[row], capabilities: model.capabilities.current, room: .read(model.roomCapabilities.current), thread: model.key.thread)
             .contains(action)
     }
 
@@ -387,7 +388,7 @@ extension MainWindowController: MenuCommandHandling {
             switch session.capabilities.availability(of: .serverSearch) {
             case .offered:
                 .available(ServerSearchSession(readers: readers, source: session.surface.serverSearch, plaintext: DecryptedPayloadSearchSource()))
-            case .needsFullAccount: .localOnly
+            case .needsFullAccount, .notOfferedByServer: .localOnly
             }
         let model = SearchModel(session: session.surface.searches.messageSession(), server: server)
         let pane = SearchPaneController(model: model, results: results)

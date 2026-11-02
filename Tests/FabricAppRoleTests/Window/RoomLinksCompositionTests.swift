@@ -76,7 +76,8 @@ struct RoomLinksCompositionTests {
     }
 
     /// A link to a room the account is not in, by matrix.to and by `matrix:` URI, asks first: declined, nothing is
-    /// queued or sent; agreed, the join is queued, sent to `POST /join/{roomId}` through the link's server and applied
+    /// queued or sent; agreed, the join is queued, sent to `POST /join/{roomId}` with the link's server as `via` (the server
+    /// advertises v1.12, `JoinRouting`) and applied
     /// to the store once the server answered, and the window shows the room. The process runs on the scene's clock,
     /// which the test never advances, so no sync, retry or backoff runs on its own; each wait ends when the window's
     /// join ended, either way.
@@ -85,8 +86,9 @@ struct RoomLinksCompositionTests {
         let room = try RoomId("!elsewhere:a.example")
         let joinPath = "/_matrix/client/v3/join/!elsewhere:a.example"
         let clock = SceneClock()
-        let open = try await OpenWindow.launch(rooms: 1, time: clock.timeSource, syncJitter: .none) { scene, _ in
+        let open = try await OpenWindow.launch(rooms: 1, time: clock.timeSource, syncJitter: .none) { scene, account in
             scene.transport.answer(.post, joinPath, status: 200, body: #"{"room_id":"!elsewhere:a.example"}"#)
+            try await scene.recordFacts(versions: ["v1.12"], of: account.key)
         }
         await open.waitUntilOwned()
         open.scene.prompts.confirmation = .cancelled
@@ -117,7 +119,7 @@ struct RoomLinksCompositionTests {
     }
 
     /// A permalink to an event of a room the account is not in keeps its `via`: the question comes first, the join it
-    /// queues is sent through the link's servers in the link's order, and once the store records the join the window
+    /// queues is sent through the link's servers in the link's order (as `via`, the server advertising v1.12), and once the store records the join the window
     /// shows the room's timeline anchored on the linked event rather than at its live end. On the scene's clock, never
     /// advanced, the wait ends when the window's join ended, either way.
     @Test func unjoinedEventLinkJoinsThroughItsViaAndOpensAroundTheEvent() async throws {
@@ -126,8 +128,9 @@ struct RoomLinksCompositionTests {
         let event = try EventId("$ev:a.example")
         let joinPath = "/_matrix/client/v3/join/!elsewhere:a.example"
         let clock = SceneClock()
-        let open = try await OpenWindow.launch(rooms: 1, time: clock.timeSource, syncJitter: .none) { scene, _ in
+        let open = try await OpenWindow.launch(rooms: 1, time: clock.timeSource, syncJitter: .none) { scene, account in
             scene.transport.answer(.post, joinPath, status: 200, body: #"{"room_id":"!elsewhere:a.example"}"#)
+            try await scene.recordFacts(versions: ["v1.12"], of: account.key)
         }
         await open.waitUntilOwned()
         open.scene.prompts.confirmation = .confirmed

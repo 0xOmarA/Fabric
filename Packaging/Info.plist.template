@@ -61,6 +61,10 @@
 	<string>Fabric uses the microphone for voice and video calls.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Fabric uses the camera for video calls.</string>
+	<key>NSLocationUsageDescription</key>
+	<string>Fabric reads your location only when you choose Location in a conversation, and sends it only to that conversation.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Fabric reads your location only when you choose Location in a conversation, and sends it only to that conversation.</string>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsLocalNetworking</key>
