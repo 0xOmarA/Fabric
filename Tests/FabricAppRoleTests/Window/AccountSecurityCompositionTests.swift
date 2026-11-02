@@ -288,9 +288,25 @@ struct AccountSecurityCompositionTests {
     }
 
     /// A window over one account whose scripted homeserver answers its server facts as `facts` from before the window
-    /// opens, so the owner's facts job and every policy read see the same answers.
-    static func launch(_ facts: ScriptedFacts, access: TokenAccess = .member) async throws -> OpenWindow {
-        try await OpenWindow.launch(rooms: 1, access: access) { scene, _ in
+    /// opens, so the owner's facts job and every policy read see the same answers. With `identityServer`, the store holds
+    /// that `m.identity_server` content (a JSON object) as an earlier sync delivered it: the account's identity server
+    /// choice.
+    static func launch(_ facts: ScriptedFacts, access: TokenAccess = .member, identityServer: String? = nil) async throws -> OpenWindow {
+        try await OpenWindow.launch(rooms: 1, access: access, prepare: prepared(facts, identityServer: identityServer))
+    }
+
+    /// `launch(_:identityServer:)` with the process on `time`, a `SceneClock`'s when the test moves time itself.
+    static func launch(_ facts: ScriptedFacts, identityServer: String?, time: TimeSource) async throws -> OpenWindow {
+        try await OpenWindow.launch(rooms: 1, time: time, prepare: prepared(facts, identityServer: identityServer))
+    }
+
+    /// The scene's preparation for `launch`: the `m.identity_server` content `identityServer` when given, and the
+    /// scripted answers to the server facts reads as `facts` says.
+    private static func prepared(_ facts: ScriptedFacts, identityServer: String?) -> (AppScene, RegisteredAccount) async throws -> Void {
+        { scene, account in
+            if let identityServer {
+                try await scene.syncGlobalAccountData(type: "m.identity_server", content: identityServer, in: account.key)
+            }
             let transport = scene.transport
             switch facts {
             case .legacy(let capabilities, let versions):

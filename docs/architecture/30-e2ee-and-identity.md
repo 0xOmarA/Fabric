@@ -1492,7 +1492,10 @@ Refresh sequence (single flight per account inside the owner):
    first request, before sync or any intent, so a kill, yield or `SIGTERM`
    between the server's rotation and Fabric's commit is repaired within
    seconds, inside the grace window (attack R1-P12). A yield waits up to 5 s for
-   an in-flight refresh to commit before closing the writer (backbone 3.3).
+   an in-flight refresh to commit before closing the writer (backbone 3.3):
+   a refresh this owner is running (`finishInFlight(within:)`), never a stored
+   `inFlight` marker with no refresh running (a transient failure, a session
+   the server ended, a predecessor's kill), which is left for the next owner.
    The only remaining revocation is a lost response followed by a path outage
    longer than 15 s; it is reported as `deviceRevoked` with the store kept and
    salvaged on the next sign-in (1.11), never as data loss.
