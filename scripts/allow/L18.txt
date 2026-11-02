@@ -1,6 +1,7 @@
 # Allowlist of lint L18 (real time in Sources; BB 1.7, docs/TESTING.md sections 2 and 3): the clock adapters, the composition
 # roots that choose the system clock, and the test harness, driver and bench files that wait on the real world by
 # design. One file per line, `path  # reason`; an entry that lifts no finding is itself a finding.
+Sources/FabricAgentRole/AgentRole.swift  # composition root: the headless role chooses the system TimeSource here and hands it down as AgentLaunchOptions.time
 Sources/FabricAppRole/Composition/AppSystem.swift  # composition root: the app role chooses the system TimeSource here
 Sources/FabricBench/DataCore/UnreadBenchStore.swift  # bench: measures real time and runs outside the gating suites (docs/TESTING.md rule 4)
 Sources/FabricBench/E2EE/DecryptionBenchStore.swift  # bench: measures real time and runs outside the gating suites (docs/TESTING.md rule 4)

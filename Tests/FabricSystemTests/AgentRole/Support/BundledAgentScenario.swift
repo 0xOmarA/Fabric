@@ -11,6 +11,10 @@ import Foundation
 ///
 /// Teardown removes the job (the agent receives `SIGTERM`), deletes the login-keychain copies, unregisters the scratch
 /// bundle from LaunchServices and lets `SystemScenario` stop the hosts, the peers, the proxy and the server.
+///
+/// The bundled agent runs on the system clocks (no test-suite setting changes its timing), so the scenario serves the
+/// launch and registration tests of the opt-in `gui` suite and its report suite only; its waits are on the real process
+/// launchd started and on tuwunel, which no manual clock reaches.
 struct BundledAgentScenario: Sendable {
     /// The system scenario.
     let scenario: SystemScenario
@@ -23,8 +27,9 @@ struct BundledAgentScenario: Sendable {
     /// The agent's job.
     let job: AgentJob
 
-    /// Runs `body` with the bundled agent owning one account; `environment` goes to the agent's job (such as
-    /// `FABRIC_TIMING=accelerated`), and `keepAlive` sets the job's `KeepAlive` as the real job has it.
+    /// Runs `body` with the bundled agent owning one account; `environment` goes to the agent's job (the test-suite
+    /// settings of `AgentLaunchOptions`, such as `FABRIC_DATA_JOB=footprint`), and `keepAlive` sets the job's
+    /// `KeepAlive` as the real job has it.
     static func with<Result: Sendable>(
         environment: [String: String] = [:], keepAlive: Bool = false, _ body: @Sendable (BundledAgentScenario) async throws -> Result
     ) async throws -> Result {

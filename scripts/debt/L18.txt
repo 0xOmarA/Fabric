@@ -3,14 +3,6 @@
 # TimeSource or OpenedClock (`scripts/lint.sh --debt-owner <OWNER>`). `scripts/lint.sh --gate` refuses any entry develop
 # does not have, so the list only shrinks. Converting a site leaves the highest number of its class in that file
 # stale: delete that line.
-Sources/FabricAgentRole/AgentFeeds.swift:async-after#1  # C-AGENT: asyncAfter
-Sources/FabricAgentRole/AgentFeeds.swift:dispatch-now#1  # C-AGENT: DispatchTime.now
-Sources/FabricAgentRole/AgentLaunchOptions.swift:clock-construction#1  # C-AGENT: real clock constructed
-Sources/FabricAgentRole/AgentLaunchOptions.swift:clock-construction#2  # C-AGENT: real clock constructed
-Sources/FabricAgentRole/AgentProcess.swift:clock-construction#1  # C-AGENT: real clock constructed
-Sources/FabricAgentRole/AgentRole.swift:clock-construction#1  # C-AGENT: real clock constructed
-Sources/FabricAgentRole/AgentRuntimes.swift:system-time#1  # C-AGENT: TimeSource.system
-Sources/FabricAgentRole/AgentRuntimes.swift:system-time#2  # C-AGENT: TimeSource.system
 Sources/FabricAppRole/Accounts/AccountSurface.swift:system-time#1  # C-APP: TimeSource.system
 Sources/FabricAppRole/AppRole.swift:dispatch-now#1  # C-APP: DispatchTime.now
 Sources/FabricAppRole/AppRole.swift:wait-timeout#1  # C-APP: wait with a real timeout

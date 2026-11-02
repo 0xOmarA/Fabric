@@ -4,17 +4,6 @@
 # it external (ExternalWait), or moves it to scripts/allow/L23.txt with a reason. `scripts/lint.sh --debt-owner
 # <OWNER>` lists a package's entries; `scripts/lint.sh --gate` refuses any entry develop does not have, so the list
 # only shrinks. Converting a site leaves the highest number of its kind in that file stale: delete that line.
-Sources/FabricAgentRole/AgentFeeds.swift:async-stream#1  # C-AGENT: plain AsyncStream
-Sources/FabricAgentRole/AgentFeeds.swift:async-stream#2  # C-AGENT: plain AsyncStream
-Sources/FabricAgentRole/AgentFeeds.swift:async-stream#3  # C-AGENT: plain AsyncStream
-Sources/FabricAgentRole/AgentFeeds.swift:async-stream#4  # C-AGENT: plain AsyncStream
-Sources/FabricAgentRole/AgentFeeds.swift:callback#1  # C-AGENT: system callback outside ExternalWait
-Sources/FabricAgentRole/AgentFeeds.swift:callback#2  # C-AGENT: system callback outside ExternalWait
-Sources/FabricAgentRole/AgentLifecycle.swift:async-stream#1  # C-AGENT: plain AsyncStream
-Sources/FabricAgentRole/AgentLifecycle.swift:task-group#1  # C-AGENT: raw task group
-Sources/FabricAgentRole/AgentRole.swift:task-group#1  # C-AGENT: raw task group
-Sources/FabricAgentRole/AgentRole.swift:async-stream#1  # C-AGENT: plain AsyncStream
-Sources/FabricAgentRole/AgentSupport.swift:async-stream#1  # C-AGENT: plain AsyncStream
 Sources/FabricAppRole/Accounts/AccountFeedRelay.swift:task-group#1  # C-APP: raw task group
 Sources/FabricAppRole/Accounts/AccountFeedRelay.swift:task-group#2  # C-APP: raw task group
 Sources/FabricAppRole/Accounts/AccountFeedRelay.swift:task-group#3  # C-APP: raw task group

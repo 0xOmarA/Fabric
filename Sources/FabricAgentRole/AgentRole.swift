@@ -14,11 +14,14 @@ internal import os
 /// loop. Its one task root composes the process (stores, presenter, signals; nothing creates an account or logs in),
 /// installs the notification response router as the presenter's delegate (responses route through `ActivationRelay`),
 /// and runs the lifecycle with its event sources as children: the platform's and this process's signals
-/// (`accountsChanged`, `agentStatusChanged`), the bundle's `Info.plist` on disk, and the relay; each episode's runtime
-/// reports its safety passes to the same event feed, which reads the disk build again on that wakeup (PN 1.4). When
-/// the lifecycle ends (a stray second instance, `SIGTERM`, an update on disk) the process calls `_exit(0)`; launchd's
-/// `KeepAlive` restarts it when it should. A process outside an assembled bundle (no `FabricBuildID`) logs a fault and exits with
-/// `EX_CONFIG` before touching any data root.
+/// (`accountsChanged`, `agentStatusChanged`), the bundle's `Info.plist` on disk, the relay, and the stop bound; each
+/// episode's runtime reports its safety passes to the same event feed, which reads the disk build again on that wakeup
+/// (PN 1.4). When the lifecycle ends (a stray second instance, `SIGTERM`, an update on disk) the process calls
+/// `_exit(0)`; launchd's `KeepAlive` restarts it when it should. A process outside an assembled bundle (no
+/// `FabricBuildID`) logs a fault and exits with `EX_CONFIG` before touching any data root.
+///
+/// This is the role's composition root for time (docs/TESTING.md 2): it chooses `TimeSource.system` once, and every
+/// timer of the role (relay, startup bounds, runtime, stop bound) takes it from `AgentLaunchOptions.time`.
 ///
 /// The closure of this library excludes every UI, media and WebRTC target (backbone G3), so no code reachable from
 /// here can name one; dyld still maps them, which PN-P7 bounds.
@@ -43,7 +46,7 @@ package enum AgentRole {
         let termination = TerminationSignal(feed: events)
         let delegate = AgentDelegate(events: events, activations: activations)
         application.delegate = delegate
-        let options = AgentLaunchOptions.read(bundle: .main, environment: ProcessInfo.processInfo.environment)
+        let options = AgentLaunchOptions.read(bundle: .main, environment: ProcessInfo.processInfo.environment, time: .system)
         Task {
             let status = await AgentMain.run(options: options, events: events, activations: activations)
             withExtendedLifetime(termination) {}
@@ -69,19 +72,21 @@ enum AgentMain {
             Log.launch.fault("the headless role could not be composed: \(String(describing: error), privacy: .public)")
             return EX_CONFIG
         }
-        let relay = ActivationRelay(store: process.agentStore, signals: process.signals, launcher: ApplicationLauncher(), awake: SuspendingClock())
+        let relay = ActivationRelay(store: process.agentStore, signals: process.signals, launcher: ApplicationLauncher(), awake: options.time.suspending)
         let router = NotificationResponseRouter(
             routing: .headless(relay), resolver: StoreDestinationResolver(readers: runtimes.accounts), submitters: runtimes.accounts)
         await process.presenter.registerCategories(vocabulary: .base)
         await process.presenter.install(NotificationResponseDelegate(router: router))
         let lifecycle = AgentLifecycle(parts: process.lifecycleParts(runtimes: runtimes))
-        await withTaskGroup(of: AgentExit?.self) { group in
-            group.addTask { await relay.run(); return nil }
-            group.addTask { await forwardActivations(activations, to: relay); return nil }
-            group.addTask { await forwardSignals(process.platformSignals.incoming(), to: events); return nil }
-            group.addTask { await forwardSignals(process.signals.incoming(), to: events); return nil }
-            group.addTask { await forwardDiskChanges(process.builds.changes(), to: events); return nil }
-            group.addTask { await lifecycle.run(events.events) }
+        let bound = StopBound(time: options.time, exit: ImmediateProcessExit())
+        await withTrackedTaskGroup(in: options.time.activity, of: AgentExit?.self) { group in
+            group.addTask("agent.relay") { await relay.run(); return nil }
+            group.addTask("agent.activations") { await forwardActivations(activations, to: relay); return nil }
+            group.addTask("agent.platformSignals") { await forwardSignals(process.platformSignals.incoming(), to: events); return nil }
+            group.addTask("agent.signals") { await forwardSignals(process.signals.incoming(), to: events); return nil }
+            group.addTask("agent.diskWatch") { await process.builds.forwardChanges(to: events); return nil }
+            group.addTask("agent.stopBound") { await bound.run(events.stopRequests); return nil }
+            group.addTask("agent.lifecycle") { await lifecycle.run(events.events) }
             while let finished = await group.next() {
                 if let exit = finished {
                     Log.launch.notice("the headless role ends: \(String(describing: exit), privacy: .public)")
@@ -104,13 +109,6 @@ enum AgentMain {
                 .logExportRequested:
                 break
             }
-        }
-    }
-
-    /// Checks the disk build on every change of the bundle's `Info.plist`.
-    private static func forwardDiskChanges(_ changes: AsyncStream<DiskBuildChange>, to events: AgentEventFeed) async {
-        for await _ in changes {
-            events.send(.diskChanged)
         }
     }
 

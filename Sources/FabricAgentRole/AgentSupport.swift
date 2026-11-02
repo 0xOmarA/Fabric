@@ -77,8 +77,15 @@ package struct BundleBuilds: AgentBuildSource {
         }
     }
 
-    /// Every change of the bundle's `Info.plist` on disk.
-    package func changes() -> AsyncStream<DiskBuildChange> {
-        reader.diskChanges()
+    /// Sends `diskChanged` to `events` on every change of the bundle's `Info.plist` on disk, until the watch ends.
+    ///
+    /// The platform's vnode watch (FabricPlatform's `BundleBuildReader`) delivers a plain stream, so this is the one
+    /// untracked wait of the role (lint L23, allowlisted): it runs only as a child of the bundled role's main task
+    /// (`AgentMain`) on the system clocks, never under a manual clock, and it only feeds the tracked event feed.
+    package func forwardChanges(to events: AgentEventFeed) async {
+        let changes: AsyncStream<DiskBuildChange> = reader.diskChanges()
+        for await _ in changes {
+            events.send(.diskChanged)
+        }
     }
 }

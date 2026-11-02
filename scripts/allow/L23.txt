@@ -3,6 +3,8 @@
 # system event bridge (a device or memory-pressure observer) only feeds or changes state that a tracked wait reads; and
 # the production wire's URLSession callbacks are the outside world its callers wait for through an external wait.
 # One file per line, `path  # reason`; an entry that lifts no finding is itself a finding.
+Sources/FabricAgentRole/AgentSupport.swift:async-stream#1  # the bundled agent's Info.plist vnode watch (FabricPlatform BundleBuildReader, a plain stream): an outside stimulus forwarded into the tracked event feed by a child of the bundled role's main task, which runs only on the system clocks, never under a manual clock
+Sources/FabricAgentRole/TerminationSignal.swift  # the SIGTERM DispatchSource: an outside stimulus that only feeds the tracked event feed and stop requests (AgentEventFeed.requestStop); no task waits on it
 Sources/FabricBench/E2EE/PreDecryptionScenarios.swift  # bench: measures real time and runs outside the gating suites (ES 1.13)
 Sources/FabricCallMedia/Capture/CameraCapture.swift  # camera connect and disconnect notifications: real devices, never opened under the automated capture policy (ES E5); they switch the camera and wake no tracked wait
 Sources/FabricMedia/Cache/MemoryPressureFeed.swift  # the system memory-pressure source feeding a TrackedStream: an outside stimulus that wakes the tracked purge loop, never a wait of its own; tests compose MemoryPressureFeed.none()

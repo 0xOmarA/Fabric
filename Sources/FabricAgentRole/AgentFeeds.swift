@@ -1,25 +1,43 @@
-internal import FabricCore
+package import FabricCore
 internal import FabricNotify
 package import FabricRuntime
 package import Foundation
 internal import os
 
 /// The lifecycle's events, gathered from every source into one ordered stream (`AgentLifecycle.run`): the process
-/// signals, `SIGTERM`, AppKit's termination requests and the bundle's `Info.plist` on disk.
+/// signals, `SIGTERM`, AppKit's termination requests and the bundle's `Info.plist` on disk. Both streams are tracked
+/// (backbone 3.7), so a test that composes the role's parts on a manual clock sees each event's work end before its
+/// `advance` or `settle` returns.
 package final class AgentEventFeed: Sendable {
     /// The stream the lifecycle reads.
-    package let events: AsyncStream<AgentEvent>
+    package let events: TrackedStream<AgentEvent>
     /// Feeds `events`.
-    private let continuation: AsyncStream<AgentEvent>.Continuation
+    private let continuation: TrackedStream<AgentEvent>.Continuation
+    /// The stop requests the stop bound waits for; only the first one matters, so one is kept.
+    package let stopRequests: TrackedStream<StopRequest>
+    /// Feeds `stopRequests`.
+    private let stopContinuation: TrackedStream<StopRequest>.Continuation
 
     /// An empty feed.
     package init() {
-        (events, continuation) = AsyncStream.makeStream(of: AgentEvent.self, bufferingPolicy: .unbounded)
+        let pair = TrackedStream<AgentEvent>.makeStream(bufferingPolicy: .unbounded)
+        events = pair.stream
+        continuation = pair.continuation
+        let stops = TrackedStream<StopRequest>.makeStream(bufferingPolicy: .bufferingOldest(1))
+        stopRequests = stops.stream
+        stopContinuation = stops.continuation
     }
 
     /// Adds `event`.
     package func send(_ event: AgentEvent) {
         continuation.yield(event)
+    }
+
+    /// The process was asked to end (`SIGTERM`, or AppKit's termination request): the lifecycle hears `terminate`, and
+    /// the stop bound starts counting.
+    package func requestStop(_ request: StopRequest) {
+        send(.terminate)
+        stopContinuation.yield(request)
     }
 }
 
@@ -32,17 +50,27 @@ extension AgentEventFeed: SafetyPassObserver {
     }
 }
 
+/// What asked the headless role to stop (backbone 3.3, PN 1.2.4).
+package enum StopRequest: Sendable, Equatable {
+    /// launchd's `SIGTERM` (an update, a logout, `bootout`).
+    case sigterm
+    /// AppKit's own termination request (`applicationShouldTerminate`).
+    case applicationTermination
+}
+
 /// Activations the delegate receives (a Finder or Dock open of the bundle, a URL open), handed to the relay's cold path
 /// by a child of the agent's main task (PN 1.8.7).
 package final class ActivationFeed: Sendable {
     /// The stream the relay's forwarder reads.
-    package let targets: AsyncStream<ActivationTarget>
+    package let targets: TrackedStream<ActivationTarget>
     /// Feeds `targets`.
-    private let continuation: AsyncStream<ActivationTarget>.Continuation
+    private let continuation: TrackedStream<ActivationTarget>.Continuation
 
     /// An empty feed.
     package init() {
-        (targets, continuation) = AsyncStream.makeStream(of: ActivationTarget.self, bufferingPolicy: .unbounded)
+        let pair = TrackedStream<ActivationTarget>.makeStream(bufferingPolicy: .unbounded)
+        targets = pair.stream
+        continuation = pair.continuation
     }
 
     /// Adds `target`.
@@ -61,39 +89,62 @@ package final class ActivationFeed: Sendable {
     }
 }
 
-/// `SIGTERM` as a lifecycle event (backbone 3.3, PN 1.2.4): a `DispatchSource` signal source on a dedicated queue, its
-/// handler inside an `autoreleasepool` as every callback of the headless role must (backbone 6.4). The handler also arms
-/// the 5-second bound: whatever the stop is still doing then, the process calls `_exit(0)`, so launchd's escalation and
-/// the app's yield never wait longer. A stopped (`SIGSTOP`) agent handles the signal only when continued, so no timeout
-/// takes ownership from a live holder (C11).
-package final class TerminationSignal: Sendable {
+/// The 5-second bound of a stop (backbone 3.3, PN 1.2.4): once the first stop request arrives, whatever the stop is
+/// still doing 5 s of awake time later, the process ends, so launchd's escalation and the app's yield never wait
+/// longer. The bound runs on the role's clock (`AgentLaunchOptions.time`), so a test drives it with a manual clock and
+/// a recording exit; production ends the process with `_exit(0)` (`ImmediateProcessExit`). A stopped (`SIGSTOP`) agent
+/// handles the signal only when continued, and the suspending clock does not count machine sleep, so no timeout takes
+/// ownership from a live holder (C11).
+///
+/// ```swift
+/// let bound = StopBound(time: options.time, exit: ImmediateProcessExit())
+/// await bound.run(events.stopRequests)
+/// ```
+package struct StopBound: Sendable {
     /// How long the stop may take before the process exits regardless.
-    package static let stopBound: DispatchTimeInterval = .seconds(5)
+    package static let duration: Duration = .seconds(5)
 
-    /// The signal source, kept for the life of the process.
-    private let source: any DispatchSourceSignal
+    /// The awake clock the bound counts on.
+    private let clock: OpenedClock
+    /// Ends the process.
+    private let exit: any ProcessExit
 
-    /// Installs the source: `SIGTERM`'s default action is replaced by `feed.send(.terminate)`.
-    package init(feed: AgentEventFeed) {
-        let queue = DispatchQueue(label: "app.fabric.agent.signals")
-        signal(SIGTERM, SIG_IGN)
-        source = DispatchSource.makeSignalSource(signal: SIGTERM, queue: queue)
-        source.setEventHandler {
-            autoreleasepool {
-                Log.launch.notice("SIGTERM received; the agent stops")
-                feed.send(.terminate)
-                Self.armStopBound(on: queue)
-            }
-        }
-        source.resume()
+    /// A bound counting on `time`'s suspending clock and ending the process through `exit`.
+    package init(time: TimeSource, exit: any ProcessExit) {
+        clock = OpenedClock.suspending(of: time)
+        self.exit = exit
     }
 
-    /// Ends the process `stopBound` from now, whatever the stop is still doing then (also armed by AppKit's own
-    /// termination request).
-    package static func armStopBound(on queue: DispatchQueue = .global()) {
-        queue.asyncAfter(deadline: .now() + stopBound) {
-            Log.launch.error("the agent's stop exceeded 5 s; exiting now")
-            _exit(EXIT_SUCCESS)
+    /// Waits for the first of `requests`, then `duration`, then ends the process; returns without ending it when the
+    /// stream ends or the task is cancelled first (the lifecycle ended the process itself).
+    package func run(_ requests: TrackedStream<StopRequest>) async {
+        var pending = requests.makeAsyncIterator()
+        guard let request = await pending.next() else {
+            return
         }
+        do {
+            try await clock.sleep(for: Self.duration)
+        } catch {
+            return
+        }
+        Log.launch.error("the agent's stop after \(String(describing: request), privacy: .public) exceeded 5 s; exiting now")
+        exit.exit()
+    }
+}
+
+/// How the process ends when its stop bound expires.
+package protocol ProcessExit: Sendable {
+    /// Ends the process (production) or records that it would have (a test).
+    func exit()
+}
+
+/// `_exit(0)`: launchd's `KeepAlive` restarts the agent when it should.
+package struct ImmediateProcessExit: ProcessExit {
+    /// A process exit.
+    package init() {}
+
+    /// Ends the process at once, without running `atexit` handlers or flushing anything the stop did not.
+    package func exit() {
+        _exit(EXIT_SUCCESS)
     }
 }
