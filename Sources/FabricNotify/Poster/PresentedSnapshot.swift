@@ -22,7 +22,8 @@ enum PresentedSnapshot {
 
     /// `L` compared with `delivered`, the identifiers of first presents keyed under `prefix`. The rows of the page held
     /// count in `census`'s `notify.liveScanRows` (backbone 6.4, a count of rows in a held-amount meter): one page at most,
-    /// whatever `L` holds.
+    /// whatever `L` holds. Each page replaces the one before in the meter, and the last is released when `page` goes
+    /// with the scan (`HeldAmount` releases in its deinit, also when a query throws).
     static func scan(
         _ delivered: DeliveredList, list: DeliveredListMode, build: BuildStamp, under prefix: String, in snapshot: borrowing ReadTransaction,
         census: ResourceCensus = .standalone()
@@ -40,16 +41,14 @@ enum PresentedSnapshot {
             }
             live = try snapshot.query(LiveNextPage.after, Parameters(build.bytes, last.identifier.rawValue, pageSize))
         }
-        page.holds(0)
         try consumePendingRows(into: &scan, build: build, under: prefix, in: snapshot, page: page)
-        page.holds(0)
         return scan.finish()
     }
 
     /// The pending first presents a new reconciler instance inherits (PN 1.3.5), keyed under `prefix`, in pass order.
     /// Only the pending rows are read: the delivered rows, which a pass compares with the delivered list, play no part
     /// in what is inherited, and during a large catch-up they are tens of thousands that a new owner would otherwise
-    /// read before it owns (backbone 9.1 handover).
+    /// read before it owns (backbone 9.1 handover). Its pages count in `notify.liveScanRows` as `scan`'s do.
     static func inheritedFirstPresents(
         list: DeliveredListMode, build: BuildStamp, under prefix: String, in snapshot: borrowing ReadTransaction,
         census: ResourceCensus = .standalone()
@@ -57,7 +56,6 @@ enum PresentedSnapshot {
         var scan = LiveScan(delivered: .empty, list: list)
         let page = HeldAmount(in: census.heldBytes(CensusName("notify.liveScanRows")))
         try consumePendingRows(into: &scan, build: build, under: prefix, in: snapshot, page: page)
-        page.holds(0)
         return scan.finish().firstPresents
     }
 

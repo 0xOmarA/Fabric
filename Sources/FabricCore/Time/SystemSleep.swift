@@ -96,7 +96,9 @@ private final class SleepTimer: Sendable {
 
     /// Starts the timer for `continuation`, or ends the sleep at once when the cancellation came first. The source is
     /// made and activated under the lock, so no path ever cancels or releases an inactive source, which libdispatch
-    /// refuses.
+    /// refuses. The timer is counted before the task parks: parking can end its activity's quiescence wait at once, and
+    /// a waiter that reads the counts then must find the timer counted (as `finish` counts the release before it
+    /// resumes the sleeper).
     func arm(_ continuation: CheckedContinuation<Void, any Error>) {
         let armed = state.withLock { state -> Bool in
             guard case .notArmed = state else {
@@ -107,9 +109,9 @@ private final class SleepTimer: Sendable {
             source.schedule(wallDeadline: .now() + Self.dispatchInterval(ContinuousClock.now.duration(to: deadline)))
             source.activate()
             state = .armed(continuation, source)
-            token?.park(external: "SystemSleep")
             SystemSleep.count(1)
             counting.armed()
+            token?.park(external: "SystemSleep")
             return true
         }
         if !armed {
