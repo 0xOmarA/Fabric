@@ -70,7 +70,7 @@ struct AccountPolicyRun: Sendable {
         return ContactSettings.composed(
             owner: access, readers: owner.readers, feed: owner.feed, sender: scenario.coordinator, account: account, access: .member, user: user.userID,
             homeserver: homeserver, identity: AccountIdentity(owner: access, commands: owner.submitter), stages: stages, opener: UnopenedPages(),
-            hosts: { ValidationHosts(homeserver: homeserver, identityServer: nil, issuer: nil) }, region: { "GB" }, open: { _ in })
+            hosts: { ValidationHosts(homeserver: homeserver, identityServer: nil, issuer: nil) }, open: { _ in })
     }
 
     /// The people directory the window's profile views read.

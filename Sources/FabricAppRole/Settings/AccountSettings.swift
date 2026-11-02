@@ -169,7 +169,7 @@ package final class AccountSettings {
                 }
                 return ValidationHosts(profile)
             },
-            region: { Locale.current.region?.identifier ?? "" }, open: { [weak self] url in self?.openPage(url) })
+            open: { [weak self] url in self?.openPage(url) })
         contactsModel = model
         tasks.spawn { [weak model] in
             await model?.refresh()

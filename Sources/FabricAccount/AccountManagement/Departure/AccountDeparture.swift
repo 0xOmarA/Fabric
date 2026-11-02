@@ -195,7 +195,9 @@ package final class AccountDeparture: Sendable {
             return .refused(.sessionAlreadyEnded(end))
         }
         let ticket = OperationTicket.random()
-        let (cancels, cancel) = AsyncStream.makeStream(of: OperationWithdrawal.self, bufferingPolicy: .bufferingNewest(1))
+        let cancelling = TrackedStream<OperationWithdrawal>.makeStream(bufferingPolicy: .bufferingNewest(1))
+        let cancels = cancelling.stream
+        let cancel = cancelling.continuation
         let started = state.withLock { state -> Bool in
             guard !state.isRunning else {
                 return false
@@ -243,7 +245,9 @@ package final class AccountDeparture: Sendable {
     /// removed. An intent whose request may already have left is left as it is (`tooLate`): the run then answers as it
     /// ends. Nothing to cancel before any run.
     package func cancel() async -> DepartureCancellation {
-        let (answers, answer) = AsyncStream.makeStream(of: OperationWithdrawal.self, bufferingPolicy: .bufferingNewest(1))
+        let answering = TrackedStream<OperationWithdrawal>.makeStream(bufferingPolicy: .bufferingNewest(1))
+        let answers = answering.stream
+        let answer = answering.continuation
         let ticket = state.withLock { state -> OperationTicket? in
             guard let ticket = state.ticket else {
                 return nil
@@ -257,7 +261,7 @@ package final class AccountDeparture: Sendable {
             return .nothingToCancel
         }
         let withdrawal = await runner.withdraw(ticket)
-        let signal = state.withLock { state -> AsyncStream<OperationWithdrawal>.Continuation? in
+        let signal = state.withLock { state -> TrackedStream<OperationWithdrawal>.Continuation? in
             if case .requested = state.cancel {
                 state.cancel = .withdrawn(withdrawal)
             }
@@ -266,9 +270,9 @@ package final class AccountDeparture: Sendable {
             }
             return signal
         }
-        answer.yield(withdrawal)
+        _ = answer.yield(withdrawal)
         answer.finish()
-        signal?.yield(withdrawal)
+        _ = signal?.yield(withdrawal)
         Log.identity.notice("departure cancel: \(String(describing: withdrawal), privacy: .public)")
         return DepartureCancellation(withdrawal)
     }
@@ -277,7 +281,7 @@ package final class AccountDeparture: Sendable {
     /// cancelled and its own answer (read after the cancellation) awaited.
     private func cancellable<Operation: SessionEndingOperation>(
         _ operation: Operation, ticket: OperationTicket, responder: any UIAResponder, progress: @escaping @Sendable (OperationProgress) -> Void,
-        cancels: AsyncStream<OperationWithdrawal>
+        cancels: TrackedStream<OperationWithdrawal>
     ) async -> DepartureRun {
         await withTrackedTaskGroup(in: .current, of: DepartureStep.self) { group in
             group.addTask("departure.run") { .ran(await self.race(operation, ticket: ticket, responder: responder, progress: progress)) }
@@ -467,7 +471,7 @@ private struct DepartureState: Sendable {
 /// Whether a departure's run is going.
 private enum DepartureRunState: Sendable {
     /// It is, and this ends it early with the user's withdrawal.
-    case running(AsyncStream<OperationWithdrawal>.Continuation)
+    case running(TrackedStream<OperationWithdrawal>.Continuation)
     /// It ended (or none started).
     case ended
 }
@@ -477,7 +481,7 @@ private enum DepartureCancel: Sendable {
     /// None.
     case none
     /// Asked: the withdrawal is being written, and this answers it once.
-    case requested(AsyncStream<OperationWithdrawal>)
+    case requested(TrackedStream<OperationWithdrawal>)
     /// Written, with this answer.
     case withdrawn(OperationWithdrawal)
 }

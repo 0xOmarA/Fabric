@@ -156,7 +156,9 @@ package final class AccountSecuritySettings {
 
     /// Runs `operation` as the account's departure, publishing its progress.
     private func depart<Operation: SessionEndingOperation>(_ operation: Operation, consent: DestructiveConsent) async -> AccountDepartureResult {
-        let (updates, push) = AsyncStream.makeStream(of: OperationProgress.self, bufferingPolicy: .unbounded)
+        let progress = TrackedStream<OperationProgress>.makeStream()
+        let updates = progress.stream
+        let push = progress.continuation
         departure = .running(.notWritten)
         changed()
         tasks.spawn { [weak self] in
@@ -167,8 +169,8 @@ package final class AccountSecuritySettings {
             self?.departure = .idle
             self?.changed()
         }
-        let outcome = await departing.depart(operation, consent: consent, responder: parts.stages) { progress in
-            push.yield(progress)
+        let outcome = await departing.depart(operation, consent: consent, responder: parts.stages) { now in
+            _ = push.yield(now)
         }
         push.finish()
         return .departed(outcome)

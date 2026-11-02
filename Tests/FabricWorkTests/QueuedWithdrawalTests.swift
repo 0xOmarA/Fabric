@@ -2,6 +2,7 @@ import FabricCore
 import FabricJSON
 import FabricStore
 import FabricTestScratchTesting
+import FabricTestTime
 import FabricWork
 import Testing
 
@@ -18,7 +19,7 @@ import Testing
         let fixture = try WorkFixture.fresh()
         var kinds = try TestRegistry.kinds(server: FakeServer())
         try kinds.register(LaneRemoteKind())
-        let harness = EngineHarness(owner: try await fixture.owner(), kinds: kinds, conditions: TestConditions(), time: .system)
+        let harness = EngineHarness(owner: try await fixture.owner(), kinds: kinds, conditions: TestConditions(), time: ManualTimeSource().timeSource)
         let room = try TestRooms.r()
         let head = newIntent(LaneRemoteKind.self, LaneRemotePayload(room: room, key: "head"))
         let queued = newIntent(LaneRemoteKind.self, LaneRemotePayload(room: room, key: "queued"))

@@ -73,7 +73,7 @@ struct ContactSettingsCompositionTests {
         AccountPolicyCompositionTests.answerLegacyFacts(transport, capabilities: "{}")
         transport.answer(
             .post, "/_matrix/client/v3/account/3pid/msisdn/requestToken", status: 200,
-            body: #"{"sid":"phone-session","submit_url":"https://offline.invalid/_matrix/client/unstable/add_threepid/msisdn/submit_token"}"#)
+            body: #"{"sid":"phone-session","submit_url":"\#(Self.submitURL)"}"#)
         transport.answer(.post, "/_matrix/client/unstable/add_threepid/msisdn/submit_token", status: 200, body: #"{"success":true}"#)
         transport.answer(.post, "/_matrix/client/v3/account/3pid/add", status: 200, body: "{}")
         transport.answer(
@@ -216,6 +216,9 @@ struct ContactSettingsCompositionTests {
         #expect(stored == .offline)
         #expect(shown == .hidden)
     }
+
+    /// Where the scripted homeserver takes a texted code.
+    nonisolated static let submitURL = "https://offline.invalid/_matrix/client/unstable/add_threepid/msisdn/submit_token"
 
     /// The presence the account's store holds as the user's choice; none when it cannot be read.
     nonisolated static func chosenPresence(in readers: ReaderPool) async -> OwnPresence? {

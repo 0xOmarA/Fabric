@@ -55,12 +55,11 @@ package final class ContactSettings {
 
     /// The backend of one account: its owner's operations, which open a browser step's page through `opener`, its
     /// reads and stored facts, its identity features, the panes' authentication sheet `stages`, the hosts a code may go
-    /// to (`hosts`), the Mac's region for a listed phone number's binding (`region`), and `open`, which opens the
-    /// account page in the default browser.
+    /// to (`hosts`), and `open`, which opens the account page in the default browser.
     package static func composed(
         owner: OwnerAccess, readers: ReaderPool, feed: ChangeFeed, sender: any RequestSender, account: AccountKey, access: AccountAccess, user: UserId,
         homeserver: HomeserverURL, identity: AccountIdentity, stages: any UIAResponder, opener: any BrowserPageOpener,
-        hosts: @escaping @Sendable () async -> ValidationHosts, region: @escaping @Sendable () -> String, open: @escaping (URL) -> Void
+        hosts: @escaping @Sendable () async -> ValidationHosts, open: @escaping (URL) -> Void
     ) -> ContactSettings {
         let facts = StoredPolicyFacts(readers: readers, access: access)
         return ContactSettings(
@@ -70,7 +69,7 @@ package final class ContactSettings {
                     owner: owner, readers: readers, feed: feed, context: UIAContext(homeserver: homeserver, user: .user(user.rawValue)), opener: opener),
                 permissions: ServerAccountPermissions(stored: facts, sender: sender, scope: .account(account)),
                 reads: AccountReads(context: OperationContext(sender: sender, account: account, user: user, homeserver: homeserver, facts: facts)),
-                tokens: ValidationTokens(sender: sender), identity: identity, stages: stages, hosts: hosts, region: region, open: open))
+                tokens: ValidationTokens(sender: sender), identity: identity, stages: stages, hosts: hosts, open: open))
     }
 
     /// Reads what the server allows and the account's addresses again.
@@ -146,8 +145,9 @@ package final class ContactSettings {
     }
 
     /// Starts "Let people find me" for `contact`: opens a validation session at the account's identity server, asking
-    /// for its terms through `terms` when it needs them.
-    package func startFindMe(_ contact: AccountContact, terms: any IdentityTermsPresenter) async -> FindMeStart {
+    /// for its terms through `terms` when it needs them. A listed phone number is in international form; `country` (the
+    /// sheet's, the Mac's region by default) is the country the identity server reads it from.
+    package func startFindMe(_ contact: AccountContact, country: String, terms: any IdentityTermsPresenter) async -> FindMeStart {
         guard case .offered = await currentOffers().findMe else {
             return .notOffered(findMe)
         }
@@ -157,7 +157,7 @@ package final class ContactSettings {
             target = .email(contact.address)
         case .msisdn:
             do throws(PhoneNumberError) {
-                target = .phone(try PhoneNumber(country: parts.region(), number: "+" + contact.address))
+                target = .phone(try PhoneNumber(country: country, number: "+" + contact.address))
             } catch {
                 return .notOffered(.unknown)
             }
@@ -303,8 +303,6 @@ package struct ContactParts {
     package let stages: any UIAResponder
     /// The hosts a typed code may go to.
     package let hosts: @Sendable () async -> ValidationHosts
-    /// The Mac's region, the country a listed phone number is validated from at the identity server.
-    package let region: @Sendable () -> String
     /// Opens the account page in the default browser.
     package let open: (URL) -> Void
 
@@ -312,7 +310,7 @@ package struct ContactParts {
     package init(
         homeserver: HomeserverURL, access: AccountAccess, operations: OwnerOperations, permissions: ServerAccountPermissions, reads: AccountReads,
         tokens: ValidationTokens, identity: AccountIdentity, stages: any UIAResponder, hosts: @escaping @Sendable () async -> ValidationHosts,
-        region: @escaping @Sendable () -> String, open: @escaping (URL) -> Void
+        open: @escaping (URL) -> Void
     ) {
         self.homeserver = homeserver
         self.access = access
@@ -323,7 +321,6 @@ package struct ContactParts {
         self.identity = identity
         self.stages = stages
         self.hosts = hosts
-        self.region = region
         self.open = open
     }
 }

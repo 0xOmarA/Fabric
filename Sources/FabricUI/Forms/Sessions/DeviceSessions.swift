@@ -113,9 +113,7 @@ nonisolated package struct DeviceSessions: DeviceManaging {
     /// `device` as the server holds it now (`GET /devices/{deviceId}`); unread when the read fails.
     package func readBack(_ device: DeviceId) async -> DeviceReading {
         do throws(NetworkFailure) {
-            let read = try await reads.device(device, trace: TraceID.random())
-            return .read(
-                name: read.displayName.map(UserText.init), lastSeen: read.lastSeenTs.map { Date(timeIntervalSince1970: TimeInterval($0) / 1_000) })
+            return DeviceReading(try await reads.device(device, trace: TraceID.random()))
         } catch {
             return .unread
         }
@@ -178,5 +176,13 @@ nonisolated extension ConnectionNotice {
         case .cancelled: self = .cancelled
         case .localFault, .concurrentEditing, .preconditionFailed: self = .internalFault
         }
+    }
+}
+
+/// The reading of a device the server answered with.
+nonisolated extension DeviceReading {
+    /// The server's name and last activity of `device`.
+    init(_ device: ClientDevice) {
+        self = .read(name: device.displayName.map(UserText.init), lastSeen: device.lastSeenTs.map { Date(timeIntervalSince1970: TimeInterval($0) / 1_000) })
     }
 }
