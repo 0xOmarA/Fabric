@@ -164,9 +164,16 @@ enum MainExecutableProbe {
             try Processes.tool("/usr/bin/codesign", ["--force", "--sign", identity, "--timestamp=none", framework.path(percentEncoded: false)])
             try Processes.tool("/usr/bin/codesign", options + hardening + ["--entitlements", widened.path(percentEncoded: false), path])
         case .vendorFramework:
-            try Processes.tool(
-                "/usr/bin/codesign",
-                options + hardening + ["--entitlements", entitlements.path(percentEncoded: false), executable.path(percentEncoded: false)])
+            // `codesign` refuses to seal a bundle around an unsigned framework, so the app is signed around a re-signed
+            // copy that the vendored one then replaces: dyld checks each image's own signature, never the seal.
+            try Processes.tool("/usr/bin/codesign", ["--force", "--sign", identity, "--timestamp=none", framework.path(percentEncoded: false)])
+            try Processes.tool("/usr/bin/codesign", options + hardening + ["--entitlements", entitlements.path(percentEncoded: false), path])
+            do {
+                try FileManager.default.removeItem(at: framework)
+            } catch {
+                throw .fileFailed("cannot remove \(framework.path()): \(error)")
+            }
+            try Processes.tool("/usr/bin/ditto", [Skeleton.webRTCSlice.appending(path: "WebRTC.framework").path(percentEncoded: false), framework.path(percentEncoded: false)])
         }
         return Assembled(variant: variant, app: app)
     }
