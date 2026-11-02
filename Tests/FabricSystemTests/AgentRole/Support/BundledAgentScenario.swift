@@ -24,11 +24,13 @@ struct BundledAgentScenario: Sendable {
     let job: AgentJob
 
     /// Runs `body` with the bundled agent owning one account; `environment` goes to the agent's job (such as
-    /// `FABRIC_TIMING=accelerated`), and `keepAlive` sets the job's `KeepAlive` as the real job has it.
+    /// `FABRIC_TIMING=accelerated`), `keepAlive` sets the job's `KeepAlive` as the real job has it, and `signing` says
+    /// how the bundle is signed (`.debuggable` where a tool must read the agent's memory).
     static func with<Result: Sendable>(
-        environment: [String: String] = [:], keepAlive: Bool = false, _ body: @Sendable (BundledAgentScenario) async throws -> Result
+        environment: [String: String] = [:], keepAlive: Bool = false, signing: GuiBundleSigning = .production,
+        _ body: @Sendable (BundledAgentScenario) async throws -> Result
     ) async throws -> Result {
-        let bundle = try GuiAgentBundle.assemble()
+        let bundle = try GuiAgentBundle.assemble(signing)
         defer { unregisterFromLaunchServices(bundle.app) }
         return try await SystemScenario.with { scenario in
             let app = try await scenario.launch(.app)

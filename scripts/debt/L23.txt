@@ -30,7 +30,6 @@ Sources/FabricAppRole/Composition/AppComposition.swift:async-stream#2  # C-APP: 
 Sources/FabricAppRole/Composition/AppComposition.swift:continuation#1  # C-APP: raw continuation
 Sources/FabricAppRole/Composition/AppComposition.swift:task-group#1  # C-APP: raw task group
 Sources/FabricAppRole/Composition/AppComposition.swift:task-group#2  # C-APP: raw task group
-Sources/FabricAppRole/Composition/AppProcess.swift:async-stream#1  # C-APP: plain AsyncStream
 Sources/FabricAppRole/Composition/QuitConfirmation.swift:continuation#1  # C-APP: raw continuation
 Sources/FabricAppRole/Launch/PerfScenarioDriver.swift:task-group#1  # C-APP: raw task group
 Sources/FabricAppRole/Launch/PerfScenarioDriver.swift:continuation#1  # C-APP: raw continuation
@@ -66,7 +65,6 @@ Sources/FabricHost/Control/HostController+Identity.swift:task-group#1  # H-CLOCK
 Sources/FabricHost/Control/HostController+Identity.swift:task-group#2  # H-CLOCK: raw task group
 Sources/FabricHost/Environment/HostClock.swift:task-group#1  # H-CLOCK: raw task group
 Sources/FabricHost/Environment/HostHolderProbe.swift:async-stream#1  # H-CLOCK: plain AsyncStream
-Sources/FabricHost/Environment/HostInputs.swift:async-stream#1  # H-CLOCK: plain AsyncStream
 Sources/FabricHost/Environment/HostSignals.swift:callback#1  # H-CLOCK: system callback outside ExternalWait
 Sources/FabricHost/Launch/HostProcess.swift:task-group#1  # H-CLOCK: raw task group
 Sources/FabricHost/Launch/HostProcess.swift:task-group#2  # H-CLOCK: raw task group
@@ -119,11 +117,8 @@ Sources/FabricPlatform/Build/InfoPlistWatch.swift:async-stream#2  # C-APP: plain
 Sources/FabricPlatform/Build/InfoPlistWatch.swift:callback#1  # C-APP: system callback outside ExternalWait
 Sources/FabricPlatform/Build/InfoPlistWatch.swift:callback#2  # C-APP: system callback outside ExternalWait
 Sources/FabricPlatform/Build/InfoPlistWatch.swift:callback#3  # C-APP: system callback outside ExternalWait
-Sources/FabricPlatform/Events/WorkspaceSystemEvents.swift:async-stream#1  # C-APP: plain AsyncStream
 Sources/FabricPlatform/Events/WorkspaceSystemEvents.swift:callback#1  # C-APP: system callback outside ExternalWait
 Sources/FabricPlatform/Events/WorkspaceSystemEvents.swift:callback#2  # C-APP: system callback outside ExternalWait
-Sources/FabricPlatform/Events/WorkspaceSystemEvents.swift:async-stream#2  # C-APP: plain AsyncStream
-Sources/FabricPlatform/Events/WorkspaceSystemEvents.swift:async-stream#3  # C-APP: plain AsyncStream
 Sources/FabricPlatform/Launch/ApplicationLauncher.swift:callback#1  # C-APP: system callback outside ExternalWait
 Sources/FabricPlatform/Launch/ApplicationLauncher.swift:callback#2  # C-APP: system callback outside ExternalWait
 Sources/FabricPlatform/Launch/ApplicationLauncher.swift:callback#3  # C-APP: system callback outside ExternalWait
@@ -144,51 +139,3 @@ Sources/FabricPlatformProbe/Roles/ProbeRunLoop.swift:async-stream#1  # C-APP: pl
 Sources/FabricPlatformProbe/Roles/ProbeRunLoop.swift:async-stream#2  # C-APP: plain AsyncStream
 Sources/FabricPlatformProbe/Roles/ProbeRunLoop.swift:task-group#1  # C-APP: raw task group
 Sources/FabricPlatformProbe/Roles/ProbeRunLoop.swift:task-group#2  # C-APP: raw task group
-Sources/FabricPresentation/Session/RegistrySessionFacts.swift:async-stream#1  # C-RT-B: RestrictionBoard.follow takes AccountRestrictionWatch.signals(), a plain AsyncStream until C-RT-B makes it tracked
-Sources/FabricRuntime/Account/AccountRuntime.swift:task-group#1  # C-RT-B: raw task group
-Sources/FabricRuntime/Account/AccountWorkConditions.swift:async-stream#1  # C-RT-B: plain AsyncStream
-Sources/FabricRuntime/Account/Facts/ServerFactsLoop.swift:async-stream#1  # C-RT-B: plain AsyncStream
-Sources/FabricRuntime/Account/Facts/ServerFactsLoop.swift:task-group#1  # C-RT-B: raw task group
-Sources/FabricRuntime/Account/Wiring/AccountRestrictionWatch.swift:async-stream#1  # C-RT-B: plain AsyncStream
-Sources/FabricRuntime/Account/Wiring/AccountRestrictionWatch.swift:async-stream#2  # C-RT-B: plain AsyncStream
-Sources/FabricRuntime/Account/Wiring/RestrictionReleaseLoop.swift:task-group#1  # C-RT-B: raw task group
-Sources/FabricRuntime/Account/Wiring/StoredLocks.swift:async-stream#1  # C-RT-B: plain AsyncStream
-Sources/FabricRuntime/Deadlines/LedgerDeadlines.swift:task-group#1  # C-RT-B: raw task group
-Sources/FabricRuntime/Deadlines/LedgerDeadlines.swift:task-group#2  # C-RT-B: raw task group
-Sources/FabricRuntime/Events/SystemEvents.swift:async-stream#1  # C-RT-B: plain AsyncStream
-Sources/FabricRuntime/Events/SystemEvents.swift:async-stream#2  # C-RT-B: plain AsyncStream
-Sources/FabricRuntime/Events/SystemEvents.swift:async-stream#3  # C-RT-B: plain AsyncStream
-Sources/FabricRuntime/Feeds/AccountFeedRelay.swift:async-stream#1  # C-APP: plain AsyncStream
-Sources/FabricRuntime/Feeds/AccountFeedRelay.swift:async-stream#2  # C-APP: plain AsyncStream
-Sources/FabricRuntime/Feeds/AccountFeedRelay.swift:async-stream#3  # C-APP: plain AsyncStream
-Sources/FabricRuntime/Feeds/AccountFeedRelay.swift:async-stream#4  # C-APP: plain AsyncStream
-Sources/FabricRuntime/Health/HealthBoard.swift:async-stream#1  # C-RT-B: plain AsyncStream
-Sources/FabricRuntime/Health/HealthBoard.swift:async-stream#2  # C-RT-B: plain AsyncStream
-Sources/FabricRuntime/Health/HealthNoticer.swift:async-stream#1  # C-RT-B: plain AsyncStream
-Sources/FabricRuntime/Health/HealthNoticer.swift:task-group#1  # C-RT-B: raw task group
-Sources/FabricRuntime/Health/HealthNoticer.swift:continuation#1  # C-RT-B: raw continuation
-Sources/FabricRuntime/Health/HealthNoticer.swift:task-group#2  # C-RT-B: raw task group
-Sources/FabricRuntime/Ownership/OwnershipCoordinator+Lease.swift:continuation#1  # C-RT-B: raw continuation
-Sources/FabricRuntime/Ownership/OwnershipCoordinator+Lease.swift:task-group#1  # C-RT-B: raw task group
-Sources/FabricRuntime/Ownership/OwnershipCoordinator+Lease.swift:task-group#2  # C-RT-B: raw task group
-Sources/FabricRuntime/Ownership/OwnershipCoordinator+Waits.swift:task-group#1  # C-RT-B: raw task group
-Sources/FabricRuntime/Ownership/OwnershipCoordinator+Waits.swift:task-group#2  # C-RT-B: raw task group
-Sources/FabricRuntime/Ownership/OwnershipCoordinator.swift:async-stream#1  # C-RT-B: plain AsyncStream
-Sources/FabricRuntime/Process/AccountReports.swift:async-stream#1  # C-RT-B: plain AsyncStream
-Sources/FabricRuntime/Process/AccountReports.swift:async-stream#2  # C-RT-B: plain AsyncStream
-Sources/FabricRuntime/Process/AccountReports.swift:task-group#1  # C-RT-B: raw task group
-Sources/FabricRuntime/Process/ProcessRuntime.swift:task-group#1  # C-RT-B: raw task group
-Sources/FabricRuntime/Process/ProcessRuntime.swift:async-stream#1  # C-RT-B: plain AsyncStream
-Sources/FabricRuntime/Process/ProcessRuntime.swift:async-stream#2  # C-RT-B: plain AsyncStream
-Sources/FabricRuntime/Process/ProcessRuntime.swift:task-group#2  # C-RT-B: raw task group
-Sources/FabricRuntime/Process/ProcessRuntime.swift:task-group#3  # C-RT-B: raw task group
-Sources/FabricRuntime/Process/RuntimeNetwork.swift:async-stream#1  # C-RT-B: plain AsyncStream
-Sources/FabricRuntime/Process/RuntimeNetwork.swift:async-stream#2  # C-RT-B: plain AsyncStream
-Sources/FabricRuntime/Registration/AgentRegistrar.swift:async-stream#1  # C-RT-B: plain AsyncStream
-Sources/FabricRuntime/Responses/ActivationRelay.swift:task-group#1  # C-RT-B: raw task group
-Sources/FabricRuntime/Startup/StartupMachine.swift:task-group#1  # C-RT-B: raw task group
-Sources/FabricRuntime/Supervision/AbandonableWork.swift:continuation#1  # C-RT-B: raw continuation
-Sources/FabricRuntime/Supervision/DeliveryWatchdog.swift:task-group#1  # C-RT-B: raw task group
-Sources/FabricRuntime/Supervision/LoopSupervisor.swift:task-group#1  # C-RT-B: raw task group
-Sources/FabricRuntime/Supervision/RuntimeBroadcast.swift:async-stream#1  # C-RT-B: plain AsyncStream
-Sources/FabricRuntime/Supervision/RuntimeBroadcast.swift:async-stream#2  # C-RT-B: plain AsyncStream

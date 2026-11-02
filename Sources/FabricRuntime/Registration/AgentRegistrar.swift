@@ -1,4 +1,4 @@
-internal import FabricCore
+package import FabricCore
 internal import FabricNotify
 internal import FabricStore
 internal import os
@@ -25,7 +25,7 @@ internal import os
 ///
 /// ```swift
 /// let registrar = AgentRegistrar(registration: ServiceManagementRegistration(), preferences: preferences,
-///     accounts: registry, agentStatus: agentStore, probe: RunningProcessProbe(), own: stamp, awake: SuspendingClock())
+///     accounts: registry, agentStatus: agentStore, probe: RunningProcessProbe(), own: stamp, time: time)
 /// let state = try await registrar.reconcile()
 /// ```
 package actor AgentRegistrar {
@@ -41,17 +41,18 @@ package actor AgentRegistrar {
     private let probe: any HolderProbe
     /// This copy: its build and its bundle path.
     private let own: RegistrationStamp
-    /// Awake time (`SuspendingClock` in production).
+    /// Awake time: the suspending clock of the role's `TimeSource`, so verification's polls are tracked sleeps a manual
+    /// source advances (backbone 3.7, CR-W13-57).
     private let awake: OpenedClock
     /// How long and how often verification looks.
     private let timing: VerificationTiming
     /// Where every state goes.
-    private let published = RuntimeBroadcast<RegistrationState>()
+    private let published = TrackedFanOut<RegistrationState>(buffering: .bufferingNewest(64))
 
-    /// A registrar for the copy `own`.
+    /// A registrar for the copy `own`, verifying on the awake time of `time`.
     package init(
         registration: any AgentRegistration, preferences: DevicePreferences, accounts: any RegistrarAccounts, agentStatus: AgentStatusStore,
-        probe: any HolderProbe, own: RegistrationStamp, awake: any Clock<Duration>, timing: VerificationTiming = .production
+        probe: any HolderProbe, own: RegistrationStamp, time: TimeSource, timing: VerificationTiming = .production
     ) {
         self.registration = registration
         self.preferences = preferences
@@ -59,12 +60,12 @@ package actor AgentRegistrar {
         self.agentStatus = agentStatus
         self.probe = probe
         self.own = own
-        self.awake = OpenedClock(awake, activity: Activity.current)
+        self.awake = .suspending(of: time)
         self.timing = timing
     }
 
     /// Every state published from now on.
-    package func states() -> AsyncStream<RegistrationState> {
+    package func states() -> TrackedStream<RegistrationState> {
         published.subscribe()
     }
 

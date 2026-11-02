@@ -6,6 +6,7 @@ import FabricRuntime
 import FabricStore
 import FabricTestScratch
 import FabricTestScratchTesting
+import FabricTestTime
 import Foundation
 import Synchronization
 
@@ -24,6 +25,8 @@ struct RegistrationRig {
     let agentStore: AgentStatusStore
     /// The process probe's answers.
     let probe = ScriptedProbe()
+    /// The time source the registrar verifies on; its awake time moves only when a test advances it.
+    let time = ManualTimeSource()
 
     /// A rig over a new scratch root with agent access as `access` says: written `off` (the default) keeps every case of
     /// PN 1.2.3 as it was before agent access (background delivery alone decides); written `on` runs agent access 2.3's
@@ -62,8 +65,8 @@ struct RegistrationRig {
     static let otherPath = BundlePath(stored: "/Users/someone/Downloads/Fabric.app")
     /// The stamp the copy under test writes.
     static let own = RegistrationStamp(build: build, path: path)
-    /// A quick verification bound, so the rejecting cases end soon.
-    static let timing = VerificationTiming(bound: .milliseconds(300), poll: .milliseconds(10))
+    /// The production verification bound, which the tests advance through on the manual source.
+    static let bound = VerificationTiming.production.bound
 
     /// Adds an `active` account to the registry.
     func addAccount() async throws {
@@ -88,7 +91,29 @@ struct RegistrationRig {
     func registrar(_ registration: any AgentRegistration) -> AgentRegistrar {
         AgentRegistrar(
             registration: registration, preferences: preferences, accounts: registry, agentStatus: agentStore, probe: probe, own: Self.own,
-            awake: SuspendingClock(), timing: Self.timing)
+            time: time.timeSource)
+    }
+
+    /// `registrar`'s reconcile started as a tracked task of the rig's time source and settled, with no time passed.
+    func startReconcile(_ registrar: AgentRegistrar) async -> Task<Result<RegistrationState, RegistrarFailure>, Never> {
+        let reconciling = time.activity.root("test.registrar.reconcile") { () async -> Result<RegistrationState, RegistrarFailure> in
+            do throws(RegistrarFailure) {
+                return .success(try await registrar.reconcile())
+            } catch {
+                return .failure(error)
+            }
+        }
+        await time.settle()
+        return reconciling
+    }
+
+    /// `registrar`'s reconcile with the awake time advanced through both verification windows, where a reconcile that
+    /// accepts no agent gives up.
+    func reconcileThroughBothWindows(_ registrar: AgentRegistrar) async throws(RegistrarFailure) -> RegistrationState {
+        let reconciling = await startReconcile(registrar)
+        await time.advance(by: Self.bound)
+        await time.advance(by: Self.bound)
+        return try await reconciling.value.get()
     }
 
     /// The standing of an agent running from `path`, read from the stores now.

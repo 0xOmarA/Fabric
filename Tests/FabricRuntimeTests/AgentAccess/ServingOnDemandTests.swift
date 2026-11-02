@@ -17,7 +17,7 @@ struct ServingOnDemandTests {
     /// account, composed silent, and only then does the owner reach the server.
     @Test func servingOnDemandAgentOwnsNothingSyncsNothingAndPostsNothingUntilDemand() async throws {
         // Arrange
-        let unit = try await RuntimeUnit.make(role: .agent, suspending: ManualClock(), continuous: ManualClock())
+        let unit = try await RuntimeUnit.make(role: .agent)
         let account = try await unit.signIn()
         try await unit.writeAsOwner(of: account.key) { txn throws(StoreFailure) in try txn.setLifecycle(.initialized) }
         let presence = AgentStanding.presence(of: try await unit.environment.registry.accounts())

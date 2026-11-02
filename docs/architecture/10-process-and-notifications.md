@@ -223,8 +223,12 @@ with the label and bundle identifier from `Identity.plist`; backbone 1.4.1):
   private key in the login keychain). `Identity.plist` names it by the SHA-1
   of the certificate; `bundle.sh` signs inside out (`WebRTC.framework`, then
   the app) with `codesign --force --sign <sha1> --identifier <id>
-  --timestamp=none`, no hardened runtime (not notarised, so library
-  validation never rejects the re-signed WebRTC framework).
+  --timestamp=none`, the app with the hardened runtime and the entitlements of
+  `Packaging/Fabric.entitlements` (backbone 1.4, CR-W12-58, CR-W12-88); the
+  re-signed WebRTC framework shares the app's Team ID, so library validation
+  admits it without `disable-library-validation` (AA-P5). Only a `gui`-suite
+  bundle built `--debuggable` adds `get-task-allow`, for BB-A28's `heap`
+  reading of its agent (backbone 1.4).
 - `bundle.sh` refuses to finish unless `codesign -dr -` on the result shows a
   designated requirement with `identifier "<id>"`, `anchor apple generic`, a
   leaf certificate and no `cdhash`: that requirement is stable across
@@ -613,8 +617,9 @@ candidates: the ledger reads them inside its transaction.
 /// Operating-system events the runtime reacts to (declared in FabricRuntime, implemented by
 /// `WorkspaceSystemEvents` in FabricPlatform over NSWorkspace notifications and one NWPathMonitor).
 package protocol SystemEvents: Sendable {
-    /// Sleep, wake, session and path changes in arrival order.
-    func events() -> AsyncStream<SystemEvent>
+    /// Sleep, wake, session and path changes in arrival order; a tracked stream, so the runtime's loop over it is a
+    /// tracked wait (backbone 3.7, CR-W13-57).
+    func events() -> TrackedStream<SystemEvent>
 }
 
 /// One operating-system event.
@@ -1317,7 +1322,8 @@ package enum CandidateState: Sendable, Equatable {
     /// Undecryptable live candidate within its decryption grace, or one whose envelope decision
     /// was silent.
     case awaitingDecryption
-    /// Evaluation was undetermined; a context fetch is enqueued.
+    /// Evaluation was undetermined, and a context fetch is enqueued; or a live decrypted message reads as
+    /// `notCrossSigned` while its sender's device list waits for a query (1.7.6).
     case awaitingContext
     /// Catch-up candidate placed by a sync segment that does not advance the sync position; the
     /// position-advancing segment of a response from the same position decides its presentation
@@ -1608,6 +1614,20 @@ one transaction and took 1.8 s to rank (backbone 9.1, BB-A22).
   preferred to a missed one, and the event is logged at `notice`. A catch-up
   candidate in `awaitingContext` at its final segment is ranked with its
   provisional decision.
+- Sender's device list pending: a live decrypted message whose authenticity
+  reads `notCrossSigned` while its sender's device list is followed and
+  `neverQueried` or `dirty` (EI 1.14) is not decided yet, because the sending
+  device may simply not be stored (its recorded sender is upgraded when the
+  list arrives, EI 1.16 step 4) or its signatures may be out of date: posting
+  then would give a message from an identityless or cross-signed device the
+  1.7.10 sentence for good. It waits in `awaitingContext` (no state fetch: EI's
+  query loop already has the list queued). The transaction that changes the
+  sender's trust inputs (`trust` for the user, or for the account) re-evaluates
+  it once the list is settled (`fresh` or `failing`), and it is presented with
+  the authenticity that list gives; after the 30 s context grace without it,
+  it is presented with the authenticity it has then (`notCrossSigned`, the
+  strict reading). A catch-up candidate does not wait: it is ranked at its
+  final segment as above.
 
 #### 1.7.7 Gap evaluation
 
@@ -1858,7 +1878,9 @@ edit too; the stricter of the two applies (`notCrossSigned` over
 The owner is named by user ID, which no display name can imitate; the
 `SessionOwner` also carries DC's label, which W14.14 may show where DESIGN
 3.27 allows. A placeholder whose event decrypts later takes the exception of
-its decryption in its silent update (1.7.6). A posted notification keeps its
+its decryption in its silent update (1.7.6). A live message is not posted with
+`notCrossSigned` while its sender's device list is still being queried: it
+waits for the list, bounded by the context grace (1.7.6). A posted notification keeps its
 exception when trust changes later: an update (an edit, a resolved sender
 name) is built from the authenticity its posted text carries, made stricter
 only by an encrypted edit's own, so a `messageFromUnverifiedDevice`

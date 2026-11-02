@@ -17,7 +17,7 @@ struct OwnershipPlanTests {
     /// composed standard.
     @Test func planScopesAcquisitionAndYieldsWhatItChanges() async throws {
         // Arrange
-        let unit = try await RuntimeUnit.make(role: .app, suspending: ManualClock(), continuous: ManualClock())
+        let unit = try await RuntimeUnit.make(role: .app)
         let first = try await unit.signIn()
         let second = try await unit.signIn()
         for account in [first, second] {

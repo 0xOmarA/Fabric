@@ -41,29 +41,27 @@ final class OwnershipRecorder: Sendable {
     /// Returns the history once a state matching `predicate` was recorded.
     @discardableResult
     func waitFor(_ predicate: (OwnershipState) -> Bool) async -> [OwnershipState] {
+        await waitUntil { $0.contains(where: predicate) }
+    }
+
+    /// Returns the history once the account was owned `count` times (each `owning` state counts once).
+    @discardableResult
+    func waitForOwning(times count: Int) async -> [OwnershipState] {
+        await waitUntil { $0.filter(\.isOwning).count >= count }
+    }
+
+    /// Returns the history once it satisfies `condition`, read again at each recorded state.
+    private func waitUntil(_ condition: ([OwnershipState]) -> Bool) async -> [OwnershipState] {
         while true {
             let generation = changed.generation
             let current = history
-            if current.contains(where: predicate) {
+            if condition(current) {
                 return current
             }
             await changed.wait(since: generation)
             if Task.isCancelled {
                 return history
             }
-        }
-    }
-
-    /// Returns once the account has been owned `count` times, with the history up to then.
-    @discardableResult
-    func waitForOwning(times count: Int) async -> [OwnershipState] {
-        while true {
-            let generation = changed.generation
-            let current = history
-            if current.count(where: \.isOwning) >= count || Task.isCancelled {
-                return current
-            }
-            await changed.wait(since: generation)
         }
     }
 

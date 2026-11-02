@@ -34,7 +34,7 @@ package struct RuntimeNetwork: Sendable {
 /// What the runtime drives in the coordinator.
 package protocol NetworkControl: Sendable {
     /// Follows the machine's network (wakes and path changes) until `observations` ends (ES 1.3.7).
-    func follow(_ observations: AsyncStream<NetworkObservation>) async
+    func follow(_ observations: TrackedStream<NetworkObservation>) async
     /// Cancels every `/sync` request of `account` that has received no response byte; a response receiving bytes is
     /// left to finish (backbone 3.3). Returns how many were cancelled.
     func cancelByteLessSync(of account: AccountKey) async -> Int
@@ -53,7 +53,7 @@ package struct CoordinatorNetwork: NetworkControl, ResponseByteSource {
     }
 
     /// Feeds the coordinator's epoch logic.
-    package func follow(_ observations: AsyncStream<NetworkObservation>) async {
+    package func follow(_ observations: TrackedStream<NetworkObservation>) async {
         await coordinator.follow(observations)
     }
 

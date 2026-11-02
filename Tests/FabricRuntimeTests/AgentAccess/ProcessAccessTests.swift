@@ -19,7 +19,7 @@ struct ProcessAccessTests {
     /// `serving(.onDemand)` runs while the app owns.
     @Test func onDemandEpisodeVendsASenderWhileTheAppOwns() async throws {
         // Arrange
-        let unit = try await RuntimeUnit.make(role: .agent, suspending: ManualClock(), continuous: ManualClock())
+        let unit = try await RuntimeUnit.make(role: .agent)
         let account = try await unit.signIn()
         try await unit.writeAsOwner(of: account.key) { txn throws(StoreFailure) in try txn.setLifecycle(.initialized) }
         guard case .acquired(let appLock) = await RoleLock.acquireApp(unit.paths, retryFor: .zero, time: unit.environment.time) else {
@@ -67,7 +67,7 @@ struct ProcessAccessTests {
     /// started while idle, carries the owner's commit once the episode owns the account.
     @Test func processAccessReadsOwnershipFactsAndChangesAcrossEpisodes() async throws {
         // Arrange
-        let unit = try await RuntimeUnit.make(role: .app, suspending: ManualClock(), continuous: ManualClock())
+        let unit = try await RuntimeUnit.make(role: .app)
         let member = try await unit.signIn()
         let guest = try await unit.signIn(access: .guest)
         for account in [member, guest] {

@@ -1,4 +1,4 @@
-internal import FabricCore
+package import FabricCore
 package import FabricStore
 internal import os
 
@@ -17,7 +17,7 @@ internal import os
 /// it), `accounts` (unbounded, per account health).
 ///
 /// ```swift
-/// let machine = StartupMachine(clock: time.continuous, progress: sink)
+/// let machine = StartupMachine(time: time, progress: sink)
 /// switch await machine.runApp(steps) {
 /// case .interactive: showMainWindow()
 /// case .activator: yieldActivationAndExit()
@@ -39,12 +39,15 @@ package struct StartupMachine: Sendable {
 
     /// The clock bounds are measured on.
     private let clock: OpenedClock
+    /// The activity a phase and its bound race in, so a tracked caller parks while a phase waits (backbone 3.7).
+    private let activity: Activity
     /// Where progress goes.
     private let progress: any StartupProgressSink
 
-    /// A machine timing phases on `clock` (continuous) and publishing to `progress`.
-    package init(clock: any Clock<Duration>, progress: any StartupProgressSink) {
-        self.clock = OpenedClock(clock, activity: Activity.current)
+    /// A machine timing phases on `time`'s continuous clock and publishing to `progress`.
+    package init(time: TimeSource, progress: any StartupProgressSink) {
+        clock = OpenedClock.continuous(of: time)
+        activity = time.activity
         self.progress = progress
     }
 
@@ -119,14 +122,14 @@ package struct StartupMachine: Sendable {
         _ phase: StartupPhase, _ bound: Duration, _ work: @escaping @Sendable () async -> Value
     ) async -> Bounded<Value> {
         let clock = clock
-        let result = await withTaskGroup(of: Bounded<Value>.self) { group in
-            group.addTask {
-                switch await AbandonableWork.run(work, disposingLate: { _ in }) {
+        let result = await withTrackedTaskGroup(in: activity, of: Bounded<Value>.self) { group in
+            group.addTask("startup.\(phase.name)") {
+                switch await AbandonableWork.run("startup.\(phase.name).work", work, disposingLate: { _ in }) {
                 case .finished(let value): .finished(value)
                 case .abandoned: .timedOut
                 }
             }
-            group.addTask {
+            group.addTask("startup.\(phase.name).bound") {
                 do {
                     try await clock.sleep(for: bound)
                     return .timedOut
