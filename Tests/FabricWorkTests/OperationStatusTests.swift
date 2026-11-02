@@ -91,6 +91,33 @@ import Testing
         #expect(try await readableRows(rig.inbox).isEmpty)
     }
 
+    /// A withdrawal imported after its target ran never marks it: the target was imported, its tombstone pruned by a
+    /// later call and its intent deleted when it succeeded, so its row has left the inbox; the withdrawal is dropped,
+    /// nothing is marked withdrawn, and the target's status is its kind's reading (succeeded), not `cancelled`.
+    @Test func withdrawalAfterTheTargetRanLeavesItsStatusAlone() async throws {
+        // Arrange
+        let rig = try await StatusRig.make()
+        let room = try TestRooms.r()
+        let target = try Command(SendCommand(room: room, body: "ran", txnId: .generate()), lane: .independent, origin: .ui)
+        _ = try await rig.submitter.submit(target)
+        _ = try await rig.importer.importPending()
+        _ = try await rig.importer.importPending()
+        try await rig.change(target.id) { header, txn throws(StoreFailure) in try IntentWrites.succeed(header, retention: .delete, in: &txn) }
+        _ = ProbeSends.delivered.withLock { $0.insert(target.id) }
+        let withdrawal = try Command(WithdrawCommand(target: target.id), lane: .independent, origin: .ui)
+        _ = try await rig.submitter.submit(withdrawal)
+
+        // Act
+        let report = try await rig.importer.importPending()
+        let marked = try await rig.owner.readers.read { snapshot throws(StoreFailure) in try WithdrawnCommands.isWithdrawn(target.id, in: snapshot) }.value
+
+        // Assert
+        #expect(report.imported == [withdrawal.id])
+        #expect(!marked)
+        #expect(try await rig.status(of: target.id) == .found(.succeeded(RegisteredSuccess(kind: SendCommand.kind, success: ProbeSent(room: room)))))
+        #expect(try await readableRows(rig.inbox).isEmpty)
+    }
+
     /// An inbox row whose origin this build does not know (a newer build's agent-access origin, AA-P8) stays in the
     /// inbox with no tombstone and holds its lane, while an `agentAccess` origin this build knows is imported with the
     /// origin kept on the intent (BB-A30 variant).

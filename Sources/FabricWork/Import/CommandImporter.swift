@@ -13,9 +13,12 @@ internal import os
 /// R1-IC-10). A tombstone is pruned only on the last page of a call, which has then read the whole inbox, when
 /// no page of the call found its row.
 ///
-/// A `work.withdrawCommand` is applied before anything else: the call first reads every withdrawal in the inbox, and its
-/// first transaction tombstones each target not yet imported and marks it withdrawn, so the target is dropped
-/// unimported; the withdrawal's own row is tombstoned without a handler (agent access 7.3).
+/// A `work.withdrawCommand` is applied before its target can be imported: the call first reads every withdrawal in the
+/// inbox, and the transaction of the page that holds a target's row tombstones the target, unless it was imported, and
+/// marks it withdrawn before the page's rows are imported, so the target is dropped unimported; the withdrawal's own row
+/// is tombstoned without a handler (agent access 7.3). A target whose row has left the inbox is never marked: it was
+/// imported, and its intent, its kind's data or its pruned tombstone say what became of it, so a withdrawal that
+/// arrives after the command ran cannot make its status read `cancelled`.
 ///
 /// A row whose kind or payload version this build does not know is left in the inbox with no tombstone, and
 /// its lane stops at it for the rest of the call, so later rows of the lane keep their order behind it; other
@@ -66,7 +69,7 @@ package actor CommandImporter {
     package func importPending() async throws(StoreFailure) -> ImportReport {
         var report = ImportReport()
         var progress = ImportProgress()
-        var withdrawals = try await withdrawalTargets()
+        let withdrawals = try await withdrawalTargets()
         while true {
             let entries = try await inbox.entries(from: progress.position, limit: pageSize.rows)
             progress.readIDs.formUnion(entries.map(\.commandID.bytes))
@@ -80,8 +83,8 @@ package actor CommandImporter {
                 case .reachedEnd: .prune(keeping: progress.readIDs)
                 case .continuesAfter: .deferred
                 }
-            let pass = try await importPass(entries, blockedLanes: progress.blockedLanes, pruning: pruning, withdrawing: withdrawals)
-            withdrawals = []
+            let onPage = withdrawals.intersection(entries.map(\.commandID))
+            let pass = try await importPass(entries, blockedLanes: progress.blockedLanes, pruning: pruning, withdrawing: onPage)
             report.absorb(pass)
             progress.blockedLanes = pass.blockedLanes
             let finished = pass.imported + pass.alreadyImported
@@ -161,7 +164,7 @@ package actor CommandImporter {
     }
 
     /// The targets of every `work.withdrawCommand` in the inbox (agent access 7.3), read before anything is imported, so
-    /// a withdrawn command is dropped whatever page either row is on.
+    /// a withdrawn command is dropped whatever page either row is on; each is applied on the page that holds its target.
     private func withdrawalTargets() async throws(StoreFailure) -> Set<CommandID> {
         var targets: Set<CommandID> = []
         for case .readable(let row) in try await inbox.withdrawals() {
@@ -173,8 +176,8 @@ package actor CommandImporter {
     }
 
     /// One import transaction over one page; `blockedLanes` are the lanes earlier pages of the call left
-    /// waiting, and `withdrawing` the withdrawal targets the call's first transaction drops (tombstone and marker,
-    /// unless already imported).
+    /// waiting, and `withdrawing` the withdrawal targets among the page's rows, which the transaction drops (tombstone
+    /// and marker, unless already imported) before it imports anything.
     private func importPass(_ entries: [InboxEntry], blockedLanes: Set<String>, pruning: TombstonePruning, withdrawing: Set<CommandID>)
         async throws(StoreFailure) -> ImportPass
     {
