@@ -437,7 +437,6 @@ Tests/FabricUITests/Auth/SignInModelTests.swift:unusableDiscoveryDataAsksForTheA
 Tests/FabricUITests/Auth/SignInModelTests.swift:wrongPasswordReturnsToTheMethodsWithTheCredentialsNotice  # U-UI-WAITS: per-test time limit; the watchdog is the hang guard
 Tests/FabricUITests/Auth/UIAStageModelTests.swift:rejectedStageIsShownWithItsRejectionAndCancelEndsTheExchange  # U-UI-WAITS: per-test time limit; the watchdog is the hang guard
 Tests/FabricUITests/Auth/UIAStageModelTests.swift:secondStageCancelsTheFirstAndShowsItself  # U-UI-WAITS: per-test time limit; the watchdog is the hang guard
-Tests/FabricUITests/Auth/UIAStageModelTests.swift:termsEmailAndConfirmationAreAnsweredAsTheUserDidThem  # U-UI-WAITS: per-test time limit; the watchdog is the hang guard
 Tests/FabricUITests/Auth/UIAStageModelTests.swift:typedPasswordAnswersTheSuspendedExchange  # U-UI-WAITS: per-test time limit; the watchdog is the hang guard
 Tests/FabricUITests/Forms/CreateRoomAndInviteTests.swift:silentCreationTimesOutAndCanBeReset  # U-UI-WAITS: per-test time limit; the watchdog is the hang guard
 Tests/FabricUITests/Forms/CreateRoomAndInviteTests.swift:silentInvitationIsReportedUnfinishedAndTheOthersStillRun  # U-UI-WAITS: per-test time limit; the watchdog is the hang guard

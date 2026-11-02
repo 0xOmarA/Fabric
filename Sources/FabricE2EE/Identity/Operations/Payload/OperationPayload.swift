@@ -182,6 +182,32 @@ package enum IdentityAuthentication: Sendable, Equatable, JSONCodable {
     /// The next attempt carries this stage answer.
     case submitting(UIAAuthData)
 
+    /// What follows `challenge`, the server's answer to the upload this authentication sent (EI 1.9): an automatic
+    /// stage (`m.login.dummy`, `m.login.terms` without policies, `UIAPlanner.automaticAnswer`) is answered at once with
+    /// the challenge's session, as a parked account operation answers it (`InteractiveAuthProgress.receiving`), so the
+    /// sheet never sees a stage there is nothing to ask about. Everything else waits for the user, and so does an
+    /// automatic stage the server lists again without having completed it, which the sheet's prompt then ends typed
+    /// (`UIAImpasse.noProgress`) instead of sending it in a loop. Planning uses `SupportedAuthStages.parkedOperation`,
+    /// the stages the sheet can finish.
+    func receiving(_ challenge: UIAChallenge) -> IdentityAuthentication {
+        if case .submitting(let previous) = self, let stage = Self.automaticStage(of: previous.stage), !challenge.completed.contains(stage) {
+            return .awaitingUser(challenge)
+        }
+        guard let automatic = UIAPlanner.automaticAnswer(for: challenge, supported: .parkedOperation) else {
+            return .awaitingUser(challenge)
+        }
+        return .submitting(UIAAuthData(session: challenge.session, stage: automatic))
+    }
+
+    /// The stage of an automatic answer, or `nil` for a stage the user answered.
+    private static func automaticStage(of submission: UIAStageSubmission) -> AuthStageType? {
+        switch submission {
+        case .dummy: .dummy
+        case .terms: .terms
+        case .password, .registrationToken, .recaptcha, .emailIdentity, .msisdn, .oauth, .sso, .sessionOnly, .other: nil
+        }
+    }
+
     /// Decodes `{"state": ...}`.
     package init(json: JSONView) throws(JSONDecodingError) {
         switch try json.decode(String.self, at: "state") {

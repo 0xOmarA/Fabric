@@ -1,20 +1,47 @@
-"""Fault proxy: an aiohttp reverse proxy between Fabric and tuwunel, driven over JSON lines.
+"""Fault proxy host: one aiohttp process serving many reverse-proxy listeners, driven over JSON lines.
 
 Standard input carries commands, standard output carries answers and events, standard error carries logs
-(DC 20.3, ES 1.13.3). The proxy exits when standard input closes, so a crashed test leaves no proxy behind.
+(DC 20.3, ES 1.13.3). One process serves every test of a test process: each test opens a **listener** (its own port,
+upstream, rules, profiles, counters, request log, guest rules and clock) and closes it at its end, so a test's proxy
+costs a command, not a Python launch. The spec index and the guest list are read once per process (``Catalog``). The
+process exits when standard input closes, so a crashed test process leaves no proxy behind.
 
-    -> {"id": 1, "cmd": "add_rule", "args": {"match": {...}, "fault": {...}, "times": 1}}
-    <- {"id": 1, "ok": true, "result": {"rule": 1}}
-    <- {"event": "listening", "data": {"port": 54321}}
+    <- {"event": "ready", "data": {}}
+    -> {"id": 1, "cmd": "open_listener", "args": {"upstream": "http://127.0.0.1:8008", "clock": "virtual"}}
+    <- {"id": 1, "ok": true, "result": {"listener": 1, "port": 54321, "clock": "virtual"}}
+    -> {"id": 2, "cmd": "add_rule", "args": {"listener": 1, "match": {...}, "fault": {...}, "times": 1}}
+    <- {"id": 2, "ok": true, "result": {"rule": 1}}
 
-Commands: add_rule, remove_rule, clear_rules, set_profiles, counters, reset_counters, log, pending,
-release, advance_clock, refuse, accept, recorded, guest_strict, guest_upgrade, clear_guest_upgrade, guest_state,
-shutdown. See ``rules.py`` for rule matching and faults and ``guest_rules.py`` for the guest rules.
+Host commands: open_listener, close_listener, claim_tokens, shutdown. Listener commands (each takes ``listener``):
+add_rule, remove_rule, clear_rules, set_profiles, counters, reset_counters, log, log_mark, pending, await_pending,
+await_parked, await_finished, release, advance_clock, freeze, thaw, refuse, accept, recorded, guest_strict,
+guest_upgrade, clear_guest_upgrade, guest_state. Commands run concurrently, so one test's ``await_*`` never delays
+another test's commands. See ``rules.py`` for rule matching and faults and ``guest_rules.py`` for the guest rules.
+
+**Open and parked requests.** A listener counts the requests it has received and not yet fully written back (open)
+and, among them, those parked: waiting on something only the test ends (a sleep on the virtual clock, a hold, a black
+hole, a frozen listener). A request waiting for its upstream, reading its body or writing its answer is open but not
+parked. ``await_parked`` answers once every open request is parked, which is when nothing more happens at the proxy
+until the test moves the clock or releases something (the settle condition of ProcessRig, docs/TESTING.md 2).
+
+**Tenant guard.** A listener opened for a tenant refuses, with 500 and the ``foreign_token`` counter, a request
+carrying an access token another tenant claimed (``claim_tokens``, or learned from a login, registration or refresh
+answer through that tenant's listener), so a test that leaks another test's credentials fails itself.
+
+**Misdirected requests.** A listener serves only requests whose ``Host`` is its own address, ``127.0.0.1:<port>``.
+Any local process can reach a loopback port, and some probe new ones (``GET /`` for ``localhost:<port>``); the
+listener answers such a request 421 at once, without logging, counting, matching, parking or forwarding it, so a
+stray never shows in what a test asserts.
+
+**Stopping.** Closing a listener, or the process, cancels every request it still handles (black holes, holds and
+sleeps included) and closes their connections at once: nothing waits for a shutdown grace.
 """
 
 import argparse
 import asyncio
+import contextlib
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -25,15 +52,77 @@ import profiles as profile_module
 import ranges
 from clock import RealClock, VirtualClock
 from counters import LOG_LIMIT, Counters
-from guest_rules import GuestRules
+from guest_rules import GuestRuleError, GuestRules, load_guest_list
 from jsonrewrite import apply_rules
-from rules import RuleSet, RuleError
+from rules import RuleError, RuleSet
 from spec_schema import SpecIndex
 
 HOP_BY_HOP = {"connection", "keep-alive", "transfer-encoding", "te", "trailer", "upgrade", "proxy-authenticate"}
 DROPPED_RESPONSE_HEADERS = HOP_BY_HOP | {"content-length", "content-encoding"}
 DROPPED_REQUEST_HEADERS = HOP_BY_HOP | {"host", "content-length", "accept-encoding"}
+# How long a connection cut after some body bytes (``drop_after_bytes``) stays open once those bytes left the proxy:
+# a client library may drop bytes that arrive together with the connection's end. It runs on the listener's clock.
 DELIVERY_GRACE_SECONDS = 0.3
+# A throttled body is written in steps of a tenth of its rate, one step every 100 ms of the listener's clock.
+THROTTLE_STEP_SECONDS = 0.1
+TOKEN_ISSUING_PATH = re.compile(r"^/_matrix/client/(r0|v3)/(login|register|refresh)$")
+FOREIGN_TOKEN = {"errcode": "M_UNKNOWN", "error": "fault proxy: the access token belongs to another tenant"}
+PENDING_MEASURES = ("holds", "waiting", "black_holes", "open", "parked", "finishing")
+# A request for another authority than the listener's own address is answered 421 and its connection closed.
+MISDIRECTED_HEADERS = {"Connection": "close"}
+
+
+class ListenerClosed(Exception):
+    """A command waited on a listener that was closed meanwhile."""
+
+
+class Catalog:
+    """What every listener reads and nobody changes: the spec index and the guest list, loaded once per process."""
+
+    def __init__(self, spec_dir):
+        self.spec_dir = spec_dir
+        self._spec = None
+        self._guest_entries = None
+
+    @property
+    def spec(self):
+        if self._spec is None and self.spec_dir is not None:
+            self._spec = SpecIndex(self.spec_dir)
+        return self._spec
+
+    def guest_entries(self):
+        if self._guest_entries is None:
+            if self.spec_dir is None:
+                raise GuestRuleError("guest_strict needs --spec-dir")
+            self._guest_entries = load_guest_list(self.spec_dir)
+        return self._guest_entries
+
+
+class Changes:
+    """The condition a listener's waiting commands wait on: ``notify`` wakes every ``wait_for``, which checks its
+    predicate again. It is an ``asyncio.Condition`` without the lock, because the notifiers (the clock, the request
+    handlers' ``finally`` blocks) are synchronous code that could not take one."""
+
+    def __init__(self):
+        self._waiters = set()
+
+    def notify(self):
+        waiters, self._waiters = self._waiters, set()
+        for waiter in waiters:
+            if not waiter.done():
+                waiter.set_result(None)
+
+    async def wait_for(self, predicate):
+        while True:
+            result = predicate()
+            if result:
+                return result
+            waiter = asyncio.get_running_loop().create_future()
+            self._waiters.add(waiter)
+            try:
+                await waiter
+            finally:
+                self._waiters.discard(waiter)
 
 
 class RequestContext:
@@ -54,45 +143,58 @@ class RequestContext:
         return "present" if "since" in self.query else "absent"
 
 
-class Proxy:
-    """The proxy state shared by the HTTP handler and the control loop."""
+class Listener:
+    """One test's proxy: a port in front of one upstream, with its own rules, counters, log, guest rules and clock."""
 
-    def __init__(self, upstream, clock, spec_dir, log_limit=LOG_LIMIT):
+    def __init__(self, host, identifier, upstream, clock_kind, log_limit, tenant):
+        self.host = host
+        self.id = identifier
         self.upstream = upstream.rstrip("/")
-        self.clock = clock
-        self.spec_dir = spec_dir
-        self._spec = None
+        self.tenant = tenant
+        self.changes = Changes()
+        self.clock = VirtualClock(self.changes.notify) if clock_kind == "virtual" else RealClock()
         self.rules = RuleSet()
         self.profiles = []
-        # When set, profiles apply only to requests whose User-Agent starts with this prefix (the fault-matrix sweep
-        # changes Fabric's view of the server and leaves the counterparts' views alone).
+        # When set, profiles apply only to requests whose User-Agent starts with this prefix (a quirk face changes
+        # Fabric's view of the server and leaves the counterparts' views alone).
         self.profile_clients = None
-        self.counters = Counters(clock, log_limit)
+        self.counters = Counters(self.clock, log_limit)
         self.holds = {}
         self.recorded = []
-        self.guests = GuestRules(spec_dir)
+        self.guests = GuestRules(host.catalog)
         self.black_holes = 0
+        # Requests received and not yet fully written back; kept apart from the counters, which a test may reset.
+        self.open = 0
+        # The parks other than clock sleeps, each with the test that tells whether it still holds its request.
+        self._parks = {}
+        # ``await_finished`` commands waiting for entries still in flight: a test makes an entry finish only once the
+        # proxy waits for it, which proves the command waits instead of answering with the entry in flight.
+        self.finishing = 0
+        self.foreign_token = 0
         self.previous = {}
-        self.session = None
+        # The handler tasks of the requests this listener handles now, cancelled when it closes.
+        self.tasks = set()
+        # An event set at thaw while the listener is frozen, ``None`` while it is not.
+        self.frozen = None
+        self.closed = False
         self.runner = None
         self.site = None
         self.port = 0
 
     @property
+    def session(self):
+        return self.host.session
+
+    @property
     def spec(self):
-        if self._spec is None and self.spec_dir is not None:
-            self._spec = SpecIndex(self.spec_dir)
-        return self._spec
+        return self.host.catalog.spec
 
     async def start(self, port):
-        self.session = aiohttp.ClientSession(
-            timeout=aiohttp.ClientTimeout(total=None),
-            auto_decompress=False,
-            connector=aiohttp.TCPConnector(limit=0),
-        )
         application = web.Application(client_max_size=1024**3)
         application.router.add_route("*", "/{tail:.*}", self.handle)
-        self.runner = web.AppRunner(application, handler_cancellation=False, access_log=None)
+        # shutdown_timeout=0 is aiohttp's "no bound"; nothing is left to wait for, because ``close`` cancels every
+        # handler and awaits its end before the runner shuts down.
+        self.runner = web.AppRunner(application, handler_cancellation=False, access_log=None, shutdown_timeout=0)
         await self.runner.setup()
         await self._listen(port)
 
@@ -110,14 +212,110 @@ class Proxy:
         if self.site is None:
             await self._listen(self.port)
 
-    async def stop(self):
-        for hold in self.holds.values():
-            hold.release()
+    async def close(self):
+        """Stops listening, cancels every request still handled (its connection closes without an answer) and
+        returns how many it cancelled."""
+        self.closed = True
         await self.refuse()
+        handlers = [task for task in self.tasks if not task.done()]
+        for task in handlers:
+            task.cancel()
+        if handlers:
+            await asyncio.gather(*handlers, return_exceptions=True)
         if self.runner is not None:
             await self.runner.cleanup()
-        if self.session is not None:
-            await self.session.close()
+            self.runner = None
+        self.changes.notify()
+        return len(handlers)
+
+    # Parking: waits only the test ends.
+    #
+    # A request is parked from the moment it waits on something only the test ends until the test ended it, not until
+    # its task next runs: a sleeper on the virtual clock counts while its deadline has not come, a hold until it is
+    # released, a frozen request until the thaw, a black hole until the listener closes. So right after an advance or
+    # a release, the requests it woke count as open and not parked, and ``await_parked`` waits for them to reach their
+    # next park or to finish instead of answering with the state before they moved.
+
+    @property
+    def parked(self):
+        sleeping = len(self.clock.waiting())
+        return sleeping + sum(1 for holds in self._parks.values() if holds())
+
+    @contextlib.contextmanager
+    def parking(self, holds):
+        """Parks the current request while ``holds()`` is true (the test has not yet ended the wait)."""
+        token = object()
+        self._parks[token] = holds
+        self.changes.notify()
+        try:
+            yield
+        finally:
+            del self._parks[token]
+            self.changes.notify()
+
+    async def sleep(self, seconds):
+        await self.sleep_until(self.clock.now() + seconds)
+
+    async def sleep_until(self, deadline):
+        """Waits on the listener's clock; a sleeper on the virtual clock is parked until its deadline comes."""
+        await self.clock.sleep_until(deadline)
+
+    async def _gate(self):
+        """Waits, parked, while the listener is frozen."""
+        while self.frozen is not None:
+            thawed = self.frozen
+            with self.parking(lambda: not thawed.is_set()):
+                await thawed.wait()
+
+    def freeze(self):
+        if self.frozen is None:
+            self.frozen = asyncio.Event()
+        self.changes.notify()
+
+    def thaw(self):
+        if self.frozen is not None:
+            thawed, self.frozen = self.frozen, None
+            thawed.set()
+        self.changes.notify()
+
+    # Observation.
+
+    def measure(self, measure, name=None):
+        if measure == "holds":
+            return sum(1 for hold in self.holds.values() if name is None or hold.name == name)
+        if measure == "waiting":
+            return len(self.clock.waiting())
+        if measure == "black_holes":
+            return self.black_holes
+        if measure == "open":
+            return self.open
+        if measure == "parked":
+            return self.parked
+        if measure == "finishing":
+            return self.finishing
+        raise RuleError(f"unknown pending measure {measure!r}; known: {', '.join(PENDING_MEASURES)}")
+
+    def pending(self):
+        return {
+            "waiting": self.clock.waiting(),
+            "holds": [hold.describe() for hold in self.holds.values()],
+            "black_holes": self.black_holes,
+            "open": self.open,
+            "parked": self.parked,
+            "next_deadline_milliseconds": self.clock.next_deadline(),
+            "frozen": self.frozen is not None,
+            "finishing": self.finishing,
+        }
+
+    async def wait_until(self, predicate):
+        def checked():
+            if self.closed:
+                raise ListenerClosed(f"listener {self.id} was closed")
+            return predicate()
+
+        return await self.changes.wait_for(checked)
+
+    # Requests.
 
     def profiles_for(self, context):
         """The profiles that apply to the request of ``context``."""
@@ -125,14 +323,37 @@ class Proxy:
             return self.profiles
         return []
 
+    def addressed(self, request):
+        """Whether ``request`` names this listener's own address, ``127.0.0.1:<port>``: the only one its clients are
+        given (``FaultProxy.url``) and the authority every HTTP/1.1 client sends for it. Any local process can reach a
+        loopback port, and some probe each new one (one asked ``GET /`` for ``localhost:<port>``); such a request is
+        not the test's and must not show in its log, counters, rules or open and parked counts."""
+        return request.headers.get("Host") == f"127.0.0.1:{self.port}"
+
     async def handle(self, request):
-        context = RequestContext(request, self.spec)
-        body = await request.read()
-        entry = self.counters.begin(context, len(body))
+        if self.closed:
+            request.transport.close()
+            return web.Response(status=503)
+        if not self.addressed(request):
+            # Answered before anything counts, logs, matches a rule or parks it, and never forwarded.
+            return web.Response(status=421, text="fault proxy: not addressed to this listener", headers=MISDIRECTED_HEADERS)
+        task = asyncio.current_task()
+        self.tasks.add(task)
+        entry = None
         try:
+            context = RequestContext(request, self.spec)
+            body = await request.read()
+            entry = self.counters.begin(context, len(body))
+            self.open += 1
+            self.changes.notify()
+            await self._gate()
             return await self._pipeline(request, context, body, entry)
         finally:
-            self.counters.end(entry)
+            if entry is not None:
+                self.counters.end(entry)
+                self.open -= 1
+            self.tasks.discard(task)
+            self.changes.notify()
 
     async def upstream_json(self, method, path, token=None, body=None):
         """One request of the proxy's own to the upstream (the upgrade emulation's operator calls): status and JSON."""
@@ -148,23 +369,27 @@ class Proxy:
                 return response.status, {}
 
     async def _pipeline(self, request, context, body, entry):
+        json_headers = {"Content-Type": "application/json"}
+        if self.host.is_foreign(self, context.token):
+            self.foreign_token += 1
+            entry.faults.append("foreign_token")
+            return await self._write(request, entry, WritePlan(), 500, json_headers, json.dumps(FOREIGN_TOKEN).encode())
         rejection = self.guests.rejection(context)
         if rejection is not None:
             entry.faults.append("guest_rule")
             status, document = rejection
-            return await self._write(
-                request, entry, WritePlan(), status, {"Content-Type": "application/json"}, json.dumps(document).encode("utf-8")
-            )
+            return await self._write(request, entry, WritePlan(), status, json_headers, json.dumps(document).encode("utf-8"))
         faults = self.rules.take_matching(context)
         entry.faults.extend(fault["kind"] for fault in faults)
         plan = WritePlan()
         for fault in faults:
             kind = fault["kind"]
             if kind == "delay" and fault.get("at", "request") == "request":
-                await self.clock.sleep(fault["milliseconds"] / 1000)
+                await self.sleep(fault["milliseconds"] / 1000)
             elif kind == "black_hole":
                 self.black_holes += 1
-                await asyncio.get_running_loop().create_future()
+                with self.parking(lambda: True):
+                    await asyncio.get_running_loop().create_future()
             elif kind == "replace" and fault.get("forward", "never") == "never":
                 return await self._write(request, entry, plan, *_replacement(fault))
         range_faults = [fault for fault in faults if fault["kind"] == "serve_ranges"]
@@ -177,18 +402,19 @@ class Proxy:
             if forward_body is not None:
                 body = forward_body
             else:
-                emulated = (emulated_status, {"Content-Type": "application/json"}, json.dumps(document).encode("utf-8"))
+                emulated = (emulated_status, dict(json_headers), json.dumps(document).encode("utf-8"))
         if emulated is None:
             status, headers, payload = await self._forward(request, context, body, target, strip_ranges=bool(range_faults))
         else:
             status, headers, payload = emulated
+        self.host.learn_tokens(self, context, status, payload)
         payload = self._rewrite(context, faults, headers, payload)
         for fault in range_faults:
             status, headers, payload = ranges.serve(fault, request.headers, status, headers, payload)
         for fault in faults:
             kind = fault["kind"]
             if kind == "delay" and fault.get("at") == "first_byte":
-                await self.clock.sleep(fault["milliseconds"] / 1000)
+                await self.sleep(fault["milliseconds"] / 1000)
             elif kind == "hold":
                 await self._hold(fault, context)
             elif kind == "drop_after_forward":
@@ -252,21 +478,29 @@ class Proxy:
     async def _hold(self, fault, context):
         hold = Hold(fault.get("name"), fault.get("until"), context)
         self.holds[hold.id] = hold
+        self.changes.notify()
         try:
             await hold.wait(self)
         finally:
             self.holds.pop(hold.id, None)
+            self.changes.notify()
 
     async def _write(self, request, entry, plan, status, headers, payload):
+        """Writes the answer completely before the handler returns, so a request stops counting as open only once
+        its last byte was handed to the connection."""
+        await self._gate()
         entry.status = status
         entry.bytes_out = len(payload)
         if plan.plain:
-            return web.Response(status=status, headers=headers, body=payload)
+            response = web.Response(status=status, headers=headers, body=payload)
+            await response.prepare(request)
+            await response.write_eof()
+            return response
         response = web.StreamResponse(status=status, headers=headers)
         response.content_length = len(payload)
         await response.prepare(request)
         if plan.body_delay is not None:
-            await self.clock.sleep(plan.body_delay)
+            await self.sleep(plan.body_delay)
         data = payload if plan.truncate_at is None else payload[: plan.truncate_at]
         # A streamed body counts only the bytes handed to the connection: a client that hangs up mid-body makes the
         # next write raise, so its entry keeps the bytes it was sent instead of the whole payload (BB-A24, BB-A33).
@@ -275,19 +509,32 @@ class Proxy:
             await response.write(data)
             entry.bytes_out = len(data)
         else:
+            # Step k is due at a deadline counted from the body's start, so an advance past several steps releases
+            # them all at once instead of one step per advance.
             step = max(1, plan.bytes_per_second // 10)
-            for offset in range(0, len(data), step):
+            started = self.clock.now()
+            for number, offset in enumerate(range(0, len(data), step), start=1):
                 chunk = data[offset : offset + step]
                 await response.write(chunk)
                 entry.bytes_out += len(chunk)
-                await self.clock.sleep(0.1)
+                await self.sleep_until(started + number * THROTTLE_STEP_SECONDS)
         if plan.truncate_at is not None:
             if plan.deliver_before_close:
-                await _deliver(request.transport)
+                await self._deliver(request)
             request.transport.close()
             return response
         await response.write_eof()
         return response
+
+    async def _deliver(self, request):
+        """Waits until the bytes written so far have left the proxy (a write buffer limit of zero makes the
+        writer's drain wait for an empty buffer), then for the delivery grace on the listener's clock, so a
+        connection closed after them leaves the client holding exactly those bytes (``drop_after_bytes``)."""
+        transport = request.transport
+        if transport is not None and not transport.is_closing():
+            transport.set_write_buffer_limits(high=0)
+            await request.writer.drain()
+        await self.sleep(DELIVERY_GRACE_SECONDS)
 
 
 class WritePlan:
@@ -320,32 +567,36 @@ class Hold:
     def release(self):
         self._event.set()
 
-    async def wait(self, proxy):
+    async def wait(self, listener):
+        """Waits for a release, parked; a hold ``until`` a server condition asks the server, then waits its interval
+        on the listener's clock (or until a release), and asks again."""
         condition = self.until
         if not condition:
-            await self._event.wait()
+            with listener.parking(lambda: not self._event.is_set()):
+                await self._event.wait()
             return
         while not self._event.is_set():
             headers = {"Authorization": f"Bearer {condition['token']}"} if condition.get("token") else {}
-            async with proxy.session.get(proxy.upstream + condition["path"], headers=headers) as response:
+            async with listener.session.get(listener.upstream + condition["path"], headers=headers) as response:
                 if response.status == condition.get("status", 200):
                     return
-            await asyncio.sleep(condition.get("interval_seconds", 0.1))
+            await self._pause(listener, condition.get("interval_seconds", 0.1))
+
+    async def _pause(self, listener, seconds):
+        released = asyncio.ensure_future(self._event.wait())
+        ticked = asyncio.ensure_future(listener.sleep(seconds))
+        try:
+            await asyncio.wait({released, ticked}, return_when=asyncio.FIRST_COMPLETED)
+        finally:
+            for waiter in (released, ticked):
+                waiter.cancel()
+            await asyncio.gather(released, ticked, return_exceptions=True)
 
     def describe(self):
         described = {"id": self.id, "path": self.context.path}
         if self.name is not None:
             described["name"] = self.name
         return described
-
-
-async def _deliver(transport):
-    """Waits until the bytes written to ``transport`` have left the proxy and the client has had time to read
-    them, so a connection closed after them leaves the client holding exactly those bytes (``drop_after_bytes``):
-    a client library may drop bytes that arrive together with the connection's end."""
-    while transport.get_write_buffer_size() > 0 and not transport.is_closing():
-        await asyncio.sleep(0.01)
-    await asyncio.sleep(DELIVERY_GRACE_SECONDS)
 
 
 def _replacement(fault):
@@ -362,122 +613,280 @@ def _token(request):
     return request.rel_url.query.get("access_token")
 
 
-class ControlLoop:
-    """Reads commands from standard input and answers on standard output."""
+class ProxyHost:
+    """The process's listeners, the upstream session they share and which tenant each claimed token belongs to."""
 
-    def __init__(self, proxy):
-        self.proxy = proxy
-        self.finished = asyncio.Event()
+    def __init__(self, catalog):
+        self.catalog = catalog
+        self.listeners = {}
+        self._next = 1
+        self.token_owners = {}
+        self.session = None
+
+    async def start(self):
+        self.session = aiohttp.ClientSession(
+            timeout=aiohttp.ClientTimeout(total=None),
+            auto_decompress=False,
+            connector=aiohttp.TCPConnector(limit=0),
+        )
+
+    async def open_listener(self, args):
+        clock = args.get("clock", "real")
+        if clock not in ("real", "virtual"):
+            raise RuleError(f"unknown clock {clock!r}; known: real, virtual")
+        tenant = args.get("tenant")
+        if tenant is not None and (not isinstance(tenant, str) or not tenant):
+            raise RuleError("tenant must be a non-empty string")
+        listener = Listener(self, self._next, args["upstream"], clock, args.get("log_limit", LOG_LIMIT), tenant)
+        self._next += 1
+        await listener.start(args.get("port", 0))
+        self.listeners[listener.id] = listener
+        if tenant is not None:
+            self.claim(tenant, args.get("tokens", []))
+        return listener
+
+    def listener(self, args):
+        identifier = args.get("listener")
+        listener = self.listeners.get(identifier)
+        if listener is None:
+            raise RuleError(f"no listener {identifier!r}")
+        return listener
+
+    async def close_listener(self, identifier):
+        listener = self.listeners.pop(identifier, None)
+        if listener is None:
+            raise RuleError(f"no listener {identifier!r}")
+        return await listener.close()
+
+    def claim(self, tenant, tokens):
+        for token in tokens:
+            if not isinstance(token, str) or not token:
+                raise RuleError("a claimed token must be a non-empty string")
+            self.token_owners[token] = tenant
+
+    def is_foreign(self, listener, token):
+        if listener.tenant is None or token is None:
+            return False
+        return self.token_owners.get(token, listener.tenant) != listener.tenant
+
+    def learn_tokens(self, listener, context, status, payload):
+        """Claims for the listener's tenant the access token a login, registration or refresh through it issued."""
+        if listener.tenant is None or status != 200 or TOKEN_ISSUING_PATH.match(context.path) is None:
+            return
+        try:
+            token = json.loads(payload).get("access_token")
+        except (ValueError, AttributeError):
+            return
+        if isinstance(token, str) and token:
+            self.token_owners[token] = listener.tenant
+
+    async def stop(self):
+        """Closes every listener; returns how many requests that cancelled."""
+        cancelled = 0
+        for identifier in list(self.listeners):
+            cancelled += await self.close_listener(identifier)
+        if self.session is not None:
+            await self.session.close()
+            self.session = None
+        return cancelled
+
+
+class ControlLoop:
+    """Reads commands from standard input and answers on standard output; each command runs in its own task."""
+
+    def __init__(self, host):
+        self.host = host
+        self.commands = set()
 
     async def run(self):
         reader = asyncio.StreamReader(limit=1024**3)
         loop = asyncio.get_running_loop()
         await loop.connect_read_pipe(lambda: asyncio.StreamReaderProtocol(reader), sys.stdin)
-        while not self.finished.is_set():
+        while True:
             line = await reader.readline()
             if not line:
                 break
-            await self._dispatch(line)
+            command = asyncio.ensure_future(self._dispatch(line))
+            self.commands.add(command)
+            command.add_done_callback(self.commands.discard)
+
+    async def cancel_commands(self):
+        commands = list(self.commands)
+        for command in commands:
+            command.cancel()
+        await asyncio.gather(*commands, return_exceptions=True)
 
     async def _dispatch(self, line):
         identifier = None
         try:
             message = json.loads(line)
             identifier = message["id"]
-            handler = getattr(self, "cmd_" + message["cmd"], None)
-            if handler is None:
-                raise RuleError(f"unknown command {message['cmd']!r}")
-            result = await handler(message.get("args") or {})
+            arguments = message.get("args") or {}
+            name = message["cmd"]
+            handler = getattr(self, "host_" + name, None)
+            if handler is not None:
+                result = await handler(arguments)
+            else:
+                handler = getattr(self, "cmd_" + name, None)
+                if handler is None:
+                    raise RuleError(f"unknown command {name!r}")
+                result = await handler(self.host.listener(arguments), arguments)
             _emit({"id": identifier, "ok": True, "result": result})
+        except asyncio.CancelledError:
+            raise
         except Exception as error:  # one bad command is answered with its error and never stops the proxy
             _emit({"id": identifier, "ok": False, "error": {"kind": type(error).__name__, "message": str(error)}})
 
-    async def cmd_add_rule(self, args):
-        return {"rule": self.proxy.rules.add(args["match"], args["fault"], args.get("times"))}
+    # Host commands.
 
-    async def cmd_remove_rule(self, args):
-        self.proxy.rules.remove(args["rule"])
+    async def host_open_listener(self, args):
+        listener = await self.host.open_listener(args)
+        return {"listener": listener.id, "port": listener.port, "clock": listener.clock.kind}
+
+    async def host_close_listener(self, args):
+        return {"cancelled": await self.host.close_listener(args.get("listener"))}
+
+    async def host_claim_tokens(self, args):
+        tenant = args.get("tenant")
+        if not isinstance(tenant, str) or not tenant:
+            raise RuleError("claim_tokens needs a tenant")
+        self.host.claim(tenant, args.get("tokens", []))
         return {}
 
-    async def cmd_clear_rules(self, args):
-        self.proxy.rules.clear()
+    async def host_shutdown(self, args):
+        return {"cancelled": await self.host.stop()}
+
+    # Listener commands.
+
+    async def cmd_add_rule(self, listener, args):
+        return {"rule": listener.rules.add(args["match"], args["fault"], args.get("times"))}
+
+    async def cmd_remove_rule(self, listener, args):
+        listener.rules.remove(args["rule"])
         return {}
 
-    async def cmd_set_profiles(self, args):
+    async def cmd_clear_rules(self, listener, args):
+        listener.rules.clear()
+        return {}
+
+    async def cmd_set_profiles(self, listener, args):
         profiles = args.get("profiles", [])
         for profile in profiles:
             profile_module.validate(profile)
-        if any(profile["name"] == "spec-minimum" for profile in profiles) and self.proxy.spec is None:
+        if any(profile["name"] == "spec-minimum" for profile in profiles) and listener.spec is None:
             raise RuleError("spec-minimum needs --spec-dir")
         clients = args.get("user_agent_prefix")
         if clients is not None and (not isinstance(clients, str) or not clients):
             raise RuleError("user_agent_prefix must be a non-empty string")
-        self.proxy.profiles = profiles
-        self.proxy.profile_clients = clients
+        listener.profiles = profiles
+        listener.profile_clients = clients
         return {}
 
-    async def cmd_counters(self, args):
-        snapshot = self.proxy.counters.snapshot()
-        snapshot["guest_forbidden"] = self.proxy.guests.forbidden
+    async def cmd_counters(self, listener, args):
+        snapshot = listener.counters.snapshot()
+        snapshot["guest_forbidden"] = listener.guests.forbidden
+        snapshot["foreign_token"] = listener.foreign_token
         return snapshot
 
-    async def cmd_guest_strict(self, args):
-        return self.proxy.guests.configure_strict(args)
+    async def cmd_guest_strict(self, listener, args):
+        return listener.guests.configure_strict(args)
 
-    async def cmd_guest_upgrade(self, args):
-        return self.proxy.guests.configure_upgrade(args)
+    async def cmd_guest_upgrade(self, listener, args):
+        return listener.guests.configure_upgrade(args)
 
-    async def cmd_clear_guest_upgrade(self, args):
-        return self.proxy.guests.clear_upgrade()
+    async def cmd_clear_guest_upgrade(self, listener, args):
+        return listener.guests.clear_upgrade()
 
-    async def cmd_guest_state(self, args):
-        return self.proxy.guests.snapshot()
+    async def cmd_guest_state(self, listener, args):
+        return listener.guests.snapshot()
 
-    async def cmd_reset_counters(self, args):
-        self.proxy.counters.reset()
+    async def cmd_reset_counters(self, listener, args):
+        listener.counters.reset()
+        listener.changes.notify()
         return {}
 
-    async def cmd_log(self, args):
-        return {"entries": self.proxy.counters.entries_since(args.get("since", 0))}
+    async def cmd_log(self, listener, args):
+        return {"entries": listener.counters.entries_since(args.get("since", 0))}
 
-    async def cmd_log_mark(self, args):
-        return {"mark": self.proxy.counters.next_index()}
+    async def cmd_log_mark(self, listener, args):
+        return {"mark": listener.counters.next_index()}
 
-    async def cmd_pending(self, args):
-        proxy = self.proxy
-        return {
-            "waiting": proxy.clock.waiting(),
-            "holds": [hold.describe() for hold in proxy.holds.values()],
-            "black_holes": proxy.black_holes,
-            "in_flight": proxy.counters.in_flight_total(),
-        }
+    async def cmd_pending(self, listener, args):
+        return listener.pending()
 
-    async def cmd_release(self, args):
+    async def cmd_await_pending(self, listener, args):
+        """Answers the pending state once ``measure`` (holds, optionally of one ``name``; waiting; black_holes; open;
+        parked; finishing) is ``at_least`` or ``equals`` a count."""
+        measure = args.get("measure")
+        name = args.get("name")
+        listener.measure(measure, name)
+        if "at_least" in args:
+            target = args["at_least"]
+            await listener.wait_until(lambda: listener.measure(measure, name) >= target)
+        elif "equals" in args:
+            target = args["equals"]
+            await listener.wait_until(lambda: listener.measure(measure, name) == target)
+        else:
+            raise RuleError("await_pending needs at_least or equals")
+        return listener.pending()
+
+    async def cmd_await_parked(self, listener, args):
+        """Answers the pending state once every open request is parked, and, with ``equals``, once that is the
+        number of open requests."""
+        target = args.get("equals")
+
+        def settled():
+            open_requests = listener.open
+            return open_requests == listener.parked and (target is None or open_requests == target)
+
+        await listener.wait_until(settled)
+        return listener.pending()
+
+    async def cmd_await_finished(self, listener, args):
+        """Answers the log entries of ``indices`` once the listener finished every one of them; while some are still in
+        flight the command counts as ``finishing`` in the pending state."""
+        indices = args.get("indices", [])
+        if listener.counters.unfinished(indices):
+            listener.finishing += 1
+            listener.changes.notify()
+            try:
+                await listener.wait_until(lambda: not listener.counters.unfinished(indices))
+            finally:
+                listener.finishing -= 1
+                listener.changes.notify()
+        return {"entries": listener.counters.entries_at(indices)}
+
+    async def cmd_release(self, listener, args):
         released = 0
-        for hold in list(self.proxy.holds.values()):
+        for hold in list(listener.holds.values()):
             if args.get("hold") in (None, hold.id) and args.get("name") in (None, hold.name):
                 hold.release()
                 released += 1
+        listener.changes.notify()
         return {"released": released}
 
-    async def cmd_advance_clock(self, args):
-        self.proxy.clock.advance(args["milliseconds"] / 1000)
-        return {"now": self.proxy.clock.now()}
+    async def cmd_advance_clock(self, listener, args):
+        listener.clock.advance(args["milliseconds"] / 1000)
+        return {"now": listener.clock.now()}
 
-    async def cmd_refuse(self, args):
-        await self.proxy.refuse()
+    async def cmd_freeze(self, listener, args):
+        listener.freeze()
         return {}
 
-    async def cmd_accept(self, args):
-        await self.proxy.accept()
-        return {"port": self.proxy.port}
-
-    async def cmd_recorded(self, args):
-        return {"responses": self.proxy.recorded}
-
-    async def cmd_shutdown(self, args):
-        self.finished.set()
+    async def cmd_thaw(self, listener, args):
+        listener.thaw()
         return {}
+
+    async def cmd_refuse(self, listener, args):
+        await listener.refuse()
+        return {}
+
+    async def cmd_accept(self, listener, args):
+        await listener.accept()
+        return {"port": listener.port}
+
+    async def cmd_recorded(self, listener, args):
+        return {"responses": listener.recorded}
 
 
 def _emit(message):
@@ -487,21 +896,18 @@ def _emit(message):
 
 async def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--upstream", required=True)
-    parser.add_argument("--port", type=int, default=0)
-    parser.add_argument("--clock", choices=("real", "virtual"), default="real")
     parser.add_argument("--spec-dir")
-    parser.add_argument("--log-limit", type=int, default=LOG_LIMIT)
     arguments = parser.parse_args()
-    clock = VirtualClock() if arguments.clock == "virtual" else RealClock()
-    spec_dir = Path(arguments.spec_dir) if arguments.spec_dir else None
-    proxy = Proxy(arguments.upstream, clock, spec_dir, arguments.log_limit)
-    await proxy.start(arguments.port)
-    _emit({"event": "listening", "data": {"port": proxy.port, "clock": clock.kind}})
+    catalog = Catalog(Path(arguments.spec_dir) if arguments.spec_dir else None)
+    host = ProxyHost(catalog)
+    await host.start()
+    control = ControlLoop(host)
+    _emit({"event": "ready", "data": {}})
     try:
-        await ControlLoop(proxy).run()
+        await control.run()
     finally:
-        await proxy.stop()
+        await control.cancel_commands()
+        await host.stop()
 
 
 if __name__ == "__main__":

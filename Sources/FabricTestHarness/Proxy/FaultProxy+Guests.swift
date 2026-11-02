@@ -15,9 +15,9 @@ extension FaultProxy {
     /// counted; returns the number of entries the proxy read from the module.
     @discardableResult
     package func enableGuestStrict(tokens: [String] = []) async throws(HarnessFailure) -> Int {
-        let result = try await peer.send(
-            "guest_strict", ["enabled": .bool(true), "tokens": .array(tokens.map { .string($0) })])
-        return try Self.decodedGuest("guest_strict result") { () throws(JSONDecodingError) in try result.decode(Int.self, at: "entries") }
+        let result = try await host.send(
+            "guest_strict", to: listener, ["enabled": .bool(true), "tokens": .array(tokens.map { .string($0) })])
+        return try ProxyHost.decoded("guest_strict result") { () throws(JSONDecodingError) in try result.decode(Int.self, at: "entries") }
     }
 
     /// Makes the proxy answer a guest's upgrade request (`POST /register` with `guest_access_token`) as `answer` says, the
@@ -35,31 +35,22 @@ extension FaultProxy {
         if case .refused(let errcode) = answer {
             members.append(JSONObject.Member(key: "errcode", value: .string(errcode)))
         }
-        _ = try await peer.send("guest_upgrade", .object(JSONObject(members: members)))
+        _ = try await host.send("guest_upgrade", to: listener, JSONObject(members: members))
     }
 
     /// Ends the upgrade emulation: upgrade requests reach tuwunel again.
     package func stopEmulatingGuestUpgrade() async throws(HarnessFailure) {
-        _ = try await peer.send("clear_guest_upgrade", .object(JSONObject()))
+        _ = try await host.send("clear_guest_upgrade", to: listener)
     }
 
     /// The guest tokens the proxy knows and the tokens it answers 401.
     package func guestState() async throws(HarnessFailure) -> ProxyGuestState {
-        let result = try await peer.send("guest_state", .object(JSONObject()))
-        return try Self.decodedGuest("guest_state result") { () throws(JSONDecodingError) in
+        let result = try await host.send("guest_state", to: listener)
+        return try ProxyHost.decoded("guest_state result") { () throws(JSONDecodingError) in
             ProxyGuestState(
                 forbidden: try result.decode(Int.self, at: "guest_forbidden"),
                 guestTokens: try result.decode([String].self, at: "guest_tokens"),
                 revokedTokens: try result.decode([String].self, at: "revoked_tokens"))
-        }
-    }
-
-    /// Decodes a guest command's result, reporting a malformed one as the harness's failure.
-    private static func decodedGuest<Value>(_ what: String, _ body: () throws(JSONDecodingError) -> Value) throws(HarnessFailure) -> Value {
-        do {
-            return try body()
-        } catch {
-            throw .malformed(what: what, reason: String(describing: error))
         }
     }
 }

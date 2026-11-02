@@ -42,7 +42,7 @@ struct ParkedSecurityHeadSystemTests {
             try await agent.waitForOwning(account.key)
             try await agent.submitText("reply-bba26", to: room, account: account.key)
             let reply = try await bob.waitForMessage(body: "reply-bba26")
-            let uploads = try await scenario.proxy.finishedLog(since: mark, timeout: .seconds(60)) { $0.path == "/_matrix/client/v3/keys/upload" }
+            let uploads = try await scenario.proxy.finishedLog(since: mark) { $0.path == "/_matrix/client/v3/keys/upload" }
             let intents = try await agent.probe("intents", account: account.key).member("intents").elements()
 
             // Assert

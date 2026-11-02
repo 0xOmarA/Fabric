@@ -1,4 +1,5 @@
 package import FabricAPI
+package import FabricAccount
 
 /// Why a request a form made did not complete, reduced to what the user can act on (ES 1.2.2).
 ///
@@ -30,6 +31,9 @@ nonisolated package enum ConnectionNotice: Sendable, Equatable {
     case cancelled
     /// A fault inside Fabric.
     case internalFault
+    /// The server asks for authentication the sheet can never finish, so the operation ended without asking: nothing
+    /// changed (EI 1.9).
+    case authenticationUnavailable(UIAImpasse)
 
     /// The notice a classified failure stands for.
     package init(_ failure: NetworkFailure) {
