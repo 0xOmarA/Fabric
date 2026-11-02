@@ -25,12 +25,17 @@ struct RegistrationRig {
     /// The process probe's answers.
     let probe = ScriptedProbe()
 
-    /// A rig over a new scratch root.
-    static func make() async throws -> RegistrationRig {
+    /// A rig over a new scratch root with agent access as `access` says: written `off` (the default) keeps every case of
+    /// PN 1.2.3 as it was before agent access (background delivery alone decides); written `on` runs agent access 2.3's
+    /// serving rows; `unwritten` leaves the shipped default. The setup's own write posts nothing the tests read.
+    static func make(agentAccess access: RigAgentAccess = .written(.off)) async throws -> RegistrationRig {
         let paths = FabricPaths(root: try TestScratch.newFolder(named: "registration-root"))
         let signals = RecordedSignals()
         let registry = try await AccountRegistry.open(
             paths, writer: .app, profile: .host, signals: signals, modules: try SchemaModuleSet.registryWithDevicePreference)
+        if case .written(let preference) = access {
+            try await DevicePreferences.open(paths, profile: .host, signals: RecordedSignals()).setAgentAccess(preference)
+        }
         let preferences = try await DevicePreferences.open(paths, profile: .host, signals: signals)
         let agentStore = try await AgentStatusStore.open(paths, profile: .host)
         return RegistrationRig(paths: paths, signals: signals, registry: registry, preferences: preferences, agentStore: agentStore)
@@ -98,9 +103,18 @@ struct RegistrationRig {
     }
 }
 
+/// The agent access preference a rig starts with.
+enum RigAgentAccess: Sendable {
+    /// No row: the shipped default (`on`).
+    case unwritten
+    /// This value, written before the rig's components open.
+    case written(AgentAccessPreference)
+}
+
 /// What the agent launchd starts at `register()` does.
 enum StandInAgent: Sendable, Equatable {
-    /// Reads its standing and, when wanted, reports `running` with a new instance and a live pid.
+    /// Reads its standing and, when wanted or serving, reports `running` or its serving phase with a new instance and a
+    /// live pid.
     case runs
     /// Reports `dormant` for this reason.
     case staysDormant(AgentPhaseCode)
@@ -197,6 +211,8 @@ final class LaunchdStandIn: AgentRegistration {
         let phase: AgentPhaseCode
         switch standing {
         case .read(.wanted): phase = .running
+        case .read(.serving(.noAccounts)): phase = .servingNoAccounts
+        case .read(.serving(.onDemand)): phase = .servingOnDemand
         case .read(.dormant(.userTurnedOff)): phase = .dormantUserTurnedOff
         case .read(.dormant(.noAccounts)): phase = .dormantNoAccounts
         case .read(.dormant(.notTheRegisteredCopy)), .unreadable: phase = .dormantNotTheRegisteredCopy

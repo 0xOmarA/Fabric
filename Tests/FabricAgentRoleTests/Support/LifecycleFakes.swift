@@ -2,6 +2,7 @@ import FabricAgentRole
 import FabricNotify
 import FabricRuntime
 import FabricStore
+import FabricTestTime
 import Synchronization
 
 /// `agent.lock` answering one outcome.
@@ -19,12 +20,15 @@ struct FixedLock: AgentInstanceLock {
 actor RecordingRecorder: AgentPhaseRecorder {
     /// The phases, by name.
     private(set) var phases: [String] = []
+    /// The count of phases recorded, which a test can wait on.
+    nonisolated let recorded = CountWaiters()
     /// The disk builds recorded.
     private(set) var diskBuilds: [BuildStamp] = []
 
     /// Records the phase.
     func record(_ phase: AgentPhase) async -> StatusOutcome {
         phases.append(phase.name)
+        recorded.increment()
         return .written
     }
 
@@ -102,6 +106,8 @@ final class CountingRuntimes: AgentRuntimeFactory {
     private let behaviour: Behaviour
     /// The events, in order.
     private let log = EventLog()
+    /// The ownership plans the runtimes were given, in order (agent access 2.4).
+    private let plans = PlanLog()
 
     /// A factory with `behaviour`.
     init(_ behaviour: Behaviour = .builds) {
@@ -113,6 +119,21 @@ final class CountingRuntimes: AgentRuntimeFactory {
         log.entries
     }
 
+    /// The plans applied so far, across every runtime.
+    var appliedPlans: [OwnershipPlan] {
+        plans.entries
+    }
+
+    /// Waits until at least `count` events were logged.
+    func untilEvents(_ count: Int) async {
+        await log.appended.wait(atLeast: count)
+    }
+
+    /// Waits until at least `count` plans were applied.
+    func untilPlans(_ count: Int) async {
+        await plans.applied.wait(atLeast: count)
+    }
+
     /// A runtime, or the refusal.
     func start() async throws(AgentStartFailure) -> any AgentRuntimeHandle {
         switch behaviour {
@@ -121,19 +142,22 @@ final class CountingRuntimes: AgentRuntimeFactory {
             throw .composition("refused by the test")
         case .builds:
             log.append("started")
-            return StoppableRuntime(log: log)
+            return StoppableRuntime(log: log, plans: plans)
         }
     }
 }
 
-/// Events appended from any task, read in order.
+/// Events appended from any task, read in order, with a count a test can wait on.
 final class EventLog: Sendable {
     /// The events.
     private let state = Mutex<[String]>([])
+    /// The count of events.
+    let appended = CountWaiters()
 
     /// Appends `event`.
     func append(_ event: String) {
         state.withLock { $0.append(event) }
+        appended.increment()
     }
 
     /// The events so far.
@@ -142,19 +166,46 @@ final class EventLog: Sendable {
     }
 }
 
+/// Ownership plans appended from any task, read in order, with a count a test can wait on.
+final class PlanLog: Sendable {
+    /// The plans.
+    private let state = Mutex<[OwnershipPlan]>([])
+    /// The count of plans applied.
+    let applied = CountWaiters()
+
+    /// Appends `plan`.
+    func append(_ plan: OwnershipPlan) {
+        state.withLock { $0.append(plan) }
+        applied.increment()
+    }
+
+    /// The plans so far.
+    var entries: [OwnershipPlan] {
+        state.withLock { $0 }
+    }
+}
+
 /// A runtime whose `run()` returns once `stop()` was called.
 final class StoppableRuntime: AgentRuntimeHandle {
     /// The factory's log.
     private let log: EventLog
+    /// The factory's plans.
+    private let plans: PlanLog
     /// Ends when stopped.
     private let stopped: AsyncStream<Void>
     /// Ends `stopped`.
     private let stopper: AsyncStream<Void>.Continuation
 
-    /// A runtime appending to `log`.
-    init(log: EventLog) {
+    /// A runtime appending to `log` and `plans`.
+    init(log: EventLog, plans: PlanLog) {
         self.log = log
+        self.plans = plans
         (stopped, stopper) = AsyncStream.makeStream(of: Void.self)
+    }
+
+    /// Records the plan.
+    func apply(_ plan: OwnershipPlan) async {
+        plans.append(plan)
     }
 
     /// Runs until stopped.
@@ -196,16 +247,16 @@ struct LifecycleRig {
     /// The parts.
     let parts: AgentLifecycleParts
 
-    /// A rig whose standing answers `script`.
+    /// A rig whose standing answers `script`, timing startup and the standing's linger on `clock`.
     init(
         _ script: [StandingRead], lock: InstanceLockOutcome = .acquired, runtimes: CountingRuntimes = CountingRuntimes(),
-        disk: DiskBuildReading = .read(Self.running)
+        disk: DiskBuildReading = .read(Self.running), clock: any Clock<Duration> = ContinuousClock()
     ) {
         self.runtimes = runtimes
         standing = ScriptedStanding(script)
         parts = AgentLifecycleParts(
             lock: FixedLock(outcome: lock), recorder: recorder, standing: standing, registration: registration, runtimes: runtimes,
-            builds: FixedBuilds(running: Self.running, disk: disk), startupClock: ContinuousClock())
+            builds: FixedBuilds(running: Self.running, disk: disk), startupClock: clock)
     }
 
     /// The running build of every rig.

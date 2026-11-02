@@ -49,6 +49,9 @@ package actor AccountRuntime {
     /// The profile this lease's owner was composed for (PN 1.3.7), compared with the registry's access on every
     /// `accountsChanged`.
     package nonisolated let composedAccess: AccessProfile
+    /// How the owner was composed to post (agent access 2.4); a plan that changes it yields the account with
+    /// `planChanged`.
+    package nonisolated let composedPosting: PostingProfile
     /// The process's environment.
     let environment: RuntimeEnvironment
     /// The composition.
@@ -102,6 +105,7 @@ package actor AccountRuntime {
         account = context.key
         self.context = context
         composedAccess = context.access
+        composedPosting = context.posting
         self.environment = environment
         self.composition = composition
         self.owner = owner
@@ -341,7 +345,7 @@ package actor AccountRuntime {
             await notice(.yielding(request.reason))
             await announce(.yielding(request.reason))
             switch request.reason {
-            case .requested, .retired, .accessChanged: _ = await environment.network.control.cancelByteLessSync(of: account)
+            case .requested, .retired, .accessChanged, .planChanged: _ = await environment.network.control.cancelByteLessSync(of: account)
             case .terminating, .fenced, .loggingOut: break
             }
             while !syncEnded, let end = await group.next() {

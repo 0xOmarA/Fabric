@@ -1,6 +1,8 @@
 import FabricAgentRole
 import FabricNotify
+import FabricCore
 import FabricRuntime
+import FabricTestTime
 import Testing
 
 /// The headless role's phases (PN 1.2.4, 1.13): a singleton that runs only while wanted and the registered copy, idles
@@ -183,5 +185,73 @@ struct AgentLifecycleTests {
         #expect(exit == .terminated)
         #expect(await rig.recorder.phases == ["launching", "stopping"])
         #expect(rig.runtimes.events == ["refused", "refused"])
+    }
+
+    /// Agent access on with no account (agent access 2.3, `serving(.noAccounts)`): the agent records its serving phase,
+    /// stays registered and starts no runtime.
+    @Test func servingWithoutAccountsIdlesRegisteredWithoutARuntime() async {
+        // Arrange
+        let rig = LifecycleRig([.read(.serving(.noAccounts))])
+
+        // Act
+        let exit = await rig.run([.standingMayHaveChanged, .terminate])
+
+        // Assert
+        #expect(exit == .terminated)
+        #expect(await rig.recorder.phases == ["launching", "serving(noAccounts)", "stopping"])
+        #expect(rig.runtimes.events.isEmpty)
+        #expect(rig.registration.recorded.isEmpty)
+    }
+
+    /// Delivery off with agent access on (`serving(.onDemand)`): nothing runs until agent work demands an account, then
+    /// one runtime owns exactly the demanded accounts silently, and a second demand widens its scope in place.
+    @Test func onDemandAgentOwnsOnlyTheDemandedAccountsSilently() async throws {
+        // Arrange
+        let alice = try AccountKey("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
+        let bob = try AccountKey("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")
+        let rig = LifecycleRig([.read(.serving(.onDemand))])
+
+        // Act
+        let exit = await rig.run([.demandChanged([alice]), .demandChanged([alice, bob]), .terminate])
+
+        // Assert
+        #expect(exit == .terminated)
+        #expect(await rig.recorder.phases == ["launching", "serving(onDemand)", "stopping"])
+        #expect(rig.runtimes.events == ["started", "stopped", "ran"])
+        #expect(
+            rig.runtimes.appliedPlans == [
+                OwnershipPlan(scope: .only([alice]), posting: .silent), OwnershipPlan(scope: .only([alice, bob]), posting: .silent),
+            ])
+        #expect(rig.registration.recorded.isEmpty)
+    }
+
+    /// An account stays owned 120 s of the lifecycle's clock after its demand ends, then the runtime stops; nothing
+    /// changes a moment before.
+    @Test func endedDemandKeepsTheAccountForItsLingerThenStopsTheRuntime() async throws {
+        // Arrange
+        let alice = try AccountKey("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
+        let clock = ManualClock()
+        let rig = LifecycleRig([.read(.serving(.onDemand))], clock: clock)
+        let (events, feed) = AsyncStream.makeStream(of: AgentEvent.self)
+        let lifecycle = AgentLifecycle(parts: rig.parts)
+        async let exit = lifecycle.run(events)
+        feed.yield(.demandChanged([alice]))
+        await rig.runtimes.untilPlans(1)
+        feed.yield(.demandChanged([]))
+        await clock.sleepers(atLeast: 1)
+        await clock.advance(by: .seconds(119))
+        let before = rig.runtimes.events
+
+        // Act
+        await clock.advance(by: .seconds(1))
+        await rig.runtimes.untilEvents(3)
+        feed.yield(.terminate)
+        feed.finish()
+
+        // Assert
+        #expect(await exit == .terminated)
+        #expect(before == ["started"])
+        #expect(rig.runtimes.events == ["started", "stopped", "ran"])
+        #expect(await rig.recorder.phases == ["launching", "serving(onDemand)", "stopping"])
     }
 }

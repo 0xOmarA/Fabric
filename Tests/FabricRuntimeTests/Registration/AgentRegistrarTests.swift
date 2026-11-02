@@ -182,6 +182,50 @@ struct AgentRegistrarTests {
                 .registering, .verifying(attempt: .first), .running(AgentInstance(pid: LaunchdStandIn.agentPid, build: RegistrationRig.build)),
             ])
     }
+
+    /// Agent access 2.3: a live agent serving `serving(.noAccounts)` (agent access on, no account) and one serving
+    /// `serving(.onDemand)` (an account, delivery off) are each verified at launch from their serving phase, with no
+    /// unregister-register pair, and published as `serving` with the reason.
+    @Test(arguments: ServingCase.allCases)
+    func servingAgentPassesRegistrationVerify(serving: ServingCase) async throws {
+        // Arrange
+        let rig = try await RegistrationRig.make(agentAccess: .written(.on))
+        if serving.hasAccount {
+            try await rig.addAccount()
+        }
+        try await DevicePreferences.open(rig.paths, profile: .host, signals: RecordedSignals()).setBackgroundDelivery(serving.delivery)
+        try await rig.preferences.writeStamp(RegistrationRig.own)
+        try await rig.writeStatus(build: RegistrationRig.build, pid: LaunchdStandIn.agentPid, instance: Array(repeating: 8, count: 16), phase: serving.phase)
+        let launchd = rig.launchd(status: .enabled, agent: .runs)
+
+        // Act
+        let state = try await rig.registrar(launchd).reconcile()
+
+        // Assert
+        #expect(state == .serving(AgentInstance(pid: LaunchdStandIn.agentPid, build: RegistrationRig.build), serving.reason))
+        #expect(launchd.calls.isEmpty)
+    }
+
+    /// With agent access on, turning background delivery off keeps the item registered: the agent launchd starts reads
+    /// itself `serving(.onDemand)` and is verified; only both preferences off unregister.
+    @Test func deliveryOffWithAgentAccessOnKeepsTheAgentRegistered() async throws {
+        // Arrange
+        let rig = try await RegistrationRig.make(agentAccess: .written(.on))
+        try await rig.addAccount()
+        let launchd = rig.launchd(status: .notRegistered, agent: .runs)
+        let registrar = rig.registrar(launchd)
+
+        // Act
+        let serving = try await registrar.setBackgroundDelivery(.off)
+        let neither = try await registrar.setAgentAccess(.off)
+
+        // Assert
+        #expect(serving == .serving(AgentInstance(pid: LaunchdStandIn.agentPid, build: RegistrationRig.build), .deliveryOff))
+        #expect(launchd.agentStandings == [.read(.serving(.onDemand))])
+        #expect(neither == .notWanted(.userTurnedOff))
+        #expect(launchd.calls == ["register", "unregister"])
+        #expect(try await rig.preferences.agentAccess() == .known(.off))
+    }
 }
 
 /// The three ways PN-T22 reaches a registration.
@@ -224,6 +268,46 @@ enum RegistrationScenario: CaseIterable, Sendable, CustomTestStringConvertible {
         case .firstRegistration: "first registration"
         case .movedBundle: "moved bundle"
         case .secondCopy: "second copy"
+        }
+    }
+}
+
+/// The two serving rows of agent access 2.3 the registrar verifies.
+enum ServingCase: CaseIterable, Sendable {
+    /// No account, agent access on: `serving(.noAccounts)`.
+    case noAccounts
+    /// An account with background delivery off: `serving(.onDemand)`.
+    case onDemand
+
+    /// Whether the registry holds an account.
+    var hasAccount: Bool {
+        switch self {
+        case .noAccounts: false
+        case .onDemand: true
+        }
+    }
+
+    /// The background-delivery preference.
+    var delivery: BackgroundDeliveryPreference {
+        switch self {
+        case .noAccounts: .on
+        case .onDemand: .off
+        }
+    }
+
+    /// The phase the live agent reports.
+    var phase: AgentPhaseCode {
+        switch self {
+        case .noAccounts: .servingNoAccounts
+        case .onDemand: .servingOnDemand
+        }
+    }
+
+    /// The reason the registrar publishes.
+    var reason: ServingReason {
+        switch self {
+        case .noAccounts: .noAccounts
+        case .onDemand: .deliveryOff
         }
     }
 }

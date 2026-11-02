@@ -2,6 +2,7 @@ package import FabricAPI
 package import FabricAccount
 package import FabricCore
 package import FabricE2EE
+package import FabricNotify
 package import FabricRichText
 package import FabricStore
 package import FabricSync
@@ -57,6 +58,8 @@ package struct AccountContext: Sendable {
     package let registrations: RegistrationRelease
     /// The data migrations the owner registers as jobs (`current` outside suite bundles and tests).
     package let migrations: DataMigrationSet
+    /// How the owner posts the ledger's notices (agent access 2.4): the coordinator's plan at the acquisition.
+    package private(set) var posting = PostingProfile.standard
 
     /// The context of `account` in a process of `role`, whose restriction watch starts from the registry's `lock`.
     package init(account: RegisteredAccount, role: RuntimeRole, environment: RuntimeEnvironment, lock: StoredLock = .unlocked) {
@@ -100,6 +103,14 @@ package struct AccountContext: Sendable {
     package func reading(_ row: RegisteredAccount) -> AccountContext {
         var copy = self
         copy.account = row
+        return copy
+    }
+
+    /// The same context for `row` read under the lock, composed to post with `posting` (agent access 2.4): the
+    /// coordinator's plan at the acquisition decides it.
+    package func reading(_ row: RegisteredAccount, posting: PostingProfile) -> AccountContext {
+        var copy = reading(row)
+        copy.posting = posting
         return copy
     }
 

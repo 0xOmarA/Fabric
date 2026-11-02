@@ -35,14 +35,16 @@ package struct AccountComposition: Sendable {
     /// The composition of `context`'s account.
     package init(context: AccountContext) throws(CompositionFailure) {
         try self.init(
-            device: context.own, homeserverClock: context.homeserverClock, vocabulary: context.vocabulary, access: context.access)
+            device: context.own, homeserverClock: context.homeserverClock, vocabulary: context.vocabulary, access: context.access,
+            posting: context.posting)
     }
 
     /// The composition of `device`'s account from the parts the projections read: the homeserver's clock, the words of
-    /// previews and the account's access profile (its Data Core variant and whether calls are offered). `init(context:)` passes its context's parts, so a test that builds
+    /// previews, the posting profile (agent access 2.4) and the account's access profile (its Data Core variant and whether calls are offered). `init(context:)` passes its context's parts, so a test that builds
     /// these parts registers exactly the projections a running account registers.
     package init(
-        device: OwnDevice, homeserverClock: ObservedHomeserverClock, vocabulary: ProjectionVocabulary, access: AccessProfile
+        device: OwnDevice, homeserverClock: ObservedHomeserverClock, vocabulary: ProjectionVocabulary, access: AccessProfile,
+        posting: PostingProfile = .standard
     ) throws(CompositionFailure) {
         do {
             modules = try Self.accountModules()
@@ -54,7 +56,7 @@ package struct AccountComposition: Sendable {
             configuration: LedgerConfiguration(
                 account: device.user, accountKey: device.account, plaintext: plaintext, authenticity: StoredMessageAuthenticity(device: device),
                 homeserverClock: LedgerHomeserverClock(clock: homeserverClock), vocabulary: vocabulary, profile: access.dataCore,
-                incomingCalls: access.incomingCalls))
+                incomingCalls: access.incomingCalls, posting: posting))
         self.ledger = ledger
         projections = [
             RelationsIndex(ownUser: device.user, plaintext: plaintext),

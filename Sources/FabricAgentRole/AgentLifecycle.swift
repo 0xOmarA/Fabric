@@ -3,22 +3,31 @@ internal import FabricNotify
 package import FabricRuntime
 internal import os
 
-/// The headless role's phase machine (PN 1.2.4, 1.13): `launching` (`agent.lock`; a second instance exits 0), the
-/// status row (bounded at 1 s), then `running` or `dormant(reason)`, re-read on every `accountsChanged` and
-/// `agentStatusChanged`, until `SIGTERM` or an update on disk stops it.
+/// The headless role's phase machine (PN 1.2.4, 1.13; agent access 2.3, 2.4): `launching` (`agent.lock`; a second
+/// instance exits 0), the status row (bounded at 1 s), then the plans of `ServingStanding`, re-read on every
+/// `accountsChanged` and `agentStatusChanged` and on every change of the accounts agent work demands, until `SIGTERM`
+/// or an update on disk stops it.
 ///
-/// | Standing read | Running | Dormant |
-/// |---------------|---------|---------|
-/// | wanted | stays | a new runtime starts (`running`) |
-/// | dormant(reason) | the runtime stops, then `dormant(reason)` | `dormant(reason)` |
-/// | unreadable | stays | stays |
+/// | Plan | Phase | Episode |
+/// |------|-------|---------|
+/// | `own(.everyOwnable, .standard)` | `running` | a runtime runs (started if none runs) and owns every ownable account |
+/// | `own(.only(demanded), .silent)` | `serving(.onDemand)` | a runtime runs and owns only the demanded accounts, posting nothing for the ledger |
+/// | `idle(.noDemand)` | `serving(.onDemand)` | the runtime stops; nothing is owned or synced |
+/// | `idle(.noAccounts)` | `serving(.noAccounts)` | the runtime stops; nothing is owned |
+/// | `idle(.notTheRegisteredCopy)` | `dormant(.notTheRegisteredCopy)` | the runtime stops; the job is never touched |
+/// | `stop(reason)` | `dormant(reason)` | the runtime stops and the agent unregisters its own job |
+/// | unreadable standing | unchanged | unchanged |
+///
+/// A running episode moves between `own` plans without restarting: the runtime's coordinator acquires an account
+/// when it joins the scope and yields one that leaves it or whose posting changes (`ProcessRuntime.apply`). An
+/// account stays owned 120 s after its demand ends; the lifecycle wakes for that on its clock.
 ///
 /// Entering `dormant(.userTurnedOff)` or `dormant(.noAccounts)` unregisters the agent's own job (launchd ends the
 /// process before the call returns, F-PN24; a refused call leaves it dormant without exiting, so `KeepAlive` never
 /// restarts it in a loop). `dormant(.notTheRegisteredCopy)` idles and never unregisters: the job's label is shared by
 /// every copy of the channel, and only the registered copy's app replaces it (PN 1.2.3 step 4). An unreadable registry
-/// changes nothing, so a transient failure never removes the job. A dormant agent owns no account, so nothing syncs or
-/// posts against the user's choice (round 2: R2-NOTIFICATIONS-11).
+/// changes nothing, so a transient failure never removes the job. A dormant or idle agent owns no account, so nothing
+/// syncs or posts against the user's choice (round 2: R2-NOTIFICATIONS-11).
 ///
 /// `SIGTERM` moves to `stopping`: the runtime yields every account like a quit (owner engines stop at the next commit
 /// boundary, writers close and release `owner.lock`), and `run` returns; the role then calls `_exit(0)`, at most 5 s
@@ -37,12 +46,19 @@ internal import os
 package actor AgentLifecycle {
     /// What the machine is driven by.
     private let parts: AgentLifecycleParts
+    /// Standing, demand and the owned set.
+    private let serving: ServingStanding
     /// The phase last recorded.
     private var phase = AgentPhase.launching
+    /// The plan the standing reported last.
+    private var planned = PlannedEpisode.none
+    /// The generation of the last linger timer armed, so a timer that fires after being replaced is ignored.
+    private var timerGeneration = 0
 
     /// A lifecycle over `parts`.
     package init(parts: AgentLifecycleParts) {
         self.parts = parts
+        serving = ServingStanding(source: parts.standing, clock: parts.startupClock)
     }
 
     /// Runs the startup phases, then handles `events` until a stop; returns how the agent ended.
@@ -52,22 +68,43 @@ package actor AgentLifecycle {
         if case .exitDuplicate = await machine.runAgent(startup) {
             return .duplicateInstance
         }
+        let (inbox, sink) = AsyncStream<LifecycleInput>.makeStream()
         return await withTaskGroup(of: LifecycleChild.self) { group in
+            group.addTask {
+                for await event in events {
+                    sink.yield(.event(event))
+                }
+                sink.finish()
+                return .eventsEnded
+            }
             var episode = Episode.notStarted
-            episode = await apply(await parts.standing.read(), to: episode, in: &group)
-            for await event in events {
-                switch event {
-                case .standingMayHaveChanged:
-                    episode = await apply(await parts.standing.read(), to: episode, in: &group)
-                case .diskChanged, .safetyPassRan:
+            var timer = LingerTimer.none
+            episode = await apply(await serving.apply(.reread), to: episode, in: &group)
+            for await input in inbox {
+                let update: PlanUpdate
+                switch input {
+                case .event(.standingMayHaveChanged):
+                    update = await serving.apply(.reread)
+                case .event(.demandChanged(let accounts)):
+                    update = await serving.apply(.demand(accounts))
+                case .lingerElapsed(let generation):
+                    guard case .armed(let armed, _) = timer, armed == generation else {
+                        continue
+                    }
+                    timer = .none
+                    update = await serving.apply(.lingerElapsed)
+                case .event(.diskChanged), .event(.safetyPassRan):
                     if case .updated = await checkDisk() {
                         await stop(episode, in: &group)
                         return .updated
                     }
-                case .terminate:
+                    continue
+                case .event(.terminate):
                     await stop(episode, in: &group)
                     return .terminated
                 }
+                episode = await apply(update, to: episode, in: &group)
+                timer = await arm(timer, sink: sink, in: &group)
             }
             await stop(episode, in: &group)
             return .terminated
@@ -79,28 +116,42 @@ package actor AgentLifecycle {
         phase
     }
 
-    /// Moves `episode` to what `read` asks for.
-    private func apply(_ read: StandingRead, to episode: Episode, in group: inout TaskGroup<LifecycleChild>) async -> Episode {
-        switch (read, episode) {
-        case (.unreadable, _):
-            Log.launch.error("the agent's standing could not be read; nothing changes")
+    /// Moves `episode` to the plan `update` reports; an unchanged `own` plan whose runtime could not be built is tried
+    /// again.
+    private func apply(_ update: PlanUpdate, to episode: Episode, in group: inout TaskGroup<LifecycleChild>) async -> Episode {
+        let plan: ServingPlan
+        switch (update, planned) {
+        case (.changed(let next), _):
+            plan = next
+            planned = .plan(next)
+        case (.unchanged, .plan(.own(let ownership))):
+            if case .running = episode {
+                return episode
+            }
+            return await own(ownership, from: episode, in: &group)
+        case (.unchanged, _):
             return episode
-        case (.read(.wanted), .running):
-            return episode
-        case (.read(.wanted), .notStarted), (.read(.wanted), .dormant):
-            return await startRunning(in: &group, otherwise: episode)
-        case (.read(.dormant(let reason)), .running):
+        }
+        switch plan {
+        case .own(let ownership):
+            return await own(ownership, from: episode, in: &group)
+        case .idle(let reason):
             await stopRuntime(episode, in: &group)
-            return await enterDormant(reason, in: &group)
-        case (.read(.dormant(let reason)), .dormant(let current)) where reason == current:
-            return episode
-        case (.read(.dormant(let reason)), .notStarted), (.read(.dormant(let reason)), .dormant):
+            await record(Self.phase(idling: reason))
+            return .idle
+        case .stop(let reason):
+            await stopRuntime(episode, in: &group)
             return await enterDormant(reason, in: &group)
         }
     }
 
-    /// Builds a runtime and runs it as a child; a runtime that cannot be built leaves `episode` as it was.
-    private func startRunning(in group: inout TaskGroup<LifecycleChild>, otherwise episode: Episode) async -> Episode {
+    /// Runs an episode under `ownership`: the running one takes the new plan, otherwise a new runtime starts with it.
+    private func own(_ ownership: OwnershipPlan, from episode: Episode, in group: inout TaskGroup<LifecycleChild>) async -> Episode {
+        if case .running(let handle) = episode {
+            await handle.apply(ownership)
+            await record(Self.phase(owning: ownership))
+            return episode
+        }
         let handle: any AgentRuntimeHandle
         do {
             handle = try await parts.runtimes.start()
@@ -108,7 +159,8 @@ package actor AgentLifecycle {
             Log.launch.fault("the agent runtime could not be composed: \(String(describing: error), privacy: .public)")
             return episode
         }
-        await record(.running)
+        await handle.apply(ownership)
+        await record(Self.phase(owning: ownership))
         group.addTask {
             await handle.run()
             return .runtimeEnded
@@ -116,8 +168,50 @@ package actor AgentLifecycle {
         return .running(handle)
     }
 
-    /// Records `dormant(reason)` and, when delivery is not wanted, unregisters the agent's own job in a child task, so
-    /// a call that neither returns nor ends the process never holds the lifecycle.
+    /// Arms the linger timer for the standing's next release, replacing an armed timer whose deadline differs.
+    private func arm(
+        _ timer: LingerTimer, sink: AsyncStream<LifecycleInput>.Continuation, in group: inout TaskGroup<LifecycleChild>
+    ) async -> LingerTimer {
+        guard case .at(let deadline) = await serving.releaseDeadline else {
+            return .none
+        }
+        if case .armed(_, let armed) = timer, armed == deadline {
+            return timer
+        }
+        timerGeneration += 1
+        let generation = timerGeneration
+        let serving = serving
+        group.addTask {
+            do {
+                try await serving.sleep(until: deadline)
+            } catch {
+                return .timerEnded
+            }
+            sink.yield(.lingerElapsed(generation))
+            return .timerEnded
+        }
+        return .armed(generation, deadline)
+    }
+
+    /// The phase of an episode owning under `ownership`.
+    private static func phase(owning ownership: OwnershipPlan) -> AgentPhase {
+        switch ownership.posting {
+        case .standard: .running
+        case .silent: .serving(.onDemand)
+        }
+    }
+
+    /// The phase of an idle agent.
+    private static func phase(idling reason: StandingReason) -> AgentPhase {
+        switch reason {
+        case .notTheRegisteredCopy: .dormant(.notTheRegisteredCopy)
+        case .noAccounts: .serving(.noAccounts)
+        case .noDemand: .serving(.onDemand)
+        }
+    }
+
+    /// Records `dormant(reason)` and, when neither delivery nor agent access is wanted, unregisters the agent's own job
+    /// in a child task, so a call that neither returns nor ends the process never holds the lifecycle.
     private func enterDormant(_ reason: DormantReason, in group: inout TaskGroup<LifecycleChild>) async -> Episode {
         await record(.dormant(reason))
         if case .unregister = AgentStanding.unregisters(reason) {
@@ -134,7 +228,7 @@ package actor AgentLifecycle {
                 return .unregisterEnded
             }
         }
-        return .dormant(reason)
+        return .idle
     }
 
     /// Stops the episode's runtime, if one runs, and waits until it ended.
@@ -172,8 +266,11 @@ package actor AgentLifecycle {
         }
     }
 
-    /// Records and logs `next`.
+    /// Records and logs `next`, unless it is the phase already recorded.
     private func record(_ next: AgentPhase) async {
+        guard next != phase else {
+            return
+        }
         phase = next
         Log.launch.notice("agent phase \(next.name, privacy: .public)")
         if case .failed(let failure) = await parts.recorder.record(next) {
@@ -228,10 +325,34 @@ struct AgentStartupProgress: StartupProgressSink {
 private enum Episode: Sendable {
     /// Nothing ran yet, or the runtime could not be built.
     case notStarted
-    /// Dormant for a reason.
-    case dormant(DormantReason)
+    /// Idle, dormant or serving without a runtime.
+    case idle
     /// A runtime runs.
     case running(any AgentRuntimeHandle)
+}
+
+/// The plan the lifecycle follows.
+private enum PlannedEpisode: Sendable {
+    /// No plan yet.
+    case none
+    /// This plan.
+    case plan(ServingPlan)
+}
+
+/// What the lifecycle's loop handles, in order.
+private enum LifecycleInput: Sendable {
+    /// An event from the role.
+    case event(AgentEvent)
+    /// The linger timer of this generation fired.
+    case lingerElapsed(Int)
+}
+
+/// The linger timer the lifecycle armed.
+private enum LingerTimer: Sendable {
+    /// None is armed.
+    case none
+    /// One is armed, of this generation, for this deadline.
+    case armed(Int, ClockReading)
 }
 
 /// How a child of the lifecycle's group ended.
@@ -240,6 +361,10 @@ package enum LifecycleChild: Sendable {
     case runtimeEnded
     /// A self-unregistration returned (it was refused; a granted one ends the process first).
     case unregisterEnded
+    /// The role's event stream ended.
+    case eventsEnded
+    /// A linger timer fired or was cancelled.
+    case timerEnded
 }
 
 /// What a disk check found.

@@ -116,6 +116,11 @@ struct ProcessRuntimeHandle: AgentRuntimeHandle {
     /// The runtime.
     let runtime: ProcessRuntime
 
+    /// Applies the standing's ownership plan to the runtime's coordinator.
+    func apply(_ plan: OwnershipPlan) async {
+        await runtime.apply(plan)
+    }
+
     /// Runs until stopped and every lease ended.
     func run() async {
         await runtime.run()

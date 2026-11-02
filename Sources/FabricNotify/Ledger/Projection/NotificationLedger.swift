@@ -108,12 +108,14 @@ package struct LedgerConfiguration: Sendable {
     package let profile: DataCoreProfile
     /// Whether a ring can be answered and declined (ES 1.4.7): a guest not offered calls gets "Call from" instead.
     package let incomingCalls: any IncomingCallOffer
+    /// How the owner posts (agent access 2.4): `silent` decides every candidate as delivery off.
+    package let posting: PostingProfile
 
     /// A configuration from its parts; a full account's unless `profile` and `incomingCalls` say otherwise.
     package init(
         account: UserId, accountKey: AccountKey, plaintext: any RelationPlaintextSource, authenticity: any MessageAuthenticitySource,
         homeserverClock: any HomeserverClock, vocabulary: ProjectionVocabulary, policy: CatchUpPolicy = .standard, profile: DataCoreProfile = .member,
-        incomingCalls: any IncomingCallOffer = AnswerableCalls()
+        incomingCalls: any IncomingCallOffer = AnswerableCalls(), posting: PostingProfile = .standard
     ) {
         self.account = account
         self.accountKey = accountKey
@@ -124,6 +126,7 @@ package struct LedgerConfiguration: Sendable {
         self.policy = policy
         self.profile = profile
         self.incomingCalls = incomingCalls
+        self.posting = posting
     }
 }
 

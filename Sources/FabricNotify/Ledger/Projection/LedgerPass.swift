@@ -72,7 +72,7 @@ struct LedgerPass {
         now = context.now
         receivedAt = context.receivedAt
         attention = context.attention
-        self.state = state
+        self.state = state.posting(configuration.posting)
         builder = NotificationContentBuilder(
             account: configuration.accountKey, user: configuration.account, storeTag: state.storeTag, privacy: state.privacy,
             vocabulary: configuration.vocabulary)
