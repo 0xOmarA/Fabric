@@ -79,9 +79,8 @@ struct PartedMemberLoadingTests {
             return PartedLoading(
                 duringParts: duringParts, waiting: waiting, afterTheBound: afterTheBound, readsDuringParts: readsDuringParts,
                 afterParts: afterParts, beforeThePosition: beforeThePosition, readsBeforeThePosition: readsBeforeThePosition,
-                outcome: watch.settled)
+                outcome: watch.settled, reads: synced.server.ats, coverage: try await synced.coverage())
         }
-        let coverage = try await synced.coverage()
         await engine.stop()
 
         // Assert
@@ -94,8 +93,8 @@ struct PartedMemberLoadingTests {
         #expect(observed.beforeThePosition == awaitParts)
         #expect(observed.readsBeforeThePosition == [])
         #expect(observed.outcome == .succeeded || observed.outcome == .removed)
-        #expect(synced.server.ats == ["s2"])
-        #expect(coverage == MemberCoverage.complete.rawValue)
+        #expect(observed.reads == ["s2"])
+        #expect(observed.coverage == MemberCoverage.complete.rawValue)
     }
 
     /// The `s1` to `s2` response: 7 new joined members of the parted room as a state delta, with one message, then the
@@ -162,4 +161,8 @@ private struct PartedLoading: Sendable {
     let readsBeforeThePosition: [String]
     /// The loading's outcome once the response was applied.
     let outcome: IntentOutcome?
+    /// The reads sent by then.
+    let reads: [String]
+    /// The room's `member_coverage` code then.
+    let coverage: Int64?
 }
