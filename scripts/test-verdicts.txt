@@ -133,7 +133,7 @@ FabricCoreTests.SpillStreamTests/stateArrayStreamsInPartsWithinFixedMemory | foo
 FabricCoreTests.SpillStreamTests/streamReaderYieldsRoomsWithinFixedMemory | footprint-reading | e15803ce | pending LK-STREAMING
 FabricIntegrationTests.CatchUpPresentationTests/catchUpProducesOneUIApplicationPerFrame | wall-clock-wait | e15803ce | pending P-LATENCY-UI
 FabricIntegrationTests.CredentialWakeIntegrationTests/lockedKeychainHoldsRequestWithoutSpinningAndUnlockSendsItOnceWithTheToken | wall-clock-wait | e15803ce | pending I-E2EE
-FabricIntegrationTests.DiskFullEncryptionTests/diskFullNeverShowsUnencryptedForEncryptedRoom | wall-clock-wait | e15803ce | pending CR-STORAGE
+FabricIntegrationTests.DiskFullEncryptionTests/diskFullNeverShowsUnencryptedForEncryptedRoom | wall-clock-wait | e15803ce | replaced-by FabricIntegrationTests.DiskFullEncryptionTests/fullDiskAtEveryOrdinalNeverShowsAnEncryptedRoomUnencrypted
 FabricIntegrationTests.DiskImageTests/detachedImageIsUnmountedAndItsFileRemoved | merged | c9e0ee7a | replaced-by FabricIntegrationTests.DiskImageTests/clonedImageFillsUpRecoversAndLeavesNothingOnceDetached
 FabricIntegrationTests.DiskImageTests/exhaustedImageRejectsWritesAndAcceptsThemAgainAfterRelease | merged | c9e0ee7a | replaced-by FabricIntegrationTests.DiskImageTests/clonedImageFillsUpRecoversAndLeavesNothingOnceDetached
 FabricIntegrationTests.EndpointBehaviourTests/refreshTokensBehaveAgainstTuwunel | wall-clock-wait | e15803ce | pending I-FIXTURES
@@ -203,7 +203,7 @@ FabricIntegrationTests.SyncEngineBootstrapResumeTests/chunkTheServerAnswersWithA
 FabricIntegrationTests.SyncEngineBootstrapTests/throttledInitialSyncCompletesWithNoAbortedRequest | wall-clock-wait | e15803ce | pending I-SYNC-ENGINE
 FabricIntegrationTests.SyncEngineCrashTests/syncBatchIsAtomicAtEveryCrashPoint | real-kill-loop | e15803ce | pending CR-SYNC-BATCH
 FabricIntegrationTests.SyncEngineDeadlineTests/positionRejectedTriggersStreamResetKeepingData | wall-clock-wait | e15803ce | pending I-SYNC-ENGINE
-FabricIntegrationTests.SyncEngineRecoveryTests/syncRecoversFromHangHtml500DiskFullAndSuspension | wall-clock-wait | e15803ce | pending CR-STORAGE
+FabricIntegrationTests.SyncEngineRecoveryTests/syncRecoversFromHangHtml500DiskFullAndSuspension | wall-clock-wait | e15803ce | replaced-by FabricSyncTests.SyncEngineFaultRecoveryTests/loopOutlastsAWakeAnHtml500AndASilentServerAndPlacesEachNextMessage, FabricIntegrationTests.DiskFullEncryptionTests/fullDiskAtEveryOrdinalNeverShowsAnEncryptedRoomUnencrypted
 FabricIntegrationTests.SyncEngineYieldTests/yieldMidResponseFinishesFinalSegmentWithoutReRequest | wall-clock-wait | e15803ce | pending I-SYNC-ENGINE
 FabricIntegrationTests.TestTimeSourceTests/advancingWakesOnlyTheSleepersWhoseDeadlinePassed | dead-support | a68ab56e | replaced-by FabricCoreTests.ManualTimeSourceTests/anAdvanceShortOfADeadlineLeavesItsSleeperParkedUntilTheClockReachesIt
 FabricIntegrationTests.TestTimeSourceTests/cancellingASleeperUnparksItWithoutMovingTheClock | dead-support | a68ab56e | replaced-by FabricCoreTests.ManualTimeSourceTests/cancellingAParkedSleeperThrowsCancellationErrorAndLeavesBothClocksWhereTheyWere
@@ -424,7 +424,7 @@ FabricSystemTests.HandoverNotificationSystemTests/killAtEveryLedgerAndReconciler
 FabricSystemTests.HandoverNotificationSystemTests/limitedLiveBatchGapIsEvaluatedAfterCrash | real-kill-loop | e15803ce | replaced-by FabricIntegrationTests.PresentationCrashPointTests/limitedLiveBatchGapIsPresentedOnceWhereverItsFillIsKilled
 FabricSystemTests.HandoverNotificationSystemTests/yieldInTheMiddleOfACatchUpDoesNotDoubleTheEpisodeCap | wall-clock-wait | e15803ce | pending S-HANDOVER
 FabricSystemTests.HealthSystemTests/stalledSyncRaisesOneHealthNoticeAndWithdrawsIt | wall-clock-wait | e15803ce | pending S-PORT-PN
-FabricSystemTests.HealthSystemTests/storeFailuresBecomeHealthAndLoseNothing | wall-clock-wait | e15803ce | pending CR-STORAGE
+FabricSystemTests.HealthSystemTests/storeFailuresBecomeHealthAndLoseNothing | wall-clock-wait | e15803ce | replaced-by FabricRuntimeTests.DiskFullRuntimeTests/storeFailuresBecomeHealthOnManualBackoffAndLoseNothing
 FabricSystemTests.HealthSystemTests/supervisorRestartsStalledSyncAndReportsIt | wall-clock-wait | e15803ce | pending S-PORT-PN
 FabricSystemTests.HeldVerificationSystemTests/aMemberSignsTheVerificationsItMadeBeforeItHeldTheUserSigningKey | wall-clock-wait | e15803ce | pending U-RT-UNIT
 FabricSystemTests.HeldVerificationSystemTests/aRefusedHeldSignatureIsNotUploadedAgainUntilAKeyChanges | wall-clock-wait | e15803ce | pending U-RT-UNIT
@@ -463,6 +463,7 @@ FabricSystemTests.RetiredSalvageSystemTests/aRevokedDeviceSignsInAgainAndSalvage
 FabricSystemTests.RetiredSalvageSystemTests/aSourceIsDoneOnlyAfterItsYieldingOwnerCommittedItsLastResponse | wall-clock-wait | e15803ce | pending CR-LIFECYCLE
 FabricSystemTests.SalvagedPinsSystemTests/salvageCopiesPinsOnlyFromStoresThisMacCreated | wall-clock-wait | e15803ce | pending CR-LIFECYCLE
 FabricSystemTests.SecretsAuditSystemTests/secretsAndUserTextNeverReachLogs | wall-clock-wait | e15803ce | pending S-REAL-PROCESS
+FabricSystemTests.StorageFailureSystemTests/storageFailuresNeverDeleteData | wall-clock-wait | 185c3a2a | replaced-by FabricRuntimeTests.DiskFullRuntimeTests/storeFailuresBecomeHealthOnManualBackoffAndLoseNothing, FabricIntegrationTests.DiskFullParityTests/realFullVolumeFailsAStoreWriteAsTheTestVFSFullFaultDoes
 FabricSystemTests.StoreDamageSystemTests/storeIntegrityProblemIsShownInBothRolesAndRepeatsNothing | wall-clock-wait | e15803ce | pending U-RT-UNIT
 FabricSystemTests.SyncExclusivitySystemTests/nonOwnerProcessIssuesNoSyncRequests | wall-clock-wait | e15803ce | pending U-APP-SCENE
 FabricSystemTests.SyncExclusivitySystemTests/onlyOneSyncRequestInFlightAcrossHandovers | wall-clock-wait | e15803ce | pending S-HANDOVER
