@@ -102,18 +102,21 @@ package struct VerificationService: Sendable {
     }
 
     /// A `/keys/query` answer for `users` was applied (or their server could not answer), in the transaction that
-    /// records it: every open flow with one of them that holds an accepted start for the starting device's keys
-    /// (`acceptHeld`) learns of it, and sends its accept, fails, or keeps waiting for the next answer.
+    /// records it: every open flow with one of them that holds an accept or a start for the peer device's keys
+    /// (`acceptHeld`, `startHeld`) learns of it, and sends its accept or start, fails, or keeps waiting for the next
+    /// answer.
     package func deviceListsAnswered(_ users: [UserId], in txn: inout WriteTransaction) throws(StoreFailure) {
         for user in users {
             guard case .interned(let nid) = try txn.lookup(user) else {
                 continue
             }
             for flow in try VerificationFlowStore.open(with: nid, own: device, in: txn) {
-                guard case .sasNegotiating(.acceptHeld) = flow.state.phase else {
+                switch flow.state.phase {
+                case .sasNegotiating(.acceptHeld), .sasNegotiating(.startHeld):
+                    try apply(.deviceListAnswered, to: flow, in: &txn)
+                case .requested, .ready, .sasNegotiating, .sasComparing, .sasConfirmed, .qrExchanging, .confirmingSignatures, .awaitingSecrets, .done:
                     continue
                 }
-                try apply(.deviceListAnswered, to: flow, in: &txn)
             }
         }
     }
@@ -223,7 +226,7 @@ package struct VerificationService: Sendable {
     }
 }
 
-/// The service learns of every applied `/keys/query` answer, for its held accepts.
+/// The service learns of every applied `/keys/query` answer, for its held accepts and starts.
 extension VerificationService: DeviceListAnswers {}
 
 /// Which verification an account may run (EI 1.24, 1.36).

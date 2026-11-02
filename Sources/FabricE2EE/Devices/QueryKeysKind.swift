@@ -205,7 +205,7 @@ package enum DeviceListResponse: Sendable {
 }
 
 /// What learns, in the transaction that applies a `/keys/query` answer, which users the answer covered (EI 1.14): the
-/// verification service, whose accepts held for a starting device's keys go out then (EI 1.24).
+/// verification service, whose accepts and starts held for a peer device's keys go out then (EI 1.24).
 package protocol DeviceListAnswers: Sendable {
     /// An answer covering `users` was applied: each is listed as the server answered, `failing`, or still dirty.
     func deviceListsAnswered(_ users: [UserId], in txn: inout WriteTransaction) throws(StoreFailure)

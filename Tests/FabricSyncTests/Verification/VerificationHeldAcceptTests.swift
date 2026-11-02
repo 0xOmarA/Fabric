@@ -9,23 +9,26 @@ import FabricTestScratchTesting
 import FabricWork
 import Testing
 
-/// Accepting a request-less start before this device listed the starting device's keys (EI 1.24, C70): the keys being
-/// verified are the ones `/keys/query` lists, and the start itself asks for Bob's list, so the user's Accept can come
-/// before that answer. The accept is held until the answer is recorded, then goes out, or fails the flow as an unknown
-/// device when the answer does not list the device; an Accept after the answer goes out or fails at once. Through EI's
-/// service over one store, the answers recorded by `e2ee.queryKeys`'s own recording step, which tells the service which
-/// users each answer covered. Weaker oracle: Bob's events and the server's answers are written from the spec, and what
-/// Fabric sends is read from its queued intents.
+/// Fixing the keys of a device this device has not listed yet (EI 1.24, C70): the keys being verified are the ones
+/// `/keys/query` lists, and Bob's request or request-less start itself asks for his list, so the user's Accept of a
+/// request-less start, Bob's start in a ready flow, or the user's own SAS start can come before that answer. The accept or
+/// start is held until the answer is recorded, then goes out, or fails the flow as an unknown device when the answer does
+/// not list the device; after the answer they go out or fail at once. Through EI's service over one store, the answers
+/// recorded by `e2ee.queryKeys`'s own recording step, which tells the service which users each answer covered. Weaker
+/// oracle: Bob's events and the server's answers are written from the spec, and what Fabric sends is read from its queued
+/// intents; each accept's commitment is checked against the key Fabric sends next and Bob's start as he sent it.
 @Suite(.scratchDirectory)
 struct VerificationHeldAcceptTests {
     /// The user accepts Bob's start while Bob's list is still to be queried: nothing is sent and the flow holds the
     /// accept; once the query's answer listing Bob's device is recorded, one `m.key.verification.accept` for the start
-    /// goes to that device, with the key agreement, hash, MAC and short strings Fabric picks from Bob's offer and a
-    /// commitment, and the flow waits for Bob's key.
+    /// goes to that device, with the key agreement, hash, MAC and short strings Fabric picks from Bob's offer, and the
+    /// flow waits for Bob's key. Bob's key is answered with Fabric's, the accept's commitment is the hash of that key and
+    /// Bob's start as he sent it, and both sides' codes can be compared.
     @Test func anAcceptBeforeTheStartersKeysAreListedIsHeldAndSentOnceTheQueryListsThem() async throws {
         // Arrange
         let bench = try await VerificationBench.make()
-        try await bench.receive(.start, VerificationBench.legacyStart("t1"))
+        let start = VerificationBench.legacyStart("t1")
+        try await bench.receive(.start, start)
         let flow = try FlowID("t1")
 
         // Act
@@ -34,6 +37,9 @@ struct VerificationHeldAcceptTests {
         let sentWhileHeld = try await bench.toDeviceSends()
         try await Self.recordAnswer(on: bench, listing: [VerificationBench.bobDevice])
         let answered = try await bench.phase("t1")
+        let accepts = try await bench.toDeviceSends()
+        let fabricKey = try await Self.exchangeKeys(on: bench, flow: "t1")
+        let comparing = try await bench.phase("t1")
         let sent = try await bench.toDeviceSends()
 
         // Assert
@@ -41,14 +47,118 @@ struct VerificationHeldAcceptTests {
         #expect(Self.isHeld(held))
         #expect(sentWhileHeld.isEmpty)
         #expect(Self.isAcceptSent(answered))
-        #expect(sent.map(\.type) == ["m.key.verification.accept"])
-        #expect(sent.map(\.device) == [VerificationBench.bobDevice])
-        #expect(sent.map(\.transaction) == ["t1"])
-        #expect(sent.map { $0.text("key_agreement_protocol") } == ["curve25519-hkdf-sha256"])
-        #expect(sent.map { $0.text("hash") } == ["sha256"])
-        #expect(sent.map { $0.text("message_authentication_code") } == ["hkdf-hmac-sha256.v2"])
-        #expect(sent.map { $0.texts("short_authentication_string") } == [["decimal", "emoji"]])
-        #expect(sent.allSatisfy { !($0.text("commitment") ?? "").isEmpty })
+        #expect(accepts.map(\.type) == ["m.key.verification.accept"])
+        #expect(accepts.map(\.device) == [VerificationBench.bobDevice])
+        #expect(accepts.map(\.transaction) == ["t1"])
+        #expect(accepts.map { $0.text("key_agreement_protocol") } == ["curve25519-hkdf-sha256"])
+        #expect(accepts.map { $0.text("hash") } == ["sha256"])
+        #expect(accepts.map { $0.text("message_authentication_code") } == ["hkdf-hmac-sha256.v2"])
+        #expect(accepts.map { $0.texts("short_authentication_string") } == [["decimal", "emoji"]])
+        #expect(sent.map(\.type) == ["m.key.verification.accept", "m.key.verification.key"])
+        #expect(try Self.commits(accepts.first, to: fabricKey, over: start))
+        #expect(Self.isComparing(comparing))
+    }
+
+    /// Bob's laptop asks by to-device request, the user accepts (the ready goes out) and the laptop starts SAS before
+    /// this device's query of Bob's list is answered: the start is held and only the ready has gone out; once the answer
+    /// listing the laptop is recorded, one accept for the start goes to it, and its commitment is the hash of the key
+    /// Fabric sends after Bob's and Bob's start as he sent it.
+    @Test func aStartInAReadyFlowBeforeTheRequestersKeysAreListedIsAcceptedOnceTheQueryListsThem() async throws {
+        // Arrange
+        let bench = try await VerificationBench.make()
+        try await bench.receive(.request, VerificationBench.request("t1"))
+        let flow = try FlowID("t1")
+        try await bench.write { service, txn throws(StoreFailure) in try service.perform(.accept, on: flow, in: &txn) }
+        let start = VerificationBench.legacyStart("t1")
+
+        // Act
+        try await bench.receive(.start, start)
+        let held = try await bench.phase("t1")
+        let sentWhileHeld = try await bench.toDeviceSends()
+        try await Self.recordAnswer(on: bench, listing: [VerificationBench.bobDevice])
+        let answered = try await bench.phase("t1")
+        let fabricKey = try await Self.exchangeKeys(on: bench, flow: "t1")
+        let comparing = try await bench.phase("t1")
+        let sent = try await bench.toDeviceSends()
+
+        // Assert
+        #expect(Self.isHeld(held))
+        #expect(sentWhileHeld.map(\.type) == ["m.key.verification.ready"])
+        #expect(Self.isAcceptSent(answered))
+        #expect(sent.map(\.type) == ["m.key.verification.ready", "m.key.verification.accept", "m.key.verification.key"])
+        #expect(sent.map(\.device) == Array(repeating: VerificationBench.bobDevice, count: 3))
+        #expect(sent.map(\.transaction) == ["t1", "t1", "t1"])
+        #expect(try Self.commits(sent.first { $0.type == "m.key.verification.accept" }, to: fabricKey, over: start))
+        #expect(Self.isComparing(comparing))
+    }
+
+    /// The user accepts Bob's request and starts SAS before Bob's list is answered: the start is held and only the ready
+    /// has gone out; an answer overtaken by another change of Bob's list leaves it held; the next answer, listing the
+    /// laptop, sends this device's `m.key.verification.start` to it with Fabric's offer, and the flow waits for the
+    /// accept.
+    @Test func aSasStartBeforeThePeersKeysAreListedIsHeldAndSentOnceTheQueryListsThem() async throws {
+        // Arrange
+        let bench = try await VerificationBench.make()
+        try await bench.receive(.request, VerificationBench.request("t1"))
+        let flow = try FlowID("t1")
+        try await bench.write { service, txn throws(StoreFailure) in try service.perform(.accept, on: flow, in: &txn) }
+
+        // Act
+        let started = try await bench.write { service, txn throws(StoreFailure) in try service.perform(.startSas, on: flow, in: &txn) }
+        let held = try await bench.phase("t1")
+        let inFlight = try await bench.write { _, txn throws(StoreFailure) in
+            try TrackedUserStore.pendingQueries(limit: QueryKeysKind.batchLimit, in: txn)
+        }
+        try await bench.write { _, txn throws(StoreFailure) in
+            _ = try TrackedUserStore.markDirty(VerificationBench.bob, nid: try txn.intern(VerificationBench.bob), in: &txn)
+        }
+        try await Self.recordAnswer(on: bench, listing: [], to: inFlight)
+        let afterTheOvertakenAnswer = try await bench.phase("t1")
+        let sentWhileHeld = try await bench.toDeviceSends()
+        try await Self.recordAnswer(on: bench, listing: [VerificationBench.bobDevice])
+        let answered = try await bench.phase("t1")
+        let sent = try await bench.toDeviceSends()
+
+        // Assert
+        #expect(started == .applied)
+        #expect(held == .sasNegotiating(.startHeld))
+        #expect(inFlight.map(\.user) == [VerificationBench.bob])
+        #expect(afterTheOvertakenAnswer == .sasNegotiating(.startHeld))
+        #expect(sentWhileHeld.map(\.type) == ["m.key.verification.ready"])
+        #expect(Self.isStartSent(answered))
+        #expect(sent.map(\.type) == ["m.key.verification.ready", "m.key.verification.start"])
+        #expect(sent.map(\.device) == [VerificationBench.bobDevice, VerificationBench.bobDevice])
+        #expect(sent.last?.text("method") == "m.sas.v1")
+        #expect(sent.last?.text("from_device") == "SENDDEVICE")
+        #expect(sent.last?.texts("key_agreement_protocols") == ["curve25519-hkdf-sha256", "curve25519"])
+        #expect(sent.last?.texts("message_authentication_codes") == ["hkdf-hmac-sha256.v2", "hkdf-hmac-sha256"])
+    }
+
+    /// The user's SAS start is held for Bob's list and Bob's laptop starts too: Fabric never sent its start, so Bob's is
+    /// the flow's start, held for the same answer; once the answer lists the laptop, one accept for Bob's start goes to
+    /// it, committing to the key Fabric sends after Bob's and Bob's start, and no start of Fabric's ever goes out.
+    @Test func thePeersStartWhileTheUsersStartIsHeldIsAcceptedOnceTheQueryListsTheDevice() async throws {
+        // Arrange
+        let bench = try await VerificationBench.make()
+        try await bench.receive(.request, VerificationBench.request("t1"))
+        let flow = try FlowID("t1")
+        try await bench.write { service, txn throws(StoreFailure) in try service.perform(.accept, on: flow, in: &txn) }
+        try await bench.write { service, txn throws(StoreFailure) in try service.perform(.startSas, on: flow, in: &txn) }
+        let start = VerificationBench.legacyStart("t1")
+
+        // Act
+        try await bench.receive(.start, start)
+        let held = try await bench.phase("t1")
+        try await Self.recordAnswer(on: bench, listing: [VerificationBench.bobDevice])
+        let answered = try await bench.phase("t1")
+        let fabricKey = try await Self.exchangeKeys(on: bench, flow: "t1")
+        let sent = try await bench.toDeviceSends()
+
+        // Assert
+        #expect(Self.isHeld(held))
+        #expect(Self.isAcceptSent(answered))
+        #expect(sent.map(\.type) == ["m.key.verification.ready", "m.key.verification.accept", "m.key.verification.key"])
+        #expect(try Self.commits(sent.first { $0.type == "m.key.verification.accept" }, to: fabricKey, over: start))
     }
 
     /// A held accept whose answer lists another of Bob's devices but not the one that started: the flow fails as an
@@ -179,6 +289,40 @@ struct VerificationHeldAcceptTests {
             }
             _ = try kind.record(.query, .devices(result, .never), QueryKeysPayload(phase: .querying(covered)), in: &txn)
         }
+    }
+
+    /// Bob's laptop sends its `m.key.verification.key` in flow `id`, a fresh ephemeral key; returns the key Fabric sends
+    /// back, the last to-device key it queued.
+    private static func exchangeKeys(on bench: VerificationBench, flow id: String) async throws -> String? {
+        let bobKey = try Curve25519PrivateKey.generate().publicKey.base64
+        try await bench.receive(.key, ["key": .string(bobKey), "transaction_id": .string(id)])
+        return try await bench.toDeviceSends().last { $0.type == "m.key.verification.key" }?.text("key")
+    }
+
+    /// Whether `accept`'s commitment is the one Fabric's ephemeral `key` and Bob's start `content` produce, the start's
+    /// canonical JSON exactly as Bob sent it (spec "SAS verification": the starter checks it against the accepter's key).
+    private static func commits(_ accept: ToDeviceSend?, to key: String?, over content: JSONValue) throws -> Bool {
+        guard let commitment = accept?.text("commitment"), let key else {
+            return false
+        }
+        return Sas.commitmentMatches(commitment, publicKey: try Curve25519PublicKey(base64: key), canonicalStartContent: try CanonicalJSON.encode(content))
+            == .equal
+    }
+
+    /// Whether `phase` shows the codes to compare.
+    private static func isComparing(_ phase: VerificationPhase?) -> Bool {
+        guard case .sasComparing? = phase else {
+            return false
+        }
+        return true
+    }
+
+    /// Whether `phase` sent this device's start and waits for the accept.
+    private static func isStartSent(_ phase: VerificationPhase?) -> Bool {
+        guard case .sasNegotiating(.startSent)? = phase else {
+            return false
+        }
+        return true
     }
 
     /// Whether `phase` holds an accepted start for Bob's device.

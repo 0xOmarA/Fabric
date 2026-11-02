@@ -21,7 +21,7 @@ internal import FabricWork
 /// | One of our in-room events failed for good before the keys were verified | `done(.failed(.notSent))`, nothing sent |
 /// | One own device accepts a fan-out request | the others get `m.accepted` |
 /// | User declines | `m.user` to every device asked |
-/// | User accepts a request-less start whose device is not listed, a query of its user's list due | the accept is held until that query is answered |
+/// | A start to accept (a request-less one the user accepts, or one received in `ready`) or the user's SAS start, its peer device not listed while a query of its user's list is due | the accept or start is held until that query is answered |
 /// | Starting SAS | needs a user action on this side (`startSas`, `accept`); never automatic |
 ///
 /// Unknown flow IDs and request age are decided before a flow exists (`VerificationService`).

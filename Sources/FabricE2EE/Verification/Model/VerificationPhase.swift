@@ -103,7 +103,7 @@ package enum RequestOrigin: Sendable, Equatable {
     case awaitingOwnRequest
 }
 
-/// A received SAS start that still waits for the user.
+/// A received SAS start that still waits for the user, or for the starting device's keys.
 package struct ReceivedStart: Sendable, Equatable {
     /// The device that sent it.
     package let fromDevice: DeviceId
@@ -148,9 +148,13 @@ package enum SasNegotiation: Sendable, Equatable {
     case startSent(SentStart)
     /// This device accepted the peer's start and waits for the starter's key.
     case acceptSent(SasAgreement)
-    /// The user accepted the peer's request-less start before this device listed the starting device's keys, which a
-    /// `/keys/query` due for the peer user may list: the accept goes out once that query is answered (EI 1.24).
+    /// This device accepts the peer's start (a request-less start the user accepted, or a start received in a ready
+    /// flow) but has not listed the starting device's keys, which a `/keys/query` due for the peer user may list: the
+    /// accept goes out once that query is answered (EI 1.24).
     case acceptHeld(ReceivedStart)
+    /// The user started SAS in a ready flow before this device listed the peer device's keys, which a `/keys/query`
+    /// due for the peer user may list: the start goes out once that query is answered (EI 1.24).
+    case startHeld
     /// This device started, received the accept (holding its commitment) and sent its key; it waits for the
     /// accepter's key.
     case keySent(SasAgreement)

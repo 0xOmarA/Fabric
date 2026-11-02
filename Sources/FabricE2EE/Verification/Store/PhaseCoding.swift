@@ -46,6 +46,8 @@ enum PhaseCoding {
             return ["phase": "acceptSent", "agreement": encode(agreement)]
         case .sasNegotiating(.acceptHeld(let start)):
             return ["phase": "acceptHeld", "start": encode(start)]
+        case .sasNegotiating(.startHeld):
+            return ["phase": "startHeld"]
         case .sasNegotiating(.keySent(let agreement)):
             return ["phase": "keySent", "agreement": encode(agreement)]
         case .sasComparing(let display):
@@ -99,6 +101,8 @@ enum PhaseCoding {
             return .sasNegotiating(.acceptSent(try decodeAgreement(try json.member("agreement"))))
         case "acceptHeld":
             return .sasNegotiating(.acceptHeld(try decodeStart(try json.member("start"))))
+        case "startHeld":
+            return .sasNegotiating(.startHeld)
         case "keySent":
             return .sasNegotiating(.keySent(try decodeAgreement(try json.member("agreement"))))
         case "comparing":
