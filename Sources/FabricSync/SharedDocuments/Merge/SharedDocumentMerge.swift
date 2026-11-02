@@ -218,6 +218,7 @@ extension SharedDocumentEdit {
         case .imagePack(_, _, let patch): patch
         case .serverACL(_, let patch): patch
         case .spaceChild(_, _, let patch): patch
+        case .spaceParent(_, _, let patch): patch
         case .topic(_, let patch): patch
         case .pushRule(let target, let patch): PushRuleRule(target: target, patch: patch)
         case .roomTags(_, let patch): patch

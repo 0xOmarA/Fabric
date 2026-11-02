@@ -248,6 +248,80 @@ package enum SpaceChildSuggestion: Sendable, Hashable {
     case notSuggested
 }
 
+/// An edit of one `m.space.parent` event (one document per parent state key in the child room, DC 13.3): the child's
+/// claim that a space contains it (`m.space.parent.yaml`).
+package enum SpaceParentPatch: Sendable, Hashable, JSONCodable {
+    /// Names the parent with these fields; unknown keys are kept.
+    case set(SpaceParentFields)
+    /// Removes the claim: the content becomes `{}`.
+    case remove
+
+    /// Decodes `["set", fields]` or `["remove"]`.
+    package init(json: JSONView) throws(JSONDecodingError) {
+        let tagged = try TaggedJSON(json, rule: "spaceParentPatch")
+        switch (tagged.tag, tagged.parts.count) {
+        case ("set", 1): self = .set(try SpaceParentFields(json: tagged.parts[0]))
+        case ("remove", 0): self = .remove
+        default: throw tagged.unknown()
+        }
+    }
+
+    /// Encodes the tagged form.
+    package func jsonValue() -> JSONValue {
+        switch self {
+        case .set(let fields): ["set", fields.jsonValue()]
+        case .remove: ["remove"]
+        }
+    }
+}
+
+/// The fields of an `m.space.parent` event Fabric sets.
+package struct SpaceParentFields: Sendable, Hashable, JSONCodable {
+    /// Servers to join the parent through; never empty, because without `via` "the room is not considered to be part of
+    /// the parent space" (`m.space.parent.yaml`).
+    package let via: [ServerName]
+    /// Whether the parent is the room's primary one (`canonical`); written only when true, and an existing `canonical`
+    /// is removed when false, since only one canonical parent should exist (`spaces.md`).
+    package let canonical: SpaceParentRank
+
+    /// Fields with a non-empty `via`.
+    package init(via: [ServerName], canonical: SpaceParentRank) throws(DocumentValueError) {
+        guard !via.isEmpty else {
+            throw .outOfRange(.spaceParentVia)
+        }
+        self.via = via
+        self.canonical = canonical
+    }
+
+    /// Decodes `{via, canonical}`.
+    package init(json: JSONView) throws(JSONDecodingError) {
+        let via = try json.decode([ServerName].self, at: "via")
+        let rank: SpaceParentRank = try json.decode(Bool.self, at: "canonical") ? .canonical : .secondary
+        do {
+            try self.init(via: via, canonical: rank)
+        } catch {
+            throw TaggedJSON.violation(error.valueName)
+        }
+    }
+
+    /// Encodes `{via, canonical}`.
+    package func jsonValue() -> JSONValue {
+        .object(
+            JSONObject(members: [
+                JSONObject.Member(key: "via", value: .array(via.map { $0.jsonValue() })),
+                JSONObject.Member(key: "canonical", value: .bool(canonical == .canonical)),
+            ]))
+    }
+}
+
+/// Whether a space parent is the room's canonical one.
+package enum SpaceParentRank: Sendable, Hashable {
+    /// `canonical: true`.
+    case canonical
+    /// No `canonical`, or `false`.
+    case secondary
+}
+
 /// An edit of `m.room.topic` (spec `m.room.topic`): the plain topic, mirrored into `m.topic`'s plain text
 /// representation, every other key kept.
 package enum TopicPatch: Sendable, Hashable, JSONCodable {

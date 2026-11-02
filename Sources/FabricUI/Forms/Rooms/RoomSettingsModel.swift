@@ -5,14 +5,46 @@ package import FabricCore
 package import FabricSync
 package import Foundation
 
-/// Who may join a room.
-nonisolated package enum RoomJoinRule: Sendable, Equatable {
+/// Who may join a room: the room's rule as `m.room.join_rules` states it (W12.2, R052; the headless `JoinAccessRule`),
+/// restricted rooms with their allow list and a rule this build does not offer as written, so the form never shows or
+/// saves one rule as another.
+nonisolated package enum RoomJoinRule: Sendable, Hashable {
     /// Only invited people.
     case invite
     /// Anyone.
     case publicRoom
     /// Anyone may ask; a member lets them in.
     case knock
+    /// Members of these rooms or spaces may join without an invitation.
+    case restricted([RoomId])
+    /// Members of these rooms or spaces may join; anyone else may ask.
+    case knockRestricted([RoomId])
+    /// A rule this build does not offer, as written.
+    case unrecognised(String)
+
+    /// The form's rule of the headless `rule`.
+    package init(_ rule: JoinAccessRule) {
+        switch rule {
+        case .invite: self = .invite
+        case .publicRoom: self = .publicRoom
+        case .knock: self = .knock
+        case .restricted(let rooms): self = .restricted(rooms)
+        case .knockRestricted(let rooms): self = .knockRestricted(rooms)
+        case .unrecognised(let text): self = .unrecognised(text)
+        }
+    }
+
+    /// The headless rule the backend writes.
+    package var access: JoinAccessRule {
+        switch self {
+        case .invite: .invite
+        case .publicRoom: .publicRoom
+        case .knock: .knock
+        case .restricted(let rooms): .restricted(rooms)
+        case .knockRestricted(let rooms): .knockRestricted(rooms)
+        case .unrecognised(let text): .unrecognised(text)
+        }
+    }
 }
 
 /// What new members can read of the room's past.
@@ -131,6 +163,10 @@ nonisolated package enum RoomSettingRefusal: Sendable, Equatable {
     case notPermitted(CapabilityDenial)
     /// The chosen photo could not be staged: unreadable, larger than the server's `m.upload.size`, or not an image.
     case photoNotPrepared(RoomPhotoProblem)
+    /// The join rule is not one the room's version has (`rooms/_index.md` feature matrix).
+    case joinRuleNotSupported(JoinRuleKind)
+    /// The topic is longer than `RoomTopicLimit.maximum` characters; it is refused whole, never cut (ES 1.8.1).
+    case topicTooLong(maximum: Int)
 }
 
 /// Why a chosen room photo could not be staged.
@@ -171,7 +207,8 @@ nonisolated package enum RoomSettingsState: Sendable, Equatable {
 }
 
 /// The model of the room settings form (ES 1.8.1): changes only what the user changed, one change at a time, and ends
-/// with one typed result per change. Encryption can be switched on, never off, and asks for confirmation first. The
+/// with one typed result per change. A topic longer than `RoomTopicLimit` ends refused without reaching the editor
+/// (`m.room.topic.yaml` asks clients to limit entry). Encryption can be switched on, never off, and asks for confirmation first. The
 /// room's photo is set or removed in the same save (DESIGN 3.18's Change Name and Photo): a chosen image is staged and
 /// uploaded by the backend, a removal is a state write without an upload.
 ///
@@ -189,6 +226,9 @@ package final class RoomSettingsModel: StateModel<RoomSettingsState> {
 
     /// The room edited.
     package let room: RoomId
+    /// The join rules the room's version has, in the order the form lists them (`RoomJoinAccess.offered`): the form
+    /// offers only these, and shows a rule in effect that the list lacks as it is.
+    package let joinRules: [JoinRuleKind]
     /// Makes the changes.
     private let editor: any RoomSettingsEditing
     /// What the account may do: a guest changes settings only on a server that lists the state write for it, and is
@@ -206,18 +246,29 @@ package final class RoomSettingsModel: StateModel<RoomSettingsState> {
     /// it, so a declined question's photo never reaches a later save.
     private var photo = RoomPhotoEdit.unchanged
 
-    /// A form for `room` showing `settings`, for an account of `capabilities` (a full account's unless said otherwise).
+    /// A form for `room` showing `settings` with the join rules of `joinRules` (its version's) offered, for an account of
+    /// `capabilities` (a full account's unless said otherwise).
     package init(
-        room: RoomId, settings: RoomSettings, editor: any RoomSettingsEditing, capabilities: LiveCapabilities = LiveCapabilities(.member),
-        time: TimeSource
+        room: RoomId, settings: RoomSettings, joinRules: [JoinRuleKind], editor: any RoomSettingsEditing,
+        capabilities: LiveCapabilities = LiveCapabilities(.member), time: TimeSource
     ) {
         self.room = room
+        self.joinRules = joinRules
         self.editor = editor
         self.capabilities = capabilities
         current = settings
         runner = AttemptRunner(time: time)
         super.init(.editing(settings))
         settles(on: runner)
+    }
+
+    /// A form for `room` showing `settings` that offers the three rules every form offered before join rules followed
+    /// the room's version (invite, public and knock); the window builds its forms with the version's list instead.
+    package convenience init(
+        room: RoomId, settings: RoomSettings, editor: any RoomSettingsEditing, capabilities: LiveCapabilities = LiveCapabilities(.member),
+        time: TimeSource
+    ) {
+        self.init(room: room, settings: settings, joinRules: [.invite, .publicRoom, .knock], editor: editor, capabilities: capabilities, time: time)
     }
 
     /// Whether the account may change the room's settings now (ES 1.4.7's `changeRoomSettings`): the view shows the
@@ -229,6 +280,27 @@ package final class RoomSettingsModel: StateModel<RoomSettingsState> {
     /// The number of tasks still running (tests and diagnostics).
     package var runningTasks: Int {
         runner.runningTasks
+    }
+
+    /// The rules the form's picker lists for a room whose rule is `current`: the version's rules that need no list of
+    /// rooms, `restricted` and `knock_restricted` with `current`'s rooms when it has some (switching between the two
+    /// keeps the list), and `current` itself when the version's list lacks it, so it is shown as it is.
+    package func pickableJoinRules(current: RoomJoinRule) -> [RoomJoinRule] {
+        let rooms = current.access.allowedRooms
+        var rules: [RoomJoinRule] = joinRules.compactMap { kind in
+            switch kind {
+            case .invite: .invite
+            case .publicRoom: .publicRoom
+            case .knock: .knock
+            case .restricted: rooms.isEmpty ? nil : .restricted(rooms)
+            case .knockRestricted: rooms.isEmpty ? nil : .knockRestricted(rooms)
+            case .unrecognised: nil
+            }
+        }
+        if !rules.contains(current) {
+            rules.append(current)
+        }
+        return rules
     }
 
     /// The changes that turn `current` into `draft` with `photo`, in a fixed order, the photo last; encryption is never
@@ -356,6 +428,11 @@ package final class RoomSettingsModel: StateModel<RoomSettingsState> {
         let change = queue.removeFirst()
         guard capabilities.availability(of: change.action) == .offered else {
             results.append(RoomSettingResult(change: change, outcome: .refused(.needsFullAccount(change.action))))
+            next()
+            return
+        }
+        if case .topic(let topic) = change, case .tooLong = RoomTopicLimit.check(topic) {
+            results.append(RoomSettingResult(change: change, outcome: .refused(.topicTooLong(maximum: RoomTopicLimit.maximum))))
             next()
             return
         }

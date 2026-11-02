@@ -41,6 +41,8 @@ package enum SharedDocumentEdit: Sendable, Hashable, JSONCodable {
     case serverACL(RoomId, ServerACLPatch)
     /// The `m.space.child` event of `child` in `space`.
     case spaceChild(space: RoomId, child: RoomId, SpaceChildPatch)
+    /// The `m.space.parent` event of `parent` in `child` (`m.space.parent.yaml`: the state key is the parent's ID).
+    case spaceParent(child: RoomId, parent: RoomId, SpaceParentPatch)
     /// `m.room.topic` of a room.
     case topic(RoomId, TopicPatch)
     /// One push rule.
@@ -71,6 +73,7 @@ package enum SharedDocumentEdit: Sendable, Hashable, JSONCodable {
         case .imagePack(let room, let key, _): .state(room, try EventType("m.room.image_pack"), key)
         case .serverACL(let room, _): .state(room, try EventType("m.room.server_acl"), StateKey(""))
         case .spaceChild(let space, let child, _): .state(space, try EventType("m.space.child"), StateKey(child.rawValue))
+        case .spaceParent(let child, let parent, _): .state(child, try EventType("m.space.parent"), StateKey(parent.rawValue))
         case .topic(let room, _): .state(room, try EventType("m.room.topic"), StateKey(""))
         case .pushRule(let target, _): .pushRule(target.kind, target.rule)
         case .roomTags(let room, let patch): .roomTags(try Self.withinTagLimit(room, patch))
@@ -116,6 +119,8 @@ package enum SharedDocumentEdit: Sendable, Hashable, JSONCodable {
         case ("serverACL", 2): self = .serverACL(try RoomId(json: parts[0]), try ServerACLPatch(json: parts[1]))
         case ("spaceChild", 3):
             self = .spaceChild(space: try RoomId(json: parts[0]), child: try RoomId(json: parts[1]), try SpaceChildPatch(json: parts[2]))
+        case ("spaceParent", 3):
+            self = .spaceParent(child: try RoomId(json: parts[0]), parent: try RoomId(json: parts[1]), try SpaceParentPatch(json: parts[2]))
         case ("topic", 2): self = .topic(try RoomId(json: parts[0]), try TopicPatch(json: parts[1]))
         case ("pushRule", 2): self = .pushRule(try PushRuleTarget(json: parts[0]), try PushRulePatch(json: parts[1]))
         case ("roomTags", 2): self = .roomTags(try RoomId(json: parts[0]), try TagPatch(json: parts[1]))
@@ -143,6 +148,7 @@ package enum SharedDocumentEdit: Sendable, Hashable, JSONCodable {
         case .imagePack(let room, let key, let patch): ["imagePack", room.jsonValue(), key.jsonValue(), patch.jsonValue()]
         case .serverACL(let room, let patch): ["serverACL", room.jsonValue(), patch.jsonValue()]
         case .spaceChild(let space, let child, let patch): ["spaceChild", space.jsonValue(), child.jsonValue(), patch.jsonValue()]
+        case .spaceParent(let child, let parent, let patch): ["spaceParent", child.jsonValue(), parent.jsonValue(), patch.jsonValue()]
         case .topic(let room, let patch): ["topic", room.jsonValue(), patch.jsonValue()]
         case .pushRule(let target, let patch): ["pushRule", target.jsonValue(), patch.jsonValue()]
         case .roomTags(let room, let patch): ["roomTags", room.jsonValue(), patch.jsonValue()]

@@ -1,4 +1,6 @@
 package import FabricCore
+package import FabricSync
+internal import FabricProtocol
 internal import Foundation
 
 /// Who can find and join a new room.
@@ -25,10 +27,18 @@ nonisolated package struct CreateRoomSpec: Sendable, Equatable {
     package let invitees: [UserId]
     /// Whether this is a space.
     package let isSpace: Bool
+    /// Who may join besides invited people: the visibility's rule, or the members of a space (`restricted`, R052).
+    package let joining: CreationJoining
+    /// Where the room is placed: on its own, or as a child of a space (`m.space.child`/`m.space.parent`, R058).
+    package let place: CreationPlace
+    /// The people created alongside the user as the room's co-creators (`additional_creators`, room version 12 on, owner
+    /// decision 3); empty for none.
+    package let coCreators: [UserId]
 
     /// A spec of its parts.
     package init(
-        name: String, topic: String?, visibility: RoomVisibility, encrypted: Bool, addressLocalPart: String?, invitees: [UserId], isSpace: Bool
+        name: String, topic: String?, visibility: RoomVisibility, encrypted: Bool, addressLocalPart: String?, invitees: [UserId], isSpace: Bool,
+        joining: CreationJoining = .byVisibility, place: CreationPlace = .standalone, coCreators: [UserId] = []
     ) {
         self.name = name
         self.topic = topic
@@ -37,7 +47,61 @@ nonisolated package struct CreateRoomSpec: Sendable, Equatable {
         self.addressLocalPart = addressLocalPart
         self.invitees = invitees
         self.isSpace = isSpace
+        self.joining = joining
+        self.place = place
+        self.coCreators = coCreators
     }
+}
+
+/// Who may join a new room besides the people invited to it.
+nonisolated package enum CreationJoining: Sendable, Equatable {
+    /// The visibility decides: anyone for a public room, invited people only for a private one.
+    case byVisibility
+    /// The members of this space may join without an invitation (`join_rule` `restricted` with an `m.room_membership`
+    /// condition naming it, room version 8 on).
+    case spaceMembers(RoomId)
+}
+
+/// Where a new room is placed.
+nonisolated package enum CreationPlace: Sendable, Equatable {
+    /// On its own.
+    case standalone
+    /// Inside this space: once the room exists the space lists it as a child and, where the user may, the room names
+    /// the space as its parent.
+    case inSpace(RoomId)
+}
+
+/// What New Room may offer beyond a plain room on the account's server (owner decisions 3 and 15): each option needs a
+/// room version the server lists, and is not shown when it has none.
+nonisolated package struct RoomCreationOffer: Sendable, Equatable {
+    /// Nothing beyond a plain room: the server's capabilities have not been read, or list no version with the features.
+    package static let plainRoomsOnly = RoomCreationOffer(spaceMembers: .notOffered, coCreators: .notOffered)
+
+    /// Whether a room can be opened to a space's members (`restricted`, version 8 on).
+    package let spaceMembers: CreationOption
+    /// Whether people can be named co-creators (`additional_creators`, version 12 on).
+    package let coCreators: CreationOption
+
+    /// An offer of its parts.
+    package init(spaceMembers: CreationOption, coCreators: CreationOption) {
+        self.spaceMembers = spaceMembers
+        self.coCreators = coCreators
+    }
+
+    /// What a server creating rooms in `versions` offers.
+    package init(_ versions: RoomCreationVersions) {
+        self.init(
+            spaceMembers: versions.offers([.restrictedJoinRule]) ? .offered : .notOffered,
+            coCreators: versions.offers([.additionalCreators]) ? .offered : .notOffered)
+    }
+}
+
+/// Whether New Room shows one option.
+nonisolated package enum CreationOption: Sendable, Equatable {
+    /// The server can create such a room.
+    case offered
+    /// It cannot; the option is not shown.
+    case notOffered
 }
 
 /// How creating a room ended.
@@ -46,6 +110,18 @@ nonisolated package enum RoomCreationOutcome: Sendable, Equatable {
     case created(RoomId)
     /// It was not created.
     case failed(RoomAdminFailure)
+    /// Nothing was queued, for this reason.
+    case refused(RoomCreationRefusal)
+}
+
+/// Why a room was not created before anything was queued.
+nonisolated package enum RoomCreationRefusal: Sendable, Equatable {
+    /// The server lists no room version with what the room needs (a space-members rule, co-creators).
+    case versionNotOffered
+    /// The room cannot be placed in the space it is created in (`SpacePlacement`).
+    case placement(SpacePlacementRefusal)
+    /// The topic is longer than `RoomTopicLimit.maximum` characters.
+    case topicTooLong(maximum: Int)
 }
 
 /// Creates rooms: the app role submits `CreateRoomCommand` (DC 12.1) and follows it.
@@ -64,6 +140,16 @@ nonisolated package enum CreateRoomProblem: Sendable, Equatable {
     case addressInvalid
     /// This entry of the invitation list is not a Matrix ID.
     case inviteeInvalid(String)
+    /// The topic is longer than `RoomTopicLimit.maximum` characters.
+    case topicTooLong(maximum: Int)
+    /// The room is opened to a space's members, which the server's room versions cannot do.
+    case restrictionNotOffered
+    /// Co-creators are named, which the server's room versions cannot do.
+    case coCreatorsNotOffered
+    /// This entry of the co-creator list is not a Matrix ID.
+    case coCreatorInvalid(String)
+    /// The backend refused the room before queueing it.
+    case refused(RoomCreationRefusal)
 }
 
 /// Where the create-room form stands.
@@ -92,13 +178,23 @@ package final class CreateRoomModel: StateModel<CreateRoomState> {
     private let creator: any RoomCreating
     /// Bounds the creation.
     private let runner: AttemptRunner<RoomCreationOutcome>
+    /// What the form may offer beyond a plain room on the account's server: the view shows the space-members choice
+    /// and the Co-creator option only when offered (owner decision 3), and a submission that uses one not offered is
+    /// refused.
+    package let offer: RoomCreationOffer
 
-    /// A form creating rooms through `creator`.
-    package init(creator: any RoomCreating, time: TimeSource) {
+    /// A form creating rooms through `creator`, offering `offer`.
+    package init(creator: any RoomCreating, offer: RoomCreationOffer, time: TimeSource) {
         self.creator = creator
+        self.offer = offer
         runner = AttemptRunner(time: time)
         super.init(.editing([], nil))
         settles(on: runner)
+    }
+
+    /// A form creating plain rooms through `creator`, as it did before New Room followed the server's room versions.
+    package convenience init(creator: any RoomCreating, time: TimeSource) {
+        self.init(creator: creator, offer: .plainRoomsOnly, time: time)
     }
 
     /// The number of tasks still running (tests and diagnostics).
@@ -111,10 +207,24 @@ package final class CreateRoomModel: StateModel<CreateRoomState> {
         runner.discarded
     }
 
-    /// The spec of the fields, or everything that is wrong with them.
+    /// The spec of the fields of a plain room, or everything that is wrong with them.
     package static func spec(
         name: String, topic: String, visibility: RoomVisibility, encrypted: Bool, address: String, invitees: String, isSpace: Bool
     ) -> Result<CreateRoomSpec, CreateRoomFailure> {
+        spec(
+            CreateRoomFields(
+                name: name, topic: topic, visibility: visibility, encrypted: encrypted, address: address, invitees: invitees, isSpace: isSpace),
+            offer: .plainRoomsOnly)
+    }
+
+    /// The spec of `fields` on a server offering `offer`, or everything that is wrong with them: a topic over
+    /// `RoomTopicLimit` and an option the server does not offer are problems, never cut or dropped silently.
+    package static func spec(_ fields: CreateRoomFields, offer: RoomCreationOffer) -> Result<CreateRoomSpec, CreateRoomFailure> {
+        let name = fields.name
+        let topic = fields.topic
+        let visibility = fields.visibility
+        let address = fields.address
+        let invitees = fields.invitees
         var problems: [CreateRoomProblem] = []
         let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmedName.isEmpty {
@@ -134,25 +244,48 @@ package final class CreateRoomModel: StateModel<CreateRoomState> {
                 problems.append(.inviteeInvalid(entry))
             }
         }
+        let trimmedTopic = topic.trimmingCharacters(in: .whitespacesAndNewlines)
+        if case .tooLong = RoomTopicLimit.check(trimmedTopic) {
+            problems.append(.topicTooLong(maximum: RoomTopicLimit.maximum))
+        }
+        if case .spaceMembers = fields.joining, offer.spaceMembers == .notOffered {
+            problems.append(.restrictionNotOffered)
+        }
+        var coCreators: [UserId] = []
+        for entry in fields.coCreators.split(whereSeparator: { $0 == "," || $0.isWhitespace }).map(String.init) {
+            if let user = try? UserId(entry) {
+                coCreators.append(user)
+            } else {
+                problems.append(.coCreatorInvalid(entry))
+            }
+        }
+        if !coCreators.isEmpty, offer.coCreators == .notOffered {
+            problems.append(.coCreatorsNotOffered)
+        }
         guard problems.isEmpty else {
             return .failure(CreateRoomFailure(problems: problems))
         }
-        let trimmedTopic = topic.trimmingCharacters(in: .whitespacesAndNewlines)
         return .success(
             CreateRoomSpec(
-                name: trimmedName, topic: trimmedTopic.isEmpty ? nil : trimmedTopic, visibility: visibility, encrypted: encrypted,
-                addressLocalPart: trimmedAddress.isEmpty ? nil : trimmedAddress, invitees: people, isSpace: isSpace))
+                name: trimmedName, topic: trimmedTopic.isEmpty ? nil : trimmedTopic, visibility: visibility, encrypted: fields.encrypted,
+                addressLocalPart: trimmedAddress.isEmpty ? nil : trimmedAddress, invitees: people, isSpace: fields.isSpace, joining: fields.joining,
+                place: fields.place, coCreators: coCreators))
     }
 
-    /// Submits the form.
+    /// Submits the form of a plain room.
     package func create(
         name: String, topic: String, visibility: RoomVisibility, encrypted: Bool, address: String, invitees: String, isSpace: Bool
     ) {
+        create(CreateRoomFields(name: name, topic: topic, visibility: visibility, encrypted: encrypted, address: address, invitees: invitees, isSpace: isSpace))
+    }
+
+    /// Submits `fields`.
+    package func create(_ fields: CreateRoomFields) {
         guard case .editing = state else {
             return
         }
         let spec: CreateRoomSpec
-        switch Self.spec(name: name, topic: topic, visibility: visibility, encrypted: encrypted, address: address, invitees: invitees, isSpace: isSpace) {
+        switch Self.spec(fields, offer: offer) {
         case .failure(let failure):
             move(to: .editing(failure.problems, nil))
             return
@@ -165,6 +298,7 @@ package final class CreateRoomModel: StateModel<CreateRoomState> {
             switch end {
             case .finished(.created(let room)): self?.move(to: .created(room))
             case .finished(.failed(let failure)): self?.move(to: .editing([], failure))
+            case .finished(.refused(let refusal)): self?.move(to: .editing([.refused(refusal)], nil))
             case .timedOut: self?.move(to: .timedOut)
             }
         }
@@ -179,6 +313,47 @@ package final class CreateRoomModel: StateModel<CreateRoomState> {
     /// Whether `text` can be the local part of an alias: no `#`, `:`, spaces or control characters.
     private static func isValidAddress(_ text: String) -> Bool {
         !text.contains { $0 == "#" || $0 == ":" || $0.isWhitespace || $0.isNewline || $0.asciiValue.map { $0 < 0x20 } == true }
+    }
+}
+
+/// What the user entered in New Room.
+nonisolated package struct CreateRoomFields: Sendable, Equatable {
+    /// The name field.
+    package let name: String
+    /// The topic field.
+    package let topic: String
+    /// Who can find and join it.
+    package let visibility: RoomVisibility
+    /// Whether it is encrypted.
+    package let encrypted: Bool
+    /// The address field (the local part).
+    package let address: String
+    /// The invitation field: Matrix IDs separated by commas or spaces.
+    package let invitees: String
+    /// Whether it is a space.
+    package let isSpace: Bool
+    /// Who may join besides invited people.
+    package let joining: CreationJoining
+    /// Where it is placed.
+    package let place: CreationPlace
+    /// The co-creator field: Matrix IDs separated by commas or spaces.
+    package let coCreators: String
+
+    /// Fields of their parts.
+    package init(
+        name: String, topic: String, visibility: RoomVisibility, encrypted: Bool, address: String, invitees: String, isSpace: Bool,
+        joining: CreationJoining = .byVisibility, place: CreationPlace = .standalone, coCreators: String = ""
+    ) {
+        self.name = name
+        self.topic = topic
+        self.visibility = visibility
+        self.encrypted = encrypted
+        self.address = address
+        self.invitees = invitees
+        self.isSpace = isSpace
+        self.joining = joining
+        self.place = place
+        self.coCreators = coCreators
     }
 }
 

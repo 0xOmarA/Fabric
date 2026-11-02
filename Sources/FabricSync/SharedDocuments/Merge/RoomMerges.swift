@@ -245,6 +245,33 @@ extension SpaceChildPatch: DocumentRule {
     }
 }
 
+/// `m.space.parent`: one document per parent state key in the child room; unknown keys kept; removal writes empty
+/// content (DC 13.3).
+extension SpaceParentPatch: DocumentRule {
+    /// Set: `via` is as given and `canonical` is true exactly when asked. Removed: the content has no `via`.
+    func isApplied(in document: LatestDocument) -> Bool {
+        let object = document.object
+        switch self {
+        case .set(let fields):
+            let canonical = object["canonical"] == .bool(true)
+            return object["via"] == .array(fields.via.map { $0.jsonValue() }) && canonical == (fields.canonical == .canonical)
+        case .remove:
+            return !object.contains("via")
+        }
+    }
+
+    /// Writes `via` and `canonical` (removing a `canonical` that is no longer true), or `{}`.
+    func apply(to document: LatestDocument, policy: UndecodableEntryPolicy) -> ContentChange {
+        switch self {
+        case .set(let fields):
+            let canonical: JSONValue? = fields.canonical == .canonical ? .bool(true) : nil
+            return .changed(document.object.setting("via", .array(fields.via.map { $0.jsonValue() })).setting("canonical", canonical))
+        case .remove:
+            return .changed(JSONObject())
+        }
+    }
+}
+
 /// `m.room.topic`: the plain topic and its `m.topic` plain-text representation; other keys kept.
 extension TopicPatch: DocumentRule {
     /// The topic is the text.

@@ -1,11 +1,12 @@
 package import FabricAPI
 package import FabricCore
 internal import FabricJSON
+internal import FabricProtocol
 package import FabricRuntime
 package import FabricPresentation
 internal import FabricSearch
 package import FabricStore
-internal import FabricSync
+package import FabricSync
 package import FabricUI
 package import FabricWork
 internal import os
@@ -93,6 +94,12 @@ nonisolated package struct RoomAdminBackends: Sendable {
     /// The space explorer.
     package var spaces: any SpaceBrowsing {
         HierarchyBrowser(account: account, user: user, commands: commands, readers: readers, sender: sender, owner: owner, time: time)
+    }
+
+    /// Add to Space and Remove from Space (W14.10, R058, R139): the space's `m.space.child` and, where the account may,
+    /// the room's `m.space.parent`, queued as shared-document edits on their own lanes.
+    package var spacePlacement: SpacePlacing {
+        SpacePlacing(user: user, commands: commands, readers: readers)
     }
 
     /// Whether `room` is a space (its `m.room.create` names the `m.space` type).
@@ -195,8 +202,80 @@ nonisolated private struct CommandReporter: Reporting {
     }
 }
 
+/// Placing rooms in spaces and taking them out through `SpacePlacement`, the one headless decision: its edits are queued
+/// as `sync.editSharedDocument` commands on each document's lane, so an edit made offline is sent later and merges with
+/// what others wrote meanwhile (DC 13.2).
+///
+/// ```swift
+/// let outcome = await admin.spacePlacement.place(room, in: space)
+/// ```
+nonisolated package struct SpacePlacing: Sendable {
+    /// The account's user.
+    let user: UserId
+    /// The account's commands.
+    let commands: any CommandSubmitter
+    /// The account's reader pool.
+    let readers: ReaderPool
+
+    /// Places `room` in `space`.
+    package func place(_ room: RoomId, in space: RoomId) async -> SpacePlacementOutcome {
+        let placement = SpacePlacement(user: user)
+        return await carryOut { snapshot throws(StoreFailure) in try placement.placing(room, in: space, in: snapshot) }
+    }
+
+    /// Takes `room` out of `space`.
+    package func remove(_ room: RoomId, from space: RoomId) async -> SpacePlacementOutcome {
+        let placement = SpacePlacement(user: user)
+        return await carryOut { snapshot throws(StoreFailure) in try placement.removing(room, from: space, in: snapshot) }
+    }
+
+    /// Decides in one snapshot with `decide` and queues the plan's edits in order.
+    private func carryOut(_ decide: @escaping @Sendable (borrowing ReadTransaction) throws(StoreFailure) -> SpacePlacementDecision) async
+        -> SpacePlacementOutcome
+    {
+        let decision: SpacePlacementDecision
+        do {
+            decision = try await readers.read(decide).value
+        } catch {
+            Log.ui.error("a space placement could not be read: \(String(describing: error), privacy: .public)")
+            return .failed(.storage)
+        }
+        guard case .plan(let plan) = decision else {
+            if case .refused(let refusal) = decision {
+                return .refused(refusal)
+            }
+            return .failed(.storage)
+        }
+        do {
+            for edit in plan.edits {
+                let keyed = try KeyedDocumentEdit(edit)
+                _ = try await commands.submit(try RoomCommands.command(EditSharedDocumentCommand(keyed), lane: keyed.lane))
+            }
+        } catch {
+            Log.ui.error("a space placement could not be recorded: \(String(describing: error), privacy: .public)")
+            return .failed(.storage)
+        }
+        return .queued(plan.parent)
+    }
+}
+
+/// How placing a room in a space, or taking it out, ended.
+nonisolated package enum SpacePlacementOutcome: Sendable, Equatable {
+    /// The edits are queued; the room's own parent event as this says.
+    case queued(ParentHalf)
+    /// Nothing was queued, for this reason.
+    case refused(SpacePlacementRefusal)
+    /// The store could not be read or could not take the edits.
+    case failed(RoomAdminFailure)
+}
+
 /// The space explorer's pages through DC's `/hierarchy` cache, which only the owner writes; joins queue on each room's
-/// lane.
+/// lane with the `via` of the edge that lists the room.
+///
+/// Each answer lists the rooms below the space depth-first, each parent's children in the spec's order (`spaces.md`:
+/// a valid `order` by code points, then `origin_server_ts`, then room ID), read from the parents' `children_state`;
+/// rooms no listed edge reaches follow in the server's order. A room appears once across the whole walk: a page leaves
+/// out what an earlier page listed (`spaces.md`: "a given child room might appear multiple times").
 nonisolated private struct HierarchyBrowser: SpaceBrowsing {
     /// The account.
     let account: AccountKey
@@ -228,12 +307,18 @@ nonisolated private struct HierarchyBrowser: SpaceBrowsing {
             case .store: return .failed(.storage)
             }
         }
-        let shown = after == nil ? pages.rooms : (pages.pages.last?.response.rooms ?? [])
-        let joined = await joinedRooms(among: shown.map(\.roomId))
-        let children = shown.filter { $0.roomId != space }.map { room in
-            SpaceChild(
+        let walk = HierarchyWalk(space: space, rooms: pages.rooms)
+        let earlier: Set<RoomId> = after == nil ? [] : Set(pages.pages.dropLast().flatMap(\.response.rooms).map(\.roomId))
+        let fresh: Set<RoomId> = after == nil ? Set(pages.rooms.map(\.roomId)) : Set((pages.pages.last?.response.rooms ?? []).map(\.roomId))
+        let shown = walk.ordered.filter { fresh.contains($0.room.roomId) && !earlier.contains($0.room.roomId) && $0.room.roomId != space }
+        let joined = await joinedRooms(among: shown.map(\.room.roomId))
+        let stored = await storedVia(of: shown.filter { $0.via.isEmpty })
+        let children = shown.map { entry in
+            let room = entry.room
+            return SpaceChild(
                 id: room.roomId, name: room.name.map(UserText.init), topic: room.topic.map(UserText.init),
-                memberCount: Int(clamping: room.numJoinedMembers), isSpace: room.roomType == .string("m.space"), joined: joined.contains(room.roomId))
+                memberCount: Int(clamping: room.numJoinedMembers), isSpace: room.roomType == .string("m.space"), joined: joined.contains(room.roomId),
+                via: entry.via.isEmpty ? stored[room.roomId] ?? [] : entry.via)
         }
         let next: String? =
             switch pages.continuation {
@@ -243,15 +328,40 @@ nonisolated private struct HierarchyBrowser: SpaceBrowsing {
         return .page(SpaceChildrenPage(children: children, nextBatch: next))
     }
 
-    /// Queues the join of `child`.
+    /// Queues the join of `child` through the servers its edge names (`appendices.md`: via values "are intended to be
+    /// passed along on the ... /join/{roomIdOrAlias} API").
     func join(_ child: SpaceChild) async -> JoinAnswer {
         do {
-            _ = try await commands.submit(try RoomCommands.command(MembershipCommand(room: child.id, action: .join(via: [])), lane: .serial(.room(child.id))))
+            _ = try await commands.submit(
+                try RoomCommands.command(MembershipCommand(room: child.id, action: .join(via: child.via)), lane: .serial(.room(child.id))))
             return .queued
         } catch {
             Log.ui.error("a join could not be recorded: \(String(describing: error), privacy: .public)")
             return .failed(.storage)
         }
+    }
+
+    /// The `via` of the stored `m.space.child` edges of the entries' parents (joined spaces the store holds), by child;
+    /// an entry whose parent's edge the store lacks gets none.
+    private func storedVia(of entries: [HierarchyEntry]) async -> [RoomId: [ServerName]] {
+        guard !entries.isEmpty else {
+            return [:]
+        }
+        let facts = RoomFacts(account: user)
+        let found = try? await readers.read { snapshot throws(StoreFailure) -> [RoomId: [ServerName]] in
+            var via: [RoomId: [ServerName]] = [:]
+            for entry in entries {
+                guard case .parent(let parent) = entry.parent,
+                    case .content(let view) = try facts.state("m.space.child", stateKey: entry.room.roomId.rawValue, of: parent, in: snapshot),
+                    let servers = (try? SpaceChildContent(json: view))?.via, !servers.isEmpty
+                else {
+                    continue
+                }
+                via[entry.room.roomId] = servers
+            }
+            return via
+        }.value
+        return found ?? [:]
     }
 
     /// The rooms of `rooms` the store shows the account joined to.
@@ -268,6 +378,97 @@ nonisolated private struct HierarchyBrowser: SpaceBrowsing {
         }.value
         return joined ?? []
     }
+}
+
+/// One room of a hierarchy walk with the edge that reached it.
+nonisolated struct HierarchyEntry: Sendable {
+    /// The room as the server described it.
+    let room: GetSpaceHierarchyResponseRooms
+    /// The space whose `children_state` listed it first in the walk, or none for the root and unreached rooms.
+    let parent: HierarchyParent
+    /// The servers that edge names, empty when it names none.
+    let via: [ServerName]
+}
+
+/// Which parent reached a room in a hierarchy walk.
+nonisolated enum HierarchyParent: Sendable {
+    /// This space listed it.
+    case parent(RoomId)
+    /// No listed edge reached it (the root, or a room the server returned without an edge to it).
+    case unreached
+}
+
+/// The rooms of a space's `/hierarchy` pages in the order the explorer lists them: depth-first from the space, each
+/// parent's children by `SpaceChildOrder` from its `children_state` (`order`, `origin_server_ts`, room ID), each room
+/// once at its first place; rooms no edge reaches follow in the server's order.
+nonisolated struct HierarchyWalk: Sendable {
+    /// The rooms in the explorer's order.
+    let ordered: [HierarchyEntry]
+
+    /// The walk of `rooms` below `space`.
+    init(space: RoomId, rooms: [GetSpaceHierarchyResponseRooms]) {
+        var described: [RoomId: GetSpaceHierarchyResponseRooms] = [:]
+        for room in rooms where described[room.roomId] == nil {
+            described[room.roomId] = room
+        }
+        var ordered: [HierarchyEntry] = []
+        var placed: Set<RoomId> = []
+        var stack: [HierarchyEdge] = [HierarchyEdge(child: space, parent: .unreached, via: [])]
+        while let edge = stack.popLast() {
+            guard placed.insert(edge.child).inserted, let room = described[edge.child] else {
+                continue
+            }
+            ordered.append(HierarchyEntry(room: room, parent: edge.parent, via: edge.via))
+            stack.append(contentsOf: Self.edges(of: room).reversed())
+        }
+        for room in rooms where placed.insert(room.roomId).inserted {
+            ordered.append(HierarchyEntry(room: room, parent: .unreached, via: []))
+        }
+        self.ordered = ordered
+    }
+
+    /// The `m.space.child` edges of `room`'s `children_state` with a non-empty `via`, in the spec's order.
+    private static func edges(of room: GetSpaceHierarchyResponseRooms) -> [HierarchyEdge] {
+        var keyed: [(SpaceChildOrder, HierarchyEdge)] = []
+        for state in room.childrenState {
+            guard case .object(let event) = state, event["type"] == .string("m.space.child"), case .string(let key)? = event["state_key"],
+                let child = try? RoomId(key), case .object(let content)? = event["content"], case .array(let servers)? = content["via"]
+            else {
+                continue
+            }
+            let via = servers.compactMap { value -> ServerName? in
+                guard case .string(let text) = value else {
+                    return nil
+                }
+                return try? ServerName(text)
+            }
+            guard !via.isEmpty else {
+                continue
+            }
+            let order: SpaceOrderString? =
+                switch content["order"] {
+                case .string(let text)?: SpaceOrderString(text)
+                case .none, .null?, .bool?, .number?, .array?, .object?: nil
+                }
+            let timestamp: Int64 =
+                switch event["origin_server_ts"] {
+                case .number(let number)?: (try? number.int64()) ?? 0
+                case .none, .null?, .bool?, .string?, .array?, .object?: 0
+                }
+            keyed.append((SpaceChildOrder(order: order, timestamp: timestamp, room: child), HierarchyEdge(child: child, parent: .parent(room.roomId), via: via)))
+        }
+        return keyed.sorted { $0.0 < $1.0 }.map(\.1)
+    }
+}
+
+/// One edge of a hierarchy walk.
+nonisolated struct HierarchyEdge: Sendable {
+    /// The room the edge leads to.
+    let child: RoomId
+    /// The space it comes from.
+    let parent: HierarchyParent
+    /// Its `via`.
+    let via: [ServerName]
 }
 
 /// The server side of a guest's people search: profiles only. The user directory is not on the guest's list, so its
