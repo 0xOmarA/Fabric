@@ -20,11 +20,6 @@ final class ScriptedVerificationGateway: VerificationActing, Sendable {
         self.answer = answer
     }
 
-    /// Returns once `count` actions were submitted.
-    func waitForSubmissions(_ count: Int) async {
-        await yieldUntil { actions.count >= count }
-    }
-
     /// The actions submitted so far.
     var actions: [VerificationAction] {
         log.withLock { $0 }
@@ -124,33 +119,41 @@ struct VerificationSheetTests {
     }
 
     /// An action is recorded, its buttons wait, and the flow moving ends the wait.
-    @Test(.timeLimit(.minutes(1))) func recordedActionWaitsUntilTheFlowMoves() async {
+    @Test func recordedActionWaitsUntilTheFlowMoves() async {
         // Arrange
+        let time = ManualTimeSource()
         let gateway = ScriptedVerificationGateway { .accepted }
-        let model = Self.sheet(Self.requested(.received(requestedAt: 0)), gateway: gateway)
+        let model = Self.sheet(Self.requested(.received(requestedAt: 0)), gateway: gateway, time: time)
 
         // Act
         model.perform(.accept)
-        await gateway.waitForSubmissions(1)
+        await model.settled()
+        await time.settle()
         let waiting = model.state
+        let waitsWhilePending = time.sleeperCount
         model.update(VerificationFlowSnapshot(id: Self.flowID, phase: .done(.timedOut)))
+        await time.settle()
 
         // Assert
         #expect(waiting.pending == .accept)
         #expect(waiting.step == .incomingRequest)
+        #expect(waitsWhilePending == 1)
         #expect(model.state == VerificationSheetState(step: .finished(.timedOut), pending: nil, notice: nil))
         #expect(gateway.actions == [.accept])
+        #expect(time.sleeperCount == 0)
+        #expect(model.runningTasks == 0)
     }
 
     /// An action the inbox could not record ends its wait at once with the typed reason.
-    @Test(.timeLimit(.minutes(1))) func unrecordedActionEndsItsWaitWithTheReason() async {
+    @Test func unrecordedActionEndsItsWaitWithTheReason() async {
         // Arrange
         let gateway = ScriptedVerificationGateway { .failed(.storage(.full)) }
         let model = Self.sheet(Self.comparing(Self.codes), gateway: gateway)
 
         // Act
         model.perform(.confirmSas)
-        let state = await awaitState(of: model) { $0.notice != nil }
+        await model.settled()
+        let state = model.state
 
         // Assert
         #expect(state.notice == .submissionFailed(.storage(.full)))
@@ -158,29 +161,35 @@ struct VerificationSheetTests {
     }
 
     /// A recorded action the flow never reacts to ends as no response after the wait, never as a spinner.
-    @Test(.timeLimit(.minutes(1))) func actionTheFlowNeverReactsToEndsAsNoResponse() async {
+    @Test func actionTheFlowNeverReactsToEndsAsNoResponse() async {
         // Arrange
         let time = ManualTimeSource()
         let model = Self.sheet(Self.requested(.received(requestedAt: 0)), gateway: ScriptedVerificationGateway { .accepted }, time: time)
         model.perform(.accept)
-        await time.clock(of: .continuous).sleepers(atLeast: 1)
+        await model.settled()
+        await time.settle()
 
         // Act
-        await time.advance(by: VerificationSheetModel.responseWait)
-        let state = await awaitState(of: model) { $0.notice != nil }
+        await time.advance(by: VerificationSheetModel.responseWait - .seconds(1))
+        let beforeWait = model.state
+        await time.advance(by: .seconds(1))
+        let state = model.state
 
         // Assert
+        #expect(beforeWait.pending == .accept)
+        #expect(beforeWait.notice == nil)
         #expect(state.notice == .noResponse)
         #expect(state.pending == nil)
+        #expect(time.sleeperCount == 0)
     }
 
     /// A second action while one waits is ignored.
-    @Test(.timeLimit(.minutes(1))) func secondActionWhileOneWaitsIsIgnored() async {
+    @Test func secondActionWhileOneWaitsIsIgnored() async {
         // Arrange
         let gateway = ScriptedVerificationGateway { .accepted }
         let model = Self.sheet(Self.comparing(Self.codes), gateway: gateway)
         model.perform(.confirmSas)
-        await gateway.waitForSubmissions(1)
+        await model.settled()
 
         // Act
         model.perform(.rejectSas)

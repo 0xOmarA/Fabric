@@ -11,7 +11,7 @@ import Testing
 /// The media gallery over a real account store (MEDIA-09; ES 1.5, DC 7.8): a query over the stored timeline that
 /// extends the room's history through the room's own gaps and follows redactions.
 @MainActor
-@Suite(.scratchDirectory, .timeLimit(.minutes(5)))
+@Suite(.scratchDirectory)
 struct GalleryTests {
     /// The room.
     static let room = GalleryIDs.room("gallery")
@@ -33,12 +33,13 @@ struct GalleryTests {
             eviction: eviction, formatter: Self.formatter)
     }
 
-    /// A room of 2,000 text messages and 100 files, of which the newest 500 events arrive in the live sync with a
-    /// gap before them and the older 1,600 are served by the fake server in four pages. The gallery opened from
-    /// that state fills the gap page by page until the start of history and lists exactly the 100 files, newest
-    /// first, without creating a gap; the bytes of every file are then cached through the opener. When ten files
-    /// are redacted the gallery lists exactly the other 90 in the same order, evicts exactly the ten files'
-    /// cached bytes once, and keeps the cached bytes of the 90 that remain.
+    /// A room of 120 text messages and 6 files, of which the newest 30 events arrive in the live sync with a gap
+    /// before them and the older 96 are served by the fake server in four pages. The gallery opened from that state
+    /// fills the gap page by page until the start of history and lists exactly the 6 files, newest first, without
+    /// creating a gap; the bytes of every file are then cached through the opener. When two files are redacted the
+    /// gallery lists exactly the other 4 in the same order, evicts exactly the two files' cached bytes once, and keeps
+    /// the cached bytes of the 4 that remain. A read that walks more than one window of rows is
+    /// `galleryReadWalksStoredWindowsUntilTheFirstGap`'s subject.
     ///
     /// Weaker oracle: the homeserver is a fake that serves its pages through the production timeline merge and
     /// the downloads are scripted, and the files are clear; the redaction cascade, the timeline, the gap
@@ -48,14 +49,16 @@ struct GalleryTests {
         // Arrange
         let store = try await GalleryStore.make()
         try await store.join(Self.room)
-        let history = GalleryHistory(total: 2_100, liveCount: 500, pageSize: 400)
+        let history = GalleryHistory(total: 126, liveCount: 30, pageSize: 24, fileEvery: 21, redactEvery: 3)
         try await store.syncLimited(history.live, in: Self.room, prevBatch: "t0")
         let pagination = FillingPagination(store: store, room: Self.room, pages: history.olderPages)
         try await GalleryMediaHarness.with { media in
             let frames = GalleryFrames()
-            let model = GalleryModel(
-                context: context(store, frames: frames, pagination: pagination, eviction: media.repository), room: Self.room)
-            await frames.run { model.content.entries.count == history.files.count }
+            let gallery = GalleryDriver(frames: frames, feed: store.feed) {
+                GalleryModel(context: context(store, frames: frames, pagination: pagination, eviction: media.repository), room: Self.room)
+            }
+            let model = gallery.model
+            await gallery.run("every file is listed") { model.content.entries.count == history.files.count }
             let opener = MediaOpener(files: media.repository)
             for entry in model.content.entries {
                 try await opener.open(entry).close()
@@ -73,8 +76,8 @@ struct GalleryTests {
 
             // Act
             try await store.sync(redactions, in: Self.room)
-            await frames.run { model.content.entries.count == history.files.count - redacted.count }
-            await waitUntil(model) { !model.evictions.isEmpty }
+            await gallery.run("the redacted files left the list") { model.content.entries.count == history.files.count - redacted.count }
+            await gallery.run("the redacted files' eviction ended") { !model.evictions.isEmpty }
             let listedAfter = model.content.entries.map(\.id)
             var cachedRedacted = 0
             var cachedKept = 0
@@ -91,14 +94,15 @@ struct GalleryTests {
 
             // Assert
             #expect(listedBefore == history.files.reversed().map { GalleryIDs.event($0) })
-            #expect(cachedBefore == 100)
+            #expect(cachedBefore == 6)
             #expect(pagination.demands.count == 4)
             #expect(listedAfter == history.files.reversed().filter { !redacted.contains($0) }.map { GalleryIDs.event($0) })
-            #expect(listedAfter.count == 90)
+            #expect(redacted.count == 2)
+            #expect(listedAfter.count == 4)
             #expect(model.evictions.count == 1)
             #expect(Set(model.evictions.first?.evictedURIs ?? []) == Set(redacted.map(GalleryHistory.uri(of:))))
             #expect(cachedRedacted == 0)
-            #expect(cachedKept == 90)
+            #expect(cachedKept == 4)
             #expect(gaps == 0)
             if case .loaded(let output, _) = model.content {
                 #expect(output.older == .boundary(.roomStart))
@@ -108,9 +112,38 @@ struct GalleryTests {
         }
         await store.release()
     }
+
+    /// One gallery read walks the room's stored rows from the live end in windows of 400 rows, one window after
+    /// another in the same snapshot, until the first gap: with 450 stored events after a gap, a file in the newest
+    /// window and one in the window before it are both listed, the walk ends at the gap, and every stored row and the
+    /// gap row were scanned.
+    @Test func galleryReadWalksStoredWindowsUntilTheFirstGap() async throws {
+        // Arrange
+        let store = try await GalleryStore.make()
+        try await store.join(Self.room)
+        let history = GalleryHistory(total: 450, liveCount: 450, pageSize: 450, fileEvery: 225, redactEvery: 1)
+        try await store.syncLimited(history.live, in: Self.room, prevBatch: "t0")
+        let definition = GalleryDefinition(own: GalleryStore.own)
+        let parameters = GalleryParameters(room: Self.room, filter: .all, depth: .initial, formatter: Self.formatter)
+
+        // Act
+        let scan = try await store.readers.read { snapshot throws(StoreFailure) in
+            try definition.read(parameters, in: snapshot)
+        }
+        let walked = definition.build(scan.value, parameters: parameters, prior: .nothingShown)
+        let walkEndedAtTheGap = if case .gap = walked.older { true } else { false }
+        await store.release()
+
+        // Assert
+        #expect(history.files == ["file-0", "file-225"])
+        #expect(scan.value.pages.count == 2)
+        #expect(walked.entries.map(\.id) == ["file-225", "file-0"].map { GalleryIDs.event($0) })
+        #expect(walked.scannedRows == 451)
+        #expect(walkEndedAtTheGap, "the walk ended at \(walked.older)")
+    }
 }
 
-/// The history of the acceptance scenario: events 0 to `total - 1` oldest first, a file at every 21st index.
+/// The history of the acceptance scenario: events 0 to `total - 1` oldest first, a file at every `fileEvery`th index.
 struct GalleryHistory: Sendable {
     /// The first timestamp in milliseconds.
     static let start: Int64 = 1_700_000_100_000
@@ -123,15 +156,18 @@ struct GalleryHistory: Sendable {
     let olderPages: [OlderPage]
     /// The file event IDs (without `$`), oldest first.
     let files: [String]
+    /// Every how many files one is redacted.
+    let redactEvery: Int
 
     /// A history of `total` events whose newest `liveCount` arrive in the sync and whose older ones come in pages of
-    /// `pageSize`.
-    init(total: Int, liveCount: Int, pageSize: Int) {
+    /// `pageSize`, with a file at every `fileEvery`th event and every `redactEvery`th file redacted.
+    init(total: Int, liveCount: Int, pageSize: Int, fileEvery: Int, redactEvery: Int) {
+        self.redactEvery = redactEvery
         var events: [GalleryEvent] = []
         var files: [String] = []
         for index in 0..<total {
             let timestamp = Self.start + Int64(index) * 1_000
-            if index % 21 == 0 {
+            if index % fileEvery == 0 {
                 let id = "file-\(index)"
                 files.append(id)
                 events.append(.file(id, at: timestamp))
@@ -159,9 +195,9 @@ struct GalleryHistory: Sendable {
         Self.start + Int64(events.count) * 1_000
     }
 
-    /// The files that get redacted: every tenth file, oldest first.
+    /// The files that get redacted: every `redactEvery`th file, oldest first.
     var redactedFiles: [String] {
-        files.enumerated().filter { $0.offset % 10 == 0 }.map(\.element)
+        files.enumerated().filter { $0.offset % redactEvery == 0 }.map(\.element)
     }
 
     /// The content URI of file `id`.

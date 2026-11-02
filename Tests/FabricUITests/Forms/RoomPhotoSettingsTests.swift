@@ -31,7 +31,8 @@ struct RoomPhotoSettingsTests {
 
         // Act
         model.save(Self.current, photo: .choose(Self.choice))
-        let saved = await awaitState(of: model) { if case .saved = $0 { true } else { false } }
+        await model.settled()
+        let saved = model.state
 
         // Assert
         #expect(saved == .saved([RoomSettingResult(change: .photo(Self.choice), outcome: .applied)]))
@@ -46,7 +47,8 @@ struct RoomPhotoSettingsTests {
 
         // Act
         model.save(Self.current, photo: .remove)
-        let saved = await awaitState(of: model) { if case .saved = $0 { true } else { false } }
+        await model.settled()
+        let saved = model.state
 
         // Assert
         #expect(saved == .saved([RoomSettingResult(change: .removePhoto, outcome: .applied)]))
@@ -66,9 +68,11 @@ struct RoomPhotoSettingsTests {
 
         // Act
         setting.save(renamed, photo: .choose(Self.choice))
-        let refused = await awaitState(of: setting) { if case .saved = $0 { true } else { false } }
+        await setting.settled()
+        let refused = setting.state
         removing.save(Self.current, photo: .remove)
-        let removed = await awaitState(of: removing) { if case .saved = $0 { true } else { false } }
+        await removing.settled()
+        let removed = removing.state
 
         // Assert
         #expect(
@@ -93,7 +97,8 @@ struct RoomPhotoSettingsTests {
         // Act
         confirming.save(encrypted, photo: .choose(Self.choice))
         confirming.confirmEncryption()
-        let confirmed = await awaitState(of: confirming) { if case .saved = $0 { true } else { false } }
+        await confirming.settled()
+        let confirmed = confirming.state
         declining.save(encrypted, photo: .choose(Self.choice))
         declining.declineEncryption()
         declining.save(Self.current)
