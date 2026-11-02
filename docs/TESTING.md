@@ -49,7 +49,7 @@ Owner decision 18 (2026-10-27) sets these rules. Lint L17-L28 and the runner enf
 ### Counters
 
 - `ResourceCensus` (FabricCore, instance-scoped), `HeldBytes`, `WorkReading`, `ReadTransaction.statementSteps`, `SQLiteConnection` statement counters, the TestVFS sync ledger, `LayoutWorkMeter`. FabricHost exposes the census through the `census` control line.
-- Assert exact deltas between snapshots. Allowlist only append-only tables, each with an exact expected delta.
+- Assert exact deltas between snapshots. Rows per table come from `StoreRowCensus` (FabricStore, every table of `sqlite_schema` in one snapshot); allowlist only append-only tables, each with an exact expected delta (`StoreRowDifference.excluding(_:)`). The counter and meter names and the objects that count in them are listed in BB 6.4 (CR-W13-70). An object that ends after its owner went (a released model's tasks, which count until their operation returns) is awaited with `LiveCounter.untilLive(atMost:)`, never by yielding or polling the count.
 - For scale invariance use `WorkScaling.expectIndependent(sizes: [n, 10 * n], tolerance: k)` or `expectAtMostLinear` (FabricTestStore) and assert `verdict.violations == []`. A `WorkReading`'s `pageRequests` is the pager's hits plus misses: the same at a cold and a warm cache. Its `commits` counts only on a connection whose WAL hook is observed (writers).
 
 ### Stores
@@ -160,7 +160,7 @@ During the overhaul T3 is replaced by the transition rule:
 
 `scripts/affected.py` (`scripts/test.sh affected [--base REF]` runs its selection; CR-W13-45) maps every path that differs from the merge base of HEAD and the base (default `develop`, uncommitted and untracked files included):
 
-- Wide paths (`Package.swift`, `Package.resolved`, `scripts/test.sh`, `scripts/lint.sh`, `Sources/FabricTest*`, `Sources/FabricCore`) select only their own tests and are listed as wide. The caller applies the tier rule above.
+- Wide paths (`Package.swift`, `Package.resolved`, `scripts/test.sh`, `scripts/lint.sh`, `scripts/lib/swift-flags.sh`, `Sources/FabricTest*`, `Sources/FabricCore`) select only their own tests and are listed as wide. The caller applies the tier rule above.
 - `docs/**` and Markdown outside `Sources/`, `Tests/` and `scripts/` run lint only.
 - `Sources/<T>` selects every test target that depends on T, directly or not, through `Package.swift` (`swift package dump-package`, cached by the manifest's hash in `.build/affected/`) and the target edges of `scripts/test-runtime-edges.txt` (executables a test launches from the build products folder).
 - The targets of `scripts/area-map.json` (integration, interop, system, ui, design) run only the areas whose modules or source folders the change touches. A module's own test target runs whole when no area names the folder. Any other target the graph reaches with no matching area is reported as narrowed out and left to the health run.

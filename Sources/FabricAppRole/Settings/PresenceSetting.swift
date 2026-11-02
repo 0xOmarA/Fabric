@@ -30,8 +30,8 @@ package final class PresenceSetting {
     private let feed: ChangeFeed
     /// The account's inbox.
     private let commands: any CommandSubmitter
-    /// The follower.
-    private let tasks = ModelTasks()
+    /// The follower, counted in the account feed's census (backbone 6.4).
+    private let tasks: ModelTasks
     /// The choice as last read, or as the user just made it.
     package private(set) var showOnline = OnlineVisibility.notRead
     /// The user's choice the store does not hold yet: reads that still show the earlier choice are not shown, so the
@@ -45,6 +45,7 @@ package final class PresenceSetting {
         self.readers = readers
         self.feed = feed
         self.commands = commands
+        tasks = ModelTasks(census: feed.census)
     }
 
     /// Reads the stored choice now and after every commit of the account's feed. It subscribes before the first read,

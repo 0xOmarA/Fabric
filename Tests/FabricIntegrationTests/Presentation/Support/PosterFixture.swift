@@ -58,18 +58,22 @@ struct PosterFixture: Sendable {
     let reconciler: PresentationReconciler
     /// The `now` of every job transaction that changed ledger rows.
     let jobs: JobCommitProbe
+    /// The census the reconciler meters its scans in (`notify.liveScanRows`, backbone 6.4), shared with the owners
+    /// `reopened` builds, as one process's census is.
+    let census: ResourceCensus
 
-    /// A fresh store and center.
+    /// A fresh store and center; the reconciler meters its scans in `census`.
     static func make(
         build: BuildStamp = BuildStamp(bytes: [1]), list: DeliveredListMode = .shared, center: SharedNotificationCenter = SharedNotificationCenter(),
-        role: AuthorizationRole = .headless, health: (any PosterHealthSink)? = nil, activity: any ActivityAssertions = NoActivityAssertions()
+        role: AuthorizationRole = .headless, health: (any PosterHealthSink)? = nil, activity: any ActivityAssertions = NoActivityAssertions(),
+        census: ResourceCensus = .standalone()
     ) async throws -> PosterFixture {
         let root = try TestScratch.newFolder(named: "poster")
         let store = StoreLocation(root: FabricPaths(root: root), account: account)
         _ = try AccountStoreFile.create(store, modules: try modules(), creator: .app)
         return try await open(
             store, center: center, build: build, list: list, role: role, health: health, plaintext: PosterPlaintext(), homeserver: PosterHomeserverClock(),
-            time: TestTimeSource(), activity: activity)
+            time: TestTimeSource(), activity: activity, census: census)
     }
 
     /// A fresh store under `root`, for a test that hands the store to a child process.
@@ -84,15 +88,15 @@ struct PosterFixture: Sendable {
     static func adopt(_ root: URL, center: SharedNotificationCenter) async throws -> PosterFixture {
         try await open(
             StoreLocation(root: FabricPaths(root: root), account: account), center: center, build: BuildStamp(bytes: [1]), list: .shared, role: .headless,
-            health: nil, plaintext: PosterPlaintext(), homeserver: PosterHomeserverClock(), time: TestTimeSource())
+            health: nil, plaintext: PosterPlaintext(), homeserver: PosterHomeserverClock(), time: TestTimeSource(), census: .standalone())
     }
 
-    /// A new owner of the same store and center after this one released it.
+    /// A new owner of the same store and center after this one released it, metering in the same census.
     func reopened(build: BuildStamp? = nil, list: DeliveredListMode = .shared, role: AuthorizationRole = .headless) async throws -> PosterFixture {
         await writer.release()
         return try await Self.open(
             store, center: center, build: build ?? presenter.build, list: list, role: role, health: nil, plaintext: plaintext, homeserver: homeserver,
-            time: TestTimeSource())
+            time: TestTimeSource(), census: census)
     }
 
     /// The account store's modules.
@@ -100,11 +104,11 @@ struct PosterFixture: Sendable {
         try SchemaModuleSet.accountStore(AccountSchema.dataCoreModules + [VoIPModule.self, NotifyModule.self])
     }
 
-    /// Acquires `store` and builds the owner and its poster.
+    /// Acquires `store` and builds the owner and its poster, whose reconciler meters its scans in `census`.
     private static func open(
         _ store: StoreLocation, center: SharedNotificationCenter, build: BuildStamp, list: DeliveredListMode, role: AuthorizationRole,
         health: (any PosterHealthSink)?, plaintext: PosterPlaintext, homeserver: PosterHomeserverClock, time: TestTimeSource,
-        activity: any ActivityAssertions = NoActivityAssertions()
+        activity: any ActivityAssertions = NoActivityAssertions(), census: ResourceCensus
     ) async throws -> PosterFixture {
         let modules = try modules()
         let keys = PosterKeys()
@@ -132,7 +136,7 @@ struct PosterFixture: Sendable {
         return PosterFixture(
             store: store, writer: writer, readers: readers, readerKeys: readerKeys, feed: feed, ledger: ledger, plaintext: plaintext, homeserver: homeserver, center: center,
             presenter: presenter, time: time, idle: idle, authorization: authorization,
-            reconciler: PresentationReconciler(parts: parts, time: time.timeSource), jobs: jobs)
+            reconciler: PresentationReconciler(parts: parts, time: time.timeSource, census: census), jobs: jobs, census: census)
     }
 
     /// Runs `body` in one fenced write with `origin`.

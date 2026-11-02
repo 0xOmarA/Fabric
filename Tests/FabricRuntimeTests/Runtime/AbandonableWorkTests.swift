@@ -88,6 +88,35 @@ struct AbandonableWorkTests {
         #expect(afterwards.map(Self.describe) == "live 0, running [], parked [], external []")
     }
 
+    /// The abandoned work counts in the census's `tasks.abandoned` while its blocking call holds it, after its waiter
+    /// was cancelled and returned, and leaves the census as it found it once the call returned (backbone 6.4).
+    @Test
+    func abandonedWorkCountsUntilItsBlockingCallReturns() async throws {
+        // Arrange
+        let activity = Activity.tracked()
+        let census = ResourceCensus(activity: activity)
+        let gate = BlockingGate()
+        let before = census.snapshot()
+        let waiter = activity.root("test.waiter") {
+            await AbandonableWork.run("test.work", { () async -> Int in
+                await gate.pass()
+                return 5
+            }, disposingLate: { _ in }, census: census)
+        }
+        await activity.quiescent()
+        waiter.cancel()
+        _ = await waiter.value
+        let abandoned = census.snapshot()[.live(CensusName("tasks.abandoned"))]
+
+        // Act
+        gate.open()
+        await activity.quiescent()
+
+        // Assert
+        #expect(abandoned == 1)
+        #expect(try census.snapshot().difference(from: before).isEmpty)
+    }
+
     /// A short text of an outcome.
     private static func describe(_ outcome: AbandonableOutcome<Int>) -> String {
         switch outcome {

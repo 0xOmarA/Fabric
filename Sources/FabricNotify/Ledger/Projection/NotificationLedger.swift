@@ -131,13 +131,18 @@ package struct LedgerConfiguration: Sendable {
     package let profile: DataCoreProfile
     /// Whether a ring can be answered and declined (ES 1.4.7): a guest not offered calls gets "Call from" instead.
     package let incomingCalls: any IncomingCallOffer
+    /// The census of the composition that registers the ledger (backbone 6.4), where a catch-up ranking meters the views
+    /// it keeps (`notify.rankerViews`).
+    package let census: ResourceCensus
 
-    /// A configuration from its parts; a full account's unless `profile` and `incomingCalls` say otherwise.
+    /// A configuration from its parts; a full account's unless `profile` and `incomingCalls` say otherwise. A
+    /// composition passes its own `census`; the default is a census nobody reads, for a ledger built outside one.
     package init(
         account: UserId, accountKey: AccountKey, plaintext: any RelationPlaintextSource, authenticity: any MessageAuthenticitySource,
         homeserverClock: any HomeserverClock, vocabulary: ProjectionVocabulary, policy: CatchUpPolicy = .standard, profile: DataCoreProfile = .member,
-        incomingCalls: any IncomingCallOffer = AnswerableCalls()
+        incomingCalls: any IncomingCallOffer = AnswerableCalls(), census: ResourceCensus = .standalone()
     ) {
+        self.census = census
         self.account = account
         self.accountKey = accountKey
         self.plaintext = plaintext

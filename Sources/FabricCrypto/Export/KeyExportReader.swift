@@ -30,6 +30,12 @@ package struct KeyExportVerifier {
         self.passphrase = SecretBytes(Array(passphrase.revealForAuthentication().utf8))
     }
 
+    /// The file bytes the verifier holds between calls, in its armour reader and its payload splitter (backbone 6.4):
+    /// at most one piece of text and the 32-byte trailer, whatever the file's size.
+    package var bufferedBytes: Int {
+        armor.bufferedBytes &+ payload.bufferedBytes
+    }
+
     /// Reads the next chunk of the file's text.
     package mutating func consume(_ text: [UInt8]) throws(KeyExportError) {
         try absorb(try armor.consume(text))
@@ -103,6 +109,13 @@ package struct KeyExportDecryptor {
     package init(verified: VerifiedKeyExport) {
         self.verified = verified
         hmac = StreamingHMAC(key: verified.keys.mac)
+    }
+
+    /// The file bytes the decryptor holds between calls, in its armour reader, its payload splitter and the partial
+    /// array element (backbone 6.4): at most one piece of text, the 32-byte trailer and one session, whatever the file's
+    /// size. `ImportKeysJob` meters it as `e2ee.keyExportReader`.
+    package var bufferedBytes: Int {
+        armor.bufferedBytes &+ payload.bufferedBytes &+ splitter.bufferedBytes
     }
 
     /// Decrypts the next chunk of the file's text and returns the sessions it completed.
@@ -195,6 +208,9 @@ private struct KeyExportPayload {
         /// Ciphertext bytes now known not to be part of the trailer.
         let body: [UInt8]
     }
+
+    /// The header and trailer bytes held between calls.
+    var bufferedBytes: Int { header.count &+ tail.count }
 
     /// Takes payload bytes and releases what is certain.
     mutating func split(_ bytes: [UInt8]) -> Pieces {

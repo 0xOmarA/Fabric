@@ -119,7 +119,7 @@ enum HostProcess {
                 return .helper
             }
             group.addTask {
-                await readControl(controller)
+                await readControl(controller, census: environment.runtime.resources)
                 await quit()
                 return .helper
             }
@@ -201,21 +201,11 @@ enum HostProcess {
         }
     }
 
-    /// Reads control lines until the end of standard input, handling each in its own child task so a slow command
-    /// never holds back the next one.
-    ///
-    /// The group is a discarding one: a child that has ended is freed at once. A plain task group keeps every ended
-    /// child until it is awaited, and this loop never awaits one, so each line left about 2.9 KB of live heap behind
-    /// for the host's whole life, which PN-S28c's two-hour soak read as time-driven growth (PN 4.4; BB CR-W13-14).
-    private static func readControl(_ controller: HostController) async {
-        await withDiscardingTaskGroup { group in
-            do {
-                for try await line in FileHandle.standardInput.bytes.lines where !line.isEmpty {
-                    group.addTask { await controller.handle(line: line) }
-                }
-            } catch {
-                return
-            }
+    /// Reads control lines until the end of standard input, each handled in its own child task so a slow command never
+    /// holds back the next one (`ControlLoop`, counted in the runtime's census).
+    private static func readControl(_ controller: HostController, census: ResourceCensus) async {
+        await ControlLoop.run(lines: FileHandle.standardInput.bytes.lines, census: census) { line in
+            await controller.handle(line: line)
         }
     }
 

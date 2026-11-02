@@ -56,14 +56,18 @@ package struct SendContext: Sendable {
 
     /// The account's identity session, which a room created with addresses takes its identity server credentials from.
     package let identity: IdentityReach
+    /// The census of the account's composition (backbone 6.4), where decrypt-for-upload counts its open file and the
+    /// chunks it holds.
+    package let census: ResourceCensus
 
-    /// A context from its parts.
+    /// A context from its parts; a composition passes its own `census`, the default is a census nobody reads.
     package init(
         device: OwnDevice, sender: any RequestSender, transfers: any TransferSender, facts: any RoomFactsSource, encryption: EncryptionService,
         verification: VerificationService, custody: any SendCustody, readers: ReaderPool, feed: ChangeFeed, staging: URL, temporary: TemporaryPlaintextRoot,
         uploadLimit: any UploadLimitSource, versions: any SupportedVersionsReading, homeserverClock: any HomeserverClock, time: TimeSource,
-        identity: IdentityReach = .notComposed
+        identity: IdentityReach = .notComposed, census: ResourceCensus = .standalone()
     ) {
+        self.census = census
         self.device = device
         self.sender = sender
         self.transfers = transfers

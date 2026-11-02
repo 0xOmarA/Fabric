@@ -20,12 +20,16 @@ internal import SQLite3
     private var finalized: StatementLifecycle = .live
     /// Where the statement is in its run; the step that starts a run counts as one executed statement.
     private var run: StatementRun = .ready
+    /// Where the statement is counted as live, from here until `finalize()` (backbone 6.4).
+    private let counting: SQLiteCounting
 
-    /// Wraps a statement prepared on `connection`, whose work joins `ledger`.
-    init(handle: OpaquePointer, connection: OpaquePointer, ledger: SQLiteWorkLedger) {
+    /// Wraps a statement prepared on `connection`, whose work joins `ledger` and which counts as live in `counting`.
+    init(handle: OpaquePointer, connection: OpaquePointer, ledger: SQLiteWorkLedger, counting: SQLiteCounting) {
         unsafe self.handle = handle
         unsafe self.connection = connection
         self.ledger = ledger
+        self.counting = counting
+        counting.statementPrepared()
     }
 
     /// The number of parameters the SQL declares.
@@ -136,6 +140,7 @@ internal import SQLite3
         endRun()
         finalized = .finalized
         unsafe sqlite3_finalize(handle)
+        counting.statementFinalized()
     }
 
     /// Ends the current run: moves the statement's SQLite counters into the ledger (each is reset on read, so a
