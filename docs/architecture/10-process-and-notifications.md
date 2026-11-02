@@ -1550,12 +1550,12 @@ one transaction and took 1.8 s to rank (backbone 9.1, BB-A22).
 |------|--------|
 | Classification | `ArrivalClass.catchUp` from 1.3.4; `live` candidates are never limited and are presented in their own segment. |
 | Too old | Known clamped age > 7 days → `suppressed(.tooOld)`. Unknown age is never "too old". |
-| Final segment (ranking) | Over every `pendingCatchUp` candidate of the account plus the final segment's: rooms ranked by their best candidate (highlight, then two-member rooms, then newest); in each room, candidates ordered by highlight, then newest stream order; individual slots granted while the room has fewer than 3 individual notifications in the episode, the candidate's age is ≤ 24 h or unknown, and the episode has granted fewer than 20; every other candidate is summarised. The whole response is ranked at once, so neither the server's room order nor the segment boundary can demote a mention or a DM (round 2: R2-INTEGRITY-07). |
+| Final segment (ranking) | Over every `pendingCatchUp` candidate of the account plus the final segment's: rooms ranked by their best candidate (highlight, then two-member rooms, then newest); in each room, candidates ordered by highlight, then newest stream order; individual slots granted while the room has fewer than 3 individual notifications in the episode (a grant held for its sender's device list counts, 1.7.6), the candidate's age is ≤ 24 h or unknown, and the episode has granted fewer than 20; every other candidate is summarised. The whole response is ranked at once, so neither the server's room order nor the segment boundary can demote a mention or a DM (round 2: R2-INTEGRITY-07). |
 | Gap-fill pages of an episode | Individual slots only for highlights, within the same per-room 3 and episode 20; every other catch-up candidate joins its room's summary. Older events therefore never appear individually beside a summary of newer ones, and N busy rooms cost at most the episode's 20 individual notifications, not 3 per page (round 2: R2-NOTIFICATIONS-03). |
 | Other fetched placements (no episode: a visible-gap page, bootstrap chunk, island merge, a gap fill created outside an episode) | Per transaction: individual slots only for highlights and two-member rooms, at most 3 per room; everything else summarised; never a sound. |
 | Summary | One per room and generation, identifier `s.<room>.<generation>`: "N new messages in <room>" (with "including M mentions" when `highlights > 0`, and "More messages" when `more = unfilledGap`), silent, `.passive`. A summarised candidate joins the room's current generation while its state is `shown` and records the presented row's new revision in `summary_rev`; when the row is `withdrawn` or `dismissed` (or absent: the room never had one), it starts generation + 1 with `counted` reset, so a dismissed summary is never updated and never swallows a later episode (round 2: R2-NOTIFICATIONS-05, R2-INTEGRITY-06). The generation counter lives in the never-pruned `notify_summary` row (1.7.1). A dismissal the reconciler learns only after more candidates joined is resolved in its record transaction: the candidates whose `summary_rev` is above the revision the OS was given move to generation + 1, which is presented (1.8.3), so nothing decided in that window is lost (round 3: R3-NOTIFICATIONS-08). Receipts covering summarised candidates decrement `counted` of their generation; at 0 the summary is withdrawn; partial coverage updates it silently. |
 | Exempt | Invites, rings, missed calls and alerts are always individual and never count against a cap. |
-| Sound | One per episode: at the final segment, the best individual catch-up present sounds (highlight with sound first, then other sound) if the episode's sound is unused, which includes "no live present of this response sounded" (step 9); a gap-fill page may use it only for a highlight. Summaries never sound. |
+| Sound | One per episode: at the final segment, the best individual catch-up present sounds (highlight with sound first, then other sound) if the episode's sound is unused, which includes "no live present of this response sounded" (step 9); a gap-fill page may use it only for a highlight. Summaries never sound. A present held for its sender's device list (1.7.6) takes the sound its grant was given when it is posted. |
 
 #### 1.7.6 Late decryption, placeholders and missing context
 
@@ -1636,13 +1636,19 @@ one transaction and took 1.8 s to rank (backbone 9.1, BB-A22).
   changes the slots and budget the ranking grants. If it is granted an
   individual present while its sender's list waits for a query, the present
   waits in `awaitingContext` with the grant (a summarised one waits for
-  nothing: a summary carries no authenticity). Its view takes no sound in the
-  ranking, so the episode's one sound goes to a present posted now, and the
-  held present is silent. It is released as a live one is, by the sender's
-  settled list or after the 30 s context grace, whose `LedgerDeadlines`
-  deadline the `awaitingContext` row gives it whether or not the query ever
-  completes, and it is presented individually with the authenticity it has
-  then.
+  nothing: a summary carries no authenticity). The held grant counts against
+  its room's allowance of 3 per episode as a posted one does, so a later page
+  or late highlight of the same episode never gives that room a fourth. Its
+  view keeps its sound in the ranking, and when the ranking gives it the
+  episode's one sound, the owner's `LedgerMemory` remembers that and the held
+  present takes the sound when it is posted (unless another present of that
+  transaction sounds): the wait delays the catch-up's one sound, never loses
+  it or moves it to another present. A previous owner's held grant is posted
+  silently, as its other inherited candidates are (CR-W7-12). It is released
+  as a live one is, by the sender's settled list or after the 30 s context
+  grace, whose `LedgerDeadlines` deadline the `awaitingContext` row gives it
+  whether or not the query ever completes, and it is presented individually
+  with the authenticity it has then.
 - The same wait for a late key: a shown placeholder whose event decrypts while
   its sender's device list waits for a query and reads `notCrossSigned` (a key
   that came over Olm from a device the store does not hold yet, EI 1.16

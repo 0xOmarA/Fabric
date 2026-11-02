@@ -30,19 +30,54 @@ struct ComposedAccountUnit {
     let writer: FencedWriter
     /// Reader connections.
     let readers: ReaderPool
+    /// The writer's change feed.
+    let feed: ChangeFeed
+    /// The composition's notification ledger, whose owner memory `LedgerDeadlines` reads.
+    let ledger: NotificationLedger
     /// EI's ingest over the production sources.
     let ingest: CryptoIngest
+    /// The intent creator of EI's kinds.
+    let creator: IntentCreator
 
     /// A fresh store, bound and with an Olm account.
     static func make() async throws -> ComposedAccountUnit {
         let store = StoreLocation(root: FabricPaths(root: try TestScratch.newFolder(named: "composed")), account: own.account)
+        _ = try AccountStoreFile.create(store, modules: try composition().modules, creator: .app)
+        let unit = try await open(store)
+        let creator = unit.creator
+        try await unit.write(.commandImport(TraceID.random())) { txn throws(StoreFailure) in
+            try RawBinding.insert(in: &txn)
+            try txn.execute(UnitDeviceSince.set, Int64(1_000), effect: .bookkeeping)
+            _ = try KeyMaintenance(creator: creator).createAccount(for: own, in: &txn)
+        }
+        return unit
+    }
+
+    /// The same store under a new owner: this owner's lease is released, and the next one's composition starts with an
+    /// empty ledger memory, as a new process's does.
+    func reopened() async throws -> ComposedAccountUnit {
+        await writer.release()
+        return try await Self.open(store)
+    }
+
+    /// Releases the owner's lease.
+    func release() async {
+        await writer.release()
+    }
+
+    /// The projections a running account registers.
+    private static func composition() throws -> AccountComposition {
         let words = ProjectionVocabulary(spoiler: "spoiler", hiddenSpoiler: "hidden", quote: "quote", codeBlock: "code", listItem: "item")
-        let composition = try AccountComposition(
-            device: own, homeserverClock: ObservedHomeserverClock(continuous: ManualClock()), vocabulary: words, access: .member)
-        _ = try AccountStoreFile.create(store, modules: composition.modules, creator: .app)
+        return try AccountComposition(device: own, homeserverClock: ObservedHomeserverClock(continuous: ManualClock()), vocabulary: words, access: .member)
+    }
+
+    /// Acquires `store` and builds its writer, readers and ingest over a fresh composition.
+    private static func open(_ store: StoreLocation) async throws -> ComposedAccountUnit {
+        let composition = try composition()
         let keys = FixtureSealingKey()
         let lease = try await FileLeaseAcquirer(modules: composition.modules).acquire(store, as: .app, wait: .immediate)
-        let writer = try FencedWriter(store: store, lease: lease, registry: composition.registry, sealing: keys, feed: ChangeFeed())
+        let feed = ChangeFeed()
+        let writer = try FencedWriter(store: store, lease: lease, registry: composition.registry, sealing: keys, feed: feed)
         let readers = try ReaderPool(store: store, connections: ReaderCount(1), profile: .host, sealing: keys)
         var kinds = IntentKindRegistry()
         let sender = UnreachableServer()
@@ -54,19 +89,14 @@ struct ComposedAccountUnit {
         try kinds.register(RepairChannelKind(device: own, sender: sender, custody: custody, tracker: DeviceTracker(creator: IntentCreator(kinds: kinds))))
         try kinds.register(RequestKeyKind(device: own, sender: sender, custody: custody))
         let creator = IntentCreator(kinds: kinds)
-        let unit = ComposedAccountUnit(
-            store: store, writer: writer, readers: readers,
+        return ComposedAccountUnit(
+            store: store, writer: writer, readers: readers, feed: feed, ledger: composition.ledger,
             ingest: CryptoIngest(
                 device: own, creator: creator,
                 sources: DecryptionSources(
                     events: StoredEncryptedEvents(), membership: HistoryVisibilityMembership(account: me), relevance: LedgerRelevance(),
-                    backup: NoKeyBackup())))
-        try await unit.write(.commandImport(TraceID.random())) { txn throws(StoreFailure) in
-            try RawBinding.insert(in: &txn)
-            try txn.execute(UnitDeviceSince.set, Int64(1_000), effect: .bookkeeping)
-            _ = try KeyMaintenance(creator: creator).createAccount(for: own, in: &txn)
-        }
-        return unit
+                    backup: NoKeyBackup())),
+            creator: creator)
     }
 
     /// Runs `body` in one write of `origin`.

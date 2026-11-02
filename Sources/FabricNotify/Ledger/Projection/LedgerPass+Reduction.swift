@@ -205,8 +205,10 @@ extension LedgerPass {
         return decided
     }
 
-    /// Presents a catch-up candidate's held individual grant (PN 1.7.6), silently: its ranking gave the episode's sound
-    /// to a present it could post at once. With delivery off it is suppressed instead.
+    /// Presents a catch-up candidate's held individual grant (PN 1.7.6), with the episode's sound when its ranking gave
+    /// it that sound and this owner made the ranking (a previous owner's held grant is posted silently, CR-W7-12), so
+    /// waiting for the list delays the catch-up's one sound but never loses it. With delivery off it is suppressed
+    /// instead.
     mutating func presentHeldGrant(
         _ row: CandidateRow, event: StoredEvent, sender: UserId, evaluation: LedgerEvaluation, presentation: NotifyPresentation, facts: RoomPushFacts,
         in txn: inout WriteTransaction
@@ -215,7 +217,8 @@ extension LedgerPass {
             return .suppressed(.deviceDeliveryOff)
         }
         try recordDecision(row, evaluation: evaluation, presentation: presentation, in: &txn)
-        try draftPresent(row, event: event, sender: sender, evaluation: evaluation, presentation: presentation, facts: facts, claim: .silent, in: &txn)
+        let claim: SoundClaim = memory.grantSounds(row.key) ? .heldGrant(presentation.sound) : .silent
+        try draftPresent(row, event: event, sender: sender, evaluation: evaluation, presentation: presentation, facts: facts, claim: claim, in: &txn)
         return .shown(.individual)
     }
 
