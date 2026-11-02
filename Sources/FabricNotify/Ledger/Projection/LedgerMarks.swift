@@ -18,6 +18,8 @@ struct LedgerMarks {
     let healthRooms: Set<RoomId>
     /// Whether the account-wide account data changed (the ignored-user list and the invite permission among it).
     let ignoredUsersChanged: Bool
+    /// Whose trust inputs changed (a device list applied, a device stored, a recorded sender upgraded, EI 1.14, 1.16).
+    let trust: TrustMarks
 
     /// Reads `dirty`.
     init(_ dirty: DirtySet) {
@@ -48,6 +50,7 @@ struct LedgerMarks {
         contextRooms = context
         healthRooms = health
         ignoredUsersChanged = dirty.scopes(of: .accountData).contains(.account)
+        trust = TrustMarks(dirty.scopes(of: .trust))
     }
 
     /// The rooms the scopes of `kinds` lie in.
@@ -61,5 +64,33 @@ struct LedgerMarks {
                     return room
                 }
             })
+    }
+}
+
+/// The users a transaction's `trust` marks name, for the messages held for their senders' device lists (PN 1.7.6).
+struct TrustMarks: Equatable {
+    /// The users named one by one.
+    let users: Set<UserId>
+    /// Whether an account-wide mark changed every user's.
+    let accountWide: Bool
+
+    /// Reads the `trust` scopes of a dirty set; room and event scopes name no user.
+    init(_ scopes: Set<DirtyScope>) {
+        var users = Set<UserId>()
+        for case .user(let user) in scopes {
+            users.insert(user)
+        }
+        self.users = users
+        accountWide = scopes.contains(.account)
+    }
+
+    /// Whether a change of `user`'s trust inputs is marked.
+    func names(_ user: UserId) -> Bool {
+        accountWide || users.contains(user)
+    }
+
+    /// Whether no user's trust inputs changed.
+    var isEmpty: Bool {
+        !accountWide && users.isEmpty
     }
 }

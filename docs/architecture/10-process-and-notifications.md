@@ -1317,7 +1317,8 @@ package enum CandidateState: Sendable, Equatable {
     /// Undecryptable live candidate within its decryption grace, or one whose envelope decision
     /// was silent.
     case awaitingDecryption
-    /// Evaluation was undetermined; a context fetch is enqueued.
+    /// Evaluation was undetermined, and a context fetch is enqueued; or a live decrypted message reads as
+    /// `notCrossSigned` while its sender's device list waits for a query (1.7.6).
     case awaitingContext
     /// Catch-up candidate placed by a sync segment that does not advance the sync position; the
     /// position-advancing segment of a response from the same position decides its presentation
@@ -1608,6 +1609,20 @@ one transaction and took 1.8 s to rank (backbone 9.1, BB-A22).
   preferred to a missed one, and the event is logged at `notice`. A catch-up
   candidate in `awaitingContext` at its final segment is ranked with its
   provisional decision.
+- Sender's device list pending: a live decrypted message whose authenticity
+  reads `notCrossSigned` while its sender's device list is followed and
+  `neverQueried` or `dirty` (EI 1.14) is not decided yet, because the sending
+  device may simply not be stored (its recorded sender is upgraded when the
+  list arrives, EI 1.16 step 4) or its signatures may be out of date: posting
+  then would give a message from an identityless or cross-signed device the
+  1.7.10 sentence for good. It waits in `awaitingContext` (no state fetch: EI's
+  query loop already has the list queued). The transaction that changes the
+  sender's trust inputs (`trust` for the user, or for the account) re-evaluates
+  it once the list is settled (`fresh` or `failing`), and it is presented with
+  the authenticity that list gives; after the 30 s context grace without it,
+  it is presented with the authenticity it has then (`notCrossSigned`, the
+  strict reading). A catch-up candidate does not wait: it is ranked at its
+  final segment as above.
 
 #### 1.7.7 Gap evaluation
 
@@ -1858,7 +1873,9 @@ edit too; the stricter of the two applies (`notCrossSigned` over
 The owner is named by user ID, which no display name can imitate; the
 `SessionOwner` also carries DC's label, which W14.14 may show where DESIGN
 3.27 allows. A placeholder whose event decrypts later takes the exception of
-its decryption in its silent update (1.7.6). A posted notification keeps its
+its decryption in its silent update (1.7.6). A live message is not posted with
+`notCrossSigned` while its sender's device list is still being queried: it
+waits for the list, bounded by the context grace (1.7.6). A posted notification keeps its
 exception when trust changes later: an update (an edit, a resolved sender
 name) is built from the authenticity its posted text carries, made stricter
 only by an encrypted edit's own, so a `messageFromUnverifiedDevice`
