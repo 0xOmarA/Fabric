@@ -1030,8 +1030,8 @@ package protocol MCPHandler: Sendable {
     /// One page of the prompt listing, and one prompt (`-32602` for an unknown name).
     func listPrompts(for peer: PeerContext, page: ListPage) async throws(MCPFault) -> PromptListing
     func getPrompt(_ get: PromptGetRequest, for peer: PeerContext) async throws(MCPFault) -> PromptResult
-    /// Changes a listen stream or legacy session asked for.
-    func changes(for peer: PeerContext, interest: ChangeInterest) async -> AsyncStream<ServerChange>
+    /// Changes a listen stream or legacy session asked for: a tracked stream (BB 3.7, CR-W13-73).
+    func changes(for peer: PeerContext, interest: ChangeInterest) async -> TrackedStream<ServerChange>
 }
 
 /// Who is on the connection, as Fabric measured it. Deliberately nothing the client declares and nothing that
