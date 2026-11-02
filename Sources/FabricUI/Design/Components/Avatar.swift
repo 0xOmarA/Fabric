@@ -1,4 +1,5 @@
 package import AppKit
+package import FabricProtocol
 package import Foundation
 
 /// What an avatar shows (DESIGN.md C28).
@@ -47,6 +48,43 @@ nonisolated package enum PresenceMark: Sendable, Hashable, CaseIterable {
     case online
     /// `unavailable`: a ring of the same size.
     case away
+}
+
+/// Whose presence an avatar would show, and what Fabric knows of it (DESIGN.md C29's source rules).
+nonisolated package enum PresenceSource: Sendable, Hashable {
+    /// Another person, with the presence the runtime holds for them; nil while none was ever received (a server with
+    /// presence off).
+    case person(PresenceState?)
+    /// The account's own avatar, with its presence and the Show When I'm Online setting.
+    case ownAccount(PresenceState?, PresenceSharing)
+    /// Any avatar shown to a guest account, which receives no presence (owner decision 13).
+    case guestAccount
+}
+
+/// The Show When I'm Online setting, as the account's own avatar reads it.
+nonisolated package enum PresenceSharing: Sendable, Hashable {
+    /// Others see the account's presence, and so does its own avatar.
+    case shown
+    /// The account hides its presence; its own avatar shows none.
+    case hidden
+}
+
+extension PresenceMark {
+    /// The mark `source` draws (C29): `online` fills, `unavailable` rings; `offline`, presence never received, a state
+    /// a later spec adds, the account's own avatar while it hides its presence, and every avatar a guest sees draw
+    /// nothing and cut no hole.
+    package init?(_ source: PresenceSource) {
+        let state: PresenceState?
+        switch source {
+        case .person(let presence), .ownAccount(let presence, .shown): state = presence
+        case .ownAccount(_, .hidden), .guestAccount: state = nil
+        }
+        switch state {
+        case .online: self = .online
+        case .unavailable: self = .away
+        case .offline, .unknown, nil: return nil
+        }
+    }
 }
 
 /// What a corner badge shows (C28).
@@ -263,7 +301,7 @@ package final class AvatarView: NSView {
     package private(set) var content: AvatarContent = .personMonogram(userID: "", name: nil)
     /// What overlaps its bottom trailing corner.
     package var mark: AvatarMark = .none {
-        didSet { if mark != oldValue { update() } }
+        didSet { if mark != oldValue { updateMark() } }
     }
     /// The locale initials are uppercased in.
     package var locale = Locale.current {
@@ -367,10 +405,24 @@ package final class AvatarView: NSView {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         defer { CATransaction.commit() }
-        let appearance = DesignAppearance(effectiveAppearance, contrast: contrast)
         tile.frame = bounds
         tile.cornerRadius = cornerRadius
         tile.contents = Self.image(of: content, side: side, locale: locale)
+        applyMark()
+    }
+
+    /// Applies a new mark alone (C29: a presence change redraws the mark's layer and the tile's cut-out, never the
+    /// tile's image, and lays nothing out), so a presence update for one person costs no row any layout.
+    private func updateMark() {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        defer { CATransaction.commit() }
+        applyMark()
+    }
+
+    /// Applies the mark and the cut-out to the layers; the tile's image stays.
+    private func applyMark() {
+        let appearance = DesignAppearance(effectiveAppearance, contrast: contrast)
         if let hole = cutOut {
             let mask = CAShapeLayer()
             let path = CGMutablePath()

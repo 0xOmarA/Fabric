@@ -155,6 +155,8 @@ package final class TextStateView: NSView {
 /// small push buttons one per line in C32's tone appearance (`PaneTone`: Dark Aqua on the dark pane, in light as well).
 /// Top-aligned 24 pt under the list header, 24 pt from each side. No padlock.
 package final class ListStateView: NSView {
+    /// The full form's symbol, nil for the short form: 2.8's encryption rule reads it (no state shows `lock`).
+    package let symbol: SymbolName?
     /// The views from top to bottom.
     private let stack: [(view: NSView, gap: CGFloat)]
     /// Keeps the buttons' targets alive.
@@ -162,6 +164,7 @@ package final class ListStateView: NSView {
 
     /// The short form: one line.
     package init(line: String, appearance: DesignAppearance) {
+        symbol = nil
         stack = [(stateLabel(line, role: .listEmptyLine, colour: .theme(.listMeta), appearance: appearance, lines: 1), 0)]
         super.init(frame: CGRect(x: 0, y: 0, width: 260, height: 120))
         configure(label: line)
@@ -169,6 +172,7 @@ package final class ListStateView: NSView {
 
     /// The full form.
     package init(symbol: SymbolName, title: String, body: String, actions: [StateAction] = [], appearance: DesignAppearance) {
+        self.symbol = symbol
         let image = NSImageView(image: FabricSymbol.image(SymbolUse(symbol, MetricToken.listEmptySymbol.numbers[0])) ?? NSImage())
         image.contentTintColor = FabricColor.color(.theme(.listMeta), contrast: ContrastSetting(appearance))
         image.setAccessibilityElement(false)

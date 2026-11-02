@@ -21,11 +21,11 @@ nonisolated package struct FabricTheme: Codable, Equatable, Sendable {
     /// 2.6.13's limits for the field, the list pane, the selected row and dark content.
     package let driftLimits: ThemeDriftLimits
 
-    /// The theme every view draws with. There is no setter: a theme is chosen by no one (2.7, principle 18); tests
-    /// that swap one in pass it to the drawing they check.
-    package static var current: FabricTheme {
-        .aubergine
-    }
+    /// The theme every view draws with: Aubergine. No setting, menu or person chooses it (2.7, principle 18). A check
+    /// that proves the theme is data (`themeIsDataOnly`, 2.7.5) binds a test theme for one drawing with
+    /// `FabricTheme.$current.withValue(_:operation:)`, so every view built and drawn inside it reads that record, and
+    /// everything outside it still reads Aubergine.
+    @TaskLocal package static var current: FabricTheme = .aubergine
 
     /// The four values of a theme colour role.
     package func colour(_ role: ThemeColourRole) -> AppearanceValues<SRGBValue?> {

@@ -53,6 +53,25 @@ package struct BannerText {
     }
 }
 
+/// Whether a banner card speaks when it is shown (C37, 3.20.7): the conversation card's status banner announces its
+/// title once at high priority; the same view as a Settings pane's banner row stays silent, since the pane's own
+/// content says what the row does.
+@MainActor
+package enum BannerAnnouncement {
+    /// Never announced.
+    case silent
+    /// Announced through `poster` the first time the card is in a window, and never again for this card.
+    case onceWhenShown(any AccessibilityPosting)
+}
+
+/// Whether a banner's one announcement has been made.
+private enum BannerAnnouncementState {
+    /// Not yet.
+    case pending
+    /// Made, or never to be made.
+    case done
+}
+
 /// The tier-3 banner card of C37: a 12 pt continuous-corner rectangle in the kind's fill, the glyph at 20 pt, the
 /// title in 13 pt Bold `bodyText`, the body in 13/18 pt `bodyText`, an optional quote in 12.5/17 pt `metaText`, system
 /// push buttons trailing (never glass, no key equivalent, so a banner never takes Return from the composer), and an
@@ -81,11 +100,23 @@ package final class BannerCardView: NSView {
     /// Where the glyph's ink lies in its image (y up), so the glyph is placed by what it draws: the image is wider and
     /// taller than its ink by the symbol's own padding.
     private let glyphInk: CGRect?
+    /// Whether and through what the card announces itself.
+    private let announcement: BannerAnnouncement
+    /// Whether the card's one announcement is still to come.
+    private var announcementState: BannerAnnouncementState
 
-    /// A banner of `kind`.
-    package init(kind: BannerKind, text: BannerText, actions: [StateAction], close: StateAction?, contrast: ContrastSetting = .standard, appearance: DesignAppearance) {
+    /// A banner of `kind`; `announcement` says whether it speaks its title when first shown.
+    package init(
+        kind: BannerKind, text: BannerText, actions: [StateAction], close: StateAction?, contrast: ContrastSetting = .standard, appearance: DesignAppearance,
+        announcement: BannerAnnouncement = .silent
+    ) {
         self.kind = kind
         self.contrast = contrast
+        self.announcement = announcement
+        switch announcement {
+        case .silent: announcementState = .done
+        case .onceWhenShown: announcementState = .pending
+        }
         let appearance = DesignAppearance(appearance.appearance, contrast: contrast)
         titleLabel = stateLabel(text.title, role: .bannerTitle, colour: .fixed(.bodyText), appearance: appearance, lines: 2, alignment: .natural)
         bodyLabel = stateLabel(text.body, role: .bannerBody, colour: .fixed(.bodyText), appearance: appearance, lines: 3, alignment: .natural)
@@ -129,6 +160,17 @@ package final class BannerCardView: NSView {
     /// Top-left coordinates.
     override package var isFlipped: Bool {
         true
+    }
+
+    /// Announces the title at high priority the first time the card goes into a window (3.20.7: once per fact; the
+    /// host makes one card per fact). Moving between windows, re-laying out and appearance changes say nothing more.
+    override package func viewWillMove(toWindow newWindow: NSWindow?) {
+        super.viewWillMove(toWindow: newWindow)
+        guard newWindow != nil, case .pending = announcementState, case .onceWhenShown(let poster) = announcement else {
+            return
+        }
+        announcementState = .done
+        poster.announce(titleLabel.stringValue, from: self)
     }
 
     /// Below this width the buttons move under the text (`bannerButtonsMoveUnderTheTextWhenNarrow`).

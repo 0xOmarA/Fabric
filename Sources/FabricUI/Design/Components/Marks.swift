@@ -1,5 +1,5 @@
 package import AppKit
-internal import FabricPresentation
+package import FabricPresentation
 
 /// The row a list mark is drawn on (C29): marks keep their list colours on the pane and the hover pill; on the
 /// selected row every mark in a list colour takes the selected pair, and while the window is not key the receded
@@ -33,6 +33,27 @@ nonisolated package enum CountPillStyle: Sendable, Hashable, CaseIterable {
             return true
         }
         return false
+    }
+}
+
+/// What a list row's count slot shows for a room (DESIGN.md 3.4.4, C29): the highlight count with "@" while the
+/// room has highlights, otherwise its notification count, and no pill for a room that is unread with neither (a
+/// quiet unread or a marked-unread room shows its dot instead, [C34]).
+nonisolated package enum CountMark: Sendable, Hashable {
+    /// No pill.
+    case none
+    /// The notification count.
+    case count(Int)
+    /// The highlight count, led by "@".
+    case mention(Int)
+
+    /// The mark of a room's badge, which DC's counts decide (`RoomBadge`).
+    package init(_ badge: RoomBadge) {
+        switch badge {
+        case .highlight(let count): self = .mention(count.value)
+        case .notify(let count): self = .count(count.value)
+        case .quiet, .markedUnread, .none, .notCounted: self = .none
+        }
     }
 }
 
@@ -117,6 +138,15 @@ package final class CountPillView: NSView {
 
     /// The gap between `at` and the count.
     package static let atGap: CGFloat = 1.5
+
+    /// Shows a room's count mark (3.4.4's rule): a mention pill, a count pill, or nothing.
+    package func show(_ mark: CountMark) {
+        switch mark {
+        case .none: update(count: 0, isMention: false)
+        case .count(let count): update(count: count, isMention: false)
+        case .mention(let count): update(count: count, isMention: true)
+        }
+    }
 
     /// Shows a new count; the change crossfades in production over `quick`.
     package func update(count: Int, isMention: Bool) {
