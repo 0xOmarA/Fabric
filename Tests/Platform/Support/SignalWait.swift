@@ -1,5 +1,6 @@
 import Dispatch
 import Foundation
+import System
 
 /// Waiting on signals only, never on a clock (DESIGN.md 4.2: "on-screen waits are on signals"; the owner's test
 /// rules): a check that needs another process to have done something waits for the file-system event that process's
@@ -26,16 +27,16 @@ enum SignalWait {
     static func until<Value>(
         _ watched: URL, orExitOf pid: Int32, _ ready: () throws(PlatformCheckError) -> Value?
     ) async throws(PlatformCheckError) -> Value? {
-        let handle: FileHandle
+        let descriptor: FileDescriptor
         do {
-            handle = try FileHandle(forReadingFrom: watched)
+            descriptor = try FileDescriptor.open(FilePath(watched.path(percentEncoded: false)), .readOnly, options: [.eventOnly])
         } catch {
             throw .fileFailed("cannot watch \(watched.path(percentEncoded: false)): \(error)")
         }
         let queue = DispatchQueue(label: "app.fabric.platform.signal-wait")
         let (events, continuation) = AsyncStream<Event>.makeStream()
         let changes = DispatchSource.makeFileSystemObjectSource(
-            fileDescriptor: handle.fileDescriptor, eventMask: [.write, .extend, .rename, .link], queue: queue)
+            fileDescriptor: descriptor.rawValue, eventMask: [.write, .extend, .rename, .link], queue: queue)
         changes.setEventHandler { continuation.yield(.changed) }
         let exit = DispatchSource.makeProcessSource(identifier: pid, eventMask: .exit, queue: queue)
         exit.setEventHandler { continuation.yield(.exited) }
@@ -45,7 +46,7 @@ enum SignalWait {
             changes.cancel()
             exit.cancel()
             continuation.finish()
-            try? handle.close()
+            try? descriptor.close()
         }
         if let value = try ready() {
             return value

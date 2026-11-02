@@ -26,7 +26,12 @@ extension PlatformChecks {
             let bundle = try ScratchBundle.assemble(backend: .platformCalls)
             let folder = try Repository.runFolder(named: "glass")
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            let shell = try await GlassProbeShell.open(bundle)
+            let opened = await Result { () async throws(PlatformCheckError) in try await GlassProbeShell.open(bundle) }
+            guard case .success(let shell) = opened else {
+                bundle.discard()
+                _ = try opened.get()
+                return
+            }
             var run = GlassRun(driver: driver, shell: shell, folder: folder)
 
             // Act
@@ -156,7 +161,7 @@ struct GlassRun {
         var sizes: [String] = []
         for size in [SidebarIconSize.small, .medium, .large] {
             _ = try await driver.change(.sidebarIconSize(size))
-            let facts = try await shell.perform("settle", argument: "rowSize=\(size.rawValue.lowercased())")
+            let facts = try await shell.perform("settle", argument: "sidebarSize=\(size.rawValue.lowercased())")
             sizes.append("\(size.rawValue): \(facts.values["rowSize"] ?? "")")
         }
         answers.append(ProbeAnswer.rowSizes(sizes))
@@ -320,7 +325,12 @@ struct GlassProbeShell {
             throw .processFailed("LaunchServices could not open the glass shell: \(error)")
         }
         let shell = GlassProbeShell(bundle: bundle, pid: application.processIdentifier)
-        _ = try await shell.record("the glass shell's window") { $0.kind == .glassShellShown }
+        do {
+            _ = try await shell.record("the glass shell's window") { $0.kind == .glassShellShown }
+        } catch {
+            application.terminate()
+            throw error
+        }
         return shell
     }
 
@@ -345,6 +355,9 @@ struct GlassProbeShell {
         DistributedNotificationCenter.default().postNotificationName(
             Notification.Name("\(ScratchBundle.identifier).probe.glass"), object: nil, userInfo: info, deliverImmediately: true)
         let record = try await record("the glass shell's \(command) \(argument ?? "")") { $0.kind == .glassShellChanged && $0.token == token }
+        guard record.values["settled"] == "yes" else {
+            throw .driverFailed("the glass shell never reached \(command) \(argument ?? "") within its frame budget: \(record.values)")
+        }
         return ShellFacts(values: record.values)
     }
 

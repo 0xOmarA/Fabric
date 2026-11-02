@@ -15,7 +15,7 @@ internal import os
 /// ticked after it: every wait is on a signal (a notification, the window's state, a frame), never on time.
 /// `appearance` (`light`, `dark`), `sidebar` (`shown`, `hidden`), `fullScreen` (`on`, `off`), `notKey` and `key` (a
 /// helper panel takes and gives back key), `settle` (`reduceTransparency=on`, `increaseContrast=off`, `glassTint=1`,
-/// `rowSize=small`, comma-separated: what the system must report before the facts are taken), `resize` (a width),
+/// `sidebarSize=small`, comma-separated: what the system must report before the facts are taken), `resize` (a width),
 /// `space` (`on`, `off`: a fixed space between Show Sidebar and Back and Forward) and `quit`.
 @MainActor
 struct GlassShellRole {
@@ -230,7 +230,7 @@ final class GlassShell: NSObject, NSToolbarDelegate {
                     return
                 }
                 self.onFirstVisible = nil
-                self.frames?.wait(until: { true }) { report(self.facts()) }
+                self.frames?.wait(until: { true }) { _ in report(self.facts()) }
             }
         }
         window.center()
@@ -277,13 +277,15 @@ final class GlassShell: NSObject, NSToolbarDelegate {
         case .unknown:
             condition = { true }
         }
-        frames?.wait(until: condition) { [weak self] in
+        frames?.wait(until: condition) { [weak self] settled in
             guard let self else {
                 return
             }
             self.state.update(keyState: self.window.isKeyWindow ? .key : .notKey)
             self.window.displayIfNeeded()
-            report(self.facts())
+            var values = self.facts()
+            values["settled"] = settled ? "yes" : "no"
+            report(values)
         }
     }
 
@@ -314,7 +316,7 @@ final class GlassShell: NSObject, NSToolbarDelegate {
         case .reduceTransparency(let on): NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency == on
         case .increaseContrast(let on): NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast == on
         case .glassTint(let amount): abs(UserDefaults.standard.double(forKey: "NSGlassTintAmount") - amount) < 0.001
-        case .rowSize(let size): rowTable.effectiveRowSizeStyle == size
+        case .sidebarSize(let mode): UserDefaults.standard.integer(forKey: "NSTableViewDefaultSizeMode") == mode
         }
     }
 
@@ -494,8 +496,9 @@ enum SettleExpectation {
     case increaseContrast(Bool)
     /// The Liquid Glass tint slider at this amount.
     case glassTint(Double)
-    /// The default row size the system's sidebar icon size gives.
-    case rowSize(NSTableView.RowSizeStyle)
+    /// The system's sidebar icon size as its global default holds it (`NSTableViewDefaultSizeMode`: 1 small, 2 medium,
+    /// 3 large). R15 then reads what the table makes of it, so the shell never waits for the answer it is asked about.
+    case sidebarSize(Int)
 
     /// The expectation written `key=value`.
     init?(_ text: String) {
@@ -511,12 +514,12 @@ enum SettleExpectation {
                 return nil
             }
             self = .glassTint(amount)
-        case "rowSize":
-            let sizes: [String: NSTableView.RowSizeStyle] = ["small": .small, "medium": .medium, "large": .large]
-            guard let size = sizes[parts[1]] else {
+        case "sidebarSize":
+            let modes = ["small": 1, "medium": 2, "large": 3]
+            guard let mode = modes[parts[1]] else {
                 return nil
             }
-            self = .rowSize(size)
+            self = .sidebarSize(mode)
         default:
             return nil
         }
@@ -525,15 +528,19 @@ enum SettleExpectation {
 
 /// Runs each waiting step once its condition holds and two display-link frames have ticked after that: the frames
 /// are the signal that what changed has been drawn (DESIGN.md 4.2), and every frame checks the conditions again, so a
-/// condition that holds is seen at the next frame, never after a wait on time.
+/// condition that holds is seen at the next frame, never after a wait on time. A condition still false after
+/// `frameBudget` frames ends its step as not settled, which the check reports as a failure: a setting the system
+/// never applies must fail the check, not hold the machine's quiet queue.
 @MainActor
 final class FrameWaiter: NSObject {
     /// One waiting step.
     private struct Step {
         /// What must hold.
         let condition: () -> Bool
-        /// What runs after.
-        let then: () -> Void
+        /// What runs after, told whether the condition held.
+        let then: (Bool) -> Void
+        /// Frames left before the step ends unsettled.
+        var budget: Int
         /// Frames still to tick once the condition held; nil while it does not hold yet.
         var framesLeft: Int?
     }
@@ -551,9 +558,13 @@ final class FrameWaiter: NSObject {
         super.init()
     }
 
-    /// Runs `then` once `condition` holds and two frames have ticked after it.
-    func wait(until condition: @escaping () -> Bool, then: @escaping () -> Void) {
-        steps.append(Step(condition: condition, then: then, framesLeft: nil))
+    /// The frames a condition may take to hold.
+    static let frameBudget = 1200
+
+    /// Runs `then(true)` once `condition` holds and two frames have ticked after it, or `then(false)` when it has not
+    /// held within `frameBudget` frames.
+    func wait(until condition: @escaping () -> Bool, then: @escaping (Bool) -> Void) {
+        steps.append(Step(condition: condition, then: then, budget: Self.frameBudget, framesLeft: nil))
         guard link == nil, let view else {
             return
         }
@@ -569,12 +580,17 @@ final class FrameWaiter: NSObject {
             var step = step
             if let left = step.framesLeft {
                 if left <= 1 {
-                    finished.append(step.then)
+                    finished.append { step.then(true) }
                     return nil
                 }
                 step.framesLeft = left - 1
             } else if step.condition() {
                 step.framesLeft = 2
+            } else if step.budget <= 0 {
+                finished.append { step.then(false) }
+                return nil
+            } else {
+                step.budget -= 1
             }
             return step
         }
