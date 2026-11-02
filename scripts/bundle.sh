@@ -6,9 +6,9 @@
 #   scripts/bundle.sh [assemble] [options]       assemble, sign and verify one bundle (the default command)
 #   scripts/bundle.sh agent-plist --output FILE [--channel C | --suite platform] [--identity-plist FILE]
 #                                                render the launch-agent plist alone and check it
-#   scripts/bundle.sh sign APP [--test-bundle --sign adhoc] [--identity-plist FILE]
+#   scripts/bundle.sh sign APP [--test-bundle --sign adhoc | --debuggable] [--identity-plist FILE]
 #                                                sign an existing bundle inside out, then verify it
-#   scripts/bundle.sh verify APP [--test-bundle] [--identity-plist FILE]
+#   scripts/bundle.sh verify APP [--test-bundle | --debuggable] [--identity-plist FILE]
 #                                                the post-signing checks alone
 #
 # Options:
@@ -24,18 +24,23 @@
 #                                  be signed ad hoc
 #   --sign identity|adhoc          identity (default): the Apple Development identity named by SHA-1 in
 #                                  Identity.plist; adhoc only together with --test-bundle
+#   --debuggable                   a gui-suite bundle whose hardened app also carries
+#                                  com.apple.security.get-task-allow, so heap and sample can read its agent (BB-A28's
+#                                  bundle variant, CR-W12-88); refused for every other bundle, and `sign` and `verify`
+#                                  take it only for a bundle whose Info.plist says FabricTestSuite gui
 #   --audit                        also assemble build/FabricAudit.app (own identifier, OSLogPreferences)
 #   --output DIR                   where bundles go (default build/ in the repository)
 #   --scratch-path DIR             SwiftPM build folder (default FABRIC_SCRATCH_PATH, else SwiftPM's own)
 #   --identity-plist FILE          Identity.plist to use (default Packaging/Identity.plist)
 #
 # Refusals (exit 1) happen before anything is built: ad-hoc signing without --test-bundle, --test-bundle for a
-# suite bundle, and a signing identity that `security find-identity -v -p codesigning` does not list as a valid
-# Apple Development identity (an untrusted or self-signed certificate is never valid there). After signing,
-# `codesign -dr -` must show the bundle identifier, `anchor apple generic`, the identity's leaf common name and
-# the developer intermediate's marker, and no `cdhash`, otherwise the bundle is removed and the run fails. An app signed
-# with the identity carries the hardened runtime and exactly the entitlements of Packaging/Fabric.entitlements (no
-# disable-library-validation, probe AA-P5); an ad-hoc unit-test bundle's app is not hardened (CR-W12-58, CR-W12-88).
+# suite bundle, --debuggable for anything but a gui-suite bundle, and a signing identity that
+# `security find-identity -v -p codesigning` does not list as a valid Apple Development identity (an untrusted or
+# self-signed certificate is never valid there). After signing, `codesign -dr -` must show the bundle identifier,
+# `anchor apple generic`, the identity's leaf common name and the developer intermediate's marker, and no `cdhash`,
+# otherwise the bundle is removed and the run fails. An app signed with the identity carries the hardened runtime and
+# exactly the entitlements of Packaging/Fabric.entitlements (no disable-library-validation, probe AA-P5), plus
+# get-task-allow when --debuggable; an ad-hoc unit-test bundle's app is not hardened (CR-W12-58, CR-W12-88).
 #
 # The last line of standard output of `assemble` is the path of the finished bundle.
 # Exit status: 0 done, 1 refused or failed, 64 bad arguments.
@@ -70,6 +75,7 @@ CONFIGURATION=release
 SUITE=""
 TEST_BUNDLE=0
 SIGN_MODE=identity
+DEBUGGABLE=0
 AUDIT=0
 OUTPUT="$REPO_ROOT/build"
 OUTPUT_FILE=""
@@ -82,6 +88,7 @@ while [[ $# -gt 0 ]]; do
         --suite) [[ $# -ge 2 ]] || usage "--suite needs a value"; SUITE="$2"; shift 2 ;;
         --test-bundle) TEST_BUNDLE=1; shift ;;
         --sign) [[ $# -ge 2 ]] || usage "--sign needs a value"; SIGN_MODE="$2"; shift 2 ;;
+        --debuggable) DEBUGGABLE=1; shift ;;
         --audit) AUDIT=1; shift ;;
         --output)
             [[ $# -ge 2 ]] || usage "--output needs a value"
@@ -107,6 +114,19 @@ if [[ "$SIGN_MODE" == adhoc && $TEST_BUNDLE -eq 0 ]]; then
 fi
 if [[ $TEST_BUNDLE -eq 1 && -n "$SUITE" ]]; then
     fail "--test-bundle is for unit-test bundles only; a $SUITE suite bundle is a real bundle"
+fi
+# --debuggable: only a gui-suite bundle signed with the identity, named by --suite for `assemble` and by the bundle's
+# own Info.plist for `sign` and `verify`. get-task-allow opens the process to any debugger, so a production bundle,
+# an ad-hoc unit-test bundle (not hardened, so readable already), the secrets-audit bundle and every other suite
+# bundle are refused it.
+if [[ $DEBUGGABLE -eq 1 ]]; then
+    DEBUGGABLE_SUITE=""
+    case "$COMMAND" in
+        assemble) DEBUGGABLE_SUITE="$SUITE" ;;
+        sign | verify) DEBUGGABLE_SUITE="$(plutil -extract FabricTestSuite raw -o - "$TARGET_APP/Contents/Info.plist" 2>/dev/null)" ;;
+    esac
+    [[ "$DEBUGGABLE_SUITE" == gui && $TEST_BUNDLE -eq 0 && $AUDIT -eq 0 ]] \
+        || fail "--debuggable is for gui-suite bundles only: get-task-allow lets any debugger read the process, which no production, unit-test or other suite bundle may carry"
 fi
 
 # resolve_identity: sets SIGNING_SHA1 and SIGNING_NAME from Identity.plist, or refuses the identity.
@@ -176,15 +196,30 @@ check_agent_plist() {
     fi
 }
 
+# app_entitlements_json: the entitlements an identity-signed app carries, as sorted compact JSON: exactly those of
+# Packaging/Fabric.entitlements, and for a debuggable gui-suite bundle (--debuggable) those plus
+# com.apple.security.get-task-allow, the one entitlement that lets heap and sample read the hardened agent's writable
+# memory for BB-A28's bundle variant (CR-W12-88). Signing and verification both read it, so they never disagree.
+app_entitlements_json() {
+    local json
+    json="$(plutil -convert json -o - "$ENTITLEMENTS")" || return 1
+    if [[ $DEBUGGABLE -eq 1 ]]; then
+        printf '%s' "$json" | jq -S -c '. + {"com.apple.security.get-task-allow": true}'
+    else
+        printf '%s' "$json" | jq -S -c .
+    fi
+}
+
 # sign_bundle APP IDENTIFIER: inside out, the frameworks, the agent-access helper (its own identifier
 # <identifier>.mcp, the hardened runtime and no entitlements, AA 3.2) and then the app, no timestamp. Signed with the
 # identity, the app carries the hardened runtime and exactly the entitlements of Packaging/Fabric.entitlements (backbone
 # 1.4, CR-W12-58, CR-W12-88): microphone, camera and location, which a hardened process is refused without, and no
-# disable-library-validation, which probe AA-P5 showed the re-signed WebRTC framework does not need. An ad-hoc
-# unit-test bundle's app is not hardened: library validation refuses an ad-hoc framework in an ad-hoc hardened process
-# (neither has a Team ID), so its WebRTC would not load.
+# disable-library-validation, which probe AA-P5 showed the re-signed WebRTC framework does not need. A debuggable
+# gui-suite bundle's app adds get-task-allow (app_entitlements_json), written to a file that lives only for the app's
+# `codesign` call. An ad-hoc unit-test bundle's app is not hardened: library validation refuses an ad-hoc framework in
+# an ad-hoc hardened process (neither has a Team ID), so its WebRTC would not load.
 sign_bundle() {
-    local app="$1" identifier="$2" signer framework
+    local app="$1" identifier="$2" signer framework granted="" signed=0
     local hardening=(--options runtime --entitlements "$ENTITLEMENTS")
     signer="$SIGNING_SHA1"
     if [[ "$SIGN_MODE" == adhoc ]]; then
@@ -200,8 +235,16 @@ sign_bundle() {
         codesign --force --sign "$signer" --identifier "$identifier.mcp" --options runtime --timestamp=none \
             "$app/Contents/Helpers/fabric-mcp" >/dev/null 2>&1 || fail "codesign failed on the fabric-mcp helper"
     fi
+    if [[ "$SIGN_MODE" != adhoc && $DEBUGGABLE -eq 1 ]]; then
+        granted="$(mktemp "${TMPDIR:-/tmp}/fabric-debuggable.XXXXXX")" || fail "cannot create the debuggable entitlements file"
+        app_entitlements_json | plutil -convert xml1 -o "$granted" - \
+            || { rm -f "$granted"; fail "cannot write the debuggable entitlements"; }
+        hardening=(--options runtime --entitlements "$granted")
+    fi
     codesign --force --sign "$signer" --identifier "$identifier" ${hardening[@]+"${hardening[@]}"} --timestamp=none "$app" \
-        >/dev/null 2>&1 || fail "codesign failed on $app"
+        >/dev/null 2>&1 && signed=1
+    [[ -n "$granted" ]] && rm -f "$granted"
+    [[ $signed -eq 1 ]] || fail "codesign failed on $app"
 }
 
 # verify_bundle APP: the post-signing checks of PN 1.2.2 and ES 1.12 step 8; fails naming the first violation.
@@ -247,11 +290,13 @@ check_requirement() {
 }
 
 # check_app_hardening APP: the app signed with the identity carries the hardened runtime (the `runtime` flag) and
-# exactly the entitlements of Packaging/Fabric.entitlements, compared as sorted JSON, so neither a missing one nor an
-# added one (disable-library-validation, allow-dyld-environment-variables, get-task-allow) passes; the app of an ad-hoc
-# unit-test bundle carries no hardened runtime, which would keep its ad-hoc WebRTC framework from loading (CR-W12-88).
+# exactly the entitlements app_entitlements_json names, compared as sorted JSON, so neither a missing one nor an added
+# one (disable-library-validation, allow-dyld-environment-variables, and get-task-allow unless --debuggable) passes;
+# the app of an ad-hoc unit-test bundle carries no hardened runtime, which would keep its ad-hoc WebRTC framework from
+# loading (CR-W12-88).
 check_app_hardening() {
-    local app="$1" details expected actual
+    local app="$1" details expected actual named="$ENTITLEMENTS"
+    [[ $DEBUGGABLE -eq 1 ]] && named="$ENTITLEMENTS plus get-task-allow"
     details="$(codesign -dv "$app" 2>&1)" || fail "codesign -dv failed on $app"
     if [[ $ACCEPT_ADHOC -eq 1 && "$details" == *"Signature=adhoc"* ]]; then
         [[ ! "$details" =~ flags=0x[0-9a-f]+\(([a-z-]+,)*runtime(,[a-z-]+)*\) ]] \
@@ -259,11 +304,11 @@ check_app_hardening() {
         return 0
     fi
     [[ "$details" =~ flags=0x[0-9a-f]+\(([a-z-]+,)*runtime(,[a-z-]+)*\) ]] || fail "$app lacks the hardened runtime"
-    expected="$(plutil -convert json -o - "$ENTITLEMENTS" | jq -S -c .)" || fail "cannot read $ENTITLEMENTS"
+    expected="$(app_entitlements_json)" || fail "cannot read $ENTITLEMENTS"
     actual="$(codesign -d --entitlements - --xml "$app" 2>/dev/null)" || fail "codesign cannot read the entitlements of $app"
-    [[ -n "$actual" ]] || fail "$app carries no entitlements; it needs those of $ENTITLEMENTS"
+    [[ -n "$actual" ]] || fail "$app carries no entitlements; it needs those of $named"
     actual="$(printf '%s' "$actual" | plutil -convert json -o - - | jq -S -c .)" || fail "cannot read the entitlements of $app"
-    [[ "$actual" == "$expected" ]] || fail "the entitlements of $app $actual differ from those of $ENTITLEMENTS $expected"
+    [[ "$actual" == "$expected" ]] || fail "the entitlements of $app $actual differ from those of $named $expected"
 }
 
 # verify_helper APP IDENTIFIER: the agent-access helper, when the bundle has one, is signed as <identifier>.mcp with

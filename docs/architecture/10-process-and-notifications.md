@@ -226,7 +226,9 @@ with the label and bundle identifier from `Identity.plist`; backbone 1.4.1):
   --timestamp=none`, the app with the hardened runtime and the entitlements of
   `Packaging/Fabric.entitlements` (backbone 1.4, CR-W12-58, CR-W12-88); the
   re-signed WebRTC framework shares the app's Team ID, so library validation
-  admits it without `disable-library-validation` (AA-P5).
+  admits it without `disable-library-validation` (AA-P5). Only a `gui`-suite
+  bundle built `--debuggable` adds `get-task-allow`, for BB-A28's `heap`
+  reading of its agent (backbone 1.4).
 - `bundle.sh` refuses to finish unless `codesign -dr -` on the result shows a
   designated requirement with `identifier "<id>"`, `anchor apple generic`, a
   leaf certificate and no `cdhash`: that requirement is stable across
