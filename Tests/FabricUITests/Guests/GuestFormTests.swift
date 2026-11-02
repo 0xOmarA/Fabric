@@ -69,12 +69,18 @@ struct GuestFormTests {
         let askedForTerms = directory.queries
         guest.search(text: "  ", server: nil)
         await guest.settled()
+        let browsed = guest.state
         member.search(text: "swift", server: nil)
         await member.settled()
+        let searched = member.state
 
         // Assert
         #expect(refused == .needsFullAccount(.searchDirectory))
         #expect(askedForTerms.isEmpty)
+        #expect(browsed.notice == nil)
+        #expect(browsed.activity == .idle)
+        #expect(searched.notice == nil)
+        #expect(searched.activity == .idle)
         #expect(directory.queries == [DirectoryQuery(text: "", server: nil), DirectoryQuery(text: "swift", server: nil)])
     }
 }

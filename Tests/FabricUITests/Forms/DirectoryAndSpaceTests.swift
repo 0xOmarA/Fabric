@@ -151,7 +151,7 @@ struct DirectoryAndSpaceTests {
 
     /// Joining a room marks it joined, joining it again is ignored, and a refused join names the reason; every answer
     /// cancels its deadline.
-    @Test func directoryJoinMarksTheRoomAndARefusalNamesTheReasonOnAManualClock() async {
+    @Test func directoryJoinMarksTheRoomAndARefusalNamesTheReasonOnAManualClock() async throws {
         // Arrange
         let time = ManualTimeSource()
         var script = ScriptedRoomGateways.Script()
@@ -162,6 +162,7 @@ struct DirectoryAndSpaceTests {
         model.search(text: "", server: nil)
         await model.settled()
         let listed = model.state
+        try #require(listed.rooms.count == 2)
 
         // Act
         model.join(listed.rooms[0])
@@ -174,7 +175,6 @@ struct DirectoryAndSpaceTests {
         let refused = model.state
 
         // Assert
-        #expect(listed.rooms.count == 2)
         #expect(joined.joined == [Self.id("!r1:example.org")])
         #expect(joined.activity == .idle)
         #expect(refused.notice == .failed(.connection(.refused(.forbidden))))
@@ -333,7 +333,7 @@ struct DirectoryAndSpaceTests {
 
     /// The space explorer lists children page by page and joins one at a time; an already joined child is not joined
     /// again, and every answer cancels its deadline.
-    @Test func spaceExplorerPagesAndJoinsOneChildOnAManualClock() async {
+    @Test func spaceExplorerPagesAndJoinsOneChildOnAManualClock() async throws {
         // Arrange
         let time = ManualTimeSource()
         var script = ScriptedRoomGateways.Script()
@@ -352,6 +352,7 @@ struct DirectoryAndSpaceTests {
         model.loadMore()
         await model.settled()
         let all = model.state
+        try #require(all.children.count == 3)
         model.join(all.children[0])
         await model.settled()
         let joined = model.state
