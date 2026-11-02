@@ -46,18 +46,20 @@ enum OwnDeviceFixtures {
             phase: phase, using: &generator)
     }
 
-    /// The new device that asked the trusted one, in `phase`.
-    static func newParty(_ devices: Devices, phase: VerificationPhase, using generator: inout SplitMix) throws -> MachineParty {
+    /// The new device that asked the trusted one, in `phase`, knowing `backup` of the server's backup version.
+    static func newParty(_ devices: Devices, phase: VerificationPhase, backup: BackupKnowledge = .noVersion, using generator: inout SplitMix) throws
+        -> MachineParty
+    {
         try party(
             devices.new, other: devices.trusted, role: .initiator, peerDevice: nil,
-            standing: OwnStanding(ownMaster: .untrusted(devices.new.master.publicKey), selfSigning: .notHeld, userSigning: .notHeld, backup: .noVersion),
+            standing: OwnStanding(ownMaster: .untrusted(devices.new.master.publicKey), selfSigning: .notHeld, userSigning: .notHeld, backup: backup),
             phase: phase, using: &generator)
     }
 
     /// The new device's request to the trusted one, as each side holds it, and the two machines after the trusted
-    /// device accepted it and the new device took its ready.
-    static func readyPair(_ devices: Devices, using generator: inout SplitMix) throws -> ReadyPair {
-        var new = try newParty(devices, phase: MachineFixtures.sentRequest(to: [devices.trusted.device]), using: &generator)
+    /// device accepted it and the new device (knowing `newDeviceBackup` of the backup version) took its ready.
+    static func readyPair(_ devices: Devices, newDeviceBackup: BackupKnowledge = .noVersion, using generator: inout SplitMix) throws -> ReadyPair {
+        var new = try newParty(devices, phase: MachineFixtures.sentRequest(to: [devices.trusted.device]), backup: newDeviceBackup, using: &generator)
         let received = VerificationPhase.requested(
             RequestInfo(
                 ourMethods: VerificationMachine.supportedMethods, theirMethods: VerificationMachine.supportedMethods, targets: [],

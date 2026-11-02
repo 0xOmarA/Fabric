@@ -144,7 +144,7 @@ struct OperationFlow {
             if try tracker.track([context.device.user], in: &txn) == 0 {
                 try tracker.markDirty([context.device.user], in: &txn)
             }
-        case .setupRecovery, .changeRecoveryKey, .enableBackup, .resetBackup, .removeOtherCopies:
+        case .setupRecovery, .changeRecoveryKey, .enableBackup, .disableBackup, .resetBackup, .removeOtherCopies:
             break
         }
         switch end {

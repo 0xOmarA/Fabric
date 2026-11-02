@@ -60,14 +60,18 @@ nonisolated package struct AppSystem: Sendable {
     /// The backoff jitter of the owners' sync engines: `random` in production; a test that drives sync's backoff on
     /// its clock fixes it (backbone 4.6).
     package let syncJitter: SyncJitter
+    /// Where a one-off location message reads this Mac's position (R084): Core Location in production; a fixed source
+    /// elsewhere, so nothing outside the app ever shows the location permission prompt.
+    package let location: any LocationSource
 
-    /// Parts from their values.
+    /// Parts from their values; a process without a location source of its own has location unavailable.
     package init(
         paths: FabricPaths, namespace: KeychainNamespace, keychain: any KeychainBackend, transport: any HTTPTransport,
         presenter: any NotificationPresenter, platformSignals: any ProcessSignals, systemEvents: any SystemEvents, inputIdle: any InputIdleSource,
         host: any HostIdentitySource, build: BuildStamp, probe: any HolderProbe, registration: RegistrationSetup, migrations: DataMigrationSet,
-        time: TimeSource, syncJitter: SyncJitter
+        time: TimeSource, syncJitter: SyncJitter, location: any LocationSource = FixedLocationSource(.refused(.restricted))
     ) {
+        self.location = location
         self.paths = paths
         self.namespace = namespace
         self.keychain = keychain
@@ -111,7 +115,8 @@ nonisolated package struct AppSystem: Sendable {
         return AppSystem(
             paths: paths, namespace: options.namespace, keychain: SystemKeychain(), transport: systemTransport(appVersion: version), presenter: presenter,
             platformSignals: DistributedProcessSignals(), systemEvents: WorkspaceSystemEvents(), inputIdle: SystemInputIdle(), host: HostIdentity(),
-            build: build, probe: RunningProcessProbe(), registration: registration, migrations: .current, time: .system, syncJitter: .random)
+            build: build, probe: RunningProcessProbe(), registration: registration, migrations: .current, time: .system, syncJitter: .random,
+            location: CoreLocationSource(time: .system))
     }
 }
 

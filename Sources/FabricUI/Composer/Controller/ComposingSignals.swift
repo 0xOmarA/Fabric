@@ -3,8 +3,9 @@ package import FabricPresentation
 
 /// When the composer tells others that the user composes (ES 1.8.6 rule 11): typing notifications by
 /// FabricPresentation's `TypingPolicy` (first committed keystroke, a refresh 6 s after the last start so it lands
-/// before DC's 10 s server timeout, starts at most one per 4 s, and a stop at once on send or clear), and one "started composing in room R" signal per room per 30 s for EI's key pre-sharing, never per key
-/// event (PERF-04).
+/// before DC's 10 s server timeout, starts at most one per 4 s, a stop at once on send or clear, and a stop 5 s after
+/// the last keystroke of a user who paused, which the account's `TypingLedger` times), and one "started composing in
+/// room R" signal per room per 30 s for EI's key pre-sharing, never per key event (PERF-04).
 ///
 /// It is a value fed with instants, so the keystroke path does no I/O and its rules are tested without waiting.
 ///
@@ -43,6 +44,17 @@ nonisolated package struct ComposingSignals: Sendable {
         }
         return [.typing(state)]
     }
+
+    /// When the typing policy's idle stop falls due (`TypingPolicy.stopDeadline`).
+    package var stopDeadline: TypingStopDeadline {
+        typing.stopDeadline
+    }
+
+    /// The typing policy's idle decision at `now`: a stop once the user paused `TypingPolicy.idleLimit` with typing
+    /// announced.
+    package mutating func idle(at now: ContinuousClock.Instant) -> TypingDecision {
+        typing.idle(at: now)
+    }
 }
 
 /// One signal of composing.
@@ -54,8 +66,11 @@ nonisolated package enum ComposingSignal: Sendable, Equatable {
 }
 
 /// Where composing signals go: a best-effort typing command of DC and EI's pre-share hint, wired by the composition
-/// root.
+/// root. The account's sink also times pauses (`TypingLedger`): after each committed keystroke the composer tells it
+/// when its room's idle stop falls due.
 package protocol ComposingSignalSink: AnyObject {
     /// Delivers `signal` for `room`.
     func deliver(_ signal: ComposingSignal, in room: RoomId)
+    /// `composer` of `room` was typed in: its idle stop falls due at `deadline` unless it is typed in again.
+    func typed(in room: RoomId, by composer: any TypingComposer, stopsAt deadline: TypingStopDeadline)
 }

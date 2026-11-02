@@ -64,6 +64,10 @@ package final class AccountSession {
     package let inlineImages: RepositoryInlineImages
     /// Sends the composer's files.
     package let mediaSends: MediaSends
+    /// Sends stickers from image packs, placed as the composer's text would be (W14.7's picker).
+    package let stickerSends: StickerSends
+    /// Sends one-off locations, placed as the composer's text would be (W14.7's Add menu).
+    package let locationSends: LocationSends
     /// Fetches the originals the viewers show.
     package let mediaOpener: MediaOpener
     /// Opens media in Quick Look or a player window.
@@ -122,9 +126,12 @@ package final class AccountSession {
             repository: surface.media.repository, scale: services.pane.hostWindow?.backingScaleFactor ?? 2, limit: services.downloadLimit)
         inlineImages = RepositoryInlineImages(repository: surface.media.repository)
         mediaSends = MediaSends(media: surface.media, sends: surface.sends)
+        let threadFallback = StoredThreadFallback(readers: surface.readers)
+        stickerSends = StickerSends(sends: surface.sends, fallback: threadFallback, capabilities: capabilities)
+        locationSends = LocationSends(sends: surface.sends, source: surface.location, fallback: threadFallback, capabilities: capabilities)
         mediaOpener = MediaOpener(files: surface.media.repository)
         viewing = MediaViewing(opener: mediaOpener)
-        composing = ComposingCommands(commands: surface.commands, capabilities: capabilities)
+        composing = ComposingCommands(commands: surface.commands, capabilities: capabilities, time: surface.time)
         serverNotices = AccountServerNotices(readers: surface.readers, feed: surface.feed, events: surface.events)
         verifications = AccountVerifications(
             device: OwnDevice(user: surface.account.userId, device: surface.account.deviceId, account: surface.key), readers: surface.readers,
@@ -150,8 +157,8 @@ package final class AccountSession {
             return
         }
         access = row.access
-        let versions = capabilities.current.versions
-        capabilities.update(AccountCapabilities(access: row.access, versions: versions))
+        let current = capabilities.current
+        capabilities.update(AccountCapabilities(access: row.access, versions: current.versions, policy: current.policy))
     }
 
     /// The profile a profile view shows: the server's lookup, and for a guest whose lookup did not name the user (a
@@ -179,8 +186,19 @@ package final class AccountSession {
         }
     }
 
+    /// The time zone `user` shares in their profile (`m.tz`, owner decision 7), for their details' local time: read
+    /// only when the account's server advertises v1.16, the first version that defines `m.tz` (DESIGN [S13]'s decided
+    /// exception to owner decision 15: before it a value under that key comes from an unstable implementation).
+    package func sharedTimeZone(of user: UserId) async -> TimeZoneLookup {
+        guard case .known(let versions) = capabilities.current.versions, versions.advertises(atLeast: AccountManagementPolicy.profileFieldsVersion) else {
+            return .beforeProfileFields
+        }
+        return await surface.admin.profiles.sharedTimeZone(of: user)
+    }
+
     /// Keeps the capabilities on the stored server facts: the versions decide a guest's version-gated actions (removing
-    /// the display name from v1.16, redaction from v1.18). It subscribes before its first read, so a change recorded
+    /// the display name from v1.16, redaction from v1.18), and the account-management policy what the server lets any
+    /// account do with its own account (owner decision 15). It subscribes before its first read, so a change recorded
     /// between the surface's read and this one is never missed.
     private func followServerFacts() {
         let subscription = surface.feed.subscribe([.serverFacts])
@@ -194,12 +212,12 @@ package final class AccountSession {
         }
     }
 
-    /// Reads the stored server facts once and takes their versions and room versions; a failed read keeps the current
-    /// ones.
+    /// Reads the stored server facts once and takes their versions, policy and room versions; a failed read keeps the
+    /// current ones.
     private func readServerFacts(_ readers: ReaderPool) async {
         do {
             let stored = try await readers.read { snapshot throws(StoreFailure) in try ServerFactsRecord.read(in: snapshot) }.value
-            capabilities.update(AccountCapabilities(access: access, versions: stored.values.versions))
+            capabilities.update(AccountCapabilities(access: access, versions: stored.values.versions, policy: AccountManagementPolicy(stored)))
             creationOffer = RoomCreationOffer(RoomCreationVersions(capabilities: stored.values.capabilities))
         } catch {
             Log.ui.error("stored server facts unreadable for capabilities: \(String(describing: error), privacy: .public)")
@@ -301,16 +319,25 @@ package final class AccountSession {
     }
 
     /// Shows `room` at `anchor` in the timeline with its composer, selects its row and keeps it as the selection.
+    ///
+    /// The composer belongs to `thread`: in a thread's view (View › Threads, a thread notification) everything typed goes
+    /// into that thread (R077). It writes as the account's user, whom its `m.mentions` never name (R009), and a thread
+    /// message's fallback names the thread's latest message (R086). The composer of the room shown before lets go of its
+    /// room, so a typing notification it announced stops at once (ES 1.8.6 rule 11).
     package func show(_ room: RoomId, anchor: TimelineAnchor, thread: ThreadSelection) {
         let model = TimelineModel(context: services.context(for: surface, capabilities: capabilities), room: room, thread: thread, anchor: anchor)
+        let composerModel = ComposerModel(
+            room: room, own: surface.account.userId, timeline: thread, sender: surface.sends, fallback: StoredThreadFallback(readers: surface.readers),
+            capabilities: capabilities, rules: .live(model.roomCapabilities))
         let composer = ComposerController(
             configuration: ComposerConfiguration(
-                model: ComposerModel(room: room, sender: surface.sends, capabilities: capabilities, rules: .live(model.roomCapabilities)),
-                draftKey: DraftKey(account: surface.key, room: room, thread: thread), drafts: services.drafts,
-                suggestions: ComposerSuggestions(room: room, loading: surface.memberLoading),
-                time: .system, presentation: services.presentation))
+                model: composerModel, draftKey: DraftKey(account: surface.key, room: room, thread: thread), drafts: services.drafts,
+                suggestions: ComposerSuggestions(
+                    room: room, loading: surface.memberLoading, candidates: MentionCandidates(readers: surface.readers, own: surface.account.userId)),
+                time: surface.time, presentation: services.presentation))
         composer.signalSink = composing
         if case .room(let previous, _, _) = shown {
+            composing.release(previous)
             services.focus.unregister(.mainComposer(previous))
             services.focus.unregister(.timeline(previous))
         }
