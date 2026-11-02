@@ -25,6 +25,8 @@ struct StateSections {
     /// The timeline's state events, read for the `unsigned.prev_content` of an own member event the block carries
     /// without it (`OwnMembershipEvent.previous`), and for the own member event itself when the block lacks one.
     private let timeline: [StateItem]
+    /// Whether the block is `state_after`, which the timeline's state events never touch.
+    private let blockIsStateAfter: Bool
 
     /// The sections of `delta` in `room`.
     init(_ delta: RoomDelta, room: RoomId) {
@@ -38,11 +40,13 @@ struct StateSections {
             scope = afterScope
             replay = []
             timelineEncryption = timeline.filter { $0.type.rawValue == StateTypes.encryption && $0.stateKey.rawValue.isEmpty }
+            blockIsStateAfter = true
         case .beforeThenTimeline(let before, let beforeScope):
             block = before
             scope = beforeScope
             replay = timeline
             timelineEncryption = []
+            blockIsStateAfter = false
         }
         let readings = block.events.map { StateItem.reading($0, room: room) }
         self.block = Self.items(readings)
@@ -67,6 +71,33 @@ struct StateSections {
     /// Whether the block or the replay writes the room's power levels.
     var writesPowerLevels: Bool {
         (block + replay).contains { $0.type.rawValue == StateTypes.powerLevels && $0.stateKey.rawValue.isEmpty }
+    }
+
+    /// `state_after` rooms only: the member events of users other than `account` that the timeline carries last for
+    /// their key while the block carries another event of that key or none, in timeline order.
+    ///
+    /// A `state_after` block is the state at the end of the timeline, so it holds each key's last timeline event. A
+    /// server can take it from the room's state before the timeline's last event: tuwunel wakes a long poll and
+    /// releases the event's stream position when it appends the event, and moves the room's current state to it only
+    /// afterwards, so a sync answered in between carries a join in its timeline and a `state_after` without it. A final
+    /// part's block lacks the other members' keys, which the room's earlier parts wrote, so the caller compares these
+    /// events with the stored keys.
+    func membersOutsideBlock(except account: UserId) -> [StateItem] {
+        guard blockIsStateAfter else {
+            return []
+        }
+        var held: [StateKey: EventId] = [:]
+        for item in block where item.isMember {
+            held[item.stateKey] = item.eventId
+        }
+        var seen = Set<StateKey>()
+        var outside: [StateItem] = []
+        for item in timeline.reversed() where item.isMember && seen.insert(item.stateKey).inserted {
+            if !item.stateKey.rawValue.utf8.elementsEqual(account.rawValue.utf8), held[item.stateKey] != item.eventId {
+                outside.append(item)
+            }
+        }
+        return outside.reversed()
     }
 
     /// The membership of the last own member event with a membership the spec defines: in the block, then in

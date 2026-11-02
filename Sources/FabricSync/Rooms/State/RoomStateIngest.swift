@@ -73,6 +73,7 @@ package struct RoomStateIngest: Sendable {
         }
         if case .stream = delivery {
             try checkMemberCounts(delta.hints.summary, context: context, in: &txn)
+            try checkTimelineMembers(sections, context: context, in: &txn)
             try RoomMetaStore.touch(nid: nid, commit: commit, in: &txn)
         }
         return RoomStateOutcome(
@@ -248,6 +249,38 @@ package struct RoomStateIngest: Sendable {
             return
         }
         try RoomMetaStore.updateMemberCoverage(.partial(.partialData), commit: context.commit, room: context.room, nid: context.nid, in: &txn)
+    }
+
+    /// A member list the stream holds complete whose room's `state_after` lacks a member event of the same room's
+    /// timeline (`StateSections.membersOutsideBlock`) misses that change: the block is the room's state, so the member
+    /// who joined is not in the list, or the one who left still is, and nothing in later batches has to repeat the
+    /// event. The list becomes partial, so an encrypted send fetches the members before it shares a key instead of
+    /// encrypting to the stale list, which leaves the member who joined without the key (DC 6.10). A key that already
+    /// holds the event, written by an earlier part of an oversized room, lacks nothing.
+    private func checkTimelineMembers(_ sections: StateSections, context: StateWriteContext, in txn: inout WriteTransaction)
+        throws(StoreFailure)
+    {
+        let outside = sections.membersOutsideBlock(except: account)
+        guard !outside.isEmpty, case .known(let meta) = try RoomMetaStore.presence(of: context.nid, in: txn), case .complete = meta.memberCoverage
+        else {
+            return
+        }
+        for item in outside {
+            if try !holds(item, context: context, in: txn) {
+                try RoomMetaStore.updateMemberCoverage(.partial(.partialData), commit: context.commit, room: context.room, nid: context.nid, in: &txn)
+                return
+            }
+        }
+    }
+
+    /// Whether `item`'s key holds `item` in the store.
+    private func holds(_ item: StateItem, context: StateWriteContext, in txn: borrowing WriteTransaction) throws(StoreFailure) -> Bool {
+        guard case .interned(let reference) = try txn.lookup(item.eventId),
+            let row = try txn.query(StateRowQuery.byKey, Parameters(context.nid, item.type.rawValue, item.stateKey.rawValue)).first
+        else {
+            return false
+        }
+        return row.event == reference.nid
     }
 
     /// Writes the coverage a complete snapshot proves, or the reset of a join without one; returns the
