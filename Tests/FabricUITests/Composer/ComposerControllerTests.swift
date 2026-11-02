@@ -338,7 +338,7 @@ struct ComposingSignalsTests {
     @Test func signalsFollowTheirSpacing() {
         // Arrange
         var signals = ComposingSignals()
-        let start = ContinuousClock.now
+        let start = ManualTimeSource().timeSource.continuousNow
 
         // Act
         let first = signals.keystroke(at: start)

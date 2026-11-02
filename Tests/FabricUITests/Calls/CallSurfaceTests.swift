@@ -21,8 +21,9 @@ struct CallSurfaceTests {
     }
 
     /// A ringing call is mirrored in its own panel only while the app is active; during a call it becomes an entry
-    /// of the call window instead, in any app state; and a call that ends leaves its window until it is closed.
-    @Test func ringMirrorAppearsOnlyWhileTheAppIsActiveAndFoldsIntoAnOpenCall() throws {
+    /// of the call window instead, in any app state; and a call that ends leaves its window until it is closed. The plan
+    /// is a value, so the test runs off the main actor.
+    @Test nonisolated func ringMirrorAppearsOnlyWhileTheAppIsActiveAndFoldsIntoAnOpenCall() throws {
         // Arrange
         let ringing = CallFacts.test(.incoming, room: "ringing", session: nil)
         let inCall = CallFacts.test(.connected(.good), room: "active")

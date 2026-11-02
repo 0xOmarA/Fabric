@@ -178,7 +178,8 @@ extension MainWindowController: MenuCommandHandling {
         guard let model = timeline.model, timeline.displayed.indices.contains(row) else {
             return false
         }
-        return TimelineRowAction.available(for: timeline.displayed[row], capabilities: model.capabilities.current, room: .read(model.roomCapabilities.current))
+        return TimelineRowAction.available(
+            for: timeline.displayed[row], capabilities: model.capabilities.current, room: .read(model.roomCapabilities.current), thread: model.key.thread)
             .contains(action)
     }
 

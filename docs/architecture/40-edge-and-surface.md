@@ -2939,7 +2939,8 @@ package indirect enum RichInline: Sendable, Hashable {
 | `.preview` | first two lines joined, at most 200 grapheme clusters |
 | `.accessibility` | full text with localised structure words (quote, code block, list item), spoilers announced as hidden |
 | `.searchIndex` | full text including spoiler text and code; mentions as name and ID |
-| `.export` | full text with block structure |
+| `.export` | full text with block structure (what Copy writes) |
+| `.outgoingBody` | as `.export`, spoilers as `[Spoiler]` / `[Spoiler for reason]`, never their text (the `body` of outgoing messages, CR-W14-46) |
 
 The same document yields identical text in every surface except for length
 rules (RENDER-06 test). Truncation and every user-visible string operation work
@@ -2961,12 +2962,23 @@ paragraph, `br` for newlines, `matrix.to` links for pills, a custom emote as
 `image_packs.md` requires; `RichInline.customEmote(_:)` builds one from a pack
 image with the image's `body`, else its shortcode, as `alt` and the shortcode as
 `title`); `PlainProjection`
-gives `body` (pills as display names, quotes prefixed `> `, list items `- ` or
-`1. `). A document with no formatting omits `format` and `formatted_body`.
-`m.mentions` lists the pills' users and `room: true` for an `@room` pill. Fabric
-never sends reply fallbacks. A send-time check re-parses the produced HTML and
-requires its plain projection to equal the composer's visible text; on a
-mismatch the message is sent as plain text exactly as shown (C98). Editing
+gives `body` with the `.outgoingBody` purpose (pills as display names, quotes
+prefixed `> `, list items `- ` or `1. `, a spoiler as the spec's fallback
+`[Spoiler]` or `[Spoiler for <reason>]`, English wire strings that are not
+localised, the reason revealed like other user text; `instant_messaging.md`
+339 to 343). A document with no formatting omits `format` and `formatted_body`.
+`m.mentions` lists the pills' users, never the account's own user (outgoing
+messages cannot self-notify, `mentions.md` 34 to 36; `OutgoingText.sent(by:)`),
+and `room: true` for an `@room` pill. Fabric never sends reply fallbacks. A
+send-time check re-parses the produced HTML and requires its plain projection to
+equal the composer's visible text; on a mismatch the message is sent as plain
+text exactly as shown (C98), except that each spoiler is its fallback there too,
+so a spoiler's hidden text never reaches `body` and a spoiler is never sent
+without `formatted_body` carrying it. Fabric does not upload a spoiler's text to
+the media repository, which the spec only "strongly encourages": in an encrypted
+room an `mxc://` link in `body` cannot carry decryption keys, so the text would
+go up as plaintext and the server would read what end-to-end encryption hides
+(CR-W14-46). Editing
 parses the target's `formatted_body` back into the same model; Fabric's subset
 round-trips losslessly (property test: document → HTML → document is the
 identity), so editing never loses formatting (RENDER-04). An edit carries two
@@ -3349,7 +3361,17 @@ single source of truth (DESKTOP-06). Rules, each a unit test driven through
    runs off-main, is cancelled by the next keystroke and returns at most 50
    results (PERF-04). The popup never takes key status; arrows, Tab, Return and
    Escape reach it through `doCommand(by:)` only while it is visible
-   (I18N-03).
+   (I18N-03). `ComposerSuggestions` (FabricAppRole) is the production source:
+   `@` offers the shown room's joined members from DC's member rows
+   (`MentionCandidates`, FabricPresentation; the account's own user left out),
+   matched by prefix and word start of the room name or the user ID's localpart,
+   or by prefix of the whole user ID (a server name never matches alone), case-
+   and diacritic-insensitive, recent speakers first, and `@room` only when the
+   account's power reaches `notifications.room` (`RoomCapabilities.mentionRoom`
+   known `allowed`); `#` offers joined rooms by canonical and alternative alias,
+   the pill naming the canonical alias, else the alias that matched. Choosing one
+   inserts a pill (`.mention(.user)` with the member's room name, `@room` as
+   `.roomNotification`), so `m.mentions` notifies (CR-W14-49).
 5. Pills are `PillAttachment: NSTextAttachment` conforming to `NSSecureCoding`
    (target ID and display text encoded), drawn by an attachment view provider;
    their plain-text fallback for the pasteboard and Services is the display name
@@ -3363,7 +3385,22 @@ single source of truth (DESKTOP-06). Rules, each a unit test driven through
 8. Drafts per room and thread are saved 2 s after the last change by
    `DraftStore` (actor over the crash-safe `ui.sqlite`, backbone 2.4), capped at
    256 KiB.
-9. Send: `ComposerSerializer` → `CommandSubmitter.submit` (backbone 4.2). The
+9. A composer belongs to its timeline (`ComposerModel.timeline`): a thread's
+   view (View › Threads, a thread notification, W14.6's overlay) writes plain
+   thread messages of its root (`rel_type` `m.thread`, `is_falling_back` true,
+   `m.in_reply_to` the thread's latest message or sticker the store holds, read
+   at send time by `StoredThreadFallback`), and after a reply and after Escape it
+   is back in its thread. Reply in Thread follows `ThreadReplyRule`: from the main
+   timeline it starts the thread of an event that may root one (no
+   `m.relates_to.rel_type`, `EventHeader.rooting`) through
+   `ComposerModel.beginThread(root:rooting:)` for one send, and is withheld on
+   any other; in a thread's view it answers within the thread, its root
+   unchanged, a reply to the root itself being the plain thread message. Text,
+   attachment chips, stickers and locations take their relation from one builder
+   (`MessagePlacement`, `MessageRelation`, FabricSync), so a file or sticker sent
+   in a thread or while replying relates as the text beside it would; an
+   attachment-only send ends a reply like a text send (CR-W14-44, CR-W14-45).
+   Send: `ComposerSerializer` → `CommandSubmitter.submit` (backbone 4.2). The
    echo renders from the in-memory submission in the same frame (p95 16 ms even
    under parallel disk load, attack R1-P7); the composer clears at once and the
    submission keeps the document in memory until the power-safe inbox commit
@@ -3416,16 +3453,27 @@ single source of truth (DESKTOP-06). Rules, each a unit test driven through
     the first keystroke 6 s after the last start, before the 10 s server timeout
     that start carried runs out (DC 12.1 `sync.typing`; the refresh is that
     timeout less a 4 s lead for the triggering keystroke and the request's
-    delivery), and stop on send or clear (a best-effort DC command). Starts are
-    at most one per 4 s, counted from the notification before; once a start was
-    sent, a send or clear always sends the stop at once, so other clients stop
-    showing the user as typing when the message arrives (CR-W10-13).
+    delivery), and stop (a best-effort DC command) on send or clear, on a pause
+    of 5 s after the last committed keystroke with text left in the field
+    (`TypingPolicy.idleLimit`, shorter than the server timeout so the stop is
+    what clears the user), on a room switch (the composer of the room left is
+    released), when the main window closes and when the app quits
+    (`typing_notifications.md` 23 to 31). Starts are at most one per 4 s,
+    counted from the notification before; once a start was sent, a stop is
+    always sent at once, so other clients stop showing the user as typing when
+    the message arrives (CR-W10-13). The account's `TypingLedger`
+    (FabricPresentation) records which rooms have an announced start: a start in
+    room B stops room A first, `release(room)` and `releaseAll()` stop what was
+    announced and nothing else, and its one timer per account sleeps on the
+    injected clock until the earliest idle deadline, where the room's composer
+    applies its policy's idle decision (CR-W14-47).
     "Started composing in room R" is one debounced signal per room per 30 s to
     EI for key pre-sharing, never per key event (PERF-04). The account
     session's `ComposingCommands` is the signal sink of every composer it builds:
-    it submits each typing notification as DC's `SetTypingCommand` on the
-    independent lane, in the order the composer produced them (DC 12.1
-    `sync.typing`). The "started composing" signal has no receiver yet, since
+    it hands each typing notification to the ledger, which submits it as DC's
+    `SetTypingCommand` on the independent lane, in the order the composer
+    produced them (DC 12.1 `sync.typing`); `AccountSession.show` releases the
+    previous room, the window's close releases all, and `AppComposition.quit` awaits `stopAll()`, which releases all and returns once the stops are in the inbox, so a quit never loses them (the next owner sends them). The "started composing" signal has no receiver yet, since
     EI offers no pre-share entry point (EI 1.17 shares at send time; CR-W6-10).
 
 ```swift
@@ -4766,7 +4814,7 @@ in section 4.
 | C93 | Untrusted metadata crashes or breaks layout | `DeclaredSize`, `DeclaredByteCount`, `DeclaredDuration` keep invalid apart from valid; layout reserves clamped space; thumbnail sizes are enum buckets; height corrections use the anchored update. | Element validated per crash and its space reservation regressed. Here no numeric field reaches layout or the API unvalidated, by type. | I `malformedMediaInfoCorpusRendersWithoutCrashAndKeepsAnchor` (nio corpus: string size, 100000 width, negative, float, missing, zero, swapped, contradicting thumbnail) |
 | C94 | Media path decides encryption separately | The preparer never decides encryption; DC's single send kind asks EI's `EncryptionService`, which waits on unknown state. | Element's image path read the algorithm before it was stored. Here there is one decision for every content type. | I `imageSentWhileEncryptionTurnsOnMidPreparationIsEncrypted` (proxy sees only `m.room.encrypted`) |
 | C97 | Poison events crash the room | Decoding (DC) and every ES stage are total; failures become unsupported rows; ranges are grapheme-snapped on one string instance; fuzzing runs on every test run. | Element shipped a hotfix per crash. Here the row pipeline has no partial function. | U fuzz targets (1.7.9); I `fuzzCorpusOf10000EventsRendersEveryRow` (nio sends, UI test scrolls end to end) |
-| C98 | User text re-scanned by templates or Markdown | `L10nFormatter` is single-pass; no backtracking regex on user text; Markdown applies visibly as shortcuts; a send-time check falls back to the literal text when the produced HTML's visible text differs. | Element patched each engine. Here no engine re-scans user text, and what is sent is what is shown. | U `adversarialComposerCorpusSendsVisibleText` (nio verifies `body`: `%(message)s`, `[a]:[b]`, `<client>`, `$5 and $10`, `$$x$$`, 100 KB of `((((`) |
+| C98 | User text re-scanned by templates or Markdown | `L10nFormatter` is single-pass; no backtracking regex on user text; Markdown applies visibly as shortcuts; a send-time check falls back to the literal text when the produced HTML's visible text differs. | Element patched each engine. Here no engine re-scans user text, and what is sent is what is shown. | U `adversarialComposerCorpusSendsVisibleText` (nio verifies `body`: `%(message)s`, `[a]:[b]`, `<client>`, `$5 and $10`, `$$x$$`, 100 KB of `((((`); the one exception to "what is sent is what is shown" is a spoiler, whose `body` is the spec's `[Spoiler]` fallback (1.7.6; `spoilerBodyIsTheFallbackForAnIndependentClient`) |
 | C99 | OS secret-store failures read as no secret | Same mechanism as C56; the agent backs off on `denied`. | As C56. | U `keychainDeniedInAgentBacksOffWithoutPrompting` |
 | C100 | Single-instance and ownership locks hang or race | ES renders `OwnershipState`; a second UI-role instance stays `.accessory`, yields activation to the running UI, posts `activationRequested` and exits without a window, forwarding no URL (backbone 3.3, PN 1.8.7). | Element used wall-clock leases. Here the kernel lock and fence are the backbone's. | S BB-A2, A3; S `secondAppLaunchYieldsActivationToFirstAndExitsWithoutWindow` |
 | C101 | Credentials and crypto split | EI binds them; ES's sign-in flow offers a new login without reusing the old device ID when EI reports an orphan. | As EI. | EI's tests; U `orphanedStoreOffersFreshSignIn` |

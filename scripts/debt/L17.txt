@@ -338,10 +338,6 @@ Tests/FabricTestDriverTests/TreeWalkTests.swift:thread-sleep#2  # U-MISC: Thread
 Tests/FabricUITests/Budget/ComposerBudgetSupport.swift:clock-now#1  # P-LATENCY-UI: real clock read
 Tests/FabricUITests/Budget/ComposerBudgetTests.swift:clock-construction#1  # P-LATENCY-UI: real clock constructed
 Tests/FabricUITests/Budget/ComposerBudgetTests.swift:system-time#1  # P-LATENCY-UI: TimeSource.system
-Tests/FabricUITests/Calls/CallPlacedBySharingAnswerTests.swift:system-time#1  # U-UI-SURFACE: TimeSource.system
-Tests/FabricUITests/Calls/CallRegistryWiringTests.swift:system-time#1  # U-UI-SURFACE: TimeSource.system
-Tests/FabricUITests/Composer/ComposerControllerTests.swift:clock-now#1  # U-UI-SURFACE: real clock read
-Tests/FabricUITests/Support/ComposerHarness.swift:run-loop#1  # U-UI-SURFACE: run-loop pass
 Tests/FabricUITests/Timeline/TimelineBudgetTests.swift:clock-construction#1  # P-LATENCY-UI: real clock constructed
 Tests/FabricUITests/Timeline/TimelineBudgetTests.swift:clock-construction#2  # P-LATENCY-UI: real clock constructed
 Tests/FabricUITests/Timeline/TimelineBudgetTests.swift:clock-construction#3  # P-LATENCY-UI: real clock constructed
