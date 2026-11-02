@@ -516,6 +516,7 @@ package final class SignInModel: StateModel<SignInState> {
 
     /// The image of a fetched picture at the button's size (16 pt, 32 pixels on a Retina display), `nil` when nothing
     /// was fetched or the bytes are no image.
+    @concurrent
     nonisolated private static func decode(_ fetched: IdentityProviderIconFetch) async -> DecodedImage? {
         guard case .fetched(let bytes) = fetched, let target = try? TargetPixels(Self.pictureSide) else {
             return nil
