@@ -64,42 +64,36 @@ struct SyncEngineCatchUpWorkTests {
         #expect(expected.trackedUsers == Int64(CatchUpScript.joinMembers + 1 + CatchUpScript.bootstrapMembers))
     }
 
-    /// The same catch-up applied on stores whose skeleton held 10 and then 60 rooms commits the same units, and each
-    /// unit's transaction costs the larger store at most 9 more SQLite steps per room it holds more: three steps of a
-    /// full scan of one row per room, in at most three projection runs per unit, and nothing heavier, such as a read
-    /// of every room's events or members. The skeleton is applied under the production budget, in one unit, since
-    /// only the catch-up's units are measured.
-    ///
-    /// Law 11 asks for more: a unit's steps independent of the rooms already stored, within one step per event of the
-    /// response. That bound does not hold yet and is not asserted here: `RoomListOrder` reads every room's upgrade link
-    /// (`ListUpgradeLinkQuery.all`, a full scan of `room_summary`, which has no index on `successor_nid`) and
-    /// `UnreadCounts` scans as many rows per counted commit, three steps per stored room each. The fix and its gating
-    /// count belong to run-17 U-SYNC-MODEL (DC 17).
-    @Test func catchUpUnitsCostAtMostNineStepsPerRoomAlreadyStored() async throws {
+    /// Law 11 for a catch-up (DC 4.1, DC 17): the same catch-up applied on stores whose skeleton held 5 and then 50
+    /// rooms (n and 10n; the rooms the catch-up does not name are only stored) commits the same units, and each unit's
+    /// transaction runs exactly as many SQLite steps on the larger store: no projection reads a row per stored room
+    /// (`RoomListOrder` follows the upgrade links of the changed rooms only, by `room_summary_successor`, and
+    /// `UnreadCounts` reads the gaps of one sequence by `timeline_gap_sequence`). The skeleton is applied under the
+    /// production budget, in one unit, since only the catch-up's units are measured.
+    @Test func catchUpUnitStepsAreEqualOnStoresOfFiveAndFiftyRooms() async throws {
         // Arrange
         let script = CatchUpScript()
         let units = try SyncBodies.units(script.catchUp(), frame: try SyncBodies.incremental(budget: script.budget)).count
         var work: [Int: [Int64]] = [:]
 
         // Act
-        for stored in [10, 60] {
+        for stored in [5, 50] {
             let probe = UnitStepsProbe()
             let engine = try await LocalEngine.make(probes: [probe])
-            script.install(on: engine.server, extraRooms: stored - script.rooms.count)
+            script.install(on: engine.server, extraRooms: stored - script.rooms.count - 1)
             try await engine.apply(through: "s1")
             script.answerCatchUp(on: engine.server)
             probe.reset()
             try await engine.apply(through: "s2", budget: script.budget)
             work[stored] = probe.steps
         }
-        let small = work[10] ?? []
-        let large = work[60] ?? []
+        let small = work[5] ?? []
+        let large = work[50] ?? []
 
         // Assert
         #expect(units > 4)
         #expect(small.count == units)
-        #expect(large.count == units)
-        #expect(zip(small, large).allSatisfy { $1 - $0 <= 9 * Int64(60 - 10) }, "\(small) \(large)")
+        #expect(large == small, "\(small) \(large)")
     }
 }
 

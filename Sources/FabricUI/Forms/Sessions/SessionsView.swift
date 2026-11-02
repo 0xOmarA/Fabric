@@ -1,4 +1,5 @@
 internal import FabricPresentation
+package import FabricAccount
 internal import FabricAPI
 internal import FabricCore
 internal import Foundation
@@ -34,10 +35,25 @@ nonisolated package enum SessionsCopy {
     package static let loading = "Loading sessions…"
     /// Progress while a change is made.
     package static let working = "Working…"
-    /// The button that opens the server's account page.
-    package static let manageInBrowser = "Manage Sessions in Browser"
-    /// Explanation on servers that manage sessions themselves.
-    package static let managedByServer = "Your server manages sessions on its own account page."
+    /// The account page's link that signs another device out (`org.matrix.device_delete`).
+    package static let signOutOnPage = "Sign Out…"
+    /// The account page's link that shows one device (`org.matrix.device_view`).
+    package static let showDevice = "Show Device…"
+    /// The account page's link that lists the devices (`org.matrix.devices_list`).
+    package static let showDevices = "Show Devices…"
+    /// Under the list on an OAuth server whose page lists no device action.
+    package static let useManageAccount = "To sign out this device, use Manage Account… in Account Information."
+    /// Under the list on an OAuth server without an account page.
+    package static let serverSignsOutNoDevices = "Your server doesn't let apps sign out other devices."
+
+    /// The title of the account page's link for `action`.
+    package static func pageLink(_ action: DevicePageAction) -> String {
+        switch action {
+        case .signOut: signOutOnPage
+        case .showDevice: showDevice
+        case .showDevices: showDevices
+        }
+    }
 
     /// What signing out names.
     package static func signOutWarning(count: Int) -> String {
@@ -54,21 +70,22 @@ nonisolated package enum SessionsCopy {
         case .cancelled: "Cancelled. Nothing was changed."
         case .timedOut: "That is taking longer than expected. It may still go through; look again in a moment."
         case .needsFullAccount(let action): GuestCopy.needsFullAccount(action)
+        case .signOutNotOffered(.unavailable(.noAccountManagementPage)): serverSignsOutNoDevices
+        case .signOutNotOffered: useManageAccount
         }
     }
 }
 
-/// Settings → Accounts → Sessions: the list with rename and sign-out, or, for a server that manages sessions itself,
-/// the link to its account page.
+/// Settings → Accounts → Sessions: the list with rename, and for another device its sign-out where the server allows it
+/// (`SessionsModel.signOutRoute(for:)`): natively on a legacy server, the account page's link on an OAuth server, a
+/// line where it allows neither. W14.9 redraws this pane (DESIGN 3.24.3).
 ///
 /// ```swift
-/// SessionsView(model: sessions, links: links, open: { NSWorkspace.shared.open($0) })
+/// SessionsView(model: sessions, open: { NSWorkspace.shared.open($0) })
 /// ```
 struct SessionsView: View {
     /// The model whose state is shown.
     let model: SessionsModel
-    /// The server's account-management links, on servers that have them.
-    let links: AccountManagementLinks?
     /// Opens a link in the default browser.
     let open: (URL) -> Void
     /// The session being renamed and its new name.
@@ -111,21 +128,26 @@ struct SessionsView: View {
         case (.signingOut, .listed), (.renaming, .listed), (.decliningOldSessions, .listed):
             BusyRow(text: SessionsCopy.working, cancelLabel: nil) {}
         case (.idle, .listed(let sessions)):
-            if let links {
-                managed(links)
-            } else {
-                ForEach(sessions, id: \.id) { session in
-                    row(session)
-                }
+            ForEach(sessions, id: \.id) { session in
+                row(session)
             }
         }
     }
 
-    /// The link that replaces the pane's own actions.
-    private func managed(_ links: AccountManagementLinks) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(SessionsCopy.managedByServer)
-            TextButton(title: SessionsCopy.manageInBrowser) { open(links.url(for: .devicesList)) }
+    /// Another device's sign-out as the server allows it.
+    @ViewBuilder private func signOut(_ session: DeviceSession) -> some View {
+        switch model.signOutRoute(for: session.id) {
+        case .native:
+            TextButton(title: SessionsCopy.signOut) { model.requestSignOut(of: [session.id]) }
+                .gated(model.availability(of: .removeOtherDevices), .removeOtherDevices)
+        case .accountPage(let link):
+            TextButton(title: SessionsCopy.pageLink(link.action)) { open(link.url) }
+                .gated(model.availability(of: .removeOtherDevices), .removeOtherDevices)
+        case .unknown:
+            TextButton(title: SessionsCopy.signOut) {}
+                .disabled(true)
+        case .unavailable:
+            EmptyView()
         }
     }
 
@@ -153,8 +175,7 @@ struct SessionsView: View {
                     renaming = session.id
                 }
                 if !session.isCurrent {
-                    TextButton(title: SessionsCopy.signOut) { model.requestSignOut(of: [session.id]) }
-                        .gated(model.availability(of: .removeOtherDevices), .removeOtherDevices)
+                    signOut(session)
                 }
                 if case .oldSessionOfThisMac = session.origin {
                     TextButton(title: SessionsCopy.notNow) { model.declineOldSessions() }

@@ -17,8 +17,9 @@ package import FabricStore
 /// `membership` and `accountData` and rewrites only the rooms named by dirty scopes, plus the rooms whose entry depends on one of
 /// them: every room whose successor chain reaches it within `chainLimit` links (`UpgradeLinks`), since a
 /// room's exclusion depends on its successor's membership and on the links that close or break a loop.
-/// Finding those reads the tombstone links once per commit, a scan of `room_summary` (one row per room) that
-/// returns only tombstoned rooms; the rewrites cost O(k log n) for k affected rooms.
+/// Finding those seeks the predecessors of each changed room and of each predecessor found
+/// (`room_summary_successor`), so neither the walk nor the rewrites read a row per stored room; the rewrites cost
+/// O(k log n) for k affected rooms (Law 11).
 ///
 /// ```swift
 /// let registry = try ProjectionRegistry([RoomSummary(...), RoomListOrder(), ...])
@@ -54,8 +55,7 @@ package struct RoomListOrder: Projection {
         guard !changed.isEmpty else {
             return
         }
-        let links = UpgradeLinks(try txn.query(ListUpgradeLinkQuery.all, NoBindings()))
-        for room in links.dependents(of: changed, chainLimit: Self.chainLimit).sorted() {
+        for room in try UpgradeLinks.dependents(of: changed, chainLimit: Self.chainLimit, in: txn).sorted() {
             try Self.update(room, in: &txn)
         }
     }

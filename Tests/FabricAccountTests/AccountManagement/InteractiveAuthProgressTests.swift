@@ -267,6 +267,8 @@ struct InteractiveAuthProgressTests {
                 IdentityServerBinding(contact: ValidatedContact(sid: "sid", clientSecret: "secret"), server: try IdentityServerURL(validating: "https://id.example.org"))),
             AdministrativeContactOperation.unbind(medium: .msisdn, address: "447700900000", identityServer: .remembered),
             AdministrativeContactOperation.unbind(medium: .email, address: "alice@example.org", identityServer: .named("id.example.org")),
+            AdministrativeContactOperation.remove(medium: .msisdn, address: "447700900000", identityServer: .named("id.example.org")),
+            DeactivateAccountOperation(erasure: .keepContent, identityServer: .named("id.example.org")),
         ]
 
         // Act

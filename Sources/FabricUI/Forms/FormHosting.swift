@@ -65,8 +65,8 @@ package enum FormHosting {
     }
 
     /// Settings → Accounts → Sessions.
-    package static func sessions(_ model: SessionsModel, links: AccountManagementLinks?, open: @escaping (URL) -> Void) -> NSViewController {
-        NSHostingController(rootView: SessionsView(model: model, links: links, open: open))
+    package static func sessions(_ model: SessionsModel, open: @escaping (URL) -> Void) -> NSViewController {
+        NSHostingController(rootView: SessionsView(model: model, open: open))
     }
 
     /// Settings → Storage.

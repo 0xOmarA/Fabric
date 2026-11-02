@@ -200,6 +200,48 @@ struct EvictionRuleTests {
         await store.release()
     }
 
+    /// DC 11.4 under eviction, over pages of 5: a thread's read position follows only its own and unthreaded receipts,
+    /// so the account's `thread_id: main` receipt at the newest message lets eviction take pages after the thread's
+    /// position (its receipt at `$t1`, the second event) and put a gap there. History: the thread's root and `$t1`, 8
+    /// messages, then `$m10`, the thread's unread `$t2` and 8 more messages, after a gap when the second sync batch is
+    /// limited. The thread row kept the later gap, or none; after the eviction its oldest gap after the position is the
+    /// eviction's, so the rows are counted again with it and the projection audit finds no room whose counts differ
+    /// from a rebuild.
+    @Test(arguments: [LimitedFlag.limited, .notLimited])
+    func evictionGapAfterAThreadsPositionIsCountedInTheThreadsRow(_ second: LimitedFlag) async throws {
+        // Arrange
+        let store = try await CompactionStore.make(spacing: CompactionStore.spacing(5))
+        let room = try RoomId("!threaded:example.org")
+        try await store.join(room)
+        let first =
+            [TestEvent.message("$root", body: "root", at: 1_700_000_100_000), .threadReply("$t1", root: "$root", body: "t1", at: 1_700_000_100_001)]
+            + (2..<10).map { TestEvent.message("$m\($0)", body: "m\($0)", at: 1_700_000_100_000 + Int64($0)) }
+        let later =
+            [TestEvent.message("$m10", body: "m10", at: 1_700_000_100_010), .threadReply("$t2", root: "$root", body: "t2", at: 1_700_000_100_011)]
+            + (12..<20).map { TestEvent.message("$m\($0)", body: "m\($0)", at: 1_700_000_100_000 + Int64($0)) }
+        try await store.syncBatches(first, prefix: "e", in: room)
+        try await store.syncBatches(later, prefix: "l", in: room, firstLimited: second)
+        try await store.read(upTo: try EventId("$t1"), in: room, threadID: "$root")
+        try await store.read(upTo: try EventId("$m19"), in: room, threadID: "main")
+        try await store.endGapWork()
+        let auditBefore = try await store.audit([room])
+        let unreadBefore = try await store.unread(of: room)
+
+        // Act
+        try await store.drain(store.job(policy: CompactionStore.policy(kept: 5)))
+        let main = try await store.main(of: room)
+        let afterThread = try #require(main.firstIndex { $0.event == "$t1" }.map { main.index(after: $0) })
+        let evictionGap = try #require(main[afterThread].gap)
+
+        // Assert
+        #expect(try await store.gap(evictionGap)?.cause == GapCause.eviction.rawValue)
+        #expect(main.contains { $0.event == "$t2" })
+        #expect(auditBefore.isEmpty)
+        #expect(try await store.audit([room]).map { "\($0.projection)" } == [])
+        #expect(try await store.unread(of: room).map(\.unread) == unreadBefore.map(\.unread))
+        await store.release()
+    }
+
     /// DC 16 "rooms not opened for 30 days" under the production window, over pages of 5: three rooms of 15 read
     /// messages, one opened 10 days before the homeserver's now, one opened 40 days before, one never opened. The run
     /// evicts the stale room and the never-opened one down to their newest page boundary past the kept 3 (the newest
