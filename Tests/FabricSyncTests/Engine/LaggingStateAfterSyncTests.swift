@@ -38,13 +38,90 @@ struct LaggingStateAfterSyncTests {
         // Act
         try await local.apply(through: "s3")
         let afterTheJoin = try await Self.coverage(local)
-        let room = try RoomId(Self.room)
-        let members = try await local.read { snapshot throws(StoreFailure) in try snapshot.query(LocalJoinedCount.ofRoom, room.rawValue).first ?? 0 }
+        let members = try await Self.joinedMembers(of: Self.room, local)
 
         // Assert
         #expect(beforeTheJoin == "2|2")
         #expect(afterTheJoin == "1|2")
         #expect(members == 2)
+    }
+
+    /// The same answer for a room whose delta goes to state parts (`PartedDeltaScript`'s budget; under the standard one
+    /// a room's delta does past 100 events or 128 KiB, DC 6.4 step 5a): 7 new members in `state_after`, which the parts
+    /// write 3, 3 and 1 at a time (EI tracks them part by part), and the guest's join only in the timeline. The final
+    /// part finds the list partial, which the first part marked, and the coverage kept from before the parts, complete,
+    /// comes back partial, so the next encrypted send fetches the members; the guest is not among the 18 joined members
+    /// the state names.
+    @Test func aJoinOnlyTheTimelineCarriesInADeltaAppliedInPartsLeavesTheMemberListPartial() async throws {
+        // Arrange
+        let script = PartedDeltaScript()
+        let local = try await LocalEngine.make()
+        script.install(on: local.server)
+        try await local.apply(through: "s2", budget: script.budget)
+        let beforeTheDelta = try await script.coverage(local)
+        local.server.answer(since: "s2", with: .body(script.delta(members: 7, joinOnlyInTimeline: Self.guest)))
+        let subscription = local.feed.subscribeToEveryCommit()
+
+        // Act
+        try await local.apply(through: "s3", budget: script.budget)
+        let tracked = subscription.drain().map { record in record.changes.scopes(of: .trust).filter { if case .user = $0 { true } else { false } }.count }
+        let afterTheDelta = try await script.coverage(local)
+        let members = try await Self.joinedMembers(of: script.room, local)
+
+        // Assert
+        #expect(tracked.filter { $0 > 0 } == [3, 3, 1])
+        #expect(beforeTheDelta == "2|2")
+        #expect(afterTheDelta == "1|2")
+        #expect(members == 18)
+    }
+
+    /// An engine stopped after the first state part of a consistent delta, and the response requested again carries
+    /// the room whole with 2 new members and the guest's join only in the timeline: the whole room's application takes
+    /// the coverage the parts kept, complete, and leaves the list partial.
+    @Test func aJoinOnlyTheTimelineCarriesInADeltaDeliveredWholeAfterAStopBetweenPartsLeavesTheMemberListPartial() async throws {
+        // Arrange
+        let script = PartedDeltaScript()
+        let local = try await LocalEngine.make()
+        script.install(on: local.server)
+        try await local.apply(through: "s2", budget: script.budget)
+        local.server.answer(since: "s2", with: .body(script.delta(members: 7)))
+        let killed = try await script.stopAfterFirstPart(local)
+
+        // Act
+        local.server.answer(since: "s2", with: .body(script.delta(members: 2, joinOnlyInTimeline: Self.guest)))
+        try await local.apply(through: "s3", budget: script.budget)
+        let actual = try await script.coverage(local)
+
+        // Assert
+        #expect(killed == PartedDeltaKill(position: "s2", coverage: "1|2", end: .endedFirst(.success(.terminating))))
+        #expect(actual == "1|2")
+    }
+
+    /// A delta applied in state parts whose `state_after` agrees with its timeline, with the room summary's
+    /// `m.joined_member_count`: 18, the joined members the list holds after every part, keeps the coverage from before
+    /// the parts complete; 19, one the list lacks (a server that left a member event out, DC 6.10 "Lazy loading on
+    /// incremental syncs"), brings it back partial.
+    @Test func aJoinedCountAboveTheListInADeltaAppliedInPartsLeavesTheMemberListPartial() async throws {
+        // Arrange
+        let script = PartedDeltaScript()
+        let matching = try await LocalEngine.make()
+        let short = try await LocalEngine.make()
+        script.install(on: matching.server)
+        script.install(on: short.server)
+        try await matching.apply(through: "s2", budget: script.budget)
+        try await short.apply(through: "s2", budget: script.budget)
+        matching.server.answer(since: "s2", with: .body(script.delta(members: 7, joinedCount: 18)))
+        short.server.answer(since: "s2", with: .body(script.delta(members: 7, joinedCount: 19)))
+
+        // Act
+        try await matching.apply(through: "s3", budget: script.budget)
+        try await short.apply(through: "s3", budget: script.budget)
+        let kept = try await script.coverage(matching)
+        let lowered = try await script.coverage(short)
+
+        // Assert
+        #expect(kept == "2|2")
+        #expect(lowered == "1|2")
     }
 
     /// The room.
@@ -53,6 +130,12 @@ struct LaggingStateAfterSyncTests {
     private static let alice = "@alice:example.org"
     /// The guest who joins.
     private static let guest = "@guest:example.org"
+
+    /// The joined members the store holds in `room`.
+    private static func joinedMembers(of room: String, _ local: LocalEngine) async throws -> Int64 {
+        let room = try RoomId(room)
+        return try await local.read { snapshot throws(StoreFailure) in try snapshot.query(LocalJoinedCount.ofRoom, room.rawValue).first ?? 0 }
+    }
 
     /// The room's coverage codes, `member|state`.
     private static func coverage(_ local: LocalEngine) async throws -> String? {

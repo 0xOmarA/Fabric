@@ -121,6 +121,35 @@ struct LaggingStateAfterTests {
         #expect(meta.memberCoverage == .complete(asOf: commit))
     }
 
+    /// The final part of a delta applied in state parts finds the list partial, which its first part marked, and still
+    /// reports what the delta shows of it, which decides the coverage the engine restores from before the parts
+    /// (DC 6.7): Bob's join in the timeline, which the first part wrote to his key, is `consistent`; Carol's, which no
+    /// part wrote, is `stale`. Neither final part writes coverage, so the list stays partial.
+    @Test func aFinalPartReportsATimelineJoinNoPartWroteWhileTheListIsPartial() async throws {
+        // Arrange
+        let harness = try await RoomStateHarness.make()
+        try await harness.apply(try RoomEvents.join(RoomEvents.fullSnapshot(try RoomEvents.baseRoom(encryption: true))))
+        let bob = try Self.join("@bob:example.org", id: "$bob")
+        let carol = try Self.join("@carol:example.org", id: "$carol")
+        let dave = try Self.join("@dave:example.org", id: "$dave")
+
+        // Act
+        _ = try await harness.apply(RoomStatePart(room: RoomEvents.room, membership: .join, index: 0, events: .roomState([bob]), othersReceipts: []), scope: .delta)
+        let written = try await harness.apply(try RoomEvents.join(RoomEvents.after([]), timeline: [bob]))
+        _ = try await harness.apply(RoomStatePart(room: RoomEvents.room, membership: .join, index: 0, events: .roomState([dave]), othersReceipts: []), scope: .delta)
+        let lagging = try await harness.apply(try RoomEvents.join(RoomEvents.after([]), timeline: [carol]))
+        let presence = try await harness.meta(RoomEvents.room)
+
+        // Assert
+        guard case .known(let meta) = presence else {
+            Issue.record("the room has no metadata: \(presence)")
+            return
+        }
+        #expect(written.memberList == .consistent)
+        #expect(lagging.memberList == .stale)
+        #expect(meta.memberCoverage == .partial(.partialData))
+    }
+
     /// The join of `user`, sent by `user`.
     private static func join(_ user: String, id: String) throws -> Decoded<TimelineEvent> {
         try RoomEvents.state("m.room.member", user, #"{"membership":"join"}"#, id: id, sender: user)

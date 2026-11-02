@@ -130,9 +130,12 @@ struct RoomIngest {
     }
 
     /// A stream delta applied in parts proves nothing new about coverage: the coverage kept before its first part
-    /// comes back (DC 6.7). The kept row is taken by the room's final part, or by the whole room when the response
-    /// requested again after a kill between parts carries the room whole; it is dropped unused when the delta
-    /// changed the own membership or carried a complete snapshot, which write coverage of their own.
+    /// comes back (DC 6.7) as a whole delta would leave it, so a complete list the delta shows stale
+    /// (`MemberListEvidence`) comes back partial: a join that only the delta's timeline carries is still missing from
+    /// the list, and an encrypted send must fetch the members before it shares a key (DC 6.10). The kept row is taken by
+    /// the room's final part, or by the whole room when the response requested again after a kill between parts
+    /// carries the room whole; it is dropped unused when the delta changed the own membership or carried a complete
+    /// snapshot, which write coverage of their own.
     private func restoreCoverageBeforeParts(_ state: RoomStateOutcome, delta: RoomDelta, delivery: ApplyDelivery, in txn: inout WriteTransaction)
         throws(StoreFailure)
     {
@@ -143,7 +146,12 @@ struct RoomIngest {
         guard let before = try PartsCoverageStore.take(nid: nid, in: &txn), case .delta = delta.state.scope, case .unchanged = state.membership else {
             return
         }
-        try RoomMetaStore.updateMemberCoverage(before, commit: try PendingCommit.read(in: txn), room: delta.room, nid: nid, in: &txn)
+        let restored: Completeness =
+            switch (before, state.memberList) {
+            case (.complete, .stale): .partial(.partialData)
+            case (.complete, .consistent), (.partial, _): before
+            }
+        try RoomMetaStore.updateMemberCoverage(restored, commit: try PendingCommit.read(in: txn), room: delta.room, nid: nid, in: &txn)
     }
 
     /// Merges the room's timeline at the live end (DC 7.3): the stream with the evidence `limited` and the live end

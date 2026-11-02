@@ -71,15 +71,15 @@ package struct RoomStateIngest: Sendable {
             let event = sections.ownMembershipEvent(of: account).flatMap { $0.membership == transition.to ? $0 : nil }
             try HeldRooms.follow(transition, event: event, account: account, room: delta.room, nid: nid, in: &txn)
         }
+        var memberList = MemberListEvidence.consistent
         if case .stream = delivery {
-            try checkMemberCounts(delta.hints.summary, context: context, in: &txn)
-            try checkTimelineMembers(sections, context: context, in: &txn)
+            memberList = try checkMemberList(delta.hints.summary, sections: sections, context: context, in: &txn)
             try RoomMetaStore.touch(nid: nid, commit: commit, in: &txn)
         }
         return RoomStateOutcome(
             membership: decision, memberChanges: writes.memberChanges,
             encryption: EncryptionTrail(before: encryptionBefore, after: try RoomEncryptionStore.encryption(of: nid, in: txn)),
-            refresh: refresh, skipped: writes.skipped + sections.skipped, keptStreamKeys: writes.kept)
+            refresh: refresh, skipped: writes.skipped + sections.skipped, keptStreamKeys: writes.kept, memberList: memberList)
     }
 
     /// Applies one state part of an oversized room, before the room's final part (DC 6.4 step 5a).
@@ -226,51 +226,56 @@ package struct RoomStateIngest: Sendable {
         return .needed
     }
 
-    /// A member list the stream holds complete whose member counts fall short of the counts the server sent with the
-    /// same batch (`m.joined_member_count`, `m.invited_member_count`) has lost member events to a server that
-    /// lazy-loads members it was not asked to (DC 6.10 "Lazy loading on incremental syncs", C17): the list becomes
-    /// partial, so an encrypted send fetches the members before it shares a key instead of leaving someone out.
-    /// The server sends a count only when it changed, so a list a later fetch completes is not marked partial again
-    /// until the server reports another change (found by W13.1's `lazy-everywhere` sweep).
-    private func checkMemberCounts(_ summary: RoomSummaryHints, context: StateWriteContext, in txn: inout WriteTransaction)
-        throws(StoreFailure)
+    /// What a stream delta shows of the member list its state leaves (`MemberListEvidence`). A complete list it shows
+    /// stale becomes partial, so an encrypted send fetches the members before it shares a key instead of encrypting to
+    /// the stale list, which leaves out a member it misses (DC 6.10). The evidence is read whatever the list's coverage:
+    /// the final part of a delta applied in parts finds the list partial, and the engine restores the coverage from
+    /// before the parts only when the delta shows nothing stale (DC 6.7).
+    private func checkMemberList(_ summary: RoomSummaryHints, sections: StateSections, context: StateWriteContext, in txn: inout WriteTransaction)
+        throws(StoreFailure) -> MemberListEvidence
+    {
+        if try !countsExceedList(summary, context: context, in: txn), try !timelineMemberOutsideState(sections, context: context, in: txn) {
+            return .consistent
+        }
+        if case .known(let meta) = try RoomMetaStore.presence(of: context.nid, in: txn), case .complete = meta.memberCoverage {
+            try RoomMetaStore.updateMemberCoverage(.partial(.partialData), commit: context.commit, room: context.room, nid: context.nid, in: &txn)
+        }
+        return .stale
+    }
+
+    /// Whether the room's joined or invited members fall short of the counts the server sent with the same batch
+    /// (`m.joined_member_count`, `m.invited_member_count`): a server that lazy-loads members it was not asked to has
+    /// left member events out (DC 6.10 "Lazy loading on incremental syncs", C17). The server sends a count only when it
+    /// changed, so a list a later fetch completes is not marked partial again until the server reports another change
+    /// (found by W13.1's `lazy-everywhere` sweep).
+    private func countsExceedList(_ summary: RoomSummaryHints, context: StateWriteContext, in txn: borrowing WriteTransaction)
+        throws(StoreFailure) -> Bool
     {
         let joined = summary.joinedMemberCount.value
         let invited = summary.invitedMemberCount.value
-        guard joined != nil || invited != nil, case .known(let meta) = try RoomMetaStore.presence(of: context.nid, in: txn),
-            case .complete = meta.memberCoverage
-        else {
-            return
+        guard joined != nil || invited != nil else {
+            return false
         }
         let held = try txn.query(MemberCountsQuery.byRoom, Parameters(context.nid)).first ?? MemberCounts(joined: 0, invited: 0)
         let joinedShort = joined.map { held.joined < $0 } ?? false
         let invitedShort = invited.map { held.invited < $0 } ?? false
-        guard joinedShort || invitedShort else {
-            return
-        }
-        try RoomMetaStore.updateMemberCoverage(.partial(.partialData), commit: context.commit, room: context.room, nid: context.nid, in: &txn)
+        return joinedShort || invitedShort
     }
 
-    /// A member list the stream holds complete whose room's `state_after` lacks a member event of the same room's
-    /// timeline (`StateSections.membersOutsideBlock`) misses that change: the block is the room's state, so the member
-    /// who joined is not in the list, or the one who left still is, and nothing in later batches has to repeat the
-    /// event. The list becomes partial, so an encrypted send fetches the members before it shares a key instead of
-    /// encrypting to the stale list, which leaves the member who joined without the key (DC 6.10). A key that already
-    /// holds the event, written by an earlier part of an oversized room, lacks nothing.
-    private func checkTimelineMembers(_ sections: StateSections, context: StateWriteContext, in txn: inout WriteTransaction)
-        throws(StoreFailure)
+    /// Whether the room's `state_after` lacks a member event of the same room's timeline
+    /// (`StateSections.membersOutsideBlock`) that the stored key does not hold either: the block is the room's state, so
+    /// the member who joined is not in the list, or the one who left still is, and nothing in later batches has to
+    /// repeat the event. A key that already holds the event, written by an earlier part of an oversized room, lacks
+    /// nothing.
+    private func timelineMemberOutsideState(_ sections: StateSections, context: StateWriteContext, in txn: borrowing WriteTransaction)
+        throws(StoreFailure) -> Bool
     {
-        let outside = sections.membersOutsideBlock(except: account)
-        guard !outside.isEmpty, case .known(let meta) = try RoomMetaStore.presence(of: context.nid, in: txn), case .complete = meta.memberCoverage
-        else {
-            return
-        }
-        for item in outside {
+        for item in sections.membersOutsideBlock(except: account) {
             if try !holds(item, context: context, in: txn) {
-                try RoomMetaStore.updateMemberCoverage(.partial(.partialData), commit: context.commit, room: context.room, nid: context.nid, in: &txn)
-                return
+                return true
             }
         }
+        return false
     }
 
     /// Whether `item`'s key holds `item` in the store.
