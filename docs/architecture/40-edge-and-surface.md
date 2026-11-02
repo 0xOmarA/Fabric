@@ -4268,7 +4268,7 @@ outcome depends on how long a run took. `media_rc_create_*` is per user and stay
 | `listening: .ephemeral` (default) | `port = 0`; the port is parsed from the line `Listening on ["tcp:127.0.0.1:PORT"]` only (the config dump also contains `127.0.0.1:0`) | everything else |
 | `listening: .reserved` | Network.framework binds port 0, closes it, passes the port; up to 3 retries on a bind error in the log | variants that must know their URL before start (OAuth) |
 | `oauth: .native` | `oidc_native_auth = true`, `[global.well_known] client = "{baseURL}"` (required by tuwunel's OAuth server) | OAuth suites |
-| `sso: .upstream(server)` | `[[global.identity_provider]]` pointing at a second instance with `oidc_native_auth`: before start the harness registers the broker as a native public client of the upstream (RFC 7591, redirect `http://127.0.0.1/_fabric/sso/callback`, port-free per RFC 8252 7.3) and starts a fault proxy as callback relay; `client_id` is the registered ID, `callback_url` the relay's `/_fabric/sso/callback`, which a `forward` rule routes to the broker's `/login/sso/callback/{client_id}` once it runs (tuwunel derives the client ID from a hash of the registration, so no callback URL can name its own client). `brand = "appleoidc"`, `name = "tuwunel"`: tuwunel 1.9.3's userinfo answers only tokens of devices an upstream provider authenticated, never a native account's, and for that brand the broker reads the identity from the signed ID token | legacy SSO (`LegacySSOIntegrationTests`) |
+| `sso: .upstream(server)` | `[[global.identity_provider]]` pointing at a second instance with `oidc_native_auth`: before start the harness registers the broker as a native public client of the upstream (RFC 7591, redirect `http://127.0.0.1/_fabric/sso/callback`, port-free per RFC 8252 7.3) and opens a listener of the shared proxy host as callback relay; `client_id` is the registered ID, `callback_url` the relay's `/_fabric/sso/callback`, which a `forward` rule routes to the broker's `/login/sso/callback/{client_id}` once it runs (tuwunel derives the client ID from a hash of the registration, so no callback URL can name its own client). `brand = "appleoidc"`, `name = "tuwunel"`: tuwunel 1.9.3's userinfo answers only tokens of devices an upstream provider authenticated, never a native account's, and for that brand the broker reads the identity from the signed ID token | legacy SSO (`LegacySSOIntegrationTests`) |
 | `tokens: .shortLived(access:, refresh:, grace:)` | `access_token_ttl`, `refresh_token_ttl` (an expired refresh token yields `soft_logout: true`), `refresh_token_reuse_grace` (0 for the strict variant), `refresh_token_hard_logout` | refresh and soft-logout suites (E12) |
 | `turn: .configured(ttl:)` | `turn_uris` (one valid, one `stun:host:3478?transport=udp`), `turn_secret`, `turn_ttl` | TURN suite (E11, V8) |
 | `media: .uploadLimit(bytes)` | `max_request_size` | C91 size check |
@@ -4374,9 +4374,11 @@ its input and awaits its exit; peers whose shutdowns wait for each other (an
 agent host standing by on `app.lock` quits only once the app host has) are
 stopped together, every input closed before any exit is awaited
 (`JSONLinePeer.stop(together:)`, which `SystemScenario` uses for its hosts),
-so launch order cannot deadlock a teardown; the fault proxy, which keeps nothing a test
-reads afterwards and would not finish its shutdown while it holds a request,
-is stopped with SIGKILL. Readiness is tuwunel's listening line or
+so launch order cannot deadlock a teardown; a fault proxy listener is closed
+with a command that cancels every request it still handles, and the proxy
+process, shared by the test process, exits by itself at the end of its input
+after cancelling what its listeners hold (1.13.3; CR-W13-60), so neither waits
+for a shutdown grace nor needs a kill. Readiness is tuwunel's listening line or
 its exit, whichever comes first (the exit fails the start with its status and
 log tail), then exactly one `GET /_matrix/client/versions`, which must answer
 200; there is no polling and no retry, since the socket listens once the line
@@ -4475,8 +4477,61 @@ that peer (any but `status`) starts the next sync.
 #### 1.13.3 Fault proxy
 
 `FaultProxy` (FabricTestHarness, the type DC's tests use, 20-data-core 20.3)
-controls `Tests/Peers/proxy/fault_proxy.py`, an aiohttp reverse proxy between
-Fabric and tuwunel, one per test that needs it, over JSON lines. The catalogue
+is one test's **listener** on a `ProxyHost`, which controls
+`Tests/Peers/proxy/fault_proxy.py`, an aiohttp reverse proxy between Fabric and
+tuwunel, over JSON lines (CR-W13-60). One proxy process serves every test of a
+test process (`ProxyHost.shared()`, launched by its first caller, single
+flight; a test that must see the proxy process end launches its own,
+`ProxyHosting.own`). Each test opens a listener (`open_listener`: its own port,
+upstream, rules, profiles, counters, request log, guest rules and real or
+virtual clock) and closes it at its end, so a test's proxy costs a command, not
+a Python launch; the spec index and the guest list are parsed once per process.
+Commands run concurrently in the process, so one test's waits never delay
+another's commands.
+
+Every wait of the proxy is on its listener's clock: delays, a held response
+polling the server between asks (`hold` until a condition), the throttle's
+steps (step k is due at the body's start plus k × 100 ms, so one advance
+releases every step that came due during it) and the delivery grace of
+`drop_after_bytes` (after the writer's buffer drained). `clock.py` is the only
+proxy file that reads real time (lint L28). A listener counts its **open**
+requests (received and not yet fully written back; every answer is written
+before the handler returns) and, among them, its **parked** ones: waiting on
+what only the test ends (a sleep on the virtual clock until its deadline comes,
+a hold until it is released, a frozen request until the thaw, a black hole), so
+right after an advance or a release the requests it woke count as open and not
+parked. `pending()` reports both with the virtual clock's next deadline, and
+the test waits on the proxy's own answers, never by polling:
+`awaitPending(measure, count)` (holds, holds of a name, sleepers, black holes,
+open, parked, finishing; at least or exactly n), `awaitParked` (every open
+request parked, optionally exactly n of them: the proxy's half of ProcessRig's
+settle, docs/TESTING.md 2) and `finishedLog` (`await_finished` on the picked
+entries' indices; while it waits for entries in flight it counts as finishing,
+so a test lets an entry finish only once that wait is registered). Closing a listener, or the process, cancels every request it still
+handles and closes its connection without an answer, and reports how many
+(`close()`, `ProxyHost.stop()`); nothing waits for a shutdown grace.
+A listener serves only requests whose `Host` is its own address,
+`127.0.0.1:<port>`, the only one its clients are given: any local process can
+reach a loopback port and some probe each new one (`GET /` for
+`localhost:<port>`), so a request for another authority is answered 421 at once
+and never logged, counted, matched, parked or forwarded.
+
+A listener opened for a tenant (`TestTenant.proxy(clock:)`) knows the tokens of
+the users the tenant registered and registers later, and learns those a login,
+registration or refresh through it issues; a request through it carrying a
+token another tenant claimed is answered 500 without being forwarded and
+counted in `foreign_token` (`ProxyCounters.foreignToken`), so a test that leaks
+another test's credentials fails itself. `freeze()` parks every request of the
+listener before it is forwarded and before its answer is written until
+`thaw()`, the listener's stand-in for a stopped server.
+
+The proxy's own tests run against `CannedUpstream` (FabricTestHarness): an
+in-process HTTP/1.1 server on loopback (Network framework) answering canned
+routes by method, path and query with a fixed `Date`, closing each connection
+after its answer, 404 `M_UNRECOGNIZED` for anything else, and logging every
+request it got for its own address (any other `Host` is answered 421 and not
+logged; `StrayRequest` sends one), so "the server never saw it" is an exact
+count and no tuwunel starts (`ProxyListenerTests`). The catalogue
 is DC's (delay, black hole, drop after forwarding, status and body
 replacement including 200 HTML, throttle, duplicate responses, JSON rewrites,
 counters; profiles `spec-minimum`, `lazy-everywhere`, `hostile` as
@@ -4488,7 +4543,8 @@ counters; profiles `spec-minimum`, `lazy-everywhere`, `hostile` as
 | `server_error(path, status, body: json|html|empty)` | 500, 502, 503, 504 |
 | `drop_response(path)` | forwards the request, then closes the connection without answering (outcome unknown) |
 | `black_hole(path)` | accepts and never answers, never resets (stale connection after sleep) |
-| `refuse()` | closes the listening socket (connectivity before send) |
+| `refuse()` | closes the listening socket (connectivity before send); `accept()` listens again on the same port |
+| `freeze()`, `thaw()` | parks every request of the listener, arriving or in flight, before forwarding and before writing its answer, until the thaw (a stopped server without touching a shared one) |
 | `delay(path, seconds)`, `throttle(bytes_per_second)` | slow servers and links (C82, C91) |
 | `truncate(path, at_byte)` | cut a response body |
 | `inject(path, corpus)` | splice malformed events into `/sync` bodies (C47, C97) |
@@ -4497,7 +4553,7 @@ counters; profiles `spec-minimum`, `lazy-everywhere`, `hostile` as
 | `serve_ranges(path)` | answer `Range` requests from its own buffered copy (resume oracle; weaker, 4.2) |
 | `forward(path, url)` | send the request to another absolute URL (method, query, headers, body kept), as a reverse proxy's path route; the legacy SSO variant's callback relay (1.13.1) |
 | `count()`, `concurrency()` | request counts per operation and in-flight `/sync` per access token (C19, C55, C75, ES-B12) |
-| `log(since)`, `finishedLog(since, where)`, `logMark()` | the request log, holding the last `logLimit` requests (20,000 unless the proxy is started with another); an entry the proxy is still handling has no status yet, so a test that inspects answers waits for the entries it picks to be finished; `logMark()` is the index the next request gets, the mark later reads start from (the number of entries held stops growing at the limit while indices go on, so it is no mark; CR-W10-12) |
+| `log(since)`, `finishedLog(since, where)`, `logMark()` | the request log, holding the last `logLimit` requests (20,000 unless the listener is opened with another); an entry the proxy is still handling has no status yet, so a test that inspects answers waits for the entries it picks to be finished (the proxy answers `await_finished` once they are); `logMark()` is the index the next request gets, the mark later reads start from (the number of entries held stops growing at the limit while indices go on, so it is no mark; CR-W10-12) |
 | `record(path)` | keeps the status and body of matching answers for `recordedResponses()`, so a test learns what the server handed the client (the tokens of every refresh, which the secrets audit searches the logs for, BB-A17) |
 | `set_profiles(profiles, user_agent_prefix)` | profiles applied only to requests whose `User-Agent` starts with the prefix (Fabric's transport sends `Fabric/<version> ...`), so Fabric sees a profiled server while nio and the harness's oracle requests see tuwunel as it is |
 | `guest_strict(tokens)` | a request carrying one of `tokens` whose operation (found through the spec index from method and path) is not on `guest_access.md`'s list is answered 403 `M_GUEST_ACCESS_FORBIDDEN` without being forwarded and counted in `guest_forbidden`; listed operations and token-less requests pass. The list is read from the spec copy's module text (its endpoint links, resolved to operations), and then narrowed by the module's prose, which the links alone do not carry: `PUT` and `DELETE /profile/{userId}/{keyName}` pass only when `keyName` is `displayname` ("Guest users may only modify their display name"), and `GET /events` passes only with a `room_id` query parameter, the peeking form the module allows for previews (the deprecated `getEvents` on the same path has none). It also follows the module's `added-in` markers against the newest version the server's `/versions` answer advertises as the client receives it (after the proxy's own rewrites): an entry added later than that version is refused like an unlisted one, so `DELETE /profile/{userId}/displayname` passes only when v1.16 or later is advertised and the authenticated media reads only from v1.12. The rule's own test (`guestStrictRefusesWhatTheModuleForbids`, PLAN W12.4) sends an avatar, an `m.tz` field and a `GET /events` without `room_id` on a guest token and expects three refusals, a display-name set and delete and a peek with `room_id` and expects them forwarded, and, with `/versions` rewritten to advertise up to v1.15, expects the display-name delete refused. The guest suites assert the counter is zero and read the log per token |

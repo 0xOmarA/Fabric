@@ -28,6 +28,8 @@ package actor TestTenant {
     private var claimed: Set<String> = []
     /// Requests this tenant sent to the server.
     private var requestCount = 0
+    /// The proxy hosts this tenant opened listeners on, each told the token of every user the tenant registers.
+    private var proxyHosts: [ProxyHost] = []
 
     /// A tenant on `server`.
     init(server: FarmServer, naming: TenantNaming) {
@@ -71,7 +73,27 @@ package actor TestTenant {
         let account = try await RawUIARegistration(http: http, registrationToken: server.registrationToken)
             .register(localpart: localpart, password: "pw-\(UUID().uuidString.lowercased())")
         registered.append(account)
+        for host in proxyHosts {
+            try await host.claim(tokens: [account.accessToken], forTenant: naming.tag)
+        }
         return account
+    }
+
+    /// Opens this test's proxy listener in front of the server, on the test process's shared proxy host
+    /// (`ProxyHost.shared()`), with delays on `clock` and a log of the last `logLimit` requests.
+    ///
+    /// The listener is the tenant's own: the host knows the tokens of the users the tenant registered and registers
+    /// later (and learns those a login, registration or refresh through the listener issues), and answers a request
+    /// through this listener that carries another tenant's token with 500, counted in `ProxyCounters.foreignToken`.
+    /// A test closes it with `FaultProxy.stop()`.
+    package func proxy(clock: ProxyClock, logLimit: Int = FaultProxy.defaultLogLimit) async throws(HarnessFailure) -> FaultProxy {
+        let host = try await ProxyHost.shared()
+        if !proxyHosts.contains(where: { $0 === host }) {
+            proxyHosts.append(host)
+        }
+        return try await host.open(
+            upstream: serverURL, clock: clock, logLimit: logLimit,
+            owner: .tenant(tag: naming.tag, tokens: registered.map(\.accessToken)))
     }
 
     /// `base` made unique to this tenant (`TenantNaming.name`), for everything other tests on the server can see:
