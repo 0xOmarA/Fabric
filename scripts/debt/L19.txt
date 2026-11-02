@@ -87,8 +87,6 @@ Tests/FabricIntegrationTests/Harness/HarnessSupportTests.swift:eventually-finds#
 Tests/FabricIntegrationTests/Harness/HarnessSupportTests.swift:within-deadline#1  # I-HARNESS: withinDeadline
 Tests/FabricIntegrationTests/Harness/HarnessSupportTests.swift:within-deadline#2  # I-HARNESS: withinDeadline
 Tests/FabricIntegrationTests/Harness/HarnessSupportTests.swift:within-deadline#3  # I-HARNESS: withinDeadline
-Tests/FabricIntegrationTests/Harness/NioPeerTests.swift:eventually#1  # F-PEER-HOST: eventually poll
-Tests/FabricIntegrationTests/Harness/NioPeerTests.swift:eventually#2  # F-PEER-HOST: eventually poll
 Tests/FabricIntegrationTests/Harness/ProxyLogTests.swift:eventually#1  # I-HARNESS: eventually poll
 Tests/FabricIntegrationTests/Harness/ProxyLogTests.swift:eventually#2  # I-HARNESS: eventually poll
 Tests/FabricIntegrationTests/Harness/SlotReservationTests.swift:eventually#1  # I-HARNESS: eventually poll
