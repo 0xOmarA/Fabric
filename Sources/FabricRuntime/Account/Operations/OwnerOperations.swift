@@ -71,15 +71,16 @@ package struct OwnerOperations: DepartureRunner {
         return TicketedRun(end: end, receipt: runtime.receipts.take(for: ticket.trace))
     }
 
-    /// Cancels the intent `ticket` names in the owner, as the sheet's Cancel at a stage does (IntentControl's cancel): it
-    /// is removed while nothing it sent can have taken effect, and left as it is otherwise.
+    /// Cancels the intent `ticket` names in the owner (IntentControl's withdraw): it is removed while nothing it sent can
+    /// have taken effect (parked at its authentication step, or queued behind another intent of its lane, which the
+    /// engine never started), and left as it is otherwise.
     package func withdraw(_ ticket: OperationTicket) async -> OperationWithdrawal {
         guard let runtime = await owner.runtime() else {
             return .notOwned
         }
         let control = IntentControl(kinds: runtime.kinds)
         do throws(OwnerWriteFailure) {
-            let outcome = try await owner.write { txn throws(StoreFailure) in try control.cancel(ticket.id, in: &txn) }
+            let outcome = try await owner.write { txn throws(StoreFailure) in try control.withdraw(ticket.id, in: &txn) }
             switch outcome {
             case .cancelled: return .removed
             case .bytesFrozen, .alreadySettled, .notThisBuild: return .tooLate

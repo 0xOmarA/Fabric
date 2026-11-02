@@ -1,0 +1,360 @@
+import FabricAPI
+import FabricAccount
+import FabricAppRole
+import FabricCore
+import FabricJSON
+import FabricRuntime
+import FabricStore
+import FabricTestScratchTesting
+import FabricUI
+import FabricWork
+import Foundation
+import Synchronization
+import Testing
+
+/// Settings' account security through the composed window (R017, R030, R093, R018; DESIGN 3.24.1 to 3.24.3, 3.30.5;
+/// CR-W14-25, CR-W14-27): the shown account's `AccountSettings` from the app's composition, its operations in the
+/// account's owner and its requests on a scripted homeserver. On an OAuth server no device deletion, deactivation or
+/// sign-out of every session is ever sent, and the account page's links follow what it lists; on a legacy server the
+/// password change, the departures and their cancel run through the owner.
+@MainActor
+@Suite(.serialized, .scratchDirectory)
+struct AccountSecurityCompositionTests {
+    /// On an OAuth server whose page lists `org.matrix.device_delete`, the sessions pane lists the devices and renames
+    /// natively (`PUT /devices/{id}`, read back with `GET /devices/{id}`), while signing another device out is the page's
+    /// link with its ID: asked anyway, nothing is sent to a deletion endpoint.
+    @Test func oauthAccountSessionsPaneRefersDeletionToTheAccountPage() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        await open.waitUntilOwned()
+        let transport = open.scene.transport
+        transport.answer(.get, SettingsCompositionTests.authMetadataPath, status: 200, body: Self.metadata(actions: ["org.matrix.device_delete"]))
+        transport.answer(.get, "/_matrix/client/v3/devices", status: 200, body: SettingsCompositionTests.devices(["APPROLEDEV", "OLDLAPTOP"]))
+        transport.answer(.put, "/_matrix/client/v3/devices/OLDLAPTOP", status: 200, body: "{}")
+        transport.answer(.get, "/_matrix/client/v3/devices/OLDLAPTOP", status: 200, body: #"{"device_id":"OLDLAPTOP","display_name":"Old Laptop"}"#)
+        let sessions = open.session.settings.sessions
+        await open.scene.settle { if case .listed = sessions.state.listing, sessions.state.management != .unknown { true } else { false } }
+        let old = try DeviceId("OLDLAPTOP")
+
+        // Act
+        let route = sessions.signOutRoute(for: old)
+        sessions.requestSignOut(of: [old])
+        let refused = sessions.state.notice
+        sessions.rename(old, to: "old laptop")
+        await open.scene.settle { sessions.state.notice == .renamed }
+        let listing = sessions.state.listing
+        let deletions = transport.count(.post, "/_matrix/client/v3/delete_devices") + transport.paths(.delete, prefix: "/_matrix/client/v3/devices").count
+        let reads = transport.count(.get, "/_matrix/client/v3/devices/OLDLAPTOP")
+        await open.close()
+
+        // Assert
+        let link = DevicePageLink(action: .signOut, url: try #require(URL(string: "https://offline.invalid/manage?action=org.matrix.device_delete&device_id=OLDLAPTOP")))
+        #expect(route == .accountPage(link))
+        #expect(refused == .signOutNotOffered(.accountPage(link)))
+        #expect(listing.names == ["APPROLEDEV", "Old Laptop"])
+        #expect(reads == 1)
+        #expect(deletions == 0)
+    }
+
+    /// Asked directly, the sessions' device manager signs nothing out on an OAuth server without an account page, nor
+    /// while the server's kind cannot be read (its `/auth_metadata` fails): no request reaches a deletion endpoint.
+    @Test(arguments: [ServerKindCase.oauthWithoutPage, ServerKindCase.unreadable])
+    func deviceManagerSendsNoDeletionUnlessTheServerIsKnownLegacy(_ kind: ServerKindCase) async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        await open.waitUntilOwned()
+        let transport = open.scene.transport
+        transport.answer(.get, SettingsCompositionTests.authMetadataPath, status: kind.status, body: kind.body)
+        transport.answer(.post, "/_matrix/client/v3/delete_devices", status: 200, body: "{}")
+        let manager = try RestrictionSurfaceCompositionTests.deviceSessions(open)
+
+        // Act
+        let outcome = await manager.signOut([try DeviceId("OLDLAPTOP")], responder: LateSheet())
+        let deletions = transport.count(.post, "/_matrix/client/v3/delete_devices") + transport.paths(.delete, prefix: "/_matrix/client/v3/devices").count
+        await open.close()
+
+        // Assert
+        #expect(outcome == .notOffered(kind.route))
+        #expect(deletions == 0)
+    }
+
+    /// The production `AccountSettings` composes the departure and the password change: on a legacy v1.16 server all
+    /// three actions are native and erasing is offered; a guest is offered none.
+    @Test func accountSettingsComposesTheDeparture() async throws {
+        // Arrange
+        let member = try await OpenWindow.launch(rooms: 1)
+        AccountPolicyCompositionTests.answerLegacyFacts(member.scene.transport, capabilities: "{}")
+        let guest = try await OpenWindow.launch(rooms: 1, access: .guest)
+        AccountPolicyCompositionTests.answerLegacyFacts(guest.scene.transport, capabilities: "{}")
+
+        // Act
+        let security = member.session.settings.accountSecurity
+        await security.refresh()
+        let offered = security.actions
+        let guestSecurity = guest.session.settings.accountSecurity
+        await guestSecurity.refresh()
+        let guestOffered = guestSecurity.actions
+        await member.close()
+        await guest.close()
+
+        // Assert
+        #expect([offered.password, offered.signOutEverywhere, offered.deactivation] == [.native, .native, .native])
+        #expect(offered.erasure == .offered)
+        #expect([guestOffered.password, guestOffered.signOutEverywhere, guestOffered.deactivation] == Array(repeating: .needsFullAccount, count: 3))
+    }
+
+    /// On an OAuth server that lists `org.matrix.account_deactivate`, Deactivate Account… opens that link and sends
+    /// nothing; Sign Out of All Devices… is not offered and sends nothing either (CR-W14-25).
+    @Test func oauthAccountDeactivationOpensTheAccountDeactivateLinkAndSendsNothing() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        await open.waitUntilOwned()
+        let transport = open.scene.transport
+        transport.answer(.get, SettingsCompositionTests.authMetadataPath, status: 200, body: Self.metadata(actions: ["org.matrix.account_deactivate"]))
+        let settings = open.session.settings
+        let opened = OpenedPages()
+        settings.openPage = { opened.record($0) }
+        let consent = DestructiveConsent(confirming: .account(open.session.surface.key))
+
+        // Act
+        let deactivation = await settings.accountSecurity.deactivate(erasure: .keepContent, consent: consent)
+        let everywhere = await settings.accountSecurity.signOutEverywhere(consent: consent)
+        let sent = transport.count(.post, "/_matrix/client/v3/account/deactivate") + transport.count(.post, "/_matrix/client/v3/logout/all")
+        await open.close()
+
+        // Assert
+        let link = try #require(URL(string: "https://offline.invalid/manage?action=org.matrix.account_deactivate"))
+        #expect(deactivation == .openedAccountPage(link))
+        #expect(everywhere == .notOffered(.accountManagementPage))
+        #expect(opened.pages == [link])
+        #expect(sent == 0)
+    }
+
+    /// `m.change_password` disabled: the change is refused with the capability and no `POST /account/password` leaves.
+    @Test func changePasswordDisabledByCapabilitySendsNothing() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        await open.waitUntilOwned()
+        let transport = open.scene.transport
+        AccountPolicyCompositionTests.answerLegacyFacts(transport, capabilities: #"{"m.change_password":{"enabled":false}}"#)
+
+        // Act
+        let outcome = await open.session.settings.accountSecurity.changePassword(current: "Old-Passw0rd", new: "N3w-Passw0rd!", otherSessions: .keep)
+        let sent = transport.count(.post, "/_matrix/client/v3/account/password")
+        await open.close()
+
+        // Assert
+        #expect(outcome == .notPermittedByServer(.capability(.changePassword)))
+        #expect(sent == 0)
+    }
+
+    /// A new password that misses the spec's parts is refused with what it misses before any intent is written or any
+    /// request leaves.
+    @Test func weakPasswordIsRefusedBeforeAnyRequest() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        await open.waitUntilOwned()
+        let transport = open.scene.transport
+        AccountPolicyCompositionTests.answerLegacyFacts(transport, capabilities: "{}")
+
+        // Act
+        let outcome = await open.session.settings.accountSecurity.changePassword(current: nil, new: "password", otherSessions: .keep)
+        let sent = transport.count(.post, "/_matrix/client/v3/account/password")
+        let intents = await AccountDepartureCompositionTests.liveIntents(of: ChangePasswordOperation.kindID, in: open.session.surface.readers)
+        await open.close()
+
+        // Assert
+        guard case .tooWeak(let shortfall) = outcome else {
+            Issue.record("the weak password was not refused: \(outcome)")
+            return
+        }
+        #expect(shortfall.unmet == [.uppercaseLetter, .digit, .symbol])
+        #expect(sent == 0)
+        #expect(intents == 0)
+    }
+
+    /// The current password the form collected answers the server's password stage once, without asking the sheet:
+    /// the second `POST /account/password` carries it with `logout_devices` false, and the change succeeds.
+    @Test func currentPasswordAnswersThePasswordStageWithoutTheSheet() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        await open.waitUntilOwned()
+        let transport = open.scene.transport
+        AccountPolicyCompositionTests.answerLegacyFacts(transport, capabilities: "{}")
+        transport.answerOnce(.post, "/_matrix/client/v3/account/password", status: 401, body: SettingsCompositionTests.passwordChallenge)
+        transport.answer(.post, "/_matrix/client/v3/account/password", status: 200, body: "{}")
+        let settings = open.session.settings
+
+        // Act
+        let outcome = await settings.accountSecurity.changePassword(current: "Old-Passw0rd", new: "N3w-Passw0rd!", otherSessions: .keep)
+        let bodies = try transport.requests(.post, "/_matrix/client/v3/account/password").map { try JSONDocument.parse($0.body).root }
+        let shown = settings.statistics.stagesShown
+        await open.close()
+
+        // Assert
+        #expect(outcome == .changed)
+        #expect(bodies.count == 2)
+        #expect(try bodies.last?.member("auth").decode(String.self, at: "password") == "Old-Passw0rd")
+        #expect(try bodies.last?.decode(Bool.self, at: "logout_devices") == false)
+        #expect(try bodies.last?.decode(String.self, at: "new_password") == "N3w-Passw0rd!")
+        #expect(shown == 0)
+    }
+
+    /// A departure queued behind another account operation (a sign-out waiting for its password) is cancelled while
+    /// queued: its intent is removed first, the departure reads cancelled, and once the head is cancelled too nothing
+    /// is left that could send `POST /logout/all` later.
+    @Test func departureCancelledWhileQueuedNeverSendsLater() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        await open.waitUntilOwned()
+        let transport = open.scene.transport
+        AccountPolicyCompositionTests.answerLegacyFacts(transport, capabilities: "{}")
+        transport.answer(.post, "/_matrix/client/v3/delete_devices", status: 401, body: SettingsCompositionTests.passwordChallenge)
+        transport.answer(.post, "/_matrix/client/v3/logout/all", status: 200, body: "{}")
+        let parts = try DepartureParts(open)
+        let head = HeldSheet()
+        let security = open.session.settings.accountSecurity
+        let consent = DestructiveConsent(confirming: .account(parts.account))
+        let old = try DeviceId("OLDLAPTOP")
+        let headRun = Task { await parts.operations.run(DeleteDevicesOperation(devices: [old]), responder: head) }
+        await head.asked()
+        let departure = Task { await security.signOutEverywhere(consent: consent) }
+        await open.scene.settle { security.departure == .running(.queued) }
+
+        // Act
+        let cancelled = await security.cancelDeparture()
+        let outcome = await departure.value
+        head.answer()
+        let headEnd = await headRun.value
+        let left = await AccountDepartureCompositionTests.liveIntents(of: LogoutAllOperation.kindID, in: open.session.surface.readers)
+        let logouts = transport.count(.post, "/_matrix/client/v3/logout/all")
+        await open.close()
+
+        // Assert
+        #expect(cancelled == .removed)
+        #expect(outcome == .departed(.stayed(.ended(.cancelled))))
+        #expect(headEnd == .ended(.cancelled))
+        #expect(left == 0)
+        #expect(logouts == 0)
+    }
+
+    /// A deactivation waiting at the password stage is cancelled through the departure: the parked intent is removed (so
+    /// it no longer holds `.serial(.accountSecurity)`), the departure reads cancelled, and the one challenged request is
+    /// the only `/account/deactivate` sent.
+    @Test func cancelAtThePasswordStageRemovesTheParkedDeactivation() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        await open.waitUntilOwned()
+        let transport = open.scene.transport
+        AccountPolicyCompositionTests.answerLegacyFacts(transport, capabilities: "{}")
+        transport.answer(.post, "/_matrix/client/v3/account/deactivate", status: 401, body: SettingsCompositionTests.passwordChallenge)
+        let settings = open.session.settings
+        let security = settings.accountSecurity
+        let consent = DestructiveConsent(confirming: .account(open.session.surface.key))
+        let departure = Task { await security.deactivate(erasure: .keepContent, consent: consent) }
+        await open.scene.settle { if case .asking = settings.stages.state { true } else { false } }
+        let progress = security.departure
+
+        // Act
+        let cancelled = await security.cancelDeparture()
+        settings.stages.cancel()
+        let outcome = await departure.value
+        let left = await AccountDepartureCompositionTests.liveIntents(of: DeactivateAccountOperation.kindID, in: open.session.surface.readers)
+        let sent = transport.count(.post, "/_matrix/client/v3/account/deactivate")
+        await open.close()
+
+        // Assert
+        #expect(progress == .running(.awaitingUser))
+        #expect(cancelled == .removed)
+        #expect(outcome == .departed(.stayed(.ended(.cancelled))))
+        #expect(left == 0)
+        #expect(sent == 1)
+    }
+
+    /// Erasing is withheld on a server before v1.10, which has no `erase`: nothing is sent. Keeping the content sends no
+    /// `erase` at all, and the answer's `no-support` unbind result reaches the departure's outcome.
+    @Test func deactivationSendsEraseOnlyFromV110AndCarriesTheUnbindResult() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        await open.waitUntilOwned()
+        let transport = open.scene.transport
+        transport.answer(.get, "/_matrix/client/versions", status: 200, body: #"{"versions":["v1.9"]}"#)
+        transport.answer(.get, "/_matrix/client/v3/capabilities", status: 200, body: #"{"capabilities":{}}"#)
+        transport.answer(.get, SettingsCompositionTests.authMetadataPath, status: 404, body: SettingsCompositionTests.noOAuth)
+        transport.answer(.post, "/_matrix/client/v3/account/deactivate", status: 200, body: #"{"id_server_unbind_result":"no-support"}"#)
+        let security = open.session.settings.accountSecurity
+        let consent = DestructiveConsent(confirming: .account(open.session.surface.key))
+
+        // Act
+        let erasing = await security.deactivate(erasure: .eraseContent, consent: consent)
+        let erasingSent = transport.count(.post, "/_matrix/client/v3/account/deactivate")
+        let keeping = await security.deactivate(erasure: .keepContent, consent: consent)
+        let bodies = try transport.requests(.post, "/_matrix/client/v3/account/deactivate").map { try JSONDocument.parse($0.body).root }
+        await open.close()
+
+        // Assert
+        #expect(erasing == .notOffered(.specVersion(MatrixVersion(major: 1, minor: 10))))
+        #expect(erasingSent == 0)
+        #expect(keeping == .departed(.journalEntered(.loggingOut(.stoppingOwners), .identityServerUnbind(.noSupport))))
+        #expect(bodies.count == 1)
+        #expect(bodies.first?["erase"] == nil)
+    }
+
+    /// The scripted OAuth metadata of `https://offline.invalid` with its account page listing `actions`.
+    nonisolated static func metadata(actions: [String]?, page: Bool = true) -> String {
+        let listed = actions.map { #","account_management_actions_supported":["# + $0.map { "\"\($0)\"" }.joined(separator: ",") + "]" } ?? ""
+        let uri = page ? #","account_management_uri":"https://offline.invalid/manage""# : ""
+        return #"{"issuer":"https://offline.invalid/","authorization_endpoint":"https://offline.invalid/oauth/authorize","#
+            + #""token_endpoint":"https://offline.invalid/oauth/token","response_types_supported":["code"]"# + uri + listed + "}"
+    }
+}
+
+/// How a scripted server answers `/auth_metadata`, and the device route it gives.
+nonisolated struct ServerKindCase: Sendable, CustomTestStringConvertible {
+    /// The case's name.
+    let name: String
+    /// The answer's status.
+    let status: Int
+    /// The answer's body.
+    let body: String
+    /// The route another device's sign-out gets.
+    let route: DeviceSignOutRoute
+
+    /// The name.
+    var testDescription: String { name }
+
+    /// OAuth without an account page.
+    static let oauthWithoutPage = ServerKindCase(
+        name: "OAuth without an account page", status: 200, body: AccountSecurityCompositionTests.metadata(actions: nil, page: false),
+        route: .unavailable(.noAccountManagementPage))
+    /// `/auth_metadata` fails, so the kind stays unknown.
+    static let unreadable = ServerKindCase(
+        name: "unreadable server kind", status: 400, body: #"{"errcode":"M_UNKNOWN","error":"broken"}"#, route: .unknown)
+}
+
+/// The account pages the settings opened.
+final class OpenedPages: Sendable {
+    /// The pages, oldest first.
+    private let state = Mutex<[URL]>([])
+
+    /// The pages, oldest first.
+    var pages: [URL] {
+        state.withLock { $0 }
+    }
+
+    /// Records `url`.
+    func record(_ url: URL) {
+        state.withLock { $0.append(url) }
+    }
+}
+
+/// The names a listing shows, the device ID for a device without a name.
+extension SessionsListing {
+    /// The names, in order.
+    var names: [String] {
+        guard case .listed(let sessions) = self else {
+            return []
+        }
+        return sessions.map { $0.name?.revealForDisplay() ?? $0.id.rawValue }
+    }
+}

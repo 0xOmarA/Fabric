@@ -54,7 +54,7 @@ struct EngineOperationRunner: DepartureRunner {
     func withdraw(_ ticket: OperationTicket) async -> OperationWithdrawal {
         let control = IntentControl(kinds: kinds)
         do {
-            switch try await store.write({ txn throws(StoreFailure) in try control.cancel(ticket.id, in: &txn) }) {
+            switch try await store.write({ txn throws(StoreFailure) in try control.withdraw(ticket.id, in: &txn) }) {
             case .cancelled: return .removed
             case .bytesFrozen, .alreadySettled, .notThisBuild: return .tooLate
             case .noRow: return .noIntent
