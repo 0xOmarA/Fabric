@@ -5,8 +5,9 @@ internal import FabricRuntime
 ///
 /// While the headless role runs alone, LaunchServices routes a Finder or Dock open of `Fabric.app` to it instead of
 /// starting the UI role (F-PN23), so a reopen and a URL open go to `ActivationRelay`'s cold path, which launches a fresh
-/// UI-role instance. AppKit's own termination request (logout, an Apple event) is the same stop as `SIGTERM` and is
-/// cancelled here: the lifecycle stops the runtime and the process exits itself. The notification responses reach the
+/// UI-role instance. AppKit's own termination request (logout, an Apple event) is the same stop as `SIGTERM`, with the
+/// same 5-second bound (`StopBound`), and is cancelled here: the lifecycle stops the runtime and the process exits
+/// itself. The notification responses reach the
 /// role through the presenter's `NotificationResponseDelegate`, which hands them to the shared router.
 ///
 /// Every callback runs inside an `autoreleasepool` (backbone 6.4).
@@ -43,8 +44,7 @@ package final class AgentDelegate: NSObject, NSApplicationDelegate {
     /// AppKit asked to quit: the lifecycle stops, and the process exits when it has.
     package func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         autoreleasepool {
-            events.send(.terminate)
-            TerminationSignal.armStopBound()
+            events.requestStop(.applicationTermination)
         }
         return .terminateCancel
     }
