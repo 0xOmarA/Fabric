@@ -7,7 +7,9 @@ import Synchronization
 
 /// A homeserver for the account runtime whose `/sync` and presence reads wait until the test answers them, while
 /// every other request waits until its task is cancelled (as `SilentHomeserver`'s do): the test sees the runtime after
-/// each answer before the next request is answered, and nothing depends on timing.
+/// each answer before the next request is answered, and nothing depends on timing. A waiting request is an external
+/// wait (`gatedHomeserver.request`), as a request on the wire is, so a manual clock's `advance` and `settle` return while
+/// it waits; the answer counts the requesting task busy before it resumes.
 final class GatedHomeserver: RequestSender {
     /// The waiting requests, the queued answers and the counts.
     private let state = Mutex(GatedHomeserverState())
@@ -31,16 +33,16 @@ final class GatedHomeserver: RequestSender {
 
     /// Returns once at least `count` requests of `kind` have arrived.
     func requests(atLeast count: Int, of kind: GatedRequest) async {
-        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+        await TrackedContinuation.wait { (resumer: TrackedResumer<Void, Never>) in
             let ready = state.withLock { state -> Bool in
                 guard state.arrived[kind, default: 0] < count else {
                     return true
                 }
-                state.arrivalWaiters.append(GatedRequestWaiter(kind: kind, count: count, continuation: continuation))
+                state.arrivalWaiters.append(GatedRequestWaiter(kind: kind, count: count, resumer: resumer))
                 return false
             }
             if ready {
-                continuation.resume()
+                resumer.resume(returning: ())
             }
         }
     }
@@ -60,7 +62,7 @@ final class GatedHomeserver: RequestSender {
         }
         let ticket = state.withLock { $0.issue() }
         let answer = await withTaskCancellationHandler {
-            await withCheckedContinuation { (continuation: CheckedContinuation<GatedReply, Never>) in
+            await ExternalWait.wait(on: "gatedHomeserver.request") { (resumer: TrackedResumer<GatedReply, Never>) in
                 let (queued, arrivals) = state.withLock { state -> (GatedReply?, [GatedRequestWaiter]) in
                     state.arrived[kind, default: 0] += 1
                     let total = state.arrived[kind, default: 0]
@@ -72,16 +74,16 @@ final class GatedHomeserver: RequestSender {
                     guard !Task.isCancelled else {
                         return (.cancelled, reached)
                     }
-                    state.waiting[ticket] = GatedWaiting(kind: kind, continuation: continuation)
+                    state.waiting[ticket] = GatedWaiting(kind: kind, resumer: resumer)
                     return (nil, reached)
                 }
-                arrivals.forEach { $0.continuation.resume() }
+                arrivals.forEach { $0.resumer.resume(returning: ()) }
                 if let queued {
-                    continuation.resume(returning: queued)
+                    resumer.resume(returning: queued)
                 }
             }
         } onCancel: {
-            state.withLock { $0.waiting.removeValue(forKey: ticket)?.continuation }?.resume(returning: .cancelled)
+            state.withLock { $0.waiting.removeValue(forKey: ticket)?.resumer }?.resume(returning: .cancelled)
         }
         guard case .answered(let body) = answer else {
             throw .cancelled
@@ -103,12 +105,12 @@ final class GatedHomeserver: RequestSender {
 
     /// Answers the oldest waiting request of `kind` with `body`, or queues it for the next one.
     private func release(_ body: [UInt8], to kind: GatedRequest) {
-        let waiting = state.withLock { state -> CheckedContinuation<GatedReply, Never>? in
+        let waiting = state.withLock { state -> TrackedResumer<GatedReply, Never>? in
             guard let ticket = state.waiting.filter({ $0.value.kind == kind }).keys.min(), let waiting = state.waiting.removeValue(forKey: ticket) else {
                 state.queued[kind, default: []].append(.answered(body))
                 return nil
             }
-            return waiting.continuation
+            return waiting.resumer
         }
         waiting?.resume(returning: .answered(body))
     }
@@ -148,8 +150,8 @@ private struct GatedHomeserverState {
 private struct GatedWaiting {
     /// Its kind.
     let kind: GatedRequest
-    /// Its continuation.
-    let continuation: CheckedContinuation<GatedReply, Never>
+    /// How to end its wait.
+    let resumer: TrackedResumer<GatedReply, Never>
 }
 
 /// A test waiting for requests of a kind.
@@ -158,8 +160,8 @@ private struct GatedRequestWaiter {
     let kind: GatedRequest
     /// The count it waits for.
     let count: Int
-    /// Its continuation.
-    let continuation: CheckedContinuation<Void, Never>
+    /// How to end its wait.
+    let resumer: TrackedResumer<Void, Never>
 }
 
 /// An answer, or the cancellation of the request.

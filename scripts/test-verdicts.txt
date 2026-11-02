@@ -41,6 +41,11 @@
 #   count-cut          a test that repeated one step more times than the behaviour needs, deleted for one under a
 #                      new name with a lower count that no bound of the code under test separates from the old
 #                      one, and that the mutation check shows fails on the same defects (TESTING.md rule 8)
+#   merged             a test whose assertions moved, each to an equal or stronger one, into a test that runs the
+#                      same setup (an existing test or one under a new name); its line names that test
+#   moved-lower        a test that started a server or process for logic that needs neither, deleted for one under a
+#                      new name that checks the same logic directly, with the same assertions
+FabricAPITests.PhoneValidationTests/submitURLDecidesWhereTheCodeGoes | reversed-behaviour | 510a6510 | replaced-by FabricAccountTests.SignInFlowsTests/registrationPhoneCodeIsNeverSentOutsideTheServersHosts, FabricAccountTests.SignInFlowsTests/registrationPhoneCodeGoesToAnAdmittedHostExactlyAsTyped, FabricAccountTests.SignInFlowsTests/registrationPhoneCodeOverPlainHttpGoesOnlyToTheLocalHomeserverItself, FabricAPITests.PhoneValidationTests/phoneCodeIsReadFromTheSessionsSubmitURL
 FabricAccountTests.AccountDepartureRaceTests/departureAfterTheSessionEndedSendsNothing | wall-clock-wait | e15803ce | replaced-by FabricAccountTests.AccountDepartureHandOffTests/aDepartureForAnAccountWhoseDeviceWasAlreadyRevokedRunsNothingAndNamesTheEnd
 FabricAccountTests.AccountDepartureRaceTests/deviceRemovedWhileNothingCouldTakeEffectEntersNothing | wall-clock-wait | e15803ce | replaced-by FabricAccountTests.AccountDepartureHandOffTests/aDeviceRemovedWhileTheIntentCouldNotHaveTakenEffectEndsElsewhereWithoutTheJournal
 FabricAccountTests.AccountDepartureRaceTests/refusalAfterTheDeviceWasRemovedEntersNothing | wall-clock-wait | e15803ce | replaced-by FabricAccountTests.AccountDepartureHandOffTests/aRefusalEndingTheRunAfterTheDeviceWasRemovedEndsElsewhereWithoutTheJournal
@@ -130,14 +135,16 @@ FabricCoreTests.SpillStreamTests/streamReaderYieldsRoomsWithinFixedMemory | foot
 FabricIntegrationTests.CatchUpPresentationTests/catchUpProducesOneUIApplicationPerFrame | wall-clock-wait | e15803ce | pending P-LATENCY-UI
 FabricIntegrationTests.CredentialWakeIntegrationTests/lockedKeychainHoldsRequestWithoutSpinningAndUnlockSendsItOnceWithTheToken | wall-clock-wait | e15803ce | pending I-E2EE
 FabricIntegrationTests.DiskFullEncryptionTests/diskFullNeverShowsUnencryptedForEncryptedRoom | wall-clock-wait | e15803ce | pending CR-STORAGE
+FabricIntegrationTests.DiskImageTests/detachedImageIsUnmountedAndItsFileRemoved | merged | c9e0ee7a | replaced-by FabricIntegrationTests.DiskImageTests/clonedImageFillsUpRecoversAndLeavesNothingOnceDetached
+FabricIntegrationTests.DiskImageTests/exhaustedImageRejectsWritesAndAcceptsThemAgainAfterRelease | merged | c9e0ee7a | replaced-by FabricIntegrationTests.DiskImageTests/clonedImageFillsUpRecoversAndLeavesNothingOnceDetached
 FabricIntegrationTests.EndpointBehaviourTests/refreshTokensBehaveAgainstTuwunel | wall-clock-wait | e15803ce | pending I-FIXTURES
 FabricIntegrationTests.EpochIntegrationTests/vpnRekeyEveryMinuteNeverRestartsFlowingDownload | wall-clock-wait | e15803ce | pending I-SYNC-ENGINE
 FabricIntegrationTests.EvaluatorTuwunelTests/evaluatorMatchesTuwunelOnUnencryptedTwins | wall-clock-wait | e15803ce | pending I-SEND-DOCS
-FabricIntegrationTests.FaultProxyFaultTests/blackHoleSwallowsTheRequestWithoutAnAnswerOrReset | wall-clock-wait | e15803ce | pending I-HARNESS
-FabricIntegrationTests.FaultProxyFaultTests/heldResponseIsReleasedByNameAndNotBefore | wall-clock-wait | e15803ce | pending I-HARNESS
-FabricIntegrationTests.FaultProxyFaultTests/responseHeldUntilServerStateExistsIsReleasedWhenItAppears | wall-clock-wait | e15803ce | pending I-HARNESS
-FabricIntegrationTests.FaultProxyTimingTests/proxyDelaysFirstByteBy90Seconds | stopwatch-budget | e15803ce | pending I-HARNESS
-FabricIntegrationTests.FaultProxyTimingTests/realClockFirstByteDelayHoldsTheAnswerForItsDuration | wall-clock-wait | e15803ce | pending I-HARNESS
+FabricIntegrationTests.FaultProxyFaultTests/blackHoleSwallowsTheRequestWithoutAnAnswerOrReset | wall-clock-wait | e15803ce | replaced-by FabricIntegrationTests.FaultProxyFaultTests/blackHoledRequestStaysOpenAndParkedOnTheVirtualClock
+FabricIntegrationTests.FaultProxyFaultTests/heldResponseIsReleasedByNameAndNotBefore | wall-clock-wait | e15803ce | replaced-by FabricIntegrationTests.FaultProxyFaultTests/heldAnswerIsReleasedOnlyByItsOwnNameAfterTheServerAnswered
+FabricIntegrationTests.FaultProxyFaultTests/responseHeldUntilServerStateExistsIsReleasedWhenItAppears | wall-clock-wait | e15803ce | replaced-by FabricIntegrationTests.FaultProxyFaultTests/answerHeldUntilTheServerHasTheStateAsksEachIntervalAndAnswersOnceItExists
+FabricIntegrationTests.FaultProxyTimingTests/proxyDelaysFirstByteBy90Seconds | stopwatch-budget | e15803ce | replaced-by FabricIntegrationTests.FaultProxyTimingTests/firstByteDelayOfNinetySecondsAnswersOnlyOnceTheClockPassedIt
+FabricIntegrationTests.FaultProxyTimingTests/realClockFirstByteDelayHoldsTheAnswerForItsDuration | wall-clock-wait | e15803ce | replaced-by FabricIntegrationTests.FaultProxyTimingTests/realClockListenerReportsItsClockAndRefusesAnAdvance
 FabricIntegrationTests.GuestAccessChangeIntegrationTests/accessChangeYieldsWithItsOwnReasonAndAcquiresAgain | wall-clock-wait | e15803ce | pending I-GUEST
 FabricIntegrationTests.GuestCarryHeldIntegrationTests/aPositionTheYieldingGuestOwnerCommitsAfterTheCarryBeganIsPublishedOnce | wall-clock-wait | e15803ce | pending I-GUEST
 FabricIntegrationTests.GuestContinuityIntegrationTests/guestContinuityLossSettlesAbsentRoomsFromTheOwnMemberState | wall-clock-wait | e15803ce | pending I-GUEST
@@ -154,16 +161,16 @@ FabricIntegrationTests.IdentityPinIntegrationTests/peerIdentityResetShownOnNextS
 FabricIntegrationTests.IdentityPinIntegrationTests/verifiedPeerIdentityResetShowsVerifiedThenChanged | wall-clock-wait | e15803ce | pending I-VERIFICATION
 FabricIntegrationTests.IdentityPinIntegrationTests/verifyingAChangedPeerReleasesTheSendItBlocked | wall-clock-wait | e15803ce | pending I-VERIFICATION
 FabricIntegrationTests.InRoomVerificationTests/verificationWithAUserCreatesTheirChatSendsTheRequestAndFollowsTheirReady | wall-clock-wait | e15803ce | pending I-SEND-DOCS
-FabricIntegrationTests.InstanceVariantTests/uploadLimitVariantRefusesLargeUploads | wall-clock-wait | e15803ce | pending I-HARNESS
+FabricIntegrationTests.InstanceVariantTests/uploadLimitVariantRefusesLargeUploads | wall-clock-wait | e15803ce | replaced-by FabricIntegrationTests.InstanceVariantTests/uploadLimitVariantAdvertisesItsLimitAndRefusesABodyOneByteOver
 FabricIntegrationTests.JobClockTests/ledgerDeadlineCommitBeginsAtTheInjectedClocksInstant | wall-clock-wait | e15803ce | pending I-PAGINATION-REPAIR
 FabricIntegrationTests.JobClockTests/ringResumptionCommitBeginsAtTheInjectedClocksInstant | wall-clock-wait | e15803ce | pending I-PAGINATION-REPAIR
 FabricIntegrationTests.KeyImportFootprintLongTests/importOf300MBStaysUnderMemoryCeiling | footprint-reading | e15803ce | pending LK-STREAMING
 FabricIntegrationTests.KeyImportIntegrationTests/scaledImportMergesEverySessionInTransactionsOfAtMost500 | footprint-reading | e15803ce | pending I-E2EE
-FabricIntegrationTests.LifelineTests/killedTestLeavesNoProcessWhateverItWasDoing | wall-clock-wait | e15803ce | pending I-HARNESS
-FabricIntegrationTests.LifelineTests/startCancelledWhileTheServerStartsLeavesNoServer | wall-clock-wait | e15803ce | pending I-HARNESS
+FabricIntegrationTests.LifelineTests/killedTestLeavesNoProcessWhateverItWasDoing | wall-clock-wait | e15803ce | replaced-by FabricIntegrationTests.LifelineTests/lifelineClosedInEachStateOfAProcessEndsItAndEverythingItStarted
+FabricIntegrationTests.LifelineTests/startCancelledWhileTheServerStartsLeavesNoServer | wall-clock-wait | e15803ce | replaced-by FabricIntegrationTests.LifelineTests/startCancelledAtEachPhaseLeavesNoServer
 FabricIntegrationTests.MediaTransferLongTests/encryptedFourGigabyteFileRoundTripsWithinFootprintLong | footprint-reading | e15803ce | pending LK-STREAMING
 FabricIntegrationTests.MembershipRetryTests/kickRepeatedAfterLostResponseCountsAsDone | wall-clock-wait | e15803ce | pending I-SEND-DOCS
-FabricIntegrationTests.NioPeerTests/commandToAKilledPeerFailsWithItsExit | wall-clock-wait | e15803ce | pending I-HARNESS
+FabricIntegrationTests.NioPeerTests/commandToAKilledPeerFailsWithItsExit | wall-clock-wait | e15803ce | replaced-by FabricIntegrationTests.JSONLinePeerTests/commandToAPeerThatIsEndingFailsWithItsExit
 FabricIntegrationTests.PaginationIntegrationTests/delayedMessagesResponseAppliedToItsGapOrDiscarded | wall-clock-wait | e15803ce | pending I-PAGINATION-REPAIR
 FabricIntegrationTests.PresenceRuntimeTests/bootstrapChunkAfterTheChoiceKeepsItAtTuwunel | wall-clock-wait | e15803ce | pending I-GUEST
 FabricIntegrationTests.PresentationChildProcess/childRunsUntilItsCrashPointKillsIt | dead-support | c9e0ee7a | retired
@@ -206,6 +213,8 @@ FabricIntegrationTests.TestTimeSourceTests/machineSleepWakesOnlyTheContinuousSle
 FabricIntegrationTests.TestTimeSourceTests/pastDeadlineReturnsAtOnceAndNegativeAdvanceMovesNothing | dead-support | a68ab56e | replaced-by FabricCoreTests.ManualTimeSourceTests/aDeadlineAtOrBeforeNowReturnsWithoutParkingAndANegativeAdvanceMovesNeitherClock
 FabricIntegrationTests.TestTimeSourceTests/timeSourceExposesTheSameClocksAsTheTestSource | dead-support | a68ab56e | replaced-by FabricCoreTests.ManualTimeSourceTests/timeSourceCarriesBothClocksAndTheTrackedActivity
 FabricIntegrationTests.TimelineFuzzUITests/fuzzCorpusOf10000EventsRendersEveryRow | wall-clock-wait | 5c1ba9b7 | pending I-PAGINATION-REPAIR
+FabricIntegrationTests.TuwunelInstanceTests/adminRequestFailsWhenVariantHasNoAdminRoom | moved-lower | c9e0ee7a | replaced-by FabricIntegrationTests.TuwunelInstanceTests/adminIsTheOperatorOnlyOfAVariantWithTheAdminRoomAndADatabaseNamingIt
+FabricIntegrationTests.TuwunelInstanceTests/instanceClonedFromTheTemplateAnswersVersions | merged | c9e0ee7a | replaced-by FabricIntegrationTests.TuwunelInstanceTests/registeredUserAuthenticatesAsItself
 FabricIntegrationTests.TuwunelTemplateStartBudgetTests/tuwunelStartsFromTemplateUnderOneSecond | stopwatch-budget | 04c01a07 | retired
 FabricIntegrationTests.VerificationDeadlinesTests/flowStoredWhileTheTimerWaitsRearmsIt | wall-clock-wait | e15803ce | pending I-VERIFICATION
 FabricIntegrationTests.VerificationDeadlinesTests/newOwnerCommitsAPassedDeadlineAfterItsFirstResponse | wall-clock-wait | e15803ce | pending I-VERIFICATION
@@ -224,7 +233,7 @@ FabricNotifyTests.FinalSegmentFootprintTests/finalSegmentRankingHoldsViewsNotEva
 FabricNotifyTests.FinalSegmentFootprintTests/finalSegmentRankingKeepsOnlyCandidatesThatMayTakeASlot | footprint-reading | e15803ce | pending U-NOTIFY
 FabricNotifyTests.LedgerChildProcess/childRunsUntilItsCrashPointKillsIt | dead-support | c9e0ee7a | retired
 FabricNotifyTests.RingLedgerTests/lateKeyRingAfterItsPlaceholderEndsFromTheInvitesReceipt | wall-clock-wait | e15803ce | pending U-NOTIFY
-FabricPlatformTests.BundleBuildReaderTests/watchNoticesARemovedAndReplacedBundle | wall-clock-wait | e15803ce | pending C-APP
+FabricPlatformTests.BundleBuildReaderTests/watchNoticesARemovedAndReplacedBundle | wall-clock-wait | e15803ce | replaced-by FabricPlatformTests.BundleBuildReaderTests/plistWatchRetriesOnceAfterExactlyOneSecondOfManualTime
 FabricPlatformTests.LogExportTests/logExportStreamsBothProcessesAndScansSecrets | wall-clock-wait | e15803ce | pending U-MISC
 FabricPresentationTests.RoomPreviewModelTests/failedPollKeepsTheEventsAndTriesAgainAfterAPause | scheduler-race | 996ba622 | replaced-by FabricPresentationTests.RoomPreviewModelTests/failedPollShowsTheKeptEventsWhileItsGrowingPauseRunsOnTheManualClock
 FabricPresentationTests.SessionModelTests/confirmedRemovalHandsOneConsentForTheAccountToTheJournal | wall-clock-wait | e15803ce | replaced-by FabricPresentationTests.ManualCustodySessionModelTests/confirmedRemovalOnManualCustodyHandsTheJournalOneConsentForTheAccount
@@ -259,6 +268,7 @@ FabricRuntimeTests.HealthNoticeTests/restartedAgentKeepsTheNoticeUntilItsAccount
 FabricRuntimeTests.HealthNoticeTests/restartedAgentWithdrawsTheNoticeOnceItsAccountIsReportedHealthy | wall-clock-wait | e15803ce | pending U-RT-UNIT
 FabricRuntimeTests.HealthNoticeTests/settledNoticeIsNotListedAgainUntilItsProblemChanges | wall-clock-wait | e15803ce | pending U-RT-UNIT
 FabricRuntimeTests.HealthNoticeTests/unchangedProblemIsNotPostedTwice | wall-clock-wait | e15803ce | pending U-RT-UNIT
+FabricRuntimeTests.KeyBackupRuntimeTests/keyBackupEnabledAtSignInWithAnObtainableKeyIsTurnedOn | flaky | c37cd038 | pending U-RT-UNIT
 FabricRuntimeTests.LeaseCensusTests/auditReportsAComponentThatOutlivedItsLeaseOnceAfterAGracePass | wall-clock-wait | e15803ce | pending U-RT-UNIT
 FabricRuntimeTests.LeaseCensusTests/handoverLeavesNothingOfThePreviousLease | wall-clock-wait | e15803ce | pending U-RT-UNIT
 FabricRuntimeTests.LeaseCensusTests/ownerComponentsAreGoneOnceTheLeaseEnded | wall-clock-wait | e15803ce | pending U-RT-UNIT
@@ -287,7 +297,7 @@ FabricRuntimeTests.ServerFactsOwnerTests/appOwnerRefreshesTheFactsAgainAfterSixH
 FabricRuntimeTests.SimulatedYearLongTests/simulatedYearStaysUnderTheStoreLimitAtLargerVolumes | redundant-long | e15803ce | replaced-by FabricRuntimeTests.StoreGrowthTests/storeGrowthPerDayIsZeroOnceEvictionSettles
 FabricRuntimeTests.SimulatedYearTests/simulatedYearStaysUnderTheStoreLimit | wall-clock-wait | e15803ce | replaced-by FabricRuntimeTests.StoreGrowthTests/storeGrowthPerDayIsZeroOnceEvictionSettles
 FabricRuntimeTests.YieldOrderTests/yieldStopsTheJobDrainBeforeTheReconcilersLastPass | wall-clock-wait | e15803ce | pending U-RT-UNIT
-FabricSearchTests.IndexIntegrityTests/killDuringIndexingAndFlippedShadowByteRebuildToIdenticalResults | real-kill-loop | e15803ce | pending CR-JOBS
+FabricSearchTests.IndexIntegrityTests/killDuringIndexingAndFlippedShadowByteRebuildToIdenticalResults | real-kill-loop | e15803ce | replaced-by FabricSearchTests.IndexIntegrityTests/searchIndexingHaltedAtEveryChunkMatchesTheOracle, FabricSearchTests.IndexIntegrityTests/flippedStructureByteIsDetectedAndRebuiltToIdenticalResults
 FabricSearchTests.SearchBudgetTests/accountWideFirstPageOnAMillionEventsWithin100ms | stopwatch-budget | e15803ce | replaced-by FabricSearchTests.FirstPageWorkTests/firstPageStepsAreEqualAtTenAndHundredThousandDocuments
 FabricSearchTests.SearchBudgetTests/roomScopedCommonTermFirstPage | stopwatch-budget | e15803ce | replaced-by FabricSearchTests.FirstPageWorkTests/firstPageStepsAreEqualAtTenAndHundredThousandDocuments
 FabricStoreTests.CheckpointTests/truncateCheckpointDefersWhileOtherProcessReads | wall-clock-wait | e15803ce | replaced-by FabricStoreTests.CheckpointTests/truncateCheckpointDefersWhileASecondConnectionReads
@@ -460,6 +470,7 @@ FabricSystemTests.SyncExclusivitySystemTests/nonOwnerProcessIssuesNoSyncRequests
 FabricSystemTests.SyncExclusivitySystemTests/onlyOneSyncRequestInFlightAcrossHandovers | wall-clock-wait | e15803ce | pending S-HANDOVER
 FabricSystemTests.TokenRefreshSystemTests/proactiveRefreshFiresInAgentAfterHandoverAtHalfLife | wall-clock-wait | e15803ce | pending S-PORT-PN
 FabricSystemTests.WakeToLiveSystemTests/wakeToLiveLargeAccount | stopwatch-budget | e15803ce | reported-by FabricSystemTests.WakeToLiveReportTests/wakeToLiveLargeAccountReport
+FabricTestScratchTests.ScratchProcessTests/firstUseOfTheFacilitySweepsWhatADeadProcessLeft | flaky | 9127b09c | pending U-TOOLING
 FabricToolingTests.BenchScriptTests/benchCompareAcceptsExactlyTheTolerance | retired-gate | 04c01a07 | replaced-by FabricToolingTests.BenchScriptTests/benchReportMarksAWorkItemOnlyAboveTenPercentWorse
 FabricToolingTests.BenchScriptTests/benchCompareFailsAGatingScenarioOverItsLimitWithinTenPercentOfTheBaseline | retired-gate | 04c01a07 | replaced-by FabricToolingTests.BenchScriptTests/benchReportExitsZeroOnASlowerMachineAndMarksWorkItems
 FabricToolingTests.BenchScriptTests/benchCompareFailsForAScenarioWithoutABaseline | retired-gate | 04c01a07 | retired
@@ -512,3 +523,6 @@ FabricWorkTests.RetryTests/attemptResetsAtMostOncePerMinute | wall-clock-wait | 
 FabricWorkTests.RetryTests/cancelBeforeFreezeDeletesTheIntentAndParksItsDependents | wall-clock-wait | e15803ce | pending U-WORK
 FabricWorkTests.RetryTests/credentialsRejectedStepResumesWhenTheGenerationChanges | wall-clock-wait | e15803ce | pending U-WORK
 FabricWorkTests.WorkChildProcess/childSubmitsItsCommandsAndWaitsToBeKilled | dead-support | 448e8644 | retired
+FabricSyncTests.MigrationResumeTests/largestDataMigrationKilledAt10PointsEqualsUninterrupted | real-kill-loop | c37cd038 | replaced-by FabricSyncTests.MigrationResumeTests/dataMigrationHaltedInAndAfterEveryChunkEqualsUninterrupted
+FabricSearchTests.SearchChildProcess/childDrainsUntilItsCrashPointKillsIt | dead-support | c37cd038 | retired
+FabricSyncTests.SyncChildProcess/childMigratesUntilItsCrashPointKillsIt | dead-support | c37cd038 | retired

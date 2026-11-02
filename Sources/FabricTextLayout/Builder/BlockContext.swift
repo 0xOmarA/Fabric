@@ -37,6 +37,12 @@ struct BlockContext {
         BlockContext(indent: indent + amount, quoteBars: quoteBars, listDepth: listDepth, spacing: spacing)
     }
 
+    /// The width a paragraph's text has in a column of `width`: the column less the indent, which layout limits to
+    /// half the column (`ParagraphFormat.indents(within:)`).
+    func textWidth(within width: Double) -> Double {
+        max(width - min(indent, width / 2), 1)
+    }
+
     /// The format of a paragraph of `role` in this context: every line at the indent.
     func format(_ role: ParagraphRole) -> ParagraphFormat {
         ParagraphFormat(role: role, leadingIndent: indent, followingIndent: indent, quoteBars: quoteBars, spacingBefore: spacing)

@@ -65,7 +65,7 @@ package struct FaultProxy: Sendable {
             do throws(HarnessFailure) {
                 let opened = try await host.open(
                     upstream: upstream, clock: clock, port: port, logLimit: logLimit, longPoll: longPoll)
-                return FaultProxy(url: opened.url, clock: clock, host: host, listener: opened.listener, hosting: .own)
+                return FaultProxy(url: opened.url, clock: opened.clock, host: host, listener: opened.listener, hosting: .own)
             } catch {
                 _ = try? await host.stop()
                 throw error
@@ -121,6 +121,20 @@ package struct FaultProxy: Sendable {
     /// Resets counters and the request log.
     package func resetCounters() async throws(HarnessFailure) {
         _ = try await host.send("reset_counters", to: listener)
+    }
+
+    /// The stray requests the listener refused so far, per `METHOD path`: those naming another address than its own or
+    /// carrying a Fetch-metadata header (`Sec-Fetch-*`), which local processes probing new loopback ports send. The
+    /// listener answered them 421 without counting, logging or forwarding them. A reset leaves this count, and every
+    /// listener answers it, one whose `counters()` are refused (`LongPollMode.realLongPoll(reason:)`) included.
+    package func strays() async throws(HarnessFailure) -> [String: Int] {
+        let result = try await host.send("strays", to: listener)
+        return try ProxyHost.decoded("strays") { () throws(JSONDecodingError) in
+            try Dictionary(
+                uniqueKeysWithValues: result.members().map { member throws(JSONDecodingError) in
+                    (member.key.rawValue, try member.value.decode(Int.self))
+                })
+        }
     }
 
     /// The requests the proxy received since log position `since`, those it is still handling included.

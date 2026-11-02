@@ -1,6 +1,6 @@
 package import FabricAccount
 internal import FabricAPI
-internal import FabricCore
+package import FabricCore
 internal import os
 
 /// Keeps each account's lock in the registry as the process's requests show it (CR-W12-72; DESIGN 3.20.6 "Relaunch"):
@@ -26,7 +26,7 @@ package struct StoredLocks: Sendable {
     }
 
     /// Records every signal of `signals`, in order, until the stream ends.
-    package func follow(_ signals: AsyncStream<AccountRestrictionSignal>) async {
+    package func follow(_ signals: TrackedStream<AccountRestrictionSignal>) async {
         for await signal in signals {
             await record(signal)
         }

@@ -356,6 +356,62 @@ struct RunnerHistoryRecordingTests {
         #expect(withIgnored.standardOutput == second.standardOutput)
     }
 
+    /// A same-size rewrite in the second the index was refreshed after a restore (one mutation run right after the
+    /// last one's restore) is hashed: git trusts a file's stat data, in whole seconds, only for an entry older than
+    /// the index file, so the tree is the rewritten content's, never HEAD's. The repository ignores change times
+    /// because a test cannot set them; the race needs them equal too.
+    @Test func sameSizeRewriteInTheSecondOfARefreshGetsATreeOfItsOwn() throws {
+        // Arrange
+        let repository = try RunnerStandIns.make()
+        defer { try? FileManager.default.removeItem(at: repository.scratch) }
+        let value = repository.repositoryRoot.appending(path: "value.txt")
+        try "value = 60\n".write(to: value, atomically: true, encoding: .utf8)
+        try repository.git(["add", "value.txt"])
+        try repository.git(["commit", "-q", "-m", "Add the value"])
+        try repository.git(["config", "core.trustctime", "false"])
+        let head = try repository.git(["rev-parse", "HEAD^{tree}"]).standardOutput
+        let second = [FileAttributeKey.modificationDate: Date(timeIntervalSince1970: 1_000_000_000)]
+        try "value = 60\n".write(to: value, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes(second, ofItemAtPath: value.path(percentEncoded: false))
+        try repository.git(["update-index", "-q", "--refresh"])
+        try FileManager.default.setAttributes(
+            second, ofItemAtPath: repository.repositoryRoot.appending(path: ".git/index").path(percentEncoded: false))
+        let handle = try FileHandle(forWritingTo: value)
+        try handle.write(contentsOf: Data("value = 30\n".utf8))
+        try handle.close()
+        try FileManager.default.setAttributes(second, ofItemAtPath: value.path(percentEncoded: false))
+
+        // Act
+        let tree = try Tooling.run(repository.runner, arguments: ["tree"], environment: repository.environment)
+
+        // Assert
+        let status = try repository.git(["--no-optional-locks", "status", "--porcelain"]).standardOutput
+        let blob = try repository.git(["hash-object", "value.txt"]).standardOutput
+        let recorded = try repository.git(["rev-parse", "\(tree.standardOutput.trimmingCharacters(in: .newlines)):value.txt"])
+        #expect(status == " M value.txt\n")
+        #expect(tree.status == 0, "\(tree.standardError)")
+        #expect(tree.standardOutput != head)
+        #expect(recorded.standardOutput == blob)
+    }
+
+    /// A git status that fails is no clean work tree: `tree` fails, saying so, and prints no tree.
+    @Test func failingGitStatusIsAnError() throws {
+        // Arrange
+        let repository = try RunnerStandIns.make()
+        defer { try? FileManager.default.removeItem(at: repository.scratch) }
+        try "not an index\n".write(
+            to: repository.repositoryRoot.appending(path: ".git/index"), atomically: true, encoding: .utf8)
+
+        // Act
+        let tree = try Tooling.run(repository.runner, arguments: ["tree"], environment: repository.environment)
+
+        // Assert
+        #expect(tree.status == 1)
+        #expect(tree.standardOutput.isEmpty)
+        #expect(tree.standardError.contains("test.sh: git status failed in "), "\(tree.standardError)")
+        #expect(tree.standardError.contains("test.sh: cannot name the code under test by its tree hash"))
+    }
+
     /// A history the runner cannot record in fails the run although every test passed, naming the history.
     @Test func runWhoseHistoryCannotBeWrittenFails() throws {
         // Arrange

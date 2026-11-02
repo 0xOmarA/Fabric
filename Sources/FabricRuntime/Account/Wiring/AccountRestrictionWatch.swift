@@ -44,7 +44,7 @@ package final class AccountRestrictionWatch: Sendable {
     /// The restriction last learned and the request count.
     private let state: Mutex<WatchState>
     /// The restricted and lifted signals, in order.
-    private let changes = RuntimeBroadcast<AccountRestrictionSignal>()
+    private let changes = TrackedFanOut<AccountRestrictionSignal>(buffering: .bufferingNewest(64))
     /// The process's signals of every account, which also receive this watch's.
     private let reports: RestrictionReports
     /// Advanced each time a restriction is seen to lift, for the owner's release.
@@ -67,7 +67,7 @@ package final class AccountRestrictionWatch: Sendable {
 
     /// Every later signal: `restricted` when a request is refused with a restriction other than the one already
     /// known, or with the known one and another reason, `lifted` when a known restriction is proven lifted.
-    package func signals() -> AsyncStream<AccountRestrictionSignal> {
+    package func signals() -> TrackedStream<AccountRestrictionSignal> {
         changes.subscribe()
     }
 
@@ -302,13 +302,13 @@ extension AccountRestriction {
 /// ```
 package final class RestrictionReports: Sendable {
     /// The fan-out; a burst of refusals across many accounts stays well under its buffer.
-    private let broadcast = RuntimeBroadcast<AccountRestrictionSignal>(buffer: 256)
+    private let broadcast = TrackedFanOut<AccountRestrictionSignal>(buffering: .bufferingNewest(256))
 
     /// Reports nobody follows yet.
     package init() {}
 
     /// Every signal published after the call.
-    package func signals() -> AsyncStream<AccountRestrictionSignal> {
+    package func signals() -> TrackedStream<AccountRestrictionSignal> {
         broadcast.subscribe()
     }
 

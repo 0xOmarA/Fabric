@@ -8,10 +8,7 @@ Sources/FabricTestHarness/Support/Eventually.swift:eventually-finds#2  # I-HARNE
 Sources/FabricTestHarness/Support/Eventually.swift:timeout-interval#1  # I-HARNESS: timeout and interval helper
 Sources/FabricTestHarness/Support/Eventually.swift:timeout-interval#2  # I-HARNESS: timeout and interval helper
 Sources/FabricTestHarness/Support/WithinDeadline.swift:within-deadline#1  # I-HARNESS: withinDeadline
-Tests/FabricAppRoleTests/Accounts/AccountFeedRelayTests.swift:yield-loop#1  # U-APP-SCENE: Task.yield loop
-Tests/FabricAppRoleTests/Accounts/AccountFeedRelayTests.swift:yield-loop#2  # U-APP-SCENE: Task.yield loop
-Tests/FabricAppRoleTests/Accounts/AccountFeedRelayTests.swift:yield-loop#3  # U-APP-SCENE: Task.yield loop
-Tests/FabricAppRoleTests/Support/AppScene.swift:yield-loop#1  # C-APP: Task.yield loop
+Tests/FabricAppRoleTests/Support/AppScene.swift:yield-loop#1  # U-APP-SCENE: Task.yield loop
 Tests/FabricAppRoleTests/Support/AppSceneDoubles.swift:yield-loop#1  # U-APP-SCENE: Task.yield loop
 Tests/FabricAppRoleTests/Window/MediaEndpointCompositionTests.swift:yield-loop#1  # U-APP-WINDOW: Task.yield loop
 Tests/FabricAppRoleTests/Window/SettingsCompositionTests.swift:yield-loop#1  # U-APP-WINDOW: Task.yield loop
@@ -80,14 +77,11 @@ Tests/FabricIntegrationTests/Guests/Support/GuestScenario.swift:within-deadline#
 Tests/FabricIntegrationTests/Guests/Support/GuestSteps.swift:eventually-finds#1  # I-GUEST: eventuallyFinds poll
 Tests/FabricIntegrationTests/Guests/Support/GuestSteps.swift:eventually-finds#2  # I-GUEST: eventuallyFinds poll
 Tests/FabricIntegrationTests/Guests/Support/GuestSteps.swift:eventually-finds#3  # I-GUEST: eventuallyFinds poll
-Tests/FabricIntegrationTests/Harness/FaultProxyTimingTests.swift:eventually#1  # I-HARNESS: eventually poll
 Tests/FabricIntegrationTests/Harness/HarnessSupportTests.swift:eventually#1  # I-HARNESS: eventually poll
 Tests/FabricIntegrationTests/Harness/HarnessSupportTests.swift:eventually-finds#1  # I-HARNESS: eventuallyFinds poll
 Tests/FabricIntegrationTests/Harness/HarnessSupportTests.swift:within-deadline#1  # I-HARNESS: withinDeadline
 Tests/FabricIntegrationTests/Harness/HarnessSupportTests.swift:within-deadline#2  # I-HARNESS: withinDeadline
 Tests/FabricIntegrationTests/Harness/HarnessSupportTests.swift:within-deadline#3  # I-HARNESS: withinDeadline
-Tests/FabricIntegrationTests/Harness/ProxyLogTests.swift:eventually#1  # I-HARNESS: eventually poll
-Tests/FabricIntegrationTests/Harness/ProxyLogTests.swift:eventually#2  # I-HARNESS: eventually poll
 Tests/FabricIntegrationTests/Harness/SlotReservationTests.swift:eventually#1  # I-HARNESS: eventually poll
 Tests/FabricIntegrationTests/Harness/SlotReservationTests.swift:eventually#2  # I-HARNESS: eventually poll
 Tests/FabricIntegrationTests/Harness/TimeLimitScopeTests.swift:eventually#1  # I-HARNESS: eventually poll

@@ -102,7 +102,7 @@ nonisolated package struct AccountSurface: Sendable {
     /// account's directory reader, whose summary request follows the server's versions, held in memory only.
     @MainActor
     package func makeRoomPreview() -> RoomPreviewModel {
-        RoomPreviewModel(source: DirectoryReaderPreviews(reader: links.directory), time: .system)
+        RoomPreviewModel(source: DirectoryReaderPreviews(reader: links.directory), time: time)
     }
 
     /// The rooms the account shares with `user` (Shared Conversations, ES 1.8.1, `mutual_rooms.md`; R045, R091): the store's

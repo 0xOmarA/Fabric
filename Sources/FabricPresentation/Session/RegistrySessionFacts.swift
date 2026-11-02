@@ -162,7 +162,7 @@ nonisolated package final class RestrictionBoard: Sendable {
     }
 
     /// Applies every signal of `signals` until the stream ends.
-    package func follow(_ signals: AsyncStream<AccountRestrictionSignal>) async {
+    package func follow(_ signals: TrackedStream<AccountRestrictionSignal>) async {
         for await signal in signals {
             apply(signal)
         }

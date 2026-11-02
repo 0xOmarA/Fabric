@@ -10,6 +10,7 @@ import FabricStore
 import FabricStrings
 import FabricSync
 import FabricTestScratch
+import FabricTestTime
 import FabricWork
 import Foundation
 
@@ -39,16 +40,18 @@ final class RuntimeUnit: Sendable {
     /// The environment every runtime of the unit is built from.
     let environment: RuntimeEnvironment
 
-    /// A unit for a process of `role`, whose environment presents through `presenting`, whose runtime measures awake
-    /// time on `suspending` and backoff on `continuous`, holds `activity` around its batches and passes, tells
-    /// `safetyPasses` of each safety pass, registers `migrations`, reads its account set as `accountSet` says, and whose
+    /// A unit for a process of `role`, whose environment presents through `presenting`, whose runtime, custodian and
+    /// permission monitor run on `time` (awake time on its suspending clock, backoff and deadlines on its continuous
+    /// one, tracked tasks in its activity; a fresh manual source nothing advances unless the test passes its own),
+    /// holds `activity` around its batches and passes, tells `safetyPasses` of each safety pass, registers `migrations`,
+    /// reads its account set as `accountSet` says, and whose
     /// homeserver answers the server facts reads as `serverFacts` says and a guest's upgrade as `upgrade` says; requests
     /// go to `sender` instead when one is given. Its data root and Keychain are new unless `root` and `keychain` name the
     /// ones an earlier process of the same Mac left. The custodian's Keychain deadlines and the authorization monitor run
     /// on the runtime's two clocks: manual clocks nothing advances make every Keychain answer beat its deadline.
     static func make(
-        role: RuntimeRole = .app, presenting: UnitPresenter = .counting, suspending: any Clock<Duration> = SuspendingClock(),
-        continuous: any Clock<Duration> = ContinuousClock(), activity: any ActivityAssertions = NoActivityAssertions(),
+        role: RuntimeRole = .app, presenting: UnitPresenter = .counting, time: TimeSource = ManualTimeSource().timeSource,
+        activity: any ActivityAssertions = NoActivityAssertions(),
         safetyPasses: any SafetyPassObserver = NoSafetyPassObserver(), migrations: DataMigrationSet = .current,
         accountSet: UnitAccountSet = .registry, serverFacts: SilentFacts = .silent, upgrade: SilentUpgrade = .silent,
         sender: (any RequestSender)? = nil, root: UnitRoot = .fresh, keychain sharedKeychain: UnitKeychain = .fresh
@@ -68,12 +71,11 @@ final class RuntimeUnit: Sendable {
             keychain = given
             namespace = givenNamespace
         }
-        let time = TimeSource(continuous: continuous, suspending: suspending)
         let custodian = KeyCustodian(backend: keychain, namespace: namespace, time: time)
         let platform = RecordedPlatform()
         let signals = LoopbackSignals(platform: platform)
         let registry = try await AccountRegistry.open(paths, writer: .app, profile: .host, signals: signals)
-        let server = SilentHomeserver(facts: serverFacts, upgrade: upgrade)
+        let server = SilentHomeserver(role: role, facts: serverFacts, upgrade: upgrade, time: time)
         let presenter = CountingPresenter()
         let environmentPresenter: any NotificationPresenter =
             switch presenting {
@@ -124,16 +126,29 @@ final class RuntimeUnit: Sendable {
     }
 
     /// The environment of another process of `role` on the unit's data root: the same Keychain, registry, stores and
-    /// signals, with a custodian and a health board of its own, so no custody check of the unit's process has
-    /// published an account's sealing key there.
-    func otherProcess(role: RuntimeRole) -> RuntimeEnvironment {
+    /// server, with a custodian and a health board of its own, so no custody check of the unit's process has
+    /// published an account's sealing key there. Its requests reach the server as the process of `role`
+    /// (`ProcessSender`), so the server's sync record tells the two processes apart. Its signals are the unit's unless
+    /// `signals` cuts them off: then neither process hears the other's, as with an owner frozen by `SIGSTOP`, which
+    /// handles no `yieldRequested` (PN 1.3.3). A `held` link keeps its posts from both processes until the test
+    /// releases the hold, so the test chooses the moment the unit's process hears them.
+    func otherProcess(role: RuntimeRole, signals link: UnitSignalLink = .shared) -> RuntimeEnvironment {
         let base = environment
         let board = HealthBoard()
+        let signals: any ProcessSignals =
+            switch link {
+            case .shared: base.signals
+            case .cutOff: LoopbackSignals(platform: RecordedPlatform())
+            case .held(let hold): HeldSignals(base: base.signals, hold: hold)
+            }
+        let network = RuntimeNetwork(
+            sender: ProcessSender(server: server, role: role), transfers: base.network.transfers, bytes: base.network.bytes,
+            control: base.network.control)
         return RuntimeEnvironment(
-            role: role, paths: base.paths, network: base.network, registry: base.registry, credentials: CredentialStore(registry: base.registry),
-            custodian: KeyCustodian(backend: keychain, namespace: namespace, time: .system), host: base.host, bindings: base.bindings,
-            signals: base.signals, systemEvents: base.systemEvents, presenter: base.presenter,
-            authorization: AuthorizationMonitor(presenter: base.presenter, role: .interface, presence: RecentInput(), time: .system, sink: board),
+            role: role, paths: base.paths, network: network, registry: base.registry, credentials: CredentialStore(registry: base.registry),
+            custodian: KeyCustodian(backend: keychain, namespace: namespace, time: base.time), host: base.host, bindings: base.bindings,
+            signals: signals, systemEvents: base.systemEvents, presenter: base.presenter,
+            authorization: AuthorizationMonitor(presenter: base.presenter, role: .interface, presence: RecentInput(), time: base.time, sink: board),
             board: board, attention: base.attention, time: base.time, build: base.build, renderer: base.renderer, vocabulary: base.vocabulary,
             temporary: base.temporary, deliveredList: base.deliveredList, probe: base.probe,
             resources: base.resources)
@@ -271,7 +286,7 @@ final class RuntimeUnit: Sendable {
 
     /// The commit context of the unit's own writes.
     static var context: CommitContext {
-        let now = ContinuousClock.now
+        let now = ManualClock().continuousInstant
         return CommitContext(attention: .none, now: now, receivedAt: now)
     }
 }
@@ -282,6 +297,18 @@ enum UnitPresenter: Sendable {
     case counting
     /// This one; the unit's `CountingPresenter` then sees nothing.
     case given(any NotificationPresenter)
+}
+
+/// Whether another process of a unit hears the unit's process signals.
+enum UnitSignalLink: Sendable {
+    /// Both processes post and hear the same signals, as two processes of one Mac do.
+    case shared
+    /// The other process has signals of its own: neither hears the other's (an owner frozen by `SIGSTOP`).
+    case cutOff
+    /// The other process hears the unit's posts at once, and its own posts reach both processes only once the test
+    /// releases `hold`, in the order they were made: a notification the center has not delivered yet. A test reads what
+    /// the other process did before the unit's process heard its `yieldRequested`.
+    case held(SignalHold)
 }
 
 /// Where a unit's process runtime reads its account set.

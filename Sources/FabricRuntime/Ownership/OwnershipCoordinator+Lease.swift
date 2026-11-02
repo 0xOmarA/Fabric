@@ -34,8 +34,8 @@ extension OwnershipCoordinator {
     /// wait for that holder at once (`cancelled`); a lock the abandoned wait obtains later is released.
     package func acquireForWipe(_ account: AccountKey) async throws(WipeLeaseFailure) -> any WipeLease {
         if let slot = slots[account], let runtime = slot.runtime {
-            let handed = await withCheckedContinuation { (continuation: CheckedContinuation<HandOver, Never>) in
-                slot.wipeWaiters.append(continuation)
+            let handed = await TrackedContinuation.wait { (resumer: TrackedResumer<HandOver, Never>) in
+                slot.wipeWaiters.append(resumer)
                 runtime.requestTeardown(TeardownRequest(reason: .loggingOut, lock: .handOverForWipe))
             }
             if case .lock(let retained) = handed {
@@ -71,9 +71,9 @@ extension OwnershipCoordinator {
         let acquirer = FileLeaseAcquirer(modules: modules)
         let role = environment.role.processRole
         let store = context.store
-        let result = await withTaskGroup(of: BlockingAcquisition.self) { group in
-            group.addTask { await Self.acquireUntilReleased(acquirer: acquirer, store: store, role: role) }
-            group.addTask {
+        let result = await withTrackedTaskGroup(in: environment.time.activity, of: BlockingAcquisition.self) { group in
+            group.addTask("ownership.lease.blocking") { await Self.acquireUntilReleased(acquirer: acquirer, store: store, role: role) }
+            group.addTask("ownership.lease.quit") {
                 await quit.wait(since: 0)
                 return .cancelled
             }
@@ -106,13 +106,13 @@ extension OwnershipCoordinator {
         let acquirer = FileLeaseAcquirer(modules: modules)
         let role = environment.role.processRole
         let store = context.store
-        let result = await withTaskGroup(of: BlockingAcquisition.self) { group in
-            group.addTask { await Self.acquireUntilReleased(acquirer: acquirer, store: store, role: role) }
-            group.addTask {
+        let result = await withTrackedTaskGroup(in: environment.time.activity, of: BlockingAcquisition.self) { group in
+            group.addTask("ownership.yield.lock") { await Self.acquireUntilReleased(acquirer: acquirer, store: store, role: role) }
+            group.addTask("ownership.yield.escalation") {
                 await Self.escalate(account: account, holder: holder, awake: awake, liveness: liveness, readers: readers, probe: probe)
                 return .cancelled
             }
-            group.addTask {
+            group.addTask("ownership.yield.quit") {
                 await quit.wait(since: 0)
                 return .cancelled
             }
@@ -132,6 +132,7 @@ extension OwnershipCoordinator {
     /// the thread obtains after that is released at once.
     static func acquireUntilReleased(acquirer: FileLeaseAcquirer, store: StoreLocation, role: ProcessRole) async -> BlockingAcquisition {
         let outcome = await AbandonableWork.run(
+            "ownership.lease.untilReleased",
             { () async -> BlockingAcquisition in
                 do throws(OwnershipFailure) {
                     return .acquired(LeaseHolder(try await acquirer.acquire(store, as: role, wait: .untilReleased)))

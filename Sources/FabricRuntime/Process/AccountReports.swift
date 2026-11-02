@@ -1,3 +1,5 @@
+internal import FabricCore
+
 /// Every account's ownership changes and health, from the moment the reports were opened, for a reporter that runs
 /// beside the process runtime: the agent's `agent.sqlite` rows (PN 1.10.2) and the test host's events (PN 4.4).
 ///
@@ -15,7 +17,7 @@
 /// ```
 package struct AccountReports: Sendable {
     /// The coordinator's ownership changes since `open`.
-    private let ownership: AsyncStream<OwnershipChange>
+    private let ownership: TrackedStream<OwnershipChange>
     /// The board's health at `open` and every change since.
     private let health: HealthFollowing
 
@@ -26,23 +28,24 @@ package struct AccountReports: Sendable {
     }
 
     /// Reports of the given subscriptions.
-    private init(ownership: AsyncStream<OwnershipChange>, health: HealthFollowing) {
+    private init(ownership: TrackedStream<OwnershipChange>, health: HealthFollowing) {
         self.ownership = ownership
         self.health = health
     }
 
     /// Hands every ownership change and every health the board showed at `open` or later to `sink`, until the calling
-    /// task is cancelled. Ownership and health go to the sink from two tasks, each in its own order.
+    /// task is cancelled. Ownership and health go to the sink from two tasks, each in its own order; they are tracked
+    /// children of the caller's activity, so a tracked caller parks while both wait (backbone 3.7).
     package func run(into sink: some AccountReportSink) async {
         let ownership = ownership
         let health = health
-        await withTaskGroup(of: Void.self) { group in
-            group.addTask {
+        await withTrackedTaskGroup(in: Activity.current, of: Void.self) { group in
+            group.addTask("accountReports.ownership") {
                 for await change in ownership {
                     await sink.ownershipChanged(change)
                 }
             }
-            group.addTask {
+            group.addTask("accountReports.health") {
                 for snapshot in health.current {
                     await sink.healthChanged(snapshot)
                 }

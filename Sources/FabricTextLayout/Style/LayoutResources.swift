@@ -79,14 +79,11 @@ enum LayoutResources {
     private static func makeAttributes(_ attributes: TextAttributes, metrics: StyleMetrics) -> NSDictionary {
         let dictionary = NSMutableDictionary()
         dictionary[kCTFontAttributeName] = font(for: attributes.font)
-        switch attributes.color {
+        switch ink(of: attributes.color, metrics: metrics) {
         case .context:
             dictionary[kCTForegroundColorFromContextAttributeName] = true
-        case .link:
-            dictionary[kCTForegroundColorAttributeName] = metrics.linkColor
-        case .declared(let color):
-            dictionary[kCTForegroundColorAttributeName] = CGColor(
-                srgbRed: Double(color.red) / 255, green: Double(color.green) / 255, blue: Double(color.blue) / 255, alpha: 1)
+        case .explicit(let color):
+            dictionary[kCTForegroundColorAttributeName] = color
         }
         switch attributes.underline {
         case .none:
@@ -105,8 +102,24 @@ enum LayoutResources {
             break
         case .object(let size):
             dictionary[kCTRunDelegateAttributeName] = CoreTextBridge.runDelegate(reserving: size)
+        case .formula(let extent):
+            dictionary[kCTRunDelegateAttributeName] = CoreTextBridge.runDelegate(
+                width: extent.width, ascent: extent.ascent, descent: extent.descent)
         }
         return dictionary
+    }
+
+    /// The colour `color` draws in: the context's fill colour, the appearance's link colour or a sender's colour.
+    /// Text runs and a formula's rules and strokes share it, so a formula is one colour.
+    static func ink(of color: TextColor, metrics: StyleMetrics) -> MathsInk {
+        switch color {
+        case .context:
+            .context
+        case .link:
+            .explicit(metrics.linkColor)
+        case .declared(let color):
+            .explicit(CGColor(srgbRed: Double(color.red) / 255, green: Double(color.green) / 255, blue: Double(color.blue) / 255, alpha: 1))
+        }
     }
 }
 
@@ -203,7 +216,7 @@ struct FontKey: Hashable {
 enum FontFamily: Hashable {
     /// The system UI font, for body text.
     case text
-    /// The user's fixed-pitch font, for code and maths source.
+    /// The user's fixed-pitch font, for code and the source of a formula the typesetter cannot set.
     case monospace
     /// Apple Color Emoji, for emoji-only messages.
     case emoji

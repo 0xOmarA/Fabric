@@ -12,7 +12,7 @@ internal import os
 /// the owner sends them. The receipt kind is the user's choice (`notify_prefs.receipt_visibility`), read at the moment of reading.
 ///
 /// ```swift
-/// let driver = ReceiptGateDriver(idle: SystemInputIdle(), clock: SystemInstantClock(), sink: InboxReceipts(accounts: runtime.accounts))
+/// let driver = ReceiptGateDriver(idle: SystemInputIdle(), clock: TimeSourceInstantClock(time), sink: InboxReceipts(accounts: runtime.accounts))
 /// ```
 nonisolated package struct InboxReceipts: ReceiptSink {
     /// Each account's inbox and readers.

@@ -87,12 +87,19 @@ package final class ProxyHost: Sendable {
         }
         let result = try await peer.send("open_listener", .object(arguments))
         let opened = try Self.decoded("open_listener result") { () throws(JSONDecodingError) -> OpenedListener in
-            OpenedListener(listener: try result.decode(Int.self, at: "listener"), port: try result.decode(Int.self, at: "port"))
+            OpenedListener(
+                listener: try result.decode(Int.self, at: "listener"), port: try result.decode(Int.self, at: "port"),
+                clock: try result.decode(String.self, at: "clock"))
         }
         guard let url = URL(string: "http://127.0.0.1:\(opened.port)") else {
             throw .malformed(what: "open_listener result", reason: "port \(opened.port) does not form a URL")
         }
-        return FaultProxy(url: url, clock: clock, host: self, listener: ProxyListenerID(rawValue: opened.listener))
+        /* The handle carries the clock the listener reports, not the one asked for, so a proxy that opened another
+           clock than requested shows in `FaultProxy.clock`. */
+        guard let reported = ProxyClock(rawValue: opened.clock) else {
+            throw .malformed(what: "open_listener result", reason: "unknown clock \(opened.clock)")
+        }
+        return FaultProxy(url: url, clock: reported, host: self, listener: ProxyListenerID(rawValue: opened.listener))
     }
 
     /// Declares `tokens` the access tokens of the tenant tagged `tag`: a listener another tenant owns answers a request
@@ -143,6 +150,8 @@ package final class ProxyHost: Sendable {
         let listener: Int
         /// The port it listens on.
         let port: Int
+        /// The clock it reports it waits on.
+        let clock: String
     }
 }
 
