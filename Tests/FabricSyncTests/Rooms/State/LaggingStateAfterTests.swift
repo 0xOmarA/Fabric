@@ -66,6 +66,34 @@ struct LaggingStateAfterTests {
         #expect(rows.contains("m.room.member|@alice:example.org -> $alice valid streamDelta"))
     }
 
+    /// The timeline carries Alice's leave, Bob's ban, the join of Carol, whom the store holds invited, and the ban of
+    /// Dave, who had left, while the block lacks all four: no member row changes, since the block decides the state, and
+    /// the outcome reports Alice's and Bob's departures, for which EI retires the room's session as for departures the
+    /// block carries (S5), and neither Carol's join nor Dave's ban, which take nobody out of the room's key recipients.
+    @Test func aLeaveOrBanOnlyTheTimelineCarriesIsReportedAsADeparture() async throws {
+        // Arrange
+        let harness = try await RoomStateHarness.make()
+        let bob = try Self.join("@bob:example.org", id: "$bob")
+        let invited = try RoomEvents.state("m.room.member", "@carol:example.org", #"{"membership":"invite"}"#, id: "$carolInvited")
+        let gone = try RoomEvents.state("m.room.member", "@dave:example.org", #"{"membership":"leave"}"#, id: "$daveLeft", sender: "@dave:example.org")
+        try await harness.apply(try RoomEvents.join(RoomEvents.fullSnapshot(try RoomEvents.baseRoom(encryption: true) + [bob, invited, gone])))
+        let left = try RoomEvents.state("m.room.member", "@alice:example.org", #"{"membership":"leave"}"#, id: "$aliceLeft", sender: "@alice:example.org")
+        let banned = try RoomEvents.state("m.room.member", "@bob:example.org", #"{"membership":"ban"}"#, id: "$bobBanned", sender: "@alice:example.org")
+        let carol = try Self.join("@carol:example.org", id: "$carol")
+        let daveBanned = try RoomEvents.state("m.room.member", "@dave:example.org", #"{"membership":"ban"}"#, id: "$daveBanned", sender: "@alice:example.org")
+
+        // Act
+        let outcome = try await harness.apply(try RoomEvents.join(RoomEvents.after([]), timeline: [left, banned, carol, daveBanned]))
+
+        // Assert
+        #expect(outcome.memberChanges == [])
+        #expect(
+            outcome.laggingDepartures == [
+                MemberChange(user: try UserId("@alice:example.org"), before: .present(.join), after: .present(.leave)),
+                MemberChange(user: try UserId("@bob:example.org"), before: .present(.join), after: .present(.ban)),
+            ])
+    }
+
     /// The account's own member event outside the block leaves the list complete: the own membership has its own read
     /// back when the section contradicts it (DC 9.1), and the account is a member of every list it reads.
     @Test func theOwnMemberEventOutsideTheBlockLeavesTheListComplete() async throws {

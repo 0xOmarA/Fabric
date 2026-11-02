@@ -12,13 +12,14 @@ internal import FabricWork
 /// room direct (`AcceptedDirectInvites`), and for a join that accepts any invite, the report that lets the inviter's
 /// history bundle be imported (`InviteJoins`, EI 1.30); (c) the timeline merge at the live end, receipts of placed events resolved,
 /// bundled events stored, redactions settled; (d) receipts; (e) room account data; (f) hints; (g) EI's member
-/// tracking and the decryption of the room's encrypted events (the timeline's and the events bundled in them, read
-/// back from their stored rows, so an event this delta redacted is never decrypted), with any session the snapshot
-/// did not hold looked up again inside the transaction, then the placed in-room verification events handed to EI's
-/// flows (EI 1.24); then the unknown senders of a partially loaded room are queued for lookup
-/// (DC 9.3), and (h) the room's per-event and per-room projections run inside the savepoint, so a throw anywhere
-/// rolls back this room only. A state part applies its state events, its members' tracking and other users'
-/// receipts, and its room's projections.
+/// tracking, fed the member index's changes and the departures only the timeline of a lagging `state_after` carries
+/// (`RoomStateOutcome.laggingDepartures`, DC 6.10), and the decryption of the room's encrypted events (the timeline's
+/// and the events bundled in them, read back from their stored rows, so an event this delta redacted is never
+/// decrypted), with any session the snapshot did not hold looked up again inside the transaction, then the placed
+/// in-room verification events handed to EI's flows (EI 1.24); then the unknown senders of a partially loaded room
+/// are queued for lookup (DC 9.3), and (h) the room's per-event and per-room projections run inside the savepoint,
+/// so a throw anywhere rolls back this room only. A state part applies its state events, its members' tracking and
+/// other users' receipts, and its room's projections.
 ///
 /// A bootstrap chunk takes the same path with snapshot semantics: newer stream keys win, own membership is never
 /// changed, its timeline merges only where it overlaps events already in main, and nothing is quarantined.
@@ -80,7 +81,7 @@ struct RoomIngest {
         try ServerHintWrites.write(delta.hints, room: room, in: &txn)
         try crypto.applyMembershipChanges(
             MembershipChanges(
-                encryption: state.encryption.after.knowledge, transitions: state.memberChanges.map(\.transition),
+                encryption: state.encryption.after.knowledge, transitions: (state.memberChanges + state.laggingDepartures).map(\.transition),
                 timeline: delta.timeline.limited == .limited ? .limited : .continuous),
             room: room, in: &txn)
         let refs = try EncryptedEventRefs.stored(events.ids + settled.bundled, room: room, in: txn)

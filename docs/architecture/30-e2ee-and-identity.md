@@ -2272,7 +2272,7 @@ without marking, because the period cannot be checked:
 | `messages ≥ rotation_period_msgs` (default 100) | spec |
 | server-time estimate ≥ `created_at + rotation_period_ms` (default 604,800,000) | spec; server time, E9 |
 | a boot-session change (the first acquisition of a boot session marks every row `retiring` in its transaction) | rollback containment (1.7) |
-| DC reports a leave, kick or ban, or any non-join membership in a `limited` batch, since creation | S5 via `applyMembershipChanges` |
+| DC reports a leave, kick or ban, or any non-join membership in a `limited` batch, since creation; a departure only the timeline of a lagging `state_after` carries counts too, though the member index keeps the block's membership (DC 6.10) | S5 via `applyMembershipChanges` |
 | a recipient user's device became `deleted` or newly excluded by policy | spec, 1.18 |
 | history visibility changed across the `shared_history` boundary | S5 |
 

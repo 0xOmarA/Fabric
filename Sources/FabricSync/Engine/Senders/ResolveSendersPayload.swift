@@ -85,8 +85,8 @@ package struct MemberFetchPlan: Sendable, Hashable, JSONCodable {
     /// (`PartsCoverageStore.holds`): the position is still the one before the delta, so the answer would be older than
     /// the member keys the delta's earlier parts wrote, which a read planned after them does not keep (the stream-wins
     /// rule keeps only keys written after the plan). `sync.resolveSenders` and `sync.loadMembers` plan their reads with
-    /// it: the first then reads its sender alone, the second ends, and the list keeps the coverage the delta's final part
-    /// restores.
+    /// it: the first then reads its sender alone, the second waits for the commit that ends the parts
+    /// (`StatePartsWait`) and plans then.
     static func planned(_ room: RoomNid, in txn: borrowing WriteTransaction) throws(StoreFailure) -> MemberFetchPlan? {
         guard let capture = try MemberCapture.read(room, in: txn), try !PartsCoverageStore.holds(nid: room, in: txn) else {
             return nil

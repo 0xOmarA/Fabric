@@ -72,8 +72,10 @@ package struct RoomStateIngest: Sendable {
             try HeldRooms.follow(transition, event: event, account: account, room: delta.room, nid: nid, in: &txn)
         }
         var memberList = MemberListEvidence.consistent
+        var departures: [MemberChange] = []
         if case .stream = delivery {
             let lagging = try laggingState(sections, context: context, in: txn)
+            departures = try laggingDepartures(lagging, context: context, in: txn)
             memberList = try checkMemberList(delta.hints.summary, lagging: lagging, context: context, in: &txn)
             if case .needed = try awaitRefresh(lagging: lagging, section: delta.section, context: context, in: &txn) {
                 refresh = .needed
@@ -83,7 +85,8 @@ package struct RoomStateIngest: Sendable {
         return RoomStateOutcome(
             membership: decision, memberChanges: writes.memberChanges,
             encryption: EncryptionTrail(before: encryptionBefore, after: try RoomEncryptionStore.encryption(of: nid, in: txn)),
-            refresh: refresh, skipped: writes.skipped + sections.skipped, keptStreamKeys: writes.kept, memberList: memberList)
+            refresh: refresh, skipped: writes.skipped + sections.skipped, keptStreamKeys: writes.kept, memberList: memberList,
+            laggingDepartures: departures)
     }
 
     /// Applies one state part of an oversized room, before the room's final part (DC 6.4 step 5a).
@@ -326,6 +329,34 @@ package struct RoomStateIngest: Sendable {
             lagging.append(item)
         }
         return lagging
+    }
+
+    /// The members `lagging` shows leaving (DC 6.10): a member event whose membership takes its user out of the room's
+    /// key recipients (a leave, a kick, a ban, a knock, or content that reads as absent) while the stored key, which
+    /// the block decided, still holds the user joined or invited. The member index keeps the block's membership, so
+    /// the departure changes no row and EI hears of it only through these (`CryptoIngest.applyMembershipChanges`
+    /// retires the room's outbound session, S5): a send prepared before this delta would otherwise encrypt after it
+    /// with a session the member who left holds, and they could read a message sent after they left. The retirement is
+    /// a mark nothing but the session's replacement clears, so a member read answered at an older position, which
+    /// still lists the member, cannot hand the session back; the replacement waits for the room's refresh in a room
+    /// that may be encrypted (`awaitRefresh`).
+    private func laggingDepartures(_ lagging: [StateItem], context: StateWriteContext, in txn: borrowing WriteTransaction)
+        throws(StoreFailure) -> [MemberChange]
+    {
+        var departures: [MemberChange] = []
+        for item in lagging {
+            guard case .member(let user, let content) = MemberReading(item), case .interned(let userNid) = try txn.lookup(user),
+                let row = try txn.query(MemberRowQuery.byUser, Parameters(context.nid, userNid)).first
+            else {
+                continue
+            }
+            let before = MemberIndexState.present(row.membership)
+            let after = content.map { MemberIndexState.present(Membership($0.membership)) } ?? .absent
+            if before.isJoinedOrInvited, !after.isJoinedOrInvited {
+                departures.append(MemberChange(user: user, before: before, after: after))
+            }
+        }
+        return departures
     }
 
     /// Whether `item`'s key holds `item` in the store.

@@ -107,7 +107,10 @@ package struct OwnerAssembly: Sendable {
             try kinds.register(RepairRoomKind(steps: steps, account: me, projections: lease.projections))
             try kinds.register(RefreshRoomStateKind(steps: steps))
             try kinds.register(ResolveSendersKind(sender: sender, account: context.key))
-            try kinds.register(LoadMembersKind(sender: sender, account: context.key, paths: context.store.paths))
+            try kinds.register(
+                LoadMembersKind(
+                    sender: sender, account: context.key, paths: context.store.paths,
+                    parts: StatePartsWait(readers: lease.readers, feed: lease.feed, time: lease.time)))
             try kinds.register(
                 VerifyOwnMembershipKind(
                     sender: sender, account: context.key, user: me, kinds: registry, acceptance: context.access.dataCore.directAcceptance))

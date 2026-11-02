@@ -26,11 +26,15 @@ package struct RoomStateOutcome: Sendable, Equatable {
     /// What a stream delta shows of the member list the store holds after it (DC 6.10); `consistent` for a snapshot
     /// fetched outside the stream.
     package let memberList: MemberListEvidence
+    /// Members a stream delta's timeline shows leaving, kicked or banned while its `state_after` lags and the member
+    /// index keeps them joined or invited (DC 6.10): no row changed, so they are not `memberChanges`, but EI retires the
+    /// room's outbound session for them as for a departure the block carries (`CryptoIngest.applyMembershipChanges`, S5).
+    package let laggingDepartures: [MemberChange]
 
     /// An outcome from its parts.
     package init(
         membership: OwnMembershipDecision, memberChanges: [MemberChange], encryption: EncryptionTrail, refresh: StateRefreshNeed,
-        skipped: [StateSkipReason], keptStreamKeys: Int, memberList: MemberListEvidence
+        skipped: [StateSkipReason], keptStreamKeys: Int, memberList: MemberListEvidence, laggingDepartures: [MemberChange]
     ) {
         self.membership = membership
         self.memberChanges = memberChanges
@@ -39,6 +43,7 @@ package struct RoomStateOutcome: Sendable, Equatable {
         self.skipped = skipped
         self.keptStreamKeys = keptStreamKeys
         self.memberList = memberList
+        self.laggingDepartures = laggingDepartures
     }
 }
 
