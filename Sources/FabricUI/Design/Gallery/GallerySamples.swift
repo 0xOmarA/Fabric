@@ -71,7 +71,7 @@ package enum GallerySamples {
         rtlPresence.userInterfaceLayoutDirection = .rightToLeft
         rtlPresence.mark = .presence(.online)
         cells.append(cell("rtl-presence", rtlPresence, .card))
-        let rtlBadge = avatar(side: 36, content: person(2), on: .card)
+        let rtlBadge = avatar(side: 36, content: .roomMonogram(roomID: "!notices:example.org", name: "Server notices"), on: .card)
         rtlBadge.userInterfaceLayoutDirection = .rightToLeft
         rtlBadge.mark = .badge(.seal)
         cells.append(cell("rtl-badge", rtlBadge, .card))
@@ -198,7 +198,7 @@ package enum GallerySamples {
                 cardView.placement = placement
                 fieldView.addSubview(cardView)
             }
-            return cell(name, fieldView, .card)
+            return cell(name, onDesktop(fieldView), .card)
         }
         return [
             field("field-floating"), field("field-edge-to-edge", card: CardPlacement(layout: .edgeToEdge)),
@@ -255,7 +255,7 @@ package enum GallerySamples {
             cell("card-no-conversation", sized(TextStateView(title: "No Conversation Selected", body: nil, appearance: appearance), card), .card),
             cell("card-no-results", sized(TextStateView(title: "No Results", body: "Check the spelling or try a new search.", appearance: appearance), card), .card),
             cell("card-one-sentence", sized(TextStateView(title: nil, body: "Sign in to change these settings.", appearance: appearance), card), .card),
-            cell("card-with-buttons", sized(TextStateView(title: "No Threads", body: "Replies in threads show here.", actions: [StateAction(title: "Close") {}], appearance: appearance), card), .card),
+            cell("card-with-buttons", sized(TextStateView(title: "No Conversation Selected", body: "Start a conversation, or browse public rooms.", actions: [StateAction(title: "New Message") {}, StateAction(title: "Browse Public Rooms") {}], appearance: appearance), card), .card),
             cell("list-short", sized(ListStateView(line: "No Unread Conversations", appearance: appearance), list), .listPane),
             cell("list-empty-account", sized(ListStateView(symbol: .bubbleLeftAndBubbleRight, title: "No Conversations", body: "Start one, or find a room to join.", actions: [StateAction(title: "New Message") {}, StateAction(title: "Browse Public Rooms") {}], appearance: appearance), list), .listPane),
             cell("list-no-mentions", sized(ListStateView(symbol: .at, title: "No Mentions", body: "Messages that mention you appear here.", appearance: appearance), list), .listPane),
@@ -274,11 +274,11 @@ package enum GallerySamples {
         LocalNoticeKind.allCases.map { kind in
             let band = kind == .identityChange
                 ? LocalNoticeBandView(
-                    kind: kind, visibilityLabel: "Only visible to you", sentence: "Ava Chen's identity changed",
-                    detail: "Messages from Ava Chen may not be from her.", actions: [StateAction(title: "Not Now") {}, StateAction(title: "Verify Ava…") {}],
-                    contrast: options.contrast, appearance: appearance)
+                    notice: .identityChange, sentence: "Ava Chen's identity changed",
+                    detail: "This can happen when Ava Chen resets their account or signs in on a new device. Verify Ava Chen again to be sure.",
+                    actions: [StateAction(title: "Not Now") {}, StateAction(title: "Verify Ava Chen…") {}], contrast: options.contrast, appearance: appearance)
                 : LocalNoticeBandView(
-                    kind: kind, visibilityLabel: "Only visible to you", sentence: "Ben Ortiz wants to verify with you", detail: nil,
+                    notice: .verificationRequest(time: "9:41\u{202F}AM"), sentence: "Ben Ortiz wants to verify.", detail: nil,
                     actions: [StateAction(title: "Ignore") {}, StateAction(title: "Verify…") {}], contrast: options.contrast, appearance: appearance)
             band.setFrameSize(NSSize(width: 620, height: 120))
             band.layoutSubtreeIfNeeded()
@@ -401,7 +401,10 @@ package enum GallerySamples {
             }
             label.attributedStringValue = NSAttributedString(string: role.rawValue, attributes: attributes)
             label.sizeToFit()
-            return cell(role.rawValue, label, background)
+            guard let fill = SpecimenFill(role: role) else {
+                return cell(role.rawValue, label, background)
+            }
+            return cell(role.rawValue, fill.holder(for: label, appearance: appearance), background)
         }
     }
 
@@ -426,6 +429,22 @@ package enum GallerySamples {
         }
     }
 
+    /// `window` on a desktop stand-in: a neutral mid-grey margin of 10 pt that neither the field nor `cardBackground`
+    /// matches in any appearance, so a window's 20 pt corners and an edge-to-edge card's trailing edge show against it
+    /// (2.9.12); in dark the gallery's own `cardBackground` would hide both.
+    private static func onDesktop(_ window: NSView) -> NSView {
+        let margin: CGFloat = 10
+        let desktop = NSView(frame: CGRect(x: 0, y: 0, width: window.frame.width + margin * 2, height: window.frame.height + margin * 2))
+        desktop.wantsLayer = true
+        desktop.layer?.backgroundColor = desktopColour.color.cgColor
+        window.setFrameOrigin(CGPoint(x: margin, y: margin))
+        desktop.addSubview(window)
+        return desktop
+    }
+
+    /// The desktop stand-in's grey, between the light and dark field and card values.
+    package static let desktopColour = SRGBValue(hex: 0x8E8E93)
+
     /// An avatar of `side` showing `content` on `background`'s surface.
     private static func avatar(side: CGFloat, content: AvatarContent, on background: GalleryBackground) -> AvatarView {
         let view = AvatarView(side: side, surface: background.avatarSurface)
@@ -436,6 +455,73 @@ package enum GallerySamples {
     /// A cell.
     private static func cell(_ state: String, _ view: NSView, _ background: GalleryBackground) -> GalleryCell {
         GalleryCell(state: state, view: view, background: background)
+    }
+}
+
+/// The fill a type specimen sits on when its role's colour is drawn only inside a pill or tile (2.6.3, 2.6.5): the
+/// count pill's digits, the rail badge's digits and the account tile's letter are dark on light fills, so on the bare
+/// pane or field they would show nothing a reader could judge.
+nonisolated private enum SpecimenFill {
+    /// `listCount` on `listCountPill`.
+    case listCountPill
+    /// `railBadge` on the rail badge.
+    case railBadge
+    /// `accountTileInitial` on the account tile.
+    case accountTile
+
+    /// The fill `role`'s specimen needs, or `nil` when the role is read on the cell's own surface.
+    init?(role: TextRole) {
+        switch role {
+        case .listCount: self = .listCountPill
+        case .railBadge: self = .railBadge
+        case .accountTileInitial: self = .accountTile
+        default: return nil
+        }
+    }
+
+    /// The theme role that fills the shape.
+    var colour: ThemeColourRole {
+        switch self {
+        case .listCountPill: .listCountPill
+        case .railBadge: .railBadge
+        case .accountTile: .accountTile
+        }
+    }
+
+    /// The shape's height: the pill's and badge's heights of 2.5 and the rail tile's side.
+    var height: CGFloat {
+        switch self {
+        case .listCountPill: FabricMetric.listCountPillHeight(.medium)
+        case .railBadge: MetricToken.railBadge.numbers[0]
+        case .accountTile: MetricToken.railTile.numbers[0]
+        }
+    }
+
+    /// The label inside a filled shape: pills round to half their height with side padding, the tile keeps the rail
+    /// tile's corner radius and the label's own width when that is wider than the tile.
+    @MainActor
+    func holder(for label: NSTextField, appearance: DesignAppearance) -> NSView {
+        let padding: CGFloat
+        let radius: CGFloat
+        switch self {
+        case .listCountPill:
+            padding = FabricMetric.listCountPillPadding
+            radius = height / 2
+        case .railBadge:
+            padding = MetricToken.railBadge.numbers[2]
+            radius = height / 2
+        case .accountTile:
+            padding = 6
+            radius = MetricToken.railTileRadius.numbers[0]
+        }
+        let width = max(height, label.frame.width + padding * 2)
+        let holder = NSView(frame: CGRect(x: 0, y: 0, width: width, height: max(height, label.frame.height)))
+        holder.wantsLayer = true
+        holder.layer?.backgroundColor = FabricColor.resolved(colour, in: appearance).color.cgColor
+        holder.layer?.cornerRadius = radius
+        label.setFrameOrigin(CGPoint(x: ((width - label.frame.width) / 2).rounded(), y: ((holder.frame.height - label.frame.height) / 2).rounded()))
+        holder.addSubview(label)
+        return holder
     }
 }
 

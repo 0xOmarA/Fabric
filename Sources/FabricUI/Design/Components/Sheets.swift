@@ -317,7 +317,12 @@ package final class ContentCardView: NSView {
             container.addSubview(stateLabel(label, role: .sheetCardLabel, colour: .fixed(.bodyText), appearance: appearance, lines: 1, alignment: .natural))
             container.addSubview(stateLabel(value, role: .sheetCardValue, colour: .fixed(.metaText), appearance: appearance, alignment: .natural))
             if let edit {
-                let link = stateLabel(edit, role: .sheetCardLabel, colour: .fixed(.link), appearance: appearance, lines: 1, alignment: .natural)
+                // C67: "Edit" is 13 pt Semibold `link`, lighter than the row's Bold label; 2.2 gives it no role of its
+                // own beside `sheetCardValue`.
+                let link = stateLabel(edit, role: .sheetCardValue, colour: .fixed(.link), appearance: appearance, lines: 1, alignment: .natural)
+                let semibold = NSMutableAttributedString(attributedString: link.attributedStringValue)
+                semibold.addAttribute(.font, value: FabricFont.font(size: 13, weight: .semibold, design: .standard), range: NSRange(location: 0, length: semibold.length))
+                link.attributedStringValue = semibold
                 link.setAccessibilityRole(.link)
                 container.addSubview(link)
             }

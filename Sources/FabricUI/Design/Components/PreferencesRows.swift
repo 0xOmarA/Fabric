@@ -145,7 +145,7 @@ package struct PrefsPopUpRow: View {
     package var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             PrefsText(label, role: .prefsLabel, colour: .fixed(.bodyText))
-            PopUpButton(items: items, selection: $selection).frame(minWidth: 240, maxWidth: PreferencesRows.measure, alignment: .leading)
+            PopUpButton(items: items, selection: $selection).controlSize(.large).frame(minWidth: 240, maxWidth: PreferencesRows.measure, alignment: .leading)
                 .fixedSize().padding(.top, 6).accessibilityLabel(label)
             if let help {
                 PrefsText(help, role: .prefsHelp, colour: .fixed(.metaText)).padding(.top, 4)
@@ -171,8 +171,10 @@ struct PopUpButton: NSViewRepresentable {
         return button
     }
 
-    /// Updates the items and the selection.
+    /// Updates the items and the selection, and holds the large size: SwiftUI hands a hosted control the
+    /// environment's control size on every update, which would otherwise draw the 24 pt regular button.
     func updateNSView(_ button: NSPopUpButton, context: Context) {
+        button.controlSize = .large
         if button.itemTitles != items {
             button.removeAllItems()
             button.addItems(withTitles: items)

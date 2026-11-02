@@ -335,6 +335,22 @@ package final class TypingDotsView: NSView {
     /// The whole width, 13 pt.
     package static let width: CGFloat = 3 * dot + 2 * gap
 
+    /// The moment of the cycle the dots' model values hold, the leading dot's peak: what a still capture of animating
+    /// dots shows (renders draw model values), so it reads as the wave at full strength rather than three dots at the
+    /// cycle's floor.
+    package static let stillMoment: CFTimeInterval = MotionToken.typingCycle.seconds / 2
+
+    /// Dot `index`'s opacity at `time` into the cycle: `typingCycle` runs from 35 percent up to 100 at its middle and
+    /// back, and each dot is its phase (0, 0.2, 0.4 s) further along.
+    package static func opacity(ofDot index: Int, at time: CFTimeInterval) -> Float {
+        let duration = MotionToken.typingCycle.seconds
+        let phase = FabricMotion.typingPhases.indices.contains(index) ? FabricMotion.typingPhases[index] : 0
+        let fraction = (time + phase).truncatingRemainder(dividingBy: duration) / duration
+        let rise = fraction <= 0.5 ? fraction / 0.5 : (1 - fraction) / 0.5
+        let range = FabricMotion.typingOpacity
+        return range.lowerBound + (range.upperBound - range.lowerBound) * Float(rise)
+    }
+
     /// Re-resolves the colour.
     override package func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
@@ -351,7 +367,7 @@ package final class TypingDotsView: NSView {
             case .reduced:
                 dot.opacity = FabricMotion.reducedTypingOpacity
             case .standard:
-                dot.opacity = FabricMotion.typingOpacity.lowerBound
+                dot.opacity = Self.opacity(ofDot: index, at: Self.stillMoment)
                 let cycle = CAKeyframeAnimation(keyPath: AnimatedProperty.opacity.rawValue)
                 cycle.values = [FabricMotion.typingOpacity.lowerBound, FabricMotion.typingOpacity.upperBound, FabricMotion.typingOpacity.lowerBound]
                 cycle.keyTimes = [0, 0.5, 1]

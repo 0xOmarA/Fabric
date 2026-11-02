@@ -1073,6 +1073,10 @@
 /* The label of a local notice band in the transcript (DESIGN.md C47), after the eye symbol: the notice is on this Mac only. */
 "designOnlyVisibleToYou" = "Only visible to you";
 
+/* The label line of a verification request's local notice band, with the request's time; never "Only visible to you", since the other person sent it (DESIGN.md 3.14.7, C47). */
+/* @args time:text */
+"designVerificationRequestLabel" = "Verification request · %1$@";
+
 /* The accessibility label of a skeleton while its content loads (DESIGN.md C38). */
 "designLoading" = "Loading";
 

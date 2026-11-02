@@ -8,11 +8,13 @@ nonisolated package enum BannerKind: Sendable, Hashable, CaseIterable {
     /// An announcement.
     case info
 
-    /// The glyph (2.8: 20 pt, hierarchical).
+    /// The glyph (2.8: 20 pt, every layer in the kind's glyph role): monochrome, so the triangle and the circle draw
+    /// at the role's full strength with the mark cut out of them and meet 2.6.10's 3:1 on the fill; hierarchical
+    /// rendering would draw the body at a fraction of the role, about 1.5:1.
     package var symbol: SymbolUse {
         switch self {
-        case .warning: SymbolUse(.exclamationmarkTriangleFill, 20, rendering: .hierarchical)
-        case .info: SymbolUse(.infoCircleFill, 20, rendering: .hierarchical)
+        case .warning: SymbolUse(.exclamationmarkTriangleFill, 20)
+        case .info: SymbolUse(.infoCircleFill, 20)
         }
     }
 
@@ -76,6 +78,9 @@ package final class BannerCardView: NSView {
     private var targets: [ClosureButtonTarget] = []
     /// The Increase Contrast `hairline` edge, drawn inside the card's outline.
     private let edge = InsideEdgeLayer()
+    /// Where the glyph's ink lies in its image (y up), so the glyph is placed by what it draws: the image is wider and
+    /// taller than its ink by the symbol's own padding.
+    private let glyphInk: CGRect?
 
     /// A banner of `kind`.
     package init(kind: BannerKind, text: BannerText, actions: [StateAction], close: StateAction?, contrast: ContrastSetting = .standard, appearance: DesignAppearance) {
@@ -96,9 +101,12 @@ package final class BannerCardView: NSView {
             return button
         }
         self.targets = targets
+        let image = FabricSymbol.image(kind.symbol)
+        glyphInk = image.flatMap(SymbolInk.bounds(of:))
         super.init(frame: CGRect(x: 0, y: 0, width: 640, height: 80))
         wantsLayer = true
-        glyph.image = FabricSymbol.image(kind.symbol)
+        glyph.image = image
+        glyph.imageScaling = .scaleNone
         glyph.setAccessibilityElement(false)
         for view in [glyph, titleLabel, bodyLabel] + [quoteLabel].compactMap({ $0 }) + buttons + ([closeButton].compactMap({ $0 }) as [NSView]) {
             addSubview(view)
@@ -142,12 +150,12 @@ package final class BannerCardView: NSView {
     private var contentBottom: CGFloat = 0
 
     /// Lays out 12 pt top and bottom, 14 pt leading, 12 pt trailing (36 pt with a close button), the glyph, 12 pt,
-    /// then the text column; buttons trailing beside the text, or under it when narrow.
+    /// then the text column; buttons trailing beside the text, or under it when narrow. The glyph draws at its own
+    /// size, never scaled into a box, its ink centred in the 20 pt column with its top on the title's cap height.
     override package func layout() {
         super.layout()
         let leading: CGFloat = 14, trailing: CGFloat = closeButton == nil ? 12 : 36, top: CGFloat = 12
         let glyphSide = MetricToken.banner.numbers.last ?? 20
-        glyph.frame = CGRect(x: leading, y: top, width: glyphSide, height: glyphSide)
         let textX = leading + glyphSide + 12
         let buttonsWidth = buttons.map(\.frame.width).reduce(0, +) + CGFloat(max(0, buttons.count - 1)) * 8
         let besideText = !buttonsUnderText && !buttons.isEmpty
@@ -159,6 +167,12 @@ package final class BannerCardView: NSView {
             y += size.height.rounded(.up) + 2
         }
         let textBottom = y - 2
+        let imageSize = glyph.image?.size ?? CGSize(width: glyphSide, height: glyphSide)
+        let ink = glyphInk ?? CGRect(origin: .zero, size: imageSize)
+        let capTop = titleLabel.frame.minY + titleLabel.firstBaselineOffsetFromTop - FabricFont.font(.bannerTitle).capHeight
+        glyph.frame = CGRect(
+            x: leading + (glyphSide - ink.width) / 2 - ink.minX, y: capTop - (imageSize.height - ink.maxY),
+            width: imageSize.width, height: imageSize.height)
         var x = bounds.width - trailing - buttonsWidth
         let buttonY: CGFloat
         if besideText {
@@ -197,14 +211,15 @@ package final class BannerCardView: NSView {
         edge.place(
             in: bounds, radius: FabricMetric[.bannerRadius], width: appearance.isHighContrast ? 1 : 0,
             colour: FabricColor.resolved(.hairline, in: appearance).color.cgColor)
-        glyph.image = FabricSymbol.image(kind.symbol, hierarchicalColour: FabricColor.resolved(kind.glyph, in: appearance).color)
+        glyph.contentTintColor = FabricColor.resolved(kind.glyph, in: appearance).color
     }
 }
 
 /// The local notice band of C47 (Slack's "Only visible to you"): across the full card width on `localNoticeFill`, a
-/// 36 pt tile in the avatar column with a 17 pt symbol, "Only visible to you" after an 11 pt `eye`, the sentence in
-/// 14 pt Bold, an optional detail, and small outlined buttons 8 pt below, the forward action last. No button has a key
-/// equivalent: an inline notice never takes Return from the composer.
+/// 36 pt tile in the avatar column with a 17 pt symbol, the notice's label (3.14.6's "Only visible to you" after an
+/// 11 pt `eye`, or 3.14.7's "Verification request · 9:41 AM" with no eye), the sentence in 14 pt Bold, an optional
+/// detail, and small outlined buttons 8 pt below, the forward action last. No button has a key equivalent: an inline
+/// notice never takes Return from the composer.
 package final class LocalNoticeBandView: NSView {
     /// The notice's kind.
     package let kind: LocalNoticeKind
@@ -212,10 +227,10 @@ package final class LocalNoticeBandView: NSView {
     package let tile = NSView()
     /// The tile's symbol.
     package let symbol = NSImageView()
-    /// "Only visible to you".
+    /// The label line: "Only visible to you", or the request's "Verification request · 9:41 AM".
     package let visibility: NSTextField
-    /// The `eye` before it.
-    package let eye = NSImageView()
+    /// The `eye` before "Only visible to you"; absent on a verification request, which the other person also sees.
+    package let eye: NSImageView?
     /// The sentence.
     package let sentence: NSTextField
     /// The detail.
@@ -227,11 +242,19 @@ package final class LocalNoticeBandView: NSView {
     /// Keeps the buttons' targets alive.
     private var targets: [ClosureButtonTarget] = []
 
-    /// A band of `kind`.
-    package init(kind: LocalNoticeKind, visibilityLabel: String = L10n.designOnlyVisibleToYou(), sentence text: String, detail detailText: String?, actions: [StateAction], contrast: ContrastSetting = .standard, appearance: DesignAppearance) {
-        self.kind = kind
+    /// A band showing `notice`.
+    package init(notice: LocalNotice, sentence text: String, detail detailText: String?, actions: [StateAction], contrast: ContrastSetting = .standard, appearance: DesignAppearance) {
+        kind = notice.kind
         self.contrast = contrast
+        let visibilityLabel = notice.label
         visibility = stateLabel(visibilityLabel, role: .localNoticeLabel, colour: .fixed(.metaText), appearance: appearance, lines: 1, alignment: .natural)
+        if case .verificationRequest = notice {
+            visibility.font = FabricFont.font(size: FabricFont.font(.localNoticeLabel).pointSize, weight: .regular, design: .monospacedDigits)
+            let tabular = NSMutableAttributedString(attributedString: visibility.attributedStringValue)
+            tabular.addAttribute(.font, value: visibility.font ?? FabricFont.font(.localNoticeLabel), range: NSRange(location: 0, length: tabular.length))
+            visibility.attributedStringValue = tabular
+        }
+        eye = notice.showsEye ? NSImageView() : nil
         sentence = stateLabel(text, role: .localNoticeTitle, colour: .fixed(.bodyText), appearance: appearance, lines: 2, alignment: .natural)
         detail = detailText.map { stateLabel($0, role: .localNoticeDetail, colour: .fixed(.metaText), appearance: appearance, alignment: .natural) }
         var targets: [ClosureButtonTarget] = []
@@ -249,12 +272,14 @@ package final class LocalNoticeBandView: NSView {
         wantsLayer = true
         tile.wantsLayer = true
         symbol.image = FabricSymbol.image(SymbolUse(kind.symbol, 17))
-        eye.image = FabricSymbol.image(SymbolUse(.eye, 11))
-        for view in [tile, symbol, eye, visibility, sentence] + [detail].compactMap({ $0 }) + buttons {
+        eye?.image = FabricSymbol.image(SymbolUse(.eye, 11))
+        let leading: [NSView] = [tile, symbol] + [eye].compactMap { $0 }
+        let lines: [NSView] = [visibility, sentence] + [detail].compactMap { $0 }
+        for view in leading + lines + buttons {
             addSubview(view)
         }
         symbol.setAccessibilityElement(false)
-        eye.setAccessibilityElement(false)
+        eye?.setAccessibilityElement(false)
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
         setAccessibilityLabel(visibilityLabel + ", " + text)
@@ -279,9 +304,9 @@ package final class LocalNoticeBandView: NSView {
         let width = max(40, bounds.width - textX - margin)
         tile.frame = CGRect(x: margin, y: 8, width: side, height: side)
         symbol.frame = CGRect(x: margin + (side - 20) / 2, y: 8 + (side - 20) / 2, width: 20, height: 20)
-        eye.frame = CGRect(x: textX, y: 10, width: 14, height: 12)
+        eye?.frame = CGRect(x: textX, y: 10, width: 14, height: 12)
         visibility.sizeToFit()
-        visibility.frame.origin = CGPoint(x: textX + 16, y: 8)
+        visibility.frame.origin = CGPoint(x: eye == nil ? textX : textX + 16, y: 8)
         var y = 8 + visibility.frame.height + 2
         for label in [sentence] + [detail].compactMap({ $0 }) {
             let size = label.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude))
@@ -317,7 +342,7 @@ package final class LocalNoticeBandView: NSView {
         tile.layer?.cornerRadius = FabricMetric[.localNoticeTileRadius]
         tile.layer?.cornerCurve = .continuous
         symbol.contentTintColor = FabricColor.resolved(.metaText, in: appearance).color
-        eye.contentTintColor = FabricColor.resolved(.metaText, in: appearance).color
+        eye?.contentTintColor = FabricColor.resolved(.metaText, in: appearance).color
         let edge = appearance.isHighContrast ? FabricColor.resolved(.hairline, in: appearance).color.cgColor : nil
         layer?.borderWidth = 0
         edges.forEach { $0.removeFromSuperlayer() }
@@ -335,6 +360,41 @@ package final class LocalNoticeBandView: NSView {
 
     /// The Increase Contrast hairlines.
     private var edges: [CALayer] = []
+}
+
+/// What a C47 band notices, with what its label line needs.
+nonisolated package enum LocalNotice: Sendable, Hashable {
+    /// A member's identity changed (3.14.6): Fabric computes this notice and no one else sees it, so the label is
+    /// "Only visible to you" after the `eye`.
+    case identityChange
+    /// An incoming verification request (3.14.7), at `time`, the request's time as the transcript writes it ("9:41
+    /// AM"): the request is the other person's own message, so the label names it and its time and never claims it
+    /// is private.
+    case verificationRequest(time: String)
+
+    /// The notice's kind.
+    package var kind: LocalNoticeKind {
+        switch self {
+        case .identityChange: .identityChange
+        case .verificationRequest: .verificationRequest
+        }
+    }
+
+    /// The label line's words.
+    package var label: String {
+        switch self {
+        case .identityChange: L10n.designOnlyVisibleToYou()
+        case .verificationRequest(let time): L10n.designVerificationRequestLabel(time: time)
+        }
+    }
+
+    /// Whether the `eye` comes before the label: only a notice that really is private shows it.
+    package var showsEye: Bool {
+        switch self {
+        case .identityChange: true
+        case .verificationRequest: false
+        }
+    }
 }
 
 /// The two local notices of C47.

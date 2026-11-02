@@ -133,12 +133,10 @@ struct ComponentTests {
     /// A local notice's buttons have no key equivalent, so an inline notice never takes Return from the composer.
     @Test func localNoticeNeverTakesReturn() {
         // Arrange
-        let actions = [StateAction(title: "Not Now") {}, StateAction(title: "Verify Ava…") {}]
+        let actions = [StateAction(title: "Not Now") {}, StateAction(title: "Verify Ava Chen…") {}]
 
         // Act
-        let band = LocalNoticeBandView(
-            kind: .identityChange, visibilityLabel: "Only visible to you", sentence: "Ava Chen's identity changed", detail: nil, actions: actions,
-            appearance: .light)
+        let band = LocalNoticeBandView(notice: .identityChange, sentence: "Ava Chen's identity changed", detail: nil, actions: actions, appearance: .light)
 
         // Assert
         #expect(band.buttons.count == 2)

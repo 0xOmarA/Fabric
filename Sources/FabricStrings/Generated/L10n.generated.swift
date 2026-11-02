@@ -9,7 +9,7 @@ package import FabricCore
 /// `baseDigest`, so a change to the strings without running `scripts/gen-strings.rb` fails.
 package enum L10nStamp {
     /// The lower-case hexadecimal SHA-256 of `Localization/en.strings`.
-    package static let baseDigest = "13c59aee18b9822e0466ed3466d3109aa709a87882740156c1a1b834e1393fe8"
+    package static let baseDigest = "a53c892ebca0aade40fe0e5e8fbc5c8f3375eefa74aa8c75ca78717d9a2730b3"
 }
 
 /// Every localisable string, one case per key of `Localization/en.strings`.
@@ -985,6 +985,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// The label of a local notice band in the transcript (DESIGN.md C47), after the eye symbol: the notice is on this Mac only.
     case designOnlyVisibleToYou
+
+    /// The label line of a verification request's local notice band, with the request's time; never "Only visible to you", since the other person sent it (DESIGN.md 3.14.7, C47).
+    case designVerificationRequestLabel
 
     /// The accessibility label of a skeleton while its content loads (DESIGN.md C38).
     case designLoading
@@ -2423,6 +2426,11 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .designOnlyVisibleToYou:
             L10nTemplate(segments: [
                 .literal("Only visible to you"),
+            ])
+        case .designVerificationRequestLabel:
+            L10nTemplate(segments: [
+                .literal("Verification request · "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .designLoading:
             L10nTemplate(segments: [
@@ -5167,6 +5175,15 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func designOnlyVisibleToYou(resolver: L10nResolver = .main) -> String {
         resolver.render(.designOnlyVisibleToYou, arguments: [])
+    }
+
+    /// The label line of a verification request's local notice band, with the request's time; never "Only visible to you", since the other person sent it (DESIGN.md 3.14.7, C47).
+    ///
+    /// - Parameters:
+    ///   - time: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func designVerificationRequestLabel(time: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.designVerificationRequestLabel, arguments: [.plain(time)])
     }
 
     /// The accessibility label of a skeleton while its content loads (DESIGN.md C38).

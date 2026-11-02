@@ -2389,7 +2389,7 @@ component's or surface's; the column repeats them so `SymbolAudit` can check eac
 | New Message row | `person.crop.circle` | the New Message row in Direct Messages | 17, `listSelectedText` | [C34]; [S17] |
 | Retry | `arrow.clockwise` | inline errors with Try Again | 12 regular | revision 2 |
 | Offline | `wifi.slash` | the tier 1 health line | 13, `listMeta` | [C36] |
-| Banners | `exclamationmark.triangle.fill` (warning, and tier-2 health lines with multicolour rendering),  `info.circle.fill` (information) | tier-3 banners (20, hierarchical, in the kind's glyph role) | | [C36], [C37] |
+| Banners | `exclamationmark.triangle.fill` (warning, and tier-2 health lines with multicolour rendering),  `info.circle.fill` (information) | tier-3 banners (20, monochrome, every layer in the kind's glyph role) | | [C36], [C37] |
 | Monogram fallback | `person.fill` | a person whose name yields no character, on the monogram's hue | 70 percent of the tile, `monogramText`, its lowest point on the tile's bottom edge | [C28] |
 | Locked or suspended account | `person.crop.circle.badge.exclamationmark` | the full-page state | 48 regular, `metaText` | [C38]; padlock rule |
 | Store unavailable | `externaldrive.badge.exclamationmark` | the full-page state | 48 regular, `metaText` | [C38]; revision 2 |
@@ -2420,7 +2420,7 @@ Encryption never changes the room glyph.
 Rendering rules (LANG §9):
 
 - Template monochrome everywhere, in the colour role of the text beside it and with its weight: regular beside
-  regular, semibold beside unread and selected rows. Hierarchical only for devices, contact addresses and banners;
+  regular, semibold beside unread and selected rows. Hierarchical only for devices and contact addresses (banners draw monochrome in their glyph role, CR-W14-53);
   multicolour only for the tier-2 warning triangle; the verified seal is monochrome `accent`; Send is white on green.
   Emoji are text and keep their colours: the hover bar's three recent reactions are the one place colour sits on
   glass [Dir 15].
@@ -3803,7 +3803,8 @@ Title row, leading to trailing, vertically centred on y 22:
   one-per-account ranking apply only in the conversation card. Sections 1, 3.14 and 3.24 cite this view as
   [Banner card] or [Account status card].
 - Anatomy: a 12 pt continuous-corner rectangle in the kind's fill; padding 12 pt top and bottom, 14 pt leading,
-  12 pt trailing (36 pt with a close button); the kind's glyph at 20 pt, hierarchical, in the kind's glyph role,
+  12 pt trailing (36 pt with a close button); the kind's glyph at 20 pt, monochrome with every layer in the kind's
+  glyph role (hierarchical rendering drew the triangle's body near 1.5:1, under 2.6.10's 3:1), at its own size,
   top-aligned with the title's cap height; 12 pt; the text column: the title in 13 pt Bold `bodyText` (two lines at
   most), the body in 13/18 pt `bodyText` (three lines at most, tail-truncated, the whole text in the tooltip and
   label), and an optional quote line ("example.org says: …") in 12.5/17 pt `metaText`, two lines at most.

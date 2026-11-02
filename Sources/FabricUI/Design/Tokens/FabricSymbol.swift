@@ -4,7 +4,7 @@ package import AppKit
 nonisolated package enum SymbolRendering: Sendable, Hashable, CaseIterable {
     /// Template monochrome in the colour of the text beside it: everywhere unless a row says otherwise.
     case template
-    /// Hierarchical: devices, contact addresses and banners only.
+    /// Hierarchical: devices and contact addresses only.
     case hierarchical
     /// Multicolour: only the tier-2 warning triangle.
     case multicolour
@@ -64,7 +64,7 @@ nonisolated package enum FabricSymbol {
     }
 
     /// The image of a hierarchical `use` in `colour`: hierarchical symbols take their colour in the configuration, not
-    /// from a tint (banners' glyphs, 2.8).
+    /// from a tint (devices and contact addresses, 2.8).
     @MainActor
     package static func image(_ use: SymbolUse, hierarchicalColour colour: NSColor) -> NSImage? {
         image(use)?.withSymbolConfiguration(NSImage.SymbolConfiguration(hierarchicalColor: colour))
