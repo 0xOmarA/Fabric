@@ -75,13 +75,19 @@ package struct UnreadCounts: Projection {
         try rebuildRoom(room, in: &txn)
     }
 
-    /// The digest of the rows `rebuild` would write for the scope's room.
+    /// The digest of the rows `rebuild` would write for the scope's room, compared on what the stored rows record: a
+    /// stored row with the `gap` flag but no oldest gap (one a build before the gap bits wrote, before or after this
+    /// one) is set against the rebuilt row without its oldest gap, since its counts and flags are what decide, and this
+    /// build counts such a row again on its next append. A stored oldest gap is always compared.
     package func digest(_ scope: DirtyScope, from snapshot: borrowing ReadTransaction) throws(StoreFailure) -> ProjectionDigest {
         guard case .inside(let room) = scope.room, case .interned(let nid) = try snapshot.lookup(room) else {
             return Self.digest(of: [])
         }
         let facts = try AccountCountingFacts.read(account: account, in: snapshot)
-        return Self.digest(of: try computedRows(room: room, nid: nid, facts: facts, in: snapshot))
+        let stored = try snapshot.query(UnreadRowsQuery.ofRoom, nid).map(\.row)
+        let unkept = Set(stored.filter { $0.flags.contains(.gap) && $0.firstGap == nil }.map(\.scope))
+        let rows = try computedRows(room: room, nid: nid, facts: facts, in: snapshot)
+        return Self.digest(of: rows.map { unkept.contains($0.scope) ? $0.withoutKeptGap() : $0 })
     }
 
     /// The digest of the rows stored for the scope's room.

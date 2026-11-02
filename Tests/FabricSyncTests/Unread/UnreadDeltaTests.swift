@@ -107,6 +107,60 @@ struct UnreadDeltaTests {
         #expect(try await fixture.auditMatches(Self.room))
     }
 
+    /// Rows with the `gap` flag but no oldest gap recorded, as a sync version 5 build stores them (and as a build
+    /// before the gap bits writes them after a downgrade), equal a rebuild while their counts and flags are right: the
+    /// audit compares the oldest gap only where the row records one, so an upgraded store is neither reported nor
+    /// repaired for rows whose counts are correct.
+    @Test func rowsWithTheGapFlagAndNoOldestGapRecordedAuditAsTheirRebuild() async throws {
+        // Arrange
+        let fixture = try await UnreadFixture.make()
+        try await fixture.join(Self.room)
+        let root = try EventId("$root")
+        try await fixture.sync(Self.room, [.message("$root"), .threadReply("$t1", root: root)], edges: try UnreadEdges.first())
+        let limited = try await fixture.sync(Self.room, [.message("$m")], edges: try UnreadEdges.next(since: 2, limit: 1, limited: .limited, prevBatch: 3))
+        let gap = try #require(limited.gapsPlaced.first?.gap)
+        let rootNid = try await fixture.nid(root)
+        let recorded = try await fixture.auditMatches(Self.room)
+
+        // Act
+        try await fixture.write { txn throws(StoreFailure) in
+            try txn.execute(UnreadCertaintyStrip.gapBits, NoBindings(), effect: .bookkeeping)
+        }
+        let stripped = try await fixture.auditMatches(Self.room)
+
+        // Assert
+        #expect(recorded)
+        #expect(try await fixture.storedFirstGap(Self.room, scope: .main) == nil)
+        #expect(try await fixture.storedFirstGap(Self.room, scope: .thread(root: rootNid)) == nil)
+        #expect(try await fixture.mainCounts(Self.room).unread == .atLeast(2, UnreadUncertainty(causes: [.gap(gap)])))
+        #expect(stripped)
+    }
+
+    /// A row that records a gap other than its oldest one after the position differs from its rebuild: the audit still
+    /// compares every oldest gap a row records.
+    @Test func rowRecordingAGapOtherThanItsOldestDiffersFromItsRebuild() async throws {
+        // Arrange
+        let fixture = try await UnreadFixture.make()
+        try await fixture.join(Self.room)
+        try await fixture.sync(Self.room, [.message("$a")], edges: try UnreadEdges.first())
+        let first = try await fixture.sync(Self.room, [.message("$c")], edges: try UnreadEdges.next(since: 1, limit: 1, limited: .limited, prevBatch: 2))
+        let later = try await fixture.sync(Self.room, [.message("$e")], edges: try UnreadEdges.next(since: 3, limit: 1, limited: .limited, prevBatch: 4))
+        let oldest = try #require(first.gapsPlaced.first?.gap)
+        let newer = try #require(later.gapsPlaced.first?.gap)
+        let recorded = try await fixture.storedFirstGap(Self.room, scope: .main)
+
+        // Act
+        try await fixture.write { txn throws(StoreFailure) in
+            try txn.execute(UnreadMainGapSet.room, newer.value, effect: .bookkeeping)
+        }
+        let replaced = try await fixture.storedFirstGap(Self.room, scope: .main)
+
+        // Assert
+        #expect(recorded == oldest)
+        #expect(replaced == newer)
+        #expect(try await fixture.auditMatches(Self.room) == false)
+    }
+
     /// While the bootstrap chunk is pending and no own receipt is stored, the main row of an unencrypted room is
     /// floored by the server's counts (U1): a new message counts the scope again, so notify stays the floor instead of
     /// the floor plus one.
@@ -257,6 +311,20 @@ private enum UnreadCertaintyStrip: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "UPDATE room_unread SET certainty = certainty & 4294967295" }
+    /// `sync`.
+    var module: SchemaModuleID { SyncModule.id }
+}
+
+/// Records another oldest gap in the main rows, keeping their flags and counts.
+private enum UnreadMainGapSet: StoreStatement {
+    /// Every main row.
+    case room
+
+    /// The gap ID.
+    typealias Bindings = Int64
+
+    /// The SQL.
+    var sql: StaticString { "UPDATE room_unread SET certainty = (certainty & 4294967295) | (?1 << 32) WHERE thread = 2" }
     /// `sync`.
     var module: SchemaModuleID { SyncModule.id }
 }

@@ -19,8 +19,8 @@ import Testing
 /// keeps the classification of every seeded event out of a unit test. The measured pass runs as the batch applier runs
 /// it (DC 4.1): one transaction that merges each room's batch and runs the per-event and per-room projections inside
 /// the room's savepoint. The 40-room batch is measured at 110 and 1,100 unread per room (under the cap and over it), and
-/// one room at 1,100 and 11,000 (over the cap at n and 10n): a unit test does not seed 440,000 events, and the
-/// projection runs room by room, so the two together give DC 17's batch at every size.
+/// one room at 110, 1,100 and 11,000 (under the cap, and over it at n and 10n): a unit test does not seed 440,000
+/// events, and the projection runs room by room, so the two together give DC 17's batch at every size.
 @Suite(.scratchDirectory)
 struct UnreadApplyWorkTests {
     /// The new message's batch costs the projections exactly the same steps at 110 and 1,100 unread messages in each of
@@ -50,11 +50,13 @@ struct UnreadApplyWorkTests {
         #expect(sizes.allSatisfy { audits[$0] == [true, true] }, "\(audits)")
     }
 
-    /// A new message costs the projections exactly the same steps in a room of 1,100 and of 11,000 unread messages,
-    /// both over the cap: the row takes it as a delta at the cap's lower bound.
-    @Test func newMessageCostsTheSameStepsAtElevenHundredAndElevenThousandUnread() async throws {
+    /// A new message costs the projections exactly the same steps in a room of 110, of 1,100 and of 11,000 unread
+    /// messages: the row takes it as a delta under the cap and at the cap's lower bound. Counting the scope again would
+    /// walk 110 events at the first size and stop at the cap at the other two, so the sizes on both sides of the cap
+    /// are what tell the delta from a recount.
+    @Test func newMessageCostsTheSameStepsAtAHundredTenElevenHundredAndElevenThousandUnread() async throws {
         // Arrange
-        let sizes = [1_100, 11_000]
+        let sizes = [110, 1_100, 11_000]
         var steps: [Int: Int64] = [:]
         var counts: [Int: [ScopeCounts]] = [:]
         var audits: [Int: [Bool]] = [:]
@@ -69,8 +71,9 @@ struct UnreadApplyWorkTests {
         }
 
         // Assert
-        #expect(steps[11_000] == steps[1_100], "\(steps)")
-        #expect(sizes.allSatisfy { counts[$0]?.map(\.unread.value) == [1_000] })
+        #expect(steps[1_100] == steps[110] && steps[11_000] == steps[110], "\(steps)")
+        #expect(counts[110]?.map(\.unread.value) == [111])
+        #expect(sizes.dropFirst().allSatisfy { counts[$0]?.map(\.unread.value) == [1_000] })
         #expect(sizes.allSatisfy { counts[$0]?.allSatisfy(\.unread.namesAGap) == true })
         #expect(sizes.allSatisfy { audits[$0] == [true] }, "\(audits)")
     }

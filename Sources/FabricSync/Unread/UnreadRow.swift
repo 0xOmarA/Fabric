@@ -36,6 +36,11 @@ package struct UnreadRow: Sendable, Equatable {
         UnreadRow(scope: scope, tally: tally, flags: flags, markedUnread: flag, firstGap: firstGap)
     }
 
+    /// The same row without its oldest gap after the position, as a build before the gap bits stores it.
+    func withoutKeptGap() -> UnreadRow {
+        UnreadRow(scope: scope, tally: tally, flags: flags, markedUnread: markedUnread, firstGap: nil)
+    }
+
     /// The same row after a gap was appended at the live end, after every read position: a row without a gap now has
     /// this one as its oldest; a row with one keeps its older gap.
     func appending(_ gap: GapID) -> UnreadRow {
