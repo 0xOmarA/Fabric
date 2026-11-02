@@ -38,7 +38,35 @@ extension LedgerPass {
         try recordClosedAfterDecryption(subjects: closed, room: room, roomId: roomId, in: &txn)
     }
 
-    /// Re-evaluates one candidate after its event decrypted or its context arrived.
+    /// Re-evaluates the live candidates held for their senders' device lists (PN 1.7.6) whose senders' trust inputs
+    /// this transaction changed: a list applied, a device stored, a recorded sender upgraded. A candidate whose sender's
+    /// list still waits for a query stays held, and one that waits for its room's push context is left to the room's
+    /// state, so neither asks for anything twice.
+    mutating func reevaluateAfterTrust(_ trust: TrustMarks, in txn: inout WriteTransaction) throws(StoreFailure) {
+        guard !trust.isEmpty else {
+            return
+        }
+        for row in try txn.query(InspectWaitingQuery.all, NoBindings()) where row.state == .awaitingContext && row.arrival == .live {
+            guard row.arrivalCommit != commit, let event = row.event, let stored = try EventReads.event(event, in: txn),
+                case .interned(let sender) = try txn.identifier(of: stored.sender), trust.names(sender),
+                case .interned(let roomId) = try txn.identifier(of: row.room),
+                !(try configuration.authenticity.awaitsSenderDevices(of: event, sentBy: sender, in: txn))
+            else {
+                continue
+            }
+            let facts = try facts(of: row.room, in: txn)
+            guard
+                let evaluation = try LedgerEvaluation.evaluate(
+                    stored, roomId: roomId, sender: sender, account: account, roomFacts: facts, plaintext: configuration.plaintext,
+                    ownUser: configuration.account, in: txn), evaluation.form == .decrypted, !evaluation.isUndetermined
+            else {
+                continue
+            }
+            try reevaluate(row, roomId: roomId, in: &txn)
+        }
+    }
+
+    /// Re-evaluates one candidate after its event decrypted, its context arrived or its sender's device list did.
     private mutating func reevaluate(_ row: CandidateRow, roomId: RoomId, in txn: inout WriteTransaction) throws(StoreFailure) {
         guard let event = row.event, let stored = try EventReads.event(event, in: txn), case .interned(let sender) = try txn.identifier(of: stored.sender)
         else {
