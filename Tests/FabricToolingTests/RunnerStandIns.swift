@@ -47,8 +47,10 @@ import Foundation
 /// With `FAKE_SWIFT_TICKS` set to a count, `swift test` drives its watchdog's ticks (the watchdog's
 /// `FABRIC_WATCHDOG_TICKS` FIFO): before each tick it appends one event of the kind `FAKE_SWIFT_TICK_PROGRESS` to a
 /// per-bundle stream, sends its parent watchdog `SIGALRM`, reads the watchdog's acknowledgement line from the FIFO
-/// (opened once, after the first tick, as the watchdog opens its end at the first tick) and appends it to
-/// `TICK_LOG`, then carries on as an ordinary `swift test`. `FAKE_SWIFT_TICK_STREAM` says where the
+/// (opened once, after the first tick, as the watchdog opens its end at its first acknowledgement) and appends it to
+/// `TICK_LOG`, then carries on as an ordinary `swift test`. On the tick the watchdog fires on no line comes: the
+/// stand-in waits in that read (or in opening the FIFO, when the first tick fires) until the watchdog's SIGTERM ends
+/// it, so it writes nothing after the watchdog decided. `FAKE_SWIFT_TICK_STREAM` says where the
 /// events go: `own`, a `swiftpm-test-output-*` folder it makes; `unterminated`, the same without a line's newline;
 /// `earlier`, a folder the run's `swift build` made, so it existed before the watchdog started.
 struct RunnerStandIns {

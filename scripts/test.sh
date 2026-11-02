@@ -962,12 +962,15 @@ ADMIT_SERIAL_REPETITIONS=3
 # process's own stream (SwiftPM's `swiftpm-test-output-*/event-stream-<n>-<bundle>.jsonl` folders in TMPDIR that
 # appeared after the start) or in STREAM; a one-second SIGALRM tick reads the complete lines appended since the last
 # tick. With FABRIC_WATCHDOG_TICKS naming a FIFO (the runner's own tests only) there is no one-second alarm: each tick
-# is a SIGALRM the test's stand-in sends, and the watchdog acknowledges it with a line `idle <ticks without progress>`
-# on the FIFO, which the stand-in reads before its next tick, since signals sent back to back coalesce. The watchdog
-# opens the FIFO once, at the first tick, and keeps it open, so the stand-in reads every acknowledgement from one
-# stream: a FIFO opened anew per tick would let a reader attach to the previous writer before it closed and read an
-# end of file instead of its line. The interval then counts those ticks, so a test drives the watchdog through any
-# number of them without waiting on a clock.
+# is a SIGALRM the test's stand-in sends, and the watchdog acknowledges every tick it does not fire on with a line
+# `idle <ticks without progress>` on the FIFO, which the stand-in reads before its next tick, since signals sent back
+# to back coalesce. On the tick it fires on (or once SIGUSR1 came) it writes nothing and goes straight to stopping the
+# tree, so the stand-in waits in its read until the SIGTERM ends it: everything a test sees was written before the
+# watchdog decided, and nothing depends on how far the stand-in gets before the signal. The watchdog opens the FIFO
+# once, at its first acknowledgement, and keeps it open until it exits, so the waiting read gets no end of file and
+# the stand-in reads every acknowledgement from one stream: a FIFO opened anew per tick would let a reader attach to
+# the previous writer before it closed and read an end of file instead of its line. The interval then counts those
+# ticks, so a test drives the watchdog through any number of them without waiting on a clock.
 # SwiftPM starts each test process in a process group of its own, so the watchdog signals the process tree under its
 # child (from `ps`), not a group. A SIGTERM, SIGINT or SIGHUP to the watchdog (a cancelled run) goes on to that tree.
 WATCHDOG_SECONDS="${FABRIC_WATCHDOG_SECONDS:-300}"
@@ -1040,7 +1043,7 @@ while (1) {
     if (delete $flag{ALRM}) {
         $idle = ended_since_last_look() > 0 ? 0 : $idle + 1;
         $flag{USR1} = 1 if $idle >= $interval;
-        if (length $ticks) { acknowledge($idle); } else { alarm 1; }
+        if (!length $ticks) { alarm 1; } elsif (!$flag{USR1}) { acknowledge($idle); }
     }
     last if $flag{USR1};
 }

@@ -13,8 +13,10 @@ import Testing
 /// waits on real time.
 ///
 /// The watchdog's progress rule is driven tick by tick (`TickingSwift`): its one-second alarm is replaced by ticks the
-/// stand-in sends (`FABRIC_WATCHDOG_TICKS`), each acknowledged with the number of ticks no test ended in, so the
-/// tests see the very tick the watchdog fires on.
+/// stand-in sends (`FABRIC_WATCHDOG_TICKS`). The watchdog acknowledges every tick it does not fire on with the number
+/// of ticks no test ended in and the tick it fires on with nothing, so the acknowledgements end at the tick before the
+/// fire: each was logged before the stand-in sent the next tick, and nothing the stand-in does after the watchdog
+/// decided to fire reaches the tests.
 @Suite(.scratchDirectory)
 struct RunnerHangGuardTests {
     /// The Beta bundle's test, which ended before the hang.
@@ -131,7 +133,8 @@ struct RunnerWatchdogProgressTests {
         #expect(!run.standardOutput.contains("HANG"))
     }
 
-    /// Ticks after which no test ended fire the watchdog on exactly the interval's tick: a test that only started, an
+    /// Ticks after which no test ended fire the watchdog on exactly the interval's tick: the two before it are
+    /// acknowledged and the third is not, the watchdog stopping the stand-in instead. A test that only started, an
     /// end line still missing its newline, and an end in a stream folder that existed before the watchdog started
     /// are no progress of this call.
     @Test(arguments: [
@@ -152,7 +155,7 @@ struct RunnerWatchdogProgressTests {
 
         // Assert
         #expect(run.status == 1)
-        #expect(acknowledged == ["idle 1", "idle 2", "idle 3"])
+        #expect(acknowledged == ["idle 1", "idle 2"])
         #expect(report.hang?.intervalSeconds == 3)
         #expect(report.hang?.stoppedWith == "SIGTERM")
     }
@@ -180,17 +183,18 @@ struct NoProgress: Sendable, CustomTestStringConvertible {
 }
 
 /// The stand-in environment of a run whose `swift test` sends its watchdog's ticks itself: the tick FIFO the
-/// watchdog acknowledges each tick on, the log of those acknowledgements, and what the stand-in appends before each
-/// tick.
+/// watchdog acknowledges every tick it does not fire on, the log of those acknowledgements, and what the stand-in
+/// appends before each tick.
 struct TickingSwift {
     /// The runner's environment.
     let environment: [String: String]
-    /// The watchdog's acknowledgements, one `idle <ticks without progress>` line per tick.
+    /// The watchdog's acknowledgements, one `idle <ticks without progress>` line per tick it did not fire on, each
+    /// appended before the stand-in sent the next tick.
     let log: URL
 
-    /// Makes the FIFO in the repository's scratch folder; `ticks` is how many ticks the stand-in sends, appending one
-    /// `progress` event into `stream` before each, and `intervalTicks` the watchdog's interval, counted in ticks. The
-    /// grace is a day, so a stop the watchdog makes is the SIGTERM alone.
+    /// Makes the FIFO in the repository's scratch folder; `ticks` is how many ticks the stand-in sends unless the
+    /// watchdog stops it first, appending one `progress` event into `stream` before each, and `intervalTicks` the
+    /// watchdog's interval, counted in ticks. The grace is a day, so a stop the watchdog makes is the SIGTERM alone.
     init(in repository: RunnerStandIns, ticks: Int, progress: String, stream: TickStream, intervalTicks: Int) throws {
         let fifo = repository.scratch.appending(path: "watchdog-ticks.fifo")
         let made = try Tooling.run(URL(filePath: "/usr/bin/mkfifo"), arguments: [fifo.path(percentEncoded: false)])

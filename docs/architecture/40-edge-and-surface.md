@@ -4770,10 +4770,13 @@ one fault-proxy profile.
    (interval, last signal, process count, journal) and exits 124; SIGUSR1 to
    the watchdog fires it at once. The runner's own tests replace the
    one-second alarm with ticks they send (`FABRIC_WATCHDOG_TICKS`, a FIFO on
-   which the watchdog acknowledges each tick with the number of ticks no test
-   ended in), so they check that progress restarts the count, and that only a
-   complete end line in a stream folder that appeared after the start counts,
-   without waiting on a clock. The harness journals every wait to
+   which the watchdog acknowledges every tick it does not fire on with the
+   number of ticks no test ended in; on the tick it fires on it writes nothing
+   and stops the tree, so a test sees only what was written before the
+   watchdog decided), so they check that progress restarts the count, that it
+   fires on exactly the interval's tick, and that only a complete end line in
+   a stream folder that appeared after the start counts, without waiting on a
+   clock. The harness journals every wait to
    `<run>/waits-<label>.jsonl` (`FABRIC_PENDING_WAITS`; one line when a wait
    begins, with its process, test and words, one when it ends; every test
    process of the call appends to that one file with `O_APPEND`, so no
