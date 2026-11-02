@@ -58,7 +58,11 @@ struct RoomSettingsAdminCompositionTests {
 
     /// Publishing and removing an address queue `publishAlias` and `removeAlias` (`PUT` and `DELETE
     /// /directory/room/{alias}`) through the production composition, and removing the room's main address first queues
-    /// the edit that clears it from `m.room.canonical_alias`.
+    /// the edit that clears it from `m.room.canonical_alias`, recorded before the removal.
+    ///
+    /// Each call returns once its commands are in the inbox, which the owner imports in the order they were recorded, so
+    /// once the removal's intent is in the store every command recorded before it is too: the store is read once then,
+    /// and a command that was never recorded fails at once instead of being waited for.
     @Test func publishAndRemoveAliasQueueTheDirectoryRequestsAndClearTheMainAddress() async throws {
         // Arrange
         let canonical = SceneState(type: "m.room.canonical_alias", content: ##"{"alias":"#plans:fabric.test"}"##)
@@ -69,8 +73,7 @@ struct RoomSettingsAdminCompositionTests {
         // Act
         let published = await settings.publish(Self.alias, in: room)
         let removed = await settings.removeAlias(Self.alias, from: room)
-        let admins = try await open.payloads(of: RoomAdminKind.self, count: 2).map(\.command.action)
-        let edits = try await Self.edits(open, count: 1)
+        let recorded = try await Self.addressWork(importedThrough: removed, in: open)
         await open.close()
 
         // Assert
@@ -78,8 +81,47 @@ struct RoomSettingsAdminCompositionTests {
             Issue.record("publishing was \(published), removing \(removed)")
             return
         }
-        #expect(admins == [.publishAlias(Self.alias, room: room), .removeAlias(Self.alias, room: room)])
-        #expect(edits == [.canonicalAlias(room, .clearMain)])
+        #expect(
+            recorded == [
+                .admin(.publishAlias(Self.alias, room: room)), .edit(.canonicalAlias(room, .clearMain)), .admin(.removeAlias(Self.alias, room: room)),
+            ])
+    }
+
+    /// The account's room-admin commands and shared-document edits in the order the owner imported them, read once the
+    /// store holds the intent `outcome` queued (now, or after the commit that imports it); none when it queued nothing.
+    static func addressWork(importedThrough outcome: AdminEditOutcome, in open: OpenWindow) async throws -> [AddressWork] {
+        guard case .queued(let change) = outcome else {
+            return []
+        }
+        let last = change.intent
+        let readers = try open.scene.readers(of: open.account.key)
+        let imported = await CommitWait.until(feed: open.session.surface.feed) { () async -> Bool? in
+            let found = try? await readers.read { snapshot throws(StoreFailure) -> Bool in
+                guard case .found = try IntentRecords.header(of: last, in: snapshot) else {
+                    return false
+                }
+                return true
+            }.value
+            return found == true ? true : nil
+        }
+        guard imported != nil else {
+            return []
+        }
+        return try await readers.read { snapshot throws(StoreFailure) -> [AddressWork] in
+            var work: [AddressWork] = []
+            let kinds = Parameters(RoomAdminKind.id.rawValue, SharedDocumentEditKind<UserDocuments>.id.rawValue)
+            for bytes in try snapshot.query(IntentIDsOfTwoKinds.byKinds, kinds) {
+                guard let intent = try? IntentID(bytes: bytes) else {
+                    continue
+                }
+                if case .found(let admin) = try IntentRecords.payload(of: intent, as: RoomAdminKind.self, in: snapshot) {
+                    work.append(.admin(admin.command.action))
+                } else if case .found(let edit) = try IntentRecords.payload(of: intent, as: SharedDocumentEditKind<UserDocuments>.self, in: snapshot) {
+                    work.append(.edit(edit.edit.edit))
+                }
+            }
+            return work
+        }.value
     }
 
     /// Making an address that points at another room the main address is refused before queueing, an address that
@@ -225,4 +267,29 @@ struct RoomSettingsAdminCompositionTests {
         #expect(required.level == 50)
         #expect(!kinds.contains(SharedDocumentEditKind<UserDocuments>.id.rawValue))
     }
+}
+
+/// One recorded command of an address change: a room-admin request or a shared-document edit.
+enum AddressWork: Sendable, Equatable {
+    /// A `sync.roomAdmin` command.
+    case admin(RoomAdminAction)
+    /// A `sync.editSharedDocument` command.
+    case edit(SharedDocumentEdit)
+}
+
+/// The IDs of the intents of two kinds, in the order the owner imported them (one import page is one commit, whose
+/// rows are inserted in the inbox's order).
+enum IntentIDsOfTwoKinds: StoreQuery {
+    /// By kinds.
+    case byKinds
+
+    /// The two kinds.
+    typealias Bindings = Parameters<String, String>
+    /// The intent ID.
+    typealias Row = [UInt8]
+
+    /// The SQL.
+    var sql: StaticString { "SELECT intent_id FROM intent WHERE kind IN (?, ?) ORDER BY created_commit, rowid" }
+    /// `work`.
+    var module: SchemaModuleID { SchemaModuleID("work") }
 }

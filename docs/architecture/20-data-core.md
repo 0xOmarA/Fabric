@@ -3457,6 +3457,17 @@ repositories until the intent ends, so the settings UI shows the pending value
 and a sync of an older value does not clobber the user's in-progress edit
 (C50, element-web#6019).
 
+The kind deletes a succeeded row, as a cancel does, so a caller that follows
+an edit to its end cannot read the outcome from the row (CR-W12-100). The echo
+tells them apart: it is written with the intent at import and deleted only
+when the kind settles the intent, in the same transaction
+(`SharedDocumentPending.holdsEcho`), while a cancel or a dismissal deletes the
+intent alone. An edit whose row is gone with its echo still stored was
+withdrawn; one gone with its echo was settled (a failure the kind settles
+keeps its failed row), and its effect is shown once sync brings the server's
+copy, which the follower waits for (`SharedDocumentMerge.isEffectPresent` on
+the synced copy, the rule `verify` applies to the server's).
+
 ### 13.3 Merge rules
 
 | Document | Patch operations | Rule |

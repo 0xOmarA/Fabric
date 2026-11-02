@@ -11,13 +11,16 @@ internal import os
 
 /// The headless backends of Room Settings' Permissions, General (addresses, directory listing) and Moderation (server
 /// ACL, policy server) sections (W12.2, W14.10; R053, R041, R056, R059, owner decision 2): each reads the store, decides
-/// in FabricSync whether the change is allowed, and records it as one command of the account on its lane, so a change
+/// in FabricSync whether the change is allowed, and records it as commands of the account on their lanes, so a change
 /// made offline is sent later (DC 12.1, 13). Nothing here waits for the server; `follow(_:)` answers once the server
 /// took or refused what was queued, a refusal keeping its code (`M_BAD_ALIAS` reads as `.connection(.refused(.badAlias))`).
+/// A shared-document edit and a `sync.setState` write delete their succeeded rows, so each is followed by what the store
+/// then shows (`StateDocumentEditLanded`, `StateWriteLanded`), never by the row alone, which would read a success as a
+/// withdrawal.
 ///
 /// ```swift
-/// if case .queued(let intent) = await admin.roomSettings.setLevel(.user(bob), to: try PowerLevel(50), in: room) {
-///     let end = await admin.roomSettings.follow(intent)
+/// if case .queued(let change) = await admin.roomSettings.setLevel(.user(bob), to: try PowerLevel(50), in: room) {
+///     let end = await admin.roomSettings.follow(change)
 /// }
 /// ```
 nonisolated package struct RoomSettingsAdmin: Sendable {
@@ -34,9 +37,24 @@ nonisolated package struct RoomSettingsAdmin: Sendable {
     /// The request coordinator, which asks a policy server's well-known.
     let sender: any RequestSender
 
-    /// How the command queued as `intent` ended.
-    package func follow(_ intent: IntentID) async -> CommandEnd {
-        await follower.end(of: intent, shownBy: IntentStateOnly())
+    /// How the change queued as `change` ended: each of its commands followed in the order they were recorded, the
+    /// first that did not end accepted deciding; accepted once the server took every one.
+    package func follow(_ change: QueuedAdminChange) async -> CommandEnd {
+        for command in change.commands {
+            let end: CommandEnd
+            switch command.landing {
+            case .intentState:
+                end = await follower.end(of: command.intent, shownBy: IntentStateOnly())
+            case .stateDocument(let edit):
+                end = await follower.end(of: command.intent, shownBy: StateDocumentEditLanded(edit: edit, intent: command.intent, user: user))
+            case .stateWrite(let write):
+                end = await follower.end(of: command.intent, shownBy: StateWriteLanded(write: write, user: user))
+            }
+            guard end == .accepted else {
+                return end
+            }
+        }
+        return .accepted
     }
 
     // MARK: Permissions
@@ -80,18 +98,26 @@ nonisolated package struct RoomSettingsAdmin: Sendable {
 
     /// Publishes `alias` for the room in the server's directory (`PUT /directory/room/{roomAlias}`, `sync.roomAdmin`).
     package func publish(_ alias: RoomAlias, in room: RoomId) async -> AdminEditOutcome {
-        await submit(RoomAdminCommand(.publishAlias(alias, room: room)), lane: .independent)
+        await submit(RoomAdminCommand(.publishAlias(alias, room: room)), lane: .independent, landing: .intentState)
     }
 
     /// Removes `alias` from the directory. When it is the room's main address, the main address is cleared first (an
-    /// edit of `m.room.canonical_alias` queued before the removal), so the room never names a deleted address.
+    /// edit of `m.room.canonical_alias` queued before the removal, and followed with it), so the room never names a
+    /// deleted address.
     package func removeAlias(_ alias: RoomAlias, from room: RoomId) async -> AdminEditOutcome {
+        var clearing: QueuedAdminChange?
         if case .read(.known(let addresses)) = await addresses(of: room), addresses.main == alias {
-            if case .refused(let refusal) = await editAddresses(.clearMain, in: room) {
-                return .refused(refusal)
+            switch await editAddresses(.clearMain, in: room) {
+            case .queued(let change): clearing = change
+            case .refused(let refusal): return .refused(refusal)
+            case .failed: break
             }
         }
-        return await submit(RoomAdminCommand(.removeAlias(alias, room: room)), lane: .independent)
+        let removal = await submit(RoomAdminCommand(.removeAlias(alias, room: room)), lane: .independent, landing: .intentState)
+        guard case .queued(let removed) = removal, let clearing else {
+            return removal
+        }
+        return .queued(clearing.then(removed))
     }
 
     /// Edits the room's `m.room.canonical_alias` with `patch` (a shared-document edit). An alias the patch newly names is
@@ -134,7 +160,7 @@ nonisolated package struct RoomSettingsAdmin: Sendable {
 
     /// Lists the room in the directory or takes it out (`PUT /directory/list/room/{roomId}`, `sync.roomAdmin`).
     package func setDirectoryVisibility(_ visibility: DirectoryVisibility, of room: RoomId) async -> AdminEditOutcome {
-        await submit(RoomAdminCommand(.setDirectoryVisibility(room, visibility)), lane: .independent)
+        await submit(RoomAdminCommand(.setDirectoryVisibility(room, visibility)), lane: .independent, landing: .intentState)
     }
 
     // MARK: Server ACL
@@ -206,7 +232,8 @@ nonisolated package struct RoomSettingsAdmin: Sendable {
             return .refused(.policyServerHasNoMember(offer.server))
         }
         do {
-            return await submit(try PolicyServerDiscovery.designation(of: offer, in: room), lane: .serial(.room(room)))
+            let designation = try PolicyServerDiscovery.designation(of: offer, in: room)
+            return await submit(designation, lane: .serial(.room(room)), landing: .stateWrite(designation))
         } catch {
             return .failed(.storage)
         }
@@ -217,7 +244,7 @@ nonisolated package struct RoomSettingsAdmin: Sendable {
     package func removePolicyServer(in room: RoomId) async -> AdminEditOutcome {
         do {
             let command = SetStateCommand(room: room, eventType: try EventType("m.room.policy"), stateKey: StateKey(""), content: JSONObject())
-            return await submit(command, lane: .serial(.room(room)))
+            return await submit(command, lane: .serial(.room(room)), landing: .stateWrite(command))
         } catch {
             return .failed(.storage)
         }
@@ -237,21 +264,21 @@ nonisolated package struct RoomSettingsAdmin: Sendable {
         }
     }
 
-    /// Queues `edit` as a shared-document edit on its document's lane.
+    /// Queues `edit` as a shared-document edit on its document's lane, followed by what its document then shows.
     private func submit(_ edit: SharedDocumentEdit) async -> AdminEditOutcome {
         do {
             let keyed = try KeyedDocumentEdit(edit)
-            return await submit(EditSharedDocumentCommand(keyed), lane: keyed.lane)
+            return await submit(EditSharedDocumentCommand(keyed), lane: keyed.lane, landing: .stateDocument(keyed))
         } catch {
             return .failed(.storage)
         }
     }
 
-    /// Queues `payload` on `lane`.
-    private func submit<Payload: CommandPayload>(_ payload: Payload, lane: Lane) async -> AdminEditOutcome {
+    /// Queues `payload` on `lane`, to be followed as `landing` says.
+    private func submit<Payload: CommandPayload>(_ payload: Payload, lane: Lane, landing: CommandLanding) async -> AdminEditOutcome {
         do {
             let receipt = try await commands.submit(try RoomCommands.command(payload, lane: lane))
-            return .queued(IntentID(receipt.id))
+            return .queued(QueuedAdminChange(QueuedAdminCommand(intent: IntentID(receipt.id), landing: landing)))
         } catch {
             Log.ui.error("a room setting could not be recorded: \(String(describing: error), privacy: .public)")
             return .failed(.storage)
@@ -269,8 +296,8 @@ nonisolated package enum AdminStoreReading<Value: Sendable>: Sendable {
 
 /// How a room-settings change ended at once.
 nonisolated package enum AdminEditOutcome: Sendable, Equatable {
-    /// Queued as this intent; `RoomSettingsAdmin.follow(_:)` answers once the server did.
-    case queued(IntentID)
+    /// Queued as these commands; `RoomSettingsAdmin.follow(_:)` answers once the server took or refused them.
+    case queued(QueuedAdminChange)
     /// Refused before anything was queued.
     case refused(AdminEditRefusal)
     /// The store could not be read or could not take it, or a check's request failed.
@@ -321,4 +348,148 @@ nonisolated package enum PolicyServerChange: Sendable, Equatable {
     case changeable
     /// It may not: the setting is shown read-only.
     case readOnly
+}
+
+/// What one Room Settings change queued: its commands in the order they were recorded (one, or the main address's
+/// clearing then an alias removal), each with what shows in the store that the server took it.
+nonisolated package struct QueuedAdminChange: Sendable, Equatable {
+    /// The command recorded first.
+    private let first: QueuedAdminCommand
+    /// The commands recorded after it, in order.
+    private let rest: [QueuedAdminCommand]
+
+    /// A change of one command.
+    init(_ command: QueuedAdminCommand) {
+        first = command
+        rest = []
+    }
+
+    /// A change of `first` and then `rest`.
+    private init(first: QueuedAdminCommand, rest: [QueuedAdminCommand]) {
+        self.first = first
+        self.rest = rest
+    }
+
+    /// Every command, in the order they were recorded.
+    var commands: [QueuedAdminCommand] {
+        [first] + rest
+    }
+
+    /// The intent of the command recorded last, the one a caller names the change by: the owner imports commands in
+    /// the order they were recorded, so once it is in the store every earlier command of the change is too.
+    package var intent: IntentID {
+        (rest.last ?? first).intent
+    }
+
+    /// This change followed by `next`'s commands.
+    func then(_ next: QueuedAdminChange) -> QueuedAdminChange {
+        QueuedAdminChange(first: first, rest: rest + next.commands)
+    }
+}
+
+/// One queued command of a Room Settings change.
+nonisolated struct QueuedAdminCommand: Sendable, Equatable {
+    /// Its intent.
+    let intent: IntentID
+    /// What shows that the server took it.
+    let landing: CommandLanding
+}
+
+/// What shows in the store that the server took a Room Settings command.
+nonisolated enum CommandLanding: Sendable, Equatable {
+    /// The intent itself: `sync.roomAdmin` keeps its succeeded rows.
+    case intentState
+    /// The edit's effect in the synced copy of its state document (`sync.editSharedDocument` deletes its succeeded rows).
+    case stateDocument(KeyedDocumentEdit)
+    /// The written content at the write's state key (`sync.setState` deletes its succeeded rows).
+    case stateWrite(SetStateCommand)
+}
+
+/// A shared-document edit of a room's state, as the store shows it once the server took it: the synced copy of its
+/// document has the edit's effect (`SharedDocumentMerge.isEffectPresent`, the rule the kind's own `verify` applies to
+/// the server's copy). The succeeded row is deleted in the transaction that settles it, before sync brings the server's
+/// echo, so an intent gone with its echo (`SharedDocumentPending.holdsEcho`) awaits the effect, while one gone with its
+/// echo still stored was cancelled or removed. A cancelled edit whose echo a later edit of the same document already
+/// pruned is waited on until the caller stops. Room Settings edits only state documents; any other document is never
+/// shown here.
+nonisolated struct StateDocumentEditLanded: CommandEffect {
+    /// The edit.
+    let edit: KeyedDocumentEdit
+    /// Its intent, whose echo tells a settlement from a withdrawal.
+    let intent: IntentID
+    /// The account's user, whose store is read.
+    let user: UserId
+
+    /// Whether the synced copy of the edit's state document shows its effect.
+    func holds(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Bool {
+        guard case .state(let room, let type, let stateKey) = edit.key else {
+            return false
+        }
+        let latest: LatestDocument
+        switch try RoomFacts(account: user).state(type.rawValue, stateKey: stateKey.rawValue, of: room, in: snapshot) {
+        case .content(let view):
+            guard let object = try? JSONObject(json: view) else {
+                return false
+            }
+            latest = .present(object)
+        case .absent(.confirmed):
+            latest = .absent
+        case .absent(.unknown):
+            return false
+        }
+        return SharedDocumentMerge.isEffectPresent(edit, in: latest)
+    }
+
+    /// Withdrawn while the edit's echo is still stored (written with the intent at its import, so this holds whether
+    /// or not a read found the row); otherwise not ended: not imported yet, or settled by its kind and awaiting sync's
+    /// echo.
+    func endWithoutRow(after sighting: IntentSighting, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> RowlessEnd {
+        try SharedDocumentPending.holdsEcho(of: intent, in: snapshot) ? .withdrawn : .notEnded
+    }
+}
+
+/// A `sync.setState` write as the store shows it once the server took it: the write's state key holds the written
+/// content, member for member in any order. The kind deletes its succeeded row, also after a read-back that confirmed
+/// the write before sync brought it, so a gone intent awaits the effect; a write cancelled before it was sent waits
+/// until the caller stops.
+nonisolated struct StateWriteLanded: CommandEffect {
+    /// The write.
+    let write: SetStateCommand
+    /// The account's user, whose store is read.
+    let user: UserId
+
+    /// Whether the write's state key holds its content.
+    func holds(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Bool {
+        let reading = try RoomFacts(account: user).state(write.eventType.rawValue, stateKey: write.stateKey.rawValue, of: write.room, in: snapshot)
+        guard case .content(let view) = reading, let stored = try? JSONObject(json: view) else {
+            return false
+        }
+        return Self.same(.object(stored), .object(write.content))
+    }
+
+    /// Not ended: no store trace tells a settled write from a cancelled one, so the effect is waited for.
+    func endWithoutRow(after sighting: IntentSighting, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> RowlessEnd {
+        .notEnded
+    }
+
+    /// Whether `left` and `right` are the same JSON, object members compared by key whatever their order.
+    private static func same(_ left: JSONValue, _ right: JSONValue) -> Bool {
+        switch (left, right) {
+        case (.object(let left), .object(let right)):
+            let keys = Set(left.keys)
+            guard keys == Set(right.keys), keys.count == left.members.count, keys.count == right.members.count else {
+                return false
+            }
+            return keys.allSatisfy { key in
+                guard let leftValue = left[key], let rightValue = right[key] else {
+                    return false
+                }
+                return same(leftValue, rightValue)
+            }
+        case (.array(let left), .array(let right)):
+            return left.count == right.count && zip(left, right).allSatisfy { same($0, $1) }
+        case (.object, _), (.array, _), (.null, _), (.bool, _), (.number, _), (.string, _):
+            return left == right
+        }
+    }
 }

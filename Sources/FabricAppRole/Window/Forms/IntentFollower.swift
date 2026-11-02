@@ -13,7 +13,8 @@ internal import os
 /// A creation names the room it made (`createdRoom(of:)`). Any other command ends as the server answered it
 /// (`end(of:shownBy:)`): accepted once the store shows the command's effect or the intent is past its request
 /// (awaiting its observation, or kept as succeeded), failed with the server's refusal kept by its code, or withdrawn
-/// when the intent was cancelled or removed before either. Neither returns while the intent waits or retries (offline,
+/// when the intent was cancelled or removed before either; an effect that sync brings after the succeeded row is gone
+/// (`CommandEffect.endWithoutRow(after:in:)`) is waited for. Neither returns while the intent waits or retries (offline,
 /// a lost answer, a parked session), so a form stays in its waiting state until the server answered and the form's own
 /// limit bounds the wait; both return when the calling task is cancelled, and the command then completes by itself.
 ///
@@ -104,9 +105,9 @@ nonisolated package struct IntentFollower: Sendable {
                     return .ended(.accepted)
                 }
                 guard case .found(let header) = try IntentRecords.header(of: intent, in: snapshot) else {
-                    switch sighting {
-                    case .seen: return .ended(.withdrawn)
-                    case .notYetSeen: return .running(.notYetSeen)
+                    switch try effect.endWithoutRow(after: sighting, in: snapshot) {
+                    case .withdrawn: return .ended(.withdrawn)
+                    case .notEnded: return .running(sighting)
                     }
                 }
                 switch header.state {
@@ -171,6 +172,31 @@ nonisolated package struct FailedIntentDismissal: Sendable {
 nonisolated package protocol CommandEffect: Sendable {
     /// Whether `snapshot` shows the effect.
     func holds(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Bool
+    /// What it means that `snapshot`, which does not show the effect, holds no row of the intent, after reads that
+    /// found it as `sighting` says: for an effect the kind writes in the transaction that settles the intent, a row
+    /// seen and gone was withdrawn and one never seen may still wait in the inbox; an effect that sync brings after
+    /// the succeeded row was deleted is waited for unless the store proves a withdrawal (`StateDocumentEditLanded`,
+    /// `StateWriteLanded`).
+    func endWithoutRow(after sighting: IntentSighting, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> RowlessEnd
+}
+
+nonisolated extension CommandEffect {
+    /// Withdrawn once the row was seen: the effect is written with the settlement, so a settled intent without it was
+    /// cancelled or removed; not ended while it was never seen.
+    package func endWithoutRow(after sighting: IntentSighting, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> RowlessEnd {
+        switch sighting {
+        case .seen: .withdrawn
+        case .notYetSeen: .notEnded
+        }
+    }
+}
+
+/// What a command whose intent has no row, and whose effect the store does not show, ended as.
+nonisolated package enum RowlessEnd: Sendable, Equatable {
+    /// It was cancelled or removed before the server took it.
+    case withdrawn
+    /// Not yet: the command may still wait in the inbox, or its kind settled it and sync's echo is still to come.
+    case notEnded
 }
 
 /// The user's own leave or declined invite: the room's row records the account as gone (left, or banned meanwhile),
@@ -276,14 +302,14 @@ nonisolated private enum CommandProgress: Sendable {
 }
 
 /// Whether a read found the command's intent.
-nonisolated private enum IntentSighting: Sendable {
+nonisolated package enum IntentSighting: Sendable {
     /// An earlier read found the intent row.
     case seen
     /// No read found it yet: the command may still wait in the inbox.
     case notYetSeen
 
     /// This sighting after a read that found `other`.
-    func merged(with other: IntentSighting) -> IntentSighting {
+    fileprivate func merged(with other: IntentSighting) -> IntentSighting {
         switch (self, other) {
         case (.seen, _), (_, .seen): .seen
         case (.notYetSeen, .notYetSeen): .notYetSeen
