@@ -112,7 +112,9 @@ struct NothingStaged: OutgoingMediaReader {
 }
 
 /// FixtureHTTP (ES 1.13.5): a folder served on 127.0.0.1 for tuwunel's URL previews and for the application service
-/// a registered bridge names (`AppserviceSupport`), reporting every request it answers.
+/// a registered bridge names (`AppserviceSupport`), reporting every request it answers. A stray request (another
+/// `Host` than `127.0.0.1:<port>`, or a Fetch-metadata header, as local processes probing new loopback ports send) is
+/// answered 421 and reported apart, in `strays()`.
 struct FixtureHTTP: Sendable {
     /// The server process.
     let process: ManagedProcess
@@ -149,11 +151,21 @@ struct FixtureHTTP: Sendable {
         }
     }
 
-    /// The GET requests answered so far, in arrival order (every output line after the port line).
+    /// The GET requests answered so far, in arrival order (the output lines after the port line that report one).
     func requests() throws -> [FixtureRequest] {
-        try process.output.lines.dropFirst().map { line in
+        try process.output.lines.dropFirst().compactMap { line in
             let root = try JSONDocument.parse(Array(line.utf8)).root
-            return FixtureRequest(target: try root.decode(String.self, at: "request"), authorization: try? root.member("authorization").string())
+            guard let target = try? root.decode(String.self, at: "request") else {
+                return nil
+            }
+            return FixtureRequest(target: target, authorization: try? root.member("authorization").string())
+        }
+    }
+
+    /// The targets of the stray requests answered 421 so far, in arrival order.
+    func strays() -> [String] {
+        process.output.lines.dropFirst().compactMap { line in
+            try? JSONDocument.parse(Array(line.utf8)).root.decode(String.self, at: "stray")
         }
     }
 
