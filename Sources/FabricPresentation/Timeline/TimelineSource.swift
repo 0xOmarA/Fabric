@@ -106,6 +106,8 @@ nonisolated package struct SourceEvent: Sendable {
     /// A redaction of it still queued or sending (CR-W14-20): a timeline page sets it from the room's queue in the page's
     /// snapshot; a quoted event or a thread-list root has none.
     package var pendingRedaction: PendingRedactionMark
+    /// Whether a thread may start from it: its cleartext `m.relates_to` has no `rel_type` (`threading.md` 14 to 18).
+    package let rooting: ThreadRooting
 }
 
 /// Whether an event is an edit (`m.relates_to.rel_type` `m.replace`), read from its cleartext content only: an encrypted
@@ -460,8 +462,22 @@ nonisolated struct SourceEventReader {
             thread: rowRelations ? try RelationsRead.threadSummary(of: columns.id, in: snapshot) : .noReplies,
             assignment: try RelationsRead.threadAssignment(of: columns.id, in: snapshot), reply: reply,
             replacement: try Self.replacement(of: columns, relation: relation, in: snapshot), authenticity: decryption.authenticity,
-            highlight: highlight, memberSubject: memberSubject, ignoredRing: ignoredRing, pendingRedaction: .none)
+            highlight: highlight, memberSubject: memberSubject, ignoredRing: ignoredRing, pendingRedaction: .none,
+            rooting: Self.rooting(of: columns))
         return SourceEventRead(event: event, names: names)
+    }
+
+    /// Whether a thread may start from the event (`threading.md` 14 to 18): only when its cleartext content has no
+    /// `m.relates_to.rel_type`, whatever the type, known or not; a rich reply (`m.in_reply_to` alone) may. Content that
+    /// does not parse may root none.
+    private static func rooting(of columns: EventColumns) -> ThreadRooting {
+        guard let document = try? JSONDocument.parse(columns.raw), let content = try? document.root.member("content") else {
+            return .related
+        }
+        guard let relation = try? content.member("m.relates_to") else {
+            return .mayRoot
+        }
+        return (try? relation.member("rel_type")) == nil ? .mayRoot : .related
     }
 
     /// Whether the event is an `m.call.invite`, clear or decrypted, that is not redacted.

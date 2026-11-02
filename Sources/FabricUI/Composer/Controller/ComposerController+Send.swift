@@ -10,28 +10,35 @@ internal import os
 /// or in a power-safe inbox row: the composer clears only when the model holds the document, and a failed commit
 /// puts it back.
 extension ComposerController {
-    /// Sends what the composer shows: the attachment chips go to the host, which sends each as a file, and the text is
-    /// cleared at once and handed to the model; a send still being recorded keeps the text and the chips where they are.
+    /// Sends what the composer shows: the attachment chips go to the host, which sends each as a file in the composer's
+    /// placement (the thread, or the reply being written), and the text is cleared at once and handed to the model; a
+    /// send still being recorded keeps the text and the chips where they are. An attachment-only send ends a reply or a
+    /// thread started for one send, as a text send does.
     package func send() {
         guard case .editing = model.phase, !textView.hasMarkedText() else {
             return
         }
-        sendAttachments()
+        let attached = sendAttachments()
         let document = textView.document
         guard !document.blocks.isEmpty else {
+            if attached {
+                model.finishAttachmentSend()
+            }
             return
         }
         clearForSend()
         submit(document) { model in await model.send(document) }
     }
 
-    /// Hands the attachment chips to the host and removes them from the composer.
-    private func sendAttachments() {
+    /// Hands the attachment chips to the host with the composer's placement and removes them from the composer; whether
+    /// there were any.
+    private func sendAttachments() -> Bool {
         let sent = takeAttachments()
         guard !sent.isEmpty else {
-            return
+            return false
         }
-        host?.composer(self, sendAttachments: sent)
+        host?.composer(self, sendAttachments: sent, placement: model.placement)
+        return true
     }
 
     /// Waits until every send has its outcome (tests and the quit path wait on this real signal).

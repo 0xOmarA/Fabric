@@ -3,6 +3,8 @@ package import FabricCore
 internal import FabricJSON
 package import FabricMedia
 internal import FabricProtocol
+internal import FabricPresentation
+package import FabricRichText
 package import FabricSync
 package import Foundation
 internal import FabricWork
@@ -17,8 +19,15 @@ internal import os
 /// temporary area for the preparer to read and deleted once it staged them; nothing is ever written as plaintext into
 /// `staging/` (attack R2-NOTIFICATIONS-17).
 ///
+/// A file goes where the composer's text would (R021): `placement` is the composer's (the thread shown, the reply being
+/// written), and `m.relates_to` comes from the same `MessageRelation` builder the composer uses, so a file sent in a
+/// thread view is a thread message on the server (with the thread's latest message as its reply fallback) and one sent
+/// while replying answers the message replied to. Every media message carries `filename` and `m.mentions`: a caption's
+/// pills, the sender left out, or an empty object.
+///
 /// ```swift
-/// let outcome = await MediaSends(media: surface.media, sends: surface.sends).send(.file(url), in: room, thread: .main)
+/// let sends = MediaSends(media: surface.media, sends: surface.sends)
+/// let outcome = await sends.send(.file(url), in: room, placement: .reply(to: event, .main), caption: .none)
 /// ```
 nonisolated package struct MediaSends: Sendable {
     /// The name a pasted image is sent under.
@@ -40,8 +49,18 @@ nonisolated package struct MediaSends: Sendable {
         self.sends = sends
     }
 
-    /// Sends `attachment` as one media message of `room`, in `thread`.
+    /// Sends `attachment` as one new media message of `room`'s main timeline or of a thread, without a caption.
     package func send(_ attachment: FileToSend, in room: RoomId, thread: SendThread) async -> MediaSendOutcome {
+        let placement: MessagePlacement =
+            switch thread {
+            case .main: .main
+            case .thread(let root): .thread(root: root)
+            }
+        return await send(attachment, in: room, placement: placement, caption: .none)
+    }
+
+    /// Sends `attachment` as one media message of `room` placed as `placement` says, with `caption`.
+    package func send(_ attachment: FileToSend, in room: RoomId, placement: MessagePlacement, caption: MediaCaption) async -> MediaSendOutcome {
         let plan: MediaPlan
         switch attachment {
         case .file(let url):
@@ -68,8 +87,16 @@ nonisolated package struct MediaSends: Sendable {
         guard let files = Self.files(of: plan), let message = try? EventType("m.room.message") else {
             return .notRecorded(.localFault)
         }
+        let fallback: ThreadFallbackTarget =
+            switch placement.fallbackThread {
+            case .some(let root): await media.threadFallback.target(inThreadOf: root, in: room)
+            case .none: .root
+            }
+        let relation = placement.relation(fallback: fallback)
+        let content = relation.applied(to: Self.content(of: plan, caption: caption.sent(by: media.user)))
         let command = SendRoomEventCommand(
-            room: room, transaction: .generate(), eventType: message, content: Self.content(of: plan), thread: thread, attachment: .media(files))
+            room: room, transaction: .generate(), eventType: message, content: content, target: relation.target, thread: relation.sendThread,
+            attachment: .media(files))
         do {
             _ = try await sends.submit(command, origin: .ui)
             return .sent
@@ -88,10 +115,12 @@ nonisolated package struct MediaSends: Sendable {
         }
     }
 
-    /// The message content of `plan`: `msgtype` of its kind, the file name as `body`, and `info` with the MIME type, the
-    /// size, the dimensions, the duration and the thumbnail's info; the send adds `url` or `file` (and the thumbnail's)
-    /// once the uploads finished, by the event's one encryption decision (C94).
-    static func content(of plan: MediaPlan) -> JSONObject {
+    /// The message content of `plan` with `caption`: `msgtype` of its kind, `filename` the file name, `body` the caption
+    /// (with `format` and `formatted_body` when it is formatted) or else the file name (`instant_messaging.md` 355 to
+    /// 360), `m.mentions` the caption's (an empty object without one, `mentions.md` 51 to 54), and `info` with the MIME
+    /// type, the size, the dimensions, the duration and the thumbnail's info; the send adds `url` or `file` (and the
+    /// thumbnail's) once the uploads finished, by the event's one encryption decision (C94).
+    static func content(of plan: MediaPlan, caption: MediaCaption) -> JSONObject {
         var info = JSONObject(members: [
             JSONObject.Member(key: "mimetype", value: .string(plan.mimeType.rawValue)),
             JSONObject.Member(key: "size", value: .number(JSONNumber(plan.size.value))),
@@ -112,11 +141,28 @@ nonisolated package struct MediaSends: Sendable {
                     JSONObject.Member(key: "h", value: .number(JSONNumber(Int64(size.height)))),
                 ]))
         }
-        return JSONObject(members: [
-            JSONObject.Member(key: "msgtype", value: .string(msgtype(of: plan.kind))),
-            JSONObject.Member(key: "body", value: .string(plan.name.value)),
-            JSONObject.Member(key: "info", value: .object(info)),
-        ])
+        let text: [JSONObject.Member]
+        switch caption {
+        case .none:
+            text = [
+                JSONObject.Member(key: "body", value: .string(plan.name.value)),
+                JSONObject.Member(key: "m.mentions", value: MentionsContent().jsonValue()),
+            ]
+        case .text(let caption):
+            let written = caption.messageContent(.text).jsonValue()
+            let keys: Set<String> = ["body", "format", "formatted_body", "m.mentions"]
+            text = Self.members(of: written).filter { keys.contains($0.key.rawValue) }
+        }
+        return JSONObject(
+            members: [JSONObject.Member(key: "msgtype", value: .string(msgtype(of: plan.kind)))] + text + [
+                JSONObject.Member(key: "filename", value: .string(plan.name.value)),
+                JSONObject.Member(key: "info", value: .object(info)),
+            ])
+    }
+
+    /// The members of an encoded content object (none for any other value, which content types never encode).
+    private static func members(of value: JSONValue) -> [JSONObject.Member] {
+        if case .object(let object) = value { object.members } else { [] }
     }
 
     /// The staged files of `plan` as DC's send command carries them; nil only if a staged name were not a leaf name,
@@ -149,6 +195,24 @@ nonisolated package struct MediaSends: Sendable {
         case .video: "m.video"
         case .audio: "m.audio"
         case .file: "m.file"
+        }
+    }
+}
+
+/// The caption of a media message (`instant_messaging.md` 355 to 389): none, or the composer's text, which then is the
+/// message's `body` (and formatted body) while `filename` names the file. W14.7 decides which text becomes a caption;
+/// this is where one goes.
+nonisolated package enum MediaCaption: Sendable, Hashable {
+    /// No caption: `body` is the file name.
+    case none
+    /// This text.
+    case text(OutgoingText)
+
+    /// The caption as `own` sends it: its `m.mentions` never name `own`.
+    func sent(by own: UserId) -> MediaCaption {
+        switch self {
+        case .none: .none
+        case .text(let text): .text(text.sent(by: own))
         }
     }
 }

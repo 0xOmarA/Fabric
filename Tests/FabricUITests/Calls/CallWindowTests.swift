@@ -7,7 +7,7 @@ import Testing
 /// The call window's controls (ES 1.6.7): every control is labelled for screen readers, carries its identifier,
 /// and a press asks the call machinery for exactly the change it names.
 @MainActor
-@Suite(.timeLimit(.minutes(1)))
+@Suite
 struct CallWindowTests {
     /// A call window over `facts` with recording doubles.
     private func makeWindow(

@@ -293,7 +293,6 @@ Tests/FabricSystemTests/PN/Support/StoreRows.swift:eventually#1  # S-IDLE-RESIDU
 Tests/FabricSystemTests/PN/Support/SyncGate.swift:eventually#1  # S-IDLE-RESIDUE: eventually poll
 Tests/FabricSystemTests/PN/Support/SyncGate.swift:eventually#2  # S-IDLE-RESIDUE: eventually poll
 Tests/FabricUITests/Budget/ComposerBudgetSupport.swift:yield-loop#1  # P-LATENCY-UI: Task.yield loop
-Tests/FabricUITests/Calls/CallRegistryWiringTests.swift:yield-loop#1  # U-UI-SURFACE: Task.yield loop
 Tests/FabricUITests/Support/StateAwaiting.swift:yield-loop#1  # U-UI-WAITS: Task.yield loop
 Tests/FabricUITests/Timeline/TimelineBudgetTests.swift:yield-loop#1  # P-LATENCY-UI: Task.yield loop
 Tests/FabricUITests/Timeline/TimelineRoomCapabilitiesTests.swift:yield-loop#1  # U-UI-WAITS: Task.yield loop
