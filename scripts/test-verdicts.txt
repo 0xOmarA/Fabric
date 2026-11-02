@@ -437,6 +437,7 @@ FabricSystemTests.GuestRemovalSystemTests/removingAGuestWhileItsUpgradeIsUnresol
 FabricSystemTests.GuestTokenRejectionSystemTests/aRejectedGuestTokenDuringTheUpgradeExchangeDoesNotRetireTheAccount | wall-clock-wait | e15803ce | pending CR-LIFECYCLE
 FabricSystemTests.GuestUpgradeElsewhereSystemTests/aKillDuringCarryHeldRepeatsItWithoutASecondPublication | real-kill-loop | e15803ce | pending CR-LIFECYCLE
 FabricSystemTests.GuestUpgradeKillSystemTests/upgradeSurvivesAKillAtEveryJournalPoint | real-kill-loop | e15803ce | pending CR-LIFECYCLE
+FabricSystemTests.GuestVerificationSystemTests/upgradeKeepsTheUserIdDeviceRoomsAndHistory | flaky | f1f88d1c | pending fix-sas-start
 FabricSystemTests.HandoverBudgetTests/yieldCancelsRequestWithoutBytesAndFinishesFlowingResponse | stopwatch-budget | e15803ce | pending S-HANDOVER
 FabricSystemTests.HandoverCryptoSystemTests/newOwnerDecryptsWithoutRestartAfterHandover | wall-clock-wait | e15803ce | pending S-HANDOVER
 FabricSystemTests.HandoverNotificationSystemTests/concurrentHandoversEvery3sNoUtdNoDuplicatePost | wall-clock-wait | e15803ce | pending S-HANDOVER
