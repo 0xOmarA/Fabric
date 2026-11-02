@@ -160,7 +160,9 @@ struct TimelineAccessibilityTests {
             await window.run { window.timeline.displayed.last?.id == Self.row(ids[9]) && window.scheduler.state == .paused }
         }
         let beforeTheLastFlush = window.poster.announcements.count
+        let sleepingBeforeTheLastFlush = window.time.sleeperCount
         await window.time.advance(by: .seconds(1))
+        try #require(window.time.sleeperCount == sleepingBeforeTheLastFlush - 1, "the deferred announcement woke at the end of its interval")
         await window.poster.untilAnnouncements(beforeTheLastFlush + 1)
         let offsets = window.poster.announcedAt.map { $0 - start }
         let gaps = zip(offsets.dropFirst(), offsets).map { $0 - $1 }

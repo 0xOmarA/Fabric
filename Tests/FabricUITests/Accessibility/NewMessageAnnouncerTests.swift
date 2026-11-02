@@ -8,7 +8,8 @@ import Testing
 
 /// `NewMessageAnnouncer` on a manual clock (ES 1.8.9, C102): the first message after a quiet period is announced at
 /// once, messages within 5 s of an announcement are counted and announced together exactly when the 5 s have passed,
-/// and every message is in exactly one announcement.
+/// and every message is in exactly one announcement. A test waits for a deferred announcement only once its sleeper
+/// woke, so an announcer that schedules it later fails at once instead of waiting.
 @MainActor
 struct NewMessageAnnouncerTests {
     /// Alice as the timeline names her.
@@ -20,7 +21,7 @@ struct NewMessageAnnouncerTests {
     /// next 49, then one 5 s after that counting the last 50, stamped when the announcer made them. The deferred
     /// announcement runs on the main actor once its deadline passed, so the message that arrives at that same instant
     /// is delivered after it, as a later sync commit would be.
-    @Test func floodOfSingleMessagesIsAnnouncedOncePerIntervalAndCountsEveryMessage() async {
+    @Test func floodOfSingleMessagesIsAnnouncedOncePerIntervalAndCountsEveryMessage() async throws {
         // Arrange
         let fixture = AnnouncerFixture()
         let start = fixture.clock.now()
@@ -29,12 +30,14 @@ struct NewMessageAnnouncerTests {
         for index in 0..<100 {
             await fixture.time.advance(by: .milliseconds(100))
             if index == 50 {
+                try #require(fixture.time.sleeperCount == 0, "the deferred announcement woke at the end of its interval")
                 await fixture.poster.untilAnnouncements(2)
             }
             fixture.announcer.messagesArrived([NewMessage(sender: Self.alice)], from: fixture.source)
         }
         let beforeTheLastFlush = fixture.poster.announcements.count
         await fixture.time.advance(by: .milliseconds(100))
+        try #require(fixture.time.sleeperCount == 0, "the last deferred announcement woke at the end of its interval")
         await fixture.poster.untilAnnouncements(beforeTheLastFlush + 1)
 
         // Assert
@@ -65,7 +68,7 @@ struct NewMessageAnnouncerTests {
     }
 
     /// A burst from two senders within the interval is one announcement naming the count, not a sender.
-    @Test func burstFromTwoSendersIsAnnouncedAsOneCount() async {
+    @Test func burstFromTwoSendersIsAnnouncedAsOneCount() async throws {
         // Arrange
         let fixture = AnnouncerFixture()
         fixture.announcer.messagesArrived([NewMessage(sender: Self.bob)], from: fixture.source)
@@ -77,6 +80,7 @@ struct NewMessageAnnouncerTests {
         let sleepersWhileDeferred = fixture.time.sleeperCount
         let announcedWhileDeferred = fixture.poster.announcements.count
         await fixture.time.advance(by: .seconds(4))
+        try #require(fixture.time.sleeperCount == 0, "the deferred announcement woke at the end of its interval")
         await fixture.poster.untilAnnouncements(2)
 
         // Assert
