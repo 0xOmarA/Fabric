@@ -41,6 +41,19 @@ import FabricTestScratchTesting
             peer.commands["ext_test_ping"] = ping
         """
 
+    /// An extension whose command never answers on its own: it parks until the peer is closed, which cancels it.
+    private static let parkModule = """
+        import asyncio
+
+
+        async def park(peer, args):
+            await asyncio.Event().wait()
+
+
+        def register(peer):
+            peer.commands["ext_test_park"] = park
+        """
+
     /// A command that fails on the server comes back as a typed counterpart failure with the Matrix error code and
     /// the HTTP status the server answered: an invitation into a room that does not exist is forbidden.
     @Test func nioPeerReportsMatrixErrorsWithTheirCode() async throws {
@@ -224,6 +237,40 @@ import FabricTestScratchTesting
         #expect(try resting.decode(String.self, at: "sync_state") == "resting")
         #expect(try resting.decode(Int.self, at: "sync_failures") == 1)
         #expect(try second.data.decode(String.self, at: "kind") == "ClientConnectorError")
+    }
+
+    /// The pending waits of two peers on one host name their own peer, not the host's process they share: each
+    /// peer counts its command ids on its own, so alice's and bob's parked commands are both command 3, and only the
+    /// peer's name lets a hang report say which one hung.
+    @Test func pendingWaitsOfTwoHostedPeersNameTheirOwnPeer() async throws {
+        // Arrange
+        let folder = try Self.extensionFolder("ext_test_park.py", source: Self.parkModule)
+        let alice = try await NioPeer.start(account: try Self.offlineAccount("alice"), homeserver: Self.unroutable, extensions: [folder])
+        let bob = try await NioPeer.start(account: try Self.offlineAccount("bob"), homeserver: Self.unroutable, extensions: [folder])
+        let own = RunningTest.test(id: String(describing: try #require(Test.current).id))
+        let parked = [alice, bob].map { nio in Task { try await nio.peer.send("ext_test_park") } }
+        let watching = [alice, bob].map { nio in Task { try await nio.peer.waitForEvent(named: "never_sent") } }
+
+        // Act
+        var seen: [PendingWait] = []
+        for _ in 0..<4 {
+            let numbers = Set(seen.map(\.number))
+            seen.append(await PendingWaits.shared.sighting { $0.test == own && !numbers.contains($0.number) })
+        }
+        parked.forEach { $0.cancel() }
+        watching.forEach { $0.cancel() }
+        for task in parked { _ = await task.result }
+        for task in watching { _ = await task.result }
+        await alice.stop()
+        await bob.stop()
+
+        // Assert
+        #expect(Set(seen.map(\.awaits)) == [
+            "\(alice.placement.name) to answer ext_test_park (command 3)", "\(alice.placement.name) event never_sent (from event 0)",
+            "\(bob.placement.name) to answer ext_test_park (command 3)", "\(bob.placement.name) event never_sent (from event 0)",
+        ])
+        #expect(alice.placement.name.hasSuffix(":@alice:fabric.test"))
+        #expect(bob.placement.name.hasSuffix(":@bob:fabric.test"))
     }
 
     /// A peer opened on a host of its own runs in another interpreter than the shared host's, and when its host

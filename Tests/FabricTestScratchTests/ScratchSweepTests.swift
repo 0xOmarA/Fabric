@@ -176,6 +176,28 @@ struct ScratchDirectoryTraitTests {
         #expect(folders.allSatisfy { !Scratch.exists($0) })
     }
 
+    /// The trait runs the case as its test, by the ID Swift Testing writes into the event stream, so the harness's
+    /// pending waits name it; outside the trait no test is named.
+    @Test func traitRunsTheCaseAsItsTestByItsEventStreamID() async throws {
+        // Arrange
+        let trait = ScratchDirectoryTrait()
+        let test = try #require(Test.current)
+        let seen = Mutex<[RunningTest]>([])
+        let outside = RunningTest.current
+
+        // Act
+        try await trait.provideScope(for: test, testCase: Test.Case.current) {
+            seen.withLock { $0.append(RunningTest.current) }
+        }
+        let inside = seen.withLock { $0 }
+
+        // Assert
+        #expect(outside == .outsideAnyTest)
+        #expect(inside == [.test(id: String(describing: test.id))])
+        #expect(String(describing: test.id).hasPrefix(
+            "FabricTestScratchTests.ScratchDirectoryTraitTests/traitRunsTheCaseAsItsTestByItsEventStreamID()/ScratchSweepTests.swift:"))
+    }
+
     /// A case's own error leaves the scope as it was thrown, so Swift Testing reports the real failure.
     @Test func traitRethrowsTheCaseErrorUnchanged() async throws {
         // Arrange
