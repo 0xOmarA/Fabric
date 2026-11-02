@@ -39,10 +39,12 @@ struct RoomAdminEntryRulesTests {
 
         // Act
         model.save(draft(over))
-        let refused = await awaitState(of: model) { if case .saved = $0 { true } else { false } }
+        await model.settled()
+        let refused = model.state
         model.dismiss()
         model.save(draft(atLimit))
-        let saved = await awaitState(of: model) { if case .saved = $0 { true } else { false } }
+        await model.settled()
+        let saved = model.state
 
         // Assert
         #expect(refused == .saved([RoomSettingResult(change: .topic(over), outcome: .refused(.topicTooLong(maximum: 1_000)))]))
@@ -137,11 +139,13 @@ struct RoomAdminEntryRulesTests {
 
         // Act
         model.load()
-        _ = await awaitState(of: model) { $0.activity == .idle && $0.hasMore }
+        await model.settled()
         model.loadMore()
-        let listed = await awaitState(of: model) { $0.activity == .idle && !$0.hasMore }
+        await model.settled()
+        let listed = model.state
         model.joinAll()
-        let joined = await awaitState(of: model) { if case .joinedAll = $0.notice { true } else { false } }
+        await model.settled()
+        let joined = model.state
 
         // Assert
         #expect(listed.children.map(\.id) == [repeated, other])
@@ -186,7 +190,8 @@ struct RoomAdminEntryRulesTests {
 
         // Act
         model.save(RoomSettings(name: "Renamed", topic: received, joinRule: .invite, history: .shared, encrypted: false, guests: .notAllowed))
-        let saved = await awaitState(of: model) { if case .saved = $0 { true } else { false } }
+        await model.settled()
+        let saved = model.state
 
         // Assert
         #expect(saved == .saved([RoomSettingResult(change: .name("Renamed"), outcome: .applied)]))
