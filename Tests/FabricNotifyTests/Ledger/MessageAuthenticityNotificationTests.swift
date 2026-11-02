@@ -185,6 +185,59 @@ struct MessageAuthenticityNotificationTests {
         await fixture.release()
     }
 
+    /// A live mention held for carol's device list keeps its own sound when the context grace expires: it is posted
+    /// with the sentence and the mention rule's sound, as a live arrival the owner saw, not as a released catch-up grant.
+    @Test func heldLiveMentionKeepsItsSoundWhenTheGraceExpires() async throws {
+        // Arrange
+        let fixture = try await Self.prepared(privacy: .full)
+        fixture.authenticity.setListAwaitingQuery(of: Self.carol, true)
+        let mention: JSONValue = ["msgtype": "m.text", "body": "are you there?", "m.mentions": ["user_ids": [.string(LedgerFixture.me.rawValue)]]]
+        try await fixture.deliverEncrypted("$e1", in: Self.room, from: Self.carol, authenticity: .notCrossSigned, content: mention)
+        let event = try EventId("$e1")
+        let held = try await fixture.candidate(Self.room, event)?.state
+        let graces = try await fixture.read { snapshot throws(StoreFailure) in try LedgerInspection.pendingDeadlines(in: snapshot) }
+
+        // Act
+        try await fixture.write(.job(NotificationLedger.deadlinesJob, .random())) { txn throws(StoreFailure) in
+            try fixture.ledger.deadlinesDue(graces, in: &txn)
+        }
+        let present = try await fixture.presentedNotification(of: event)
+
+        // Assert
+        #expect(held == .awaitingContext)
+        #expect(try await fixture.shownText() == "unverified device")
+        #expect(present?.request?.sound == .standard)
+        await fixture.release()
+    }
+
+    /// A decrypted MatrixRTC notification from carol while her device list waits for a query is not held: it never
+    /// carries the sentence, so it is posted at once as an `unsupportedCall` notification (PN 1.9).
+    @Test func callNotificationFromASenderWithAPendingListIsPostedAtOnce() async throws {
+        // Arrange
+        let fixture = try await Self.prepared(privacy: .full)
+        fixture.authenticity.setListAwaitingQuery(of: Self.carol, true)
+        try await fixture.sync(Self.room, [.encrypted("$call", from: Self.carol)], origin: LedgerOrigins.live())
+        let event = try EventId("$call")
+        fixture.authenticity.set(try #require(try await fixture.eventNid(event)), .notCrossSigned)
+
+        // Act
+        try await fixture.decrypt(
+            Self.room, event, type: "m.rtc.notification",
+            content: ["notification_type": "ring", "m.mentions": ["user_ids": [.string(LedgerFixture.me.rawValue)]]])
+        let state = try await fixture.candidate(Self.room, event)?.state
+        let present = try await fixture.presented().first { row in
+            guard case .unsupportedCall? = row.request?.text else {
+                return false
+            }
+            return true
+        }
+
+        // Assert
+        #expect(state == .shown(.individual))
+        #expect(present != nil)
+        await fixture.release()
+    }
+
     /// An encrypted edit from another user's session adds the warning to the update of a message whose original came
     /// from the sender's own device.
     @Test func bridgedEditAddsTheWarningToTheUpdate() async throws {
