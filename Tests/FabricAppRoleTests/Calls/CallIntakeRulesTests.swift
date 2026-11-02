@@ -17,7 +17,8 @@ import Testing
 @Suite(.serialized, .scratchDirectory)
 struct CallIntakeRulesTests {
     /// The caller's leave and a ban of the caller each reach the presented session through the intake: it ends as the
-    /// caller leaving, with no hangup sent on the call's lane.
+    /// caller leaving, with no hangup sent on the call's lane. The caller's hangup stored after the departure ends the
+    /// call otherwise, so a departure that is not forwarded fails the test instead of leaving it waiting.
     @Test(arguments: [CallerDeparture.leave, CallerDeparture.ban])
     func counterpartLeaveAndBanReachTheSessionThroughTheIntake(_ departure: CallerDeparture) async throws {
         // Arrange
@@ -29,6 +30,7 @@ struct CallIntakeRulesTests {
 
         // Act
         try await rig.sync(departure.event(in: rig.room))
+        try await rig.sync(Self.hangup(in: rig.room))
         let ended = await updates.next()
         running.cancel()
         let outcome = await rig.registry.outcome(of: CallKey(room: rig.room, call: try CallID("c1")))
@@ -52,10 +54,7 @@ struct CallIntakeRulesTests {
 
         // Act
         try await rig.sync(CallerDeparture.renamed(in: rig.room))
-        try await rig.sync(
-            SceneMessage(
-                room: rig.room, id: "$hangup:fabric.test", type: "m.call.hangup",
-                content: #"{"call_id":"c1","version":"1","party_id":"alicedev","reason":"user_hangup"}"#, timestamp: 1_700_000_300_000))
+        try await rig.sync(Self.hangup(in: rig.room))
         let ended = await updates.next()
         running.cancel()
 
@@ -83,6 +82,13 @@ struct CallIntakeRulesTests {
         // Assert
         #expect(first?.call == CallKey(room: rig.room, call: try CallID("in-private")))
         #expect(sessions.map(\.call.room) == [rig.room])
+    }
+
+    /// Alice's hangup of call `c1`.
+    private static func hangup(in room: RoomId) -> SceneMessage {
+        SceneMessage(
+            room: room, id: "$hangup:fabric.test", type: "m.call.hangup",
+            content: #"{"call_id":"c1","version":"1","party_id":"alicedev","reason":"user_hangup"}"#, timestamp: 1_700_000_300_000)
     }
 }
 

@@ -114,7 +114,7 @@ import Testing
         let phase = await harness.phase(in: room)
         let sentAfter = harness.sender.types
         await harness.registry.hangUp(in: room)
-        let outcome = await request.outcome()
+        let outcome = await request.settledOutcome()
 
         // Assert
         #expect(outcome == .failed(.capture(.permissionDenied(.camera))))
