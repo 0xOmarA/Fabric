@@ -1,4 +1,4 @@
-internal import FabricCore
+package import FabricCore
 package import FabricSQLite
 package import Foundation
 internal import os
@@ -38,10 +38,12 @@ package final class BackgroundCheckpointer: Sendable {
     /// The checkpoint connection and the passes run so far; used only on `queue`.
     private let link = Mutex(CheckpointLink())
 
-    /// A checkpointer of `file`, a file of `kind`, opened with `profile`'s sizes.
-    package init(file: URL, kind: StoreFileKind, profile: ConnectionProfile, policy: CheckpointPolicy) {
+    /// A checkpointer of `file`, a file of `kind`, opened with `profile`'s sizes; its connection counts in `census`.
+    package init(
+        file: URL, kind: StoreFileKind, profile: ConnectionProfile, policy: CheckpointPolicy, census: ResourceCensus = .standalone()
+    ) {
         self.file = file
-        opener = ConnectionOpener(kind: kind, profile: profile)
+        opener = ConnectionOpener(kind: kind, profile: profile, census: census)
         self.policy = policy
         queue = DispatchSerialQueue(label: "app.fabric.store.checkpoint")
     }
@@ -49,9 +51,10 @@ package final class BackgroundCheckpointer: Sendable {
     /// A checkpointer of `file` attached to `writer`'s WAL hook; the writer must already hold its pragmas,
     /// because `PRAGMA wal_autocheckpoint` would replace the hook.
     static func attached(
-        to writer: SQLiteConnection, file: URL, kind: StoreFileKind, profile: ConnectionProfile, policy: CheckpointPolicy
+        to writer: SQLiteConnection, file: URL, kind: StoreFileKind, profile: ConnectionProfile, policy: CheckpointPolicy,
+        census: ResourceCensus
     ) throws(StoreFailure) -> BackgroundCheckpointer {
-        let checkpointer = BackgroundCheckpointer(file: file, kind: kind, profile: profile, policy: policy)
+        let checkpointer = BackgroundCheckpointer(file: file, kind: kind, profile: profile, policy: policy, census: census)
         do {
             try writer.observeWALCommits { frames in checkpointer.committed(frames) }
         } catch {

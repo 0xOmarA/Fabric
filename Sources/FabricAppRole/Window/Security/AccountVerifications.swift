@@ -51,7 +51,7 @@ package final class AccountVerifications {
     /// The reads of the store taken in so far (tests and diagnostics).
     package private(set) var reads = 0
     /// The watch.
-    private let tasks = ModelTasks()
+    private let tasks: ModelTasks
 
     /// The flows of `device`'s account, read through `readers` at each commit of `feed`, acted on through `commands`, the
     /// sheets' waits timed on `time`.
@@ -64,6 +64,7 @@ package final class AccountVerifications {
 
     /// The flows `source` reads at each commit of `feed`, acted on through `commands`, the sheets' waits timed on `time`.
     package init(source: any VerificationFlowSource, feed: ChangeFeed, commands: any CommandSubmitter, time: TimeSource, languages: [String]) {
+        tasks = ModelTasks(census: feed.census)
         self.source = source
         self.feed = feed
         self.time = time

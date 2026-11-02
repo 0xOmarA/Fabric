@@ -1,0 +1,108 @@
+import FabricSQLite
+import FabricTestScratch
+import FabricTestScratchTesting
+import Foundation
+import Synchronization
+import Testing
+
+/// A connection's census counting (backbone 6.4, CR-W13-70): an open connection counts until `close()` or its deinit,
+/// and every statement, cached, uncached or run by a script, counts from its prepare until its finalisation, so both
+/// counts return to zero once the connection and its statements are gone.
+@Suite(.scratchDirectory)
+struct ConnectionCountingTests {
+    /// A fresh database file in its own folder of the test's scratch scope.
+    private static func databasePath() throws -> String {
+        try TestScratch.newFolder(named: "counting").appending(path: "probe.sqlite").path(percentEncoded: false)
+    }
+
+    /// Opens a counted connection, prepares one cached and one uncached statement and runs a two-statement script,
+    /// reading both counts while everything is alive; returns those readings after the connection and the uncached
+    /// statement are gone.
+    private static func useConnection(connections: CountingProbe, statements: CountingProbe) throws -> AliveCounts {
+        let connection = try SQLiteConnection(
+            path: databasePath(), mode: .createIfMissing, fileSystem: .processDefault,
+            counting: .counted(connections: connections, statements: statements))
+        try connection.execute("CREATE TABLE probe (value INTEGER); INSERT INTO probe VALUES (1)")
+        let cached = try connection.prepared("SELECT value FROM probe")
+        _ = try cached.step()
+        let uncached = try connection.prepareUncached("SELECT count(*) FROM probe")
+        _ = try uncached.step()
+        return AliveCounts(connections: connections.count, statements: statements.count)
+    }
+
+    /// While open, the connection counts one and its two live statements two (the script's are finalised as they ran);
+    /// once it and its statements are gone, both counts are zero and nothing was closed twice.
+    @Test func aConnectionAndItsStatementsCountUntilTheyAreGone() throws {
+        // Arrange
+        let connections = CountingProbe()
+        let statements = CountingProbe()
+
+        // Act
+        let alive = try Self.useConnection(connections: connections, statements: statements)
+
+        // Assert
+        #expect(alive == AliveCounts(connections: 1, statements: 2))
+        #expect(connections.count == 0)
+        #expect(statements.count == 0)
+        #expect(connections.closes == 1)
+        #expect(statements.closes == 4)
+    }
+
+    /// An explicit `close()` ends the connection's count at once, and a second `close()` closes nothing more.
+    @Test func closingTwiceCountsOneClose() throws {
+        // Arrange
+        let connections = CountingProbe()
+        let statements = CountingProbe()
+        let connection = try SQLiteConnection(
+            path: Self.databasePath(), mode: .createIfMissing, fileSystem: .processDefault,
+            counting: .counted(connections: connections, statements: statements))
+        _ = try connection.prepared("SELECT 1").step()
+
+        // Act
+        connection.close()
+        connection.close()
+
+        // Assert
+        #expect(connections.count == 0)
+        #expect(connections.closes == 1)
+        #expect(statements.count == 0)
+    }
+}
+
+/// The counts read while a connection was alive.
+private struct AliveCounts: Equatable {
+    /// Open connections.
+    let connections: Int
+    /// Live statements.
+    let statements: Int
+}
+
+/// A live count that records opens and closes, standing in for a census counter (FabricSQLite cannot import FabricCore).
+private final class CountingProbe: SQLiteLiveCount {
+    /// Opens and closes so far.
+    private let state = Mutex(ProbeState())
+
+    /// Opens minus closes.
+    var count: Int { state.withLock { $0.opens - $0.closes } }
+
+    /// Closes so far.
+    var closes: Int { state.withLock { $0.closes } }
+
+    /// One more object.
+    func opened() {
+        state.withLock { $0.opens += 1 }
+    }
+
+    /// One object fewer.
+    func closed() {
+        state.withLock { $0.closes += 1 }
+    }
+}
+
+/// The opens and closes of a probe.
+private struct ProbeState {
+    /// Opens.
+    var opens = 0
+    /// Closes.
+    var closes = 0
+}

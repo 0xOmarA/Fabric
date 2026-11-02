@@ -20,6 +20,9 @@ struct KeyExportArraySplitter {
     /// Whether the element is inside a string, and after a backslash there.
     private var lexical: Lexical = .structure
 
+    /// The bytes held between calls: the element being read (backbone 6.4).
+    var bufferedBytes: Int { element.count }
+
     /// The largest element kept: far above any real session (about 600 bytes).
     static let maximumElementLength = 1 << 20
 
