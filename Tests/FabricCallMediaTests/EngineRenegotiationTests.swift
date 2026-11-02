@@ -51,7 +51,9 @@ import WebRTC
     }
 
     /// Turn On Camera in a voice call: the added synthetic camera runs (one capture beside the peer session's), joins the call's `fabric-usermedia` stream in a
-    /// new sending video section, and its removal stops the capture and stops sending the section.
+    /// new sending video section, and its removal stops that capture itself (watched on the capture the engine
+    /// added, which the resource count no longer sees once it left the session), disables its track and stops
+    /// sending the section.
     @Test func addedCameraJoinsTheCallStreamAndItsRemovalStopsIt() async throws {
         // Arrange
         let engine = WebRTCCallEngine(configuration: .automated, time: ManualTimeSource().timeSource)
@@ -61,11 +63,15 @@ import WebRTC
 
         // Act
         try await engine.addVideo(pair.own, AddedVideo(stream: stream, source: .camera(.synthetic(.frameCounter))))
+        let added = engine.sessions[pair.own]?.local.added.map(\.video) ?? []
+        let runningWhileAdded = added.map(\.isRunning)
         let upgrade = try await engine.makeOffer(pair.own, .none)
         let whileAdded = engine.resources()
         let answer = try await engine.answer(pair.other, upgrade)
         try await engine.accept(pair.own, answer)
         await engine.removeVideo(pair.own, stream)
+        let runningAfterRemoval = added.map(\.isRunning)
+        let enabledAfterRemoval = added.compactMap(\.track).map(\.isEnabled)
         let removal = try await engine.makeOffer(pair.own, .none)
         let afterRemoval = engine.resources()
         await engine.end(pair.own)
@@ -76,10 +82,61 @@ import WebRTC
         #expect(SDPSection.sections(of: upgraded) == [SDPSection(kind: "audio", direction: "recvonly"), SDPSection(kind: "video", direction: "sendrecv")])
         #expect(upgraded.split(whereSeparator: \.isNewline).contains { $0.hasPrefix("a=msid:\(stream.rawValue) ") })
         #expect(upgrade.offeredMedia == .video)
+        #expect(runningWhileAdded == [true])
         #expect(whileAdded.runningCaptures == peersCaptures + 1)
+        #expect(runningAfterRemoval == [false])
+        #expect(enabledAfterRemoval == [false])
         #expect(SDPSection.sections(of: removal.revealForEngine().sdp).last?.direction != "sendrecv")
         #expect(removal.offeredMedia == .voice)
         #expect(afterRemoval.runningCaptures == peersCaptures)
+    }
+
+    /// Turning the camera off and on in a voice call whose camera was added during the call mutes and unmutes the
+    /// added camera's track: the call has no camera of its own, so the added one is the camera the user turns off.
+    @Test func cameraMuteReachesTheCameraAddedDuringTheCall() async throws {
+        // Arrange
+        let engine = WebRTCCallEngine(configuration: .automated, time: ManualTimeSource().timeSource)
+        let pair = try await Self.negotiated(engine, Self.listenOnly)
+        try await engine.addVideo(
+            pair.own, AddedVideo(stream: LocalStream.userMediaID, source: .camera(.synthetic(.frameCounter))))
+        let tracks = engine.sessions[pair.own]?.local.added.compactMap(\.video.track) ?? []
+
+        // Act
+        await engine.setMute(pair.own, .camera, .muted)
+        let whileMuted = tracks.map(\.isEnabled)
+        await engine.setMute(pair.own, .camera, .unmuted)
+        let afterUnmute = tracks.map(\.isEnabled)
+        await engine.end(pair.own)
+        await engine.end(pair.other)
+
+        // Assert
+        #expect(whileMuted == [false])
+        #expect(afterUnmute == [true])
+    }
+
+    /// Ending a call stops every capture added during it, in either stream, and disables their tracks: watched on the
+    /// added captures themselves, which the ended session no longer counts.
+    @Test func endingTheCallStopsTheCapturesAddedDuringIt() async throws {
+        // Arrange
+        let engine = WebRTCCallEngine(configuration: .automated, time: ManualTimeSource().timeSource)
+        let pair = try await Self.negotiated(engine, Self.listenOnly)
+        try await engine.addVideo(
+            pair.own, AddedVideo(stream: LocalStream.userMediaID, source: .camera(.synthetic(.frameCounter))))
+        try await engine.addVideo(
+            pair.own, AddedVideo(stream: LocalStream.screenShareID, source: .camera(.synthetic(.frameCounter))))
+        let added = engine.sessions[pair.own]?.local.added.map(\.video) ?? []
+        let runningBefore = added.map(\.isRunning)
+
+        // Act
+        await engine.end(pair.own)
+        let runningAfter = added.map(\.isRunning)
+        let enabledAfter = added.compactMap(\.track).map(\.isEnabled)
+        await engine.end(pair.other)
+
+        // Assert
+        #expect(runningBefore == [true, true])
+        #expect(runningAfter == [false, false])
+        #expect(enabledAfter == [false, false])
     }
 
     /// A screen selection the engine holds no content for adds nothing: `noDevice(.screen)`, no capture, and the next
