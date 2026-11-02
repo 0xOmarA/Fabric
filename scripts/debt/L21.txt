@@ -105,7 +105,6 @@ Tests/FabricIntegrationTests/Encryption/SharingWaitsIntegrationTests.swift:tenMe
 Tests/FabricIntegrationTests/Guests/GuestRemovalIntegrationTests.swift:GuestRemovalIntegrationTests  # I-GUEST: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/Guests/GuestSignInIntegrationTests.swift:GuestSignInIntegrationTests  # I-GUEST: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/Guests/GuestStrictHarnessTests.swift:GuestStrictHarnessTests  # I-GUEST: per-test time limit; the watchdog is the hang guard
-Tests/FabricIntegrationTests/Guests/GuestSyncOracleIntegrationTests.swift:GuestSyncOracleIntegrationTests  # I-GUEST: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/Guests/GuestTombstoneIntegrationTests.swift:GuestTombstoneIntegrationTests  # I-GUEST: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/Guests/GuestUpgradeElsewhereIntegrationTests.swift:GuestUpgradeElsewhereIntegrationTests  # I-GUEST: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/Guests/GuestUpgradeIntegrationTests.swift:GuestUpgradeIntegrationTests  # I-GUEST: per-test time limit; the watchdog is the hang guard
