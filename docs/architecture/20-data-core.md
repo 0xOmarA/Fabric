@@ -433,6 +433,28 @@ CREATE TABLE accepted_invite_token (     -- a room's accepted third-party invita
   PRIMARY KEY (room_nid, token)
 ) STRICT, WITHOUT ROWID;  -- never deleted while the room is kept; the forgotten room's deletion drops its rows (16)
 
+CREATE TABLE access_arrival (           -- agent access's arrival journal (AA 8.2, CR-W12-53 (1), CR-W12-93; sync v6)
+  seq           INTEGER PRIMARY KEY,      -- one sequence for every source, monotonic within an epoch
+  source        INTEGER NOT NULL,         -- ArrivalSource: room_event, own_membership, settle, gap, to_device, account_data
+  type          TEXT    NOT NULL,         -- the event, account-data or to-device type ('' for a gap)
+  room_nid      INTEGER,                  -- absent for to-device and global account data
+  event_nid     INTEGER,                  -- absent for an invitation from stripped state, a gap, to-device, account data
+  sender_nid    INTEGER,
+  state_key     TEXT,
+  ref_nid       INTEGER,                  -- to-device: the record its content went to (written by the kind that adds it)
+  settles_seq   INTEGER,                  -- present iff source = settle
+  flags         INTEGER NOT NULL,         -- ArrivalFlag bits: mentions_me, from_me, direct, first_contact, decryption_pending, highlight_pending, encrypted
+  arrived_ms    INTEGER NOT NULL,         -- the homeserver's time as known (the 14-day bound)
+  commit_seq    INTEGER NOT NULL,
+  CHECK ((source = 3) = (settles_seq IS NOT NULL))
+) STRICT;  -- written only while the account has a grant; at most 20,000 rows or 14 days, pruned at every 512th sequence;
+           -- an evicted event's rows go in compaction's chunk (16)
+CREATE INDEX access_arrival_event ON access_arrival (event_nid) WHERE event_nid IS NOT NULL;
+CREATE INDEX access_arrival_pending ON access_arrival (seq) WHERE (flags & 32) != 0;  -- the settled watermark
+CREATE TABLE access_arrival_epoch (     -- one row while the journal is written: 16 random bytes and the oldest sequence kept
+  id INTEGER PRIMARY KEY CHECK (id = 1), epoch BLOB NOT NULL, oldest_seq INTEGER NOT NULL
+) STRICT;
+
 CREATE TABLE room_state (
   room_nid        INTEGER NOT NULL,
   type            TEXT    NOT NULL,
@@ -1063,6 +1085,7 @@ registry.run(stages: [.crossRoom, .deferredMarks])  // ledger (PN), list order, 
 | `RoomListOrder` | crossRoom | summary, unreadCounts, membership, accountData | roomListOrder | `room_list_entry`, `room_user_tag` | Section 10.5. `accountData` at a room carries a change of the ignore list or of the invite permission to an invite whose summary it leaves unchanged; `membership` at a room carries a change of its hold (`held_room`). |
 | `SpaceGraph` | crossRoom | roomState, accountData, summary | spaceGraph | `space_edge`, `space_closure` | Section 9.6. |
 | `SearchIndex` | deferredMarks | timeline, decryption, relations, redactions, summary, membership | searchCoverage | `search_doc`, `search_fts`, `search_pending`, `search_coverage`, room and people FTS | Section 14.4. |
+| `ArrivalProjection` | deferredMarks | accountData, timeline | arrivalJournal | `access_arrival`, `access_arrival_epoch` | AA 8.2: an `account_data` row for each document the commit wrote, and, while the account has no grant, the journal and its epoch deleted. The room events, gaps, settle rows and late highlight decisions are written by PN's ledger pass with its own eligibility (PN 1.7.3), the to-device rows by EI's ingest (CR-W12-93). Not recomputed from primary data: `rebuild` writes nothing. |
 
 Account-scope changes:
 

@@ -3373,8 +3373,11 @@ Every route reads one durable source through one hub, so a later event kind reac
 ### 8.2 The arrival journal
 
 `ChangeFeed` keeps no history and the cross-process watcher reports only "this account changed", so events come from a
-durable, bounded record in each account store, written by a projection of the commit pipeline (BB 2.3) after the
-ledger's stage. It records arrivals of every type, not only the ones today's kinds use, so a later event kind is a
+durable, bounded record in each account store, written in the commit pipeline (BB 2.3) at and after the ledger's stage:
+as built (CR-W12-93 (15)), PN's ledger pass writes the room events, own memberships, gaps, settle rows and late highlight
+decisions through FabricSync's `ArrivalJournal` with its own eligibility, `ArrivalProjection` (the last stage) the
+account-data rows and the journal's deletion, and EI's ingest the to-device rows. The DDL below is DC 3's as built: the
+store has no type interning, so `type` and `state_key` are text, and `arrived_ms` dates each row for the 14-day bound. It records arrivals of every type, not only the ones today's kinds use, so a later event kind is a
 derive function in its own file, never a projection change or a migration:
 
 ```sql
