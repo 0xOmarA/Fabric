@@ -8,15 +8,22 @@ import Testing
 
 /// The maintained latest-event pointer's bound (DC 10.3, attack R1-P5). Weaker oracle: the expected latest
 /// items are the candidates the test placed, found by the rule itself.
+///
+/// The stores run on lowered limits, `scanBound` 4 and `fullScanChunk` 3, so a handful of reactions reach the same
+/// branches DC 10.3's 200 and 500 do at hundreds; `ProductionBoundsTests` pins the production limits.
 @Suite(.scratchDirectory)
 struct LatestEventScanTests {
-    /// When the latest message is redacted and 300 reactions separate it from the previous message, the
-    /// redacting commit reads at most 200 items and shows no latest item, and the `latestEventScan` job then
-    /// finds the previous message in chunks; with 150 reactions the commit finds it at once and leaves no job.
+    /// The limits every store of the suite runs on.
+    static let limits = Result { () throws(LatestEventLimitsError) in try LatestEventLimits(scanBound: 4, fullScanChunk: 3) }
+
+    /// When the latest message is redacted and 7 reactions separate it from the previous message, the redacting
+    /// commit reads at most 4 items and shows no latest item, and the `latestEventScan` job then finds the previous
+    /// message in exactly 2 chunks of 3 items; with 3 reactions, the previous message is the 4th item and the commit
+    /// finds it at once, leaving no job.
     @Test func latestEventScanIsBounded() async throws {
         // Arrange
-        let far = try await Self.roomWithReactions(300)
-        let near = try await Self.roomWithReactions(150)
+        let far = try await Self.roomWithReactions(7)
+        let near = try await Self.roomWithReactions(3)
 
         // Act
         try await far.fixture.deliver([.redaction("r", of: "b", sender: SummaryFixture.bob)], in: far.room)
@@ -36,7 +43,7 @@ struct LatestEventScanTests {
         #expect(farAfterRedaction?.preview == SummaryPreview.none)
         #expect(farFullSelection.latest == .event(EventID.make("a")))
         #expect(farFullSelection.preview == .text(UserText("first")))
-        #expect(farChunks == 1)
+        #expect(farChunks == 2)
         #expect(farAfterScan?.latest == .event(EventID.make("a")))
         #expect(farAfterScan?.preview == .text(UserText("first")))
         #expect(nearAfterRedaction?.latest == .event(EventID.make("a")))
@@ -44,14 +51,14 @@ struct LatestEventScanTests {
         #expect(audit.isEmpty, "\(audit)")
     }
 
-    /// When the latest message is redacted with 300 reactions below it and an undecryptable event `d` older
-    /// than the previous message `a` decrypts to a message, in the same commit or while the scan job is still
-    /// pending, the summary shows no latest item rather than `d` (items between the scan's last read and `d`
-    /// are unread), and the scan job then finds `a`, the item a rebuild selects.
+    /// When the latest message is redacted with 6 reactions below it (beyond the bound of 4) and an undecryptable
+    /// event `d` older than the previous message `a` decrypts to a message, in the same commit or while the scan job
+    /// is still pending, the summary shows no latest item rather than `d` (items between the scan's last read and
+    /// `d` are unread), and the scan job then finds `a` in exactly 1 chunk of 3 items, the item a rebuild selects.
     @Test(arguments: OldEventChange.allCases)
     func oldEventChangedBelowUnfinishedScanLeavesLatestToScanJob(_ change: OldEventChange) async throws {
         // Arrange
-        let scan = try await Self.roomWithReactions(300, below: [LatestEventCase.encrypted("d", timestamp: 500)])
+        let scan = try await Self.roomWithReactions(6, below: [LatestEventCase.encrypted("d", timestamp: 500)])
         let decryption = TestDecryption(event: EventID.make("d"), type: "m.room.message", content: ["msgtype": "m.text", "body": "old secret"])
 
         // Act
@@ -70,10 +77,10 @@ struct LatestEventScanTests {
         #expect(audit.isEmpty, "\(change): \(audit)")
     }
 
-    /// A joined room holding the `below` events, a message, `count` reactions to it, and a newer message `b`,
-    /// which is the latest.
+    /// A joined room on the suite's limits holding the `below` events, a message, `count` reactions to it, and a
+    /// newer message `b`, which is the latest.
     private static func roomWithReactions(_ count: Int, below: [TestEvent] = []) async throws -> ScanRoom {
-        let fixture = try await SummaryFixture.make()
+        let fixture = try await SummaryFixture.make(limits: try limits.get())
         let room = RoomID.make("scan\(count)")
         try await fixture.join(room, state: try SummaryState.room(room))
         if !below.isEmpty {

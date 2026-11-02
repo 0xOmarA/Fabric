@@ -266,7 +266,6 @@ Tests/FabricSyncTests/Pagination/Support/ScriptedHomeserver.swift:clock-now#1  #
 Tests/FabricSyncTests/RoomListRekeyMigrationTests.swift:system-time#1  # P-STORE-COUNTS: TimeSource.system
 Tests/FabricSyncTests/RoomListVolumeTests.swift:clock-construction#1  # P-STORE-COUNTS: real clock constructed
 Tests/FabricSyncTests/Summaries/SummaryBudgetTests.swift:clock-construction#1  # U-SYNC-MODEL: real clock constructed
-Tests/FabricSyncTests/Summaries/Support/SummaryFixture.swift:system-time#1  # U-SYNC-MODEL: TimeSource.system
 Tests/FabricSyncTests/Support/SchemaFixture.swift:clock-now#1  # P-STORE-COUNTS: real clock read
 Tests/FabricSystemTests/AgentRole/AgentBundleGuiTests.swift:clock-construction#1  # S-REAL-PROCESS: real clock constructed
 Tests/FabricSystemTests/AgentRole/AgentBundleGuiTests.swift:clock-now#1  # S-REAL-PROCESS: real clock read
