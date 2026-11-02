@@ -44,3 +44,25 @@ enum HarnessBinding: Sendable {
     /// The binding row names the harness's user.
     case bound
 }
+
+/// Breaks the fixture's binding row as a damaged store would, for the reads that must call it corrupt.
+enum BindingFixtureEdit: StoreStatement {
+    /// The row's `user_nid` names no `user_ref` row.
+    case danglingUser
+    /// The row's device ID is empty, which no device ID is.
+    case emptyDevice
+
+    /// No parameters.
+    typealias Bindings = NoBindings
+
+    /// The SQL.
+    var sql: StaticString {
+        switch self {
+        case .danglingUser: "UPDATE identity_binding SET user_nid = (SELECT COALESCE(MAX(user_nid), 0) + 1000 FROM user_ref) WHERE id = 1"
+        case .emptyDevice: "UPDATE identity_binding SET device_id = '' WHERE id = 1"
+        }
+    }
+
+    /// `account`.
+    var module: SchemaModuleID { BindingFixtureModule.id }
+}
