@@ -39,11 +39,13 @@ nonisolated package struct RoomAdminBackends: Sendable {
     private let time: TimeSource
     /// The account's searches, whose people search Invite suggests from.
     private let searches: AccountSearches
+    /// The directory reader of the account's device.
+    private let directory: DirectoryReader
 
     /// The backends of `account`, whose user is `user`, following their commands through `readers` and `feed`.
     package init(
         account: AccountKey, user: UserId, commands: any CommandSubmitter, readers: ReaderPool, feed: ChangeFeed, sender: any RequestSender,
-        owner: OwnerAccess, time: TimeSource, searches: AccountSearches
+        owner: OwnerAccess, time: TimeSource, searches: AccountSearches, directory: DirectoryReader
     ) {
         self.account = account
         self.user = user
@@ -54,6 +56,7 @@ nonisolated package struct RoomAdminBackends: Sendable {
         self.owner = owner
         self.time = time
         self.searches = searches
+        self.directory = directory
     }
 
     /// Invite.
@@ -94,6 +97,12 @@ nonisolated package struct RoomAdminBackends: Sendable {
     /// The space explorer.
     package var spaces: any SpaceBrowsing {
         HierarchyBrowser(account: account, user: user, commands: commands, readers: readers, sender: sender, owner: owner, time: time)
+    }
+
+    /// Room Settings' Permissions, addresses, directory listing, server ACL and policy server (W14.10).
+    package var roomSettings: RoomSettingsAdmin {
+        RoomSettingsAdmin(
+            user: user, commands: commands, readers: readers, follower: IntentFollower(readers: readers, feed: feed), directory: directory, sender: sender)
     }
 
     /// Add to Space and Remove from Space (W14.10, R058, R139): the space's `m.space.child` and, where the account may,

@@ -127,17 +127,23 @@ package enum PinPosition: Sendable, Hashable, JSONCodable {
     }
 }
 
-/// An edit of `m.room.server_acl` (DC 13.3): one pattern of one list; the touched list is de-duplicated by
-/// exact string.
+/// An edit of `m.room.server_acl` (DC 13.3): one pattern of one list, the touched list de-duplicated by exact
+/// string, or `allow_ip_literals` with both lists untouched.
 package enum ServerACLPatch: Sendable, Hashable, JSONCodable {
     /// Adds a pattern to `list`.
     case add(ACLList, ACLPattern)
     /// Removes every copy of a pattern from `list`.
     case remove(ACLList, ACLPattern)
+    /// Sets `allow_ip_literals`.
+    case setAllowIPLiterals(Bool)
 
-    /// Decodes `["add" | "remove", list, pattern]`.
+    /// Decodes `["add" | "remove", list, pattern]` or `["setAllowIPLiterals", flag]`.
     package init(json: JSONView) throws(JSONDecodingError) {
         let tagged = try TaggedJSON(json, rule: "serverACLPatch")
+        if tagged.tag == "setAllowIPLiterals", tagged.parts.count == 1 {
+            self = .setAllowIPLiterals(try tagged.parts[0].bool())
+            return
+        }
         guard tagged.parts.count == 2, let list = ACLList(rawValue: try tagged.parts[0].string()) else {
             throw tagged.unknown()
         }
@@ -149,11 +155,70 @@ package enum ServerACLPatch: Sendable, Hashable, JSONCodable {
         }
     }
 
-    /// Encodes `["add" | "remove", list, pattern]`.
+    /// Encodes the tagged form.
     package func jsonValue() -> JSONValue {
         switch self {
         case .add(let list, let pattern): ["add", .string(list.rawValue), pattern.jsonValue()]
         case .remove(let list, let pattern): ["remove", .string(list.rawValue), pattern.jsonValue()]
+        case .setAllowIPLiterals(let flag): ["setAllowIPLiterals", .bool(flag)]
+        }
+    }
+}
+
+/// The server a server ACL edit must keep in the room: the account's own (`m.room.server_acl.yaml`: "Failing to provide
+/// an `allow` rule of some kind will prevent **all** servers from participating in the room, including the sender").
+/// An edit whose result would not permit it fails, at submit time and again in the merge, which applies the patch to
+/// the latest copy another admin may have narrowed meanwhile.
+package struct ServerACLGuard: Sendable, Hashable {
+    /// The server kept.
+    package let server: ServerName
+
+    /// A guard keeping `server`.
+    package init(keeping server: ServerName) {
+        self.server = server
+    }
+}
+
+/// An edit of `m.room.canonical_alias` (DC 13.3): the main address and the alternatives, unknown keys and the order of
+/// untouched alternatives kept, and one alias never both the main address and an alternative.
+package enum CanonicalAliasPatch: Sendable, Hashable, JSONCodable {
+    /// Makes `alias` the main address, removing it from the alternatives.
+    case setMain(RoomAlias)
+    /// Removes the main address.
+    case clearMain
+    /// Adds an alternative address at the end; the main address is never added.
+    case addAlternative(RoomAlias)
+    /// Removes every copy of an alternative address.
+    case removeAlternative(RoomAlias)
+
+    /// Decodes `["setMain" | "addAlternative" | "removeAlternative", alias]` or `["clearMain"]`.
+    package init(json: JSONView) throws(JSONDecodingError) {
+        let tagged = try TaggedJSON(json, rule: "canonicalAliasPatch")
+        switch (tagged.tag, tagged.parts.count) {
+        case ("setMain", 1): self = .setMain(try RoomAlias(json: tagged.parts[0]))
+        case ("clearMain", 0): self = .clearMain
+        case ("addAlternative", 1): self = .addAlternative(try RoomAlias(json: tagged.parts[0]))
+        case ("removeAlternative", 1): self = .removeAlternative(try RoomAlias(json: tagged.parts[0]))
+        default: throw tagged.unknown()
+        }
+    }
+
+    /// Encodes the tagged form.
+    package func jsonValue() -> JSONValue {
+        switch self {
+        case .setMain(let alias): ["setMain", alias.jsonValue()]
+        case .clearMain: ["clearMain"]
+        case .addAlternative(let alias): ["addAlternative", alias.jsonValue()]
+        case .removeAlternative(let alias): ["removeAlternative", alias.jsonValue()]
+        }
+    }
+
+    /// The alias the patch newly names in the event, which must point at the room (`_index.md`: "The aliases in the
+    /// state event should point to the room ID they are published within"); none for a removal.
+    package var named: RoomAlias? {
+        switch self {
+        case .setMain(let alias), .addAlternative(let alias): alias
+        case .clearMain, .removeAlternative: nil
         }
     }
 }

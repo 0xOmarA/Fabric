@@ -37,8 +37,10 @@ package enum SharedDocumentEdit: Sendable, Hashable, JSONCodable {
     case pinnedEvents(RoomId, PinnedPatch)
     /// The `m.room.image_pack` event of a room under a state key: one image pack.
     case imagePack(RoomId, StateKey, ImagePackPatch)
-    /// `m.room.server_acl` of a room.
-    case serverACL(RoomId, ServerACLPatch)
+    /// `m.room.server_acl` of a room, refused when its result would shut out the server the guard keeps (DC 13.3).
+    case serverACL(RoomId, ServerACLPatch, ServerACLGuard)
+    /// `m.room.canonical_alias` of a room.
+    case canonicalAlias(RoomId, CanonicalAliasPatch)
     /// The `m.space.child` event of `child` in `space`.
     case spaceChild(space: RoomId, child: RoomId, SpaceChildPatch)
     /// The `m.space.parent` event of `parent` in `child` (`m.space.parent.yaml`: the state key is the parent's ID).
@@ -71,7 +73,8 @@ package enum SharedDocumentEdit: Sendable, Hashable, JSONCodable {
         case .powerLevels(let room, _, _): .state(room, try EventType(StateTypes.powerLevels), StateKey(""))
         case .pinnedEvents(let room, _): .state(room, try EventType("m.room.pinned_events"), StateKey(""))
         case .imagePack(let room, let key, _): .state(room, try EventType("m.room.image_pack"), key)
-        case .serverACL(let room, _): .state(room, try EventType("m.room.server_acl"), StateKey(""))
+        case .serverACL(let room, _, _): .state(room, try EventType("m.room.server_acl"), StateKey(""))
+        case .canonicalAlias(let room, _): .state(room, try EventType("m.room.canonical_alias"), StateKey(""))
         case .spaceChild(let space, let child, _): .state(space, try EventType("m.space.child"), StateKey(child.rawValue))
         case .spaceParent(let child, let parent, _): .state(child, try EventType("m.space.parent"), StateKey(parent.rawValue))
         case .topic(let room, _): .state(room, try EventType("m.room.topic"), StateKey(""))
@@ -116,7 +119,9 @@ package enum SharedDocumentEdit: Sendable, Hashable, JSONCodable {
             self = .powerLevels(try RoomId(json: parts[0]), try PowerLevelPatch(json: parts[1]), try ElevatedCreators(json: parts[2]))
         case ("pinnedEvents", 2): self = .pinnedEvents(try RoomId(json: parts[0]), try PinnedPatch(json: parts[1]))
         case ("imagePack", 3): self = .imagePack(try RoomId(json: parts[0]), try StateKey(json: parts[1]), try ImagePackPatch(json: parts[2]))
-        case ("serverACL", 2): self = .serverACL(try RoomId(json: parts[0]), try ServerACLPatch(json: parts[1]))
+        case ("serverACL", 3):
+            self = .serverACL(try RoomId(json: parts[0]), try ServerACLPatch(json: parts[1]), ServerACLGuard(keeping: try ServerName(json: parts[2])))
+        case ("canonicalAlias", 2): self = .canonicalAlias(try RoomId(json: parts[0]), try CanonicalAliasPatch(json: parts[1]))
         case ("spaceChild", 3):
             self = .spaceChild(space: try RoomId(json: parts[0]), child: try RoomId(json: parts[1]), try SpaceChildPatch(json: parts[2]))
         case ("spaceParent", 3):
@@ -146,7 +151,8 @@ package enum SharedDocumentEdit: Sendable, Hashable, JSONCodable {
         case .powerLevels(let room, let patch, let creators): ["powerLevels", room.jsonValue(), patch.jsonValue(), creators.jsonValue()]
         case .pinnedEvents(let room, let patch): ["pinnedEvents", room.jsonValue(), patch.jsonValue()]
         case .imagePack(let room, let key, let patch): ["imagePack", room.jsonValue(), key.jsonValue(), patch.jsonValue()]
-        case .serverACL(let room, let patch): ["serverACL", room.jsonValue(), patch.jsonValue()]
+        case .serverACL(let room, let patch, let guarding): ["serverACL", room.jsonValue(), patch.jsonValue(), guarding.server.jsonValue()]
+        case .canonicalAlias(let room, let patch): ["canonicalAlias", room.jsonValue(), patch.jsonValue()]
         case .spaceChild(let space, let child, let patch): ["spaceChild", space.jsonValue(), child.jsonValue(), patch.jsonValue()]
         case .spaceParent(let child, let parent, let patch): ["spaceParent", child.jsonValue(), parent.jsonValue(), patch.jsonValue()]
         case .topic(let room, let patch): ["topic", room.jsonValue(), patch.jsonValue()]
