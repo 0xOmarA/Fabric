@@ -162,6 +162,9 @@ package final class MainWindowController: NSWindowController {
         let responder = MenuCommandResponder(handler: self)
         commands = responder
         window.delegate = responder
+        responder.closing = { [weak self] in
+            self?.session?.composing.releaseAll()
+        }
         sidebar.showStatus(AppCopy.loadingRooms)
         pane.showStatus(AppCopy.noRoomSelected)
         pane.navigate = { [weak self] resolution in
@@ -179,8 +182,8 @@ package final class MainWindowController: NSWindowController {
         pane.openMedia = { [weak self] item, timeline in
             self?.openMedia(item, in: timeline)
         }
-        pane.sendFiles = { [weak self] files in
-            self?.sendFiles(files)
+        pane.sendFiles = { [weak self] files, placement in
+            self?.sendFiles(files, placement: placement)
         }
         pane.slashCommand = { [weak self] action, room in
             self?.performSlashCommand(action, in: room)

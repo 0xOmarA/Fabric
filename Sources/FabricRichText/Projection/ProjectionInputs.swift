@@ -65,7 +65,19 @@ package enum ProjectionPurpose: Sendable, Hashable {
     case accessibility(ProjectionVocabulary)
     /// Full text including spoiler text and code; mentions as name and ID.
     case searchIndex
-    /// Full text with block structure: quotes prefixed `> `, list items `- ` or `1. `, fenced code blocks;
-    /// the `body` of outgoing messages.
+    /// Full text with block structure: quotes prefixed `> `, list items `- ` or `1. `, fenced code blocks; what
+    /// Copy puts on the pasteboard, spoiler text included.
     case export
+    /// As `.export`, with every spoiler as the spec's fallback, `[Spoiler]` or `[Spoiler for <reason>]`, never its
+    /// text: the `body` of outgoing messages (`instant_messaging.md` 339 to 343; ES 1.7.5, 1.7.6). The fallback is
+    /// the spec's English wire form and is not localised.
+    case outgoingBody
+
+    /// Whether the purpose writes block structure: export and the outgoing body.
+    var writesStructure: Bool {
+        switch self {
+        case .export, .outgoingBody: true
+        case .notification, .preview, .accessibility, .searchIndex: false
+        }
+    }
 }
