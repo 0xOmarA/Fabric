@@ -171,7 +171,7 @@ package actor BootstrapJob {
                 continuity: .initial(previous: nil), scope: .complete(SyncFilter.snapshot(planned.chunk.rooms).completeSelection),
                 timelineLimit: try SyncFilter.snapshot(planned.chunk.rooms).timelineLimit(), account: parts.user, ordering: .received,
                 budget: parts.budget)
-            cursor = try SegmentCursor(reader: reader, frame: frame, head: .discard)
+            cursor = try SegmentCursor(reader: reader, frame: frame, head: .discard, census: parts.census)
         } catch {
             await returnFailed(planned)
             return .failed(.classified(.protocolViolation))

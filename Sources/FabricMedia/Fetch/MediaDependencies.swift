@@ -23,13 +23,16 @@ package struct MediaDependencies: Sendable {
     package let temporary: TemporaryPlaintextArea
     /// The clocks.
     package let time: TimeSource
+    /// The composition's census, where decryption counts its chunks and open files (backbone 6.4).
+    package let census: ResourceCensus
 
     /// The dependencies of one account's repository.
     package init(
         scope: RequestScope, homeserver: ServerName, generation: MediaEndpointGeneration, transfers: any TransferSender,
         cache: DiskMediaCache, decoded: DecodedImageCache, gate: DecodeGate, outgoing: any OutgoingMediaReader,
-        temporary: TemporaryPlaintextArea, time: TimeSource
+        temporary: TemporaryPlaintextArea, time: TimeSource, census: ResourceCensus = .standalone()
     ) {
+        self.census = census
         self.scope = scope
         self.homeserver = homeserver
         self.generation = generation

@@ -31,7 +31,7 @@ package final class AccountServerNotices: Observable {
     /// Observation bookkeeping.
     private let registrar = ObservationRegistrar()
     /// The listener task.
-    private let tasks = ModelTasks()
+    private let tasks: ModelTasks
     /// Whether `start` ran.
     private var started = WatchStart.notStarted
     /// The notices shown.
@@ -41,6 +41,7 @@ package final class AccountServerNotices: Observable {
 
     /// The notices of the account whose store `readers` and `feed` serve, fetching through `events`.
     package init(readers: ReaderPool, feed: ChangeFeed, events: any EventFetching) {
+        tasks = ModelTasks(census: feed.census)
         self.readers = readers
         self.feed = feed
         self.events = events

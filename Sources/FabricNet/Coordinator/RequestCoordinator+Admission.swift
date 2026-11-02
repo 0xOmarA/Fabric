@@ -23,7 +23,9 @@ extension RequestCoordinator {
             case .fail(let failure):
                 throw failure
             case .wait(let until):
+                admissionWaiters.opened()
                 await waitForChange(since: generation, until: until)
+                admissionWaiters.closed()
             }
         }
     }

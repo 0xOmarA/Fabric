@@ -59,7 +59,7 @@ package final class AccountSettings {
     /// Whether the authentication sheet is shown.
     private var stageShown = false
     /// The panes' background work.
-    private let tasks = ModelTasks()
+    private let tasks: ModelTasks
     /// Counts for tests and diagnostics.
     package private(set) var statistics = AccountSettingsStatistics()
 
@@ -72,6 +72,7 @@ package final class AccountSettings {
         surface: AccountSurface, context: SettingsContext, capabilities: LiveCapabilities,
         verify: @escaping @Sendable (VerificationTarget) async -> VerificationRequestOutcome
     ) {
+        tasks = ModelTasks(census: surface.feed.census)
         self.surface = surface
         self.capabilities = capabilities
         self.context = context

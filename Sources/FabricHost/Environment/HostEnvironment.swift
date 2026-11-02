@@ -119,10 +119,12 @@ struct HostEnvironment: Sendable {
         let credentials = CredentialStore(registry: registry)
         let time = HostTime(timing: options.timing)
         time.sleepMachine(for: options.sleptBeforeLaunch)
+        let census = ResourceCensus(activity: time.source.activity)
         let coordinator = RequestCoordinator(
             configuration: CoordinatorConfiguration(
                 accounts: HostEndpoints(registry: registry, choice: options.homeserver), credentials: credentials,
-                transport: systemTransport(appVersion: "fabric-host"), time: .system, receipts: time.source, spill: .accounts(paths)))
+                transport: systemTransport(appVersion: "fabric-host", census: census), time: .system, receipts: time.source,
+                spill: .accounts(paths), census: census))
         let idle = HostInputIdle(clock: time.suspending)
         let events = HostSystemEvents()
         let center = SharedNotificationCenter(file: options.notificationCenter)
@@ -147,7 +149,7 @@ struct HostEnvironment: Sendable {
             vocabulary: ProjectionVocabulary(spoiler: "spoiler", hiddenSpoiler: "hidden spoiler", quote: "quote", codeBlock: "code", listItem: "item"),
             temporary: TemporaryPlaintextRoot(url: paths.root.appending(path: "host-plaintext", directoryHint: .isDirectory)),
             deliveredList: options.deliveredList, probe: options.role.holderProbe(output: output),
-            resources: ResourceCensus(activity: time.source.activity),
+            resources: census,
             registrations: options.registrations, activity: HostActivity(output: output), boundaryYield: options.yieldRequests.boundaryYield,
             creationRecoveries: HostCreationRecoveries(output: output))
         return HostEnvironment(

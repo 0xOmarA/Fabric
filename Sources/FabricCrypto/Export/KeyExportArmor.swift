@@ -12,6 +12,9 @@ struct ArmoredBase64Decoder {
     /// last call once the padding started (decoded, with its padding rules, by `finish()`).
     private var pending: [UInt8] = []
 
+    /// The bytes held between calls: the text not yet decoded (backbone 6.4, `KeyExportDecryptor.bufferedBytes`).
+    var bufferedBytes: Int { pending.count }
+
     /// The reader's position in the armour.
     private enum Stage {
         /// Before or inside the header line; `matched` header bytes seen.

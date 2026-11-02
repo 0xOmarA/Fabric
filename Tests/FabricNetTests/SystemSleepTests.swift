@@ -70,18 +70,21 @@ struct SystemSleepTests {
 
     /// Capability through the production clocks: a coordinator on the system clocks, as every composition root builds
     /// it (with a tracked activity so the test can see its waits), watches an exchange's deadline with a system sleep
-    /// while the exchange runs and holds none once it completed.
+    /// while the exchange runs and holds none once it completed; its census counts that one armed timer
+    /// (`timers.systemSleep`, CR-W13-70) and is back at its baseline afterwards.
     @Test func coordinatorOnTheSystemClockLeavesNoTimerAfterAnExchange() async throws {
         // Arrange
         let activity = Activity.tracked()
         let time = TimeSource(continuous: TimeSource.system.continuous, suspending: TimeSource.system.suspending, activity: activity)
+        let census = ResourceCensus(activity: activity)
         let transport = ScriptedTransport()
         let account = try AccountKey("0123456789abcdef0123456789abcdef")
         let coordinator = RequestCoordinator(
             configuration: CoordinatorConfiguration(
                 accounts: FixedAccounts(homeservers: [account: try HomeserverURL(validating: "https://matrix.fabric.test")]),
                 credentials: ScriptedCredentials(), transport: transport, time: time, receipts: time, jitter: .none,
-                backstops: .following(time), spill: .memoryOnly))
+                backstops: .following(time), spill: .memoryOnly, census: census))
+        let before = census.snapshot()
         let read = activity.root("test.read") {
             await outcome { () throws(NetworkFailure) in
                 try await coordinator.read(
@@ -91,6 +94,7 @@ struct SystemSleepTests {
         let exchange = await transport.next()
         await activity.quiescent()
         let pendingWhileRunning = activity.snapshot?.external.sorted()
+        let timersWhileRunning = census.snapshot()[.live(CensusName("timers.systemSleep"))]
 
         // Act
         exchange.respond(status: 200, headers: ["Content-Type": "application/json"], body: #"{"versions":["v1.11"]}"#)
@@ -102,6 +106,8 @@ struct SystemSleepTests {
         #expect(activity.snapshot?.external == [])
         #expect(activity.snapshot?.live == 0)
         #expect(transport.requests.count == 1)
+        #expect(timersWhileRunning == 1)
+        #expect(try census.snapshot().difference(from: before).isEmpty)
     }
 }
 
