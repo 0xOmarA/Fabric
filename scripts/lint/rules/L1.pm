@@ -1,5 +1,7 @@
-# L1 Imports (BB 1.1): a Sources target imports only its direct dependencies (from `swift package dump-package`)
-# and the frameworks its row allows; the test-support targets never import Testing.
+# L1 Imports (BB 1.1): a Sources target imports only its direct dependencies (from one `swift package dump-package`,
+# parsed here, or the description --package-json names) and the frameworks its row allows; the test-support targets
+# never import Testing. A Sources folder with Swift files that the description has no target for is an internal
+# error.
 package Lint::Rule::L1;
 
 use strict;
@@ -66,6 +68,9 @@ return {
     tools => sub {
         my ($context) = @_;
         return () unless -d "$context->{root}/Sources";
+        # A package description handed in with --package-json (lint's own tests: a checked-in dump, so no manifest
+        # is compiled) replaces the dump; it is judged exactly as SwiftPM's output would be.
+        return () if defined $context->{package_json};
         my @scratch = defined $context->{scratch_path} ? ('--scratch-path', $context->{scratch_path}) : ();
         return {
             name => 'dump-package',
@@ -80,15 +85,26 @@ return {
     },
     finish => sub {
         my ($context) = @_;
-        my $dump = $context->{jobs}{'dump-package'};
-        return [] unless $dump;
-        my $result = $dump->{result};
-        if (!$result || !$result->{ok}) {
-            my $message = Lint::slurp($result ? $result->{err} : '') // '';
-            return [{ text => Lint::finding('L1', 'Package.swift', 1,
-                'swift package dump-package failed: ' . Lint::characters($message, 300)) }];
+        my $text;
+        if (defined $context->{package_json}) {
+            return [] unless -d "$context->{root}/Sources";
+            $text = Lint::slurp($context->{package_json});
+            if (!defined $text) {
+                $context->{error}->("cannot read the package description $context->{package_json}");
+                return [];
+            }
+        } else {
+            my $dump = $context->{jobs}{'dump-package'};
+            return [] unless $dump;
+            my $result = $dump->{result};
+            if (!$result || !$result->{ok}) {
+                my $message = Lint::slurp($result ? $result->{err} : '') // '';
+                return [{ text => Lint::finding('L1', 'Package.swift', 1,
+                    'swift package dump-package failed: ' . Lint::characters($message, 300)) }];
+            }
+            $text = Lint::slurp($result->{out}) // '';
         }
-        my $package = eval { JSON::PP->new->decode(Lint::slurp($result->{out}) // '') };
+        my $package = eval { JSON::PP->new->decode($text) };
         if (ref $package ne 'HASH' || ref $package->{targets} ne 'ARRAY') {
             $context->{error}->('swift package dump-package printed no package description');
             return [];
@@ -103,11 +119,26 @@ return {
             }
             $deps{ $target->{name} } //= join(' ', @names);
         }
+        # Guard: every target folder of Sources that holds Swift files is a target of the description. A folder
+        # without a row would be judged against no dependencies at all, and a change in the dump's format that
+        # drops the names would silently do the same for every folder, so either is an internal error.
+        my %folders;
+        for my $file (@{ $context->{files} }) {
+            next unless $file->{kind} eq 'swift';
+            my $target = target_of($file->{rel});
+            $folders{$target} = 1 if defined $target;
+        }
+        for my $folder (sort keys %folders) {
+            next if exists $deps{$folder};
+            $context->{error}->("Sources/$folder has no target in the package description");
+        }
         my @findings;
         for my $fact (@{ $context->{facts} }) {
             my ($key, $rel, $imports) = @$fact;
             my $target = target_of($rel);
-            my $deps = $deps{$target} // '';
+            # A folder without a target is an internal error above; its imports are judged against nothing.
+            next unless exists $deps{$target};
+            my $deps = $deps{$target};
             $deps =~ s/^\s+//;
             $deps =~ s/\s+$//;
             my $frameworks = exists $FRAMEWORKS{$target} ? $FRAMEWORKS{$target} : $COMMON;
