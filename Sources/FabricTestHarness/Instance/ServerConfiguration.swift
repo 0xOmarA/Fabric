@@ -228,7 +228,7 @@ package enum TokenlessReads: Sendable, Hashable {
 
 /// The database a fresh instance starts from.
 package enum DatabaseSource: Sendable, Hashable {
-    /// An APFS clone of the run's template for this variant's server name and admin room.
+    /// An APFS clone of the machine's cached template for this variant's server name and admin room (`TemplateStore`).
     case freshTemplate
     /// An APFS clone of a prebuilt database folder (a cached large-account template).
     case prebuilt(URL)
