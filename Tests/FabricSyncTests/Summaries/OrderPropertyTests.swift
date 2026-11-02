@@ -11,14 +11,19 @@ import Testing
 /// The domains are products of each field's boundary values instead of random samples, so every combination of
 /// bounds is covered every run.
 struct OrderPropertyTests {
-    /// Every combination of section, tag order (absent, -1e300, -0, 0, 0.5, 1, 1e300), commit (below 0, 0, 1,
-    /// 2^40 - 1, `Int64.max`) and timestamp (below 0, 0, 3, the largest kept, `Int64.max`), each in two rooms, 1,750
-    /// rooms in all: byte order of the sort keys equals the order section ascending, rooms with a tag order before
-    /// rooms without, tag order ascending, activity commit descending, clamped timestamp descending, room ascending;
-    /// keys of distinct rooms are distinct and every key is 34 bytes.
+    /// Every combination of section, tag order (absent; -1e300, -1, the double just below -0.5 and -0.5, so that
+    /// negatives of different magnitude and a negative pair differing only in the lowest byte must be inverted; -0
+    /// and 0, which must tie; 0.5 and the double just above it, a positive pair differing only in the lowest byte;
+    /// 1, 4/3 and 1e300), commit (below 0, 0, 1, 2^40 - 1, `Int64.max`) and timestamp (below 0, 0, 3, the largest
+    /// kept, `Int64.max`), each in two rooms, 3,000 rooms in all: byte order of the sort keys equals the order section
+    /// ascending, rooms with a tag order before rooms without, tag order ascending, activity commit descending,
+    /// clamped timestamp descending, room ascending; keys of distinct rooms are distinct and every key is 34 bytes.
     @Test func sortKeyIsTotal() throws {
         // Arrange
-        let orders: [TagSortOrder] = [.unordered, .ordered(-1e300), .ordered(-0.0), .ordered(0), .ordered(0.5), .ordered(1), .ordered(1e300)]
+        let orders: [TagSortOrder] = [
+            .unordered, .ordered(-1e300), .ordered(-1), .ordered((-0.5).nextDown), .ordered(-0.5), .ordered(-0.0), .ordered(0), .ordered(0.5),
+            .ordered(0.5.nextUp), .ordered(1), .ordered(4.0 / 3), .ordered(1e300),
+        ]
         let commits: [Int64] = [-1, 0, 1, (1 << 40) - 1, .max]
         let timestamps: [Int64] = [-1, 0, 3, ActivityKey.timestampLimit, .max]
         var entries: [SortEntry] = []
@@ -42,7 +47,7 @@ struct OrderPropertyTests {
         let distinct = Set(entries.map(\.key)).count
 
         // Assert
-        #expect(entries.count == 1_750)
+        #expect(entries.count == 3_000)
         #expect(byBytes == byTuple)
         #expect(distinct == entries.count)
         #expect(entries.allSatisfy { $0.key.bytes.count == 34 })
