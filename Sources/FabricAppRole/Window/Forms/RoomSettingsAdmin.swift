@@ -110,18 +110,24 @@ nonisolated package struct RoomSettingsAdmin: Sendable {
 
     /// Removes `alias` from the directory. When it is the room's main address, the main address's clearing (an edit of
     /// `m.room.canonical_alias`) is recorded first and the removal only once the clearing is: a clearing refused before
-    /// queueing, or one the store cannot take, records nothing. The two run on their own lanes (the document's and
-    /// `independent`), so the server may take either first, and nothing holds the removal back when the clearing fails
-    /// later (a power change while offline): `follow(_:)` then reports the clearing's failure, and on a server that does
-    /// not drop a deleted alias from `m.room.canonical_alias` itself, the room still names it.
+    /// queueing, or one the store cannot take, records nothing. While the room's addresses cannot be read (the store
+    /// cannot be read, or the room's state does not show `m.room.canonical_alias` yet), whether the alias is the main
+    /// address is not known, so nothing is recorded either and the answer is `.failed(.storage)`. The two run on their
+    /// own lanes (the document's and `independent`), so the server may take either first, and nothing holds the removal
+    /// back when the clearing fails later (a power change while offline): `follow(_:)` then reports the clearing's
+    /// failure, and on a server that does not drop a deleted alias from `m.room.canonical_alias` itself, the room still
+    /// names it.
     package func removeAlias(_ alias: RoomAlias, from room: RoomId) async -> AdminEditOutcome {
         var clearing: QueuedAdminChange?
-        if case .read(.known(let addresses)) = await addresses(of: room), addresses.main == alias {
+        switch await addresses(of: room) {
+        case .read(.known(let addresses)) where addresses.main == alias:
             switch await editAddresses(.clearMain, in: room) {
             case .queued(let change): clearing = change
             case .refused(let refusal): return .refused(refusal)
             case .failed(let failure): return .failed(failure)
             }
+        case .read(.known), .read(.confirmedAbsent): break
+        case .read(.unknown), .read(.unavailable), .storeUnreadable: return .failed(.storage)
         }
         let removal = await submit(RoomAdminCommand(.removeAlias(alias, room: room)), lane: .independent, landing: .intentState)
         guard case .queued(let removed) = removal, let clearing else {

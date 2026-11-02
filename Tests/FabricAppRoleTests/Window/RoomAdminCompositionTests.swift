@@ -18,7 +18,9 @@ import Testing
 /// Room administration through the production composition (W12.1, W12.2, W14.10; R022, R023, R052, R058, R060): Room
 /// Info's settings read a restricted room as it is and write join rules and history visibility as the spec names them,
 /// `/topic` refuses an overlong topic, the space explorer orders a space's rooms by the spec, lists each once and joins
-/// through its edge's servers, and Add to Space queues the space's child and the room's parent.
+/// through its edge's servers, and Add to Space queues the space's child and the room's parent. A test reads the commands
+/// it recorded once the owner imported every command recorded so far (`untilEveryRecordedCommandIsImported()`), so a
+/// command that was never recorded fails it at once instead of being waited for.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct RoomAdminCompositionTests {
@@ -40,7 +42,8 @@ struct RoomAdminCompositionTests {
         let reading = await forms.currentSettings(of: room)
         let offered = await forms.joinRules(of: room)
         let outcome = await forms.settings.apply(.joinRule(.knockRestricted([Self.space])), in: room)
-        let commands = try await open.payloads(of: SetStateKind.self, count: 1).map(\.command)
+        try await open.untilEveryRecordedCommandIsImported()
+        let commands = try await open.recordedPayloads(of: SetStateKind.self).map(\.command)
         await open.close()
 
         // Assert
@@ -77,7 +80,8 @@ struct RoomAdminCompositionTests {
         for history in [RoomHistory.invited, .joined, .shared, .worldReadable] {
             outcomes.append(await forms.settings.apply(.history(history), in: open.rooms[5]))
         }
-        let commands = try await open.payloads(of: SetStateKind.self, count: 4).map(\.command)
+        try await open.untilEveryRecordedCommandIsImported()
+        let commands = try await open.recordedPayloads(of: SetStateKind.self).map(\.command)
         await open.close()
 
         // Assert
@@ -149,7 +153,8 @@ struct RoomAdminCompositionTests {
             return
         }
         let joins = [await spaces.join(page.children[0]), await spaces.join(page.children[page.children.count - 1])]
-        let memberships = try await open.payloads(of: MembershipKind.self, count: 2)
+        try await open.untilEveryRecordedCommandIsImported()
+        let memberships = try await open.recordedPayloads(of: MembershipKind.self)
         await open.close()
 
         // Assert
@@ -177,7 +182,8 @@ struct RoomAdminCompositionTests {
         // Act
         let itself = await placing.place(team, in: team)
         let placed = await placing.place(open.rooms[0], in: team)
-        let edits = try await open.payloads(of: SharedDocumentEditKind<UserDocuments>.self, count: 2).map(\.edit.edit)
+        try await open.untilEveryRecordedCommandIsImported()
+        let edits = try await open.recordedPayloads(of: SharedDocumentEditKind<UserDocuments>.self).map(\.edit.edit)
         await open.close()
 
         // Assert
@@ -274,7 +280,8 @@ struct RoomAdminCompositionTests {
             await open.close()
             return
         }
-        let commands = try await open.payloads(of: SetStateKind.self, count: 1).map(\.command)
+        try await open.untilEveryRecordedCommandIsImported()
+        let commands = try await open.recordedPayloads(of: SetStateKind.self).map(\.command)
         await open.close()
 
         // Assert

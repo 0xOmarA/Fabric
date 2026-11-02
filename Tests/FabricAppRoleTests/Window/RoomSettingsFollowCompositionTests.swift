@@ -80,7 +80,7 @@ struct RoomSettingsFollowCompositionTests {
         }
         let runtime = try #require(await open.session.surface.owner.runtime())
         runtime.commandsSubmitted()
-        try await Self.untilSettled(change.intent, in: open)
+        try await Self.untilSettled(change.intent, writtenAt: Self.levelsPath, in: open)
         let tombstones = try await Self.tombstones(of: change.intent, in: open)
         let echoes = try await Self.arrivals(of: Self.writtenLevels, in: open)
 
@@ -119,7 +119,7 @@ struct RoomSettingsFollowCompositionTests {
             await open.close()
             return
         }
-        try await Self.untilSettled(change.intent, in: open)
+        try await Self.untilSettled(change.intent, writtenAt: Self.levelsPath, in: open)
         let pollsWhileAsleep = transport.requests(.get, Self.syncPath).count
         clock.advance(by: Self.nonAdvancingGuard)
         try await Self.untilStored(Self.writtenLevels, in: open)
@@ -183,6 +183,113 @@ struct RoomSettingsFollowCompositionTests {
         #expect(end == .stoppedWaiting)
     }
 
+    /// Removing the room's policy server (`m.room.policy` with empty content, a `sync.setState` write) recorded as a
+    /// process that does not own the account records it, so the owner imports it in the one pass the test wakes it for,
+    /// after the lease's own two passes ran: no later pass prunes its tombstone. The server takes the `PUT` and `/sync`
+    /// never echoes it, so the write waits for its observation until the scene's clock passes its deadline; the read-back
+    /// then finds the empty content and the kind deletes its succeeded row. The follow starts after that, so no read finds
+    /// its row and no event is its echo: the tombstone alone shows that it was imported, and the follow ends accepted by it.
+    @Test func policyServerRemovalSettledBeforeItsFollowEndsAcceptedByItsTombstoneAlone() async throws {
+        // Arrange
+        let clock = SceneClock()
+        let room = try RoomId("!room0:fabric.test")
+        let probe = try Command(RoomAdminCommand(.setDirectoryVisibility(room, .listed)), lane: .independent, origin: .ui)
+        let open = try await OpenWindow.launch(
+            rooms: 1, state: [0: [Self.ownPower, Self.namedPolicyServer]], time: clock.timeSource, syncJitter: .none
+        ) { scene, account in
+            Self.scriptPolicy(scene.transport, in: room, written: "{}", echo: .never)
+            scene.transport.answer(.put, Self.listingPath, status: 200, body: "{}")
+            scene.transport.answer(.get, Self.listingPath, status: 200, body: #"{"visibility":"public"}"#)
+            _ = try await Self.quietCommands(in: scene, account: account.key).submit(probe)
+        }
+        await open.waitUntilOwned()
+        try await Self.untilTheLeasesImportPassesRan(probe: probe, in: open)
+        let settings = open.session.surface.admin.roomSettings
+        let quiet = try await Self.quietSettings(of: open)
+        let outcome = await quiet.removePolicyServer(in: room)
+        guard case .queued(let change) = outcome else {
+            Issue.record("the removal was \(outcome)")
+            await open.close()
+            return
+        }
+        let runtime = try #require(await open.session.surface.owner.runtime())
+        runtime.commandsSubmitted()
+        try await Self.untilAwaitingObservation(change.intent, in: open)
+        await clock.waitForSleeper(ahead: Self.observationDeadline)
+        clock.advance(by: Self.observationDeadline)
+        try await Self.untilSettled(change.intent, writtenAt: Self.policyPath(of: room), in: open)
+        let tombstones = try await Self.tombstones(of: change.intent, in: open)
+        let echoes = try await Self.arrivals(of: Self.writtenPolicy, in: open)
+        let readBacks = open.scene.transport.requests(.get, Self.policyPath(of: room)).count
+
+        // Act
+        let end = await Self.endNow(of: change, by: settings)
+        await open.close()
+
+        // Assert
+        #expect(tombstones == 1)
+        #expect(echoes.isEmpty)
+        #expect(readBacks == 1)
+        #expect(end == .accepted)
+    }
+
+    /// Naming a policy server (`m.room.policy` with its `via` and key, a `sync.setState` write) whose tombstone a later
+    /// command's import pruned before the follow: the server takes the `PUT`, and the next incremental `/sync` echoes the
+    /// event with the written content, its members in another order. That poll comes when the scene's clock wakes sync
+    /// from its non-advancing guard (1 s, the clock's only sleeper of that lead), so the skeleton and every poll before
+    /// the write carried nothing; the stored echo is the write's observation, and the kind deletes its succeeded row. A
+    /// directory listing recorded then is imported in a pass that no longer finds the write's inbox row. No read finds
+    /// the write's row and nothing shows its import, so the echo alone, an event sync delivered after the write was
+    /// recorded, ends the follow accepted.
+    @Test func policyServerNamedWhoseTombstoneALaterImportPrunedEndsAcceptedBySyncsEchoAlone() async throws {
+        // Arrange
+        let clock = SceneClock()
+        let guarded = try RoomId("!guarded:fabric.test")
+        let open = try await OpenWindow.launch(rooms: 1, time: clock.timeSource, syncJitter: .none) { scene, account in
+            try await scene.join(
+                [SceneRoom(room: guarded, name: "Guarded", others: [try UserId("@bot:policy.example")], state: [Self.ownPower])], in: account.key)
+            Self.scriptPolicy(scene.transport, in: guarded, written: Self.policyContent, echo: .inEveryLaterSync(Self.policyEchoContent))
+        }
+        await open.waitUntilOwned()
+        let transport = open.scene.transport
+        await transport.waitForRequests(4, .get, prefix: Self.syncPath)
+        await clock.waitForSleeper(ahead: Self.nonAdvancingGuard)
+        let settings = open.session.surface.admin.roomSettings
+        let offer = PolicyServerOffer(server: try ServerName("policy.example"), ed25519Key: "KEY")
+        let outcome = await settings.setPolicyServer(offer, in: guarded)
+        guard case .queued(let change) = outcome else {
+            Issue.record("naming the policy server was \(outcome)")
+            await open.close()
+            return
+        }
+        try await Self.untilAwaitingObservation(change.intent, in: open)
+        let pollsWhileAsleep = transport.requests(.get, Self.syncPath).count
+        clock.advance(by: Self.nonAdvancingGuard)
+        try await Self.untilSettled(change.intent, writtenAt: Self.policyPath(of: guarded), in: open)
+        let listing = await settings.setDirectoryVisibility(.listed, of: guarded)
+        guard case .queued(let later) = listing else {
+            Issue.record("the listing was \(listing)")
+            await open.close()
+            return
+        }
+        try await Self.untilImported(later.intent, in: open)
+        let tombstones = try await Self.tombstones(of: change.intent, in: open)
+        let echoes = try await Self.arrivals(of: Self.writtenPolicy, in: open)
+        let readBacks = transport.requests(.get, Self.policyPath(of: guarded)).count
+
+        // Act
+        let end = await Self.endNow(of: change, by: settings)
+        await open.close()
+
+        // Assert
+        #expect(pollsWhileAsleep == 4)
+        #expect(tombstones == 0)
+        #expect(echoes.count == 1)
+        #expect(echoes.allSatisfy { [Arrival.liveSync.rawValue, Arrival.catchUpSync.rawValue].contains($0) })
+        #expect(readBacks == 0)
+        #expect(end == .accepted)
+    }
+
     // MARK: Support
 
     /// The path of the account's `/sync`.
@@ -242,6 +349,54 @@ struct RoomSettingsFollowCompositionTests {
         }
     }
 
+    /// How long a `sync.setState` write waits for its observation before it reads the key back (`SetStateKind`).
+    static let observationDeadline = Duration.seconds(10)
+
+    /// The event the server answers a policy-server write with.
+    static let writtenPolicy = "$policy-written:fabric.test"
+
+    /// The content naming `policy.example` as the policy server, as `PolicyServerDiscovery.designation` writes it.
+    static let policyContent = #"{"via":"policy.example","public_keys":{"ed25519":"KEY"}}"#
+
+    /// `policyContent` as the server echoes it, its members in another order.
+    static let policyEchoContent = #"{"public_keys":{"ed25519":"KEY"},"via":"policy.example"}"#
+
+    /// The room's policy server before it is removed.
+    static let namedPolicyServer = SceneState(type: "m.room.policy", content: policyContent)
+
+    /// The path of `room`'s `m.room.policy`.
+    static func policyPath(of room: RoomId) -> String {
+        "/_matrix/client/v3/rooms/\(room.rawValue)/state/m.room.policy/"
+    }
+
+    /// Whether the scripted `/sync` echoes a policy-server write.
+    enum PolicyEcho {
+        /// Every `/sync` that starts after the write did carries it in the room's timeline with this content.
+        case inEveryLaterSync(String)
+        /// No `/sync` carries it.
+        case never
+    }
+
+    /// Scripts the server for a policy-server write in `room`: an empty `/sync`, so the account is online; the write
+    /// succeeds, the key reads back as `written` from then on, and `echo` says whether later syncs carry it.
+    static func scriptPolicy(_ transport: CountingTransport, in room: RoomId, written: String, echo: PolicyEcho) {
+        let path = policyPath(of: room)
+        transport.answer(.get, syncPath, status: 200, body: #"{"next_batch":"s-policy"}"#)
+        transport.answer(.put, path, status: 200, body: #"{"event_id":"\#(writtenPolicy)"}"#)
+        transport.answer(.get, path, status: 200, body: written, onceStarted: .put, path)
+        switch echo {
+        case .inEveryLaterSync(let content):
+            let event =
+                #"{"event_id":"\#(writtenPolicy)","type":"m.room.policy","state_key":"","sender":"@me:fabric.test","origin_server_ts":1700000500000,"content":\#(content)}"#
+            transport.answer(
+                .get, syncPath, status: 200,
+                body: #"{"next_batch":"s-policy-written","rooms":{"join":{"\#(room.rawValue)":{"timeline":{"events":[\#(event)],"limited":false}}}}}"#,
+                onceStarted: .put, path)
+        case .never:
+            break
+        }
+    }
+
     /// How `change` ends on what the store holds now, without waiting for a commit that might end it: the follow runs as
     /// a tracked task until it ended or parked for the window's next commit (`Activity.quiescent()`) and is then
     /// cancelled, so a follow the store cannot end yet answers `stoppedWaiting`.
@@ -291,25 +446,44 @@ struct RoomSettingsFollowCompositionTests {
         try #require(ran != nil)
     }
 
-    /// Returns once the edit `intent` settled: its `PUT` was sent, and neither its row nor its echo row is stored (which
-    /// before the `PUT` would also hold before its import), read now and after each commit of the window's feed.
-    static func untilSettled(_ intent: IntentID, in open: OpenWindow) async throws {
+    /// Returns once the write `intent` settled: its request to `path` was sent, and neither its row nor an echo row of it
+    /// is stored (which before the request would also hold before its import), read now and after each commit of the
+    /// window's feed. A row that ends failed or cancelled fails the test at once instead of leaving it waiting for a
+    /// settlement that cannot come.
+    static func untilSettled(_ intent: IntentID, writtenAt path: String, in open: OpenWindow) async throws {
         let readers = try open.scene.readers(of: open.account.key)
         let transport = open.scene.transport
-        let path = levelsPath
-        let settled = await CommitWait.until(feed: open.session.surface.feed) { () async -> Bool? in
+        let settled = await CommitWait.until(feed: open.session.surface.feed) { () async -> WriteStanding? in
             guard !transport.requests(.put, path).isEmpty else {
                 return nil
             }
-            let done = try? await readers.read { snapshot throws(StoreFailure) -> Bool in
-                guard case .noRow = try IntentRecords.header(of: intent, in: snapshot) else {
-                    return false
+            return try? await readers.read { snapshot throws(StoreFailure) -> WriteStanding? in
+                switch try IntentRecords.header(of: intent, in: snapshot) {
+                case .found(let header):
+                    return [.failed, .cancelled].contains(header.state) ? .ended(header.state) : nil
+                case .noRow:
+                    return try SharedDocumentPending.holdsEcho(of: intent, in: snapshot) ? nil : .settled
                 }
-                return try !SharedDocumentPending.holdsEcho(of: intent, in: snapshot)
             }.value
-            return done == true ? true : nil
         }
-        try #require(settled != nil)
+        try #require(settled == .settled)
+    }
+
+    /// Returns once the write `intent` waits for its observation (the server took its `PUT`), read now and after each
+    /// commit of the window's feed; a row that ends failed or cancelled first fails the test at once.
+    static func untilAwaitingObservation(_ intent: IntentID, in open: OpenWindow) async throws {
+        let readers = try open.scene.readers(of: open.account.key)
+        let state = await CommitWait.until(feed: open.session.surface.feed) { () async -> IntentState? in
+            try? await readers.read { snapshot throws(StoreFailure) -> IntentState? in
+                guard case .found(let header) = try IntentRecords.header(of: intent, in: snapshot),
+                    [.awaitingObservation, .failed, .cancelled].contains(header.state)
+                else {
+                    return nil
+                }
+                return header.state
+            }.value
+        }
+        try #require(state == .awaitingObservation)
     }
 
     /// Returns once the store holds `intent`, read now and after each commit of the window's feed: the command is in the
@@ -357,6 +531,14 @@ struct RoomSettingsFollowCompositionTests {
         }
         return try rows.map { try GapID($0) }
     }
+}
+
+/// How a wait for a write's settlement ended.
+enum WriteStanding: Sendable, Equatable {
+    /// Its request was sent and neither its row nor an echo row of it is stored.
+    case settled
+    /// Its row ended in this state instead.
+    case ended(IntentState)
 }
 
 /// The `imported_command` tombstones of one command.

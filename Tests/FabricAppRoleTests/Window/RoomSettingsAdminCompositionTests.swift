@@ -17,7 +17,9 @@ import Testing
 
 /// Room Settings' Permissions, addresses, directory listing, server ACL and policy server through the production
 /// composition (W12.2, W14.10; R041, R053, R056, R059, owner decision 2): each change is refused before queueing where
-/// the room's rules or the server forbid it, and recorded as its command otherwise.
+/// the room's rules or the server forbid it, and recorded as its command otherwise. A test reads the commands it
+/// recorded once the store holds the intent its last queued change named (`payloads(of:importedThrough:in:)`), so a
+/// change a regression refuses fails it at once instead of leaving it waiting for a command that never comes.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct RoomSettingsAdminCompositionTests {
@@ -28,13 +30,34 @@ struct RoomSettingsAdminCompositionTests {
     /// The room's address.
     static let alias = try! RoomAlias("#plans:fabric.test")
 
-    /// The payloads of the account's shared-document edits.
-    static func edits(_ open: OpenWindow, count: Int) async throws -> [SharedDocumentEdit] {
-        try await open.payloads(of: SharedDocumentEditKind<UserDocuments>.self, count: count).map(\.edit.edit)
+    /// The payloads of the account's intents of `kind`, in creation order, read once the store holds the intent of the
+    /// last of `outcomes` (in the order they were made) that queued anything, now or after the commit that imports it.
+    /// Each call returns once its commands are in the inbox, which the owner imports in the order they were recorded, so
+    /// every command recorded before that intent is in the store too: the store is read once then, and a command that
+    /// was never recorded fails the test at once instead of being waited for.
+    static func payloads<Kind: IntentKind>(of kind: Kind.Type, importedThrough outcomes: [AdminEditOutcome], in open: OpenWindow) async throws
+        -> [Kind.Payload] where Kind.Payload: Sendable
+    {
+        let queued = outcomes.compactMap { outcome -> IntentID? in
+            guard case .queued(let change) = outcome else {
+                return nil
+            }
+            return change.intent
+        }
+        if let last = queued.last {
+            try await RoomSettingsFollowCompositionTests.untilImported(last, in: open)
+        }
+        return try await open.recordedPayloads(of: kind)
+    }
+
+    /// The account's shared-document edits, read as `payloads(of:importedThrough:in:)` reads them.
+    static func edits(importedThrough outcomes: [AdminEditOutcome], in open: OpenWindow) async throws -> [SharedDocumentEdit] {
+        try await payloads(of: SharedDocumentEditKind<UserDocuments>.self, importedThrough: outcomes, in: open).map(\.edit.edit)
     }
 
     /// Promoting Carol to moderator queues the one power-level edit; giving her more than the account's own level is
-    /// refused with nothing queued.
+    /// refused with nothing queued. The store is read once the promotion's intent is in it, so a promotion that a
+    /// regression refuses fails the test at once.
     @Test func promoteMemberToModeratorQueuesThePowerLevelEditAndAGrantAboveOwnIsRefused() async throws {
         // Arrange
         let moderator = SceneState(type: "m.room.power_levels", content: #"{"users":{"@alice:fabric.test":100,"@me:fabric.test":50}}"#)
@@ -45,7 +68,7 @@ struct RoomSettingsAdminCompositionTests {
         // Act
         let above = await settings.setLevel(.user(Self.carol), to: try PowerLevel(51), in: room)
         let promoted = await settings.setLevel(.user(Self.carol), to: try PowerLevel(50), in: room)
-        let edits = try await Self.edits(open, count: 1)
+        let edits = try await Self.edits(importedThrough: [above, promoted], in: open)
         await open.close()
 
         // Assert
@@ -111,6 +134,34 @@ struct RoomSettingsAdminCompositionTests {
         #expect(passed.isEmpty)
     }
 
+    /// Removing an address while the room's addresses cannot be read (the store does not hold the room's state yet, so
+    /// whether the alias is its main address is not known) records nothing and answers that the store could not be
+    /// read: recording the removal alone could leave the room naming an address Fabric removed without its clearing.
+    @Test func aliasRemovalRecordsNothingWhileTheRoomsAddressesCannotBeRead() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, state: [0: [Self.ownPower]])
+        let settings = open.session.surface.admin.roomSettings
+        let recorder = RecordingSubmitter(settings.commands)
+        let recording = RoomSettingsAdmin(
+            user: settings.user, commands: recorder, readers: settings.readers, follower: settings.follower, directory: settings.directory,
+            sender: settings.sender)
+        let unseen = try RoomId("!unseen:fabric.test")
+        let reading = await settings.addresses(of: unseen)
+
+        // Act
+        let removed = await recording.removeAlias(Self.alias, from: unseen)
+        let recorded = recorder.commands
+        await open.close()
+
+        // Assert
+        guard case .read(.unknown) = reading else {
+            Issue.record("the unseen room's addresses read as \(reading)")
+            return
+        }
+        #expect(removed == .failed(.storage))
+        #expect(recorded.isEmpty)
+    }
+
     /// The account's room-admin commands and shared-document edits in the order the owner imported them, read once the
     /// store holds the intent `outcome` queued (now, or after the commit that imports it); none when it queued nothing.
     static func addressWork(importedThrough outcome: AdminEditOutcome, in open: OpenWindow) async throws -> [AddressWork] {
@@ -165,8 +216,8 @@ struct RoomSettingsAdminCompositionTests {
         let here = await settings.editAddresses(.setMain(Self.alias), in: room)
         let visibility = await settings.directoryVisibility(of: room)
         let listed = await settings.setDirectoryVisibility(.listed, of: room)
-        let edits = try await Self.edits(open, count: 1)
-        let admins = try await open.payloads(of: RoomAdminKind.self, count: 1).map(\.command.action)
+        let edits = try await Self.edits(importedThrough: [elsewhere, here, listed], in: open)
+        let admins = try await open.recordedPayloads(of: RoomAdminKind.self).map(\.command.action)
         await open.close()
 
         // Assert
@@ -192,7 +243,7 @@ struct RoomSettingsAdminCompositionTests {
         let own = await settings.editServerACL(.add(.deny, try ACLPattern("fabric.test")), in: open.rooms[0])
         let member = await settings.editServerACL(.add(.deny, evil), in: open.rooms[1])
         let blocked = await settings.editServerACL(.add(.deny, evil), in: open.rooms[0])
-        let edits = try await Self.edits(open, count: 1)
+        let edits = try await Self.edits(importedThrough: [own, member, blocked], in: open)
         await open.close()
 
         // Assert
@@ -225,7 +276,7 @@ struct RoomSettingsAdminCompositionTests {
         let member = await settings.policyServer(of: open.rooms[1], capabilities: current)
         let absentServer = await settings.setPolicyServer(offer, in: open.rooms[0])
         let removed = await settings.removePolicyServer(in: open.rooms[0])
-        let commands = try await open.payloads(of: SetStateKind.self, count: 1).map(\.command)
+        let commands = try await Self.payloads(of: SetStateKind.self, importedThrough: [absentServer, removed], in: open).map(\.command)
         await open.close()
 
         // Assert
@@ -259,7 +310,7 @@ struct RoomSettingsAdminCompositionTests {
             await open.close()
             return
         }
-        let commands = try await open.payloads(of: SetStateKind.self, count: 1).map(\.command)
+        let commands = try await Self.payloads(of: SetStateKind.self, importedThrough: [set], in: open).map(\.command)
         await open.close()
 
         // Assert
@@ -290,6 +341,18 @@ struct RoomSettingsAdminCompositionTests {
         }
         #expect(required.level == 50)
         #expect(!kinds.contains(SharedDocumentEditKind<UserDocuments>.id.rawValue))
+    }
+}
+
+extension OpenWindow {
+    /// Returns once the owner imported every command recorded so far: a probe recorded now through the window's own
+    /// submitter (a directory listing of the first room, which nobody answers) is imported after them, as the owner
+    /// imports commands in the order they were recorded, and its import always comes, since it is in the inbox once
+    /// `submit` returns. A test of a backend whose outcome names no intent reads the store once after this.
+    func untilEveryRecordedCommandIsImported() async throws {
+        let probe = try Command(RoomAdminCommand(.setDirectoryVisibility(rooms[0], .listed)), lane: .independent, origin: .ui)
+        let receipt = try await session.surface.commands.submit(probe)
+        try await RoomSettingsFollowCompositionTests.untilImported(IntentID(receipt.id), in: self)
     }
 }
 
