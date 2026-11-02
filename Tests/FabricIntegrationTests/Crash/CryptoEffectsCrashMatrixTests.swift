@@ -113,24 +113,9 @@ struct CryptoEffectsScenario: CrashScenario {
         ]
     }
 
-    /// The store, the account's keys and the script, the identity gate confirmed, then the first two responses, the
-    /// device queries the joins start, and the account's two messages submitted to the inbox.
+    /// The process's seeded root (`CryptoEffectsSeed`), cloned into `root`, and its script.
     func seed(_ root: URL) async throws {
-        try await PipelineOwner.createStore(at: root)
-        let made = try await CryptoEffectsScript.make(root: root)
-        script.keep(made)
-        let owner = try await EffectsOwner.open(root, script: made, answering: [.initial, .c0])
-        do {
-            try await owner.confirmIdentityGate()
-            try await owner.pipeline.sync(untilSince: CryptoEffectsScript.Token.c1.since)
-            try await owner.settle()
-            try await owner.submitOutboundMessages(made)
-            try await owner.pipeline.passesUntilQuiet()
-        } catch {
-            await owner.release()
-            throw error
-        }
-        await owner.release()
+        script.keep(try await CryptoEffectsSeed.shared.copy(into: root))
     }
 
     /// The batch and its intents, then the inbox's messages and theirs.

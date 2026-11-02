@@ -4,6 +4,7 @@ import FabricE2EE
 import FabricJSON
 import FabricStore
 import FabricSync
+import FabricTestScratch
 import FabricTestServer
 import FabricTestTime
 import FabricWork
@@ -213,6 +214,81 @@ struct CryptoEffectsScript: Sendable {
     private static func encrypted(_ event: ScriptedEvent) -> String {
         #"{"event_id":"\#(event.eventId)","type":"m.room.encrypted","sender":"\#(PipelineOwner.bob.rawValue)","origin_server_ts":\#(timestamp),"content":\#(event.content),"unsigned":{"age":1000}}"#
     }
+}
+
+/// The seeded root and script every case of C10's matrix starts from, built once per test process in the process's
+/// scratch folder: the account's store with its keys published, its identity gate confirmed, both rooms joined, the
+/// devices queried and the two messages in the inbox, and bob as that left him. Seeding takes a key upload, bob's
+/// shares and three store openings; a case's own seed clones this root instead (as `StoreTemplates` clones a store),
+/// so the cases differ only in what they kill.
+actor CryptoEffectsSeed {
+    /// The process's seed.
+    static let shared = CryptoEffectsSeed()
+
+    /// The build, once started.
+    private var building: Task<SeededEffects, any Error>?
+
+    /// The seed, built by the first caller.
+    func seeded() async throws -> SeededEffects {
+        if let building {
+            return try await building.value
+        }
+        let build = Task { try await Self.build() }
+        building = build
+        return try await build.value
+    }
+
+    /// Copies the seeded root's files into the empty folder `root`, leaving out `-shm` and `.lock` files as a kill's
+    /// clone does, and returns the script.
+    func copy(into root: URL) async throws -> CryptoEffectsScript {
+        let seed = try await seeded()
+        try Self.clone(seed.root, into: root)
+        return seed.script
+    }
+
+    /// Copies `source`'s files into `root`, then deletes the copies' `-shm` and `.lock` files.
+    private static func clone(_ source: URL, into root: URL) throws {
+        let manager = FileManager.default
+        for item in try manager.contentsOfDirectory(at: source, includingPropertiesForKeys: nil) {
+            try manager.copyItem(at: item, to: root.appending(path: item.lastPathComponent))
+        }
+        guard let walker = manager.enumerator(at: root, includingPropertiesForKeys: nil) else {
+            return
+        }
+        for case let file as URL in walker where file.pathExtension == "lock" || file.lastPathComponent.hasSuffix("-shm") {
+            try manager.removeItem(at: file)
+        }
+    }
+
+    /// The store, the account's keys and the script, the identity gate confirmed, then the first two responses, the
+    /// device queries the joins start, and the account's two messages submitted to the inbox.
+    private static func build() async throws -> SeededEffects {
+        let root = try TestScratch.processFolder().appending(path: "crypto-effects-seed-\(UUID().uuidString.prefix(8))", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try await PipelineOwner.createStore(at: root)
+        let script = try await CryptoEffectsScript.make(root: root)
+        let owner = try await EffectsOwner.open(root, script: script, answering: [.initial, .c0])
+        do {
+            try await owner.confirmIdentityGate()
+            try await owner.pipeline.sync(untilSince: CryptoEffectsScript.Token.c1.since)
+            try await owner.settle()
+            try await owner.submitOutboundMessages(script)
+            try await owner.pipeline.passesUntilQuiet()
+        } catch {
+            await owner.release()
+            throw error
+        }
+        await owner.release()
+        return SeededEffects(root: root, script: script)
+    }
+}
+
+/// A seeded root and its script.
+struct SeededEffects: Sendable {
+    /// The root, never written after the seed.
+    let root: URL
+    /// The script it was seeded with.
+    let script: CryptoEffectsScript
 }
 
 /// The script one matrix seeds and every incarnation serves: set once by the seed, read by each incarnation.
