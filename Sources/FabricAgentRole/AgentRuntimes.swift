@@ -53,7 +53,7 @@ package struct AgentRuntimes: AgentRuntimeFactory {
     package func start() async throws(AgentStartFailure) -> any AgentRuntimeHandle {
         let runtime = try Self.runtime(of: parts, safetyPasses: safetyPasses)
         await accounts.switchTo(ProcessAccess.Episode(accounts: runtime.accounts, sender: runtime.environment.network.sender))
-        return ProcessRuntimeHandle(runtime: runtime)
+        return ProcessRuntimeHandle(runtime: runtime, access: accounts)
     }
 
     /// The data migrations `job` asks for.
@@ -115,15 +115,18 @@ package struct AgentRuntimes: AgentRuntimeFactory {
 struct ProcessRuntimeHandle: AgentRuntimeHandle {
     /// The runtime.
     let runtime: ProcessRuntime
+    /// The process's access, idle again once the episode's runtime ended.
+    let access: ProcessAccess
 
     /// Applies the standing's ownership plan to the runtime's coordinator.
     func apply(_ plan: OwnershipPlan) async {
         await runtime.apply(plan)
     }
 
-    /// Runs until stopped and every lease ended.
+    /// Runs until stopped and every lease ended; senders then wait for the next episode.
     func run() async {
         await runtime.run()
+        await access.episodeEnded()
     }
 
     /// Yields every account as a `SIGTERM` stop does.
