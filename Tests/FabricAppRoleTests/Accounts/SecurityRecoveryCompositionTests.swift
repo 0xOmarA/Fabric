@@ -250,7 +250,7 @@ struct SecurityRecoveryCompositionTests {
         let device = OwnDevice(user: surface.account.userId, device: surface.account.deviceId, account: surface.key)
         let operations = OwnerOperations(
             owner: surface.owner, readers: surface.readers, feed: surface.feed,
-            context: UIAContext(homeserver: surface.account.homeserver, user: .user(surface.account.userId.rawValue)))
+            context: UIAContext(homeserver: surface.account.homeserver, user: .user(surface.account.userId.rawValue)), opener: RecordedPages())
         return SecurityGateway(
             device: device, owner: surface.owner, readers: surface.readers, operations: operations, commands: surface.commands,
             verify: { _ in .stoppedWaiting })

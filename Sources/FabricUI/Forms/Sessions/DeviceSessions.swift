@@ -118,6 +118,7 @@ nonisolated package struct DeviceSessions: DeviceManaging {
         case .ended(.failed(let reason)): .failed(ConnectionNotice(reason))
         case .ended(.parked(.accountRestricted)): .failed(.accountRestricted(await restrictions.currentRestriction()))
         case .ended(.parked): .failed(.sessionNeedsAttention)
+        case .ended(.authenticationUnavailable(let impasse)): .failed(.authenticationUnavailable(impasse))
         case .notOwned, .storeUnreadable: .failed(.internalFault)
         }
     }
