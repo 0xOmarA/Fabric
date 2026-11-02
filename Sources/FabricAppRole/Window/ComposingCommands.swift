@@ -52,7 +52,7 @@ package final class ComposingCommands: ComposingSignalSink {
                         Log.ui.notice("a typing notification was not recorded: \(String(describing: error), privacy: .public)")
                     }
                 case .recorded(let waiting):
-                    waiting.resume()
+                    _ = waiting.resume(returning: ())
                 }
             }
         }
@@ -103,9 +103,9 @@ package final class ComposingCommands: ComposingSignalSink {
     /// Returns once every typing command queued so far went to the inbox, recorded or refused: the commands are handed
     /// over in order, so this waits behind them on the same queue.
     package func recorded() async {
-        await withCheckedContinuation { (waiting: CheckedContinuation<Void, Never>) in
-            if case .terminated = queue.yield(.recorded(waiting)) {
-                waiting.resume()
+        await TrackedContinuation.wait { (resumer: TrackedResumer<Void, Never>) in
+            if case .terminated = queue.yield(.recorded(resumer)) {
+                _ = resumer.resume(returning: ())
             }
         }
     }
@@ -128,6 +128,6 @@ package final class ComposingCommands: ComposingSignalSink {
 private enum TypingQueueEntry: Sendable {
     /// A typing command to submit.
     case command(SetTypingCommand)
-    /// A wait to end once every entry before it was handled.
-    case recorded(CheckedContinuation<Void, Never>)
+    /// A wait to end once every entry before it was handled; the submitting task, a tracked one, resumes it.
+    case recorded(TrackedResumer<Void, Never>)
 }
