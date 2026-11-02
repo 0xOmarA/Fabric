@@ -45,8 +45,9 @@ package indirect enum RichBlock: Sendable, Hashable {
     case details(summary: [RichInline], body: [RichBlock])
     /// `hr`.
     case rule
-    /// `div data-mx-maths`: the LaTeX source and the sender's HTML fallback; the timeline shows the fallback, or the
-    /// source in monospace when the fallback shows nothing (`MathsDisplay`).
+    /// `div data-mx-maths`: the LaTeX source and the sender's HTML fallback; the timeline typesets the source, or,
+    /// when the typesetter cannot set it, shows the fallback, or the source in monospace when the fallback shows
+    /// nothing (`MathsDisplay`).
     case maths(source: UserText, fallback: [RichBlock])
 }
 
