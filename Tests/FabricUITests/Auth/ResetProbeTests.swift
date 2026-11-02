@@ -39,9 +39,11 @@ struct ResetProbeTests {
         return ProbeHarness(model: model, backend: backend)
     }
 
-    /// The methods page of the password server with the reset as `answer` left it.
+    /// The methods page of the password server with the reset as `answer` left it and registration open, as the
+    /// scripted registration probe answers.
     nonisolated private static func page(_ answer: ResetProbeAnswer, gaveUp: Bool = false) -> SignInOptions {
         SignInOptions(passwordServer).applying(answer, gaveUp: gaveUp)
+            .applying(registration: .offered(ScriptedSignInBackend.openRegistration), gaveUp: false)
     }
 
     /// How far each sleep parked on `time`'s continuous clock lies ahead, shortest first.

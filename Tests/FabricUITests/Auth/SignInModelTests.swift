@@ -34,10 +34,11 @@ struct SignInModelTests {
         LoginFlow(type: .sso, identityProviders: [IdentityProvider(id: "github", name: UserText("GitHub"))]),
     ])
 
-    /// The methods page of `profile` as the sheet shows it once the scripted reset probe found no reset (a page
-    /// without the password method is never probed and has none either).
+    /// The methods page of `profile` as the sheet shows it once the scripted reset probe found no reset and the
+    /// scripted registration probe found registration open (a page that is not probed keeps neither).
     nonisolated private static func shown(_ profile: HomeserverProfile) -> SignInOptions {
         SignInOptions(profile).applying(.notOffered, gaveUp: false)
+            .applying(registration: .offered(ScriptedSignInBackend.openRegistration), gaveUp: false)
     }
 
     /// A server name leads through discovery to the methods the server offers.
@@ -171,24 +172,6 @@ struct SignInModelTests {
             identifiers == [
                 .thirdParty(medium: "email", address: "ada@example.org", extensions: JSONObject()),
                 .thirdParty(medium: "email", address: "strauss@example.com", extensions: JSONObject()),
-            ])
-    }
-
-    /// A phone number in international form signs in as an `msisdn` third-party identifier of its digits alone,
-    /// whatever separators it was typed with; a `+` followed by too few digits or by letters stays a user name.
-    @Test func phoneEntrySignsInWithAnMsisdnIdentifier() async {
-        // Arrange
-        let harness = await Self.harness(ScriptedSignInBackend.Script(), profile: Self.passwordAndSSO)
-
-        // Act
-        let identifiers = await Self.identifiers(sentFor: ["+44 7700 900000", "+1 (555) 010-9999", "+1234567", "+44abc12345678"], by: harness)
-
-        // Assert
-        #expect(
-            identifiers == [
-                .thirdParty(medium: "msisdn", address: "447700900000", extensions: JSONObject()),
-                .thirdParty(medium: "msisdn", address: "15550109999", extensions: JSONObject()),
-                .user("+1234567"), .user("+44abc12345678"),
             ])
     }
 

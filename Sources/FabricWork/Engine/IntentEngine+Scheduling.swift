@@ -23,6 +23,7 @@ extension IntentEngine {
             Log.intents.error("intent engine could not read the store: \(String(describing: error), privacy: .public)")
             return
         }
+        statistics.read(rows: snapshot.headers.count, steps: snapshot.statementSteps)
         guard !Task.isCancelled else {
             return
         }
@@ -30,7 +31,7 @@ extension IntentEngine {
         let touched = EngineSnapshotReader.touched(snapshot.watches, by: pendingChanges)
         pendingChanges = DirtySet()
         let schedule = LaneSchedule(snapshot)
-        var slots = SlotUsage(tracking.values)
+        var slots = SlotUsage(tracking.values, counting: &statistics)
         for header in snapshot.headers {
             guard case .known(let registered, let placement) = kinds.compatibility(of: header) else {
                 continue
@@ -66,11 +67,13 @@ extension IntentEngine {
             }
         }
         seen.formUnion(live)
+        statistics.visited(trackingEntries: tracking.count)
         let busy = checking.union(controlled).union(
             tracking.compactMap { id, entry in
                 guard case .running = entry.activity else { return nil }
                 return id
             })
+        statistics.visited(trackingEntries: tracking.count)
         for id in tracking.keys.filter({ !live.contains($0) && !busy.contains($0) }) {
             tracking[id] = nil
         }
@@ -186,6 +189,7 @@ extension IntentEngine {
         mailbox: EngineMailbox, group: inout TrackedDiscardingTaskGroup
     ) {
         tracking[header.id]?.activity = .running(slot)
+        statistics.started()
         let plan = StepPlan(
             header: header, kind: registered, action: action, localAttempt: tracking[header.id]?.localAttempt ?? .first)
         let runner = runner

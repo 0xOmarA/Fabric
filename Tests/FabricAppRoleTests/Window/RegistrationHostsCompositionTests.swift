@@ -55,9 +55,11 @@ struct RegistrationHostsCompositionTests {
         let tokenRequests = try scene.transport.requests(.post, Self.requestTokenPath).map {
             try RegistrationTermsCompositionTests.object($0.body)
         }
-        let registrations = try scene.transport.requests(.post, RegistrationTermsCompositionTests.registerPath).map {
+        let sentToRegister = try scene.transport.requests(.post, RegistrationTermsCompositionTests.registerPath).map {
             try RegistrationTermsCompositionTests.object($0.body)
         }
+        let probe = sentToRegister.first
+        let registrations = sentToRegister.dropFirst()
         let end = await scene.quit(composition, run: run)
 
         // Assert
@@ -73,6 +75,7 @@ struct RegistrationHostsCompositionTests {
         #expect(submissions.first?["sid"] == "sid-7")
         #expect(submissions.first?["token"] == "123456")
         #expect(secret != nil && submissions.first?["client_secret"] == secret)
+        #expect(probe == [:])
         #expect(registrations.count == 2)
         guard case .object(let auth)? = registrations.last?["auth"] else {
             Issue.record("the second /register carried no auth object")
@@ -116,7 +119,8 @@ struct RegistrationHostsCompositionTests {
 
     /// Scripts discovery of `example.org` (the `.well-known` document, the identity server's status check, `/versions`,
     /// the metadata and a password-only `GET /login`) and a registration whose one flow is `[m.login.msisdn]` in session
-    /// `phone-session`: the token request answers `sid-7` with `submitURL`, the code submission succeeds, and the second
+    /// `phone-session`, which it answers to the methods page's registration probe and to the form's first request: the
+    /// token request answers `sid-7` with `submitURL`, the code submission succeeds, and the form's second
     /// `POST /register` creates the account.
     static func scriptServer(on transport: CountingTransport, submitURL: String) {
         transport.answer(.get, "/.well-known/matrix/client", status: 200, body: wellKnown)
@@ -126,9 +130,9 @@ struct RegistrationHostsCompositionTests {
         transport.answer(.get, "/_matrix/client/v3/login", status: 200, body: #"{"flows":[{"type":"m.login.password"}]}"#)
         transport.answer(.get, "/_matrix/client/v3/register/available", status: 200, body: #"{"available":true}"#)
         transport.answer(.post, RegistrationTermsCompositionTests.registerPath, status: 200, body: RegistrationTermsCompositionTests.created)
-        transport.answerOnce(
-            .post, RegistrationTermsCompositionTests.registerPath, status: 401,
-            body: #"{"session":"phone-session","flows":[{"stages":["m.login.msisdn"]}],"params":{}}"#)
+        let challenge = #"{"session":"phone-session","flows":[{"stages":["m.login.msisdn"]}],"params":{}}"#
+        transport.answerOnce(.post, RegistrationTermsCompositionTests.registerPath, status: 401, body: challenge)
+        transport.answerOnce(.post, RegistrationTermsCompositionTests.registerPath, status: 401, body: challenge)
         transport.answer(.post, requestTokenPath, status: 200, body: #"{"sid":"sid-7","submit_url":"\#(submitURL)"}"#)
         transport.answer(.post, path(of: submitURL), status: 200, body: #"{"success":true}"#)
     }

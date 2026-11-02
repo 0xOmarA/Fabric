@@ -142,7 +142,8 @@ final class AppSurfaceScenario {
 
     /// The password sign-in on the main actor, where the sheet's model lives.
     private static func passwordSignIn(_ user: TestAccount, at homeserver: HomeserverURL, environment: RuntimeEnvironment) async -> SignInState {
-        let signIn = SignInComposition(environment: environment, authenticator: NoBrowser(), deviceName: SignInComposition.deviceName, created: { _ in })
+        let signIn = SignInComposition(environment: environment, authenticator: NoBrowser(), deviceName: SignInComposition.deviceName, locale: Locale(identifier: "en_US_POSIX"),
+            created: { _ in })
         signIn.model.submitServer(homeserver.baseText)
         _ = await settled(signIn.model)
         signIn.model.signIn(user: user.userID.rawValue, password: user.password)
