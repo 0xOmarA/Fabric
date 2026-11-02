@@ -26,6 +26,9 @@
 #   rescaled           a deterministic test rewritten at a smaller scale whose name stated the old scale: the
 #                      replacement keeps its claim and oracle (TESTING.md rule 8) under a name that states the new one
 #   dead-support       a test of support code deleted with the tests it served
+#   split              one slow test whose single body held a thread for seconds, deleted for several fast tests under
+#                      new names that together assert at least what it asserted (TESTING.md rules 6 and 8); its line
+#                      names every replacement
 #   retired-gate       a test of the FabricBench baseline gate (`bench.sh --compare`, `--record`, ScenarioGate), which
 #                      owner decision 18 retired for the release report (P-BENCH-REPORT)
 #   flaky              passed and failed on one tree of develop or a merge base, or on a branch tree whose changes do
@@ -218,10 +221,11 @@ FabricNotifyTests.FinalSegmentFootprintTests/finalSegmentRankingKeepsOnlyCandida
 FabricNotifyTests.RingLedgerTests/lateKeyRingAfterItsPlaceholderEndsFromTheInvitesReceipt | wall-clock-wait | e15803ce | pending U-NOTIFY
 FabricPlatformTests.BundleBuildReaderTests/watchNoticesARemovedAndReplacedBundle | wall-clock-wait | e15803ce | pending C-APP
 FabricPlatformTests.LogExportTests/logExportStreamsBothProcessesAndScansSecrets | wall-clock-wait | e15803ce | pending U-MISC
-FabricPresentationTests.SessionModelTests/confirmedRemovalHandsOneConsentForTheAccountToTheJournal | wall-clock-wait | e15803ce | pending U-PRES
-FabricPresentationTests.SessionModelTests/dismissingDeviceRevokedSheetDeletesNothing | wall-clock-wait | e15803ce | pending U-PRES
-FabricPresentationTests.SessionModelTests/keychainUnavailableShowsWaitingStateWithoutSignIn | wall-clock-wait | e15803ce | pending U-PRES
-FabricPresentationTests.TimelineFootprintTests/openingAndClosing100RoomsReturnsToBaselineFootprint | flaky | 1f7755f8 | pending U-PRES
+FabricPresentationTests.RoomPreviewModelTests/failedPollKeepsTheEventsAndTriesAgainAfterAPause | scheduler-race | 996ba622 | replaced-by FabricPresentationTests.RoomPreviewModelTests/failedPollShowsTheKeptEventsWhileItsGrowingPauseRunsOnTheManualClock
+FabricPresentationTests.SessionModelTests/confirmedRemovalHandsOneConsentForTheAccountToTheJournal | wall-clock-wait | e15803ce | replaced-by FabricPresentationTests.ManualCustodySessionModelTests/confirmedRemovalOnManualCustodyHandsTheJournalOneConsentForTheAccount
+FabricPresentationTests.SessionModelTests/dismissingDeviceRevokedSheetDeletesNothing | wall-clock-wait | e15803ce | replaced-by FabricPresentationTests.ManualCustodySessionModelTests/dismissingTheRevokedDeviceSheetOnManualCustodyDeletesNothing
+FabricPresentationTests.SessionModelTests/keychainUnavailableShowsWaitingStateWithoutSignIn | wall-clock-wait | e15803ce | replaced-by FabricPresentationTests.ManualCustodySessionModelTests/unreadableSealingKeyOnManualCustodyShowsWaitingStateWithoutSignIn
+FabricPresentationTests.TimelineFootprintTests/openingAndClosing100RoomsReturnsToBaselineFootprint | flaky | 1f7755f8 | replaced-by FabricPresentationTests.TimelineReleaseTests/closingTwelveTimelinesReleasesEveryModelAndKeepsEachCacheAtItsRoomBound
 FabricRichTextTests.MarkdownShortcutTests/hundredKilobytesOfDelimitersTypeInBoundedTime | stopwatch-budget | e15803ce | pending U-MISC
 FabricRuntimeTests.AccountReportsTests/changesBetweenOpeningAndRunningAreDelivered | wall-clock-wait | e15803ce | pending U-RT-UNIT
 FabricRuntimeTests.AccountSearchDamageTests/damageReportedWhileNotOwnedHereWritesNothing | wall-clock-wait | e15803ce | pending U-RT-UNIT
@@ -481,6 +485,7 @@ FabricToolingTests.RunnerSuiteSelectionTests/longSuiteRunsTheTransferAloneInTheS
 FabricToolingTests.RunnerSuiteSelectionTests/targetSuiteKeepsTestsMentioningLongAndDropsItsLongSuites | dead-support | f730e712 | replaced-by FabricToolingTests.RunnerSuiteSelectionTests/targetSuiteKeepsEveryTestMentioningLong
 FabricToolingTests.RunnerSuiteSelectionTests/unitSuiteKeepsLibraryTestsMentioningLong | dead-support | f730e712 | replaced-by FabricToolingTests.RunnerSuiteSelectionTests/unitSuiteKeepsEveryLibraryTestMentioningLong
 FabricToolingTests.RunnerTemporaryFolderTests/runnerDetachesAVolumeAKilledTestLeftMountedAndDeletesItsFolder | scheduler-race | e15803ce | pending U-TOOLING
+FabricUITests.ComponentGalleryTests/componentGalleryRendersEveryStateInFourAppearances | split | 8cf27cac | replaced-by FabricUITests.ComponentGalleryTests/gallerySidecarHoldsEveryStateWithItsEdgesFillsAndSwatches, FabricUITests.ComponentGalleryTests/everyGalleryCellDrawsOverItsAppearancesBackground, FabricUITests.ComponentGalleryTests/galleryFileIsAnSRGBPNGAtScaleTwoBesideItsSidecar, FabricUITests.ComponentGalleryTests/galleryBandsStackIntoTheWholeSheet, FabricUITests.ComponentGalleryTests/galleryBandHidesNothingThatDrawsIntoIt
 FabricUITests.ComposerBudgetTests/typingStaysWithinItsKeystrokeBudget | stopwatch-budget | e15803ce | pending P-LATENCY-UI
 FabricUITests.CreateRoomAndInviteTests/createdRoomEndsInItsIdentity | wall-clock-wait | e15803ce | pending U-UI-WAITS
 FabricUITests.CreateRoomAndInviteTests/everyPersonGetsAResultAndOneRefusalHidesNoOther | wall-clock-wait | e15803ce | pending U-UI-WAITS

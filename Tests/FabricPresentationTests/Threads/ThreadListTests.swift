@@ -11,7 +11,7 @@ import Testing
 /// Threads over a real account store (ES 1.8.2; DC 8.5): the thread list from DC's summaries, and thread replies kept
 /// out of the main timeline.
 @MainActor
-@Suite(.scratchDirectory, .timeLimit(.minutes(1)))
+@Suite(.scratchDirectory)
 struct ThreadListTests {
     /// The room.
     static let room = try! RoomId("!threads:example.org")

@@ -7,6 +7,8 @@ import FabricPresentation
 import FabricRuntime
 import FabricStore
 import FabricTestScratch
+import FabricTestStore
+import FabricTestTime
 import FabricWork
 import Foundation
 import Synchronization
@@ -17,6 +19,12 @@ import Synchronization
 ///
 /// Session models under test read it through the production `RegistrySessionFacts`, so the credential read, the
 /// custody check and the registry are EI's own code.
+///
+/// Every custodian measures its Keychain deadlines (`.launch` is 50 ms) on `custodyClock`, a manual time source
+/// nothing advances: a custody check always ends with the in-memory Keychain's answer, never with a deadline that a
+/// busy machine let pass (FabricAccountTests covers the deadline itself). The store is cloned from the process's
+/// template (`StoreTemplates`), and the steps that open SQLite run `@concurrent`, off the main actor the session
+/// tests run on.
 struct SessionFixture: Sendable {
     /// The account's user.
     static let me = try! UserId("@me:example.org")
@@ -35,21 +43,24 @@ struct SessionFixture: Sendable {
     let registry: AccountRegistry
     /// The process signals.
     let signals: TestSignals
+    /// The clocks of every custodian's Keychain deadlines, which nothing advances.
+    let custodyClock: ManualTimeSource
 
-    /// A signed-in account under a scratch root.
-    static func signedIn() async throws -> SessionFixture {
+    /// A signed-in account under a scratch root, made off the main actor.
+    @concurrent static func signedIn() async throws -> SessionFixture {
         let paths = FabricPaths(root: try TestScratch.newFolder(named: "session"))
         let account = try AccountKey(UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased())
         let keychain = TestKeychain()
         let namespace = KeychainNamespace.testRun("w102-\(UUID().uuidString.prefix(8))")
         let signals = TestSignals()
+        let custodyClock = ManualTimeSource()
         let registry = try await AccountRegistry.open(paths, writer: .app, profile: .host, signals: signals)
         let store = StoreLocation(root: paths, account: account)
         let modules = try AccountComposition.accountModules()
-        let storeID = try AccountStoreFile.create(store, modules: modules, creator: .app)
+        let storeID = try await StoreTemplates.createAccountStore(store, modules: modules, creator: .app)
         let key = (0..<32).map { _ in UInt8.random(in: 0...255) }
         keychain.place(namespace.sealingKeyItem(account), bytes: [1] + storeID.bytes + key + Array(repeating: 0, count: 8))
-        let custodian = KeyCustodian(backend: keychain, namespace: namespace, time: .system)
+        let custodian = KeyCustodian(backend: keychain, namespace: namespace, time: custodyClock.timeSource)
         let host = FixedHost()
         let lease = try await FileLeaseAcquirer(modules: modules).acquire(store, as: .app, wait: .immediate)
         let writer = try FencedWriter(store: store, lease: lease, registry: .empty, sealing: custodian.sealingKey(for: account), feed: ChangeFeed())
@@ -77,7 +88,8 @@ struct SessionFixture: Sendable {
         else {
             throw SessionFixtureError.registry
         }
-        return SessionFixture(paths: paths, account: account, keychain: keychain, namespace: namespace, registry: registry, signals: signals)
+        return SessionFixture(
+            paths: paths, account: account, keychain: keychain, namespace: namespace, registry: registry, signals: signals, custodyClock: custodyClock)
     }
 
     /// Moves the registry row to `stage`.
@@ -90,9 +102,10 @@ struct SessionFixture: Sendable {
     }
 
     /// A relaunched process's session facts: a fresh custodian, reader pool and credential store with the account
-    /// attached, before any custody check of this process published the sealing key, reading `restrictions`.
-    func relaunch(restrictions: RestrictionBoard = RestrictionBoard()) throws -> RelaunchedProcess {
-        let custodian = KeyCustodian(backend: keychain, namespace: namespace, time: .system)
+    /// attached, before any custody check of this process published the sealing key, reading `restrictions`. Opens the
+    /// readers off the main actor.
+    @concurrent func relaunch(restrictions: RestrictionBoard = RestrictionBoard()) async throws -> RelaunchedProcess {
+        let custodian = KeyCustodian(backend: keychain, namespace: namespace, time: custodyClock.timeSource)
         let credentials = CredentialStore(registry: registry)
         let readers = try ReaderPool(
             store: StoreLocation(root: paths, account: account), connections: ReaderCount(1), profile: .host, sealing: custodian.sealingKey(for: account))
@@ -102,8 +115,8 @@ struct SessionFixture: Sendable {
     }
 
     /// The SHA-256 of every data file under the account's directory, by name: the databases and their write-ahead
-    /// logs, not the `-shm` index SQLite rebuilds at every open, nor lock files.
-    func storeDigests() throws -> [String: String] {
+    /// logs, not the `-shm` index SQLite rebuilds at every open, nor lock files. Reads the files off the main actor.
+    @concurrent func storeDigests() async throws -> [String: String] {
         let folder = StoreLocation(root: paths, account: account).paths.store.deletingLastPathComponent()
         var digests: [String: String] = [:]
         for name in try FileManager.default.contentsOfDirectory(atPath: folder.path(percentEncoded: false)).sorted()
@@ -122,9 +135,12 @@ struct SessionFixture: Sendable {
         keychain.value(of: namespace.sealingKeyItem(account))
     }
 
-    /// A commit context.
+    /// The clock commit contexts read: nothing advances it, so every fixture commit carries the same instant.
+    static let clock = ManualClock()
+
+    /// A commit context at the fixture clock's instant.
     static var context: CommitContext {
-        let now = ContinuousClock.now
+        let now = clock.continuousInstant
         return CommitContext(attention: .none, now: now, receivedAt: now)
     }
 }
