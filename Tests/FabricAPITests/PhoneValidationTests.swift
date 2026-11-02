@@ -2,8 +2,8 @@ import FabricAPI
 import FabricJSON
 import Testing
 
-/// The values of the native `m.login.msisdn` stage: the typed number, where the code of the text goes, the resend
-/// attempt and the `submit_url` request (spec `registration.yaml` `requestTokenToRegisterMSISDN`,
+/// The values of the native `m.login.msisdn` stage: the typed number, how the code of the text is confirmed, the
+/// resend attempt and the `submit_url` request (spec `registration.yaml` `requestTokenToRegisterMSISDN`,
 /// `request_token_response.yaml` `submit_url`, Identity Service `POST /validate/msisdn/submitToken`).
 struct PhoneValidationTests {
     /// A typed number keeps its digits without surrounding space and an upper-cased two-letter country; a
@@ -29,29 +29,24 @@ struct PhoneValidationTests {
         #expect(empty.failure == .numberEmpty)
     }
 
-    /// No `submit_url` means the server validates on its own; an `https` one, or `http` to a local host, takes the
-    /// code; plain `http` to a public host, another scheme or a relative text is refused, so the code and the client
-    /// secret never travel in clear over the internet.
-    @Test func submitURLDecidesWhereTheCodeGoes() throws {
+    /// How the user completes a text's validation is read from the session alone: a session whose token answer named
+    /// a `submit_url` takes a typed code, one without validates on the server's side; the address itself is only the
+    /// session's, which no other value of the stage repeats.
+    @Test func phoneCodeIsReadFromTheSessionsSubmitURL() throws {
         // Arrange
-        let secure = "https://id.example.org/_matrix/identity/v2/validate/msisdn/submitToken"
-        let local = "http://127.0.0.1:8008/_matrix/client/unstable/add_threepid/msisdn/submit_token"
+        let number = try PhoneNumber(country: "GB", number: "07700900123")
+        let url = try EndpointURL("https://matrix.example.org/_matrix/client/unstable/add_threepid/msisdn/submit_token")
+        let typed = ThreePidValidation(sid: "sid", clientSecret: "secret", submitURL: url)
+        let followed = ThreePidValidation(sid: "sid", clientSecret: "secret", submitURL: nil)
 
         // Act
-        let absent = PhoneCodeDestination(submitURL: nil)
-        let https = PhoneCodeDestination(submitURL: secure)
-        let loopback = PhoneCodeDestination(submitURL: local)
-        let publicHTTP = PhoneCodeDestination(submitURL: "http://id.example.org/submitToken")
-        let otherScheme = PhoneCodeDestination(submitURL: "ftp://id.example.org/submitToken")
-        let relative = PhoneCodeDestination(submitURL: "/submitToken")
+        let withURL = PhoneValidation(number: number, session: typed, sendAttempt: 1)
+        let withoutURL = PhoneValidation(number: number, session: followed, sendAttempt: 1)
 
         // Assert
-        #expect(absent == .serverValidates)
-        #expect(https == .submitURL(try EndpointURL(secure)))
-        #expect(loopback == .submitURL(try EndpointURL(local)))
-        #expect(publicHTTP == nil)
-        #expect(otherScheme == nil)
-        #expect(relative == nil)
+        #expect(withURL.code == .submitURL)
+        #expect(withURL.session.submitURL == url)
+        #expect(withoutURL.code == .serverValidates)
     }
 
     /// A resend sends the next `send_attempt`, so the server texts again; the largest attempt stays put instead of
@@ -59,11 +54,11 @@ struct PhoneValidationTests {
     @Test func resendSendsTheNextAttemptAndStopsAtTheLargest() throws {
         // Arrange
         let number = try PhoneNumber(country: "US", number: "2025550123")
-        let session = ThreePidValidation(sid: "sid", clientSecret: "secret")
+        let session = ThreePidValidation(sid: "sid", clientSecret: "secret", submitURL: nil)
 
         // Act
-        let second = PhoneValidation(number: number, session: session, sendAttempt: 1, code: .serverValidates).nextSendAttempt
-        let last = PhoneValidation(number: number, session: session, sendAttempt: .max, code: .serverValidates).nextSendAttempt
+        let second = PhoneValidation(number: number, session: session, sendAttempt: 1).nextSendAttempt
+        let last = PhoneValidation(number: number, session: session, sendAttempt: .max).nextSendAttempt
 
         // Assert
         #expect(second == 2)

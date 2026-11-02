@@ -152,7 +152,8 @@ enum SessionSignIn: Sendable {
                 throw SessionSignInError.noRegistrationToken
             }
             return try await flows.register(
-                username: "carol\(UUID().uuidString.prefix(8).lowercased())", password: Passphrase("carol-secret"), on: homeserver,
+                username: "carol\(UUID().uuidString.prefix(8).lowercased())", password: try StrongPassword("Carol-secret-1"),
+                on: ValidationHosts(homeserver: homeserver, identityServer: nil, issuer: nil),
                 responder: RegistrationTokenResponder(token: String(match.output.1)))
         }
     }

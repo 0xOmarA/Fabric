@@ -47,7 +47,6 @@ Tests/FabricIntegrationTests/AccountLifecycle/AccountDepartureIntegrationTests.s
 Tests/FabricIntegrationTests/AccountLifecycle/AccountDepartureIntegrationTests.swift:signOutEverywhereRefusesEveryTokenAndEntersTheLogoutJournal  # I-QUIRKS: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/AccountLifecycle/AccountOperationIntegrationTests.swift:crossSigningResetKilledAfterUia401ResumesToCompletion  # I-QUIRKS: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/AccountLifecycle/AccountOperationIntegrationTests.swift:deviceReadShowsTheRenameAndAnUnknownDeviceIsNotFound  # I-QUIRKS: per-test time limit; the watchdog is the hang guard
-Tests/FabricIntegrationTests/AccountLifecycle/AccountOperationIntegrationTests.swift:passwordChangeKeepsOtherSessions  # I-QUIRKS: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/AccountLifecycle/AccountOperationIntegrationTests.swift:passwordResetTokenRequestsAnswerTypedErrorsFromTuwunel  # I-QUIRKS: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/AccountLifecycle/AccountOperationIntegrationTests.swift:profileEditsAndRenameApplyInOrder  # I-QUIRKS: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/AccountLifecycle/AccountOperationIntegrationTests.swift:wrongPasswordRepromptsThenDeviceDeletionIsReadBack  # I-QUIRKS: per-test time limit; the watchdog is the hang guard

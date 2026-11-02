@@ -117,8 +117,9 @@ package enum UIAAnswer: Sendable, Equatable {
     case emailConfirmed
     /// The number to validate (`collectPhoneNumber`).
     case phoneNumber(PhoneNumber)
-    /// The code of the text message (`awaitPhoneValidation` whose code goes to a `submit_url`).
-    case phoneCode(String)
+    /// The code of the text message as the user typed it (`awaitPhoneValidation` whose code goes to a `submit_url`):
+    /// not empty and at most 255 code points, passed on unmodified like every validation code.
+    case phoneCode(ValidationCode)
     /// The user followed the text message (`awaitPhoneValidation` whose server validates on its own).
     case phoneConfirmed
     /// Send the text message again (`awaitPhoneValidation`).

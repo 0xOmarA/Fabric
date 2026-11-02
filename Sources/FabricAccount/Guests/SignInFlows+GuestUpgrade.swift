@@ -184,7 +184,7 @@ private final class StageCounter: Sendable {
 /// The upgrade answers no email stage.
 private struct UpgradeEmailTokens: UIAEmailTokens {
     /// Refuses.
-    func requestToken(address: String, clientSecret: String) async throws(NetworkFailure) -> String {
+    func requestToken(address: String, clientSecret: String) async throws(NetworkFailure) -> ThreePidValidation {
         throw .rejected(.threepidMediumNotSupported, status: 400)
     }
 }

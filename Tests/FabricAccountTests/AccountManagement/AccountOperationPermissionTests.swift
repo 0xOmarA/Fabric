@@ -34,7 +34,7 @@ struct AccountOperationPermissionTests {
         // Act
         let ends = [
             try await password.sendToEnd(
-                AccountOperationPayload(ChangePasswordOperation(newPassword: Passphrase("new"), otherSessions: .keep)),
+                AccountOperationPayload(ChangePasswordOperation(newPassword: try StrongPassword("New-pass-1"), otherSessions: .keep)),
                 through: AccountOperationKind(context: password.context)),
             try await contacts.sendToEnd(
                 AccountOperationPayload(AdministrativeContactOperation.add(ValidatedContact(sid: "s", clientSecret: "c"))),
@@ -127,7 +127,7 @@ struct AccountOperationPermissionTests {
 
         // Act
         let end = try await fixture.sendToEnd(
-            AccountOperationPayload(ChangePasswordOperation(newPassword: Passphrase("new"), otherSessions: .keep)), through: kind)
+            AccountOperationPayload(ChangePasswordOperation(newPassword: try StrongPassword("New-pass-1"), otherSessions: .keep)), through: kind)
 
         // Assert
         #expect(end == .failed(.notPermittedByServer))
