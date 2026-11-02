@@ -1,6 +1,6 @@
 package import AppKit
+package import FabricCore
 package import FabricRuntime
-internal import FabricCore
 internal import Network
 internal import Synchronization
 internal import os
@@ -65,7 +65,7 @@ package final class WorkspaceSystemEvents: SystemEvents {
     }
 
     /// The latest path status, if the monitor has reported one, then every later event in arrival order.
-    package func events() -> AsyncStream<SystemEvent> {
+    package func events() -> TrackedStream<SystemEvent> {
         hub.subscribe()
     }
 
@@ -136,14 +136,16 @@ package struct SystemEventSources: Sendable {
 }
 
 /// The subscribers of `WorkspaceSystemEvents` and the state its events are computed from, shared with the
-/// observers' callbacks.
+/// observers' callbacks. Each subscriber reads a `TrackedStream`, so the runtime's loop over the events is a tracked wait
+/// (backbone 3.7) and an event the callbacks yield counts it busy before it runs.
 final class SystemEventHub: Sendable {
     /// Subscribers, the session state and the last path status.
     private let state = Mutex(SystemEventState())
 
     /// A stream that first yields the latest path status, if any, then every later event.
-    func subscribe() -> AsyncStream<SystemEvent> {
-        let (stream, continuation) = AsyncStream.makeStream(of: SystemEvent.self, bufferingPolicy: .unbounded)
+    func subscribe() -> TrackedStream<SystemEvent> {
+        let pair = TrackedStream<SystemEvent>.makeStream(bufferingPolicy: .unbounded)
+        let continuation = pair.continuation
         let id = state.withLock { state in
             let id = state.nextSubscriber
             state.nextSubscriber &+= 1
@@ -156,7 +158,7 @@ final class SystemEventHub: Sendable {
         continuation.onTermination = { [weak self] _ in
             self?.state.withLock { _ = $0.subscribers.removeValue(forKey: id) }
         }
-        return stream
+        return pair.stream
     }
 
     /// Applies one observed change and publishes the event it produces, if any.
@@ -171,13 +173,15 @@ final class SystemEventHub: Sendable {
         }
     }
 
-    /// Ends every stream.
+    /// Ends every stream. The streams end outside the lock: each one's termination handler takes it to remove itself.
     func finish() {
-        state.withLock { state in
-            for subscriber in state.subscribers.values {
-                subscriber.finish()
-            }
+        let subscribers = state.withLock { state in
+            let subscribers = Array(state.subscribers.values)
             state.subscribers = [:]
+            return subscribers
+        }
+        for subscriber in subscribers {
+            subscriber.finish()
         }
     }
 }
@@ -185,7 +189,7 @@ final class SystemEventHub: Sendable {
 /// The subscribers and the state the events are computed from.
 struct SystemEventState: Sendable {
     /// The live streams by subscription number.
-    var subscribers: [Int: AsyncStream<SystemEvent>.Continuation] = [:]
+    var subscribers: [Int: TrackedStream<SystemEvent>.Continuation] = [:]
     /// The next subscription number.
     var nextSubscriber = 0
     /// The combined session state.

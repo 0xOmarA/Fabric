@@ -1,5 +1,6 @@
 package import FabricCore
 package import FabricNotify
+internal import FabricStore
 internal import os
 
 /// The process's delivery-health model (PN 1.10): every source reports into it, and it publishes one
@@ -26,7 +27,7 @@ package actor HealthBoard: AuthorizationSink, PosterHealthSink {
     /// The accounts some source has reported on in this process (a clear report included).
     private var reported: Set<AccountKey> = []
     /// Where changes go.
-    private let broadcast = RuntimeBroadcast<HealthSnapshot>()
+    private let broadcast = TrackedFanOut<HealthSnapshot>(buffering: .bufferingNewest(64))
 
     /// An empty board.
     package init() {}
@@ -103,7 +104,7 @@ package actor HealthBoard: AuthorizationSink, PosterHealthSink {
     }
 
     /// Every later health change, newest first per account; the stream ends when the subscriber stops iterating.
-    package nonisolated func changes() -> AsyncStream<HealthSnapshot> {
+    package nonisolated func changes() -> TrackedStream<HealthSnapshot> {
         broadcast.subscribe()
     }
 
@@ -215,7 +216,7 @@ package struct HealthFollowing: Sendable {
     /// Every account whose health is not `healthy` now, by account key.
     package let current: [HealthSnapshot]
     /// Every change published after `current` was read.
-    package let changes: AsyncStream<HealthSnapshot>
+    package let changes: TrackedStream<HealthSnapshot>
 }
 
 /// The permission as the board knows it.

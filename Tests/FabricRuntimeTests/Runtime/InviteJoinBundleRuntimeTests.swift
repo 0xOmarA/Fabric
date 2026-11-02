@@ -24,8 +24,9 @@ import Testing
 @Suite(.scratchDirectory)
 struct InviteJoinBundleRuntimeTests {
     /// Alice invited the account and sent it a bundle before the join; carol, who did not invite it, sent one too. The
-    /// join the app sends records alice's invite at the server's time of the answer; alice's bundle becomes importable
-    /// and the runtime's import job starts downloading it, while carol's stays stored.
+    /// join the app sends is accepted and observed (its intent row is gone once the runtime settled) and records alice's
+    /// invite at the server's time of the answer; alice's bundle becomes importable and the runtime's import job starts
+    /// downloading it, while carol's stays stored.
     @Test func joinThroughTheAppMakesOnlyTheInvitersBundleImportable() async throws {
         // Arrange
         let launch = try await JoinLaunch.start()
@@ -38,7 +39,7 @@ struct InviteJoinBundleRuntimeTests {
         await launch.quit()
 
         // Assert
-        #expect(join == .awaitingObservation)
+        #expect(join == nil)
         #expect(downloads == 1)
         #expect(outcome == JoinBundleOutcome(aliceJoin: .joined(at: launch.server.now), carolJoin: .notRecorded, alice: .importing, carol: .stored))
     }
@@ -89,7 +90,8 @@ struct JoinLaunch: Sendable {
     /// Starts a process runtime that owns a signed-in account.
     static func start() async throws -> JoinLaunch {
         let server = MemoryHomeserver(time: ManualTimeSource())
-        let unit = try await RuntimeUnit.make(sender: server.sender(time: .system))
+        let client = ManualTimeSource()
+        let unit = try await RuntimeUnit.make(time: client.timeSource, sender: server.sender(time: client.timeSource))
         let account = try await unit.signIn()
         let launch = try await PolicyLaunch.start(unit, account: account)
         return JoinLaunch(server: server, unit: unit, account: account, launch: launch)
@@ -130,7 +132,9 @@ struct JoinLaunch: Sendable {
 
     /// Submits the join as the window's Accept does (`RoomCommands.command` on the room's serial lane, origin `ui`)
     /// through the account's inbox submitter, runs the runtime's importer, lets the server accept the join, and returns
-    /// the join intent's state once the answer is recorded.
+    /// the join intent's state once the runtime settled after the answer: the recording applies the own join, which
+    /// observes the intent at once, so a join the server accepted has no row left (nil) and one still pending or
+    /// refused is read as it stands.
     func join() async throws -> IntentState? {
         let command = try Command(MembershipCommand(room: Self.room, action: .join(via: [])), lane: .serial(.room(Self.room)), origin: .ui)
         let receipt = try await launch.owner.submitter.submit(command)
@@ -138,7 +142,8 @@ struct JoinLaunch: Sendable {
         _ = try await importer.importPending()
         _ = await server.awaitRequest(Self.joinRequest)
         _ = server.answer(Self.joinRequest, with: .ok(["room_id": .string(Self.room.rawValue)]))
-        return try await InviteLaunch(server: server, launch: launch).follow(IntentID(receipt.id)) { $0 != .pending }
+        await unit.environment.time.activity.quiescent()
+        return try await InviteLaunch(server: server, launch: launch).state(of: IntentID(receipt.id))
     }
 
     /// The recorded joins of alice and carol and the states of their bundles.

@@ -1,5 +1,6 @@
 import FabricCore
 import FabricRuntime
+import FabricTestTime
 import Testing
 
 /// PN-T7 (C5, attack R1-B2): the receipt gate turns raw attention facts into receipts only when the window is key,
@@ -64,71 +65,72 @@ struct ReceiptGateTests {
     /// no further fact published.
     @Test func driverReceiptsARowOneSecondAfterItBecameVisibleWithoutANewFact() async {
         // Arrange
-        let manual = ManualClock()
-        let clock = ManualInstantClock(manual: manual)
+        let time = ManualTimeSource()
+        let clock = TimeSourceInstantClock(time.timeSource)
         let sink = RecordingReceiptSink()
         let driver = ReceiptGateDriver(idle: SettableIdle(.seconds(1)), clock: clock, sink: sink)
         let scene = AttentionScene(now: clock.now())
         driver.factsChanged(scene.facts(rows: [scene.row("$arrived", visibleFor: 0)], inputAgo: 1))
-        let running = Task { await driver.run() }
+        let run: @MainActor () async -> Void = { await driver.run() }
+        let running = time.activity.root("test.receiptGate", operation: run)
         _ = await sink.waitFor(1)
-        await manual.waitForSleepers(1)
+        await time.settle()
 
         // Act
-        manual.advance(by: .seconds(1))
-        let decisions = await sink.waitFor(2)
+        await time.advance(by: .seconds(1))
+        let decisions = sink.recorded
         running.cancel()
         await running.value
 
         // Assert
-        #expect(decisions[0].receipts.isEmpty)
-        #expect(decisions[1].receipts.map(\.event.event.rawValue) == ["$arrived"])
+        #expect(decisions.map { $0.receipts.map(\.event.event.rawValue) } == [[], ["$arrived"]])
     }
 
     /// A user idle for more than 120 s gets no receipt; the first input anywhere in the session, seen only through the
     /// idle reading and never published as a fact, receipts the visible row within 5 s.
     @Test func inputOutsideFabricRestoresReceiptsWithinFiveSeconds() async {
         // Arrange
-        let manual = ManualClock()
-        let clock = ManualInstantClock(manual: manual)
+        let time = ManualTimeSource()
+        let clock = TimeSourceInstantClock(time.timeSource)
         let sink = RecordingReceiptSink()
         let idle = SettableIdle(.seconds(200))
         let driver = ReceiptGateDriver(idle: idle, clock: clock, sink: sink)
         let scene = AttentionScene(now: clock.now())
         driver.factsChanged(scene.facts(rows: [scene.row("$waiting", visibleFor: 30)], inputAgo: 200))
-        let running = Task { await driver.run() }
+        let run: @MainActor () async -> Void = { await driver.run() }
+        let running = time.activity.root("test.receiptGate", operation: run)
         _ = await sink.waitFor(1)
-        await manual.waitForSleepers(1)
+        await time.settle()
 
         // Act
         idle.set(.zero)
-        manual.advance(by: ReceiptGate.idlePoll)
-        let decisions = await sink.waitFor(2)
+        await time.advance(by: ReceiptGate.idlePoll)
+        let decisions = sink.recorded
         running.cancel()
         await running.value
 
         // Assert
-        #expect(decisions[0].receipts.isEmpty)
-        #expect(decisions[1].receipts.map(\.event.event.rawValue) == ["$waiting"])
+        #expect(decisions.map { $0.receipts.map(\.event.event.rawValue) } == [[], ["$waiting"]])
     }
 
     /// The read marker moves forward with the receipt, stays put when the view scrolls back to an earlier row, and moves
     /// on to a later row shown after the marker in the same view.
     @Test func readMarkerNeverMovesBackwards() async {
         // Arrange
-        let manual = ManualClock()
-        let clock = ManualInstantClock(manual: manual)
+        let time = ManualTimeSource()
+        let clock = TimeSourceInstantClock(time.timeSource)
         let sink = RecordingReceiptSink()
         let driver = ReceiptGateDriver(idle: SettableIdle(.seconds(1)), clock: clock, sink: sink)
-        let running = Task { await driver.run() }
+        let run: @MainActor () async -> Void = { await driver.run() }
+        let running = time.activity.root("test.receiptGate", operation: run)
         let first = AttentionScene(now: clock.now())
         driver.factsChanged(first.facts(rows: [first.row("$a", visibleFor: 5), first.row("$b", visibleFor: 5)]))
         _ = await sink.waitFor(1)
-        manual.advance(by: .seconds(2))
+        await time.advance(by: .seconds(2))
         let back = AttentionScene(now: clock.now())
         driver.factsChanged(back.facts(rows: [back.row("$a", visibleFor: 5)]))
         _ = await sink.waitFor(2)
-        manual.advance(by: .seconds(2))
+        await time.advance(by: .seconds(2))
         let later = AttentionScene(now: clock.now())
 
         // Act
@@ -147,7 +149,8 @@ struct ReceiptGateTests {
     /// no timeline was shown, are opened again.
     @Test func driverReportsEachRoomOpeningOnce() async throws {
         // Arrange
-        let clock = ManualInstantClock(manual: ManualClock())
+        let time = ManualTimeSource()
+        let clock = TimeSourceInstantClock(time.timeSource)
         let sink = RecordingReceiptSink()
         let driver = ReceiptGateDriver(idle: SettableIdle(.seconds(1)), clock: clock, sink: sink)
         let scene = AttentionScene(now: clock.now())
@@ -162,7 +165,8 @@ struct ReceiptGateTests {
             scene.noTimeline(),
             scene.facts(rows: [], room: other),
         ]
-        let running = Task { await driver.run() }
+        let run: @MainActor () async -> Void = { await driver.run() }
+        let running = time.activity.root("test.receiptGate", operation: run)
         _ = await sink.waitFor(1)
 
         // Act

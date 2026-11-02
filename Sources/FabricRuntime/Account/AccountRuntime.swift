@@ -269,12 +269,12 @@ package actor AccountRuntime {
         let supervisor = LoopSupervisor(account: account, board: environment.board, time: environment.time)
         let fence = FenceFlag()
         let activity = environment.time.activity
-        return await withTaskGroup(of: LoopEnd.self) { group in
-            group.addTask {
+        return await withTrackedTaskGroup(in: activity, of: LoopEnd.self) { group in
+            group.addTask("owner.teardownRequest") {
                 await teardownSignal.wait(since: 0)
                 return .teardownRequested
             }
-            group.addTask {
+            group.addTask("owner.sync") {
                 do {
                     try await supervisor.supervise(restarts: owner.watchdog) { liveness in owner.syncLoop(liveness) }
                 } catch {
@@ -282,7 +282,7 @@ package actor AccountRuntime {
                 }
                 return .syncEnded
             }
-            group.addTask {
+            group.addTask("owner.reconciler") {
                 let end = await Self.until(reconcilerStop, in: activity) {
                     do {
                         try await supervisor.supervise { _ in ReconcilerLoop(reconciler: owner.reconciler) }
@@ -297,14 +297,14 @@ package actor AccountRuntime {
                 return .reconcilerEnded
             }
             for loop in owner.workLoops(supervisor: supervisor) {
-                group.addTask { await Self.until(workStop, in: activity, loop) }
+                group.addTask("owner.work") { await Self.until(workStop, in: activity, loop) }
             }
             for loop in owner.otherLoops(supervisor: supervisor) {
-                group.addTask { await Self.until(othersStop, in: activity, loop) }
+                group.addTask("owner.loop") { await Self.until(othersStop, in: activity, loop) }
             }
             let teardown = teardown
             for helper in owner.helpers(teardown: { [self] request in requestTeardown(request) }, requested: { teardown.current }) {
-                group.addTask {
+                group.addTask("owner.helper") {
                     await Self.until(othersStop, in: activity) {
                         await helper()
                         return .stopped

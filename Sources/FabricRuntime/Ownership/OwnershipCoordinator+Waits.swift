@@ -36,9 +36,9 @@ extension OwnershipCoordinator {
         let paths = environment.paths
         let changed = slot.changed
         let generation = changed.generation
-        await withTaskGroup(of: Void.self) { group in
-            group.addTask { await RoleLock.waitForAppToQuit(paths) }
-            group.addTask { await changed.wait(since: generation) }
+        await withTrackedTaskGroup(in: environment.time.activity, of: Void.self) { group in
+            group.addTask("ownership.appQuit") { await RoleLock.waitForAppToQuit(paths) }
+            group.addTask("ownership.appQuit.change") { await changed.wait(since: generation) }
             await group.next()
             group.cancelAll()
         }
@@ -53,27 +53,7 @@ extension OwnershipCoordinator {
             return
         }
         let awake = OpenedClock.suspending(of: environment.time)
-        let reported = await withTaskGroup(of: UnavailabilityTimer.self) { group in
-            group.addTask {
-                await changed.wait(since: generation)
-                return .changed
-            }
-            group.addTask {
-                do {
-                    try await awake.sleep(for: unavailableAfter)
-                    return .elapsed
-                } catch {
-                    return .changed
-                }
-            }
-            let first = await group.next() ?? .changed
-            if case .elapsed = first {
-                return UnavailabilityTimer.elapsed
-            }
-            group.cancelAll()
-            return .changed
-        }
-        guard case .elapsed = reported else {
+        guard case .deadline = await awake.wait(for: unavailableAfter, or: changed, since: generation) else {
             return
         }
         if case .notRunning = RoleLock.isAppRunning(environment.paths), let key = slots.first(where: { $0.value === slot })?.key {
@@ -135,7 +115,7 @@ final class AccountSlot {
     /// Notified once when the process quits, ending any wait for the lock (its generation is 0 until then).
     let quit = WakeSignal()
     /// Wipes waiting for the runtime's hand-over.
-    var wipeWaiters: [CheckedContinuation<HandOver, Never>] = []
+    var wipeWaiters: [TrackedResumer<HandOver, Never>] = []
     /// Whether the process quits: no new acquisition.
     var quitting = false
 
@@ -195,12 +175,4 @@ enum BlockingAcquisition: Sendable {
     case failed(OwnershipFailure)
     /// The wait was cancelled.
     case cancelled
-}
-
-/// How an `ownershipUnavailable` timer ended.
-enum UnavailabilityTimer: Sendable {
-    /// Something changed first.
-    case changed
-    /// Two minutes passed.
-    case elapsed
 }

@@ -5,6 +5,7 @@ import FabricE2EE
 import FabricJSON
 @testable import FabricRuntime
 import FabricStore
+import FabricTestTime
 import Foundation
 import Synchronization
 import Testing
@@ -138,7 +139,7 @@ struct AccountRestrictionWatchTests {
     /// The signals `signals` received so far: `watch` is then told of a lock, whose `restricted` signal it publishes
     /// whatever it knew, and every signal before that one is returned, so the read never waits for a signal that may
     /// not come.
-    static func signals(_ signals: AsyncStream<AccountRestrictionSignal>, of watch: AccountRestrictionWatch) async -> [AccountRestrictionSignal] {
+    static func signals(_ signals: TrackedStream<AccountRestrictionSignal>, of watch: AccountRestrictionWatch) async -> [AccountRestrictionSignal] {
         watch.refused(.locked, reason: nil, kind: AccountRequestKind(of: GetTokenOwner()))
         var published: [AccountRestrictionSignal] = []
         for await signal in signals {
@@ -175,10 +176,10 @@ private struct SenderRig {
         account = try AccountKey("0123456789abcdef0123456789abcdef")
         base = ScriptedCoordinator()
         watch = AccountRestrictionWatch(account: account)
-        let clock = ManualClock()
+        let time = ManualTimeSource()
         sender = AccountSender(
-            base: base, clock: ObservedHomeserverClock(continuous: clock),
-            estimate: ServerClockEstimate(time: TimeSource(continuous: clock, suspending: clock)), restrictions: watch,
+            base: base, clock: ObservedHomeserverClock(continuous: time.continuous),
+            estimate: ServerClockEstimate(time: time.timeSource), restrictions: watch,
             limits: ResourceLimitWatch(account: account))
     }
 

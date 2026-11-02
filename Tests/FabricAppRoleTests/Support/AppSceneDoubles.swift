@@ -920,20 +920,21 @@ final class ScriptedSystemEvents: SystemEvents {
     init() {}
 
     /// The events from now on, after the path last posted.
-    func events() -> AsyncStream<SystemEvent> {
-        let (stream, continuation) = AsyncStream<SystemEvent>.makeStream()
+    func events() -> TrackedStream<SystemEvent> {
+        let pair = TrackedStream<SystemEvent>.makeStream()
+        let continuation = pair.continuation
         state.withLock { state in
             state.subscribers.append(continuation)
             if let path = state.path {
                 continuation.yield(.path(path))
             }
         }
-        return stream
+        return pair.stream
     }
 
     /// Delivers `event` to every subscriber.
     func post(_ event: SystemEvent) {
-        let subscribers = state.withLock { state -> [AsyncStream<SystemEvent>.Continuation] in
+        let subscribers = state.withLock { state -> [TrackedStream<SystemEvent>.Continuation] in
             if case .path(let path) = event {
                 state.path = path
             }
@@ -958,7 +959,7 @@ final class ScriptedSystemEvents: SystemEvents {
 /// The subscribers of a `ScriptedSystemEvents` and the path it last posted.
 private struct ScriptedSystemEventsState: Sendable {
     /// Every stream handed out.
-    var subscribers: [AsyncStream<SystemEvent>.Continuation] = []
+    var subscribers: [TrackedStream<SystemEvent>.Continuation] = []
     /// The path last posted, if any.
     var path: FabricRuntime.PathStatus?
 }

@@ -47,7 +47,8 @@ package actor AgentLifecycle {
 
     /// Runs the startup phases, then handles `events` until a stop; returns how the agent ended.
     package func run(_ events: AsyncStream<AgentEvent>) async -> AgentExit {
-        let machine = StartupMachine(clock: parts.startupClock, progress: AgentStartupProgress())
+        let startupTime = TimeSource(continuous: parts.startupClock, suspending: parts.startupClock, activity: .untracked)
+        let machine = StartupMachine(time: startupTime, progress: AgentStartupProgress())
         let startup = AgentStartup(parts: parts)
         if case .exitDuplicate = await machine.runAgent(startup) {
             return .duplicateInstance
