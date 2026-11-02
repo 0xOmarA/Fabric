@@ -2,7 +2,6 @@
 # line, `path:<class>#<n>  # <OWNER>: what`, where <OWNER> is the run-17 package that makes the wait event-driven.
 # `scripts/lint.sh --gate` refuses any entry develop does not have, so the list only shrinks. Converting a site leaves
 # the highest number of its class in that file stale: delete that line.
-Sources/FabricTestHarness/Design/CorpusFixtureServer.swift:eventually-finds#1  # U-UI-GALLERY: eventuallyFinds poll
 Sources/FabricTestHarness/Proxy/FaultProxy.swift:eventually-finds#1  # F-PROXY-MUX: eventuallyFinds poll
 Sources/FabricTestHarness/Support/Eventually.swift:eventually#1  # I-HARNESS: eventually poll
 Sources/FabricTestHarness/Support/Eventually.swift:eventually-finds#1  # I-HARNESS: eventuallyFinds poll
@@ -31,7 +30,6 @@ Tests/FabricCallMediaTests/Support/CallRig.swift:eventually#4  # S-CALLS: eventu
 Tests/FabricCallMediaTests/Support/Eventually.swift:eventually#1  # S-CALLS: eventually poll
 Tests/FabricDesignTests/Support/DesignScene.swift:eventually#1  # U-UI-GALLERY: eventually poll
 Tests/FabricDesignTests/Support/DesignScene.swift:eventually#2  # U-UI-GALLERY: eventually poll
-Tests/FabricDesignTests/Support/DesignScene.swift:eventually#3  # U-UI-GALLERY: eventually poll
 Tests/FabricDesignTests/Support/DesignSceneDoubles.swift:yield-loop#1  # U-UI-GALLERY: Task.yield loop
 Tests/FabricIntegrationTests/AccountLifecycle/DeviceBootstrapIntegrationTests.swift:eventually#1  # I-QUIRKS: eventually poll
 Tests/FabricIntegrationTests/AccountLifecycle/EngineOperationRunner.swift:eventually-finds#1  # I-QUIRKS: eventuallyFinds poll
@@ -89,8 +87,6 @@ Tests/FabricIntegrationTests/Harness/HarnessSupportTests.swift:eventually-finds#
 Tests/FabricIntegrationTests/Harness/HarnessSupportTests.swift:within-deadline#1  # I-HARNESS: withinDeadline
 Tests/FabricIntegrationTests/Harness/HarnessSupportTests.swift:within-deadline#2  # I-HARNESS: withinDeadline
 Tests/FabricIntegrationTests/Harness/HarnessSupportTests.swift:within-deadline#3  # I-HARNESS: withinDeadline
-Tests/FabricIntegrationTests/Harness/NioPeerTests.swift:eventually#1  # F-PEER-HOST: eventually poll
-Tests/FabricIntegrationTests/Harness/NioPeerTests.swift:eventually#2  # F-PEER-HOST: eventually poll
 Tests/FabricIntegrationTests/Harness/ProxyLogTests.swift:eventually#1  # I-HARNESS: eventually poll
 Tests/FabricIntegrationTests/Harness/ProxyLogTests.swift:eventually#2  # I-HARNESS: eventually poll
 Tests/FabricIntegrationTests/Harness/SlotReservationTests.swift:eventually#1  # I-HARNESS: eventually poll
@@ -177,7 +173,6 @@ Tests/FabricIntegrationTests/ViewModels/Support/CatchUpScenario.swift:eventually
 Tests/FabricIntegrationTests/ViewModels/Support/CatchUpScenario.swift:eventually#2  # I-QUIRKS: eventually poll
 Tests/FabricInteropTests/E2EECore/Support/CoreDevice.swift:within-deadline#1  # I-SEND-DOCS: withinDeadline
 Tests/FabricMCPTests/ListenStreamTests.swift:yield-loop#1  # U-MISC: Task.yield loop
-Tests/FabricPresentationTests/Support/Observing.swift:yield-loop#1  # U-PRES: Task.yield loop
 Tests/FabricSystemTests/AgentRole/Support/AgentBundleRig.swift:eventually-finds#1  # S-REAL-PROCESS: eventuallyFinds poll
 Tests/FabricSystemTests/AgentRole/Support/AgentSoak.swift:eventually#1  # S-REAL-PROCESS: eventually poll
 Tests/FabricSystemTests/AgentRole/Support/AgentSoak.swift:eventually#2  # S-REAL-PROCESS: eventually poll

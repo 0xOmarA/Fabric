@@ -24,6 +24,9 @@ package actor DesignCorpus {
     private var peers: [CorpusPerson: NioPeer] = [:]
     /// Further nio devices (a second Priya device).
     private var extraPeers: [NioPeer] = []
+    /// The corpus's own nio peer host, launched with the first peer: a design run stops every process it started
+    /// (DESIGN.md 5.4 step 7), which the process-wide host, shared with other tests, never does.
+    private var peerHost: PeerHost?
     /// The processes the corpus started.
     package internal(set) var processes: [StartedProcess] = []
     /// The run's suffix, which makes every localpart unique on a template-cloned server.
@@ -58,6 +61,8 @@ package actor DesignCorpus {
         for peer in Array(peers.values) + extraPeers {
             await peer.stop()
         }
+        await peerHost?.stop()
+        peerHost = nil
         for server in fixtureServers {
             await server.stop()
         }
@@ -142,10 +147,25 @@ package actor DesignCorpus {
         let folder = HarnessEnvironment.current.peersDirectory
         let extensions = ["design", "EI", "sync", "media"].map { folder.appending(path: $0, directoryHint: .isDirectory) }
         let peer = try await harness { () async throws(HarnessFailure) -> NioPeer in
-            try await NioPeer.start(account: account, homeserver: instance.serverURL, extensions: extensions)
+            try await NioPeer.start(account: account, homeserver: instance.serverURL, extensions: extensions, on: try await ownPeerHost())
         }
         processes.append(StartedProcess(name: "nio \(account.userID.rawValue)", processIdentifier: peer.peer.process.processIdentifier))
         return peer
+    }
+
+    /// The corpus's peer host, launched on first use.
+    private func ownPeerHost() async throws(HarnessFailure) -> PeerHost {
+        if let peerHost {
+            return peerHost
+        }
+        let launched = try await PeerHost.launch()
+        if let peerHost {
+            /* Another peer of this corpus launched one while this launch ran; one host is enough. */
+            await launched.stop()
+            return peerHost
+        }
+        peerHost = launched
+        return launched
     }
 
     /// A second device of `person`, logged in with the password, as its own nio peer.
@@ -283,7 +303,7 @@ package actor DesignCorpus {
         try await fabric.send(type: type, content: marked, in: room)
         let peer = try await peer(witness)
         let answer = try await harness { () async throws(HarnessFailure) -> JSONView in
-            try await peer.peer.send("ext_design_find", ["marker": .string(marker), "room": .string(room.rawValue), "timeout_ms": 90_000])
+            try await peer.peer.send("ext_design_find", ["marker": .string(marker), "room": .string(room.rawValue)])
         }
         return try decoded("find answer") { () throws(JSONDecodingError) in try answer.decode(EventId.self, at: "event_id") }
     }
@@ -427,6 +447,9 @@ package protocol CorpusFabric: Sendable {
     func enableImagePack(in room: RoomId, stateKey: String) async throws(CorpusFailure)
     /// Waits until Fabric's store holds a published identity (a master key) of `user`.
     func waitForIdentity(of user: UserId) async throws(CorpusFailure)
+    /// Waits until Fabric's store holds `user`'s identity as verified and since changed (EI's
+    /// `verifiedThenChanged`): Fabric learned an identity reset, so its trust policy holds a send to `user` back.
+    func waitForChangedIdentity(of user: UserId) async throws(CorpusFailure)
     /// Accepts the verification request of `transaction` from the sheet the window shows for it.
     func acceptVerification(_ transaction: String) async throws(CorpusFailure)
     /// Confirms the codes of the verification `transaction` once its sheet compares them.
