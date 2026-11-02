@@ -11,8 +11,8 @@ import Testing
 
 /// The two trusted sources of a backup key besides secret storage (spec "Server-side key backups": the user entering
 /// the key, or secret sharing from a verified own device; EI 1.24, 1.27): a key the user typed opens and trusts the backup
-/// and starts its restore (the A50 repair R034), and a key shared before the version was ever read is held until the
-/// read judges it instead of being lost (the A49 repair R202).
+/// and starts its restore (the A50 repair R034), and a key a self-verification asked for before the version was ever read
+/// is held until the read judges it instead of being lost (the A49 repair R202).
 @Suite(.scratchDirectory)
 struct BackupKeySourceTests {
     /// A backup made by another client without secret storage: the user types its decryption key. It is held as entered
@@ -64,38 +64,36 @@ struct BackupKeySourceTests {
         #expect(!seeded)
     }
 
-    /// `m.megolm_backup.v1` arrives through secret sharing, answering this device's request, before the acquisition's
-    /// version read answered: it is held and the request fulfilled; when the read lands with the version the key opens,
-    /// the version is `keyMatchesTrustedKey`.
-    @Test func sharedBackupSecretBeforeVersionReadIsNotLost() async throws {
+    /// A new device verifies itself with its trusted device before its acquisition's version read answered: the flow asks
+    /// that device for `m.megolm_backup.v1` with the cross-signing keys (the verified device answers only this flow). Its
+    /// answer is held as shared and the request fulfilled; when the read lands with the version the key opens, the version
+    /// is `keyMatchesTrustedKey`. The request comes from the production verification service, never from the test.
+    @Test func backupKeySharedByTheVerifyingDeviceBeforeTheVersionReadIsAskedForAndKept() async throws {
         // Arrange
-        let unit = try await KeyBackupUnit.make()
+        let device = try await SelfVerifyingDevice.make()
         let key = try BackupPrivateKey.generate()
-        let answerer = try DeviceId("OTHERDEV")
-        try await unit.write { txn throws(StoreFailure) in try txn.execute(OutstandingBackupRequest.insert, NoBindings(), effect: .bookkeeping) }
-        let receipt = SecretReceipt(device: unit.own, creator: IntentCreator(kinds: unit.kinds))
-        let content = try Self.secretSend(key)
-        let channel = ToDeviceChannel.olm(.device(answerer, curve25519: try Curve25519PrivateKey.generate().publicKey, ed25519: try Ed25519PrivateKey.generate().publicKey))
-        let user = unit.own.user
-        let kind = ReadBackupVersionKind(device: unit.own, sender: UnreachableServer())
         let answer = try Self.versionAnswer("5", of: key)
 
         // Act
-        let received = try await unit.write { txn throws(StoreFailure) in try receipt.accept(content, from: user, channel: channel, in: &txn) }
-        let heldBeforeRead = try await unit.heldBackupKeySource()
-        _ = try await unit.write { txn throws(StoreFailure) in try kind.record(.read, answer, ReadBackupVersionPayload(), in: &txn) }
-        let answered = try await unit.write { txn throws(StoreFailure) -> Bool in
-            guard case .confirmedAbsent = try SecretRequests.outstanding("backupreq", in: txn) else {
+        _ = try await device.verifyByScanningTheTrustedDevicesCode()
+        let requests = try await device.secretRequestsToTheTrustedDevice()
+        let backupRequest = try #require(requests["m.megolm_backup.v1"])
+        try await device.receiveBackupKey(key, answering: backupRequest)
+        let beforeRead = try await device.backup()
+        try await device.versionReadLands(answer)
+        let afterRead = try await device.backup()
+        let fulfilled = try await device.core.write { txn throws(StoreFailure) -> Bool in
+            guard case .confirmedAbsent = try SecretRequests.outstanding(backupRequest, in: txn) else {
                 return false
             }
             return true
         }
 
         // Assert
-        #expect(received == .stored(.megolmBackupV1))
-        #expect(heldBeforeRead == .secretShare)
-        #expect(try await unit.state().trust == .keyMatchesTrustedKey)
-        #expect(answered)
+        #expect(Set(requests.keys) == ["m.cross_signing.master", "m.cross_signing.self_signing", "m.cross_signing.user_signing", "m.megolm_backup.v1"])
+        #expect(beforeRead == HeldBackupKey(source: .secretShare, trust: .notApplicable))
+        #expect(afterRead == HeldBackupKey(source: .secretShare, trust: .keyMatchesTrustedKey))
+        #expect(fulfilled)
     }
 
     /// Once the version is known, a shared key that does not open it is refused as before: nothing is held and the request

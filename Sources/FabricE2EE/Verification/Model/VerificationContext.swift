@@ -257,11 +257,16 @@ package enum KeyHolding: Sendable, Equatable {
     case notHeld
 }
 
-/// Whether a key backup version is known.
+/// What this device knows of the server's key backup version, which decides whether self-verification asks for the backup
+/// key and whether it waits for it (EI 1.24 step 2, 1.27).
 package enum BackupKnowledge: Sendable, Equatable {
-    /// The server has a backup version this device read.
+    /// The server has a backup version this device read: the backup key is asked for and waited for.
     case versionKnown
-    /// No version is known (never read, or confirmed absent).
+    /// This device has not read the server's version yet (a new device verified before its acquisition read answered): the
+    /// backup key is asked for, since the verified device will not offer it again, but not waited for, since there may be
+    /// no backup at all.
+    case notYetRead
+    /// The server has no backup version: the backup key is not asked for.
     case noVersion
 }
 
