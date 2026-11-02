@@ -2717,7 +2717,10 @@ extension CommandDrafts {
   `everyRoomScopedReadRepositoryIsAgentRoomReadable`, lives in `Tests/FabricSyncTests/AgentAccess/`, whose target
   sees FabricSync and FabricE2EE (FabricStore's own tests cannot): it enumerates the room-scoped read repositories of
   those targets from a list the test keeps beside each target's repositories folder and fails when one has no
-  conformance or when a repositories folder holds a type the list does not name. That is safe to do ahead of use
+  conformance or when a repositories folder holds a type the list does not name. As built (CR-W12-93 (13)), the folders are
+  `Sources/FabricSync/Repositories/Room/` (`RoomTimelineRepository`, `RoomFactsRepository`, `RoomSummaryRepository`,
+  `RoomRelationsRepository`) and `Sources/FabricE2EE/Repositories/Room/` (`RoomSharingRepository`), each repository a
+  thin, room-bound wrapper over the static reads the interface's screens use. That is safe to do ahead of use
   because such a model can only be built from a `VisibleRoom` (4.10): the conformance adds no behaviour a test must
   prove beyond the repository's own tests. Writers never conform.
 - **Account-wide reads.** Only the `AgentReadable` models the initial tools and fixtures use are conformed now

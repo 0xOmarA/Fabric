@@ -35,11 +35,20 @@ package enum IdentityBindingStore {
     ///
     /// A row whose `user_nid` names no `user_ref` row is `corruptRow`.
     package static func user(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> BoundUser {
+        switch try identity(in: snapshot) {
+        case .bound(let user, _): .bound(user)
+        case .unbound: .unbound
+        }
+    }
+
+    /// The account's own user and this store's device, as the binding row names them (EI 1.5): the store is bound to
+    /// both for life. A row whose `user_nid` names no `user_ref` row, or whose device ID is invalid, is `corruptRow`.
+    package static func identity(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> BindingIdentity {
         let rows = try snapshot.query(BoundUserQuery.read, NoBindings())
         guard rows.count <= 1 else {
             throw .corruptRow(RowLocation(module: accountModule, column: "identity_binding.id", defect: .outOfRange))
         }
-        return rows.first.map { .bound($0.user) } ?? .unbound
+        return rows.first.map { .bound(user: $0.user, device: $0.device) } ?? .unbound
     }
 
     /// Records a boot-session change at the owner's first acquisition of that boot session: the new boot
@@ -114,6 +123,14 @@ package enum IdentityBindingRead: Sendable, Equatable {
     /// The row exists.
     case bound(CryptoBinding)
     /// No row: the store was never bound (an interrupted creation); nothing outbound may be recorded.
+    case unbound
+}
+
+/// Whose store this is and on which device, as its binding row names them.
+package enum BindingIdentity: Sendable, Hashable {
+    /// The row names this user and device.
+    case bound(user: UserId, device: DeviceId)
+    /// No row: the store was never bound (an interrupted creation).
     case unbound
 }
 
@@ -215,17 +232,24 @@ private enum BindingQuery: StoreQuery {
     var module: SchemaModuleID { IdentityBindingStore.accountModule }
 }
 
-/// The binding row's user, resolved through `user_ref`.
+/// The binding row's user, resolved through `user_ref`, and its device.
 private struct BoundUserRow: SQLRowDecodable, Sendable {
     /// The user.
     let user: UserId
+    /// The device.
+    let device: DeviceId
 
-    /// Decodes `user_id`; a `NULL` (a `user_nid` naming no `user_ref` row) or an invalid ID is `corruptRow`.
+    /// Decodes `user_id, device_id`; a `NULL` user (a `user_nid` naming no `user_ref` row) or an invalid ID is
+    /// `corruptRow`.
     init(row: borrowing RowCursor) throws(StoreFailure) {
         guard let text = try row.optionalText(0), let user = try? UserId(text) else {
             throw row.failure(0, .outOfRange)
         }
+        guard let device = try? DeviceId(try row.text(1)) else {
+            throw row.failure(1, .outOfRange)
+        }
         self.user = user
+        self.device = device
     }
 }
 
@@ -236,13 +260,13 @@ private enum BoundUserQuery: StoreQuery {
 
     /// No parameters.
     typealias Bindings = NoBindings
-    /// The user.
+    /// The user and device.
     typealias Row = BoundUserRow
 
     /// The SQL; the left join keeps a dangling `user_nid` visible as a `NULL` user ID.
     var sql: StaticString {
         """
-        SELECT u.user_id FROM identity_binding AS b
+        SELECT u.user_id, b.device_id FROM identity_binding AS b
         LEFT JOIN user_ref AS u ON u.user_nid = b.user_nid
         WHERE b.id = 1
         """
