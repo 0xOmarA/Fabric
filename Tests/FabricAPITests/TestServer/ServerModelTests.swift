@@ -108,6 +108,36 @@ struct ServerModelTests {
         #expect(fromPrevBatch.window(world.room) == "a4,a5,a6; limited false; state none")
     }
 
+    /// With a timeline limit of three, Bob leaves two rooms after his `since`: one where Alice sent two messages, whose
+    /// leave section gives both and the leave, not `limited` and without state, and one where she changed the topic and
+    /// sent two messages, whose section gives only the last three events up to the leave, `limited`, with the topic the
+    /// skipped gap changed.
+    @Test func leaveWindowIsWholeUpToTheLimitAndBeyondItTheLastEventsUpToTheLeave() async throws {
+        // Arrange
+        let world = try await ModelWorld.make(time: ManualTimeSource(), timelineLimit: 3)
+        let created = await world.alice.call(.post, "createRoom", body: ["invite": [.string(world.bobAccount.userId.rawValue)]])
+        let other = try #require(created.json?.field("room_id")?.textValue)
+        let otherPath = other.replacingOccurrences(of: "!", with: "%21").replacingOccurrences(of: ":", with: "%3A")
+        _ = await world.bob.call(.post, "rooms/\(otherPath)/join", body: [:])
+        let since = try await world.bob.since()
+        for number in 1...2 {
+            _ = await world.alice.call(.put, "rooms/\(world.roomPath)/send/m.room.message/a\(number)", body: ["body": .string("a\(number)")])
+        }
+        _ = await world.alice.call(.put, "rooms/\(otherPath)/state/m.room.topic/", body: ["topic": "gap"])
+        for number in 1...2 {
+            _ = await world.alice.call(.put, "rooms/\(otherPath)/send/m.room.message/b\(number)", body: ["body": .string("b\(number)")])
+        }
+
+        // Act
+        _ = await world.bob.call(.post, "rooms/\(world.roomPath)/leave", body: [:])
+        _ = await world.bob.call(.post, "rooms/\(otherPath)/leave", body: [:])
+        let left = await world.bob.call(.get, "sync", query: ["since": since, "timeout": "0"])
+
+        // Assert
+        #expect(left.leftWindow(world.room) == "a1,a2,-; limited false; state none")
+        #expect(left.leftWindow(other) == "b1,b2,-; limited true; state m.room.topic")
+    }
+
     /// Under the strict gate a guest's `POST /createRoom` is refused 403 `M_GUEST_ACCESS_FORBIDDEN` and counted, its
     /// `GET /sync` (listed) is served, and a full user's `POST /createRoom` is served.
     @Test func strictGuestGateRefusesAnUnlistedOperationOfAGuestOnly() async throws {
@@ -349,7 +379,17 @@ extension ModelAnswer {
     /// A `/sync` answer's window of joined room `room` written out: the timeline's message bodies (`-` for an event
     /// without one), whether it is `limited`, and the types of its state events sorted, or `none`.
     func window(_ room: String) -> String {
-        let section = section(room)
+        Self.describe(section(room))
+    }
+
+    /// A `/sync` answer's window of left room `room` written out as `window(_:)` writes a joined room's.
+    func leftWindow(_ room: String) -> String {
+        Self.describe(json?.field("rooms")?.field("leave")?.field(room))
+    }
+
+    /// A room section's window written out: the timeline's message bodies (`-` for an event without one), whether it is
+    /// `limited`, and the types of its state events sorted, or `none`.
+    private static func describe(_ section: JSONValue?) -> String {
         let bodies = section?.field("timeline")?.field("events")?.arrayElements?.map {
             $0.field("content")?.field("body")?.textValue ?? "-"
         } ?? []

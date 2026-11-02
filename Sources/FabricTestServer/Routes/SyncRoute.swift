@@ -15,8 +15,10 @@ import FabricJSON
 ///   `join_rules`, `canonical_alias`, `name`, `avatar`, the inviter's membership, `encryption` and `topic` the room
 ///   has) and the invite;
 /// - `rooms.leave`: a room the user left since (`ModelState.leftPosition(of:in:)`: a leave or ban event, or a leave
-///   that wrote none), once, with the room's events after `since` up to the leave; a room the server does not hold
-///   with no events and the stand-in leave in `state`, as tuwunel gives it; an initial sync lists none;
+///   that wrote none), once, with the room's events after `since` up to the leave as a room joined at `since` gives
+///   its new events (at most the last `timelineLimit`; with more `limited`, with the state the skipped gap changed),
+///   as tuwunel does; a room the server does not hold with no events and the stand-in leave in `state`, as tuwunel
+///   gives it; an initial sync lists none;
 /// - `account_data` and each joined room's `account_data`: the latest write of each type;
 /// - `to_device`: the device's queued messages (`content`, `sender`, `type`); a `/sync` from a position acknowledges and
 ///   drops the messages up to it, so repeating a `since` delivers its messages again, as tuwunel does;
@@ -131,34 +133,31 @@ extension ModelState {
         switch window {
         case .joinedAt(let since):
             accountData = latestAccountData(of: user, room: room.id, after: since)
-            let first = room.events.firstIndex { $0.position > since } ?? room.events.count
-            let start = max(room.events.count &- timelineLimit, first)
-            guard start < room.events.count || !accountData.isEmpty else {
-                return nil
-            }
-            if start == first {
+            if let events = eventsSince(since, upTo: room.events.count, of: room, for: user) {
+                members = events
+            } else if !accountData.isEmpty {
                 members = [
                     ModelMember(
                         "timeline",
                         .members([
-                            ModelMember("events", .array(room.events[first...].map { $0.clientEvent(for: user) })),
-                            ModelMember("limited", false), ModelMember("prev_batch", .string("m\(since)")),
+                            ModelMember("events", .array([])), ModelMember("limited", false),
+                            ModelMember("prev_batch", .string("m\(since)")),
                         ]))
                 ]
             } else {
-                let atSince = room.state(after: first)
-                let gapState = room.state(after: start).filter { atSince[$0.key] != $0.value }
-                members = lastEvents(of: room, for: user, from: start, state: gapState, limited: true)
+                return nil
             }
         case .joinedSince(let since):
             accountData = latestAccountData(of: user, room: room.id, after: since)
             let first = room.events.firstIndex { $0.position > since } ?? room.events.count
             let start = max(room.events.count &- timelineLimit, first)
-            members = lastEvents(of: room, for: user, from: start, state: room.state(after: start), limited: true)
+            members = lastEvents(
+                of: room, for: user, in: start..<room.events.count, state: room.state(after: start), limited: true)
         case .initial:
             accountData = latestAccountData(of: user, room: room.id, after: 0)
             let start = max(room.events.count &- timelineLimit, 0)
-            members = lastEvents(of: room, for: user, from: start, state: room.state(after: start), limited: start > 0)
+            members = lastEvents(
+                of: room, for: user, in: start..<room.events.count, state: room.state(after: start), limited: start > 0)
         }
         if !accountData.isEmpty {
             members.append(ModelMember("account_data", .members([ModelMember("events", .array(accountData))])))
@@ -166,18 +165,46 @@ extension ModelState {
         return .members(members)
     }
 
-    /// The `state` and `timeline` of a section whose timeline holds `room`'s events from index `start` on: `state` as
+    /// The `timeline`, and `state` when it is capped, of a section that gives `room`'s events after `since` that come
+    /// before index `end`: all of them, not `limited` and without state, while they are at most `timelineLimit`; else
+    /// the last `timelineLimit`, `limited`, with the state the skipped gap changed, each changed piece as it stands
+    /// before them. tuwunel gives a room the user was joined to at `since` its new events so, and a room the user left
+    /// since its events up to the leave (`load_left_room`), so a client meets a capped leave window as it does a capped
+    /// join window. `nil` when no event lies in between.
+    private func eventsSince(_ since: Int, upTo end: Int, of room: RoomRecord, for user: String) -> [ModelMember]? {
+        let first = min(room.events.firstIndex { $0.position > since } ?? end, end)
+        guard first < end else {
+            return nil
+        }
+        let start = max(end &- timelineLimit, first)
+        guard start > first else {
+            return [
+                ModelMember(
+                    "timeline",
+                    .members([
+                        ModelMember("events", .array(room.events[first..<end].map { $0.clientEvent(for: user) })),
+                        ModelMember("limited", false), ModelMember("prev_batch", .string("m\(since)")),
+                    ]))
+            ]
+        }
+        let atSince = room.state(after: first)
+        let gapState = room.state(after: start).filter { atSince[$0.key] != $0.value }
+        return lastEvents(of: room, for: user, in: start..<end, state: gapState, limited: true)
+    }
+
+    /// The `state` and `timeline` of a section whose timeline holds `room`'s events at the indices `window`: `state` as
     /// given (the full state before them, or only what a skipped gap changed), and `limited` as given.
     private func lastEvents(
-        of room: RoomRecord, for user: String, from start: Int, state pieces: [StateKey: Int], limited: Bool
+        of room: RoomRecord, for user: String, in window: Range<Int>, state pieces: [StateKey: Int], limited: Bool
     ) -> [ModelMember] {
         let state = room.events(of: pieces)
+        let start = window.lowerBound
         return [
             ModelMember("state", .members([ModelMember("events", .array(state.map { $0.clientEvent(for: user) }))])),
             ModelMember(
                 "timeline",
                 .members([
-                    ModelMember("events", .array(room.events[start...].map { $0.clientEvent(for: user) })),
+                    ModelMember("events", .array(room.events[window].map { $0.clientEvent(for: user) })),
                     ModelMember("limited", .bool(limited)),
                     ModelMember("prev_batch", .string("m\(start > 0 ? room.events[start &- 1].position : 0)")),
                 ])),
@@ -200,16 +227,15 @@ extension ModelState {
         return .members([ModelMember("invite_state", .members([ModelMember("events", .array(events))]))])
     }
 
-    /// A left room's section: the events after `since` up to and including position `leftAt`, the user's leave.
+    /// A left room's section: the events after `since` up to and including position `leftAt`, the user's leave, at
+    /// most the last `timelineLimit` of them (`eventsSince`); an empty timeline when the room wrote none in between.
     private func leftSection(_ room: RoomRecord, user: String, since: Int, through leftAt: Int) -> JSONValue {
-        let events = room.events.filter { $0.position > since && $0.position <= leftAt }
-        return .members([
-            ModelMember(
-                "timeline",
-                .members([
-                    ModelMember("events", .array(events.map { $0.clientEvent(for: user) })), ModelMember("limited", false),
-                ]))
-        ])
+        let end = room.events.prefix { $0.position <= leftAt }.count
+        let members =
+            eventsSince(since, upTo: end, of: room, for: user) ?? [
+                ModelMember("timeline", .members([ModelMember("events", .array([])), ModelMember("limited", false)]))
+            ]
+        return .members(members)
     }
 
     /// The section of a room the server does not hold that `leave` marked left: tuwunel has no event of the room to

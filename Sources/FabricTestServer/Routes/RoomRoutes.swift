@@ -7,7 +7,8 @@ import FabricJSON
 /// - `POST /createRoom` writes, in tuwunel's order, `m.room.create` (room version 12), the creator's join,
 ///   `m.room.power_levels`, `m.room.join_rules` (`invite` unless the preset is `public_chat`),
 ///   `m.room.history_visibility` `shared`, `m.room.guest_access` `can_join` (not for `public_chat`), then
-///   `initial_state`, the name, the topic and the invites.
+///   `initial_state`, the name, the topic (in `topic` and, as tuwunel writes it, as the one plain-text block of
+///   `m.topic`) and the invites.
 /// - A join needs an invite or the `public` join rule, and a guest needs `can_join` guest access even when invited;
 ///   joining again changes nothing; joining a room the server does not hold is 500 `M_UNKNOWN`, tuwunel's answer when
 ///   it has no server to join through.
@@ -72,9 +73,13 @@ extension ModelState {
                 content: .members([ModelMember("name", .string(name))]), now: now)
         }
         if let topic = body.field("topic")?.textValue {
+            let block: JSONValue = .members([ModelMember("body", .string(topic))])
             append(
                 to: room, sender: creator, type: "m.room.topic", stateKey: "",
-                content: .members([ModelMember("topic", .string(topic))]), now: now)
+                content: .members([
+                    ModelMember("m.topic", .members([ModelMember("m.text", .array([block]))])),
+                    ModelMember("topic", .string(topic)),
+                ]), now: now)
         }
         for invitee in body.field("invite")?.arrayElements?.compactMap(\.textValue) ?? [] {
             append(
