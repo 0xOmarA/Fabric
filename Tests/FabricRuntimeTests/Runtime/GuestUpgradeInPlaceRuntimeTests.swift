@@ -1,6 +1,7 @@
 import FabricAPI
 import FabricAccount
 import FabricCore
+import FabricCrypto
 import FabricE2EE
 import FabricJSON
 @testable import FabricRuntime
@@ -25,9 +26,10 @@ struct GuestUpgradeInPlaceRuntimeTests {
     /// and device, now a member's; the model shows the user full and joined to Bob's room, the guest's membership events
     /// there (Bob's invite and the join) the same before and after, and the runtime sent no join or leave after the upgrade
     /// began. No request only a member sends left the guest's device before the upgrade; after it the member owner wrote
-    /// the rollback marker once and sent its cross-signing keys once (the model serves no `device_signing/upload`, so the
-    /// upload's answer is not this test's). The store held the room as joined and Bob's message decrypted before the
-    /// upgrade, still holds both after it, and decrypts his message from after it.
+    /// the rollback marker once and sent one cross-signing upload, a whole identity of the guest's user whose master key
+    /// signs the other two (the model serves no `device_signing/upload`, so whether a server accepts it is not this
+    /// test's). The store held the room as joined and Bob's message decrypted before the upgrade, still holds both after
+    /// it, and decrypts his message from after it.
     @Test func anInPlaceUpgradeKeepsTheGuestsUserIdDeviceRoomsAndHistory() async throws {
         // Arrange
         let world = try await GuestUpgradeWorld.start()
@@ -45,6 +47,7 @@ struct GuestUpgradeInPlaceRuntimeTests {
         let membershipRequests = world.membershipRequests(since: requestsBefore)
         let memberOnlyBefore = world.memberOnlyRequests(in: 0..<requestsBefore)
         let memberOnlyAfter = world.memberOnlyRequests(in: requestsBefore..<world.server.exchanges.count)
+        let crossSigningUploads = world.crossSigningUploads(in: requestsBefore..<world.server.exchanges.count)
         let memberEventsAfter = world.guestMemberships(in: room)
         await world.quit()
 
@@ -63,6 +66,7 @@ struct GuestUpgradeInPlaceRuntimeTests {
         #expect(memberOnlyBefore == [])
         #expect(memberOnlyAfter.filter { $0.hasPrefix("PUT ") && $0.contains("/account_data/app.fabric.rollback_marker") }.count == 1)
         #expect(memberOnlyAfter.filter { $0 == "POST /_matrix/client/v3/keys/device_signing/upload" }.count == 1)
+        #expect(crossSigningUploads == [true])
         #expect(store.ownMembership == 1)
         #expect(store.bodies == ["guest era", "member era"])
     }
@@ -211,17 +215,69 @@ struct GuestUpgradeWorld: Sendable {
     func memberOnlyRequests(in positions: Range<Int>) -> [String] {
         let exchanges = server.exchanges
         return exchanges[positions.clamped(to: exchanges.indices)].map(\.request).filter { request in
-            let guestCalls =
-                switch request.caller {
-                case .account(let account): account == key
-                case .bearer(let token): token == guest.accessToken
-                case .anonymous: false
-                }
             let path = request.path
-            return guestCalls
+            return isGuestDevice(request.caller)
                 && (path.contains("app.fabric.rollback_marker") || path.hasSuffix("/room_keys/version") || path.hasSuffix("/keys/device_signing/upload")
                     || path.hasSuffix("/keys/signatures/upload"))
         }.map { "\($0.method.rawValue) \($0.path)" }
+    }
+
+    /// Whether `caller` is the guest's device: its account, or the token the upgrade kept.
+    private func isGuestDevice(_ caller: ServerCaller) -> Bool {
+        switch caller {
+        case .account(let account): account == key
+        case .bearer(let token): token == guest.accessToken
+        case .anonymous: false
+        }
+    }
+
+    /// Whether each `/keys/device_signing/upload` of the guest's device among the server's exchanges at `positions`
+    /// publishes a whole cross-signing identity of the guest's user (`publishesIdentity`), in order.
+    func crossSigningUploads(in positions: Range<Int>) -> [Bool] {
+        let exchanges = server.exchanges
+        return exchanges[positions.clamped(to: exchanges.indices)].map(\.request).filter { request in
+            isGuestDevice(request.caller) && request.method == .post && request.path == "/_matrix/client/v3/keys/device_signing/upload"
+        }.map { request in
+            guard case .parsed(let document) = request.body.json, let body = try? document.root.value() else {
+                return false
+            }
+            return Self.publishesIdentity(body, of: guest.userId)
+        }
+    }
+
+    /// Whether an upload `body` publishes a cross-signing identity of `user` as the spec's "Cross-signing" section asks:
+    /// a master, a self-signing and a user-signing key of that user with those usages, each one Ed25519 key under the
+    /// key ID it names, and the self-signing and user-signing keys signed by the master key over their canonical JSON
+    /// without `signatures` and `unsigned`. Read by member name, as a server reads it.
+    static func publishesIdentity(_ body: JSONValue, of user: UserId) -> Bool {
+        guard let master = publicKey(body.field("master_key"), of: user, usage: "master") else {
+            return false
+        }
+        return [("self_signing_key", "self_signing"), ("user_signing_key", "user_signing")].allSatisfy { member, usage in
+            publicKey(body.field(member), of: user, usage: usage) != nil && isSigned(body.field(member), by: master, of: user)
+        }
+    }
+
+    /// The one Ed25519 public key of the cross-signing key `object` of `user` for `usage`, when it is well formed.
+    private static func publicKey(_ object: JSONValue?, of user: UserId, usage: String) -> String? {
+        guard let object, object.field("user_id") == .string(user.rawValue), object.field("usage") == .array([.string(usage)]),
+            let keys = object.field("keys")?.objectMembers, keys.count == 1, let key = keys[0].value.textValue, keys[0].key.rawValue == "ed25519:\(key)",
+            (try? Ed25519PublicKey(base64: key)) != nil
+        else {
+            return nil
+        }
+        return key
+    }
+
+    /// Whether `object` carries `user`'s signature by the master key `master` over its canonical JSON.
+    private static func isSigned(_ object: JSONValue?, by master: String, of user: UserId) -> Bool {
+        guard let object, let text = object.field("signatures")?.field(user.rawValue)?.field("ed25519:\(master)")?.textValue,
+            let signature = try? Ed25519Signature(base64: text), let key = try? Ed25519PublicKey(base64: master),
+            let covered = try? CanonicalJSON.encode(object.removing(["signatures", "unsigned"]))
+        else {
+            return false
+        }
+        return key.verifies(signature, over: covered) == .valid
     }
 
     /// Quits the runtime, then stops the server, so no request stays parked.
