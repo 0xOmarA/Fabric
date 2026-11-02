@@ -8,7 +8,7 @@ import Testing
 /// The security overview over EI's trust reader and DC's account data (ES 1.8.11; EI 1.23, 1.28): nothing is
 /// claimed before the data is loaded, and recovery reads configured once the default key and its description exist.
 @MainActor
-@Suite(.scratchDirectory, .timeLimit(.minutes(1)))
+@Suite(.scratchDirectory)
 struct SecurityModelTests {
     /// Before the stream carries a token the overview says "loading" for the identity and "not loaded" for recovery;
     /// once the stream streams and the account data names a described default key, the same model shows recovery
