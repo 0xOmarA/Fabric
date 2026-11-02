@@ -112,6 +112,44 @@ package actor InProcessPeer {
         }
     }
 
+    /// A copy of `state`'s device talking to `connection` from its first `/sync`, with its counts at zero.
+    private init(state: ForkedPeerState, connection: any PeerConnection) {
+        userId = state.userId
+        deviceId = state.deviceId
+        accessToken = state.accessToken
+        account = state.account
+        self.connection = connection
+        transactions = state.transactions
+        keysMade = state.keysMade
+        oneTimeKeyTarget = state.oneTimeKeyTarget
+        oneTimeKeys = state.oneTimeKeys
+        fallbackKey = state.fallbackKey
+        rooms = state.rooms
+        pendingInvites = state.pendingInvites
+        devices = state.devices
+        staleUsers = state.staleUsers
+        olmSessions = state.olmSessions
+        inbound = state.inbound
+        decryptedIndices = state.decryptedIndices
+        timelines = state.timelines
+        waiting = state.waiting
+    }
+
+    /// A copy of this device as it is now, talking to `connection` from its first `/sync`: the same Olm account,
+    /// unused one-time and fallback keys, Olm and Megolm sessions, rooms, timelines and known devices, with its counts
+    /// at zero. A crash matrix keeps the peer its seed made and forks it for every case it judges, so each case's peer
+    /// starts from the seed's keys and sessions (which a case's decryptions use up and advance) instead of from what an
+    /// earlier case left, and its counts are that case's alone.
+    package func fork(over connection: any PeerConnection) -> InProcessPeer {
+        InProcessPeer(
+            state: ForkedPeerState(
+                userId: userId, deviceId: deviceId, accessToken: accessToken, account: account, transactions: transactions,
+                keysMade: keysMade, oneTimeKeyTarget: oneTimeKeyTarget, oneTimeKeys: oneTimeKeys, fallbackKey: fallbackKey,
+                rooms: rooms, pendingInvites: pendingInvites, devices: devices, staleUsers: staleUsers, olmSessions: olmSessions,
+                inbound: inbound, decryptedIndices: decryptedIndices, timelines: timelines, waiting: waiting),
+            connection: connection)
+    }
+
     /// The device's Curve25519 identity key, unpadded Base64.
     package nonisolated var identityKey: String {
         account.identityKey.publicKey.base64
@@ -829,8 +867,48 @@ package enum UndecryptableReason: Sendable, Hashable {
     case replayed
 }
 
+/// Everything a forked peer starts from: the forked device's state but its counts, its `since` and its ratchet cache.
+struct ForkedPeerState: Sendable {
+    /// The user.
+    let userId: UserId
+    /// The device.
+    let deviceId: DeviceId
+    /// The device's token.
+    let accessToken: AccessToken
+    /// The Olm account.
+    let account: OlmAccountSecrets
+    /// Transactions sent so far.
+    let transactions: Int
+    /// One-time keys made so far.
+    let keysMade: Int
+    /// The one-time key target.
+    let oneTimeKeyTarget: Int
+    /// Unused one-time keys by public key.
+    let oneTimeKeys: [Curve25519PublicKey: Curve25519PrivateKey]
+    /// The fallback key.
+    let fallbackKey: Curve25519PrivateKey?
+    /// Rooms by ID.
+    let rooms: [String: PeerRoom]
+    /// Rooms invited to and not joined.
+    let pendingInvites: [String]
+    /// Known devices.
+    let devices: [String: [String: PeerDevice]]
+    /// Users whose device list is stale.
+    let staleUsers: Set<String>
+    /// Olm sessions by the other device's Curve25519 key, newest first.
+    let olmSessions: [String: [OlmSessionState]]
+    /// Inbound Megolm sessions by session ID.
+    let inbound: [String: PeerInboundSession]
+    /// Event IDs of each decrypted slot.
+    let decryptedIndices: [MessageSlot: String]
+    /// Each room's events.
+    let timelines: [String: [PeerMessage]]
+    /// Encrypted events waiting for their session.
+    let waiting: [WaitingEvent]
+}
+
 /// A room as a peer knows it.
-struct PeerRoom {
+struct PeerRoom: Sendable {
     /// Whether events are Megolm-encrypted.
     var encrypted: Bool
     /// Memberships by user ID.
@@ -840,7 +918,7 @@ struct PeerRoom {
 }
 
 /// A peer's outbound Megolm session and who has its key.
-struct PeerOutbound {
+struct PeerOutbound: Sendable {
     /// The session at its next index.
     var session: MegolmOutboundState
     /// Devices the key went to.
@@ -848,7 +926,7 @@ struct PeerOutbound {
 }
 
 /// An inbound Megolm session of a peer.
-struct PeerInboundSession {
+struct PeerInboundSession: Sendable {
     /// The session.
     let session: MegolmInboundState
     /// The Curve25519 key of the device that sent the key.
@@ -858,7 +936,7 @@ struct PeerInboundSession {
 }
 
 /// A user's device.
-struct DeviceReference: Hashable {
+struct DeviceReference: Hashable, Sendable {
     /// The user ID.
     let user: String
     /// The device ID.
@@ -866,7 +944,7 @@ struct DeviceReference: Hashable {
 }
 
 /// A Megolm message slot.
-struct MessageSlot: Hashable {
+struct MessageSlot: Hashable, Sendable {
     /// The session ID.
     let session: String
     /// The message index.
@@ -874,7 +952,7 @@ struct MessageSlot: Hashable {
 }
 
 /// An encrypted event waiting for its session.
-struct WaitingEvent {
+struct WaitingEvent: Sendable {
     /// The room.
     let room: String
     /// The event ID.
@@ -884,7 +962,7 @@ struct WaitingEvent {
 }
 
 /// Another device as a peer knows it, after checking its keys' self-signature.
-struct PeerDevice {
+struct PeerDevice: Sendable {
     /// The user ID.
     let userId: String
     /// The device ID.
