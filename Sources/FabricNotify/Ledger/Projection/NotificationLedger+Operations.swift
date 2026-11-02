@@ -80,8 +80,10 @@ extension NotificationLedger {
 package enum LedgerDeadline: Sendable, Hashable {
     /// The 8 s decryption grace of a live candidate expired.
     case decryptionGrace(room: RoomNid, event: EventNid)
-    /// The 30 s context grace of an undetermined candidate expired.
+    /// The 30 s context grace of an undetermined candidate, or of a message held for its sender's device list, expired.
     case contextGrace(room: RoomNid, event: EventNid)
+    /// The 30 s context grace of a shown placeholder's update held for its sender's device list expired (PN 1.7.6).
+    case updateGrace(room: RoomNid, event: EventNid)
     /// A ringing call's 25 s re-alert is due.
     case ringReAlert(room: RoomNid, callId: String)
     /// A ring reached its end.
