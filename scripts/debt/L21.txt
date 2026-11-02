@@ -262,18 +262,6 @@ Tests/FabricNetTests/SessionDeliveryFootprintTests.swift:discontiguousDeliveries
 Tests/FabricNotifyTests/Ledger/LedgerCrashPointTests.swift:catchUpApplyKillsEveryInstanceBeforeTheSegmentCommits  # P-STORE-COUNTS: per-test time limit; the watchdog is the hang guard
 Tests/FabricNotifyTests/Ledger/LedgerCrashPointTests.swift:killAfterTheGapWorkBeforeTheFillKeepsTheWorkForTheNextOwner  # P-STORE-COUNTS: per-test time limit; the watchdog is the hang guard
 Tests/FabricNotifyTests/Ledger/LedgerReductionBudgetTests.swift:segmentMarkingEveryRoomReducesThirtyThousandCandidatesWithinBudget  # P-STORE-COUNTS: per-test time limit; the watchdog is the hang guard
-Tests/FabricRuntimeTests/Backup/BackupRowWaiterTests.swift:changedBackupKeyAfterAnUnrelatedCommitEndsThePause  # U-RT-STORE: per-test time limit; the watchdog is the hang guard
-Tests/FabricRuntimeTests/Backup/BackupRowWaiterTests.swift:commitsToAnotherAccountDataTypeLeaveThePauseRunningToItsBound  # U-RT-STORE: per-test time limit; the watchdog is the hang guard
-Tests/FabricRuntimeTests/Backup/BackupRowWaiterTests.swift:pauseWithoutAChangeEndsAtItsBound  # U-RT-STORE: per-test time limit; the watchdog is the hang guard
-Tests/FabricRuntimeTests/Backup/BackupRowWaiterTests.swift:storingTheSameBackupKeyAgainLeavesThePauseRunningToItsBound  # U-RT-STORE: per-test time limit; the watchdog is the hang guard
-Tests/FabricRuntimeTests/Backup/BackupRowWaiterTests.swift:syncedBackupKeyChangeEndsThePauseBeforeItsBound  # U-RT-STORE: per-test time limit; the watchdog is the hang guard
-Tests/FabricRuntimeTests/Compaction/CompactionTriggerTests.swift:compactionIsNeverTriggeredByTime  # U-RT-STORE: per-test time limit; the watchdog is the hang guard
-Tests/FabricRuntimeTests/Compaction/CompactionTriggerTests.swift:overLimitCompactionDoesNotRetrigger  # U-RT-STORE: per-test time limit; the watchdog is the hang guard
-Tests/FabricRuntimeTests/Compaction/SimulatedYearTests.swift:simulatedYearStaysUnderTheStoreLimit  # U-RT-STORE: per-test time limit; the watchdog is the hang guard
-Tests/FabricRuntimeTests/E2EECore/CryptoIngestTests.swift:failedRepairDoesNotBlockTheNextAfterAnHour  # U-RT-STORE: per-test time limit; the watchdog is the hang guard
-Tests/FabricRuntimeTests/E2EECore/KeysChangesTests.swift:keysChangesListingOwnUserAsLeftKeepsItTracked  # U-RT-STORE: per-test time limit; the watchdog is the hang guard
-Tests/FabricRuntimeTests/E2EECore/KeysChangesTests.swift:refusedKeysChangesDirtiesEveryTrackedUser  # U-RT-STORE: per-test time limit; the watchdog is the hang guard
-Tests/FabricRuntimeTests/E2EECore/KeysChangesTests.swift:restartedStreamAsksKeysChangesAndDirtiesOnlyListedUsers  # U-RT-STORE: per-test time limit; the watchdog is the hang guard
 Tests/FabricRuntimeTests/Registration/AgentRegistrarTests.swift:AgentRegistrarTests  # P-STORE-COUNTS: per-test time limit; the watchdog is the hang guard
 Tests/FabricRuntimeTests/Runtime/AbandonableWorkTests.swift:cancelledWaiterReturnsWhileWorkBlocksAndLateValueIsDisposed  # U-RT-UNIT: per-test time limit; the watchdog is the hang guard
 Tests/FabricRuntimeTests/Runtime/AbandonableWorkTests.swift:workFinishingFirstHandsItsValueToTheWaiter  # U-RT-UNIT: per-test time limit; the watchdog is the hang guard
@@ -413,7 +401,6 @@ Tests/FabricUITests/Auth/SignInModelTests.swift:unusableDiscoveryDataAsksForTheA
 Tests/FabricUITests/Auth/SignInModelTests.swift:wrongPasswordReturnsToTheMethodsWithTheCredentialsNotice  # U-UI-WAITS: per-test time limit; the watchdog is the hang guard
 Tests/FabricUITests/Auth/UIAStageModelTests.swift:rejectedStageIsShownWithItsRejectionAndCancelEndsTheExchange  # U-UI-WAITS: per-test time limit; the watchdog is the hang guard
 Tests/FabricUITests/Auth/UIAStageModelTests.swift:secondStageCancelsTheFirstAndShowsItself  # U-UI-WAITS: per-test time limit; the watchdog is the hang guard
-Tests/FabricUITests/Auth/UIAStageModelTests.swift:termsEmailAndConfirmationAreAnsweredAsTheUserDidThem  # U-UI-WAITS: per-test time limit; the watchdog is the hang guard
 Tests/FabricUITests/Auth/UIAStageModelTests.swift:typedPasswordAnswersTheSuspendedExchange  # U-UI-WAITS: per-test time limit; the watchdog is the hang guard
 Tests/FabricUITests/Forms/CreateRoomAndInviteTests.swift:silentCreationTimesOutAndCanBeReset  # U-UI-WAITS: per-test time limit; the watchdog is the hang guard
 Tests/FabricUITests/Forms/CreateRoomAndInviteTests.swift:silentInvitationIsReportedUnfinishedAndTheOthersStillRun  # U-UI-WAITS: per-test time limit; the watchdog is the hang guard

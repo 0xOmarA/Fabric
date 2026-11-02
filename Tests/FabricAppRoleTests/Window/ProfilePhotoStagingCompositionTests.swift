@@ -147,10 +147,11 @@ struct PhotoParts {
         let staging = process.environment.paths.account(surface.key).staging
         profile = ProfileSettings.composed(
             owner: surface.owner, readers: surface.readers, feed: surface.feed, sender: process.environment.network.sender, account: surface.key,
-            access: .member, user: surface.account.userId, homeserver: surface.account.homeserver, staging: staging, zone: { TimeZone.gmt })
+            access: .member, user: surface.account.userId, homeserver: surface.account.homeserver, staging: staging, zone: { TimeZone.gmt },
+            opener: RecordedPages())
         operations = OwnerOperations(
             owner: surface.owner, readers: surface.readers, feed: surface.feed,
-            context: UIAContext(homeserver: surface.account.homeserver, user: .user(surface.account.userId.rawValue)))
+            context: UIAContext(homeserver: surface.account.homeserver, user: .user(surface.account.userId.rawValue)), opener: RecordedPages())
         self.staging = ProfilePhotoStaging(staging: staging)
         readers = surface.readers
         feed = surface.feed

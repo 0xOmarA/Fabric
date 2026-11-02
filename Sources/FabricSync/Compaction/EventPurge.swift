@@ -4,7 +4,9 @@ internal import FabricStore
 /// Deletes events and everything derived from them inside a compaction chunk (DC 16 "Events of encrypted rooms",
 /// "Interning"): the raw event, its relation, effective-content, thread and reaction rows, its own transaction ID, and
 /// through the participants its search rows, decrypted payload and replay-guard row; then its `event_ref` row unless a
-/// kept row still names its integer.
+/// kept row still names its integer. An integer kept only because a kept row named it is recorded as interning residue
+/// (`InterningResidue`), which a later compaction run releases once nothing names it any more, so the residue stays
+/// bounded by the rows that name it and does not grow with every event an eviction ever saw named.
 ///
 /// For eviction, some events must keep their row although they leave the timeline (pins): a state event (the room's state and
 /// member tables name it), the room's latest event, an event the outbox names, a redaction (a kept event's
@@ -42,12 +44,14 @@ struct EventPurge {
         for participant in participants {
             try participant.eventsDeleted(deletion, in: &txn)
         }
-        let kept = try referenced(doomed, in: txn).union(namedRedactions)
+        let named = try referenced(doomed, in: txn)
+        let kept = named.union(namedRedactions)
         var released = 0
         for event in doomed where !kept.contains(event) {
             try txn.releaseEventReference(event)
             released += 1
         }
+        try InterningResidue.record(doomed.filter { named.contains($0) && !namedRedactions.contains($0) }, in: &txn)
         return PurgeReport(deleted: doomed, pinned: pinned, releasedIntegers: released)
     }
 
@@ -137,7 +141,7 @@ struct EventPurge {
             return []
         }
         var kept = Set<EventNid>()
-        for event in events where try isNamed(event, in: txn) {
+        for event in events where try Self.isNamed(event, room: roomNid, in: txn) {
             kept.insert(event)
         }
         for participant in participants {
@@ -148,8 +152,8 @@ struct EventPurge {
 }
 
 extension EventPurge {
-    /// Whether a kept row of the store names `event`'s integer.
-    fileprivate func isNamed(_ event: EventNid, in txn: borrowing WriteTransaction) throws(StoreFailure) -> Bool {
+    /// Whether a kept row of the store names `event`'s integer, `roomNid` being the room the event was received in.
+    static func isNamed(_ event: EventNid, room roomNid: RoomNid, in txn: borrowing WriteTransaction) throws(StoreFailure) -> Bool {
         for probe in EventReferenceProbe.allCases where !(try txn.query(probe, event)).isEmpty {
             return true
         }
