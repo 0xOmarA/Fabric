@@ -1,5 +1,6 @@
 package import FabricCore
 package import FabricStore
+internal import FabricJSON
 internal import os
 
 /// Moves commands from the inbox into intents, exactly once, in lane order (backbone 4.2, DC 5.6).
@@ -263,6 +264,9 @@ package actor CommandImporter {
                     }
                 }
                 try txn.execute(TombstoneStatement.insert, row.id.bytes, effect: .bookkeeping)
+                if case .agentAccess = envelope.origin {
+                    try Self.keep(row, payload: envelope.payload, in: &txn)
+                }
                 return .imported
             }
         } catch {
@@ -273,6 +277,22 @@ package actor CommandImporter {
                 "handler of command \(row.id.description, privacy: .public) failed: \(String(describing: error), privacy: .public); left in the inbox")
             return .waiting
         }
+    }
+}
+
+extension CommandImporter {
+    /// Keeps the payload of an imported agent-access command, which its status is read from once its intent is gone
+    /// (`AgentCommands`); the handler already decoded it, so a payload that does not re-encode is a fault, logged, and
+    /// leaves the command's later status `unknown`.
+    private static func keep(_ row: InboxRow, payload: JSONView, in txn: inout WriteTransaction) throws(StoreFailure) {
+        let value: JSONValue
+        do throws(JSONDecodingError) {
+            value = try payload.value()
+        } catch {
+            Log.intents.fault("command \(row.id.description, privacy: .public): its payload could not be kept: \(String(describing: error), privacy: .public)")
+            return
+        }
+        try AgentCommands.record(row.id, kind: row.kind, payload: value, in: &txn)
     }
 }
 

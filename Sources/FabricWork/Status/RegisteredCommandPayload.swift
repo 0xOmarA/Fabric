@@ -27,9 +27,11 @@ package protocol RegisteredCommandPayload: CommandPayload {
     static var cancelRule: CancelRule { get }
     /// The kind's reading of an imported command whose intent row exists, from committed data.
     static func reading(of intent: IntentHeader, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> KindReading<Success>
-    /// The kind's reading of an imported command whose intent row is gone (a success the engine deletes, DC 5.1): the
-    /// kind's own committed data says whether it succeeded.
-    static func reading(afterIntentOf command: CommandID, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> FinishedReading<Success>
+    /// The kind's reading of an imported command `payload` with no live intent row (a success the engine deleted, DC
+    /// 5.1, or a kind whose import is its effect): the kind's own committed data for that payload says whether it
+    /// succeeded. `OperationStatusReader` passes the payload `AgentCommands` kept at import.
+    static func reading(afterIntentOf command: CommandID, payload: Self, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
+        -> FinishedReading<Success>
     /// The preview of an imported command, read back from its intent (the park and record sheets' "Requested by" block,
     /// agent access 4.7).
     static func preview(of intent: IntentHeader, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> PreviewLookup
@@ -43,10 +45,13 @@ package enum PreviewLookup: Sendable, Hashable {
     case unavailable
 }
 
-/// What a kind's own data says about a command whose intent row is gone.
+/// What a kind's own data says about an imported command whose intent row is gone.
 package enum FinishedReading<Success: KindSuccess>: Sendable {
     /// It succeeded with this value.
     case succeeded(Success)
+    /// The request was made, but the kind's data does not show its effect yet (a membership the next sync confirms): the
+    /// operation still runs.
+    case notYetVisible
     /// The kind's data does not name it.
     case unknown
 }

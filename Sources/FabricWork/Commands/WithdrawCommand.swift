@@ -167,8 +167,10 @@ extension WithdrawCommand: RegisteredCommandPayload {
         .unavailable
     }
 
-    /// Its own data names nothing.
-    package static func reading(afterIntentOf command: CommandID, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> FinishedReading<Success> {
+    /// Its own data names nothing: a caller reads its target's status.
+    package static func reading(afterIntentOf command: CommandID, payload: WithdrawCommand, in snapshot: borrowing ReadTransaction)
+        throws(StoreFailure) -> FinishedReading<Success>
+    {
         .unknown
     }
 }

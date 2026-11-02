@@ -20,8 +20,9 @@ import Testing
         let rig = try await StatusRig.make()
         let room = try TestRooms.r()
         let forbidden = try ErrorCode("M_FORBIDDEN")
+        let origin = try StatusRig.agentOrigin()
         let commands = try (0..<6).map { index in
-            try Command(SendCommand(room: room, body: "message \(index)", txnId: .generate()), lane: .independent, origin: .ui)
+            try Command(SendCommand(room: room, body: "message \(index)", txnId: .generate()), lane: .independent, origin: origin)
         }
         for command in commands {
             _ = try await rig.submitter.submit(command)
@@ -57,6 +58,35 @@ import Testing
         #expect(statuses[3] == .found(.succeeded(RegisteredSuccess(kind: SendCommand.kind, success: ProbeSent(room: room)))))
         #expect(statuses[4] == .found(.succeeded(RegisteredSuccess(kind: SendCommand.kind, success: ProbeSent(room: room)))))
         #expect(unknown == .unknown)
+    }
+
+    /// An agent command whose intent row the engine deleted at success is read from the payload the importer kept: its
+    /// kind's data shows the effect (succeeded) or does not yet (running); a user's command of the same kind keeps no
+    /// payload, so the same deletion leaves it `unknown`.
+    @Test func deletedSuccessIsReadFromTheKeptPayload() async throws {
+        // Arrange
+        let rig = try await StatusRig.make()
+        let room = try TestRooms.r()
+        let shown = try Command(SendCommand(room: room, body: "shown", txnId: .generate()), lane: .independent, origin: try StatusRig.agentOrigin())
+        let pending = try Command(SendCommand(room: room, body: "pending", txnId: .generate()), lane: .independent, origin: try StatusRig.agentOrigin())
+        let users = try Command(SendCommand(room: room, body: "users", txnId: .generate()), lane: .independent, origin: .ui)
+        for command in [shown, pending, users] {
+            _ = try await rig.submitter.submit(command)
+        }
+        _ = try await rig.importer.importPending()
+        for command in [shown, pending, users] {
+            try await rig.change(command.id) { header, txn throws(StoreFailure) in try IntentWrites.succeed(header, retention: .delete, in: &txn) }
+        }
+        ProbeSends.delivered.withLock { $0.formUnion([shown.id, users.id]) }
+
+        // Act
+        let statuses = try await [shown, pending, users].asyncMap { try await rig.status(of: $0.id) }
+
+        // Assert
+        #expect(
+            statuses == [
+                .found(.succeeded(RegisteredSuccess(kind: SendCommand.kind, success: ProbeSent(room: room)))), .found(.running(.unmeasured)), .unknown,
+            ])
     }
 
     /// A withdrawal drops its target unimported, on the same page or on a later one: no intent, its handler never
@@ -98,7 +128,7 @@ import Testing
         // Arrange
         let rig = try await StatusRig.make()
         let room = try TestRooms.r()
-        let target = try Command(SendCommand(room: room, body: "ran", txnId: .generate()), lane: .independent, origin: .ui)
+        let target = try Command(SendCommand(room: room, body: "ran", txnId: .generate()), lane: .independent, origin: try StatusRig.agentOrigin())
         _ = try await rig.submitter.submit(target)
         _ = try await rig.importer.importPending()
         _ = try await rig.importer.importPending()
@@ -220,6 +250,14 @@ struct StatusRig {
         return StatusRig(owner: owner, inbox: inbox, submitter: submitter, importer: importer, kinds: kinds, reader: OperationStatusReader(kinds: registered), registered: registered)
     }
 
+    /// An agent-access origin, whose commands' payloads the importer keeps for their status.
+    static func agentOrigin() throws -> CommandOrigin {
+        .agentAccess(
+            AgentAccessOrigin(
+                client: try ClientKey(bytes: Array(repeating: 5, count: 16)), tool: try CommandTag("send_message"),
+                arguments: try ArgumentDigest(bytes: Array(repeating: 6, count: 32))))
+    }
+
     /// The status of `id`, read as any process reads it.
     func status(of id: CommandID) async throws -> OperationLookup {
         try await reader.status(of: id, kind: SendCommand.kind, readers: owner.readers, inbox: inbox)
@@ -305,12 +343,14 @@ extension SendCommand: RegisteredCommandPayload {
         return .preview(CommandPreview(rows: [PreviewRow(label: "Conversation", value: .conversation(payload.room))], stepLine: .none))
     }
 
-    /// A delivered command whose row is gone succeeded in room R.
-    static func reading(afterIntentOf command: CommandID, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> FinishedReading<ProbeSent> {
-        guard ProbeSends.delivered.withLock({ $0.contains(command) }), let room = try? TestRooms.r() else {
-            return .unknown
+    /// A delivered command whose row is gone succeeded in its payload's room.
+    static func reading(afterIntentOf command: CommandID, payload: SendCommand, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
+        -> FinishedReading<ProbeSent>
+    {
+        guard ProbeSends.delivered.withLock({ $0.contains(command) }) else {
+            return .notYetVisible
         }
-        return .succeeded(ProbeSent(room: room))
+        return .succeeded(ProbeSent(room: payload.room))
     }
 }
 

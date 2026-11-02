@@ -9,7 +9,7 @@ package import FabricStore
 package enum WorkModule: SchemaModule {
     /// `work`.
     package static let id = SchemaModuleID("work")
-    /// Version 2: version 1 plus `withdrawn_command` (agent access 7.3, CR-W12-50).
+    /// Version 2: version 1 plus `withdrawn_command` and `agent_command` (agent access 6.3, 7.3, CR-W12-50, CR-W12-93).
     package static let currentVersion = SchemaVersion.second
     /// Every build reads version 1.
     package static let minReaderBuild = BuildFloor.anyBuild
@@ -77,16 +77,26 @@ package enum WorkModule: SchemaModule {
         """,
         "CREATE INDEX job_mark_order ON job_mark (job, priority, item)",
     ] + versionTwo
-    /// Version 1 to 2: the withdrawal markers' table, created empty.
+    /// Version 1 to 2: the withdrawal markers' and the agent commands' tables, created empty.
     package static let steps: [MigrationStep] = [MigrationStep(from: .first, statements: versionTwo, followUp: .schemaOnly)]
 
-    /// What version 2 adds: `withdrawn_command`, the commands `work.withdrawCommand` dropped unimported (agent access
-    /// 7.3). A `[StaticString]` list, like every module's DDL, so the statement-plan check's source scan finds it.
+    /// What version 2 adds (agent access 6.3, 7.3): `withdrawn_command`, the commands `work.withdrawCommand` dropped
+    /// unimported, and `agent_command`, the sealed payloads of the imported agent-access commands their status is read
+    /// from once their intents are gone (`AgentCommands`). A `[StaticString]` list, like every module's DDL, so the
+    /// statement-plan check's source scan finds it.
     private static let versionTwo: [StaticString] = [
         """
         CREATE TABLE withdrawn_command (
           command_id        BLOB    PRIMARY KEY,
           withdrawn_commit  INTEGER NOT NULL
+        ) STRICT, WITHOUT ROWID
+        """,
+        """
+        CREATE TABLE agent_command (
+          command_id       BLOB    PRIMARY KEY,
+          kind             TEXT    NOT NULL,
+          payload          BLOB    NOT NULL,      -- the command's payload, sealed under the command ID
+          imported_commit  INTEGER NOT NULL
         ) STRICT, WITHOUT ROWID
         """,
     ]

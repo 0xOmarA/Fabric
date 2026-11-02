@@ -9,12 +9,16 @@ package import FabricWork
 ///
 /// | Kind | Classes | Succeeds when |
 /// |------|---------|---------------|
-/// | `sync.sendRoomEvent` | `converse` | the outgoing row reaches `sent(event)`; cancelled with `sync.cancelOutgoing` |
-/// | `sync.membership` | own values `membership`; values that target another person `moderation` | the intent succeeds |
+/// | `sync.sendRoomEvent` | `converse` | the outgoing row reaches `sent(event)`, or `event_txn` names the placed event; cancelled with `sync.cancelOutgoing` |
+/// | `sync.membership` | own values `membership`; values that target another person `moderation` | the store shows the target's (or the user's own) membership the change leads to; the intent succeeds only once it does |
 /// | `sync.setState` | `m.room.name`, `m.room.topic`, `m.room.avatar` `roomSettings`; every other type `moderation` | the intent succeeds |
-/// | `sync.markRead` | `converse` | the intent succeeds |
-/// | `sync.openDM` | `converse` | the intent succeeds |
-/// | `sync.cancelOutgoing` | `.cancellation` | the intent succeeds |
+/// | `sync.markRead` | `converse` | it is imported: the import stores the marker |
+/// | `sync.openDM` | `converse` | its kept intent names the created room (`RoomCreations`) |
+/// | `sync.cancelOutgoing` | `.cancellation` | it is imported: the import cancels the item |
+///
+/// Once a command's intent row is gone (the engine deletes most at success, backbone 4.2) or when its kind creates none of
+/// the command's ID, the status is read from the payload `AgentCommands` kept at import: an imported agent-access
+/// command with no intent row succeeded, since failed and cancelled rows are kept.
 package enum RoomKindRegistrations {
     /// The registrations of DC's room kinds, for a composition's `RegisteredKinds`.
     package static let all: [KindRegistration] = [
@@ -179,9 +183,22 @@ extension SendRoomEventCommand: RegisteredCommandPayload {
         }
     }
 
-    /// The row is gone once its event is placed; the event names no command.
-    package static func reading(afterIntentOf command: CommandID, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> FinishedReading<RoomEventSuccess> {
-        .unknown
+    /// The sent event: the outgoing row's while it is kept, `event_txn`'s once the event is placed and the row gone.
+    package static func reading(afterIntentOf command: CommandID, payload: SendRoomEventCommand, in snapshot: borrowing ReadTransaction)
+        throws(StoreFailure) -> FinishedReading<RoomEventSuccess>
+    {
+        if case .found(let record) = try OutgoingRows.record(of: payload.transaction, in: snapshot) {
+            guard case .sent(let event) = record.phase else {
+                return .notYetVisible
+            }
+            return .succeeded(RoomEventSuccess(room: payload.room, event: event))
+        }
+        guard let nid = try snapshot.query(EventTransactionQuery.byTransaction, payload.transaction.rawValue).first,
+            case .interned(let event) = try snapshot.identifier(of: nid)
+        else {
+            return .unknown
+        }
+        return .succeeded(RoomEventSuccess(room: payload.room, event: event))
     }
 
     /// The conversation and the message, from the intent.
@@ -247,17 +264,23 @@ extension MembershipCommand: RegisteredCommandPayload {
     /// Cancelled only while queued.
     package static let cancelRule = CancelRule.beforeImportOnly
 
-    /// A succeeded intent's change holds.
+    /// Succeeded once the store shows the membership the change leads to (the target's member event, or the user's own
+    /// room row for an own value), whatever the intent's state; otherwise the intent's state decides.
     package static func reading(of intent: IntentHeader, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> KindReading<MembershipSuccess> {
-        guard intent.state == .succeeded, case .found(let payload) = try IntentRecords.payload(of: intent.id, as: MembershipKind.self, in: snapshot) else {
+        guard case .found(let payload) = try IntentRecords.payload(of: intent.id, as: MembershipKind.self, in: snapshot),
+            try payload.holds(in: snapshot)
+        else {
             return .followIntent
         }
         return .succeeded(MembershipSuccess(room: payload.room, change: payload.action))
     }
 
-    /// The intent is the only record of the change.
-    package static func reading(afterIntentOf command: CommandID, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> FinishedReading<MembershipSuccess> {
-        .unknown
+    /// Its intent is deleted only once the store showed the change (the kind's observation), so a command with no intent
+    /// row succeeded; the store still showing the membership is not required, since the target may have moved on since.
+    package static func reading(afterIntentOf command: CommandID, payload: MembershipCommand, in snapshot: borrowing ReadTransaction)
+        throws(StoreFailure) -> FinishedReading<MembershipSuccess>
+    {
+        .succeeded(MembershipSuccess(room: payload.room, change: payload.action))
     }
 
     /// The command's own preview: the intent keeps the command.
@@ -266,6 +289,43 @@ extension MembershipCommand: RegisteredCommandPayload {
             return .unavailable
         }
         return .preview(payload.preview)
+    }
+}
+
+extension MembershipCommand {
+    /// Whether the store shows the membership this change leads to: the user's own room row for `join`, `leave` and
+    /// `knock`, the target's member event for a targeted value; `forget` has no membership to show.
+    func holds(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Bool {
+        guard case .interned(let nid) = try snapshot.lookup(room) else {
+            return false
+        }
+        let target: UserId
+        let expected: ExpectedMembership
+        switch action {
+        case .join, .leave, .knock:
+            guard case .known(let meta) = try RoomMetaStore.presence(of: nid, in: snapshot) else {
+                return false
+            }
+            let own: ExpectedMembership =
+                switch action {
+                case .join: .join
+                case .knock: .knock
+                case .leave, .forget, .invite, .kick, .ban, .unban: .leave
+                }
+            return ExpectedMembership(own: meta.ownMembership) == own
+        case .forget:
+            return false
+        case .invite(let person): (target, expected) = (person, .invite)
+        case .kick(let person): (target, expected) = (person, .leave)
+        case .unban(let person): (target, expected) = (person, .leave)
+        case .ban(let person): (target, expected) = (person, .ban)
+        }
+        guard case .interned(let user) = try snapshot.lookup(target),
+            let stored = try snapshot.query(MemberMembershipQuery.ofMember, Parameters(nid, user)).first?.membership
+        else {
+            return false
+        }
+        return ExpectedMembership(stored: stored) == expected
     }
 }
 
@@ -309,9 +369,11 @@ extension SetStateCommand: RegisteredCommandPayload {
         return .succeeded(StateSuccess(room: payload.command.room, eventType: payload.command.eventType, stateKey: payload.command.stateKey))
     }
 
-    /// The intent is the only record of the change.
-    package static func reading(afterIntentOf command: CommandID, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> FinishedReading<StateSuccess> {
-        .unknown
+    /// Its intent is deleted only when it succeeded, so a command with no intent row put its event in place.
+    package static func reading(afterIntentOf command: CommandID, payload: SetStateCommand, in snapshot: borrowing ReadTransaction)
+        throws(StoreFailure) -> FinishedReading<StateSuccess>
+    {
+        .succeeded(StateSuccess(room: payload.room, eventType: payload.eventType, stateKey: payload.stateKey))
     }
 
     /// The command's own preview: the intent keeps the command.
@@ -353,9 +415,11 @@ extension MarkReadCommand: RegisteredCommandPayload {
         .followIntent
     }
 
-    /// The marker is stored once imported; the command names no marker row.
-    package static func reading(afterIntentOf command: CommandID, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> FinishedReading<RoomEventSuccess> {
-        .unknown
+    /// The import stored the marker (and queued its sends as intents of their own): imported is succeeded.
+    package static func reading(afterIntentOf command: CommandID, payload: MarkReadCommand, in snapshot: borrowing ReadTransaction)
+        throws(StoreFailure) -> FinishedReading<RoomEventSuccess>
+    {
+        .succeeded(RoomEventSuccess(room: payload.room, event: payload.event))
     }
 
     /// Its marker intents do not keep the command.
@@ -389,13 +453,18 @@ extension OpenDMCommand: RegisteredCommandPayload {
     /// Cancelled only while queued.
     package static let cancelRule = CancelRule.beforeImportOnly
 
-    /// The intent's state decides; the room is read by `RoomCreations` once W12.8's version 2 lands.
+    /// Succeeded once the kept intent names the created room (`RoomCreations`); otherwise the intent's state decides.
     package static func reading(of intent: IntentHeader, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> KindReading<RoomSuccess> {
-        .followIntent
+        guard intent.state == .succeeded, case .known(let room) = try RoomCreations.room(of: intent.id, in: snapshot) else {
+            return .followIntent
+        }
+        return .succeeded(RoomSuccess(room: room))
     }
 
-    /// The intent is the only record of the request.
-    package static func reading(afterIntentOf command: CommandID, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> FinishedReading<RoomSuccess> {
+    /// The kind keeps its succeeded rows, so a command with no intent row names nothing.
+    package static func reading(afterIntentOf command: CommandID, payload: OpenDMCommand, in snapshot: borrowing ReadTransaction)
+        throws(StoreFailure) -> FinishedReading<RoomSuccess>
+    {
         .unknown
     }
 
@@ -435,9 +504,11 @@ extension CancelOutgoingCommand: RegisteredCommandPayload {
         .followIntent
     }
 
-    /// Its effect is the send's deletion, which the send's status shows.
-    package static func reading(afterIntentOf command: CommandID, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> FinishedReading<RoomSuccess> {
-        .unknown
+    /// The import cancelled the item (the send's own status shows it cancelled): imported is succeeded.
+    package static func reading(afterIntentOf command: CommandID, payload: CancelOutgoingCommand, in snapshot: borrowing ReadTransaction)
+        throws(StoreFailure) -> FinishedReading<RoomSuccess>
+    {
+        .succeeded(RoomSuccess(room: payload.room))
     }
 
     /// It creates no intent.
