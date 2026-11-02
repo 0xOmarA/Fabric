@@ -39,8 +39,8 @@ package final class ProfileSettings {
     package var changed: () -> Void = {}
     /// What the backend works with.
     private let parts: ProfileParts
-    /// The background work (the member follower).
-    private let tasks = ModelTasks()
+    /// The background work (the member follower), counted in the account feed's census (backbone 6.4).
+    private let tasks: ModelTasks
     /// The profile as last read.
     private var storedProfile = OwnProfileState.notLoaded
     /// What the server lets the user change, as last read.
@@ -53,6 +53,7 @@ package final class ProfileSettings {
     /// The backend over `parts`.
     package init(parts: ProfileParts) {
         self.parts = parts
+        tasks = ModelTasks(census: parts.feed.census)
     }
 
     /// The backend of one account: its owner's operations, which open a browser step's page through `opener`, and the

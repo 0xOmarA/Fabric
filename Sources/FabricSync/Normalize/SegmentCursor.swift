@@ -19,7 +19,10 @@ package import FabricProtocol
 /// portions, the room being split, the room read ahead, catalogued rooms), since filling a unit reads every room
 /// that cannot join it. Should nothing come of what was left after an intermediate unit, the cursor closes the
 /// response with an empty final unit, so a response always ends with the unit that advances the position. A cursor
-/// is single-use and not `Sendable`; the engine drives it on its own executor between transactions.
+/// is single-use and not `Sendable`; the engine drives it on its own executor between transactions. The to-device
+/// events of the unit it produced last count in the census's `sync.toDevicePortions` (backbone 6.4) until the next
+/// call of `next()` or the cursor's end, so the meter's peak is one portion (at most 100 events) whatever the response
+/// holds.
 ///
 /// ```swift
 /// var cursor = try SegmentCursor(reader: reader, frame: frame, head: .apply(body))
@@ -54,9 +57,14 @@ package struct SegmentCursor {
     package private(set) var typing: [RoomId: [UserId]] = [:]
     /// Receipt entries skipped because they did not decode.
     package private(set) var skippedReceipts = 0
+    /// The to-device events of the portion handed out last, metered until the next unit or the cursor's end.
+    private let portion: HeldAmount
 
-    /// A cursor over `reader`'s body, answering the request of `frame`.
-    package init(reader: JSONStreamReader, frame: ResponseFrame, head handling: HeadHandling) throws(NormalizeError) {
+    /// A cursor over `reader`'s body, answering the request of `frame`, metering its head portions in `census`.
+    package init(
+        reader: JSONStreamReader, frame: ResponseFrame, head handling: HeadHandling, census: ResourceCensus = .standalone()
+    ) throws(NormalizeError) {
+        portion = HeldAmount(in: census.heldBytes(CensusName("sync.toDevicePortions")))
         do {
             head = try ResponseHead.read(reader, handling: handling, budget: frame.budget)
         } catch {
@@ -86,12 +94,17 @@ package struct SegmentCursor {
     /// unit stands in when what was left produced nothing.
     package mutating func next() throws(NormalizeError) -> SyncUnit? {
         guard !closed else {
+            portion.holds(0)
             return nil
         }
         let content = try produce() ?? .rooms(nil, [])
         let finality: SegmentFinality = hasMore ? .intermediate : .final
         if case .final = finality {
             closed = true
+        }
+        switch content {
+        case .head(let unit), .rooms(.some(let unit), _): portion.holds(unit.segment.toDevice.count)
+        case .rooms(.none, _), .statePart: portion.holds(0)
         }
         defer { nextIndex += 1 }
         return SyncUnit(index: nextIndex, finality: finality, content: content)

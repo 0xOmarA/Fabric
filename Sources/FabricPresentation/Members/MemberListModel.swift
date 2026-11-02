@@ -34,10 +34,11 @@ package final class MemberListModel: Observable {
     /// Whether this model asked for the whole list yet.
     private var loadRequest = MemberLoadRequest.notAsked
     /// The request's task.
-    private let tasks = ModelTasks()
+    private let tasks: ModelTasks
 
     /// The member list of `room`, asking `loading` for the whole list when the first read finds it partial.
     package init(room: RoomId, reader: any SnapshotReading, feed: ChangeFeed, scheduler: any FrameScheduling, loading: any MemberListLoading) {
+        tasks = ModelTasks(census: feed.census)
         self.room = room
         self.loading = loading
         query = LiveQuery(

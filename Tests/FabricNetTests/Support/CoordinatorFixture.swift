@@ -26,6 +26,8 @@ struct CoordinatorFixture: Sendable {
     let account: AccountKey
     /// Its homeserver.
     let homeserver: HomeserverURL
+    /// The census the coordinator counts in, over the time source's activity (backbone 6.4).
+    let census: ResourceCensus
 
     /// A fixture reading tokens from `credentials` whose transport answers through `responder` and completes
     /// cancellations as `cancellation` says; coordinator retries wait their full backoff unless `jitter` says otherwise.
@@ -36,6 +38,7 @@ struct CoordinatorFixture: Sendable {
         responder: @escaping @Sendable (TransportRequest) -> ScriptedReply? = { _ in nil }
     ) throws {
         time = ManualTimeSource()
+        census = ResourceCensus(activity: time.activity)
         transport = ScriptedTransport(cancellation: cancellation, responder: responder)
         self.credentials = credentials
         account = try AccountKey("0123456789abcdef0123456789abcdef")
@@ -45,7 +48,7 @@ struct CoordinatorFixture: Sendable {
             configuration: CoordinatorConfiguration(
                 accounts: FixedAccounts(homeservers: [account: homeserver]), credentials: credentials,
                 transport: transport, time: source, receipts: source, jitter: jitter, backstops: .following(source),
-                spill: .memoryOnly))
+                spill: .memoryOnly, census: census))
     }
 
     /// The account scope.

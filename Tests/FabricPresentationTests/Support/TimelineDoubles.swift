@@ -97,16 +97,17 @@ struct NoEchoes: EchoSource {
 /// Timeline contexts over a presentation store.
 extension PresentationStore {
     /// A timeline context of the store's account with `frames`, `pagination` and `warm`, formatting in UTC with the
-    /// POSIX locale so day separators do not depend on the machine.
+    /// POSIX locale so day separators do not depend on the machine; its models follow `feed`, the store's own by default.
     @MainActor
     func timelineContext(
         frames: TestFrames, pagination: RecordingPagination = RecordingPagination(), warm: WarmTimelines = WarmTimelines(),
-        reader: (any SnapshotReading)? = nil, events: any EventFetching = RecordingFetches()
+        reader: (any SnapshotReading)? = nil, events: any EventFetching = RecordingFetches(), feed: ChangeFeed? = nil
     ) -> TimelineContext {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "UTC") ?? calendar.timeZone
         return TimelineContext(
-            account: Self.account, ownUser: Self.me, ownDevice: Self.device, reader: reader ?? readers, feed: feed, scheduler: frames, pagination: pagination,
+            account: Self.account, ownUser: Self.me, ownDevice: Self.device, reader: reader ?? readers, feed: feed ?? self.feed, scheduler: frames,
+            pagination: pagination,
             events: events, echoes: NoEchoes(), freshness: FreshnessBoard(), warm: warm,
             formatter: TimeFormatter(calendar: calendar, locale: Locale(identifier: "en_US_POSIX")))
     }

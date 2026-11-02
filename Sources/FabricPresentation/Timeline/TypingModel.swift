@@ -23,7 +23,7 @@ package final class TypingModel: Observable {
     /// Observation bookkeeping.
     private let registrar = ObservationRegistrar()
     /// The model's listeners.
-    private let tasks = ModelTasks()
+    private let tasks: ModelTasks
     /// The room.
     package let room: RoomId
     /// The account's own user, never listed.
@@ -38,6 +38,7 @@ package final class TypingModel: Observable {
     /// The typing list of `room` read from `source`, named through `readers`, woken by `source` and `feed`'s membership
     /// commits; `account`'s own user never shows.
     package init(source: any EphemeralReading, room: RoomId, account: UserId, readers: ReaderPool, feed: ChangeFeed) {
+        tasks = ModelTasks(census: feed.census)
         self.room = room
         self.account = account
         let changes = source.changes()

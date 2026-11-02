@@ -77,6 +77,43 @@ package final class HeldBytes: Sendable {
     }
 }
 
+/// The amount one owner holds in a `HeldBytes` meter, set as a whole and released when the owner goes (backbone 6.4,
+/// CR-W13-70): for a value-type owner (a cursor, a ranker) that has no deinit of its own, so its copies share one holding
+/// and the meter returns to where it was when the last copy is gone, even when the owner is dropped halfway.
+///
+/// ```swift
+/// private let portion = HeldAmount(in: census.heldBytes(CensusName("sync.toDevicePortions")))
+/// portion.holds(unit.toDevice.count)   // replaces what it held before
+/// ```
+package final class HeldAmount: Sendable {
+    /// The meter.
+    private let meter: HeldBytes
+    /// The amount held now.
+    private let held = Mutex(0)
+
+    /// Holding nothing in `meter`.
+    package init(in meter: HeldBytes) {
+        self.meter = meter
+    }
+
+    /// Now holds `amount` instead of what it held before: the meter moves by the difference.
+    package func holds(_ amount: Int) {
+        held.withLock { held in
+            if amount > held {
+                meter.hold(amount &- held)
+            } else if amount < held {
+                meter.release(held &- amount)
+            }
+            held = amount
+        }
+    }
+
+    /// The owner is gone with what it held.
+    deinit {
+        meter.release(held.withLock { $0 })
+    }
+}
+
 /// What a `HeldBytes` meter read at one moment (backbone 6.4).
 package struct HeldReading: Sendable, Equatable {
     /// The bytes held.

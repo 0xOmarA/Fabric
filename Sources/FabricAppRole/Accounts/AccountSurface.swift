@@ -133,7 +133,7 @@ nonisolated package struct AccountSurface: Sendable {
         guard case .readers(let readers) = await accounts.readers(for: account.key) else {
             return .unavailable
         }
-        let feed = ChangeFeed()
+        let feed = ChangeFeed(census: environment.resources)
         let position = await FeedPosition.current(of: readers)
         let relay = AccountFeedRelay(
             account: account.key, ownership: process.runtime.coordinator, readers: readers, feed: feed, signals: process.signals,

@@ -30,6 +30,14 @@ package final class ResourceCensus: Sendable {
         self.identity = Self.identities.wrappingAdd(1, ordering: .relaxed).newValue
     }
 
+    /// A census of its own for an object built outside a composition (a bench, a fixture, a one-off inspection, a
+    /// caller that has no `RuntimeEnvironment`): the object still counts, so its code path is the shipped one, but no
+    /// one reads this census. Every object a composition builds is given the composition's census instead (backbone
+    /// 6.4, CR-W13-70), which is why the counted types take it as a parameter whose default is this.
+    package static func standalone() -> ResourceCensus {
+        ResourceCensus(activity: .untracked)
+    }
+
     /// The counter named `name`, made at the first call: every site that names the same resource shares one count.
     package func counter(_ name: CensusName) -> LiveCounter {
         registry.withLock { registry in
