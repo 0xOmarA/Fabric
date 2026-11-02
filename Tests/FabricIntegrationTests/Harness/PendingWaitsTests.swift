@@ -53,6 +53,32 @@ import Testing
             + #"{"done":2,"process":4711}"# + "\n")
     }
 
+    /// Two registries that share one journal, as the test processes of one runner call do, each with a descriptor
+    /// of its own, interleave their lines without either overwriting the other's: every write lands at the end of
+    /// what the file holds then, not where its own descriptor last wrote.
+    @Test func registriesSharingOneJournalKeepEachOthersLinesInTheOrderTheyWereWritten() async throws {
+        // Arrange
+        let journal = try TestScratch.newFolder(named: "journal").appending(path: "waits.jsonl")
+        let first = PendingWaitRegistry(journal: .file(journal), process: 40)
+        let second = PendingWaitRegistry(journal: .file(journal), process: 41)
+        let id = String(describing: try #require(Test.current).id)
+
+        // Act
+        await first.awaiting("tuwunel to exit") {
+            await second.awaiting("nio-alice to answer sync_once") {}
+            await second.awaiting("nio-bob to answer sync_once") {}
+        }
+        let written = try String(contentsOf: journal, encoding: .utf8)
+
+        // Assert
+        #expect(written == #"{"wait":1,"process":40,"test":"\#(id)","awaits":"tuwunel to exit"}"# + "\n"
+            + #"{"wait":1,"process":41,"test":"\#(id)","awaits":"nio-alice to answer sync_once"}"# + "\n"
+            + #"{"done":1,"process":41}"# + "\n"
+            + #"{"wait":2,"process":41,"test":"\#(id)","awaits":"nio-bob to answer sync_once"}"# + "\n"
+            + #"{"done":2,"process":41}"# + "\n"
+            + #"{"done":1,"process":40}"# + "\n")
+    }
+
     /// A wait begun on a task outside any scoped test is stamped as such, and a sighting that was waiting for it
     /// returns it once it begins.
     @Test func sightingReturnsAWaitThatBeginsLaterOnATaskOutsideAnyTest() async {

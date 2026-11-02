@@ -4665,7 +4665,9 @@ one fault-proxy profile.
    (interval, last signal, process count, journal) and exits 124; SIGUSR1 to
    the watchdog fires it at once. The harness journals every wait to
    `<run>/waits-<label>.jsonl` (`FABRIC_PENDING_WAITS`; one line when a wait
-   begins, with its process, test and words, one when it ends). The report
+   begins, with its process, test and words, one when it ends; every test
+   process of the call appends to that one file with `O_APPEND`, so no
+   process overwrites another's line). The report
    lists the stop as a `HANG` failure of the call and every unfinished test of
    it as an `unfinished` work item with `stoppedBy: watchdog` and the waits
    still pending for it; waits of no unfinished test are listed with the call.

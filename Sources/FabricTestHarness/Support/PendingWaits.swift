@@ -182,10 +182,15 @@ private struct WokenWatchers {
 }
 
 /// Whether a registry's journal is written.
+///
+/// Every test process of one runner call (one per test bundle, and an exit-test child) appends to the same journal,
+/// so its descriptor is set to `O_APPEND`: the kernel places each write at the end of the file as the write happens.
+/// A seek to the end followed by a write would let two processes seek to the same end and overwrite each other's
+/// line, losing a begin or an end the hang report needs. Each line goes out in one write.
 private enum JournalState {
     /// No journal.
     case memoryOnly
-    /// Lines go to this open file.
+    /// Lines go to this file, open for appending.
     case writing(FileHandle)
     /// The journal could not be opened or written; the failure was logged and nothing more is written.
     case failed
@@ -193,7 +198,9 @@ private enum JournalState {
     /// The log of journal failures.
     private static let logger = Logger(subsystem: "app.fabric.mac.tests", category: "pending-waits")
 
-    /// The state of a registry that journals to `journal`: the file opened (made when missing), or `failed`.
+    /// The state of a registry that journals to `journal`: the file opened (made when missing) and switched to
+    /// appending before its first write, or `failed`. `O_APPEND` is set with `fcntl`, which takes integers only, so
+    /// the harness needs neither System's `FileDescriptor` nor `unsafe` code for it.
     static func opening(_ journal: PendingWaitJournal) -> JournalState {
         switch journal {
         case .memoryOnly:
@@ -203,23 +210,31 @@ private enum JournalState {
             if !FileManager.default.fileExists(atPath: path) {
                 _ = FileManager.default.createFile(atPath: path, contents: nil)
             }
+            let handle: FileHandle
             do {
-                return .writing(try FileHandle(forWritingTo: url))
+                handle = try FileHandle(forWritingTo: url)
             } catch {
                 logger.error("cannot open the pending-wait journal \(path, privacy: .public): \(error, privacy: .public)")
                 return .failed
             }
+            let flags = fcntl(handle.fileDescriptor, F_GETFL)
+            guard flags >= 0, fcntl(handle.fileDescriptor, F_SETFL, flags | O_APPEND) == 0 else {
+                let failure = errno
+                logger.error("cannot append to the pending-wait journal \(path, privacy: .public): errno \(failure)")
+                try? handle.close()
+                return .failed
+            }
+            return .writing(handle)
         }
     }
 
-    /// This state after appending `line` at the end of the file (another test process of the run may have written
-    /// since): unchanged, or `failed` when the write fails.
+    /// This state after appending `line`, in one write the kernel places at the end of the file whatever the other
+    /// test processes of the run wrote since: unchanged, or `failed` when the write fails.
     func appending(_ line: JSONValue) -> JournalState {
         guard case .writing(let handle) = self else {
             return self
         }
         do {
-            try handle.seekToEnd()
             try handle.write(contentsOf: Data(line.encoded() + [0x0A]))
             return self
         } catch {
