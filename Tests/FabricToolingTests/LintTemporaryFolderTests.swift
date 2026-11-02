@@ -147,4 +147,27 @@ struct LintTemporaryFolderTests {
         #expect(afterwards.status == 0)
         #expect(leftAfterwards == [".runs.lock"])
     }
+
+    /// `FABRIC_LINT_TMP_ROOT` moves the run folders out of `.build/lint-tmp`: the run sweeps a killed run's folder
+    /// there, makes and deletes its own there, and never creates the default folder.
+    @Test func lintKeepsItsRunFoldersInTheFolderTheEnvironmentNames() async throws {
+        // Arrange
+        let copy = try makeLintCopy()
+        let root = try Tooling.copyToScratch(Tooling.lintFixtures.appending(path: "L2/good", directoryHint: .isDirectory))
+        let named = try Tooling.makeScratchDirectory().appending(path: "lint-runs", directoryHint: .isDirectory)
+        let killed = named.appending(path: "run-killed", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: killed, withIntermediateDirectories: true)
+        try Data().write(to: killed.appending(path: "run.lock"))
+
+        // Act
+        let result = try await Tooling.run(
+            copy.script, arguments: ["--root", root.path(percentEncoded: false), "--rules", "L2"],
+            environment: ["FABRIC_LINT_TMP_ROOT": named.path(percentEncoded: false)])
+        let left = try FileManager.default.contentsOfDirectory(atPath: named.path(percentEncoded: false)).sorted()
+
+        // Assert
+        #expect(result.status == 0)
+        #expect(left == [".runs.lock"])
+        #expect(!FileManager.default.fileExists(atPath: copy.lintTmp.path(percentEncoded: false)))
+    }
 }

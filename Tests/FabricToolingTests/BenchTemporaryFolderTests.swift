@@ -119,4 +119,32 @@ struct BenchTemporaryFolderTests {
         #expect(afterwards.status == 0)
         #expect(leftAfterwards == [".runs.lock"])
     }
+
+    /// `FABRIC_BENCH_TMP_ROOT` moves the run folders out of `.build/bench-tmp`: the run sweeps a killed run's folder
+    /// there, makes and deletes its own there, and never creates the default folder.
+    @Test func benchKeepsItsRunFoldersInTheFolderTheEnvironmentNames() async throws {
+        // Arrange
+        let copy = try makeBenchCopy()
+        let reports = try Tooling.makeScratchDirectory()
+        let report = """
+            {"formatVersion": 3, "scenario": "store.fence", "unit": "nanoseconds", "runs": 20, "minimum": 1000, \
+            "median": 1000, "p95": 1000, "p99": 1000, "maximum": 1000}
+            """
+        try report.write(to: reports.appending(path: "store.fence.1.json"), atomically: true, encoding: .utf8)
+        let named = try Tooling.makeScratchDirectory().appending(path: "bench-runs", directoryHint: .isDirectory)
+        let killed = named.appending(path: "run-killed", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: killed, withIntermediateDirectories: true)
+        try Data().write(to: killed.appending(path: "run.lock"))
+
+        // Act
+        let result = try await Tooling.run(
+            copy.script, arguments: ["--report", "--measurements", reports.path(percentEncoded: false)],
+            environment: ["FABRIC_BENCH_TMP_ROOT": named.path(percentEncoded: false)])
+        let left = try FileManager.default.contentsOfDirectory(atPath: named.path(percentEncoded: false)).sorted()
+
+        // Assert
+        #expect(result.status == 0, "\(result.standardError)")
+        #expect(left == [".runs.lock"])
+        #expect(!FileManager.default.fileExists(atPath: copy.benchTmp.path(percentEncoded: false)))
+    }
 }
