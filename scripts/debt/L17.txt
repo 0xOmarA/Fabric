@@ -50,7 +50,6 @@ Tests/FabricDesignTests/Support/DesignScene.swift:clock-now#3  # U-UI-GALLERY: r
 Tests/FabricDesignTests/Support/DesignScene.swift:clock-now#4  # U-UI-GALLERY: real clock read
 Tests/FabricDesignTests/Support/DesignScene.swift:system-instant-clock#1  # C-APP: SystemInstantClock
 Tests/FabricDesignTests/Support/DesignScene.swift:system-time#1  # U-UI-GALLERY: TimeSource.system
-Tests/FabricDesignTests/Support/DesignScene.swift:system-time#2  # U-UI-GALLERY: TimeSource.system
 Tests/FabricDesignTests/Support/DesignScene.swift:task-sleep#1  # U-UI-GALLERY: Task.sleep
 Tests/FabricIntegrationTests/AccountLifecycle/AccountDepartureIntegrationTests.swift:system-time#1  # I-QUIRKS: TimeSource.system
 Tests/FabricIntegrationTests/AccountLifecycle/AccountOperationHarness.swift:system-time#1  # I-QUIRKS: TimeSource.system
@@ -231,17 +230,6 @@ Tests/FabricPlatformTests/Support/PlatformChild.swift:task-sleep#1  # C-AGENT: T
 Tests/FabricPlatformTests/Support/PlatformChild.swift:task-sleep#2  # C-AGENT: Task.sleep
 Tests/FabricPlatformTests/Support/PlatformChildProcess.swift:date#1  # C-AGENT: Date()
 Tests/FabricPlatformTests/Support/StreamCollection.swift:task-sleep#1  # C-AGENT: Task.sleep
-Tests/FabricPresentationTests/Composer/TypingPolicyTests.swift:clock-now#1  # U-PRES: real clock read
-Tests/FabricPresentationTests/Composer/TypingPolicyTests.swift:clock-now#2  # U-PRES: real clock read
-Tests/FabricPresentationTests/Composer/TypingPolicyTests.swift:clock-now#3  # U-PRES: real clock read
-Tests/FabricPresentationTests/Composer/TypingPolicyTests.swift:clock-now#4  # U-PRES: real clock read
-Tests/FabricPresentationTests/Composer/TypingPolicyTests.swift:clock-now#5  # U-PRES: real clock read
-Tests/FabricPresentationTests/Settings/HealthBannerTests.swift:clock-now#1  # U-PRES: real clock read
-Tests/FabricPresentationTests/Support/PresentationStore.swift:clock-now#1  # U-PRES: real clock read
-Tests/FabricPresentationTests/Support/SessionFixture.swift:clock-now#1  # U-PRES: real clock read
-Tests/FabricPresentationTests/Support/SessionFixture.swift:system-time#1  # U-PRES: TimeSource.system
-Tests/FabricPresentationTests/Support/SessionFixture.swift:system-time#2  # U-PRES: TimeSource.system
-Tests/FabricPresentationTests/Support/TimelineDoubles.swift:system-time#1  # U-PRES: TimeSource.system
 Tests/FabricPushTests/GlobMatcherBudgetTests.swift:clock-construction#1  # P-STORE-COUNTS: real clock constructed
 Tests/FabricRichTextTests/LinkScannerTests.swift:clock-construction#1  # U-MISC: real clock constructed
 Tests/FabricRuntimeTests/Backup/BackupVersionChangeBudgetTests.swift:clock-construction#1  # U-RT-STORE: real clock constructed
