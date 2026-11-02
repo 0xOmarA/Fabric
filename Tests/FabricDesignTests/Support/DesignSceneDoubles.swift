@@ -458,6 +458,18 @@ final class ScriptedCallEngine: CallMediaEngine {
     /// Ignores remote candidates.
     func addRemote(_ session: MediaSessionID, _ candidates: SignallingPayload<[IceCandidate]>) async {}
 
+    /// Ignores holds: these calls are never renegotiated.
+    func setHold(_ session: MediaSessionID, _ change: HoldChange) async {}
+
+    /// Adds nothing: these calls are never renegotiated.
+    func addVideo(_ session: MediaSessionID, _ video: AddedVideo) async throws(CallMediaFailure) {}
+
+    /// Removes nothing.
+    func removeVideo(_ session: MediaSessionID, _ stream: MediaStreamID) async {}
+
+    /// Rolls nothing back.
+    func rollback(_ session: MediaSessionID) async {}
+
     /// Ignores mute changes.
     func setMute(_ session: MediaSessionID, _ track: LocalTrackKind, _ state: MuteState) async {}
 
