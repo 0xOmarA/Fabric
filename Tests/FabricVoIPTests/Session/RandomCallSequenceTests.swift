@@ -7,10 +7,11 @@ import Testing
 /// V4 of ES 1.6: a call is never tied to the interface, and every phase reaches `ended` with everything
 /// released, whatever order user actions, remote events, engine events, failures and time arrive in.
 @Suite struct RandomCallSequenceTests {
-    /// 1,000 random sequences of up to 60 steps over two rooms with the fake engine: after every step the
-    /// engine's live media sessions are exactly those the live sessions hold and at most one session is active;
-    /// after hanging up whatever is left, the registry holds nothing, every media session the engine prepared
-    /// was ended and its event stream finished.
+    /// 1,000 random sequences of up to 60 steps over two rooms with the fake engine, holds, resumes, upgrades, shares,
+    /// hold and video offers and selected rejects among them: after every step the engine's live media sessions are
+    /// exactly those the live sessions hold and at most one session is active; after hanging up whatever is left and
+    /// collecting every change's outcome, the registry holds nothing, every media session the engine prepared was
+    /// ended and its event stream finished.
     @Test func randomCallEventSequencesAlwaysEndWithEverythingReleased() async throws {
         // Arrange
         let seeds = (0..<1_000).map { UInt64($0) &* 0x2545_F491_4F6C_DD1D &+ 7 }
@@ -32,7 +33,7 @@ import Testing
 }
 
 /// One random sequence against a fresh registry.
-private struct RandomCallRun {
+private final class RandomCallRun {
     /// The rooms calls happen in.
     static let rooms = [TestIDs.room("one"), TestIDs.room("two")]
     /// Call IDs peers use: lesser and greater than any generated one, and ordinary ones.
@@ -44,6 +45,8 @@ private struct RandomCallRun {
     let harness = SessionHarness()
     /// The seed, reported with violations.
     let seed: UInt64
+    /// The changes the run asked for, collected once everything is hung up.
+    private var requests: [ChangeRequest] = []
 
     /// A run for `seed`.
     init(seed: UInt64) {
@@ -70,6 +73,9 @@ private struct RandomCallRun {
             await harness.registry.hangUp(in: session.call.room)
         }
         await harness.advance(.seconds(3_600))
+        for request in requests {
+            _ = await request.outcome()
+        }
         let activity = await harness.registry.activity()
         let prepared = Set(harness.engine.requests.keys)
         if activity != .quiescent || !harness.engine.live.isEmpty || harness.engine.finishedStreams != prepared {
@@ -127,7 +133,7 @@ private struct RandomCallRun {
         let call = Bool.random(using: &generator)
             ? session?.call.call.rawValue ?? "m1" : Self.peerCalls.randomElement(using: &generator) ?? "m1"
         let party = Self.parties.randomElement(using: &generator) ?? "BOBONE"
-        switch Int.random(in: 0..<20, using: &generator) {
+        switch Int.random(in: 0..<26, using: &generator) {
         case 0:
             _ = try? await harness.registry.startCall(
                 in: room, target: .user(SessionHarness.bob), media: .voice, capture: SessionHarness.capture)
@@ -162,6 +168,28 @@ private struct RandomCallRun {
             await harness.registry.networkChanged()
         case 18:
             await harness.registry.memberLeft(SessionHarness.bob, in: room)
+        case 20, 21:
+            let changes: [CallMediaChange] = [
+                .hold, .resume, .turnOnCamera(.synthetic(.frameCounter)), .startSharing(ScreenShareSelection(contentID: "screen")), .stopSharing,
+            ]
+            requests.append(await harness.registry.requestChange(changes.randomElement(using: &generator) ?? .hold, in: room))
+        case 22:
+            let directions = ["sendrecv", "sendonly", "inactive", "recvonly"]
+            let sdp = NegotiationContent.sdp(
+                audio: directions.randomElement(using: &generator) ?? "sendrecv", video: Bool.random(using: &generator) ? "sendrecv" : nil,
+                screen: Bool.random(using: &generator) ? "sendonly" : nil)
+            let type = Bool.random(using: &generator) ? "offer" : "answer"
+            await harness.remote(
+                "m.call.negotiate",
+                NegotiationContent.negotiate(call, party: party, type: type, sdp: sdp, metadata: NegotiationContent.bobsStreams), in: room)
+        case 23:
+            await harness.remote("m.call.reject", CallContent.reject(call, party: party), in: room)
+            await harness.remote("m.call.select_answer", CallContent.selectAnswer(call, party: "CALLER", selected: party), in: room)
+        case 24:
+            await harness.remote("m.call.reject", CallContent.reject(call, party: "OWNTWO"), from: SessionHarness.alice, in: room)
+            await harness.remote("m.call.select_answer", CallContent.selectAnswer(call, party: party, selected: "OWNTWO"), in: room)
+        case 25:
+            await harness.registry.deliver(.screenShareStopped, from: ConnectedCalls.media)
         default:
             let failures: [CallMediaFailure] = [.negotiationFailed(EngineMessage("rejected")), .deviceUnavailable(.microphone), .iceConfigurationRejected]
             harness.engine.failNext(failures.randomElement(using: &generator) ?? .iceConfigurationRejected)

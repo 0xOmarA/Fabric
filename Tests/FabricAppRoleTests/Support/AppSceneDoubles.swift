@@ -750,6 +750,16 @@ final class ScriptedCallEngine: CallMediaEngine {
         state.withLock { $0.shares }
     }
 
+    /// The holds and resumes asked for, in order.
+    var holds: [HoldChange] {
+        state.withLock { $0.holds }
+    }
+
+    /// The videos asked to be added during a call, in order, refused ones included.
+    var addedVideos: [AddedVideo] {
+        state.withLock { $0.addedVideos }
+    }
+
     /// Creates a session.
     func prepare(_ request: MediaSessionRequest) async throws(CallMediaFailure) -> MediaSessionID {
         state.withLock { state in
@@ -777,6 +787,26 @@ final class ScriptedCallEngine: CallMediaEngine {
 
     /// Ignores remote candidates.
     func addRemote(_ session: MediaSessionID, _ candidates: SignallingPayload<[IceCandidate]>) async {}
+
+    /// Records the hold or resume; there are no tracks to replace.
+    func setHold(_ session: MediaSessionID, _ change: HoldChange) async {
+        state.withLock { $0.holds.append(change) }
+    }
+
+    /// Records the video asked for. A camera is added at once; a screen is refused as `noDevice(.screen)`, since this
+    /// engine holds no picked content, as the real engine refuses a selection it holds none for.
+    func addVideo(_ session: MediaSessionID, _ video: AddedVideo) async throws(CallMediaFailure) {
+        state.withLock { $0.addedVideos.append(video) }
+        if case .screen = video.source {
+            throw .noDevice(.screen)
+        }
+    }
+
+    /// Removes nothing.
+    func removeVideo(_ session: MediaSessionID, _ stream: MediaStreamID) async {}
+
+    /// Rolls nothing back.
+    func rollback(_ session: MediaSessionID) async {}
 
     /// Ignores mute changes.
     func setMute(_ session: MediaSessionID, _ track: LocalTrackKind, _ state: MuteState) async {}
@@ -815,6 +845,10 @@ private struct ScriptedEngineRecord: Sendable {
     var ended: [MediaSessionID] = []
     /// Screens shared again, in order.
     var shares: [ScriptedScreenShare] = []
+    /// Holds and resumes, in order.
+    var holds: [HoldChange] = []
+    /// Videos asked to be added, in order.
+    var addedVideos: [AddedVideo] = []
 }
 
 /// One screen the scripted engine was asked to share again: the media session and the selection.
