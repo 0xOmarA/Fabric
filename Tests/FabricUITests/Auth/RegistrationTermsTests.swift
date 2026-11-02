@@ -27,7 +27,7 @@ struct RegistrationTermsTests {
             estimate: ServerClockEstimate(time: time.timeSource), time: time.timeSource)
         let stages = UIAStageModel()
         let model = RegistrationModel(
-            backend: flows, accounts: ScriptedAccountCompletion(.success(account)), homeserver: AuthFixtures.homeserver, stages: stages,
+            backend: flows, accounts: ScriptedAccountCompletion(.success(account)), hosts: AuthFixtures.hosts, stages: stages,
             deviceName: "Fabric on Mac")
         return ComposedRegistration(model: model, stages: stages)
     }
@@ -44,7 +44,7 @@ struct RegistrationTermsTests {
         let composed = Self.composed(server)
         let model = composed.model
         let stages = composed.stages
-        model.register(username: "ada", password: "pw", confirmation: "pw")
+        model.register(username: "ada", password: "Correct-Horse-9", confirmation: "Correct-Horse-9")
         await model.awaitAsking(stages)
 
         // Act
@@ -86,7 +86,7 @@ struct RegistrationTermsTests {
         let stages = composed.stages
 
         // Act
-        model.register(username: "ada", password: "pw", confirmation: "pw")
+        model.register(username: "ada", password: "Correct-Horse-9", confirmation: "Correct-Horse-9")
         await model.settledOrAsking(stages)
         let end = model.state
         let sheet = stages.state

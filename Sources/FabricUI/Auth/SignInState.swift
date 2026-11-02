@@ -38,6 +38,8 @@ nonisolated package enum SignInWork: Sendable, Equatable {
     case password
     /// A single sign-on session in the browser.
     case singleSignOn
+    /// A sign-in with a code generated on another signed-in device (`m.login.token`).
+    case signInCode
     /// An OAuth authorisation, signing in or creating an account.
     case oauth(AuthorizationIntent)
     /// Waiting for the device grant to be approved.
@@ -53,10 +55,14 @@ nonisolated package enum SignInWork: Sendable, Equatable {
 nonisolated package enum SignInNotice: Sendable, Equatable {
     /// The server rejected the user name or password.
     case wrongCredentials
+    /// The server refused the sign-in code: mistyped, used already or expired (`M_FORBIDDEN` on `m.login.token`).
+    case signInCodeRejected
     /// The account was deactivated.
     case accountDeactivated
     /// The account is locked or suspended; signing in again cannot clear it.
     case accountRestricted(AccountRestriction)
+    /// The server refused the new password as too weak (`M_WEAK_PASSWORD`); another password may pass.
+    case weakPassword
     /// The server does not offer this method.
     case methodNotOffered
     /// No window could present the browser sheet, or another sheet is open.
@@ -88,6 +94,7 @@ nonisolated package enum SignInNotice: Sendable, Equatable {
         case .wrongCredentials: self = .wrongCredentials
         case .userDeactivated: self = .accountDeactivated
         case .accountRestricted(let restriction): self = .accountRestricted(restriction)
+        case .weakPassword: self = .weakPassword
         case .methodNotOffered: self = .methodNotOffered
         case .browser(let failure): self.init(failure)
         case .cancelled, .interactiveAuthentication(.cancelledByUser): return nil

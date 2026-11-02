@@ -258,7 +258,7 @@ struct InteractiveAuthProgressTests {
         let device = try DeviceId("OTHERDEVICE")
         let operations: [any AccountOperation] = [
             DeleteDevicesOperation(devices: [device]), RenameDeviceOperation(device: device, name: "Laptop"),
-            ChangePasswordOperation(newPassword: Passphrase("new"), otherSessions: .keep),
+            ChangePasswordOperation(newPassword: try StrongPassword("New-pass-1"), otherSessions: .keep),
             DeactivateAccountOperation(erasure: .eraseContent), AdministrativeContactOperation.add(ValidatedContact(sid: "sid", clientSecret: "secret")),
             AdministrativeContactOperation.remove(medium: .email, address: "alice@example.org"),
             ProfileEditOperation.set(field: "displayname", value: "Alice"), ProfileEditOperation.remove(field: "avatar_url"),
@@ -274,7 +274,7 @@ struct InteractiveAuthProgressTests {
 
         // Assert
         #expect(roundTrips == Array(repeating: true, count: operations.count))
-        #expect(ChangePasswordOperation(newPassword: Passphrase("new"), otherSessions: .keep).otherSessions == .keep)
+        #expect(ChangePasswordOperation(newPassword: try StrongPassword("New-pass-1"), otherSessions: .keep).otherSessions == .keep)
     }
 
     /// Whether `operation` and a payload of it decode back equal.

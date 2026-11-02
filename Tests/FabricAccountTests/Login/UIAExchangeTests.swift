@@ -132,7 +132,7 @@ struct UIAExchangeTests {
 
         // Act
         let request = exchange.answer(.emailAddress("alice@example.org"))
-        let waiting = exchange.emailValidationStarted(ThreePidValidation(sid: "sid-1", clientSecret: "secret1"))
+        let waiting = exchange.emailValidationStarted(ThreePidValidation(sid: "sid-1", clientSecret: "secret1", submitURL: nil))
         let submitted = exchange.answer(.emailConfirmed)
 
         // Assert
@@ -141,7 +141,7 @@ struct UIAExchangeTests {
             waiting
                 == .ask(
                     UIAStageRequest(
-                        session: session, step: .awaitEmailValidation(ThreePidValidation(sid: "sid-1", clientSecret: "secret1")),
+                        session: session, step: .awaitEmailValidation(ThreePidValidation(sid: "sid-1", clientSecret: "secret1", submitURL: nil)),
                         previousAttempt: .none)))
         #expect(submitted == .submit(UIAAuthData(session: session, stage: .emailIdentity(ThreePidCredentials(sid: "sid-1", clientSecret: "secret1")))))
     }
@@ -155,24 +155,23 @@ struct UIAExchangeTests {
         var exchange = UIAExchange(context: try Self.context().with(phone: .native))
         let number = try PhoneNumber(country: "GB", number: "07700900123")
         let url = try EndpointURL("https://example.org/_matrix/client/unstable/add_threepid/msisdn/submit_token")
-        let validation = PhoneValidation(
-            number: number, session: ThreePidValidation(sid: "sid-8", clientSecret: "secret8"), sendAttempt: 1, code: .submitURL(url))
+        let session8 = ThreePidValidation(sid: "sid-8", clientSecret: "secret8", submitURL: url)
+        let validation = PhoneValidation(number: number, session: session8, sendAttempt: 1)
+        let code = try ValidationCode("123456")
 
         // Act
         let asked = exchange.receive(UIAChallenge(session: session, flows: [UIAFlow(stages: [.msisdn])]))
         let request = exchange.answer(.phoneNumber(number))
         let waiting = exchange.phoneTokenRequested(.sent(validation))
-        let posting = exchange.answer(.phoneCode("123456"))
-        let submitted = exchange.phoneCodeChecked(.accepted)
+        let posting = exchange.answer(.phoneCode(code))
+        let submitted = exchange.phoneCodeChecked(.validated)
 
         // Assert
         #expect(asked == .ask(UIAStageRequest(session: session, step: .collectPhoneNumber, previousAttempt: .none)))
         #expect(request == .requestPhoneToken(.first(number)))
         #expect(waiting == .ask(UIAStageRequest(session: session, step: .awaitPhoneValidation(validation), previousAttempt: .none)))
-        #expect(
-            posting
-                == .submitPhoneCode(
-                    SubmitValidationToken(endpoint: url, request: ValidationTokenRequest(sid: "sid-8", clientSecret: "secret8", token: "123456"))))
+        #expect(validation.code == .submitURL)
+        #expect(posting == .submitPhoneCode(code, session8))
         #expect(submitted == .submit(UIAAuthData(session: session, stage: .msisdn(ThreePidCredentials(sid: "sid-8", clientSecret: "secret8")))))
         #expect(exchange.state == .submitting(.stage(.msisdn)))
     }
@@ -184,43 +183,77 @@ struct UIAExchangeTests {
         let session = try UIASessionID("session-9")
         var exchange = UIAExchange(context: try Self.context().with(phone: .native))
         let validation = PhoneValidation(
-            number: try PhoneNumber(country: "US", number: "2025550123"), session: ThreePidValidation(sid: "sid-9", clientSecret: "secret9"),
-            sendAttempt: 1, code: .serverValidates)
+            number: try PhoneNumber(country: "US", number: "2025550123"),
+            session: ThreePidValidation(sid: "sid-9", clientSecret: "secret9", submitURL: nil), sendAttempt: 1)
         _ = exchange.receive(UIAChallenge(session: session, flows: [UIAFlow(stages: [.msisdn])]))
         _ = exchange.answer(.phoneNumber(validation.number))
         let waiting = exchange.phoneTokenRequested(.sent(validation))
 
         // Act
-        let typedCode = exchange.answer(.phoneCode("123456"))
+        let typedCode = exchange.answer(.phoneCode(try ValidationCode("123456")))
         let resend = exchange.answer(.resendPhoneCode)
         let confirmed = exchange.answer(.phoneConfirmed)
 
         // Assert
+        #expect(validation.code == .serverValidates)
         #expect(typedCode == waiting)
         #expect(resend == .requestPhoneToken(.resend(validation)))
         #expect(confirmed == .submit(UIAAuthData(session: session, stage: .msisdn(ThreePidCredentials(sid: "sid-9", clientSecret: "secret9")))))
     }
 
-    /// A code the `submit_url` refuses asks for the code again with the refusal attached, keeping the validation.
+    /// A code the `submit_url` refuses asks for the code again with `M_THREEPID_AUTH_FAILED` attached, keeping the
+    /// validation.
     @Test func wrongPhoneCodeAsksAgainWithTheRefusal() throws {
         // Arrange
         let session = try UIASessionID("session-10")
         var exchange = UIAExchange(context: try Self.context().with(phone: .native))
-        let validation = PhoneValidation(
-            number: try PhoneNumber(country: "GB", number: "07700900123"), session: ThreePidValidation(sid: "sid-10", clientSecret: "secret10"),
-            sendAttempt: 1, code: .submitURL(try EndpointURL("https://example.org/submit")))
+        let validation = try Self.codeValidation(sid: "sid-10")
         _ = exchange.receive(UIAChallenge(session: session, flows: [UIAFlow(stages: [.msisdn])]))
         _ = exchange.answer(.phoneNumber(validation.number))
         _ = exchange.phoneTokenRequested(.sent(validation))
-        _ = exchange.answer(.phoneCode("000000"))
+        _ = exchange.answer(.phoneCode(try ValidationCode("000000")))
 
         // Act
-        let again = exchange.phoneCodeChecked(.incorrect(.forbidden))
+        let again = exchange.phoneCodeChecked(.wrongCode)
 
         // Assert
-        let expected = UIAStageRequest(session: session, step: .awaitPhoneValidation(validation), previousAttempt: .rejected(.forbidden))
+        let expected = UIAStageRequest(session: session, step: .awaitPhoneValidation(validation), previousAttempt: .rejected(.threepidAuthFailed))
         #expect(again == .ask(expected))
         #expect(exchange.state == .awaitingStage(expected))
+    }
+
+    /// The other typed outcomes of a code submission: too many attempts asks for the code again with
+    /// `M_LIMIT_EXCEEDED` attached; an ended validation session asks for a number again, whose answer requests a first
+    /// text with a fresh secret; a `submit_url` the send-time host check refused moves the stage to its fallback page.
+    @Test func phoneCodeOutcomesAskAgainRestartOrFallBack() throws {
+        // Arrange
+        let session = try UIASessionID("session-14")
+        let validation = try Self.codeValidation(sid: "sid-14")
+        let other = try PhoneNumber(country: "GB", number: "07700900456")
+        var exchanges: [UIAExchange] = []
+        for _ in 0..<3 {
+            var exchange = UIAExchange(context: try Self.context().with(phone: .native))
+            _ = exchange.receive(UIAChallenge(session: session, flows: [UIAFlow(stages: [.msisdn])]))
+            _ = exchange.answer(.phoneNumber(validation.number))
+            _ = exchange.phoneTokenRequested(.sent(validation))
+            _ = exchange.answer(.phoneCode(try ValidationCode("000000")))
+            exchanges.append(exchange)
+        }
+        let page = try #require(URL(string: "https://example.org/_matrix/client/v3/auth/m.login.msisdn/fallback/web?session=session-14"))
+        let outside = try EndpointURL("https://id.attacker.example/submit")
+
+        // Act
+        let limited = exchanges[0].phoneCodeChecked(.tooManyAttempts)
+        let expired = exchanges[1].phoneCodeChecked(.sessionExpired)
+        let restarted = exchanges[1].answer(.phoneNumber(other))
+        let fellBack = exchanges[2].phoneCodeChecked(.untrustedSubmitURL(outside))
+
+        // Assert
+        let rateLimit = StageError.rejected(.limitExceeded(retryAfter: .notGiven))
+        #expect(limited == .ask(UIAStageRequest(session: session, step: .awaitPhoneValidation(validation), previousAttempt: rateLimit)))
+        #expect(expired == .ask(UIAStageRequest(session: session, step: .collectPhoneNumber, previousAttempt: .rejected(.threepidAuthFailed))))
+        #expect(restarted == .requestPhoneToken(.first(other)))
+        #expect(fellBack == .openBrowser(page, .fallback(.msisdn)))
     }
 
     /// A number the server refuses, held by another account (`M_THREEPID_IN_USE`) or not allowed
@@ -235,8 +268,8 @@ struct UIAExchangeTests {
         let refused = try PhoneNumber(country: "GB", number: "07700900123")
         let other = try PhoneNumber(country: "GB", number: "07700900456")
         let validation = PhoneValidation(
-            number: refused, session: ThreePidValidation(sid: "sid-13", clientSecret: "secret13"), sendAttempt: 1,
-            code: .submitURL(try EndpointURL("https://example.org/submit")))
+            number: refused, session: ThreePidValidation(sid: "sid-13", clientSecret: "secret13", submitURL: try EndpointURL("https://example.org/submit")),
+            sendAttempt: 1)
         _ = exchange.receive(UIAChallenge(session: session, flows: [UIAFlow(stages: [.msisdn])]))
         _ = exchange.answer(.phoneNumber(refused))
         if onResend {
@@ -289,6 +322,12 @@ struct UIAExchangeTests {
 
         // Assert
         #expect(action == .stop(.failed(.serverUnavailable(status: 503))))
+    }
+
+    /// A pending validation of a text to a GB number whose code goes to a `submit_url` on the homeserver.
+    private static func codeValidation(sid: String) throws -> PhoneValidation {
+        let session = ThreePidValidation(sid: sid, clientSecret: "secret", submitURL: try EndpointURL("https://example.org/submit"))
+        return PhoneValidation(number: try PhoneNumber(country: "GB", number: "07700900123"), session: session, sendAttempt: 1)
     }
 
     /// Cancelling a stage abandons the exchange as cancelled.
