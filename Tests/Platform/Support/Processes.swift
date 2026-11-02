@@ -1,5 +1,6 @@
 import FabricTestScratch
 import Foundation
+import Synchronization
 
 /// What a finished child process produced.
 struct ProcessOutcome: Sendable {
@@ -84,9 +85,24 @@ enum Processes {
     }
 
     /// Runs a script of the repository's `scripts/` folder.
+    ///
+    /// Scripts that build (`bundle.sh`, `bundle-test-driver.sh`) take the suite's build lock first, so checks that run
+    /// in parallel never build into the same SwiftPM folder at once (`build/platform-swiftpm`, whose build database
+    /// refuses a second writer with "database is locked"); the lock is held only for the build, never for a wait on the
+    /// interface.
     static func script(_ name: String, _ arguments: [String]) throws(PlatformCheckError) -> ProcessOutcome {
-        try run(Repository.root.appending(path: "scripts/\(name)"), arguments: arguments)
+        let url = Repository.root.appending(path: "scripts/\(name)")
+        guard buildingScripts.contains(name) else {
+            return try run(url, arguments: arguments)
+        }
+        return try buildLock.withLock { _ throws(PlatformCheckError) in try run(url, arguments: arguments) }
     }
+
+    /// The scripts that build into the suite's SwiftPM folder.
+    static let buildingScripts: Set<String> = ["bundle.sh", "bundle-test-driver.sh"]
+
+    /// Serialises the suite's builds within its test process.
+    static let buildLock = Mutex<Void>(())
 
     /// Runs a tool by absolute path and fails unless it exits with status 0.
     @discardableResult

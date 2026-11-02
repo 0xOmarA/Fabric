@@ -760,6 +760,10 @@ driver_start() {
     fi
     trust="$(jq -r '.result.status.report.accessibility' <<<"$hello")"
     journal="$(jq -r '.result.status.report.journalPath' <<<"$hello")"
+    if [[ "$(jq -r '.result.status.report.screen' <<<"$hello")" == locked ]]; then
+        driver_quit
+        fail "screen locked: no interface step or screen capture can run while the Mac's screen is locked. Unlock it, then run scripts/test.sh platform --opt-in again."
+    fi
     if [[ "$journal" != "$DRIVER_JOURNAL" ]]; then
         driver_quit
         fail "the test driver journals settings in $journal, not in $DRIVER_JOURNAL beside the run lock"
@@ -774,6 +778,9 @@ driver_start() {
         fail "settings left changed by an earlier run could not be restored, so no check starts"
     fi
     export FABRIC_TEST_DRIVER_CHANNEL="$DRIVER_CHANNEL"
+    # Keep the display awake for the run (a locked or sleeping screen fails every interface step); caffeinate ends by
+    # itself when this runner exits.
+    /usr/bin/caffeinate -d -i -w $$ &
 }
 
 # driver_stop: restores every setting the tests changed, quits the driver and only then releases the run lock (runs

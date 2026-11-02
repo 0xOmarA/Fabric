@@ -24,11 +24,15 @@ struct DriverResponse: Codable, Equatable {
 }
 
 /// What the suite asks the driver to do. Commands that read or press another application's interface need the
-/// Accessibility grant and answer `accessibilityNotGranted` without it; `status`, `presence`, `watchPresence`,
-/// `openApplication`, `systemDialogs`, `restoreAll` (with nothing journaled) and `quit` never do.
+/// Accessibility grant and answer `accessibilityNotGranted` without it; `capture` needs the Screen Recording grant and
+/// answers `screenRecordingNotGranted` without it; every interface step and `capture` answer `screenLocked` while the
+/// screen is locked; `status`, `presence`, `watchPresence`, `openApplication`, `systemDialogs`, `restoreAll` (with
+/// nothing journaled) and `quit` need neither grant.
 enum DriverCommand: Codable, Equatable {
-    /// Report the driver's pid and Accessibility trust.
+    /// Report the driver's pid, its Accessibility and Screen Recording grants and whether the screen is locked.
     case status
+    /// Capture one window by its window number into a PNG at `path` (ScreenCaptureKit, DESIGN.md 2.9.11).
+    case capture(windowNumber: Int, path: String)
     /// Find a notification by its text, on a banner or (if the scope allows) in Notification Center.
     case findNotification(match: NotificationMatch, scope: NotificationScope)
     /// Click a notification (its default action), then optionally watch an application's presence.
@@ -232,9 +236,32 @@ enum DriverResult: Codable, Equatable {
     case restored(report: RestoreReport)
     /// `quit`.
     case quitting
+    /// `capture`: the image written.
+    case captured(capture: WindowCaptureReport)
+    /// The driver may not record the screen; `instruction` names the one-time step for the owner.
+    case screenRecordingNotGranted(instruction: String)
+    /// The screen is locked, so no interface step or capture can run; `instruction` says what to do.
+    case screenLocked(instruction: String)
 }
 
-/// The driver process and its Accessibility trust.
+/// A capture the driver wrote.
+struct WindowCaptureReport: Codable, Equatable {
+    /// The PNG's path.
+    let path: String
+    /// Its width in pixels.
+    let pixelWidth: Int
+    /// Its height in pixels.
+    let pixelHeight: Int
+    /// The display's points-to-pixels scale.
+    let scale: Double
+    /// The window's width in points.
+    let frameWidth: Double
+    /// The window's height in points.
+    let frameHeight: Double
+}
+
+/// The driver process, its two grants and the screen's state, read once at start (`hello`) and on every `status`, so a
+/// run confirms both grants before its first step and the owner is never asked twice (DESIGN.md 4.4).
 struct DriverStatus: Codable, Equatable {
     /// The driver's pid, so the suite notices when it exits.
     let pid: Int32
@@ -242,6 +269,12 @@ struct DriverStatus: Codable, Equatable {
     let accessibility: AccessibilityTrust
     /// The one-time step that grants the trust, also when it is already granted.
     let instruction: String
+    /// Whether `CGPreflightScreenCaptureAccess` lets the driver capture the screen.
+    let screenRecording: ScreenRecordingTrust
+    /// The one-time step that grants Screen Recording, also when it is already granted.
+    let screenRecordingInstruction: String
+    /// Whether the screen is locked now.
+    let screen: ScreenState
     /// The driver's bundle folder.
     let bundlePath: String
     /// The machine-wide settings journal file, so the runner can check it is the one its lock covers and name it.
@@ -264,6 +297,22 @@ enum AccessibilityTrust: String, Codable, Equatable {
     case granted
     /// Not trusted.
     case notGranted
+}
+
+/// Whether the driver may capture the screen with ScreenCaptureKit.
+enum ScreenRecordingTrust: String, Codable, Equatable {
+    /// Granted.
+    case granted
+    /// Not granted.
+    case notGranted
+}
+
+/// Whether the login session's screen is locked.
+enum ScreenState: String, Codable, Equatable {
+    /// Unlocked: windows, banners and System Settings show.
+    case unlocked
+    /// Locked: nothing on screen can be read or captured.
+    case locked
 }
 
 /// Where a notification was found.

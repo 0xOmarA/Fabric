@@ -27,12 +27,17 @@ enum AccessibilityTrustCheck {
     }
 
     /// The exact one-time step for the owner, naming the bundle at `bundlePath`.
+    ///
+    /// On this Mac's macOS 27 the permission is no longer a row called Accessibility: it is Privacy & Security > Device
+    /// Control and Data Access, where the owner granted the driver on 2026-10-28. Step 1 asks macOS to list the driver,
+    /// which also opens the right page.
     static func instruction(bundlePath: String) -> String {
-        "One-time step: open System Settings > Privacy & Security > Accessibility, click +, choose \(bundlePath) "
-            + "(\"Fabric Test Driver\") and switch it on. The grant is tied to the bundle identifier "
-            + "app.fabric.mac.testdriver and the Apple Development certificate, so it survives rebuilds. "
-            + "Optionally run `open \"\(bundlePath)\" --args --request-accessibility` first to have macOS add the "
-            + "entry for you."
+        "One-time step: 1. run `open \"\(bundlePath)\" --args --request-accessibility`, which makes macOS list "
+            + "\"Fabric Test Driver\" and open the right page itself. 2. In System Settings > Privacy & Security > "
+            + "Device Control and Data Access (the Accessibility permission on macOS 27), switch Fabric Test Driver on; "
+            + "if it is not listed, click + and choose \(bundlePath). The grant is tied to the bundle identifier "
+            + "app.fabric.mac.testdriver and the Apple Development certificate, so it survives rebuilds. Do not give "
+            + "the permission to Terminal, Xcode or any other app."
     }
 
     /// The value of `kAXTrustedCheckOptionPrompt`, spelled out because the imported global is an unmanaged, mutable C
