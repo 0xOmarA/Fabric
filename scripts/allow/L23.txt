@@ -18,5 +18,6 @@ Sources/FabricTestHarness/Process/LineBuffer.swift  # test harness: waits on rea
 Sources/FabricTestHarness/Process/ManagedProcess.swift  # test harness: waits on real processes, servers and sockets on the system clock by design (ES 1.13)
 Sources/FabricTestHarness/Process/ProcessController.swift  # test harness: waits on real processes, servers and sockets on the system clock by design (ES 1.13)
 Sources/FabricTestHarness/Process/ProcessExitWatch.swift  # test harness: waits on real processes, servers and sockets on the system clock by design (ES 1.13)
+Sources/FabricTestHarness/Process/ProcessForkWatch.swift  # test harness: waits on real processes, servers and sockets on the system clock by design (ES 1.13)
 Sources/FabricTestHarness/Support/CommandRunner.swift  # test harness: waits on real processes, servers and sockets on the system clock by design (ES 1.13)
 Sources/FabricTestHarness/Support/WithinDeadline.swift  # test harness: waits on real processes, servers and sockets on the system clock by design (ES 1.13)

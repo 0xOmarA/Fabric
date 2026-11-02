@@ -72,27 +72,44 @@ package actor TuwunelInstance {
     /// The instance uses the slot in `slot` when the caller already holds it (a timing test that holds every
     /// slot so no other test competes for the machine), else borrows one of the task's `SlotReservation` (failing
     /// with `HarnessFailure.reservationExhausted` when the test already runs as many servers as it reserved),
-    /// else takes one of the pool, waiting while all are held. `stop` puts it back where it came from.
+    /// else takes one of the pool, waiting while all are held. `stop` puts it back where it came from. A variant
+    /// tuwunel would refuse to start with is refused before any slot is taken.
     package static func start(
         _ variant: InstanceVariant = InstanceVariant(), using slot: PoolSlot? = nil
     ) async throws(HarnessFailure) -> TuwunelInstance {
-        let environment = HarnessEnvironment.current
-        let pool = HarnessPool.shared
+        try await start(variant, using: slot, pool: .shared, environment: .current, phases: .unobserved)
+    }
+
+    /// Starts an instance of the variant with the slots of `pool` and the tools of `environment`, reporting each step
+    /// of the start to `phases`: the harness's self-tests start a stand-in server on a pool of their own and stop a
+    /// start at a chosen step.
+    ///
+    /// A start whose task is cancelled ends at the next step: whatever it started (the server under its lifeline, the
+    /// SSO broker) is stopped and gone before the slot goes back, and the start throws `HarnessFailure.cancelled`, so
+    /// a cancelled start never hands out an instance nobody stops.
+    static func start(
+        _ variant: InstanceVariant, using slot: PoolSlot?, pool: HarnessPool, environment: HarnessEnvironment,
+        phases: StartPhaseObserver
+    ) async throws(HarnessFailure) -> TuwunelInstance {
+        try TuwunelConfiguration.checkStartable(variant.configuration)
         let slot = try await SlotLease.take(handedIn: slot, from: pool)
         do throws(HarnessFailure) {
+            try await phases.report(.slotTaken, starting: variant.suite)
             let directory = try await pool.allocateDirectory(suite: variant.suite)
             let launcher = TuwunelLauncher(environment: environment)
             let source = try await databaseSource(for: variant, environment: environment)
             try TemplateBuilder.clone(source.database, to: directory.appending(path: "db", directoryHint: .isDirectory))
+            try await phases.report(.cloned, starting: variant.suite)
             let token = UUID().uuidString.lowercased()
             let broker = try await brokerIfNeeded(for: variant)
             do throws(HarnessFailure) {
                 let placement = try await SweepPlacement.of(variant, in: environment)
                 let running = try await launcher.start(
                     configuration: variant.configuration, directory: directory, registrationToken: token, identityProvider: broker?.settings,
-                    advertised: placement.advertised)
+                    advertised: placement.advertised, phases: phases)
                 let proxy: FaultProxy?
                 do throws(HarnessFailure) {
+                    try await phases.report(.answered(running.process), starting: variant.suite)
                     try await broker?.connect(to: running.baseURL)
                     proxy = try await sweepProxy(in: environment, upstream: running.baseURL, placement: placement)
                 } catch {
@@ -108,6 +125,7 @@ package actor TuwunelInstance {
             }
         } catch {
             await slot.end()
+            await phases.reached(.slotReturned)
             throw error
         }
     }
@@ -166,7 +184,14 @@ package actor TuwunelInstance {
     ///
     /// A variant without the admin room has no admin to act as, and a prebuilt database names no operator.
     package func admin() async throws(HarnessFailure) -> TestAccount {
-        guard variant.adminRoom == .created else {
+        try Self.admin(adminRoom: variant.adminRoom, operatorAccount: operatorAccount)
+    }
+
+    /// The admin of a server whose variant has `adminRoom` and whose database has `operatorAccount`: the operator,
+    /// when the variant has the admin room and the database names one. A pure function, so its refusals are checked
+    /// without starting a server.
+    static func admin(adminRoom: AdminRoom, operatorAccount: OperatorPresence) throws(HarnessFailure) -> TestAccount {
+        guard adminRoom == .created else {
             throw .invalidVariant(reason: "this variant has no admin room, so no user is admin")
         }
         switch operatorAccount {
@@ -268,7 +293,8 @@ package actor TuwunelInstance {
         }
     }
 
-    /// The database to clone for `variant` and its operator, the template built once per run for template databases.
+    /// The database to clone for `variant` and its operator: for a template database, the template built once per
+    /// machine and tuwunel binary (`TemplateStore`).
     private static func databaseSource(
         for variant: InstanceVariant, environment: HarnessEnvironment
     ) async throws(HarnessFailure) -> DatabaseStart {
@@ -291,7 +317,7 @@ private struct DatabaseStart: Sendable {
 }
 
 /// Whether the harness knows a server's operator account.
-private enum OperatorPresence: Sendable, Equatable {
+enum OperatorPresence: Sendable, Equatable {
     /// The template registered this account first.
     case registered(TestAccount)
     /// The database was seeded elsewhere (`DatabaseSource.prebuilt`); no manifest names its admin.
@@ -350,3 +376,46 @@ package enum InstanceRunFailure<Failure: Error>: Error {
 }
 
 extension InstanceRunFailure: Equatable where Failure: Equatable {}
+
+/// A step of `TuwunelInstance.start`, reported to its `StartPhaseObserver`.
+package enum StartPhase: Sendable {
+    /// The slot is taken; nothing else exists yet.
+    case slotTaken
+    /// The run folder exists and holds the cloned database.
+    case cloned
+    /// The server process runs under its lifeline; it has not logged its listening address yet.
+    case launched(ManagedProcess)
+    /// The server logged its listening address; its `/versions` was not asked yet.
+    case listening(ManagedProcess)
+    /// The server answered `/versions`; the start has not returned the instance yet.
+    case answered(ManagedProcess)
+    /// A failed or cancelled start gave its slot back, after stopping everything it started.
+    case slotReturned
+}
+
+/// Where `TuwunelInstance.start` reports its steps (`StartPhase`).
+///
+/// The harness's lifeline self-tests stop a start at each step (the observer suspends there while the test cancels
+/// the start) and check that nothing outlives the cancelled start, which a test that cancelled after a real-time pause
+/// only hit by chance. Every other start is `unobserved`.
+package struct StartPhaseObserver: Sendable {
+    /// Called at each step, on the starting task; the start goes on when it returns.
+    let reached: @Sendable (StartPhase) async -> Void
+
+    /// An observer that `reached` is called by at each step.
+    package init(reached: @escaping @Sendable (StartPhase) async -> Void) {
+        self.reached = reached
+    }
+
+    /// The observer of every start outside the self-tests: it does nothing.
+    package static let unobserved = StartPhaseObserver { _ in }
+
+    /// Reports `phase` of the start of the server named `what`, then ends the start when its task was cancelled
+    /// meanwhile, so a cancelled start stops at the step it reached instead of going on to hand out an instance.
+    func report(_ phase: StartPhase, starting what: String) async throws(HarnessFailure) {
+        await reached(phase)
+        guard !Task.isCancelled else {
+            throw .cancelled(what: "the start of the server of \(what)")
+        }
+    }
+}
