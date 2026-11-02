@@ -58,6 +58,8 @@ struct SendHarness {
     let staging: URL
     /// The clocks of the pipeline, the importer and the engines the harness starts, moved only by the test.
     let time: ManualTimeSource
+    /// The pipeline's dependencies, for a test that evaluates one of its steps' rules directly.
+    let context: SendContext
 
     /// A harness whose room is joined, its writer maintaining `projections`, its pipeline composed for `profile`, reading
     /// the homeserver's time from `homeserverClock`, the server's upload limit from `uploadLimit` and its advertised
@@ -119,7 +121,7 @@ struct SendHarness {
         let harness = SendHarness(
             schema: schema, writer: writer, readers: readers, feed: feed, kinds: kinds, server: server, submitter: submitter,
             importer: CommandImporter(inbox: inbox, writer: writer, handlers: handlers, time: time.timeSource), inbox: inbox, submissions: OutgoingSubmissions(),
-            staging: staging, time: time)
+            staging: staging, time: time, context: context)
         try await harness.join(room)
         return harness
     }

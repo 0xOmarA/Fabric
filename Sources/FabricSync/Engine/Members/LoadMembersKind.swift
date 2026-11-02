@@ -16,7 +16,8 @@ package import FabricWork
 /// of their bytes, read 25 at a time: the state parts of backbone 2.1 and the snapshot chunks of DC 6.9, counted, never
 /// timed), with the stream-wins rule (a key the stream wrote after
 /// the plan keeps the stream's value). Every part first checks the room's `room_epoch` and `live_gap_seq` against the
-/// plan: a reset or a non-contiguous batch in between plans again. Only the last part marks the list complete and
+/// plan, and that its member coverage was last written before the plan (`MemberCapture.admits`): a reset, a
+/// non-contiguous batch, another read that completed the list or a delta that showed it stale in between plans again. Only the last part marks the list complete and
 /// settles the room's pending sender lookups, so no reader takes a half-written list as complete; `discardSpill`
 /// deletes the file after it committed. A spill file that is gone (an ownership change empties `staging/spill/`)
 /// plans again, and a plan that finds the list complete in the meantime deletes a file an earlier read left.
@@ -192,7 +193,7 @@ package struct LoadMembersKind: IntentKind {
         throws(StoreFailure) -> StepResult<LoadMembersStep, LoadMembersPayload>
     {
         let nid = try txn.intern(payload.room)
-        guard try MemberCapture.read(nid, in: txn) == plan.capture else {
+        guard try MemberCapture.admits(plan.capture, issuedAt: plan.issuedAt, room: nid, in: txn) else {
             return .next(.plan, payload.at(.planning))
         }
         let reader: SpillReader

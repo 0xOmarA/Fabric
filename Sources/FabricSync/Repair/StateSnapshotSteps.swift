@@ -10,7 +10,8 @@ internal import FabricWork
 ///
 /// `fetchState` is one idempotent read, `GET /rooms/{roomId}/state`, issued at a known commit (the stream-wins rule
 /// keeps keys the stream wrote after it), whose events are written to the intent's spill file. Each `applyState` is one
-/// transaction: it checks the room's `room_epoch` (stale work restarts at `capture`), then reads the next records from
+/// transaction: it checks the room's `room_epoch` and that no `state_after` lagging its timeline was applied after the
+/// fetch (`predatesRefreshWait`; stale work restarts at `capture`), then reads the next records from
 /// the spill file in small batches and upserts each batch through the state writer's snapshot path, until the chunk
 /// holds 2,000 events or 2 MiB (`SnapshotChunkLimits`, counts only, so chunk boundaries are the same in every run,
 /// CR-W13-37); the last chunk also deletes the
@@ -96,7 +97,7 @@ package struct StateSnapshotSteps: Sendable {
     func applyChunk(
         _ room: RoomId, intent: IntentID, capture: SnapshotCapture, application: SnapshotApplication, in txn: inout WriteTransaction
     ) throws(StoreFailure) -> SnapshotChunkResult {
-        guard try Self.isCurrent(room, capture: capture, in: txn) else {
+        guard try Self.isCurrent(room, capture: capture, in: txn), try !Self.predatesRefreshWait(room, issuedAt: application.issuedAt, in: txn) else {
             return .stale
         }
         let reader: SpillReader
@@ -172,6 +173,17 @@ package struct StateSnapshotSteps: Sendable {
         return meta.roomEpoch == capture.roomEpoch
     }
 
+    /// Whether a snapshot fetched at `issuedAt` predates the stream delta that left the room awaiting a refresh (its
+    /// `state_after` lagged its own timeline for a key that decides who gets the room's keys, DC 6.10): its answer may be
+    /// the state that delta lagged behind, so it neither ends the wait nor completes the member list, and the snapshot is
+    /// fetched again.
+    static func predatesRefreshWait(_ room: RoomId, issuedAt: CommitSeq, in txn: borrowing WriteTransaction) throws(StoreFailure) -> Bool {
+        guard case .interned(let nid) = try txn.lookup(room), case .known(let meta) = try RoomMetaStore.presence(of: nid, in: txn) else {
+            return false
+        }
+        return meta.stateCoverage.awaitsRefresh(after: issuedAt)
+    }
+
     /// Records the room's current `room_epoch` without moving it, for a state refresh: a refresh is not a
     /// structural reset, so it must never make a running repair's chunks stale (each restarting the other
     /// would never end); `nil` for a room the store has never applied.
@@ -212,7 +224,8 @@ enum SnapshotFetch: Sendable, Equatable {
 
 /// What one `applyState` transaction did.
 enum SnapshotChunkResult: Sendable, Equatable {
-    /// The room's `room_epoch` moved on: nothing was written, and the work restarts at `capture`.
+    /// The room's `room_epoch` moved on, or the snapshot predates a `state_after` that lagged its timeline: nothing was
+    /// written, and the work restarts at `capture`.
     case stale
     /// The spill file is gone: nothing was written, and the snapshot is fetched again.
     case missing

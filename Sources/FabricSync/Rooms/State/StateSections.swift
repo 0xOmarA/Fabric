@@ -73,8 +73,12 @@ struct StateSections {
         (block + replay).contains { $0.type.rawValue == StateTypes.powerLevels && $0.stateKey.rawValue.isEmpty }
     }
 
-    /// `state_after` rooms only: the member events of users other than `account` that the timeline carries last for
-    /// their key while the block carries another event of that key or none, in timeline order.
+    /// `state_after` rooms only: the timeline's last event of each key that decides who gets the room's keys while the
+    /// block carries another event of that key or none, in timeline order. Those keys are the member events of users
+    /// other than `account` (the recipients) and `m.room.history_visibility` (whether invited members get the keys, and
+    /// the `shared_history` flag of new sessions). `m.room.encryption` already reaches the encryption state from the
+    /// timeline (`timelineEncryption`), and the account's own membership is read back when a delta contradicts it
+    /// (DC 9.1).
     ///
     /// A `state_after` block is the state at the end of the timeline, so it holds each key's last timeline event. A
     /// server can take it from the room's state before the timeline's last event: tuwunel wakes a long poll and
@@ -82,18 +86,23 @@ struct StateSections {
     /// afterwards, so a sync answered in between carries a join in its timeline and a `state_after` without it. A final
     /// part's block lacks the other members' keys, which the room's earlier parts wrote, so the caller compares these
     /// events with the stored keys.
-    func membersOutsideBlock(except account: UserId) -> [StateItem] {
+    func keyDecidingStateOutsideBlock(except account: UserId) -> [StateItem] {
         guard blockIsStateAfter else {
             return []
         }
-        var held: [StateKey: EventId] = [:]
-        for item in block where item.isMember {
-            held[item.stateKey] = item.eventId
+        let deciding = { (item: StateItem) -> Bool in
+            item.isMember
+                ? !item.stateKey.rawValue.utf8.elementsEqual(account.rawValue.utf8)
+                : item.type.rawValue == StateTypes.historyVisibility && item.stateKey.rawValue.isEmpty
         }
-        var seen = Set<StateKey>()
+        var held: [StateKeyOfType: EventId] = [:]
+        for item in block where deciding(item) {
+            held[StateKeyOfType(item)] = item.eventId
+        }
+        var seen = Set<StateKeyOfType>()
         var outside: [StateItem] = []
-        for item in timeline.reversed() where item.isMember && seen.insert(item.stateKey).inserted {
-            if !item.stateKey.rawValue.utf8.elementsEqual(account.rawValue.utf8), held[item.stateKey] != item.eventId {
+        for item in timeline.reversed() where deciding(item) && seen.insert(StateKeyOfType(item)).inserted {
+            if held[StateKeyOfType(item)] != item.eventId {
                 outside.append(item)
             }
         }
@@ -166,6 +175,20 @@ struct StateSections {
             }
             return reason
         }
+    }
+}
+
+/// A state key with its type: what one `room_state` row holds.
+private struct StateKeyOfType: Hashable {
+    /// The event type.
+    let type: EventType
+    /// The state key.
+    let stateKey: StateKey
+
+    /// The key `item` writes.
+    init(_ item: StateItem) {
+        type = item.type
+        stateKey = item.stateKey
     }
 }
 

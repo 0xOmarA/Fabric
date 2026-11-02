@@ -160,6 +160,33 @@ package struct MemberCapture: Sendable, Hashable {
     static func read(_ room: RoomNid, in txn: borrowing WriteTransaction) throws(StoreFailure) -> MemberCapture? {
         try txn.query(MemberCaptureQuery.ofRoom, room).first
     }
+
+    /// Whether the answer of a whole member list read of `room` planned at `issuedAt` with `capture` may still be written
+    /// and complete the list (DC 6.7): the room's epochs are the captured ones, and its member coverage was last written
+    /// before the plan. A coverage written since says the store learned more about the list than the answer can hold:
+    /// another read completed it, or a stream delta marked it partial because its `state_after` lacked a member event of
+    /// its own timeline (DC 6.10). The answer is taken at the position stored when the read was planned, before that
+    /// delta, where the member who joined is missing, so the read plans again.
+    static func admits(_ capture: MemberCapture, issuedAt: CommitSeq, room: RoomNid, in txn: borrowing WriteTransaction) throws(StoreFailure) -> Bool {
+        guard let current = try txn.query(MemberReadFenceQuery.ofRoom, room).first else {
+            return false
+        }
+        return current.capture == capture && current.coverageCommit <= issuedAt.value
+    }
+}
+
+/// A room's capture with the commit that last wrote its member coverage.
+private struct MemberReadFence: SQLRowDecodable {
+    /// `room_epoch` and `live_gap_seq`.
+    let capture: MemberCapture
+    /// `member_coverage_commit`.
+    let coverageCommit: Int64
+
+    /// Decodes `room_epoch, live_gap_seq, member_coverage_commit`.
+    init(row: borrowing RowCursor) throws(StoreFailure) {
+        capture = MemberCapture(roomEpoch: try row.int64(0), liveGapSeq: try row.int64(1))
+        coverageCommit = try row.int64(2)
+    }
 }
 
 /// Decodes the two columns.
@@ -181,6 +208,22 @@ private enum CommitText {
             throw TaggedJSON.violation("senderCommit")
         }
     }
+}
+
+/// Reads a room's capture with the commit of its member coverage.
+private enum MemberReadFenceQuery: StoreQuery {
+    /// One room.
+    case ofRoom
+
+    /// The room.
+    typealias Bindings = RoomNid
+    /// The capture and the commit.
+    typealias Row = MemberReadFence
+
+    /// The SQL.
+    var sql: StaticString { "SELECT room_epoch, live_gap_seq, member_coverage_commit FROM room_meta WHERE room_nid = ?1" }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
 }
 
 /// Reads a room's capture.

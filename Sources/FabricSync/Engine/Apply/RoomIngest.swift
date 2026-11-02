@@ -132,7 +132,7 @@ struct RoomIngest {
     /// A stream delta applied in parts proves nothing new about coverage: the coverage kept before its first part
     /// comes back (DC 6.7) as a whole delta would leave it, so a complete list the delta shows stale
     /// (`MemberListEvidence`) comes back partial: a join that only the delta's timeline carries is still missing from
-    /// the list, and an encrypted send must fetch the members before it shares a key (DC 6.10). The kept row is taken by
+    /// the list, and no encrypted send may share a key before the members are read again (DC 6.10). The kept row is taken by
     /// the room's final part, or by the whole room when the response requested again after a kill between parts
     /// carries the room whole; it is dropped unused when the delta changed the own membership or carried a complete
     /// snapshot, which write coverage of their own.

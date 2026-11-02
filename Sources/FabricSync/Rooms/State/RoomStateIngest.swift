@@ -66,14 +66,18 @@ package struct RoomStateIngest: Sendable {
                 }
             try finishSnapshot(selection, firstCommit: firstCommit, context: context, in: &txn)
         }
-        let refresh = try writeMembership(decision, delta: delta, meta: meta, scope: scope, delivery: delivery, context: context, in: &txn)
+        var refresh = try writeMembership(decision, delta: delta, meta: meta, scope: scope, delivery: delivery, context: context, in: &txn)
         if case .transition(let transition) = decision {
             let event = sections.ownMembershipEvent(of: account).flatMap { $0.membership == transition.to ? $0 : nil }
             try HeldRooms.follow(transition, event: event, account: account, room: delta.room, nid: nid, in: &txn)
         }
         var memberList = MemberListEvidence.consistent
         if case .stream = delivery {
-            memberList = try checkMemberList(delta.hints.summary, sections: sections, context: context, in: &txn)
+            let lagging = try laggingState(sections, context: context, in: txn)
+            memberList = try checkMemberList(delta.hints.summary, lagging: lagging, context: context, in: &txn)
+            if case .needed = try awaitRefresh(lagging: lagging, section: delta.section, context: context, in: &txn) {
+                refresh = .needed
+            }
             try RoomMetaStore.touch(nid: nid, commit: commit, in: &txn)
         }
         return RoomStateOutcome(
@@ -227,20 +231,63 @@ package struct RoomStateIngest: Sendable {
     }
 
     /// What a stream delta shows of the member list its state leaves (`MemberListEvidence`). A complete list it shows
-    /// stale becomes partial, so an encrypted send fetches the members before it shares a key instead of encrypting to
-    /// the stale list, which leaves out a member it misses (DC 6.10). The evidence is read whatever the list's coverage:
-    /// the final part of a delta applied in parts finds the list partial, and the engine restores the coverage from
-    /// before the parts only when the delta shows nothing stale (DC 6.7).
-    private func checkMemberList(_ summary: RoomSummaryHints, sections: StateSections, context: StateWriteContext, in txn: inout WriteTransaction)
-        throws(StoreFailure) -> MemberListEvidence
-    {
-        if try !countsExceedList(summary, context: context, in: txn), try !timelineMemberOutsideState(sections, context: context, in: txn) {
+    /// stale becomes partial, so an encrypted send reads the members again before it shares a key instead of encrypting
+    /// to the stale list, which leaves out a member it misses (DC 6.10). The evidence is read whatever the list's
+    /// coverage: the final part of a delta applied in parts finds the list partial, and the engine restores the coverage
+    /// from before the parts only when the delta shows nothing stale (DC 6.7).
+    ///
+    /// A member event `lagging` names marks the list partial again at this commit even when it is partial already, so a
+    /// member read planned before it never completes the list (`MemberCapture.admits`): such a read is taken at the
+    /// position stored before this delta, where the member who joined is missing. Member counts mark only a complete
+    /// list: the server sends a count whenever the room's membership changes, so marking a partial list again for every
+    /// count would refuse every read of a busy room's members.
+    private func checkMemberList(
+        _ summary: RoomSummaryHints, lagging: [StateItem], context: StateWriteContext, in txn: inout WriteTransaction
+    ) throws(StoreFailure) -> MemberListEvidence {
+        let memberLags = lagging.contains(where: \.isMember)
+        let countsExceed = try countsExceedList(summary, context: context, in: txn)
+        guard memberLags || countsExceed,
+            case .known(let meta) = try RoomMetaStore.presence(of: context.nid, in: txn)
+        else {
             return .consistent
         }
-        if case .known(let meta) = try RoomMetaStore.presence(of: context.nid, in: txn), case .complete = meta.memberCoverage {
+        switch meta.memberCoverage {
+        case .complete:
             try RoomMetaStore.updateMemberCoverage(.partial(.partialData), commit: context.commit, room: context.room, nid: context.nid, in: &txn)
+        case .partial(let reason) where memberLags:
+            try RoomMetaStore.updateMemberCoverage(.partial(reason), commit: context.commit, room: context.room, nid: context.nid, in: &txn)
+        case .partial:
+            break
         }
         return .stale
+    }
+
+    /// Leaves a joined room's encryption waiting for a state refresh when its `state_after` lags its own timeline for a
+    /// key that decides who gets the room's keys (`lagging`, DC 6.10): the state coverage becomes
+    /// `stale(laggingStateAfter)` at this commit, which holds every encrypted send and every key share until a complete
+    /// snapshot fetched after this commit lands (`RoomFacts.recipients`, `SendGate`), and the refresh is asked for. A room
+    /// confirmed unencrypted shares no key, so it is not read again whole for each disagreement (a large public room is
+    /// where state resolution disagrees most); its member list is still marked partial (`checkMemberList`).
+    ///
+    /// The block stays the room's state: the spec lets a client update its state only from `state_after` when it is
+    /// present, never from the timeline, and a timeline event the block lacks may also be one state resolution kept out
+    /// of the room's state, which a client cannot tell from a server whose block lagged. Taking the timeline's member
+    /// would share keys with a user the room's state excludes; keeping the block without a refresh encrypts to the old
+    /// view, and a member who joined never gets the key. `GET /state` answers from the room's state at the time it is
+    /// asked, after this delta was served.
+    private func awaitRefresh(lagging: [StateItem], section: MembershipSection, context: StateWriteContext, in txn: inout WriteTransaction)
+        throws(StoreFailure) -> StateRefreshNeed
+    {
+        guard !lagging.isEmpty, case .join = section, case .known(let meta) = try RoomMetaStore.presence(of: context.nid, in: txn),
+            case .joined = meta.ownMembership
+        else {
+            return .notNeeded
+        }
+        if case .unencrypted = try RoomEncryptionStore.encryption(of: context.nid, in: txn) {
+            return .notNeeded
+        }
+        try RoomMetaStore.updateStateCoverage(.stale(.laggingStateAfter, since: context.commit), room: context.room, nid: context.nid, in: &txn)
+        return .needed
     }
 
     /// Whether the room's joined or invited members fall short of the counts the server sent with the same batch
@@ -262,20 +309,19 @@ package struct RoomStateIngest: Sendable {
         return joinedShort || invitedShort
     }
 
-    /// Whether the room's `state_after` lacks a member event of the same room's timeline
-    /// (`StateSections.membersOutsideBlock`) that the stored key does not hold either: the block is the room's state, so
-    /// the member who joined is not in the list, or the one who left still is, and nothing in later batches has to
-    /// repeat the event. A key that already holds the event, written by an earlier part of an oversized room, lacks
-    /// nothing.
-    private func timelineMemberOutsideState(_ sections: StateSections, context: StateWriteContext, in txn: borrowing WriteTransaction)
-        throws(StoreFailure) -> Bool
+    /// The events of the room's timeline that decide who gets its keys and that its `state_after` lacks
+    /// (`StateSections.keyDecidingStateOutsideBlock`), unless the stored key holds them: the block is the room's state, so
+    /// the member who joined is not in the list, the one who left still is, or the history visibility is the old one,
+    /// and nothing in later batches has to repeat the event. A key that already holds the event, written by an earlier
+    /// part of an oversized room, lacks nothing.
+    private func laggingState(_ sections: StateSections, context: StateWriteContext, in txn: borrowing WriteTransaction)
+        throws(StoreFailure) -> [StateItem]
     {
-        for item in sections.membersOutsideBlock(except: account) {
-            if try !holds(item, context: context, in: txn) {
-                return true
-            }
+        var lagging: [StateItem] = []
+        for item in sections.keyDecidingStateOutsideBlock(except: account) where try !holds(item, context: context, in: txn) {
+            lagging.append(item)
         }
-        return false
+        return lagging
     }
 
     /// Whether `item`'s key holds `item` in the store.
@@ -289,12 +335,18 @@ package struct RoomStateIngest: Sendable {
     }
 
     /// Writes the coverage a complete snapshot proves, or the reset of a join without one; returns the
-    /// resulting state coverage.
+    /// resulting state coverage. A snapshot fetched before the stream left the room awaiting a refresh proves nothing
+    /// about the keys that delta showed lagging (DC 6.10), so it leaves both coverages as they are.
     private func writeCoverage(_ decision: OwnMembershipDecision, scope: SnapshotScope, context: StateWriteContext, in txn: inout WriteTransaction)
         throws(StoreFailure) -> RoomStateCoverage
     {
         switch scope {
         case .complete(let selection):
+            if case .streamWins(let issuedAt) = context.protection, case .known(let meta) = try RoomMetaStore.presence(of: context.nid, in: txn),
+                meta.stateCoverage.awaitsRefresh(after: issuedAt)
+            {
+                return meta.stateCoverage
+            }
             let state: RoomStateCoverage =
                 switch selection.types {
                 case .all: .full(asOf: context.commit)

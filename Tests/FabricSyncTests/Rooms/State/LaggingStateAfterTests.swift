@@ -1,16 +1,18 @@
+import FabricAPI
 import FabricCore
 import FabricJSON
 import FabricProtocol
 import FabricStore
-import FabricSync
+@testable import FabricSync
 import FabricTestScratchTesting
 import Testing
 
 /// A `state_after` block that lags its own timeline (DC 6.10): tuwunel releases a member event's stream position and
 /// wakes long polls when it appends the event, and moves the room's current state to it only afterwards, so a sync
 /// answered in between carries the event in its timeline and takes `state_after` from the state before it. The block
-/// stays the room's state, and a complete member list it leaves a member event out of becomes partial, so an encrypted
-/// send fetches the members before it shares a key instead of leaving out the member who joined.
+/// stays the room's state, a complete member list it leaves a member event out of becomes partial, and the room waits
+/// for a state refresh, so no encrypted send shares a key with the list that leaves out the member who joined; a member
+/// read planned before that delta never completes the list.
 @Suite(.scratchDirectory)
 struct LaggingStateAfterTests {
     /// Bob's join in both the timeline and the block leaves the list complete; Carol's join in the timeline of a delta
@@ -148,6 +150,125 @@ struct LaggingStateAfterTests {
         #expect(written.memberList == .consistent)
         #expect(lagging.memberList == .stale)
         #expect(meta.memberCoverage == .partial(.partialData))
+    }
+
+    /// A send's member read is planned while the list is complete, at the position before Carol's join; the delta that
+    /// carries her join only in its timeline lands before the read's answer, which lists Alice and the account (tuwunel
+    /// answers `/members?at=` with the state before the next event). The answer is not applied and the list stays
+    /// partial; a read planned after the delta completes it, with Carol.
+    @Test func aMemberReadPlannedBeforeALaggingJoinLeavesACompleteListPartial() async throws {
+        // Arrange
+        let harness = try await RoomStateHarness.make()
+        try await harness.apply(try RoomEvents.join(RoomEvents.fullSnapshot(try RoomEvents.baseRoom(encryption: true))))
+        let early = try await Self.plannedMemberRead(harness)
+        let carol = try Self.join("@carol:example.org", id: "$carol")
+        try await harness.apply(try RoomEvents.join(RoomEvents.after([]), timeline: [carol]))
+        let late = try await Self.plannedMemberRead(harness)
+        let beforeTheJoin = Self.members(of: try RoomEvents.baseRoom(encryption: true))
+
+        // Act
+        try await Self.applyMemberRead(beforeTheJoin, fetch: early, harness)
+        let refused = try await harness.meta(RoomEvents.room)
+        try await Self.applyMemberRead(beforeTheJoin + [carol], fetch: late, harness)
+        let applied = try await harness.meta(RoomEvents.room)
+        let commit = try await harness.commit()
+        let rows = try await harness.stateRows(RoomEvents.room)
+
+        // Assert
+        guard case .known(let kept) = refused, case .known(let completed) = applied else {
+            Issue.record("the room has no metadata: \(refused), \(applied)")
+            return
+        }
+        #expect(kept.memberCoverage == .partial(.partialData))
+        #expect(completed.memberCoverage == .complete(asOf: commit))
+        #expect(rows.contains("m.room.member|@carol:example.org -> $carol valid snapshot"))
+    }
+
+    /// The same read in a room whose member list was partial already (lazy-loaded members): the delta that carries
+    /// Carol's join only in its timeline marks the list partial again at its own commit, so the read planned before it
+    /// does not complete the list without Carol.
+    @Test func aMemberReadPlannedBeforeALaggingJoinLeavesAPartialListPartial() async throws {
+        // Arrange
+        let harness = try await RoomStateHarness.make()
+        let lazy = RoomStateUpdate.after(
+            StateBlock(events: try RoomEvents.baseRoom(encryption: true)), scope: .complete(types: StateTypeSelection(types: .all, members: .lazy)))
+        try await harness.apply(try RoomEvents.join(lazy))
+        let partial = try await harness.meta(RoomEvents.room)
+        let early = try await Self.plannedMemberRead(harness)
+        try await harness.apply(try RoomEvents.join(RoomEvents.after([]), timeline: [try Self.join("@carol:example.org", id: "$carol")]))
+
+        // Act
+        try await Self.applyMemberRead(Self.members(of: try RoomEvents.baseRoom(encryption: true)), fetch: early, harness)
+        let presence = try await harness.meta(RoomEvents.room)
+
+        // Assert
+        guard case .known(let before) = partial, case .known(let meta) = presence else {
+            Issue.record("the room has no metadata: \(partial), \(presence)")
+            return
+        }
+        #expect(before.memberCoverage == .partial(.partialData))
+        #expect(meta.memberCoverage == .partial(.partialData))
+    }
+
+    /// The same delta in a room confirmed unencrypted, which shares no key: its member list becomes partial, but its state
+    /// keeps its coverage and no refresh is asked for, so a large public room is not read again whole for each delta whose
+    /// `state_after` disagrees with its timeline. In the encrypted room the state is stale and the refresh is asked for.
+    @Test func aLaggingJoinWaitsForARefreshOnlyInARoomThatMayBeEncrypted() async throws {
+        // Arrange
+        let plain = try await RoomStateHarness.make()
+        let encrypted = try await RoomStateHarness.make()
+        try await plain.apply(try RoomEvents.join(RoomEvents.fullSnapshot(try RoomEvents.baseRoom(encryption: false))))
+        try await encrypted.apply(try RoomEvents.join(RoomEvents.fullSnapshot(try RoomEvents.baseRoom(encryption: true))))
+        let plainJoined = try await plain.commit()
+        let carol = try Self.join("@carol:example.org", id: "$carol")
+        let lagging = try RoomEvents.join(RoomEvents.after([]), timeline: [carol])
+
+        // Act
+        let plainOutcome = try await plain.apply(lagging)
+        let encryptedOutcome = try await encrypted.apply(lagging)
+        let lagged = try await encrypted.commit()
+        let plainPresence = try await plain.meta(RoomEvents.room)
+        let encryptedPresence = try await encrypted.meta(RoomEvents.room)
+
+        // Assert
+        guard case .known(let plainMeta) = plainPresence, case .known(let encryptedMeta) = encryptedPresence else {
+            Issue.record("the room has no metadata: \(plainPresence), \(encryptedPresence)")
+            return
+        }
+        #expect(plainMeta.memberCoverage == .partial(.partialData))
+        #expect(plainMeta.stateCoverage == .full(asOf: plainJoined))
+        #expect(plainOutcome.refresh == .notNeeded)
+        #expect(encryptedMeta.stateCoverage == .stale(.laggingStateAfter, since: lagged))
+        #expect(encryptedOutcome.refresh == .needed)
+    }
+
+    /// A member read of the room planned now, as a send's `awaitPrerequisites` plans it: the room's epochs and the commit
+    /// of the planning transaction.
+    private static func plannedMemberRead(_ harness: RoomStateHarness) async throws -> MemberFetch {
+        try await harness.write { txn throws(StoreFailure) -> MemberFetch in
+            guard let capture = try MemberCapture.read(try txn.intern(RoomEvents.room), in: txn) else {
+                throw .constraint(ConstraintName(kind: .storeInvariant, detail: "the room has no metadata"))
+            }
+            return MemberFetch(at: nil, issuedAt: try PendingCommit.read(in: txn), capture: capture)
+        }
+    }
+
+    /// Records the answer `events` of the member read `fetch` as the send's `fetchMembers` step does.
+    private static func applyMemberRead(_ events: [Decoded<TimelineEvent>], fetch: MemberFetch, _ harness: RoomStateHarness) async throws {
+        let received = events.map { ReceivedEvent(event: $0) }
+        try await harness.write { txn throws(StoreFailure) in
+            try MemberListApply.apply(received, room: RoomEvents.room, fetch: fetch, in: &txn)
+        }
+    }
+
+    /// The member events of `events`.
+    private static func members(of events: [Decoded<TimelineEvent>]) -> [Decoded<TimelineEvent>] {
+        events.filter { decoded in
+            guard case .valid(let event, _) = decoded else {
+                return false
+            }
+            return event.type.rawValue == "m.room.member"
+        }
     }
 
     /// The join of `user`, sent by `user`.

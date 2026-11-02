@@ -63,6 +63,9 @@ package enum StaleReason: Int64, PersistedCode, CaseIterable {
     case repairing = 3
     /// An oversized delta is being applied in bounded parts.
     case applyingParts = 4
+    /// A stream delta's `state_after` lacked a later event its own timeline carries for a key that decides who gets
+    /// the room's keys; a state refresh reads the room's state again (DC 6.10).
+    case laggingStateAfter = 5
 }
 
 /// `room_meta.member_coverage`: whether the member list is complete (backbone 5.5, DC 9.3).

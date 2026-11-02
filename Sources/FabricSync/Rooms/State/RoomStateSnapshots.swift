@@ -18,12 +18,13 @@ package import FabricStore
 /// ```
 extension RoomStateIngest {
     /// Writes one chunk of a complete state snapshot; the first chunk marks the state `stale(repairing)` and
-    /// returns the commit later chunks and the finish compare against.
+    /// returns the commit later chunks and the finish compare against. A room awaiting a refresh keeps
+    /// `stale(laggingStateAfter)` until the finish, so its encryption goes on waiting while the chunks land (DC 6.10).
     package func applySnapshotChunk(
         _ events: [Decoded<TimelineEvent>], room: RoomId, issuedAt: CommitSeq, position: SnapshotChunkPosition, in txn: inout WriteTransaction
     ) throws(StoreFailure) -> SnapshotChunkOutcome {
         let context = try snapshotContext(room: room, issuedAt: issuedAt, events: events, in: &txn)
-        if case .first = position {
+        if case .first = position, case .known(let meta) = try RoomMetaStore.presence(of: context.nid, in: txn), !meta.stateCoverage.awaitsRefresh {
             try RoomMetaStore.updateStateCoverage(.stale(.repairing, since: context.commit), room: room, nid: context.nid, in: &txn)
         }
         let readings = events.map { StateItem.reading($0, room: room) }

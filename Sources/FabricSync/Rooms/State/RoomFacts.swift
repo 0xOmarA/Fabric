@@ -47,13 +47,18 @@ package struct RoomFacts: Sendable {
     }
 
     /// Who an encrypted event must be shared with (EI 1.17): the joined members, plus the invited ones unless
-    /// history visibility is `joined`, from a complete member list only.
+    /// history visibility is `joined`, from a complete member list only, and `unknown` while the room awaits a state
+    /// refresh because a `state_after` lagged its own timeline for a member or the history visibility (DC 6.10): the
+    /// list or the visibility may be the old one, so nothing is shared until the refreshed state decides.
     ///
     /// While the visibility is not known the invited members are left out, which can only withhold keys from
     /// someone the room may not want to read history, never share with them.
     package func recipients<T: RoomStateQuerying & ~Copyable>(of room: RoomId, in txn: borrowing T) throws(StoreFailure)
         -> Knowledge<RecipientSet>
     {
+        if try awaitsStateRefresh(of: room, in: txn) {
+            return .unknown(.partialData)
+        }
         let set = try members(of: room, in: txn)
         if case .partial(let reason) = set.completeness {
             return .unknown(reason)
@@ -69,10 +74,15 @@ package struct RoomFacts: Sendable {
     }
 
     /// The room's `m.room.history_visibility` as stated; `confirmedAbsent` means the spec default `shared`
-    /// applies (`history_visibility.md`).
+    /// applies (`history_visibility.md`). `unknown` while the room awaits a state refresh (DC 6.10): a `state_after`
+    /// lagged its own timeline, which may carry a newer visibility, so the `shared_history` flag of a new session, the
+    /// rotation on a visibility change and a history share on invite (EI 1.19, 1.30) never act on the old one.
     package func historyVisibility<T: RoomStateQuerying & ~Copyable>(of room: RoomId, in txn: borrowing T) throws(StoreFailure)
         -> Knowledge<HistoryVisibility>
     {
+        if try awaitsStateRefresh(of: room, in: txn) {
+            return .unknown(.partialData)
+        }
         switch try state(StateTypes.historyVisibility, of: room, in: txn) {
         case .content(let view):
             guard let content = try? HistoryVisibilityContent(json: view) else {
@@ -82,6 +92,16 @@ package struct RoomFacts: Sendable {
         case .absent(let absence):
             return absence.knowledge()
         }
+    }
+
+    /// Whether the room's encryption waits for a state refresh: a stream delta's `state_after` lacked a later event its
+    /// own timeline carries for a member or the history visibility, and no complete snapshot fetched after it has landed
+    /// (`RoomStateCoverage.awaitsRefresh`, DC 6.10). An encrypted send waits instead of reading the members itself.
+    package func awaitsStateRefresh<T: RoomStateQuerying & ~Copyable>(of room: RoomId, in txn: borrowing T) throws(StoreFailure) -> Bool {
+        guard case .interned(let nid) = try txn.lookup(room), case .known(let meta) = try RoomMetaStore.presence(of: nid, in: txn) else {
+            return false
+        }
+        return meta.stateCoverage.awaitsRefresh
     }
 
     /// The user's own membership, with the inviter of an invite (DC 9.1, 9.2).

@@ -2145,7 +2145,7 @@ Prerequisites of `prepareShares`, each a stored wait reason the send shows:
 |--------------------|-----------|-------|
 | `gateUnconfirmed` | identity gate `confirmed` (1.7) | the gate's intent; offline sends wait anyway |
 | `ownMembershipPending` | DC's store shows our `join` (C35) | DC's observation deadline |
-| `membersIncomplete` | DC's member list `complete(asOf:)` for the room | DC's member fetch |
+| `membersIncomplete` | DC's member list `complete(asOf:)` for the room, and no state refresh pending after a `state_after` that lagged its own timeline (DC 6.10, CR-W6-21) | DC's member fetch, or the refresh |
 | `deviceListsQuerying(users)` | every recipient user `fresh` | 10 s; then users with a stale list are shared with their known devices, and users with no list get a `deferred_recipient` row plus an `m.room_key.withheld` `m.no_olm` notice sent to all their devices (`*`), visible on the message; when their list arrives, `key_share` rows are created for their devices from the recorded index. The room and other rooms never wait on a dead server (C31). |
 | `olmSessionsClaiming(devices)` | sessions exist or devices are `noKeysAvailable` | 10 s; then remaining devices move to `withheldRetrying` with an `m.no_olm` notice and are shared later from their `from_index` |
 

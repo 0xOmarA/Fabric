@@ -49,6 +49,38 @@ struct LaggingStateAfterShareRuntimeTests {
         #expect(after == .waiting(.membersIncomplete, recheck: .onStoreChange))
     }
 
+    /// The same race for the history visibility, from `shared` to `joined` and back: the room's visibility is the
+    /// argument's first value and the next share is ready; the stream delivers an `m.room.history_visibility` of the
+    /// second value in the room's timeline with a `state_after` that lacks it. The next share waits for the room's state
+    /// refresh instead of deciding with the old visibility whether invited members get the key, and the visibility the
+    /// runtime's room facts give the encryption service (`DataCoreRoomFacts`) is unknown until then.
+    @Test(arguments: [("shared", "joined"), ("joined", "shared")])
+    func aHistoryVisibilityOnlyTheTimelineCarriesHoldsTheNextShare(_ stored: String, _ changed: String) async throws {
+        // Arrange
+        let unit = try await RuntimeUnit.make()
+        let account = try await unit.signIn()
+        let launch = try await PolicyLaunch.start(unit, account: account)
+        try await launch.seed(rooms: [Self.room], peer: Self.bob, device: Self.phone, visibility: stored)
+        let before = try await Self.preparation(in: launch)
+        let facts = DataCoreRoomFacts(account: await launch.owner.context.user)
+
+        // Act
+        try await Self.stream(
+            #"{"event_id":"$visibility-changed","type":"m.room.history_visibility","state_key":"","sender":"\#(Self.bob.rawValue)","origin_server_ts":1700000000002,"content":{"history_visibility":"\#(changed)"}}"#,
+            through: launch)
+        let after = try await Self.preparation(in: launch)
+        let visibility = try await launch.write { txn throws(StoreFailure) in try facts.historyVisibility(of: Self.room, in: txn) }
+        await launch.quit()
+
+        // Assert
+        guard case .ready = before else {
+            Issue.record("the share was not ready before the change: \(before)")
+            return
+        }
+        #expect(after == .waiting(.membersIncomplete, recheck: .onStoreChange))
+        #expect(visibility == .unknown(.partialData))
+    }
+
     /// What the runtime's encryption service prepares for the next send in the room, in one transaction of the owner's
     /// writer.
     private static func preparation(in launch: PolicyLaunch) async throws -> SharePreparation {
@@ -60,13 +92,18 @@ struct LaggingStateAfterShareRuntimeTests {
 
     /// Applies the stream's delta of the room: the guest's join in the timeline, a `state_after` without member events.
     private static func streamGuestJoinOnlyInTheTimeline(through launch: PolicyLaunch) async throws {
+        try await stream(
+            #"{"event_id":"$guest-lagging","type":"m.room.member","state_key":"\#(Self.guest.rawValue)","sender":"\#(Self.guest.rawValue)","origin_server_ts":1700000000002,"content":{"membership":"join"}}"#,
+            through: launch)
+    }
+
+    /// Applies the stream's delta of the room: the state event `json` in the timeline, an empty `state_after`.
+    private static func stream(_ json: String, through launch: PolicyLaunch) async throws {
         let me = await launch.owner.context.user
-        let json =
-            #"{"event_id":"$guest-lagging","type":"m.room.member","state_key":"\#(Self.guest.rawValue)","sender":"\#(Self.guest.rawValue)","origin_server_ts":1700000000002,"content":{"membership":"join"}}"#
-        let join = TimelineEvent.decode(try JSONDocument.parse(Array(json.utf8)).root, room: .container(Self.room))
+        let event = TimelineEvent.decode(try JSONDocument.parse(Array(json.utf8)).root, room: .container(Self.room))
         let delta = RoomDelta(
             room: Self.room, section: .join, state: .after(StateBlock(events: []), scope: .delta),
-            timeline: TimelineBatch(events: [join], limited: .notLimited, prevBatch: nil, requestedLimit: try TimelineLimit(20)), receipts: [],
+            timeline: TimelineBatch(events: [event], limited: .notLimited, prevBatch: nil, requestedLimit: try TimelineLimit(20)), receipts: [],
             accountData: [], hints: .none)
         let ingest = RoomStateIngest(account: me)
         try await launch.write { txn throws(StoreFailure) in
