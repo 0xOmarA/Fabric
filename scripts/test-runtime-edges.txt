@@ -63,6 +63,8 @@ Sources/Fabric/main.swift -> FabricToolingTests  # ManifestTests and AgentRoleMa
 Sources/FabricTestDriver/Channel/DriverProtocol.swift -> FabricToolingTests  # DriverProtocolCopyTests compares it with the platform copy
 Tests/Platform/Support/DriverProtocol.swift -> FabricToolingTests  # the platform checks' copy of the driver protocol
 Sources/FabricAgentRole/ -> FabricAccountTests  # SealingKeyCreatorConstructionTests scans the agent role's sources
+Sources/FabricSync/Send/Media/Prepare/ -> FabricInteropTests/AgentAccess  # AgentAttachmentInteropTests checks the attachment preparation core against nio (AA 7.7)
+Sources/FabricSync/Media/AttachmentReads.swift -> FabricInteropTests/AgentAccess  # AgentAttachmentInteropTests checks the in-memory attachment reads against nio (AA 7.6)
 
 # Paths nothing builds or reads, or that only opt-in, interface-driven runs use.
 Tests/XCUI/ -> not-run  # XCUITests run by scripts/gui-automation.sh, opt-in
