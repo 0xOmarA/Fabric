@@ -49,6 +49,8 @@ nonisolated package struct AccountSurface: Sendable {
     package let forms: RoomFormBackends
     /// Links to rooms by alias and to rooms not joined.
     package let links: RoomLinks
+    /// Following a room upgrade to its successor and back to its predecessor, with Go to New Room's gate (DC 9.8).
+    package let upgrades: RoomUpgradeNavigation
     /// The account's media: its repository, cache and the preparer of files it sends.
     package let media: AccountMedia
     /// The backends of Invite, Report and the space explorer.
@@ -100,7 +102,7 @@ nonisolated package struct AccountSurface: Sendable {
     /// account's directory reader, whose summary request follows the server's versions, held in memory only.
     @MainActor
     package func makeRoomPreview() -> RoomPreviewModel {
-        RoomPreviewModel(source: DirectoryReaderPreviews(reader: links.directory), time: .system)
+        RoomPreviewModel(source: DirectoryReaderPreviews(reader: links.directory), time: time)
     }
 
     /// The rooms the account shares with `user` (Shared Conversations, ES 1.8.1, `mutual_rooms.md`; R045, R091): the store's
@@ -166,7 +168,8 @@ nonisolated package struct AccountSurface: Sendable {
                 account: account, readers: readers, feed: feed, relay: relay, pagination: pagination, events: events, serverSearch: serverSearch,
                 threads: threads, echoes: echoes,
                 sends: SendSubmitter(submitter: commands, submissions: submissions), commands: commands, forms: forms,
-                links: links, media: media,
+                links: links, upgrades: RoomUpgradeNavigation(directory: directory, user: account.userId, readers: readers, feed: feed, commands: commands),
+                media: media,
                 admin: admin,
                 owner: owner, searches: searches, searchDamage: searchDamage, serverFacts: facts,
                 ephemeral: environment.ephemeral.relay(for: account.key),
@@ -207,24 +210,6 @@ nonisolated package struct AccountSurface: Sendable {
         } catch {
             Log.ui.error("the inbox could not be opened for echoes: \(String(describing: error), privacy: .public)")
             return OutgoingRepository(readers: readers, submissions: submissions, inbox: .none)
-        }
-    }
-}
-
-/// The server's versions as the account's store last recorded them (`/versions` of the owner's last facts refresh), read
-/// on each ask so a refresh is seen; a store that cannot answer knows nothing, and the directory reader then asks the
-/// server.
-nonisolated struct StoredServerVersions: SupportedVersionsReading {
-    /// The account's reader pool.
-    let readers: ReaderPool
-
-    /// The recorded versions, or why they are not known.
-    func supportedVersions() async -> Knowledge<SupportedVersions> {
-        do {
-            return try await readers.read { snapshot throws(StoreFailure) in try ServerFactsRecord.read(in: snapshot) }.value.values.versions
-        } catch {
-            Log.ui.error("stored server versions unreadable: \(String(describing: error), privacy: .public)")
-            return .unknown(.notYetLoaded)
         }
     }
 }

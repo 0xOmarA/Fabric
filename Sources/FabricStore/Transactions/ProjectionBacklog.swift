@@ -16,17 +16,22 @@ struct ProjectionBacklog {
     private let inputs: [ProjectionStage: Set<InputKind>]
     /// The backlog of each stage that has taken marks; a stage without an entry has taken nothing yet.
     private var stages: [ProjectionStage: StageBacklog] = [:]
+    /// The transaction's tally, where listing and dropping a mark count one visit per stage. Taking and restoring
+    /// count into the tally of the sets they read, the transaction's dirty set and the sets built from it.
+    private let counting: VisitCounting
 
-    /// An empty backlog for the projections of `registry`.
-    init(_ registry: ProjectionRegistry) {
+    /// An empty backlog for the projections of `registry`, counting its work into `counting`.
+    init(_ registry: ProjectionRegistry, counting: VisitCounting) {
         readers = registry.stagesReading
         inputs = registry.stageInputs
+        self.counting = counting
     }
 
     /// Lists a mark new to the transaction for every stage that reads its kind and has taken from its partition.
     mutating func add(_ mark: DirtyMark) {
         for stage in readers[mark.kind] ?? [] {
             stages[stage]?.add(mark)
+            counting.add(1)
         }
     }
 
@@ -34,11 +39,12 @@ struct ProjectionBacklog {
     mutating func remove(_ mark: DirtyMark) {
         for stage in readers[mark.kind] ?? [] {
             stages[stage]?.remove(mark)
+            counting.add(1)
         }
     }
 
     /// Removes and returns the marks of `stage` whose scopes pass `filter`; the partitions the stage has not taken from
-    /// yet are read from `dirty`, the transaction's marks.
+    /// yet are read from `dirty`, the transaction's marks, whose tally the taken set carries and counts its walk in.
     mutating func take(_ stage: ProjectionStage, _ filter: ScopeFilter, from dirty: DirtySet) -> DirtySet {
         var backlog = stages.removeValue(forKey: stage) ?? StageBacklog()
         let kinds = inputs[stage] ?? []
@@ -53,7 +59,7 @@ struct ProjectionBacklog {
     }
 
     /// Gives marks that `stage` took back to its backlog, when the run that took them failed or the savepoint it ran
-    /// in rolls back, so a later run of the stage applies them again.
+    /// in rolls back, so a later run of the stage applies them again; the walk counts into the marks' tally.
     mutating func restore(_ marks: DirtySet, to stage: ProjectionStage) {
         stages[stage, default: StageBacklog()].restore(marks)
     }
@@ -99,7 +105,7 @@ private struct StageBacklog {
             case .nothingPending: pending = [:]
             }
         }
-        return DirtySet(partition: room, pending)
+        return DirtySet(partition: room, pending, counting: dirty.counting)
     }
 
     /// Takes every pending mark. Nothing is pending afterwards, so the partitions are unlisted and every later mark is
@@ -113,28 +119,33 @@ private struct StageBacklog {
         case .everyMarkPending where listedNow.isEmpty:
             return dirty.restricted(to: kinds, .everything)
         case .everyMarkPending:
-            var taken = DirtySet()
+            var taken = DirtySet(counting: dirty.counting)
             for room in dirty.rooms {
-                taken.formUnion(DirtySet(partition: room, listedNow[room] ?? dirty.marks(in: room, of: kinds)))
+                taken.formUnion(
+                    DirtySet(partition: room, listedNow[room] ?? dirty.marks(in: room, of: kinds), counting: dirty.counting))
             }
             return taken
         case .nothingPending:
-            var taken = DirtySet()
+            var taken = DirtySet(counting: dirty.counting)
             for (room, marks) in listedNow {
-                taken.formUnion(DirtySet(partition: room, marks))
+                taken.formUnion(DirtySet(partition: room, marks, counting: dirty.counting))
             }
             return taken
         }
     }
 
     /// Lists taken marks again. They were listed or read from the dirty set when taken, and the take gave their
-    /// partition an entry (or unlisted every partition with nothing pending), so listing them restores the backlog.
+    /// partition an entry (or unlisted every partition with nothing pending), so listing them restores the backlog;
+    /// each scope listed again counts one visit in the marks' tally.
     mutating func restore(_ marks: DirtySet) {
+        var handled = 0
         for room in marks.rooms {
             for (kind, scopes) in marks.marks(in: room) {
                 listed[room, default: [:]][kind, default: []].formUnion(scopes)
+                handled &+= scopes.count
             }
         }
+        marks.counting.add(handled)
     }
 }
 

@@ -28,6 +28,8 @@ package actor TestTenant {
     private var claimed: Set<String> = []
     /// Requests this tenant sent to the server.
     private var requestCount = 0
+    /// The proxy hosts this tenant opened listeners on, each told the token of every user the tenant registers.
+    private var proxyHosts: [ProxyHost] = []
 
     /// A tenant on `server`.
     init(server: FarmServer, naming: TenantNaming) {
@@ -71,7 +73,31 @@ package actor TestTenant {
         let account = try await RawUIARegistration(http: http, registrationToken: server.registrationToken)
             .register(localpart: localpart, password: "pw-\(UUID().uuidString.lowercased())")
         registered.append(account)
+        for host in proxyHosts {
+            try await host.claim(tokens: [account.accessToken], forTenant: naming.tag)
+        }
         return account
+    }
+
+    /// Opens this test's proxy listener in front of the server, on the test process's shared proxy host
+    /// (`ProxyHost.shared()`), with delays on `clock`, long polls as `longPoll` says (on the listener's clock unless
+    /// the test opts out) and a log of the last `logLimit` requests.
+    ///
+    /// The listener is the tenant's own: the host knows the tokens of the users the tenant registered and registers
+    /// later (and learns those a login, registration or refresh through the listener issues), and answers a request
+    /// through this listener that carries another tenant's token with 500, counted in `ProxyCounters.foreignToken`.
+    /// Its long polls are virtual by default, so its `/sync` counts are the test's own whatever other tenants of the
+    /// server do (`LongPollMode.virtual`). A test closes it with `FaultProxy.stop()`.
+    package func proxy(
+        clock: ProxyClock, longPoll: TenantLongPoll = .virtual, logLimit: Int = FaultProxy.defaultLogLimit
+    ) async throws(HarnessFailure) -> FaultProxy {
+        let host = try await ProxyHost.shared()
+        if !proxyHosts.contains(where: { $0 === host }) {
+            proxyHosts.append(host)
+        }
+        return try await host.open(
+            upstream: serverURL, clock: clock, logLimit: logLimit,
+            owner: .tenant(tag: naming.tag, tokens: registered.map(\.accessToken)), longPoll: longPoll.mode)
     }
 
     /// `base` made unique to this tenant (`TenantNaming.name`), for everything other tests on the server can see:
@@ -137,6 +163,27 @@ package actor TestTenant {
     /// and the tenant's own carry its tag.
     package nonisolated func logTail(lines: Int) -> String {
         server.process.logTail(lines: lines)
+    }
+}
+
+/// How the long polls of a tenant's listener end (`TestTenant.proxy(clock:longPoll:logLimit:)`).
+///
+/// A tenant's server is shared, so the server's own long polls are the exception a test must name: only
+/// `LongPollMode.virtual` and `LongPollMode.realLongPoll(reason:)` exist here, never `LongPollMode.upstream`, whose
+/// counts would hold only on a server no other test reaches.
+package enum TenantLongPoll: Sendable, Equatable {
+    /// On the listener's clock (`LongPollMode.virtual`): the default.
+    case virtual
+    /// The shared server's own (`LongPollMode.realLongPoll(reason:)`): the listener refuses its counters, and lint
+    /// L24 allowlists every use.
+    case realLongPoll(reason: String)
+
+    /// The listener's mode.
+    var mode: LongPollMode {
+        switch self {
+        case .virtual: .virtual
+        case .realLongPoll(let reason): .realLongPoll(reason: reason)
+        }
     }
 }
 

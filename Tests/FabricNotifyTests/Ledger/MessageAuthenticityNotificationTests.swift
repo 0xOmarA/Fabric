@@ -13,7 +13,8 @@ import Testing
 /// 81 to 91; owner decision 16, answer 5): a message whose session another user's device created carries the warning
 /// naming that user above its preview, a message from a device its owner has not cross-signed is never previewed, every
 /// other authenticity keeps the preview, a late decryption takes the exception, and a posted notification keeps it when
-/// trust changes later.
+/// trust changes later. A live message that reads `notCrossSigned` while its sender's device list waits for a query is
+/// held for the list (PN 1.7.6), bounded by the context grace.
 @Suite(.scratchDirectory)
 struct MessageAuthenticityNotificationTests {
     /// The claimed sender.
@@ -124,6 +125,119 @@ struct MessageAuthenticityNotificationTests {
         await fixture.release()
     }
 
+    /// A message that reads `notCrossSigned` while carol's device list waits for a query is held, not posted with the
+    /// sentence. A trust change of another user leaves it held even once carol's list is settled; the change of carol's
+    /// trust inputs posts it with the authenticity her list gives, as its only notification.
+    @Test func unverifiedVerdictWaitsForTheSenderDeviceList() async throws {
+        // Arrange
+        let fixture = try await Self.prepared(privacy: .full)
+        fixture.authenticity.setListAwaitingQuery(of: Self.carol, true)
+        try await fixture.deliverEncrypted("$e1", in: Self.room, from: Self.carol, authenticity: .notCrossSigned, content: Self.secret)
+        let event = try EventId("$e1")
+        let held = try await fixture.candidate(Self.room, event)?.state
+        let whileHeld = try await fixture.shownText()
+        fixture.authenticity.set(try #require(try await fixture.eventNid(event)), .identitylessDevice)
+        fixture.authenticity.setListAwaitingQuery(of: Self.carol, false)
+        try await fixture.trustChanged(of: Self.bridge, touching: event)
+        let afterOtherUser = try await fixture.candidate(Self.room, event)?.state
+
+        // Act
+        try await fixture.trustChanged(of: Self.carol, touching: event)
+        let shown = try await fixture.shownText()
+        let messages = try await fixture.presented().filter { $0.row.lane == .messages }
+
+        // Assert
+        #expect(held == .awaitingContext)
+        #expect(whileHeld == "none")
+        #expect(afterOtherUser == .awaitingContext)
+        #expect(try await fixture.candidate(Self.room, event)?.state == .shown(.individual))
+        #expect(shown == "message: secret plans")
+        #expect(messages.count == 1)
+        await fixture.release()
+    }
+
+    /// A trust change of carol's while her list still waits for a query keeps the message held; when the context grace
+    /// expires without the list, it is posted with the sentence, the strict reading.
+    @Test func heldMessageTakesTheSentenceWhenTheGraceExpires() async throws {
+        // Arrange
+        let fixture = try await Self.prepared(privacy: .full)
+        fixture.authenticity.setListAwaitingQuery(of: Self.carol, true)
+        try await fixture.deliverEncrypted("$e1", in: Self.room, from: Self.carol, authenticity: .notCrossSigned, content: Self.secret)
+        let event = try EventId("$e1")
+        try await fixture.trustChanged(of: Self.carol, touching: event)
+        let stillHeld = try await fixture.candidate(Self.room, event)?.state
+        let graces = try await fixture.read { snapshot throws(StoreFailure) in try LedgerInspection.pendingDeadlines(in: snapshot) }
+
+        // Act
+        try await fixture.write(.job(NotificationLedger.deadlinesJob, .random())) { txn throws(StoreFailure) in
+            try fixture.ledger.deadlinesDue(graces, in: &txn)
+        }
+        let shown = try await fixture.shownText()
+
+        // Assert
+        #expect(stillHeld == .awaitingContext)
+        #expect(graces.count == 1)
+        guard case .contextGrace? = graces.first else {
+            Issue.record("the held message has no context grace: \(graces)")
+            return
+        }
+        #expect(shown == "unverified device")
+        await fixture.release()
+    }
+
+    /// A live mention held for carol's device list keeps its own sound when the context grace expires: it is posted
+    /// with the sentence and the mention rule's sound, as a live arrival the owner saw, not as a released catch-up grant.
+    @Test func heldLiveMentionKeepsItsSoundWhenTheGraceExpires() async throws {
+        // Arrange
+        let fixture = try await Self.prepared(privacy: .full)
+        fixture.authenticity.setListAwaitingQuery(of: Self.carol, true)
+        let mention: JSONValue = ["msgtype": "m.text", "body": "are you there?", "m.mentions": ["user_ids": [.string(LedgerFixture.me.rawValue)]]]
+        try await fixture.deliverEncrypted("$e1", in: Self.room, from: Self.carol, authenticity: .notCrossSigned, content: mention)
+        let event = try EventId("$e1")
+        let held = try await fixture.candidate(Self.room, event)?.state
+        let graces = try await fixture.read { snapshot throws(StoreFailure) in try LedgerInspection.pendingDeadlines(in: snapshot) }
+
+        // Act
+        try await fixture.write(.job(NotificationLedger.deadlinesJob, .random())) { txn throws(StoreFailure) in
+            try fixture.ledger.deadlinesDue(graces, in: &txn)
+        }
+        let present = try await fixture.presentedNotification(of: event)
+
+        // Assert
+        #expect(held == .awaitingContext)
+        #expect(try await fixture.shownText() == "unverified device")
+        #expect(present?.request?.sound == .standard)
+        await fixture.release()
+    }
+
+    /// A decrypted MatrixRTC notification from carol while her device list waits for a query is not held: it never
+    /// carries the sentence, so it is posted at once as an `unsupportedCall` notification (PN 1.9).
+    @Test func callNotificationFromASenderWithAPendingListIsPostedAtOnce() async throws {
+        // Arrange
+        let fixture = try await Self.prepared(privacy: .full)
+        fixture.authenticity.setListAwaitingQuery(of: Self.carol, true)
+        try await fixture.sync(Self.room, [.encrypted("$call", from: Self.carol)], origin: LedgerOrigins.live())
+        let event = try EventId("$call")
+        fixture.authenticity.set(try #require(try await fixture.eventNid(event)), .notCrossSigned)
+
+        // Act
+        try await fixture.decrypt(
+            Self.room, event, type: "m.rtc.notification",
+            content: ["notification_type": "ring", "m.mentions": ["user_ids": [.string(LedgerFixture.me.rawValue)]]])
+        let state = try await fixture.candidate(Self.room, event)?.state
+        let present = try await fixture.presented().first { row in
+            guard case .unsupportedCall? = row.request?.text else {
+                return false
+            }
+            return true
+        }
+
+        // Assert
+        #expect(state == .shown(.individual))
+        #expect(present != nil)
+        await fixture.release()
+    }
+
     /// An encrypted edit from another user's session adds the warning to the update of a message whose original came
     /// from the sender's own device.
     @Test func bridgedEditAddsTheWarningToTheUpdate() async throws {
@@ -194,6 +308,17 @@ extension LedgerFixture {
             "algorithm": "m.megolm.v1.aes-sha2", "ciphertext": "AAAA", "session_id": "S", "device_id": "D", "m.relates_to": relation,
         ]
         try await sync(room, [.event(id, from: sender, type: "m.room.encrypted", content: envelope)], origin: LedgerOrigins.live())
+    }
+
+    /// Marks `trust` for `user` as EI does when it applies their device list, in a transaction that touches `event`'s
+    /// row and nothing a room input reads.
+    func trustChanged(of user: UserId, touching event: EventId) async throws {
+        guard let nid = try await eventNid(event) else {
+            throw LedgerFixtureError.missingEvent
+        }
+        try await write(.commandImport(.random())) { txn throws(StoreFailure) in
+            try txn.execute(TestEventWrite.touch, nid, effect: .changes([.trust: [.user(user)]]))
+        }
     }
 
     /// The live message-lane notification's request.

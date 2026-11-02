@@ -93,6 +93,9 @@ package struct CounterpartFailure: Sendable, Equatable {
         case ruleError
         /// The spec checker (`check_spec.py`) failed to run.
         case checkSpec
+        /// The proxy refused a listener's counters: its shared server ends its `/sync` long polls
+        /// (`LongPollMode.realLongPoll(reason:)`), so the counts could be another tenant's doing.
+        case syncCountsRefused
         /// A kind this harness does not know, with the wire value.
         case unknown(String)
 
@@ -107,6 +110,7 @@ package struct CounterpartFailure: Sendable, Equatable {
                 case "already_logged_in": .alreadyLoggedIn
                 case "RuleError": .ruleError
                 case "check_spec": .checkSpec
+                case "SyncCountsRefused": .syncCountsRefused
                 default: .unknown(name)
                 }
         }

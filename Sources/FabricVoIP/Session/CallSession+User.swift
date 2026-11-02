@@ -37,7 +37,7 @@ extension CallSession {
     ///
     /// The change is sent untracked: a refused metadata change leaves the mute in place and ends nothing
     /// (CR-W14-17, "Mutes have no gate").
-    private mutating func mute(_ party: ConnectedParty, _ track: LocalTrackKind, _ state: MuteState, _ out: inout EffectList) {
+    mutating func mute(_ party: ConnectedParty, _ track: LocalTrackKind, _ state: MuteState, _ out: inout EffectList) {
         out.append(.setMute(party.session, track, state))
         describe(party, track, state, &out)
     }
@@ -52,14 +52,24 @@ extension CallSession {
         }
     }
 
-    /// The screen capture of a call placed by sharing stopped on its own (the system's menu bar item, a closed
-    /// shared window): Stop Sharing, as if the user had chosen it, so the call goes on with `video_muted` and no
-    /// renegotiation (CR-W14-17 (1)). A call that shares no screen has no such capture, so nothing changes.
+    /// The screen capture stopped on its own (the system's menu bar item, a closed shared window): Stop Sharing, as if
+    /// the user had chosen it (CR-W14-17 (1)). A call placed by sharing goes on with `video_muted` and no
+    /// renegotiation; a share started during the call is muted and then removed through `m.call.negotiate` when the
+    /// call is connected, and stays muted while another negotiation runs. A call that shares no screen has no such
+    /// capture, so nothing changes.
     mutating func screenShareStopped(at now: ClockReading, _ out: inout EffectList) {
-        guard phase.screenStream != nil else {
+        if phase.screenStream != nil {
+            user(.setMute(.screen, .muted), at: now, &out)
             return
         }
-        user(.setMute(.screen, .muted), at: now, &out)
+        switch phase {
+        case .connected(let party, let media) where party.sharesDuringCall:
+            stopSharing(party, media, waiter: nil, at: now, &out)
+        case .connecting(let party, _) where party.sharesDuringCall, .renegotiating(let party, _) where party.sharesDuringCall:
+            mute(party, .screen, .muted, &out)
+        case .preparingInvite, .inviting, .incoming, .answering, .connecting, .connected, .renegotiating, .ended:
+            return
+        }
     }
 
     /// Asks the engine to share `selection` in the call's screen stream (the restart from the picker). The registry
@@ -132,7 +142,8 @@ extension CallSession {
             }
         enter(
             .renegotiating(
-                party.restartSpent, Negotiation(started: now, progress: .makingOffer, ice: ice, media: media)))
+                party.restartSpent,
+                Negotiation(purpose: .iceRestart, started: now, progress: .makingOffer, ice: ice, media: media, waiter: nil)))
         batcher.restart()
         out.append(.makeOffer(party.session, .restart))
     }

@@ -91,7 +91,8 @@ final class MemoryKeychain: KeychainBackend {
 
 /// The wire with no network: it counts every request the coordinator starts and fails each as not connected, so a test
 /// can say exactly when the first request left (C83: none before the first frame). A test that needs a homeserver's
-/// answer scripts it per method and path (`answer(_:_:status:body:)`); every other request still fails. A test can also
+/// answer scripts it per method and path (`answer(_:_:status:body:)`, or `answerOnce` for the next request only);
+/// every other request still fails. A test can also
 /// lose the answers of the next requests to a path (`loseAnswers(_:_:times:)`): the request left and its connection
 /// dropped, so its outcome is unknown, as a lost response is.
 final class CountingTransport: HTTPTransport {
@@ -108,6 +109,8 @@ final class CountingTransport: HTTPTransport {
     private let prefixAnswers = Mutex<[String: ScriptedAnswer]>([:])
     /// How many more answers to each method and path are lost.
     private let losses = Mutex<[String: Int]>([:])
+    /// Answers for the next requests to a method and path, oldest first, each used once before the standing answer.
+    private let queued = Mutex<[String: [ScriptedAnswer]]>([:])
 
     /// Answers every later `method` request to `path` with `status` and the JSON text `body`.
     func answer(_ method: HTTPMethod, _ path: String, status: Int, body: String) {
@@ -120,6 +123,13 @@ final class CountingTransport: HTTPTransport {
     func answer(_ method: HTTPMethod, _ path: String, status: Int, body: String, onceStarted trigger: HTTPMethod, _ triggerPath: String) {
         let answer = DeferredAnswer(key: "\(method) \(path)", answer: ScriptedAnswer(status: status, body: Array(body.utf8)))
         deferred.withLock { $0["\(trigger) \(triggerPath)", default: []].append(answer) }
+    }
+
+    /// Answers the next `method` request to `path` with `status` and the JSON text `body`, once, before the standing
+    /// answer: a server whose first answer differs from its later ones (a challenge, then success). Several calls
+    /// answer the next requests in the order they were made.
+    func answerOnce(_ method: HTTPMethod, _ path: String, status: Int, body: String) {
+        queued.withLock { $0["\(method) \(path)", default: []].append(ScriptedAnswer(status: status, body: Array(body.utf8))) }
     }
 
     /// Answers every later `method` request whose path starts with `prefix` with `status` and the JSON text `body`.
@@ -160,8 +170,8 @@ final class CountingTransport: HTTPTransport {
         started.withLock { $0.filter { $0.method == method && $0.path == path }.count }
     }
 
-    /// The `method` requests to `path` started, in order, with their query and credential, so a test can say what a
-    /// request asked for and whose credential carried it.
+    /// The `method` requests to `path` started, in order, with their query, credential and body, so a test can say
+    /// what a request asked for, what it sent and whose credential carried it.
     func requests(_ method: HTTPMethod, _ path: String) -> [SeenRequest] {
         started.withLock { $0.filter { $0.method == method && $0.path == path }.map(\.seen) }
     }
@@ -199,7 +209,15 @@ final class CountingTransport: HTTPTransport {
             losses[key] = left - 1
             return true
         }
-        let answer = answers.withLock { $0[key] } ?? prefixAnswers.withLock { answers in
+        let once = queued.withLock { queued -> ScriptedAnswer? in
+            guard var next = queued[key], !next.isEmpty else {
+                return nil
+            }
+            let answer = next.removeFirst()
+            queued[key] = next
+            return answer
+        }
+        let answer = once ?? answers.withLock { $0[key] } ?? prefixAnswers.withLock { answers in
             answers.first { prefix, _ in key.hasPrefix(prefix) }?.value
         }
         DispatchQueue.global().async {
@@ -732,6 +750,16 @@ final class ScriptedCallEngine: CallMediaEngine {
         state.withLock { $0.shares }
     }
 
+    /// The holds and resumes asked for, in order.
+    var holds: [HoldChange] {
+        state.withLock { $0.holds }
+    }
+
+    /// The videos asked to be added during a call, in order, refused ones included.
+    var addedVideos: [AddedVideo] {
+        state.withLock { $0.addedVideos }
+    }
+
     /// Creates a session.
     func prepare(_ request: MediaSessionRequest) async throws(CallMediaFailure) -> MediaSessionID {
         state.withLock { state in
@@ -759,6 +787,26 @@ final class ScriptedCallEngine: CallMediaEngine {
 
     /// Ignores remote candidates.
     func addRemote(_ session: MediaSessionID, _ candidates: SignallingPayload<[IceCandidate]>) async {}
+
+    /// Records the hold or resume; there are no tracks to replace.
+    func setHold(_ session: MediaSessionID, _ change: HoldChange) async {
+        state.withLock { $0.holds.append(change) }
+    }
+
+    /// Records the video asked for. A camera is added at once; a screen is refused as `noDevice(.screen)`, since this
+    /// engine holds no picked content, as the real engine refuses a selection it holds none for.
+    func addVideo(_ session: MediaSessionID, _ video: AddedVideo) async throws(CallMediaFailure) {
+        state.withLock { $0.addedVideos.append(video) }
+        if case .screen = video.source {
+            throw .noDevice(.screen)
+        }
+    }
+
+    /// Removes nothing.
+    func removeVideo(_ session: MediaSessionID, _ stream: MediaStreamID) async {}
+
+    /// Rolls nothing back.
+    func rollback(_ session: MediaSessionID) async {}
 
     /// Ignores mute changes.
     func setMute(_ session: MediaSessionID, _ track: LocalTrackKind, _ state: MuteState) async {}
@@ -797,6 +845,10 @@ private struct ScriptedEngineRecord: Sendable {
     var ended: [MediaSessionID] = []
     /// Screens shared again, in order.
     var shares: [ScriptedScreenShare] = []
+    /// Holds and resumes, in order.
+    var holds: [HoldChange] = []
+    /// Videos asked to be added, in order.
+    var addedVideos: [AddedVideo] = []
 }
 
 /// One screen the scripted engine was asked to share again: the media session and the selection.
@@ -821,6 +873,25 @@ struct NoCallPictures: CallVideoSurfaces {
 
     /// Nothing to sample.
     func setQualitySampling(_ visibility: WindowVisibility, for session: MediaSessionID) {}
+}
+
+/// Records the pages an operation's browser step opened instead of opening the default browser.
+final class RecordedPages: BrowserPageOpener {
+    /// The pages opened, oldest first.
+    private let pages = Mutex<[URL]>([])
+
+    /// None yet.
+    init() {}
+
+    /// The pages opened, oldest first.
+    var opened: [URL] {
+        pages.withLock { $0 }
+    }
+
+    /// Records `url`.
+    func open(_ url: URL) async {
+        pages.withLock { $0.append(url) }
+    }
 }
 
 /// Records the System Settings panes the window asked for instead of opening System Settings.
@@ -849,20 +920,21 @@ final class ScriptedSystemEvents: SystemEvents {
     init() {}
 
     /// The events from now on, after the path last posted.
-    func events() -> AsyncStream<SystemEvent> {
-        let (stream, continuation) = AsyncStream<SystemEvent>.makeStream()
+    func events() -> TrackedStream<SystemEvent> {
+        let pair = TrackedStream<SystemEvent>.makeStream()
+        let continuation = pair.continuation
         state.withLock { state in
             state.subscribers.append(continuation)
             if let path = state.path {
                 continuation.yield(.path(path))
             }
         }
-        return stream
+        return pair.stream
     }
 
     /// Delivers `event` to every subscriber.
     func post(_ event: SystemEvent) {
-        let subscribers = state.withLock { state -> [AsyncStream<SystemEvent>.Continuation] in
+        let subscribers = state.withLock { state -> [TrackedStream<SystemEvent>.Continuation] in
             if case .path(let path) = event {
                 state.path = path
             }
@@ -887,7 +959,7 @@ final class ScriptedSystemEvents: SystemEvents {
 /// The subscribers of a `ScriptedSystemEvents` and the path it last posted.
 private struct ScriptedSystemEventsState: Sendable {
     /// Every stream handed out.
-    var subscribers: [AsyncStream<SystemEvent>.Continuation] = []
+    var subscribers: [TrackedStream<SystemEvent>.Continuation] = []
     /// The path last posted, if any.
     var path: FabricRuntime.PathStatus?
 }

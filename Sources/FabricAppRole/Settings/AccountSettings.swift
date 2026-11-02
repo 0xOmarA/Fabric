@@ -8,10 +8,11 @@ package import FabricPresentation
 package import FabricRuntime
 internal import FabricStore
 package import FabricUI
+package import Foundation
 internal import os
 
-/// The Settings panes of one account (ES 1.8.11) over FabricUI's models: Accounts' sessions, Notifications and
-/// Security, built when the Settings window first shows them and kept for the account's session, so a pane keeps its
+/// The Settings panes of one account (ES 1.8.11) over FabricUI's models: Accounts' sessions and "Sign in another
+/// device", Notifications and Security, built when the Settings window first shows them and kept for the account's session, so a pane keeps its
 /// state while the user switches panes.
 ///
 /// The pane models' backends run in the account's owner (`OwnerOperations`, `SecurityGateway`,
@@ -35,6 +36,8 @@ package final class AccountSettings {
     package var presentStage: (UIAStageModel) -> Void = { _ in }
     /// Closes the authentication sheet.
     package var dismissStage: (UIAStageModel) -> Void = { _ in }
+    /// Opens a page in the default browser: a browser step of an operation's authentication (the window's opener).
+    package var openPage: (URL) -> Void = { _ in }
     /// The own profile's backend, once asked for.
     private var profileModel: ProfileSettings?
     /// The own profile's wait for the Mac's time zone changes, once the profile was asked for.
@@ -45,6 +48,8 @@ package final class AccountSettings {
     private var securityOverview: SecurityModel?
     /// The security pane's actions, once shown.
     private var securityActionsModel: SecurityActionModel?
+    /// "Sign in another device", once shown.
+    private var loginTokenModel: LoginTokenModel?
     /// The account-management links of an OAuth account, once discovered.
     package private(set) var links: AccountManagementLinks? {
         didSet { linksChanged() }
@@ -79,11 +84,13 @@ package final class AccountSettings {
         OwnDevice(user: surface.account.userId, device: surface.account.deviceId, account: surface.key)
     }
 
-    /// The account's operations in its owner, asking with the account's user and homeserver.
+    /// The account's operations in its owner, asking with the account's user and homeserver and opening browser steps'
+    /// pages through the window (`openPage`).
     private var operations: OwnerOperations {
         OwnerOperations(
             owner: surface.owner, readers: surface.readers, feed: surface.feed,
-            context: UIAContext(homeserver: surface.account.homeserver, user: .user(surface.account.userId.rawValue)))
+            context: UIAContext(homeserver: surface.account.homeserver, user: .user(surface.account.userId.rawValue)),
+            opener: SettingsPageOpener(settings: self))
     }
 
     /// What the account's server allows its account actions to do (owner decision 15, EI 1.34 "Account management
@@ -98,7 +105,7 @@ package final class AccountSettings {
     package var moderation: AdminModeration {
         AdminModeration.composed(
             owner: surface.owner, readers: surface.readers, feed: surface.feed, sender: context.environment.network.sender, account: surface.key,
-            access: surface.account.access, user: surface.account.userId, homeserver: surface.account.homeserver)
+            access: surface.account.access, user: surface.account.userId, homeserver: surface.account.homeserver, opener: SettingsPageOpener(settings: self))
     }
 
     /// Settings › Accounts' own profile (display name, photo, "Share my time zone"), for W14.9's Accounts form: read the
@@ -111,7 +118,7 @@ package final class AccountSettings {
         let model = ProfileSettings.composed(
             owner: surface.owner, readers: surface.readers, feed: surface.feed, sender: context.environment.network.sender, account: surface.key,
             access: surface.account.access, user: surface.account.userId, homeserver: surface.account.homeserver, staging: context.environment.paths.account(surface.key).staging,
-            zone: context.timeZone.current)
+            zone: context.timeZone.current, opener: SettingsPageOpener(settings: self))
         profileModel = model
         model.startFollowing()
         followSystemTimeZone(of: model)
@@ -153,6 +160,22 @@ package final class AccountSettings {
         sessionsModel = model
         model.load()
         discoverLinks()
+        return model
+    }
+
+    /// Settings › Accounts' "Sign in another device": a login token behind the server's `m.get_login_token` capability,
+    /// generated through the panes' authentication sheet; it follows the account's stored server facts from the first
+    /// time it is asked for.
+    package var loginTokens: LoginTokenModel {
+        if let loginTokenModel {
+            return loginTokenModel
+        }
+        let issuer = AccountLoginTokens(
+            account: surface.key, homeserver: surface.account.homeserver, user: surface.account.userId, readers: surface.readers,
+            feed: surface.feed, flows: context.discovery)
+        let model = LoginTokenModel(issuer: issuer, stages: stages, time: context.environment.time)
+        loginTokenModel = model
+        model.start()
         return model
     }
 
@@ -283,7 +306,7 @@ package final class AccountSettings {
             }
         }
         switch state {
-        case .asking:
+        case .asking, .acceptingTerms:
             guard !stageShown else {
                 return
             }
@@ -296,6 +319,20 @@ package final class AccountSettings {
             }
             stageShown = false
             dismissStage(stages)
+        }
+    }
+}
+
+/// Opens a parked operation's browser step through the window that shows the account's Settings, read when the user
+/// clicks Continue in Browser, so a window attached after the panes were built still opens it.
+nonisolated private struct SettingsPageOpener: BrowserPageOpener {
+    /// The account's Settings; gone once its session closed, when nothing opens.
+    weak var settings: AccountSettings?
+
+    /// Opens `url` through `settings.openPage` on the main actor.
+    func open(_ url: URL) async {
+        await MainActor.run { [settings] in
+            settings?.openPage(url)
         }
     }
 }
@@ -339,21 +376,24 @@ nonisolated package struct AccountSettingsStatistics: Sendable, Equatable {
     package var timeZoneChanges = 0
 }
 
-/// One wakeup stream several tasks notify: a wakeup while one is pending coalesces with it.
+/// One wakeup stream several tasks notify: a wakeup while one is pending coalesces with it. Its reader's wait is a
+/// tracked wait (backbone 3.7).
 nonisolated private final class WakeStream: Sendable {
     /// The wakeups.
-    let stream: AsyncStream<Void>
+    let stream: TrackedStream<Void>
     /// Their continuation.
-    private let continuation: AsyncStream<Void>.Continuation
+    private let continuation: TrackedStream<Void>.Continuation
 
     /// An empty stream.
     init() {
-        (stream, continuation) = AsyncStream.makeStream(of: Void.self, bufferingPolicy: .bufferingNewest(1))
+        let pair = TrackedStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
+        stream = pair.stream
+        continuation = pair.continuation
     }
 
     /// Wakes the reader.
     func notify() {
-        continuation.yield()
+        continuation.yield(())
     }
 }
 

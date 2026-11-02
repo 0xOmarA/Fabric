@@ -4,6 +4,7 @@ import FabricCore
 import FabricE2EE
 import FabricJSON
 @testable import FabricRuntime
+import FabricTestTime
 import Foundation
 import Synchronization
 import Testing
@@ -108,7 +109,7 @@ struct ResourceLimitWatchTests {
     }
 
     /// The next published health of `account`.
-    static func next(_ changes: AsyncStream<HealthSnapshot>, of account: AccountKey) async -> DeliveryHealth? {
+    static func next(_ changes: TrackedStream<HealthSnapshot>, of account: AccountKey) async -> DeliveryHealth? {
         for await snapshot in changes where snapshot.account == account {
             return snapshot.health
         }
@@ -132,13 +133,13 @@ private struct LimitRig {
     /// A rig with an empty script.
     init() throws {
         account = try AccountKey("0123456789abcdef0123456789abcdef")
-        let clock = ManualClock()
-        let time = TimeSource(continuous: clock, suspending: clock)
+        let manual = ManualTimeSource()
+        let time = manual.timeSource
         base = LimitCoordinator(time: time)
         watch = ResourceLimitWatch(account: account)
         board = HealthBoard()
         sender = AccountSender(
-            base: base, clock: ObservedHomeserverClock(continuous: clock), estimate: ServerClockEstimate(time: time),
+            base: base, clock: ObservedHomeserverClock(continuous: manual.continuous), estimate: ServerClockEstimate(time: time),
             restrictions: AccountRestrictionWatch(account: account), limits: watch)
     }
 

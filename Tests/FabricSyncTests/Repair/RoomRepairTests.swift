@@ -10,27 +10,26 @@ import Testing
 /// `sync.repairRoom` against a scripted `/state` (DC 6.9): it never touches the timeline, refetches a missing
 /// snapshot, leaves no spill file, restores state and quarantine, and stops after two unsuccessful repairs. The
 /// scripted server is a weaker oracle; `RepairIntegrationTests` checks the restored state against tuwunel.
-@Suite(.serialized, .scratchDirectory)
+@Suite(.scratchDirectory)
 struct RoomRepairTests {
     /// R3-INTEGRITY-02 (property): repairs run step by step with sync batches and `/context` islands committed
     /// between their steps; no repair step changes a timeline row, and the final order of every sequence equals
     /// the order the same batches and islands produce without any repair (weaker oracle: the merge itself is
-    /// checked against the reference model by `MergePropertyTests`).
-    @Test func repairNeverMergesTimelineAtLiveEnd() async throws {
+    /// checked against the reference model by `MergePropertyTests`). Each of the twelve seeds is its own case with its
+    /// own two stores.
+    @Test(arguments: Array(UInt64(1)...12))
+    func repairNeverMergesTimelineAtLiveEnd(seed: UInt64) async throws {
         // Arrange
-        let seeds: [UInt64] = Array(1...12)
+        let run = { () async throws -> RepairPropertyOutcome in try await RepairProperty.run(seed: seed) }
 
         // Act
-        var outcomes: [RepairPropertyOutcome] = []
-        for seed in seeds {
-            outcomes.append(try await RepairProperty.run(seed: seed))
-        }
+        let outcome = try await run()
 
         // Assert
-        #expect(outcomes.allSatisfy { $0.repairStepsThatChangedTimeline == 0 })
-        #expect(outcomes.allSatisfy { $0.withRepair == $0.withoutRepair })
-        #expect(outcomes.allSatisfy { $0.repairsCompleted >= 1 })
-        #expect(outcomes.allSatisfy { $0.withRepair.main.contains { $0.event != nil } })
+        #expect(outcome.repairStepsThatChangedTimeline == 0)
+        #expect(outcome.withRepair == outcome.withoutRepair)
+        #expect(outcome.repairsCompleted >= 1)
+        #expect(outcome.withRepair.main.contains { $0.event != nil })
     }
 
     /// R3-INTEGRITY-06: a spill file deleted between `fetchState` and `applyState` (an ownership acquisition
@@ -130,7 +129,7 @@ struct RoomRepairTests {
             }
             outcomes.append(outcome)
             if case .repairQueued(let intent) = outcome {
-                _ = await fixture.run(intent)
+                _ = try await fixture.run(intent)
             }
             let health = try await fixture.read { snapshot throws(StoreFailure) in try RoomHealthStore.health(of: roomID, in: snapshot) }
             if case .degraded(let record) = health {

@@ -234,8 +234,8 @@ extension ConnectionServer {
                 params["elicitationId"] = .string(elicitationId)
                 params["url"] = .string(url)
             }
-            let answer = await withCheckedContinuation { continuation in
-                elicitations[id] = PendingElicitation(request: call, answer: continuation)
+            let answer: ElicitationAnswer = await TrackedContinuation.wait { (resumer: TrackedResumer<ElicitationAnswer, Never>) in
+                elicitations[id] = PendingElicitation(request: call, answer: resumer)
                 outbound.yield(.line(Wire.request(id: id, method: "elicitation/create", params: params), settles: nil))
             }
             switch answer {

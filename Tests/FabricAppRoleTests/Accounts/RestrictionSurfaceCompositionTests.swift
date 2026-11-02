@@ -221,7 +221,7 @@ struct RestrictionSurfaceCompositionTests {
         let device = OwnDevice(user: surface.account.userId, device: surface.account.deviceId, account: surface.key)
         let operations = OwnerOperations(
             owner: surface.owner, readers: surface.readers, feed: surface.feed,
-            context: UIAContext(homeserver: surface.account.homeserver, user: .user(surface.account.userId.rawValue)))
+            context: UIAContext(homeserver: surface.account.homeserver, user: .user(surface.account.userId.rawValue)), opener: RecordedPages())
         let gateway = SecurityGateway(
             device: device, owner: surface.owner, readers: surface.readers, operations: operations, commands: surface.commands,
             verify: { _ in .stoppedWaiting })
@@ -244,7 +244,7 @@ struct RestrictionSurfaceCompositionTests {
         let device = OwnDevice(user: surface.account.userId, device: surface.account.deviceId, account: surface.key)
         let operations = OwnerOperations(
             owner: surface.owner, readers: surface.readers, feed: surface.feed,
-            context: UIAContext(homeserver: surface.account.homeserver, user: .user(surface.account.userId.rawValue)))
+            context: UIAContext(homeserver: surface.account.homeserver, user: .user(surface.account.userId.rawValue)), opener: RecordedPages())
         let offer = OldSessionsOffer(
             own: device, registry: process.registry, paths: process.system.paths, homeserver: surface.account.homeserver, readers: surface.readers)
         return DeviceSessions(

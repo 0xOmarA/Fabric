@@ -9,6 +9,7 @@ import FabricRuntime
 import FabricStore
 import FabricSync
 import FabricTestScratch
+import FabricTestTime
 import FabricWork
 
 /// One account store whose writer runs every projection a running account registers (`AccountComposition`, so the
@@ -29,19 +30,54 @@ struct ComposedAccountUnit {
     let writer: FencedWriter
     /// Reader connections.
     let readers: ReaderPool
+    /// The writer's change feed.
+    let feed: ChangeFeed
+    /// The composition's notification ledger, whose owner memory `LedgerDeadlines` reads.
+    let ledger: NotificationLedger
     /// EI's ingest over the production sources.
     let ingest: CryptoIngest
+    /// The intent creator of EI's kinds.
+    let creator: IntentCreator
 
     /// A fresh store, bound and with an Olm account.
     static func make() async throws -> ComposedAccountUnit {
         let store = StoreLocation(root: FabricPaths(root: try TestScratch.newFolder(named: "composed")), account: own.account)
+        _ = try AccountStoreFile.create(store, modules: try composition().modules, creator: .app)
+        let unit = try await open(store)
+        let creator = unit.creator
+        try await unit.write(.commandImport(TraceID.random())) { txn throws(StoreFailure) in
+            try RawBinding.insert(in: &txn)
+            try txn.execute(UnitDeviceSince.set, Int64(1_000), effect: .bookkeeping)
+            _ = try KeyMaintenance(creator: creator).createAccount(for: own, in: &txn)
+        }
+        return unit
+    }
+
+    /// The same store under a new owner: this owner's lease is released, and the next one's composition starts with an
+    /// empty ledger memory, as a new process's does.
+    func reopened() async throws -> ComposedAccountUnit {
+        await writer.release()
+        return try await Self.open(store)
+    }
+
+    /// Releases the owner's lease.
+    func release() async {
+        await writer.release()
+    }
+
+    /// The projections a running account registers.
+    private static func composition() throws -> AccountComposition {
         let words = ProjectionVocabulary(spoiler: "spoiler", hiddenSpoiler: "hidden", quote: "quote", codeBlock: "code", listItem: "item")
-        let composition = try AccountComposition(
-            device: own, homeserverClock: ObservedHomeserverClock(continuous: ManualClock()), vocabulary: words, access: .member)
-        _ = try AccountStoreFile.create(store, modules: composition.modules, creator: .app)
+        return try AccountComposition(device: own, homeserverClock: ObservedHomeserverClock(continuous: ManualClock()), vocabulary: words, access: .member)
+    }
+
+    /// Acquires `store` and builds its writer, readers and ingest over a fresh composition.
+    private static func open(_ store: StoreLocation) async throws -> ComposedAccountUnit {
+        let composition = try composition()
         let keys = FixtureSealingKey()
         let lease = try await FileLeaseAcquirer(modules: composition.modules).acquire(store, as: .app, wait: .immediate)
-        let writer = try FencedWriter(store: store, lease: lease, registry: composition.registry, sealing: keys, feed: ChangeFeed())
+        let feed = ChangeFeed()
+        let writer = try FencedWriter(store: store, lease: lease, registry: composition.registry, sealing: keys, feed: feed)
         let readers = try ReaderPool(store: store, connections: ReaderCount(1), profile: .host, sealing: keys)
         var kinds = IntentKindRegistry()
         let sender = UnreachableServer()
@@ -53,19 +89,14 @@ struct ComposedAccountUnit {
         try kinds.register(RepairChannelKind(device: own, sender: sender, custody: custody, tracker: DeviceTracker(creator: IntentCreator(kinds: kinds))))
         try kinds.register(RequestKeyKind(device: own, sender: sender, custody: custody))
         let creator = IntentCreator(kinds: kinds)
-        let unit = ComposedAccountUnit(
-            store: store, writer: writer, readers: readers,
+        return ComposedAccountUnit(
+            store: store, writer: writer, readers: readers, feed: feed, ledger: composition.ledger,
             ingest: CryptoIngest(
                 device: own, creator: creator,
                 sources: DecryptionSources(
                     events: StoredEncryptedEvents(), membership: HistoryVisibilityMembership(account: me), relevance: LedgerRelevance(),
-                    backup: NoKeyBackup())))
-        try await unit.write(.commandImport(TraceID.random())) { txn throws(StoreFailure) in
-            try RawBinding.insert(in: &txn)
-            try txn.execute(UnitDeviceSince.set, Int64(1_000), effect: .bookkeeping)
-            _ = try KeyMaintenance(creator: creator).createAccount(for: own, in: &txn)
-        }
-        return unit
+                    backup: NoKeyBackup())),
+            creator: creator)
     }
 
     /// Runs `body` in one write of `origin`.
@@ -120,15 +151,18 @@ struct ComposedAccountUnit {
         }
     }
 
-    /// Places a text message `body` from `sender`, encrypted with `session`, at the live end of `room` in one live sync
-    /// commit that also decrypts it.
-    func placeEncrypted(_ id: String, body: String, from sender: UserId, in room: RoomId, session: inout MegolmOutboundState) async throws {
+    /// Places a text message `body` from `sender`, encrypted with `session`, at the live end of `room` in one sync
+    /// commit of an unobserved window that also decrypts it; `age` (its `unsigned.age` in milliseconds) above two
+    /// minutes makes it a catch-up candidate (PN 1.3.4).
+    func placeEncrypted(
+        _ id: String, body: String, from sender: UserId, in room: RoomId, session: inout MegolmOutboundState, age: Int = 1_000
+    ) async throws {
         let payload: JSONValue = ["type": "m.room.message", "content": ["msgtype": "m.text", "body": .string(body)], "room_id": room.jsonValue()]
         let encryption = try Megolm.encrypt(session, payload.encoded())
         session = encryption.successor
         let sessionId = try FabricCore.MegolmSessionId(session.sessionId.value)
         let json =
-            #"{"event_id":"\#(id)","type":"m.room.encrypted","sender":"\#(sender.rawValue)","origin_server_ts":1700000100000,"unsigned":{"age":1000},"content":{"algorithm":"m.megolm.v1.aes-sha2","ciphertext":"\#(encryption.message.base64)","session_id":"\#(sessionId.rawValue)"}}"#
+            #"{"event_id":"\#(id)","type":"m.room.encrypted","sender":"\#(sender.rawValue)","origin_server_ts":1700000100000,"unsigned":{"age":\#(age)},"content":{"algorithm":"m.megolm.v1.aes-sha2","ciphertext":"\#(encryption.message.base64)","session_id":"\#(sessionId.rawValue)"}}"#
         guard case .valid(let event, let raw) = TimelineEvent.decode(try JSONDocument.parse(Array(json.utf8)).root, room: .container(room)) else {
             throw ComposedUnitError.undecodable(id)
         }
@@ -147,6 +181,48 @@ struct ComposedAccountUnit {
                 let refs = try StoredEncryptedEvents().encryptedEvents([reference.nid], in: txn).map(\.event)
                 _ = try ingest.decryptRoomEvents(refs, room: room, prepared: .none, in: &txn)
             }
+        }
+    }
+
+    /// Starts following `user`'s device list, as a join of an encrypted room does (EI 1.14): `neverQueried`, with a query
+    /// asked for that nothing here answers.
+    func track(_ user: UserId) async throws {
+        try await write(.commandImport(TraceID.random())) { txn throws(StoreFailure) in
+            _ = try TrackedUserStore.track(user, nid: try txn.intern(user), in: &txn)
+        }
+    }
+
+    /// Marks `user`'s list `dirty`, as `device_lists.changed` does (EI 1.14).
+    func markListChanged(of user: UserId) async throws {
+        try await write(.commandImport(TraceID.random())) { txn throws(StoreFailure) in
+            _ = try TrackedUserStore.markDirty(user, nid: try txn.intern(user), in: &txn)
+        }
+    }
+
+    /// Applies a `/keys/query` answer listing `devices` of `user` with the keys of their secrets and no cross-signing
+    /// keys, as the device query's recording transaction does (EI 1.14): pending sender evidence of `user`'s sessions is
+    /// upgraded to the device that now matches.
+    func applyDeviceList(of user: UserId, devices: [DeviceId: OlmAccountSecrets]) async throws {
+        var listed: [JSONObject.Member] = []
+        for (device, secrets) in devices.sorted(by: { $0.key.rawValue < $1.key.rawValue }) {
+            let keys = try KeySigning.deviceKeys(of: secrets, for: OwnDevice(user: user, device: device, account: Self.own.account))
+            listed.append(JSONObject.Member(key: JSONKey(device.rawValue), value: keys))
+        }
+        let body: JSONValue = ["device_keys": .object(JSONObject(members: [JSONObject.Member(key: JSONKey(user.rawValue), value: .object(JSONObject(members: listed)))]))]
+        try await applyQueryAnswer(body)
+    }
+
+    /// Applies a `/keys/query` answer whose `failures` name `server`: every pending list there becomes `failing`.
+    func failDeviceQuery(server: String) async throws {
+        let body: JSONValue = ["device_keys": .object(JSONObject(members: [])), "failures": .object(JSONObject(members: [JSONObject.Member(key: JSONKey(server), value: .object(JSONObject(members: [])))]))]
+        try await applyQueryAnswer(body)
+    }
+
+    /// Applies `body` as the answer to every pending query.
+    private func applyQueryAnswer(_ body: JSONValue) async throws {
+        let result = try DeviceKeysQueryResult(json: try JSONDocument.parse(body.encoded()).root)
+        try await write(.commandImport(TraceID.random())) { txn throws(StoreFailure) in
+            _ = try DeviceQueryApplication.apply(result, to: try TrackedUserStore.pendingQueries(limit: 10, in: txn), validation: .never, in: &txn)
         }
     }
 

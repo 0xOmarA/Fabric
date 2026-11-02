@@ -227,7 +227,7 @@ private struct HeldUnit {
     /// no server); the verification service's homeserver clock and the share waits run on a manual source nothing
     /// advances.
     static func make(sender: any RequestSender = UnreachableServer()) async throws -> HeldUnit {
-        let fixture = try CryptoStore.fresh()
+        let fixture = try await CryptoStore.fresh()
         let feed = ChangeFeed()
         let lease = try await FileLeaseAcquirer(modules: fixture.modules).acquire(fixture.store, as: .app, wait: .immediate)
         let writer = try FencedWriter(store: fixture.store, lease: lease, registry: .empty, sealing: fixture.keys, feed: feed)

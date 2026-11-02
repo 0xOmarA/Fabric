@@ -78,22 +78,23 @@ package struct Migrator: Sendable {
         let interval = Signposts.begin(.storeMigrationStep)
         defer { interval.end() }
         let stopwatch = Stopwatch.start()
-        let outcome = try await writer.write(.job(.schemaMigration, trace), context: context) { txn throws(StoreFailure) in
+        let result = try await writer.write(.job(.schemaMigration, trace), context: context) { txn throws(StoreFailure) in
             let outcome = try txn.applySchemaWork(work)
             if case .applied = outcome, case .dataJob(let job) = work.followUp {
                 try txn.startDataJob(job, from: dataMigrations)
             }
             try CrashSite.reach(CrashPoint("migration.inStep", index: position))
-            return outcome
+            return SchemaWorkResult(outcome: outcome, statementSteps: txn.statementSteps)
         }.value
         let duration = stopwatch.elapsed()
-        guard case .applied = outcome else {
+        guard case .applied = result.outcome else {
             return nil
         }
         Log.migration.notice(
             "schema work applied to module \(work.module.id.rawValue, privacy: .public) in \(duration.description, privacy: .public)"
         )
-        return AppliedSchemaWork(module: work.module.id, kind: work.appliedKind, duration: duration)
+        return AppliedSchemaWork(
+            module: work.module.id, kind: work.appliedKind, duration: duration, statementSteps: result.statementSteps)
     }
 }
 
@@ -127,6 +128,17 @@ package struct AppliedSchemaWork: Sendable {
     /// The transaction's real time, for logs and the migration bench (backbone 3.8's 100 ms on a 100,000-event
     /// store): a `Stopwatch` reading, never an input to a decision and never compared by a gating test.
     package let duration: DiagnosticDuration
+    /// The SQLite steps the unit's transaction ran before its commit: the counted work of the unit, which tests
+    /// compare across store sizes in place of the 100 ms (docs/TESTING.md rule 4). Never an input to a decision.
+    package let statementSteps: Int64
+}
+
+/// What one unit's transaction returned: whether it applied, and the steps it ran.
+private struct SchemaWorkResult: Sendable {
+    /// Applied, or already applied by an earlier run.
+    let outcome: SchemaWorkOutcome
+    /// `WriteTransaction.statementSteps` before the commit.
+    let statementSteps: Int64
 }
 
 /// What a unit of schema work did to its module.

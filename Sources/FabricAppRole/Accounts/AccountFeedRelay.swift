@@ -53,6 +53,9 @@ package actor AccountFeedRelay {
     package private(set) var catchUps = 0
     /// Cross-process watchers started (tests and diagnostics).
     package private(set) var watchersStarted = 0
+    /// Notified each time a cross-process watcher starts, after `watchersStarted` counted it: a test waits on it
+    /// (`watcherStarts.wait(since: 0)`) instead of polling the count.
+    package nonisolated let watcherStarts = WakeSignal()
 
     /// A relay of `account` into `feed`, whose models have read the store at `position`.
     package init(
@@ -72,9 +75,9 @@ package actor AccountFeedRelay {
     /// Follows the account's ownership and its sealing key until the calling task is cancelled.
     package func run() async {
         let keys = sealing.availabilityChanges()
-        await withTaskGroup(of: Void.self) { group in
-            group.addTask { await self.followOwnership() }
-            group.addTask {
+        await withTrackedTaskGroup(in: time.activity, of: Void.self) { group in
+            group.addTask("feedRelay.ownership") { await self.followOwnership() }
+            group.addTask("feedRelay.sealingKey") {
                 for await change in keys {
                     if case .available = change {
                         await self.refreshAll()
@@ -99,18 +102,18 @@ package actor AccountFeedRelay {
     }
 
     /// Republishes the owner's records until this process stops owning.
-    private func relayOwner(_ owner: OwnerFeed, until changes: AsyncStream<OwnershipChange>) async {
+    private func relayOwner(_ owner: OwnerFeed, until changes: TrackedStream<OwnershipChange>) async {
         let subscription = owner.feed.subscribeToEveryCommit()
         await catchUp()
         let account = account
         let generation = owner.generation
-        await withTaskGroup(of: Void.self) { group in
-            group.addTask {
+        await withTrackedTaskGroup(in: time.activity, of: Void.self) { group in
+            group.addTask("feedRelay.owner") {
                 for await _ in subscription.wakeups {
                     await self.republish(subscription.drain())
                 }
             }
-            group.addTask {
+            group.addTask("feedRelay.ownerChanges") {
                 for await change in changes where change.account == account {
                     if case .owning(let current) = change.state, current == generation {
                         continue
@@ -128,7 +131,7 @@ package actor AccountFeedRelay {
     /// The watcher's signal subscription is taken first, then the store is read for the catch-up, and the watcher
     /// starts from the position the feed then carries, so a commit made by the new owner at any point of the switch
     /// is published.
-    private func watch(until changes: AsyncStream<OwnershipChange>) async {
+    private func watch(until changes: TrackedStream<OwnershipChange>) async {
         let wakeups = PresubscribedSignals(signals)
         await catchUp()
         guard case .seen(let baseline) = position else {
@@ -139,21 +142,22 @@ package actor AccountFeedRelay {
         let subscription = watched.subscribeToEveryCommit()
         let watcher = CrossProcessCommitWatcher(readers: readers, feed: watched, signals: wakeups, account: account, time: time, baseline: baseline)
         watchersStarted += 1
-        await withTaskGroup(of: Void.self) { group in
-            group.addTask { await watcher.run() }
-            group.addTask {
+        watcherStarts.notify()
+        await withTrackedTaskGroup(in: time.activity, of: Void.self) { group in
+            group.addTask("feedRelay.watcher") { await watcher.run() }
+            group.addTask("feedRelay.watched") {
                 for await _ in subscription.wakeups {
                     await self.republish(subscription.drain())
                 }
             }
-            group.addTask { await self.waitForOwnership(changes) }
+            group.addTask("feedRelay.untilOwned") { await self.waitForOwnership(changes) }
             await group.next()
             group.cancelAll()
         }
     }
 
     /// Returns when this process owns the account.
-    private func waitForOwnership(_ changes: AsyncStream<OwnershipChange>) async {
+    private func waitForOwnership(_ changes: TrackedStream<OwnershipChange>) async {
         if case .owning = await ownership.ownerFeed(of: account) {
             return
         }
@@ -240,7 +244,7 @@ nonisolated package enum FeedPosition: Sendable, Equatable {
 /// owner's writer feed. `OwnershipCoordinator` is the production source; tests script handovers.
 nonisolated package protocol OwnerFeedSource: Sendable {
     /// A fresh subscription to every account's ownership changes.
-    func stateChanges() -> AsyncStream<OwnershipChange>
+    func stateChanges() -> TrackedStream<OwnershipChange>
     /// `account`'s owner feed while this process owns it.
     func ownerFeed(of account: AccountKey) async -> OwnerFeedLookup
 }

@@ -2,6 +2,7 @@ internal import FabricAccount
 internal import FabricCore
 internal import FabricNet
 internal import FabricRuntime
+internal import FabricStore
 internal import Synchronization
 
 /// The operating-system events of the host, driven by control lines (PN 4.3: sleep and wake, session lock, display
@@ -13,13 +14,13 @@ internal import Synchronization
 /// ```
 final class HostSystemEvents: SystemEvents {
     /// The runtime's subscription.
-    private let broadcast = RuntimeBroadcast<SystemEvent>(buffer: 64)
+    private let broadcast = TrackedFanOut<SystemEvent>(buffering: .bufferingNewest(64))
 
     /// A source with no events yet.
     init() {}
 
     /// Events delivered after the call.
-    func events() -> AsyncStream<SystemEvent> {
+    func events() -> TrackedStream<SystemEvent> {
         broadcast.subscribe()
     }
 

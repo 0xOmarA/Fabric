@@ -156,7 +156,7 @@ and tested where 4.4 exercises it.
 | FabricNotify | `GapFillWorkSource` implementation (DC 7.4) | reader | Answers a gap-fill intent's assignment from `notify_gap_work` by its `intent_id` (1.7.7). |
 | FabricNotify | `PresentationReconciler`, `NotificationPresenter` (protocol), `PresentationRequest`, `ActivationURL`, `HealthScope`, `HealthNoticeTag`, `DeliveryHealth`, `NotificationWipe` | owner component, values, protocol, writer-free remover | Makes the OS's delivered notifications of one account equal its presented rows; boundary to UserNotifications; health model; `NotificationWipe.removeDelivered(account:)` removes an account's delivered notifications for the logout journal (1.8.5, 5.2). |
 | FabricRuntime (7) | `ProcessRuntime`, `AccountRuntime` (backbone), `OwnershipCoordinator` | actors | Roles, acquisition, yield, escalation. (The role argument is parsed by the backbone's `LaunchRole` in FabricCore, 1.4.1.) |
-| FabricRuntime | `LedgerDeadlines` | lease-scoped actor | The one timer actor for every ledger deadline (decryption grace, context grace, ring re-alert, ring end, alert expiry), committing each as a job transaction; it dies with the lease. Ring re-alerts are ledger decisions the reconciler adds, so nothing but the reconciler ever adds (1.8.4, 1.9). (Observation windows are measured by DC's `SyncEngine`, backbone 2.3.) |
+| FabricRuntime | `LedgerDeadlines` | lease-scoped actor | The one timer actor for every ledger deadline (decryption grace, context grace, update grace, ring re-alert, ring end, alert expiry), committing each as a job transaction; it dies with the lease. Ring re-alerts are ledger decisions the reconciler adds, so nothing but the reconciler ever adds (1.8.4, 1.9). (Observation windows are measured by DC's `SyncEngine`, backbone 2.3.) |
 | FabricRuntime | `AuthorizationMonitor`, `HealthNoticer` (agent), `HealthNotices` | actors | The one notification permission, read and requested (1.8.1); health notices while the app is closed (1.10.3). |
 | FabricRuntime | `AgentRegistrar` (app), `DeliveryWatchdog`, `StartupMachine` | actors | Registration state machine, liveness expectations, startup phases. |
 | FabricRuntime | `NotificationResponseRouter`, `ActivationRelay` | main actor | Handles a notification response in whichever role receives it; opens the UI from the headless role (1.8.7). They import `ActivationURL` (value codec, FabricNotify, CR-W8-2). |
@@ -223,8 +223,12 @@ with the label and bundle identifier from `Identity.plist`; backbone 1.4.1):
   private key in the login keychain). `Identity.plist` names it by the SHA-1
   of the certificate; `bundle.sh` signs inside out (`WebRTC.framework`, then
   the app) with `codesign --force --sign <sha1> --identifier <id>
-  --timestamp=none`, no hardened runtime (not notarised, so library
-  validation never rejects the re-signed WebRTC framework).
+  --timestamp=none`, the app with the hardened runtime and the entitlements of
+  `Packaging/Fabric.entitlements` (backbone 1.4, CR-W12-58, CR-W12-88); the
+  re-signed WebRTC framework shares the app's Team ID, so library validation
+  admits it without `disable-library-validation` (AA-P5). Only a `gui`-suite
+  bundle built `--debuggable` adds `get-task-allow`, for BB-A28's `heap`
+  reading of its agent (backbone 1.4).
 - `bundle.sh` refuses to finish unless `codesign -dr -` on the result shows a
   designated requirement with `identifier "<id>"`, `anchor apple generic`, a
   leaf certificate and no `cdhash`: that requirement is stable across
@@ -391,7 +395,9 @@ package enum DormantReason: Sendable, Equatable {
 - `SIGTERM`: a `DispatchSource` signal source on a dedicated queue moves to
   `stopping`: owner engines stop at the next commit boundary, writers close
   (releasing every `owner.lock`), and the process calls `_exit(0)` after at
-  most 5 s (backbone 3.3). A stopped (`SIGSTOP`) agent handles the signal only
+  most 5 s of awake time from the request (backbone 3.3). The stop bound
+  (`StopBound`) is armed before composition, so a `SIGTERM` or an AppKit quit
+  that arrives while the stores open counts from its arrival too. A stopped (`SIGSTOP`) agent handles the signal only
   when continued, so no timeout ever takes ownership from a live holder (C11).
 - App Nap: the agent holds no activity assertion while idle. Each sync batch and
   each reconciler pass runs between
@@ -593,7 +599,7 @@ closes; none can outlive its generation (backbone 3.5):
 
 | Component | State it holds | Rebuilt from |
 |-----------|----------------|--------------|
-| `LedgerDeadlines` (one actor, one pending deadline set, one job kind `notify.deadlinesDue`) | decryption grace per live undecryptable candidate (`SuspendingClock` arrival instant, 8 s); context grace per undetermined candidate (`SuspendingClock`, 30 s); the next ring re-alert per ringing call (`SuspendingClock`, every 25 s of awake time from its present decision, 1.9); ring ends (`ContinuousClock`); verification-alert expiries (1.7.3) | grace: nothing (candidates without an instant, from a previous owner, take the conservative path of 1.7.6); context: `notify_candidate` rows in `awaitingContext` (deadline restarts); re-alerts: `notify_ring` rows in `ringing` (first re-alert 25 s after the new owner's first committed segment); rings and alerts: `notify_ring.ends_at` and `notify_alert.expires_at`, `ServerInstant`s on the homeserver clock (backbone 3.7), compared with the `Date` header of the new owner's first response (1.9) |
+| `LedgerDeadlines` (one actor, one pending deadline set, one job kind `notify.deadlinesDue`) | decryption grace per live undecryptable candidate (`SuspendingClock` arrival instant, 8 s); context grace per undetermined candidate and per message held for its sender's device list (`SuspendingClock`, 30 s); update grace per shown placeholder whose update the ledger holds for its sender's device list (`SuspendingClock`, 30 s, 1.7.6); the next ring re-alert per ringing call (`SuspendingClock`, every 25 s of awake time from its present decision, 1.9); ring ends (`ContinuousClock`); verification-alert expiries (1.7.3) | grace: nothing (candidates without an instant, from a previous owner, take the conservative path of 1.7.6); context: `notify_candidate` rows in `awaitingContext` (deadline restarts); update: `notify_candidate` rows in `placeholderShown` whose event decrypted (read once per lease; deadline restarts); re-alerts: `notify_ring` rows in `ringing` (first re-alert 25 s after the new owner's first committed segment); rings and alerts: `notify_ring.ends_at` and `notify_alert.expires_at`, `ServerInstant`s on the homeserver clock (backbone 3.7), compared with the `Date` header of the new owner's first response (1.9) |
 | `PresentationReconciler` | the instant (`SuspendingClock`) at which this instance first saw each `pending` row, for the stale-add rules of 1.8.3; rows pending when it starts count as already stale | `notify_presented` |
 | `SyncEngine`, `IntentEngine`, `TokenRefresher` and its `ProactiveRefreshTimer` (EI 1.10), crypto services, EI's `CustodyMirror` (its in-flight Keychain write finishes before the writer closes, EI 1.7) | backbone 3.4 | the store (the refresh schedule from `credentials.refresh_due_at`, the watermark from `identity_binding`) |
 | Values other parts of the process keep over the lease, attached to it through `AccountRuntime.leaseScoped(_:build:)` (one per type; today DC 7.4's `PaginationController` of the app's timelines and of `FabricHost`'s `paginate` line, which both build with `AccountRuntime.paginationController(sender:time:)` over the lease's own decryption service, CR-W6-7, DC 8.5's `ThreadLoader` of the app's threads panel, built with `AccountRuntime.threadLoader(sender:time:)`, CR-W5-8, and DC 8.8's `EventLoader` of the app's timelines and thread list, built with `AccountRuntime.eventLoader(sender:time:)`, CR-W10-7) | whatever the value holds over the lease's writer, readers and feed | built at the lease's first call; dropped when the teardown begins, after which a call answers `leaseEnded` and its caller acts as if it did not own the account |
@@ -613,8 +619,9 @@ candidates: the ledger reads them inside its transaction.
 /// Operating-system events the runtime reacts to (declared in FabricRuntime, implemented by
 /// `WorkspaceSystemEvents` in FabricPlatform over NSWorkspace notifications and one NWPathMonitor).
 package protocol SystemEvents: Sendable {
-    /// Sleep, wake, session and path changes in arrival order.
-    func events() -> AsyncStream<SystemEvent>
+    /// Sleep, wake, session and path changes in arrival order; a tracked stream, so the runtime's loop over it is a
+    /// tracked wait (backbone 3.7, CR-W13-57).
+    func events() -> TrackedStream<SystemEvent>
 }
 
 /// One operating-system event.
@@ -705,7 +712,7 @@ package enum AccessProfile: Sendable, Equatable {
 | Part | Member | Guest |
 |------|--------|-------|
 | Intent kinds and command handlers | backbone 10.3 | the same set, so no creator meets an unregistered kind and no command row holds a lane; DC's guest variants (DC 9.10); `edge.profileEdit` runs for `displayname` only, and the name typed on the guest page is its first intent, queued at creation (EI 1.36) |
-| Bootstrap | the checklist drivers `IdentityGateDriver`, `DeviceKeysDriver`, `CrossSigningDriver`, `RetiredSessionsDriver` (its devices read from the registry before the first transaction, EI 1.11) and the `heldVerificationsSigned` driver; `CrossSigningReadinessLoop` (which also re-checks `heldVerificationsSigned`, EI 1.12); DC's room bootstrap (`BootstrapLoop`, app only) | `IdentityGateDriver` and `DeviceKeysDriver` only, so a guest evaluates `identityGateConfirmed` and `deviceKeysPublished` as EI 1.12 says: the gate driver's condition already holds, since `onAcquire` confirmed the guest's gate from local evidence earlier in the same transaction, and it never starts `e2ee.confirmIdentity`; DC's room bootstrap as for a member |
+| Bootstrap | the checklist drivers `IdentityGateDriver`, `DeviceKeysDriver`, `CrossSigningDriver`, `RetiredSessionsDriver` (its devices read from the registry before the first transaction, EI 1.11), the `heldVerificationsSigned` driver and `BackupDecidedDriver`; `CrossSigningReadinessLoop` (which also re-checks `heldVerificationsSigned`, EI 1.12) and `BackupDecisionLoop` (which evaluates `backupDecided` again once the version read, `m.key_backup` or a held key moves it, EI 1.12, CR-W8-14); DC's room bootstrap (`BootstrapLoop`, app only) | `IdentityGateDriver` and `DeviceKeysDriver` only, so a guest evaluates `identityGateConfirmed` and `deviceKeysPublished` as EI 1.12 says: the gate driver's condition already holds, since `onAcquire` confirmed the guest's gate from local evidence earlier in the same transaction, and it never starts `e2ee.confirmIdentity`; DC's room bootstrap as for a member |
 | Deferred jobs | backbone 10.3, with EI's `e2ee.salvageRetired` and DC's `sync.carryHeld` (app only, member owners only, EI 1.11, DC 9.10) | without `e2ee.backupUpload`, `e2ee.backupRestore`, `e2ee.answerSecrets`, `e2ee.salvageRetired` and `sync.carryHeld` |
 | Identity gate | `e2ee.confirmIdentity` after a boot-session change | confirmed locally in the same transaction (EI 1.7) |
 | Ledger, poster, reconciler, notification gap fill, counts | 1.7, 1.8, DC 11 | unchanged: their inputs arrive by `/sync` and `/messages`; the rules are the server's `m.push_rules` or, while none has arrived, the spec's defaults (`PushRuleset.specDefaults`) |
@@ -1299,7 +1306,7 @@ pays for: one record of each kind per 800,000 bytes and one suppressed ring
 per 2,000,000 bytes, never more than the counts above. At the default 4 GB the
 two bounds agree (5,000 and 2,000, under 0.1% of the budget); a thousandth of
 the budget keeps a thousandth of the rows, so the store's residue scales with
-its budget as its events do (`simulatedYearStaysUnderTheStoreLimit`).
+its budget as its events do (DC 16, `storeGrowthPerDayIsZeroOnceEvictionSettles`).
 
 Every input of the prune is in the same power-safe store, so no prune can
 outrun a cursor kept elsewhere (round 2: R2-INTEGRITY-04). No row is needed to
@@ -1317,13 +1324,16 @@ package enum CandidateState: Sendable, Equatable {
     /// Undecryptable live candidate within its decryption grace, or one whose envelope decision
     /// was silent.
     case awaitingDecryption
-    /// Evaluation was undetermined; a context fetch is enqueued.
+    /// Evaluation was undetermined, and a context fetch is enqueued; or a decrypted message reads as
+    /// `notCrossSigned` while its sender's device list waits for a query (1.7.6): a live one, or a catch-up
+    /// one holding the individual present its ranking granted.
     case awaitingContext
     /// Catch-up candidate placed by a sync segment that does not advance the sync position; the
     /// position-advancing segment of a response from the same position decides its presentation
     /// (1.7.5), whichever owner applies it.
     case pendingCatchUp
-    /// An undecryptable event whose envelope decision notifies, shown as a placeholder.
+    /// An undecryptable event whose envelope decision notifies, shown as a placeholder; or one whose
+    /// event decrypted while its update waits for the sender's device list (1.7.6).
     case placeholderShown
     /// Shown as its own notification (or as a ring for call invites).
     case shown(Presentation)
@@ -1542,12 +1552,12 @@ one transaction and took 1.8 s to rank (backbone 9.1, BB-A22).
 |------|--------|
 | Classification | `ArrivalClass.catchUp` from 1.3.4; `live` candidates are never limited and are presented in their own segment. |
 | Too old | Known clamped age > 7 days → `suppressed(.tooOld)`. Unknown age is never "too old". |
-| Final segment (ranking) | Over every `pendingCatchUp` candidate of the account plus the final segment's: rooms ranked by their best candidate (highlight, then two-member rooms, then newest); in each room, candidates ordered by highlight, then newest stream order; individual slots granted while the room has fewer than 3 individual notifications in the episode, the candidate's age is ≤ 24 h or unknown, and the episode has granted fewer than 20; every other candidate is summarised. The whole response is ranked at once, so neither the server's room order nor the segment boundary can demote a mention or a DM (round 2: R2-INTEGRITY-07). |
+| Final segment (ranking) | Over every `pendingCatchUp` candidate of the account plus the final segment's: rooms ranked by their best candidate (highlight, then two-member rooms, then newest); in each room, candidates ordered by highlight, then newest stream order; individual slots granted while the room has fewer than 3 individual notifications in the episode (a grant held for its sender's device list counts, 1.7.6), the candidate's age is ≤ 24 h or unknown, and the episode has granted fewer than 20; every other candidate is summarised. The whole response is ranked at once, so neither the server's room order nor the segment boundary can demote a mention or a DM (round 2: R2-INTEGRITY-07). |
 | Gap-fill pages of an episode | Individual slots only for highlights, within the same per-room 3 and episode 20; every other catch-up candidate joins its room's summary. Older events therefore never appear individually beside a summary of newer ones, and N busy rooms cost at most the episode's 20 individual notifications, not 3 per page (round 2: R2-NOTIFICATIONS-03). |
 | Other fetched placements (no episode: a visible-gap page, bootstrap chunk, island merge, a gap fill created outside an episode) | Per transaction: individual slots only for highlights and two-member rooms, at most 3 per room; everything else summarised; never a sound. |
 | Summary | One per room and generation, identifier `s.<room>.<generation>`: "N new messages in <room>" (with "including M mentions" when `highlights > 0`, and "More messages" when `more = unfilledGap`), silent, `.passive`. A summarised candidate joins the room's current generation while its state is `shown` and records the presented row's new revision in `summary_rev`; when the row is `withdrawn` or `dismissed` (or absent: the room never had one), it starts generation + 1 with `counted` reset, so a dismissed summary is never updated and never swallows a later episode (round 2: R2-NOTIFICATIONS-05, R2-INTEGRITY-06). The generation counter lives in the never-pruned `notify_summary` row (1.7.1). A dismissal the reconciler learns only after more candidates joined is resolved in its record transaction: the candidates whose `summary_rev` is above the revision the OS was given move to generation + 1, which is presented (1.8.3), so nothing decided in that window is lost (round 3: R3-NOTIFICATIONS-08). Receipts covering summarised candidates decrement `counted` of their generation; at 0 the summary is withdrawn; partial coverage updates it silently. |
 | Exempt | Invites, rings, missed calls and alerts are always individual and never count against a cap. |
-| Sound | One per episode: at the final segment, the best individual catch-up present sounds (highlight with sound first, then other sound) if the episode's sound is unused, which includes "no live present of this response sounded" (step 9); a gap-fill page may use it only for a highlight. Summaries never sound. |
+| Sound | One per episode: at the final segment, the best individual catch-up present sounds (highlight with sound first, then other sound) if the episode's sound is unused, which includes "no live present of this response sounded" (step 9); a gap-fill page may use it only for a highlight. Summaries never sound. A present held for its sender's device list (1.7.6) takes the sound its grant was given when it is posted. |
 
 #### 1.7.6 Late decryption, placeholders and missing context
 
@@ -1573,8 +1583,9 @@ one transaction and took 1.8 s to rank (backbone 9.1, BB-A22).
   therefore notified at wake in some form, and counts, which use the same
   envelope decision, show exactly those (round 2: R2-NOTIFICATIONS-04; R1-B13).
 - Decryption later: a placeholder is updated in place (same identifier,
-  `.passive`, silent) with the real content, or withdrawn if the clear event
-  does not notify; a placeholder whose clear event is a call invite is
+  `.passive`, silent) with the real content (after its sender's device list,
+  when that list is still being queried, below), or withdrawn if the clear
+  event does not notify; a placeholder whose clear event is a call invite is
   withdrawn for the ring (1.9 "Encrypted DM"), whose remaining lifetime counts
   from the invite's receipt, so the owner keeps a shown placeholder's arrival
   instant until the placeholder leaves that state (CR-W13-5). A summarised undecryptable candidate stays counted, or is
@@ -1608,6 +1619,56 @@ one transaction and took 1.8 s to rank (backbone 9.1, BB-A22).
   preferred to a missed one, and the event is logged at `notice`. A catch-up
   candidate in `awaitingContext` at its final segment is ranked with its
   provisional decision.
+- Sender's device list pending: a live decrypted message whose authenticity
+  reads `notCrossSigned` while its sender's device list is followed and
+  `neverQueried` or `dirty` (EI 1.14) is not decided yet, because the sending
+  device may simply not be stored (its recorded sender is upgraded when the
+  list arrives, EI 1.16 step 4) or its signatures may be out of date: posting
+  then would give a message from an identityless or cross-signed device the
+  1.7.10 sentence for good. It waits in `awaitingContext` (no state fetch: EI's
+  query loop already has the list queued). The transaction that changes the
+  sender's trust inputs (`trust` for the user, or for the account) re-evaluates
+  it once the list is settled (`fresh` or `failing`), and it is presented with
+  the authenticity that list gives; after the 30 s context grace without it,
+  it is presented with the authenticity it has then (`notCrossSigned`, the
+  strict reading). A sender whose list is settled never delays a message.
+- The same wait for catch-up: a catch-up message is ranked at its final segment
+  (or by the page rules of its fetched placement, or as a late highlight) like
+  any other, so the wait never holds back the rest of its response and never
+  changes the slots and budget the ranking grants. If it is granted an
+  individual present while its sender's list waits for a query, the present
+  waits in `awaitingContext` with the grant (a summarised one waits for
+  nothing: a summary carries no authenticity). The list is read only for the
+  individual grants, as they are written, never for the thousands of
+  candidates a response may summarise, and the list's state is read before
+  the message's authenticity, so a settled sender costs one row. The held
+  grant counts against its room's allowance of 3 per episode as a posted one
+  does, so a later page or late highlight of the same episode never gives that
+  room a fourth. Its
+  view keeps its sound in the ranking, and when the ranking gives it the
+  episode's one sound, the owner's `LedgerMemory` remembers that and the held
+  present takes the sound when it is posted (unless another present of that
+  transaction sounds): the wait delays the catch-up's one sound, never loses
+  it or moves it to another present. A previous owner's held grant is posted
+  silently, as its other inherited candidates are (CR-W7-12). It is released
+  as a live one is, by the sender's settled list or after the 30 s context
+  grace, whose `LedgerDeadlines` deadline the `awaitingContext` row gives it
+  whether or not the query ever completes, and it is presented individually
+  with the authenticity it has then.
+- The same wait for a late key: a shown placeholder whose event decrypts while
+  its sender's device list waits for a query and reads `notCrossSigned` (a key
+  that came over Olm from a device the store does not hold yet, EI 1.16
+  evidence `pendingDevice`) keeps its placeholder: its update waits for the
+  list. The owner's `LedgerMemory` names the held placeholder, and
+  `LedgerDeadlines` keeps an update grace of 30 s awake time for it; the
+  sender's settled list (its trust marks) posts the update with the
+  authenticity it gives, and the grace's expiry posts it with the
+  authenticity it has then. The candidate stays `placeholderShown` until the
+  update is posted, and nothing else posts its content meanwhile (a sender
+  label update leaves the placeholder as it is). A new owner finds a previous
+  owner's held placeholders once per lease, as the shown placeholders whose
+  event decrypted (any other decryption updates or withdraws its placeholder
+  in its own transaction), and restarts their graces.
 
 #### 1.7.7 Gap evaluation
 
@@ -1858,7 +1919,10 @@ edit too; the stricter of the two applies (`notCrossSigned` over
 The owner is named by user ID, which no display name can imitate; the
 `SessionOwner` also carries DC's label, which W14.14 may show where DESIGN
 3.27 allows. A placeholder whose event decrypts later takes the exception of
-its decryption in its silent update (1.7.6). A posted notification keeps its
+its decryption in its silent update (1.7.6). A message is not posted with
+`notCrossSigned` while its sender's device list is still being queried, nor is
+a placeholder updated with it: the present or the update waits for the list,
+bounded by the context grace (1.7.6). A posted notification keeps its
 exception when trust changes later: an update (an edit, a resolved sender
 name) is built from the authenticity its posted text carries, made stricter
 only by an encrypted edit's own, so a `messageFromUnverifiedDevice`
@@ -2370,6 +2434,7 @@ package enum RingOutcome: Int, Sendable, Equatable {
 | Input | ES's `CallStateReader` rows changed in the transaction (5.3), normalised across `version` 0, `"1"` and other values (V11), with the invite's lifetime, `invitee`, `party_id`, media kind and every answer, select_answer, reject and hangup seen so far. |
 | Start | Not own, for me, room not public, push decision notifies (`.m.rule.call` underride, sound `ring`), not settled, the invite is a candidate classified `live` (1.3.4), and remaining ≥ 10 s, where remaining = min(lifetime, 120 s) − min(clamped age, 10 s) − time since receipt on `ContinuousClock` (sleep included). The 10 s plausibility bound exists because tuwunel's age includes the sending server's clock skew (backbone F21): a live candidate reached the homeserver within its observation window, so a larger age is skew, not delay, and a slow federated clock can no longer turn a ringing call into a missed one (attacks R1-IC-08, R1-B5). The 120 s cap bounds a ghost ring when a hangup is lost and the sender's clock runs fast. |
 | Unknown age | A `live` invite with unknown age rings for min(lifetime, 60 s) from receipt. A missing age is never read as zero (V2). |
+| One rule for both rings | The remaining time is `InviteLiveness.remaining(lifetime:age:sinceReceipt:)` in FabricVoIP, with its constants (`ringCap`, `plausibleAge`, `unknownAgeRing`, `minimumRemaining`) and `InviteJoinRule` (`RingJoinRule`); `RingDecider` calls it, and the app's `CallSessionRegistry` presents an invite in-app (the ring mirror, ES 1.6.7) only when the room is not public and the same remaining time is at least 10 s, expiring it when that time has passed, so the mirror never shows what this ring suppresses (R149, CR-W14-50). |
 | `catchUp` invite | Never rings. If its clamped age plus time since receipt is under its lifetime and it is not settled, it is shown as an individual `missedCall`-style "Call from <caller>" notification with Call Back; otherwise as a missed call. |
 | Busy | CallState reports an active call of this account: `waiting` (category `callWaiting`, no ring sound, no re-alert). |
 | Calls not offered | ES 1.4.7's Calls row (CR-W12-74): a ring's Answer and Decline send `m.call.answer`, `m.call.reject` or `m.call.hangup`, which are not `m.room.message`, and `guest_access.md` lets a guest send them only from v1.2. Before a `ring` or `waiting` is presented the ledger asks `LedgerConfiguration.incomingCalls` (`IncomingCallOffer`, read in the ledger's transaction): `AnswerableCalls` for a member, `GuestIncomingCalls` for a guest, which is `answerable` only while the account store's server facts advertise v1.2 or later (`AccessProfile.incomingCalls`, wired by `AccountComposition`). When it answers `notOffered`, nothing rings and no ring row is written: the invite is one silent "Call from <caller>" notification in the messages lane (the `catchUp` row's presentation, category `missedCall`), so no Answer or Decline is ever offered, and the timeline shows the call. |
@@ -2850,10 +2915,10 @@ No phase needs the network, a keychain prompt or another server to advance
 | Event reaches tuwunel → `presenter.add` (the owner posts, always in one process) | p95 500 ms | system tests (presenter timestamps against nio's send time), signposts `notify.plan`, `notify.post` |
 | Receipt from another device reaches tuwunel → `presenter.remove` | p95 700 ms | system tests |
 | Call invite with key present → ring `add` | p95 1 s; key delayed by d: d + 1 s | system tests |
-| Ledger work per batch, 200 new events in 50 rooms | p95 3 ms | FabricBench |
-| Push evaluation per event, spec defaults plus 50 user rules | p95 20 µs | FabricBench |
-| Reconciler pass with 20 adds (excluding the OS calls) | p95 5 ms: one power-safe commit records them; no commit precedes an add; under the X2 parallel-writer load (BB-A23) the record commit may take p95 92 ms, which delays only the record, never the add | FabricBench |
-| Reconciler pass with 500 delivered | p95 20 ms | FabricBench |
+| Ledger work per batch, 200 new events in 50 rooms | p95 3 ms | FabricBench report; gated by counts in `LedgerReductionWorkTests`: steps at most linear in the marked rooms, and each marked room's open candidates read exactly once (`LedgerMemory.candidateRowsRead`, CR-W13-69) |
+| Push evaluation per event, spec defaults plus 50 user rules | p95 20 µs | FabricBench report; gated by counts in `GlobMatcherWorkTests`: at most 11 position-set operations per character of a glob's value (CR-W13-69) |
+| Reconciler pass with 20 adds (excluding the OS calls) | p95 5 ms: one power-safe commit records them; no commit precedes an add; under the X2 parallel-writer load (BB-A23) the record commit may take p95 92 ms, which delays only the record, never the add | FabricBench report; gated by counts in `ReconcilerWorkTests`: two snapshots and one record transaction per pass, 20 adds (CR-W13-69) |
+| Reconciler pass with 500 delivered | p95 20 ms | FabricBench report; gated by counts in `ReconcilerWorkTests`: no add, removal, record or transaction, steps at most linear in the live rows (CR-W13-69) |
 | Catch-up ranking at a final segment, 2,000 pending candidates in 300 rooms | p95 10 ms | FabricBench |
 | App launch → `owning`, agent responsive | backbone 9.1: p95 300 ms when the agent has no response receiving bytes; otherwise that response's completion plus 300 ms (1.3.3) | system tests, BB-A22 |
 | App quit or crash → agent's first committed batch | p95 1 s (tests set `client_sync_timeout_min = 0`, F-PN9) | system tests |
@@ -3093,13 +3158,13 @@ System (`FabricSystemTests`: `FabricHost` processes, tuwunel with `client_sync_t
 | PN-S1 | `appOwnerPostsPlainEncryptedMentionKeywordAndSkipsMutedRoom` | App only: posts for plain, encrypted, mention and keyword messages; none for the muted room; each once. |
 | PN-S2 | `agentOnlyPostsTheSameSetAsTheApp` | Agent only, same scenario, identical records. |
 | PN-S3 | `handoversEveryThreeSecondsLoseAndDuplicateNothing` | 5 minutes of quit, launch and kill while nio sends the PN-S1 mix (plain, encrypted, mention, keyword, muted room) plus Olm traffic and key requests: zero undecryptable, every expected identifier presented once (replacements counted), no new Olm session from missing keys. |
-| PN-S4 | `killAtEveryLedgerAndReconcilerCrashPointPostsEachMessageOnce` | Crash points `afterCommitBeforePublish`, `afterSegment(k)`, `afterDecisionBeforeAdd`, `afterAddBeforeRecord`, `afterRemoveBeforePassEnd`, `midLastPass`: 20 messages in 4 rooms give exactly 20 presentations, the inherited rows recorded without a second add. A later silent add that changes the text (the sender's name a lazy server sends after the first add, 1.7.10) is an update of a new revision (1.7.8), not a second add. A revision above 1 whose add went unrecorded (a crash, a quit's cancel or the last pass's bound cut its pass) and that the next pass finds listed and adds again `.passive` and silent, in place, with the same text, is the re-add 1.8.3 step 5 requires (CR-W7-12), not a second add either; revision 1 added again, loudly or quietly, is one. The oracle reads each row's revision from the store after the adds to tell them apart (CR-W13-8), and an add whose text an earlier revision already had, after a newer text, is an older revision added again: a second add (CR-W13-10). |
+| PN-S4 | `NotificationCrashMatrixTests.notificationMatrixPresentsEachMessageOnceAtEveryBoundary(of:)` (in process, one `CrashMatrix` over crash-world incarnations per phase; CR-W13-65) | An owner applies response A (10 messages in 4 rooms, two segments, with the account's read receipt at an earlier delivered message) and runs a regular pass (case `firstResponse`); an owner that takes over after it applies response B (10 more) and yields with its last pass, called directly (no choreography around a running loop; case `secondResponse`, seeded with the first phase done). Each phase's owner is killed at every boundary it reaches, once and again at its successor's first boundary of the same name: every sync point (`afterParse`, `beforeCommit`, `afterSegment(k)`, `afterCommitBeforePublish`), every store commit and lease bump, every `notify.*` point of the passes (`afterDecisionBeforeAdd`, `afterRemoveBeforePassEnd`, `afterAddBeforeRecord(k)`, `midLastPass`) and `center.afterAdd` after each add the shared center recorded. Each last successor (engine from the stored position, passes until quiet) leaves the 20 messages with one candidate and one add each, delivered, each presented row `delivered` with its add recorded at its decided revision, no row `pending`, the earlier notification removed, its row `withdrawn`, never added again, and no other add: the inherited rows recorded without a second add (the oracle reads the rows, so a successor that leaves a row it found listed unrecorded fails). Everything an owner leaves lies under the root (the store and the center's journal; each incarnation has its own server, clocks and keys), so each matrix images the root at every boundary of one run (what a `halt` there would leave) instead of killing one run per boundary, and boundaries with nothing written between them share one image and one successor (CR-W13-65). The ledger's kill points are `LedgerCrashPointTests` (PN-S59) and the poster's `PresentationCrashPointTests` (PN-S7's gap fill, PN-S41's wipe), all in process. The matrix's senders are named before any decision, so each of its messages has exactly one add. Where a repeat is judged with revisions (PN-S42, `PresentOnceOracleTests`), a later silent add that changes the text (the sender's name a lazy server sends after the first add, 1.7.10) is an update of a new revision (1.7.8), not a second add. A revision above 1 whose add went unrecorded (a crash, a quit's cancel or the last pass's bound cut its pass) and that the next pass finds listed and adds again `.passive` and silent, in place, with the same text, is the re-add 1.8.3 step 5 requires (CR-W7-12), not a second add either; revision 1 added again, loudly or quietly, is one. The oracle reads each row's revision from the store after the adds to tell them apart (CR-W13-8), and an add whose text an earlier revision already had, after a newer text, is an older revision added again: a second add (CR-W13-10). |
 | PN-S5 | `blackholedNetworkWhileAwakeNotifiesEveryEventOnceUnderThe120sRule` | 10 minutes of blackhole while awake, 20 messages in one room spread over the window, restore: the response's window exceeds 120 s, so the messages older than 120 s at receipt are catch-up (at most 3 individual, the rest in the room summary) and the newer ones are live individual notifications; every message is notified exactly once, individually or in the summary; at most one message sound (PN-D14, PN-S43; round 2: R2-NOTIFICATIONS-16). |
 | PN-S6 | `wakeAfterSleepAppliesCatchUpLimitsAndSkipsReadRooms` | Simulated sleep with blackhole, 200 messages in 5 rooms with 2 mentions, room A read by the second session, low timeline limit: nothing for A, both mentions individual, ≤ 3 per room, ≤ 20 total, summaries, one sound, every sent event evaluated after gap fill, counts exact afterwards. |
 | PN-S6a | `agentOnlyOvernightGapMentionIsNotifiedWithoutTheApp` | Agent only (the app never runs), lid closed overnight while a group room receives 180 messages with a mention at message 60: the agent's notification gap fill places the mention, which is notified once; no app process exists during the test (attack R1-B1). |
 | PN-S6b | `manyBusyRoomsAndTheirGapFillsShareOneEpisodeCap` | Overnight 60 unmuted group rooms each receive 40 messages, 5 rooms contain a mention behind their gap: after the response and every gap-fill page, at most 20 individual notifications and at most one message sound in total; the 5 mentions are individual (or summarised with "including mentions" once the cap is reached); no older message is individual beside a summary of newer ones (round 2: R2-NOTIFICATIONS-03). |
 | PN-S6c | `agentOnlyDeepGapMentionIsNotified` | Agent only, one group room receives 450 messages overnight with a mention at message 100: the gap fill continues past 200 events at `deep` priority and the mention is notified once; no "More messages" remains (round 2: R2-NOTIFICATIONS-02). |
-| PN-S7 | `limitedLiveBatchGapIsEvaluatedAfterCrash` | Kill at `afterGapWorkBeforeFill` and mid-fill: each gap event presented exactly once by whichever process finishes. |
+| PN-S7 | `PresentationCrashPointTests.limitedLiveBatchGapIsPresentedOnceWhereverItsFillIsKilled` (in process; CR-W13-65) | A live limited batch shows 20 of 30 messages and its gap hides 10; the owner's reconciler presents the batch's decisions, the owner commits the gap's work and is killed (`halt`) at `afterGapWorkBeforeFill` or at the fill page's commit: the next owner is assigned the same gap, fills it and runs its passes over the same center until they settle. Each of the 30 events has exactly one candidate, every one notified, no gap work is left, and the center holds exactly 30 adds of 30 identifiers (the batch's 20 before the kill, the fill's 10 after it), all 30 alerting: no identifier is added twice, with an alert or without. |
 | PN-S8 | `lateRoomKeyUpgradesPlaceholderInPlace` | Key held 20 s: placeholder at 8 s, then one update with the same identifier; key held 5 s: no placeholder, one post. |
 | PN-S9 | `lateKeyAfterOwnerChangePostsSilently` | Key arrives after a handover: one identifier, every add silent, the last with the text (one silent individual post, or the new owner's silent placeholder updated in place, whichever of the key and the new owner's first deadline transaction comes first; CR-W7-12). |
 | PN-S10 | `readElsewhereWithdrawsInEveryOwnershipLayout` | App only, agent only, handover between post and receipt in both directions (a notification posted by one role is withdrawn by the other); threaded, unthreaded and private receipts: withdrawn within one batch. |
@@ -3123,7 +3188,7 @@ System (`FabricSystemTests`: `FabricHost` processes, tuwunel with `client_sync_t
 | PN-S26 | `ruleChangeInTheSameBatchAppliesAndMalformedRuleIsSkipped` | nio changes a rule in the batch of a matching message: new rule applies; a rule without `pattern`: others keep notifying; tuwunel's default-rule diff is printed. |
 | PN-S27 | `masterRuleAndDeviceSwitchShowOffWithoutWritingRules` | Master enabled by nio: off state, no posts; device switch: no push-rule write in the proxy log. |
 | PN-S28 | `agentStaysWithinBudgetsOverAMillionEventsAndTwoHundredHandovers` | Long suite: 1,000,000 events (nio driven), 200 handovers and one 50 MB catch-up response; physical footprint under 40 MB at every hourly sample and the second-half slope under 1 MB per 100,000 events (backbone 9.1, attack R1-P8); idle CPU and idle request count of 1.15; previous owner components deallocated after each handover (weak references). The long run is the `gui` suite's (bundle variant, opt-in): the agent is the bundled `Fabric` executable started by launchd, which has no control channel, so it samples that process with `/usr/bin/footprint -j` from outside (`AgentFootprint`, backbone 9.1). A 10,000-event variant runs in `system` (its footprint and idle-CPU budgets in the `bench` run) under an agent-role `FabricHost`; that variant reads the host's footprint from the host's own `footprint` line (4.3), never with a tool that inspects the host from outside (CR-W11-15), and starts its idle window once the agent has posted the last batch's notifications, so the window holds no work of that batch (CR-W13-4). |
-| PN-S28b | `agentIdleSoakHasNoTimeDrivenGrowth` | `gui` suite (bundle variant, scratch identifier): the bundled `Fabric` executable started by launchd in the agent role from the rendered plist (the platform plist adds `FABRIC_TIMING=accelerated`, honoured only by bundles signed for the test suites: safety pass every 300 ms, 1 s long polls against tuwunel with `client_sync_timeout_min = 0`, a sleep and wake every 20 s, a path change every 30 s, a handover to a `FabricHost --host-role=app` every 2 minutes), owning one account, with the real `UserNotificationPresenter` (`notificationSettings()`, `deliveredNotifications()`, adds and removals of real notifications) inside `AgentRole`'s run loop and autorelease pools: 2 hours of real time give about 24,000 safety passes, about 7,000 empty polls, 360 wakes and 60 handovers; footprint sampled every minute stays under 40 MB, and the least-squares growth over the last hour stays under 1 MB per hour (backbone 9.1). Runs in PLAN W11.1, after the presenter (W10.1) and the agent role exist (round 2: R2-PERFORMANCE-08; round 3: R3-PERFORMANCE-02). |
+| PN-S28b | `bundledAgentIdleFootprintOverTwoHoursReport` (report; it replaces `agentIdleSoakHasNoTimeDrivenGrowth`, CR-W13-73) | Report suite `AgentSoakGuiReportTests` (`gui --opt-in` under `scripts/test.sh report`, scratch identifier, never gating on a number): the bundled `Fabric` executable started by launchd in the agent role from the rendered plist, on the system clocks (the accelerated suite timing is retired), owning one account with the real `UserNotificationPresenter` inside `AgentRole`'s run loop and autorelease pools, handed to a `FabricHost --host-role=app` and back every 2 minutes for 2 hours of real time; the footprint sampled every minute is reported against 40 MB and the least-squares growth over the last hour against 1 MB per hour (backbone 9.1). Gating for the same property: the resource census tests of S-IDLE-RESIDUE (timers, requests, rows and leases exact after simulated hours) and `aThousandPresenterCallbacksLeaveNoObjectiveCObjectAlive` (FabricPlatformTests: the presenter's callback adapter run a thousand times leaves 0 live requests by weak references); whether the adapter's own autorelease pools drain is reported only, since ARC hands those objects back without autoreleasing them (round 2: R2-PERFORMANCE-08; round 3: R3-PERFORMANCE-02). |
 | PN-S28c | `hostIdleSoakHasNoTimeDrivenGrowth` | The same schedule under `FabricHost --host-role=agent --timing accelerated` with `RecordingPresenter`, in the long suite with the same bounds, and a 10-minute variant in `system` that is too short for an hourly slope: it reads the footprint at every 10-second tick, keeps every reading under 40 MB, and lets the floor (the smallest reading) of its last three minutes exceed the floor of its first three, after a two-minute warm-up, by at most 1 MB. Time-driven growth raises the floor (1 MB between windows five minutes apart is 12 MB per hour, a tenth of the leak class); a peak the allocator keeps for a minute or two and then returns raises only the readings it covers, so it cannot fail the bound unless it lasts the whole last window, and a failure prints every reading (CR-W13-12); the footprint is the host's own reading (its `footprint` line, 4.3), and the app host of each handover runs at production timing (an accelerated app escalates after 10 ms of real time and would terminate the agent instead of letting it yield, CR-W11-13). Scope, stated: it covers the runtime, sync, ledger and reconciler logic early (PLAN W11.6), never UserNotifications objects or the agent role's run loop and pools, which only PN-S28b exercises. As run (W13.1, BB CR-W13-3): the host asks for 30 s long polls on real clocks while its watchdog judges them on the accelerated awake clock, so it restarts the sync loop about every 300 ms of real time (twice the long poll's first-byte deadline in awake time) and the soak makes about ten requests a second rather than 1 s polls; their deadline watches are why the coordinator's system-clock sleeps release their timers on cancellation (ES 1.2.1). |
 | PN-S29 | `receiptsOnlyAfterAttentiveDisplay` | Window not key for 120 s: no `/receipt` or `/read_markers`, a post exists; key and scrolled: one receipt; locked, displays-asleep and idle variants. |
 | PN-S30 | `offlineReadsAreFlushedByTheAgentAfterQuit` | Read three rooms offline, quit, network back with only the agent: three receipts of the configured type, rooms read for the second session, marked-unread flags cleared. |
@@ -3254,7 +3319,7 @@ Optional Xcode layer (Xcode is installed; the core suites stay runnable with
 
 | Fault | Injected by | Used in |
 |-------|-------------|---------|
-| Process kill at named points (`CrashPoint`, debug only): `afterCommitBeforePublish`, `afterSegment(k)`, `afterDecisionBeforeAdd`, `afterAddBeforeRecord`, `afterRemoveBeforePassEnd`, `midLastPass`, `afterGapWorkBeforeFill`, `ringExpiryBeforeCommit`, `afterActivationRequestBeforeLaunch`, `afterNotificationWipeBeforeDelete`, `everyCatchUpApply` (fires in every process instance until disarmed) | `FabricHost` `crashAt` | PN-S4, PN-S7, PN-S12a, PN-S35, PN-S41, PN-S55, PN-S57, PN-S59 |
+| Process kill at named points (`CrashPoint`, debug only): `afterCommitBeforePublish`, `afterSegment(k)`, `afterDecisionBeforeAdd`, `afterAddBeforeRecord`, `afterRemoveBeforePassEnd`, `midLastPass`, `afterGapWorkBeforeFill`, `ringExpiryBeforeCommit`, `afterActivationRequestBeforeLaunch`, `afterNotificationWipeBeforeDelete`, `everyCatchUpApply` (fires in every process instance until disarmed), and the center double's `center.afterAdd` (after the center recorded an add, before the presenter returns) | in process: a `halt` rule of a crash-world incarnation (`CrashWorld`, `CrashMatrix`; docs/TESTING.md rule 5), which also drops the dead incarnation's later calls to the center double, or, for PN-S4's matrix, whose center journal lies under the root, an `observe` rule that images the root at the point as the `halt` would clone it (CR-W13-65); `FabricHost` `crashAt` for the spawned hosts that remain | PN-S4, PN-S7, PN-S12a, PN-S35, PN-S41, PN-S55, PN-S57, PN-S59 |
 | `SIGKILL`, `SIGSTOP`, `SIGCONT`, `SIGTERM` from outside | test | PN-S3, PN-S34 |
 | Blackhole, resets, stalls, 500, HTML 429, malformed JSON, delayed or held responses (room keys, bootstrap chunks), first-byte delays on computed requests, stripped fields (`unsigned.age`, counts), rewritten counts, limited timelines, `M_UNKNOWN_POS`, the `skewed-age` profile (shifts `unsigned.age`, `origin_server_ts` and optionally the `Date` header), `Date` shifts for homeserver-clock deadlines | fault proxy | PN-S5 to PN-S8, PN-S14 to PN-S18, PN-S31, PN-S43, PN-S45, PN-S48, PN-S49, PN-S51 to PN-S55 |
 | Sleep and wake, session lock, display sleep, system input idle, attention facts with explicit instants | `FabricHost` control lines driving the same code paths as `NSWorkspace`, `InputIdleSource` and ES; the real publisher is exercised in ES's UI suite | PN-S6, PN-S11, PN-S29, PN-S44, PN-S44b |
@@ -3316,7 +3381,7 @@ while it runs:
 | `storageSettings` (`account`, `budgetBytes`, `keepAllEncryptedHistory`) | the Storage pane's settings (DC 16): `sync.setStorageSettings` in the inbox, imported by the owner; the owner's own compaction trigger then decides when the job runs (W13.1's `overLimitCompactionDoesNotRetrigger`, BB CR-W13-3) |
 | `signIn` (`homeserver`, `user`, `password`) | the user's password sign-in in the window: the production sign-in model of FabricUI's `SignInComposition` (discovery, `POST /login`, `AccountCreation` with the app's store step, its crash points and `CreationRecovery`), answered with the created account; it works while the runtime is held, as a sign-in started before the runtime (EI 1.9; CR-W12-30) |
 | `keychain` (`state`: `locked`, `unlocked`, `awaitingUser`) | a login keychain that is locked, or whose access dialog waits for the user: in `awaitingUser` every read waits on its item's thread (event `keychain` with `waiting`) until the state changes, so a creation is held in its custody check right after its binding transaction (PLAN W12.5 build note a) |
-| `sessions`, `signOutSessions` (`devices`, `password`), `answerOldSessions` (`answer`) (*owner*) | Settings › Accounts' sessions through the production `DeviceSessions` (ES 1.8.11, EI 1.12): the list with the old sessions of this Mac marked, a sign-out whose password stage is answered, and the answer to the old-sessions offer (`edge.deviceManagement`'s `answerOldSessions`) |
+| `sessions`, `signOutSessions` (`devices`, `password`), `answerOldSessions` (`answer`) (*owner*) | Settings › Accounts' sessions through the production `DeviceSessions` (ES 1.8.11, EI 1.12): the list with the old sessions of this Mac marked, a sign-out whose password stage is answered once (a password stage the server asks again after refusing the password is cancelled, so a wrong password ends the sign-out cancelled instead of resubmitting it), and the answer to the old-sessions offer (`edge.deviceManagement`'s `answerOldSessions`) |
 | `reconciler` (`account`; *owner*) | nothing a user does: whether the owner's reconciler has nothing to do until a new trigger (`ReconcilerSettlement`): `settled` with `timedPassInMilliseconds`, the awake time to its timed pass (the safety pass or a waiting row's staleness), when its loop waits for a signal, no pass runs, no trigger arrived since the last pass read the signal and the change feed holds no ledger commit for it; `working` otherwise. A test that changes what the next pass would do (PN-S4's `midLastPass` gives the permission back so only the yield's last pass adds) waits for `settled` with the timed pass beyond its next clock jump, since the end of one pass does not show that a trigger landing during it scheduled no other (CR-W13-9) |
 | `logCanary` (`text`) | nothing a user does: one `debug` entry with the text as `.private` data, the control canary of backbone 7.6's secrets audit (BB-A17), which the audit must find to show its run persisted debug entries and private data (BB CR-W13-3) |
 | `--ignore-yields true\|false` | an owner whose loop never handles `yieldRequested`: the host drops those signals, and its owner never yields at its own boundaries either (the `app.lock` check at every commit and before every sync request, backbone 3.3's stand-in for a lost signal; `RuntimeEnvironment.boundaryYield` `never`, CR-W9-11), so only the requester's escalation ends its ownership however much the owner still commits (1.3.3; PN-S34) |

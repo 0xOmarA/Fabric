@@ -14,8 +14,10 @@ internal import os
 ///
 /// | Action | What runs |
 /// |---|---|
-/// | Set up recovery, change the recovery key, create the identity, reset the identity, turn on or reset the backup | EI's identity operation (`IdentityOperations.start` with the prepared material, in one transaction of the owner's writer), followed to its journal's end, its interactive authentication asked through the sheet |
-/// | Enter the recovery key or passphrase | checked against the synced secret storage (`RecoveryValidator`), then EI's `adoptIdentity` with the key it unlocked |
+/// | Set up recovery, change the recovery key, create the identity, reset the identity, turn the backup on or off, reset the backup | EI's identity operation (`IdentityOperations.start` with the prepared material, in one transaction of the owner's writer), followed to its journal's end, its interactive authentication asked through the sheet |
+/// | Enter the recovery key or passphrase | checked against the synced secret storage (`RecoveryValidator`), then EI's `adoptIdentity` with the key it unlocked; a key that opens no secret-storage key but is the current backup version's decryption key is adopted as that (`EnteredBackupKey`, EI 1.26) |
+/// | Store the held secrets, re-encrypt under the default key | the configuration verdict's repairs (EI 1.26): the entry must unlock the default key; `adoptIdentity` with the other key first when one is given, then `changeRecoveryKey(.currentDefault)` |
+/// | Remove the other copies of a secret | `removeOtherCopies`, only with the user's consent to it |
 /// | Export or import keys | `e2ee.exportKeys` or `e2ee.importKeys` through the lease's key transfers, waited for by ticket |
 /// | Verify | a verification request through the account's verification flows (its sheet opens by itself) |
 /// | Withdraw a verification, accept a changed identity | EI's `e2ee.pin` command |
@@ -78,6 +80,8 @@ nonisolated package struct SecurityGateway: SecurityOperating {
             return await identity(responder: responder) { () throws(OperationPreparationError) in
                 try PreparedIdentityOperation.enableBackup(defaultKey: key)
             }
+        case .disableBackup:
+            return await identity(responder: responder) { () throws(OperationPreparationError) in PreparedIdentityOperation.disableBackup() }
         case .resetBackup:
             guard consent != nil else {
                 Log.ui.fault("a backup reset reached the gateway without the user's consent")
@@ -104,6 +108,18 @@ nonisolated package struct SecurityGateway: SecurityOperating {
             return await pin(.withdrawVerification, user: user, completion: .verificationWithdrawn)
         case .acknowledgeIdentityChange:
             return await pin(.acknowledgeChange, user: device.user, completion: .done)
+        case .storeHeldSecrets(let entry):
+            return await reencrypt(under: entry, obtainingWith: nil, responder: responder)
+        case .reencryptUnderDefault(let defaultKey, let otherKey):
+            return await reencrypt(under: defaultKey, obtainingWith: otherKey, responder: responder)
+        case .removeOtherCopies(let secret, let keyIds):
+            guard consent?.subject == .secretStorageCopies(device.account) else {
+                Log.ui.fault("removing the other copies of a secret reached the gateway without the user's consent")
+                return .failed(.internalFault)
+            }
+            return await identity(responder: responder) { () throws(OperationPreparationError) in
+                PreparedIdentityOperation.removeOtherCopies(of: secret, under: keyIds)
+            }
         }
     }
 
@@ -115,25 +131,22 @@ nonisolated package struct SecurityGateway: SecurityOperating {
         }
     }
 
-    /// Checks the user's recovery input against the synced secret storage and adopts the identity it opens.
+    /// Checks the user's recovery input against the synced secret storage and adopts the identity it opens. Input that opens
+    /// no secret-storage key (or an account without secret storage) may be the key backup's own decryption key, which the
+    /// spec counts as a trusted source when the user enters it (EI 1.26 `backupUntrusted`, 1.27): it is adopted when it
+    /// opens the current version.
     private func enterRecovery(_ entry: RecoveryEntry, responder: any UIAResponder) async -> SecurityResult {
-        let input: RecoveryInput =
-            switch entry {
-            case .recoveryKey(let text): .recoveryKey(text)
-            case .passphrase(let passphrase): .passphrase(passphrase)
-            }
         let contents: SecretStorageContents
-        do {
-            contents = try await readers.read { snapshot throws(StoreFailure) in try SecretStorageReading.contents(in: snapshot) }.value
-        } catch {
-            return .failed(.storage(StoreUnavailability(error)))
+        switch await secretStorage() {
+        case .success(let read): contents = read
+        case .failure(let unreadable): return unreadable.result
         }
-        let unlocked = await Self.unlock(input, against: contents)
+        let unlocked = await Self.unlock(Self.input(entry), against: contents)
         switch unlocked {
         case .failure(.malformed):
             return .refused(.recoveryKeyMalformed)
         case .failure(.wrongKey):
-            return .refused(.recoveryInputWrong)
+            return await enterBackupKey(entry) ?? .refused(.recoveryInputWrong)
         case .success(let key):
             guard case .key(let defaultId) = contents.defaultKey else {
                 return .refused(.recoveryNotLoaded)
@@ -147,13 +160,88 @@ nonisolated package struct SecurityGateway: SecurityOperating {
         }
     }
 
+    /// Adopts the entered recovery key as the backup's decryption key when it derives the public key of the current backup
+    /// version: held with source `userEntry` (never written to secret storage), the version's trust evaluated again
+    /// (`keyMatchesTrustedKey`), and its restore started afresh. Nil when the entry is not such a key, no version is known,
+    /// or it opens another version: the caller refuses the input as wrong.
+    private func enterBackupKey(_ entry: RecoveryEntry) async -> SecurityResult? {
+        guard case .recoveryKey(let text) = entry else {
+            return nil
+        }
+        let device = device
+        do throws(OwnerWriteFailure) {
+            let outcome = try await owner.write { txn throws(StoreFailure) in try EnteredBackupKey.adopt(text, own: device, in: &txn) }
+            switch outcome {
+            case .adopted: return .completed(.backupKeyAccepted)
+            case .notABackupKey, .noKnownVersion, .doesNotOpenVersion: return nil
+            }
+        } catch {
+            return Self.failure(of: error)
+        }
+    }
+
+    /// The repairs that write the held secrets under the default key (EI 1.26): the entry must unlock the default key;
+    /// with `other`, the key a secret this device does not hold is under, `adoptIdentity` with that key obtains it first.
+    /// Then `changeRecoveryKey(.currentDefault)` writes every held secret under the default.
+    private func reencrypt(under entry: RecoveryEntry, obtainingWith other: RecoveryEntry?, responder: any UIAResponder) async -> SecurityResult {
+        let contents: SecretStorageContents
+        switch await secretStorage() {
+        case .success(let read): contents = read
+        case .failure(let unreadable): return unreadable.result
+        }
+        guard case .key(let defaultId) = contents.defaultKey else {
+            return .refused(.recoveryNotLoaded)
+        }
+        let unlocked: UnlockedSecretStorageKey
+        switch await Self.unlock(Self.input(entry), against: contents) {
+        case .failure(.malformed): return .refused(.recoveryKeyMalformed)
+        case .failure(.wrongKey): return .refused(.recoveryInputWrong)
+        case .success(let key) where key.keyId != defaultId: return .refused(.recoverySecretsUseOtherKey)
+        case .success(let key): unlocked = key
+        }
+        if let other {
+            switch await Self.unlock(Self.input(other), against: contents) {
+            case .failure(.malformed): return .refused(.recoveryKeyMalformed)
+            case .failure(.wrongKey): return .refused(.recoveryInputWrong)
+            case .success(let otherKey):
+                let adopted = await identity(responder: responder) { () throws(OperationPreparationError) in
+                    PreparedIdentityOperation.adoptIdentity(otherKey)
+                }
+                guard adopted.succeeded else {
+                    return adopted
+                }
+            }
+        }
+        entered.remember(unlocked)
+        return await identity(responder: responder) { () throws(OperationPreparationError) in PreparedIdentityOperation.reencryptUnderDefault(unlocked) }
+    }
+
+    /// The synced secret storage, read from the UI's readers.
+    private func secretStorage() async -> Result<SecretStorageContents, UnreadableSecretStorage> {
+        do {
+            return .success(try await readers.read { snapshot throws(StoreFailure) in try SecretStorageReading.contents(in: snapshot) }.value)
+        } catch {
+            return .failure(UnreadableSecretStorage(result: .failed(.storage(StoreUnavailability(error)))))
+        }
+    }
+
+    /// The recovery input of `entry`.
+    private static func input(_ entry: RecoveryEntry) -> RecoveryInput {
+        switch entry {
+        case .recoveryKey(let text): .recoveryKey(text)
+        case .passphrase(let passphrase): .passphrase(passphrase)
+        }
+    }
+
     /// The key `input` unlocks, derived off the main actor (a passphrase costs hundreds of milliseconds, EI B1).
     @concurrent
     private static func unlock(_ input: RecoveryInput, against contents: SecretStorageContents) async -> Result<UnlockedSecretStorageKey, UnlockFailure> {
         RecoveryValidator.unlock(input, against: contents)
     }
 
-    /// Prepares an identity operation with `prepare`, starts it in the owner and follows it to its journal's end.
+    /// Prepares an identity operation with `prepare`, starts it in the owner and follows it to its journal's end. An
+    /// authentication the sheet can never finish cancels the operation and is reported as such, not as the journal's
+    /// cancelled end.
     private func identity(
         responder: any UIAResponder, _ prepare: @escaping @Sendable () throws(OperationPreparationError) -> PreparedIdentityOperation
     ) async -> SecurityResult {
@@ -188,6 +276,9 @@ nonisolated package struct SecurityGateway: SecurityOperating {
                 }
             }
         }
+        if case .ended(.authenticationUnavailable(let impasse)) = followed {
+            return .failed(.connection(.authenticationUnavailable(impasse)))
+        }
         let journal: IdentityOperationStatus
         do {
             journal = try await readers.read { snapshot throws(StoreFailure) in try IdentityOperations.status(of: id, in: snapshot) }.value
@@ -205,6 +296,7 @@ nonisolated package struct SecurityGateway: SecurityOperating {
         case .ended(.parked(.accountRestricted)): return .failed(.accountRestricted(await owner.currentRestriction()))
         case .ended(.succeeded), .ended(.parked): return .failed(.internalFault)
         case .ended(.failed(let reason)): return .failed(.connection(ConnectionNotice(reason)))
+        case .ended(.authenticationUnavailable(let impasse)): return .failed(.connection(.authenticationUnavailable(impasse)))
         case .notOwned: return .failed(.storage(.ownershipLost))
         case .storeUnreadable(let failure): return .failed(.storage(StoreUnavailability(failure)))
         }
@@ -282,6 +374,12 @@ nonisolated package struct SecurityGateway: SecurityOperating {
         case .store(let failure): .failed(.storage(StoreUnavailability(failure)))
         }
     }
+}
+
+/// Secret storage could not be read: the result the action ends with.
+nonisolated private struct UnreadableSecretStorage: Error {
+    /// The result.
+    let result: SecurityResult
 }
 
 /// The default key the user entered on the security pane, kept in memory only so the pane's later backup actions can

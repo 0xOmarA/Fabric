@@ -109,12 +109,14 @@ struct AccountOperationIntegrationTests {
     }
 
     /// A password change behind UIA keeps the other sessions (`logout_devices: false`, EI 3.1): afterwards the new
-    /// password signs in, the old one does not, and Fabric's own token still works.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(2)))
+    /// password signs in, the old one does not, and both Fabric's own token and a second device alice signed in before
+    /// the change still work. Each run of the engine waits on the store's commits, never on a clock.
+    @Test(.reservedServerSlots(1))
     func passwordChangeKeepsOtherSessions() async throws {
         try await AccountOperationHarness.with { harness in
             // Arrange
-            let change = ChangePasswordOperation(newPassword: Passphrase("a-new-password-for-alice"), otherSessions: .keep)
+            let other = try await harness.secondDevice()
+            let change = ChangePasswordOperation(newPassword: try StrongPassword("A-new-password-for-alice-1"), otherSessions: .keep)
             let intent = try await harness.submit(AccountOperationCommand(change))
             try await harness.run(until: intent, settles: .parked)
             try await harness.answer(intent, as: ChangePasswordOperation.self, with: .password(Passphrase(harness.alice.password)))
@@ -124,9 +126,10 @@ struct AccountOperationIntegrationTests {
 
             // Assert
             #expect(settled == .gone)
-            #expect(try await harness.passwordLogin("a-new-password-for-alice") == 200)
+            #expect(try await harness.passwordLogin("A-new-password-for-alice-1") == 200)
             #expect(try await harness.passwordLogin(harness.alice.password) == 403)
             #expect(try await harness.tokenAccepted(harness.alice))
+            #expect(try await harness.tokenAccepted(other))
         }
     }
 
@@ -231,6 +234,7 @@ struct AccountOperationIntegrationTests {
             let homeserver = harness.context.homeserver
             let add = try await harness.submit(ThreePidCommand(.add(ValidatedContact(sid: "no-such-session", clientSecret: "secret123"))))
             let remove = try await harness.submit(ThreePidCommand(.remove(medium: .email, address: "alice@example.org")))
+            let number = try PhoneNumber(country: "GB", number: "07700900000")
 
             // Act
             let contacts = try await reads.contacts(trace: TraceID.random())
@@ -238,7 +242,7 @@ struct AccountOperationIntegrationTests {
                 try await tokens.contactEmail("alice@example.org", at: homeserver, trace: TraceID.random())
             }
             let phone = await netOutcome { () async throws(NetworkFailure) in
-                try await tokens.contactPhone(PhoneNumber(country: "GB", number: "07700900000"), at: homeserver, trace: TraceID.random())
+                try await tokens.contactPhone(number, at: homeserver, trace: TraceID.random())
             }
             try await harness.run(until: add, settles: .gone)
             let addReason = try await harness.terminalReason(of: add)
@@ -297,13 +301,14 @@ struct AccountOperationIntegrationTests {
             // Arrange
             let tokens = ValidationTokens(sender: harness.sender)
             let homeserver = harness.context.homeserver
+            let number = try PhoneNumber(country: "GB", number: "07700900000")
 
             // Act
             let email = await netOutcome { () async throws(NetworkFailure) in
                 try await tokens.passwordResetEmail("alice@example.org", at: homeserver, trace: TraceID.random())
             }
             let phone = await netOutcome { () async throws(NetworkFailure) in
-                try await tokens.passwordResetPhone(PhoneNumber(country: "GB", number: "07700900000"), at: homeserver, trace: TraceID.random())
+                try await tokens.passwordResetPhone(number, at: homeserver, trace: TraceID.random())
             }
 
             // Assert

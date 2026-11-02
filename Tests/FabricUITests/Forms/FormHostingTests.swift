@@ -69,9 +69,9 @@ struct FormHostingTests {
         // Arrange
         let backend = ScriptedSignInBackend(ScriptedSignInBackend.Script())
         let completion = ScriptedAccountCompletion(.failure(.identifiers))
-        let signIn = SignInModel(backend: backend, accounts: completion, deviceName: nil)
+        let signIn = SignInModel(backend: backend, accounts: completion, deviceName: nil, time: ManualTimeSource().timeSource)
         let stages = UIAStageModel()
-        let registration = RegistrationModel(backend: backend, accounts: completion, homeserver: AuthFixtures.homeserver, stages: stages, deviceName: nil)
+        let registration = RegistrationModel(backend: backend, accounts: completion, hosts: AuthFixtures.hosts, stages: stages, deviceName: nil)
         let options = SignInOptions(AuthFixtures.legacyProfile([LoginFlow(type: .password)]))
         let reauth = ReauthenticationModel(backend: ScriptedReauthBackend { .deviceReplaced }, options: options)
 
@@ -86,7 +86,7 @@ struct FormHostingTests {
     }
 
     /// The banner, the quit sheet and the settings panes render.
-    @Test(.timeLimit(.minutes(1))) func bannerQuitSheetAndSettingsPanesRender() async throws {
+    @Test func bannerQuitSheetAndSettingsPanesRender() async throws {
         // Arrange
         let actions = RecordingBannerActions()
         let banners = HealthBannerModel(time: ManualTimeSource().timeSource)

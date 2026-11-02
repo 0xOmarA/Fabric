@@ -13,7 +13,7 @@ internal import FabricStrings
 /// exactly one announcement and no announcement follows another within the limit.
 ///
 /// ```swift
-/// let announcer = NewMessageAnnouncer(clock: SystemInstantClock(), screenReader: SystemScreenReaderStatus(), poster: poster)
+/// let announcer = NewMessageAnnouncer(clock: TimeSourceInstantClock(time), screenReader: SystemScreenReaderStatus(), poster: poster)
 /// announcer.messagesArrived([NewMessage(sender: .named(alice))], from: tableView)
 /// ```
 package final class NewMessageAnnouncer {
@@ -60,6 +60,14 @@ package final class NewMessageAnnouncer {
         case .never, .at:
             announcePending(at: now)
         }
+    }
+
+    /// Returns once the deferred announcement scheduled now, if any, has been made (or its timer was cancelled with
+    /// the announcer), at once when none is scheduled. A test moves its clock past the interval and awaits this, then
+    /// reads what was announced: an announcer whose timer woke and announced nothing fails the assertion at once
+    /// instead of leaving the test waiting for an announcement that never comes.
+    package func settled() async {
+        await tasks.settled()
     }
 
     /// Announces what is pending now and starts a new interval.

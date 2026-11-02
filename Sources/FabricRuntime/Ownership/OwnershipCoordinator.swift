@@ -55,7 +55,7 @@ package actor OwnershipCoordinator: WipeLeaseProvider {
     /// `run(_:)` had not reached the coordinator yet.
     var phase = CoordinatorPhase.running
     /// Ownership changes.
-    let changes = RuntimeBroadcast<OwnershipChange>()
+    let changes = TrackedFanOut<OwnershipChange>(buffering: .bufferingNewest(64))
 
     /// A coordinator for one process.
     package init(
@@ -73,7 +73,7 @@ package actor OwnershipCoordinator: WipeLeaseProvider {
     }
 
     /// Every later ownership change.
-    package nonisolated func stateChanges() -> AsyncStream<OwnershipChange> {
+    package nonisolated func stateChanges() -> TrackedStream<OwnershipChange> {
         changes.subscribe()
     }
 

@@ -3,6 +3,7 @@ import FabricCore
 import FabricStore
 import FabricSync
 import FabricTestScratch
+import FabricTestStore
 import Foundation
 
 /// A temporary Fabric root with one account store of DC's modules (or a caller's module list), and the
@@ -33,10 +34,23 @@ struct SchemaFixture {
         try SchemaFixture(rootURL: TestScratch.newFolder(named: "sync"), modules: try AccountSchema.dataCoreModuleSet())
     }
 
-    /// Acquires the store as `role` and builds its writer.
-    func writer(role: ProcessRole = .app, build: BuildNumber = BuildIdentity.buildNumber) async throws -> FencedWriter {
+    /// A fresh fixture whose store is cloned from the process's template of `modules` (DC's account-store modules unless
+    /// given) instead of created: the store `create` makes, at the cost of a file clone (`StoreTemplates`), built off
+    /// the cooperative pool.
+    static func templated(modules: SchemaModuleSet? = nil) async throws -> SchemaFixture {
+        let modules = try modules ?? AccountSchema.dataCoreModuleSet()
+        let fixture = try SchemaFixture(rootURL: TestScratch.newFolder(named: "sync"), modules: modules, creation: .useExisting)
+        _ = try await StoreTemplates.createAccountStore(fixture.store, modules: modules, creator: .app)
+        return fixture
+    }
+
+    /// Acquires the store as `role` and builds its writer, whose background checkpointing is `checkpoints` (a crash
+    /// world passes `.manual`, so nothing writes the files between its boundaries).
+    func writer(
+        role: ProcessRole = .app, build: BuildNumber = BuildIdentity.buildNumber, checkpoints: CheckpointPolicy = .standard
+    ) async throws -> FencedWriter {
         let lease = try await FileLeaseAcquirer(modules: modules, build: build).acquire(store, as: role, wait: .immediate)
-        return try FencedWriter(store: store, lease: lease, registry: .empty, sealing: keys, feed: ChangeFeed())
+        return try FencedWriter(store: store, lease: lease, registry: .empty, sealing: keys, feed: ChangeFeed(), checkpoints: checkpoints)
     }
 
     /// A reader pool on the store.

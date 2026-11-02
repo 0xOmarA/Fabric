@@ -114,7 +114,7 @@ enum ScriptedAnswer: Sendable {
 struct SentRequest: Sendable {
     /// The operation.
     let operation: OperationID
-    /// Where it went: a homeserver path or an absolute OAuth endpoint.
+    /// Where it went: a homeserver path or an absolute address (an OAuth endpoint or a `submit_url`).
     let location: EndpointLocation
     /// Whose credentials it used.
     let scope: RequestScope

@@ -1,33 +1,88 @@
-"""A stand-in for tuwunel that the harness's readiness tests launch in its place (ES 1.13.1).
+"""A stand-in for tuwunel that the harness's readiness and template tests launch in its place (ES 1.13.1).
 
-Usage: python fake_tuwunel.py --versions-status <status> -c <configuration>
+Usage: python fake_tuwunel.py --versions-status <status> [--registration] -c <configuration>
 
 Binds an ephemeral port on 127.0.0.1, logs tuwunel's listening line ``Listening on ["tcp:127.0.0.1:PORT"]`` once the
-socket listens, and answers every request with ``versions-status`` and an empty JSON object. Each request is logged
-as ``REQUEST <method> <path>`` before it is answered, so a test counts exactly what the harness asked. The
-configuration is ignored. It runs until a signal ends it, as tuwunel does under its lifeline.
+socket listens, and answers every GET with ``versions-status`` and an empty JSON object. Each request is logged
+as ``REQUEST <method> <path>`` before it is answered, so a test counts exactly what the harness asked. Only the
+harness's requests count: one whose ``Host`` is not ``127.0.0.1:PORT`` or that carries a Fetch-metadata header
+(``Sec-Fetch-*``, which browsers and Node's ``fetch`` send and no harness client does; Deno's and Bun's ``fetch`` send
+none) is a stray from another local process probing new loopback ports, logged as ``STRAY <method> <path>`` and
+answered 421. The configuration is not read. It runs until a signal ends it, as tuwunel does under its lifeline.
+
+With ``--registration`` it also stands in for the server a template is built on (``TemplateBuilder``): it answers
+``POST /_matrix/client/v3/register`` as tuwunel's two-step registration does (401 with the registration-token stage
+for a request without ``auth``, then 200 with the account), exits with status 0 on ``SIGTERM`` as tuwunel's clean
+stop does, and appends what it did to ``journal`` beside the configuration file (``launch`` when it listens,
+``register <username>`` when it registers), so a test reads every start of every process in that folder in order.
 """
 
 import argparse
 import http.server
+import json
+import os
+import signal
 import sys
 
+REGISTER_PATH = "/_matrix/client/v3/register"
 
-def handler_for(status):
-    """A request handler class that logs each request and answers ``status``."""
+
+def journal_writer(configuration):
+    """A function that appends one line to the journal beside ``configuration``."""
+    path = os.path.join(os.path.dirname(os.path.abspath(configuration)), "journal")
+
+    def write(line):
+        with open(path, "a", encoding="utf-8") as journal:
+            journal.write(line + "\n")
+
+    return write
+
+
+def handler_for(status, journal):
+    """A request handler class that logs each request, answers GETs with ``status`` and, with a ``journal``,
+    registration requests as tuwunel does (a stray 421)."""
 
     class Handler(http.server.BaseHTTPRequestHandler):
-        """Logs and answers every GET."""
+        """Logs and answers every request."""
 
         def do_GET(self):
-            sys.stderr.write("REQUEST GET %s\n" % self.path)
+            own = self._own()
+            sys.stderr.write("%s GET %s\n" % ("REQUEST" if own else "STRAY", self.path))
             sys.stderr.flush()
-            body = b"{}"
-            self.send_response(status)
+            self._answer(status if own else 421, {})
+
+        def do_POST(self):
+            own = self._own()
+            sys.stderr.write("%s POST %s\n" % ("REQUEST" if own else "STRAY", self.path))
+            sys.stderr.flush()
+            length = int(self.headers.get("Content-Length") or 0)
+            body = json.loads(self.rfile.read(length) or b"{}")
+            if not own:
+                self._answer(421, {})
+            elif journal is None or self.path != REGISTER_PATH:
+                self._answer(404, {"errcode": "M_UNRECOGNIZED"})
+            elif "auth" not in body:
+                self._answer(401, {"session": "stand-in", "flows": [{"stages": ["m.login.registration_token"]}], "params": {}})
+            else:
+                journal("register %s" % body["username"])
+                self._answer(
+                    200,
+                    {"user_id": "@%s:fabric.test" % body["username"], "device_id": "STANDIN", "access_token": "stand-in-token"},
+                )
+
+        def _own(self):
+            """Whether the request is the harness's: addressed to this listener and carrying no Fetch-metadata header."""
+            return self.headers.get("Host") == "127.0.0.1:%d" % self.server.server_address[1] and not any(
+                name.lower().startswith("sec-fetch-") for name in self.headers.keys()
+            )
+
+        def _answer(self, answer_status, document):
+            payload = json.dumps(document).encode("utf-8")
+            self.send_response(answer_status)
             self.send_header("Content-Type", "application/json")
-            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Content-Length", str(len(payload)))
             self.end_headers()
-            self.wfile.write(body)
+            self.wfile.write(payload)
 
         def log_message(self, format, *args):
             """Keeps the default access log out of the log; each request is logged once above."""
@@ -39,9 +94,15 @@ def main():
     """Listens, logs the listening line and serves until ended."""
     parser = argparse.ArgumentParser()
     parser.add_argument("--versions-status", type=int, required=True)
+    parser.add_argument("--registration", action="store_true")
     parser.add_argument("-c", dest="configuration", required=True)
     arguments = parser.parse_args()
-    server = http.server.HTTPServer(("127.0.0.1", 0), handler_for(arguments.versions_status))
+    journal = journal_writer(arguments.configuration) if arguments.registration else None
+    if journal is not None:
+        signal.signal(signal.SIGTERM, lambda number, frame: sys.exit(0))
+    server = http.server.HTTPServer(("127.0.0.1", 0), handler_for(arguments.versions_status, journal))
+    if journal is not None:
+        journal("launch")
     print('INFO tuwunel_router::serve: Listening on ["tcp:127.0.0.1:%d"]' % server.server_address[1], flush=True)
     server.serve_forever()
 

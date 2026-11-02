@@ -36,7 +36,7 @@ package struct ServerFactsLoop: SupervisedLoop {
     /// writer is fenced.
     package func run(liveness: LivenessReporter) async throws(LoopExit) {
         let events = parts.conditions.subscribe()
-        let awake = OpenedClock(parts.awake, activity: Activity.current)
+        let awake = OpenedClock.suspending(of: parts.time)
         let moments = RefreshMoments()
         do {
             try await refresh()
@@ -45,10 +45,11 @@ package struct ServerFactsLoop: SupervisedLoop {
         }
         moments.refreshed(at: awake.elapsed())
         liveness.progressed()
-        let (triggers, sink) = AsyncStream<FactsTrigger>.makeStream(bufferingPolicy: .bufferingNewest(1))
+        let triggers = TrackedStream<FactsTrigger>.makeStream(bufferingPolicy: .bufferingNewest(1))
+        let sink = triggers.continuation
         let role = parts.role
-        let end = await withDiscardingTaskGroup(returning: FactsLoopEnd.self) { group in
-            group.addTask {
+        let end = await withTrackedDiscardingTaskGroup(in: parts.time.activity, returning: FactsLoopEnd.self) { group in
+            group.addTask("serverFacts.wakes") {
                 for await event in events {
                     if case .wake = event {
                         sink.yield(.wake)
@@ -56,9 +57,9 @@ package struct ServerFactsLoop: SupervisedLoop {
                 }
             }
             if case .app = role {
-                group.addTask { await Self.tick(awake: awake, moments: moments, sink: sink) }
+                group.addTask("serverFacts.timer") { await Self.tick(awake: awake, moments: moments, sink: sink) }
             }
-            for await trigger in triggers {
+            for await trigger in triggers.stream {
                 let since = awake.elapsed() - moments.last
                 guard case .refreshNow = ServerFactsSchedule.decide(trigger.scheduled(awakeSinceRefresh: since), role: role) else {
                     continue
@@ -83,7 +84,7 @@ package struct ServerFactsLoop: SupervisedLoop {
 
     /// The app's timer: a periodic trigger once 6 hours of awake time passed since the later of the last refresh and the
     /// last trigger, so a refresh still running when the timer fires never makes it fire again at once.
-    private static func tick(awake: OpenedClock, moments: RefreshMoments, sink: AsyncStream<FactsTrigger>.Continuation) async {
+    private static func tick(awake: OpenedClock, moments: RefreshMoments, sink: TrackedStream<FactsTrigger>.Continuation) async {
         var fired = Duration.zero
         while !Task.isCancelled {
             let reading = max(moments.last, fired) + ServerFactsSchedule.appPeriod
@@ -142,15 +143,16 @@ package struct ServerFactsLoopParts: Sendable {
     package let role: LaunchRole
     /// The process's path changes and wakes.
     package let conditions: ProcessConditions
-    /// The awake clock (the suspending clock) the schedule measures.
-    package let awake: any Clock<Duration>
+    /// The process's clocks: the schedule measures the suspending clock, and the loop's waits are tracked waits of its
+    /// activity (backbone 3.7).
+    package let time: TimeSource
     /// The context of the recording transactions.
     package let context: @Sendable () -> CommitContext
 
     /// Parts from their values.
     package init(
         account: AccountKey, facts: ServerFactsJob, writer: FencedWriter, readers: ReaderPool, role: LaunchRole, conditions: ProcessConditions,
-        awake: any Clock<Duration>, context: @escaping @Sendable () -> CommitContext
+        time: TimeSource, context: @escaping @Sendable () -> CommitContext
     ) {
         self.account = account
         self.facts = facts
@@ -158,7 +160,7 @@ package struct ServerFactsLoopParts: Sendable {
         self.readers = readers
         self.role = role
         self.conditions = conditions
-        self.awake = awake
+        self.time = time
         self.context = context
     }
 }

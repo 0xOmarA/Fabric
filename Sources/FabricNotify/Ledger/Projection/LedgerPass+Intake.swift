@@ -120,8 +120,23 @@ extension LedgerPass {
         if case .app = attention, attention.isFocused(account: configuration.accountKey, room: roomId, thread: try threadSelection(row, in: txn), at: now) {
             return .suppressed(.focused)
         }
+        if provisional == .afterGraceOnly, try awaitsSenderDevices(event.nid, sender: sender, evaluation: evaluation, in: txn) {
+            return .awaitingContext
+        }
         try draftPresent(row, event: event, sender: sender, evaluation: evaluation, presentation: presentation, facts: facts, claim: .live(presentation.highlight, presentation.sound), in: &txn)
         return evaluation.form == .undecryptable ? .placeholderShown : .shown(.individual)
+    }
+
+    /// Whether a decrypted message reads as `notCrossSigned` only because its sender's device list still waits for a
+    /// query (PN 1.7.6): its notification, live or catch-up, and a placeholder's update wait for the list, bounded by the
+    /// context grace, rather than carrying the 1.7.10 sentence for good.
+    func awaitsSenderDevices(_ event: EventNid, sender: UserId, evaluation: LedgerEvaluation, in txn: borrowing WriteTransaction)
+        throws(StoreFailure) -> Bool
+    {
+        guard evaluation.form == .decrypted, evaluation.role == .message else {
+            return false
+        }
+        return try configuration.authenticity.awaitsSenderDevices(of: event, sentBy: sender, in: txn)
     }
 
     /// Drafts the present of a shown candidate: its own notification, a placeholder for an undecryptable event, or

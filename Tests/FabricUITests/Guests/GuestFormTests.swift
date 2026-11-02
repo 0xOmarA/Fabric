@@ -26,7 +26,7 @@ struct GuestFormTests {
 
     /// A guest keeping guests out is asked first ("Stop Allowing Guests?"): Cancel sends nothing and shows the settings
     /// again, confirming sends the one guest-access change. A member saves the same change without a question.
-    @Test(.timeLimit(.minutes(1))) func aGuestIsAskedBeforeItStopsAllowingGuests() async {
+    @Test func aGuestIsAskedBeforeItStopsAllowingGuests() async {
         // Arrange
         let guestGateways = ScriptedRoomGateways()
         let memberGateways = ScriptedRoomGateways()
@@ -41,9 +41,11 @@ struct GuestFormTests {
         let sentAfterDecline = guestGateways.asked.count
         guest.save(Self.closed)
         guest.confirmGuestsOff()
-        let saved = await awaitState(of: guest) { if case .saved = $0 { true } else { false } }
+        await guest.settled()
+        let saved = guest.state
         member.save(Self.closed)
-        let memberSaved = await awaitState(of: member) { if case .saved = $0 { true } else { false } }
+        await member.settled()
+        let memberSaved = member.state
 
         // Assert
         #expect(asked == .confirmingGuestsOff(Self.closed))
@@ -55,7 +57,7 @@ struct GuestFormTests {
 
     /// A guest's search terms ask the directory nothing and say they need a full account; the list without terms is
     /// asked for. A member's terms are asked for.
-    @Test(.timeLimit(.minutes(1))) func aGuestsDirectoryTermsAskNothing() async {
+    @Test func aGuestsDirectoryTermsAskNothing() async {
         // Arrange
         let directory = RecordingDirectory()
         let guest = DirectoryModel(directory: directory, capabilities: Self.guest(), time: ManualTimeSource().timeSource)
@@ -66,13 +68,19 @@ struct GuestFormTests {
         let refused = guest.state.notice
         let askedForTerms = directory.queries
         guest.search(text: "  ", server: nil)
-        _ = await awaitState(of: guest) { $0.activity == .idle && $0.notice == nil }
+        await guest.settled()
+        let browsed = guest.state
         member.search(text: "swift", server: nil)
-        _ = await awaitState(of: member) { $0.activity == .idle }
+        await member.settled()
+        let searched = member.state
 
         // Assert
         #expect(refused == .needsFullAccount(.searchDirectory))
         #expect(askedForTerms.isEmpty)
+        #expect(browsed.notice == nil)
+        #expect(browsed.activity == .idle)
+        #expect(searched.notice == nil)
+        #expect(searched.activity == .idle)
         #expect(directory.queries == [DirectoryQuery(text: "", server: nil), DirectoryQuery(text: "swift", server: nil)])
     }
 }

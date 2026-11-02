@@ -21,6 +21,10 @@ nonisolated package enum AuthCopy {
     package static let continueButton = "Continue"
     /// The button that stops what runs.
     package static let cancelButton = "Cancel"
+    /// The button of a browser step that opens its page in the default browser (DESIGN 3.22.12).
+    package static let continueInBrowserButton = "Continue in Browser"
+    /// The button of a browser step whose page is open: the user finished there.
+    package static let doneButton = "Done"
     /// Progress text while the server is looked up.
     package static let discovering = "Looking up the server…"
     /// Progress text while a sign-in runs.
@@ -55,6 +59,14 @@ nonisolated package enum AuthCopy {
     package static let tokenField = "Registration token"
     /// Label of the email field.
     package static let emailField = "Email address"
+    /// Label of the phone stage's country field.
+    package static let countryField = "Country code"
+    /// Label of the phone number field.
+    package static let phoneField = "Phone number"
+    /// Label of the text message's code field.
+    package static let phoneCodeField = "Code"
+    /// Button that sends the text message again.
+    package static let resendCodeButton = "Resend Code"
     /// Title of the confirm-address step.
     package static let confirmTitle = "Check the Server Address"
     /// Title of the registration form.
@@ -110,9 +122,14 @@ nonisolated package enum AuthCopy {
     package static func notice(_ notice: SignInNotice) -> String {
         switch notice {
         case .wrongCredentials: "The user name or password is not right."
+        case .wrongCredentialsForNumber(let hint):
+            "The user name or password is not right. If \(hint.entry) is your user name, enter \(hint.matrixID) instead."
+        case .phoneRegionNeeded: "Choose the country this phone number is dialled from."
+        case .signInCodeRejected: "The code is not right, was used already or has expired. Generate a new one on your other device."
         case .accountDeactivated: "This account has been deactivated."
         case .accountRestricted(.locked): "This account is locked. Ask the server's administrator."
         case .accountRestricted(.suspended): "This account is suspended. Ask the server's administrator."
+        case .weakPassword: "The server wants a stronger password. Choose a longer one, or one with more kinds of characters."
         case .methodNotOffered: "The server does not offer this way of signing in."
         case .browserUnavailable: "The sign-in window could not be opened."
         case .browserFailed(let code): "The sign-in window failed (code \(code))."
@@ -124,6 +141,7 @@ nonisolated package enum AuthCopy {
         case .connection(let notice): connection(notice)
         case .accountNotCreated: "You are signed in, but Fabric could not set up the account on this Mac. Try again."
         case .registrationAbandoned(.unsupported): "Fabric cannot complete the steps this server asks for."
+        case .registrationAbandoned(.invalidParameters(.terms)): termsUnusable
         case .registrationAbandoned(.browser): "The registration page could not be shown."
         case .registrationAbandoned(.failed(let failure)): connection(ConnectionNotice(failure))
         case .registrationAbandoned: "The registration did not finish."
@@ -145,6 +163,17 @@ nonisolated package enum AuthCopy {
         case .accountRestricted(let restriction): restricted(restriction)
         case .cancelled: "The request was cancelled."
         case .internalFault: "Something went wrong inside Fabric."
+        case .authenticationUnavailable(let impasse): authenticationUnavailable(impasse)
+        }
+    }
+
+    /// Why an account operation ended without asking: the server's check of who the user is cannot be finished here
+    /// (`UIAImpasse`).
+    package static func authenticationUnavailable(_ impasse: UIAImpasse) -> String {
+        switch impasse {
+        case .unsupported: "The server asks you to confirm it's you in a way Fabric can't complete here."
+        case .invalidParameters(.terms): "The server sent terms Fabric can't show, so this can't continue. Try again later or contact the server's administrator."
+        case .noProgress: "The server didn't accept Fabric's answer to its check, so this can't continue. Try again later."
         }
     }
 
@@ -162,6 +191,7 @@ nonisolated package enum AuthCopy {
         switch problem {
         case .nameEmpty: "Enter a user name."
         case .passwordEmpty: "Enter a password."
+        case .passwordWeak(let shortfall): "The password needs \(Self.list(shortfall.unmet.map(Self.requirement)))."
         case .passwordsDiffer: "The two passwords differ."
         case .nameTaken: "That name is taken."
         case .nameInvalid: "That name is not allowed."
@@ -178,15 +208,60 @@ nonisolated package enum AuthCopy {
         case .collectRegistrationToken: "Enter the registration token the server's administrator gave you."
         case .collectEmailAddress: "Enter the email address to verify."
         case .awaitEmailValidation: "Follow the link in the email, then continue."
-        case .completeInBrowser, .submitDummy, .unsupported: "Continue in the browser."
+        case .collectPhoneNumber: "Enter the phone number to verify and its two-letter country code."
+        case .awaitPhoneValidation(let pending):
+            switch pending.code {
+            case .submitURL: "Enter the code in the text message sent to \(pending.number.number)."
+            case .serverValidates: "Follow the text message sent to \(pending.number.number), then continue."
+            }
+        case .completeInBrowser:
+            switch request.browser {
+            case .toOpen, .unconfirmed: "Continue in the browser."
+            case .opened: "Finish in your browser, then click Done."
+            }
+        case .submitDummy, .submitTerms, .unsupported: "Continue in the browser."
+        case .invalidParameters(.terms): "The server sent terms Fabric can't show, so this can't continue. Try again later or contact the server's administrator."
         }
     }
 
-    /// Why the previous attempt of a stage was refused, or nothing when it was not.
+    /// Why registration stopped on terms the server sent but Fabric cannot show (a policy without a version, a
+    /// translation or a usable address): the spec says registration stops with an error presented to the user.
+    package static let termsUnusable =
+        "The server sent terms Fabric can't show, so registration stopped. Try again later or contact the server's administrator."
+
+    /// What to tell the user about a phone number that cannot be sent.
+    package static func phoneNumberProblem(_ problem: PhoneNumberError) -> String {
+        switch problem {
+        case .countryNotTwoLetters: "Enter the two-letter country code, such as GB or US."
+        case .numberEmpty: "Enter a phone number."
+        }
+    }
+
+    /// What to tell the user about a validation code that cannot be sent.
+    package static func validationCodeProblem(_ problem: ValidationCodeError) -> String {
+        switch problem {
+        case .empty: "Enter the code."
+        case .tooLong: "That code is too long. Enter the code from the message."
+        }
+    }
+
+    /// Why the previous attempt of a stage was refused, or nothing when it was not: a browser step the user clicked
+    /// Done in while the server still lists it says the server has not confirmed yet, a phone number the server
+    /// refused (`M_THREEPID_IN_USE`, `M_THREEPID_DENIED`) says why, so the user enters another (DESIGN 3.22.12), and
+    /// the code's typed outcomes (`UIAExchange.phoneCodeChecked(_:)`) name a wrong code, too many attempts and an
+    /// ended validation, after which the number is asked for again.
     package static func stageRejection(_ request: UIAStageRequest) -> String? {
-        switch request.previousAttempt {
-        case .none: nil
-        case .rejected: "The server did not accept that. Try again."
+        if case .unconfirmed = request.browser {
+            return "The server hasn't confirmed yet."
+        }
+        switch (request.step, request.previousAttempt) {
+        case (_, .none): return nil
+        case (.collectPhoneNumber, .rejected(.threepidInUse)): return "This phone number is already used by another account."
+        case (.collectPhoneNumber, .rejected(.threepidDenied)): return "The server doesn't accept this phone number."
+        case (.collectPhoneNumber, .rejected(.threepidAuthFailed)): return "The code expired. Enter the number again to get a new one."
+        case (.awaitPhoneValidation, .rejected(.threepidAuthFailed)): return "That isn't the code in the text message. Try again."
+        case (.awaitPhoneValidation, .rejected(.limitExceeded)): return "Too many tries. Wait a moment, then try again."
+        case (_, .rejected): return "The server did not accept that. Try again."
         }
     }
 
@@ -212,6 +287,25 @@ nonisolated package enum AuthCopy {
     package static let reauthReplaced = "The server no longer knows this device. Your old messages stay readable; sign in with a new device."
     /// Result when nothing is needed.
     package static let reauthNotNeeded = "This account does not need to sign in again."
+
+    /// What a password still needs to meet one requirement of the strength rule.
+    package static func requirement(_ requirement: PasswordRequirement) -> String {
+        switch requirement {
+        case .minimumLength: "at least \(PasswordStrength.minimumLength) characters"
+        case .lowercaseLetter: "a lowercase letter"
+        case .uppercaseLetter: "an uppercase letter"
+        case .digit: "a number"
+        case .symbol: "a symbol"
+        }
+    }
+
+    /// English list of `items`: "a", "a and b", "a, b and c".
+    private static func list(_ items: [String]) -> String {
+        guard let last = items.last, items.count > 1 else {
+            return items.first ?? ""
+        }
+        return "\(items.dropLast().joined(separator: ", ")) and \(last)"
+    }
 
     /// Whole seconds of a delay, rounded up.
     private static func seconds(_ delay: Duration) -> Int {

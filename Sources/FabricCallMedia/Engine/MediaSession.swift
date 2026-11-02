@@ -38,6 +38,8 @@ final class MediaSession {
 
     /// Receive-only transceivers added for an offer, stopped again when the session answers instead.
     var offerTransceivers: [RTCRtpTransceiver]
+    /// While this device holds the call, what each transceiver sent before: its track and direction.
+    private var held: [HeldSender] = []
     /// Retained remote video tracks and the view each feeds, by receiver ID.
     private(set) var remoteVideo: [String: RetainedVideo] = [:]
     /// The renderers of each view: the first-frame watcher, probes and call-window views.
@@ -83,6 +85,72 @@ final class MediaSession {
     /// Whether the peer connection has an audio transceiver that is not stopped.
     var hasAudioTransceiver: Bool {
         peerConnection.transceivers.contains { $0.mediaType == .audio && !$0.isStopped }
+    }
+
+    /// Holds or resumes the session's sending (WebRTC's hold): `hold` replaces every sender's track by none, so nothing
+    /// is sent whatever the next offer's directions, and turns `sendrecv` into `sendonly` and `recvonly` into
+    /// `inactive`; `resume` puts each track and direction back, so each track keeps its mute state. A second hold, or a
+    /// resume without a hold, changes nothing.
+    func setHold(_ change: HoldChange) {
+        switch change {
+        case .hold:
+            guard held.isEmpty else {
+                return
+            }
+            for transceiver in peerConnection.transceivers where !transceiver.isStopped {
+                let direction = transceiver.direction
+                held.append(HeldSender(transceiver: transceiver, track: transceiver.sender.track, direction: direction))
+                transceiver.sender.track = nil
+                if let heldDirection = Self.heldForm(of: direction) {
+                    TransceiverDirection.set(heldDirection, on: transceiver)
+                }
+            }
+        case .resume:
+            for sender in held where !sender.transceiver.isStopped {
+                sender.transceiver.sender.track = sender.track
+                TransceiverDirection.set(sender.direction, on: sender.transceiver)
+            }
+            held = []
+        }
+    }
+
+    /// Removes a sender `addVideo` added, so the next offer no longer sends its section (ES 1.6.6).
+    ///
+    /// Outside a hold this is WebRTC's `removeTrack`, which drops the track and turns `sendrecv` into `recvonly`. While
+    /// held the sender has no track, and `removeTrack` then changes nothing, so the held entry is rewritten instead: it
+    /// keeps no track and the direction without sending, and the transceiver takes that direction's held form. Resume
+    /// therefore never sends a removed stream again and gives back only its receiving side, as a removal without a hold
+    /// leaves it.
+    func removeSender(_ sender: RTCRtpSender) {
+        guard let index = held.firstIndex(where: { $0.transceiver.sender.senderId == sender.senderId }) else {
+            _ = peerConnection.removeTrack(sender)
+            return
+        }
+        let entry = held[index]
+        let direction = Self.withoutSending(entry.direction)
+        held[index] = HeldSender(transceiver: entry.transceiver, track: nil, direction: direction)
+        TransceiverDirection.set(Self.heldForm(of: direction) ?? direction, on: entry.transceiver)
+    }
+
+    /// The direction a hold gives a transceiver of `direction`: sending stays only as `sendonly` (with no track) and
+    /// receiving stops; nothing for a direction the hold leaves as it is.
+    private static func heldForm(of direction: RTCRtpTransceiverDirection) -> RTCRtpTransceiverDirection? {
+        switch direction {
+        case .sendRecv: .sendOnly
+        case .recvOnly: .inactive
+        case .sendOnly, .inactive, .stopped: nil
+        @unknown default: nil
+        }
+    }
+
+    /// `direction` with its sending side removed, as `removeTrack` changes it.
+    private static func withoutSending(_ direction: RTCRtpTransceiverDirection) -> RTCRtpTransceiverDirection {
+        switch direction {
+        case .sendRecv: .recvOnly
+        case .sendOnly: .inactive
+        case .recvOnly, .inactive, .stopped: direction
+        @unknown default: direction
+        }
     }
 
     /// Begins the `call.setup` interval at the session's first local description.
@@ -222,6 +290,7 @@ final class MediaSession {
         remoteVideo = [:]
         renderers = [:]
         offerTransceivers = []
+        held = []
         peerConnection.close()
         await local.stop()
         for probe in probes {
@@ -234,6 +303,16 @@ final class MediaSession {
         setup = .finished
         continuation.finish()
     }
+}
+
+/// What one transceiver sent before the hold.
+private struct HeldSender {
+    /// The transceiver.
+    let transceiver: RTCRtpTransceiver
+    /// Its sender's track, if it had one.
+    let track: RTCMediaStreamTrack?
+    /// Its direction.
+    let direction: RTCRtpTransceiverDirection
 }
 
 /// The `call.setup` signpost interval of one session.

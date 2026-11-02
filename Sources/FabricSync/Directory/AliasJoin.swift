@@ -45,8 +45,13 @@ package enum AliasJoin {
 /// room's settings, which waits for that join.
 ///
 /// ```swift
-/// let commands = SuccessorJoin(predecessor: old, successor: new, tombstoneSender: sender)
+/// let commands = SuccessorJoinCommands(predecessor: old, successor: new, tombstoneSender: sender)
+/// try await submitter.submit(try Command(commands.join, lane: .serial(.room(new)), origin: .ui))
+/// try await submitter.submit(try Command(commands.migration, lane: .independent, origin: .ui))
 /// ```
+///
+/// The join is a `MembershipCommand`, so it goes through the shared membership send path (`MembershipKind`), which
+/// sends its server as `via` or `server_name` by the server's advertised versions (`JoinRouting`, N05).
 package struct SuccessorJoinCommands: Sendable, Equatable {
     /// The join of the new room.
     package let join: MembershipCommand
