@@ -151,10 +151,12 @@ struct PosterEvent: Sendable {
     let type: String
     /// Its content.
     let content: JSONValue
+    /// How long before its arrival it was sent (`unsigned.age`), in milliseconds.
+    var age: Int64 = 1_000
 
-    /// A text message.
-    static func text(_ id: String, from sender: UserId, _ body: String) -> PosterEvent {
-        PosterEvent(id: try! EventId(id), sender: sender, type: "m.room.message", content: ["msgtype": "m.text", "body": .string(body)])
+    /// A text message, received `age` milliseconds after it was sent.
+    static func text(_ id: String, from sender: UserId, _ body: String, age: Int64 = 1_000) -> PosterEvent {
+        PosterEvent(id: try! EventId(id), sender: sender, type: "m.room.message", content: ["msgtype": "m.text", "body": .string(body)], age: age)
     }
 
     /// An edit (`m.replace`) of `target` to `body`.
@@ -185,13 +187,13 @@ struct PosterEvent: Sendable {
             content: ["call_id": .string(call), "version": "1", "party_id": "CALLER", "reason": "user_hangup"])
     }
 
-    /// The batch form DC merges, received 1 s after it was sent.
+    /// The batch form DC merges, received `age` after it was sent.
     var batch: BatchEvent {
         let raw = JSONValue.object(
             JSONObject(members: [
                 JSONObject.Member(key: "event_id", value: .string(id.rawValue)), JSONObject.Member(key: "type", value: .string(type)),
                 JSONObject.Member(key: "sender", value: .string(sender.rawValue)), JSONObject.Member(key: "origin_server_ts", value: 1_700_000_000_000),
-                JSONObject.Member(key: "content", value: content), JSONObject.Member(key: "unsigned", value: ["age": 1_000]),
+                JSONObject.Member(key: "content", value: content), JSONObject.Member(key: "unsigned", value: ["age": .number(JSONNumber(age))]),
             ])
         ).encoded()
         return BatchEvent(

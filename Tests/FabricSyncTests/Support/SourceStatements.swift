@@ -9,6 +9,10 @@ import Foundation
 /// `var heat: StatementHeat { ... }`, and the literals of every `: [StaticString] = [ ... ]` declaration (the
 /// creation DDL of schema modules). A type whose heat body names both `.hot` and `.ordinary` is reported,
 /// because the scan cannot tell which case is hot; such a type is split into one hot and one ordinary enum.
+///
+/// Every test reads `shared`, the one scan of the process. Files whose bytes name neither `StaticString` nor
+/// `StatementHeat` are skipped unlexed, which leaves about a tenth of `Sources/` to lex, and the lexer works on
+/// UTF-8 bytes (`SourceLexer`).
 struct SourceStatements {
     /// Every statement, in file order.
     let statements: [SourceStatement]
@@ -21,17 +25,36 @@ struct SourceStatements {
     /// Files with a `var sql` body that holds no literal (a protocol requirement, or a body the lexer misread).
     let emptySQLBodies: [String]
 
-    /// Scans every `.swift` file under `root/Sources`.
-    static func scan(root: URL) throws -> SourceStatements {
+    /// The scan of this checkout's `Sources/`, made once per test process: the sources do not change while the
+    /// tests run, and every statement-plan test reads the same scan.
+    static let shared = Result { () throws(SourceScanError) in try scan(root: Repository.root) }
+
+    /// The words without which a file holds none of the three shapes: every shape names `StaticString` or
+    /// `StatementHeat` as an identifier, so a file whose bytes contain neither yields no statement, definition,
+    /// body or heat, and is skipped before it is lexed.
+    static let markers = [Data("StaticString".utf8), Data("StatementHeat".utf8)]
+
+    /// Scans every `.swift` file under `root/Sources` that contains one of the `markers`.
+    static func scan(root: URL) throws(SourceScanError) -> SourceStatements {
         let sources = root.appending(path: "Sources")
         guard let enumerator = FileManager.default.enumerator(at: sources, includingPropertiesForKeys: nil) else {
-            throw SourceScanError.unreadable(sources.path(percentEncoded: false))
+            throw .unreadable(sources.path(percentEncoded: false))
         }
         let files = enumerator.compactMap { $0 as? URL }.filter { $0.pathExtension == "swift" }
             .sorted { $0.path(percentEncoded: false) < $1.path(percentEncoded: false) }
-        let scans = try files.map { file in
+        var scans: [FileScan] = []
+        for file in files {
+            let bytes: Data
+            do {
+                bytes = try Data(contentsOf: file)
+            } catch {
+                throw .unreadable(file.path(percentEncoded: false))
+            }
+            guard markers.contains(where: { bytes.range(of: $0) != nil }) else {
+                continue
+            }
             let relative = String(file.path(percentEncoded: false).dropFirst(root.path(percentEncoded: false).count))
-            return FileScan(file: relative, tokens: SourceLexer.tokens(of: try String(contentsOf: file, encoding: .utf8)))
+            scans.append(FileScan(file: relative, tokens: SourceLexer.tokens(of: Array(bytes))))
         }
         return SourceStatements(
             statements: scans.flatMap(\.statements), definitions: scans.flatMap(\.definitions),
@@ -68,7 +91,7 @@ enum SourceHeat: Hashable {
 
 /// Why the scan could not run.
 enum SourceScanError: Error {
-    /// The folder could not be listed.
+    /// The folder could not be listed, or a file in it could not be read.
     case unreadable(String)
 }
 
@@ -152,9 +175,13 @@ private struct TokenParser {
         self.tokens = tokens
     }
 
-    /// Parses every token.
+    /// Parses every token. Only a `var` or a `:` can start a shape, so the patterns are compared only there.
     mutating func run() {
         while index < tokens.count {
+            guard tokens[index] == Self.varWord || tokens[index] == Self.colon else {
+                step()
+                continue
+            }
             if matches(Self.sqlBody) {
                 index += Self.sqlBody.count
                 sqlBodies.append(SQLBody(scope: currentTypeScope, literals: collect(closing: "}").strings))
@@ -182,6 +209,10 @@ private struct TokenParser {
     private static let definitionList: [SourceToken] = [
         .punct(":"), .punct("["), .word("StaticString"), .punct("]"), .punct("="), .punct("["),
     ]
+    /// `var`, the first token of a SQL or heat body.
+    private static let varWord = SourceToken.word("var")
+    /// `:`, the first token of a definition list.
+    private static let colon = SourceToken.punct(":")
     /// Keywords that open a type body.
     private static let typeKeywords: Set<String> = ["enum", "struct", "class", "actor", "extension", "protocol"]
 
@@ -192,7 +223,13 @@ private struct TokenParser {
 
     /// Whether `pattern` starts at the current token.
     private func matches(_ pattern: [SourceToken]) -> Bool {
-        tokens[index...].starts(with: pattern)
+        guard index + pattern.count <= tokens.count else {
+            return false
+        }
+        for (offset, expected) in pattern.enumerated() where tokens[index + offset] != expected {
+            return false
+        }
+        return true
     }
 
     /// Consumes one token, tracking braces.
@@ -218,8 +255,8 @@ private struct TokenParser {
 
     /// Consumes tokens up to the bracket that closes the one just consumed, returning the strings and words
     /// inside.
-    private mutating func collect(closing: Character) -> Collected {
-        let opening: Character = closing == "}" ? "{" : "["
+    private mutating func collect(closing: Unicode.Scalar) -> Collected {
+        let opening: Unicode.Scalar = closing == "}" ? "{" : "["
         var depth = 1
         var collected = Collected()
         while index < tokens.count, depth > 0 {

@@ -14,8 +14,9 @@ internal import Synchronization
 /// silently.
 ///
 /// Actions are `fail` (the caller throws its injected failure), `halt` (the world dies: the scope's halt handler
-/// runs once, at that instant, and every later point of the world fails) and `pause` (the reaching thread parks
-/// until the test releases the pause). None of them can be parsed from `FABRIC_CRASH_POINTS`, and `terminate`
+/// runs once, at that instant, and every later point of the world fails), `observe` (the reaching thread runs the
+/// rule's observer at that instant and goes on: a crash matrix images the world there without killing it) and
+/// `pause` (the reaching thread parks until the test releases the pause). None of them can be parsed from `FABRIC_CRASH_POINTS`, and `terminate`
 /// cannot be armed in a scope, so a scoped test can never kill the test process.
 ///
 /// ```swift
@@ -90,6 +91,9 @@ package final class CrashScope: Sendable {
         case .halt(let boundary):
             halt(boundary)
             return .fail
+        case .observe(let observer, let boundary):
+            observer(boundary)
+            return .proceed
         case .pause(let pause, let boundary):
             pause.park(at: boundary)
             return .proceed
@@ -196,6 +200,11 @@ package enum CrashScopeAction: Sendable {
     /// The world dies here: the scope's halt handler runs, `reach()` returns `.fail`, and every later point of the
     /// world fails.
     case halt
+    /// The reaching thread runs the observer with the boundary, at that instant and outside the scope's lock, then
+    /// `reach()` returns `.proceed`: the world lives on. A crash matrix whose surviving state all lies under the root
+    /// copies the root here as a `halt` would, so one run stands for a kill at every boundary (CR-W13-65). Like a halt
+    /// handler, the observer must not reach a crash point.
+    case observe(@Sendable (CrashBoundary) -> Void)
     /// The reaching thread parks until the test calls `release()`; then `reach()` returns `.proceed`.
     case pause(CrashPause)
 }
@@ -310,6 +319,7 @@ private struct CrashScopeState {
         case .some(.halt):
             life = .halted(boundary)
             return .halt(boundary)
+        case .some(.observe(let observer)): return .observe(observer, boundary)
         case .some(.pause(let pause)): return .pause(pause, boundary)
         }
     }
@@ -323,6 +333,8 @@ private enum CrashScopeStep {
     case fail
     /// A `halt` rule matched at this boundary: run the halt handler, then fail.
     case halt(CrashBoundary)
+    /// An `observe` rule matched at this boundary: run the observer, then proceed.
+    case observe(@Sendable (CrashBoundary) -> Void, CrashBoundary)
     /// A `pause` rule matched: park, then proceed.
     case pause(CrashPause, CrashBoundary)
     /// The world was already halted.

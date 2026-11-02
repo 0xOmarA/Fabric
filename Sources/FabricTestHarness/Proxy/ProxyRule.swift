@@ -98,6 +98,12 @@ package enum ProxyFault: Sendable, Equatable {
     /// reverse proxy routes one path elsewhere; the answer comes back unchanged, redirects included. The legacy SSO
     /// variant relays its fixed callback path to the broker's per-provider callback with it (ES 1.13.1).
     case forward(to: URL)
+    /// A token bucket on the listener's clock holding `burst` requests and gaining one every `interval`: a matching
+    /// request it has no room for is answered 429 `M_LIMIT_EXCEEDED` with `retry_after_ms` and `Retry-After` (the time
+    /// until it has room, whole seconds rounded up) without reaching the server, and takes nothing from the bucket. The
+    /// bucket starts full. A server's own rate limiter refills on real time; this one moves only when the test advances
+    /// a virtual clock, so a client's back-off and retry are exact (ES 1.13.3).
+    case rateLimit(interval: Duration, burst: Int)
 
     /// The wire form.
     var json: JSONValue {
@@ -133,6 +139,11 @@ package enum ProxyFault: Sendable, Equatable {
             ["kind": "record"]
         case .forward(let url):
             ["kind": "forward", "url": .string(url.absoluteString)]
+        case .rateLimit(let interval, let burst):
+            [
+                "kind": "rate_limit", "interval_milliseconds": .number(JSONNumber(interval.wholeMilliseconds)),
+                "burst": .number(JSONNumber(burst)),
+            ]
         }
     }
 }
