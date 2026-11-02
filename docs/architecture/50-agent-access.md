@@ -452,7 +452,9 @@ them):
   keeps its promise and changes its setup: with agent access off it asserts both of its current claims (the agent stops
   when delivery is turned off; a host started by hand with delivery off stays `dormant`); with agent access on (the
   default) it asserts that the agent is `serving(.onDemand)`, owns no account, makes no sync request and posts nothing
-  until a client's call demands an account. `AgentStandingTests`, `AgentRegistrarTests`, `AgentLifecycleTests`,
+  until a client's call demands an account (as built, CR-W12-93 (12): the off form in `LifecycleSystemTests`, the on form
+  in process over the production `ProcessRuntime` and `ServingStanding`, `ServingOnDemandTests`, because the system
+  harness's waits poll wall-clock deadlines). `AgentStandingTests`, `AgentRegistrarTests`, `AgentLifecycleTests`,
   `AgentRolePartsTests`, `StartupMachineTests` and `Tests/Platform/LoginItemChecks.swift` keep every current case
   under agent access off and gain the serving rows of the table under agent access on, with the test supports that
   map today's phases (`Tests/FabricRuntimeTests/Registration/Support/RegistrationRig.swift`,

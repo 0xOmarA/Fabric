@@ -79,6 +79,11 @@ final class SilentHomeserver: RequestSender, TransferSender, ResponseByteSource,
         }
     }
 
+    /// The requests started since the server was made.
+    var started: Int {
+        state.withLock { $0.started }
+    }
+
     /// The number of requests waiting now.
     var waiting: Int {
         state.withLock { $0.waiting.count }
