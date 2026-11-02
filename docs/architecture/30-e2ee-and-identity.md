@@ -3298,7 +3298,12 @@ ordered with `edge.profileEdit`) sets the user's photo as one durable intent:
 the picture, rendered by FabricMedia's `ProfilePhotoRenderer` to at most 512
 px and below the stored `m.upload.size`, is copied into the account's
 `staging/profile-photo/` folder (named by the intent ID, outside the staged
-message media the DC 12.5 sweep reads) before the intent is written; `prepare`
+message media the DC 12.5 sweep reads) before the intent is written. The
+folder is an `AccountFolder` (backbone 3.1): Settings stages outside the owner,
+after its awaited policy and upload-limit reads, so when a logout's wipe
+retired the account directory meanwhile (1.11) the picture is not written
+(`PhotoStagingFailure.notWritten`, the photo fails) and the directory is never
+made again (CR-W13-71). `prepare`
 asks the policy for `avatar_url` (a withheld change ends
 `notPermittedByServer`) and compares the size with the stored `m.upload.size`
 (a larger file ends `rejected(M_TOO_LARGE)`, nothing sent), then

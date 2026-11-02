@@ -24,11 +24,14 @@ struct StateSnapshotSpill: Sendable {
     let file: URL
     /// The file being written.
     private let partial: URL
+    /// `staging/spill/`, created when missing but never with the account directory (backbone 3.1).
+    private let folder: AccountFolder
 
     /// The spill file of `intent` under `paths`.
     init(paths: AccountPaths, intent: IntentID) {
         file = paths.spillFile(.intent(idBytes: intent.bytes))
         partial = paths.partialSpillFile(.intent(idBytes: intent.bytes))
+        folder = paths.spillFolder
     }
 
     /// Writes the records of `events` (each one event's bytes) and renames the file complete.
@@ -38,9 +41,13 @@ struct StateSnapshotSpill: Sendable {
             output.append(contentsOf: (0..<4).reversed().map { UInt8(truncatingIfNeeded: length >> (8 * UInt32($0))) })
             output.append(contentsOf: event)
         }
+        do throws(AccountFolderFailure) {
+            try folder.create(.standard)
+        } catch {
+            throw SpillFailure(error)
+        }
         let manager = FileManager.default
         do {
-            try manager.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
             try Data(bytes).write(to: partial)
             if manager.fileExists(atPath: file.path(percentEncoded: false)) {
                 try manager.removeItem(at: file)
@@ -110,6 +117,16 @@ enum SpillFailure: Error, Sendable, Equatable {
         let full = ns.domain == NSCocoaErrorDomain && ns.code == NSFileWriteOutOfSpaceError
         let posixFull = ns.domain == NSPOSIXErrorDomain && ns.code == Int(ENOSPC)
         self = full || posixFull ? .diskFull : .io(ns.code)
+    }
+
+    /// Classifies a spill folder that could not be created: a missing account directory (retired by the logout
+    /// journal's wipe) as the missing folder a write would have met.
+    init(_ failure: AccountFolderFailure) {
+        switch failure {
+        case .diskFull: self = .diskFull
+        case .accountDirectoryMissing: self = .io(NSFileNoSuchFileError)
+        case .refused: self = .io(NSFileWriteUnknownError)
+        }
     }
 
     /// The failure class of a spill failure: a full disk, or a transient storage fault.

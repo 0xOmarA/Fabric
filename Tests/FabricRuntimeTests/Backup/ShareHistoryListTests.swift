@@ -83,14 +83,14 @@ private enum ShareRig {
     /// A `ShareHistoryKind` over `unit`'s store whose creator's registry holds it and the unit's E2EE core kinds.
     static func kind(unit: CoreUnitStore, sender: any RequestSender) throws -> ShareHistoryKind {
         let readers = try unit.bound.fixture.readers()
-        let staging = try TestScratch.newFolder(named: "staging")
+        let staging = AccountFolder(["staging"], in: try TestScratch.newFolder(named: "account"))
         var kinds = unit.kinds
         try kinds.register(make(unit: unit, sender: sender, readers: readers, staging: staging, creator: IntentCreator(kinds: unit.kinds)))
         return make(unit: unit, sender: sender, readers: readers, staging: staging, creator: IntentCreator(kinds: kinds))
     }
 
     /// One kind creating through `creator`.
-    private static func make(unit: CoreUnitStore, sender: any RequestSender, readers: ReaderPool, staging: URL, creator: IntentCreator)
+    private static func make(unit: CoreUnitStore, sender: any RequestSender, readers: ReaderPool, staging: AccountFolder, creator: IntentCreator)
         -> ShareHistoryKind
     {
         ShareHistoryKind(

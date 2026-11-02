@@ -1,0 +1,11 @@
+# Allowlist of lint L30 (account directories; BB 3.1, 1.7): the functions that create folders with their missing parents
+# outside the account directories, and the store's creation, which makes the account directory. One `path:symbol  # reason`
+# per line; an entry that lifts no finding is itself a finding.
+Sources/FabricMedia/Attachments/TemporaryPlaintextArea.swift:create  # TMPDIR/Fabric-<pid>/: the process's temporary plaintext folder, outside the data root
+Sources/FabricMedia/Cache/DiskMediaCache.swift:makeDirectory  # <caches>/<AccountKey>/media/: the media cache under the cache root, never accounts/
+Sources/FabricMedia/Fetch/MediaRepository+Pipeline.swift:importOutgoing  # <caches>/<AccountKey>/media/tmp/: the media cache's import folder under the cache root, never accounts/
+Sources/FabricRuntime/Ownership/RoleLocks.swift:lock  # app.lock and agent.lock: the data root itself
+Sources/FabricStore/Files/AccountStoreFile.swift:prepareDirectories  # the store's creation: the one place that makes accounts/<AccountKey>/, with staging/spill/ (BB 3.1)
+Sources/FabricStore/Shared/SharedDatabase.swift:prepareFolder  # the folder of a createdOnOpen file (registry, agent.sqlite, ui.sqlite), the data root; an account-directory file only requires its folder
+Sources/FabricSync/Send/Media/PlaintextUpload.swift:decrypt  # TemporaryPlaintextRoot's Fabric-<pid>/: the process's temporary folder, outside the data root
+Sources/FabricUI/Design/Gallery/GalleryRenderer.swift:write  # the design gallery's output folder, which the render run chooses outside the data root

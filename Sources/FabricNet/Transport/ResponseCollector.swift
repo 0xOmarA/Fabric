@@ -241,10 +241,15 @@ final class ResponseCollector: Sendable {
         }
     }
 
-    /// Opens (truncating) a body file.
+    /// Opens (truncating) a body file. Its folder is created when missing, but never the folder above it: a spill file's
+    /// `staging/spill/` sits in an account directory that only the store's creation makes (backbone 3.1), and a body
+    /// that arrives after the logout journal's wipe retired that directory must not bring it back (EI 1.11).
     private static func openFile(_ url: URL) -> BodySink {
         do {
-            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            do {
+                try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: false)
+            } catch CocoaError.fileWriteFileExists {
+            }
             guard FileManager.default.createFile(atPath: url.path(percentEncoded: false), contents: nil) else {
                 return .unwritable
             }
