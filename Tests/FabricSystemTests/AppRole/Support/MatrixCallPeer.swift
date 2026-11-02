@@ -65,6 +65,13 @@ struct MatrixCallPeer: Sendable {
         try await peer.send("stats")
     }
 
+    /// Waits for the peer's `audio_heard` event, which it emits once its call has received `AUDIO_HEARD_FRAMES` (50)
+    /// audio frames from the other side, and returns the frames it names. There is no deadline: a call that never
+    /// delivers audio leaves the wait to the runner's no-progress watchdog, and a peer that ends fails it.
+    func heardAudio() async throws -> Int64 {
+        try await peer.waitForEvent(named: "audio_heard").data.decode(Int64.self, at: "frames")
+    }
+
     /// Stops the peer.
     func stop() async {
         await peer.stop()

@@ -108,12 +108,7 @@ package actor ActivationRelay {
             await appended.wait(since: generation)
             return
         }
-        await withTaskGroup(of: Void.self) { group in
-            group.addTask { await appended.wait(since: generation) }
-            group.addTask { try? await awake.sleep(until: ClockReading(sinceOrigin: reading)) }
-            await group.next()
-            group.cancelAll()
-        }
+        _ = await awake.wait(until: ClockReading(sinceOrigin: reading), or: appended, since: generation)
     }
 }
 

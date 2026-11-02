@@ -487,7 +487,7 @@ package final class AppComposition {
         }
         return AgentRegistrar(
             registration: registration, preferences: process.preferences, accounts: process.registry, agentStatus: process.agentStore,
-            probe: process.system.probe, own: own, awake: process.system.time.suspending)
+            probe: process.system.probe, own: own, time: process.system.time)
     }
 }
 

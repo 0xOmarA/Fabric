@@ -284,7 +284,7 @@ struct LeaseFocusCompositionTests {
 
     /// Returns at the next ownership change of `account` that `wanted` accepts.
     static func next(
-        _ changes: inout AsyncStream<OwnershipChange>.Iterator, of account: AccountKey, _ wanted: (OwnershipState) -> Bool
+        _ changes: inout TrackedStream<OwnershipChange>.Iterator, of account: AccountKey, _ wanted: (OwnershipState) -> Bool
     ) async {
         while let change = await changes.next(isolation: #isolation) {
             if change.account == account, wanted(change.state) {
