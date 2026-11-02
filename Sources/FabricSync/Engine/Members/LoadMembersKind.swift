@@ -8,8 +8,9 @@ package import FabricWork
 /// `sync.loadMembers` (DC 9.3 "fetch on open", spec "Lazy-loading room members"): makes a lazily loaded room's member
 /// list complete when the user opens its member list or starts a mention completion in it, whatever the room's size.
 ///
-/// `plan` reads the room's member coverage and ends at once for a complete list (or a room the store never applied);
-/// otherwise it records the stored position token as `at`, the pending commit and the room's epochs
+/// `plan` reads the room's member coverage and ends at once for a complete list (or a room the store never applied, or
+/// one whose stream delta is being applied in state parts, whose answer at the position before the delta would be older
+/// than what the earlier parts wrote; the list keeps the coverage the final part restores); otherwise it records the stored position token as `at`, the pending commit and the room's epochs
 /// (`MemberFetchPlan`, as `sync.resolveSenders` does). `fetchMembers` sends `GET /rooms/{roomId}/members?at=<token>`
 /// with no size ceiling and spills the answer to the intent's spill file. `applyMembers` then writes the member
 /// events in bounded parts, each its own transaction of at most `SnapshotChunkLimits.standard` (2,000 events or 2 MiB

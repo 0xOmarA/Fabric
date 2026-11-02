@@ -27,6 +27,9 @@ struct StateSections {
     private let timeline: [StateItem]
     /// Whether the block is `state_after`, which the timeline's state events never touch.
     private let blockIsStateAfter: Bool
+    /// The senders of the timeline's events when the block's members were lazy-loaded, whose member events alone a
+    /// lazy-loaded block carries; `nil` otherwise.
+    private let lazyMemberSenders: Set<UserId>?
 
     /// The sections of `delta` in `room`.
     init(_ delta: RoomDelta, room: RoomId) {
@@ -56,6 +59,16 @@ struct StateSections {
         case (.delta, .some): effectiveScope = .complete(types: StateTypeSelection(types: .all, members: .complete))
         case (.delta, .none), (.complete, _): effectiveScope = scope
         }
+        if case .complete(let selection) = effectiveScope, case .lazy = selection.members {
+            lazyMemberSenders = Set(delta.timeline.events.compactMap { decoded -> UserId? in
+                guard case .valid(let event, _) = decoded else {
+                    return nil
+                }
+                return event.sender
+            })
+        } else {
+            lazyMemberSenders = nil
+        }
     }
 
     /// The last readable `m.room.create` of `items`.
@@ -80,6 +93,12 @@ struct StateSections {
     /// timeline (`timelineEncryption`), and the account's own membership is read back when a delta contradicts it
     /// (DC 9.1).
     ///
+    /// A block whose members were lazy-loaded (the skeleton's and the bootstrap's filters set `lazy_load_members`)
+    /// carries only the member events of the timeline's senders (spec `lazy_load_members`), so a member event of anyone
+    /// else (an invite, a kick, a ban of a user who sent nothing) is missing by request, not lagging, and is not listed.
+    /// Such a block leaves the member list partial anyway, and a member read planned before it never completes the list
+    /// (`MemberCapture.admits`), so nothing is lost; a member event of a sender (a join is sent by the joiner) still is.
+    ///
     /// A `state_after` block is the state at the end of the timeline, so it holds each key's last timeline event. A
     /// server can take it from the room's state before the timeline's last event: tuwunel wakes a long poll and
     /// releases the event's stream position when it appends the event, and moves the room's current state to it only
@@ -90,10 +109,15 @@ struct StateSections {
         guard blockIsStateAfter else {
             return []
         }
+        let senders = lazyMemberSenders
         let deciding = { (item: StateItem) -> Bool in
-            item.isMember
-                ? !item.stateKey.rawValue.utf8.elementsEqual(account.rawValue.utf8)
-                : item.type.rawValue == StateTypes.historyVisibility && item.stateKey.rawValue.isEmpty
+            guard item.isMember else {
+                return item.type.rawValue == StateTypes.historyVisibility && item.stateKey.rawValue.isEmpty
+            }
+            guard !item.stateKey.rawValue.utf8.elementsEqual(account.rawValue.utf8) else {
+                return false
+            }
+            return senders?.contains { $0.rawValue.utf8.elementsEqual(item.stateKey.rawValue.utf8) } ?? true
         }
         var held: [StateKeyOfType: EventId] = [:]
         for item in block where deciding(item) {

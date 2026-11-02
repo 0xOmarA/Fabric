@@ -242,6 +242,111 @@ struct LaggingStateAfterTests {
         #expect(encryptedOutcome.refresh == .needed)
     }
 
+    /// The same delta's history visibility in the room confirmed unencrypted: the timeline changes it to `joined` while
+    /// the block lacks the change. The room waits for a refresh, since nothing else corrects the old visibility before the
+    /// room turns encrypted and the visibility decides its first sessions.
+    @Test func aLaggingHistoryVisibilityWaitsForARefreshInARoomConfirmedUnencrypted() async throws {
+        // Arrange
+        let plain = try await RoomStateHarness.make()
+        try await plain.apply(try RoomEvents.join(RoomEvents.fullSnapshot(try RoomEvents.baseRoom(encryption: false))))
+        let joined = try await plain.commit()
+        let changed = try RoomEvents.state("m.room.history_visibility", "", #"{"history_visibility":"joined"}"#, id: "$visibilityChanged")
+
+        // Act
+        let outcome = try await plain.apply(try RoomEvents.join(RoomEvents.after([]), timeline: [changed]))
+        let lagged = try await plain.commit()
+        let presence = try await plain.meta(RoomEvents.room)
+
+        // Assert
+        guard case .known(let meta) = presence else {
+            Issue.record("the room has no metadata: \(presence)")
+            return
+        }
+        #expect(outcome.refresh == .needed)
+        #expect(meta.stateCoverage == .stale(.laggingStateAfter, since: lagged))
+        #expect(meta.memberCoverage == .complete(asOf: joined))
+    }
+
+    /// In the room confirmed unencrypted, a complete snapshot fetched outside the stream before the delta that carries
+    /// Carol's join only in its timeline (the delta marks only the member list partial there) leaves the list partial; one
+    /// fetched after the delta completes it.
+    @Test func aSnapshotFetchedBeforeALaggingJoinLeavesAnUnencryptedRoomsListPartial() async throws {
+        // Arrange
+        let plain = try await RoomStateHarness.make()
+        let base = try RoomEvents.baseRoom(encryption: false)
+        try await plain.apply(try RoomEvents.join(RoomEvents.fullSnapshot(base)))
+        let early = try await plain.commit()
+        let carol = try Self.join("@carol:example.org", id: "$carol")
+        try await plain.apply(try RoomEvents.join(RoomEvents.after([]), timeline: [carol]))
+        let late = try await plain.commit()
+
+        // Act
+        try await plain.apply(try RoomEvents.join(RoomEvents.fullSnapshot(base)), from: .fetchedSnapshot(issuedAt: early))
+        let held = try await plain.meta(RoomEvents.room)
+        try await plain.apply(try RoomEvents.join(RoomEvents.fullSnapshot(base + [carol])), from: .fetchedSnapshot(issuedAt: late))
+        let completed = try await plain.meta(RoomEvents.room)
+        let commit = try await plain.commit()
+
+        // Assert
+        guard case .known(let kept) = held, case .known(let after) = completed else {
+            Issue.record("the room has no metadata: \(held), \(completed)")
+            return
+        }
+        #expect(kept.memberCoverage == .partial(.partialData))
+        #expect(after.memberCoverage == .complete(asOf: commit))
+    }
+
+    /// A skeleton's block (the summary types, members lazy-loaded) of an encrypted room carries only the member events of
+    /// the timeline's senders: Alice's invite of Carol, who sent nothing, has no member event of Carol's in the block by
+    /// request. The room asks for no refresh and keeps the skeleton's coverage; its member list is partial as any lazy
+    /// list is.
+    @Test func aLazyBlockWithoutTheMemberEventOfANonSenderAsksForNoRefresh() async throws {
+        // Arrange
+        let harness = try await RoomStateHarness.make()
+        let invite = try RoomEvents.state("m.room.member", "@carol:example.org", #"{"membership":"invite"}"#, id: "$carolInvited")
+
+        // Act
+        let outcome = try await harness.apply(try RoomEvents.join(Self.skeleton(try RoomEvents.baseRoom(encryption: true)), timeline: [invite]))
+        let commit = try await harness.commit()
+        let presence = try await harness.meta(RoomEvents.room)
+
+        // Assert
+        guard case .known(let meta) = presence else {
+            Issue.record("the room has no metadata: \(presence)")
+            return
+        }
+        #expect(outcome.refresh == .notNeeded)
+        #expect(meta.stateCoverage == .summaryTypes(asOf: commit))
+        #expect(meta.memberCoverage == .partial(.partialData))
+    }
+
+    /// The same skeleton whose timeline carries Dave's join, sent by Dave, while the block lacks Dave's member event: a
+    /// lazy-loaded block carries the member events of the timeline's senders, so this one lags, and the room waits for a
+    /// refresh.
+    @Test func aLazyBlockWithoutTheMemberEventOfASenderWaitsForARefresh() async throws {
+        // Arrange
+        let harness = try await RoomStateHarness.make()
+        let dave = try Self.join("@dave:example.org", id: "$dave")
+
+        // Act
+        let outcome = try await harness.apply(try RoomEvents.join(Self.skeleton(try RoomEvents.baseRoom(encryption: true)), timeline: [dave]))
+        let commit = try await harness.commit()
+        let presence = try await harness.meta(RoomEvents.room)
+
+        // Assert
+        guard case .known(let meta) = presence else {
+            Issue.record("the room has no metadata: \(presence)")
+            return
+        }
+        #expect(outcome.refresh == .needed)
+        #expect(meta.stateCoverage == .stale(.laggingStateAfter, since: commit))
+    }
+
+    /// `state_after` as the skeleton filter asks for it: the summary types, members lazy-loaded (DC 6.2).
+    private static func skeleton(_ events: [Decoded<TimelineEvent>]) -> RoomStateUpdate {
+        .after(StateBlock(events: events), scope: .complete(types: StateTypeSelection(types: .listed(SyncFilterLimits.skeletonTypes), members: .lazy)))
+    }
+
     /// A member read of the room planned now, as a send's `awaitPrerequisites` plans it: the room's epochs and the commit
     /// of the planning transaction.
     private static func plannedMemberRead(_ harness: RoomStateHarness) async throws -> MemberFetch {

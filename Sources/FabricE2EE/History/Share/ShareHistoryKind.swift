@@ -14,7 +14,10 @@ internal import os
 ///
 /// Steps:
 /// 1. `prepare` (local): a room whose history visibility is `invited` or `joined` (or not known) gets no bundle,
-///    as the spec allows. When a usable backup has not restored the room yet, `restore` runs first.
+///    as the spec allows. When a usable backup has not restored the room yet, `restore` runs first. A room whose
+///    `state_after` lagged its own timeline reads its visibility unknown until DC's state refresh lands (DC 6.10), so the
+///    share hands the wait to a copy of itself that depends on that refresh with `mustAttemptFirst`, and succeeds: the
+///    copy decides on the refreshed visibility, and waits again if the refresh's attempt left the room waiting.
 /// 2. `restore` (remote): `GET /room_keys/keys/{roomId}`, every session decrypted off the writer and held in
 ///    memory; then `merge` (local) runs once per 250 sessions, each in its own transaction, and the last marks the
 ///    room restored, so the bundle holds what the backup holds without a long writer transaction
@@ -114,6 +117,11 @@ package struct ShareHistoryKind: IntentKind {
         case .prepare:
             if case .querying = payload.stage {
                 return .next(.query, payload)
+            }
+            if let refresh = try facts.pendingStateRefresh(of: payload.room, in: txn) {
+                try handOff(payload, after: refresh, in: &txn)
+                Log.crypto.info("history share waits for the room's state refresh")
+                return .succeeded
             }
             guard try sharesHistory(payload.room, in: txn) else {
                 Log.crypto.info("history not shared: the room's history visibility does not allow it")
@@ -227,15 +235,21 @@ package struct ShareHistoryKind: IntentKind {
             try queueNotices(uploaded, room: payload.room, invitee: payload.invitee, in: &txn)
             return .succeeded
         }
+        try handOff(payload, after: loop, in: &txn)
+        Log.crypto.info("history bundle notices wait for the invitee's device list")
+        return .succeeded
+    }
+
+    /// Creates a copy of this share at `payload`'s stage that runs once `target` completed an attempt
+    /// (`mustAttemptFirst`), so the share waits without holding up the invite it precedes.
+    private func handOff(_ payload: ShareHistoryPayload, after target: IntentID, in txn: inout WriteTransaction) throws(StoreFailure) {
         let id = IntentID.random()
         _ = try creator.insert(
             NewIntent<ShareHistoryKind>(
                 id: id, payload: payload,
                 key: IdempotencyKey(kind: Self.id, naturalText: "\(payload.room.rawValue)|\(payload.invitee.rawValue)|\(id.description)"),
-                source: .internalWork, dependencies: [IntentDependency(target: loop, kind: .mustAttemptFirst)], trace: TraceID.random()),
+                source: .internalWork, dependencies: [IntentDependency(target: target, kind: .mustAttemptFirst)], trace: TraceID.random()),
             in: &txn)
-        Log.crypto.info("history bundle notices wait for the invitee's device list")
-        return .succeeded
     }
 
     /// Whether a usable backup has not restored `room` yet.

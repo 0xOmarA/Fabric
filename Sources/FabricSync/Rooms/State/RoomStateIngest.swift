@@ -266,8 +266,12 @@ package struct RoomStateIngest: Sendable {
     /// key that decides who gets the room's keys (`lagging`, DC 6.10): the state coverage becomes
     /// `stale(laggingStateAfter)` at this commit, which holds every encrypted send and every key share until a complete
     /// snapshot fetched after this commit lands (`RoomFacts.recipients`, `SendGate`), and the refresh is asked for. A room
-    /// confirmed unencrypted shares no key, so it is not read again whole for each disagreement (a large public room is
-    /// where state resolution disagrees most); its member list is still marked partial (`checkMemberList`).
+    /// confirmed unencrypted shares no key, so it is not read again whole for each member disagreement (a large public
+    /// room is where state resolution disagrees most): its member list is marked partial (`checkMemberList`), so the
+    /// first send after the room turns encrypted reads the members, and a snapshot fetched before this commit no longer
+    /// completes the list (`MemberCapture.markedPartial`). A lagging history visibility is refreshed there too: nothing
+    /// else would correct it before the room turns encrypted and the visibility decides its first sessions, and a room
+    /// changes it rarely.
     ///
     /// The block stays the room's state: the spec lets a client update its state only from `state_after` when it is
     /// present, never from the timeline, and a timeline event the block lacks may also be one state resolution kept out
@@ -283,7 +287,7 @@ package struct RoomStateIngest: Sendable {
         else {
             return .notNeeded
         }
-        if case .unencrypted = try RoomEncryptionStore.encryption(of: context.nid, in: txn) {
+        if case .unencrypted = try RoomEncryptionStore.encryption(of: context.nid, in: txn), lagging.allSatisfy(\.isMember) {
             return .notNeeded
         }
         try RoomMetaStore.updateStateCoverage(.stale(.laggingStateAfter, since: context.commit), room: context.room, nid: context.nid, in: &txn)
@@ -336,7 +340,8 @@ package struct RoomStateIngest: Sendable {
 
     /// Writes the coverage a complete snapshot proves, or the reset of a join without one; returns the
     /// resulting state coverage. A snapshot fetched before the stream left the room awaiting a refresh proves nothing
-    /// about the keys that delta showed lagging (DC 6.10), so it leaves both coverages as they are.
+    /// about the keys that delta showed lagging (DC 6.10), so it leaves both coverages as they are, and one fetched before
+    /// the stream marked the member list partial leaves the list partial (`MemberCapture.markedPartial`).
     private func writeCoverage(_ decision: OwnMembershipDecision, scope: SnapshotScope, context: StateWriteContext, in txn: inout WriteTransaction)
         throws(StoreFailure) -> RoomStateCoverage
     {
@@ -358,6 +363,11 @@ package struct RoomStateIngest: Sendable {
                 case .lazy: .partial(.partialData)
                 }
             try RoomMetaStore.updateStateCoverage(state, room: context.room, nid: context.nid, in: &txn)
+            if case .streamWins(let issuedAt) = context.protection, case .complete = members,
+                try MemberCapture.markedPartial(after: issuedAt, room: context.nid, in: txn)
+            {
+                return state
+            }
             try RoomMetaStore.updateMemberCoverage(members, commit: context.commit, room: context.room, nid: context.nid, in: &txn)
             return state
         case .delta:

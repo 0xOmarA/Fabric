@@ -13,6 +13,12 @@ package import FabricWork
 /// refresh restart at `capture`. Its last step deletes the spill file after the snapshot's last chunk
 /// committed. Idempotency key `refresh:<room>`, lane `.independent`, any owner.
 ///
+/// It also runs when a stream delta's `state_after` lagged its own timeline for a key that decides who gets the room's
+/// keys (DC 6.10). Such a delta committed while this refresh is live finds the key held and adds no refresh, so the
+/// refresh answers it: a snapshot fetched before it starts over at its next chunk (`applyChunk` answers `stale`), and a
+/// delta that commits after the last chunk sends the refresh back to `capture` from `discardSpill`, since the last chunk
+/// wrote `full` and any wait the room shows then is newer than the snapshot.
+///
 /// ```swift
 /// try kinds.register(RefreshRoomStateKind(steps: steps))
 /// _ = try RefreshRoomStateKind.enqueue(room, creator: IntentCreator(kinds: kinds), trace: trace, in: &txn)
@@ -45,11 +51,21 @@ package struct RefreshRoomStateKind: IntentKind {
     {
         let id = IntentID.random()
         let new = NewIntent<RefreshRoomStateKind>(
-            id: id, payload: RefreshRoomStatePayload(intent: id, room: room, progress: .capturing),
-            key: IdempotencyKey(kind: Self.id, naturalText: "refresh:\(room.rawValue)"), source: .internalWork, dependencies: [], trace: trace)
+            id: id, payload: RefreshRoomStatePayload(intent: id, room: room, progress: .capturing), key: key(of: room), source: .internalWork,
+            dependencies: [], trace: trace)
         switch try creator.insert(new, in: &txn) {
         case .inserted(let intent), .alreadyPresent(let intent), .alreadyLive(let intent): return intent
         }
+    }
+
+    /// The live refresh of `room`, `nil` when none is queued or running.
+    static func live(of room: RoomId, in txn: borrowing WriteTransaction) throws(StoreFailure) -> IntentID? {
+        try IntentRecords.liveHolder(of: key(of: room), in: txn)
+    }
+
+    /// The idempotency key of `room`'s refresh.
+    private static func key(of room: RoomId) -> IdempotencyKey {
+        IdempotencyKey(kind: id, naturalText: "refresh:\(room.rawValue)")
     }
 
     /// The read is remote; everything else is local.
@@ -84,6 +100,9 @@ package struct RefreshRoomStateKind: IntentKind {
             }
         case (.discardSpill, _):
             steps.discardSpill(of: payload.intent)
+            guard try !StateSnapshotSteps.awaitsRefresh(payload.room, in: txn) else {
+                return .next(.capture, payload.at(.capturing))
+            }
             return .succeeded
         case (.fetchState, _), (.applyState, _):
             return .failed(.localFault)

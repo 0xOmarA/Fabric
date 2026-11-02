@@ -184,6 +184,16 @@ package struct StateSnapshotSteps: Sendable {
         return meta.stateCoverage.awaitsRefresh(after: issuedAt)
     }
 
+    /// Whether the room's encryption waits for a state refresh (`RoomStateCoverage.awaitsRefresh`, DC 6.10). Read by a
+    /// refresh after its snapshot finished: the finish wrote `full`, so a wait the room shows then comes from a delta
+    /// committed after the snapshot's last chunk, which the snapshot cannot answer.
+    static func awaitsRefresh(_ room: RoomId, in txn: borrowing WriteTransaction) throws(StoreFailure) -> Bool {
+        guard case .interned(let nid) = try txn.lookup(room), case .known(let meta) = try RoomMetaStore.presence(of: nid, in: txn) else {
+            return false
+        }
+        return meta.stateCoverage.awaitsRefresh
+    }
+
     /// Records the room's current `room_epoch` without moving it, for a state refresh: a refresh is not a
     /// structural reset, so it must never make a running repair's chunks stale (each restarting the other
     /// would never end); `nil` for a room the store has never applied.

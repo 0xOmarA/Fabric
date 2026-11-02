@@ -43,7 +43,9 @@ extension RoomStateIngest {
 
     /// Ends a complete state snapshot: deletes the absent non-member keys, sets state coverage `full` and
     /// member coverage complete, and confirms the room unencrypted (or records an encrypted room's downgrade)
-    /// when no `m.room.encryption` remains.
+    /// when no `m.room.encryption` remains. A member list the stream marked partial after the snapshot was fetched
+    /// stays partial (`MemberCapture.markedPartial`): in a room confirmed unencrypted a `state_after` that lagged its own
+    /// timeline for a member marks only the list (DC 6.10), and the snapshot may be the state that delta lagged behind.
     package func finishSnapshot(room: RoomId, firstChunkCommit: CommitSeq, issuedAt: CommitSeq, in txn: inout WriteTransaction)
         throws(StoreFailure) -> EncryptionTrail
     {
@@ -56,7 +58,9 @@ extension RoomStateIngest {
                 nid: context.nid, in: &txn)
         }
         try RoomMetaStore.updateStateCoverage(.full(asOf: context.commit), room: room, nid: context.nid, in: &txn)
-        try RoomMetaStore.updateMemberCoverage(.complete(asOf: context.commit), commit: context.commit, room: room, nid: context.nid, in: &txn)
+        if try !MemberCapture.markedPartial(after: issuedAt, room: context.nid, in: txn) {
+            try RoomMetaStore.updateMemberCoverage(.complete(asOf: context.commit), commit: context.commit, room: room, nid: context.nid, in: &txn)
+        }
         return EncryptionTrail(before: before, after: try RoomEncryptionStore.encryption(of: context.nid, in: txn))
     }
 

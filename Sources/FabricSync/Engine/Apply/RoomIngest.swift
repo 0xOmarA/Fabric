@@ -136,6 +136,11 @@ struct RoomIngest {
     /// the room's final part, or by the whole room when the response requested again after a kill between parts
     /// carries the room whole; it is dropped unused when the delta changed the own membership or carried a complete
     /// snapshot, which write coverage of their own.
+    ///
+    /// The coverage is written at this commit, a complete list as complete as of now: a member read planned while the
+    /// parts were applied is answered at the position stored before the response, and the earlier parts' member keys are
+    /// newer than that answer, while its plan is newer than their commits, so the stream-wins rule keeps none of them.
+    /// Its plan now precedes the room's member coverage commit, and it plans again (`MemberCapture.admits`).
     private func restoreCoverageBeforeParts(_ state: RoomStateOutcome, delta: RoomDelta, delivery: ApplyDelivery, in txn: inout WriteTransaction)
         throws(StoreFailure)
     {
@@ -146,12 +151,14 @@ struct RoomIngest {
         guard let before = try PartsCoverageStore.take(nid: nid, in: &txn), case .delta = delta.state.scope, case .unchanged = state.membership else {
             return
         }
+        let commit = try PendingCommit.read(in: txn)
         let restored: Completeness =
             switch (before, state.memberList) {
             case (.complete, .stale): .partial(.partialData)
-            case (.complete, .consistent), (.partial, _): before
+            case (.complete, .consistent): .complete(asOf: commit)
+            case (.partial, _): before
             }
-        try RoomMetaStore.updateMemberCoverage(restored, commit: try PendingCommit.read(in: txn), room: delta.room, nid: nid, in: &txn)
+        try RoomMetaStore.updateMemberCoverage(restored, commit: commit, room: delta.room, nid: nid, in: &txn)
     }
 
     /// Merges the room's timeline at the live end (DC 7.3): the stream with the evidence `limited` and the live end

@@ -6,6 +6,7 @@ import FabricProtocol
 import FabricStore
 import FabricSync
 import FabricTestScratchTesting
+import FabricWork
 import Testing
 
 /// A member's join that only a room's timeline carries holds the next key share through the production composition
@@ -27,7 +28,8 @@ struct LaggingStateAfterShareRuntimeTests {
 
     /// The account and Bob share the encrypted room and the next share is ready. The stream then delivers the guest's
     /// join in the room's timeline with a `state_after` that lacks it; the next share waits for the complete member
-    /// list, which the send fetches, instead of sharing the key with Bob's phone alone.
+    /// list, which the room's state refresh reads again (the send waits for it), instead of sharing the key with Bob's
+    /// phone alone.
     @Test func aJoinOnlyTheTimelineCarriesHoldsTheNextShareForTheMembers() async throws {
         // Arrange
         let unit = try await RuntimeUnit.make()
@@ -52,8 +54,9 @@ struct LaggingStateAfterShareRuntimeTests {
     /// The same race for the history visibility, from `shared` to `joined` and back: the room's visibility is the
     /// argument's first value and the next share is ready; the stream delivers an `m.room.history_visibility` of the
     /// second value in the room's timeline with a `state_after` that lacks it. The next share waits for the room's state
-    /// refresh instead of deciding with the old visibility whether invited members get the key, and the visibility the
-    /// runtime's room facts give the encryption service (`DataCoreRoomFacts`) is unknown until then.
+    /// refresh instead of deciding with the old visibility whether invited members get the key, the visibility the
+    /// runtime's room facts give the encryption service (`DataCoreRoomFacts`) is unknown until then, and those facts name
+    /// the refresh the sync engine queues for the delta, which a history share waits for (EI 1.30).
     @Test(arguments: [("shared", "joined"), ("joined", "shared")])
     func aHistoryVisibilityOnlyTheTimelineCarriesHoldsTheNextShare(_ stored: String, _ changed: String) async throws {
         // Arrange
@@ -70,6 +73,11 @@ struct LaggingStateAfterShareRuntimeTests {
             through: launch)
         let after = try await Self.preparation(in: launch)
         let visibility = try await launch.write { txn throws(StoreFailure) in try facts.historyVisibility(of: Self.room, in: txn) }
+        let creator = IntentCreator(kinds: await launch.owner.owner.assembly.kinds)
+        let refresh = try await launch.write { txn throws(StoreFailure) in
+            try RefreshRoomStateKind.enqueue(Self.room, creator: creator, trace: TraceID.random(), in: &txn)
+        }
+        let pending = try await launch.write { txn throws(StoreFailure) in try facts.pendingStateRefresh(of: Self.room, in: txn) }
         await launch.quit()
 
         // Assert
@@ -79,6 +87,7 @@ struct LaggingStateAfterShareRuntimeTests {
         }
         #expect(after == .waiting(.membersIncomplete, recheck: .onStoreChange))
         #expect(visibility == .unknown(.partialData))
+        #expect(pending == refresh)
     }
 
     /// What the runtime's encryption service prepares for the next send in the room, in one transaction of the owner's

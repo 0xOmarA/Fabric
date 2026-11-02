@@ -104,6 +104,16 @@ package struct RoomFacts: Sendable {
         return meta.stateCoverage.awaitsRefresh
     }
 
+    /// The live state refresh the room's encryption waits for (`awaitsStateRefresh`), whose snapshot decides the
+    /// recipients and the history visibility again; `nil` when the room waits for none, or when no refresh is live to
+    /// end the wait (one refused by the server), so nothing can wait for it.
+    package func pendingStateRefresh(of room: RoomId, in txn: borrowing WriteTransaction) throws(StoreFailure) -> IntentID? {
+        guard try awaitsStateRefresh(of: room, in: txn) else {
+            return nil
+        }
+        return try RefreshRoomStateKind.live(of: room, in: txn)
+    }
+
     /// The user's own membership, with the inviter of an invite (DC 9.1, 9.2).
     package func ownMembership<T: RoomStateQuerying & ~Copyable>(of room: RoomId, in txn: borrowing T) throws(StoreFailure)
         -> Knowledge<OwnMembershipFact>
