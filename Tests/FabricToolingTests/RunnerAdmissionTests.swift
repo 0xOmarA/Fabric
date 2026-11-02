@@ -272,12 +272,15 @@ struct RunnerAdmissionTests {
         #expect(try fixture.standIns.lines(of: fixture.standIns.swiftLog).isEmpty)
     }
 
-    /// The gate lints with `--gate` against the base first, then admits, then runs every suite of `all`: one exit status.
+    /// The gate lints with `--gate` against the base first (every rule but L6, which runs on the symbol graphs of the
+    /// build right after it), then admits, then runs every suite of `all`: one exit status.
     @Test func gateLintsThenAdmitsThenRunsEverySuite() throws {
         // Arrange
         let fixture = try AdmissionFixture.make(change: .newTest)
         let environment = try fixture.streams(
             repeat: AdmissionIteration.fast(20), contention: AdmissionIteration.fast(5), serial: AdmissionIteration.fast(3))
+        var root = fixture.standIns.repositoryRoot.resolvingSymlinksInPath().path(percentEncoded: false)
+        if root.hasSuffix("/") { root.removeLast() }
 
         // Act
         let run = try fixture.runner(["gate"], environment: environment)
@@ -287,8 +290,9 @@ struct RunnerAdmissionTests {
         // Assert
         #expect(run.status == 0, "\(run.standardError)")
         #expect(try fixture.standIns.lines(of: fixture.standIns.lintLog).map { $0.split(separator: "\t").last.map(String.init) ?? "" }
-            == ["--gate --base develop"])
-        #expect(order.first == "lint" && order.filter { $0 == "lint" }.count == 1)
+            .map { $0.replacingOccurrences(of: root, with: "<root>") }
+            == ["--gate --base develop --skip-rules L6", "--rules L6 --symbol-graphs <root>/.build/symbolgraphs"])
+        #expect(order.first == "lint" && order.filter { $0 == "lint" }.count == 2)
         #expect(calls.count == 3 + 9)
         #expect(calls.prefix(3).allSatisfy { $0.contains("--maximum-repetitions") })
         #expect(calls.dropFirst(3).allSatisfy { !$0.contains("--maximum-repetitions") })
