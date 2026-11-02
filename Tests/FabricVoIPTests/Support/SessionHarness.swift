@@ -37,9 +37,14 @@ struct SessionHarness {
         await registry.fireDueTimers()
     }
 
-    /// Delivers a call event of `room` sent by `sender`.
-    func remote(_ type: String, _ content: JSONValue, from sender: UserId = bob, in room: RoomId, age: Knowledge<EventAge> = .unknown(.notReportedByServer)) async {
-        await registry.receive(Signals.decode(type, content, from: sender), in: room, age: age)
+    /// Delivers a call event of `room` sent by `sender`, received `sinceReceipt` ago in a room of `joinRule`.
+    func remote(
+        _ type: String, _ content: JSONValue, from sender: UserId = bob, in room: RoomId,
+        age: Knowledge<EventAge> = .unknown(.notReportedByServer), sinceReceipt: Duration = .zero,
+        joinRule: InviteJoinRule = .notPublic
+    ) async {
+        await registry.receive(
+            Signals.decode(type, content, from: sender), in: room, age: age, sinceReceipt: sinceReceipt, joinRule: joinRule)
     }
 
     /// The phase of `room`'s live session, `nil` when it has none.

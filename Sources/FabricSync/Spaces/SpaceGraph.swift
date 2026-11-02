@@ -8,8 +8,8 @@ package import FabricStore
 /// space, or leaving, changes its child edges). For each room named by a dirty scope it recomputes the edges
 /// that can involve the room (`SpaceEdges.pairs`), then the closure of every joined space whose edges changed
 /// and of the spaces above it. The closure is a breadth-first walk over displayed edges with a visited set,
-/// so a cycle (A child of B, B child of A) ends instead of looping (`spaceCycleDoesNotHang`), bounded by the
-/// space's size and capped at `depthLimit` levels.
+/// so a cycle (A child of B, B child of A) ends instead of looping, reading each space's edges once
+/// (`spaceCycleReadsEachSpaceEdgeOnce`), bounded by the space's size and capped at `depthLimit` levels.
 ///
 /// ```swift
 /// let registry = try ProjectionRegistry([RoomSummary(...), RoomListOrder(), SpaceGraph()])
@@ -90,12 +90,29 @@ package struct SpaceGraph: Projection {
 
     /// The descendants of `space` with their depth: a breadth-first walk over displayed edges with a visited
     /// set, at most `depthLimit` levels; empty for a room that is not a joined space.
-    static func closure<Store: SummaryReading & ~Copyable>(of space: RoomNid, in store: borrowing Store) throws(StoreFailure)
+    package static func closure<Store: SummaryReading & ~Copyable>(of space: RoomNid, in store: borrowing Store) throws(StoreFailure)
         -> [RoomNid: Int64]
     {
         guard try store.query(SpaceRoomQuery.ofRoom, space).first?.isJoinedSpace == true else {
             return [:]
         }
+        return try walk(from: space) { node throws(StoreFailure) in try displayedChildren(of: node, in: store) }
+    }
+
+    /// The children `node`'s displayed edges name, read from its stored edges (one `SpaceEdgeQuery.ofParent` read).
+    package static func displayedChildren<Store: SummaryReading & ~Copyable>(of node: RoomNid, in store: borrowing Store)
+        throws(StoreFailure) -> [RoomNid]
+    {
+        try store.query(SpaceEdgeQuery.ofParent, node).filter(\.isDisplayed).map(\.child)
+    }
+
+    /// The breadth-first walk of `closure(of:in:)` below `space`, reading each node's children through `children`.
+    ///
+    /// A node enters the frontier only the first time it is reached, so each node's children are read at most once
+    /// and a cycle ends the walk instead of looping; the walk reads no node below level `depthLimit`.
+    package static func walk(from space: RoomNid, children: (RoomNid) throws(StoreFailure) -> [RoomNid]) throws(StoreFailure)
+        -> [RoomNid: Int64]
+    {
         var depths: [RoomNid: Int64] = [:]
         var visited: Set<RoomNid> = [space]
         var frontier = [space]
@@ -104,9 +121,9 @@ package struct SpaceGraph: Projection {
             depth += 1
             var next: [RoomNid] = []
             for node in frontier {
-                for edge in try store.query(SpaceEdgeQuery.ofParent, node) where edge.isDisplayed && visited.insert(edge.child).inserted {
-                    depths[edge.child] = depth
-                    next.append(edge.child)
+                for child in try children(node) where visited.insert(child).inserted {
+                    depths[child] = depth
+                    next.append(child)
                 }
             }
             frontier = next

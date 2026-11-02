@@ -43,7 +43,7 @@ import Testing
         await invite.reporter.report(.delivered(try EventId("$invite:fabric.test")))
         await registry.receive(
             Signals.decode("m.call.answer", CallContent.answer(call.call.rawValue, party: "BOBONE"), from: SessionHarness.bob), in: room,
-            age: .unknown(.notReportedByServer))
+            age: .unknown(.notReportedByServer), sinceReceipt: .zero, joinRule: .notPublic)
         await registry.deliver(.connection(.connected), from: media)
         let connected = await registry.sessions().first?.phase
         let whileConnected = await registry.activity()

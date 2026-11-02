@@ -11,7 +11,7 @@ import Testing
 /// "Search older messages on the server" in the search results (ES 1.8.11, DC 14.9, SEARCH-08) over a real account
 /// store, with a server source that stores its page's message as the account runtime's islands do.
 @MainActor
-@Suite(.serialized, .scratchDirectory, .timeLimit(.minutes(1)))
+@Suite(.serialized, .scratchDirectory)
 struct SearchServerResultsTests {
     /// Results of a room whose older history is not stored show the server button; pressing it lists the older
     /// message the server returned, labelled "From the server", and the button goes once the server has no more pages.

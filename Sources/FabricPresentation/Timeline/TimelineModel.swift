@@ -225,6 +225,18 @@ package final class TimelineModel: Observable {
         tasks.count + query.runningTasks
     }
 
+    /// The tasks the model's rows query owns: its listener and any running read.
+    package var queryTasks: Int {
+        query.runningTasks
+    }
+
+    /// Returns once the rows query owns at most `limit` tasks (its reads handed back), or when the calling task is
+    /// cancelled (tests).
+    @discardableResult
+    package func untilQueryRunning(atMost limit: Int) async -> TasksWaitEnd {
+        await query.untilRunning(atMost: limit)
+    }
+
     /// The view's top came near the window's top: fill a gap, grow the window, or move it toward older rows.
     package func loadOlder() {
         guard case .loaded(let loaded) = storedContent else {

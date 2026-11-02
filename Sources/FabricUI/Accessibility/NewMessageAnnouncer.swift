@@ -62,6 +62,14 @@ package final class NewMessageAnnouncer {
         }
     }
 
+    /// Returns once the deferred announcement scheduled now, if any, has been made (or its timer was cancelled with
+    /// the announcer), at once when none is scheduled. A test moves its clock past the interval and awaits this, then
+    /// reads what was announced: an announcer whose timer woke and announced nothing fails the assertion at once
+    /// instead of leaving the test waiting for an announcement that never comes.
+    package func settled() async {
+        await tasks.settled()
+    }
+
     /// Announces what is pending now and starts a new interval.
     private func announcePending(at now: ContinuousClock.Instant) {
         guard let text = pending.announcement(), let source else {

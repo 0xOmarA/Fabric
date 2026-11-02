@@ -45,7 +45,7 @@ struct RegistrationTermsTests {
         let model = composed.model
         let stages = composed.stages
         model.register(username: "ada", password: "pw", confirmation: "pw")
-        await awaitCondition { Self.isAcceptingTerms(stages.state) || Self.hasFailed(model.state) }
+        await model.awaitAsking(stages)
 
         // Act
         stages.setAccepted("privacy_policy", true)
@@ -53,7 +53,7 @@ struct RegistrationTermsTests {
         let early = (state: stages.state, requests: server.registerBodies.count)
         stages.setAccepted("terms_of_service", true)
         stages.acceptTerms()
-        await awaitCondition { Self.hasEnded(model.state) || stages.state != .idle }
+        await model.settledOrAsking(stages)
         let end = model.state
 
         // Assert
@@ -87,7 +87,7 @@ struct RegistrationTermsTests {
 
         // Act
         model.register(username: "ada", password: "pw", confirmation: "pw")
-        await awaitCondition { Self.hasFailed(model.state) || stages.state != .idle }
+        await model.settledOrAsking(stages)
         let end = model.state
         let sheet = stages.state
 
@@ -99,29 +99,6 @@ struct RegistrationTermsTests {
         #expect(server.registerBodies.count == 1)
     }
 
-    /// Whether the sheet shows the terms stage.
-    private static func isAcceptingTerms(_ state: UIAStageState) -> Bool {
-        if case .acceptingTerms = state {
-            return true
-        }
-        return false
-    }
-
-    /// Whether the form shows a failure.
-    private static func hasFailed(_ state: RegistrationFormState) -> Bool {
-        if case .filling(.some) = state {
-            return true
-        }
-        return false
-    }
-
-    /// Whether the registration ended, created or failed.
-    private static func hasEnded(_ state: RegistrationFormState) -> Bool {
-        if case .completed = state {
-            return true
-        }
-        return hasFailed(state)
-    }
 }
 
 /// The registration form and the stage sheet it routes stages to.

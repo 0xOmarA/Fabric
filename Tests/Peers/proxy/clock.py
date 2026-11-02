@@ -8,12 +8,42 @@ the Python peers that reads or waits on real time (lint L28, docs/TESTING.md sec
 Waits are deadlines (``sleep_until``), not durations: a loop that waits for step k at ``start + k * step`` is due
 at once when the clock is already past it, so one ``advance`` releases every step that came due during it, where a
 loop of relative sleeps would release one step per advance.
+
+**Server time on the virtual clock.** A listener may answer the times a server's answers carry from its virtual clock
+(``set_server_time``): the ``Date`` header (``http_date``: the whole second the listener opened at plus the virtual
+seconds since) and ``unsigned.age`` (``age_milliseconds``). An event's age is the virtual time that passed since it
+was sent, found through a **checkpoint table**: every advance records the wall-clock millisecond from which it counts
+(its boundary) and the virtual time it reached. An event whose ``origin_server_ts`` (the server's wall clock, the same
+machine's) is before the first boundary was sent at virtual time 0; otherwise at the virtual time of the last
+checkpoint whose boundary is not after it. Real time between advances counts as zero, so an event held for 90 virtual
+seconds is 90 seconds old however long the machine took. An advance waits for the wall clock to enter the next
+millisecond before it records its boundary (at most one millisecond, the only real wait of the proxy that is not a
+``RealClock`` sleep), so an event the server stamped before the advance began is before the boundary and one it
+stamped after the advance was answered is not, even within the millisecond the advance began in.
 """
 
 import asyncio
+import bisect
+import email.utils
 import heapq
 import itertools
 import time
+
+
+class WallClock:
+    """The machine's wall clock in whole milliseconds, which tuwunel stamps ``origin_server_ts`` with."""
+
+    def now_milliseconds(self):
+        return time.time_ns() // 1_000_000
+
+    def enter_next_millisecond(self):
+        """Waits until the wall clock is in the millisecond after the current one and returns that millisecond."""
+        boundary = time.time_ns() // 1_000_000 + 1
+        while True:
+            remaining = boundary * 1_000_000 - time.time_ns()
+            if remaining <= 0:
+                return boundary
+            time.sleep(remaining / 1_000_000_000)
 
 
 class RealClock:
@@ -26,6 +56,13 @@ class RealClock:
 
     def now(self):
         return time.monotonic()
+
+    def http_date(self):
+        """The ``Date`` a server would send now."""
+        return email.utils.formatdate(time.time(), usegmt=True)
+
+    def age_milliseconds(self, origin_server_ts):
+        raise ValueError("ages from the clock need the virtual clock; open the listener with clock virtual")
 
     async def sleep(self, seconds):
         await self.sleep_until(self.now() + seconds)
@@ -57,11 +94,17 @@ class VirtualClock:
 
     kind = "virtual"
 
-    def __init__(self, on_change=None):
+    def __init__(self, on_change=None, wall=None):
         self._now = 0
         self._sequence = itertools.count()
         self._waiters = []
         self._on_change = on_change or (lambda: None)
+        self._wall = wall or WallClock()
+        # The whole second the clock started at, which ``http_date`` counts from.
+        self._epoch_seconds = self._wall.now_milliseconds() // 1000
+        # The checkpoint table: the boundaries of the advances in increasing order and the virtual times they reached.
+        self._boundaries = []
+        self._reached = []
 
     def now(self):
         return self._now / 1000
@@ -84,11 +127,15 @@ class VirtualClock:
             self._on_change()
 
     def advance(self, seconds):
-        """Moves the clock and releases, in (deadline, registration) order, every sleeper whose deadline came."""
+        """Moves the clock, records the advance's checkpoint (none for a zero step, which moves nothing) and releases,
+        in (deadline, registration) order, every sleeper whose deadline came."""
         step = round(seconds * 1000)
         if step < 0:
             raise ValueError("the virtual clock cannot go back")
-        self._now += step
+        if step > 0:
+            self._now += step
+            self._boundaries.append(self._wall.enter_next_millisecond())
+            self._reached.append(self._now)
         while self._waiters and self._waiters[0][0] <= self._now:
             _, _, future = heapq.heappop(self._waiters)
             if not future.done():
@@ -105,3 +152,23 @@ class VirtualClock:
         """Milliseconds from now to the earliest sleeper's deadline, ``None`` when nothing sleeps."""
         live = self._live()
         return max(live[0] - self._now, 0) if live else None
+
+    def http_date(self):
+        """The ``Date`` of now on this clock: the second it started at plus the whole virtual seconds since."""
+        return email.utils.formatdate(self._epoch_seconds + self._now // 1000, usegmt=True)
+
+    def sent_at(self, origin_server_ts):
+        """The virtual time, in milliseconds, at which an event stamped ``origin_server_ts`` was sent."""
+        index = bisect.bisect_right(self._boundaries, origin_server_ts)
+        return self._reached[index - 1] if index else 0
+
+    def age_milliseconds(self, origin_server_ts):
+        """The virtual time that passed since an event stamped ``origin_server_ts`` was sent."""
+        return self._now - self.sent_at(origin_server_ts)
+
+    def checkpoints(self):
+        """The checkpoint table, oldest first: how many advances it holds is how many moved the clock."""
+        return [
+            {"boundary_milliseconds": boundary, "virtual_milliseconds": reached}
+            for boundary, reached in zip(self._boundaries, self._reached)
+        ]

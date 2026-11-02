@@ -259,9 +259,6 @@ Tests/FabricSystemTests/PN/CatchUpSystemTests.swift:eventually#2  # S-CATCHUP: e
 Tests/FabricSystemTests/PN/CatchUpSystemTests.swift:eventually#3  # S-CATCHUP: eventually poll
 Tests/FabricSystemTests/PN/DecryptionNotificationSystemTests.swift:eventually-finds#1  # S-CATCHUP: eventuallyFinds poll
 Tests/FabricSystemTests/PN/FocusReceiptSystemTests.swift:eventually#1  # S-IDLE-RESIDUE: eventually poll
-Tests/FabricSystemTests/PN/HandoverNotificationSystemTests.swift:eventually#1  # CR-NOTIFY: eventually poll
-Tests/FabricSystemTests/PN/HandoverNotificationSystemTests.swift:eventually#2  # CR-NOTIFY: eventually poll
-Tests/FabricSystemTests/PN/HandoverNotificationSystemTests.swift:eventually#3  # CR-NOTIFY: eventually poll
 Tests/FabricSystemTests/PN/HealthSystemTests.swift:eventually#1  # S-IDLE-RESIDUE: eventually poll
 Tests/FabricSystemTests/PN/HealthSystemTests.swift:eventually#2  # S-IDLE-RESIDUE: eventually poll
 Tests/FabricSystemTests/PN/HealthSystemTests.swift:eventually-finds#1  # S-IDLE-RESIDUE: eventuallyFinds poll
@@ -295,9 +292,7 @@ Tests/FabricSystemTests/PN/Support/StoreRows.swift:eventually#1  # S-IDLE-RESIDU
 Tests/FabricSystemTests/PN/Support/SyncGate.swift:eventually#1  # S-IDLE-RESIDUE: eventually poll
 Tests/FabricSystemTests/PN/Support/SyncGate.swift:eventually#2  # S-IDLE-RESIDUE: eventually poll
 Tests/FabricUITests/Budget/ComposerBudgetSupport.swift:yield-loop#1  # P-LATENCY-UI: Task.yield loop
-Tests/FabricUITests/Support/StateAwaiting.swift:yield-loop#1  # U-UI-WAITS: Task.yield loop
 Tests/FabricUITests/Timeline/TimelineBudgetTests.swift:yield-loop#1  # P-LATENCY-UI: Task.yield loop
-Tests/FabricUITests/Timeline/TimelineRoomCapabilitiesTests.swift:yield-loop#1  # U-UI-WAITS: Task.yield loop
 Tests/FabricWorkTests/EngineBacklogTests.swift:eventually#1  # U-WORK: eventually poll
 Tests/FabricWorkTests/EngineBacklogTests.swift:eventually#2  # U-WORK: eventually poll
 Tests/FabricWorkTests/EngineBacklogTests.swift:eventually#3  # U-WORK: eventually poll
