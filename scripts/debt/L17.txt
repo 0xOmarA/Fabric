@@ -221,14 +221,6 @@ Tests/FabricNotifyTests/Support/ReductionWorkload.swift:clock-now#2  # U-NOTIFY:
 Tests/FabricPlatformTests/Logs/LogExportTests.swift:clock-now#1  # U-MISC: real clock read
 Tests/FabricPlatformTests/Logs/LogExportTests.swift:clock-now#2  # U-MISC: real clock read
 Tests/FabricPlatformTests/Logs/LogExportTests.swift:task-sleep#1  # U-MISC: Task.sleep
-Tests/FabricPlatformTests/Support/PlatformChild.swift:clock-now#1  # C-AGENT: real clock read
-Tests/FabricPlatformTests/Support/PlatformChild.swift:clock-now#2  # C-AGENT: real clock read
-Tests/FabricPlatformTests/Support/PlatformChild.swift:clock-now#3  # C-AGENT: real clock read
-Tests/FabricPlatformTests/Support/PlatformChild.swift:clock-now#4  # C-AGENT: real clock read
-Tests/FabricPlatformTests/Support/PlatformChild.swift:task-sleep#1  # C-AGENT: Task.sleep
-Tests/FabricPlatformTests/Support/PlatformChild.swift:task-sleep#2  # C-AGENT: Task.sleep
-Tests/FabricPlatformTests/Support/PlatformChildProcess.swift:date#1  # C-AGENT: Date()
-Tests/FabricPlatformTests/Support/StreamCollection.swift:task-sleep#1  # C-AGENT: Task.sleep
 Tests/FabricPushTests/GlobMatcherBudgetTests.swift:clock-construction#1  # P-STORE-COUNTS: real clock constructed
 Tests/FabricRichTextTests/LinkScannerTests.swift:clock-construction#1  # U-MISC: real clock constructed
 Tests/FabricRuntimeTests/Backup/BackupVersionChangeBudgetTests.swift:clock-construction#1  # U-RT-STORE: real clock constructed

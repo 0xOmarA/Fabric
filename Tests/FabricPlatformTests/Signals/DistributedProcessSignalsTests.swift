@@ -53,7 +53,7 @@ struct DistributedProcessSignalsTests {
         for signal in signals {
             parent.post(signal)
         }
-        let answer = await StreamCollection.collect(1, from: answers, within: .seconds(60))
+        let answer = await StreamCollection.collect(1, from: answers)
         let written = try await child.marker(SignalEcho.receivedMarker)
         await child.finish()
 
