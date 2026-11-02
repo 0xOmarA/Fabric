@@ -26,7 +26,7 @@ struct NotificationGapFillTests {
         let requestsBefore = await fixture.server.requests(.messages).count
 
         // Act
-        let outcome = await fixture.run(intent)
+        let outcome = try await fixture.run(intent)
         let shape = try await fixture.shape()
 
         // Assert
@@ -67,7 +67,7 @@ struct NotificationGapFillTests {
         try await fixture.applySync(try room.sync(since: 61, limit: 10, epoch: 1))
         let appended = try await fixture.shape()
         let gap = try #require(appended.gaps.last?.id)
-        let fill = await fixture.run(try await fixture.createGapFill(gap))
+        let fill = try await fixture.run(try await fixture.createGapFill(gap))
         let filled = try await fixture.shape()
 
         // Assert
@@ -113,7 +113,7 @@ struct NotificationGapFillTests {
         }
         let before = try await fixture.read { snapshot throws(StoreFailure) in try ResidueRows(roomID, user: PaginationFixture.me, in: snapshot) }
         let gap = try #require(try await fixture.shape().gaps.last?.id)
-        let fill = await fixture.run(try await fixture.createGapFill(gap))
+        let fill = try await fixture.run(try await fixture.createGapFill(gap))
         let after = try await fixture.read { snapshot throws(StoreFailure) in try ResidueRows(roomID, user: PaginationFixture.me, in: snapshot) }
         let key = try #require(try await fixture.read { snapshot throws(StoreFailure) in try snapshot.query(MainKeyProbe.ofEvent, read.rawValue).first })
 
@@ -136,7 +136,7 @@ struct NotificationGapFillTests {
         let intent = try await fixture.createGapFill(gap)
 
         // Act
-        let outcome = await fixture.run(intent)
+        let outcome = try await fixture.run(intent)
         let fill = try await fixture.fill(of: gap)
 
         // Assert
@@ -200,21 +200,22 @@ struct NotificationGapFillTests {
         await fixture.server.hold(.messages)
 
         // Act
-        async let delayed = controller.paginate(.visibleGap(gap, targetVisibleItems: target))
-        try await waitUntil { await fixture.server.waiting(.messages) == 1 }
-        let fill = await fixture.run(try await fixture.createGapFill(gap))
+        let delayed = Task { await controller.paginate(.visibleGap(gap, targetVisibleItems: target)) }
+        await fixture.server.awaitHeld(.messages, count: 1)
+        let fill = try await fixture.run(try await fixture.createGapFill(gap))
         await fixture.server.release(.messages)
-        let discarded = await delayed
+        let discarded = await delayed.value
         let afterDiscard = try await fixture.shape()
         let other = try await PaginationFixture.make(try ServerRoom(tag: "dm", head: 31))
         try await other.createRoom()
         try await other.applySync(try other.room.sync(since: nil, limit: 10, epoch: 1))
         let otherGap = try #require(try await other.shape().gaps.first?.id)
         await other.server.hold(.messages)
-        async let held = other.controller.paginate(.visibleGap(otherGap, targetVisibleItems: target))
-        try await waitUntil { await other.server.waiting(.messages) == 1 }
+        let otherController = other.controller
+        let held = Task { await otherController.paginate(.visibleGap(otherGap, targetVisibleItems: target)) }
+        await other.server.awaitHeld(.messages, count: 1)
         await other.server.release(.messages)
-        let applied = await held
+        let applied = await held.value
         let afterApply = try await other.shape()
 
         // Assert
