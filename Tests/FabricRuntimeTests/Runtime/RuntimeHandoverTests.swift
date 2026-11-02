@@ -100,10 +100,13 @@ struct RuntimeHandoverTests {
         #expect(!afterTheHandOver.senders.contains(.agent))
     }
 
-    /// The agent owns and syncs; the app asks it to yield and owns, then quits, and the agent standing by owns again: the
-    /// server's record of every `/sync` start and end never shows two open at once, the senders take turns agent, app,
-    /// agent (the standing-by agent sends none while the app owns), and every request that started has ended once both
-    /// processes quit (C12, backbone 2.6, 3.3).
+    /// The agent owns and syncs; the app launches and asks it to yield, and the request reaches the agent only once the
+    /// app has settled behind the agent's lease (`observing(.waitingForYield)`; a lease that let both take the lock would
+    /// have it owning instead, its `/sync` open beside the agent's long poll). Then the app owns, quits, and the agent
+    /// standing by owns again: the server's record of every `/sync` start and end never shows two open at once, the
+    /// senders take turns agent, app, agent (the standing-by agent sends none while the app owns), and every request that
+    /// started has ended once both processes quit (C12, backbone 2.6, 3.3). The test takes the app's role lock only once
+    /// the agent settled, so no probe of the agent's (`RoleLock.isAppRunning`, a momentary shared lock) is under way.
     @Test func atMostOneSyncIsOpenAtEveryStepOfAHandOverAndBack() async throws {
         // Arrange
         let time = ManualTimeSource()
@@ -111,16 +114,21 @@ struct RuntimeHandoverTests {
         let account = try await unit.signIn()
         try await unit.writeAsOwner(of: account.key) { txn throws(StoreFailure) in try txn.setLifecycle(.initialized) }
         let agent = try unit.processRuntime()
-        let app = try ProcessRuntime(environment: unit.otherProcess(role: .app), agentStatus: .none, logouts: unit.logouts)
+        let hold = SignalHold()
+        let app = try ProcessRuntime(environment: unit.otherProcess(role: .app, signals: .held(hold)), agentStatus: .none, logouts: unit.logouts)
         let agentStates = OwnershipRecorder(agent.coordinator, account: account.key)
         let appStates = OwnershipRecorder(app.coordinator, account: account.key)
         let agentRunning = time.activity.root("test.agent") { await agent.run() }
         await agentStates.waitForOwning()
         await unit.server.waitForSyncs(from: .agent, count: 1)
+        await time.settle()
         let appLock = try #require(await RoleLock.acquireApp(unit.paths, retryFor: .zero, time: time.timeSource).heldLock)
 
         // Act
         let appRunning = time.activity.root("test.app") { await app.run() }
+        await appStates.waitFor { $0 == .observing(.waitingForYield) || $0.isOwning }
+        await time.settle()
+        hold.release()
         await appStates.waitForOwning()
         await unit.server.waitForSyncs(from: .app, count: 1)
         let toTheApp = unit.server.syncTraffic

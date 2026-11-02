@@ -130,7 +130,8 @@ final class RuntimeUnit: Sendable {
     /// published an account's sealing key there. Its requests reach the server as the process of `role`
     /// (`ProcessSender`), so the server's sync record tells the two processes apart. Its signals are the unit's unless
     /// `signals` cuts them off: then neither process hears the other's, as with an owner frozen by `SIGSTOP`, which
-    /// handles no `yieldRequested` (PN 1.3.3).
+    /// handles no `yieldRequested` (PN 1.3.3). A `held` link keeps its posts from both processes until the test
+    /// releases the hold, so the test chooses the moment the unit's process hears them.
     func otherProcess(role: RuntimeRole, signals link: UnitSignalLink = .shared) -> RuntimeEnvironment {
         let base = environment
         let board = HealthBoard()
@@ -138,6 +139,7 @@ final class RuntimeUnit: Sendable {
             switch link {
             case .shared: base.signals
             case .cutOff: LoopbackSignals(platform: RecordedPlatform())
+            case .held(let hold): HeldSignals(base: base.signals, hold: hold)
             }
         let network = RuntimeNetwork(
             sender: ProcessSender(server: server, role: role), transfers: base.network.transfers, bytes: base.network.bytes,
@@ -303,6 +305,10 @@ enum UnitSignalLink: Sendable {
     case shared
     /// The other process has signals of its own: neither hears the other's (an owner frozen by `SIGSTOP`).
     case cutOff
+    /// The other process hears the unit's posts at once, and its own posts reach both processes only once the test
+    /// releases `hold`, in the order they were made: a notification the center has not delivered yet. A test reads what
+    /// the other process did before the unit's process heard its `yieldRequested`.
+    case held(SignalHold)
 }
 
 /// Where a unit's process runtime reads its account set.
