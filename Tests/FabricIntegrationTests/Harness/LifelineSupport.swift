@@ -34,23 +34,32 @@ enum LeftoverProcesses {
         }
     }
 
-    /// `parent` and every process below it, from one `ps` listing of every process's parent (one tool run however
-    /// deep the tree, where a `pgrep -P` per level ran one per process).
+    /// `parent` and every process below it, from the kernel's lists of each process's children (no `ps` spawned).
     static func tree(of parent: Int32) -> [Int32] {
-        var children: [Int32: [Int32]] = [:]
-        for line in lines("/bin/ps", ["-ax", "-o", "pid=,ppid="]) {
-            let fields = line.split(separator: " ").compactMap { Int32($0) }
-            if fields.count == 2 {
-                children[fields[1], default: []].append(fields[0])
-            }
-        }
         var found: [Int32] = []
         var pending = [parent]
         while let next = pending.popLast() {
             found.append(next)
-            pending.append(contentsOf: children[next] ?? [])
+            pending.append(contentsOf: ProcessForkWatch.children(of: next))
         }
         return found
+    }
+
+    /// `wrapped` and every process below it, once each child of `wrapped` has a child of its own: the lifeline
+    /// wrapper's reader and the reader's `cat`, for a program that starts no process of its own (every program of the
+    /// lifeline self-tests).
+    ///
+    /// The wrapper forks the reader before it prints a line or replaces itself with the program, so the reader is
+    /// listed by the time the test saw the program's line; the reader forks `cat` on its own schedule, which a loaded
+    /// machine can delay past that line, so the count waits for the reader's fork as a kernel event.
+    static func lifelineTree(of wrapped: Int32) async throws -> [Int32] {
+        for reader in ProcessForkWatch.children(of: wrapped) {
+            let outcome = await ProcessForkWatch.firstChild(of: reader)
+            guard outcome == .forked else {
+                throw LifelineStateFailure.readerWithoutChild(outcome)
+            }
+        }
+        return tree(of: wrapped)
     }
 
     /// Deletes `folder` when `clean` says the test left nothing running in it, unless `FABRIC_KEEP_RUN_DIRS=1`

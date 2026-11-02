@@ -1,19 +1,22 @@
+import FabricTestScratch
+import FabricTestScratchTesting
 import Foundation
 import Testing
 
 import FabricTestHarness
 
 /// Tests of the APFS disk image used for disk-full scenarios (ES 1.13.5).
+@Suite(.scratchDirectory)
 struct DiskImageTests {
     /// One image's whole life: a clone of the process's formatted template mounts; exhausting the volume makes the next
     /// write fail with "no space left" after a ballast of more than half the volume; releasing the ballast makes writes
     /// work again, and what was written before survives both; detaching unmounts the volume (a file on it is no longer
-    /// there) and removes the image file.
+    /// there) and removes the image file. The image lives in a scratch folder of the test, so nothing waits for the
+    /// shared pool.
     @Test func clonedImageFillsUpRecoversAndLeavesNothingOnceDetached() async throws {
         // Arrange
         let size = 16 * 1024 * 1024
-        let directory = try await HarnessPool.shared.allocateDirectory(suite: "disk-image")
-        let image = try DiskImage.create(in: directory, size: size)
+        let image = try DiskImage.create(in: try TestScratch.newFolder(named: "disk-image"), size: size)
         defer { image.detach() }
         let keep = image.mountPoint.appending(path: "kept.bin")
         let payload = Data(repeating: 0xAB, count: 4096)

@@ -9,9 +9,10 @@ import FabricJSON
 struct TuwunelInstanceTests {
     /// An instance cloned from the variant's template (built on first use) is a working server: it answers
     /// `/versions` with the versions it speaks, registers through raw UIA, and the token works, as the server's answer
-    /// to who it belongs to shows. How fast it starts is no test's oracle (owner decision 18).
+    /// to who it belongs to shows. How fast it starts is no test's oracle (owner decision 18). The slot is the test's
+    /// own, as in every server test of this suite, so none waits behind the shared pool's starts.
     @Test func registeredUserAuthenticatesAsItself() async throws {
-        try await TuwunelInstance.withInstance(InstanceVariant(suite: "registration")) { instance in
+        try await TuwunelInstance.withInstance(InstanceVariant(suite: "registration"), using: await Self.ownSlot()) { instance in
             // Arrange
             let alice = try await instance.registerUser(prefix: "alice")
 
@@ -33,7 +34,7 @@ struct TuwunelInstanceTests {
 
     /// The first user of a variant with an admin room is its admin and sees the admin room as joined.
     @Test func firstUserOfAdminRoomVariantJoinsTheAdminRoom() async throws {
-        try await TuwunelInstance.withInstance(InstanceVariant(suite: "admin")) { instance in
+        try await TuwunelInstance.withInstance(InstanceVariant(suite: "admin"), using: await Self.ownSlot()) { instance in
             // Arrange
             let admin = try await instance.admin()
 
@@ -72,7 +73,7 @@ struct TuwunelInstanceTests {
     /// A variant that must know its URL before it starts binds a port the harness reserved.
     @Test func reservedPortInstanceAnswersOnTheReservedPort() async throws {
         try await TuwunelInstance.withInstance(
-            InstanceVariant(suite: "reserved", listening: .reserved)
+            InstanceVariant(suite: "reserved", listening: .reserved), using: await Self.ownSlot()
         ) { instance in
             // Arrange
             let port = instance.baseURL.port
@@ -137,5 +138,11 @@ struct TuwunelInstanceTests {
         // Assert
         #expect(reported == .body(failure))
         #expect(heldSlots == 0)
+    }
+
+    /// A slot of a one-slot pool of the calling test's own: the server it starts counts against no other test's pool,
+    /// and no other test's start delays it. `withInstance` releases it when the instance stops.
+    private static func ownSlot() async -> PoolSlot {
+        await HarnessPool(environment: HarnessEnvironment(variables: ["FABRIC_MAX_SERVERS": "1"])).acquire()
     }
 }

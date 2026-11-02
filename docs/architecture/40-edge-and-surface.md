@@ -4574,14 +4574,18 @@ lifeline's real-kill test watches the dead child's processes with
 server through `TuwunelLauncher` and two scripted peers through `PythonPeer`,
 the harness's own launch paths, so it runs well under a second, while
 tuwunel's own end at a closed lifeline is the launch-time lifeline test's. It
-is the lifeline's only real kill (lint L25, tag `harness:`). A command to a
+is the lifeline's only real kill (lint L25, tag `harness:`). The lifeline
+self-tests count what a wrapper started only once its reader has forked `cat`:
+`ProcessForkWatch` registers a `kqueue` `NOTE_FORK` on the reader, then lists
+its children (`proc_listchildpids`), so a fork before the registration shows
+in the list and one after it wakes the wait. A command to a
 peer whose input refuses the write (it died, or its input was closed) fails
 with the peer's exit, awaited, never with the failed write, so a kill and the
 next command fail the same way in either order. These calls live in the BB 1.6
 island `KernelCallsIsland.swift`. Short tools (`check_spec.py`, `shasum`) run
 through the asynchronous `CommandRunner`, which holds no thread while they run;
 only `DiskImage` and `OpenVolumeFiles`, called where nothing can be awaited (an
-exit hook, initialisers), spawn `hdiutil` and `lsof` synchronously
+exit hook, initialisers), spawn `diskutil`, `hdiutil` and `lsof` synchronously
 (`BlockingCommand`). A hang is caught by the test's guard, which names what
 the wait was for. A test with a `.timeLimit` that starts
 servers carries `.reservedServerSlots(n)` beside it: the trait builds the
@@ -4869,10 +4873,12 @@ order, sealed columns through the store's decoder, `PRAGMA integrity_check`)
 must be equal, and the killed store's successor must find what it expects. The
 child is awaited through its termination handler; nothing polls a marker or a
 deadline.
-`DiskImage` (64 MB APFS image through `hdiutil`, no root) for disk-full tests:
-each size is formatted once per test process (`DiskImageTemplates`) and every
-image is a `clonefile(2)` copy of that template, attached in a fraction of the
-format's second;
+`DiskImage` (64 MB APFS image, no root) for disk-full tests: each size is
+formatted once per test process with `diskutil image create blank`
+(`DiskImageTemplates`; about half a second, where `hdiutil create` never
+returns in under a second) and every image is a `clonefile(2)` copy of that
+template, attached and detached with `hdiutil` (a few tenths of a second each,
+more while other processes use the system's disk daemons);
 `FixtureHTTP` (Python) serving a folder on 127.0.0.1: OpenGraph pages for URL
 previews, and the answers of an application service under
 `/_matrix/app/v1/thirdparty/...` for a registered bridge (1.13.1); it reports

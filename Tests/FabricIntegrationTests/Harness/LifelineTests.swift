@@ -170,10 +170,12 @@ import Testing
 
     /// Closing the lifeline ends the process whatever state it is in, and with it every process the wrapper started
     /// (its lifeline reader and the reader's `cat`): a wrapper held before it replaced itself with the program, a
-    /// program held before it installed its signal handlers, a program stopped with `SIGSTOP`, and a commands peer at
-    /// the end of its input. Each state is reached as an event (the process printed the line it prints just before it
-    /// blocks on a named pipe nobody writes to, or the kernel reported it stopped), not after a pause; a program that
-    /// never got past the pipe shows it by the marker file it would have written. The real kill of a whole test
+    /// program held before it installed its signal handlers, a program with a `SIGTERM` handler stopped with `SIGSTOP`
+    /// (which only the wrapper's `SIGCONT` lets run its handler before the `SIGKILL` after the grace), and a commands
+    /// peer at the end of its input. Each state is reached as an event (the process printed the line it prints just
+    /// before it blocks on a named pipe nobody writes to, or the kernel reported it stopped), not after a pause, and
+    /// the processes are counted once the reader has forked its `cat` (a kernel event too); a program that never got
+    /// past the pipe shows it by the marker file it would have written. The real kill of a whole test
     /// process is `crashedTestLeavesNoServerOrPeer`'s, and a program that ignores termination is
     /// `programIgnoringTerminationEndsWithSigkillOnceItsLifelineCloses`'s.
     @Test(arguments: LifelineState.allCases)
@@ -184,7 +186,7 @@ import Testing
         let marker = folder.appending(path: "program-ran", directoryHint: .notDirectory)
         let process = try ManagedProcess.launch(state.spec(in: folder, pipe: pipe, marker: marker))
         try await state.reach(process)
-        let started = LeftoverProcesses.tree(of: process.processIdentifier)
+        let started = try await LeftoverProcesses.lifelineTree(of: process.processIdentifier)
 
         // Act
         process.closeInput()
@@ -205,9 +207,12 @@ enum LifelineState: String, CaseIterable, Sendable, CustomTestStringConvertible 
     case wrapperBeforeExec
     /// The program runs and waits on a pipe before it installs a handler that would ignore `SIGTERM`.
     case programBeforeItsHandlers
-    /// The program, blocked on a pipe, was stopped with `SIGSTOP`. It is stopped where it blocks, not while it might
-    /// still be replacing itself with another program: a run where the stop went to a program in the middle of an
-    /// `exec` never saw the kernel report it stopped.
+    /// The program, which handles `SIGTERM` by exiting with `stoppedProgramStatus`, was stopped with `SIGSTOP` while
+    /// blocked on a pipe. A stopped process keeps a handled signal pending until it runs again, so it exits with that
+    /// status only when the wrapper resumes it before its `SIGTERM`; without the resume it stays stopped until the
+    /// `SIGKILL` after the grace. It is stopped where it blocks, not while it might still be replacing itself with
+    /// another program: a run where the stop went to a program in the middle of an `exec` never saw the kernel report
+    /// it stopped.
     case stoppedProgram
     /// A peer on its command pipe, whose lifeline is the end of its input.
     case commandsPeer
@@ -218,10 +223,14 @@ enum LifelineState: String, CaseIterable, Sendable, CustomTestStringConvertible 
     /// How the process ends.
     var expectedExit: ProcessExit {
         switch self {
-        case .wrapperBeforeExec, .programBeforeItsHandlers, .stoppedProgram: .signaled(SIGTERM)
+        case .wrapperBeforeExec, .programBeforeItsHandlers: .signaled(SIGTERM)
+        case .stoppedProgram: .exited(Self.stoppedProgramStatus)
         case .commandsPeer: .exited(0)
         }
     }
+
+    /// The status the stopped program's `SIGTERM` handler exits with.
+    static let stoppedProgramStatus: Int32 = 7
 
     /// How many processes the state consists of: the program (or the wrapper) with its reader subshell and the reader's
     /// `cat`, or the peer alone.
@@ -250,7 +259,10 @@ enum LifelineState: String, CaseIterable, Sendable, CustomTestStringConvertible 
                 logFile: log, output: .lines)
         case .stoppedProgram:
             return ProcessSpec(
-                name: rawValue, executable: shell, arguments: ["-c", "echo \(Self.blockedLine); read _ < \(pipe.quoted); \(touch)"],
+                name: rawValue, executable: shell,
+                arguments: [
+                    "-c", "trap 'exit \(Self.stoppedProgramStatus)' TERM; echo \(Self.blockedLine); read _ < \(pipe.quoted); \(touch)"
+                ],
                 logFile: log, output: .lines)
         case .commandsPeer:
             let environment = HarnessEnvironment.current
@@ -293,4 +305,6 @@ enum LifelineStateFailure: Error {
     case endedEarly(ProcessExit)
     /// `mkfifo` failed with this output.
     case pipeUnmade(String)
+    /// A child of the process (its lifeline reader) ended or could not be watched before it started a child.
+    case readerWithoutChild(ForkOutcome)
 }
