@@ -11,6 +11,7 @@ import FabricTestHarness
 import FabricTestScratchTesting
 import FabricTestTime
 import FabricUI
+import FabricWork
 import Foundation
 import Testing
 
@@ -23,9 +24,9 @@ import Testing
 /// A server advertising nothing from v1.12 is tuwunel behind a proxy that answers `/versions` with `["v1.11"]` from
 /// the app's first request, so the sign-in records it; otherwise the app records tuwunel's own versions.
 ///
-/// Nothing waits on a clock: each wait is for a commit after which the store holds what the step needs
-/// (`CommitWait`), or for the backend's own answer, which ends with the commit that made it; the directory backend's
-/// bound on following a join runs on a clock the tests never move.
+/// Nothing waits on a clock: each wait is for a commit after which the store holds what the step needs and keeps
+/// holding (`CommitWait`), or for the backend's own answer, which ends with the commit that made it; the directory
+/// backend's bound on following a join runs on a clock the tests never move.
 @MainActor
 @Suite(.serialized, .scratchDirectory, .reservedServerSlots(1))
 struct RoomUpgradeCapabilityTests {
@@ -57,9 +58,15 @@ struct RoomUpgradeCapabilityTests {
 
     /// Bob and Alice share Bob's room, which Alice has marked a favourite, and Bob upgrades it. Alice's Go to New Room
     /// joins the successor once, through the tombstone sender's (Bob's) server under the name her server's versions
-    /// call for, and her favourite reaches the successor (the settings' migration ran after the join). Asked again
-    /// once she is joined, it opens the successor and sends nothing. From the successor, Go to Earlier Room opens the
-    /// old room, which she never left, at the place the create event's predecessor names, without a request.
+    /// call for, and the settings' migration then carries her favourite as an edit of the successor's tags. Asked
+    /// again once she is joined, it opens the successor and sends nothing. From the successor, Go to Earlier Room
+    /// opens the old room, which she never left, at the place the create event's predecessor names, without a request.
+    ///
+    /// The edit's first request, the read of the successor's tags, is held at the proxy, so the edit's intent stays in
+    /// the store until the test releases it: whether the migration has already finished when the test looks does not
+    /// change what it finds. tuwunel copies a joining user's tags from the predecessor itself, so the successor's tags
+    /// in the store say nothing about the migration; its edit does. The join is recorded before the sync that brings
+    /// the successor's state, so Go to Earlier Room is asked once the store holds the successor's `m.room.create`.
     @Test(arguments: routingCases)
     func goToNewRoomFollowsBobsUpgradeAndLeadsBack(_ routing: RoutingCase) async throws {
         try await AppSurfaceScenario.with(InstanceVariant(suite: routing.suite), user: "alice", rules: routing.rules) { scenario in
@@ -78,12 +85,17 @@ struct RoomUpgradeCapabilityTests {
                 return links.successor != nil && favourite ? true : nil
             }
             let upgrades = scenario.surface.upgrades
+            try await scenario.proxy.addRule(UpgradeSteps.tagsRead(of: successor), .hold(name: UpgradeSteps.tagsHold, until: .release))
             let mark = try await scenario.proxy.logMark()
 
             // Act
             let first = await upgrades.goToSuccessor(from: old, access: .member)
-            let carried = try await UpgradeSteps.favouriteCarried(to: successor, after: first, in: scenario)
+            let carried = try await UpgradeSteps.favouriteEditQueued(for: successor, after: first, in: scenario)
+            try await scenario.proxy.release(name: UpgradeSteps.tagsHold)
             let joins = try await UpgradeSteps.joinQueries(since: mark, in: scenario)
+            try await UpgradeSteps.untilStored(scenario, "the successor's create event") { snapshot throws(StoreFailure) in
+                try UpgradeSteps.holdsCreate(of: successor, in: snapshot) ? true : nil
+            }
             let secondMark = try await scenario.proxy.logMark()
             let second = await upgrades.goToSuccessor(from: old, access: .member)
             let back = await upgrades.goToPredecessor(from: successor, access: .member)
@@ -261,19 +273,56 @@ enum UpgradeSteps {
         }
     }
 
-    /// Whether Go to New Room's settings migration carried the old room's favourite to `successor`: false at once when
-    /// the navigation `outcome` did not join it or no migration was queued (`sync.migrateRoomSettings`, recorded before
-    /// Go to New Room answers), so a missing migration fails instead of waiting; otherwise true once the store holds the
-    /// successor's `m.tag` with `m.favourite`, which the server sends back after the migration's tag edit.
-    static func favouriteCarried(to successor: RoomId, after outcome: UpgradeNavigation, in scenario: AppSurfaceScenario) async throws -> Bool {
-        let kinds = try await scenario.surface.readers.read { snapshot throws(StoreFailure) in try snapshot.query(IntentKindsProbe.all, NoBindings()) }.value
-        guard outcome == .joined(.successor(successor)), kinds.contains("sync.migrateRoomSettings") else {
+    /// The name of the proxy's hold of the settings migration's read of the successor's tags.
+    static let tagsHold = "successor-tags"
+
+    /// The proxy match of the read of `room`'s tags (`GET /user/{userId}/rooms/{roomId}/tags`, encoded or not): the
+    /// first request of a shared-document edit of them, and no other part of the app reads them.
+    nonisolated static func tagsRead(of room: RoomId) -> ProxyMatch {
+        let local = String(room.rawValue.dropFirst().prefix { $0 != ":" })
+        return ProxyMatch(method: .get, path: "^/_matrix/client/v3/user/[^/]+/rooms/[^/]*\(NSRegularExpression.escapedPattern(for: local))[^/]*/tags$")
+    }
+
+    /// Whether Go to New Room's settings migration queued the old room's favourite as an edit of `successor`'s tags,
+    /// while the proxy holds that edit's read of the tags (`tagsRead(of:)`), so the edit stays in the store.
+    ///
+    /// False at once when the navigation `outcome` did not join `successor`, or when the store holds neither the
+    /// migration (`sync.migrateRoomSettings`, recorded before Go to New Room answers) nor the edit it queues in the
+    /// commit that ends it, so a missing migration fails instead of waiting. The two hold one after the other without
+    /// a gap, whichever the test reads, because the held edit cannot end. Otherwise it waits for the commit after which
+    /// the migration is gone and answers whether its edit of the successor's tags is there.
+    static func favouriteEditQueued(for successor: RoomId, after outcome: UpgradeNavigation, in scenario: AppSurfaceScenario) async throws -> Bool {
+        let readers = scenario.surface.readers
+        let lane = LaneKey.sharedDocument(.roomTags(successor)).encoded
+        let read: @Sendable () async -> MigrationTrace? = {
+            try? await readers.read { snapshot throws(StoreFailure) in
+                MigrationTrace(
+                    migrating: try snapshot.query(IntentKindsProbe.all, NoBindings()).contains(MigrateRoomSettingsKind.id.rawValue),
+                    tagEdits: try snapshot.query(IntentLanesOfKindProbe.byKind, SharedDocumentEditKind<UserDocuments>.id.rawValue).filter { $0 == lane }.count)
+            }.value
+        }
+        guard outcome == .joined(.successor(successor)), let now = await read(), now.migrating || now.tagEdits > 0 else {
             return false
         }
-        try await untilStored(scenario, "the favourite carried to the successor") { snapshot throws(StoreFailure) in
-            try isFavourite(successor, in: snapshot) ? true : nil
+        let ended = await CommitWait.until(feed: scenario.surface.feed) { () async -> MigrationTrace? in
+            guard let trace = await read(), !trace.migrating else {
+                return nil
+            }
+            return trace
         }
-        return true
+        guard let ended else {
+            throw UpgradeStepsError.stoppedWaiting("the end of the settings migration")
+        }
+        return ended.tagEdits == 1
+    }
+
+    /// Whether the store holds an `m.room.create` of `room`, valid or not: what sync stored, read without the links
+    /// Go to Earlier Room derives from it.
+    nonisolated static func holdsCreate(of room: RoomId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Bool {
+        guard case .interned(let nid) = try snapshot.lookup(room) else {
+            return false
+        }
+        return try !snapshot.query(RoomStateTypeProbe.byKey, Parameters(nid, "m.room.create")).isEmpty
     }
 
     /// Whether the store's `m.tag` of `room` holds `m.favourite`.
@@ -301,6 +350,47 @@ private enum RoomTagsProbe: StoreQuery {
     var sql: StaticString { "SELECT content FROM account_data WHERE scope = 2 AND room_nid = ? AND type = ?" }
     /// `sync`.
     var module: SchemaModuleID { .sync }
+}
+
+/// A room's state key `""` of one type.
+private enum RoomStateTypeProbe: StoreQuery {
+    /// By room and type.
+    case byKey
+
+    /// The room and the type.
+    typealias Bindings = Parameters<RoomNid, String>
+    /// The type.
+    typealias Row = String
+
+    /// The SQL.
+    var sql: StaticString { "SELECT type FROM room_state WHERE room_nid = ? AND type = ? AND state_key = ''" }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+}
+
+/// What the store holds of a settings migration: whether its intent is still there, and how many shared-document
+/// edits of the successor's tags it holds.
+private struct MigrationTrace: Sendable {
+    /// The migration's intent is in the store.
+    let migrating: Bool
+    /// The edits of the successor's tags in the store.
+    let tagEdits: Int
+}
+
+/// The lanes of the store's intents of one kind.
+private enum IntentLanesOfKindProbe: StoreQuery {
+    /// By kind.
+    case byKind
+
+    /// The kind.
+    typealias Bindings = String
+    /// The lane's stored text.
+    typealias Row = String
+
+    /// The SQL.
+    var sql: StaticString { "SELECT lane FROM intent WHERE kind = ? AND lane IS NOT NULL ORDER BY created_commit" }
+    /// `work`.
+    var module: SchemaModuleID { SchemaModuleID("work") }
 }
 
 /// The kinds of the store's intents.
