@@ -325,7 +325,7 @@ enum LargeAccountScene {
         let run = try await DesignScene.run(large.variant, account: .existing(large.manifest.main)) { scene in
             _ = try await scene.signIn()
             let expected = large.manifest.rooms.count
-            try await scene.waitForStore("the large account's \(expected) rooms", timeout: .seconds(600)) { snapshot throws(StoreFailure) in
+            try await scene.waitForStore("the large account's \(expected) rooms") { snapshot throws(StoreFailure) in
                 try snapshot.query(DesignRoomCountQuery.summarised, NoBindings()).first.map { $0.value >= Int64(expected) } ?? false
             }
             return true
