@@ -16,6 +16,9 @@ struct ProjectionBacklog {
     private let inputs: [ProjectionStage: Set<InputKind>]
     /// The backlog of each stage that has taken marks; a stage without an entry has taken nothing yet.
     private var stages: [ProjectionStage: StageBacklog] = [:]
+    /// The entries the backlog handled one at a time so far: a stage a mark was listed for or dropped from, the
+    /// visits of each set taken, and each mark given back. A work count for tests (`WriteTransaction.bookkeepingVisits`).
+    private(set) var visits: Int64 = 0
 
     /// An empty backlog for the projections of `registry`.
     init(_ registry: ProjectionRegistry) {
@@ -27,6 +30,7 @@ struct ProjectionBacklog {
     mutating func add(_ mark: DirtyMark) {
         for stage in readers[mark.kind] ?? [] {
             stages[stage]?.add(mark)
+            visits &+= 1
         }
     }
 
@@ -34,6 +38,7 @@ struct ProjectionBacklog {
     mutating func remove(_ mark: DirtyMark) {
         for stage in readers[mark.kind] ?? [] {
             stages[stage]?.remove(mark)
+            visits &+= 1
         }
     }
 
@@ -49,6 +54,7 @@ struct ProjectionBacklog {
         case .outsideRooms: taken = backlog.take(.outsideRooms, from: dirty, kinds: kinds)
         }
         stages[stage] = backlog
+        visits &+= taken.visits
         return taken
     }
 
@@ -56,6 +62,7 @@ struct ProjectionBacklog {
     /// in rolls back, so a later run of the stage applies them again.
     mutating func restore(_ marks: DirtySet, to stage: ProjectionStage) {
         stages[stage, default: StageBacklog()].restore(marks)
+        visits &+= Int64(marks.count)
     }
 }
 

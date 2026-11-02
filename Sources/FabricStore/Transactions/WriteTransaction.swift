@@ -33,6 +33,16 @@ package struct WriteTransaction: ~Copyable {
     /// projection pass, which Law 11 bounds by the change rather than by the room (DC 4.1). Tests compare it
     /// across room sizes; a whole-room read shows up as steps that grow with the room.
     package private(set) var projectionSteps: Int64 = 0
+    /// The visits of the marks every projection run was handed (`DirtySet.visits` of each run's pending set).
+    private var runVisits: Int64 = 0
+    /// The in-memory work of the commit pipeline's bookkeeping so far: the entries the dirty set, the projection
+    /// backlog, the savepoint journal and the sets handed to projection runs handled one at a time (DC 4.1, 6.4).
+    /// SQLite steps do not see this work, so tests compare it across segment sizes to show that a room's savepoint
+    /// and projection run cost the room's own change, never the marks the transaction already holds (docs/TESTING.md
+    /// rule 4). It decides nothing.
+    package var bookkeepingVisits: Int64 {
+        dirty.visits &+ backlog.visits &+ journal.visits &+ runVisits
+    }
     /// The connection's step count when the transaction began, from which `statementSteps` counts.
     private let stepsAtBegin: Int64
     /// The SQLite virtual-machine steps every statement of this transaction ran so far, the body's and the
@@ -166,6 +176,7 @@ package struct WriteTransaction: ~Copyable {
     /// Runs one projection over its pending marks, counting the virtual-machine steps of its statements.
     private mutating func apply(_ run: PendingRun) throws(StoreFailure) {
         let entry = run.entry
+        runVisits &+= run.pending.visits
         phase = .projection(entry.name, entry.stage)
         let stepsBefore = connection.virtualMachineSteps
         defer { projectionSteps &+= connection.virtualMachineSteps &- stepsBefore }

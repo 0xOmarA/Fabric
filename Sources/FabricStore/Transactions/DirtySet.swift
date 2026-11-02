@@ -121,11 +121,19 @@ package enum ScopeFilter: Sendable, Hashable {
 /// rooms would walk every mark of the transaction once per room, quadratic in the segment (DC 4.1, Law 11: the work
 /// of a room's run is bounded by its own change). Every mutation keeps both in step, and neither ever holds an empty
 /// set or an empty partition, so equality compares the per-kind marks alone.
+///
+/// Each value also counts its `visits`: the entries the operations that built or changed it handled one at a time.
+/// A write transaction adds the visits of the sets its bookkeeping builds (`WriteTransaction.bookkeepingVisits`), so
+/// tests can show that a room's run costs its own change without a clock (docs/TESTING.md rule 4); the count decides
+/// nothing and takes no part in equality.
 package struct DirtySet: Sendable {
     /// Marks per kind.
     package private(set) var marks: [InputKind: Set<DirtyScope>]
     /// The same marks per room the scope lies in, then per kind.
     private var partitions: [ScopeRoom: [InputKind: Set<DirtyScope>]]
+    /// The entries handled one at a time while building and changing this value: a mark inserted or removed, a mark
+    /// merged or compared, a kind or partition entry walked where whole scope sets are shared. A work count only.
+    private(set) var visits: Int64 = 0
 
     /// An empty set.
     package init() {
@@ -143,10 +151,14 @@ package struct DirtySet: Sendable {
         }
     }
 
-    /// A set from both indexes, which the caller has built to hold the same marks with no empty set or partition.
-    private init(marks: [InputKind: Set<DirtyScope>], partitions: [ScopeRoom: [InputKind: Set<DirtyScope>]]) {
+    /// A set from both indexes, which the caller has built to hold the same marks with no empty set or partition,
+    /// handling `visits` entries to build them.
+    private init(
+        marks: [InputKind: Set<DirtyScope>], partitions: [ScopeRoom: [InputKind: Set<DirtyScope>]], visits: Int64
+    ) {
         self.marks = marks
         self.partitions = partitions
+        self.visits = visits
     }
 
     /// Every input kind at account scope: the coarse record of a commit made by another process (backbone 2.5).
@@ -164,6 +176,7 @@ package struct DirtySet: Sendable {
             for (kind, scopes) in kinds {
                 partitions[room, default: [:]][kind, default: []].formUnion(scopes)
                 marks[kind, default: []].formUnion(scopes)
+                visits &+= Int64(scopes.count)
             }
         }
     }
@@ -190,7 +203,8 @@ package struct DirtySet: Sendable {
                 partitions: partitions.compactMapValues { partition in
                     let kept = partition.filter { kinds.contains($0.key) }
                     return kept.isEmpty ? nil : kept
-                })
+                },
+                visits: Int64(marks.count) &+ partitions.values.reduce(0) { $0 &+ Int64($1.count) })
         case .room(let room): partition(.inside(room), restrictedTo: kinds)
         case .outsideRooms: partition(.outsideRooms, restrictedTo: kinds)
         }
@@ -205,6 +219,7 @@ package struct DirtySet: Sendable {
             let held = other.partitions[room] ?? [:]
             for (kind, scopes) in kinds {
                 let remaining = held[kind].map { heldScopes in scopes.filter { !heldScopes.contains($0) } } ?? scopes
+                result.visits &+= held[kind] == nil ? 1 : Int64(scopes.count)
                 guard !remaining.isEmpty else {
                     continue
                 }
@@ -213,6 +228,7 @@ package struct DirtySet: Sendable {
                     result.marks[kind] = remaining
                 } else {
                     result.marks[kind]?.formUnion(remaining)
+                    result.visits &+= Int64(remaining.count)
                 }
             }
         }
@@ -223,6 +239,7 @@ package struct DirtySet: Sendable {
     /// must take back on rollback (a mark held before the savepoint stays).
     @discardableResult
     mutating func insert(_ mark: DirtyMark) -> MarkInsertion {
+        visits &+= 1
         guard marks[mark.kind, default: []].insert(mark.scope).inserted else {
             return .alreadyPresent
         }
@@ -232,6 +249,7 @@ package struct DirtySet: Sendable {
 
     /// Takes one mark out of both indexes, dropping a kind or a partition it leaves empty.
     mutating func remove(_ mark: DirtyMark) {
+        visits &+= 1
         guard marks[mark.kind]?.remove(mark.scope) != nil else {
             return
         }
@@ -254,7 +272,12 @@ extension DirtySet {
     /// guarantees every scope lies in `room`.
     init(partition room: ScopeRoom, _ kinds: [InputKind: Set<DirtyScope>]) {
         let kept = kinds.filter { !$0.value.isEmpty }
-        self.init(marks: kept, partitions: kept.isEmpty ? [:] : [room: kept])
+        self.init(marks: kept, partitions: kept.isEmpty ? [:] : [room: kept], visits: Int64(kinds.count))
+    }
+
+    /// The number of marks: one step per kind, since every mark lies in exactly one kind's scope set.
+    var count: Int {
+        marks.values.reduce(0) { $0 + $1.count }
     }
 
     /// The partitions holding at least one mark.
