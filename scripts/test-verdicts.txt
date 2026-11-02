@@ -41,7 +41,7 @@
 #   count-cut          a test that repeated one step more times than the behaviour needs, deleted for one under a
 #                      new name with a lower count that no bound of the code under test separates from the old
 #                      one, and that the mutation check shows fails on the same defects (TESTING.md rule 8)
-FabricAPITests.PhoneValidationTests/submitURLDecidesWhereTheCodeGoes | reversed-behaviour | 510a6510 | pending AG:signin-accounts
+FabricAPITests.PhoneValidationTests/submitURLDecidesWhereTheCodeGoes | reversed-behaviour | 510a6510 | replaced-by FabricAccountTests.SignInFlowsTests/registrationPhoneCodeIsNeverSentOutsideTheServersHosts, FabricAccountTests.SignInFlowsTests/registrationPhoneCodeGoesToAnAdmittedHostExactlyAsTyped, FabricAccountTests.SignInFlowsTests/registrationPhoneCodeOverPlainHttpGoesOnlyToTheLocalHomeserverItself, FabricAPITests.PhoneValidationTests/phoneCodeIsReadFromTheSessionsSubmitURL
 FabricAccountTests.AccountDepartureRaceTests/departureAfterTheSessionEndedSendsNothing | wall-clock-wait | e15803ce | replaced-by FabricAccountTests.AccountDepartureHandOffTests/aDepartureForAnAccountWhoseDeviceWasAlreadyRevokedRunsNothingAndNamesTheEnd
 FabricAccountTests.AccountDepartureRaceTests/deviceRemovedWhileNothingCouldTakeEffectEntersNothing | wall-clock-wait | e15803ce | replaced-by FabricAccountTests.AccountDepartureHandOffTests/aDeviceRemovedWhileTheIntentCouldNotHaveTakenEffectEndsElsewhereWithoutTheJournal
 FabricAccountTests.AccountDepartureRaceTests/refusalAfterTheDeviceWasRemovedEntersNothing | wall-clock-wait | e15803ce | replaced-by FabricAccountTests.AccountDepartureHandOffTests/aRefusalEndingTheRunAfterTheDeviceWasRemovedEndsElsewhereWithoutTheJournal
