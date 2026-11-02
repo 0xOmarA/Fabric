@@ -14245,7 +14245,8 @@ probe rule below).
 - Identity provider buttons (owner decision 16, answer 1): each provider of an `m.login.sso` flow is a method button
   with its `name`. When the provider has an `icon` (`sso_login_flow.yaml`), its picture leads the name at 16 pt,
   aspect fit, fetched before sign-in through the unauthenticated `GET /_matrix/media/v3/thumbnail` that the schema
-  names for IdP icons. With no `icon`, or when the fetch fails, the button shows the name alone, with no placeholder.
+  names for IdP icons (headless, CR-W11-29: `SignInOptions.picture(of:)` is `fetching`, `nameAlone` or `picture`,
+  each fetch bounded to 5 s and kept per server while the window is open). With no `icon`, or when the fetch fails, the button shows the name alone, with no placeholder.
   Fabric ships no brand artwork and never draws a logo from `brand`. VoiceOver reads the name only.
 - Account field (password method, by item 2's rule: `m.login.password` listed and no `oauth_aware_preferred` flow,
   with or without `auth_metadata`): when step 1 gave a server address rather than a Matrix ID, the page adds one text
@@ -14289,8 +14290,10 @@ probe rule below).
      stages follow. A 403 (`M_FORBIDDEN`, "the homeserver does not permit registering the account",
      `registration.yaml`) means closed: no Create Account…. A 2xx, which a UIA endpoint never gives without `auth`, or
      any other 4xx also means no Create Account…. A temporary answer follows the probe rule below. The probe is never
-     sent when route 1 or 2 applies or when S14 forbids `/register`. It is headless: W11.4's audit repair (or W12.4's
-     sign-in work, 4.4) adds it to `SignInOptions`, and W14.11 only reads the result.
+     sent when route 1 or 2 applies or when S14 forbids `/register`. It is headless (CR-W11-29, spec-audit group
+     AG:signin-options): `SignInModel` sends it beside the reset probe, `SignInOptions.registration`
+     (`RegistrationAvailability`: `notOffered`, `checking`, `didNotAnswer`, `offered` with the flows) holds the
+     result and `SignInOptions.probeLines` the status lines below, and W14.11 only reads them.
   4. Otherwise there is no Create Account… on the page, and no lead-in.
 - Probes (the registration probe above and the reset probe of Forgot Password?, 3.22.8). Both are unauthenticated, and
   `SignInOptions` sends a probe only after `GET /login` and `GET /auth_metadata` have both answered for the server (an
@@ -18985,7 +18988,7 @@ What changes from W14.2's harness, and what happens to its tests:
 | W14.2 | Revision 3 | Tests |
 |-------|------------|-------|
 | tuwunel behind the Python fault proxy; nio peers; the fixture HTTP server for previews | `MemoryHomeserver` worlds; `InProcessPeer`s; preview answers from fixture bytes; `StartedProcess`, `ReservedServerSlots` and `CorpusFixtureServer` retire | `renderRunStopsEveryProcessItStarted` and `...WhenTheBodyFails` are deleted (no process starts); `designSceneEndsQuiescent` is new |
-| `time: .system`, `SystemInstantClock`, `eventually` and `eventuallyFinds` | one `ManualTimeSource`; event waits | every scene test is rewritten under a new name: `todaysWindowRendersTheCorpusConversationsWithAuditsAndPacket` becomes `mainWindowRendersTheCorpusWithAuditsAndPacket`; `contrastSamplerFlagsTheDarkModeTextBugInTodaysTranscript` becomes `contrastSamplerFlagsDarkTextOnTheDarkCard`; `deniedPresenterSceneShowsTheNotificationsBanner` becomes `deniedPresenterSelectsTheNotificationsLine`; `standardSceneShowsNeitherHealthTierOfRowNineteen` becomes `healthySceneShowsNoHealthLineOrBanner` |
+| `time: .system`, a real-time instant clock, `eventually` and `eventuallyFinds` | one `ManualTimeSource`; event waits | every scene test is rewritten under a new name: `todaysWindowRendersTheCorpusConversationsWithAuditsAndPacket` becomes `mainWindowRendersTheCorpusWithAuditsAndPacket`; `contrastSamplerFlagsTheDarkModeTextBugInTodaysTranscript` becomes `contrastSamplerFlagsDarkTextOnTheDarkCard`; `deniedPresenterSceneShowsTheNotificationsBanner` becomes `deniedPresenterSelectsTheNotificationsLine`; `standardSceneShowsNeitherHealthTierOfRowNineteen` becomes `healthySceneShowsNoHealthLineOrBanner` |
 | Row 19's full disk on a 64 MB disk image (`DesignDiskImages`, `OpenVolumeFiles`, `DiskImage`) | a TestVFS `diskFull` fault on the account store | `diskImageSceneShowsTheStorageBannerOnceItsDiskFills` is deleted with its verdict line, replaced by U-APP-SCENE's `fullDiskWhileSyncingSelectsTheStorageBannerUntilASegmentCommits` and the render `storageBannerRowRendersFromInjectedFullDiskHealth`; the disk-image tests (`DesignDiskImagesTests`, `DiskRemainderTests`, `OpenVolumeFilesTests`) are deleted with the images |
 | Owner's Messages captures in `.build/design-refs/owner/`; `ReferenceMapping` of capture numbers | Slack captures, the approved renders and the mapping of 5.6 | `criticPacketNeverIncludesOwnerCapturesInTheRepository` becomes `criticPacketNeverIncludesReferencesInTheRepository` |
 | The audits over hand-made sidecars | the same audits with revision 3's rules (5.5) | each audit's flag test is extended to plant revision 3's mistakes and keeps its name: `glassAuditFlagsGlassInContent`, `colourAuditFlagsColoursWithoutARoleAndRedOutsideFailure`, `customViewAuditFlagsUnlistedViews`, `symbolAuditFlagsSymbolsOutsideTheTable`, `symbolTableMatchesDesignSectionTwoEight`, `featureAuditFlagsExcludedItems`, `featureAuditFlagsMenuItemsWithoutATraceRow`, `featureAuditAllowsTheMicrophoneOnlyInCalls`, `contrastSamplerFlagsTheDarkModeTextBug`, `contrastSamplerExemptsOnlyD24`, `keyViewLoopAuditFlagsUnreachableControlsAndOpenLoops`, `motionAuditFlagsMissingMotionWithReduceMotionOff`, `motionRecorderSeesOnlyOpacityUnderReduceMotion`, `rendersAreSRGBAndWindowsNeverShow`, `sidecarRecordsFramesColoursAndLabels`, `renderOfTodaysWindowIsNotBlank` |

@@ -177,11 +177,12 @@ struct EvictionTests {
 
     /// DC 16 "Deleted rows", over pages of 10: after its candidates were pruned, 30 messages are evicted down to the
     /// newest 5 (the newest page of 10 stays) while one kept row of one table names `$n5` and nothing else does: a receipt, a
-    /// threaded receipt's root, a desired own marker or its thread root, a thread unread scope's root or the fully-read
-    /// marker (a second event the row names is the newest, which stays; a thread's latest reply is never evicted, the
-    /// thread holds it in place). `$n5` keeps its `event_ref` row, so the row's integer still resolves to its event ID,
-    /// while `$n6`, which nothing names and which does not hold the greatest integer, loses its own.
-    @Test(arguments: KeptNamingRow.outsideThreads)
+    /// threaded receipt's root, a desired own marker or its thread root, or the fully-read marker (a second event the
+    /// row names is the newest, which stays; a thread's latest reply is never evicted, the thread holds it in place; a
+    /// thread unread scope is dropped by the eviction's recount, see the next test). `$n5` keeps its `event_ref` row, so
+    /// the row's integer still resolves to its event ID, while `$n6`, which nothing names and which does not hold the
+    /// greatest integer, loses its own.
+    @Test(arguments: KeptNamingRow.keptThroughAnEviction)
     func evictionKeepsTheEventReferenceThatOneKeptRowNames(_ row: KeptNamingRow) async throws {
         // Arrange
         let store = try await CompactionStore.make(spacing: CompactionStore.spacing(10))
@@ -200,6 +201,36 @@ struct EvictionTests {
         // Assert
         #expect(try await store.count(.messages, in: room) == 10)
         #expect(interned == [true, false], "\(row)")
+        await store.release()
+    }
+
+    /// DC 16 "Interning" and DC 11.4: a thread unread scope rooted at `$n5`, which no thread has, is the only row naming
+    /// it when its page is evicted (its candidates were pruned). The eviction places no event, so the unread recount of
+    /// its transaction drops the scope, and the integer the purge kept for it is interning residue that nothing names any
+    /// more: the same run releases it, as it releases `$n6`, which nothing named at all.
+    @Test func evictionReleasesTheIntegerOfAThreadUnreadScopeTheRecountDropped() async throws {
+        // Arrange
+        let store = try await CompactionStore.make(spacing: CompactionStore.spacing(10))
+        let room = try RoomId("!names:example.org")
+        try await store.join(room)
+        let history = try await store.history(30, prefix: "n", in: room)
+        try await store.read(upTo: history[29], in: room)
+        try await store.name(history[5], by: .unreadRoot, alongside: history[29], in: room)
+        try await store.endGapWork()
+        try await store.pruneCandidates()
+        let scopesBefore = try await store.unread(of: room).filter { $0.scope == 3 }.count
+
+        // Act
+        try await store.drain(store.job(policy: CompactionStore.policy(kept: 5)))
+        let interned = [try await store.isInterned(history[5]), try await store.isInterned(history[6])]
+        let scopesAfter = try await store.unread(of: room).filter { $0.scope == 3 }.count
+
+        // Assert
+        #expect(scopesBefore == 1)
+        #expect(scopesAfter == 0)
+        #expect(try await store.count(.messages, in: room) == 10)
+        #expect(interned == [false, false])
+        #expect(try await store.count(.residueMarks) == 0)
         await store.release()
     }
 

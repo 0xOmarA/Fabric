@@ -122,6 +122,9 @@ nonisolated package enum AuthCopy {
     package static func notice(_ notice: SignInNotice) -> String {
         switch notice {
         case .wrongCredentials: "The user name or password is not right."
+        case .wrongCredentialsForNumber(let hint):
+            "The user name or password is not right. If \(hint.entry) is your user name, enter \(hint.matrixID) instead."
+        case .phoneRegionNeeded: "Choose the country this phone number is dialled from."
         case .signInCodeRejected: "The code is not right, was used already or has expired. Generate a new one on your other device."
         case .accountDeactivated: "This account has been deactivated."
         case .accountRestricted(.locked): "This account is locked. Ask the server's administrator."

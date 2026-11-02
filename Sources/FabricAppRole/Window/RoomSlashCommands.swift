@@ -38,7 +38,8 @@ nonisolated package struct RoomSlashCommands: Sendable {
         self.settings = settings
     }
 
-    /// `/topic text`: the room's topic, as Room Info sets it (an empty text clears it).
+    /// `/topic text`: the room's topic, as Room Info sets it (an empty text clears it); a topic longer than
+    /// `RoomTopicLimit` ends refused with `topicTooLong` and queues nothing, as in Room Info.
     package func setTopic(_ topic: UserText, in room: RoomId) async -> RoomSettingOutcome {
         await settings.apply(.topic(topic.revealForDisplay()), in: room)
     }

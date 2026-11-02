@@ -1565,12 +1565,12 @@ re-authentication sheet (1.4.5) uses the same options.
 
 | Method | Sequence |
 |--------|----------|
-| Password (legacy) | `POST /login` `{type: m.login.password, identifier, password, refresh_token: true, initial_device_display_name}` (every legacy login, the login-token, SSO, registration and same-device ones too, asks for a refresh token, EI 1.9, owner decision 11, CR-W4-14). The one name field takes three forms, which `SignInIdentifier` tells apart (CR-W11-22): text starting with `@`, or with no `@` at all, is `{type: m.id.user, user}` as typed (a Matrix ID or local part); text with an `@` after its first character is an email address, `{type: m.id.thirdparty, medium: email, address}` with the address trimmed and case-folded (the 3PID appendix's canonical form), since a local part cannot contain `@`; `+` followed only by digits, spaces, dashes and parentheses with 8 to 15 digits (E.164) is a phone number, `{type: m.id.thirdparty, medium: msisdn, address}` with the digits alone. A 3PID the server does not know answers 403, shown as wrong credentials like a mistyped name (tuwunel answers 400 `M_UNKNOWN` instead, shown as the server's refusal, E18). No server fact gates the third-party forms: they belong to `m.login.password`, offered only when `GET /login` lists it. Response: `access_token`, `refresh_token` and `expires_in_ms` (optional), `device_id`. |
+| Password (legacy) | `POST /login` `{type: m.login.password, identifier, password, refresh_token: true, initial_device_display_name}` (every legacy login, the login-token, SSO, registration and same-device ones too, asks for a refresh token, EI 1.9, owner decision 11, CR-W4-14). The one name field takes three forms, which `SignInIdentifier` tells apart (CR-W11-22, CR-W11-29; DESIGN 3.22.5 "Account field"): text starting with `@` is `{type: m.id.user, user}` as typed (a Matrix ID); text with an `@` after its first character is an email address, `{type: m.id.thirdparty, medium: email, address}` with the address trimmed and case-folded (the 3PID appendix's canonical form), since a local part cannot contain `@`; text that reads as a number (`SignInIdentifier.readsAsNumber`: an optional leading `+`, then only digits, spaces, hyphens, dots and parentheses, with at least one digit) is `{type: m.id.phone, country, phone}` with `phone` as typed (trimmed) and `country` the region pop-up's ISO 3166-1 alpha-2 code (`SignInModel.phoneRegion`, which starts at the Mac's region: `SignInComposition(...locale:)` reads `PhoneRegion(locale)` of the locale it is given, the app's `InterfaceParts.locale` through `SignInSurface` (`Locale.autoupdatingCurrent` in production, a fixed one in tests) and a fixed `en_US_POSIX` in the test host, so nothing reads the process's locale; the server parses an international prefix, so `+44 7700 900123` on a US Mac sends `{country: US, phone: "+44 7700 900123"}`); medium `msisdn` is never sent at sign-in; anything else is `m.id.user` as typed. The pop-up shows exactly while `readsAsNumber` holds; a number with no region chosen sends nothing and shows `SignInNotice.phoneRegionNeeded`. A digits-only entry (`12345`, also a valid local part) refused as wrong credentials is `SignInNotice.wrongCredentialsForNumber(UserNameHint)`, whose sentence adds "If 12345 is your user name, enter @12345:example.org instead." with the server name the user typed (its host and port for an address). A 3PID the server does not know answers 403, shown as wrong credentials like a mistyped name (tuwunel answers 400 `M_UNKNOWN` instead, shown as the server's refusal, E18). No server fact gates the third-party forms: they belong to `m.login.password`, offered only when `GET /login` lists it. Response: `access_token`, `refresh_token` and `expires_in_ms` (optional), `device_id`. |
 | OAuth authorisation code | 1. Dynamic client registration with the metadata of 1.2.4 at the start of each flow (client-server API "Client registration": a new registration for every sign-in, sign-up, re-authentication and device grant, never a cached `client_id`; re-presenting one attempt stays inside its flow); the client ID is kept in the session's `OAuthSession` (CR-W4-11). 2. Generate the device ID (10 random characters `A-Z`) and an `AuthorizationAttempt` (state, PKCE S256, scope with the device ID, `response_type=code`, `response_mode=query`, `prompt=create` for sign-up). 3. `WebAuthenticator.authenticate` opens it in `ASWebAuthenticationSession` with the bundle identifier as callback scheme. 4. Parse the callback; a state mismatch is ignored (the session keeps waiting until cancelled). 5. Exchange the code (consuming the attempt) with `grant_type=authorization_code` and the verifier. 6. `GET /account/whoami` confirms user and device. |
 | OAuth device grant ("Sign in with another device") | `POST device_authorization_endpoint` with the same scope; show `user_code` and `verification_uri_complete` as text and a QR image (CoreImage `CIQRCodeGenerator`); poll the token endpoint every `interval` seconds (default 5) on ContinuousClock, adding 5 s on `slow_down`, stopping on `expired_token` or `access_denied`. |
-| Legacy SSO | `ASWebAuthenticationSession` on `/login/sso/redirect[/{idpId}]?redirectUrl=<bundle id>:/sso/callback?attempt=<id>` (the same single scheme as OAuth, which EI 1.9 uses too; 6.1 O3), where `<id>` is a fresh single-use `SSOAttemptIdentifier` (32 URL-safe random characters) of each attempt (sign-in, sign-up, SSO re-authentication; `sso_login.md` security considerations 1 and 2). `SSOCallback.loginToken` takes a callback only on exactly the SSO callback path with exactly one `attempt` equal to the waiting attempt's and exactly one non-empty `loginToken`; any other callback (an unsolicited URL another process or page opens, a replay of an earlier attempt's) is ignored and the sheet opens again, at most three times in all, like a `state` mismatch of the code grant, then the attempt ends as `callbackInvalid`. Only the accepted callback's `loginToken` goes to `POST /login {type: m.login.token}` (CR-W4-11). |
+| Legacy SSO | Each identity provider button carries the provider's own picture when its `icon` is set (owner decision 16, answer 1; DESIGN 3.22.5; CR-W11-29): once the methods page is open `SignInModel` fetches each icon once per server while the sheet is open (`SignInBackend.identityProviderIcon`, `SignInFlows` through `MediaLocator.identityProviderIcon`: a 32 by 32 pixel scaled thumbnail from the deprecated unauthenticated `GET /_matrix/media/v3/thumbnail` in the anonymous scope, never an authenticated endpoint without a token, as `sso_login_flow.yaml` tells clients), bounded to 5 s on the sheet's clock, decodes it with `ImageDecoder`, and exposes `SignInOptions.picture(of:)`: `.fetching` and `.nameAlone` draw the name alone, `.picture` leads it; a failed, empty or undecodable fetch or a timeout is `.nameAlone`, and `brand` is never read. Sign-in: `ASWebAuthenticationSession` on `/login/sso/redirect[/{idpId}]?redirectUrl=<bundle id>:/sso/callback?attempt=<id>` (the same single scheme as OAuth, which EI 1.9 uses too; 6.1 O3), where `<id>` is a fresh single-use `SSOAttemptIdentifier` (32 URL-safe random characters) of each attempt (sign-in, sign-up, SSO re-authentication; `sso_login.md` security considerations 1 and 2). `SSOCallback.loginToken` takes a callback only on exactly the SSO callback path with exactly one `attempt` equal to the waiting attempt's and exactly one non-empty `loginToken`; any other callback (an unsolicited URL another process or page opens, a replay of an earlier attempt's) is ignored and the sheet opens again, at most three times in all, like a `state` mismatch of the code grant, then the attempt ends as `callbackInvalid`. Only the accepted callback's `loginToken` goes to `POST /login {type: m.login.token}` (CR-W4-11). |
 | Sign-in code (a token from another signed-in device) | Offered only when `GET /login` lists `m.login.token` with `get_login_token: true` and no flow carries `oauth_aware_preferred: true` (an OAuth 2.0 aware client then takes only the OAuth path, EI S14) (`SignInOptions.acceptsSignInCode`, `login.yaml`; without it no code is ever sent). `SignInModel.signIn(code:)` trims the pasted code and runs `POST /login {type: m.login.token, token}` (`SignInBackend.signIn(loginToken:on:deviceName:)`, which `SignInFlows` already has) as `SignInWork.signInCode`, ending in `signedIn` like any method; a refused code (`M_FORBIDDEN`: mistyped, used or expired) is `SignInNotice.signInCodeRejected`. The code comes from Settings › Accounts' "Sign in another device" on a signed-in device (1.8.11). The headless parts are W12.1's (CR-W11-23); the page is W14.11's. |
-| Registration | One way per server (`SignInOptions.accountCreation`, CR-W12-45): OAuth when the metadata supports `prompt=create`, otherwise legacy beside the password method, never legacy where `m.login.sso` sets `oauth_aware_preferred`. OAuth: authorisation code with `prompt=create`. Legacy: `POST /register` with `refresh_token: true` (EI 1.9) driven by the UIA planner (registration token, terms, email, phone number with the code of its text message and Resend Code, dummy, fallback pages; terms are accepted policy by policy, and invalid terms parameters end the registration with `SignInNotice.registrationAbandoned(.invalidParameters(.terms(_)))`, 1.2.3, 1.4.5); the sign-up form checks each registration token the user types with `GET /register/m.login.registration_token/validity` first and asks again at once for one the server calls invalid, sending it anyway when the check itself fails (the stage decides). The form registers on the `ValidationHosts` of the discovered profile (`SignInOptions.validationHosts`: the homeserver, its declared identity server and its issuer), the only hosts its phone code may go to: a `submit_url` that is malformed or names another host (plain `http` is admitted only to the local insecure homeserver itself) opens the phone stage's fallback page and nothing is sent there, and the code, a `ValidationCode` sent exactly as typed, goes through `ValidationTokens.submit(token:for:hosts:trace:)`, which checks the host again before it sends (EI 1.9, CR-W4-13). Before any request the form judges the password with the one strength rule, `PasswordStrength` (FabricAccount; the spec's SHOULD: a lowercase letter, an uppercase letter, a number and a symbol, at least 8 characters, judged by Unicode properties and counted in characters), after an empty name and an empty password and before a differing confirmation: a weak password is `RegistrationProblem.passwordWeak` naming exactly the unmet requirements, and nothing is sent. Only a `StrongPassword` can be registered (`SignInFlows.register`, `SignInBackend.register`). A server whose own policy still refuses it answers `M_WEAK_PASSWORD`, which ends as `SignInFailure.weakPassword` and returns the form to `filling(.failed(.weakPassword))` with its own sentence, not the generic refusal (CR-W11-22). |
+| Registration | One way per server (`SignInOptions.accountCreation`, CR-W12-45): OAuth when the metadata supports `prompt=create`, otherwise legacy beside the password method, never legacy where `m.login.sso` sets `oauth_aware_preferred`. The legacy route is gated by the registration probe (DESIGN 3.22.5 route 3, CR-W11-29): a page whose route is the legacy form (`SignInOptions.probesRegistration`) sends `POST /register` with the body `{}`, no `kind`, no `auth` and no access token (`RegistrationProbe`, `SignInBackend.probeRegistration`) beside the reset probe once discovery has answered, so after `GET /login` and `GET /auth_metadata`, and step 1 waits for both. A 401 with `flows` is `RegistrationAvailability.offered(RegistrationOffer)` with those flows; a 403, a 401 without flows, a 2xx or any other 4xx is `.notOffered` and Create Account… is not drawn; a temporary answer follows the reset probe's rule (`ProbeDelay`, shared: retries after `retry_after_ms` or 5 s for a 429, after 5, 15 and 45 s otherwise, offline when the network returns; `.checking` while it waits, `.didNotAnswer` after three), and the form is handed over (`requestRegistration`) only while it is `.offered`. A definitive answer is kept per server while the sheet is open. When both probes wait, `SignInOptions.probeLines` holds one `.checking` line under Create Account… and none under Forgot Password?; otherwise each waiting or given-up probe has its own line. OAuth: authorisation code with `prompt=create`. Legacy: `POST /register` with `refresh_token: true` (EI 1.9) driven by the UIA planner (registration token, terms, email, phone number with the code of its text message and Resend Code, dummy, fallback pages; terms are accepted policy by policy, and invalid terms parameters end the registration with `SignInNotice.registrationAbandoned(.invalidParameters(.terms(_)))`, 1.2.3, 1.4.5); the sign-up form checks each registration token the user types with `GET /register/m.login.registration_token/validity` first and asks again at once for one the server calls invalid, sending it anyway when the check itself fails (the stage decides). The form registers on the `ValidationHosts` of the discovered profile (`SignInOptions.validationHosts`: the homeserver, its declared identity server and its issuer), the only hosts its phone code may go to: a `submit_url` that is malformed or names another host (plain `http` is admitted only to the local insecure homeserver itself) opens the phone stage's fallback page and nothing is sent there, and the code, a `ValidationCode` sent exactly as typed, goes through `ValidationTokens.submit(token:for:hosts:trace:)`, which checks the host again before it sends (EI 1.9, CR-W4-13). Before any request the form judges the password with the one strength rule, `PasswordStrength` (FabricAccount; the spec's SHOULD: a lowercase letter, an uppercase letter, a number and a symbol, at least 8 characters, judged by Unicode properties and counted in characters), after an empty name and an empty password and before a differing confirmation: a weak password is `RegistrationProblem.passwordWeak` naming exactly the unmet requirements, and nothing is sent. Only a `StrongPassword` can be registered (`SignInFlows.register`, `SignInBackend.register`). A server whose own policy still refuses it answers `M_WEAK_PASSWORD`, which ends as `SignInFailure.weakPassword` and returns the form to `filling(.failed(.weakPassword))` with its own sentence, not the generic refusal (CR-W11-22). |
 | Guest | Offered on the method page beside registration when the server's legacy registration may be used (no `m.login.sso` with `oauth_aware_preferred`, EI S14) and the server advertises v1.2 or later (EI 1.36). `POST /register?kind=guest` with only `initial_device_display_name` (`SignInFlows.signInAsGuest`, CR-W12-16); a refusal (`M_GUEST_ACCESS_FORBIDDEN`, `M_FORBIDDEN`) is `methodNotOffered` and the page says the server does not allow guests. The `GuestSession` becomes a stored guest account (`AccountGrant.guest`, EI 1.36); an optional name typed on the page is queued in the store's creation transaction as an `edge.profileEdit` intent (`set` of `displayname`, the account-security lane's existing profile writer, 3.2) and set as the display name once the account's owner runs. The headless parts are W12.4's and the pages W14.11's: `SignInOptions.guest` (from the discovery profile's versions and flows) decides whether the method page offers it, `SignInModel.continueAsGuest(name:)` runs it as `SignInWork.guest` and ends in `signedIn` like any method, `SignInBackend` gains `signInAsGuest(on:deviceName:)` (`SignInFlows` conforms already) and `AccountCompleting` takes an `AccountGrant`; a member sign-in whose user and homeserver are those of a stored `active` or `softLoggedOut` guest completes as `replacingGuest`, which retires that guest when the new row becomes `active` (EI 1.9). |
 | Forgot password (legacy) | Offered on the method page exactly when the reset probe finds it (`SignInOptions.passwordReset`, decision 15, DESIGN 3.22, CR-W5-15). A page that shows the password method (`SignInOptions.password`) sends the probe once discovery has answered: `POST /account/password` with only a fresh 32-character random `new_password` (the schema requires the member; upper and lower case, a digit and a symbol), no `auth` and no access token (`PasswordReset.probe`). A 401 whose flows hold `m.login.email.identity` or `m.login.msisdn` as a flow of its own offers the reset by those media (`ResetMedia`, which the reset page's field follows); a 401 without them or without flows, a 403, a 2xx or any other 4xx offers none, and a 400 refusing the body (`M_BAD_JSON`, `M_NOT_JSON`, `M_MISSING_PARAM`, `M_WEAK_PASSWORD`) offers none and is logged as a fault. Step 1 waits for the probe, at most 5 s; a temporary answer (429, 5xx, a lost connection, the 5 s timeout, offline) shows the link disabled (`checking`) and `SignInModel` sends the probe again after the server's delay (5 s without one) for a 429, after 5, 15 and 45 s otherwise, and offline as soon as the network returns (`waitForPath`); after three temporary retries the link stays disabled (`didNotAnswer`) until the server is looked up again. A definitive answer is kept per server while the sheet is open, so Back and Continue send no second probe, and a later answer updates the page the user is on, even during a sign-in attempt. An OAuth-only page has no password method and is never probed; tuwunel answers the probe 401 `M_MISSING_TOKEN` without flows, so it offers no reset. `SignInModel.makePasswordReset()` gives the sheet's `PasswordResetModel` over the same `SignInBackend` (`SignInFlows` runs EI's `PasswordReset`, CR-W5-14): 1. `POST /account/password/{email,msisdn}/requestToken` without a token (`M_THREEPID_NOT_FOUND`, `M_THREEPID_DENIED` and an unserved medium are typed answers). 2. When the answer names a `submit_url` (always for a phone) the user types the code and Fabric POSTs `{sid, client_secret, token}` there, the code unmodified and at most 255 code points, without an access token, and only to an `https` URL on the homeserver, its declared identity server or its authorisation server, or to a local insecure homeserver's own `http` address (`ValidationTokens.submit(token:for:hosts:trace:)`, CR-W5-13); any other host is refused without a request; without `submit_url` the user follows the link. 3. The unauthenticated `POST /account/password` with `new_password` (a `StrongPassword`: the reset page judges it with the registration's `PasswordStrength` rule first and names a shortfall without sending, CR-W11-22) and `logout_devices` (the user's choice, the spec default `true`) learns the UIA session, then answers `m.login.email.identity` or `m.login.msisdn` alone with `threepid_creds {sid, client_secret}`; a server still wanting the stage (`M_UNAUTHORIZED`) means "follow the link, then try again" with the same session and no new token; `M_WEAK_PASSWORD`, `M_THREEPID_NOT_FOUND` and a server without that flow or refusing a signed-out change (`M_MISSING_TOKEN`, `M_FORBIDDEN`; tuwunel answers 403 `M_FORBIDDEN`) are typed outcomes. The reset stores no credential and never signs in: the user signs in with the new password. |
 | Guest upgrade | From the guest account (1.4.7): `POST /register` with `guest_access_token`, `username` = the guest's localpart, the new password and `device_id` = the guest's device, through the same UIA planner as registration; EI's `GuestUpgrade` runs it as its journal and returns a `GuestUpgradeOutcome` (EI 1.36). It has no phone token request of its own, so its phone stage completes in the stage's fallback page and it posts no validation code anywhere (EI 1.9). The upgrade sheet (W14.11) judges the new password with `PasswordStrength` before anything is sent and maps `M_WEAK_PASSWORD` to its weak-password notice, as registration does (CR-W11-22); `GuestUpgrade.attempt` itself takes the `Passphrase` the sheet passed. |
@@ -1715,15 +1715,24 @@ hold; the session and the device ID are unchanged (C58 test).
   object of the stage type and the session alone.
 - Account management on OAuth servers: menu items open
   `account_management_uri?action=<AccountManagementAction>[&device_id=]` in the
-  default browser (`NSWorkspace.open`); Fabric's own device-management actions
-  that the server reserves for account management are replaced by these links.
+  default browser (`NSWorkspace.open`). The sessions list and Rename stay
+  native (`device_management.md`); another device's sign-out is never sent
+  (`device_management.yaml`'s MUST NOT) and is the account page's link with the
+  first listed of `org.matrix.device_delete` and `org.matrix.device_view` (both
+  with `device_id`) and `org.matrix.devices_list`, or withheld when the page
+  lists none of them or there is no page (`SessionsModel.signOutRoute(for:)`
+  over `AccountManagementPolicy.deviceSignOut`, CR-W11-28); while the server's
+  kind cannot be read nothing is signed out. A rename is read back with
+  `GET /devices/{deviceId}` and the row shows the server's answer.
 - Which account actions are offered (owner decision 15): EI's
   `AccountManagementPolicy` over the stored facts of 1.2.5 (EI 1.34,
-  CR-W5-12) answers the password change, contact changes, deactivation, sign
-  out everywhere and another device's sign-out as native, unavailable with a
-  reason, or the account page's link (`org.matrix.profile`,
-  `org.matrix.account_deactivate`, `org.matrix.devices_list`,
-  `org.matrix.device_delete` with `device_id`), and each profile field as
+  CR-W5-12, CR-W11-28) answers the password change, contact changes, binding,
+  deactivation, sign out everywhere and another device's sign-out as native,
+  unavailable with a reason, or the account page's link (`org.matrix.profile`
+  or the page itself for the password and contacts; `org.matrix.account_deactivate`
+  only when listed; sign out everywhere never on OAuth, CR-W14-25; a device by
+  the first listed device action), whether a deactivation may carry `erase`
+  (v1.10), and each profile field as
   editable (removal from v1.16) or managed by the server; the settings read it
   through `AccountSettings.serverPermissions`, and the account operations
   enforce it before sending, so a request the server withholds ends
@@ -3353,6 +3362,19 @@ forms built entirely from standard controls, hosted in `NSHostingController`.
 | OAuth and SSO | `ASWebAuthenticationSession` | System browser; no embedded web view. |
 | Notifications | UserNotifications through PN's poster | System notification centre. |
 
+Form rules of the room forms (CR-W12-89). A topic the user enters is limited to 1,000 characters, counted as
+grapheme clusters (`RoomTopicLimit`, FabricSync; `m.room.topic.yaml`: clients "SHOULD limit the length of topics
+during both entry and display"), on every entry path: Room Settings' topic (`RoomSettingsModel` refuses the change
+with `topicTooLong` before the editor and the backend refuses it again), New Room (`CreateRoomProblem.topicTooLong`,
+and the creator refuses a spec over it) and `/topic` (`RoomSlashCommands.setTopic` ends `refused(.topicTooLong)`,
+which the window words in a sheet). A longer text, typed or pasted, is refused whole and never cut; a received topic
+is shown whatever its length, capped by line limits. The join-rule picker lists only the rules the room's version
+has (`RoomSettingsModel.joinRules`, `pickableJoinRules(current:)`), shows a rule in effect that the list lacks as it
+is, and never collapses `restricted`, `knock_restricted` or a rule Fabric does not know into another (`RoomJoinRule`
+holds each, with the allow list). New Room offers a room for a space's members and co-creators only when the server
+lists a room version with `restricted` (version 8 on) or `additional_creators` (version 12 on)
+(`AccountSession.creationOffer`, owner decisions 3 and 15).
+
 #### 1.8.2 Windows and navigation
 
 ```
@@ -4667,9 +4689,16 @@ island `KernelCallsIsland.swift`. Short tools (`check_spec.py`, `shasum`) run
 through the asynchronous `CommandRunner`, which holds no thread while they run;
 only `DiskImage` and `OpenVolumeFiles`, called where nothing can be awaited (an
 exit hook, initialisers), spawn `diskutil`, `hdiutil` and `lsof` synchronously
-(`BlockingCommand`). A hang is caught by the test's guard, which names what
-the wait was for. A test with a `.timeLimit` that starts
-servers carries `.reservedServerSlots(n)` beside it: the trait builds the
+(`BlockingCommand`). A hang is caught by the runner's no-progress watchdog
+(1.13.6 step 4c), which names what the wait was for: every harness wait
+without a deadline (a peer's answer or event, tuwunel's listening line, a
+process's exit) is held in the pending-wait registry `PendingWaits` against the
+test whose task began it (the `.scratchDirectory` trait names the case by its
+event-stream ID through `RunningTest`) and journalled to the file the runner
+names in `FABRIC_PENDING_WAITS` (CR-W13-62). No new test has a `.timeLimit`
+(lint L21); the ones left are migration debt in `scripts/debt/L21.txt`, which
+their packages remove. Until then, a test with one that starts servers carries
+`.reservedServerSlots(n)` beside it: the trait builds the
 template and takes its `n` slots together (`HarnessPool.reserve`) in the test
 function's scope, which Swift Testing runs outside the time limit of each case,
 and the instances the test starts borrow those slots (`SlotReservation`), so the
@@ -4706,7 +4735,13 @@ one. `JSONLinePeer` parses each line as it arrives and resumes the command
 waiting for that id or the event waiter for that name; nothing is polled and no
 wait has a deadline. When the peer's output ends, every waiter fails with
 `HarnessFailure.processExited`, the exit and the log tail; cancelling the
-waiting task ends its wait (CR-W13-22):
+waiting task ends its wait (CR-W13-22). Each command and event wait is a
+pending wait of its test (`PendingWaits`, "1:@alice:fabric.test to answer
+sync_once (command 3)"), so a counterpart that never answers is reported by the
+runner's watchdog with the wait named (CR-W13-62). A wait names its peer: a
+peer with a process of its own by the process's name, a peer on a `PeerHost` by
+its name on the host, since every hosted peer shares the host's process and
+counts its command ids on its own:
 
 ```
 → {"id": 7, "cmd": "send_text", "args": {"room": "!r:fabric.test", "body": "hi"}}
@@ -4783,11 +4818,25 @@ entries' indices; while it waits for entries in flight it counts as finishing,
 so a test lets an entry finish only once that wait is registered). Closing a listener, or the process, cancels every request it still
 handles and closes its connection without an answer, and reports how many
 (`close()`, `ProxyHost.stop()`); nothing waits for a shutdown grace.
-A listener serves only requests whose `Host` is its own address,
-`127.0.0.1:<port>`, the only one its clients are given: any local process can
-reach a loopback port and some probe each new one (`GET /` for
-`localhost:<port>`), so a request for another authority is answered 421 at once
-and never logged, counted, matched, parked or forwarded.
+A listener serves only the test's own requests: those whose `Host` is its own
+address, `127.0.0.1:<port>`, the only one its clients are given, and that carry
+no Fetch-metadata header (`Sec-Fetch-*`). Any local process can reach a loopback
+port and some probe each new one (Node's `fetch` of `GET /` for
+`localhost:<port>`). The `Host` rule refuses every probe naming another address.
+The header rule adds the probes naming `127.0.0.1:<port>` from browsers and
+Node's `fetch` (Electron's included), which send `Sec-Fetch-Mode` on every
+request, but not those from Deno's or Bun's `fetch` or curl, which send no such
+header; no client of a test sends one (URLSession, aiohttp, tuwunel's reqwest,
+Python's `http.client`). A stray is answered 421 at once and never logged,
+counted, matched, parked or forwarded; `FaultProxy.strays()` counts them apart
+per `METHOD path`, outside the counters, so a reset leaves them and a listener
+whose counters are refused (`.realLongPoll`) still answers them. A per-listener
+secret would also stop a client naming `127.0.0.1` without those headers, but
+every client would have to carry it, FabricHost's transport included, which
+would put a test secret on a production path; a path prefix cannot cover
+discovery, which asks for the root of a server name. FixtureHTTP, the readiness
+stand-in (`fake_tuwunel.py`) and `CannedUpstream` (below) apply the same rule;
+`StrayRequest` sends a stray with the headers of the sender's choosing.
 
 A listener opened for a tenant (`TestTenant.proxy(clock:)`) knows the tokens of
 the users the tenant registered and registers later, and learns those a login,
@@ -4929,7 +4978,9 @@ counts: a power-safe commit makes one full sync of the WAL, a crash-safe commit
 none, a checkpoint one full sync of the main file. Faults by ordinal: `kill` (the
 world dies at that call; its handler clones the root under the world's lock and
 every later call is dropped), `full` (one write refused with `SQLITE_FULL`),
-`fullUntilReleased` and `ioError`. Power cuts build an image of the root with all
+`fullUntilReleased` and `ioError`; a refused or dropped call leaves `errno` as
+the failed system call would (`ENOSPC` for a full disk, `EIO` otherwise), since
+SQLite reads it for an I/O error (CR-W13-74). Power cuts build an image of the root with all
 unsynced writes lost, a seeded subset lost or one write torn inside a sector;
 `TestVFSTests` proves pass-through by digest against the plain unix VFS.
 Crash worlds (FabricTestStore, DC 20.3, CR-W13-32) build on it: `CrashWorld`
@@ -4958,7 +5009,14 @@ order, sealed columns through the store's decoder, `PRAGMA integrity_check`)
 must be equal, and the killed store's successor must find what it expects. The
 child is awaited through its termination handler; nothing polls a marker or a
 deadline.
-`DiskImage` (64 MB APFS image, no root) for disk-full tests: each size is
+`DiskImage` (an APFS image, 64 MB unless the caller names a size, no root)
+for the two real disk-full tests and the design harness:
+`DiskFullParityTests` (a 16 MB image; it checks that a full APFS volume fails
+a store write as the test VFS's `fullUntilReleased` fault does, and every
+other store disk-full test injects that fault, CR-W13-74) and
+`MediaIntegrationTests/mediaCacheOnFullDiskShowsPlaceholderAndLeavesStoreIntact`
+(a 64 MB image holding the media cache, which writes plain files the SQLite
+test VFS cannot fault; C79). Each size is
 formatted once per machine with `diskutil image create blank`
 (`DiskImageTemplates`; about half a second, where `hdiutil create` never
 returns in under a second) into the machine cache's `disk-images`, named by a
@@ -4970,7 +5028,8 @@ more while other processes use the system's disk daemons);
 previews, and the answers of an application service under
 `/_matrix/app/v1/thirdparty/...` for a registered bridge (1.13.1); it reports
 every request it answers (path with query, `Authorization`) on its output, so a
-test checks what tuwunel forwarded; a `Process`
+test checks what tuwunel forwarded, and answers a stray (the proxy listener's
+rule, 1.13.3) 421, reporting it apart; a `Process`
 controller in the harness for SIGKILL, SIGSTOP and SIGCONT of hosts at named
 crash points (backbone `CrashPoint`).
 
@@ -5026,6 +5085,51 @@ omitted fields, lazy members). Components that take a `RequestSender` use
 `sender(time:)` with their own time source, which stamps their receipts (the
 server clock only dates the answers); runtime and app compositions reach it
 through FabricNet's real coordinator over `MemoryTransport` (FabricTestDoubles).
+
+Its stateful routes are the server model (`ServerModel`, CR-W13-59): accounts,
+guests and the guest upgrade, rooms and membership, sends idempotent per
+device, to-device queues acknowledged by a later `since`, keys with one-time
+and fallback keys claimed in key-ID order, account data and a `/sync` built
+from one stream, answered on arrival so a write answers the parked `/sync` it
+concerns. Where tuwunel and the spec differ the model follows tuwunel (room
+version 12, `transaction_id` to every device of the sender, a room joined
+since the last `/sync` given only the events since, every `/sync` window
+at most a room's last ten events (a left room's ending at the leave),
+`limited` with the state a skipped gap changed, state read by a member and
+by whom the room's history visibility admits (anyone in a `world_readable`
+room, an invitee in an `invited` one, a former member in a `shared` one,
+nobody else in a `joined` one), by anyone else 404 for a piece of state and
+403 for the whole, an invite's stripped state tuwunel's list (create, join rules, canonical
+alias, name, avatar, the inviter's membership, encryption and topic, as far as
+the room has them, and the invite), a join of a room the server does not hold
+500 `M_UNKNOWN` as tuwunel answers when it has no server to join through, a
+send or a state write for such a room 500 `M_UNKNOWN` too, a leave 200
+whatever the caller's membership (one from neither a join nor an invite writes
+no event but marks the room left, so the next incremental `/sync` lists it
+under `rooms.leave` once; when the room wrote nothing between `since` and the
+leave, with an empty timeline and in `state` the room's state at the leave,
+or, when it wrote events after the leave, only what they changed; a room the
+server does not hold with an empty timeline and a stand-in leave), the user's own
+and room mates' key uploads in the `device_lists.changed` of an initial
+`/sync` as of an incremental one, guests not restricted, a guest upgrade
+ignored as T7 says). Three differences from tuwunel are deliberate and no
+fact compares them: a device's creation is no device-list change in the
+model; its room-mate test for `device_lists.changed` uses the rooms the users
+share at the `/sync`, not those the uploader was in at the upload; and a left
+room's window that begins at the room's `m.room.create` (a room created after
+`since` that wrote at most ten events up to the leave) has no `state` in the
+model, the spec's answer, as `state` runs up to the start of the timeline,
+where tuwunel adds the room's whole state at the leave, which only repeats
+the timeline (CR-W13-59). The strict
+guest list
+(`GuestAccessOracle`, read from the spec copy's `guest_access.md`) and the
+upgrading server are opt-in emulations ported from the proxy's
+`guest_rules.py`. `FakeServerModelInteropTests` checks every modelled rule
+once against a `ServerFarm` tenant in plain HTTP. The counterpart device is
+`InProcessPeer`, on FabricCrypto: it uploads signed keys, shares one Megolm
+session per room (rotated on demand) over Olm with every joined device whose
+keys are self-signed, decrypts with exact counts and runs through the model
+or, in that interop suite, through tuwunel.
 
 #### 1.13.6 The runner
 
@@ -5151,6 +5255,51 @@ one fault-proxy profile.
    layout, which is refused and never rewritten) fails the run. Nothing writes a
    tracked file: the flake intake copies a develop verdict's
    line into `scripts/test-verdicts.txt` in the change that deletes the test.
+4c. Hang guard (CR-W13-62, docs/TESTING.md section 2): no new test carries a
+   `.timeLimit` (lint L21; the ones left are debt their packages remove). Every
+   `swift test` call runs under a no-progress watchdog, a perl parent of
+   `swift test`, except the bench suite's Budget call: it measures wall-clock
+   time, runs outside `all` and is judged by `scripts/bench.sh` alone. Once a
+   second the watchdog reads what the test processes appended to their own
+   streams (SwiftPM's `swiftpm-test-output-*/event-stream-<n>-<bundle>.jsonl`
+   in TMPDIR; the call's own stream is written only when every test process
+   ended), and when no `testEnded` or `testCaseEnded` event came for
+   `FABRIC_WATCHDOG_SECONDS` (300; 900 for `design`, whose renders take
+   minutes inside one test: about twice its longest test, and half the
+   machine queue's 1800 s limit for a `test`-class job, so a hung filtered
+   design run still gets its report) it fires. It copies those streams into
+   the call's stream, sends SIGTERM to
+   `swift test` and every process under it (the tree from `ps`: SwiftPM puts
+   each test process in a process group of its own), SIGKILL to what is left
+   after `FABRIC_WATCHDOG_GRACE_SECONDS` (10), writes `<run>/hang-<label>.json`
+   (interval, last signal, process count, journal) and exits 124; SIGUSR1 to
+   the watchdog fires it at once. It never misses a signal: it keeps SIGALRM,
+   SIGUSR1, SIGTERM, SIGINT, SIGHUP and SIGCHLD blocked while it works and
+   sleeps only in `sigsuspend`, which unblocks them and sleeps in one step, so
+   a signal that comes after it last read its flags is held until that sleep
+   and wakes it (perl runs handlers only between statements, so a sleep in
+   `waitpid` could begin just after a signal and never see it); its handlers
+   only set flags, SIGCHLD wakes it to reap `swift test`, and `swift test`
+   starts with the mask the watchdog inherited. The runner's own tests replace the
+   one-second alarm with ticks they send (`FABRIC_WATCHDOG_TICKS`, a FIFO on
+   which the watchdog acknowledges every tick it does not fire on with the
+   number of ticks no test ended in; on the tick it fires on it writes nothing
+   and stops the tree, so a test sees only what was written before the
+   watchdog decided), so they check that progress restarts the count, that it
+   fires on exactly the interval's tick, that only a complete end line in
+   a stream folder that appeared after the start counts, and that a run
+   started with SIGALRM blocked still wakes the watchdog for every tick and
+   hands `swift test` that mask, without waiting on a clock. The harness journals every wait to
+   `<run>/waits-<label>.jsonl` (`FABRIC_PENDING_WAITS`; one line when a wait
+   begins, with its process, test and words, one when it ends; every test
+   process of the call appends to that one file with `O_APPEND`, so no
+   process overwrites another's line). The report
+   lists the stop as a `HANG` failure of the call and every unfinished test of
+   it as an `unfinished` work item with `stoppedBy: watchdog` and the waits
+   still pending for it; waits of no unfinished test are listed with the call.
+   A total run time is never limited, a hang is a hang item in the history and
+   never an outcome, so it reaches no FLAKY verdict, and nothing retries. The
+   watchdog passes SIGTERM, SIGINT and SIGHUP it receives on to the tree.
 5. Afterwards: restore every setting `FabricTestDriver` changed and quit it,
    killing it if it does not answer (platform suite; a setting that stays
    changed is named and fails the run); kill any process still holding a
@@ -5371,9 +5520,9 @@ tests and typed-error tests (weaker oracle, 4.2).
 | File | Ops | Effect (rate class) | Used by (owner) |
 |------|-----|---------------------|-----------------|
 | `account-data.yaml` | 4 | read (fetch), idempotentWrite (send) | Shared-document editor (DC) for global account data (`getAccountData`, `setAccountData`); `m.marked_unread` written by the `sync.publishMarker` intent (`setAccountDataPerRoom`, DC 11); ES settings for ignored users, recent emoji, image packs, invite permissions. Room account data is read from `/sync` only, so `getAccountDataPerRoom` is implemented but not used by the app (owner decision 16, answer 10) |
-| `account_deactivation.yaml` | 1 | idempotentWrite + UIA (send) | Settings → Accounts → Account Information, Deactivate Account… (DESIGN 3.24.2, W14.13's consent; on OAuth servers the account page instead, and this endpoint is never sent), journal (EI) |
+| `account_deactivation.yaml` | 1 | idempotentWrite + UIA (send) | Settings → Accounts → Account Information, Deactivate Account… (DESIGN 3.24.2, W14.13's consent; on OAuth servers the account page's `org.matrix.account_deactivate` link when listed, and this endpoint is never sent), journal (EI); backend FabricAppRole's `AccountSecuritySettings` (`AccountSettings.accountSecurity`, CR-W11-28) |
 | `admin.yaml` | 5 | read (fetch), idempotentWrite (send) | Admin UI gated by `m.account_moderation` (ES): FabricAppRole's `AdminModeration` adapter (`AccountSettings.moderation`, CR-W5-18) offers lock and suspend each only where the capability grants it and only for users of the account's own server, reads whois, lock and suspension state through EI's `AccountReads` with typed failures (`M_FORBIDDEN` not an administrator, `M_UNRECOGNIZED` not served), and changes them through intent kind `edge.adminModeration` (ES); tuwunel 1.9.3 keys the whois sessions by the empty text, read as sessions not attributed to a device |
-| `administrative_contact.yaml` | 8 | read (fetch); idempotentWrite + UIA and nonIdempotent token requests (send); a texted or mailed code goes to the answer's `submit_url` (`ValidationTokens.submit`, trusted hosts only, 1.4.3) | Settings → Accounts → Email and phone (DESIGN 3.24.2; `bind3PID` and `unbind3pidFromAccount` for Let people find me, after the identity server's own validation session; both are Admin Contact Information endpoints, so the find-me boxes, like + and −, are drawn only while `m.3pid_changes` is absent or enabled, DESIGN 3.24.1), intent kind `edge.threePid` (ES); an add carries only a contact validated by its link or its submitted code; `post3PIDs` deprecated, never sent; tuwunel ✗ `post3PIDs`, `bind3PID`, `unbind3pidFromAccount`; MSISDN token routed but fails without an SMS sender |
+| `administrative_contact.yaml` | 8 | read (fetch); idempotentWrite + UIA and nonIdempotent token requests (send); a texted or mailed code goes to the answer's `submit_url` (`ValidationTokens.submit`, trusted hosts only, 1.4.3) | Settings → Accounts → Email and phone (DESIGN 3.24.2; `bind3PID` and `unbind3pidFromAccount` for Let people find me, after the identity server's own validation session; both are Admin Contact Information endpoints, so the find-me boxes, like + and −, are drawn only while `m.3pid_changes` is absent or enabled, DESIGN 3.24.1), intent kind `edge.threePid` (ES); an add carries only a contact validated by its link or its submitted code; `post3PIDs` deprecated, never sent; tuwunel ✗ `post3PIDs`, `bind3PID`, `unbind3pidFromAccount`; MSISDN token routed but fails without an SMS sender; backend FabricAppRole's `ContactSettings` (`AccountSettings.contacts`, CR-W11-28); since tuwunel refuses binding, find-me's validation, bind and unbind and the chosen server's `id_server` on removal and deactivation are tested through the composed window on the scripted wire (`ContactFindMeCompositionTests`) |
 | `appservice_ping.yaml` | 1 | nonIdempotent (send) | Appservice-token operation; implemented, not used by a user client |
 | `appservice_room_directory.yaml` | 1 | idempotentWrite (send) | Appservice-token operation; implemented, not used; tuwunel ✗ |
 | `authed-content-repo.yaml` | 5 | read (mediaDownload; `getConfigAuthed` fetch) | `MediaLocator` and `MediaRepository` (ES); `getConfigAuthed` in `ServerFactsJob` |
@@ -5382,7 +5531,7 @@ tests and typed-error tests (weaker oracle, 4.2).
 | `content-repo.yaml` | 8 | `createContent`, `uploadContent` nonIdempotent, `uploadContentToMXC` idempotentWrite (mediaUpload); deprecated legacy reads (mediaDownload) | `MediaLocator`, `TransferSender` (ES) inside DC's send intent; the own profile photo (`edge.profilePhoto`, unencrypted: `createContent` then `uploadContentToMXC`, or `uploadContent` when `create` is not recognized; CR-W5-18); legacy reads only for servers below v1.11 |
 | `create_room.yaml` | 1 | nonIdempotent (send) | Room creation intent with idempotency key (DC); create-room and new-DM sheets (ES) |
 | `cross_signing.yaml` | 2 | idempotentWrite + UIA (keys) | EI; reset UI and UIA sheet (ES) |
-| `device_management.yaml` | 5 | read (fetch); idempotentWrite, UIA for deletion (send) | Settings → Accounts → Devices (DESIGN 3.24.3; deletion never sent to an OAuth server), intent kind `edge.deviceManagement` (ES); own-device sign-out is EI's journal |
+| `device_management.yaml` | 5 | read (fetch); idempotentWrite, UIA for deletion (send) | Settings → Accounts → Devices (DESIGN 3.24.3; deletion never sent to an OAuth server), intent kind `edge.deviceManagement` (ES); own-device sign-out is EI's journal; a rename read back with `getDevice`; on OAuth the first listed device action's link (CR-W11-28) |
 | `directory.yaml` | 4 | read (fetch), idempotentWrite (send) | Room alias intents (DC); room settings UI (ES) |
 | `event_context.yaml` | 1 | read (pagination) | Event-focused timelines (DC); jump to event, search results (ES) |
 | `filter.yaml` | 2 | `defineFilter` nonIdempotent, `getFilter` read (fetch) | Sync engine (DC) |
@@ -5397,17 +5546,17 @@ tests and typed-error tests (weaker oracle, 4.2).
 | `list_public_rooms.yaml` | 4 | read (fetch), idempotentWrite (send) | Directory browser with per-server negative cache (ES); visibility in room settings (DC intent, ES UI) |
 | `login.yaml` | 2 | `getLoginFlows` read, `login` nonIdempotent (authentication) | Sign-in flows (ES design, EI executor) |
 | `login_token.yaml` | 1 | nonIdempotent + UIA (send) | Generating: `LoginTokenModel` over `AccountLoginTokens` (1.8.11), offered only for an account whose stored `CredentialAPI` is `.legacy` (EI 1.10) while its stored server facts list `m.get_login_token` with `enabled: true`; `SignInFlows.generateLoginToken` answered through the account's authentication sheet, the token shown with its countdown, an `M_LIMIT_EXCEEDED` answer held as a wait counted down from `retry_after_ms` (60 s without one), the token never logged or stored. Signing in with one: `SignInModel.signIn(code:)` (1.4.3), offered when `GET /login` lists `m.login.token` with `get_login_token: true` and no flow carries `oauth_aware_preferred: true`. Tested against tuwunel with the proxy rewriting `/capabilities` and `/login` (`SignInCodeIntegrationTests`) and through the app composition (`LoginTokenCompositionTests`) (CR-W11-23). The views are W14.11's: the Sign-In Code sheet (DESIGN.md [S14]) and [S22]'s Use a Sign-In Code… (CR-W14-23) |
-| `logout.yaml` | 2 | idempotentWrite (authentication) | Logout journal (EI) |
+| `logout.yaml` | 2 | idempotentWrite (authentication) | Logout journal (EI); `logout_all` is Settings → Accounts' Sign Out of All Devices… on legacy servers only (`AccountSecuritySettings`, CR-W14-25, CR-W11-28) |
 | `message_pagination.yaml` | 1 | read (pagination) | Pagination and back-fill (DC) |
 | `mutual_rooms.yaml` | 1 | read (fetch) | User profile "rooms in common" (ES) |
 | `notifications.yaml` | 1 | read (fetch) | Not used for UI (local ledger is authoritative, Law 17); differential oracle in DC and PN tests for unencrypted rooms |
 | `oauth_server_metadata.yaml` | 1 | read (authentication) | Discovery and `ServerFactsJob` (ES) |
 | `old_sync.yaml` | 3 | read, deprecated (fetch) | Implemented, never sent; tuwunel ✗ `initialSync`, `getOneEvent` |
 | `openid.yaml` | 1 | nonIdempotent (send) | Implemented and integration-tested; its token registers the account with the identity server (`/account/register`) before a lookup, validation or bind: Settings → Accounts → Identity server and Let people find me (DESIGN 3.24.2, 3.24.4) and W14.10's email and phone invitations; no widgets |
-| `password_management.yaml` | 3 | `changePassword` idempotentWrite + UIA, signed in (`account.changePassword`) and signed out (the reset's anonymous request with the identity stage, 1.4.3); token requests nonIdempotent (authentication), their `submit_url` used for the code (`SubmitValidationToken`) | Settings → Accounts → Change Password… (DESIGN 3.24.2) and sign-in sheet "Forgot Password?" (1.4.3, `PasswordResetModel`); tuwunel ✗ MSISDN, ✗ signed-out change (403 `M_FORBIDDEN`) |
+| `password_management.yaml` | 3 | `changePassword` idempotentWrite + UIA, signed in (`account.changePassword`) and signed out (the reset's anonymous request with the identity stage, 1.4.3); token requests nonIdempotent (authentication), their `submit_url` used for the code (`SubmitValidationToken`) | Settings → Accounts → Change Password… (DESIGN 3.24.2) and sign-in sheet "Forgot Password?" (1.4.3, `PasswordResetModel`); tuwunel ✗ MSISDN, ✗ signed-out change (403 `M_FORBIDDEN`); the signed-in change's backend is FabricAppRole's `AccountSecuritySettings` (CR-W11-28) |
 | `peeking_events.yaml` | 1 | read (pagination) | Previews of world-readable rooms (DC), room preview UI (ES) |
 | `policy_server.yaml` | 1 | read (fetch) | Implemented; no client feature (server-oriented well-known); read anonymously from `https://<hostname of the named server>`, port dropped; tuwunel ✗ |
-| `presence.yaml` | 2 | read (fetch), idempotentWrite (send) | Latest-value presence (DC); own presence setting and indicators (ES). DC's half is built: `sync.setPresence` keeps the choice in `presence_outbox`, intent kind `sync.presence` sends `setPresence`, the app's `/sync` carries the choice as `set_presence` and `EphemeralState` keeps every user's latest report with the last-active instant, status message, name and avatar (DC 6.3, 6.4, 12.1, CR-W6-10). The runtime holds one `EphemeralState` per lease and exposes it read-only through the account's `AccountEphemeral` relay (`AccountSurface.ephemeral`), which every observer subscribes to with a stream of its own and which goes empty when the lease ends; `getPresence` is the on-demand read `PresenceReads` (single-flight per user, merged only when asked after the map's entry arrived; `AccountSurface.presence`, members only) (CR-W6-13). Not built yet: the Settings control and the indicators, which come with W14.8 and W14.9 (the typing line, `TypingModel`, with W14.5) |
+| `presence.yaml` | 2 | read (fetch), idempotentWrite (send) | Latest-value presence (DC); own presence setting and indicators (ES). DC's half is built: `sync.setPresence` keeps the choice in `presence_outbox`, intent kind `sync.presence` sends `setPresence`, the app's `/sync` carries the choice as `set_presence` and `EphemeralState` keeps every user's latest report with the last-active instant, status message, name and avatar (DC 6.3, 6.4, 12.1, CR-W6-10). The runtime holds one `EphemeralState` per lease and exposes it read-only through the account's `AccountEphemeral` relay (`AccountSurface.ephemeral`), which every observer subscribes to with a stream of its own and which goes empty when the lease ends; `getPresence` is the on-demand read `PresenceReads` (single-flight per user, merged only when asked after the map's entry arrived; `AccountSurface.presence`, members only) (CR-W6-13). The Settings control's backend is FabricAppRole's `PresenceSetting` (`AccountSettings.presence`: the stored choice followed at every commit, `sync.setPresence` with `online` or `offline`, members and guests alike, CR-W11-28). Not built yet: the Settings checkbox and the indicators, which come with W14.8 and W14.9 (the typing line, `TypingModel`, with W14.5) |
 | `profile.yaml` | 4 | read with negative cache (fetch), idempotentWrite (send) | Profile editing intent `edge.profileEdit` (the display name, its removal, removing the photo, `m.tz`) and `edge.profilePhoto` (`avatar_url` after the upload), driven by FabricAppRole's `ProfileSettings` (`AccountSettings.profile`: the own profile read with `GET /profile/{userId}`, the fields the policy lets the user change, "Share my time zone"), and profile views, which also read another user's `m.tz` as their local time (`ServerPeopleDirectory.sharedTimeZone(of:)`, owner decision 7; CR-W5-18) (ES) |
 | `pusher.yaml` | 2 | read (fetch), idempotentWrite (send) | Settings → Notifications → Other apps lists existing pushers and removes one (DESIGN 3.24.5) through `AccountSurface.pushers` (`PusherSettings`: the list, and `sync.removePusher`, `POST /pushers/set` with an explicit `"kind": null`, DC 12.1); `PusherSummary` keeps the push key as an opaque non-printing `PusherKey`; Fabric registers none (the agent is the delivery path) |
 | `pushrules.yaml` | 9 | read (fetch), idempotentWrite (send) | Shared-document editor (DC), evaluator (PN), notification settings UI (ES) |

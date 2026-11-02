@@ -46,6 +46,102 @@ struct EvictionRuleTests {
         await store.release()
     }
 
+    /// DC 16, bounded growth: eviction always makes progress. An encrypted room holds 70 messages of a session the
+    /// account never received, a readable page of 5, a thread of a root and 69 replies, then 10 readable messages, in
+    /// sync batches of 75 (so the thread's root and the sixth of the newest messages carry page boundaries), read to
+    /// the newest; eviction keeps the newest 5 in chunks of one event, whose walk reads 68 items at a time. Each block
+    /// of held events is longer than one walk, the undecryptable one held by EI's participant and the thread by the
+    /// walk itself, and the readable page ends right before the thread's root: both readable ranges behind the blocks
+    /// leave, while every held event stays placed and the newest 5 stay.
+    @Test func heldEventsBeyondOneWalkNeverStopTheEvictionOfTheEventsAfterThem() async throws {
+        // Arrange
+        let store = try await CompactionStore.make(spacing: CompactionStore.spacing(5))
+        let room = try RoomId("!walk:example.org")
+        try await store.join(room)
+        try await store.markEncrypted(room)
+        var missing = try Megolm.newOutbound()
+        let undecryptable = try CompactionStore.encryptedMessages(70, prefix: "u", in: room, session: &missing)
+        let between = (0..<5).map { TestEvent.message("$a\($0)", body: "a word\($0)", at: 1_700_000_400_000 + Int64($0)) }
+        let thread =
+            [TestEvent.message("$t0", body: "t root", at: 1_700_000_500_000)]
+            + (1..<70).map { TestEvent.threadReply("$t\($0)", root: "$t0", body: "t word\($0)", at: 1_700_000_500_000 + Int64($0)) }
+        let newest = (0..<10).map { TestEvent.message("$d\($0)", body: "d word\($0)", at: 1_700_000_600_000 + Int64($0)) }
+        try await store.syncBatches(undecryptable + between + thread + newest, prefix: "w", in: room, batch: 75)
+        try await store.decrypt(undecryptable, in: room, deliverFrom: nil)
+        try await store.read(upTo: try EventId("$d9"), in: room)
+        try await store.endGapWork()
+
+        // Act
+        try await store.drain(store.job(policy: CompactionStore.policy(kept: 5, eventsPerChunk: 1)))
+        let placed = Set(try await store.main(of: room).compactMap(\.event))
+
+        // Assert
+        #expect((undecryptable + thread).filter { !placed.contains($0.id) }.isEmpty)
+        #expect(try await store.undecryptable(in: room) == 70)
+        #expect(between.filter { placed.contains($0.id) }.isEmpty)
+        #expect(newest[0..<5].filter { placed.contains($0.id) }.isEmpty)
+        #expect(newest[5..<10].filter { !placed.contains($0.id) }.isEmpty)
+        await store.release()
+    }
+
+    /// DC 16, bounded growth: a page longer than one walk still leaves. A room records a sync page boundary every 70
+    /// items and holds a page of 70 messages and 10 newer ones, read to the newest; eviction keeps the newest 5 in
+    /// chunks of one event, whose walk reads 68 items at a time, so no item of the first window ends the oldest page and
+    /// only a wider window finds its end. The oldest page leaves whole, and the 10 newer messages stay.
+    @Test func aPageLongerThanOneWalkIsStillEvicted() async throws {
+        // Arrange
+        let store = try await CompactionStore.make(spacing: CompactionStore.spacing(70))
+        let room = try RoomId("!long:example.org")
+        try await store.join(room)
+        let events = try await store.history(80, prefix: "l", in: room)
+        try await store.read(upTo: events[79], in: room)
+        try await store.endGapWork()
+
+        // Act
+        try await store.drain(store.job(policy: CompactionStore.policy(kept: 5, eventsPerChunk: 1)))
+        let placed = Set(try await store.main(of: room).compactMap(\.event))
+
+        // Assert
+        #expect(events[0..<70].filter { placed.contains($0.rawValue) }.isEmpty)
+        #expect(events[70..<80].filter { !placed.contains($0.rawValue) }.isEmpty)
+        await store.release()
+    }
+
+    /// DC 16 "Eviction": a room-start or visibility boundary that opened the sequence goes with the range after it,
+    /// also when the walk reached that range from a cursor. A limited sync places a page of 70 messages and 10 newer
+    /// ones behind a gap, and a back-pagination page without `end` proves the gap empty, so the main sequence opens
+    /// with a boundary; eviction keeps the newest 5 in chunks of one event, whose walk reads 68 items at a time. The
+    /// first chunk ends its window on the boundary, the next one reads on from there and widens until the oldest page
+    /// ends: that page leaves with the boundary, and the sequence then opens with the eviction gap, holds no boundary
+    /// and keeps the 10 newer messages.
+    @Test func anOpeningBoundaryLeavesWithAPageReachedFromTheWalksCursor() async throws {
+        // Arrange
+        let store = try await CompactionStore.make(spacing: CompactionStore.spacing(70))
+        let room = try RoomId("!opening:example.org")
+        try await store.join(room)
+        let messages = (0..<80).map { TestEvent.message("$o\($0)", body: "o word\($0)", at: 1_700_000_100_000 + Int64($0)) }
+        try await store.syncBatches(messages, prefix: "o", in: room, firstLimited: .limited)
+        let gap = try #require(try await store.main(of: room).first?.gap)
+        _ = try await store.page([], into: GapID(gap), end: nil, in: room)
+        try await store.read(upTo: try EventId("$o79"), in: room)
+        try await store.endGapWork()
+        let openedBy = try await store.main(of: room).first?.kind
+
+        // Act
+        try await store.drain(store.job(policy: CompactionStore.policy(kept: 5, eventsPerChunk: 1)))
+        let main = try await store.main(of: room)
+        let evictionGap = try await store.gap(try #require(main.compactMap(\.gap).first))
+
+        // Assert
+        #expect(openedBy == ItemKind.boundary.rawValue)
+        #expect(main.first?.kind == ItemKind.gap.rawValue)
+        #expect(evictionGap?.cause == GapCause.eviction.rawValue)
+        #expect(!main.contains { $0.kind == ItemKind.boundary.rawValue })
+        #expect(main.count == 11)
+        #expect(main.compactMap(\.event) == (70..<80).map { "$o\($0)" })
+        await store.release()
+    }
+
     /// DC 16 "Keep all encrypted history on this Mac": an encrypted room and an unencrypted one hold 30 messages
     /// each, read to the newest, the newest 5 kept. With the setting on, the run evicts the unencrypted room's two
     /// oldest pages and leaves every encrypted message in place; with encrypted history evictable, the encrypted
@@ -101,6 +197,48 @@ struct EvictionRuleTests {
         #expect(placed == history[20...].map(\.rawValue))
         #expect(unreadAfter == unreadBefore)
         #expect(unreadBefore.contains { $0.unread == 34 })
+        await store.release()
+    }
+
+    /// DC 11.4 under eviction, over pages of 5: a thread's read position follows only its own and unthreaded receipts,
+    /// so the account's `thread_id: main` receipt at the newest message lets eviction take pages after the thread's
+    /// position (its receipt at `$t1`, the second event) and put a gap there. History: the thread's root and `$t1`, 8
+    /// messages, then `$m10`, the thread's unread `$t2` and 8 more messages, after a gap when the second sync batch is
+    /// limited. The thread row kept the later gap, or none; after the eviction its oldest gap after the position is the
+    /// eviction's, so the rows are counted again with it and the projection audit finds no room whose counts differ
+    /// from a rebuild.
+    @Test(arguments: [LimitedFlag.limited, .notLimited])
+    func evictionGapAfterAThreadsPositionIsCountedInTheThreadsRow(_ second: LimitedFlag) async throws {
+        // Arrange
+        let store = try await CompactionStore.make(spacing: CompactionStore.spacing(5))
+        let room = try RoomId("!threaded:example.org")
+        try await store.join(room)
+        let first =
+            [TestEvent.message("$root", body: "root", at: 1_700_000_100_000), .threadReply("$t1", root: "$root", body: "t1", at: 1_700_000_100_001)]
+            + (2..<10).map { TestEvent.message("$m\($0)", body: "m\($0)", at: 1_700_000_100_000 + Int64($0)) }
+        let later =
+            [TestEvent.message("$m10", body: "m10", at: 1_700_000_100_010), .threadReply("$t2", root: "$root", body: "t2", at: 1_700_000_100_011)]
+            + (12..<20).map { TestEvent.message("$m\($0)", body: "m\($0)", at: 1_700_000_100_000 + Int64($0)) }
+        try await store.syncBatches(first, prefix: "e", in: room)
+        try await store.syncBatches(later, prefix: "l", in: room, firstLimited: second)
+        try await store.read(upTo: try EventId("$t1"), in: room, threadID: "$root")
+        try await store.read(upTo: try EventId("$m19"), in: room, threadID: "main")
+        try await store.endGapWork()
+        let auditBefore = try await store.audit([room])
+        let unreadBefore = try await store.unread(of: room)
+
+        // Act
+        try await store.drain(store.job(policy: CompactionStore.policy(kept: 5)))
+        let main = try await store.main(of: room)
+        let afterThread = try #require(main.firstIndex { $0.event == "$t1" }.map { main.index(after: $0) })
+        let evictionGap = try #require(main[afterThread].gap)
+
+        // Assert
+        #expect(try await store.gap(evictionGap)?.cause == GapCause.eviction.rawValue)
+        #expect(main.contains { $0.event == "$t2" })
+        #expect(auditBefore.isEmpty)
+        #expect(try await store.audit([room]).map { "\($0.projection)" } == [])
+        #expect(try await store.unread(of: room).map(\.unread) == unreadBefore.map(\.unread))
         await store.release()
     }
 

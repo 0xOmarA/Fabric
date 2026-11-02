@@ -50,10 +50,11 @@ package final class AppComposition {
     package private(set) var process: AppProcess?
     /// Where the composition stands.
     package private(set) var phase = CompositionPhase.launching
-    /// Starts each opened account's feed relay and call work inside the running task group.
-    private let helpers: AsyncStream<AccountHelper>
+    /// Starts each opened account's feed relay and call work inside the running task group; a tracked wait (backbone
+    /// 3.7), so the loop that starts them is idle between sessions.
+    private let helpers: TrackedStream<AccountHelper>
     /// Its continuation.
-    private let helperStarts: AsyncStream<AccountHelper>.Continuation
+    private let helperStarts: TrackedStream<AccountHelper>.Continuation
     /// The sessions opened for accounts, by key.
     private var sessions: [AccountKey: AccountSession] = [:]
     /// The sign-in, while the window shows it.
@@ -90,7 +91,9 @@ package final class AppComposition {
         suiteCall = call
         self.scenario = scenario
         router = NotificationResponseRouter(routing: .ui(queue), resolver: StoreDestinationResolver(readers: deferred), submitters: deferred)
-        (helpers, helperStarts) = AsyncStream.makeStream(of: AccountHelper.self)
+        let pair = TrackedStream<AccountHelper>.makeStream()
+        helpers = pair.stream
+        helperStarts = pair.continuation
     }
 
     /// The window shell, created once (`applicationWillFinishLaunching`).
@@ -239,7 +242,7 @@ package final class AppComposition {
 
     /// Shows the sign-in in place of an account (no account is signed in on this Mac).
     private func presentSignIn(_ process: AppProcess, in window: MainWindowController) {
-        let surface = SignInSurface(process: process, sessions: parts.webSessions, scheduler: window.scheduler) { [weak self] account in
+        let surface = SignInSurface(process: process, sessions: parts.webSessions, scheduler: window.scheduler, locale: parts.locale) { [weak self] account in
             await self?.signedIn(account)
         }
         signIn = surface
@@ -304,7 +307,7 @@ package final class AppComposition {
         sessionParts = SessionParts(
             settings: SettingsContext(
                 environment: environment, preferences: process.preferences, agent: agent, scheduler: window.scheduler, discovery: flows,
-                timeZone: parts.timeZone),
+                timeZone: parts.timeZone, journal: process.runtime.journal),
             health: HealthInputs(
                 board: environment.board, registry: process.registry, credentials: environment.credentials, signals: process.signals,
                 restrictions: process.restrictions, journal: process.runtime.journal, preferences: process.preferences, agent: agent,
@@ -386,10 +389,10 @@ package final class AppComposition {
 
     /// A bench bundle's scenario (ES-S4): driven in the window once the runtime runs; its result ends the app.
     private func driveScenario(in window: MainWindowController, process: AppProcess) {
-        guard case .drive(let name, let recording, let meter, let pacing) = scenario else {
+        guard case .drive(let name, let recording, let meter, let pacing, let readings) = scenario else {
             return
         }
-        let driver = PerfScenarioDriver(window: window, meter: meter, clock: process.environment.time.continuous, pacing: pacing)
+        let driver = PerfScenarioDriver(window: window, meter: meter, time: process.environment.time, readings: readings, pacing: pacing)
         suiteTasks.spawn {
             recording.complete(await driver.run(name))
         }
@@ -398,9 +401,9 @@ package final class AppComposition {
     /// Waits for the first display refresh that shows the window's launch content; returns the rooms shown.
     private func firstFrame(in window: MainWindowController) async -> Int {
         let interval = interval
-        return await withCheckedContinuation { continuation in
+        return await TrackedContinuation.wait { (resumer: TrackedResumer<Int, Never>) in
             let gate = FirstFrameGate(scheduler: window.scheduler, interval: interval, readiness: { window.firstFrameReadiness }) { rooms in
-                continuation.resume(returning: rooms)
+                resumer.resume(returning: rooms)
             }
             gate.arm()
         }
@@ -412,28 +415,29 @@ package final class AppComposition {
         let queue = queue
         let signals = process.signals.incoming()
         let registrar = Self.registrar(of: process)
-        await withTaskGroup(of: RuntimeChild.self) { group in
-            group.addTask {
+        let activity = process.environment.time.activity
+        await withTrackedTaskGroup(in: activity, of: RuntimeChild.self) { group in
+            group.addTask("app.runtime") {
                 await process.runtime.run()
                 return .runtime
             }
-            group.addTask {
-                await withTaskGroup(of: Void.self) { started in
+            group.addTask("app.helpers") {
+                await withTrackedDiscardingTaskGroup(in: activity) { started in
                     for await helper in helpers {
-                        started.addTask { await helper.run() }
+                        started.addTask("app.helper") { await helper.run() }
                     }
                 }
                 return .helper
             }
-            group.addTask {
+            group.addTask("app.receipts") {
                 await receipts.run()
                 return .helper
             }
-            group.addTask {
+            group.addTask("app.restrictions") {
                 await process.followRestrictions()
                 return .helper
             }
-            group.addTask {
+            group.addTask("app.signals") {
                 for await signal in signals {
                     switch signal {
                     case .activationRequested:
@@ -451,13 +455,13 @@ package final class AppComposition {
             }
             if let registrar, let agent = agentStatus {
                 let states = await registrar.states()
-                group.addTask {
+                group.addTask("app.agentStates") {
                     for await state in states {
                         agent.record(state)
                     }
                     return .helper
                 }
-                group.addTask {
+                group.addTask("app.agentReconcile") {
                     await registrar.reconcileLogging()
                     return .helper
                 }

@@ -48,13 +48,16 @@ final class RuntimeUnit: Sendable {
     /// homeserver answers the server facts reads as `serverFacts` says and a guest's upgrade as `upgrade` says; requests
     /// go to `sender` instead when one is given. Its data root and Keychain are new unless `root` and `keychain` name the
     /// ones an earlier process of the same Mac left. The custodian's Keychain deadlines and the authorization monitor run
-    /// on the runtime's two clocks: manual clocks nothing advances make every Keychain answer beat its deadline.
+    /// on the runtime's two clocks: manual clocks nothing advances make every Keychain answer beat its deadline. Every
+    /// owner's sync engine, intent engine and loop supervisor draw their backoff jitter from `syncJitter` (`random`, as
+    /// in production, unless a test advances by exact backoffs).
     static func make(
         role: RuntimeRole = .app, presenting: UnitPresenter = .counting, time: TimeSource = ManualTimeSource().timeSource,
         activity: any ActivityAssertions = NoActivityAssertions(),
         safetyPasses: any SafetyPassObserver = NoSafetyPassObserver(), migrations: DataMigrationSet = .current,
         accountSet: UnitAccountSet = .registry, serverFacts: SilentFacts = .silent, upgrade: SilentUpgrade = .silent,
-        sender: (any RequestSender)? = nil, root: UnitRoot = .fresh, keychain sharedKeychain: UnitKeychain = .fresh
+        sender: (any RequestSender)? = nil, root: UnitRoot = .fresh, keychain sharedKeychain: UnitKeychain = .fresh,
+        syncJitter: SyncJitter = .random
     ) async throws -> RuntimeUnit {
         let paths: FabricPaths =
             switch root {
@@ -100,7 +103,7 @@ final class RuntimeUnit: Sendable {
             temporary: TemporaryPlaintextRoot(url: try TestScratch.newFolder(named: "plaintext")),
             deliveredList: .shared, probe: NoHolderProbe(), resources: ResourceCensus(activity: time.activity), activity: activity,
             safetyPasses: safetyPasses, migrations: migrations,
-            accountSet: reading)
+            accountSet: reading, syncJitter: syncJitter)
         return RuntimeUnit(
             paths: paths, keychain: keychain, namespace: namespace, custodian: custodian, registry: registry,
             logouts: try await PendingServerLogouts.open(paths, profile: .host), platform: platform, server: server, presenter: presenter,
@@ -154,13 +157,15 @@ final class RuntimeUnit: Sendable {
             resources: base.resources)
     }
 
-    /// A process runtime over the unit's environment.
-    func processRuntime() throws -> ProcessRuntime {
-        try ProcessRuntime(environment: environment, agentStatus: .none, logouts: logouts)
+    /// A process runtime over the unit's environment that uses `agent.sqlite` as `agentStatus` says (not at all unless a
+    /// test runs the agent's health notices or account reports).
+    func processRuntime(agentStatus: AgentStatusAccess = .none) throws -> ProcessRuntime {
+        try ProcessRuntime(environment: environment, agentStatus: agentStatus, logouts: logouts)
     }
 
-    /// A signed-in account as login leaves it, with the registry row's `access` (a member's unless a test says otherwise).
-    func signIn(access: AccountAccess = .member) async throws -> RegisteredAccount {
+    /// A signed-in account as login leaves it, with the registry row's `access` (a member's unless a test says otherwise)
+    /// and the refresh token `refresh` the login issued (none unless a test says otherwise).
+    func signIn(access: AccountAccess = .member, refresh: RefreshTokenGrant = .notIssued) async throws -> RegisteredAccount {
         let account = try AccountKey(UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased())
         let user = try UserId("@alice:fabric.test")
         let device = try DeviceId("RUNTIMEDEV")
@@ -180,7 +185,7 @@ final class RuntimeUnit: Sendable {
         var kinds = IntentKindRegistry()
         try kinds.register(UploadKeysKind(device: own, sender: UnreachableServer(), custody: OpenCustody()))
         let keys = KeyMaintenance(creator: IntentCreator(kinds: kinds))
-        let tokens = IssuedTokens(access: AccessToken("unit-token"), refresh: .notIssued, lifetime: .unstated, issuedAt: .unknown(.notReportedByServer))
+        let tokens = IssuedTokens(access: AccessToken("unit-token"), refresh: refresh, lifetime: .unstated, issuedAt: .unknown(.notReportedByServer))
         _ = try await writer.write(.commandImport(TraceID.random()), context: Self.context) { txn throws(StoreFailure) in
             try IdentityBindingRecord.create(binding, in: &txn)
         }

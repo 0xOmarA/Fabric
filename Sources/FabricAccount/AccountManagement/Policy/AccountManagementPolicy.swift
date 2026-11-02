@@ -13,11 +13,14 @@ package import Foundation
 /// then, and the account operations withhold their request while the answer stays unknown.
 ///
 /// The server uses the OAuth 2.0 API when its `/auth_metadata` is known (an answer, not a 404). Then account
-/// management goes to the server's page (`client-server-api/_index.md`, "OAuth 2.0 aware clients"): changing the
-/// password and the contact details open `org.matrix.profile`, deactivation `org.matrix.account_deactivate`, signing
-/// another device out `org.matrix.device_delete` with its ID, and signing out everywhere `org.matrix.devices_list`; an
-/// action the server does not list opens the page itself, and a server that publishes no page offers none of these
-/// actions. Profile edits and server administration are not account management and follow their capabilities alone.
+/// management goes to the server's page (`client-server-api/_index.md`, "OAuth 2.0 aware clients"; DESIGN 3.24.1,
+/// 3.30.5, CR-W14-25, CR-W14-27): changing the password and the contact details open `org.matrix.profile`, or the page
+/// itself when the server does not list it; deactivation is a link only when the page lists
+/// `org.matrix.account_deactivate`; signing another device out deep-links the first listed of
+/// `org.matrix.device_delete` and `org.matrix.device_view` (both with the device's ID) and `org.matrix.devices_list`;
+/// signing out everywhere is never offered, since no account-management action signs out every session. Without a
+/// listed action, or on a server that publishes no page, these are withheld, and nothing is ever sent natively. Profile
+/// edits and server administration are not account management and follow their capabilities alone.
 ///
 /// ```swift
 /// let policy = AccountManagementPolicy(facts)
@@ -33,6 +36,9 @@ package struct AccountManagementPolicy: Sendable, Equatable {
 
     /// The first specification version with `m.profile_fields`, custom profile fields and `DELETE /profile/{userId}/{keyName}`.
     package static let profileFieldsVersion = MatrixVersion(major: 1, minor: 16)
+    /// The first specification version whose `POST /account/deactivate` takes `erase` (`account_deactivation.yaml`,
+    /// `x-addedInMatrixVersion` 1.10).
+    package static let erasureVersion = MatrixVersion(major: 1, minor: 10)
 
     /// The policy of the three facts as the server-facts row holds them.
     package init(versions: Knowledge<SupportedVersions>, capabilities: Knowledge<ServerCapabilities>, authMetadata: Knowledge<AuthServerMetadata>) {
@@ -91,22 +97,80 @@ package struct AccountManagementPolicy: Sendable, Equatable {
         managed(on: .profile, legacy: .capability(.threePidChanges, \.threePidChanges))
     }
 
-    /// Deactivating the account: native on a legacy server, the account page's `org.matrix.account_deactivate` on an
-    /// OAuth server, which the client MUST refer the user to.
+    /// Binding or unbinding one of the account's addresses at an identity server (`POST /account/3pid/bind` and
+    /// `/unbind`, endpoints of the Admin Contact Information API): `m.3pid_changes` decides on every server, OAuth or not
+    /// (an OAuth-aware client MUST honour it, and the account page offers no binding), absent meaning allowed
+    /// (DESIGN 3.24.1, the find-me checkboxes).
+    package var contactBinding: AccountActionRoute {
+        guard capabilities.isAnswered else {
+            return .unknown
+        }
+        return capabilities.value?.threePidChanges?.enabled == false ? .unavailable(.capability(.threePidChanges)) : .native
+    }
+
+    /// Deactivating the account: native on a legacy server. On an OAuth server the client MUST refer the user to the
+    /// account page (`account_deactivation.yaml`): a link with `org.matrix.account_deactivate` when the page lists that
+    /// action, and otherwise withheld (`accountManagementPage`), since the page itself is what Manage Account… opens and
+    /// its help sentence then names deactivation (DESIGN 3.30.5); `noAccountManagementPage` without a page.
     package var deactivation: AccountActionRoute {
-        managed(on: .accountDeactivate, legacy: .native)
+        listed(.accountDeactivate, legacy: .native)
     }
 
-    /// Signing out every session (`POST /logout/all`): native on a legacy server, the account page's device list on an
-    /// OAuth server.
+    /// Whether a deactivation may ask the server to erase the user's content: `erase` exists from v1.10, so an older
+    /// server is never sent it (DESIGN 3.24.1: the "Also erase my messages" checkbox needs v1.10).
+    package var deactivationErasure: ErasureOffer {
+        guard versions.isAnswered else {
+            return .unknown
+        }
+        return versions.value?.advertises(atLeast: Self.erasureVersion) == true ? .offered : .notOffered(.specVersion(Self.erasureVersion))
+    }
+
+    /// Signing out every session (`POST /logout/all`): native on a legacy server. On an OAuth server it is never
+    /// offered, whatever the page lists (CR-W14-25): no account-management action signs out every session, and the page
+    /// owns the user's sessions there, so the request is withheld (`accountManagementPage`, or `noAccountManagementPage`
+    /// without a page).
     package var signOutEverywhere: AccountActionRoute {
-        managed(on: .devicesList, legacy: .native)
+        guard authMetadata.isAnswered else {
+            return .unknown
+        }
+        guard let metadata = authMetadata.value else {
+            return .native
+        }
+        return AccountManagementPage(metadata) == nil ? .unavailable(.noAccountManagementPage) : .unavailable(.accountManagementPage)
     }
 
-    /// Signing out `device`, another device of the user: native on a legacy server, the account page's
-    /// `org.matrix.device_delete` with `device_id` on an OAuth server, which the client MUST deep link to.
+    /// Signing out `device`, another device of the user, as the sessions list offers it: native on a legacy server; on
+    /// an OAuth server, which the client MUST NOT ask to delete devices (`device_management.yaml`), a deep link to the
+    /// first action the account page lists among `org.matrix.device_delete` (with `device_id`), `org.matrix.device_view`
+    /// (with `device_id`) and `org.matrix.devices_list` (DESIGN 3.24.3, CR-W14-27); withheld when it lists none of them
+    /// or publishes no page.
+    package func deviceSignOut(of device: DeviceId) -> DeviceSignOutRoute {
+        guard authMetadata.isAnswered else {
+            return .unknown
+        }
+        guard let metadata = authMetadata.value else {
+            return .native
+        }
+        guard let page = AccountManagementPage(metadata) else {
+            return .unavailable(.noAccountManagementPage)
+        }
+        for action in DevicePageAction.allCases {
+            if let url = page.listedURL(for: action.accountAction, device: action.carriesDevice ? device : nil) {
+                return .accountPage(DevicePageLink(action: action, url: url))
+            }
+        }
+        return .unavailable(.accountManagementPage)
+    }
+
+    /// Signing out `device` as a request sees it (`DeleteDevicesOperation`): native only where `deviceSignOut(of:)` is,
+    /// so an OAuth server is never sent a deletion.
     package func signOut(otherDevice device: DeviceId) -> AccountActionRoute {
-        managed(on: .deviceDelete, device: device, legacy: .native)
+        switch deviceSignOut(of: device) {
+        case .native: .native
+        case .accountPage(let link): .accountManagement(link.url)
+        case .unavailable(let refusal): .unavailable(refusal)
+        case .unknown: .unknown
+        }
     }
 
     /// Locking or suspending another user (`admin.yaml`): only when `m.account_moderation` grants that action; the
@@ -161,9 +225,9 @@ package struct AccountManagementPolicy: Sendable, Equatable {
         self.authMetadata = authMetadata
     }
 
-    /// The route of an account-management action: the page's `action` (and `device`) on an OAuth server, otherwise
-    /// what `legacy` says.
-    private func managed(on action: AccountManagementAction, device: DeviceId? = nil, legacy: LegacyRoute) -> AccountActionRoute {
+    /// The route of an account-management action: the page's `action` on an OAuth server (the page itself when it does
+    /// not list `action`), otherwise what `legacy` says.
+    private func managed(on action: AccountManagementAction, legacy: LegacyRoute) -> AccountActionRoute {
         guard authMetadata.isAnswered else {
             return .unknown
         }
@@ -171,7 +235,7 @@ package struct AccountManagementPolicy: Sendable, Equatable {
             guard let page = AccountManagementPage(metadata) else {
                 return .unavailable(.noAccountManagementPage)
             }
-            return .accountManagement(page.url(for: action, device: device))
+            return .accountManagement(page.url(for: action, device: nil))
         }
         switch legacy {
         case .native:
@@ -182,6 +246,24 @@ package struct AccountManagementPolicy: Sendable, Equatable {
             }
             return capabilities.value?[keyPath: flag]?.enabled == false ? .unavailable(.capability(capability)) : .native
         }
+    }
+
+    /// The route of an account-management action that is offered on an OAuth server only when the page lists it: the
+    /// link with `action` then, otherwise withheld; what `legacy` says on a legacy server.
+    private func listed(_ action: AccountManagementAction, legacy: LegacyRoute) -> AccountActionRoute {
+        guard authMetadata.isAnswered else {
+            return .unknown
+        }
+        guard let metadata = authMetadata.value else {
+            return managed(on: action, legacy: legacy)
+        }
+        guard let page = AccountManagementPage(metadata) else {
+            return .unavailable(.noAccountManagementPage)
+        }
+        guard let url = page.listedURL(for: action, device: nil) else {
+            return .unavailable(.accountManagementPage)
+        }
+        return .accountManagement(url)
     }
 
     /// Whether `m.profile_fields` lets the user change `key`.
@@ -222,6 +304,70 @@ package enum FieldEditability: Sendable, Equatable {
     case managedByServer(ServerRefusal)
     /// The facts that decide it were never read.
     case unknown
+}
+
+/// Whether a deactivation may carry `erase` (`account_deactivation.yaml`, v1.10).
+package enum ErasureOffer: Sendable, Equatable {
+    /// The server advertises v1.10 or later: the user may ask it to erase their content.
+    case offered
+    /// The server does not take `erase`, for this reason: nothing asks it to erase, and no `erase` is sent.
+    case notOffered(ServerRefusal)
+    /// The server's versions were never read.
+    case unknown
+}
+
+/// Where signing out another device leads, as the sessions list offers it.
+package enum DeviceSignOutRoute: Sendable, Equatable {
+    /// Fabric's own confirmation and authentication send the deletion (a legacy server).
+    case native
+    /// The account page of an OAuth server, deep-linked with the first action it lists.
+    case accountPage(DevicePageLink)
+    /// Not offered, for this reason: an OAuth server whose page lists no device action (`accountManagementPage`) or that
+    /// publishes no page (`noAccountManagementPage`).
+    case unavailable(ServerRefusal)
+    /// Whether the server uses the OAuth 2.0 API was never read: nothing is offered or sent until it is.
+    case unknown
+}
+
+/// A deep link into the account page about one device: what the button says it does, and where it leads.
+package struct DevicePageLink: Sendable, Equatable {
+    /// The action the link carries.
+    package let action: DevicePageAction
+    /// The page with `action` (and `device_id` where the action takes one).
+    package let url: URL
+
+    /// A link of `action` to `url`.
+    package init(action: DevicePageAction, url: URL) {
+        self.action = action
+        self.url = url
+    }
+}
+
+/// The account-page actions a device's link can carry, in the order the first listed one is chosen (DESIGN 3.24.3).
+package enum DevicePageAction: Sendable, Equatable, CaseIterable {
+    /// `org.matrix.device_delete` with `device_id`: "Sign Out…".
+    case signOut
+    /// `org.matrix.device_view` with `device_id`: "Show Device…".
+    case showDevice
+    /// `org.matrix.devices_list`: "Show Devices…".
+    case showDevices
+
+    /// The action's value in `account_management_actions_supported`.
+    var accountAction: AccountManagementAction {
+        switch self {
+        case .signOut: .deviceDelete
+        case .showDevice: .deviceView
+        case .showDevices: .devicesList
+        }
+    }
+
+    /// Whether the link names the device (`device_id`).
+    var carriesDevice: Bool {
+        switch self {
+        case .signOut, .showDevice: true
+        case .showDevices: false
+        }
+    }
 }
 
 /// Whether an editable profile field can be removed (`DELETE /profile/{userId}/{keyName}`, v1.16).
@@ -362,8 +508,14 @@ struct AccountManagementPage: Sendable, Equatable {
     /// The link for `action`, with `device` when the action is about one; the page itself when the server does not list
     /// `action` or a parameter cannot be encoded.
     func url(for action: AccountManagementAction, device: DeviceId?) -> URL {
+        listedURL(for: action, device: device) ?? base
+    }
+
+    /// The link for `action`, with `device` when the action is about one; none when the server does not list `action`
+    /// or a parameter cannot be encoded.
+    func listedURL(for action: AccountManagementAction, device: DeviceId?) -> URL? {
         guard supported.contains(action), var components = URLComponents(url: base, resolvingAgainstBaseURL: false) else {
-            return base
+            return nil
         }
         var parameters = [Self.parameter("action", action.wireValue)]
         if let device {
@@ -371,11 +523,11 @@ struct AccountManagementPage: Sendable, Equatable {
         }
         let added = parameters.compactMap { $0 }
         guard added.count == parameters.count else {
-            return base
+            return nil
         }
         let existing = components.percentEncodedQuery.map { $0.isEmpty ? [] : [$0] } ?? []
         components.percentEncodedQuery = (existing + added).joined(separator: "&")
-        return components.url ?? base
+        return components.url
     }
 
     /// `name=value` with both percent-encoded, or none when the text cannot be encoded.

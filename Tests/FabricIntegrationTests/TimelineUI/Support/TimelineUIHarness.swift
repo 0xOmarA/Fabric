@@ -5,13 +5,15 @@ import FabricRichText
 import FabricRuntime
 import FabricStore
 import FabricSync
+import FabricTestTime
 import FabricTextLayout
 import FabricUI
 import Foundation
 
 /// The production timeline view in a real window (never ordered on screen) over an account store that tuwunel's
 /// responses fill: `TimelineViewController` over `TimelineModel`, with the real pagination controller behind the
-/// model, frames driven by hand so the test counts them, and the attention publisher on the system clock.
+/// model, frames driven by hand so the test counts them, and the attention publisher, the timeline and the announcer on
+/// one manual clock that nobody advances: their readings never move, so no dwell or announcement delay ends by itself.
 @MainActor
 final class TimelineUIHarness {
     /// The frame source the test drives.
@@ -32,12 +34,13 @@ final class TimelineUIHarness {
         _ = NSApplication.shared
         scheduler = FrameScheduler(source: frames)
         let poster = TimelineUIPoster()
-        let publisher = AttentionPublisher(scheduler: scheduler, clock: SystemInstantClock(), sink: TimelineUIAttentionSink())
+        let instants = TimeSourceInstantClock(ManualTimeSource().timeSource)
+        let publisher = AttentionPublisher(scheduler: scheduler, clock: instants, sink: TimelineUIAttentionSink())
         let environment = TimelineEnvironment(
             scheduler: scheduler,
             textLayout: TimelineTextLayout(heights: HeightCache(), prepared: PreparedTextCache(), names: NoMentionNames(), style: .standard),
-            publisher: publisher, clock: SystemInstantClock(),
-            announcer: NewMessageAnnouncer(clock: SystemInstantClock(), screenReader: TimelineUINoScreenReader(), poster: poster), poster: poster,
+            publisher: publisher, clock: instants,
+            announcer: NewMessageAnnouncer(clock: instants, screenReader: TimelineUINoScreenReader(), poster: poster), poster: poster,
             actions: TimelineUIActions(), media: nil, locale: Locale(identifier: "en_US_POSIX"), typing: { _ in .notHandled })
         timeline = TimelineViewController(environment: environment)
         var calendar = Calendar(identifier: .gregorian)

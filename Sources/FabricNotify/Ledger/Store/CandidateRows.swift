@@ -191,7 +191,8 @@ enum OpenCandidatesQuery: StoreQuery {
 
 /// Counts an episode's individual grants in one room (per-room catch-up limit).
 enum EpisodeRoomGrantsQuery: StoreQuery {
-    /// Individual and placeholder presentations of an episode in a room.
+    /// Individual and placeholder presentations of an episode in a room, and the individual grants held for their
+    /// senders' device lists (PN 1.7.6).
     case count
 
     /// Episode and room.
@@ -199,9 +200,10 @@ enum EpisodeRoomGrantsQuery: StoreQuery {
     /// The count.
     typealias Row = Int64
 
-    /// The SQL; served by `notify_candidate_episode`.
+    /// The SQL; served by `notify_candidate_episode`. A row with an episode is a catch-up candidate, and a catch-up
+    /// candidate is `awaitingContext` (2) only while it holds an individual grant for its sender's device list.
     var sql: StaticString {
-        "SELECT count(*) FROM notify_candidate WHERE episode = ?1 AND room_nid = ?2 AND state IN (4, 5) AND presentation IN (1, 2)"
+        "SELECT count(*) FROM notify_candidate WHERE episode = ?1 AND room_nid = ?2 AND (state = 2 OR (state IN (4, 5) AND presentation IN (1, 2)))"
     }
     /// `notify`.
     var module: SchemaModuleID { .notify }

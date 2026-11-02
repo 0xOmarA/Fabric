@@ -41,11 +41,14 @@ struct BootstrapSpill {
     let file: URL
     /// The file being written.
     private let partial: URL
+    /// `staging/spill/`, created when missing but never with the account directory (backbone 3.1).
+    private let folder: AccountFolder
 
     /// The spill file under `paths`.
     init(paths: AccountPaths) {
         file = paths.spillFile(.bootstrap)
         partial = paths.partialSpillFile(.bootstrap)
+        folder = paths.spillFolder
     }
 
     /// The body to stream: kept in memory up to the 4 MiB threshold, written to the spill file above it.
@@ -55,7 +58,7 @@ struct BootstrapSpill {
         }
         let manager = FileManager.default
         do {
-            try manager.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try folder.create(.standard)
             try Data(memory).write(to: partial)
             if manager.fileExists(atPath: file.path(percentEncoded: false)) {
                 try manager.removeItem(at: file)

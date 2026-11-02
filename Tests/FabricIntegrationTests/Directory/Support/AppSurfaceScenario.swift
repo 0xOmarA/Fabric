@@ -40,10 +40,11 @@ final class AppSurfaceScenario {
 
     /// Runs `body` with `user` of a fresh server of `variant` signed in to the production app composition, and tears
     /// everything down. `rules` go on the proxy before the sign-in, so the app sees the server through them from its
-    /// first request (a `/versions` answer the sign-in records). A timed test without `reservedServerSlots` fails at
-    /// once (ES 1.13.1).
+    /// first request (a `/versions` answer the sign-in records); `wire` says what the app's URL loading system reaches
+    /// besides the proxy. A timed test without `reservedServerSlots` fails at once (ES 1.13.1).
     static func with<Result: Sendable>(
-        _ variant: InstanceVariant, user prefix: String, rules: [ScenarioProxyRule] = [], _ body: @MainActor (AppSurfaceScenario) async throws -> Result
+        _ variant: InstanceVariant, user prefix: String, rules: [ScenarioProxyRule] = [], wire: ScenarioWire = .direct,
+        _ body: @MainActor (AppSurfaceScenario) async throws -> Result
     ) async throws -> Result {
         try ReservedServerSlots.requireReservationWhenTimed()
         let instance = try await TuwunelInstance.start(variant)
@@ -59,7 +60,7 @@ final class AppSurfaceScenario {
             for rule in rules {
                 _ = try await proxy.addRule(rule.match, rule.fault)
             }
-            let scenario = try await make(instance: instance, proxy: proxy, user: prefix)
+            let scenario = try await make(instance: instance, proxy: proxy, user: prefix, wire: wire)
             let outcome: Swift.Result<Result, any Error>
             do {
                 outcome = .success(try await body(scenario))
@@ -79,13 +80,16 @@ final class AppSurfaceScenario {
         return try result.get()
     }
 
-    /// Opens the process over a scratch root, signs `prefix`'s new user in through the production sign-in sheet,
-    /// waits for the coordinator's ownership change that says the runtime owns the account, and opens its surface.
-    private static func make(instance: TuwunelInstance, proxy: FaultProxy, user prefix: String) async throws -> AppSurfaceScenario {
+    /// Opens the process over a scratch root with the transport `wire` names, signs `prefix`'s new user in through the
+    /// production sign-in sheet, waits for the coordinator's ownership change that says the runtime owns the account,
+    /// and opens its surface.
+    private static func make(instance: TuwunelInstance, proxy: FaultProxy, user prefix: String, wire: ScenarioWire) async throws
+        -> AppSurfaceScenario
+    {
         let user = try await instance.registerUser(prefix: prefix)
         let system = AppSystem(
             paths: FabricPaths(root: try TestScratch.newFolder(named: "app-surface")), namespace: .testRun("a35-\(UUID().uuidString.prefix(8))"),
-            keychain: MemoryKeychain(), transport: URLSessionTransport(appVersion: "test"),
+            keychain: MemoryKeychain(), transport: try wire.transport(serverName: instance.serverName, proxy: proxy.url),
             presenter: RecordingPresenter(center: SharedNotificationCenter(), build: BuildStamp(bytes: [9, 2]), label: "app"),
             platformSignals: CountingSignals(), systemEvents: NoSystemEvents(), inputIdle: ScenarioInput(), host: LogoutHost(),
             build: BuildStamp(bytes: [9, 2]), probe: NoHolderProbe(), registration: .skipped, migrations: .current, time: .system,
@@ -138,7 +142,8 @@ final class AppSurfaceScenario {
 
     /// The password sign-in on the main actor, where the sheet's model lives.
     private static func passwordSignIn(_ user: TestAccount, at homeserver: HomeserverURL, environment: RuntimeEnvironment) async -> SignInState {
-        let signIn = SignInComposition(environment: environment, authenticator: NoBrowser(), deviceName: SignInComposition.deviceName, created: { _ in })
+        let signIn = SignInComposition(environment: environment, authenticator: NoBrowser(), deviceName: SignInComposition.deviceName, locale: Locale(identifier: "en_US_POSIX"),
+            created: { _ in })
         signIn.model.submitServer(homeserver.baseText)
         _ = await settled(signIn.model)
         signIn.model.signIn(user: user.userID.rawValue, password: user.password)
@@ -189,8 +194,33 @@ struct ScenarioProxyRule: Sendable {
     let fault: ProxyFault
 }
 
+/// What the app's wire reaches besides the proxy, whose address the sign-in names as the homeserver.
+enum ScenarioWire: Sendable {
+    /// The production URL loading system as it is.
+    case direct
+    /// The production URL loading system behind `RoutingTransport`, which sends a request to `https://<server name>`
+    /// (what the app derives from a bare server name, such as a policy server's `/.well-known/matrix/policy_server`)
+    /// to the proxy instead, as DNS and TLS for the server name would: the proxy can then answer it.
+    case serverNameThroughProxy
+
+    /// The transport of this wire for a server named `serverName` behind the proxy at `proxy`.
+    func transport(serverName: String, proxy: URL) throws -> any HTTPTransport {
+        switch self {
+        case .direct:
+            return URLSessionTransport(appVersion: "test")
+        case .serverNameThroughProxy:
+            guard let origin = URL(string: "https://\(serverName)") else {
+                throw AppSurfaceScenarioError.unroutableServerName(serverName)
+            }
+            return RoutingTransport(routes: [origin: proxy])
+        }
+    }
+}
+
 /// Why the scenario could not be set up.
 enum AppSurfaceScenarioError: Error {
+    /// The server name makes no `https` origin.
+    case unroutableServerName(String)
     /// The sign-in did not end signed in.
     case notSignedIn(String)
     /// The account's surface could not be opened.

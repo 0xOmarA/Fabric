@@ -1,11 +1,14 @@
 package import FabricAccount
 package import FabricCore
 package import FabricRuntime
+package import Foundation
 internal import os
 
 /// The production sign-in of one process (ES 1.4.3, EI 1.9): EI's `SignInFlows` over the process's one request
 /// coordinator, the account's creation through `AccountCreation` with the app's store step (`AppStoreCreation`) and the
-/// process's `CreationRecovery`, and the sign-in form's `SignInModel` over both.
+/// process's `CreationRecovery`, and the sign-in form's `SignInModel` over both, whose region pop-up starts at the region
+/// of the locale the composition is given (DESIGN 3.22.5): the app passes its `InterfaceParts.locale` (the Mac's current
+/// locale in production, a fixed one in tests), the test host a fixed one, so no sign-in reads the process's locale.
 ///
 /// The app's `SignInSurface` builds its model here, and so does the test host's `signIn` control line, so a system test
 /// signs in through exactly the model the window shows (PLAN section 0: capability tests through the production
@@ -13,7 +16,7 @@ internal import os
 /// skips, so a sign-in started before the runtime (`--runtime held`) is never undone under it (PLAN W12.5 build note a).
 ///
 /// ```swift
-/// let signIn = SignInComposition(environment: environment, authenticator: authenticator, deviceName: "Fabric on Mac") { key in await show(key) }
+/// let signIn = SignInComposition(environment: environment, authenticator: authenticator, deviceName: "Fabric on Mac", locale: parts.locale) { key in await show(key) }
 /// window.showForm(FormHosting.signIn(signIn.model))
 /// ```
 package struct SignInComposition {
@@ -27,10 +30,11 @@ package struct SignInComposition {
     /// The sign-in form's model.
     package let model: SignInModel
 
-    /// The sign-in of `environment`'s process, opening browser sheets through `authenticator` and reporting each created
-    /// account to `created` before the form shows it signed in.
+    /// The sign-in of `environment`'s process, opening browser sheets through `authenticator`, reading a typed number as
+    /// dialled from `locale`'s region until the pop-up says otherwise (none when `locale` names no country), and
+    /// reporting each created account to `created` before the form shows it signed in.
     package init(
-        environment: RuntimeEnvironment, authenticator: any WebAuthenticator, deviceName: String,
+        environment: RuntimeEnvironment, authenticator: any WebAuthenticator, deviceName: String, locale: Locale,
         created: @escaping @MainActor (AccountKey) async -> Void
     ) {
         let flows = SignInFlows(
@@ -41,7 +45,8 @@ package struct SignInComposition {
         let accounts = CreatedAccounts(completion: completion, created: created)
         backend = flows
         self.accounts = accounts
-        model = SignInModel(backend: flows, accounts: accounts, deviceName: deviceName, time: environment.time)
+        model = SignInModel(
+            backend: flows, accounts: accounts, deviceName: deviceName, time: environment.time, region: PhoneRegion(locale))
     }
 }
 

@@ -39,17 +39,19 @@ struct RegistrationTermsCompositionTests {
         stages.setAccepted("privacy_policy", true)
         stages.acceptTerms()
         let earlyState = stages.state
-        let earlyRequests = scene.transport.count(.post, Self.registerPath)
+        let earlyRequests = scene.transport.count(.post, Self.registerPath) - 1
         scene.transport.answer(
             .post, Self.registerPath, status: 200, body: #"{"user_id":"@me:fabric.test","access_token":"issued-token","device_id":"NEWDEVICE"}"#)
         stages.setAccepted("terms_of_service", true)
         stages.acceptTerms()
         await scene.settle { composition.window?.session != nil }
         let shown = composition.window?.session?.surface.account
-        let bodies = try scene.transport.requests(.post, Self.registerPath).map { try Self.object($0.body) }
+        let sent = try scene.transport.requests(.post, Self.registerPath).map { try Self.object($0.body) }
+        let bodies = sent.dropFirst()
         let end = await scene.quit(composition, run: run)
 
         // Assert
+        #expect(sent.first == [:])
         #expect(Self.isAcceptingTerms(earlyState), "\(earlyState)")
         #expect(earlyRequests == 1)
         #expect(bodies.count == 2)
@@ -90,7 +92,7 @@ struct RegistrationTermsCompositionTests {
         await scene.settle { Self.hasFailed(form.state) || form.stages.state != .idle }
         let ended = form.state
         let stagesShown = form.stages.state
-        let requests = scene.transport.count(.post, Self.registerPath)
+        let requests = scene.transport.count(.post, Self.registerPath) - 1
         let end = await scene.quit(composition, run: run)
 
         // Assert
@@ -114,7 +116,9 @@ struct RegistrationTermsCompositionTests {
     static let versionlessPolicy = #"{"policies":{"tos":{"en":{"name":"Terms","url":"https://offline.invalid/tos"}}}}"#
 
     /// Scripts a password-only homeserver whose names are free and whose `POST /register` answers with a challenge of
-    /// the one flow `[m.login.terms]` in session `terms-session`, with `terms` as the stage's parameters.
+    /// the one flow `[m.login.terms]` in session `terms-session`, with `terms` as the stage's parameters. The methods
+    /// page's registration probe (`{}`) is the first `POST /register` and gets the same challenge, which opens Create
+    /// Account…; the counts below leave it out.
     static func scriptRegistration(on transport: CountingTransport, terms: String) {
         SignInCompositionTests.scriptHomeserver(on: transport, flows: #"[{"type":"m.login.password"}]"#)
         transport.answer(.get, "/_matrix/client/v3/register/available", status: 200, body: #"{"available":true}"#)
@@ -150,12 +154,14 @@ struct RegistrationTermsCompositionTests {
     }
 
     /// A `/register` challenge whose `policies` object is empty is answered once with `m.login.terms` and the session,
-    /// and nothing else, without a page: the sheet never shows a stage, and the account is created and shown.
+    /// and nothing else, without a page: the sheet never shows a stage, and the account is created and shown. The
+    /// challenge is scripted twice, once for the methods page's registration probe and once for the form.
     @Test func registrationWithEmptyTermsSubmitsTheStageOnceWithNoPage() async throws {
         // Arrange
         let scene = try AppScene()
         Self.scriptRegistration(on: scene.transport, terms: #"{"policies":{}}"#)
         scene.transport.answer(.post, Self.registerPath, status: 200, body: Self.created)
+        scene.transport.answerOnce(.post, Self.registerPath, status: 401, body: Self.challenge(terms: #"{"policies":{}}"#))
         scene.transport.answerOnce(.post, Self.registerPath, status: 401, body: Self.challenge(terms: #"{"policies":{}}"#))
         let composition = scene.composition()
         let run = scene.launch(composition)
@@ -169,7 +175,7 @@ struct RegistrationTermsCompositionTests {
         await scene.settle { composition.window?.session != nil || form.stages.state != .idle || Self.hasFailed(form.state) }
         let sheet = form.stages.state
         let shown = composition.window?.session?.surface.account
-        let bodies = try scene.transport.requests(.post, Self.registerPath).map { try Self.object($0.body) }
+        let bodies = try scene.transport.requests(.post, Self.registerPath).map { try Self.object($0.body) }.dropFirst()
         let end = await scene.quit(composition, run: run)
 
         // Assert
@@ -199,7 +205,7 @@ struct RegistrationTermsCompositionTests {
         await scene.settle { Self.hasFailed(form.state) || form.stages.state != .idle }
         let ended = form.state
         let stagesShown = form.stages.state
-        let requests = scene.transport.count(.post, Self.registerPath)
+        let requests = scene.transport.count(.post, Self.registerPath) - 1
         let end = await scene.quit(composition, run: run)
 
         // Assert

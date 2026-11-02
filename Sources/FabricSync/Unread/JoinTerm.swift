@@ -200,11 +200,14 @@ enum OwnPlacedMemberQuery: StoreQuery {
     /// One placed own member event.
     typealias Row = OwnPlacedMemberRow
 
-    /// The SQL; `event_room_type` narrows to the room's member events and `timeline_item_event` finds each slot.
+    /// The SQL; `event_member_key` narrows to the user's own member events and `timeline_item_event` finds each slot,
+    /// so the cost is the user's own member events in the room. `CROSS JOIN` keeps them as the outer loop: without it
+    /// SQLite walks the whole main sequence newest first to skip the sort, reading every item's event (DC 11.4: a
+    /// recount's cost stays bounded by the cap, not by the room's history).
     var sql: StaticString {
         """
         SELECT e.event_nid, ti.order_key, e.raw FROM event AS e
-        JOIN timeline_item AS ti ON ti.event_nid = e.event_nid
+        CROSS JOIN timeline_item AS ti ON ti.event_nid = e.event_nid
         WHERE e.room_nid = ?1 AND e.type = 'm.room.member' AND e.state_key = ?2 AND ti.sequence_id = ?3
         ORDER BY ti.order_key DESC
         """

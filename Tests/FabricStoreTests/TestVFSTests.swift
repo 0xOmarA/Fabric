@@ -187,6 +187,26 @@ struct TestVFSTests {
         #expect(try await store.fixture.labels() == ["first", "dry"])
     }
 
+    /// An injected I/O error reports `EIO` as its system error whatever `errno` the thread held before, as the failed
+    /// system call would set it: a stale `ENOSPC` left by an earlier full disk on the same thread would otherwise make
+    /// FabricStore read the injected fault as `diskFull` (CR-W13-74).
+    @Test func injectedIOErrorReportsEIOWhateverErrnoTheThreadHeld() throws {
+        // Arrange
+        let folder = try TestScratch.newFolder(named: "errno")
+        let world = try TestStorage.world(at: folder)
+        let connection = try Self.walDatabase(at: folder.appending(path: "db.sqlite"), synchronous: "FULL")
+        let ordinal = try #require(Self.nextOrdinal(of: world))
+        world.arm([SQLiteFaultRule(at: ordinal, .ioError)])
+        errno = ENOSPC
+
+        // Act
+        let failure = #expect(throws: SQLiteFailure.self) { try connection.execute("INSERT INTO t (v) VALUES ('refused')") }
+
+        // Assert
+        #expect(failure?.extendedCode == SQLITE_IOERR | (3 << 8))
+        #expect(failure?.systemError == .errno(EIO))
+    }
+
     /// A kill at an ordinal hands the kill handler the files exactly as they were before that call (its clone
     /// holds the earlier commit and not the killed one), and every later call of the world is dropped.
     @Test func killHandsTheHandlerTheFilesBeforeTheCallAndDropsEveryLaterCall() async throws {

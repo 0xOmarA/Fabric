@@ -21,7 +21,7 @@ internal import os
 ///
 /// ```swift
 /// let settings = AccountSettings(surface: surface, context: context, capabilities: capabilities, verify: { target in await verifications.request(target) })
-/// FormHosting.sessions(settings.sessions, links: settings.links, open: open)
+/// FormHosting.sessions(settings.sessions, open: open)
 /// ```
 package final class AccountSettings {
     /// The account's surface.
@@ -40,6 +40,12 @@ package final class AccountSettings {
     package var openPage: (URL) -> Void = { _ in }
     /// The own profile's backend, once asked for.
     private var profileModel: ProfileSettings?
+    /// The password and account-ending actions, once asked for.
+    private var accountSecurityModel: AccountSecuritySettings?
+    /// Email and phone, once asked for.
+    private var contactsModel: ContactSettings?
+    /// "Show when I'm online", once asked for.
+    private var presenceModel: PresenceSetting?
     /// The own profile's wait for the Mac's time zone changes, once the profile was asked for.
     private var timeZoneChanges: SystemTimeZoneChanges?
     /// The sessions pane's model, once shown.
@@ -50,12 +56,6 @@ package final class AccountSettings {
     private var securityActionsModel: SecurityActionModel?
     /// "Sign in another device", once shown.
     private var loginTokenModel: LoginTokenModel?
-    /// The account-management links of an OAuth account, once discovered.
-    package private(set) var links: AccountManagementLinks? {
-        didSet { linksChanged() }
-    }
-    /// Called when `links` changed (the sessions pane shows them).
-    package var linksChanged: () -> Void = {}
     /// Whether the authentication sheet is shown.
     private var stageShown = false
     /// The panes' background work.
@@ -100,6 +100,14 @@ package final class AccountSettings {
         ServerAccountPermissions(stored: StoredPolicyFacts(readers: surface.readers, access: surface.account.access), sender: context.environment.network.sender, scope: .account(surface.key))
     }
 
+    /// The account's plain reads (`GET /devices/{deviceId}`, `GET /account/3pid`) under its token.
+    private var reads: AccountReads {
+        AccountReads(
+            context: OperationContext(
+                sender: context.environment.network.sender, account: surface.key, user: surface.account.userId, homeserver: surface.account.homeserver,
+                facts: StoredPolicyFacts(readers: surface.readers, access: surface.account.access)))
+    }
+
     /// Server administration of other users (`admin.yaml`), for W14.8's person panel and member rows: offered only where
     /// the server's `m.account_moderation` grants it and only for users of the account's own server.
     package var moderation: AdminModeration {
@@ -117,11 +125,67 @@ package final class AccountSettings {
         }
         let model = ProfileSettings.composed(
             owner: surface.owner, readers: surface.readers, feed: surface.feed, sender: context.environment.network.sender, account: surface.key,
-            access: surface.account.access, user: surface.account.userId, homeserver: surface.account.homeserver, staging: context.environment.paths.account(surface.key).staging,
+            access: surface.account.access, user: surface.account.userId, homeserver: surface.account.homeserver, staging: context.environment.paths.account(surface.key).stagingFolder,
             zone: context.timeZone.current, opener: SettingsPageOpener(settings: self))
         profileModel = model
         model.startFollowing()
         followSystemTimeZone(of: model)
+        return model
+    }
+
+    /// Settings › Accounts' Change Password…, Sign Out of All Devices… and Deactivate Account…, for W14.9's Account
+    /// Information form and W14.13's departure sheets: over the account's owner, the registry's session watch, the
+    /// process's logout journal and the panes' authentication sheet, built the first time it is asked for and kept, so a
+    /// departure's Cancel reaches the run it started; the account page opens through the window (`openPage`).
+    package var accountSecurity: AccountSecuritySettings {
+        if let accountSecurityModel {
+            return accountSecurityModel
+        }
+        let model = AccountSecuritySettings.composed(
+            owner: surface.owner, readers: surface.readers, feed: surface.feed, sender: context.environment.network.sender, account: surface.key,
+            access: surface.account.access, user: surface.account.userId, homeserver: surface.account.homeserver, registry: context.environment.registry,
+            signals: context.environment.signals, journal: context.journal, identity: surface.identity, stages: stages,
+            opener: SettingsPageOpener(settings: self), open: { [weak self] url in self?.openPage(url) })
+        accountSecurityModel = model
+        return model
+    }
+
+    /// Settings › Accounts' Email and phone, for W14.9's card and sheets: the account's addresses, adding by code or
+    /// link, removing, and "Let people find me", over the account's owner and the panes' authentication sheet, built the
+    /// first time it is asked for and read then; a code goes only to the hosts the homeserver's discovery names.
+    package var contacts: ContactSettings {
+        if let contactsModel {
+            return contactsModel
+        }
+        let discovery = context.discovery
+        let homeserver = surface.account.homeserver
+        let model = ContactSettings.composed(
+            owner: surface.owner, readers: surface.readers, feed: surface.feed, sender: context.environment.network.sender, account: surface.key,
+            access: surface.account.access, user: surface.account.userId, homeserver: homeserver, identity: surface.identity, stages: stages,
+            opener: SettingsPageOpener(settings: self),
+            hosts: {
+                guard case .ready(let profile) = await discovery.discover(.url(homeserver)) else {
+                    return ValidationHosts(homeserver: homeserver, identityServer: nil, issuer: nil)
+                }
+                return ValidationHosts(profile)
+            },
+            open: { [weak self] url in self?.openPage(url) })
+        contactsModel = model
+        tasks.spawn { [weak model] in
+            await model?.refresh()
+        }
+        return model
+    }
+
+    /// Settings › Accounts' "Show when I'm online", for every account (a guest's choice rides on `/sync`), following
+    /// the stored choice from the first time it is asked for.
+    package var presence: PresenceSetting {
+        if let presenceModel {
+            return presenceModel
+        }
+        let model = PresenceSetting(readers: surface.readers, feed: surface.feed, commands: surface.commands)
+        presenceModel = model
+        model.startFollowing()
         return model
     }
 
@@ -155,11 +219,10 @@ package final class AccountSettings {
         let model = SessionsModel(
             manager: DeviceSessions(
                 device: device, sender: context.environment.network.sender, operations: operations, offer: offer, commands: surface.commands,
-                restrictions: surface.owner),
+                restrictions: surface.owner, permissions: serverPermissions, reads: reads),
             stages: stages, capabilities: capabilities, time: context.environment.time)
         sessionsModel = model
         model.load()
-        discoverLinks()
         return model
     }
 
@@ -278,20 +341,6 @@ package final class AccountSettings {
         }
     }
 
-    /// Discovers the homeserver's sign-in methods once, for the account-management links of an OAuth account.
-    private func discoverLinks() {
-        let discovery = context.discovery
-        let homeserver = surface.account.homeserver
-        tasks.spawn { [weak self] in
-            guard case .ready(let profile) = await discovery.discover(.url(homeserver)) else {
-                return
-            }
-            if case .oauth(let metadata, _) = profile.auth {
-                self?.links = AccountManagementLinks(metadata)
-            }
-        }
-    }
-
     /// Shows the authentication sheet while an operation waits for the user's answer, and closes it afterwards.
     private func followStages() {
         let state = withObservationTracking {
@@ -351,11 +400,13 @@ package struct SettingsContext {
     package let discovery: SignInFlows
     /// The Mac's time zone and its changes, which the own profile's shared `m.tz` follows.
     package let timeZone: SystemTimeZone
+    /// The process's logout journal, which a departure enters once it succeeded.
+    package let journal: any LogoutJournalEntry
 
     /// The parts of their values.
     package init(
         environment: RuntimeEnvironment, preferences: DevicePreferences, agent: AgentStatusBoard, scheduler: any FrameScheduling, discovery: SignInFlows,
-        timeZone: SystemTimeZone
+        timeZone: SystemTimeZone, journal: any LogoutJournalEntry
     ) {
         self.environment = environment
         self.preferences = preferences
@@ -363,6 +414,7 @@ package struct SettingsContext {
         self.scheduler = scheduler
         self.discovery = discovery
         self.timeZone = timeZone
+        self.journal = journal
     }
 }
 
@@ -376,21 +428,24 @@ nonisolated package struct AccountSettingsStatistics: Sendable, Equatable {
     package var timeZoneChanges = 0
 }
 
-/// One wakeup stream several tasks notify: a wakeup while one is pending coalesces with it.
+/// One wakeup stream several tasks notify: a wakeup while one is pending coalesces with it. Its reader's wait is a
+/// tracked wait (backbone 3.7).
 nonisolated private final class WakeStream: Sendable {
     /// The wakeups.
-    let stream: AsyncStream<Void>
+    let stream: TrackedStream<Void>
     /// Their continuation.
-    private let continuation: AsyncStream<Void>.Continuation
+    private let continuation: TrackedStream<Void>.Continuation
 
     /// An empty stream.
     init() {
-        (stream, continuation) = AsyncStream.makeStream(of: Void.self, bufferingPolicy: .bufferingNewest(1))
+        let pair = TrackedStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
+        stream = pair.stream
+        continuation = pair.continuation
     }
 
     /// Wakes the reader.
     func notify() {
-        continuation.yield()
+        continuation.yield(())
     }
 }
 

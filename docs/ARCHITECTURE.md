@@ -191,7 +191,7 @@ or acceptance tests named in that document, written with the document's prefix (
 | C13 Restored or copied store rolls back Olm | Host UUID; custody watermark advanced by every outbound-crypto transaction and mirrored into the Keychain before any output leaves (Keychain read first); server marker checked once per boot session by the identity gate on its own lane; a boot-session change retires every outbound session and jumps the key counter (EI 1.7, 1.13, 1.19) | EI `sameBootDirectoryRestoreIsRetiredBeforeAnyOutboundUse`, `restoredStoreAndKeychainDetectedByServerMarker`, `copiedStoreIsRetiredBeforeAnyOlmUse`, `bootChangeRetiresSessionOfSendPreparedBeforeSnapshot`, `concurrentWatermarkMirrorNeverRetiresHealthyStore` |
 | C14 Stale caches across processes | Lease-scoped and version-keyed caches; no crypto cache (BB 3.5) | BB-A7, EI `agentReceivedOlmSessionUsedByAppAfterHandover` |
 | C15 Broken store kept running | `StoreFailure` with fixed policies; shares block sends visibly (BB 5.2; EI 1.18) | BB-A10, EI `corruptStoreStopsEncryptedSends` |
-| C16 Sync loop dies silently | Typed exits, no terminal state, non-advancing guard, byte liveness (DC 6.3; BB 6.4) | DC `syncRecoversFromHangHtml500DiskFullAndSuspension`, BB-A21 |
+| C16 Sync loop dies silently | Typed exits, no terminal state, non-advancing guard, byte liveness (DC 6.3; BB 6.4) | DC `loopOutlastsAWakeAnHtml500AndASilentServerAndPlacesEachNextMessage`, `fullDiskAtEveryOrdinalNeverShowsAnEncryptedRoomUnencrypted`, BB-A21 |
 | C17 Lazy members stale after gaps | Non-lazy incremental deltas; coverage enum; encrypt waits for complete members (DC 6.2, 6.7, 9.3) | DC `carolJoinedDuringGapDecryptsFirstMessageAfterReconnect`, `gapInLargeEncryptedRoomNeedsNoMembersRefetch` |
 | C18 Position persisted apart from data | Only the final segment writes the position (BB 2.2; DC 6.4) | BB-A4, BB-A22 |
 | C19 Two consumers acknowledge one stream | Only `since` acknowledges; chunks carry none; no sliding sync (DC 6.1, 6.5) | BB-A6, DC `bootstrapChunksNeverConsumeToDevice` |
@@ -201,7 +201,7 @@ or acceptance tests named in that document, written with the document's prefix (
 | C23 No self-healing | Anomaly detectors, chunked per-room repair, digest audit (DC 4.1, 6.9) | BB-A9, BB-A14 |
 | C24 Migrations slow or half-applied | 100 ms steps, data jobs after the first frame, newer schema read-only (DC 2.6; BB 3.8) | DC `killMidMigrationResumes`, `newerSchemaOpensReadOnlyWithUnchangedHash` |
 | C25 Token advances without data | Final-segment position, idempotent upserts (BB 2.2; DC 6.4) | BB-A4, BB-A22 |
-| C26 Write failures silent | One classification at the SQLite boundary; absence only from rows (BB 5.2; DC 2.3) | BB-A10, DC `diskFullNeverShowsUnencryptedForEncryptedRoom` |
+| C26 Write failures silent | One classification at the SQLite boundary; absence only from rows (BB 5.2; DC 2.3) | BB-A10, DC `fullDiskAtEveryOrdinalNeverShowsAnEncryptedRoomUnencrypted` |
 | C27 Processes share one store | Section BB 3 (lock, fence, version-keyed caches, checkpoint rule) | BB-A1, BB-A2, BB-A3, BB-A7, DC `truncateCheckpointDefersWhileASecondConnectionReads` |
 | C28 Monolithic cache blobs | Normalised schema, delta writes, row cap (DC 3) | DC `twoThousandRoomsColdStartAndIncrementalWriteVolume` |
 | C29 Store keys inaccessible | Key before store, key check, wait states, never wipe (EI 1.6, 1.7; DC 2.4) | EI `keychainUnavailable30sThenOpens`, DC `sealingKeyUnavailableRendersPlaceholdersAndWritesNothing` |
@@ -247,7 +247,7 @@ or acceptance tests named in that document, written with the document's prefix (
 | C69 Policy drops sends | Policy outcome stored; blocked sends park in order; not-sent alert for notification replies (EI 1.18; PN 1.7.3) | EI `blockedSendsQueueInOrderAndDeliverAfterAcknowledge`, PN-S50 |
 | C70 Verification security | Keys fixed at start, exact key-ID set, own-device rules (EI 1.24) | EI `sasWithMismatchedKeyIdCancelsKeyMismatch`, `freshUnverifiedDevicesCannotVerifyEachOther` |
 | C71 Secret storage and backup drift | One configuration verdict and repair, copies under other keys a verdict of their own; short reset window; the key in `m.megolm_backup.v1` always opens a version holding every key (EI 1.26, 1.27, 1.28) | EI `eachInconsistentConfigurationReportsVerdictAndRepairs`, `resetIdentityCarriesBackupForwardWithoutRestore`, `resetBackupKeepsOldKeyInSecretStorageUntilNewVersionHoldsEveryKey` |
-| C72 Backup freezes large accounts | O(1) version change, chunked upload and restore, streaming import (EI 1.27, 1.31) | EI `backupVersionChangeIsConstantTime`, `importOf300MBStaysUnderMemoryCeiling` |
+| C72 Backup freezes large accounts | O(1) version change, chunked upload and restore, streaming import (EI 1.27, 1.31) | EI `versionChangesWriteOneRowInStepsEqualAtOneThousandAndFortyThousandSessions`, `importOf300MBStaysUnderMemoryCeiling` |
 | C73 Backups created or deleted unexpectedly | Versions only from user operations, yield to the winner, replace only after restore or consent, the old key kept in secret storage until the new version holds every key, an identity reset never replaces the backup (EI 1.27, 1.28) | EI `simultaneousBackupEnableYieldsOneVersion`, `wrongRoomKeysVersionNeverCreates`, `resetWithServerOnlyKeysRestoresFirstOrNamesCount` |
 | C74 Decryption storms | Persisted payloads, prepare-stage fan-out, session-indexed re-decryption (EI 1.20) | EI `coldStartPerformsZeroDecryptions`, ES `firstFrameMakesZeroDecryptCalls` |
 | C75 Request storms | Coordinator admission (gate, breakers, negative cache, single flight); bounded gap fill (ES 1.3.5; PN 1.7.7) | ES `idleProcessesMakeOnlyLongPolls`, PN-S48 |
@@ -259,7 +259,7 @@ or acceptance tests named in that document, written with the document's prefix (
 | C81 Startup hangs | Typed startup phases, no network before the first frame, no memory fallback (PN 1.13; DC 2.7; ES 1.9) | DC `startupFaultMatrixReachesUiOrErrorWithin5s` |
 | C82 Huge non-resumable initial sync | Skeleton plus chunks, computed-request deadlines, byte liveness, segments (DC 6.3, 6.5; ES 1.2.1) | BB-A24, DC `bootstrapKilledAt20PointsResumesAndEqualsReference`, ES `throttledInitialSyncCompletesWithNoAbortedRequest` |
 | C83 Cold launch O(account) | First frame from one indexed query of summaries (BB 6.2; DC 2.7; ES 1.9) | ES-B1 `app.coldLaunch`, DC `firstFrameWith2000RoomsMakesNoRequestOrDecryption` |
-| C84 Blocking migrations | Data transforms as jobs after the first frame (DC 2.6) | DC `largestDataMigrationKilledAt10PointsEqualsUninterrupted`, ES `uiStaysInteractiveDuringDeferredMigrationJob` |
+| C84 Blocking migrations | Data transforms as jobs after the first frame (DC 2.6) | DC `dataMigrationHaltedInAndAfterEveryChunkEqualsUninterrupted`, ES `uiStaysInteractiveDuringDeferredMigrationJob` |
 | C85 Room state diverges | Snapshot replacement, coverage, chunked per-room repair (DC 6.6, 6.7, 6.9) | DC `kickReinviteRejoinMatchesJoinedMembersAndBobDecrypts` |
 | C86 Missing state sends plaintext | Sticky `RoomEncryption`; `unknown` fetches first; DM created encrypted (DC 9.4, 9.5; EI 1.17) | DC `strippedEncryptionStillSendsEncryptedAfterStateGet`, EI `strippedEncryptionStateNeverSendsPlaintext` |
 | C87 List misses triggers | Summary and list order as projections with declared inputs (DC 4.2, 10) | DC `lateKeyReordersAndHighlightsWithoutAnotherMessage` |
@@ -270,7 +270,7 @@ or acceptance tests named in that document, written with the document's prefix (
 | C92 Several media URL builders | `MediaLocator` only (lint L14) (ES 1.2.6) | ES `everyMediaSurfaceUsesAuthenticatedEndpoints` |
 | C93 Untrusted media metadata | `Declared*` types, clamped reservations (ES 1.5.5) | ES `malformedMediaInfoCorpusRendersWithoutCrashAndKeepsAnchor` |
 | C94 Media decides encryption separately | One decision for every content type (EI 1.17, 1.29) | ES `imageSentWhileEncryptionTurnsOnMidPreparationIsEncrypted` |
-| C95 Fragile separate search index | FTS5 projection in the account store, sampled verification, local rebuild (DC 14) | DC `killDuringIndexingAndFlippedShadowByteRebuildToIdenticalResults` |
+| C95 Fragile separate search index | FTS5 projection in the account store, sampled verification, local rebuild (DC 14) | DC `searchIndexingHaltedAtEveryChunkMatchesTheOracle`, `flippedStructureByteIsDetectedAndRebuiltToIdenticalResults` |
 | C96 Incomplete search coverage | Index on plaintext availability, coverage per room, resumable back-fill (DC 14.4, 14.7) | DC `thousandMessagesWithMalformedAndUtdsCoverageThenKeys`, EI `lateKeyMakesEventsSearchable` |
 | C97 Poison events crash rendering | Total rendering pipeline; unsupported rows (ES 1.7.9) | ES `fuzzCorpusOf10000EventsRendersEveryRow` |
 | C98 User text re-scanned | Single-pass formatter; visible Markdown shortcuts (ES 1.7.7, 1.8.13) | ES `adversarialComposerCorpusSendsVisibleText` |

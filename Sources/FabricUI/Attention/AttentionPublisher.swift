@@ -17,7 +17,7 @@ package import FabricRuntime
 /// screen while the session was locked, never counts as seen without a full dwell in front of the user (C5).
 ///
 /// ```swift
-/// let publisher = AttentionPublisher(scheduler: scheduler, clock: SystemInstantClock(), sink: AttentionFanOut([source, gate]))
+/// let publisher = AttentionPublisher(scheduler: scheduler, clock: TimeSourceInstantClock(time), sink: AttentionFanOut([source, gate]))
 /// publisher.observe(systemEvents)
 /// publisher.windowChanged(tracker.current)
 /// publisher.timelineChanged(.showing(visible))

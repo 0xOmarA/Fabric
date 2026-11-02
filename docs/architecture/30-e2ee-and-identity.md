@@ -99,7 +99,7 @@ Spec facts this design depends on (v1.19 source):
 | S11 | Backup `session_data` MAC is HMAC-SHA-256 over the empty string, truncated to 8 bytes (libolm compatibility). | lines 1447 to 1458 |
 | S12 | A guest may call only the operations `guest_access.md` lists under "Client behaviour": room state, context, event, state by key, messages, members (since v1.1), `initialSync`, `/sync`, `/events` for previews, authenticated media download and thumbnail (since v1.12); join by room ID, leave, send (any event type since v1.2), state (since v1.2), send-to-device; the display name (set, and delete since v1.16; no other profile field), the device list, one device, its rename, `whoami` (since v1.2); key upload, query and claim. A guest registration ignores every body field except `initial_device_display_name` and the server picks the device ID. `whoami.is_guest` (v1.2) is the only way to learn that a token is a guest's: "When `true`, the user is a Guest User. When not present or `false`, the user is presumed to be a non-guest user." An upgrade is "the ordinary `register` flow" with `guest_access_token` and `username` set to the guest's localpart; `guest_access_token` is in the module's prose only, not in `registration.yaml`'s schema, and nothing says what an upgrade keeps. Joining is listed only as `POST /rooms/{roomId}/join`, which has no `via` parameter (`joining.yaml`). The state write is listed for every event type, `m.room.member` included, which `room_state.yaml` documents through that endpoint (its example body is a membership, and since v1.18 its 403 names `M_INVITE_BLOCKED` "if the `eventType` is `m.room.member` and the `membership` is `invite`"), so a guest may invite, remove, ban and unban through it as the room's power levels allow; the dedicated `/invite`, `/kick`, `/ban` and `/unban` routes are not listed. | `modules/guest_access.md`; `registration.yaml`; `whoami.yaml`; `joining.yaml`; `room_state.yaml` |
 | S13 | Since v1.18 a homeserver MUST accept `m.room.redaction` through `PUT /rooms/{roomId}/send/{eventType}/{txnId}` for every room version. | `room_send.yaml` |
-| S14 | An OAuth 2.0 aware client MUST NOT use `/register` when the server offers `m.login.sso` with `oauth_aware_preferred: true` (v1.18), and MUST offer only that flow then; the OAuth 2.0 API has no way to obtain a guest. Fabric honours the flag whatever `/versions` lists and offers only the OAuth path there (ES 1.4.3, CR-W12-45). | `registration.yaml` warning; `_index.md` "OAuth 2.0 aware clients"; `definitions/sso_login_flow.yaml` |
+| S14 | An OAuth 2.0 aware client MUST NOT use `/register` when the server offers `m.login.sso` with `oauth_aware_preferred: true` (v1.18), and MUST offer only that flow then; the OAuth 2.0 API has no way to obtain a guest. Fabric honours the flag whatever `/versions` lists and offers only the OAuth path there (ES 1.4.3, CR-W12-45); the sign-in page's registration probe (`POST /register` with `{}`) is sent only where the legacy form is the page's way to create an account, so such a server never sees it (CR-W11-29). | `registration.yaml` warning; `_index.md` "OAuth 2.0 aware clients"; `definitions/sso_login_flow.yaml` |
 
 ---
 
@@ -1293,10 +1293,13 @@ sheet names, and a parked operation ends without asking,
 (CR-W12-87). An empty `policies` object is valid: the stage is submitted once
 without a page (`UIANextStep.submitTerms`, CR-W2-16).
 
-In sign-in flows `m.oauth` stages open the account-management URL with action
-`org.matrix.cross_signing_reset` (or `org.matrix.device_delete`,
-`org.matrix.account_deactivate`) through `WebAuthenticator`, then retry with
-the same UIA session. A parked operation's sheet (ES 1.4.5) opens the
+`m.oauth` is valid only on `/keys/device_signing/upload` (client-server
+`_index.md`), so its one action is `org.matrix.cross_signing_reset`: the stage
+opens the account-management URL with that action through `WebAuthenticator`,
+then retries with the same UIA session. Device deletion and deactivation on a
+server that supports the OAuth 2.0 API are never UIA: the client MUST NOT send
+`deleteDevice`, `deleteDevices` or `deactivateAccount` there and refers the user
+to the account page instead (`AccountManagementPolicy`, 1.34; CR-W11-28). A parked operation's sheet (ES 1.4.5) opens the
 `m.oauth` URL, an SSO, reCAPTCHA or unknown stage's fallback page, or the
 phone stage's, in the default browser on Continue in Browser and retries with
 `auth: {session}` on Done; it plans with
@@ -1489,7 +1492,10 @@ Refresh sequence (single flight per account inside the owner):
    first request, before sync or any intent, so a kill, yield or `SIGTERM`
    between the server's rotation and Fabric's commit is repaired within
    seconds, inside the grace window (attack R1-P12). A yield waits up to 5 s for
-   an in-flight refresh to commit before closing the writer (backbone 3.3).
+   an in-flight refresh to commit before closing the writer (backbone 3.3):
+   a refresh this owner is running (`finishInFlight(within:)`), never a stored
+   `inFlight` marker with no refresh running (a transient failure, a session
+   the server ended, a predecessor's kill), which is left for the next owner.
    The only remaining revocation is a lost response followed by a path outage
    longer than 15 s; it is reported as `deviceRevoked` with the store kept and
    salvaged on the next sign-in (1.11), never as data loss.
@@ -1652,7 +1658,7 @@ Confirmation constructs `DestructiveConsent`; dismissal changes nothing.
 |------|--------|-------------|----------|
 | `stoppingOwners` | Registry CAS. Every process whose coordinator owns the account yields it with `YieldReason.loggingOut` on the `accountsChanged` that carries the new stage: `/sync` work is cancelled at once (a logging-out account finishes no response), the reconciler's last pass is skipped, `CustodyMirror` finishes its in-flight write, the writer closes and `owner.lock` is released; the stage re-check under the lock keeps every process from owning it again (PN 1.3.2). Nothing about notifications happens here. | Re-entering re-posts the signal. | app |
 | `savingServerLogout` | Reads credentials and writes Keychain item `<bundle id>.logout` (`auth_api`, homeserver, access token, refresh token, revocation endpoint); `pending_server_logout` row. | Item add-or-replace for this account only. | app or agent |
-| `wipingLocal` | Obtains the account's exclusive lease from its own process's `OwnershipCoordinator` (`acquireForWipe`, PN 1.3.2), never by opening `owner.lock` a second time (a second open in the same process conflicts with its own descriptor, backbone F1): if this process still owns the account (the `stoppingOwners` signal not yet handled), the coordinator yields it as above and hands the held lock to the wipe; otherwise it takes the lock, first asking any other holder to yield (`YieldReason.loggingOut`, backbone 3.3). Holding it proves that no owner, and so no reconciler, of the account exists in any process (attack R2-INTEGRITY-13). Under that lease, in this order: PN's `NotificationWipe.removeDelivered(account:)`, reached through EI's `NotificationWiping` protocol, removes every delivered notification with the account's identifier prefix (no ledger write: the store is deleted next, and no process can add a notification for the account after the removal, attack R3-NOTIFICATIONS-10); then it deletes `accounts/<AccountKey>/` (store, inbox, staging), `~/Library/Caches/Fabric/<AccountKey>/`, the sealing-key item. The `DestructiveConsent` these calls require is rebuilt by `RegistryJournalRunner` from the persisted `loggingOut` stage, which only the confirmation dialog can enter (the runner's file is on the consent allowlist). | The removal and each deletion tolerate "already gone", so a kill anywhere repeats them; a Keychain deletion the agent cannot perform (`unavailable`, `-25244`) leaves the sub-step for the app. | app or agent |
+| `wipingLocal` | Obtains the account's exclusive lease from its own process's `OwnershipCoordinator` (`acquireForWipe`, PN 1.3.2), never by opening `owner.lock` a second time (a second open in the same process conflicts with its own descriptor, backbone F1): if this process still owns the account (the `stoppingOwners` signal not yet handled), the coordinator yields it as above and hands the held lock to the wipe; otherwise it takes the lock, first asking any other holder to yield (`YieldReason.loggingOut`, backbone 3.3). Holding it proves that no owner, and so no reconciler, of the account exists in any process (attack R2-INTEGRITY-13). Under that lease, in this order: PN's `NotificationWipe.removeDelivered(account:)`, reached through EI's `NotificationWiping` protocol, removes every delivered notification with the account's identifier prefix (no ledger write: the store is deleted next, and no process can add a notification for the account after the removal, attack R3-NOTIFICATIONS-10); then it deletes `accounts/<AccountKey>/` (store, inbox, staging), `~/Library/Caches/Fabric/<AccountKey>/`, the sealing-key item. The `DestructiveConsent` these calls require is rebuilt by `RegistryJournalRunner` from the persisted `loggingOut` stage, which only the confirmation dialog can enter (the runner's file is on the consent allowlist). | The removal and each deletion tolerate "already gone", so a kill anywhere repeats them; a Keychain deletion the agent cannot perform (`unavailable`, `-25244`) leaves the sub-step for the app. When both processes run the step, the one that comes second finds the directory gone, either before it asks for the lease or from the lease itself (`WipeLeaseFailure.alreadyWiped`: the directory left while it waited for the first one's lock, and taking `owner.lock` never creates the directory, backbone 3.2), and goes on without a lease: no owner can exist once the directory is gone (CR-W13-71). | app or agent |
 | `serverLogout` | `POST /logout` (legacy) or token revocation (OAuth: RFC 7009 at the persisted revocation endpoint, the access token and then the refresh token, with the client ID; `POST /logout` only when the metadata declared no revocation endpoint) using the pending item (`ServerLogoutRequest`); on 2xx, a 401 to `/logout` or another definitive 4xx (completed as `refused`): delete the item and the registry rows. Transient failures wait out the central retry policy. | A repeated logout of a dead token returns 401, which completes the step. A revocation endpoint answers 200 for a dead token (RFC 7009 2.2), so its 401 is `invalid_client` and counts as a refusal, not as an ended session. | app or agent, `RegistryJournalRunner` |
 
 Ownership for sync never starts on an account that is logging out: the
@@ -3298,7 +3304,12 @@ ordered with `edge.profileEdit`) sets the user's photo as one durable intent:
 the picture, rendered by FabricMedia's `ProfilePhotoRenderer` to at most 512
 px and below the stored `m.upload.size`, is copied into the account's
 `staging/profile-photo/` folder (named by the intent ID, outside the staged
-message media the DC 12.5 sweep reads) before the intent is written; `prepare`
+message media the DC 12.5 sweep reads) before the intent is written. The
+folder is an `AccountFolder` (backbone 3.1): Settings stages outside the owner,
+after its awaited policy and upload-limit reads, so when a logout's wipe
+retired the account directory meanwhile (1.11) the picture is not written
+(`PhotoStagingFailure.notWritten`, the photo fails) and the directory is never
+made again (CR-W13-71). `prepare`
 asks the policy for `avatar_url` (a withheld change ends
 `notPermittedByServer`) and compares the size with the stored `m.upload.size`
 (a larger file ends `rejected(M_TOO_LARGE)`, nothing sent), then
@@ -3392,7 +3403,60 @@ failed, cancelled or otherwise parked operation while the session exists
 changes nothing local (`stayed`). Known limit: the window's authentication
 sheet (`UIAStageModel`) answers only when the user does, so a departure whose
 device is removed while the sheet asks settles once the user answers or
-closes it (the answer is then not applied). The journal accepts a retired account and its server logout finds the token
+closes it (the answer is then not applied).
+
+Departure progress and the user's Cancel (CR-W11-27, CR-W14-25). A departure
+runs its intent under an `OperationTicket` it chooses (the intent's ID and
+trace) through a `DepartureRunner` (`OwnerOperations`), so it can follow and
+withdraw that intent: the runner tells `OperationProgress` after every commit
+that touches the row (`notWritten`; `awaitingUser`, parked
+`interactiveAuthRequired` with the server's challenge; `queued`, a live row of
+`.serial(.accountSecurity)` ahead of it; `inFlight`, heading its lane with no
+challenge stored), which `AccountDeparture.progress` and the `depart` callback
+publish. `AccountDeparture.cancel()` withdraws the intent in the owner first
+(`DepartureRunner.withdraw`, `IntentControl.withdraw`: a parked authentication
+step or a row queued behind its lane, which the engine never started, is
+removed, CR-W5-21; an intent whose request may have left is left as it is,
+`DepartureCancellation.tooLate`) and only then cancels the run. A row the
+cancel removed reads as `stayed(.ended(.cancelled))`, never as the success a
+vanished row otherwise means, so a departure cancelled while queued never sends
+later; a run that already ended queued or parked is withdrawn by the same
+`cancel()` (the outcome sheet's Cancel Request), and a run the cancel raced
+with its insert is withdrawn again once it answered. One departure runs per
+`AccountDeparture` at a time (`refused(.anotherDepartureRunning)`). A
+recorded success carries what the server said of the identity server's unbind
+(`DepartureReceipt`): `account.deactivate` hands the answer's
+`id_server_unbind_result` to the run through `OperationReceipts` (the owner's
+memory, keyed by the intent's trace, at most 16 held; never stored), and a run
+in another process reports `notReported`. `account.deactivate` sends `erase`
+only when the user asked to erase, and only to a server that advertises v1.10
+(`AccountManagementPolicy.deactivationErasure`; an older server is withheld),
+and names the account's chosen identity server as `id_server`
+(`UnbindTarget`), otherwise none, so the homeserver unbinds each address from
+the server it was bound with.
+
+Settings composition (R093, R018, R165, R095; CR-W11-28). FabricAppRole's
+`AccountSettings` builds, besides the sessions, profile and security panes:
+`accountSecurity` (`AccountSecuritySettings`: Change Password… with the
+specification's SHOULD complexity checked before any intent and the current
+password answering the server's `m.login.password` stage once; Sign Out of All
+Devices… and Deactivate Account… through one `AccountDeparture` over
+`OwnerOperations`, `RegistrySessionWatch` and the process's logout journal,
+with its progress and `cancelDeparture()`), `contacts` (`ContactSettings`:
+`GET /account/3pid`, adding by code or link with Resend in the same session,
+finishing through `account.administrativeContact` add with the panes' sheet,
+`notValidatedYet` for `M_THREEPID_AUTH_FAILED`, removing with `id_server` and the
+unbind result, and "Let people find me" binding and unbinding at the chosen
+identity server) and `presence` (`PresenceSetting`: the stored
+`presence_outbox` choice, `sync.setPresence` with `online` or `offline`).
+Every action asks `AccountManagementPolicy` first: on a server that supports
+the OAuth 2.0 API the password and contacts open the account page
+(`org.matrix.profile`, or the page itself), deactivation is a link only when
+the page lists `org.matrix.account_deactivate`, signing out everywhere is never
+offered, and another device's sign-out deep-links the first listed of
+`org.matrix.device_delete`, `org.matrix.device_view` (both with `device_id`)
+and `org.matrix.devices_list`; nothing is sent natively there. A guest is
+offered none of these but the presence choice. The journal accepts a retired account and its server logout finds the token
 ended (a 401 completes the step). `administrative_contact.yaml`'s binding and
 unbinding are `account.administrativeContact` actions too (`bind`, `unbind`);
 a bind takes its identity server and token from the identity session (1.37).
@@ -3968,7 +4032,7 @@ folder). Counterparts are named per test; section 4 gives the oracle level.
 | 8 | Unknown treated as absent: locked Keychain, missing count, unknown encryption, loading identity | `CustodyRead`, `Knowledge<OneTimeKeyCounts>`, DC's tri-state `RoomEncryption`, `OwnIdentityState.loading` are enums; nothing destructive is automatic (E5). | Element mapped each tri-state into booleans and patched the cases one at a time (keychain 2026, counts 2021 and 2026, encryption state 2025). The types here have no boolean to fall back to. | `keychainUnavailableNeverWritesOrDeletes` (AT), `strippedEncryptionStateNeverSendsPlaintext` (IT) |
 | 9 | Valid ciphertext or signatures rejected because of re-encoding or strict decoding | Signatures checked over the original bytes (backbone 8.4); wire models keep unknown fields; lenient non-security fields, strict security fields (1.4); one bad item never fails its batch. | Element iOS verified a reconstructed dictionary, so a new `fallback` field broke every fallback-key session (element-ios#5120). Typed views never re-encode signed objects. | `extraUnknownFieldsInKeysStillEstablishSessions` (OT; nio, vodozemac driver) |
 | 10 | New identity keys under an old device ID after the store vanished | Store, sealing key, credentials and Olm identity form one unit; custody check (1.7); device IDs are never reused (1.9, 1.11). | Element moved stores out of caches and added consistency checks, but kept credentials elsewhere. Here credentials live sealed in the store, so they cannot survive it. | `deletedStoreNeverReusesDeviceIdentity` (ST; tuwunel, nio) |
-| 11 | Backup resets and imports cost O(account) and block sending | `backed_up_gen` with O(1) version change; chunked jobs under 50 ms per transaction; streaming import and export (1.27, 1.31). | Element stored a per-session boolean and rewrote 400,000 rows in one transaction. There is no such column here. | `backupVersionChangeIsConstantTime` (bench), `uploadDoesNotDelaySends` (IT) |
+| 11 | Backup resets and imports cost O(account) and block sending | `backed_up_gen` with O(1) version change; chunked jobs under 50 ms per transaction; streaming import and export (1.27, 1.31). | Element stored a per-session boolean and rewrote 400,000 rows in one transaction. There is no such column here. | `versionChangesWriteOneRowInStepsEqualAtOneThousandAndFortyThousandSessions` (counted steps, CR-W13-69), `uploadDoesNotDelaySends` (IT) |
 | 12 | Crypto, Keychain or PBKDF2 on the main thread | FabricCrypto bulk entry points are `@concurrent`; Keychain calls run on the custodian's thread; the UI cannot import Security or CommonCrypto (backbone G5). | Element ran decryption and key derivation on UI threads (element-web#26488). The target graph forbids it here. | main-thread interval observer in every IT and ST scenario (backbone 6.2) |
 | 13 | `/keys/query` storms and abandoned claims | Dirty-only queries, generation comparison, coordinator breakers and negative caches; typed `ClaimResult` with `transientFailure` retried, never "no keys" (1.14, 1.15). | Element re-queried failing users every sync (element-web#27867) and abandoned claims after one timeout (element-web#24138). Retry policy is central here. | `failingRemoteUserQueriedBoundedTimesWhenIdle` (IT; proxy `failures` entry) |
 | 14 | Wall-clock deadlines in leases and retention | Persisted deadlines are server instants (E9); in-memory deadlines use monotonic clocks; no lease expiry anywhere. | Element used wall-clock leases and timers. | `clockJumpsChangeNoCryptoDecision` (ET; `TestTimeSource` ±2 h) |
@@ -4022,7 +4086,7 @@ folder). Counterparts are named per test; section 4 gives the oracle level.
 | C69 | Unverified-device policy drops sends | Policy outcome stored on the queued send; `blocked` parks in order with named users; followers wait (1.18). | Element X evaluated policy as an error inside the send path and lost the first of two messages (element-x-ios#3473). | `blockedSendsQueueInOrderAndDeliverAfterAcknowledge` (IT; driver changes a verified nio identity; two sends 5 ms apart) |
 | C70 | Security properties of verification and key acceptance | Keys fixed at start from stored server data; exact key-ID set; unverified own devices cannot verify; secrets only to own cross-signed devices after requests; forwards and bundles only from allowed senders (1.22, 1.24, 1.30). | Element's rules were implicit and spread over paths (element-web#25720). | `sasWithMismatchedKeyIdCancelsKeyMismatch`, `sasWithKeyDifferentFromPublishedCancels`, `freshUnverifiedDevicesCannotVerifyEachOther`, `secretsNeverSentToUncrossSignedOwnDevice` (IT; vodozemac SAS driver) |
 | C71 | Secret storage and backup configuration drift | One aggregate, one verdict function, one repair per verdict, recomputed after repair; writer invariants (1.26); copies under non-default keys are a verdict of their own; Fabric's own reset never leaves its secrets under a non-default key for longer than steps 7 to 9 of 1.28, removes the superseded copies at step 11 and carries the backup forward without a restore at step 12; `resetBackup` keeps the old key in secret storage until the new version holds every key (1.27). | Element's detector and repair were computed differently and drifted (element-web#29164), and its reset wrote secrets long before switching keys. | `eachInconsistentConfigurationReportsVerdictAndRepairs` (IT; driver creates each configuration on tuwunel; Python checker confirms consistency), `resetIdentityCarriesBackupForwardWithoutRestore` (IT; 1,000 server keys, 10 local: after the reset the 4S backup key under N opens the unchanged version, which carries the new master's signature; no restore job ran and no version was created or deleted), `resetBackupKeepsOldKeyInSecretStorageUntilNewVersionHoldsEveryKey` (IT; restore and upload each held 10 minutes, checker reads 4S and both versions throughout: at every instant the 4S backup key under the default key opens a version holding all 1,000 keys; R3-NOTIFICATIONS-06) |
-| C72 | Backup work freezes large accounts | O(1) version change; chunked upload, restore, import, export off the writer and off main (1.27, 1.31). | Element rewrote every row in one transaction behind a global save lock (element-web#26892). | `backupVersionChangeIsConstantTime` (bench, 400,000 sessions), `uploadDoesNotDelaySends`, `importOf300MBStaysUnderMemoryCeiling` (long), `scaledImportMergesEverySessionInTransactionsOfAtMost500` (IT; at most 500 sessions per transaction), `killAtHalfUploadResumesWithoutReupload` (IT; proxy counts uploads) |
+| C72 | Backup work freezes large accounts | O(1) version change; chunked upload, restore, import, export off the writer and off main (1.27, 1.31). | Element rewrote every row in one transaction behind a global save lock (element-web#26892). | `versionChangesWriteOneRowInStepsEqualAtOneThousandAndFortyThousandSessions` (steps equal at 1,000 and 40,000 sessions, CR-W13-69), `uploadDoesNotDelaySends`, `importOf300MBStaysUnderMemoryCeiling` (long), `scaledImportMergesEverySessionInTransactionsOfAtMost500` (IT; at most 500 sessions per transaction), `killAtHalfUploadResumesWithoutReupload` (IT; proxy counts uploads) |
 | C73 | Backups created, replaced or deleted unexpectedly | Versions created only by user operations with read, create, read-back, yield-to-winner; `M_WRONG_ROOM_KEYS_VERSION` re-reads; replacement only after full restore or consent with a count, and the old key stays in secret storage until the new version holds every key; an identity reset carries the backup forward instead of replacing it (1.27, 1.28). | Element's login path created versions (element-web#26814). There is no such path here. | `simultaneousBackupEnableYieldsOneVersion`, `freshLoginVerifiedByRecoveryKeyCreatesNoVersion`, `wrongRoomKeysVersionNeverCreates`, `resetWithServerOnlyKeysRestoresFirstOrNamesCount` (IT; two Fabric devices, proxy; the reset is `resetBackup`, since `resetIdentity` no longer replaces the backup) |
 | C74 | Decryption storms | Persisted decrypted payloads; to-device and keys before room decryption; concurrent pre-decryption; session-indexed re-decryption, no scans (1.20). | Element re-decrypted history at every launch (element-web#13266). | `coldStartPerformsZeroDecryptions`, `backupImportDecryptsOnlyAffectedSessions` (bench, IT) |
 | C95, C96 (decryption side) | Encrypted search misses events whose keys arrived late | Late keys mark `decryption`; DC's search marks consume it; one store, one key (1.20). | Element's separate index skipped UTDs and never revisited them. | `lateKeyMakesEventsSearchable` (IT; with DC) |
@@ -4090,10 +4154,10 @@ operation through `RequestSender` (endpoint definitions are ES's, backbone
 | `cross_signing.yaml` | `uploadCrossSigningKeys`, `uploadCrossSigningSignatures` | EI: `IdentityOperations` (1.28), `VerificationMachine` (1.24) |
 | `key_backup.yaml` | `postRoomKeysVersion`, `getRoomKeysVersionCurrent`, `getRoomKeysVersion`, `putRoomKeysVersion`, `deleteRoomKeysVersion`, `putRoomKeyBySessionId`, `getRoomKeyBySessionId`, `deleteRoomKeyBySessionId`, `putRoomKeysByRoomId`, `getRoomKeysByRoomId`, `deleteRoomKeysByRoomId`, `putRoomKeys`, `getRoomKeys`, `deleteRoomKeys` | EI: `KeyBackup` (1.27). Single-session and per-room GET for fetch and restore; bulk `putRoomKeys` for upload; `getRoomKeysVersionCurrent` for version reads and the version create, update and delete for the identity operations (1.28). No production path sends `getRoomKeysVersion`, `getRoomKeys` or the per-session, per-room and bulk DELETE and per-session and per-room PUT variants (the repairs of `backupKeyMismatchesBackupVersion` are adopting the key or `resetBackup`, which deletes whole versions): their typed endpoints are exercised against tuwunel by `keyBackupBehavesAgainstTuwunel` (ES 4.1). |
 | `to_device.yaml` | `sendToDevice` | EI: `e2ee.sendToDevice` (1.15) |
-| `device_management.yaml` | `getDevices`, `getDevice`, `updateDevice`, `deleteDevice`, `deleteDevices` | EI: `AccountManagement` (UIA for deletion) |
+| `device_management.yaml` | `getDevices`, `getDevice`, `updateDevice`, `deleteDevice`, `deleteDevices` | EI: `AccountManagement` (UIA for deletion); a rename is read back with `getDevice` (`DeviceSessions.readBack`); on a server that supports the OAuth 2.0 API list and rename stay native, deletion is never sent and another device's sign-out deep-links the first listed of `org.matrix.device_delete`, `org.matrix.device_view` and `org.matrix.devices_list` (`AccountManagementPolicy.deviceSignOut`, CR-W11-28) |
 | `login.yaml` | `getLoginFlows`, `login` | EI: `LoginFlows` (password, `m.login.token`, soft-logout re-login) |
 | `login_token.yaml` | `generateLoginToken` | EI: `LoginFlows` (UIA, gated by `m.get_login_token`) |
-| `logout.yaml` | `logout`, `logout_all` | EI: logout journal (1.11); `logout_all` offered in account settings with consent (`account.logoutAll` through `AccountDeparture`, 1.34); never for a guest, whose journal sends no `/logout` and at most leaves its rooms (1.11, 1.36) |
+| `logout.yaml` | `logout`, `logout_all` | EI: logout journal (1.11); `logout_all` offered in account settings with consent (`account.logoutAll` through `AccountDeparture`, composed by FabricAppRole's `AccountSecuritySettings`, 1.34), never on a server that supports the OAuth 2.0 API (CR-W14-25); never for a guest, whose journal sends no `/logout` and at most leaves its rooms (1.11, 1.36) |
 | `refresh.yaml` | `refresh` | EI: `TokenRefresher` (1.10) |
 | `registration.yaml` | `register`, `requestTokenToRegisterEmail`, `requestTokenToRegisterMSISDN`, `checkUsernameAvailability` | EI: `LoginFlows` registration (`m.login.msisdn` natively through `requestTokenToRegisterMSISDN` and the `submit_url`; its fallback page when the server refuses the medium or the `submit_url` is malformed or names a host outside the homeserver, its declared identity server and its issuer, `http` only to the local insecure homeserver itself (`ValidationHosts`); a number in use or denied asks for a number again, 1.9); guest registration (`kind=guest`) and the guest upgrade (`guest_access_token`, `GuestUpgrade`, 1.36) |
 | `registration_tokens.yaml` | `registrationTokenValidity` | EI: `LoginFlows` |
@@ -4101,9 +4165,9 @@ operation through `RequestSender` (endpoint definitions are ES's, backbone
 | `oauth_server_metadata.yaml` | `getAuthMetadata` | EI: `LoginFlows` OAuth (persisted) |
 | `sso_login_redirect.yaml` | `redirectToSSO`, `redirectToIdP` | EI: `LoginFlows` legacy SSO via `WebAuthenticator` |
 | `wellknown.yaml`, `versions.yaml` | `getWellknown`, `getVersions` | EI: discovery at login. Runtime capability refresh is ES's. |
-| `account_deactivation.yaml` | `deactivateAccount` | EI: `AccountManagement`; followed by the logout journal (`AccountDeparture`, 1.34) |
-| `password_management.yaml` | `changePassword`, `requestTokenToResetPasswordEmail`, `requestTokenToResetPasswordMSISDN` | EI: `AccountManagement` (UIA); `logout_devices` false by default |
-| `administrative_contact.yaml` | `getAccount3PIDs`, `post3PIDs` (deprecated, not called), `add3PID`, `bind3PID`, `delete3pidFromAccount`, `unbind3pidFromAccount`, `requestTokenTo3PIDEmail`, `requestTokenTo3PIDMSISDN` | EI: `AccountManagement` (UIA where required); `bind3PID` takes `id_server` and `id_access_token` from the identity session (1.37) |
+| `account_deactivation.yaml` | `deactivateAccount` | EI: `AccountManagement`; followed by the logout journal (`AccountDeparture`, composed by FabricAppRole's `AccountSecuritySettings`, 1.34); `erase` only from v1.10; `id_server_unbind_result` reaches the outcome; on a server that supports the OAuth 2.0 API never sent: the account page's `org.matrix.account_deactivate` link when listed (CR-W11-28) |
+| `password_management.yaml` | `changePassword`, `requestTokenToResetPasswordEmail`, `requestTokenToResetPasswordMSISDN` | EI: `AccountManagement` (UIA); `logout_devices` false by default; composed by FabricAppRole's `AccountSecuritySettings` (complexity checked first, `m.change_password`, the OAuth account page, CR-W11-28) |
+| `administrative_contact.yaml` | `getAccount3PIDs`, `post3PIDs` (deprecated, not called), `add3PID`, `bind3PID`, `delete3pidFromAccount`, `unbind3pidFromAccount`, `requestTokenTo3PIDEmail`, `requestTokenTo3PIDMSISDN` | EI: `AccountManagement` (UIA where required); `bind3PID` takes `id_server` and `id_access_token` from the identity session (1.37); composed by FabricAppRole's `ContactSettings` (list, add by code or link, remove with `id_server` and its unbind result, find-me binding; `m.3pid_changes`, the OAuth account page, CR-W11-28) |
 | `capabilities.yaml` | `getCapabilities` | uses (ES's stored facts): `m.change_password`, `m.3pid_changes`, `m.profile_fields`, `m.set_displayname`, `m.set_avatar_url` and `m.account_moderation` gate EI's account actions through `AccountManagementPolicy` (1.34); `m.get_login_token` is decoded into the facts but not read as built |
 | `account-data.yaml` | `setAccountData`, `getAccountData` (global) | uses (DC's shared-document editor): `m.secret_storage.*`, `m.cross_signing.*`, `m.megolm_backup.v1`, `m.key_backup`, `app.fabric.rollback_marker.<device_id>` |
 | `sync.yaml` | `sync` | uses (DC): `to_device`, `device_lists`, `device_one_time_keys_count`, `device_unused_fallback_key_types` feed `CryptoIngest` |

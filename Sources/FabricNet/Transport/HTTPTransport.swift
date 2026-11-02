@@ -177,20 +177,27 @@ package enum BodyStart: Sendable, Hashable {
     case continuing(fromOffset: Int64)
 }
 
-/// Where a large body spills.
+/// Where a large body spills: a file of the account's `staging/spill/` folder (backbone 2.1), which the collector
+/// creates through `AccountFolder` when it is missing, so a body that arrives after the logout journal's wipe retired
+/// the account directory fails instead of bringing it back (backbone 3.1, EI 1.11).
 package struct SpillPlan: Sendable, Hashable {
     /// The size above which the body moves to the file; a body whose head declares a larger length goes to the
     /// file from its first byte.
     package let threshold: Int
-    /// The file written while the body arrives.
-    package let partial: URL
-    /// The name the finished file gets.
-    package let complete: URL
+    /// The folder of both files.
+    package let folder: AccountFolder
+    /// The spill file's name.
+    package let name: SpillFileName
 
-    /// A plan.
-    package init(threshold: Int, partial: URL, complete: URL) {
+    /// A plan spilling to `name` in `folder`.
+    package init(threshold: Int, folder: AccountFolder, name: SpillFileName) {
         self.threshold = threshold
-        self.partial = partial
-        self.complete = complete
+        self.folder = folder
+        self.name = name
     }
+
+    /// The file written while the body arrives.
+    package var partial: URL { folder.url.appending(path: name.partialFileName, directoryHint: .notDirectory) }
+    /// The name the finished file gets.
+    package var complete: URL { folder.url.appending(path: name.fileName, directoryHint: .notDirectory) }
 }

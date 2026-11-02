@@ -48,9 +48,9 @@ package struct RuntimeEnvironment: Sendable {
     /// composition root (`unavailable` when the boot session cannot be read, so an owner change starts `unobserved`), a
     /// manual clock's stamps (`MachineClock.manual`) in a host or a test on one.
     package let machine: MachineClock
-    /// The backoff jitter of every owner's sync engine and intent engine (backbone 4.6): `random` in every composition
-    /// root; a test that drives sync's backoff or an intent's retries on its clock fixes it, so each delay is the exact
-    /// one it advances by.
+    /// The backoff jitter of every owner's sync engine, intent engine and loop supervisor (backbone 4.6, 6.4): `random`
+    /// in every composition root; a test that drives sync's backoff, an intent's retries or a supervised loop's restart
+    /// on its clock fixes it, so each delay is the exact one it advances by.
     package let syncJitter: SyncJitter
     /// The running build's identity (the registration stamp and `added_build`).
     package let build: BuildStamp

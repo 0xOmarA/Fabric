@@ -4,8 +4,11 @@ Usage: python fake_tuwunel.py --versions-status <status> [--registration] -c <co
 
 Binds an ephemeral port on 127.0.0.1, logs tuwunel's listening line ``Listening on ["tcp:127.0.0.1:PORT"]`` once the
 socket listens, and answers every GET with ``versions-status`` and an empty JSON object. Each request is logged
-as ``REQUEST <method> <path>`` before it is answered, so a test counts exactly what the harness asked. The
-configuration is not read. It runs until a signal ends it, as tuwunel does under its lifeline.
+as ``REQUEST <method> <path>`` before it is answered, so a test counts exactly what the harness asked. Only the
+harness's requests count: one whose ``Host`` is not ``127.0.0.1:PORT`` or that carries a Fetch-metadata header
+(``Sec-Fetch-*``, which browsers and Node's ``fetch`` send and no harness client does; Deno's and Bun's ``fetch`` send
+none) is a stray from another local process probing new loopback ports, logged as ``STRAY <method> <path>`` and
+answered 421. The configuration is not read. It runs until a signal ends it, as tuwunel does under its lifeline.
 
 With ``--registration`` it also stands in for the server a template is built on (``TemplateBuilder``): it answers
 ``POST /_matrix/client/v3/register`` as tuwunel's two-step registration does (401 with the registration-token stage
@@ -37,22 +40,26 @@ def journal_writer(configuration):
 
 def handler_for(status, journal):
     """A request handler class that logs each request, answers GETs with ``status`` and, with a ``journal``,
-    registration requests as tuwunel does."""
+    registration requests as tuwunel does (a stray 421)."""
 
     class Handler(http.server.BaseHTTPRequestHandler):
         """Logs and answers every request."""
 
         def do_GET(self):
-            sys.stderr.write("REQUEST GET %s\n" % self.path)
+            own = self._own()
+            sys.stderr.write("%s GET %s\n" % ("REQUEST" if own else "STRAY", self.path))
             sys.stderr.flush()
-            self._answer(status, {})
+            self._answer(status if own else 421, {})
 
         def do_POST(self):
-            sys.stderr.write("REQUEST POST %s\n" % self.path)
+            own = self._own()
+            sys.stderr.write("%s POST %s\n" % ("REQUEST" if own else "STRAY", self.path))
             sys.stderr.flush()
             length = int(self.headers.get("Content-Length") or 0)
             body = json.loads(self.rfile.read(length) or b"{}")
-            if journal is None or self.path != REGISTER_PATH:
+            if not own:
+                self._answer(421, {})
+            elif journal is None or self.path != REGISTER_PATH:
                 self._answer(404, {"errcode": "M_UNRECOGNIZED"})
             elif "auth" not in body:
                 self._answer(401, {"session": "stand-in", "flows": [{"stages": ["m.login.registration_token"]}], "params": {}})
@@ -62,6 +69,12 @@ def handler_for(status, journal):
                     200,
                     {"user_id": "@%s:fabric.test" % body["username"], "device_id": "STANDIN", "access_token": "stand-in-token"},
                 )
+
+        def _own(self):
+            """Whether the request is the harness's: addressed to this listener and carrying no Fetch-metadata header."""
+            return self.headers.get("Host") == "127.0.0.1:%d" % self.server.server_address[1] and not any(
+                name.lower().startswith("sec-fetch-") for name in self.headers.keys()
+            )
 
         def _answer(self, answer_status, document):
             payload = json.dumps(document).encode("utf-8")

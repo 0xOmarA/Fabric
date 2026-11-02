@@ -41,7 +41,8 @@ extension MainWindowController {
             settingsWindow: { [weak self] in self?.settings?.window },
             chooser: parts.chooser,
             openURL: { [weak self] url in self?.openExternal(url) },
-            bannerActions: process.bannerActions, damagedFiles: process.damagedFiles, drafts: process.drafts, exporter: parts.exporter)
+            bannerActions: process.bannerActions, damagedFiles: process.damagedFiles, drafts: process.drafts, exporter: parts.exporter,
+            time: parts.time)
     }
 
     /// The media caches of the accounts the window opened.

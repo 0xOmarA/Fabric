@@ -1,10 +1,13 @@
 package import FabricAPI
-internal import FabricPresentation
+package import FabricAccount
+package import FabricPresentation
 package import FabricCore
 internal import FabricE2EE
 internal import FabricJSON
 internal import FabricMedia
-internal import FabricProtocol
+internal import FabricNet
+package import FabricProtocol
+internal import FabricRuntime
 package import FabricStore
 package import FabricSync
 internal import Foundation
@@ -62,7 +65,34 @@ nonisolated package struct RoomFormBackends: Sendable {
 
     /// File › New Room.
     package var creator: any RoomCreating {
-        CommandRoomCreator(commands: commands, follower: IntentFollower(readers: readers, feed: feed))
+        CommandRoomCreator(user: user, commands: commands, readers: readers, follower: IntentFollower(readers: readers, feed: feed))
+    }
+
+    /// The directory's bridged networks for an account of `capabilities` (W12.2, R048): a guest is not offered them
+    /// (`thirdPartyLookup` is not on `guest_access.md`'s list, ES 1.4.7).
+    package func bridgedNetworks(for capabilities: AccountCapabilities) -> BridgedNetworksAccess {
+        switch capabilities.availability(of: .thirdPartyLookup) {
+        case .offered: .available(BridgedNetworksModel(directory: directory))
+        case .needsFullAccount: .needsFullAccount
+        case .notOfferedByServer(let refusal): .notOfferedByServer(refusal)
+        }
+    }
+
+    /// The join rules Room Settings may offer for `room`: its version's (`RoomJoinAccess.offered`); none beyond the rule
+    /// in effect while the room's state cannot be read.
+    package func joinRules(of room: RoomId) async -> [JoinRuleKind] {
+        let facts = RoomFacts(account: user)
+        do {
+            return try await readers.read { snapshot throws(StoreFailure) -> [JoinRuleKind] in
+                guard case .known(let access) = try facts.joinAccess(of: room, in: snapshot) else {
+                    return []
+                }
+                return access.offered
+            }.value
+        } catch {
+            Log.ui.error("a room's join rules could not be read: \(String(describing: error), privacy: .public)")
+            return []
+        }
     }
 
     /// File › Join Room for an account whose token is of `access`: a guest's refusals are worded for a guest, and a
@@ -88,7 +118,11 @@ nonisolated package struct RoomFormBackends: Sendable {
                 }
                 let name = try Self.text("m.room.name", member: "name", of: room, facts: facts, in: snapshot)
                 let topic = try Self.text("m.room.topic", member: "topic", of: room, facts: facts, in: snapshot)
-                let rule = try Self.text("m.room.join_rules", member: "join_rule", of: room, facts: facts, in: snapshot)
+                let rule: RoomJoinRule
+                switch try facts.joinAccess(of: room, in: snapshot) {
+                case .known(let access): rule = RoomJoinRule(access.rule)
+                case .confirmedAbsent, .unknown, .unavailable: return .unavailable
+                }
                 let history: RoomHistory =
                     switch try facts.historyVisibility(of: room, in: snapshot) {
                     case .known(.invited): .invited
@@ -106,8 +140,7 @@ nonisolated package struct RoomFormBackends: Sendable {
                     case .known(.canJoin): .allowed
                     case .known(.forbidden), .known(.unrecognised), .confirmedAbsent, .unknown, .unavailable: .notAllowed
                     }
-                return .settings(
-                    RoomSettings(name: name, topic: topic, joinRule: Self.joinRule(rule), history: history, encrypted: encrypted, guests: guests))
+                return .settings(RoomSettings(name: name, topic: topic, joinRule: rule, history: history, encrypted: encrypted, guests: guests))
             }.value
         } catch {
             Log.ui.error("a room's settings could not be read: \(String(describing: error), privacy: .public)")
@@ -124,15 +157,16 @@ nonisolated package struct RoomFormBackends: Sendable {
         }
         return (try? view.decode(String.self, at: JSONKey(member))) ?? ""
     }
+}
 
-    /// The form's join rule of the stated rule (knock and restricted rooms are shown as the closest the form offers).
-    private static func joinRule(_ rule: String) -> RoomJoinRule {
-        switch rule {
-        case "public": .publicRoom
-        case "knock", "knock_restricted": .knock
-        default: .invite
-        }
-    }
+/// Whether an account is offered the directory's bridged networks.
+nonisolated package enum BridgedNetworksAccess: Sendable {
+    /// The networks, through the account's directory reader.
+    case available(BridgedNetworksModel)
+    /// A guest is not offered them (ES 1.4.7).
+    case needsFullAccount
+    /// The server's policy does not offer them.
+    case notOfferedByServer(ServerRefusal)
 }
 
 /// What reading a room's settings found.
@@ -143,46 +177,135 @@ nonisolated package enum RoomSettingsReading: Sendable, Equatable {
     case unavailable
 }
 
-/// File › New Room: `sync.createRoom`, followed until the intent names the room it created.
+/// File › New Room: `sync.createRoom`, followed until the intent names the room it created (W12.1, W12.2).
+///
+/// The request follows the server (owner decisions 3 and 15): a room opened to a space's members or naming co-creators
+/// is created in a room version the server lists with those features (`RoomCreationVersions`), and refused before
+/// queueing when it lists none. A room created inside a space names the space as its canonical parent in its initial
+/// state, and the command carries the space, so the creation intent itself queues the space's `m.space.child` once the
+/// room exists (CR-W12-98), whether or not the form still waits; it is refused before queueing when the account may not
+/// add rooms to the space (`SpacePlacement`).
 nonisolated private struct CommandRoomCreator: RoomCreating {
+    /// The account's user, whose server leads every `via`.
+    let user: UserId
     /// The account's commands.
     let commands: any CommandSubmitter
+    /// The account's reader pool, where the server facts and the space's rules are read.
+    let readers: ReaderPool
     /// Follows the creation's intent.
     let follower: IntentFollower
 
     /// Submits the creation and waits until the room exists or the creation failed; the form bounds the wait.
     func create(_ spec: CreateRoomSpec) async -> RoomCreationOutcome {
+        if let topic = spec.topic, case .tooLong = RoomTopicLimit.check(topic) {
+            return .refused(.topicTooLong(maximum: RoomTopicLimit.maximum))
+        }
+        let version = await creationVersions().choice(needing: RoomCreationRequests.features(of: spec))
+        if case .notOffered = version {
+            return .refused(.versionNotOffered)
+        }
+        if case .inSpace(let space) = spec.place, let refusal = await placementRefusal(in: space) {
+            return .refused(.placement(refusal))
+        }
         let receipt: CommandReceipt
         do {
-            receipt = try await commands.submit(try RoomCommands.command(CreateRoomCommand(request: Self.request(for: spec)), lane: .independent))
+            let request = RoomCreationRequests.request(for: spec, version: version, server: user.server)
+            receipt = try await commands.submit(try RoomCommands.command(CreateRoomCommand(request: request, place: spec.place), lane: .independent))
         } catch {
             Log.ui.error("a room creation could not be recorded: \(String(describing: error), privacy: .public)")
             return .failed(.storage)
         }
         switch await follower.createdRoom(of: IntentID(receipt.id)) {
-        case .created(let room): return .created(room)
-        case .ended(let failure): return .failed(failure)
+        case .created(let room):
+            return .created(room)
+        case .ended(let failure):
+            return .failed(failure)
         }
     }
 
-    /// The request of `spec`: private rooms as private chats (encrypted unless switched off), public ones as public
-    /// chats published under their address, spaces with the space room type.
-    static func request(for spec: CreateRoomSpec) -> CreateRoomRequest {
+    /// The server's room versions as the store last recorded them; not read when the store cannot answer.
+    private func creationVersions() async -> RoomCreationVersions {
+        do {
+            let facts = try await readers.read { snapshot throws(StoreFailure) in try ServerFactsRecord.read(in: snapshot) }.value
+            return RoomCreationVersions(capabilities: facts.values.capabilities)
+        } catch {
+            Log.ui.error("the server facts could not be read before a room creation: \(String(describing: error), privacy: .public)")
+            return RoomCreationVersions(capabilities: .unknown(.notYetLoaded))
+        }
+    }
+
+    /// Why a new room cannot be added to `space`, or nil.
+    private func placementRefusal(in space: RoomId) async -> SpacePlacementRefusal? {
+        let placement = SpacePlacement(user: user)
+        do {
+            return try await readers.read { snapshot throws(StoreFailure) in try placement.refusalOfNewChild(in: space, in: snapshot) }.value
+        } catch {
+            Log.ui.error("a space's rules could not be read before a room creation: \(String(describing: error), privacy: .public)")
+            return nil
+        }
+    }
+}
+
+/// The `createRoom` request of New Room's spec (W12.1, W12.2; `create_room.yaml`), built in one place so tests read
+/// exactly what the creator sends.
+nonisolated package enum RoomCreationRequests {
+    /// The room-version features `spec` needs: `restricted` for a room opened to a space's members, additional
+    /// creators for co-creators.
+    package static func features(of spec: CreateRoomSpec) -> Set<RoomVersionFeature> {
+        var features: Set<RoomVersionFeature> = []
+        if case .spaceMembers = spec.joining {
+            features.insert(.restrictedJoinRule)
+        }
+        if !spec.coCreators.isEmpty {
+            features.insert(.additionalCreators)
+        }
+        return features
+    }
+
+    /// The request of `spec` in `version` for an account on `server`: private rooms as private chats (encrypted unless
+    /// switched off), public ones as public chats published under their address; spaces with the space room type and
+    /// `events_default` 100 so their members cannot post (`spaces.md`, R023); a room opened to a space's members with
+    /// that `restricted` rule in its initial state; a room created in a space naming it as its canonical parent; and
+    /// co-creators as `additional_creators`.
+    package static func request(for spec: CreateRoomSpec, version: CreationVersionChoice, server: ServerName) -> CreateRoomRequest {
         var state: [CreateRoomRequestInitialState] = []
         if spec.encrypted {
             state.append(CreateRoomRequestInitialState(type: "m.room.encryption", stateKey: "", content: JSONContent.object(["algorithm": "m.megolm.v1.aes-sha2"])))
         }
-        let creation: JSONObject? = spec.isSpace ? JSONContent.object(["type": "m.space"]) : nil
-        switch spec.visibility {
-        case .publicRoom:
-            return CreateRoomRequest(
-                visibility: .public, roomAliasName: spec.addressLocalPart, name: spec.name, topic: spec.topic, invite: spec.invitees,
-                creationContent: creation, initialState: state, preset: .publicChat)
-        case .privateRoom:
-            return CreateRoomRequest(
-                visibility: .private, roomAliasName: spec.addressLocalPart, name: spec.name, topic: spec.topic, invite: spec.invitees,
-                creationContent: creation, initialState: state, preset: .privateChat)
+        if case .spaceMembers(let space) = spec.joining {
+            let condition: JSONValue = .object(JSONContent.object(["type": "m.room_membership", "room_id": .string(space.rawValue)]))
+            state.append(
+                CreateRoomRequestInitialState(
+                    type: "m.room.join_rules", stateKey: "", content: JSONContent.object(["join_rule": "restricted", "allow": .array([condition])])))
         }
+        if case .inSpace(let space) = spec.place {
+            state.append(
+                CreateRoomRequestInitialState(
+                    type: "m.space.parent", stateKey: space.rawValue,
+                    content: JSONContent.object(["via": .array([.string(server.rawValue)]), "canonical": true])))
+        }
+        var creation: [JSONObject.Member] = []
+        if spec.isSpace {
+            creation.append(JSONObject.Member(key: "type", value: "m.space"))
+        }
+        if !spec.coCreators.isEmpty {
+            creation.append(JSONObject.Member(key: "additional_creators", value: .array(spec.coCreators.map { .string($0.rawValue) })))
+        }
+        let override: JSONObject? = spec.isSpace ? JSONContent.object(["events_default": 100]) : nil
+        let roomVersion: String? =
+            switch version {
+            case .explicit(let known): known.rawValue
+            case .serverDefault, .notOffered: nil
+            }
+        let (visibility, preset): (CreateRoomRequestVisibility, CreateRoomRequestPreset) =
+            switch spec.visibility {
+            case .publicRoom: (.public, .publicChat)
+            case .privateRoom: (.private, .privateChat)
+            }
+        return CreateRoomRequest(
+            visibility: visibility, roomAliasName: spec.addressLocalPart, name: spec.name, topic: spec.topic, invite: spec.invitees,
+            roomVersion: roomVersion, creationContent: creation.isEmpty ? nil : JSONObject(members: creation), initialState: state, preset: preset,
+            powerLevelContentOverride: override)
     }
 }
 
@@ -275,12 +398,13 @@ nonisolated private struct DirectoryRooms: RoomDirectorySearching {
             return .failed(.storage)
         }
         let intent = IntentID(receipt.id)
-        let clock = clock
-        return await withTaskGroup(of: DirectoryJoinAnswer.self) { group in
-            group.addTask {
+        let activity = Activity.current
+        let clock = OpenedClock(clock, activity: activity)
+        return await withTrackedTaskGroup(in: activity, of: DirectoryJoinAnswer.self) { group in
+            group.addTask("directory.joinOutcome") {
                 await follow(intent)
             }
-            group.addTask {
+            group.addTask("directory.joinWait") {
                 try? await clock.sleep(for: Self.outcomeWait)
                 return .queued
             }
@@ -310,6 +434,10 @@ nonisolated private struct DirectoryRooms: RoomDirectorySearching {
 /// A photo change reads the room's `RoomCapabilities` first (DC 9.7): when the account's power is known to be below the
 /// `m.room.avatar` state level, nothing is staged or queued and the change ends `notPermitted` (R055). An unknown answer
 /// queues it: the server is authoritative and the state may be partial.
+///
+/// A topic longer than `RoomTopicLimit` is refused before queueing, so `/topic`, which shares this editor, is limited
+/// too (R060). A join rule is written as the event's whole content from the stored one (`RoomJoinAccess`), refused when
+/// the room's version lacks it (R052).
 nonisolated private struct CommandRoomSettings: RoomSettingsEditing {
     /// The account's user, whose power the capabilities read.
     let user: UserId
@@ -332,7 +460,13 @@ nonisolated private struct CommandRoomSettings: RoomSettingsEditing {
             if case .denied(let denial) = await avatarVerdict(in: room) {
                 return .refused(.notPermitted(denial))
             }
-        case .name, .topic, .joinRule, .history, .enableEncryption, .guests:
+        case .topic(let topic):
+            if case .tooLong = RoomTopicLimit.check(topic) {
+                return .refused(.topicTooLong(maximum: RoomTopicLimit.maximum))
+            }
+        case .joinRule(let rule):
+            return await setJoinRule(rule, in: room)
+        case .name, .history, .enableEncryption, .guests:
             break
         }
         do {
@@ -378,6 +512,39 @@ nonisolated private struct CommandRoomSettings: RoomSettingsEditing {
         }
     }
 
+    /// Queues the room's join rule `rule` as its whole `m.room.join_rules` content (`RoomJoinAccess`): the allow list of
+    /// a restricted rule, the foreign conditions and other members of the event as stored; a rule the room's version
+    /// lacks is refused before anything is queued (R052).
+    private func setJoinRule(_ rule: RoomJoinRule, in room: RoomId) async -> RoomSettingOutcome {
+        let facts = RoomFacts(account: user)
+        let reading: Knowledge<RoomJoinAccess>
+        do {
+            reading = try await readers.read { snapshot throws(StoreFailure) in try facts.joinAccess(of: room, in: snapshot) }.value
+        } catch {
+            Log.ui.error("a room's join rule could not be read: \(String(describing: error), privacy: .public)")
+            return .failed(.storage)
+        }
+        guard case .known(let access) = reading else {
+            return .failed(.storage)
+        }
+        let command: SetStateCommand
+        do {
+            command = try access.command(setting: rule.access, in: room)
+        } catch {
+            switch error {
+            case .notSupportedByVersion(let kind, _): return .refused(.joinRuleNotSupported(kind))
+            case .invalidType: return .failed(.storage)
+            }
+        }
+        do {
+            _ = try await commands.submit(try RoomCommands.command(command, lane: .serial(.room(room))))
+            return .applied
+        } catch {
+            Log.ui.error("a join rule could not be recorded: \(String(describing: error), privacy: .public)")
+            return .failed(.storage)
+        }
+    }
+
     /// What the room's capabilities answer for writing `m.room.avatar` now; unknown when the store cannot be read.
     private func avatarVerdict(in room: RoomId) async -> CapabilityVerdict {
         let facts = RoomFacts(account: user)
@@ -402,9 +569,7 @@ nonisolated private struct CommandRoomSettings: RoomSettingsEditing {
         case .removePhoto, .photo: return try avatarRemoval(in: room)
         case .name(let name): (type, member, value) = ("m.room.name", "name", .string(name))
         case .topic(let topic): (type, member, value) = ("m.room.topic", "topic", .string(topic))
-        case .joinRule(.invite): (type, member, value) = ("m.room.join_rules", "join_rule", "invite")
-        case .joinRule(.publicRoom): (type, member, value) = ("m.room.join_rules", "join_rule", "public")
-        case .joinRule(.knock): (type, member, value) = ("m.room.join_rules", "join_rule", "knock")
+        case .joinRule: throw .storage(.constraint(ConstraintName(kind: .storeInvariant, detail: "a join rule is written whole by setJoinRule")))
         case .history(.invited): (type, member, value) = ("m.room.history_visibility", "history_visibility", "invited")
         case .history(.joined): (type, member, value) = ("m.room.history_visibility", "history_visibility", "joined")
         case .history(.shared): (type, member, value) = ("m.room.history_visibility", "history_visibility", "shared")

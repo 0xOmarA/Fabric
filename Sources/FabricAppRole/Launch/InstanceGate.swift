@@ -19,7 +19,7 @@ internal import os
 /// point, which owns the only task that may run before the run loop.
 ///
 /// ```swift
-/// let standing = InstanceGate.standing(of: await RoleLockTaker().takeAppLock(paths))
+/// let standing = InstanceGate.standing(of: await RoleLockTaker(time: time).takeAppLock(paths))
 /// InstanceGate.enter(standing, policy: NSApplication.shared)
 /// ```
 nonisolated package enum InstanceGate {
@@ -120,12 +120,6 @@ nonisolated package struct RoleLockTaker: AppLockTaking {
     /// A taker retrying on `time`.
     package init(time: TimeSource) {
         self.time = time
-    }
-
-    /// A taker on the system clocks: the app role's entry point, which builds no `TimeSource` before its standing is
-    /// known, until C-APP passes the role's clocks.
-    package init() {
-        self.init(time: .system)
     }
 
     /// `RoleLock.acquireApp` with the phase's retry.

@@ -2,6 +2,7 @@ import CryptoKit
 import FabricCore
 import FabricStore
 import FabricSync
+import FabricWork
 import Foundation
 
 /// The `ledger` module as an older build created it: one table at version 1.
@@ -96,14 +97,20 @@ enum DigestV2Module: SchemaModule {
     ]
 }
 
-/// Fills `event_digest` from `event`, 500 events per chunk in `event_nid` order.
+/// Fills `event_digest` from `event`, `chunkSize` events per chunk (500 unless given) in `event_nid` order.
 struct EventDigestBackfill: DataMigration {
     /// `eventDigest`.
     static let id = DataMigrationJobID("eventDigest")
     /// Search waits for it, as a job over message rows would.
     static let readiness = DataJobReadiness.consumersWait([.search])
-    /// Events per chunk.
-    static let chunkSize: Int64 = 500
+
+    /// Events per chunk: a crash matrix takes small chunks, so a store of a thousand events has a dozen of them.
+    let chunkSize: Int64
+
+    /// The migration with chunks of `chunkSize` events.
+    init(chunkSize: Int64 = 500) {
+        self.chunkSize = chunkSize
+    }
 
     /// The number of stored events.
     func estimateTotal(in txn: borrowing WriteTransaction) throws(StoreFailure) -> Int64 {
@@ -119,13 +126,13 @@ struct EventDigestBackfill: DataMigration {
             case .after(let key): key
             case .beforeFirst, .notAKey: 0
             }
-        let events = try txn.query(DigestEventsQuery.after, Parameters(after, Self.chunkSize))
+        let events = try txn.query(DigestEventsQuery.after, Parameters(after, chunkSize))
         for event in events {
             try txn.execute(
                 DigestInsert.digest, Parameters(event.nid, Array(SHA256.hash(data: Data(event.raw)))),
                 effect: .bookkeeping)
         }
-        guard let last = events.last, Int64(events.count) == Self.chunkSize else {
+        guard let last = events.last, Int64(events.count) == chunkSize else {
             return .finished(processed: Int64(events.count))
         }
         return .advanced(to: MigrationCursor(after: last.nid), processed: Int64(events.count))
@@ -302,4 +309,39 @@ enum LedgerIndexQuery: StoreQuery {
     }
     /// The catalog.
     var module: SchemaModuleID { SchemaModuleID("catalog") }
+}
+
+/// The module sets the migration scenarios use.
+enum MigrationScenarioModules {
+    /// The ledger store as the newer build sees it.
+    static func ledgerV4() throws -> SchemaModuleSet {
+        try SchemaModuleSet.accountStore([LedgerV4Module.self])
+    }
+
+    /// The ledger store as the older build created it.
+    static func ledgerV1() throws -> SchemaModuleSet {
+        try SchemaModuleSet.accountStore([LedgerV1Module.self])
+    }
+
+    /// DC's modules with the digest module at version 2.
+    static func digestV2() throws -> SchemaModuleSet {
+        try SchemaModuleSet.accountStore(AccountSchema.dataCoreModules + [DigestV2Module.self])
+    }
+
+    /// DC's modules with the digest module at version 1.
+    static func digestV1() throws -> SchemaModuleSet {
+        try SchemaModuleSet.accountStore(AccountSchema.dataCoreModules + [DigestV1Module.self])
+    }
+
+    /// The data migrations of the digest scenario, its chunks of `chunkSize` events.
+    static func digestMigrations(chunkSize: Int64 = 500) throws -> DataMigrationCatalog {
+        try DataMigrationCatalog([EventDigestBackfill(chunkSize: chunkSize)])
+    }
+
+    /// The deferred jobs of the digest scenario, its chunks of `chunkSize` events.
+    static func digestJobs(chunkSize: Int64 = 500) throws -> DeferredJobRegistry {
+        var jobs = DeferredJobRegistry()
+        try jobs.register(DataMigrationJob(EventDigestBackfill(chunkSize: chunkSize)))
+        return jobs
+    }
 }

@@ -42,8 +42,7 @@ enum DeliveryWorkload {
         let source = root.appending(path: "regions.bin")
         try Data(repeating: UInt8(ascii: "a"), count: max(regionBytes, deliveries * lastRegionStep)).write(to: source)
         let reader = try FileHandle(forReadingFrom: source)
-        let plan = SpillPlan(
-            threshold: SpillLocation.threshold, partial: root.appending(path: "sync.json.partial"), complete: root.appending(path: "sync.json"))
+        let plan = SpillPlan(threshold: SpillLocation.threshold, folder: AccountFolder([], in: root), name: .sync)
         guard let url = URL(string: "https://example.org/_matrix/client/v3/sync") else {
             throw DeliveryWorkloadError.badURL
         }

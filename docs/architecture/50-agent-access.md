@@ -1030,8 +1030,8 @@ package protocol MCPHandler: Sendable {
     /// One page of the prompt listing, and one prompt (`-32602` for an unknown name).
     func listPrompts(for peer: PeerContext, page: ListPage) async throws(MCPFault) -> PromptListing
     func getPrompt(_ get: PromptGetRequest, for peer: PeerContext) async throws(MCPFault) -> PromptResult
-    /// Changes a listen stream or legacy session asked for.
-    func changes(for peer: PeerContext, interest: ChangeInterest) async -> AsyncStream<ServerChange>
+    /// Changes a listen stream or legacy session asked for: a tracked stream (BB 3.7, CR-W13-73).
+    func changes(for peer: PeerContext, interest: ChangeInterest) async -> TrackedStream<ServerChange>
 }
 
 /// Who is on the connection, as Fabric measured it. Deliberately nothing the client declares and nothing that
@@ -3250,7 +3250,9 @@ definition (19.5).
     writes with (`FileAttachmentSink`, `RandomName`, which FabricMedia's download path and temporary area then use
     from there). FabricAPI is the lowest target both FabricMedia and FabricSync depend on that may do I/O (FabricCrypto,
     at level 2, has "no I/O, no state"); it gains the direct dependency FabricCrypto (level 2, already in the agent's
-    closure). The writer throws its own `StagingFailure` (`cipher`, `unreadable`, `full`, `io`), which FabricMedia
+    closure). It stages into the `AccountFolder` it is given (FabricCore, backbone 3.1), never creating the account
+    directory, so the agent's preparation after a logout's wipe cannot bring that directory back (CR-W13-71). The
+    writer throws its own `StagingFailure` (`cipher`, `unreadable`, `full`, `io`), which FabricMedia
     maps into `MediaPreparationFailure` as today and the core into its own; `StagedUpload` (FabricSync) is built from a
     `StagedCiphertext` by one initialiser, so the interface and the agent stage through one writer (Law 18).
   - *What stays in FabricMedia.* Video and audio, which need AVFoundation (sniffing, geometry, duration, the

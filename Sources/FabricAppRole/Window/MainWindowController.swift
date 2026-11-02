@@ -275,7 +275,7 @@ package final class MainWindowController: NSWindowController {
         guard exportSheet == nil else {
             return
         }
-        let sheet = ExportLogsSheet(model: LogExportModel(exporter: parts.exporter, time: .system), chooser: parts.chooser) { [weak self] sheet in
+        let sheet = ExportLogsSheet(model: LogExportModel(exporter: parts.exporter, time: parts.time), chooser: parts.chooser) { [weak self] sheet in
             self?.dismissExportLogs(sheet)
         }
         exportSheet = sheet

@@ -8,10 +8,7 @@ Sources/FabricTestHarness/Support/Eventually.swift:eventually-finds#2  # I-HARNE
 Sources/FabricTestHarness/Support/Eventually.swift:timeout-interval#1  # I-HARNESS: timeout and interval helper
 Sources/FabricTestHarness/Support/Eventually.swift:timeout-interval#2  # I-HARNESS: timeout and interval helper
 Sources/FabricTestHarness/Support/WithinDeadline.swift:within-deadline#1  # I-HARNESS: withinDeadline
-Tests/FabricAppRoleTests/Accounts/AccountFeedRelayTests.swift:yield-loop#1  # U-APP-SCENE: Task.yield loop
-Tests/FabricAppRoleTests/Accounts/AccountFeedRelayTests.swift:yield-loop#2  # U-APP-SCENE: Task.yield loop
-Tests/FabricAppRoleTests/Accounts/AccountFeedRelayTests.swift:yield-loop#3  # U-APP-SCENE: Task.yield loop
-Tests/FabricAppRoleTests/Support/AppScene.swift:yield-loop#1  # C-APP: Task.yield loop
+Tests/FabricAppRoleTests/Support/AppScene.swift:yield-loop#1  # U-APP-SCENE: Task.yield loop
 Tests/FabricAppRoleTests/Support/AppSceneDoubles.swift:yield-loop#1  # U-APP-SCENE: Task.yield loop
 Tests/FabricAppRoleTests/Window/MediaEndpointCompositionTests.swift:yield-loop#1  # U-APP-WINDOW: Task.yield loop
 Tests/FabricAppRoleTests/Window/SettingsCompositionTests.swift:yield-loop#1  # U-APP-WINDOW: Task.yield loop
@@ -172,8 +169,6 @@ Tests/FabricMCPTests/ListenStreamTests.swift:yield-loop#1  # U-MISC: Task.yield 
 Tests/FabricSystemTests/AgentRole/Support/AgentBundleRig.swift:eventually-finds#1  # S-REAL-PROCESS: eventuallyFinds poll
 Tests/FabricSystemTests/AgentRole/Support/AgentSoak.swift:eventually#1  # S-REAL-PROCESS: eventually poll
 Tests/FabricSystemTests/AgentRole/Support/AgentSoak.swift:eventually#2  # S-REAL-PROCESS: eventually poll
-Tests/FabricSystemTests/AgentRole/Support/BundledAgentScenario.swift:eventually#1  # C-AGENT: eventually poll
-Tests/FabricSystemTests/AgentRole/Support/BundledAgentScenario.swift:eventually#2  # C-AGENT: eventually poll
 Tests/FabricSystemTests/AppRole/AppRoleGuiTests.swift:eventually#1  # I-QUIRKS: eventually poll
 Tests/FabricSystemTests/AppRole/AppRoleGuiTests.swift:eventually-finds#1  # I-QUIRKS: eventuallyFinds poll
 Tests/FabricSystemTests/AppRole/Support/AppBundleRig.swift:eventually#1  # I-QUIRKS: eventually poll
@@ -236,7 +231,6 @@ Tests/FabricSystemTests/Guests/Support/GuestSystem.swift:eventually#2  # CR-LIFE
 Tests/FabricSystemTests/Guests/Support/GuestSystem.swift:eventually#3  # CR-LIFECYCLE: eventually poll
 Tests/FabricSystemTests/Guests/Support/GuestSystem.swift:eventually#4  # CR-LIFECYCLE: eventually poll
 Tests/FabricSystemTests/Guests/Support/GuestSystem.swift:eventually-finds#1  # CR-LIFECYCLE: eventuallyFinds poll
-Tests/FabricSystemTests/Hardening/StorageFailureSystemTests.swift:eventually#1  # CR-STORAGE: eventually poll
 Tests/FabricSystemTests/HeldVerifications/Support/FabricSas.swift:eventually-finds#1  # S-PORT-REST: eventuallyFinds poll
 Tests/FabricSystemTests/HeldVerifications/Support/FabricSas.swift:eventually-finds#2  # S-PORT-REST: eventuallyFinds poll
 Tests/FabricSystemTests/HeldVerifications/Support/FabricSas.swift:eventually-finds#3  # S-PORT-REST: eventuallyFinds poll
@@ -288,7 +282,6 @@ Tests/FabricSystemTests/PN/Support/Offline.swift:eventually#1  # S-IDLE-RESIDUE:
 Tests/FabricSystemTests/PN/Support/StoreRows.swift:eventually#1  # S-IDLE-RESIDUE: eventually poll
 Tests/FabricSystemTests/PN/Support/SyncGate.swift:eventually#1  # S-IDLE-RESIDUE: eventually poll
 Tests/FabricSystemTests/PN/Support/SyncGate.swift:eventually#2  # S-IDLE-RESIDUE: eventually poll
-Tests/FabricUITests/Budget/ComposerBudgetSupport.swift:yield-loop#1  # P-LATENCY-UI: Task.yield loop
 Tests/FabricUITests/Timeline/TimelineBudgetTests.swift:yield-loop#1  # P-LATENCY-UI: Task.yield loop
 Tests/FabricWorkTests/EngineBacklogTests.swift:eventually#1  # U-WORK: eventually poll
 Tests/FabricWorkTests/EngineBacklogTests.swift:eventually#2  # U-WORK: eventually poll
@@ -302,8 +295,6 @@ Tests/FabricWorkTests/FreezeAndEditTests.swift:eventually#5  # U-WORK: eventuall
 Tests/FabricWorkTests/FreezeAndEditTests.swift:eventually#6  # U-WORK: eventually poll
 Tests/FabricWorkTests/FreezeAndEditTests.swift:eventually#7  # U-WORK: eventually poll
 Tests/FabricWorkTests/FreezeAndEditTests.swift:eventually#8  # U-WORK: eventually poll
-Tests/FabricWorkTests/IntentEngineHandoverBudgetTests.swift:eventually#1  # U-WORK: eventually poll
-Tests/FabricWorkTests/IntentEngineHandoverBudgetTests.swift:eventually#2  # U-WORK: eventually poll
 Tests/FabricWorkTests/LaneTests.swift:eventually#1  # U-WORK: eventually poll
 Tests/FabricWorkTests/LaneTests.swift:eventually#2  # U-WORK: eventually poll
 Tests/FabricWorkTests/LaneTests.swift:eventually#3  # U-WORK: eventually poll

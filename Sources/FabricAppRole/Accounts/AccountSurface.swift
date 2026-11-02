@@ -102,7 +102,7 @@ nonisolated package struct AccountSurface: Sendable {
     /// account's directory reader, whose summary request follows the server's versions, held in memory only.
     @MainActor
     package func makeRoomPreview() -> RoomPreviewModel {
-        RoomPreviewModel(source: DirectoryReaderPreviews(reader: links.directory), time: .system)
+        RoomPreviewModel(source: DirectoryReaderPreviews(reader: links.directory), time: time)
     }
 
     /// The rooms the account shares with `user` (Shared Conversations, ES 1.8.1, `mutual_rooms.md`; R045, R091): the store's
@@ -160,7 +160,7 @@ nonisolated package struct AccountSurface: Sendable {
             account: account.key, user: account.userId, readers: readers, sender: environment.network.sender, damage: searchDamage)
         let admin = RoomAdminBackends(
             account: account.key, user: account.userId, commands: commands, readers: readers, feed: feed, sender: environment.network.sender,
-            owner: owner, time: environment.time, searches: searches)
+            owner: owner, time: environment.time, searches: searches, directory: directory)
         let submissions = OutgoingSubmissions()
         let echoes = await Self.echoes(of: account.key, readers: readers, submissions: submissions, environment: environment)
         return .opened(

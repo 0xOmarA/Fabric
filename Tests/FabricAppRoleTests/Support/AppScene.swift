@@ -14,9 +14,11 @@ import FabricSearch
 import FabricStore
 import FabricSync
 import FabricTestScratch
+import FabricTestTime
 import FabricUI
 import FabricVoIP
 import FabricWork
+import Synchronization
 import Foundation
 
 /// The app role composed in process over a scratch data root (ES E8: AppKit lays out windows and builds their
@@ -102,9 +104,16 @@ final class AppScene {
             registration: .skipped, migrations: migrations, time: time, syncJitter: syncJitter, location: location)
         parts = InterfaceParts(
             frames: frames, presentation: .offscreen(SurfaceRecorder()), exporter: exports, chooser: ChosenFile(url: exportFile), activator: activations,
-            recording: milestones, clock: SystemInstantClock(), locale: Locale(identifier: "en_US_POSIX"), webSessions: browser,
+            recording: milestones, time: time, clock: Self.fixedInstants(), locale: Locale(identifier: "en_US_POSIX"), webSessions: browser,
             prompts: prompts, preferences: preferences, calls: callMedia, systemSettings: systemSettings,
             timeZone: macZone.parts)
+    }
+
+    /// The attention facts' instant clock: a manual clock nobody advances, so its reading never moves and a dwell or idle
+    /// wait on it never ends by itself (the window's attention never depends on how long a test takes). U-APP-SCENE moves
+    /// the scene onto one manual `TimeSource` for every clock.
+    private static func fixedInstants() -> any InstantClock {
+        TimeSourceInstantClock(ManualTimeSource().timeSource)
     }
 
     /// A composition of the scene, starting `signIn` by itself when no account exists.
@@ -116,7 +125,7 @@ final class AppScene {
     func composition(recording: any LaunchRecording, signIn: SuiteSignInChoice = .none) -> AppComposition {
         let parts = InterfaceParts(
             frames: frames, presentation: .offscreen(SurfaceRecorder()), exporter: exports, chooser: ChosenFile(url: exportFile), activator: activations,
-            recording: recording, clock: SystemInstantClock(), locale: Locale(identifier: "en_US_POSIX"), webSessions: browser,
+            recording: recording, time: parts.time, clock: parts.clock, locale: Locale(identifier: "en_US_POSIX"), webSessions: browser,
             prompts: prompts, preferences: preferences, calls: callMedia, systemSettings: systemSettings,
             timeZone: macZone.parts)
         return AppComposition(parts: parts, interval: Signposts.begin(.launchFirstFrame), signIn: signIn)
@@ -128,13 +137,13 @@ final class AppScene {
         let meter = FrameMeter(base: frames, pace: pace)
         let parts = InterfaceParts(
             frames: meter, presentation: .offscreen(SurfaceRecorder()), exporter: exports, chooser: ChosenFile(url: exportFile), activator: activations,
-            recording: milestones, clock: SystemInstantClock(), locale: Locale(identifier: "en_US_POSIX"), webSessions: browser,
+            recording: milestones, time: parts.time, clock: parts.clock, locale: Locale(identifier: "en_US_POSIX"), webSessions: browser,
             prompts: prompts, preferences: preferences, calls: callMedia, systemSettings: systemSettings,
             timeZone: macZone.parts)
         let recording = PerfScenarioRecording(base: milestones, name: scenario.rawValue, root: root) {}
         let composition = AppComposition(
             parts: parts, interval: Signposts.begin(.launchFirstFrame), signIn: .none,
-            scenario: .drive(scenario, recording: recording, meter: meter, pacing: pacing))
+            scenario: .drive(scenario, recording: recording, meter: meter, pacing: pacing, readings: SteppedPerfReadings()))
         return ScenarioLaunch(composition: composition, recording: recording, meter: meter)
     }
 
@@ -353,6 +362,23 @@ final class AppScene {
             try txn.isolated(.room(room)) { txn throws(StoreFailure) in
                 try RoomAccountDataIngest.apply([event], room: room, account: Self.me, in: &txn)
             }
+        }
+    }
+
+    /// Stores one global account-data event of `type` with `content` (a JSON object) as the first `/sync` response of
+    /// a new store delivers it to an earlier owner, in one commit: the sync engine's own writer of the global section
+    /// (`GlobalAccountData.write`), and the stream position that response's final unit records (`s1`, under the live
+    /// filter's digest, so the next owner continues the stream). A read that waits for the first sync, such as the
+    /// identity server choice (`m.identity_server`), then sees the event.
+    func syncGlobalAccountData(type: String, content: String, in account: AccountKey) async throws {
+        let event = Decoded<AccountDataEvent>.decode(from: try JSONDocument.parse(Array(#"{"type":"\#(type)","content":\#(content)}"#.utf8)).root)
+        let next = try SyncToken("s1")
+        let origin = CommitOrigin.syncBatch(
+            TraceID.random(), .incremental(.unobserved), .final(index: 0), position: try SyncPositionDigest(bytes: Array(repeating: 7, count: 32)))
+        try await writeAsOwner(of: account, projections: true, origin: origin) { txn throws(StoreFailure) in
+            try GlobalAccountData.write([event], creator: IntentCreator(kinds: IntentKindRegistry()), trace: TraceID.random(), in: &txn)
+            try StreamPositionStore.advance(
+                .skeleton(epoch: .first), to: next, filterDigest: SyncFilter.live(.app).digest, receipt: .unstamped, in: &txn)
         }
     }
 
@@ -726,5 +752,29 @@ struct OpenCustody: OutboundCustody {
     /// Every watermark is mirrored.
     func awaitMirrored(_ watermark: CustodyWatermark) async -> MirrorReadiness {
         .mirrored
+    }
+}
+
+/// The bench readings of a scene's scenario run: each uptime reading is one millisecond after the previous one and the
+/// process's CPU time never moves, so a result's values are fixed by how many readings the driver took, never by how
+/// fast the machine is.
+final class SteppedPerfReadings: PerfReadings {
+    /// The readings taken so far.
+    private let taken = Mutex<UInt64>(0)
+
+    /// Readings starting at zero.
+    init() {}
+
+    /// One millisecond after the previous reading.
+    func uptime() -> UptimeInstant {
+        UptimeInstant(nanoseconds: taken.withLock { taken in
+            taken &+= 1
+            return taken &* 1_000_000
+        })
+    }
+
+    /// No CPU time.
+    func processCPU() -> UInt64 {
+        0
     }
 }
