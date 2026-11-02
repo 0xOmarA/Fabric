@@ -4964,10 +4964,14 @@ order, sealed columns through the store's decoder, `PRAGMA integrity_check`)
 must be equal, and the killed store's successor must find what it expects. The
 child is awaited through its termination handler; nothing polls a marker or a
 deadline.
-`DiskImage` (64 MB APFS image, no root) for the one real disk-full test
-(`DiskFullParityTests`, which checks that a full APFS volume fails a store
-write as the test VFS's `fullUntilReleased` fault does; every other disk-full
-test injects that fault, CR-W13-74) and the design harness: each size is
+`DiskImage` (an APFS image, 64 MB unless the caller names a size, no root)
+for the two real disk-full tests and the design harness:
+`DiskFullParityTests` (a 16 MB image; it checks that a full APFS volume fails
+a store write as the test VFS's `fullUntilReleased` fault does, and every
+other store disk-full test injects that fault, CR-W13-74) and
+`MediaIntegrationTests/mediaCacheOnFullDiskShowsPlaceholderAndLeavesStoreIntact`
+(a 64 MB image holding the media cache, which writes plain files the SQLite
+test VFS cannot fault; C79). Each size is
 formatted once per machine with `diskutil image create blank`
 (`DiskImageTemplates`; about half a second, where `hdiutil create` never
 returns in under a second) into the machine cache's `disk-images`, named by a
