@@ -1091,7 +1091,7 @@ a role listed in section 2; lint L29 (BB 1.7, `docs/TESTING.md`; numbered L17 un
 | `FabricMetric` | The spacing, radii and sizes of 2.3 to 2.5, as `CGFloat` constants or as functions of `TranscriptScale`, `ListSize`, the window width and the card width (the gutters, the search field width, the readable measure, the composer maximum, the card widths of 2.5). |
 | `FabricColor` | The colour roles of 2.6. Each is either a system colour alias (the AppKit colour itself, so vibrancy applies) or an `NSColor(name:dynamicProvider:)` that resolves with `appearance.bestMatch(from: [.accessibilityHighContrastDarkAqua, .accessibilityHighContrastAqua, .darkAqua, .aqua])`, high contrast first because a high-contrast appearance also descends from its standard one; views that hold `DisplayOptions` resolve with `DesignAppearance(_:contrast:)` (CR-W14-31). `ContrastRules` holds the text pairs of 2.6's contrast rules and the pairs C28 to C70 register. |
 | `FabricTheme` (new) | The theme as data: every role that 2.6 and 2.9.4 mark as a theme role (from [Dir 6.5] and 3.0: the field's base and glows, the inactive veil, the list wash and its opaque form, the list selection and its window-not-key pair, the list count pill, the rail's tile fills, badge and ring, and the tab underline), each with its four values. One theme ships, `FabricTheme.aubergine`, and `FabricTheme.current` returns it. No preference, menu item, Settings row or command chooses a theme. A later theme is a new value of this type and changes nothing else. |
-| `MonogramPalette` (new) | The eight monogram hues of 2.6 and C28's rule that picks one: FNV-1a (64-bit) over the UTF-8 bytes of the full Matrix ID as received (the user ID for a person, the room ID for a room or a space), modulo 8. Swift's seeded `Hasher` and `hashValue` are never used, because they change from one process to the next. `MonogramHue.index(for:)` in FabricPresentation computes it (C28). |
+| `MonogramPalette` (new) | The eight monogram hues of 2.6 and C28's rule that picks one: FNV-1a (64-bit) over the UTF-8 bytes of the full Matrix ID as received (the user ID for a person, the room ID for a room or a space), its top three bits (Appendix C.1 item 3). Swift's seeded `Hasher` and `hashValue` are never used, because they change from one process to the next. `MonogramHue.index(for:)` in FabricPresentation computes it (C28). |
 | `FabricSymbol` | The symbol table of 2.8: role to SF Symbol name, point size, weight and rendering mode, and the three custom symbols. |
 | `FabricMotion` | The durations, delays and Reduce Motion substitutes of 2.10. |
 | `DisplayOptions` | The four accessibility display flags. Production reads `NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency`, `...IncreaseContrast`, `...ReduceMotion` and `...DifferentiateWithoutColor` and observes `NSWorkspace.accessibilityDisplayOptionsDidChangeNotification` (`DisplayOptionsSource.system()`). Tests and the render harness inject values (`DisplayOptionsSource.fixed(_:)`). Increase Contrast also selects Fabric's high-contrast colour values where Fabric resolves colours itself, since no offscreen appearance reports it (5.4). Only Fabric's own drawing reads it; system controls follow the real setting. |
@@ -1118,11 +1118,11 @@ Rules and their checks:
   or accessibility label that chooses a theme; `FeatureAudit`'s string list (1.4) gains "Theme", "Themes", "Sidebar
   Theme" and "Aubergine".
 - Monogram hues are stable. `monogramHueIsStableAcrossRuns` and C28's `monogramHueFollowsTheId` check, in two
-  separate processes, vectors that include: `@ava:example.org` 0xA7756381DE0B5587, hue 7; `@ben:example.org`
-  0x112E9CA0FD482EF8, hue 0; `@noor:example.org` 0x426E84E96036CED5, hue 5; `!design:example.org`
-  0x3CBFF252849B2526, hue 6; `@élodie:example.net` 0xE85914566D238711, hue 1. Over 10,000 seeded synthetic user IDs
-  every hue gets between 0.85 and 1.15 of the mean (the reference implementation gives 0.94 to 1.04). A changed
-  display name never changes the hue.
+  separate processes, vectors that include (the hue is the hash's top three bits, Appendix C.1 item 3, recomputed by
+  W14.16): `@ava:example.org` 0xA7756381DE0B5587, hue 5; `@ben:example.org` 0x112E9CA0FD482EF8, hue 0;
+  `@noor:example.org` 0x426E84E96036CED5, hue 2; `!design:example.org` 0x3CBFF252849B2526, hue 1;
+  `@élodie:example.net` 0xE85914566D238711, hue 7. Over 10,000 seeded synthetic user IDs every hue gets between 0.85
+  and 1.15 of the mean (W14.16's implementation gives 0.97 to 1.03). A changed display name never changes the hue.
 - `transcriptScaleHasSevenStepsWithFourteenInTheMiddle` (replaces `...WithThirteenInTheMiddle`): seven steps, the
   body sizes above, the default the fourth with three steps on either side, ⌘+ and ⌘− move one step and stop at the
   ends, Actual Size returns to 14, and the top factor is exactly 2.0.
@@ -1667,7 +1667,8 @@ on 2026-10-28 after comparing it side by side with the lilac frost of the first 
 #### 2.6.1 How to read the tables
 
 - Four values. Every custom role has a light, a dark, a light Increase Contrast (L IC) and a dark Increase Contrast
-  (D IC) value (`customRolesHaveFourValues`). "Same" repeats the value to its left.
+  (D IC) value (`customRolesHaveFourValues`). "Same" in the dark column repeats the light value; in an Increase Contrast
+  column it repeats that mode's standard value (L IC the light value, D IC the dark one), and "same as dark" says so.
 - Alpha is written after the colour: "#2B1031 90%", "white 5%". A value with no percentage is opaque. A translucent
   role is composited over the surface named in "Sits on", and "renders" gives the result on that surface.
 - System roles are named by their AppKit name with [Sys]. The bracketed hex after one is what the HTML mockups paint
@@ -1930,7 +1931,7 @@ exemption for code.
 | `glassSecondary` [Sys] | `secondaryLabelColor` | same | same | same | glass | system | C55 tools and + symbol, C56 |
 | `placeholder` (also `placeholderText`) [Sys] | `secondaryLabelColor` | same | same | same | composer glass | system; stand-in L ink 46%, D white 52%, 4.58:1 m | C55; 2.2 `composerText` placeholder |
 | `disabledGlyph` [Sys] | `tertiaryLabelColor` | same | same | same | glass | system | C55 Send without content, C56 |
-| `glassFill` [Sys] | `quaternarySystemFill` | same | `tertiarySystemFill` | same | glass | system | C55 + circle, C56 fill rows |
+| `glassFill` [Sys] | `quaternarySystemFill` | same | `tertiarySystemFill` | `tertiarySystemFill` | glass | system | C55 + circle, C56 fill rows |
 
 Red stays for a send that definitely failed, for destructive actions (3.0) and for a refusal of what the user typed
 (`inputError`); there is no red banner. `systemRed` is not used for text: on white it gives 3.55:1, under 4.5:1. The call window's End and the in-call item keep `systemRed`
@@ -2389,6 +2390,7 @@ component's or surface's; the column repeats them so `SymbolAudit` can check eac
 | Retry | `arrow.clockwise` | inline errors with Try Again | 12 regular | revision 2 |
 | Offline | `wifi.slash` | the tier 1 health line | 13, `listMeta` | [C36] |
 | Banners | `exclamationmark.triangle.fill` (warning, and tier-2 health lines with multicolour rendering),  `info.circle.fill` (information) | tier-3 banners (20, hierarchical, in the kind's glyph role) | | [C36], [C37] |
+| Monogram fallback | `person.fill` | a person whose name yields no character, on the monogram's hue | 70 percent of the tile, `monogramText`, its lowest point on the tile's bottom edge | [C28] |
 | Locked or suspended account | `person.crop.circle.badge.exclamationmark` | the full-page state | 48 regular, `metaText` | [C38]; padlock rule |
 | Store unavailable | `externaldrive.badge.exclamationmark` | the full-page state | 48 regular, `metaText` | [C38]; revision 2 |
 | Federated server | `globe` | the "On Server" chip of a server-only search hit | 9 regular | [C64] |
@@ -3171,7 +3173,8 @@ label colours only (2.9.7 rule 7).
   (ES 1.2.6, kept from revision 2). Offline: the cached image or the monogram, never an empty tile. While the image
   loads the monogram shows, and the image crossfades in over `quick` (at once under Reduce Motion). Avatars have no
   skeleton.
-- Monogram hue: index = FNV-1a 64 over the UTF-8 bytes of the full Matrix ID, modulo 8. People use their user ID
+- Monogram hue: index = the top three bits (`hash >> 61`) of FNV-1a 64 over the UTF-8 bytes of the full Matrix ID
+  (Appendix C.1 item 3). People use their user ID
   (`@ava:example.org`), rooms and spaces their room ID. Never the display name: a rename never recolours anyone,
   and a person has the same hue on every Mac, account and appearance [D35]. `MonogramHue.index(for:)` in
   FabricPresentation (W14.1) is revision 2's room-monogram function, now applied to every ID. The fill is a vertical
@@ -4899,8 +4902,8 @@ C23) are listed at the end under "Carried to part 1", so none is lost.
   `localNoticeFill`, 8 pt padding top and bottom. In the avatar column a
   36 pt tile, radius 8, of `cardBackground` with a 17 pt symbol in
   `metaText` at 20 pt (`person.badge.shield.checkmark` for a verification
-  request, `person.badge.shield.exclamationmark` for an identity change,
-  2.8). In the text column:
+  request, `exclamationmark.shield` for an identity change, as 2.8's
+  "identity changed" row gives it). In the text column:
   "Only visible to you" in 12 pt `metaText` after an 11 pt `eye`
   (`localNoticeLabel`), the sentence in 14 pt Bold (`localNoticeTitle`), an
   optional detail in 13/18 `metaText`, then the buttons 8 pt below in one
@@ -6798,7 +6801,7 @@ Additions of CR-W14-22:
   (below). Return triggers the primary, Escape cancels. A sheet's contents
   are content layer (2.9), so nothing inside it is glass. Widths
   (`sheetWidth`, 2.5; this list and 2.5 are the single source, and no sheet
-  takes another width): 420 pt (a short form), 520 pt (standard), 560 pt (a
+  takes another width): 420 pt (a short form), 520 pt (standard), 640 pt (a
   sheet with tabs, such as room details, or one with the seven-tile
   verification row). Height at most 80 percent of the window; the content scrolls,
   the title and the buttons stay.
