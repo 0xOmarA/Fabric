@@ -514,8 +514,10 @@ stages Fabric supports, preferring a flow that extends `completed`. Its
 `phone: PhoneStage` (`.native`, `.validating(PhoneValidation)` or
 `.fallbackPage`, the default): only an operation that can request a phone
 token (registration) answers `m.login.msisdn` natively; every other one, and a
-registration whose server refuses the medium or the number, opens the stage's
-fallback page.
+registration whose server refuses the medium (`M_THREEPID_MEDIUM_NOT_SUPPORTED`)
+or answers with an unusable `submit_url`, opens the stage's fallback page. A
+number the server refuses (`M_THREEPID_IN_USE`, `M_THREEPID_DENIED`) asks for a
+number again with the refusal shown (EI 1.9, CR-W4-13).
 `m.login.terms` parameters are read whole by `UIAParams.termsPolicies()`, which
 throws a typed `TermsParametersProblem` instead of dropping anything: the stage's
 parameters or `policies` missing or not an object, a policy that is
