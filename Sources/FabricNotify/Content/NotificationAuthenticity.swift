@@ -15,8 +15,8 @@ package protocol MessageAuthenticitySource: Sendable {
     func authenticity(of event: EventNid, sentBy sender: UserId, in txn: borrowing WriteTransaction) throws(StoreFailure) -> MessageAuthenticity?
 
     /// Whether `event`'s authenticity is `notCrossSigned` only for now, because `sender`'s device list is still being
-    /// fetched (EI 1.14): the ledger holds a live message for the list instead of posting the sentence for good
-    /// (PN 1.7.6, 1.7.10).
+    /// fetched (EI 1.14): the ledger holds the message's present (live, or a catch-up grant) or its placeholder's update
+    /// for the list instead of posting the sentence for good (PN 1.7.6, 1.7.10).
     func awaitsSenderDevices(of event: EventNid, sentBy sender: UserId, in txn: borrowing WriteTransaction) throws(StoreFailure) -> Bool
 }
 
