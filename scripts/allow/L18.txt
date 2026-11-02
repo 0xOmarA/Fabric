@@ -1,6 +1,7 @@
 # Allowlist of lint L18 (real time in Sources; BB 1.7, docs/TESTING.md sections 2 and 3): the clock adapters, the composition
 # roots that choose the system clock, and the test harness, driver and bench files that wait on the real world by
 # design. One file per line, `path  # reason`; an entry that lifts no finding is itself a finding.
+Sources/FabricAgentRole/AgentRole.swift  # composition root: the headless role chooses the system TimeSource here and hands it down as AgentLaunchOptions.time
 Sources/FabricAppRole/AppRole.swift:system-time#1  # composition root: the app role's entry point chooses the system TimeSource once and hands it to InterfaceParts, AppSystem and the launch steps
 Sources/FabricAppRole/Launch/SemaphoreLaunchBound.swift  # clock adapter: the real-time bound of the launch steps before finishLaunching, while the main thread has no run loop; tests pass a LaunchBound they decide
 Sources/FabricAppRole/Launch/SystemPerfReadings.swift  # clock adapter: CLOCK_UPTIME_RAW and the process CPU clock of ES 1.10's launch milestones and bench results, reported and never an input to a decision (docs/TESTING.md rule 4)

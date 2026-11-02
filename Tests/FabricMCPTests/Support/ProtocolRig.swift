@@ -1,3 +1,4 @@
+import FabricCore
 import FabricJSON
 import FabricMCP
 import FabricMCPRelay
@@ -96,7 +97,7 @@ final class FakeHandler: MCPHandler, Sendable {
     /// Every call received.
     private let calls = Mutex<[RecordedCall]>([])
     /// Feeds handed out, in order.
-    private let feeds = Mutex<[AsyncStream<ServerChange>.Continuation]>([])
+    private let feeds = Mutex<[TrackedStream<ServerChange>.Continuation]>([])
     /// Interests asked for, in order.
     private let interests = Mutex<[ChangeInterest]>([])
     /// What `describe` waits on before it answers, if anything, so a test can order an `initialize` answer after
@@ -185,11 +186,11 @@ final class FakeHandler: MCPHandler, Sendable {
     }
 
     /// A feed the test pushes into.
-    func changes(for peer: PeerContext, interest: ChangeInterest) async -> AsyncStream<ServerChange> {
-        let (stream, continuation) = AsyncStream.makeStream(of: ServerChange.self)
-        feeds.withLock { $0.append(continuation) }
+    func changes(for peer: PeerContext, interest: ChangeInterest) async -> TrackedStream<ServerChange> {
+        let feed = TrackedStream<ServerChange>.makeStream()
+        feeds.withLock { $0.append(feed.continuation) }
         interests.withLock { $0.append(interest) }
-        return stream
+        return feed.stream
     }
 
     /// Pushes a change into every feed handed out.
