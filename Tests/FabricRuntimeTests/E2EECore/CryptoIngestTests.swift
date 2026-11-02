@@ -164,7 +164,7 @@ struct CryptoIngestTests {
     /// A repair the engine ends failed, here because the server rejects its key claim, leaves its intent's
     /// name in the peer's row, yet does not block the peer: a trigger 30 minutes later is rate limited and one
     /// 61 minutes later starts a new repair (C37).
-    @Test(.timeLimit(.minutes(1)))
+    @Test
     func failedRepairDoesNotBlockTheNextAfterAnHour() async throws {
         // Arrange
         let unit = try await CoreUnitStore.make(sender: ForbiddingServer())

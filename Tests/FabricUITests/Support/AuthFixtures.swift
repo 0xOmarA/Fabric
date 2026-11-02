@@ -21,6 +21,24 @@ enum AuthFixtures {
             tokens: IssuedTokens(access: AccessToken("token"), refresh: .notIssued, lifetime: .unstated, issuedAt: .unknown(.notReportedByServer)))
     }
 
+    /// Two well-formed terms policies, a privacy policy and terms of service, each in English and German.
+    static func termsPolicies() throws -> [TermsPolicy] {
+        [
+            try TermsPolicy(
+                id: "privacy_policy", version: "1.2",
+                translations: [
+                    try TermsTranslation(language: "en", name: "Privacy Policy", url: "https://example.org/privacy-en"),
+                    try TermsTranslation(language: "de", name: "Datenschutz", url: "https://example.org/privacy-de"),
+                ]),
+            try TermsPolicy(
+                id: "terms_of_service", version: "2.0",
+                translations: [
+                    try TermsTranslation(language: "en", name: "Terms of Service", url: "https://example.org/tos-en"),
+                    try TermsTranslation(language: "de", name: "Nutzungsbedingungen", url: "https://example.org/tos-de"),
+                ]),
+        ]
+    }
+
     /// A legacy profile offering the given flows.
     static func legacyProfile(_ flows: [LoginFlow], on server: HomeserverURL = homeserver) -> HomeserverProfile {
         HomeserverProfile(baseURL: server, identityServer: .none, versions: versions, auth: .legacy(LoginFlows(flows: flows)))

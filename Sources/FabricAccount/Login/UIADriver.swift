@@ -6,12 +6,15 @@ internal import FabricCore
 ///
 /// It sends the request without `auth`, feeds each challenge to a `UIAExchange` and carries out the engine's
 /// actions: automatic stages are submitted at once, user stages go to the `UIAResponder`, browser stages open
-/// the `WebAuthenticator` with `.userDismissal` and resubmit with the session once the sheet closes, and email
-/// stages request their token through `emailTokens`. Any failure other than a challenge abandons the exchange
-/// with that failure.
+/// the `WebAuthenticator` with `.userDismissal` and resubmit with the session once the sheet closes, email
+/// stages request their token through `emailTokens`, and phone stages request theirs and post the code through
+/// `phone` (an operation without a phone source completes the phone stage in its fallback page). Any failure
+/// other than a challenge abandons the exchange with that failure.
 ///
 /// ```swift
-/// let driver = UIADriver(authenticator: browser, responder: sheet, emailTokens: RegistrationEmailTokens(...))
+/// let driver = UIADriver(
+///     authenticator: browser, responder: sheet, emailTokens: RegistrationEmailTokens(...),
+///     phone: .native(RegistrationPhoneTokens(...)))
 /// let response = try await driver.run(context: context) { auth throws(NetworkFailure) in
 ///     try await sender.send(Register(request: RegisterRequest(auth: auth, ...)), scope: scope, options: options).value
 /// }
@@ -23,12 +26,20 @@ struct UIADriver: Sendable {
     let responder: any UIAResponder
     /// Requests email validation tokens for the operation, when it supports email stages.
     let emailTokens: any UIAEmailTokens
+    /// How the operation completes a phone stage.
+    let phone: UIAPhoneSource
 
-    /// Sends `attempt` until the server accepts it or the exchange is abandoned.
+    /// Sends `attempt` until the server accepts it or the exchange is abandoned. The context's phone stage
+    /// follows `phone`: native with a source, the fallback page without one.
     func run<Response: Sendable>(
         context: UIAContext, _ attempt: @escaping @Sendable (UIAAuthData?) async throws(NetworkFailure) -> Response
     ) async throws(UIAFailure) -> Response {
-        var exchange = UIAExchange(context: context)
+        let stage: PhoneStage =
+            switch phone {
+            case .native: .native
+            case .fallbackPage: .fallbackPage
+            }
+        var exchange = UIAExchange(context: context.with(phone: stage))
         return try await send(nil, exchange: &exchange, attempt)
     }
 
@@ -84,10 +95,89 @@ struct UIADriver: Sendable {
                 next = exchange.abandon(.failed(error))
             }
             return try await follow(next, exchange: &exchange, attempt)
+        case .requestPhoneToken(let request):
+            let next = exchange.phoneTokenRequested(await requestPhoneToken(request))
+            return try await follow(next, exchange: &exchange, attempt)
+        case .submitPhoneCode(let submission):
+            let next = exchange.phoneCodeChecked(await submitPhoneCode(submission))
+            return try await follow(next, exchange: &exchange, attempt)
         case .stop(let reason):
             throw .abandoned(reason)
         }
     }
+
+    /// Sends the text `request` asks for: the first with a fresh client secret and `send_attempt` 1, a resend with
+    /// the validation's secret and its next attempt, so the server sends another text for the same session.
+    /// Without a phone source (never asked: the exchange then plans the fallback page) it answers as a server
+    /// refusing the medium would, which leads to the same page.
+    private func requestPhoneToken(_ request: PhoneTokenRequest) async -> PhoneTokenOutcome {
+        guard case .native(let tokens) = phone else {
+            return .failed(.rejected(.threepidMediumNotSupported, status: 400))
+        }
+        let number: PhoneNumber
+        let secret: String
+        let sendAttempt: Int64
+        switch request {
+        case .first(let typed):
+            number = typed
+            secret = ClientSecret.random()
+            sendAttempt = 1
+        case .resend(let pending):
+            number = pending.number
+            secret = pending.session.clientSecret
+            sendAttempt = pending.nextSendAttempt
+        }
+        let answer: RequestTokenResponse
+        do throws(NetworkFailure) {
+            answer = try await tokens.requestToken(number: number, clientSecret: secret, sendAttempt: sendAttempt)
+        } catch {
+            return .failed(error)
+        }
+        guard let code = PhoneCodeDestination(submitURL: answer.submitUrl) else {
+            return .unusableSubmitURL
+        }
+        let session = ThreePidValidation(sid: answer.sid, clientSecret: secret)
+        return .sent(PhoneValidation(number: number, session: session, sendAttempt: sendAttempt, code: code))
+    }
+
+    /// Posts the code to its `submit_url`: `success: true` accepts it; `success: false` (servers before v1.18) and a
+    /// definitive 4xx (`M_TOKEN_INCORRECT` and the session errors) refuse it, so the user types it again or asks
+    /// for another text.
+    private func submitPhoneCode(_ submission: SubmitValidationToken) async -> PhoneCodeVerdict {
+        guard case .native(let tokens) = phone else {
+            return .failed(.rejected(.threepidMediumNotSupported, status: 400))
+        }
+        do throws(NetworkFailure) {
+            return try await tokens.submitCode(submission) ? .accepted : .incorrect(.forbidden)
+        } catch {
+            switch error {
+            case .rejected(let kind, _):
+                return .incorrect(kind)
+            case .connectivity, .outcomeUnknown, .rateLimited, .serverUnavailable, .authentication, .interactiveAuthRequired,
+                .protocolViolation, .cancelled, .localFault:
+                return .failed(error)
+            }
+        }
+    }
+}
+
+/// How an operation completes the `m.login.msisdn` stage.
+enum UIAPhoneSource: Sendable {
+    /// Natively, through this source of tokens (registration's `/register/msisdn/requestToken`).
+    case native(any UIAPhoneTokens)
+    /// In the stage's fallback page: the operation has no phone token request of its own.
+    case fallbackPage
+}
+
+/// Requests the text message of an operation's `m.login.msisdn` stage and posts its code to the `submit_url` the
+/// server named.
+protocol UIAPhoneTokens: Sendable {
+    /// Asks the server to text a token to `number` and returns its answer (the session ID and the optional
+    /// `submit_url`).
+    func requestToken(number: PhoneNumber, clientSecret: String, sendAttempt: Int64) async throws(NetworkFailure)
+        -> RequestTokenResponse
+    /// Posts the code at the submission's `submit_url` and returns whether it validated the number.
+    func submitCode(_ submission: SubmitValidationToken) async throws(NetworkFailure) -> Bool
 }
 
 /// Requests the email validation token of an operation's `m.login.email.identity` stage
