@@ -61,7 +61,7 @@ struct ComposerSendsCapabilityTests {
 
             // Act
             let outcome = await sends.send(.bytes(png, name: "dot.png"), in: room, placement: .thread(root: root), caption: .none)
-            let file = try await Self.untilSent(scenario, in: room) { $0.kind == .message || $0.kind == .media }
+            let file = try await Self.untilDelivered(scenario, in: room)
             let listed = try await Self.threadRelations(of: root, in: room, scenario: scenario)
 
             // Assert
@@ -101,7 +101,7 @@ struct ComposerSendsCapabilityTests {
 
             // Act
             let outcome = await sends.send(image, in: room, placement: .main)
-            let sticker = try await Self.untilSent(scenario, in: room) { $0.kind == .sticker }
+            let sticker = try await Self.untilDelivered(scenario, in: room)
             let served = try await Self.event(sticker, in: room, scenario: scenario)
 
             // Assert
@@ -123,7 +123,7 @@ struct ComposerSendsCapabilityTests {
 
             // Act
             let outcome = await sends.send(in: room, placement: .main)
-            let location = try await Self.untilSent(scenario, in: room) { $0.kind == .location }
+            let location = try await Self.untilDelivered(scenario, in: room)
             let served = try await Self.event(location, in: room, scenario: scenario)
 
             // Assert
@@ -181,29 +181,21 @@ struct ComposerSendsCapabilityTests {
             throw ComposerCapabilityError.notSent
         }
         return try await untilStored(scenario.surface, "the sent event") { snapshot throws(StoreFailure) -> EventId? in
-            guard case .found(let record) = try OutgoingRows.record(of: transaction, in: snapshot), case .sent(let event) = record.phase else {
+            guard let event = try snapshot.query(DeliveredTransactionQuery.event, transaction.rawValue).first else {
                 return nil
             }
-            return event
+            return try snapshot.identifier(of: event).interned
         }
     }
 
-    /// The event of the first outgoing item of `room` that `accept` takes, once the server gave it one.
-    static func untilSent(_ scenario: AppSurfaceScenario, in room: RoomId, where accept: @escaping @Sendable (OutgoingItem) -> Bool) async throws -> EventId {
-        let echoes = scenario.surface.echoes
-        guard
-            let event = await CommitWait.until(
-                feed: scenario.surface.feed,
-                { () async -> EventId? in
-                    guard let item = try? await echoes.echoes(in: room).first(where: accept), case .sent(let event) = item.phase else {
-                        return nil
-                    }
-                    return event
-                })
-        else {
-            throw ComposerCapabilityError.notSent
+    /// The event of this device's one send in `room`, once the server answered it or its remote echo was stored.
+    static func untilDelivered(_ scenario: AppSurfaceScenario, in room: RoomId) async throws -> EventId {
+        try await untilStored(scenario.surface, "the delivered send") { snapshot throws(StoreFailure) -> EventId? in
+            guard case .interned(let nid) = try snapshot.lookup(room), let event = try snapshot.query(DeliveredInRoomQuery.events, nid.value).first else {
+                return nil
+            }
+            return try snapshot.identifier(of: event).interned
         }
-        return event
     }
 
     /// The first value `read` finds, read now and after each of the account's commits.
@@ -290,4 +282,55 @@ extension InternLookup {
     var isInterned: Bool {
         if case .interned = self { true } else { false }
     }
+
+    /// The identifier, when interned.
+    var interned: Value? {
+        if case .interned(let value) = self { value } else { nil }
+    }
+}
+
+/// The event a send became (DC 12.3, 12.6): its `outgoing` row's event once the server answered (`event_nid` is present
+/// exactly when the phase is `sent`), or the event the store linked to the transaction when the remote echo reconciled
+/// the row. Reconciliation moves a send from the first to the second in one transaction, and may happen before the
+/// server's answer is recorded, so only the union is a fact that, once read, stays true; reading `outgoing` alone can
+/// miss a send for good.
+enum DeliveredTransactionQuery: StoreQuery {
+    /// The event of one transaction.
+    case event
+
+    /// The transaction ID.
+    typealias Bindings = String
+    /// The event's integer.
+    typealias Row = EventNid
+
+    /// The SQL.
+    var sql: StaticString {
+        """
+        SELECT event_nid FROM event_txn WHERE txn_id = ?1
+        UNION SELECT event_nid FROM outgoing WHERE txn_id = ?1 AND event_nid IS NOT NULL
+        """
+    }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+}
+
+/// The events this device's sends in one room became, as `DeliveredTransactionQuery` reads them for one transaction.
+enum DeliveredInRoomQuery: StoreQuery {
+    /// Every delivered send of the room.
+    case events
+
+    /// The room's integer.
+    typealias Bindings = Int64
+    /// The event's integer.
+    typealias Row = EventNid
+
+    /// The SQL.
+    var sql: StaticString {
+        """
+        SELECT t.event_nid FROM event_txn AS t JOIN event AS e ON e.event_nid = t.event_nid WHERE e.room_nid = ?1
+        UNION SELECT event_nid FROM outgoing WHERE room_nid = ?1 AND event_nid IS NOT NULL
+        """
+    }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
 }
