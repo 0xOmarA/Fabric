@@ -437,7 +437,7 @@ FabricSystemTests.GuestRemovalSystemTests/removingAGuestWhileItsUpgradeIsUnresol
 FabricSystemTests.GuestTokenRejectionSystemTests/aRejectedGuestTokenDuringTheUpgradeExchangeDoesNotRetireTheAccount | wall-clock-wait | e15803ce | pending CR-LIFECYCLE
 FabricSystemTests.GuestUpgradeElsewhereSystemTests/aKillDuringCarryHeldRepeatsItWithoutASecondPublication | real-kill-loop | e15803ce | pending CR-LIFECYCLE
 FabricSystemTests.GuestUpgradeKillSystemTests/upgradeSurvivesAKillAtEveryJournalPoint | real-kill-loop | e15803ce | pending CR-LIFECYCLE
-FabricSystemTests.GuestVerificationSystemTests/upgradeKeepsTheUserIdDeviceRoomsAndHistory | flaky | f1f88d1c | pending fix-sas-start
+FabricSystemTests.GuestVerificationSystemTests/upgradeKeepsTheUserIdDeviceRoomsAndHistory | flaky | f1f88d1c | pending I-GUEST (the direct chat accepted as a guest becoming its m.direct entry, the agent's read of the server's rollback marker in a new boot session, and the in-place signing of the peer verified as a guest while the peer whose reset changed the pin stays unsigned); its user ID, device, rooms, history and member-only requests replaced-by FabricRuntimeTests.GuestUpgradeInPlaceRuntimeTests/anInPlaceUpgradeKeepsTheGuestsUserIdDeviceRoomsAndHistory
 FabricSystemTests.HandoverBudgetTests/yieldCancelsRequestWithoutBytesAndFinishesFlowingResponse | stopwatch-budget | e15803ce | pending S-HANDOVER
 FabricSystemTests.HandoverCryptoSystemTests/newOwnerDecryptsWithoutRestartAfterHandover | wall-clock-wait | e15803ce | pending S-HANDOVER
 FabricSystemTests.HandoverNotificationSystemTests/concurrentHandoversEvery3sNoUtdNoDuplicatePost | wall-clock-wait | e15803ce | pending S-HANDOVER
