@@ -1,8 +1,10 @@
 # L6 Doc comments (BB 1.7): every symbol whose location is in the module's own sources has a doc comment
 # (compiler-synthesised memberwise initialisers excluded). The symbols come from the graphs the compiler writes
-# during the debug build (`-emit-symbol-graph`, flags in scripts/lib/swift-flags.sh): scripts/test.sh builds and
-# then runs `lint.sh --rules L6 --symbol-graphs <scratch>/symbolgraphs`; a lint run without --symbol-graphs runs
-# that incremental build itself first (--graph-build). Nothing is extracted after the build.
+# during the debug build (`-emit-symbol-graph`, swift settings of Package.swift that write into the package's
+# `.build/symbolgraphs`, the folder fabric_symbol_graph_folder of scripts/lib/swift-flags.sh names): scripts/test.sh
+# builds and then runs `lint.sh --rules L6 --symbol-graphs <root>/.build/symbolgraphs`; a lint run without
+# --symbol-graphs runs that incremental build itself first, with the shared options of swift-flags.sh
+# (--graph-build). Nothing is extracted after the build.
 #
 # Guards (internal errors, never a clean run): a Sources target without `<T>.symbols.json` in the folder, and a
 # target whose graphs hold symbols but none located in its own sources folder. The second catches a silent change in

@@ -35,7 +35,7 @@ struct LintFixture: Sendable, CustomTestStringConvertible {
     /// The lint options that hand a copied fixture's checked-in SwiftPM output to the engine, so no fixture compiles
     /// a manifest or builds a module: `package.json` (an excerpt of `swift package dump-package`: the package name,
     /// tools version and each target's name, type and dependencies) goes to `--package-json` for L1, and the folder
-    /// `symbolgraphs` (the graphs `swiftc` wrote with the symbol-graph flags of `scripts/lib/swift-flags.sh`) to
+    /// `symbolgraphs` (the graphs `swiftc` wrote with the `-emit-symbol-graph` swift settings of Package.swift) to
     /// `--symbol-graphs` for L6. A graph names its sources by absolute URI, so the checked-in copies hold `@ROOT@`
     /// for the fixture root, which this replaces with the copy's resolved path.
     static func inputArguments(root: URL) throws -> [String] {

@@ -313,6 +313,21 @@ struct AffectedFixtureTests {
         #expect(result.selection == ["FabricIntegrationTests/Host"])
     }
 
+    /// scripts/lib/swift-flags.sh holds the debug build options that scripts/test.sh and scripts/lint.sh share and
+    /// names the symbol graph folder L6 reads, so a change to it is wide and runs lint, although no lint input
+    /// pattern matches scripts/lib/.
+    @Test func sharedBuildOptionsChangeIsWideAndRunsLint() throws {
+        // Arrange
+        let fixture = try AffectedFixture.make()
+
+        // Act
+        let result = try fixture.map(["scripts/lib/swift-flags.sh"])
+
+        // Assert
+        #expect(result.wide == ["scripts/lib/swift-flags.sh"])
+        #expect(result.lint)
+    }
+
     /// A changed file inside a folder Package.swift excludes from an area-mapped target (a fixture shaped like a test
     /// file, never compiled) selects the whole target, as data its tests read, not the area it lies in; and what it
     /// declares routes the target to no suite of its own (a `CallsTests` suite there adds no `calls` run).
@@ -738,7 +753,8 @@ enum RunnerSuites {
 /// A throwaway repository with a graph of its own, for the mapper's rules and the runner's `affected` suite:
 /// FabricAccount and FabricSync (which depends on it), each with an area-mapped own test target; FabricIntegrationTests
 /// with the areas SyncEngine, Login, Host and Fixtures (a folder the manifest excludes from it); FabricHost, which
-/// FabricIntegrationTests launches.
+/// FabricIntegrationTests launches; and FabricToolingTests, which a change under scripts/ or a wide file outside
+/// Sources selects.
 struct AffectedFixture {
     /// The repository root.
     let root: URL
@@ -755,7 +771,8 @@ struct AffectedFixture {
           {"name": "FabricAccountTests", "type": "test", "dependencies": [{"target": ["FabricAccount", null]}], "path": null},
           {"name": "FabricSyncTests", "type": "test", "dependencies": [{"target": ["FabricSync", null]}], "path": null},
           {"name": "FabricIntegrationTests", "type": "test", "dependencies": [{"target": ["FabricSync", null]}], "path": null,
-           "exclude": ["Fixtures"]}
+           "exclude": ["Fixtures"]},
+          {"name": "FabricToolingTests", "type": "test", "dependencies": [], "path": null}
         ]}
         """
 
@@ -784,6 +801,7 @@ struct AffectedFixture {
         "Tests/FabricIntegrationTests/SyncEngine/SyncEngineTests.swift": "@Test func syncs() {}\n",
         "Tests/FabricIntegrationTests/Login/LoginTests.swift": "@Test func logs() {}\n",
         "Tests/FabricIntegrationTests/Host/HostTests.swift": "@Test func launches() {}\n",
+        "Tests/FabricToolingTests/ScriptTests.swift": "@Test func lints() {}\n",
     ]
 
     /// A fixture in a new scratch folder.

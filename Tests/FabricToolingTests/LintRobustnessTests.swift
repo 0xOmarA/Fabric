@@ -198,13 +198,13 @@ struct LintRobustnessTests {
         let inputs: [String]
     }
 
-    /// One undocumented symbol of an extension graph of target Lib, as the compiler writes it.
+    /// One undocumented symbol of a target's symbol graph, as the compiler writes it.
     private struct GraphSymbol {
         /// The symbol kind, such as `swift.extension` or `swift.method`.
         let kind: String
         /// The path components, such as `["Array", "shout()"]`.
         let path: [String]
-        /// The file name in `Sources/Lib`.
+        /// The file name in the target's Sources folder.
         let file: String
         /// The zero-based line of the symbol's name.
         let line: Int
@@ -223,15 +223,15 @@ struct LintRobustnessTests {
         return path
     }
 
-    /// An extension graph of target Lib (`Lib@Swift.symbols.json`) holding the given undocumented symbols, located in
-    /// `Sources/Lib` of `root`.
-    private func extensionGraph(root: URL, symbols graphSymbols: [GraphSymbol]) throws -> String {
+    /// A symbol graph of `target` (its own `<T>.symbols.json` or an extension graph `<T>@<Other>.symbols.json`)
+    /// holding the given undocumented symbols, located in `Sources/<target>` of `root`.
+    private func symbolGraph(root: URL, target: String, symbols graphSymbols: [GraphSymbol]) throws -> String {
         let symbols: [[String: Any]] = graphSymbols.map { symbol in
             [
                 "kind": ["identifier": symbol.kind],
                 "pathComponents": symbol.path,
                 "location": [
-                    "uri": "file://\(resolvedPath(root))/Sources/Lib/\(symbol.file)",
+                    "uri": "file://\(resolvedPath(root))/Sources/\(target)/\(symbol.file)",
                     "position": ["line": symbol.line, "character": 4],
                 ],
             ]
@@ -333,7 +333,7 @@ struct LintRobustnessTests {
             GraphSymbol(kind: "swift.method", path: ["Array", "shout()"], file: "Shout.swift", line: 1),
             GraphSymbol(kind: "swift.method", path: ["Array", "whisper()"], file: "Gone.swift", line: 1),
         ]
-        try extensionGraph(root: fixture.root, symbols: symbols)
+        try symbolGraph(root: fixture.root, target: "Lib", symbols: symbols)
             .write(to: fixture.root.appending(path: "symbolgraphs/Lib@Swift.symbols.json"), atomically: true, encoding: .utf8)
 
         // Act
@@ -409,6 +409,33 @@ struct LintRobustnessTests {
         #expect(calls.count == 1)
         #expect(calls.first?.hasPrefix("build --package-path \(resolvedPath(repository)) --cache-path \(cache)") == true)
         #expect(calls.first?.hasSuffix(" --scratch-path \(scratchPath)") == true)
+    }
+
+    /// L6 shares the targets out among at most eight jq calls, every eighth target to one call, so with nine targets
+    /// the first call reads the first and the ninth. Its findings follow the graph files' byte order whichever call
+    /// read them: neither the calls' order (`Alpha`, `India`, `Bravo`, ...) nor any other shows through.
+    @Test func lintPrintsTheFindingsOfNineTargetsInGraphOrderAcrossItsJqCalls() throws {
+        // Arrange
+        let root = try Tooling.makeScratchDirectory().appending(path: "root", directoryHint: .isDirectory)
+        let targets = ["Alpha", "Bravo", "Charlie", "Delta", "Echo", "Foxtrot", "Golf", "Hotel", "India"]
+        let graphs = root.appending(path: "symbolgraphs", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: graphs, withIntermediateDirectories: true)
+        for target in targets {
+            let folder = root.appending(path: "Sources/\(target)", directoryHint: .isDirectory)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try "struct \(target)Thing {}\n".write(
+                to: folder.appending(path: "\(target).swift"), atomically: true, encoding: .utf8)
+            let symbol = GraphSymbol(kind: "swift.struct", path: ["\(target)Thing"], file: "\(target).swift", line: 0)
+            try symbolGraph(root: root, target: target, symbols: [symbol])
+                .write(to: graphs.appending(path: "\(target).symbols.json"), atomically: true, encoding: .utf8)
+        }
+
+        // Act
+        let result = try lint(root, ["--rules", "L6", "--symbol-graphs", graphs.path(percentEncoded: false)])
+
+        // Assert
+        #expect(result.status == 1)
+        #expect(result.standardOutput == targets.map { "L6 Sources/\($0)/\($0).swift:1: \($0)Thing has no doc comment\n" }.joined())
     }
 
     /// Graphs that lost the `location` key (renamed here, as a changed graph format would) place no symbol at all, so
