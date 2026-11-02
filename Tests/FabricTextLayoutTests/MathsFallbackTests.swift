@@ -6,19 +6,19 @@ import Testing
 
 @testable import FabricTextLayout
 
-/// Maths (`data-mx-maths`, ES 1.7.2): Fabric renders no LaTeX, so it draws the sender's HTML fallback, as
-/// `instant_messaging.md` asks of a client that cannot render the syntax, and the LaTeX source in monospace only when
-/// the fallback shows nothing.
+/// Maths (`data-mx-maths`, ES 1.7.2): a formula the typesetter cannot set (W12.6) draws the sender's HTML fallback,
+/// as `instant_messaging.md` asks of a client that cannot render the syntax, and the LaTeX source in monospace only
+/// when the fallback shows nothing. Every source here holds a command the typesetter does not know.
 ///
 /// Oracle: the specification's own example (`instant_messaging.md`, the `data-mx-maths` example) and the rule in
 /// `MathsDisplay`, checked on the built string and the fonts Core Text typeset.
 struct MathsFallbackTests {
-    /// The specification's inline example draws its fallback, with the italic `x` in an italic font, and none of the
-    /// LaTeX source.
+    /// The specification's inline example, with a command the typesetter does not know added, draws its fallback, with
+    /// the italic `x` in an italic font, and none of the LaTeX source.
     @Test func inlineMathsShowsTheSendersFallback() throws {
         // Arrange
         let html = """
-            This is an equation: <span data-mx-maths="\\sin(x)=\\frac{a}{b}">sin(<i>x</i>)=<sup><i>a</i></sup>/<sub><i>b</i></sub></span>
+            This is an equation: <span data-mx-maths="\\sin(x)=\\frac{a}{b}\\label{eq}">sin(<i>x</i>)=<sup><i>a</i></sup>/<sub><i>b</i></sub></span>
             """
         let italic = LayoutResources.font(for: FontKey(family: .text, weight: .regular, slant: .italic, size: 13))
 
@@ -38,7 +38,7 @@ struct MathsFallbackTests {
     /// A maths block draws its fallback blocks in the body font: no code block background and no source.
     @Test func blockMathsShowsItsFallbackBlocks() throws {
         // Arrange
-        let html = "<div data-mx-maths=\"x^2\">x<sup>2</sup></div>"
+        let html = "<div data-mx-maths=\"x^2\\tag{1}\">x<sup>2</sup></div>"
         let body = LayoutResources.font(for: FontKey(family: .text, weight: .regular, slant: .upright, size: 13))
 
         // Act
@@ -56,8 +56,8 @@ struct MathsFallbackTests {
     /// the block keeps the code block background.
     @Test func mathsWithAnEmptyFallbackShowsItsSourceInMonospace() throws {
         // Arrange
-        let inlineHTML = "<span data-mx-maths=\"x^2\"></span>"
-        let blockHTML = "<div data-mx-maths=\"y^3\"> </div>"
+        let inlineHTML = "<span data-mx-maths=\"\\hbox{x^2}\"></span>"
+        let blockHTML = "<div data-mx-maths=\"\\vbox{y^3}\"> </div>"
         let mono = LayoutResources.font(for: FontKey(family: .monospace, weight: .regular, slant: .upright, size: 13))
 
         // Act
@@ -78,7 +78,7 @@ struct MathsFallbackTests {
     /// ordinals 0 and 1, each a region over its own text.
     @Test func spoilerInsideMathsFallbackIsCountedAndRevealable() throws {
         // Arrange
-        let html = "<span data-mx-maths=\"y\"><span data-mx-spoiler>a</span></span> <span data-mx-spoiler>b</span>"
+        let html = "<span data-mx-maths=\"\\color{red}y\"><span data-mx-spoiler>a</span></span> <span data-mx-spoiler>b</span>"
 
         // Act
         let prepared = TextLayoutEngine.preparedText(for: try LayoutFixtures.request(html: html))
@@ -99,9 +99,9 @@ struct MathsFallbackTests {
     @Test func spoilersInMathsFallbacksOfAClosedDetailsBlockKeepLaterOrdinals() throws {
         // Arrange
         let html = """
-            <details><summary>S</summary><div data-mx-maths="p"><span data-mx-spoiler>a</span></div>\
-            <p><span data-mx-maths="q"><span data-mx-spoiler>b</span></span></p>\
-            <table><tr><td><div data-mx-maths="r"><span data-mx-spoiler>c</span></div></td></tr></table></details>\
+            <details><summary>S</summary><div data-mx-maths="\\label{p}"><span data-mx-spoiler>a</span></div>\
+            <p><span data-mx-maths="\\label{q}"><span data-mx-spoiler>b</span></span></p>\
+            <table><tr><td><div data-mx-maths="\\label{r}"><span data-mx-spoiler>c</span></div></td></tr></table></details>\
             <span data-mx-spoiler>d</span>
             """
         let closedRequest = try LayoutFixtures.request(html: html)
@@ -125,7 +125,7 @@ struct MathsFallbackTests {
     @Test func mathsInATableCellShowsTheFallback() throws {
         // Arrange
         let html = """
-            <table><tr><td>a</td><td><div data-mx-maths="x^2">x<sup>2</sup></div></td><td><div data-mx-maths="z_1"></div></td></tr></table>
+            <table><tr><td>a</td><td><div data-mx-maths="x^2\\tag{a}">x<sup>2</sup></div></td><td><div data-mx-maths="\\hbox{z_1}"></div></td></tr></table>
             """
 
         // Act
@@ -134,10 +134,10 @@ struct MathsFallbackTests {
         // Assert
         let string = prepared.attributedString.string
         let code = try #require(prepared.decorations.first { $0.kind == .inlineCode })
-        let source = try #require(string.range(of: "z_1"))
+        let source = try #require(string.range(of: "\\hbox{z_1}"))
         let sourceRect = try #require(
             prepared.selectionRects(for: prepared.snapped(source.lowerBound.utf16Offset(in: string)..<source.upperBound.utf16Offset(in: string))).first)
-        #expect(string.hasPrefix("a\tx2\tz_1"))
+        #expect(string.hasPrefix("a\tx2\t\\hbox{z_1}"))
         #expect(!string.contains("x^2"))
         #expect(prepared.decorations.filter { $0.kind == .inlineCode }.count == 1)
         #expect(code.rects.contains { abs($0.x - sourceRect.x) < 0.5 })

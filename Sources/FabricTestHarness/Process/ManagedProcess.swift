@@ -52,7 +52,8 @@ package final class ManagedProcess: Sendable {
         switch spec.input {
         case .lifeline:
             process.executableURL = URL(filePath: "/bin/sh")
-            process.arguments = ["-c", Self.lifelineScript(grace: spec.lifelineGrace), spec.executable.path()] + spec.arguments
+            process.arguments =
+                ["-c", Self.lifelineScript(grace: spec.lifelineGrace, gate: spec.execGate), spec.executable.path()] + spec.arguments
         case .commands:
             process.executableURL = spec.executable
             process.arguments = spec.arguments
@@ -153,13 +154,17 @@ package final class ManagedProcess: Sendable {
     /// installed its own handler) a no-op and left the server running for good. `SIGTERM` reaches a program
     /// that has not installed a handler yet as well (its default action ends it), even before the shell
     /// replaced itself, and `SIGKILL` ends a program that ignores it or hangs while shutting down.
-    package static func lifelineScript(grace: LifelineGrace) -> String {
+    ///
+    /// A `gate` other than `ExecGate.open` makes the wrapper wait between starting its reader and replacing itself:
+    /// the state a test process that dies right after a launch leaves behind, which a lifeline self-test reaches on
+    /// purpose instead of by a timed kill.
+    package static func lifelineScript(grace: LifelineGrace, gate: ExecGate = .open) -> String {
         """
         exec 3<&0 </dev/null
         { cat <&3; kill -CONT $$ 2>/dev/null; kill -TERM $$ 2>/dev/null || exit 0
           n=0; while [ $n -lt \(grace.polls) ] && kill -0 $$ 2>/dev/null; do sleep 0.1; n=$((n + 1)); done
           kill -KILL $$ 2>/dev/null; } >/dev/null &
-        exec "$0" "$@" 3<&-
+        \(gate.wait)exec "$0" "$@" 3<&-
         """
     }
 
@@ -257,11 +262,16 @@ package struct ProcessSpec: Sendable {
     package var output: ProcessOutput
     /// How long the lifeline wrapper of a `ProcessInput.lifeline` process waits after `SIGTERM` before `SIGKILL`.
     package var lifelineGrace: LifelineGrace
+    /// Whether the lifeline wrapper of a `ProcessInput.lifeline` process waits before it replaces itself with the
+    /// program; `open` for every process but the lifeline self-tests'.
+    package var execGate: ExecGate
 
-    /// A spec; `input` and `output` default to the quietest choices, the grace to the production one.
+    /// A spec; `input` and `output` default to the quietest choices, the grace to the production one and the exec
+    /// gate to none.
     package init(
         name: String, executable: URL, arguments: [String] = [], environment: [String: String] = [:], logFile: URL,
-        input: ProcessInput = .lifeline, output: ProcessOutput = .log, lifelineGrace: LifelineGrace = .standard
+        input: ProcessInput = .lifeline, output: ProcessOutput = .log, lifelineGrace: LifelineGrace = .standard,
+        execGate: ExecGate = .open
     ) {
         self.name = name
         self.executable = executable
@@ -271,6 +281,35 @@ package struct ProcessSpec: Sendable {
         self.input = input
         self.output = output
         self.lifelineGrace = lifelineGrace
+        self.execGate = execGate
+    }
+}
+
+/// A pause of the lifeline wrapper between starting its reader and replacing itself with the program.
+///
+/// A test process that dies right after a launch leaves a wrapper that has not run the program yet; the lifeline must
+/// end that wrapper too. The self-test of that state holds the wrapper at a named pipe nobody writes to: the wrapper
+/// prints `announcement` on its standard output, then blocks reading the pipe, so the program never runs; the test
+/// waits for the line and closes the lifeline.
+package enum ExecGate: Sendable, Equatable {
+    /// No pause: the wrapper replaces itself at once (every process but the lifeline self-tests').
+    case open
+    /// The wrapper prints `announcement`, then reads one line from the named pipe at this location before it replaces
+    /// itself.
+    case fifo(URL)
+
+    /// The line a wrapper at a `fifo` gate prints before it blocks there.
+    package static let announcement = "lifeline-exec-gate"
+
+    /// The shell lines of the pause, ending in a line break; empty for `open`.
+    var wait: String {
+        switch self {
+        case .open:
+            return ""
+        case .fifo(let location):
+            let quoted = location.path(percentEncoded: false).replacingOccurrences(of: "'", with: "'\\''")
+            return "echo \(Self.announcement); read _ < '\(quoted)'\n"
+        }
     }
 }
 
