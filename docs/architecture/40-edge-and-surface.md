@@ -4773,11 +4773,25 @@ entries' indices; while it waits for entries in flight it counts as finishing,
 so a test lets an entry finish only once that wait is registered). Closing a listener, or the process, cancels every request it still
 handles and closes its connection without an answer, and reports how many
 (`close()`, `ProxyHost.stop()`); nothing waits for a shutdown grace.
-A listener serves only requests whose `Host` is its own address,
-`127.0.0.1:<port>`, the only one its clients are given: any local process can
-reach a loopback port and some probe each new one (`GET /` for
-`localhost:<port>`), so a request for another authority is answered 421 at once
-and never logged, counted, matched, parked or forwarded.
+A listener serves only the test's own requests: those whose `Host` is its own
+address, `127.0.0.1:<port>`, the only one its clients are given, and that carry
+no Fetch-metadata header (`Sec-Fetch-*`). Any local process can reach a loopback
+port and some probe each new one (Node's `fetch` of `GET /` for
+`localhost:<port>`). The `Host` rule refuses every probe naming another address.
+The header rule adds the probes naming `127.0.0.1:<port>` from browsers and
+Node's `fetch` (Electron's included), which send `Sec-Fetch-Mode` on every
+request, but not those from Deno's or Bun's `fetch` or curl, which send no such
+header; no client of a test sends one (URLSession, aiohttp, tuwunel's reqwest,
+Python's `http.client`). A stray is answered 421 at once and never logged,
+counted, matched, parked or forwarded; `FaultProxy.strays()` counts them apart
+per `METHOD path`, outside the counters, so a reset leaves them and a listener
+whose counters are refused (`.realLongPoll`) still answers them. A per-listener
+secret would also stop a client naming `127.0.0.1` without those headers, but
+every client would have to carry it, FabricHost's transport included, which
+would put a test secret on a production path; a path prefix cannot cover
+discovery, which asks for the root of a server name. FixtureHTTP, the readiness
+stand-in (`fake_tuwunel.py`) and `CannedUpstream` (below) apply the same rule;
+`StrayRequest` sends a stray with the headers of the sender's choosing.
 
 A listener opened for a tenant (`TestTenant.proxy(clock:)`) knows the tokens of
 the users the tenant registered and registers later, and learns those a login,
@@ -4960,7 +4974,8 @@ more while other processes use the system's disk daemons);
 previews, and the answers of an application service under
 `/_matrix/app/v1/thirdparty/...` for a registered bridge (1.13.1); it reports
 every request it answers (path with query, `Authorization`) on its output, so a
-test checks what tuwunel forwarded; a `Process`
+test checks what tuwunel forwarded, and answers a stray (the proxy listener's
+rule, 1.13.3) 421, reporting it apart; a `Process`
 controller in the harness for SIGKILL, SIGSTOP and SIGCONT of hosts at named
 crash points (backbone `CrashPoint`).
 

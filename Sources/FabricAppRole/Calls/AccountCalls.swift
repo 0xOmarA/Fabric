@@ -358,10 +358,10 @@ nonisolated package struct AccountCallRunner: Sendable {
         let registry = registry
         let intake = intake
         let signals = signals
-        await withTaskGroup(of: Void.self) { group in
-            group.addTask { await registry.run() }
-            group.addTask { await intake.run() }
-            group.addTask { await signals.run() }
+        await withTrackedTaskGroup(in: Activity.current, of: Void.self) { group in
+            group.addTask("calls.registry") { await registry.run() }
+            group.addTask("calls.intake") { await intake.run() }
+            group.addTask("calls.signals") { await signals.run() }
             await group.waitForAll()
         }
     }

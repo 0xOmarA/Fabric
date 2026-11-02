@@ -31,16 +31,18 @@ nonisolated package final class RoomCallSignals: CallSignalSender {
     /// The signals not yet delivered or failed.
     private let pending = Mutex<[PendingSignal]>([])
     /// Wakes `run()` when a signal was added.
-    private let added: AsyncStream<Void>.Continuation
-    /// The wakeups of `run()`.
-    private let wakeups: AsyncStream<Void>
+    private let added: TrackedStream<Void>.Continuation
+    /// The wakeups of `run()`, a tracked wait (backbone 3.7).
+    private let wakeups: TrackedStream<Void>
 
     /// A sender submitting through `commands` and following through `readers` and `feed`.
     package init(commands: any CommandSubmitter, readers: ReaderPool, feed: ChangeFeed) {
         self.commands = commands
         self.readers = readers
         self.feed = feed
-        (wakeups, added) = AsyncStream.makeStream(of: Void.self, bufferingPolicy: .bufferingNewest(1))
+        let pair = TrackedStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
+        wakeups = pair.stream
+        added = pair.continuation
     }
 
     /// The signals being followed (tests and diagnostics).
@@ -64,7 +66,7 @@ nonisolated package final class RoomCallSignals: CallSignalSender {
             throw .notSubmitted
         }
         pending.withLock { $0.append(PendingSignal(call: signal.call, transaction: transaction, reporter: reporter, stage: .recorded)) }
-        added.yield()
+        added.yield(())
     }
 
     /// Cancels every signal of `call` that is not delivered yet; nothing more is reported for them.
@@ -89,19 +91,21 @@ nonisolated package final class RoomCallSignals: CallSignalSender {
         let subscription = feed.subscribeToEveryCommit()
         let commits = subscription.wakeups
         let added = wakeups
-        await withTaskGroup(of: Void.self) { group in
-            let (merged, ticks) = AsyncStream.makeStream(of: Void.self, bufferingPolicy: .bufferingNewest(1))
-            group.addTask {
+        await withTrackedTaskGroup(in: Activity.current, of: Void.self) { group in
+            let pair = TrackedStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
+            let merged = pair.stream
+            let ticks = pair.continuation
+            group.addTask("callSignals.commits") {
                 for await _ in commits {
-                    ticks.yield()
+                    ticks.yield(())
                 }
             }
-            group.addTask {
+            group.addTask("callSignals.added") {
                 for await _ in added {
-                    ticks.yield()
+                    ticks.yield(())
                 }
             }
-            group.addTask {
+            group.addTask("callSignals.check") {
                 for await _ in merged {
                     _ = subscription.drain()
                     await self.check()
