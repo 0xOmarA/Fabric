@@ -23,7 +23,6 @@
 #   everyFixtureMigratesAndReadsBack in `unit`. The tests whose names held `Budget` but asserted no time were
 #   renamed and run in `unit` (CR-W13-16).
 # - X-DEBTS requires this file to hold no line except comments.
-FabricSyncTests.SyncEngineCatchUpBudgetTests (deleteNow) | the reference holds at least 30,000 timeline events and 40,000 tracked users; at least 60 committed units | Sources/FabricSync/Engine/, Sources/FabricSync/Normalize/, Sources/FabricSync/Bootstrap/ | pending P-STORE-COUNTS
 FabricIntegrationTests.SendEchoBudgetTests | 10 messages submitted during a 300-room catch-up each show their echo in the outgoing repository; each reaches the store's outgoing row once imported | Sources/FabricSync/Send/, Sources/FabricStore/Inbox/, Sources/FabricWork/Commands/ | pending P-LATENCY-UI
 FabricIntegrationTests.CatchUpPresentationBudgetTests | after a 300-room catch-up applied at 60 Hz the room list shows all 300 rooms, each with its missed message as its preview | Sources/FabricPresentation/RoomList/, Sources/FabricPresentation/Frame/ | pending P-LATENCY-UI
 FabricAppRoleTests.AppLaunchBudgetTests | each of the 12 measured launches on 2,000 cached rooms makes 0 requests before the first frame; each shows exactly RoomListModel.pageRows rooms in its first frame | Sources/FabricAppRole/Launch/, Sources/FabricAppRole/Composition/, Sources/FabricPresentation/RoomList/ | pending P-LATENCY-UI
