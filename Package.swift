@@ -73,7 +73,7 @@ let nodes: [Node] = [
     Node(name: "FabricStore", level: 2, kind: .library, deps: ["FabricSQLite"]),
     Node(name: "FabricTestHarness", level: 2, kind: .testSupport, deps: ["FabricTestScratch"]),
     Node(name: "FabricTestTime", level: 2, kind: .testSupport, deps: []),
-    Node(name: "FabricAPI", level: 3, kind: .library, deps: ["FabricProtocol"]),
+    Node(name: "FabricAPI", level: 3, kind: .library, deps: ["FabricProtocol", "FabricCrypto"]),
     Node(name: "FabricWork", level: 3, kind: .library, deps: ["FabricStore"]),
     Node(name: "FabricPush", level: 3, kind: .library, deps: ["FabricProtocol"]),
     Node(name: "FabricRichText", level: 3, kind: .library, deps: ["FabricProtocol"]),

@@ -1,5 +1,5 @@
 package import FabricAccount
-internal import FabricAPI
+package import FabricAPI
 package import FabricCore
 package import FabricMedia
 package import FabricPresentation
@@ -74,10 +74,12 @@ nonisolated package struct AccountMedia: Sendable {
         follower = ServerFactsFollower(readers: readers, feed: feed, repository: repository, access: account.access)
     }
 
-    /// The preparer of the next file the user sends, limited by the media configuration of the account's stored server
+    /// The preparers of the next file the user sends, limited by the media configuration of the account's stored server
     /// facts as they are now (C91): a file over the server's `m.upload.size` is refused before anything is staged. A
-    /// store that cannot be read now leaves the limit unknown, and the send's `checkLimits` step reads it again.
-    package func preparer() async -> MediaPreparer {
+    /// store that cannot be read now leaves the limit unknown, and the send's `checkLimits` step reads it again. Images
+    /// and files go through FabricSync's core, video and audio through FabricMedia (CR-W12-60); both stage into the
+    /// account's staging folder through FabricAPI's one writer.
+    package func preparers() async -> MediaPreparers {
         let mediaConfig: Knowledge<MediaConfig>
         do {
             mediaConfig = try await readers.read { snapshot throws(StoreFailure) in try ServerFactsRecord.read(in: snapshot) }.value.values.mediaConfig
@@ -85,7 +87,8 @@ nonisolated package struct AccountMedia: Sendable {
             Log.media.error("stored server facts unreadable for an upload limit: \(String(describing: error), privacy: .public)")
             mediaConfig = .unknown(.notYetLoaded)
         }
-        return MediaPreparer(staging: staging, temporary: temporary, mediaConfig: mediaConfig)
+        return MediaPreparers(
+            attachments: AttachmentPreparer(staging: staging, mediaConfig: mediaConfig), media: MediaPreparer(staging: staging, mediaConfig: mediaConfig))
     }
 
     /// Runs the repository's fetches, decodes and cache upkeep, purging decoded images on `memoryPressure`, and follows
@@ -195,4 +198,13 @@ nonisolated package struct StagedUploads: OutgoingMediaReader {
     package func markImported(_ uri: MxcUri) async {
         await records.markImported(uri)
     }
+}
+
+/// The two halves of a send's preparation with one upload limit (ES 1.5.7, CR-W12-60): FabricSync's core, asked first,
+/// and FabricMedia's video and audio branch.
+nonisolated package struct MediaPreparers: Sendable {
+    /// Images and other files (the core the agent shares).
+    package let attachments: AttachmentPreparer
+    /// Video and audio (AVFoundation).
+    package let media: MediaPreparer
 }

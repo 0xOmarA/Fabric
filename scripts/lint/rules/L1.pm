@@ -22,6 +22,7 @@ my %FRAMEWORKS = (
     FabricNet => "$COMMON Network CryptoKit",
     FabricAccount => "$COMMON Security",
     FabricMedia => "$COMMON ImageIO AVFoundation UniformTypeIdentifiers CoreGraphics CoreVideo CryptoKit",
+    FabricSync => "$COMMON ImageIO CoreGraphics UniformTypeIdentifiers",
     FabricTextLayout => "$COMMON CoreText CoreGraphics",
     FabricCallMedia => "$COMMON AVFoundation CoreMedia CoreVideo ScreenCaptureKit",
     FabricPlatform => "$COMMON AppKit CoreGraphics UserNotifications ServiceManagement OSLog Network CoreLocation",

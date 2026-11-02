@@ -1,4 +1,5 @@
 internal import CryptoKit
+internal import FabricAPI
 internal import FabricCore
 package import FabricCrypto
 internal import FabricJSON
@@ -88,9 +89,14 @@ package enum AttachmentReader {
         let sink: FileAttachmentSink
         do {
             file = try area.create()
-            sink = try FileAttachmentSink(url: file.url)
         } catch {
             throw .storage(error)
+        }
+        do {
+            sink = try FileAttachmentSink(url: file.url)
+        } catch {
+            file.close()
+            throw .storage(MediaStorageFailure(error))
         }
         let verdict: AttachmentVerdict<FileAttachmentSink>
         do {
@@ -105,7 +111,7 @@ package enum AttachmentReader {
                 try finished.finish()
             } catch {
                 file.close()
-                throw .storage(error)
+                throw .storage(MediaStorageFailure(error))
             }
             return file
         case .hashMismatch:
@@ -118,7 +124,7 @@ package enum AttachmentReader {
     private static func failure<SinkFailure>(of error: AttachmentStreamError<SinkFailure>) -> MediaFailure {
         switch error {
         case .cipher: .decryptionFailed(.cipher)
-        case .sink(let failure as MediaStorageFailure): .storage(failure)
+        case .sink(let failure as FileWriteFailure): .storage(MediaStorageFailure(failure))
         case .sink: .storage(.io)
         case .source: .storage(.io)
         }

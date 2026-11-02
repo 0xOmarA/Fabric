@@ -12,6 +12,7 @@ our @ISLAND_FILES = (
     'Sources/FabricCrypto/Primitives/CommonCryptoShim.swift',
     'Sources/FabricCrypto/Primitives/SharedSecretBytes.swift',
     'Sources/FabricAccount/Keychain/KeychainCalls.swift',
+    'Sources/FabricSync/Send/Media/Prepare/CipherDataIsland.swift',
     'Sources/FabricAccount/Platform/HostIdentity.swift',
     'Sources/FabricAccount/CodeIdentity/ProcessCodeCalls.swift',
     'Sources/FabricMCPRelay/Files/PosixRelayFiles.swift',
