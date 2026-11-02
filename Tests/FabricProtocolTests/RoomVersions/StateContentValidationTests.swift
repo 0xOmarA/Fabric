@@ -31,7 +31,11 @@ struct StateContentValidationTests {
         ValidityCase(type: "m.room.avatar", content: "{}", expected: .valid),
         ValidityCase(type: "m.room.avatar", content: #"{"url":"https://example.org/a.png"}"#, expected: .invalid(.unreadableField("url"))),
         ValidityCase(type: "m.room.canonical_alias", content: #"{"alias":"not-an-alias"}"#, expected: .invalid(.unreadableField("alias"))),
-        ValidityCase(type: "m.room.server_acl", content: #"{"allow_ip_literals":"no"}"#, expected: .invalid(.unreadableField("allow_ip_literals"))),
+        ValidityCase(type: "m.room.server_acl", content: #"{"allow_ip_literals":"no"}"#, expected: .valid),
+        ValidityCase(type: "m.room.server_acl", content: #"{"allow":"good.org"}"#, expected: .valid),
+        ValidityCase(type: "m.room.server_acl", content: #"{"deny":5}"#, expected: .valid),
+        ValidityCase(type: "m.room.server_acl", content: #"{"allow":["good.org"],"allow_ip_literals":"false"}"#, expected: .valid),
+        ValidityCase(type: "m.room.server_acl", content: "[]", expected: .invalid(.contentNotAnObject)),
         ValidityCase(
             type: "m.room.power_levels", content: #"{"ban":"50"}"#, expected: .invalid(.powerLevels(.invalidValue(path: [.key("ban")], .wrongType(.string))))),
         ValidityCase(type: "m.room.create", content: #"{"additional_creators":["nope"]}"#, expected: .invalid(.unreadableField("additional_creators"))),
