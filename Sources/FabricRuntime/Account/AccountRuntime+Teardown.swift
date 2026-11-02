@@ -18,21 +18,18 @@ extension AccountRuntime {
         await owner.reconciler.finalPass()
     }
 
-    /// Waits at most 5 s for an in-flight token refresh to commit (EI 1.10).
+    /// Lets a token refresh that runs now commit, waiting at most `refreshSettleBound` on the refresher's continuous
+    /// clock (`environment.time`), and closes the refresher for the rest of the teardown (EI 1.10, backbone 3.3). The
+    /// wait follows the running refresh itself (`TokenRefresher.finishInFlight(within:)`), never the stored
+    /// `refresh_state`: a marker left `inFlight` by a refresh that failed transiently, ended the session or was cut by a
+    /// kill has no refresh to wait for, and the next owner replays it. Waiting on the marker kept every such teardown
+    /// for the whole bound, a sign-out everywhere or a deactivation among them.
     func settleRefresh() async {
         guard case .running(let refresher) = owner.refresher else {
             return
         }
-        let clock = OpenedClock.continuous(of: environment.time)
-        let deadline = clock.now.advanced(by: Self.refreshSettleBound)
-        let subscription = owner.feed.subscribeToEveryCommit()
-        while case .inFlight = await refresher.refreshState, clock.now < deadline {
-            await withTrackedTaskGroup(in: environment.time.activity, of: Void.self) { group in
-                group.addTask("teardown.refreshSettle.commit") { _ = await subscription.wakeups.first { _ in true } }
-                group.addTask("teardown.refreshSettle.bound") { try? await clock.sleep(until: deadline) }
-                await group.next()
-                group.cancelAll()
-            }
+        if case .abandoned = await refresher.finishInFlight(within: Self.refreshSettleBound) {
+            Log.identity.notice("a token refresh still ran at the teardown's bound; the next owner replays it")
         }
     }
 

@@ -365,6 +365,23 @@ final class AppScene {
         }
     }
 
+    /// Stores one global account-data event of `type` with `content` (a JSON object) as the first `/sync` response of
+    /// a new store delivers it to an earlier owner, in one commit: the sync engine's own writer of the global section
+    /// (`GlobalAccountData.write`), and the stream position that response's final unit records (`s1`, under the live
+    /// filter's digest, so the next owner continues the stream). A read that waits for the first sync, such as the
+    /// identity server choice (`m.identity_server`), then sees the event.
+    func syncGlobalAccountData(type: String, content: String, in account: AccountKey) async throws {
+        let event = Decoded<AccountDataEvent>.decode(from: try JSONDocument.parse(Array(#"{"type":"\#(type)","content":\#(content)}"#.utf8)).root)
+        let next = try SyncToken("s1")
+        let origin = CommitOrigin.syncBatch(
+            TraceID.random(), .incremental(.unobserved), .final(index: 0), position: try SyncPositionDigest(bytes: Array(repeating: 7, count: 32)))
+        try await writeAsOwner(of: account, projections: true, origin: origin) { txn throws(StoreFailure) in
+            try GlobalAccountData.write([event], creator: IntentCreator(kinds: IntentKindRegistry()), trace: TraceID.random(), in: &txn)
+            try StreamPositionStore.advance(
+                .skeleton(epoch: .first), to: next, filterDigest: SyncFilter.live(.app).digest, receipt: .unstamped, in: &txn)
+        }
+    }
+
     /// Runs `body` in one fenced write of `account`'s store as an earlier owner would have, with the room-list
     /// projections registered when `projections` says so, and releases the lease.
     func writeAsOwner(

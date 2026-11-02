@@ -183,8 +183,9 @@ final class RuntimeUnit: Sendable {
         SilentHomeserver(role: environment.role, facts: .silent, upgrade: .silent, time: environment.time)
     }
 
-    /// A signed-in account as login leaves it, with the registry row's `access` (a member's unless a test says otherwise).
-    func signIn(access: AccountAccess = .member) async throws -> RegisteredAccount {
+    /// A signed-in account as login leaves it, with the registry row's `access` (a member's unless a test says otherwise)
+    /// and the refresh token `refresh` the login issued (none unless a test says otherwise).
+    func signIn(access: AccountAccess = .member, refresh: RefreshTokenGrant = .notIssued) async throws -> RegisteredAccount {
         let account = try AccountKey(UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased())
         let user = try UserId("@alice:fabric.test")
         let device = try DeviceId("RUNTIMEDEV")
@@ -204,7 +205,7 @@ final class RuntimeUnit: Sendable {
         var kinds = IntentKindRegistry()
         try kinds.register(UploadKeysKind(device: own, sender: UnreachableServer(), custody: OpenCustody()))
         let keys = KeyMaintenance(creator: IntentCreator(kinds: kinds))
-        let tokens = IssuedTokens(access: AccessToken("unit-token"), refresh: .notIssued, lifetime: .unstated, issuedAt: .unknown(.notReportedByServer))
+        let tokens = IssuedTokens(access: AccessToken("unit-token"), refresh: refresh, lifetime: .unstated, issuedAt: .unknown(.notReportedByServer))
         _ = try await writer.write(.commandImport(TraceID.random()), context: Self.context) { txn throws(StoreFailure) in
             try IdentityBindingRecord.create(binding, in: &txn)
         }

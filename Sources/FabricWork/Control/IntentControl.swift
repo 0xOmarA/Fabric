@@ -61,6 +61,25 @@ package struct IntentControl: Sendable {
         return .cancelled
     }
 
+    /// Cancels as `cancel` does, and also removes a pending intent that a live row of its serial lane is ahead of,
+    /// whatever its step's editability (CR-W5-21): the engine starts only a lane's head, and a row written later never
+    /// moves ahead of one written before it, so such an intent never sent anything (4.4: an item waiting behind another
+    /// item has no frozen bytes). A user's Cancel of a departure queued behind another account operation removes it this
+    /// way (EI 1.34, CR-W14-25), so it never sends later.
+    package func withdraw(_ id: IntentID, in txn: inout WriteTransaction) throws(StoreFailure) -> CancelOutcome {
+        guard case .found(let header) = try IntentRecords.header(of: id, in: txn), case .pending = header.state,
+            case .serial(let lane, let position) = header.lane,
+            !(try txn.query(IntentLaneAheadQuery.ahead, Parameters(lane, position)).isEmpty)
+        else {
+            return try cancel(id, in: &txn)
+        }
+        guard case .known = kinds.compatibility(of: header) else {
+            return .notThisBuild
+        }
+        try IntentWrites.delete(header, kinds: kinds, in: &txn)
+        return .cancelled
+    }
+
     /// Puts a parked or failed intent back to pending with its attempts reset (the user's "retry").
     package func reopen(_ id: IntentID, in txn: inout WriteTransaction) throws(StoreFailure) -> ReopenOutcome {
         guard case .found(let header) = try IntentRecords.header(of: id, in: txn) else {
