@@ -118,11 +118,40 @@ enum ConnectedCalls {
         return call
     }
 
+    /// Asks for `change` in the room's call, records what the request did, then hangs up before collecting the
+    /// outcome: a refused change is `unavailable` or failed at once, and one that wrongly started a negotiation ends
+    /// as `failed(.callEnded)` instead of waiting for an answer, so no test can hang on it.
+    static func attempt(_ change: CallMediaChange, _ harness: SessionHarness, in room: RoomId) async -> ChangeAttempt {
+        let operations = harness.engine.operations.count
+        let sent = harness.sender.types.count
+        let request = await harness.registry.requestChange(change, in: room)
+        let attempt = ChangeAttempt(
+            outcome: .unavailable, operations: Array(harness.engine.operations.dropFirst(operations)),
+            sent: Array(harness.sender.types.dropFirst(sent)))
+        await harness.registry.hangUp(in: room)
+        return attempt.settled(await request.outcome())
+    }
+
     /// The connected party of the room's call, when it is connected or renegotiating.
     static func party(_ harness: SessionHarness, in room: RoomId) async -> ConnectedParty? {
         switch await harness.phase(in: room) {
         case .connected(let party, _), .renegotiating(let party, _), .connecting(let party, _): party
         case .preparingInvite, .inviting, .incoming, .answering, .ended, nil: nil
         }
+    }
+}
+
+/// What one change request did before the call was hung up, and its outcome.
+struct ChangeAttempt: Sendable {
+    /// The outcome.
+    let outcome: MediaChangeOutcome
+    /// The engine operations the request caused.
+    let operations: [EngineOperation]
+    /// The event types the request sent.
+    let sent: [String]
+
+    /// The attempt with its outcome.
+    func settled(_ outcome: MediaChangeOutcome) -> ChangeAttempt {
+        ChangeAttempt(outcome: outcome, operations: operations, sent: sent)
     }
 }

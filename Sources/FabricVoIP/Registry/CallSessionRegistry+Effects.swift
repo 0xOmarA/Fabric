@@ -197,6 +197,15 @@ extension CallSessionRegistry {
         }
     }
 
+    /// The outcome of a change when the session already reported it, collecting it; nothing otherwise.
+    func settledOutcome(of ticket: ChangeTicket) -> MediaChangeOutcome? {
+        guard case .finished(let outcome) = changes[ticket] else {
+            return nil
+        }
+        changes[ticket] = nil
+        return outcome
+    }
+
     /// The outcome of a share: at once when the engine already answered, otherwise once it does.
     func outcome(of ticket: ShareTicket) async -> ScreenShareOutcome {
         await TrackedContinuation.wait { (caller: TrackedResumer<ScreenShareOutcome, Never>) in

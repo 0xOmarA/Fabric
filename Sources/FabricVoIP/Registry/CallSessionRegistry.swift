@@ -376,6 +376,15 @@ package struct ChangeRequest: Sendable {
         case .ticket(let ticket): await registry.outcome(of: ticket)
         }
     }
+
+    /// The change's outcome when it is already settled, collecting it, or nothing while the negotiation still runs: a
+    /// window that polls on its own redraws instead of waiting.
+    package func settledOutcome() async -> MediaChangeOutcome? {
+        switch waiting {
+        case .settled(let outcome): outcome
+        case .ticket(let ticket): await registry.settledOutcome(of: ticket)
+        }
+    }
 }
 
 /// What a change request's outcome waits on.

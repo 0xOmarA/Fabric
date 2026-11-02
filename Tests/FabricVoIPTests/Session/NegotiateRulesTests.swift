@@ -205,18 +205,18 @@ import Testing
         let callerHarness = SessionHarness()
         await ConnectedCalls.asCallee(calleeHarness, in: room, version: 0, metadata: nil)
         _ = try await ConnectedCalls.asCaller(callerHarness, in: room, version: 0, metadata: nil)
-        let sent = calleeHarness.sender.types
 
         // Act
         let asCallee = await calleeHarness.phase(in: room)?.controls
         let asCaller = await callerHarness.phase(in: room)?.controls
-        let hold = await calleeHarness.registry.change(.hold, in: room)
+        let hold = await ConnectedCalls.attempt(.hold, calleeHarness, in: room)
 
         // Assert
         #expect(asCallee == NegotiatedControls.none)
         #expect(asCaller == NegotiatedControls.none)
-        #expect(hold == .unavailable)
-        #expect(calleeHarness.sender.types == sent)
+        #expect(hold.outcome == .unavailable)
+        #expect(hold.sent.isEmpty)
+        #expect(hold.operations.isEmpty)
     }
 
     /// While the account's invite rings, before an answer is selected, the call's facts are unknown and no negotiated

@@ -29,7 +29,7 @@ import Testing
             "m.call.negotiate",
             NegotiationContent.negotiate("c1", party: "BOBPARTY", type: "answer", sdp: NegotiationContent.sdp(audio: "sendrecv", video: "recvonly")),
             in: room)
-        let outcome = await upgrading.outcome()
+        let outcome = await upgrading.settledOutcome()
         let party = await ConnectedCalls.party(harness, in: room)
 
         // Assert
@@ -87,18 +87,16 @@ import Testing
         // Arrange
         let harness = SessionHarness()
         await ConnectedCalls.asCallee(harness, in: room, version: 0, metadata: nil)
-        let before = harness.engine.operations.count
-        let sent = harness.sender.types
 
         // Act
         let controls = await harness.phase(in: room)?.controls
-        let outcome = await harness.registry.change(.turnOnCamera(Self.camera), in: room)
+        let attempt = await ConnectedCalls.attempt(.turnOnCamera(Self.camera), harness, in: room)
 
         // Assert
         #expect(controls?.camera == .absent)
-        #expect(outcome == .unavailable)
-        #expect(harness.engine.operations.count == before)
-        #expect(harness.sender.types == sent)
+        #expect(attempt.outcome == .unavailable)
+        #expect(attempt.operations.isEmpty)
+        #expect(attempt.sent.isEmpty)
     }
 
     /// A camera the engine cannot start leaves the voice call as it was: nothing is offered or sent and the waiter
@@ -111,16 +109,20 @@ import Testing
         let sent = harness.sender.types
 
         // Act
-        let outcome = await harness.registry.change(.turnOnCamera(Self.camera), in: room)
+        let request = await harness.registry.requestChange(.turnOnCamera(Self.camera), in: room)
         let party = await ConnectedCalls.party(harness, in: room)
+        let phase = await harness.phase(in: room)
+        let sentAfter = harness.sender.types
+        await harness.registry.hangUp(in: room)
+        let outcome = await request.outcome()
 
         // Assert
         #expect(outcome == .failed(.capture(.permissionDenied(.camera))))
-        #expect(harness.sender.types == sent)
+        #expect(sentAfter == sent)
         #expect(!harness.engine.operations.contains(.makeOffer(ConnectedCalls.media, .none)))
         #expect(party?.media == .voice)
         #expect(party?.stream.video == .absent)
-        #expect(await harness.phase(in: room).isConnected)
+        #expect(phase.isConnected)
     }
 
     /// An upgrade whose negotiation gets no answer within its lifetime stops the camera and rolls back to voice.
@@ -133,7 +135,7 @@ import Testing
 
         // Act
         await harness.advance(.seconds(90))
-        let outcome = await upgrading.outcome()
+        let outcome = await upgrading.settledOutcome()
         let party = await ConnectedCalls.party(harness, in: room)
 
         // Assert
@@ -174,16 +176,15 @@ import Testing
         // Arrange
         let harness = SessionHarness()
         _ = try await ConnectedCalls.asCaller(harness, in: room, metadata: nil, capture: Self.sharing)
-        let before = harness.engine.operations.count
 
         // Act
         let controls = await harness.phase(in: room)?.controls
-        let outcome = await harness.registry.change(.turnOnCamera(Self.camera), in: room)
+        let attempt = await ConnectedCalls.attempt(.turnOnCamera(Self.camera), harness, in: room)
 
         // Assert
         #expect(controls?.camera == .absent)
-        #expect(outcome == .unavailable)
-        #expect(harness.engine.operations.count == before)
+        #expect(attempt.outcome == .unavailable)
+        #expect(attempt.operations.isEmpty)
     }
 
     /// The capture of a call placed by sharing, with no microphone.

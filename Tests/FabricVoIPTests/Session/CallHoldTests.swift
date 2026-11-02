@@ -25,11 +25,11 @@ import Testing
         let holding = await harness.registry.requestChange(.hold, in: room)
         let whileHolding = await ConnectedCalls.party(harness, in: room)?.hold
         await harness.remote("m.call.negotiate", answer, in: room)
-        let held = await holding.outcome()
+        let held = await holding.settledOutcome()
         let heldPhase = await harness.phase(in: room)
         let resuming = await harness.registry.requestChange(.resume, in: room)
         await harness.remote("m.call.negotiate", answer, in: room)
-        let resumed = await resuming.outcome()
+        let resumed = await resuming.settledOutcome()
         let resumedHold = await ConnectedCalls.party(harness, in: room)?.hold
 
         // Assert
@@ -118,7 +118,7 @@ import Testing
         await harness.advance(.seconds(89))
         let stillWaiting = await harness.phase(in: room).negotiationProgress
         await harness.advance(.seconds(1))
-        let outcome = await holding.outcome()
+        let outcome = await holding.settledOutcome()
 
         // Assert
         let media = ConnectedCalls.media
@@ -139,12 +139,12 @@ import Testing
         await harness.remote(
             "m.call.negotiate", NegotiationContent.negotiate("c1", party: "BOBPARTY", type: "answer", sdp: NegotiationContent.sdp(audio: "recvonly")),
             in: room)
-        _ = await holding.outcome()
+        _ = await holding.settledOutcome()
         let resuming = await harness.registry.requestChange(.resume, in: room)
 
         // Act
         await harness.advance(.seconds(90))
-        let outcome = await resuming.outcome()
+        let outcome = await resuming.settledOutcome()
 
         // Assert
         #expect(outcome == .failed(.negotiationFailed))
@@ -180,10 +180,10 @@ import Testing
         // Act
         let holding = await harness.registry.requestChange(.hold, in: room)
         await harness.remote("m.call.negotiate", answer, in: room)
-        _ = await holding.outcome()
+        _ = await holding.settledOutcome()
         let resuming = await harness.registry.requestChange(.resume, in: room)
         await harness.remote("m.call.negotiate", answer, in: room)
-        _ = await resuming.outcome()
+        _ = await resuming.settledOutcome()
 
         // Assert
         #expect(await ConnectedCalls.party(harness, in: room)?.mute.microphone == .muted)
@@ -199,7 +199,7 @@ import Testing
 
         // Act
         await harness.registry.hangUp(in: room)
-        let outcome = await holding.outcome()
+        let outcome = await holding.settledOutcome()
 
         // Assert
         #expect(outcome == .failed(.callEnded))
@@ -219,7 +219,7 @@ import Testing
         await harness.remote(
             "m.call.negotiate", NegotiationContent.negotiate("c1", party: "BOBPARTY", type: "offer", sdp: NegotiationContent.sdp(audio: "sendrecv")),
             in: room)
-        let outcome = await holding.outcome()
+        let outcome = await holding.settledOutcome()
 
         // Assert
         let media = ConnectedCalls.media

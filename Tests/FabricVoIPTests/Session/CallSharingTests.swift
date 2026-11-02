@@ -35,7 +35,7 @@ import Testing
             NegotiationContent.negotiate(
                 "c1", party: "BOBPARTY", type: "answer", sdp: NegotiationContent.sdp(audio: "sendrecv", screen: "recvonly")),
             in: room)
-        let outcome = await sharing.outcome()
+        let outcome = await sharing.settledOutcome()
         let party = await ConnectedCalls.party(harness, in: room)
 
         // Assert
@@ -68,7 +68,7 @@ import Testing
             "m.call.negotiate",
             NegotiationContent.negotiate("c1", party: "BOBPARTY", type: "answer", sdp: NegotiationContent.sdp(audio: "sendrecv", screen: "inactive")),
             in: room)
-        let outcome = await stopping.outcome()
+        let outcome = await stopping.settledOutcome()
         let party = await ConnectedCalls.party(harness, in: room)
 
         // Assert
@@ -98,7 +98,7 @@ import Testing
 
         // Act
         await harness.advance(.seconds(90))
-        let outcome = await stopping.outcome()
+        let outcome = await stopping.settledOutcome()
         let party = await ConnectedCalls.party(harness, in: room)
 
         // Assert
@@ -135,16 +135,15 @@ import Testing
         // Arrange
         let harness = SessionHarness()
         await ConnectedCalls.asCallee(harness, in: room, metadata: nil)
-        let before = harness.engine.operations.count
 
         // Act
         let controls = await harness.phase(in: room)?.controls
-        let outcome = await harness.registry.change(.startSharing(Self.screen), in: room)
+        let attempt = await ConnectedCalls.attempt(.startSharing(Self.screen), harness, in: room)
 
         // Assert
         #expect(controls?.sharing == .absent)
-        #expect(outcome == .unavailable)
-        #expect(harness.engine.operations.count == before)
+        #expect(attempt.outcome == .unavailable)
+        #expect(attempt.operations.isEmpty)
     }
 
     /// While Bob holds the call, sharing is drawn but disabled, and asking starts nothing.
@@ -155,16 +154,15 @@ import Testing
         await harness.remote(
             "m.call.negotiate", NegotiationContent.negotiate("c1", party: "BOBPARTY", type: "offer", sdp: NegotiationContent.sdp(audio: "sendonly")),
             in: room)
-        let before = harness.engine.operations.count
 
         // Act
         let controls = await harness.phase(in: room)?.controls
-        let outcome = await harness.registry.change(.startSharing(Self.screen), in: room)
+        let attempt = await ConnectedCalls.attempt(.startSharing(Self.screen), harness, in: room)
 
         // Assert
         #expect(controls == NegotiatedControls(hold: .enabled, camera: .disabled, sharing: .disabled))
-        #expect(outcome == .unavailable)
-        #expect(harness.engine.operations.count == before)
+        #expect(attempt.outcome == .unavailable)
+        #expect(attempt.operations.isEmpty)
     }
 
     /// Shares the screen in the room's connected call and has Bob answer.
@@ -175,6 +173,6 @@ import Testing
             NegotiationContent.negotiate(
                 "c1", party: "BOBPARTY", type: "answer", sdp: NegotiationContent.sdp(audio: "sendrecv", screen: "recvonly")),
             in: room)
-        _ = await sharing.outcome()
+        _ = await sharing.settledOutcome()
     }
 }
