@@ -231,13 +231,18 @@ private struct KindWorkload: PowerCutScenario {
     }
 
     /// An account store created from the template under the root; shared kinds start with no file, so their
-    /// creation is cut too.
+    /// creation is cut too. The inbox starts in its account directory, which only the store's creation makes
+    /// (`StoreFolder.accountDirectory`).
     func seed(_ root: URL) async throws {
-        guard case .accountStore = kind else {
+        switch kind {
+        case .accountStore:
+            let fixture = try StoreFixture(rootURL: root, creation: .useExisting)
+            try await StoreTemplates.createAccountStore(fixture.store, identity: try Self.storeID(), modules: fixture.modules, creator: .app)
+        case .inbox:
+            try FileManager.default.createDirectory(at: Self.file(of: kind, in: root).deletingLastPathComponent(), withIntermediateDirectories: true)
+        case .registry, .agentStatus, .uiState:
             return
         }
-        let fixture = try StoreFixture(rootURL: root, creation: .useExisting)
-        try await StoreTemplates.createAccountStore(fixture.store, identity: try Self.storeID(), modules: fixture.modules, creator: .app)
     }
 
     /// Runs the steps on the kind's production paths.
