@@ -1,5 +1,6 @@
 package import FabricCore
 package import FabricRichText
+package import FabricSync
 
 /// What the composer will send (ES 1.8.6).
 nonisolated package enum ComposerMode: Sendable, Equatable {
@@ -12,6 +13,16 @@ nonisolated package enum ComposerMode: Sendable, Equatable {
     case edit(EventId, mentions: DocumentMentions)
     /// A new message in a thread.
     case thread(root: EventId)
+
+    /// Where a message sent in this mode goes and what it answers; an edit replaces a message instead and has none.
+    package var placement: MessagePlacement? {
+        switch self {
+        case .new: .main
+        case .thread(let root): .thread(root: root)
+        case .reply(let target, let thread): .reply(to: target, thread)
+        case .edit: nil
+        }
+    }
 }
 
 /// What a draft asks for once its slash command is read (ES 1.8.6 rule 10): commands are recognised only at the

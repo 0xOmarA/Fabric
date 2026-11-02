@@ -12,13 +12,20 @@ internal import Observation
 ///
 /// The view's text storage is the single source of truth while the user types; at Return the view serialises it into
 /// a `RichDocument` and calls `send`. The model reads the slash command, builds the event content (the reply, thread
-/// or edit relation of its mode, `m.mentions`, the HTML only when it shows the same visible text, C98) and submits
-/// the command; the echo renders from the in-memory submission at once (DC 12.8). The composer clears when `send`
-/// starts and keeps the document in memory until the power-safe inbox commit returns: on `diskFull` or any other
-/// failure the document comes back as `restored` for the view to put back with a banner (backbone 5.2,
-/// `composerKeepsTextWhenInboxReportsDiskFull`).
+/// or edit relation of its mode, `m.mentions` without the account's own user, the HTML only when it shows the same
+/// visible text, C98) and submits the command; the echo renders from the in-memory submission at once (DC 12.8). The
+/// composer clears when `send` starts and keeps the document in memory until the power-safe inbox commit returns: on
+/// `diskFull` or any other failure the document comes back as `restored` for the view to put back with a banner
+/// (backbone 5.2, `composerKeepsTextWhenInboxReportsDiskFull`).
+///
+/// A composer belongs to one timeline (`timeline`): the main timeline's starts and rests in `.new`, a thread view's in
+/// `.thread(root:)`, so whatever is typed in a thread view goes into the thread (R077). A reply, an edit or a thread
+/// started from the main timeline (Reply in Thread, `beginThread(root:)`) is a mode for one send: the send, Escape and
+/// an attachment-only send return to the timeline's own mode. A thread message's reply fallback names the latest event
+/// of the thread, read when the message is sent (`ThreadFallbackReading`, R086).
 ///
 /// ```swift
+/// let composer = ComposerModel(room: room, own: me, timeline: .thread(root: root), sender: sends, fallback: fallback)
 /// switch await composer.send(document) {
 /// case .sent: break
 /// case .restored(let document, let failure): textView.restore(document); banner.show(failure)
@@ -29,6 +36,10 @@ internal import Observation
 package final class ComposerModel: Observable {
     /// The room.
     package let room: RoomId
+    /// The account's own user, whom outgoing `m.mentions` never name (`mentions.md` 34 to 36).
+    package let own: UserId
+    /// The timeline the composer belongs to: the main timeline, or the thread of a root.
+    package let timeline: ThreadSelection
     /// What the account may do (ES 1.4.7): a guest's composer takes no attachment.
     package let capabilities: LiveCapabilities
     /// The room's power rules and encryption (DC 9.7), which keep a refused room command and a guest's send the server
@@ -38,6 +49,8 @@ package final class ComposerModel: Observable {
     private let sender: any MessageSending
     /// Names pills show in the plain body.
     private let names: any MentionNameLookup
+    /// Reads the latest thread event a thread message falls back to.
+    private let fallback: any ThreadFallbackReading
     /// Observation bookkeeping.
     private let registrar = ObservationRegistrar()
     /// The mode.
@@ -45,18 +58,23 @@ package final class ComposerModel: Observable {
     /// The submission state.
     private var storedPhase = ComposerPhase.editing
 
-    /// A composer of `room` in `mode`, sending through `sender`, for an account of `capabilities` (a full account's
-    /// unless said otherwise) in a room whose rules `rules` reads (none unless said otherwise).
+    /// A composer of `room` for the account of `own`, belonging to `timeline` and starting in its mode, sending through
+    /// `sender` with thread fallbacks from `fallback`, for an account of `capabilities` (a full account's unless said
+    /// otherwise) in a room whose rules `rules` reads (none unless said otherwise).
     package init(
-        room: RoomId, mode: ComposerMode = .new, sender: any MessageSending, names: any MentionNameLookup = NoMentionNames(),
-        capabilities: LiveCapabilities = LiveCapabilities(.member), rules: ComposerRoomRules = .notRead
+        room: RoomId, own: UserId, timeline: ThreadSelection, sender: any MessageSending, fallback: any ThreadFallbackReading,
+        names: any MentionNameLookup = NoMentionNames(), capabilities: LiveCapabilities = LiveCapabilities(.member),
+        rules: ComposerRoomRules = .notRead
     ) {
         self.room = room
+        self.own = own
+        self.timeline = timeline
         self.capabilities = capabilities
         self.rules = rules
         self.sender = sender
+        self.fallback = fallback
         self.names = names
-        storedMode = mode
+        storedMode = Self.restingMode(of: timeline)
     }
 
     /// What the composer will send.
@@ -71,6 +89,17 @@ package final class ComposerModel: Observable {
         return storedPhase
     }
 
+    /// The mode the composer rests in: its timeline's own.
+    package var restingMode: ComposerMode {
+        Self.restingMode(of: timeline)
+    }
+
+    /// Where a message sent now goes and what it answers: the mode's placement, or for an edit (which carries no file)
+    /// the timeline's own. Attachments sent with the composer take it.
+    package var placement: MessagePlacement {
+        storedMode.placement ?? restingMode.placement ?? .main
+    }
+
     /// Switches to replying, editing or a thread.
     package func setMode(_ mode: ComposerMode) {
         registrar.withMutation(of: self, keyPath: \.mode) {
@@ -78,12 +107,35 @@ package final class ComposerModel: Observable {
         }
     }
 
-    /// Escape: cancels a reply or an edit; a thread composer stays in its thread.
+    /// Reply in Thread from the main timeline, and W14.6's thread overlay: the next message starts or continues the thread
+    /// of `root`, as its plain thread form. A composer of another thread, and a root the thread rule rejects (`rooting`
+    /// `.related`: the event relates to another, so a thread may not start from it), stay as they are; it returns whether
+    /// the composer is now in the thread.
+    @discardableResult
+    package func beginThread(root: EventId, rooting: ThreadRooting) -> Bool {
+        switch (timeline, rooting) {
+        case (.thread(let own), _) where own == root:
+            setMode(.thread(root: root))
+            return true
+        case (.thread, _), (.main, .related):
+            return false
+        case (.main, .mayRoot):
+            setMode(.thread(root: root))
+            return true
+        }
+    }
+
+    /// Escape: cancels a reply, an edit or a thread started from the main timeline, back to the timeline's own mode; a
+    /// thread composer stays in its thread.
     package func cancelReplyOrEdit() {
+        setMode(restingMode)
+    }
+
+    /// An attachment-only send went out in the current mode: a reply or a thread started for one send is over.
+    package func finishAttachmentSend() {
         switch storedMode {
-        case .reply(_, .thread(let root)): setMode(.thread(root: root))
-        case .reply(_, .main), .edit: setMode(.new)
-        case .new, .thread: break
+        case .reply, .thread: setMode(restingMode)
+        case .new, .edit: break
         }
     }
 
@@ -100,6 +152,14 @@ package final class ComposerModel: Observable {
     /// Sends `draft` as text exactly as typed, the user having confirmed that an unknown command is text.
     package func sendAsText(_ draft: RichDocument) async -> ComposerOutcome {
         await submit(draft, as: .text, restoring: draft)
+    }
+
+    /// The mode a composer of `timeline` rests in.
+    private static func restingMode(of timeline: ThreadSelection) -> ComposerMode {
+        switch timeline {
+        case .main: .new
+        case .thread(let root): .thread(root: root)
+        }
     }
 
     /// The outcome of the room command `action`: kept with its refusal, or handed to the window.
@@ -123,7 +183,8 @@ package final class ComposerModel: Observable {
 
     /// The command of `document` in the current mode, submitted; the composer restores `draft` on failure. A send the
     /// account is not offered in this room (a guest's on a server before v1.2 in an encrypted room, N03) is kept; while
-    /// the room's encryption is unknown the send goes ahead and the server decides (DESIGN 3.8.5).
+    /// the room's encryption is unknown the send goes ahead and the server decides (DESIGN 3.8.5). A thread message's
+    /// fallback target is read while the phase is `preparing`, so a second Return in the meantime sends nothing.
     private func submit(_ document: RichDocument, as msgtype: TextMsgtype, restoring draft: RichDocument) async -> ComposerOutcome {
         guard case .editing = storedPhase else {
             return .busy
@@ -134,10 +195,18 @@ package final class ComposerModel: Observable {
             return .needsFullAccount(account.refusedAction(for: action))
         }
         let mode = storedMode
+        setPhase(.preparing)
+        let target: ThreadFallbackTarget =
+            switch mode.placement?.fallbackThread {
+            case .some(let root): await fallback.target(inThreadOf: root, in: room)
+            case .none: .root
+            }
         let send: SendRoomEventCommand
         do throws(CommandSubmitFailure) {
-            send = try ComposerContent.command(room: room, document: document, msgtype: msgtype, mode: mode, names: names)
+            send = try ComposerContent.command(
+                room: room, own: own, document: document, msgtype: msgtype, mode: mode, fallback: target, names: names)
         } catch {
+            setPhase(.editing)
             return .restored(draft, error)
         }
         setPhase(.submitting(send.transaction))
@@ -148,10 +217,8 @@ package final class ComposerModel: Observable {
             return .restored(draft, error)
         }
         setPhase(.editing)
-        switch mode {
-        case .reply(_, .main), .edit: setMode(.new)
-        case .reply(_, .thread(let root)): setMode(.thread(root: root))
-        case .new, .thread: break
+        if storedMode == mode {
+            setMode(restingMode)
         }
         return .sent(send.transaction)
     }
@@ -213,6 +280,8 @@ extension RoomRules {
 package enum ComposerPhase: Equatable {
     /// The user is typing.
     case editing
+    /// A send is being built: a thread message's fallback target is being read.
+    case preparing
     /// A send is being recorded in the inbox.
     case submitting(TransactionId)
 }
@@ -232,14 +301,18 @@ extension SendSubmitter: MessageSending {
     }
 }
 
-/// Builds the event content of a composer send (ES 1.8.6, 1.7.6): FabricRichText's outgoing text, then the relation
-/// of the composer's mode.
+/// Builds the event content of a composer send (ES 1.8.6, 1.7.6): FabricRichText's outgoing text without the sender in
+/// `m.mentions`, then the relation of the composer's mode from `MessageRelation`, the one builder text, media and
+/// stickers share.
 nonisolated package enum ComposerContent {
-    /// The send command of `document` as `msgtype` in `mode`.
+    /// The send command of `document` as `msgtype` in `mode`, sent by `own`: no `m.mentions.user_ids` (the message's,
+    /// an edit's `m.new_content`'s or an edit's outer one) names `own`, since outgoing messages cannot self-notify
+    /// (`mentions.md` 34 to 36). A thread message falls back to `fallback`, the latest event of its thread.
     package static func command(
-        room: RoomId, document: RichDocument, msgtype: TextMsgtype, mode: ComposerMode, names: some MentionNameLookup
+        room: RoomId, own: UserId, document: RichDocument, msgtype: TextMsgtype, mode: ComposerMode, fallback: ThreadFallbackTarget,
+        names: some MentionNameLookup
     ) throws(CommandSubmitFailure) -> SendRoomEventCommand {
-        let text = OutgoingText(draft: document, names: names)
+        let text = OutgoingText(draft: document, names: names).sent(by: own)
         let message = text.messageContent(msgtype).jsonValue()
         let transaction = TransactionId.generate()
         let eventType: EventType
@@ -248,45 +321,26 @@ nonisolated package enum ComposerContent {
         } catch {
             throw .storage(.constraint(ConstraintName(kind: .storeInvariant, detail: "m.room.message is not a valid event type")))
         }
+        let placement: MessagePlacement
         switch mode {
-        case .new:
-            return SendRoomEventCommand(room: room, transaction: transaction, eventType: eventType, content: object(message))
-        case .reply(let target, let thread):
-            var relation: [JSONObject.Member] = [JSONObject.Member(key: "m.in_reply_to", value: ["event_id": .string(target.rawValue)])]
-            if case .thread(let root) = thread {
-                relation += [
-                    JSONObject.Member(key: "rel_type", value: "m.thread"), JSONObject.Member(key: "event_id", value: .string(root.rawValue)),
-                    JSONObject.Member(key: "is_falling_back", value: false),
-                ]
-            }
-            return SendRoomEventCommand(
-                room: room, transaction: transaction, eventType: eventType,
-                content: adding(relation: JSONObject(members: relation), to: message), target: .event(target), thread: sendThread(thread))
-        case .thread(let root):
-            let relation = JSONObject(members: [
-                JSONObject.Member(key: "rel_type", value: "m.thread"), JSONObject.Member(key: "event_id", value: .string(root.rawValue)),
-                JSONObject.Member(key: "is_falling_back", value: true),
-                JSONObject.Member(key: "m.in_reply_to", value: ["event_id": .string(root.rawValue)]),
-            ])
-            return SendRoomEventCommand(
-                room: room, transaction: transaction, eventType: eventType, content: adding(relation: relation, to: message),
-                thread: .thread(root: root))
         case .edit(let target, let previous):
             let outer = revisionMentions(text.mentions, beyond: previous)
             return SendRoomEventCommand(
                 room: room, transaction: transaction, eventType: eventType, content: edit(of: target, replacing: message, mentioning: outer),
                 kind: .edit, target: .event(target))
+        case .new: placement = .main
+        case .thread(let root): placement = .thread(root: root)
+        case .reply(let target, let thread): placement = .reply(to: target, thread)
         }
+        let relation = placement.relation(fallback: fallback)
+        return SendRoomEventCommand(
+            room: room, transaction: transaction, eventType: eventType, content: relation.applied(to: object(message)), target: relation.target,
+            thread: relation.sendThread)
     }
 
     /// The members of a JSON object value (an empty object for any other value, which `jsonValue()` never returns).
     private static func object(_ value: JSONValue) -> JSONObject {
         if case .object(let object) = value { object } else { JSONObject(members: []) }
-    }
-
-    /// `message` with `m.relates_to` set to `relation`.
-    private static func adding(relation: JSONObject, to message: JSONValue) -> JSONObject {
-        JSONObject(members: object(message).members.filter { $0.key != "m.relates_to" } + [JSONObject.Member(key: "m.relates_to", value: .object(relation))])
     }
 
     /// The edit content of `target`: the fallback body with `* `, `m.new_content` the new message with the full
@@ -320,13 +374,5 @@ nonisolated package enum ComposerContent {
             case (true?, .present), (false?, _), (nil, _): nil
             }
         return MentionsContent(userIds: added.isEmpty ? nil : added, room: room)
-    }
-
-    /// The send timeline of a thread selection.
-    private static func sendThread(_ thread: ThreadSelection) -> SendThread {
-        switch thread {
-        case .main: .main
-        case .thread(let root): .thread(root: root)
-        }
     }
 }

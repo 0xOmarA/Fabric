@@ -1,6 +1,7 @@
 package import FabricCore
 
-/// Plain text of a document for notifications, previews, accessibility, the search index and export (ES 1.7.5).
+/// Plain text of a document for notifications, previews, accessibility, the search index, export and the outgoing
+/// `body` (ES 1.7.5).
 ///
 /// Every surface reads the same lines, rendered once from the document; purposes differ only by what the
 /// table of ES 1.7.5 says: the words they insert for spoilers and structure, the markers export writes, and
@@ -34,7 +35,7 @@ package enum PlainProjection {
                 GraphemeTruncation.truncate(oneLine(lines), to: notificationLimit)
             case .preview:
                 GraphemeTruncation.truncate(oneLine(Array(nonEmpty(lines).prefix(2))), to: previewLimit)
-            case .accessibility, .searchIndex, .export:
+            case .accessibility, .searchIndex, .export, .outgoingBody:
                 lines.joined(separator: "\n")
             }
         return UserText(text)
@@ -72,7 +73,7 @@ private struct LineRenderer<Names: MentionNameLookup> {
     /// The lines of `blocks`; export separates blocks with a blank line.
     func lines(of blocks: [RichBlock]) -> [String] {
         blocks.enumerated().flatMap { index, block -> [String] in
-            let separator: [String] = index > 0 && purpose == .export ? [""] : []
+            let separator: [String] = index > 0 && purpose.writesStructure ? [""] : []
             return separator + lines(of: block)
         }
     }
@@ -85,14 +86,14 @@ private struct LineRenderer<Names: MentionNameLookup> {
         case .quote(let blocks):
             let inner = lines(of: blocks)
             return switch purpose {
-            case .export: inner.map { $0.isEmpty ? ">" : "> " + $0 }
+            case .export, .outgoingBody: inner.map { $0.isEmpty ? ">" : "> " + $0 }
             case .accessibility(let words): [words.quote] + inner
             case .notification, .preview, .searchIndex: inner
             }
         case .codeBlock(let language, let code):
             let codeLines = split(code.revealForDisplay())
             return switch purpose {
-            case .export: ["```" + Self.fenceLabel(language)] + codeLines + ["```"]
+            case .export, .outgoingBody: ["```" + Self.fenceLabel(language)] + codeLines + ["```"]
             case .accessibility(let words): [words.codeBlock] + codeLines
             case .notification, .preview, .searchIndex: codeLines
             }
@@ -110,7 +111,7 @@ private struct LineRenderer<Names: MentionNameLookup> {
         case .details(let summary, let body):
             return split(text(of: summary)) + lines(of: body)
         case .rule:
-            return purpose == .export ? ["---"] : []
+            return purpose.writesStructure ? ["---"] : []
         case .maths(let source, _):
             return split(source.revealForDisplay())
         }
@@ -120,7 +121,7 @@ private struct LineRenderer<Names: MentionNameLookup> {
     private func listItem(_ item: [RichBlock], style: ListStyle, offset: Int) -> [String] {
         let inner = lines(of: item)
         switch purpose {
-        case .export:
+        case .export, .outgoingBody:
             let marker =
                 switch style {
                 case .bulleted: "- "
@@ -151,18 +152,19 @@ private struct LineRenderer<Names: MentionNameLookup> {
             return text(of: children)
         case .link(let target, let children):
             let visible = text(of: children)
-            guard purpose == .export, target.disclosure == .destinationDiffers || LinkScanner.wholeTextLink(visible) == nil
+            guard purpose.writesStructure, target.disclosure == .destinationDiffers || LinkScanner.wholeTextLink(visible) == nil
             else {
                 return visible
             }
             return visible.isEmpty ? target.url.rawValue : "\(visible) (\(target.url.rawValue))"
         case .mention(let target, let children, _):
             return mention(target, visible: text(of: children))
-        case .spoiler(_, let children):
+        case .spoiler(let reason, let children):
             return switch purpose {
             case .notification(let words), .preview(let words): words.spoiler
             case .accessibility(let words): words.hiddenSpoiler
             case .searchIndex, .export: text(of: children)
+            case .outgoingBody: SpoilerFallback.text(for: reason)
             }
         case .inlineImage(_, let alt, _):
             return alt.revealForDisplay()
