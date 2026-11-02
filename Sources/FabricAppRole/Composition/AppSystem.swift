@@ -25,7 +25,7 @@ package import Foundation
 /// | registrar | `ServiceManagementRegistration` and `RunningProcessProbe` (unless `--no-agent-registration`) | skipped |
 ///
 /// ```swift
-/// let system = try AppSystem.production(options: options, bundle: .main)
+/// let system = try AppSystem.production(options: options, bundle: .main, presenter: presenter, time: time)
 /// let process = try await AppProcess.open(system)
 /// ```
 nonisolated package struct AppSystem: Sendable {
@@ -89,10 +89,12 @@ nonisolated package struct AppSystem: Sendable {
         self.syncJitter = syncJitter
     }
 
-    /// The parts of the running bundle under `options`; `presenter` is the bundle's one notification presenter, created
-    /// by the role's entry point before `finishLaunching` so its response delegate is installed in time.
+    /// The parts of the running bundle under `options` on the role's clocks `time` (the system's, chosen once by the
+    /// role's entry point, which hands the same `TimeSource` to `InterfaceParts`); `presenter` is the bundle's one
+    /// notification presenter, created by the role's entry point before `finishLaunching` so its response delegate is
+    /// installed in time.
     package static func production(
-        options: AppLaunchOptions, bundle: Bundle, presenter: UserNotificationPresenter
+        options: AppLaunchOptions, bundle: Bundle, presenter: UserNotificationPresenter, time: TimeSource
     ) throws(AppCompositionFailure) -> AppSystem {
         let paths: FabricPaths
         do {
@@ -115,8 +117,8 @@ nonisolated package struct AppSystem: Sendable {
         return AppSystem(
             paths: paths, namespace: options.namespace, keychain: SystemKeychain(), transport: systemTransport(appVersion: version), presenter: presenter,
             platformSignals: DistributedProcessSignals(), systemEvents: WorkspaceSystemEvents(), inputIdle: SystemInputIdle(), host: HostIdentity(),
-            build: build, probe: RunningProcessProbe(), registration: registration, migrations: .current, time: .system, syncJitter: .random,
-            location: CoreLocationSource(time: .system))
+            build: build, probe: RunningProcessProbe(), registration: registration, migrations: .current, time: time, syncJitter: .random,
+            location: CoreLocationSource(time: time))
     }
 }
 

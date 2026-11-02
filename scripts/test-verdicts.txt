@@ -233,7 +233,7 @@ FabricNotifyTests.FinalSegmentFootprintTests/finalSegmentRankingHoldsViewsNotEva
 FabricNotifyTests.FinalSegmentFootprintTests/finalSegmentRankingKeepsOnlyCandidatesThatMayTakeASlot | footprint-reading | e15803ce | pending U-NOTIFY
 FabricNotifyTests.LedgerChildProcess/childRunsUntilItsCrashPointKillsIt | dead-support | c9e0ee7a | retired
 FabricNotifyTests.RingLedgerTests/lateKeyRingAfterItsPlaceholderEndsFromTheInvitesReceipt | wall-clock-wait | e15803ce | pending U-NOTIFY
-FabricPlatformTests.BundleBuildReaderTests/watchNoticesARemovedAndReplacedBundle | wall-clock-wait | e15803ce | pending C-APP
+FabricPlatformTests.BundleBuildReaderTests/watchNoticesARemovedAndReplacedBundle | wall-clock-wait | e15803ce | replaced-by FabricPlatformTests.BundleBuildReaderTests/plistWatchRetriesOnceAfterExactlyOneSecondOfManualTime
 FabricPlatformTests.LogExportTests/logExportStreamsBothProcessesAndScansSecrets | wall-clock-wait | e15803ce | pending U-MISC
 FabricPresentationTests.RoomPreviewModelTests/failedPollKeepsTheEventsAndTriesAgainAfterAPause | scheduler-race | 996ba622 | replaced-by FabricPresentationTests.RoomPreviewModelTests/failedPollShowsTheKeptEventsWhileItsGrowingPauseRunsOnTheManualClock
 FabricPresentationTests.SessionModelTests/confirmedRemovalHandsOneConsentForTheAccountToTheJournal | wall-clock-wait | e15803ce | replaced-by FabricPresentationTests.ManualCustodySessionModelTests/confirmedRemovalOnManualCustodyHandsTheJournalOneConsentForTheAccount
