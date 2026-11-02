@@ -1,3 +1,4 @@
+import FabricCore
 import FabricJSON
 import FabricMCPRelay
 import Foundation
@@ -34,29 +35,31 @@ struct InFlight: Sendable {
     let stop: CancelSignal
 }
 
-/// A one-shot signal that ends a piece of connection work: a request the client cancelled, a stream torn down.
+/// A one-shot signal that ends a piece of connection work: a request the client cancelled, a stream torn down. The
+/// wait for it is a tracked stream and the race a tracked group in the caller's activity (backbone 3.7).
 struct CancelSignal: Sendable {
     /// Fires once.
-    let stream: AsyncStream<Void>
+    let stream: TrackedStream<Void>
     /// Producer of `stream`.
-    private let continuation: AsyncStream<Void>.Continuation
+    private let continuation: TrackedStream<Void>.Continuation
 
     /// A signal not yet fired.
     init() {
-        (stream, continuation) = AsyncStream.makeStream(of: Void.self)
+        let pair = TrackedStream<Void>.makeStream()
+        (stream, continuation) = (pair.stream, pair.continuation)
     }
 
     /// Fires the signal.
     func fire() {
-        continuation.yield()
+        continuation.yield(())
         continuation.finish()
     }
 
     /// Runs `body`, cancelling it when the signal fires first; `nil` when it was cancelled.
     func race<Result: Sendable>(_ body: @escaping @Sendable () async -> Result) async -> Result? {
-        await withTaskGroup(of: Result?.self) { group in
-            group.addTask { await body() }
-            group.addTask { [stream] in
+        await withTrackedTaskGroup(in: Activity.current, of: Result?.self) { group in
+            group.addTask("mcp.work.body") { await body() }
+            group.addTask("mcp.work.cancel") { [stream] in
                 for await _ in stream {
                     break
                 }
@@ -92,7 +95,7 @@ struct PendingElicitation: Sendable {
     /// The `tools/call` it belongs to.
     let request: RPCID
     /// Resumed with the client's answer, or a cancel.
-    let answer: CheckedContinuation<ElicitationAnswer, Never>
+    let answer: TrackedResumer<ElicitationAnswer, Never>
 }
 
 /// The client's answer to one `elicitation/create`.
