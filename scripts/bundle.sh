@@ -407,10 +407,10 @@ app_icon "$APP" || fail "the icon step failed"
 app_localisation "$APP" || fail "the localisation step failed"
 cp "$REPO_ROOT/Packaging/Sounds/fabric-ring.caf" "$APP/Contents/Resources/Sounds/" || fail "cannot copy the ring sound"
 render_agent_plist "$APP/Contents/Library/LaunchAgents/$IDENTIFIER.agent.plist" "$IDENTIFIER"
-if [[ "$SUITE" != platform ]]; then
-    app_copy_webrtc "$APP" || fail "copying WebRTC failed"
-    app_check_linkage "$APP" || fail "the linkage check failed"
-fi
+# Every bundle carries WebRTC, the platform suite's too: its probe links FabricUI for the glass probe shell, and FabricUI
+# links WebRTC through FabricCallMedia (CR-W14-56).
+app_copy_webrtc "$APP" || fail "copying WebRTC failed"
+app_check_linkage "$APP" || fail "the linkage check failed"
 app_check_production_plist "$APP" || fail "the production Info.plist check failed"
 
 # 4. Sign inside out and verify (backbone 1.4; PN 1.2.2; ES 1.12 steps 7 and 8).

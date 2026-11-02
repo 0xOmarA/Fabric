@@ -168,7 +168,7 @@ struct GlassRun {
         var widths: [String] = []
         for width in [760, 1100, 1440, 1680] {
             let facts = try await shell.perform("resize", argument: String(width))
-            widths.append("\(width): \(facts.frame("searchField").map { String(Double($0.width)) } ?? "none")")
+            widths.append("\(width): \(facts.frame("searchField").map { String(Double($0.width)) } ?? "none") (asked \(facts.values["searchPreferred"] ?? "none"))")
         }
         _ = try await shell.perform("resize", argument: "1440")
         answers.append(ProbeAnswer.searchWidths(widths))
@@ -261,7 +261,8 @@ struct ProbeAnswer: Codable, Equatable {
         let expected = ["760": 289.0, "1100": 418, "1440": 547, "1680": 640]
         let within = readings.allSatisfy { reading in
             let parts = reading.split(separator: ":").map { $0.trimmingCharacters(in: .whitespaces) }
-            guard parts.count == 2, let target = expected[parts[0]], let width = Double(parts[1]) else {
+            let measured = parts.count == 2 ? parts[1].split(separator: " ").first.map(String.init) : nil
+            guard parts.count == 2, let target = expected[parts[0]], let width = measured.flatMap(Double.init) else {
                 return false
             }
             return abs(width - target) <= 1

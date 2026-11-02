@@ -263,6 +263,7 @@ final class GlassShell: NSObject, NSToolbarDelegate {
         case .settle(let expectations):
             condition = { [weak self] in self.map { shell in expectations.allSatisfy(shell.holds) } ?? false }
         case .resize(let width):
+            search.preferredWidthForSearchField = FabricMetric.searchFieldWidth(windowWidth: width)
             var frame = window.frame
             frame.origin.x += (frame.width - width) / 2
             frame.size.width = width
@@ -347,6 +348,7 @@ final class GlassShell: NSObject, NSToolbarDelegate {
         values["pills.second"] = (pills.contentView?.subviews.last).map(frameText)
         values["rows"] = rows.map(frameText).joined(separator: ";")
         values["searchField"] = frameText(search.searchField)
+        values["searchPreferred"] = String(Double(search.preferredWidthForSearchField))
         values["corner"] = frameText(cornerProbe)
         values["cornerBackdrop"] = String(Self.backdropColour.hex, radix: 16)
         values["cornerRadii"] = CornerProbeGlass.radii.map { String(Double($0)) }.joined(separator: ",")

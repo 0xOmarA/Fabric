@@ -23,10 +23,14 @@ enum SignalWait {
     }
 
     /// `ready`'s first value, asked at once and after every change of `watched` (a file or a folder that exists); nil
-    /// when the process `pid` exits first or is gone already.
+    /// when the process `pid` exits first. A process that is gone already (or never started: LaunchServices reports
+    /// pid -1 for an application that could not launch) gets one look at `ready` and no wait.
     static func until<Value>(
         _ watched: URL, orExitOf pid: Int32, _ ready: () throws(PlatformCheckError) -> Value?
     ) async throws(PlatformCheckError) -> Value? {
+        guard pid > 0, Processes.isAlive(pid) else {
+            return try ready()
+        }
         let descriptor: FileDescriptor
         do {
             descriptor = try FileDescriptor.open(FilePath(watched.path(percentEncoded: false)), .readOnly, options: [.eventOnly])
