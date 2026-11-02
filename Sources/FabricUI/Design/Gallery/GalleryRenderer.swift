@@ -1,11 +1,15 @@
 package import AppKit
+internal import CoreImage
 package import Foundation
 
 /// Renders the component gallery offscreen (DESIGN.md 5.4): each sheet in a window that is never ordered onto the
-/// screen, drawn with `cacheDisplay(in:to:)` into a 2x bitmap, converted to sRGB and written as a PNG with a sidecar
-/// JSON beside it. Nothing reads the screen and nothing asks for a permission.
+/// screen, drawn with `cacheDisplay(in:to:)` into a bitmap made at an explicit pixel size (scale 2) in sRGB, and
+/// written as a PNG with a sidecar JSON beside it. Nothing reads the screen, the display's backing scale or its colour
+/// space, and nothing asks for a permission.
 ///
-/// Files are named as the render matrix names them:
+/// A render has three steps, so tests take only the ones they check: `sidecar(of:appearance:)` lays a sheet out and
+/// describes it without drawing; `draw(_:appearance:)` also draws it into memory; `write(_:into:)` encodes a drawing
+/// and writes its files. Files are named as the render matrix names them:
 /// `<folder>/gallery/<sheet>.<appearance>.<contrast>.<width>x<height>.png` and `.json`.
 ///
 /// ```swift
@@ -21,6 +25,8 @@ package enum GalleryRenderer {
     package static let padding: CGFloat = 12
     /// The height of a cell's caption.
     package static let captionHeight: CGFloat = 16
+    /// Pixels per point of every render (DESIGN.md 5.4): fixed, so a render is the same on every display.
+    package static let scale = 2
 
     /// Renders every sheet in every appearance into `folder`, returning what was written.
     package static func renderAll(into folder: URL) throws(GalleryRenderError) -> [GalleryRender] {
@@ -39,8 +45,110 @@ package enum GalleryRenderer {
         DisplayOptions(contrast: appearance.isHighContrast ? .increased : .standard)
     }
 
-    /// Renders `sheet` in `appearance` into `folder`.
+    /// Renders `sheet` in `appearance` into `folder`: drawn, then written.
     package static func render(_ sheet: GallerySheet, appearance: DesignAppearance, into folder: URL) throws(GalleryRenderError) -> GalleryRender {
+        try write(draw(sheet, appearance: appearance), into: folder)
+    }
+
+    /// The sidecar of `sheet` laid out in `appearance`, with nothing drawn: the cells, their frames and every view's
+    /// recorded state, as a render would write them.
+    package static func sidecar(of sheet: GallerySheet, appearance: DesignAppearance) throws(GalleryRenderError) -> GallerySidecar {
+        try withSheet(sheet, appearance: appearance) { placed throws(GalleryRenderError) in placed.sidecar }
+    }
+
+    /// `sheet` laid out and drawn in `appearance`, in memory: its sidecar and its bitmap, nothing encoded or written.
+    package static func draw(_ sheet: GallerySheet, appearance: DesignAppearance) throws(GalleryRenderError) -> GalleryDrawing {
+        try withSheet(sheet, appearance: appearance) { placed throws(GalleryRenderError) in
+            GalleryDrawing(sheet: sheet, appearance: appearance, sidecar: placed.sidecar, bitmap: try bitmap(of: placed.view))
+        }
+    }
+
+    /// `sheet` laid out in `appearance` with only `band` of it drawn, in memory: a test that checks every cell's pixels
+    /// draws a sheet a band at a time, so no one step draws more than `GalleryBand.maximumHeight` points of it. Throws
+    /// `noSuchBand` when the sheet has fewer bands.
+    ///
+    /// `cacheDisplay(in:to:)` runs the drawing of every visible view of the sheet, clipped to the rectangle, so before
+    /// drawing, the sheet's backgrounds, captions and components that lie wholly outside the band are hidden (after
+    /// the sidecar is taken): the step then draws the band's cells only. Nothing of a cell draws outside it, and a row
+    /// ends a padding above the next, so the band's pixels are the whole drawing's.
+    package static func draw(_ sheet: GallerySheet, appearance: DesignAppearance, band: GalleryBand) throws(GalleryRenderError) -> GalleryBandDrawing {
+        try withSheet(sheet, appearance: appearance) { placed throws(GalleryRenderError) in
+            guard let region = band.region(in: placed.sidecar) else {
+                throw .noSuchBand(band.index)
+            }
+            return try bandDrawing(of: placed, sheet: sheet, appearance: appearance, band: band, region: region)
+        }
+    }
+
+    /// `band` of `sheet` laid out once in `appearance` and drawn twice: first with every view of the sheet visible,
+    /// clipped to the band (the rows of the whole sheet's drawing), then with the views outside the band hidden, as
+    /// `draw(_:appearance:band:)` draws it. A test compares the two to show that hiding the rest of the sheet changes
+    /// none of the band's pixels, without paying for a drawing of the whole sheet. Throws `noSuchBand` when the sheet
+    /// has fewer bands.
+    package static func drawBandBothWays(_ sheet: GallerySheet, appearance: DesignAppearance, band: GalleryBand) throws(GalleryRenderError) -> GalleryBandComparison {
+        try withSheet(sheet, appearance: appearance) { placed throws(GalleryRenderError) in
+            guard let region = band.region(in: placed.sidecar) else {
+                throw .noSuchBand(band.index)
+            }
+            let everyView = try bitmap(of: placed.view, in: region)
+            let drawing = try bandDrawing(of: placed, sheet: sheet, appearance: appearance, band: band, region: region)
+            return GalleryBandComparison(band: drawing, everyView: everyView)
+        }
+    }
+
+    /// `region` (`band`'s rectangle) of the placed sheet drawn with the sheet's backgrounds, captions and components
+    /// that lie wholly outside it hidden, the one band drawing both `draw(_:appearance:band:)` and
+    /// `drawBandBothWays(_:appearance:band:)` make.
+    private static func bandDrawing(
+        of placed: PlacedSheet, sheet: GallerySheet, appearance: DesignAppearance, band: GalleryBand, region: CGRect
+    ) throws(GalleryRenderError) -> GalleryBandDrawing {
+        for view in placed.view.subviews where !view.frame.intersects(region) {
+            view.isHidden = true
+        }
+        return GalleryBandDrawing(sheet: sheet, appearance: appearance, sidecar: placed.sidecar, band: band, region: region, bitmap: try bitmap(of: placed.view, in: region))
+    }
+
+    /// Encodes `drawing` as a PNG and writes it with its sidecar under `folder/gallery/`.
+    package static func write(_ drawing: GalleryDrawing, into folder: URL) throws(GalleryRenderError) -> GalleryRender {
+        guard let data = drawing.bitmap.representation(using: .png, properties: [:]) else {
+            throw .bitmap
+        }
+        let directory = folder.appending(path: "gallery", directoryHint: .isDirectory)
+        let png = directory.appending(path: drawing.fileName + ".png")
+        let sidecarURL = directory.appending(path: drawing.fileName + ".json")
+        do {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            try data.write(to: png)
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+            try encoder.encode(drawing.sidecar).write(to: sidecarURL)
+        } catch {
+            throw .write(png.path(percentEncoded: false), String(describing: error))
+        }
+        return GalleryRender(sheet: drawing.sheet, appearance: drawing.appearance, png: png, sidecarURL: sidecarURL, sidecar: drawing.sidecar, bitmap: drawing.bitmap)
+    }
+
+    /// Lays `sheet` out in `appearance` in a borderless window that is never ordered in, made ready for caching
+    /// (`OffscreenLabels`, `OffscreenGlass`) so its sidecar records what a render draws, and hands it to `body`; the
+    /// window is closed afterwards whatever `body` did. It all runs in its own autorelease pool: a sheet's window,
+    /// views and drawing buffers (tens of megabytes at scale 2) go when the step ends, not when the caller's run loop
+    /// next drains, so a run of renders on the main actor does not pile them up.
+    private static func withSheet<Value>(
+        _ sheet: GallerySheet, appearance: DesignAppearance, _ body: (PlacedSheet) throws(GalleryRenderError) -> Value
+    ) throws(GalleryRenderError) -> Value {
+        try autoreleasepool { () -> Result<Value, GalleryRenderError> in
+            do throws(GalleryRenderError) {
+                return .success(try placed(sheet, appearance: appearance, body))
+            } catch {
+                return .failure(error)
+            }
+        }.get()
+    }
+
+    /// The body of `withSheet(_:appearance:_:)`, inside its autorelease pool.
+    private static func placed<Value>(
+        _ sheet: GallerySheet, appearance: DesignAppearance, _ body: (PlacedSheet) throws(GalleryRenderError) -> Value
+    ) throws(GalleryRenderError) -> Value {
         let options = options(for: appearance)
         let cells = ComponentGallery.cells(of: sheet, appearance: appearance, options: options)
         let layout = SheetLayout(cells: cells, width: sheetWidth, cellWidth: cellWidth, padding: padding, captionHeight: captionHeight)
@@ -49,6 +157,10 @@ package enum GalleryRenderer {
         window.isReleasedWhenClosed = false
         window.appearance = appearance.appearance
         window.contentView = sheetView
+        defer {
+            window.contentView = nil
+            window.close()
+        }
         for (cell, frame) in zip(cells, layout.cellFrames) {
             sheetView.add(cell, in: frame)
         }
@@ -57,69 +169,171 @@ package enum GalleryRenderer {
         for cell in cells {
             cell.view.layoutSubtreeIfNeeded()
         }
+        OffscreenLabels.prepareForCaching(sheetView)
+        OffscreenGlass.prepareForCaching(sheetView)
         sheetView.displayIfNeeded()
         guard !window.isVisible else {
             throw .windowShown
         }
-        let bitmap = try snapshot(sheetView)
-        let name = "\(sheet.rawValue).\(appearance.isDark ? "dark" : "light").\(appearance.isHighContrast ? "high" : "standard")"
-            + ".\(Int(layout.size.width))x\(Int(layout.size.height))"
-        let directory = folder.appending(path: "gallery", directoryHint: .isDirectory)
-        let png = directory.appending(path: name + ".png")
-        let sidecarURL = directory.appending(path: name + ".json")
         let sidecar = GallerySidecar(
-            sheet: sheet.rawValue, appearance: appearance.rawValue, options: GallerySidecar.Options(options), scale: bitmap.rep.pixelsWide / max(1, Int(layout.size.width)),
+            sheet: sheet.rawValue, appearance: appearance.rawValue, options: GallerySidecar.Options(options), scale: scale,
             size: GallerySidecar.Size(layout.size), cells: zip(cells, layout.cellFrames).map { cell, frame in
                 GallerySidecar.Cell(state: cell.state, frame: GallerySidecar.Frame(frame), views: GallerySidecar.views(in: cell.view, root: sheetView, appearance: appearance))
             })
-        do {
-            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-            try bitmap.png.write(to: png)
-            let encoder = JSONEncoder()
-            encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-            try encoder.encode(sidecar).write(to: sidecarURL)
-        } catch {
-            throw .write(png.path(percentEncoded: false), String(describing: error))
-        }
-        window.contentView = nil
-        window.close()
-        return GalleryRender(sheet: sheet, appearance: appearance, png: png, sidecarURL: sidecarURL, sidecar: sidecar, bitmap: bitmap.rep)
+        return try body(PlacedSheet(view: sheetView, sidecar: sidecar))
     }
 
-    /// Draws `view` into a bitmap at the window's backing scale (2 on this Mac's Retina display) and converts it to
-    /// sRGB.
-    private static func snapshot(_ view: NSView) throws(GalleryRenderError) -> RenderedBitmap {
-        let srgb = try bitmap(of: view)
-        guard let png = srgb.representation(using: .png, properties: [:]) else {
-            throw .bitmap
-        }
-        return RenderedBitmap(rep: srgb, png: png)
-    }
-
-    /// `view` cached into a bitmap at its window's backing scale and converted to sRGB, with AppKit's labels made ready
-    /// first so their text draws once (`OffscreenLabels`) and label roles on glass drawn at full opacity
-    /// (`OffscreenGlass`), as DESIGN.md 5.4 makes every render.
+    /// `view` drawn into a new bitmap of `scale` pixels per point in sRGB, starting transparent, with AppKit's labels
+    /// made ready first so their text draws once (`OffscreenLabels`) and label roles on glass drawn at full opacity
+    /// (`OffscreenGlass`), as DESIGN.md 5.4 makes every render. The bitmap's size and colour space never depend on the
+    /// display, and AppKit converts every colour into sRGB as it draws, so no whole-image conversion follows.
     package static func bitmap(of view: NSView) throws(GalleryRenderError) -> NSBitmapImageRep {
-        guard let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else {
-            throw .bitmap
-        }
+        try bitmap(of: view, in: view.bounds)
+    }
+
+    /// `rect` of `view` (in its coordinates) drawn as `bitmap(of:)` draws a whole view.
+    private static func bitmap(of view: NSView, in rect: CGRect) throws(GalleryRenderError) -> NSBitmapImageRep {
+        let rep = try blankBitmap(size: rect.size)
         OffscreenLabels.prepareForCaching(view)
         OffscreenGlass.prepareForCaching(view)
-        view.cacheDisplay(in: view.bounds, to: rep)
-        guard let srgb = rep.converting(to: .sRGB, renderingIntent: .default) else {
+        view.cacheDisplay(in: rect, to: rep)
+        return rep
+    }
+
+    /// A transparent bitmap `size` points large at `scale` pixels per point, for `cacheDisplay(in:to:)`: its pixel size
+    /// is the caller's, never the display's backing scale.
+    package static func blankBitmap(size: CGSize) throws(GalleryRenderError) -> NSBitmapImageRep {
+        let rep = try blankBitmap(pixelsWide: Int((size.width * CGFloat(scale)).rounded(.up)), pixelsHigh: Int((size.height * CGFloat(scale)).rounded(.up)))
+        rep.size = size
+        return rep
+    }
+
+    /// The Core Image context blank bitmaps come from: one per process, on the CPU (a clear image needs no GPU, and
+    /// none is set up for it), without colour management.
+    private nonisolated static let blankContext = CIContext(options: [.workingColorSpace: NSNull(), .outputColorSpace: NSNull(), .useSoftwareRenderer: true])
+
+    /// A transparent bitmap of exactly `pixelsWide` by `pixelsHigh` pixels, 8-bit RGBA with premultiplied alpha last,
+    /// tagged sRGB, so whatever draws into it is converted into sRGB as it draws. Its pixels come from Core Image
+    /// without colour management (a clear image needs none), which is the one way to make an empty bitmap of a chosen
+    /// layout without raw pointers.
+    nonisolated package static func blankBitmap(pixelsWide: Int, pixelsHigh: Int) throws(GalleryRenderError) -> NSBitmapImageRep {
+        guard pixelsWide > 0, pixelsHigh > 0, let srgb = CGColorSpace(name: CGColorSpace.sRGB) else {
             throw .bitmap
         }
-        return srgb
+        let clear = CIImage(color: .clear).cropped(to: CGRect(x: 0, y: 0, width: pixelsWide, height: pixelsHigh))
+        guard let pixels = blankContext.createCGImage(clear, from: clear.extent, format: .RGBA8, colorSpace: srgb) else {
+            throw .bitmap
+        }
+        return NSBitmapImageRep(cgImage: pixels)
     }
 }
 
-/// A bitmap and its PNG data.
+/// A sheet laid out in its offscreen window, for the duration of one render step.
 @MainActor
-private struct RenderedBitmap {
-    /// The sRGB bitmap.
-    let rep: NSBitmapImageRep
-    /// The PNG.
-    let png: Data
+private struct PlacedSheet {
+    /// The sheet's view, in its window.
+    let view: NSView
+    /// What the sheet holds, as a render records it.
+    let sidecar: GallerySidecar
+}
+
+/// One sheet drawn in memory: what `GalleryRenderer.write(_:into:)` encodes, and what render tests read without
+/// touching the disk.
+@MainActor
+package struct GalleryDrawing {
+    /// The sheet.
+    package let sheet: GallerySheet
+    /// The appearance.
+    package let appearance: DesignAppearance
+    /// The sheet's sidecar.
+    package let sidecar: GallerySidecar
+    /// The drawn sRGB bitmap, `GalleryRenderer.scale` pixels per point.
+    package let bitmap: NSBitmapImageRep
+
+    /// The file name both files share, without extension: `<sheet>.<light|dark>.<standard|high>.<width>x<height>`.
+    package var fileName: String {
+        "\(sheet.rawValue).\(appearance.isDark ? "dark" : "light").\(appearance.isHighContrast ? "high" : "standard")"
+            + ".\(Int(sidecar.size.width))x\(Int(sidecar.size.height))"
+    }
+}
+
+/// One of the parts a sheet is drawn in by `GalleryRenderer.draw(_:appearance:band:)`: whole rows of cells, top to
+/// bottom, each band as many rows as fit in `maximumHeight`, so every cell lies wholly in one band and no band's
+/// drawing is more than 1,200 pixel rows of the sheet (a single row taller than that is a band of its own).
+nonisolated package struct GalleryBand: Sendable, Hashable, CustomStringConvertible {
+    /// The tallest a band of more than one row is, in points: at scale 2 a band of the 960 pt sheet is then at most
+    /// 1920 x 1200 pixels, which one test case draws well inside its time.
+    package static let maximumHeight: Double = 600
+
+    /// The band's place, 0 at the sheet's top.
+    package let index: Int
+
+    /// The band at `index` from the sheet's top; nothing for a negative index.
+    package init?(index: Int) {
+        guard index >= 0 else {
+            return nil
+        }
+        self.index = index
+    }
+
+    /// The band for test reports.
+    package var description: String {
+        "band \(index)"
+    }
+
+    /// This band's rectangle in the sheet `sidecar` describes, in whole points with y down; nothing when the sheet has
+    /// fewer bands.
+    package func region(in sidecar: GallerySidecar) -> CGRect? {
+        let regions = Self.regions(in: sidecar)
+        return regions.indices.contains(index) ? regions[index] : nil
+    }
+
+    /// Every band of the sheet `sidecar` describes, top first: the sheet cut at row tops (rounded down to whole points;
+    /// rows are a padding apart, so no cell of the row above reaches its cut), each cut the lowest row top within
+    /// `maximumHeight` of the band's top, or the next row top when even that is further; the last band ends at the
+    /// sheet's bottom. Together they cover the sheet without overlapping.
+    package static func regions(in sidecar: GallerySidecar) -> [CGRect] {
+        let height = sidecar.size.height
+        let tops = Set(sidecar.cells.map { $0.frame.y.rounded(.down) }).sorted()
+        var cuts: [Double] = [0]
+        var top = 0.0
+        while height - top > maximumHeight {
+            let below = tops.filter { $0 > top && $0 < height }
+            guard let next = below.last(where: { $0 - top <= maximumHeight }) ?? below.first else {
+                break
+            }
+            cuts.append(next)
+            top = next
+        }
+        cuts.append(height)
+        return zip(cuts, cuts.dropFirst()).map { upper, lower in CGRect(x: 0, y: upper, width: sidecar.size.width, height: lower - upper) }
+    }
+}
+
+/// One band of a sheet drawn in memory, with the whole sheet's sidecar; never written to disk.
+@MainActor
+package struct GalleryBandDrawing {
+    /// The sheet.
+    package let sheet: GallerySheet
+    /// The appearance.
+    package let appearance: DesignAppearance
+    /// The whole sheet's sidecar.
+    package let sidecar: GallerySidecar
+    /// The band drawn.
+    package let band: GalleryBand
+    /// The band's rectangle in the sheet, in points with y down; the bitmap's top left pixel is its origin.
+    package let region: CGRect
+    /// The band drawn in sRGB, `GalleryRenderer.scale` pixels per point.
+    package let bitmap: NSBitmapImageRep
+}
+
+/// One band drawn both ways by `GalleryRenderer.drawBandBothWays(_:appearance:band:)`.
+@MainActor
+package struct GalleryBandComparison {
+    /// The band drawn with the sheet's views outside it hidden, as `GalleryRenderer.draw(_:appearance:band:)` draws it.
+    package let band: GalleryBandDrawing
+    /// The same rectangle drawn first, with every view of the sheet visible: the band's rows of the whole drawing.
+    package let everyView: NSBitmapImageRep
 }
 
 /// One rendered sheet.
@@ -147,6 +361,8 @@ nonisolated package enum GalleryRenderError: Error, Sendable, Equatable {
     case bitmap
     /// A file could not be written.
     case write(String, String)
+    /// The band with this index is below the sheet's last band.
+    case noSuchBand(Int)
 }
 
 /// Where each cell of a sheet goes: cells flow left to right in columns of `cellWidth`, a wide cell takes a row.
@@ -154,7 +370,7 @@ nonisolated package enum GalleryRenderError: Error, Sendable, Equatable {
 private struct SheetLayout {
     /// Each cell's frame in the sheet (flipped: y down), caption included.
     let cellFrames: [CGRect]
-    /// The sheet's size.
+    /// The sheet's size, in whole points.
     let size: CGSize
 
     /// Lays out `cells` in a sheet `width` wide.
@@ -174,7 +390,9 @@ private struct SheetLayout {
             rowHeight = max(rowHeight, cellSize.height)
         }
         cellFrames = frames
-        size = CGSize(width: width, height: y + rowHeight + padding)
+        // Whole points: a window gives its content view a whole-point height, so a fractional one would make the drawn
+        // sheet taller than its sidecar and its file name says.
+        size = CGSize(width: width, height: (y + rowHeight + padding).rounded(.up))
     }
 }
 

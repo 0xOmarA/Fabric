@@ -8,19 +8,26 @@ enum SpecTables {
         .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         .deletingLastPathComponent()
 
-    /// The spec's text. The tokens these tests check are W14.1's, built to revision 2, so they read revision 2's
-    /// copy in `docs/archive/design-r2/` until W14.16 reworks them to revision 3 and points this back at
-    /// `docs/design/DESIGN.md` (DESIGN.md 4.3, CR-W14-38).
-    static func design() throws -> String {
-        try String(contentsOf: repositoryRoot.appending(path: "docs/archive/design-r2/DESIGN.md"), encoding: .utf8)
+    /// The spec's text, read once per process. The tokens these tests check are W14.1's, built to revision 2, so they
+    /// read revision 2's copy in `docs/archive/design-r2/` until W14.16 reworks them to revision 3 and points this back
+    /// at `docs/design/DESIGN.md` (DESIGN.md 4.3, CR-W14-38).
+    private static let text = Result { () throws(SpecTableError) -> String in
+        do {
+            return try String(contentsOf: repositoryRoot.appending(path: "docs/archive/design-r2/DESIGN.md"), encoding: .utf8)
+        } catch {
+            throw .unreadable(String(describing: error))
+        }
     }
+
+    /// The spec's lines, split once per process.
+    private static let lines = text.map { $0.components(separatedBy: "\n") }
 
     /// The rows of the first table under the heading that starts with `heading` (for example "### 2.3"), each row
     /// its cells with the surrounding spaces trimmed; the header and the separator row are left out.
-    static func table(under heading: String) throws -> [[String]] {
-        let lines = try design().components(separatedBy: "\n")
+    static func table(under heading: String) throws(SpecTableError) -> [[String]] {
+        let lines = try lines.get()
         guard let start = lines.firstIndex(where: { $0.hasPrefix(heading) }) else {
-            throw SpecTableError.missingHeading(heading)
+            throw .missingHeading(heading)
         }
         var rows: [[String]] = []
         var inTable = false
@@ -36,9 +43,29 @@ enum SpecTables {
             }
         }
         guard rows.count > 2 else {
-            throw SpecTableError.missingTable(heading)
+            throw .missingTable(heading)
         }
         return Array(rows.dropFirst(2))
+    }
+
+    /// The sections whose headings start with `headings` (for example "### 3.14"), each up to the next heading of its
+    /// level or above, joined, with every run of whitespace collapsed to one space, so a quotation the spec wraps across
+    /// lines reads as one sentence.
+    static func prose(of headings: [String]) throws(SpecTableError) -> String {
+        let lines = try lines.get()
+        var sections: [String] = []
+        for heading in headings {
+            guard let start = lines.firstIndex(where: { $0.hasPrefix(heading) }) else {
+                throw .missingHeading(heading)
+            }
+            let level = heading.prefix { $0 == "#" }
+            let end = lines[(start + 1)...].firstIndex { line in
+                let marks = line.prefix { $0 == "#" }
+                return !marks.isEmpty && marks.count <= level.count && line.dropFirst(marks.count).hasPrefix(" ")
+            } ?? lines.endIndex
+            sections.append(lines[start..<end].joined(separator: "\n"))
+        }
+        return sections.joined(separator: "\n").replacing(/\s+/, with: " ")
     }
 
     /// The cells of a table row.
@@ -64,6 +91,8 @@ enum SpecTables {
 
 /// Why a spec table could not be read.
 enum SpecTableError: Error {
+    /// The spec file could not be read; the reason.
+    case unreadable(String)
     /// No heading starts with the text.
     case missingHeading(String)
     /// The heading has no table under it.
