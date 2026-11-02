@@ -123,7 +123,10 @@ final class GlassShell: NSObject, NSToolbarDelegate {
     private func build() {
         field.addSubview(rail)
         rail.frame = CGRect(x: 0, y: 40, width: 72, height: 860)
-        for (index, y) in [CGFloat(10), 62, 122, 182].enumerated() {
+        // The account tile first, its top 52 pt under the window's top edge (12 pt under the band), then the space
+        // tiles on a 52 pt pitch; the rail's coordinates run up from its bottom.
+        for index in 0..<4 {
+            let y = rail.frame.height - 52 - 36 - CGFloat(index) * 52
             let tile = NSView(frame: CGRect(x: 18, y: y, width: 36, height: 36))
             tile.wantsLayer = true
             tile.layer?.cornerRadius = FabricMetric[.railTileRadius]

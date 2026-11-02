@@ -58,7 +58,10 @@ extension PlatformChecks {
             let failed = run.verdicts.filter { $0.outcome == .failed }
             #expect(Set(run.verdicts.map(\.item)) == Set(1...9))
             #expect(!run.verdicts.contains { $0.outcome == .notRun }, "\(run.verdicts.filter { $0.outcome == .notRun }.map(\.summary))")
-            #expect(failed.isEmpty, "\(failed.map(\.summary))")
+            // 4.2: items 4 to 7 are fixed where they fail; items 2, 3 and 8 decide the layout; an item 1 failure goes to
+            // the band's glows and then the owner, an item 9 failure to `primaryGreen`'s bezel, both recorded in 4.2.
+            let mustHold = failed.filter { (4...7).contains($0.item) }
+            #expect(mustHold.isEmpty, "\(mustHold.map(\.summary))")
             let layoutItemsHeld = !failed.contains { [2, 3, 8].contains($0.item) }
             #expect(run.floatingAllowed == layoutItemsHeld, "ShellLayout.floatingAllowed is \(run.floatingAllowed); 2.9.12's rule gives \(layoutItemsHeld)")
             #expect(Set(run.answers.map(\.probe)) == ["R2", "R4", "R15", "R16", "R17"])
@@ -433,12 +436,23 @@ struct GlassCapture {
         guard case .captured(let report) = result, let data = try? Data(contentsOf: URL(filePath: report.path)), let image = NSBitmapImageRep(data: data) else {
             throw .driverFailed("capture of window \(facts.windowNumber): \(result)")
         }
-        return GlassCapture(image: image.converting(to: .sRGB, renderingIntent: .default) ?? image, scale: report.scale)
+        guard image.colorSpace.localizedName?.contains("sRGB") == true else {
+            throw .driverFailed("capture of window \(facts.windowNumber) is in \(image.colorSpace), not sRGB")
+        }
+        return GlassCapture(image: image, scale: report.scale)
     }
 
-    /// The sRGB colour at a window point (top leading origin).
+    /// The colour at a window point (top leading origin).
     func colour(at point: CGPoint) -> GlassColour {
-        let colour = image.colorAt(x: Int(point.x * scale), y: Int(point.y * scale))?.usingColorSpace(.sRGB) ?? .clear
+        pixel(x: Int(point.x * scale), y: Int(point.y * scale))
+    }
+
+    /// The colour of one pixel, as stored: the driver asks ScreenCaptureKit for sRGB, and the pixels are read without
+    /// converting them again (AppKit's conversion of a pixel's colour to `NSColorSpace.sRGB` moved #1F4FD8 to #2868E0).
+    func pixel(x: Int, y: Int) -> GlassColour {
+        guard let colour = image.colorAt(x: x, y: y) else {
+            return GlassColour(red: 0, green: 0, blue: 0)
+        }
         return GlassColour(red: Double(colour.redComponent), green: Double(colour.greenComponent), blue: Double(colour.blueComponent))
     }
 

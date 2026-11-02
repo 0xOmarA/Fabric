@@ -19,13 +19,13 @@ enum WindowCapture {
             return .screenRecordingNotGranted(instruction: ScreenRecordingCheck.instruction(bundlePath: Bundle.main.bundleURL.path(percentEncoded: false)))
         }
         let box = CaptureBox()
-        SCShareableContent.getExcludingDesktopWindows(false, onScreenWindowsOnly: true) { content, error in
+        SCShareableContent.getExcludingDesktopWindows(false, onScreenWindowsOnly: false) { content, error in
             guard let content else {
                 box.finish(.failed(reason: "ScreenCaptureKit listed no content: \(String(describing: error))"))
                 return
             }
             guard let window = content.windows.first(where: { Int($0.windowID) == number }) else {
-                box.finish(.notFound(what: "window \(number) among the \(content.windows.count) on-screen windows"))
+                box.finish(.notFound(what: "window \(number) among the \(content.windows.count) windows"))
                 return
             }
             let filter = SCContentFilter(desktopIndependentWindow: window)
@@ -34,6 +34,7 @@ enum WindowCapture {
             configuration.width = Int((window.frame.width * scale).rounded())
             configuration.height = Int((window.frame.height * scale).rounded())
             configuration.showsCursor = false
+            CaptureColourIsland.deliverSRGB(configuration)
             configuration.ignoreShadowsSingleWindow = true
             let frame = window.frame
             SCScreenshotManager.captureImage(contentFilter: filter, configuration: configuration) { image, error in
