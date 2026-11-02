@@ -81,6 +81,29 @@ struct EvictionRuleTests {
         await store.release()
     }
 
+    /// DC 16, bounded growth: a page longer than one walk still leaves. A room records a sync page boundary every 70
+    /// items and holds two pages of 70 messages, read to the newest; eviction keeps the newest 5 in chunks of one event,
+    /// whose walk reads 68 items at a time, so no item of the first window ends the oldest page and only a wider window
+    /// finds its end. The oldest page leaves whole, and the newest page stays whole.
+    @Test func aPageLongerThanOneWalkIsStillEvicted() async throws {
+        // Arrange
+        let store = try await CompactionStore.make(spacing: CompactionStore.spacing(70))
+        let room = try RoomId("!long:example.org")
+        try await store.join(room)
+        let events = try await store.history(140, prefix: "l", in: room)
+        try await store.read(upTo: events[139], in: room)
+        try await store.endGapWork()
+
+        // Act
+        try await store.drain(store.job(policy: CompactionStore.policy(kept: 5, eventsPerChunk: 1)))
+        let placed = Set(try await store.main(of: room).compactMap(\.event))
+
+        // Assert
+        #expect(events[0..<70].filter { placed.contains($0.rawValue) }.isEmpty)
+        #expect(events[70..<140].filter { !placed.contains($0.rawValue) }.isEmpty)
+        await store.release()
+    }
+
     /// DC 16 "Keep all encrypted history on this Mac": an encrypted room and an unencrypted one hold 30 messages
     /// each, read to the newest, the newest 5 kept. With the setting on, the run evicts the unencrypted room's two
     /// oldest pages and leaves every encrypted message in place; with encrypted history evictable, the encrypted

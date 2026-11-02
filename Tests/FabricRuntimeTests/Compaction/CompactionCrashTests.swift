@@ -13,18 +13,19 @@ import Testing
 /// leaves the whole chunk or none of it, and the next owner's run finishes the work to the same store.
 @Suite(.scratchDirectory)
 struct CompactionCrashTests {
-    /// The run's rules: the newest 5 kept, every room evictable, a 1-byte budget, chunks of at most 5 events and 30
+    /// The run's rules: the newest 5 kept, every room evictable, a 1-byte budget, chunks of at most 5 events and 12
     /// rows, negative fetch records pruned after 10 commits.
     static let policy = CompactionPolicy(
         keptNewestEvents: 5, evictableRooms: .every, budget: .fixed(try! StoreBytes(1)), periodCommits: 20_000, eventsPerChunk: 5,
-        rowsPerChunk: 30, negativeFetchCommits: 10)
+        rowsPerChunk: 12, negativeFetchCommits: 10)
 
     /// The seeded store and its uninterrupted run, built once per test process and cloned by every case.
     static let seeded = ProcessOnce { try await CompactionSeed.build(policy: policy) }
 
     /// One case of the crash matrix over a store with a room of 20 read messages in pages of 5 (three eviction
-    /// chunks), a forgotten room of 6 messages (its rows in chunks of 30, then its structure) and stale negative fetch
-    /// records, seeded once per process; its uninterrupted run, one chunk at a time, is the reference. A crash world over
+    /// chunks), a forgotten room of 30 messages (its events in three chunks of 12 rows, so a case kills between two of
+    /// them and the next run, without the dead run's scan, finishes a half-deleted room; then its items and structure)
+    /// and stale negative fetch records, seeded once per process; its uninterrupted run, one chunk at a time, is the reference. A crash world over
     /// a clone of the seed runs the compaction job and kills its owner in chunk `k` before its commit
     /// (`compaction.chunk(k)`) or right after chunk `k`'s commit (`store.afterCommit`, the run's memory gone with the
     /// process while the chunk is in the store); the cases cover both for every chunk of the run. The next owner finds
@@ -51,9 +52,10 @@ struct CompactionCrashTests {
         }
 
         // Assert
+        try #require(seed.stages.count == CompactionCrash.chunks + 1)
         let recovery = try recovered.outcome.get()
-        #expect(seed.stages.count == CompactionCrash.chunks + 1)
         #expect(seed.stages.allSatisfy { $0.orphans == 0 })
+        #expect(seed.forgottenDeletionChunks >= 3)
         #expect(killed.end.text == crash.boundary)
         #expect(recovered.end == .survived)
         #expect(recovery.left == seed.stages[crash.committedBeforeDeath])
@@ -64,7 +66,7 @@ struct CompactionCrashTests {
 /// Where one case kills the owner.
 struct CompactionCrash: Sendable, CustomTestStringConvertible {
     /// The chunks of the reference run.
-    static let chunks = 14
+    static let chunks = 22
 
     /// Both deaths at every chunk of the reference run.
     static let all = (0..<chunks).flatMap { [CompactionCrash(chunk: $0, death: .beforeCommit), CompactionCrash(chunk: $0, death: .afterCommit)] }
@@ -133,6 +135,11 @@ struct CompactionSeed: Sendable {
     /// The store as the uninterrupted run leaves it after each of its chunks, the seeded store first.
     let stages: [Fingerprint]
 
+    /// The chunks of the uninterrupted run that deleted messages of the forgotten room.
+    var forgottenDeletionChunks: Int {
+        zip(stages, stages.dropFirst()).count { older, newer in newer.forgotten[0] < older.forgotten[0] }
+    }
+
     /// A clone of the seeded store in `folder`, which the world then owns.
     func clone(into folder: URL) throws -> URL {
         let root = folder.appending(path: "store", directoryHint: .isDirectory)
@@ -159,14 +166,14 @@ struct CompactionSeed: Sendable {
         return CompactionSeed(folder: seed, stages: stages)
     }
 
-    /// Joins both rooms, places 20 messages in pages of 5 in the history room read to the newest and 6 in the
+    /// Joins both rooms, places 20 messages in pages of 5 in the history room read to the newest and 30 in the
     /// forgotten one, records two negative fetches, ends the gap work and forgets the second room.
     static func seedStore(at root: URL) async throws {
         let store = try await CompactionStore.create(at: root, spacing: CompactionStore.spacing(5))
         try await store.join(history)
         try await store.join(forgotten)
         let events = try await store.history(20, prefix: "c", in: history)
-        try await store.history(6, prefix: "f", in: forgotten)
+        try await store.history(30, prefix: "f", in: forgotten)
         try await store.read(upTo: events[19], in: history)
         for index in 0..<2 {
             try await store.recordFetch(of: try EventId("$missing\(index)"), in: history, outcome: .notFound, atCommit: 1)

@@ -71,11 +71,13 @@ struct SearchStore {
         return SearchStore(root: root, location: location, writer: writer, readers: readers, registry: registry, plaintext: plaintext)
     }
 
-    /// The deferred jobs of FabricSearch; the verification job samples from a fixed seed, so a verification run checks
-    /// the same documents on every run.
-    func jobs(sampler: any VerificationSampler = SeededVerificationSampler(seed: 14_8)) throws -> DeferredJobRegistry {
+    /// The deferred jobs of FabricSearch, the back-fill taking `chunk` documents a chunk; the verification job samples
+    /// from a fixed seed, so a verification run checks the same documents on every run.
+    func jobs(
+        sampler: any VerificationSampler = SeededVerificationSampler(seed: 14_8), chunk: SearchIndexChunk = .standard
+    ) throws -> DeferredJobRegistry {
         var jobs = DeferredJobRegistry()
-        try jobs.register(SearchIndexJob(plaintext: plaintext, clock: FixedSearchReceiveClock(Self.receiveLimit)))
+        try jobs.register(SearchIndexJob(plaintext: plaintext, clock: FixedSearchReceiveClock(Self.receiveLimit), chunk: chunk))
         try jobs.register(SearchVerificationJob(sampler: sampler))
         return jobs
     }
@@ -294,12 +296,13 @@ struct SearchStore {
     /// Drains every FabricSearch job until a pass commits nothing (a job settled early in a pass, such as the
     /// index job before a rebuild queued work for it, runs again in the next pass, as the runtime's next wakeup
     /// would run it); returns every pass's chunks. Throws `drainDidNotSettle` after `passLimit` passes that all
-    /// committed work, so a job that keeps re-creating its own work fails the test instead of hanging it.
+    /// committed work, so a job that keeps re-creating its own work fails the test instead of hanging it. The back-fill
+    /// takes `chunk` documents a chunk.
     ///
     /// The drain runs on a manual clock nobody advances and without jitter: a chunk that fails starts a backoff that
     /// never ends inside this drain, so the failed job settles for the rest of it, whatever the machine's speed.
-    func drain(passLimit: Int = 1_000) async throws -> [JobName] {
-        let drain = JobDrain(writer: writer, readers: readers, jobs: try jobs(), role: .app, time: ManualTimeSource().timeSource, jitter: .none)
+    func drain(passLimit: Int = 1_000, chunk: SearchIndexChunk = .standard) async throws -> [JobName] {
+        let drain = JobDrain(writer: writer, readers: readers, jobs: try jobs(chunk: chunk), role: .app, time: ManualTimeSource().timeSource, jitter: .none)
         var chunks: [JobName] = []
         for _ in 0..<passLimit {
             let pass = try await drain.drainAvailable()

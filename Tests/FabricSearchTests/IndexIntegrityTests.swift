@@ -18,9 +18,9 @@ struct IndexIntegrityTests {
     /// The seeded corpus of the indexing crash cases, built once per test process and cloned by every case.
     static let seeded = ProcessOnce { try await IndexingSeed.build() }
 
-    /// One case of the indexing crash matrix: 1,000 messages stored in four transactions of 250 (64 indexed inline each,
-    /// the rest queued for the `searchIndex` job, whose chunks take 200: four chunks), seeded once per process. A crash world over a
-    /// clone of the seed drains the search jobs and kills its owner in chunk `k` before its commit
+    /// One case of the indexing crash matrix: 300 messages stored in three transactions of 100 (64 indexed inline each,
+    /// the other 108 queued for the `searchIndex` job, here composed with chunks of 20: six chunks), seeded once per
+    /// process. A crash world over a clone of the seed drains the search jobs and kills its owner in chunk `k` before its commit
     /// (`search.inIndexChunk(k)`) or right after chunk `k`'s commit (`store.afterCommit`); the cases cover both for
     /// every chunk of the back-fill. The next owner finds exactly the documents of the chunks committed before the
     /// death, the rest still queued and the room's coverage counting both; after its drain every query returns exactly
@@ -35,13 +35,13 @@ struct IndexIntegrityTests {
         let killed = try await world.run(rules: [crash.rule]) { process async throws in
             let store = try await SearchStore.open(root: process.incarnation.root, checkpoints: .manual)
             process.onEnd { await store.close() }
-            _ = try await store.drain()
+            _ = try await store.drain(chunk: IndexingSeed.chunk)
         }
         let recovered = try await world.run { process async throws -> IndexingRecovery in
             let store = try await SearchStore.open(root: process.incarnation.root, checkpoints: .manual)
             process.onEnd { await store.close() }
             let left = try await IndexRows.read(store, room: IndexingSeed.room)
-            _ = try await store.drain()
+            _ = try await store.drain(chunk: IndexingSeed.chunk)
             return IndexingRecovery(
                 left: left, results: try await Self.results(of: store), drained: try await IndexRows.read(store, room: IndexingSeed.room))
         }
@@ -129,8 +129,8 @@ struct IndexIntegrityTests {
 
 /// Where one indexing case kills the owner.
 struct IndexingCrash: Sendable, CustomTestStringConvertible {
-    /// The back-fill's chunks: 1,000 messages less four transactions' 64 inline ones, 200 a chunk.
-    static let chunks = 4
+    /// The back-fill's chunks: 300 messages less three transactions' 64 inline ones, 20 a chunk.
+    static let chunks = 6
 
     /// Both deaths at every chunk of the back-fill.
     static let all = (0..<chunks).flatMap { [IndexingCrash(chunk: $0, death: .beforeCommit), IndexingCrash(chunk: $0, death: .afterCommit)] }
@@ -192,9 +192,11 @@ struct IndexingSeed: Sendable {
     /// The room of the corpus.
     static let room = TestIDs.room("integrity")
     /// Messages in the corpus.
-    static let eventCount = 1_000
-    /// Pending documents one back-fill chunk indexes (DC 14.4).
-    static let documentsPerChunk: Int64 = 200
+    static let eventCount = 300
+    /// Messages stored in one transaction.
+    static let perTransaction = 100
+    /// The back-fill's chunk: small, so a small corpus still splits into several chunks.
+    static let chunk = SearchIndexChunk(documents: 20)
 
     /// The closed seeded store's folder, in the process's scratch folder; never opened after seeding.
     let folder: URL
@@ -206,7 +208,7 @@ struct IndexingSeed: Sendable {
     /// The rows after `count` back-fill chunks: that many chunks' documents indexed, the rest still queued under the
     /// same reason, and the room's coverage counting both.
     func rows(afterChunks count: Int) -> IndexRows {
-        let indexed = min(Int64(count) * Self.documentsPerChunk, seeded.pending.values.reduce(0, +))
+        let indexed = min(Int64(count) * Int64(Self.chunk.documents), seeded.pending.values.reduce(0, +))
         let pending = seeded.pending.compactMapValues { queued in queued - indexed > 0 ? queued - indexed : nil }
         let coverage = seeded.coverage.map { row in
             CoverageRow(
@@ -223,7 +225,7 @@ struct IndexingSeed: Sendable {
         return root
     }
 
-    /// Stores the corpus in a store in the process's scratch folder in transactions of 250.
+    /// Stores the corpus in a store in the process's scratch folder in transactions of 100.
     static func build() async throws -> IndexingSeed {
         let seed = try TestScratch.processFolder().appending(path: "indexing-crash-\(UUID().uuidString)", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: seed, withIntermediateDirectories: true)
@@ -231,7 +233,7 @@ struct IndexingSeed: Sendable {
         let location = StoreLocation(root: FabricPaths(root: seed), account: try AccountKey("0123456789abcdef0123456789abcdef"))
         _ = try await StoreTemplates.createAccountStore(location, modules: try SearchStore.modules(), creator: .app)
         let store = try await SearchStore.open(root: seed)
-        try await store.store(corpus, in: room, perTransaction: 250)
+        try await store.store(corpus, in: room, perTransaction: perTransaction)
         let seeded = try await IndexRows.read(store, room: room)
         await store.close()
         return IndexingSeed(folder: seed, seeded: seeded, oracle: IndexIntegrityTests.oracle(corpus))

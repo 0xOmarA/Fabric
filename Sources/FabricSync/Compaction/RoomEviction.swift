@@ -72,9 +72,8 @@ struct RoomEviction {
             case .range, .exhausted:
                 return .nothingEvictable
             case .windowEnded(let neighbourIndex):
-                if neighbourIndex > window.firstCandidate - 1 {
-                    return .walked(resumeAt: EvictionCursor(neighbour: window.items[neighbourIndex].key))
-                }
+                return .walked(resumeAt: EvictionCursor(neighbour: window.items[neighbourIndex].key))
+            case .windowFilled:
                 let (doubled, overflow) = requested.multipliedReportingOverflow(by: 2)
                 guard !overflow else {
                     return .nothingEvictable
@@ -152,8 +151,9 @@ struct RoomEviction {
     }
 
     /// The oldest range in `window` from `start` on (DC 16), gathering consecutive pages up to `cap` events; or that
-    /// none can come (the limit or the sequence's end was reached), or that the window ended first, with the index of
-    /// the item right before the run of events still open there (the walk's next window reads on from it).
+    /// none can come (the limit or the sequence's end was reached), or that the window ended first: with the index of
+    /// the item right before the run of events still open there (the walk's next window reads on from it), or, when
+    /// that run opened at the window's first candidate, that only a wider window can make progress.
     ///
     /// A range is a run of events that ends right before an item with a boundary token, which may be a held event
     /// (it stays, and its token still paginates the range again); it starts after the last gap, boundary or held event
@@ -165,7 +165,7 @@ struct RoomEviction {
         var best: SelectedRange?
         var segment: Int?
         var neighbour = older
-        var neighbourIndex = start - 1
+        var neighbourIndex: Int? = start > 0 ? start - 1 : nil
         var index = start
         while index < items.count {
             let item = items[index]
@@ -174,7 +174,8 @@ struct RoomEviction {
             }
             guard let event = item.event, !held.contains(event) else {
                 if item.token != nil, let first = segment, index > first {
-                    return .range(SelectedRange(start: first, end: index, older: neighbour, olderIsFirst: neighbourIndex == window.firstItem))
+                    return .range(
+                        SelectedRange(start: first, end: index, older: neighbour, olderIsFirst: window.isFirstItem(neighbourIndex)))
                 }
                 if let best {
                     return .range(best)
@@ -186,7 +187,7 @@ struct RoomEviction {
                 continue
             }
             if item.token != nil, let first = segment, index > first {
-                let range = SelectedRange(start: first, end: index, older: neighbour, olderIsFirst: neighbourIndex == window.firstItem)
+                let range = SelectedRange(start: first, end: index, older: neighbour, olderIsFirst: window.isFirstItem(neighbourIndex))
                 best = range
                 if index - first >= cap {
                     return .range(range)
@@ -200,7 +201,13 @@ struct RoomEviction {
         if let best {
             return .range(best)
         }
-        return window.reachesEnd ? .exhausted : .windowEnded(neighbourIndex: neighbourIndex)
+        if window.reachesEnd {
+            return .exhausted
+        }
+        guard let neighbourIndex, neighbourIndex >= window.firstCandidate else {
+            return .windowFilled
+        }
+        return .windowEnded(neighbourIndex: neighbourIndex)
     }
 }
 
@@ -228,6 +235,15 @@ struct EvictionWindow: Sendable, Equatable {
         firstCandidate > 0 ? items.first : nil
     }
 
+    /// Whether the item at `index` (absent: none, before the window's oldest item) is the sequence's first item, so a
+    /// boundary there that opened the sequence goes with the range after it.
+    func isFirstItem(_ index: Int?) -> Bool {
+        guard let index, let firstItem else {
+            return false
+        }
+        return index == firstItem
+    }
+
     /// Reads up to `count` items of `main` from the oldest end, or from `cursor`'s item on.
     static func read(_ main: SequenceID, from cursor: EvictionCursor?, items count: Int, in txn: borrowing WriteTransaction)
         throws(StoreFailure) -> EvictionWindow
@@ -248,9 +264,12 @@ enum WindowWalk: Sendable, Equatable {
     case range(SelectedRange)
     /// No range can come in this run: the limit or the sequence's end was reached.
     case exhausted
-    /// The window ended first; the item at `neighbourIndex` is the last one no range starts with (-1: none, before
-    /// the oldest item).
+    /// The window ended first; the item at `neighbourIndex`, at or after the window's first candidate, is the last one
+    /// no range starts with, and the next chunk's window reads on from it.
     case windowEnded(neighbourIndex: Int)
+    /// The window ended inside a run of events that opened at its first candidate: no item of it ends a run, so
+    /// reading on from it gains nothing and only a wider window can make progress.
+    case windowFilled
 }
 
 /// The room one eviction chunk works in.
