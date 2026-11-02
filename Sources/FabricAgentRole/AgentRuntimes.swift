@@ -33,7 +33,7 @@ package struct AgentRuntimes: AgentRuntimeFactory {
     /// Hears every episode's safety passes.
     private let safetyPasses: any SafetyPassObserver
     /// The accounts the response router uses.
-    package let accounts: EpisodeAccounts
+    package let accounts: ProcessAccess
 
     /// The factory of `process`, whose runtimes report their safety passes to `safetyPasses`, with a never-run runtime's
     /// accounts for the time before the first episode.
@@ -46,13 +46,13 @@ package struct AgentRuntimes: AgentRuntimeFactory {
     package init(parts: AgentEpisodeParts, safetyPasses: any SafetyPassObserver) throws(AgentStartFailure) {
         self.parts = parts
         self.safetyPasses = safetyPasses
-        accounts = EpisodeAccounts(initial: try Self.runtime(of: parts, safetyPasses: safetyPasses).accounts)
+        accounts = ProcessAccess(initial: try Self.runtime(of: parts, safetyPasses: safetyPasses).accounts)
     }
 
     /// A runtime ready to run, over fresh per-episode parts; responses go through its accounts from now on.
     package func start() async throws(AgentStartFailure) -> any AgentRuntimeHandle {
         let runtime = try Self.runtime(of: parts, safetyPasses: safetyPasses)
-        await accounts.switchTo(runtime.accounts)
+        await accounts.switchTo(ProcessAccess.Episode(accounts: runtime.accounts, sender: runtime.environment.network.sender))
         return ProcessRuntimeHandle(runtime: runtime)
     }
 
