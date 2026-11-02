@@ -39,11 +39,13 @@ struct TypesetFormulaDrawingTests {
         return view
     }
 
-    /// The sRGB pixels of `view` drawn into a bitmap whose centres lie in `rect` (view coordinates, top-left origin).
+    /// The sRGB pixels of `view`, those whose centres lie in `rect` (view coordinates, top-left origin), drawn into a
+    /// transparent sRGB bitmap of `GalleryRenderer.scale` pixels per point. The bitmap's pixel size is fixed, so the
+    /// counts never follow the main screen's backing scale (`bitmapImageRepForCachingDisplay(in:)` is 1x on a 1x display).
     private static func pixels(in rect: CGRect, of view: NSView) throws -> [Pixel] {
-        let bitmap = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+        let bitmap = try GalleryRenderer.blankBitmap(size: view.bounds.size)
         view.cacheDisplay(in: view.bounds, to: bitmap)
-        let scale = CGFloat(bitmap.pixelsWide) / view.bounds.width
+        let scale = CGFloat(GalleryRenderer.scale)
         let columns = max(Int((rect.minX * scale - 0.5).rounded(.up)), 0)..<min(Int((rect.maxX * scale - 0.5).rounded(.up)), bitmap.pixelsWide)
         let rows = max(Int((rect.minY * scale - 0.5).rounded(.up)), 0)..<min(Int((rect.maxY * scale - 0.5).rounded(.up)), bitmap.pixelsHigh)
         var pixels: [Pixel] = []
@@ -57,7 +59,8 @@ struct TypesetFormulaDrawingTests {
         return pixels
     }
 
-    /// A typeset formula in a message inks its rectangle on screen, where the lines alone leave it blank.
+    /// A typeset formula in a message inks its rectangle on screen, where the lines alone leave it blank: more than a
+    /// tenth of the rectangle's pixels (the drawn fraction a over b covers about a sixth).
     @Test func typesetFormulaInksItsRectangleInTheMessageText() throws {
         // Arrange
         let text = try Self.prepared(Self.formulaHTML)
@@ -69,12 +72,13 @@ struct TypesetFormulaDrawingTests {
 
         // Assert
         #expect(pixels.count > 100)
-        #expect(pixels.filter(\.isInked).count > 40, "\(pixels.filter(\.isInked).count) of \(pixels.count)")
+        #expect(pixels.filter(\.isInked).count * 10 > pixels.count, "\(pixels.filter(\.isInked).count) of \(pixels.count)")
     }
 
     /// A closed spoiler around a typeset formula covers it: none of the formula's red ink shows over the spoiler or a
     /// point above or below it, not even an antialiased edge past the line box, and the formula's rectangle is the
-    /// spoiler's colour throughout; once the spoiler is revealed, the red formula shows.
+    /// spoiler's colour throughout; once the spoiler is revealed, the red formula shows in more than a tenth of its
+    /// rectangle's pixels.
     @Test func closedSpoilerCoversATypesetFormulaUntilRevealed() throws {
         // Arrange
         let text = try Self.prepared(Self.spoiledFormulaHTML)
@@ -93,7 +97,7 @@ struct TypesetFormulaDrawingTests {
         #expect(closed.filter(\.isRed).isEmpty, "red at \(closed.filter(\.isRed).map { [$0.column, $0.row] })")
         #expect(closedInside.count > 50)
         #expect(closedInside.filter { !$0.isInked }.isEmpty, "\(closedInside.filter { !$0.isInked }.count) uncovered of \(closedInside.count)")
-        #expect(revealed.filter(\.isRed).count > 20, "\(revealed.filter(\.isRed).count) red of \(revealed.count)")
+        #expect(revealed.filter(\.isRed).count * 10 > revealed.count, "\(revealed.filter(\.isRed).count) red of \(revealed.count)")
     }
 }
 
