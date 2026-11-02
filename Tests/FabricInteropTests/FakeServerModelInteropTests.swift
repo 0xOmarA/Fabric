@@ -133,8 +133,9 @@ struct FakeServerModelInteropTests {
     /// A leave is answered 200 whatever the caller's membership: by a user with no membership in the room, of a room
     /// the server does not hold, and a second time after a leave. None of them writes a leave event, yet each marks
     /// the room left, so the leaver's next incremental `/sync` lists it under `rooms.leave` and a later one does not.
-    /// The section of the room the server does not hold has no timeline events and, in `state`, a stand-in leave of
-    /// the leaver.
+    /// Each section has no timeline events: a held room's gives in `state` the room's state at the leave, or only the
+    /// topic Alice set after it in the room that changed later; the section of the room the server does not hold
+    /// gives a stand-in leave of the leaver.
     @Test func leaveWithoutAMembershipIsAnsweredAndListsTheRoomOnce() async throws {
         // Arrange
         let tuwunel = try await TuwunelRuleServer.make(guests: false)
@@ -144,11 +145,18 @@ struct FakeServerModelInteropTests {
         let real = try await Self.leaveFacts(on: tuwunel)
 
         // Assert
+        let privateState = [
+            "m.room.create", "m.room.guest_access", "m.room.history_visibility", "m.room.join_rules", "m.room.member Alice join",
+        ]
         let expected = [
-            "first leave: 200", "leave without a membership: 200", "leave of a room the server does not hold: 200",
-            "second leave: 200",
+            "first leave: 200", "leave without a membership: 200", "leave without a membership of the room changed later: 200",
+            "leave of a room the server does not hold: 200", "second leave: 200", "topic after the leave: 200",
             "next sync lists under leave: room without a membership true, room not held true, room left twice true",
+            "room without a membership: timeline events 0, state " + (privateState + ["m.room.power_levels"]).joined(separator: ","),
+            "room changed after the leave: timeline events 0, state m.room.topic",
             "room not held: timeline events 0, state m.room.member Carol leave",
+            "room left twice: timeline events 0, state "
+                + (privateState + ["m.room.member Bob leave", "m.room.power_levels"]).joined(separator: ","),
             "membership events the leaves wrote: 0", "later sync lists under leave: none",
         ]
         #expect(model == expected)
@@ -402,8 +410,10 @@ struct FakeServerModelInteropTests {
 
     /// A left room's window ends at the leave and holds at most its last ten events: nine messages and the leave come
     /// whole, not `limited` and without state; a topic change, twelve messages and the leave give only the last ten,
-    /// from the fourth message to the leave, `limited`, with the topic the skipped events changed. Both carry a
-    /// `prev_batch`.
+    /// from the fourth message to the leave, `limited`, with the topic the skipped events changed. A rejected invite's
+    /// window holds the message sent while Bob was only invited, and his leave, without state. A room made after
+    /// `since` that Bob joined gives the last ten events up to his leave, `limited`, with the room's whole state from
+    /// before them, as nothing of it stood at `since`. All carry a `prev_batch`.
     @Test func leaveWindowIsTheLastTenEventsUpToTheLeave() async throws {
         // Arrange
         let tuwunel = try await TuwunelRuleServer.make(guests: false)
@@ -417,6 +427,11 @@ struct FakeServerModelInteropTests {
             "nine messages and the leave: 10 events, limited false, first x1, last Bob's leave, prev_batch true; state none",
             "a topic, twelve messages and the leave: 10 events, limited true, first w4, last Bob's leave, prev_batch true; "
                 + "state m.room.topic",
+            "a message while invited and the rejection: 2 events, limited false, first r1, last Bob's leave, prev_batch true; "
+                + "state none",
+            "a room made since, Bob's join, twelve messages and the leave: 10 events, limited true, first v4, last Bob's leave, "
+                + "prev_batch true; state m.room.create,m.room.guest_access,m.room.history_visibility,m.room.join_rules,"
+                + "m.room.member Alice,m.room.member Bob,m.room.power_levels",
         ]
         #expect(model == expected)
         #expect(real == expected)
@@ -665,15 +680,17 @@ struct FakeServerModelInteropTests {
         return facts
     }
 
-    /// Bob joins and leaves a room of Alice's; then Carol, who has no membership in another room of Alice's, leaves
-    /// it, Carol leaves a room the server does not hold (an ID naming the server, made unique for the test), and Bob
-    /// leaves his left room again. Account-data writes make each `/sync` after the leaves non-empty.
+    /// Bob joins and leaves a room of Alice's; then Carol, who has no membership in two other rooms of Alice's, leaves
+    /// them, Carol leaves a room the server does not hold (an ID naming the server, made unique for the test), and Bob
+    /// leaves his left room again; then Alice sets a topic in the second room Carol left. Account-data writes make
+    /// each `/sync` after the leaves non-empty.
     static func leaveFacts(on server: some RuleServer) async throws -> [String] {
         let alice = try await server.user("alice")
         let bob = try await server.user("bob")
         let carol = try await server.user("carol")
         let serverName = String(alice.userId.drop(while: { $0 != ":" }).dropFirst())
         let room = try await server.createRoom(alice)
+        let changed = try await server.createRoom(alice)
         let gone = try await server.createRoom(alice, ["invite": [.string(bob.userId)]])
         let unheld = "!\(server.unique("nosuchleave")):\(serverName)"
         func leave(_ id: String, as account: RuleAccount) async throws -> String {
@@ -685,8 +702,11 @@ struct FakeServerModelInteropTests {
         let bobSince = try await server.since(bob)
         let carolSince = try await server.since(carol)
         facts.append("leave without a membership: " + (try await leave(room, as: carol)))
+        facts.append("leave without a membership of the room changed later: " + (try await leave(changed, as: carol)))
         facts.append("leave of a room the server does not hold: " + (try await leave(unheld, as: carol)))
         facts.append("second leave: " + (try await leave(gone, as: bob)))
+        let topic = try await server.call(.put, "rooms/\(RulePath.segment(changed))/state/m.room.topic/", body: ["topic": "t"], as: alice)
+        facts.append("topic after the leave: " + topic.outcome)
         for account in [alice, bob, carol] {
             try await server.wake(account, step: "left")
         }
@@ -699,15 +719,25 @@ struct FakeServerModelInteropTests {
         facts.append(
             "next sync lists under leave: room without a membership \(listed(carolNext, room)), "
                 + "room not held \(listed(carolNext, unheld)), room left twice \(listed(bobNext, gone))")
-        let standIns = (carolNext.json.field("rooms")?.field("leave")?.field(unheld)?.field("state")?.field("events")?.arrayElements ?? []).map {
-            event -> String in
-            let owner = event.field("state_key")?.textValue == carol.userId ? "Carol" : "other"
-            return "\(event.field("type")?.textValue ?? "?") \(owner) \(event.field("content")?.field("membership")?.textValue ?? "-")"
+        let names = [alice.userId: "Alice", bob.userId: "Bob", carol.userId: "Carol"]
+        func section(_ sync: RuleAnswer, _ id: String) -> String {
+            guard let section = sync.json.field("rooms")?.field("leave")?.field(id) else {
+                return "not listed"
+            }
+            let state = (section.field("state")?.field("events")?.arrayElements ?? []).map { event -> String in
+                let key = event.field("state_key")?.textValue ?? ""
+                let owner = key.isEmpty ? "" : " " + (names[key] ?? "other")
+                let membership = event.field("content")?.field("membership")?.textValue.map { " " + $0 } ?? ""
+                return (event.field("type")?.textValue ?? "?") + owner + membership
+            }.sorted()
+            return "timeline events \(Self.timeline(sync, room: id, section: "leave").count), state "
+                + (state.isEmpty ? "none" : state.joined(separator: ","))
         }
-        facts.append(
-            "room not held: timeline events \(Self.timeline(carolNext, room: unheld, section: "leave").count), state "
-                + (standIns.isEmpty ? "none" : standIns.joined(separator: ",")))
-        let written = [room, gone].flatMap { Self.timeline(aliceNext, room: $0, section: "join") }.filter {
+        facts.append("room without a membership: " + section(carolNext, room))
+        facts.append("room changed after the leave: " + section(carolNext, changed))
+        facts.append("room not held: " + section(carolNext, unheld))
+        facts.append("room left twice: " + section(bobNext, gone))
+        let written = [room, changed, gone].flatMap { Self.timeline(aliceNext, room: $0, section: "join") }.filter {
             $0.field("type")?.textValue == "m.room.member" && [bob.userId, carol.userId].contains($0.field("state_key")?.textValue ?? "")
         }
         facts.append("membership events the leaves wrote: \(written.count)")
@@ -716,7 +746,10 @@ struct FakeServerModelInteropTests {
         }
         let carolLater = try await server.sync(carol, since: carolNext.json.field("next_batch")?.textValue)
         let bobLater = try await server.sync(bob, since: bobNext.json.field("next_batch")?.textValue)
-        let labels = [room: "room without a membership", unheld: "room not held", gone: "room left twice"]
+        let labels = [
+            room: "room without a membership", changed: "room changed after the leave", unheld: "room not held",
+            gone: "room left twice",
+        ]
         let relisted = [carolLater, bobLater].flatMap { sync in
             (sync.json.field("rooms")?.field("leave")?.objectMembers ?? []).map { labels[$0.key.rawValue] ?? "another room" }
         }
@@ -1123,15 +1156,19 @@ struct FakeServerModelInteropTests {
         ]
     }
 
-    /// Bob joins two rooms of Alice's and takes a `since`; Alice sends nine messages, x1 to x9, in one, and changes the
-    /// topic and sends twelve, w1 to w12, in the other; Bob leaves both and syncs from his `since`.
+    /// Bob joins two rooms of Alice's, is invited to a third and takes a `since`; Alice sends nine messages, x1 to x9,
+    /// in the first, changes the topic and sends twelve, w1 to w12, in the second, sends r1 in the third, and makes a
+    /// fourth room inviting Bob, who joins it before she sends twelve, v1 to v12; Bob leaves all four (rejecting the
+    /// invite) and syncs from his `since`.
     static func leaveWindowFacts(on server: some RuleServer) async throws -> [String] {
         let alice = try await server.user("alice")
         let bob = try await server.user("bob")
         let whole = try await server.createRoom(alice, ["invite": [.string(bob.userId)]])
         let capped = try await server.createRoom(alice, ["invite": [.string(bob.userId)]])
+        let rejected = try await server.createRoom(alice, ["invite": [.string(bob.userId)]])
         let wholePath = "rooms/\(RulePath.segment(whole))"
         let cappedPath = "rooms/\(RulePath.segment(capped))"
+        let rejectedPath = "rooms/\(RulePath.segment(rejected))"
         for path in [wholePath, cappedPath] {
             _ = try await server.call(.post, "\(path)/join", body: [:], as: bob)
         }
@@ -1143,7 +1180,14 @@ struct FakeServerModelInteropTests {
         for number in 1...12 {
             _ = try await server.call(.put, "\(cappedPath)/send/m.room.message/w\(number)", body: ["body": .string("w\(number)")], as: alice)
         }
-        for path in [wholePath, cappedPath] {
+        _ = try await server.call(.put, "\(rejectedPath)/send/m.room.message/r1", body: ["body": "r1"], as: alice)
+        let made = try await server.createRoom(alice, ["invite": [.string(bob.userId)]])
+        let madePath = "rooms/\(RulePath.segment(made))"
+        _ = try await server.call(.post, "\(madePath)/join", body: [:], as: bob)
+        for number in 1...12 {
+            _ = try await server.call(.put, "\(madePath)/send/m.room.message/v\(number)", body: ["body": .string("v\(number)")], as: alice)
+        }
+        for path in [wholePath, cappedPath, rejectedPath, madePath] {
             _ = try await server.call(.post, "\(path)/leave", body: [:], as: bob)
         }
         let left = try await server.sync(bob, since: since)
@@ -1167,7 +1211,11 @@ struct FakeServerModelInteropTests {
                 + "prev_batch \(section?.field("timeline")?.field("prev_batch")?.textValue != nil); "
                 + "state \(state.isEmpty ? "none" : state.joined(separator: ","))"
         }
-        return ["nine messages and the leave: \(window(whole))", "a topic, twelve messages and the leave: \(window(capped))"]
+        return [
+            "nine messages and the leave: \(window(whole))", "a topic, twelve messages and the leave: \(window(capped))",
+            "a message while invited and the rejection: \(window(rejected))",
+            "a room made since, Bob's join, twelve messages and the leave: \(window(made))",
+        ]
     }
 
     /// Bob's long poll from before Alice's send.

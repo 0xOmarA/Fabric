@@ -5052,14 +5052,21 @@ the room has them, and the invite), a join of a room the server does not hold
 send or a state write for such a room 500 `M_UNKNOWN` too, a leave 200
 whatever the caller's membership (one from neither a join nor an invite writes
 no event but marks the room left, so the next incremental `/sync` lists it
-under `rooms.leave` once, a room the server does not hold with an empty
-timeline and a stand-in leave), the user's own and room mates' key uploads in
-the `device_lists.changed` of an initial `/sync` as of an incremental one,
-guests not restricted, a guest upgrade ignored as T7 says). Two differences
-from tuwunel are deliberate and no fact compares them: a device's creation is
-no device-list change in the model, and its room-mate test for
-`device_lists.changed` uses the rooms the users share at the `/sync`, not
-those the uploader was in at the upload (CR-W13-59). The strict
+under `rooms.leave` once; when the room wrote nothing between `since` and the
+leave, with an empty timeline and in `state` the room's state at the leave,
+or, when it wrote events after the leave, only what they changed; a room the
+server does not hold with an empty timeline and a stand-in leave), the user's own
+and room mates' key uploads in the `device_lists.changed` of an initial
+`/sync` as of an incremental one, guests not restricted, a guest upgrade
+ignored as T7 says). Three differences from tuwunel are deliberate and no
+fact compares them: a device's creation is no device-list change in the
+model; its room-mate test for `device_lists.changed` uses the rooms the users
+share at the `/sync`, not those the uploader was in at the upload; and a left
+room's window that begins at the room's `m.room.create` (a room created after
+`since` that wrote at most ten events up to the leave) has no `state` in the
+model, the spec's answer, as `state` runs up to the start of the timeline,
+where tuwunel adds the room's whole state at the leave, which only repeats
+the timeline (CR-W13-59). The strict
 guest list
 (`GuestAccessOracle`, read from the spec copy's `guest_access.md`) and the
 upgrading server are opt-in emulations ported from the proxy's

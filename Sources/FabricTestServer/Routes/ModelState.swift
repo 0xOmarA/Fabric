@@ -271,7 +271,7 @@ struct LocalLeave {
     let room: String
     /// The leave at the position it marks: `{"membership": "leave"}` by the user about the user. Only the `/sync`
     /// section of a room the model does not hold shows it, in `state`, as tuwunel shows a stand-in leave there; a held
-    /// room's section shows the room's own events up to the position.
+    /// room's section shows the room's own events up to the position, or the room's state when it wrote none.
     let marker: EventRecord
 }
 

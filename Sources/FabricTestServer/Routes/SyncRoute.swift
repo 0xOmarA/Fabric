@@ -17,8 +17,13 @@ import FabricJSON
 /// - `rooms.leave`: a room the user left since (`ModelState.leftPosition(of:in:)`: a leave or ban event, or a leave
 ///   that wrote none), once, with the room's events after `since` up to the leave as a room joined at `since` gives
 ///   its new events (at most the last `timelineLimit`; with more `limited`, with the state the skipped gap changed),
-///   as tuwunel does; a room the server does not hold with no events and the stand-in leave in `state`, as tuwunel
-///   gives it; an initial sync lists none;
+///   as tuwunel does; a leave that wrote no event, with no event of the room in between, with an empty timeline and
+///   in `state` the room's state at the leave, or only what the room's events after the leave changed when it wrote
+///   some, as tuwunel does; a room the server does not hold with no events and the stand-in leave in `state`, as
+///   tuwunel gives it; an initial sync lists none. One difference from tuwunel is deliberate: a window that begins at
+///   the room's `m.room.create` (a room created after `since` that wrote at most `timelineLimit` events up to the
+///   leave) has no `state` here, the spec's answer, as `state` runs up to the start of the timeline; tuwunel finds no
+///   state before `m.room.create` and adds the room's whole state at the leave, which only repeats the timeline;
 /// - `account_data` and each joined room's `account_data`: the latest write of each type;
 /// - `to_device`: the device's queued messages (`content`, `sender`, `type`); a `/sync` from a position acknowledges and
 ///   drops the messages up to it, so repeating a `since` delivers its messages again, as tuwunel does;
@@ -228,14 +233,22 @@ extension ModelState {
     }
 
     /// A left room's section: the events after `since` up to and including position `leftAt`, the user's leave, at
-    /// most the last `timelineLimit` of them (`eventsSince`); an empty timeline when the room wrote none in between.
+    /// most the last `timelineLimit` of them (`eventsSince`). When the room wrote none in between (a leave that wrote
+    /// no event), an empty timeline and in `state` the room's state at the leave, or, when the room wrote events after
+    /// the leave, only the pieces they changed: tuwunel's `load_left_room` finds no state at `since` without an event
+    /// after it and gives the whole state at the leave, else what changed from `since` to the room's current state.
     private func leftSection(_ room: RoomRecord, user: String, since: Int, through leftAt: Int) -> JSONValue {
         let end = room.events.prefix { $0.position <= leftAt }.count
-        let members =
-            eventsSince(since, upTo: end, of: room, for: user) ?? [
-                ModelMember("timeline", .members([ModelMember("events", .array([])), ModelMember("limited", false)]))
-            ]
-        return .members(members)
+        if let members = eventsSince(since, upTo: end, of: room, for: user) {
+            return .members(members)
+        }
+        let atLeave = room.state(after: end)
+        let pieces = end < room.events.count ? room.state.filter { atLeave[$0.key] != $0.value } : atLeave
+        let state = room.events(of: pieces).map { $0.clientEvent(for: user) }
+        return .members([
+            ModelMember("state", .members([ModelMember("events", .array(state))])),
+            ModelMember("timeline", .members([ModelMember("events", .array([])), ModelMember("limited", false)])),
+        ])
     }
 
     /// The section of a room the server does not hold that `leave` marked left: tuwunel has no event of the room to
