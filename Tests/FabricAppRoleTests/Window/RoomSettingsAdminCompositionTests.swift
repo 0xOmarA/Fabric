@@ -1,7 +1,7 @@
 import AppKit
 import FabricAPI
 import FabricAccount
-import FabricAppRole
+@testable import FabricAppRole
 import FabricCore
 import FabricJSON
 import FabricPresentation
@@ -12,6 +12,7 @@ import FabricTestScratchTesting
 import FabricUI
 import FabricWork
 import Foundation
+import Synchronization
 import Testing
 
 /// Room Settings' Permissions, addresses, directory listing, server ACL and policy server through the production
@@ -85,6 +86,29 @@ struct RoomSettingsAdminCompositionTests {
             recorded == [
                 .admin(.publishAlias(Self.alias, room: room)), .edit(.canonicalAlias(room, .clearMain)), .admin(.removeAlias(Self.alias, room: room)),
             ])
+    }
+
+    /// Removing the main address records nothing when its clearing cannot be recorded (the inbox refuses the
+    /// shared-document edit as a full disk would): the removal is recorded only once the clearing is, so the room is
+    /// never left naming an address that Fabric removed without the clearing it owed.
+    @Test func mainAddressRemovalRecordsNothingWhenItsClearingCannotBeRecorded() async throws {
+        // Arrange
+        let canonical = SceneState(type: "m.room.canonical_alias", content: ##"{"alias":"#plans:fabric.test"}"##)
+        let open = try await OpenWindow.launch(rooms: 1, state: [0: [Self.ownPower, canonical]])
+        let settings = open.session.surface.admin.roomSettings
+        let commands = EditsRefused(base: settings.commands)
+        let refusing = RoomSettingsAdmin(
+            user: settings.user, commands: commands, readers: settings.readers, follower: settings.follower, directory: settings.directory,
+            sender: settings.sender)
+
+        // Act
+        let removed = await refusing.removeAlias(Self.alias, from: open.rooms[0])
+        let passed = commands.passed
+        await open.close()
+
+        // Assert
+        #expect(removed == .failed(.storage))
+        #expect(passed.isEmpty)
     }
 
     /// The account's room-admin commands and shared-document edits in the order the owner imported them, read once the
@@ -292,4 +316,32 @@ enum IntentIDsOfTwoKinds: StoreQuery {
     var sql: StaticString { "SELECT intent_id FROM intent WHERE kind IN (?, ?) ORDER BY created_commit, rowid" }
     /// `work`.
     var module: SchemaModuleID { SchemaModuleID("work") }
+}
+
+/// Records commands through the window's own submitter, except shared-document edits, which it refuses as a full disk
+/// would, and lists the kinds of the commands it passed on.
+private final class EditsRefused: CommandSubmitter {
+    /// The window's submitter.
+    private let base: any CommandSubmitter
+    /// The kinds passed on, in order.
+    private let kinds = Mutex<[CommandKindID]>([])
+
+    /// A submitter in front of `base`.
+    init(base: any CommandSubmitter) {
+        self.base = base
+    }
+
+    /// The kinds of the commands passed on so far, in order.
+    var passed: [CommandKindID] {
+        kinds.withLock { $0 }
+    }
+
+    /// Refuses a shared-document edit; passes any other command on.
+    func submit(_ command: Command) async throws(CommandSubmitFailure) -> CommandReceipt {
+        guard command.kind != EditSharedDocumentCommand.kind else {
+            throw .diskFull
+        }
+        kinds.withLock { $0.append(command.kind) }
+        return try await base.submit(command)
+    }
 }

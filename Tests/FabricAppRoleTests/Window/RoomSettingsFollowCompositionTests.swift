@@ -1,7 +1,7 @@
 import AppKit
 import FabricAPI
 import FabricAccount
-import FabricAppRole
+@testable import FabricAppRole
 import FabricCore
 import FabricRuntime
 import FabricStore
@@ -13,10 +13,12 @@ import Foundation
 import Testing
 
 /// Following a Room Settings edit through the production composition (W14.10; CR-W12-100): `sync.editSharedDocument`
-/// deletes a succeeded row, and so does a cancel, so the follower tells them apart by the edit's echo
+/// deletes a succeeded row, and so does a cancel, so the follower tells them apart by the edit's echo row
 /// (`shared_document_pending`), which only the kind's settlement deletes, once the edit is known to have been imported
-/// (a read found it, or its tombstone shows it). The scene's wire answers what each test scripts and nothing else; the
-/// same edits run against tuwunel in `PowerLevelAndServerACLCapabilityTests`.
+/// (a read found it, or its tombstone shows it); or the document's echo ends it, an event that sync delivered after the
+/// edit was recorded. Each test leaves exactly one way open to end the follow and reads the end the store shows at once
+/// (`endNow(of:by:)`), so a broken way fails the test instead of leaving it waiting. The scene's wire answers what each
+/// test scripts and nothing else; the same edits run against tuwunel in `PowerLevelAndServerACLCapabilityTests`.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct RoomSettingsFollowCompositionTests {
@@ -51,54 +53,242 @@ struct RoomSettingsFollowCompositionTests {
         #expect(end == .withdrawn)
     }
 
-    /// A power-level edit the server took, followed only once it settled (its `PUT` sent, its row and echo row gone, so
-    /// no read of the follower ever found it), ends accepted: either its tombstone shows it was imported, or sync's
-    /// echo of the levels, an event newer than the one stored when the edit was recorded, shows Carol at 50.
-    @Test func powerLevelEditSettledBeforeItIsFollowedEndsAccepted() async throws {
+    /// A power-level edit recorded as a process that does not own the account records it (`quietSettings(of:)`), so the
+    /// owner imports it in the one pass the test wakes it for, after the lease's own two passes ran (a directory listing
+    /// recorded before the launch shows them): no later pass prunes its tombstone. The server takes the `PUT`, `/sync` never echoes the levels, and the
+    /// follow starts once the edit settled (its row and echo row gone), so no read finds its row and no event is its
+    /// echo: the tombstone alone shows that it was imported, and the follow ends accepted by it.
+    @Test func editSettledBeforeItsFollowEndsAcceptedByItsTombstoneAlone() async throws {
         // Arrange
-        let open = try await OpenWindow.launch(rooms: 1, crowdedIn: [0], state: [0: [Self.ownPower]]) { scene, _ in
-            Self.script(scene.transport)
+        let room = try RoomId("!room0:fabric.test")
+        let probe = try Command(RoomAdminCommand(.setDirectoryVisibility(room, .listed)), lane: .independent, origin: .ui)
+        let open = try await OpenWindow.launch(rooms: 1, crowdedIn: [0], state: [0: [Self.ownPower]]) { scene, account in
+            Self.script(scene.transport, echo: .never)
+            scene.transport.answer(.put, Self.listingPath, status: 200, body: "{}")
+            scene.transport.answer(.get, Self.listingPath, status: 200, body: #"{"visibility":"public"}"#)
+            _ = try await Self.quietCommands(in: scene, account: account.key).submit(probe)
         }
         await open.waitUntilOwned()
+        try await Self.untilTheLeasesImportPassesRan(probe: probe, in: open)
         let settings = open.session.surface.admin.roomSettings
-        let outcome = await settings.setLevel(.user(RoomSettingsAdminCompositionTests.carol), to: try PowerLevel(50), in: open.rooms[0])
+        let quiet = try await Self.quietSettings(of: open)
+        let outcome = await quiet.setLevel(.user(RoomSettingsAdminCompositionTests.carol), to: try PowerLevel(50), in: room)
+        guard case .queued(let change) = outcome else {
+            Issue.record("the promotion was \(outcome)")
+            await open.close()
+            return
+        }
+        let runtime = try #require(await open.session.surface.owner.runtime())
+        runtime.commandsSubmitted()
+        try await Self.untilSettled(change.intent, in: open)
+        let tombstones = try await Self.tombstones(of: change.intent, in: open)
+        let echoes = try await Self.arrivals(of: Self.writtenLevels, in: open)
+
+        // Act
+        let end = await Self.endNow(of: change, by: settings)
+        await open.close()
+
+        // Assert
+        #expect(tombstones == 1)
+        #expect(echoes.isEmpty)
+        #expect(end == .accepted)
+    }
+
+    /// A power-level edit whose tombstone a later command's import pruned before the follow: the server takes the `PUT`,
+    /// and the next incremental `/sync` echoes the levels with Carol at 50. That poll comes when the scene's clock wakes
+    /// sync from its non-advancing guard (after three empty polls following the skeleton it sleeps 1 s, the clock's only
+    /// sleeper of that lead), so the skeleton and every poll before the edit carried nothing. A directory listing
+    /// recorded once the edit settled is then imported, in a pass that no longer finds the edit's inbox row. No read
+    /// finds the edit's row and nothing shows its import, so the echo alone, an event sync delivered after the edit was
+    /// recorded, ends the follow accepted.
+    @Test func editWhoseTombstoneALaterImportPrunedEndsAcceptedBySyncsEchoAlone() async throws {
+        // Arrange
+        let clock = SceneClock()
+        let open = try await OpenWindow.launch(rooms: 1, crowdedIn: [0], state: [0: [Self.ownPower]], time: clock.timeSource, syncJitter: .none) { scene, _ in
+            Self.script(scene.transport, echo: .inEveryLaterSync)
+        }
+        await open.waitUntilOwned()
+        let transport = open.scene.transport
+        await transport.waitForRequests(4, .get, prefix: Self.syncPath)
+        await clock.waitForSleeper(ahead: Self.nonAdvancingGuard)
+        let settings = open.session.surface.admin.roomSettings
+        let room = open.rooms[0]
+        let outcome = await settings.setLevel(.user(RoomSettingsAdminCompositionTests.carol), to: try PowerLevel(50), in: room)
         guard case .queued(let change) = outcome else {
             Issue.record("the promotion was \(outcome)")
             await open.close()
             return
         }
         try await Self.untilSettled(change.intent, in: open)
+        let pollsWhileAsleep = transport.requests(.get, Self.syncPath).count
+        clock.advance(by: Self.nonAdvancingGuard)
+        try await Self.untilStored(Self.writtenLevels, in: open)
+        let listing = await settings.setDirectoryVisibility(.listed, of: room)
+        guard case .queued(let later) = listing else {
+            Issue.record("the listing was \(listing)")
+            await open.close()
+            return
+        }
+        try await Self.untilImported(later.intent, in: open)
+        let tombstones = try await Self.tombstones(of: change.intent, in: open)
+        let echoes = try await Self.arrivals(of: Self.writtenLevels, in: open)
+        let secondSync = transport.requests(.get, Self.syncPath).dropFirst().first?.query("since")
 
         // Act
-        let end = await settings.follow(change)
-        let writes = open.scene.transport.requests(.put, Self.levelsPath).count
+        let end = await Self.endNow(of: change, by: settings)
         await open.close()
 
         // Assert
-        #expect(writes == 1)
+        #expect(pollsWhileAsleep == 4)
+        #expect(secondSync == "s-levels")
+        #expect(tombstones == 0)
+        #expect(echoes.count == 1)
+        #expect(echoes.allSatisfy { [Arrival.liveSync.rawValue, Arrival.catchUpSync.rawValue].contains($0) })
         #expect(end == .accepted)
     }
+
+    /// An unblock of `evil.example` waits (the server never answers its first read) while the user scrolls up: the
+    /// `/messages` page brings the room's server ACL from before the block, which lacks `evil.example` in `deny`, an
+    /// older event whose NID is newer than every event stored when the unblock was recorded. It arrived by pagination,
+    /// not by sync, so it is not the unblock's echo: the follow does not end on it.
+    @Test func olderACLEventPagedInAfterAnUnblockNeverEndsItsFollow() async throws {
+        // Arrange
+        let blocked = SceneState(type: "m.room.server_acl", content: #"{"allow":["*"],"deny":["evil.example"]}"#)
+        let open = try await OpenWindow.launch(rooms: 1, state: [0: [Self.ownPower, blocked]]) { scene, account in
+            let live = SceneMessage.text("$acl-live:fabric.test", in: try RoomId("!room0:fabric.test"), body: "live", at: 1_700_000_300_000)
+            try await scene.sync([live], in: account.key, history: .gapAbove("acl-p0"))
+            scene.transport.answer(.get, Self.syncPath, status: 200, body: #"{"next_batch":"s-acl"}"#)
+            scene.transport.answer(.get, Self.messagesPath, status: 200, body: Self.pageBeforeTheBlock)
+        }
+        await open.waitUntilOwned()
+        let settings = open.session.surface.admin.roomSettings
+        let room = open.rooms[0]
+        let outcome = await settings.editServerACL(.remove(.deny, try ACLPattern("evil.example")), in: room)
+        guard case .queued(let change) = outcome else {
+            Issue.record("the unblock was \(outcome)")
+            await open.close()
+            return
+        }
+        try await Self.untilImported(change.intent, in: open)
+        let gap = try #require(try await Self.mainGaps(of: room, in: open).first)
+        _ = await open.session.surface.pagination.paginate(.visibleGap(gap, targetVisibleItems: try VisibleItemTarget(1)))
+        let paged = try await Self.arrivals(of: Self.aclBeforeTheBlock, in: open)
+
+        // Act
+        let end = await Self.endNow(of: change, by: settings)
+        await open.close()
+
+        // Assert
+        #expect(paged == [Arrival.pagination.rawValue])
+        #expect(end == .stoppedWaiting)
+    }
+
+    // MARK: Support
+
+    /// The path of the account's `/sync`.
+    static let syncPath = "/_matrix/client/v3/sync"
 
     /// The path of the room's power levels.
     static let levelsPath = "/_matrix/client/v3/rooms/!room0:fabric.test/state/m.room.power_levels/"
 
+    /// How long sync sleeps after its third consecutive empty poll with the same `next_batch` (DC 6.3 step 6).
+    static let nonAdvancingGuard = Duration.seconds(1)
+
+    /// The path of the room's directory listing.
+    static let listingPath = "/_matrix/client/v3/directory/list/room/!room0:fabric.test"
+
+    /// The path of the room's `/messages`.
+    static let messagesPath = "/_matrix/client/v3/rooms/!room0:fabric.test/messages"
+
+    /// The event the server answers the levels' write with.
+    static let writtenLevels = "$levels-written:fabric.test"
+
+    /// The server ACL event from before `evil.example` was blocked.
+    static let aclBeforeTheBlock = "$acl-before-block:fabric.test"
+
     /// The levels with Carol at 50, as the server holds them once the edit is written.
     static let levelsWithCarol = #"{"users":{"@alice:fabric.test":100,"@me:fabric.test":100,"@carol:fabric.test":50}}"#
 
+    /// The `/messages` page that fills the gap above the room's live end: the server ACL from before the block, with no
+    /// `end`, so the page reaches the room's start.
+    static let pageBeforeTheBlock =
+        #"{"start":"acl-p0","chunk":[{"event_id":"\#(aclBeforeTheBlock)","room_id":"!room0:fabric.test","type":"m.room.server_acl","state_key":"","sender":"@alice:fabric.test","origin_server_ts":1700000000500,"content":{"allow":["*"],"deny":[]}}]}"#
+
+    /// Whether the scripted `/sync` echoes the levels' write.
+    enum LevelsEcho {
+        /// Every `/sync` that starts after the write did carries it in the room's timeline.
+        case inEveryLaterSync
+        /// No `/sync` carries it.
+        case never
+    }
+
     /// Scripts the server: an empty `/sync`, so the account is online, and the room's power levels, without Carol until
-    /// the write starts and with her at 50 from then on, both on reading them and in the room's timeline of every later
-    /// `/sync`; the write succeeds.
-    static func script(_ transport: CountingTransport) {
-        transport.answer(.get, "/_matrix/client/v3/sync", status: 200, body: #"{"next_batch":"s-levels"}"#)
+    /// the write starts and with her at 50 from then on; the write succeeds, and `echo` says whether later syncs carry it.
+    static func script(_ transport: CountingTransport, echo: LevelsEcho) {
+        transport.answer(.get, syncPath, status: 200, body: #"{"next_batch":"s-levels"}"#)
         transport.answer(.get, levelsPath, status: 200, body: #"{"users":{"@alice:fabric.test":100,"@me:fabric.test":100}}"#)
-        transport.answer(.put, levelsPath, status: 200, body: #"{"event_id":"$levels-written:fabric.test"}"#)
+        transport.answer(.put, levelsPath, status: 200, body: #"{"event_id":"\#(writtenLevels)"}"#)
         transport.answer(.get, levelsPath, status: 200, body: levelsWithCarol, onceStarted: .put, levelsPath)
-        let echo =
-            #"{"event_id":"$levels-written:fabric.test","type":"m.room.power_levels","state_key":"","sender":"@me:fabric.test","origin_server_ts":1700000500000,"content":\#(levelsWithCarol)}"#
-        transport.answer(
-            .get, "/_matrix/client/v3/sync", status: 200,
-            body: #"{"next_batch":"s-levels-written","rooms":{"join":{"!room0:fabric.test":{"timeline":{"events":[\#(echo)],"limited":false}}}}}"#,
-            onceStarted: .put, levelsPath)
+        switch echo {
+        case .inEveryLaterSync:
+            let event =
+                #"{"event_id":"\#(writtenLevels)","type":"m.room.power_levels","state_key":"","sender":"@me:fabric.test","origin_server_ts":1700000500000,"content":\#(levelsWithCarol)}"#
+            transport.answer(
+                .get, syncPath, status: 200,
+                body: #"{"next_batch":"s-levels-written","rooms":{"join":{"!room0:fabric.test":{"timeline":{"events":[\#(event)],"limited":false}}}}}"#,
+                onceStarted: .put, levelsPath)
+        case .never:
+            break
+        }
+    }
+
+    /// How `change` ends on what the store holds now, without waiting for a commit that might end it: the follow runs as
+    /// a tracked task until it ended or parked for the window's next commit (`Activity.quiescent()`) and is then
+    /// cancelled, so a follow the store cannot end yet answers `stoppedWaiting`.
+    static func endNow(of change: QueuedAdminChange, by settings: RoomSettingsAdmin) async -> CommandEnd {
+        let activity = Activity.tracked()
+        let follow = activity.root("test.roomSettingsFollow") { await settings.follow(change) }
+        await activity.quiescent()
+        follow.cancel()
+        return await follow.value
+    }
+
+    /// A submitter of `account`'s commands through an inbox writer of its own that wakes no importer, as a process that
+    /// does not own the account records (here no other process listens to its signal): the owner imports what it
+    /// records at its next pass, which only the lease's start or a wakeup the test gives it
+    /// (`AccountRuntime.commandsSubmitted()`) brings.
+    static func quietCommands(in scene: AppScene, account: AccountKey) async throws -> InboxCommandSubmitter {
+        let inbox = try await InboxWriter.open(
+            StoreLocation(root: scene.paths, account: account).paths, profile: .host, sealing: scene.custodian.sealingKey(for: account),
+            modules: try SchemaModuleSet.inbox)
+        return InboxCommandSubmitter(inbox: inbox, account: account, role: .app, signals: LocalOnlySignals(), localImports: ImportTrigger())
+    }
+
+    /// The window's Room Settings backend recording through `quietCommands(in:account:)`.
+    static func quietSettings(of open: OpenWindow) async throws -> RoomSettingsAdmin {
+        let settings = open.session.surface.admin.roomSettings
+        return RoomSettingsAdmin(
+            user: settings.user, commands: try await quietCommands(in: open.scene, account: open.account.key), readers: settings.readers,
+            follower: settings.follower, directory: settings.directory, sender: settings.sender)
+    }
+
+    /// Returns once the lease's own import passes ran, read now and after each commit of the window's feed: `probe`,
+    /// recorded before the launch, was imported by the lease's first pass (its row is stored), and its tombstone was
+    /// pruned by the second, which found the inbox without its row. With nothing else recorded since, the importer then
+    /// waits for its next wakeup.
+    static func untilTheLeasesImportPassesRan(probe: Command, in open: OpenWindow) async throws {
+        let readers = try open.scene.readers(of: open.account.key)
+        let intent = IntentID(probe.id)
+        let ran = await CommitWait.until(feed: open.session.surface.feed) { () async -> Bool? in
+            let read = try? await readers.read { snapshot throws(StoreFailure) -> Bool in
+                guard case .found = try IntentRecords.header(of: intent, in: snapshot) else {
+                    return false
+                }
+                return try (snapshot.query(CommandTombstones.ofCommand, intent.bytes).first ?? 0) == 0
+            }.value
+            return read == true ? true : nil
+        }
+        try #require(ran != nil)
     }
 
     /// Returns once the edit `intent` settled: its `PUT` was sent, and neither its row nor its echo row is stored (which
@@ -137,4 +327,73 @@ struct RoomSettingsFollowCompositionTests {
         }
         try #require(imported != nil)
     }
+
+    /// Returns once the store holds the event `event`, read now and after each commit of the window's feed.
+    static func untilStored(_ event: String, in open: OpenWindow) async throws {
+        let readers = try open.scene.readers(of: open.account.key)
+        let stored = await CommitWait.until(feed: open.session.surface.feed) { () async -> Bool? in
+            let arrivals = try? await readers.read { snapshot throws(StoreFailure) in try snapshot.query(EventArrivalQuery.ofEvent, event) }.value
+            return arrivals?.isEmpty == false ? true : nil
+        }
+        try #require(stored != nil)
+    }
+
+    /// The first arrival of the stored event `event`: one element when the store holds it, none otherwise.
+    static func arrivals(of event: String, in open: OpenWindow) async throws -> [Int64] {
+        try await open.scene.read(open.account.key) { snapshot throws(StoreFailure) in try snapshot.query(EventArrivalQuery.ofEvent, event) }
+    }
+
+    /// The number of `imported_command` tombstones of the command whose intent is `intent`.
+    static func tombstones(of intent: IntentID, in open: OpenWindow) async throws -> Int64 {
+        try await open.scene.read(open.account.key) { snapshot throws(StoreFailure) in
+            try snapshot.query(CommandTombstones.ofCommand, intent.bytes).first ?? 0
+        }
+    }
+
+    /// The gaps of `room`'s main timeline, in timeline order.
+    static func mainGaps(of room: RoomId, in open: OpenWindow) async throws -> [GapID] {
+        let rows = try await open.scene.read(open.account.key) { snapshot throws(StoreFailure) in
+            try snapshot.query(MainTimelineGaps.ofRoom, room.rawValue)
+        }
+        return try rows.map { try GapID($0) }
+    }
+}
+
+/// The `imported_command` tombstones of one command.
+private enum CommandTombstones: StoreQuery {
+    /// By command ID.
+    case ofCommand
+
+    /// The command ID.
+    typealias Bindings = [UInt8]
+    /// The count.
+    typealias Row = Int64
+
+    /// The SQL.
+    var sql: StaticString { "SELECT count(*) FROM imported_command WHERE command_id = ?" }
+    /// `work`.
+    var module: SchemaModuleID { SchemaModuleID("work") }
+}
+
+/// The gap IDs of a room's main timeline.
+private enum MainTimelineGaps: StoreQuery {
+    /// By room ID.
+    case ofRoom
+
+    /// The room ID.
+    typealias Bindings = String
+    /// The gap ID.
+    typealias Row = Int64
+
+    /// The SQL.
+    var sql: StaticString {
+        """
+        SELECT i.gap_id FROM timeline_item AS i
+        JOIN timeline_sequence AS s ON s.sequence_id = i.sequence_id
+        JOIN room_ref AS r ON r.room_nid = s.room_nid
+        WHERE r.room_id = ?1 AND s.role = 1 AND i.gap_id IS NOT NULL ORDER BY i.order_key
+        """
+    }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
 }

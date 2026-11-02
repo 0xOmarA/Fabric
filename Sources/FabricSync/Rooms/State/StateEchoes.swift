@@ -2,77 +2,65 @@ package import FabricCore
 package import FabricJSON
 package import FabricStore
 
-/// The newest event of one room state key that the account's store holds (CR-W12-100), read from the stored events
-/// rather than from the room's state: what a timeline brought, whether or not the room's state took it. A server that
-/// computes `state_after` from a state older than the timeline it sends (seen from tuwunel 1.9.3 under load) still
-/// sends the event, but the room's state may never take it, so a follower of a write it made reads the write's echo
-/// here.
+/// The echo of a state write the account made (CR-W12-100): the newest event of one room state key that a sync response
+/// delivered after the write was recorded, read from the stored events rather than from the room's state. A server that
+/// computes `state_after` from a state older than the timeline it sends (seen from tuwunel 1.9.3 under load) still sends
+/// the event, but the room's state may never take it, so a follower of the write reads its echo here.
+///
+/// Only events that an incremental sync response brought (`Arrival.liveSync`, `Arrival.catchUpSync`) and that a commit
+/// after `bound` first stored count. Event NIDs are handed out when an event ID is first seen, so an older event of the
+/// key that pagination, `/context`, a fetch by ID, a server search, a notification gap fill or a skeleton's timeline
+/// stores later gets a newer NID than the event stored before the write, and than the write's echo; it never shows the
+/// room's state after the write, and an unblock that read such an event (one from before the block) would look done
+/// while it is still queued. Among the events that count, the one the latest commit stored wins, and within one commit
+/// the one stored last.
 ///
 /// ```swift
-/// let baseline = try StateEchoes.newest("m.room.power_levels", stateKey: "", of: room, in: snapshot)?.event
+/// let bound = try await readers.read { _ throws(StoreFailure) in }.version.commitSeq
+/// // ... record the write, then at each commit:
+/// let echo = try StateEchoes.newest("m.room.power_levels", stateKey: "", of: room, syncedAfter: bound, in: snapshot)
 /// ```
 package enum StateEchoes {
-    /// The newest stored event of `type` and `stateKey` in `room`, nil when the store holds none.
-    package static func newest(_ type: String, stateKey: String, of room: RoomId, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
-        -> StateEcho?
+    /// The content of the newest event of `type` and `stateKey` in `room` that sync delivered and a commit after `bound`
+    /// first stored; empty when the event has no content object; nil when the store holds no such event.
+    package static func newest(_ type: String, stateKey: String, of room: RoomId, syncedAfter bound: CommitSeq, in snapshot: borrowing ReadTransaction)
+        throws(StoreFailure) -> JSONObject?
     {
-        guard case .interned(let nid) = try snapshot.lookup(room), let row = try snapshot.query(NewestStateEventQuery.byKey, Parameters(nid, type, stateKey)).first
+        guard case .interned(let nid) = try snapshot.lookup(room),
+            let raw = try snapshot.query(SyncedStateEventQuery.newestAfter, Parameters(nid, type, stateKey, bound, Arrival.liveSync, Arrival.catchUpSync))
+                .first
         else {
             return nil
         }
-        let content: JSONObject
         do {
-            guard let view = try RawJSON(bytes: row.raw).document().root["content"] else {
-                return StateEcho(event: row.event, content: JSONObject())
+            guard let view = try RawJSON(bytes: raw).document().root["content"] else {
+                return JSONObject()
             }
-            content = (try? JSONObject(json: view)) ?? JSONObject()
+            return (try? JSONObject(json: view)) ?? JSONObject()
         } catch {
             throw .corruptRow(RowLocation(module: .sync, column: "event.raw", defect: .undecodableJSON))
         }
-        return StateEcho(event: row.event, content: content)
     }
 }
 
-/// One stored state event: its position among the store's events and its content.
-package struct StateEcho: Sendable, Equatable {
-    /// The event's NID, which grows with each event the store takes.
-    package let event: Int64
-    /// The event's content; empty when it has none or it is not an object.
-    package let content: JSONObject
+/// The newest event of one type and state key in a room that a sync response delivered after a commit.
+private enum SyncedStateEventQuery: StoreQuery {
+    /// By room, type and state key, after a commit, of the two sync arrivals.
+    case newestAfter
 
-    /// An echo of its parts.
-    package init(event: Int64, content: JSONObject) {
-        self.event = event
-        self.content = content
+    /// The room, the type, the state key, the commit the event must have been stored after, and the two arrivals.
+    typealias Bindings = Parameters<RoomNid, String, String, CommitSeq, Arrival, Arrival>
+    /// The event's stored bytes.
+    typealias Row = [UInt8]
+
+    /// The SQL: `first_arrival` and `first_commit` are written once, by the transaction that first stores the event.
+    var sql: StaticString {
+        """
+        SELECT raw FROM event
+        WHERE room_nid = ?1 AND type = ?2 AND state_key = ?3 AND first_commit > ?4 AND first_arrival IN (?5, ?6)
+        ORDER BY first_commit DESC, event_nid DESC LIMIT 1
+        """
     }
-}
-
-/// The newest stored event of one type and state key in a room.
-private enum NewestStateEventQuery: StoreQuery {
-    /// By room, type and state key.
-    case byKey
-
-    /// The room, the type and the state key.
-    typealias Bindings = Parameters<RoomNid, String, String>
-    /// The event.
-    typealias Row = NewestStateEventRow
-
-    /// The SQL.
-    var sql: StaticString { "SELECT event_nid, raw FROM event WHERE room_nid = ? AND type = ? AND state_key = ? ORDER BY event_nid DESC LIMIT 1" }
     /// The sync module.
     var module: SchemaModuleID { .sync }
-}
-
-/// One row of `NewestStateEventQuery`.
-private struct NewestStateEventRow: Sendable, SQLRowDecodable {
-    /// The event's NID.
-    let event: Int64
-    /// The event's stored bytes.
-    let raw: [UInt8]
-
-    /// Decodes `event_nid, raw`.
-    init(row: borrowing RowCursor) throws(StoreFailure) {
-        event = try row.int64(0)
-        raw = try row.blob(1)
-    }
 }
