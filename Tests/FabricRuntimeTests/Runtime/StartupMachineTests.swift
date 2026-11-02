@@ -46,6 +46,72 @@ struct StartupMachineTests {
     }
 }
 
+extension StartupMachineTests {
+    /// The agent's startup ends in the milestone its standing reads (PN 1.2.4, agent access 2.3): delivery wanted runs
+    /// and loads accounts; agent access alone serves with no accounts or on demand, without loading accounts; every
+    /// dormancy stays dormant. Only a running agent enters the accounts phase.
+    @Test func agentStartupEndsInTheMilestoneOfItsStanding() async {
+        // Arrange
+        let standings: [WantedOutcome] = [
+            .wanted, .serving(.noAccounts), .serving(.onDemand), .dormant(.userTurnedOff), .dormant(.noAccounts), .dormant(.notTheRegisteredCopy),
+        ]
+
+        // Act
+        var outcomes: [String] = []
+        for standing in standings {
+            let progress = RecordingProgress()
+            let machine = StartupMachine(clock: ManualClock(), progress: progress)
+            let milestone = await machine.runAgent(StandingSteps(wanted: standing))
+            outcomes.append("\(Self.describe(milestone)): \(progress.recorded.joined(separator: ", "))")
+        }
+
+        // Assert
+        #expect(
+            outcomes == [
+                "running: entered launching, entered status, entered wanted, entered accounts",
+                "serving noAccounts: entered launching, entered status, entered wanted",
+                "serving onDemand: entered launching, entered status, entered wanted",
+                "dormant userTurnedOff: entered launching, entered status, entered wanted",
+                "dormant noAccounts: entered launching, entered status, entered wanted",
+                "dormant notTheRegisteredCopy: entered launching, entered status, entered wanted",
+            ])
+    }
+
+    /// A short text of an agent milestone.
+    private static func describe(_ milestone: AgentStartupMilestone) -> String {
+        switch milestone {
+        case .exitDuplicate: "exitDuplicate"
+        case .running: "running"
+        case .serving(.noAccounts): "serving noAccounts"
+        case .serving(.onDemand): "serving onDemand"
+        case .dormant(.userTurnedOff): "dormant userTurnedOff"
+        case .dormant(.noAccounts): "dormant noAccounts"
+        case .dormant(.notTheRegisteredCopy): "dormant notTheRegisteredCopy"
+        }
+    }
+}
+
+/// Agent startup steps that take the lock, write the status and read one standing, each at once.
+private struct StandingSteps: AgentStartupSteps {
+    /// The standing `readWanted` answers.
+    let wanted: WantedOutcome
+
+    /// Acquired.
+    func takeAgentLock() async -> InstanceLockOutcome {
+        .acquired
+    }
+
+    /// Written.
+    func writeStatus() async -> StatusOutcome {
+        .written
+    }
+
+    /// The standing.
+    func readWanted() async -> WantedOutcome {
+        wanted
+    }
+}
+
 /// One row of the fault matrix and how to drive it on a manual clock.
 private struct StartupCase {
     /// The row's name.

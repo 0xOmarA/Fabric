@@ -49,6 +49,7 @@ struct HostStanding: Sendable {
     func waitUntilServing(quit: WakeSignal) async -> StandingWait {
         let changes = platform.incoming()
         let wake = WakeSignal()
+        let demanded = demand.generation
         return await withTaskGroup(of: Void.self) { group in
             group.addTask {
                 for await signal in changes where Self.mayChangeStanding(signal) {
@@ -60,7 +61,7 @@ struct HostStanding: Sendable {
                 wake.notify()
             }
             group.addTask {
-                await demand.changes(waking: wake)
+                await demand.changes(waking: wake, since: demanded)
             }
             defer { group.cancelAll() }
             var seen = DemandSeen.none
@@ -85,6 +86,7 @@ struct HostStanding: Sendable {
     func followWhileRunning(_ signals: TrackedStream<ProcessSignal>, runtime: ProcessRuntime) async -> RunningStanding {
         let wake = WakeSignal()
         let ended = WakeSignal()
+        let demanded = demand.generation
         return await withTrackedTaskGroup(in: Activity.current, of: Void.self) { group in
             group.addTask("host.standing.signals") {
                 for await signal in signals where Self.mayChangeStanding(signal) {
@@ -94,7 +96,7 @@ struct HostStanding: Sendable {
                 wake.notify()
             }
             group.addTask("host.standing.demand") {
-                await demand.changes(waking: wake)
+                await demand.changes(waking: wake, since: demanded)
             }
             defer { group.cancelAll() }
             var seen = DemandSeen.none
@@ -219,9 +221,15 @@ final class HostDemand: Sendable {
         changed.notify()
     }
 
-    /// Notifies `wake` at every change until the calling task is cancelled.
-    func changes(waking wake: WakeSignal) async {
-        var generation = changed.generation
+    /// The change count, read before the demand is: a change after the reading wakes `changes(waking:since:)`.
+    var generation: Int {
+        changed.generation
+    }
+
+    /// Notifies `wake` at every change after `start` (a `generation` read before the caller read `current`, so a change
+    /// between that read and this task's start is not lost) until the calling task is cancelled.
+    func changes(waking wake: WakeSignal, since start: Int) async {
+        var generation = start
         while !Task.isCancelled {
             await changed.wait(since: generation)
             generation = changed.generation

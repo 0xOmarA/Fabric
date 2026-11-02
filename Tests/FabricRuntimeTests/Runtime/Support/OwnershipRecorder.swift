@@ -54,6 +54,19 @@ final class OwnershipRecorder: Sendable {
         }
     }
 
+    /// Returns once the account has been owned `count` times, with the history up to then.
+    @discardableResult
+    func waitForOwning(times count: Int) async -> [OwnershipState] {
+        while true {
+            let generation = changed.generation
+            let current = history
+            if current.count(where: \.isOwning) >= count || Task.isCancelled {
+                return current
+            }
+            await changed.wait(since: generation)
+        }
+    }
+
     /// Returns once the account is owned, with the history up to then.
     @discardableResult
     func waitForOwning() async -> [OwnershipState] {
