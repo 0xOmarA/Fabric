@@ -60,6 +60,13 @@ package final class RoomCapabilitiesModel: Observable {
         query.runningTasks
     }
 
+    /// Returns once the query owns at most `limit` tasks (its reads handed back), or when the calling task is cancelled
+    /// (tests).
+    @discardableResult
+    package func untilRunning(atMost limit: Int) async -> TasksWaitEnd {
+        await query.untilRunning(atMost: limit)
+    }
+
     /// How many times the power inputs were parsed rather than reused (tests and diagnostics).
     package var powerComputations: Int {
         memo.computations

@@ -14,21 +14,23 @@ import Testing
 /// What the gallery lists and requests for each kind of file: filters, thumbnails, sources and eviction of every
 /// content URI of a message (ES 1.5, MEDIA-09).
 @MainActor
-@Suite(.scratchDirectory, .timeLimit(.minutes(2)))
+@Suite(.scratchDirectory)
 struct GalleryContentTests {
     /// The room.
     static let room = GalleryIDs.room("content")
 
-    /// A gallery model over `store`.
-    private func makeModel(
+    /// A gallery model over `store`, driven on `frames`.
+    private func makeGallery(
         _ store: GalleryStore, frames: GalleryFrames, pagination: any PaginationRequesting = UnavailablePagination(),
         eviction: any MediaEvicting = RecordingEviction(), filter: GalleryFilter = .all
-    ) -> GalleryModel {
-        GalleryModel(
-            context: GalleryContext(
-                own: GalleryStore.own, reader: store.readers, feed: store.feed, scheduler: frames, pagination: pagination,
-                eviction: eviction, formatter: GalleryTests.formatter),
-            room: Self.room, filter: filter)
+    ) -> GalleryDriver {
+        GalleryDriver(frames: frames, feed: store.feed) {
+            GalleryModel(
+                context: GalleryContext(
+                    own: GalleryStore.own, reader: store.readers, feed: store.feed, scheduler: frames, pagination: pagination,
+                    eviction: eviction, formatter: GalleryTests.formatter),
+                room: Self.room, filter: filter)
+        }
     }
 
     /// One image, video, audio clip, file and sticker, in that order: `all` lists the four files newest first
@@ -39,14 +41,15 @@ struct GalleryContentTests {
         try await store.join(Self.room)
         try await store.sync(GalleryEvent.oneOfEachKind(), in: Self.room)
         let frames = GalleryFrames()
-        let model = makeModel(store, frames: frames)
-        await frames.run { model.content.entries.count == 4 }
+        let gallery = makeGallery(store, frames: frames)
+        let model = gallery.model
+        await gallery.run("the four files are listed") { model.content.entries.count == 4 }
 
         // Act
         var listed: [GalleryFilter: [String]] = [.all: model.content.entries.map(\.id.rawValue)]
         for (filter, kind) in [(GalleryFilter.images, MediaKind.image), (.videos, .video), (.audio, .audio), (.files, .file)] {
             model.setFilter(filter)
-            await frames.run { model.content.entries.map(\.kind) == [kind] }
+            await gallery.run("only \(filter) is listed") { model.content.entries.map(\.kind) == [kind] }
             listed[filter] = model.content.entries.map(\.id.rawValue)
         }
 
@@ -68,8 +71,9 @@ struct GalleryContentTests {
         try await store.join(Self.room)
         try await store.sync(GalleryEvent.thumbnailCases(), in: Self.room)
         let frames = GalleryFrames()
-        let model = makeModel(store, frames: frames)
-        await frames.run { model.content.entries.count == 5 }
+        let gallery = makeGallery(store, frames: frames)
+        let model = gallery.model
+        await gallery.run("the five files are listed") { model.content.entries.count == 5 }
         let pixels = try TargetPixels(200)
 
         // Act
@@ -103,8 +107,9 @@ struct GalleryContentTests {
         try await store.join(Self.room)
         try await store.sync(GalleryEvent.thumbnailCases(), in: Self.room)
         let frames = GalleryFrames()
-        let model = makeModel(store, frames: frames)
-        await frames.run { model.content.entries.count == 5 }
+        let gallery = makeGallery(store, frames: frames)
+        let model = gallery.model
+        await gallery.run("the five files are listed") { model.content.entries.count == 5 }
         let plain = try #require(model.content.entries.first { $0.id.rawValue == "$plain" })
 
         // Act
@@ -128,16 +133,17 @@ struct GalleryContentTests {
         try await store.sync([GalleryEvent.withThumbnail("doomed", at: 1_700_000_101_000), .file("kept", at: 1_700_000_102_000)], in: Self.room)
         let frames = GalleryFrames()
         let eviction = RecordingEviction()
-        let model = makeModel(store, frames: frames, eviction: eviction)
-        await frames.run { model.content.entries.count == 2 }
+        let gallery = makeGallery(store, frames: frames, eviction: eviction)
+        let model = gallery.model
+        await gallery.run("both files are listed") { model.content.entries.count == 2 }
 
         // Act
         try await store.sync([.redaction("redact", of: "doomed", at: 1_700_000_103_000)], in: Self.room)
-        await frames.run { model.content.entries.count == 1 }
-        await waitUntil(model) { !model.evictions.isEmpty }
+        await gallery.run("the redacted file left the list") { model.content.entries.count == 1 }
+        await gallery.run("the redacted file's eviction ended") { !model.evictions.isEmpty }
         let reads = model.statistics.applications
         try await store.sync([.text("later", at: 1_700_000_104_000)], in: Self.room)
-        await frames.run { model.statistics.applications > reads }
+        await gallery.run("the later commit was read") { model.statistics.applications > reads }
 
         // Assert
         #expect(model.content.entries.map(\.id.rawValue) == ["$kept"])
@@ -156,11 +162,12 @@ struct GalleryContentTests {
             [.file("recent", at: 1_700_000_101_000), .text("chatter", at: 1_700_000_102_000)], in: Self.room, prevBatch: "t0")
         let frames = GalleryFrames()
         let pagination = UnavailablePagination()
-        let model = makeModel(store, frames: frames, pagination: pagination)
+        let gallery = makeGallery(store, frames: frames, pagination: pagination)
+        let model = gallery.model
 
         // Act
-        await frames.run { model.content.entries.count == 1 }
-        await waitUntil(model) { model.backward.isUnavailable }
+        await gallery.run("the recent file is listed") { model.content.entries.count == 1 }
+        await gallery.run("the history is reported unavailable") { model.backward.isUnavailable }
 
         // Assert
         guard case .loaded(let output, _) = model.content, case .gap(let gap) = output.older else {
@@ -181,14 +188,16 @@ struct GalleryContentTests {
         try await gappy.join(Self.room)
         try await gappy.syncLimited([.file("recent", at: 1_700_000_101_000)], in: Self.room, prevBatch: "t0")
         let frames = GalleryFrames()
-        let gappyModel = makeModel(gappy, frames: frames, pagination: UnavailablePagination())
-        await frames.run { gappyModel.content.entries.count == 1 }
-        await waitUntil(gappyModel) { gappyModel.backward.isUnavailable }
+        let gappyGallery = makeGallery(gappy, frames: frames, pagination: UnavailablePagination())
+        let gappyModel = gappyGallery.model
+        await gappyGallery.run("the recent file is listed") { gappyModel.content.entries.count == 1 }
+        await gappyGallery.run("the history is reported unavailable") { gappyModel.backward.isUnavailable }
         let empty = try await GalleryStore.make()
         try await empty.join(Self.room)
         try await empty.sync([.text("chatter", at: 1_700_000_101_000)], in: Self.room)
-        let emptyModel = makeModel(empty, frames: frames)
-        await frames.run { if case .loaded = emptyModel.content { true } else { false } }
+        let emptyGallery = makeGallery(empty, frames: frames)
+        let emptyModel = emptyGallery.model
+        await emptyGallery.run("the empty gallery is loaded") { if case .loaded = emptyModel.content { true } else { false } }
 
         // Act
         let texts = try await GalleryMediaHarness.with { media in
@@ -222,8 +231,9 @@ struct GalleryContentTests {
         try await store.join(Self.room)
         try await store.sync(GalleryEvent.unusableSources(), in: Self.room)
         let frames = GalleryFrames()
-        let model = makeModel(store, frames: frames)
-        await frames.run { model.content.entries.count == 2 }
+        let gallery = makeGallery(store, frames: frames)
+        let model = gallery.model
+        await gallery.run("both files are listed") { model.content.entries.count == 2 }
         let byID = Dictionary(uniqueKeysWithValues: model.content.entries.map { ($0.id.rawValue, $0) })
 
         // Act
@@ -256,7 +266,8 @@ struct GalleryContentTests {
         try await store.sync(
             [.file("first", kind: "m.image", at: 1_700_000_101_000), .file("second", kind: "m.audio", at: 1_700_000_102_000)], in: Self.room)
         let frames = GalleryFrames()
-        let model = makeModel(store, frames: frames)
+        let gallery = makeGallery(store, frames: frames)
+        let model = gallery.model
 
         // Act
         let shown = try await GalleryMediaHarness.with { media in
@@ -264,7 +275,7 @@ struct GalleryContentTests {
                 model: model, files: media.repository, viewing: MediaViewing(opener: MediaOpener(files: media.repository)),
                 onOpenFailure: { _ in })
             controller.loadViewIfNeeded()
-            await frames.run { model.content.entries.count == 2 }
+            await gallery.run("both files are listed") { model.content.entries.count == 2 }
             return controller.shownEntries
         }
 

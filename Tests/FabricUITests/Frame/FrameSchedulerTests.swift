@@ -5,7 +5,7 @@ import Testing
 /// The frame scheduler (ES 1.8.3, PERF-05): one run per client per frame, clients asked for during a frame run in
 /// the same frame, and no running source while nothing waits.
 @MainActor
-@Suite(.timeLimit(.minutes(1)))
+@Suite
 struct FrameSchedulerTests {
     /// A client recording the frames it ran in, optionally asking for another client during its frame.
     final class RecordingClient: FrameClient {

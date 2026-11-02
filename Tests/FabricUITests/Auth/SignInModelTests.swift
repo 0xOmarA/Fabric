@@ -21,7 +21,7 @@ struct SignInModelTests {
         let accounts = completion ?? ScriptedAccountCompletion(.success(account))
         let model = SignInModel(backend: backend, accounts: accounts, deviceName: "Fabric on this Mac")
         model.submitServer("example.org")
-        _ = await awaitState(of: model) { if case .choosing = $0 { true } else { false } }
+        await model.settled()
         return SignInHarness(model: model, backend: backend, accounts: accounts)
     }
 
@@ -32,7 +32,7 @@ struct SignInModelTests {
     ])
 
     /// A server name leads through discovery to the methods the server offers.
-    @Test(.timeLimit(.minutes(1))) func serverNameShowsTheMethodsTheServerOffers() async throws {
+    @Test func serverNameShowsTheMethodsTheServerOffers() async throws {
         // Arrange
         var script = ScriptedSignInBackend.Script()
         script.discovery = { _ in .ready(Self.passwordAndSSO) }
@@ -41,7 +41,8 @@ struct SignInModelTests {
 
         // Act
         model.submitServer("  example.org ")
-        let state = await awaitState(of: model) { if case .choosing = $0 { true } else { false } }
+        await model.settled()
+        let state = model.state
 
         // Assert
         let expected = SignInOptions(Self.passwordAndSSO)
@@ -66,7 +67,7 @@ struct SignInModelTests {
     }
 
     /// A prompt outcome asks for confirmation, and the corrected address is looked up as a URL.
-    @Test(.timeLimit(.minutes(1))) func unusableDiscoveryDataAsksForTheAddressAndRetriesWithTheCorrection() async throws {
+    @Test func unusableDiscoveryDataAsksForTheAddressAndRetriesWithTheCorrection() async throws {
         // Arrange
         var script = ScriptedSignInBackend.Script()
         script.discovery = { input in
@@ -75,11 +76,13 @@ struct SignInModelTests {
         let backend = ScriptedSignInBackend(script)
         let model = SignInModel(backend: backend, accounts: ScriptedAccountCompletion(.success(Self.account)), deviceName: nil)
         model.submitServer("example.org")
-        let prompted = await awaitState(of: model) { if case .confirmingServer = $0 { true } else { false } }
+        await model.settled()
+        let prompted = model.state
 
         // Act
         model.submitServer("https://matrix.example.org")
-        let ready = await awaitState(of: model) { if case .choosing = $0 { true } else { false } }
+        await model.settled()
+        let ready = model.state
 
         // Assert
         #expect(prompted == .confirmingServer(.wellKnownInvalid))
@@ -88,7 +91,7 @@ struct SignInModelTests {
     }
 
     /// A server that is not a usable homeserver returns to the field with the specific problem.
-    @Test(.timeLimit(.minutes(1))) func failedDiscoveryReturnsToTheFieldWithItsProblem() async {
+    @Test func failedDiscoveryReturnsToTheFieldWithItsProblem() async {
         // Arrange
         var script = ScriptedSignInBackend.Script()
         script.discovery = { _ in .failed(.unsupportedVersions(AuthFixtures.versions)) }
@@ -97,14 +100,15 @@ struct SignInModelTests {
 
         // Act
         model.submitServer("example.org")
-        let state = await awaitState(of: model) { if case .askingServer = $0 { true } else { false } }
+        await model.settled()
+        let state = model.state
 
         // Assert
         #expect(state == .askingServer(.discovery(.unsupportedVersions(AuthFixtures.versions))))
     }
 
     /// A server whose profile offers no method at all never shows an empty methods screen.
-    @Test(.timeLimit(.minutes(1))) func serverOfferingNoMethodReturnsToTheFieldAsNoSignInMethods() async {
+    @Test func serverOfferingNoMethodReturnsToTheFieldAsNoSignInMethods() async {
         // Arrange
         var script = ScriptedSignInBackend.Script()
         script.discovery = { _ in .ready(AuthFixtures.legacyProfile([])) }
@@ -113,14 +117,15 @@ struct SignInModelTests {
 
         // Act
         model.submitServer("example.org")
-        let state = await awaitState(of: model) { if case .askingServer = $0 { true } else { false } }
+        await model.settled()
+        let state = model.state
 
         // Assert
         #expect(state == .askingServer(.discovery(.noSignInMethods)))
     }
 
     /// A password sign-in creates the account from the session and finishes.
-    @Test(.timeLimit(.minutes(1))) func passwordSignInCreatesTheAccountFromItsSession() async throws {
+    @Test func passwordSignInCreatesTheAccountFromItsSession() async throws {
         // Arrange
         let session = try AuthFixtures.session()
         var script = ScriptedSignInBackend.Script()
@@ -132,7 +137,8 @@ struct SignInModelTests {
 
         // Act
         model.signIn(user: "ada", password: "correct horse")
-        let state = await awaitState(of: model) { if case .signedIn = $0 { true } else { false } }
+        await model.settled()
+        let state = model.state
 
         // Assert
         #expect(state == .signedIn(Self.account))
@@ -141,7 +147,7 @@ struct SignInModelTests {
     }
 
     /// A rejected password returns to the methods with the credentials notice, ready for another try.
-    @Test(.timeLimit(.minutes(1))) func wrongPasswordReturnsToTheMethodsWithTheCredentialsNotice() async {
+    @Test func wrongPasswordReturnsToTheMethodsWithTheCredentialsNotice() async {
         // Arrange
         let script = ScriptedSignInBackend.Script()
         let harness = await Self.harness(script, profile: Self.passwordAndSSO)
@@ -150,7 +156,8 @@ struct SignInModelTests {
 
         // Act
         model.signIn(user: "ada", password: "wrong")
-        let state = await awaitState(of: model) { if case .choosing(_, let notice) = $0 { notice != nil } else { false } }
+        await model.settled()
+        let state = model.state
 
         // Assert
         #expect(state == .choosing(SignInOptions(Self.passwordAndSSO), .wrongCredentials))
@@ -158,7 +165,7 @@ struct SignInModelTests {
     }
 
     /// Closing the browser sheet is the user's choice: the methods return with no notice.
-    @Test(.timeLimit(.minutes(1))) func closingTheBrowserSheetReturnsToTheMethodsWithoutANotice() async {
+    @Test func closingTheBrowserSheetReturnsToTheMethodsWithoutANotice() async {
         // Arrange
         let script = ScriptedSignInBackend.Script()
         let harness = await Self.harness(script, profile: Self.passwordAndSSO)
@@ -167,7 +174,8 @@ struct SignInModelTests {
 
         // Act
         model.signIn(singleSignOn: .provider(id: "github", name: UserText("GitHub")))
-        let state = await awaitState(of: model) { if case .working = $0 { false } else { true } }
+        await model.settled()
+        let state = model.state
 
         // Assert
         #expect(state == .choosing(SignInOptions(Self.passwordAndSSO), nil))
@@ -175,7 +183,7 @@ struct SignInModelTests {
     }
 
     /// A server that signed the user in but whose account cannot be created locally says so and offers the methods again.
-    @Test(.timeLimit(.minutes(1))) func accountCreationFailureReturnsToTheMethodsWithItsNotice() async throws {
+    @Test func accountCreationFailureReturnsToTheMethodsWithItsNotice() async throws {
         // Arrange
         var script = ScriptedSignInBackend.Script()
         let session = try AuthFixtures.session()
@@ -186,7 +194,8 @@ struct SignInModelTests {
 
         // Act
         model.signIn(user: "ada", password: "pw")
-        let state = await awaitState(of: model) { if case .choosing(_, let notice) = $0 { notice != nil } else { false } }
+        await model.settled()
+        let state = model.state
 
         // Assert
         #expect(state == .choosing(SignInOptions(Self.passwordAndSSO), .accountNotCreated(.identifiers)))
@@ -194,7 +203,7 @@ struct SignInModelTests {
     }
 
     /// OAuth sign-up passes the sign-up intent and the server's metadata to the executor.
-    @Test(.timeLimit(.minutes(1))) func oauthSignUpRunsTheSignUpIntentAndFinishes() async throws {
+    @Test func oauthSignUpRunsTheSignUpIntentAndFinishes() async throws {
         // Arrange
         let session = try AuthFixtures.session()
         var script = ScriptedSignInBackend.Script()
@@ -206,7 +215,8 @@ struct SignInModelTests {
 
         // Act
         model.signInWithOAuth(.signUp)
-        let state = await awaitState(of: model) { if case .signedIn = $0 { true } else { false } }
+        await model.settled()
+        let state = model.state
 
         // Assert
         #expect(state == .signedIn(Self.account))
@@ -214,7 +224,7 @@ struct SignInModelTests {
     }
 
     /// A method the server does not offer cannot be started: nothing is sent and the state does not change.
-    @Test(.timeLimit(.minutes(1))) func startingAMethodTheServerDoesNotOfferDoesNothing() async throws {
+    @Test func startingAMethodTheServerDoesNotOfferDoesNothing() async throws {
         // Arrange
         let profile = try AuthFixtures.oauthProfile(createsAccounts: false, deviceGrant: false)
         let harness = await Self.harness(ScriptedSignInBackend.Script(), profile: profile)
@@ -231,7 +241,7 @@ struct SignInModelTests {
     }
 
     /// The device grant shows its code while it polls and finishes when approved.
-    @Test(.timeLimit(.minutes(1))) func deviceGrantShowsItsCodeThenSignsInWhenApproved() async throws {
+    @Test func deviceGrantShowsItsCodeThenSignsInWhenApproved() async throws {
         // Arrange
         let session = try AuthFixtures.session()
         let approved = Gate()
@@ -251,9 +261,11 @@ struct SignInModelTests {
 
         // Act
         model.signInWithAnotherDevice()
-        let showing = await awaitState(of: model) { if case .showingDeviceGrant = $0 { true } else { false } }
-        await approved.open()
-        let done = await awaitState(of: model) { if case .signedIn = $0 { true } else { false } }
+        await model.awaitHeld(at: approved)
+        let showing = model.state
+        approved.open()
+        await model.settled()
+        let done = model.state
 
         // Assert
         #expect(showing == .showingDeviceGrant(SignInOptions(profile), prompt))
@@ -261,7 +273,7 @@ struct SignInModelTests {
     }
 
     /// A session that arrives after the user cancelled still becomes an account, so no device is orphaned.
-    @Test(.timeLimit(.minutes(1))) func sessionArrivingAfterCancelStillBecomesAnAccount() async throws {
+    @Test func sessionArrivingAfterCancelStillBecomesAnAccount() async throws {
         // Arrange
         let session = try AuthFixtures.session()
         let release = Gate()
@@ -273,12 +285,13 @@ struct SignInModelTests {
         let harness = await Self.harness(script, profile: Self.passwordAndSSO)
         let model = harness.model
         model.signIn(user: "ada", password: "pw")
-        _ = await awaitState(of: model) { if case .working = $0 { true } else { false } }
+        await model.awaitHeld(at: release)
         model.cancel()
 
         // Act
-        await release.open()
-        let state = await awaitState(of: model) { if case .signedIn = $0 { true } else { false } }
+        release.open()
+        await model.settled()
+        let state = model.state
 
         // Assert
         #expect(state == .signedIn(Self.account))
@@ -286,7 +299,7 @@ struct SignInModelTests {
     }
 
     /// A failure that arrives after the user cancelled is discarded and shows nothing.
-    @Test(.timeLimit(.minutes(1))) func failureArrivingAfterCancelIsDiscarded() async {
+    @Test func failureArrivingAfterCancelIsDiscarded() async {
         // Arrange
         let release = Gate()
         var script = ScriptedSignInBackend.Script()
@@ -297,20 +310,21 @@ struct SignInModelTests {
         let harness = await Self.harness(script, profile: Self.passwordAndSSO)
         let model = harness.model
         model.signIn(user: "ada", password: "pw")
-        _ = await awaitState(of: model) { if case .working = $0 { true } else { false } }
+        await model.awaitHeld(at: release)
         model.cancel()
 
         // Act
-        await release.open()
-        await yieldUntil { model.discardedResults >= 1 }
+        release.open()
+        await model.settled()
 
         // Assert
         #expect(model.state == .choosing(SignInOptions(Self.passwordAndSSO), nil))
+        #expect(model.discardedResults == 1)
         #expect(harness.accounts.sessions.isEmpty)
     }
 
     /// Once the server issued a session, cancelling does nothing: the account is created and becomes the result.
-    @Test(.timeLimit(.minutes(1))) func cancellingWhileTheAccountIsCreatedIsRefused() async throws {
+    @Test func cancellingWhileTheAccountIsCreatedIsRefused() async throws {
         // Arrange
         let session = try AuthFixtures.session()
         let hold = Gate()
@@ -321,14 +335,14 @@ struct SignInModelTests {
         let model = harness.model
         let options = SignInOptions(Self.passwordAndSSO)
         model.signIn(user: "ada", password: "pw")
-        _ = await awaitState(of: model) { $0 == .working(options, .creatingAccount) }
-        await yieldUntil { harness.accounts.sessions.count == 1 }
+        await model.awaitHeld(at: hold)
 
         // Act
         model.cancel()
         let duringCreation = model.state
-        await hold.open()
-        let state = await awaitState(of: model) { if case .signedIn = $0 { true } else { false } }
+        hold.open()
+        await model.settled()
+        let state = model.state
 
         // Assert
         #expect(duringCreation == .working(options, .creatingAccount))
@@ -337,7 +351,7 @@ struct SignInModelTests {
     }
 
     /// Cancelling discovery returns to the empty field.
-    @Test(.timeLimit(.minutes(1))) func cancellingDiscoveryReturnsToTheServerField() async {
+    @Test func cancellingDiscoveryReturnsToTheServerField() async {
         // Arrange
         let release = Gate()
         var script = ScriptedSignInBackend.Script()
@@ -348,14 +362,16 @@ struct SignInModelTests {
         let model = SignInModel(
             backend: ScriptedSignInBackend(script), accounts: ScriptedAccountCompletion(.success(Self.account)), deviceName: nil)
         model.submitServer("example.org")
+        await model.awaitHeld(at: release)
 
         // Act
         model.cancel()
-        await release.open()
-        await yieldUntil { model.discardedResults >= 1 }
+        release.open()
+        await model.settled()
 
         // Assert
         #expect(model.state == .askingServer(nil))
+        #expect(model.discardedResults == 1)
     }
 
     /// Plain http on the local network is offered, with the warning flag the sheet shows.
@@ -441,7 +457,7 @@ struct SignInModelTests {
 
     /// On a server that prefers OAuth no legacy method starts: the password, single sign-on, registration and guest
     /// entry points leave the methods screen as it is and ask the executor for nothing, while the OAuth sign-up runs.
-    @Test(.timeLimit(.minutes(1))) func serverThatPrefersOAuthStartsNoLegacyMethod() async throws {
+    @Test func serverThatPrefersOAuthStartsNoLegacyMethod() async throws {
         // Arrange
         let session = try AuthFixtures.session()
         var script = ScriptedSignInBackend.Script()
@@ -459,7 +475,8 @@ struct SignInModelTests {
         let afterLegacy = model.state
         let legacyCalls = harness.backend.calls.count
         model.signInWithOAuth(.signUp)
-        let state = await awaitState(of: model) { if case .signedIn = $0 { true } else { false } }
+        await model.settled()
+        let state = model.state
 
         // Assert
         #expect(afterLegacy == methods)
@@ -471,7 +488,7 @@ struct SignInModelTests {
 
     /// Where the sign-up page is the way to create an account the legacy form is never handed over, and where the legacy
     /// form is the way the OAuth sign-up never starts.
-    @Test(.timeLimit(.minutes(1))) func onlyTheOfferedWayToCreateAnAccountStarts() async throws {
+    @Test func onlyTheOfferedWayToCreateAnAccountStarts() async throws {
         // Arrange
         let legacy = [LoginFlow(type: .password)]
         let signUpPage = await Self.harness(
@@ -517,7 +534,7 @@ struct SignInModelTests {
     }
 
     /// A legacy server that takes passwords hands over to the registration form and comes back; one that does not never does.
-    @Test(.timeLimit(.minutes(1))) func registrationIsHandedOverOnlyOnServersThatTakePasswords() async throws {
+    @Test func registrationIsHandedOverOnlyOnServersThatTakePasswords() async throws {
         // Arrange
         let withPassword = await Self.harness(ScriptedSignInBackend.Script(), profile: Self.passwordAndSSO)
         let ssoOnly = await Self.harness(ScriptedSignInBackend.Script(), profile: AuthFixtures.legacyProfile([LoginFlow(type: .sso)]))

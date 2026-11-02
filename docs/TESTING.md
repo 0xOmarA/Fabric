@@ -40,7 +40,7 @@ Owner decision 18 (2026-10-27) sets these rules. Lint L17-L28 and the runner enf
 
 ### Waiting
 
-- Wait on events: `CommitWait.until(feed:idle:_:)` (FabricTestStore: reads at every commit and fails at once when `idle` reports the work idle, for an `Activity` no busy task and no pending external wait), continuation waiters on doubles (`awaitRequest`, `untilCalls(n)`, `awaitHeld`), model `settled()` hooks, `JSONLinePeer` answers by id, proxy `await_pending` / `await_finished` / `await_parked`.
+- Wait on events: `CommitWait.until(feed:idle:_:)` (FabricTestStore: reads at every commit and fails at once when `idle` reports the work idle, for an `Activity` no busy task and no pending external wait), continuation waiters on doubles (`awaitRequest`, `untilCalls(n)`, `awaitHeld`; in FabricUITests a held call is raced against the model's `settled()`, so a call that never comes fails at once), model `settled()` hooks, `JSONLinePeer` answers by id, proxy `await_pending` / `await_finished` / `await_parked`.
 - The intent engine: `runUntilQuiescent()` starts the engine as a tracked task and returns once everything is at a wait, so a test asserts exact rows next; `watch(_:)` registers an outcome wait before the test acts; `stop()` ends the engine it started. `ChangeFeed.subscribed(atLeast:)` waits until the code under test listens before a test publishes (CR-W13-38).
 - Absence is asserted only after `settle()`, or after advancing past the deadline and settling.
 - No per-test `.timeLimit` (its clock starts before the test gets the main actor, so it counts queue time). The runner's no-progress watchdog is the only hang guard: no test finishes for 5 minutes. Its report names every unfinished test and its pending waits. A hang is a work item, never a flake verdict.

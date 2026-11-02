@@ -133,8 +133,11 @@ struct TimelineAccessibilityTests {
         await store.release()
     }
 
-    /// One hundred messages from Alice arrive over ten seconds in the focused room while VoiceOver runs: there are at
-    /// most three announcements, no two within 5 s, and together they account for every message (C102).
+    /// One hundred messages from Alice arrive over ten seconds in the focused room while VoiceOver runs, ten a second
+    /// through the real timeline: the first second's ten are announced at once, the rest in two counted announcements
+    /// each exactly 5 s after the one before, so no two come within 5 s and together they account for every message
+    /// (C102). Each announcement is stamped with the window's clock when the announcer makes it; the announcer's own
+    /// limits for single messages are `NewMessageAnnouncerTests`.
     @Test func messageFloodStaysWithinAnnouncementLimit() async throws {
         // Arrange
         let store = try await ListsStore.make()
@@ -143,29 +146,33 @@ struct TimelineAccessibilityTests {
         let window = TimelineWindow(store: store)
         _ = await window.show(Self.room)
         window.publisher.windowChanged(.keyAndVisible)
-        var instants: [ContinuousClock.Instant] = []
+        let start = window.clock.now()
+        window.poster.stamp = { window.clock.now() }
 
         // Act
-        for index in 0..<100 {
-            await window.time.advance(by: .milliseconds(100))
-            let id = "$flood\(index)"
-            try await store.sync([Self.event(id, content: #"{"msgtype":"m.text","body":"flood \#(index)"}"#, at: 10 + Int64(index))])
-            let announced = window.poster.announcements.count
-            await window.run { window.timeline.displayed.last?.id == Self.row(id) && window.scheduler.state == .paused }
-            if window.poster.announcements.count > announced {
-                instants.append(window.clock.now())
-            }
+        for second in 0..<10 {
+            await window.time.advance(by: .seconds(1))
+            let ids = (0..<10).map { "$flood\(second * 10 + $0)" }
+            try await store.sync(
+                ids.enumerated().map { offset, id in
+                    Self.event(id, content: #"{"msgtype":"m.text","body":"flood \#(id)"}"#, at: 10 + Int64(second * 10 + offset))
+                })
+            await window.run { window.timeline.displayed.last?.id == Self.row(ids[9]) && window.scheduler.state == .paused }
         }
-        await window.time.advance(by: .seconds(5))
-        await window.poster.untilAnnouncements(window.announcer.announcedCounts.count + 1)
-        instants.append(window.clock.now())
-        let gaps = zip(instants.dropFirst(), instants).map { $0 - $1 }
+        let beforeTheLastFlush = window.poster.announcements.count
+        let sleepingBeforeTheLastFlush = window.time.sleeperCount
+        await window.time.advance(by: .seconds(1))
+        try #require(window.time.sleeperCount == sleepingBeforeTheLastFlush - 1, "the deferred announcement woke at the end of its interval")
+        await window.announcer.settled()
+        let offsets = window.poster.announcedAt.map { $0 - start }
+        let gaps = zip(offsets.dropFirst(), offsets).map { $0 - $1 }
 
         // Assert
-        #expect(window.poster.announcements.count <= 3)
-        #expect(window.announcer.announcedCounts.reduce(0, +) == 100)
-        #expect(gaps.allSatisfy { $0 >= .seconds(5) })
-        #expect(window.poster.announcements.first == "New message from \u{2068}Alice\u{2069}")
+        #expect(beforeTheLastFlush == 2)
+        #expect(window.announcer.announcedCounts == [10, 40, 50])
+        #expect(offsets == [.seconds(1), .seconds(6), .seconds(11)])
+        #expect(gaps.allSatisfy { $0 >= NewMessageAnnouncer.interval })
+        #expect(window.poster.announcements.first == "10 new messages from \u{2068}Alice\u{2069}")
         window.close()
         await store.release()
     }

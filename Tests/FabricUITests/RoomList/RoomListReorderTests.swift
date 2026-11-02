@@ -10,7 +10,7 @@ import Testing
 /// The room list over a real account store (ES 1.8.4): skeleton segments render as they commit, reorders wait for a
 /// focused user but never for a mouse user beyond 2 s, and selection follows the room.
 @MainActor
-@Suite(.serialized, .scratchDirectory, .timeLimit(.minutes(1)))
+@Suite(.serialized, .scratchDirectory)
 struct RoomListReorderTests {
     /// The rooms used, in creation order.
     static let rooms = (0..<10).map { try! RoomId("!room\($0):example.org") }
