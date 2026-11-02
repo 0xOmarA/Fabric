@@ -49,8 +49,8 @@ final class RuntimeUnit: Sendable {
     /// go to `sender` instead when one is given. Its data root and Keychain are new unless `root` and `keychain` name the
     /// ones an earlier process of the same Mac left. The custodian's Keychain deadlines and the authorization monitor run
     /// on the runtime's two clocks: manual clocks nothing advances make every Keychain answer beat its deadline. Every
-    /// owner's sync and intent engine draws its backoff jitter from `syncJitter` (`random`, as in production, unless a
-    /// test advances by exact backoffs).
+    /// owner's sync engine, intent engine and loop supervisor draw their backoff jitter from `syncJitter` (`random`, as
+    /// in production, unless a test advances by exact backoffs).
     static func make(
         role: RuntimeRole = .app, presenting: UnitPresenter = .counting, time: TimeSource = ManualTimeSource().timeSource,
         activity: any ActivityAssertions = NoActivityAssertions(),
@@ -157,9 +157,10 @@ final class RuntimeUnit: Sendable {
             resources: base.resources)
     }
 
-    /// A process runtime over the unit's environment.
-    func processRuntime() throws -> ProcessRuntime {
-        try ProcessRuntime(environment: environment, agentStatus: .none, logouts: logouts)
+    /// A process runtime over the unit's environment that uses `agent.sqlite` as `agentStatus` says (not at all unless a
+    /// test runs the agent's health notices or account reports).
+    func processRuntime(agentStatus: AgentStatusAccess = .none) throws -> ProcessRuntime {
+        try ProcessRuntime(environment: environment, agentStatus: agentStatus, logouts: logouts)
     }
 
     /// A signed-in account as login leaves it, with the registry row's `access` (a member's unless a test says otherwise).
