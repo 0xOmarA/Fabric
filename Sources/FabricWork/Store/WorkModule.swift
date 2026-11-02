@@ -76,18 +76,20 @@ package enum WorkModule: SchemaModule {
         ) STRICT, WITHOUT ROWID
         """,
         "CREATE INDEX job_mark_order ON job_mark (job, priority, item)",
-        withdrawnTable,
-    ]
+    ] + versionTwo
     /// Version 1 to 2: the withdrawal markers' table, created empty.
-    package static let steps: [MigrationStep] = [MigrationStep(from: .first, statements: [withdrawnTable], followUp: .schemaOnly)]
+    package static let steps: [MigrationStep] = [MigrationStep(from: .first, statements: versionTwo, followUp: .schemaOnly)]
 
-    /// `withdrawn_command`: commands `work.withdrawCommand` dropped unimported (agent access 7.3).
-    private static let withdrawnTable: StaticString = """
+    /// What version 2 adds: `withdrawn_command`, the commands `work.withdrawCommand` dropped unimported (agent access
+    /// 7.3). A `[StaticString]` list, like every module's DDL, so the statement-plan check's source scan finds it.
+    private static let versionTwo: [StaticString] = [
+        """
         CREATE TABLE withdrawn_command (
           command_id        BLOB    PRIMARY KEY,
           withdrawn_commit  INTEGER NOT NULL
         ) STRICT, WITHOUT ROWID
-        """
+        """,
+    ]
 
     /// The sealed `intent.payload` column; the row key is the intent ID.
     static let payloadColumn = SealedColumn(module: id, table: "intent", column: "payload")

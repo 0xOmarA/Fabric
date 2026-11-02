@@ -19,8 +19,13 @@ package enum DevicePreferenceModule: SchemaModule {
     /// Every build writes version 1.
     package static let minWriterBuild = BuildFloor.anyBuild
     /// The preference and the stamp of PN 1.2.3, and the agent access preference.
-    package static let creation: [StaticString] = [
-        agentAccessTable,
+    package static let creation: [StaticString] = versionOne + versionTwo
+    /// Version 1 to 2: the agent access preference's table, created empty (its absent row is the default `on`).
+    package static let steps: [MigrationStep] = [MigrationStep(from: .first, statements: versionTwo, followUp: .schemaOnly)]
+
+    /// What version 1 created: the preference and the stamp of PN 1.2.3 (a registry created before agent access holds
+    /// these alone).
+    package static let versionOne: [StaticString] = [
         """
         CREATE TABLE device_preference (
           singleton            INTEGER PRIMARY KEY CHECK (singleton = 1),
@@ -35,16 +40,16 @@ package enum DevicePreferenceModule: SchemaModule {
         ) STRICT
         """,
     ]
-    /// Version 1 to 2: the agent access preference's table, created empty (its absent row is the default `on`).
-    package static let steps: [MigrationStep] = [MigrationStep(from: .first, statements: [agentAccessTable], followUp: .schemaOnly)]
-
-    /// `agent_access_preference`, created by version 2 and by its step.
-    private static let agentAccessTable: StaticString = """
+    /// What version 2 adds: `agent_access_preference`. A `[StaticString]` list, like every module's DDL, so the
+    /// statement-plan check's source scan finds it.
+    private static let versionTwo: [StaticString] = [
+        """
         CREATE TABLE agent_access_preference (
           singleton     INTEGER PRIMARY KEY CHECK (singleton = 1),
           agent_access  INTEGER NOT NULL             -- AgentAccessPreference code
         ) STRICT
-        """
+        """,
+    ]
 }
 
 /// The module's identifier, declared with the module.
