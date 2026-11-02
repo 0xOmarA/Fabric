@@ -4,6 +4,7 @@ import FabricProtocol
 import FabricStore
 import FabricSync
 import FabricTestScratchTesting
+import FabricTestTime
 import FabricWork
 import Foundation
 import Testing
@@ -81,4 +82,36 @@ struct ReceiptTests {
         #expect(stored.map(\.event) == ["$m2"])
     }
 
+    /// A `sync.publishMarker` intent the server refused for good keeps its failed row and does not block the next
+    /// mark-read of the same marker: a new intent publishes the newer receipt (backbone 4.2 `intent_live_key`, attack
+    /// R3-INTEGRITY-06), and no timer is left behind.
+    @Test func refusedReceiptLeavesItsFailedRowAndTheNextMarkReadIsSent() async throws {
+        // Arrange
+        let harness = try await MarkerHarness.make(room: Self.room)
+        try await harness.fixture.sync(Self.room, [.message("$m1"), .message("$m2")], edges: try UnreadEdges.first())
+        harness.server.rejectNext(.forbidden, status: 403)
+        let refused = try await harness.submitImportingIntent(
+            MarkReadCommand(room: Self.room, event: try EventId("$m1"), thread: .unthreaded, receipt: .read, evidence: ReadEvidence(userAction: .markRoomRead)))
+        let refusal = try await harness.run(refused)
+        let afterRefusal = try await harness.markerIntents()
+
+        // Act
+        try await harness.submitAndImport(
+            MarkReadCommand(room: Self.room, event: try EventId("$m2"), thread: .unthreaded, receipt: .read, evidence: ReadEvidence(userAction: .markRoomRead)))
+        try await harness.publish()
+        let states = try await harness.markerIntents()
+        let counts = try await harness.fixture.mainCounts(Self.room)
+
+        // Assert
+        #expect(refusal == .failed(.rejected(try ErrorCode("M_FORBIDDEN"))))
+        #expect(afterRefusal == [.failed])
+        #expect(
+            harness.server.received.map(\.path) == [
+                "/_matrix/client/v3/rooms/!receipts:example.org/receipt/m.read/$m1",
+                "/_matrix/client/v3/rooms/!receipts:example.org/receipt/m.read/$m2",
+            ])
+        #expect(states == [.failed])
+        #expect(counts.unread == .exact(0))
+        #expect(harness.time.sleeperCount == 0)
+    }
 }

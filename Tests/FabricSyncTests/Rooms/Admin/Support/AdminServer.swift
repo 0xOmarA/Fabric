@@ -10,7 +10,9 @@ import Synchronization
 ///
 /// A request of an endpoint the test scripted nothing for is answered `M_NOT_FOUND`, which is what an unknown
 /// state key, alias or document looks like on a real server, unless the test asked for unscripted requests to
-/// hang, which keeps the work they belong to in flight while the test looks at what was queued.
+/// hang, which keeps the work they belong to in flight while the test looks at what was queued. A hanging request
+/// waits at a tracked wait no answer ever ends (`TrackedContinuation`), so an engine whose only work is that request is
+/// quiescent on a manual clock; only the cancellation of its task ends it, with `cancelled`, as stopping an engine does.
 final class AdminServer: RequestSender {
     /// What the server does with a request.
     enum Reply: Sendable {
@@ -18,7 +20,7 @@ final class AdminServer: RequestSender {
         case json(String)
         /// Fails with this error.
         case failure(NetworkFailure)
-        /// Never answers; the request ends only when its task is cancelled.
+        /// Never answers; the request ends only when its task is cancelled, parked at a tracked wait until then.
         case hang
     }
 
@@ -100,7 +102,7 @@ final class AdminServer: RequestSender {
         case .failure(let failure):
             throw failure
         case .hang:
-            try? await Task.sleep(for: .seconds(3_600))
+            await Self.parkUntilCancelled()
             throw .cancelled
         case .json(let text):
             let value: E.Response
@@ -112,6 +114,49 @@ final class AdminServer: RequestSender {
             return Received(value: value, receivedAt: .now, serverDate: .unknown(.notReportedByServer), trace: RequestTrace(id: trace, attempt: 1))
         }
     }
+}
+
+extension AdminServer {
+    /// Parks the calling task at a tracked wait that only its cancellation ends: a request the server never answers.
+    /// A cancellation that came before the wait was registered ends it at once.
+    fileprivate static func parkUntilCancelled() async {
+        let hang = Mutex(HangState.waiting)
+        await withTaskCancellationHandler {
+            await TrackedContinuation.wait { (resumer: TrackedResumer<Void, Never>) in
+                let cancelled = hang.withLock { state -> Bool in
+                    switch state {
+                    case .cancelled:
+                        return true
+                    case .waiting, .parked:
+                        state = .parked(resumer)
+                        return false
+                    }
+                }
+                if cancelled {
+                    resumer.resume(returning: ())
+                }
+            }
+        } onCancel: {
+            let parked = hang.withLock { state -> TrackedResumer<Void, Never>? in
+                defer { state = .cancelled }
+                guard case .parked(let resumer) = state else {
+                    return nil
+                }
+                return resumer
+            }
+            parked?.resume(returning: ())
+        }
+    }
+}
+
+/// Where a hanging request stands.
+private enum HangState: Sendable {
+    /// The wait is not registered yet.
+    case waiting
+    /// The request is parked; this resumer ends it.
+    case parked(TrackedResumer<Void, Never>)
+    /// The request's task was cancelled.
+    case cancelled
 }
 
 /// The script and the log of an `AdminServer`.

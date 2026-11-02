@@ -222,20 +222,34 @@ extension VerificationMachine {
         return .moving(to: .awaitingSecrets(pending), effects)
     }
 
-    /// Self-verification of this new device: the cross-signing keys, and the backup key when a backup version
-    /// is known, are requested from the verified device.
+    /// Self-verification of this new device: the cross-signing keys are requested from the verified device and waited
+    /// for. The backup key is requested and waited for when a backup version is known; while this device has not read the
+    /// version yet it is requested too but not waited for (EI 1.24 step 2, 1.27): the verified device answers this flow
+    /// only, so a key not asked for now would be lost, yet the server may have no backup, so the flow must not end
+    /// `verifiedWithoutSecrets` for a key that may not exist. An answer is held until the version read judges it
+    /// (`SecretReceipt`). With no version on the server the backup key is not asked for.
     private static func requestingSecrets(_ subjects: VerifiedSubjects, effects: [VerificationEffect], context: VerificationContext)
         -> VerificationTransition
     {
         guard let device = subjects.device ?? context.flow.peerDevice else {
             return .moving(to: .done(.verified(subjects)), effects)
         }
-        var requested: [SecretName] = [.crossSigningMaster, .crossSigningSelfSigning, .crossSigningUserSigning]
-        if case .versionKnown = context.standing.backup {
-            requested.append(.megolmBackupV1)
+        let crossSigning: [SecretName] = [.crossSigningMaster, .crossSigningSelfSigning, .crossSigningUserSigning]
+        let awaited: [SecretName]
+        let asked: [SecretName]
+        switch context.standing.backup {
+        case .versionKnown:
+            awaited = crossSigning + [.megolmBackupV1]
+            asked = awaited
+        case .notYetRead:
+            awaited = crossSigning
+            asked = crossSigning + [.megolmBackupV1]
+        case .noVersion:
+            awaited = crossSigning
+            asked = crossSigning
         }
-        let pending = PendingSecrets(subjects: subjects, requested: requested, received: [], selfSignature: .waitingForKey)
-        return .moving(to: .awaitingSecrets(pending), effects + [.requestSecrets(requested, from: device)])
+        let pending = PendingSecrets(subjects: subjects, requested: awaited, received: [], selfSignature: .waitingForKey)
+        return .moving(to: .awaitingSecrets(pending), effects + [.requestSecrets(asked, from: device)])
     }
 
     /// The subjects a scanned code verifies, or `nil` when its keys do not match the stored ones.

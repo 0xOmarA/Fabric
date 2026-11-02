@@ -34,8 +34,14 @@ package import FabricWork
 /// through (tuwunel's "No server available to assist in joining."), which no retry changes; the window words it
 /// "<server> can't reach this room from a guest account." (`GuestJoinFailure`). A member's 502 is retried as before.
 ///
+/// A member's join and knock by room ID carry their resident servers under the one query parameter name the account's
+/// server reads (CR-W14-24, N05; `JoinRouting`): `via` when the versions the server advertised (as the store last
+/// recorded them, read at each request) include v1.12 or later, `server_name` otherwise, and the spec-minimum
+/// `server_name` while they are not known. Every caller that joins or knocks (the directory, links, the invite bar, the
+/// successor and predecessor joins of a room upgrade) sends through this kind, so the rule holds on every path.
+///
 /// ```swift
-/// try kinds.register(MembershipKind(device: own, sender: coordinator, kinds: kinds))
+/// try kinds.register(MembershipKind(device: own, sender: coordinator, kinds: kinds, route: .member, versions: StoredServerVersions(readers: readers)))
 /// ```
 package struct MembershipKind: IntentKind {
     /// `sync.membership`.
@@ -59,19 +65,17 @@ package struct MembershipKind: IntentKind {
     private let documents: SharedDocumentImport
     /// Which endpoints carry the changes.
     private let route: MembershipRoute
+    /// The versions the account's server advertised, which name the parameter a join's or knock's servers travel under.
+    private let versions: any SupportedVersionsReading
 
-    /// A full account's kind sending for `device` through `sender`, queuing follow-up edits through `kinds` (which must
-    /// hold the shared-document edit kinds).
-    package init(device: OwnDevice, sender: any RequestSender, kinds: IntentKindRegistry) {
-        self.init(device: device, sender: sender, kinds: kinds, route: .member)
-    }
-
-    /// A kind sending along `route`.
-    package init(device: OwnDevice, sender: any RequestSender, kinds: IntentKindRegistry, route: MembershipRoute) {
+    /// A kind sending for `device` through `sender` along `route`, queuing follow-up edits through `kinds` (which must
+    /// hold the shared-document edit kinds), routing joins and knocks by the server's advertised `versions`.
+    package init(device: OwnDevice, sender: any RequestSender, kinds: IntentKindRegistry, route: MembershipRoute, versions: any SupportedVersionsReading) {
         self.device = device
         self.sender = sender
         documents = SharedDocumentImport(kinds: kinds)
         self.route = route
+        self.versions = versions
     }
 
     /// One effect-idempotent request, observed in the store.
@@ -135,7 +139,8 @@ package struct MembershipKind: IntentKind {
         }
         switch payload.action {
         case .join(let via):
-            return try await answered(JoinRoom(roomIdOrAlias: .room(room), via: via, request: JoinRoomRequest(reason: reason)), trace: trace)
+            let servers = JoinRouting(servers: via, advertised: await versions.supportedVersions())
+            return try await answered(JoinRoom(roomIdOrAlias: .room(room), servers: servers, request: JoinRoomRequest(reason: reason)), trace: trace)
         case .leave:
             return try await answered(LeaveRoom(roomId: room, request: LeaveRoomRequest(reason: reason)), trace: trace)
         case .invite(let user):
@@ -147,7 +152,8 @@ package struct MembershipKind: IntentKind {
         case .unban(let user):
             return try await answered(Unban(roomId: room, request: UnbanRequest(userId: user, reason: reason)), trace: trace)
         case .knock(let via):
-            return try await answered(KnockRoom(roomIdOrAlias: .room(room), via: via, request: KnockRoomRequest(reason: reason)), trace: trace)
+            let servers = JoinRouting(servers: via, advertised: await versions.supportedVersions())
+            return try await answered(KnockRoom(roomIdOrAlias: .room(room), servers: servers, request: KnockRoomRequest(reason: reason)), trace: trace)
         case .forget:
             return try await answered(ForgetRoom(roomId: room), trace: trace)
         }
@@ -304,7 +310,8 @@ package struct MembershipKind: IntentKind {
 
 /// Which endpoints carry a membership change (DC 12.1, 9.10).
 package enum MembershipRoute: Sendable, Equatable {
-    /// `/join/{roomIdOrAlias}` with `via`, `/invite`, `/kick`, `/ban`, `/unban`: a full account.
+    /// `/join/{roomIdOrAlias}` with `via` or `server_name` (`JoinRouting`), `/invite`, `/kick`, `/ban`, `/unban`: a full
+    /// account.
     case member
     /// `/rooms/{roomId}/join` and the member event's state write: a guest.
     case guest

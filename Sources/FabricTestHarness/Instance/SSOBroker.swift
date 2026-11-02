@@ -8,8 +8,10 @@ internal import Foundation
 /// registration derives the client ID from a hash of the registration, redirect URIs included, so no callback URL
 /// can name its own client. The upstream therefore registers the fixed loopback callback
 /// `http://127.0.0.1/_fabric/sso/callback` (a native client, whose loopback redirect may take any port, RFC 8252
-/// 7.3), and the relay, a fault proxy, routes that path to the broker's `/login/sso/callback/{client ID}` once the
-/// broker runs: the job a deployment's reverse proxy or a statically registered client does.
+/// 7.3), and the relay, a listener of the test process's shared proxy host (`ProxyHost.shared()`), routes that path to
+/// the broker's `/login/sso/callback/{client ID}` once the broker runs: the job a deployment's reverse proxy or a
+/// statically registered client does. The relay only forwards, so it runs on the real clock and costs a command to
+/// open, not a process.
 struct SSOBroker: Sendable {
     /// The fixed path the upstream redirects the browser to.
     static let callbackPath = "/_fabric/sso/callback"
@@ -24,7 +26,7 @@ struct SSOBroker: Sendable {
     /// Registers the broker's client with `issuer` and starts the relay; the broker is not running yet.
     static func prepare(issuer: URL) async throws(HarnessFailure) -> SSOBroker {
         let clientID = try await register(with: issuer)
-        let relay = try await FaultProxy.start(upstream: issuer)
+        let relay = try await ProxyHost.shared().open(upstream: issuer, clock: .real)
         return SSOBroker(
             relay: relay,
             settings: IdentityProviderSettings(
@@ -37,7 +39,7 @@ struct SSOBroker: Sendable {
         try await relay.addRule(.exactPath(Self.callbackPath), .forward(to: callback))
     }
 
-    /// Stops the relay.
+    /// Closes the relay's listener.
     func stop() async {
         await relay.stop()
     }

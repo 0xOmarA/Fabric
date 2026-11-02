@@ -15,12 +15,15 @@ internal import os
 /// `ParkReason.interactiveAuthRequired`, a local step whose payload is still editable, so the sheet's reply
 /// (`account.provideInteractiveAuth`) rewrites the progress in place and reopens the intent. A kill after the
 /// 401 therefore resumes at the same session, and a wrong password re-prompts with the server's rejection
-/// shown, never abandoning the operation (C67). Interactive operations use `.serial(.accountSecurity)`, the one
+/// shown, never abandoning the operation (C67). Before every attempt `send` asks the account's
+/// `ServerAccountPermissions` whether the server allows the request (owner decision 15): a withheld request is never
+/// sent and the intent fails `notPermittedByServer`; a fact that could not be read fails the step as its read failed,
+/// so the engine retries it under the kind's policy. Interactive operations use `.serial(.accountSecurity)`, the one
 /// `userInteractive` lane that admits parking kinds (lint L13, attack R1-IC-02); token-only operations use it
 /// too, so the user's account edits apply in the order they were made.
 ///
 /// ```swift
-/// let context = OperationContext(sender: coordinator, account: account, user: user, homeserver: homeserver)
+/// let context = OperationContext(sender: coordinator, account: account, user: user, homeserver: homeserver, facts: stored)
 /// try kinds.register(AccountOperationKind<DeleteDevicesOperation>(context: context))
 /// ```
 package struct AccountOperationKind<Operation: AccountOperation>: IntentKind {
@@ -83,6 +86,14 @@ package struct AccountOperationKind<Operation: AccountOperation>: IntentKind {
     {
         switch step {
         case .send:
+            switch await context.permissions.check(payload.operation, trace: trace) {
+            case .permitted:
+                break
+            case .withheld(let refusal):
+                return .withheld(refusal)
+            case .unanswered(let failure):
+                throw failure
+            }
             do throws(OperationAttemptFailure) {
                 try await payload.operation.attempt(auth: payload.authentication.submission, in: context, trace: trace)
             } catch {
@@ -133,6 +144,10 @@ package struct AccountOperationKind<Operation: AccountOperation>: IntentKind {
                 Log.identity.notice("account operation \(Operation.kindID, privacy: .public) waits for interactive authentication")
                 return .next(.awaitAuthentication, payload.with(progress))
             }
+        case (.send, .withheld(let refusal)):
+            Log.identity.notice(
+                "account operation \(Operation.kindID, privacy: .public) withheld by the server: \(String(describing: refusal), privacy: .public)")
+            return .failed(.notPermittedByServer)
         case (.send, .accepted):
             switch Operation.confirmation {
             case .response: return .succeeded
@@ -143,7 +158,8 @@ package struct AccountOperationKind<Operation: AccountOperation>: IntentKind {
         case (.confirm, .unconfirmed):
             Log.identity.notice("account operation \(Operation.kindID, privacy: .public) not confirmed by its read-back; sent again")
             return .next(.send, payload)
-        case (.send, .confirmed), (.send, .unconfirmed), (.confirm, .accepted), (.confirm, .challenged), (.awaitAuthentication, _):
+        case (.send, .confirmed), (.send, .unconfirmed), (.confirm, .accepted), (.confirm, .challenged), (.confirm, .withheld),
+            (.awaitAuthentication, _):
             return .failed(.localFault)
         }
     }
@@ -234,4 +250,6 @@ package enum AccountOperationResponse: Sendable, Equatable {
     case confirmed
     /// The read-back does not show the effect: the request goes again.
     case unconfirmed
+    /// The account's server withholds the request for this reason; nothing was sent.
+    case withheld(ServerRefusal)
 }

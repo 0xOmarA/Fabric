@@ -18,7 +18,7 @@ import Testing
 /// `ProcessRuntime`, whose `ServerFactsLoop` records the capability the proxy rewrote `/capabilities` to list, the
 /// production `AccountLoginTokens` gating on those stored facts and requesting the token through `SignInFlows`, and a
 /// second device's production `SignInModel` signing in with it. The capability's absent and `false` forms are checked
-/// through the app composition (`SettingsCompositionTests`) and the gate itself (`LoginTokenModelTests`); here the
+/// through the app composition (`LoginTokenCompositionTests`) and the gate itself (`LoginTokenModelTests`); here the
 /// server's side is the subject: tuwunel's UIA for the request, its token's single use, and its `whoami` of the session.
 ///
 /// Every wait is on an event that is sure to come (docs/TESTING.md 2, "Waiting"): the sheets' own state changes, the

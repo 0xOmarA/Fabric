@@ -49,18 +49,17 @@ package struct ThreepidResetEmulation: Sendable, Equatable {
     }
 
     /// The `emulate_threepid` arguments.
-    var json: JSONValue {
-        .object(
-            JSONObject(
-                members: [
-                    JSONObject.Member(key: "medium", value: .string(medium.rawValue)),
-                    JSONObject.Member(key: "address", value: .string(address)),
-                    JSONObject.Member(key: "user", value: .string(account.userID.rawValue)),
-                    JSONObject.Member(key: "token", value: .string(account.accessToken)),
-                    JSONObject.Member(key: "password", value: .string(account.password)),
-                    JSONObject.Member(key: "link", value: .string(link.rawValue)),
-                    code.map { JSONObject.Member(key: "code", value: .string($0)) },
-                ].compactMap { $0 }))
+    var arguments: JSONObject {
+        JSONObject(
+            members: [
+                JSONObject.Member(key: "medium", value: .string(medium.rawValue)),
+                JSONObject.Member(key: "address", value: .string(address)),
+                JSONObject.Member(key: "user", value: .string(account.userID.rawValue)),
+                JSONObject.Member(key: "token", value: .string(account.accessToken)),
+                JSONObject.Member(key: "password", value: .string(account.password)),
+                JSONObject.Member(key: "link", value: .string(link.rawValue)),
+                code.map { JSONObject.Member(key: "code", value: .string($0)) },
+            ].compactMap { $0 })
     }
 }
 
@@ -90,13 +89,13 @@ package struct ThreepidResetObservations: Sendable, Equatable {
 extension FaultProxy {
     /// Makes the proxy play the signed-out password reset of `emulation`'s account.
     package func emulateThreepidReset(_ emulation: ThreepidResetEmulation) async throws(HarnessFailure) {
-        _ = try await peer.send("emulate_threepid", emulation.json)
+        _ = try await host.send("emulate_threepid", to: listener, emulation.arguments)
     }
 
     /// Validates every session of the emulated reset, as following its link would; returns how many.
     @discardableResult
     package func followThreepidLink() async throws(HarnessFailure) -> Int {
-        let result = try await peer.send("threepid_follow_link")
+        let result = try await host.send("threepid_follow_link", to: listener)
         do {
             return try result.decode(Int.self, at: "validated")
         } catch {
@@ -106,7 +105,7 @@ extension FaultProxy {
 
     /// What the client sent to the emulated reset so far.
     package func threepidObservations() async throws(HarnessFailure) -> ThreepidResetObservations {
-        let result = try await peer.send("threepid_state")
+        let result = try await host.send("threepid_state", to: listener)
         do {
             return ThreepidResetObservations(
                 sessions: try result.decode(Int.self, at: "sessions"),

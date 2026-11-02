@@ -219,12 +219,13 @@ struct OperationKindFixture {
         }
     }
 
-    /// An empty script for alice's account.
-    static func make() throws -> OperationKindFixture {
+    /// An empty script for alice's account, whose stored server facts are `facts` (by default a legacy server that
+    /// withholds nothing).
+    static func make(facts: any StoredServerFactsSource = FixedServerFacts.legacyServer) throws -> OperationKindFixture {
         let sender = ScriptedSender()
         let context = OperationContext(
             sender: sender, account: try AccountKey("0123456789abcdef0123456789abcdef"), user: try UserId("@alice:example.org"),
-            homeserver: try HomeserverURL(validating: "https://example.org"),
+            homeserver: try HomeserverURL(validating: "https://example.org"), facts: facts,
             identity: .session(try IdentityAccessDouble(server: "https://example.org", token: "abc123_OpaqueString")))
         return OperationKindFixture(sender: sender, context: context)
     }
