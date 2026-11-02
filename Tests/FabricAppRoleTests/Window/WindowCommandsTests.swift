@@ -468,16 +468,17 @@ struct OpenWindow {
     /// Launches over `rooms` rooms named "Room n" joined by the account's user and Alice (and Carol in the rooms of
     /// `crowdedIn`), each with `messages` text messages from Alice (at least one in the rooms of `unreadIn`) and the
     /// `extra` events, plus the space `space` of the rooms at `spaceChildren` when named, then lets `prepare` write what else
-    /// the store should hold, launches and waits until the runtime started. The account is a guest when `access` says so;
-    /// the process runs on the clocks of `time`, its sync engines backing off with `syncJitter`.
+    /// the store should hold, launches and waits until the runtime started. The account is a guest when `access` says so,
+    /// its tokens issued through `api`; the process runs on the clocks of `time`, its sync engines backing off with
+    /// `syncJitter`.
     static func launch(
         rooms count: Int, messages: Int = 0, unreadIn: Set<Int> = [], space: String? = nil, spaceChildren: [Int] = [], crowdedIn: Set<Int> = [],
-        extra: [SceneMessage] = [], access: TokenAccess = .member, state: [Int: [SceneState]] = [:], time: TimeSource = .system,
-        syncJitter: SyncJitter = .random,
+        extra: [SceneMessage] = [], access: TokenAccess = .member, api: CredentialAPI = .legacy, state: [Int: [SceneState]] = [:],
+        time: TimeSource = .system, syncJitter: SyncJitter = .random,
         prepare: (AppScene, RegisteredAccount) async throws -> Void = { _, _ in }
     ) async throws -> OpenWindow {
         let scene = try AppScene(time: time, syncJitter: syncJitter)
-        let account = try await scene.signIn(access: access)
+        let account = try await scene.signIn(access: access, api: api)
         let rooms = try (0..<count).map { try RoomId("!room\($0):fabric.test") }
         let carol = try UserId("@carol:fabric.test")
         var joined = rooms.enumerated().map {
