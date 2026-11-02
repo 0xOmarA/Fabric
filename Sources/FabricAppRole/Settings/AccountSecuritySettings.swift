@@ -48,8 +48,14 @@ package final class AccountSecuritySettings {
     private let tasks = ModelTasks()
     /// What the account is offered, as last read.
     package private(set) var actions = AccountSecurityActions.unknown
-    /// Where a departure stands.
-    package private(set) var departure = DepartureState.idle
+    /// Whether a departure runs.
+    private var departureRuns = false
+
+    /// Where a departure stands: while one runs, its intent's progress as the departure last read it (set before the
+    /// runner asks the sheet or waits, so it is current whenever the sheet asks); `changed` is called after each change.
+    package var departure: DepartureState {
+        departureRuns ? .running(departing.progress) : .idle
+    }
 
     /// The backend over `parts`.
     package init(parts: AccountSecurityParts) {
@@ -159,20 +165,19 @@ package final class AccountSecuritySettings {
         let progress = TrackedStream<OperationProgress>.makeStream()
         let updates = progress.stream
         let push = progress.continuation
-        departure = .running(.notWritten)
+        departureRuns = true
         changed()
         tasks.spawn { [weak self] in
-            for await progress in updates {
-                self?.departure = .running(progress)
+            for await _ in updates {
                 self?.changed()
             }
-            self?.departure = .idle
-            self?.changed()
         }
         let outcome = await departing.depart(operation, consent: consent, responder: parts.stages) { now in
             _ = push.yield(now)
         }
         push.finish()
+        departureRuns = false
+        changed()
         return .departed(outcome)
     }
 

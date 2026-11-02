@@ -15,10 +15,11 @@ internal import Foundation
 /// back with `GET /devices/{deviceId}` (`AccountReads.device`, CR-W5-7); and the answer to the old-sessions offer is
 /// `edge.deviceManagement`'s `answerOldSessions` command in the account's inbox, whose import records the item.
 ///
-/// What the server allows is the account's `AccountManagementPolicy` (owner decision 15): a sign-out is never started
-/// unless the policy says it is native, so an OAuth server (whose page the pane links instead), or one whose kind is not
-/// known yet, is never sent `DELETE /devices/{deviceId}` or `POST /delete_devices` from here (`device_management.yaml`),
-/// and the old-sessions removal goes through the same check. The operation itself checks again in the owner.
+/// What the server allows is the account's `AccountManagementPolicy` (owner decision 15): a sign-out the policy routes
+/// to the account page or withholds is never started, so an OAuth server (whose page the pane links instead) is never
+/// sent `DELETE /devices/{deviceId}` or `POST /delete_devices` from here (`device_management.yaml`), and the
+/// old-sessions removal goes through the same check; the operation itself checks again in the owner before every
+/// attempt and sends nothing while the server's kind is unknown. The pane holds a sign-out while the kind is unknown.
 ///
 /// It lives in FabricUI, beside the model it serves, so the test host's `sessions` lines drive the same component the
 /// window does (PLAN section 0: capability tests through the production composition).
@@ -119,11 +120,14 @@ nonisolated package struct DeviceSessions: DeviceManaging {
         }
     }
 
-    /// Signs `devices` out (`account.deleteDevices`), answering its authentication through `responder`, when the server
-    /// lets Fabric sign each of them out natively; a device the server already removed counts as removed (EI 1.12, T9).
+    /// Signs `devices` out (`account.deleteDevices`), answering its authentication through `responder`, unless the
+    /// server is known to refer them to its account page or to offer no sign-out (an OAuth server); a device the server
+    /// already removed counts as removed (EI 1.12, T9). While the server's kind cannot be read here the operation goes to
+    /// the owner, whose send step withholds the request until the facts decide it (`ServerAccountPermissions.check`), so
+    /// nothing reaches a deletion endpoint of an OAuth server either way.
     package func signOut(_ devices: [DeviceId], responder: any UIAResponder) async -> DeviceManagementOutcome {
         let policy = await policy()
-        if let withheld = devices.lazy.map(policy.deviceSignOut(of:)).first(where: { $0 != .native }) {
+        if let withheld = devices.lazy.map(policy.deviceSignOut(of:)).first(where: { $0 != .native && $0 != .unknown }) {
             return .notOffered(withheld)
         }
         return await outcome(of: await operations.run(DeleteDevicesOperation(devices: devices), responder: responder))

@@ -190,10 +190,6 @@ package final class AccountDeparture: Sendable {
             Log.identity.error("departure refused: the consent names another subject")
             return .refused(.consentForAnotherSubject)
         }
-        if case .ended(let end) = await session.session(of: account) {
-            Log.identity.notice("departure refused: the session already ended")
-            return .refused(.sessionAlreadyEnded(end))
-        }
         let ticket = OperationTicket.random()
         let cancelling = TrackedStream<OperationWithdrawal>.makeStream(bufferingPolicy: .bufferingNewest(1))
         let cancels = cancelling.stream
@@ -210,6 +206,11 @@ package final class AccountDeparture: Sendable {
             return .refused(.anotherDepartureRunning)
         }
         progress(.notWritten)
+        if case .ended(let end) = await session.session(of: account) {
+            state.withLock { $0.run = .ended }
+            Log.identity.notice("departure refused: the session already ended")
+            return .refused(.sessionAlreadyEnded(end))
+        }
         let report: @Sendable (OperationProgress) -> Void = { [self] now in
             state.withLock { $0.progress = now }
             progress(now)

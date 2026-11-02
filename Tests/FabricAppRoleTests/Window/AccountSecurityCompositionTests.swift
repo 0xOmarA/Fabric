@@ -25,10 +25,9 @@ struct AccountSecurityCompositionTests {
     /// link with its ID: asked anyway, nothing is sent to a deletion endpoint.
     @Test func oauthAccountSessionsPaneRefersDeletionToTheAccountPage() async throws {
         // Arrange
-        let open = try await OpenWindow.launch(rooms: 1)
+        let open = try await Self.launch(.oauth(Self.metadata(actions: ["org.matrix.device_delete"])))
         await open.waitUntilOwned()
         let transport = open.scene.transport
-        transport.answer(.get, SettingsCompositionTests.authMetadataPath, status: 200, body: Self.metadata(actions: ["org.matrix.device_delete"]))
         transport.answer(.get, "/_matrix/client/v3/devices", status: 200, body: SettingsCompositionTests.devices(["APPROLEDEV", "OLDLAPTOP"]))
         transport.answer(.put, "/_matrix/client/v3/devices/OLDLAPTOP", status: 200, body: "{}")
         transport.answer(.get, "/_matrix/client/v3/devices/OLDLAPTOP", status: 200, body: #"{"device_id":"OLDLAPTOP","display_name":"Old Laptop"}"#)
@@ -56,15 +55,13 @@ struct AccountSecurityCompositionTests {
         #expect(deletions == 0)
     }
 
-    /// Asked directly, the sessions' device manager signs nothing out on an OAuth server without an account page, nor
-    /// while the server's kind cannot be read (its `/auth_metadata` fails): no request reaches a deletion endpoint.
-    @Test(arguments: [ServerKindCase.oauthWithoutPage, ServerKindCase.unreadable])
-    func deviceManagerSendsNoDeletionUnlessTheServerIsKnownLegacy(_ kind: ServerKindCase) async throws {
+    /// Asked directly, the sessions' device manager signs nothing out on an OAuth server without an account page: it
+    /// answers that the server offers no sign-out, and no request reaches a deletion endpoint.
+    @Test func deviceManagerSendsNoDeletionToAnOAuthServerWithoutAnAccountPage() async throws {
         // Arrange
-        let open = try await OpenWindow.launch(rooms: 1)
+        let open = try await Self.launch(.oauth(Self.metadata(actions: ["org.matrix.device_delete"], page: false)))
         await open.waitUntilOwned()
         let transport = open.scene.transport
-        transport.answer(.get, SettingsCompositionTests.authMetadataPath, status: kind.status, body: kind.body)
         transport.answer(.post, "/_matrix/client/v3/delete_devices", status: 200, body: "{}")
         let manager = try RestrictionSurfaceCompositionTests.deviceSessions(open)
 
@@ -74,7 +71,7 @@ struct AccountSecurityCompositionTests {
         await open.close()
 
         // Assert
-        #expect(outcome == .notOffered(kind.route))
+        #expect(outcome == .notOffered(.unavailable(.noAccountManagementPage)))
         #expect(deletions == 0)
     }
 
@@ -82,10 +79,8 @@ struct AccountSecurityCompositionTests {
     /// three actions are native and erasing is offered; a guest is offered none.
     @Test func accountSettingsComposesTheDeparture() async throws {
         // Arrange
-        let member = try await OpenWindow.launch(rooms: 1)
-        AccountPolicyCompositionTests.answerLegacyFacts(member.scene.transport, capabilities: "{}")
-        let guest = try await OpenWindow.launch(rooms: 1, access: .guest)
-        AccountPolicyCompositionTests.answerLegacyFacts(guest.scene.transport, capabilities: "{}")
+        let member = try await Self.launch(.legacy(capabilities: "{}"))
+        let guest = try await Self.launch(.legacy(capabilities: "{}"), access: .guest)
 
         // Act
         let security = member.session.settings.accountSecurity
@@ -107,10 +102,9 @@ struct AccountSecurityCompositionTests {
     /// nothing; Sign Out of All Devices… is not offered and sends nothing either (CR-W14-25).
     @Test func oauthAccountDeactivationOpensTheAccountDeactivateLinkAndSendsNothing() async throws {
         // Arrange
-        let open = try await OpenWindow.launch(rooms: 1)
+        let open = try await Self.launch(.oauth(Self.metadata(actions: ["org.matrix.account_deactivate"])))
         await open.waitUntilOwned()
         let transport = open.scene.transport
-        transport.answer(.get, SettingsCompositionTests.authMetadataPath, status: 200, body: Self.metadata(actions: ["org.matrix.account_deactivate"]))
         let settings = open.session.settings
         let opened = OpenedPages()
         settings.openPage = { opened.record($0) }
@@ -133,10 +127,9 @@ struct AccountSecurityCompositionTests {
     /// `m.change_password` disabled: the change is refused with the capability and no `POST /account/password` leaves.
     @Test func changePasswordDisabledByCapabilitySendsNothing() async throws {
         // Arrange
-        let open = try await OpenWindow.launch(rooms: 1)
+        let open = try await Self.launch(.legacy(capabilities: #"{"m.change_password":{"enabled":false}}"#))
         await open.waitUntilOwned()
         let transport = open.scene.transport
-        AccountPolicyCompositionTests.answerLegacyFacts(transport, capabilities: #"{"m.change_password":{"enabled":false}}"#)
 
         // Act
         let outcome = await open.session.settings.accountSecurity.changePassword(current: "Old-Passw0rd", new: "N3w-Passw0rd!", otherSessions: .keep)
@@ -152,10 +145,9 @@ struct AccountSecurityCompositionTests {
     /// request leaves.
     @Test func weakPasswordIsRefusedBeforeAnyRequest() async throws {
         // Arrange
-        let open = try await OpenWindow.launch(rooms: 1)
+        let open = try await Self.launch(.legacy(capabilities: "{}"))
         await open.waitUntilOwned()
         let transport = open.scene.transport
-        AccountPolicyCompositionTests.answerLegacyFacts(transport, capabilities: "{}")
 
         // Act
         let outcome = await open.session.settings.accountSecurity.changePassword(current: nil, new: "password", otherSessions: .keep)
@@ -177,10 +169,9 @@ struct AccountSecurityCompositionTests {
     /// the second `POST /account/password` carries it with `logout_devices` false, and the change succeeds.
     @Test func currentPasswordAnswersThePasswordStageWithoutTheSheet() async throws {
         // Arrange
-        let open = try await OpenWindow.launch(rooms: 1)
+        let open = try await Self.launch(.legacy(capabilities: "{}"))
         await open.waitUntilOwned()
         let transport = open.scene.transport
-        AccountPolicyCompositionTests.answerLegacyFacts(transport, capabilities: "{}")
         transport.answerOnce(.post, "/_matrix/client/v3/account/password", status: 401, body: SettingsCompositionTests.passwordChallenge)
         transport.answer(.post, "/_matrix/client/v3/account/password", status: 200, body: "{}")
         let settings = open.session.settings
@@ -205,10 +196,9 @@ struct AccountSecurityCompositionTests {
     /// is left that could send `POST /logout/all` later.
     @Test func departureCancelledWhileQueuedNeverSendsLater() async throws {
         // Arrange
-        let open = try await OpenWindow.launch(rooms: 1)
+        let open = try await Self.launch(.legacy(capabilities: "{}"))
         await open.waitUntilOwned()
         let transport = open.scene.transport
-        AccountPolicyCompositionTests.answerLegacyFacts(transport, capabilities: "{}")
         transport.answer(.post, "/_matrix/client/v3/delete_devices", status: 401, body: SettingsCompositionTests.passwordChallenge)
         transport.answer(.post, "/_matrix/client/v3/logout/all", status: 200, body: "{}")
         let parts = try DepartureParts(open)
@@ -243,10 +233,9 @@ struct AccountSecurityCompositionTests {
     /// the only `/account/deactivate` sent.
     @Test func cancelAtThePasswordStageRemovesTheParkedDeactivation() async throws {
         // Arrange
-        let open = try await OpenWindow.launch(rooms: 1)
+        let open = try await Self.launch(.legacy(capabilities: "{}"))
         await open.waitUntilOwned()
         let transport = open.scene.transport
-        AccountPolicyCompositionTests.answerLegacyFacts(transport, capabilities: "{}")
         transport.answer(.post, "/_matrix/client/v3/account/deactivate", status: 401, body: SettingsCompositionTests.passwordChallenge)
         let settings = open.session.settings
         let security = settings.accountSecurity
@@ -275,12 +264,9 @@ struct AccountSecurityCompositionTests {
     /// `erase` at all, and the answer's `no-support` unbind result reaches the departure's outcome.
     @Test func deactivationSendsEraseOnlyFromV110AndCarriesTheUnbindResult() async throws {
         // Arrange
-        let open = try await OpenWindow.launch(rooms: 1)
+        let open = try await Self.launch(.legacy(capabilities: "{}", versions: #"["v1.9"]"#))
         await open.waitUntilOwned()
         let transport = open.scene.transport
-        transport.answer(.get, "/_matrix/client/versions", status: 200, body: #"{"versions":["v1.9"]}"#)
-        transport.answer(.get, "/_matrix/client/v3/capabilities", status: 200, body: #"{"capabilities":{}}"#)
-        transport.answer(.get, SettingsCompositionTests.authMetadataPath, status: 404, body: SettingsCompositionTests.noOAuth)
         transport.answer(.post, "/_matrix/client/v3/account/deactivate", status: 200, body: #"{"id_server_unbind_result":"no-support"}"#)
         let security = open.session.settings.accountSecurity
         let consent = DestructiveConsent(confirming: .account(open.session.surface.key))
@@ -300,6 +286,24 @@ struct AccountSecurityCompositionTests {
         #expect(bodies.first?["erase"] == nil)
     }
 
+    /// A window over one account whose scripted homeserver answers its server facts as `facts` from before the window
+    /// opens, so the owner's facts job and every policy read see the same answers.
+    static func launch(_ facts: ScriptedFacts, access: TokenAccess = .member) async throws -> OpenWindow {
+        try await OpenWindow.launch(rooms: 1, access: access) { scene, _ in
+            let transport = scene.transport
+            switch facts {
+            case .legacy(let capabilities, let versions):
+                transport.answer(.get, "/_matrix/client/versions", status: 200, body: #"{"versions":\#(versions)}"#)
+                transport.answer(.get, "/_matrix/client/v3/capabilities", status: 200, body: #"{"capabilities":\#(capabilities)}"#)
+                transport.answer(.get, SettingsCompositionTests.authMetadataPath, status: 404, body: SettingsCompositionTests.noOAuth)
+            case .oauth(let metadata):
+                transport.answer(.get, "/_matrix/client/versions", status: 200, body: #"{"versions":["v1.16"]}"#)
+                transport.answer(.get, "/_matrix/client/v3/capabilities", status: 200, body: #"{"capabilities":{}}"#)
+                transport.answer(.get, SettingsCompositionTests.authMetadataPath, status: 200, body: metadata)
+            }
+        }
+    }
+
     /// The scripted OAuth metadata of `https://offline.invalid` with its account page listing `actions`.
     nonisolated static func metadata(actions: [String]?, page: Bool = true) -> String {
         let listed = actions.map { #","account_management_actions_supported":["# + $0.map { "\"\($0)\"" }.joined(separator: ",") + "]" } ?? ""
@@ -309,27 +313,12 @@ struct AccountSecurityCompositionTests {
     }
 }
 
-/// How a scripted server answers `/auth_metadata`, and the device route it gives.
-nonisolated struct ServerKindCase: Sendable, CustomTestStringConvertible {
-    /// The case's name.
-    let name: String
-    /// The answer's status.
-    let status: Int
-    /// The answer's body.
-    let body: String
-    /// The route another device's sign-out gets.
-    let route: DeviceSignOutRoute
-
-    /// The name.
-    var testDescription: String { name }
-
-    /// OAuth without an account page.
-    static let oauthWithoutPage = ServerKindCase(
-        name: "OAuth without an account page", status: 200, body: AccountSecurityCompositionTests.metadata(actions: nil, page: false),
-        route: .unavailable(.noAccountManagementPage))
-    /// `/auth_metadata` fails, so the kind stays unknown.
-    static let unreadable = ServerKindCase(
-        name: "unreadable server kind", status: 400, body: #"{"errcode":"M_UNKNOWN","error":"broken"}"#, route: .unknown)
+/// The server facts a scripted homeserver answers.
+enum ScriptedFacts {
+    /// A legacy server (no `/auth_metadata`) with this `capabilities` object and `versions` array.
+    case legacy(capabilities: String, versions: String = #"["v1.16"]"#)
+    /// An OAuth server with this `/auth_metadata` answer.
+    case oauth(String)
 }
 
 /// The account pages the settings opened.

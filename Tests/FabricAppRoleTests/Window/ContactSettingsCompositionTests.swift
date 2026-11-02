@@ -21,10 +21,9 @@ struct ContactSettingsCompositionTests {
     /// `/account/3pid` request is sent.
     @Test func oauthAccountContactsOpenTheAccountPage() async throws {
         // Arrange
-        let open = try await OpenWindow.launch(rooms: 1)
+        let open = try await AccountSecurityCompositionTests.launch(.oauth(AccountSecurityCompositionTests.metadata(actions: ["org.matrix.profile"])))
         await open.waitUntilOwned()
         let transport = open.scene.transport
-        transport.answer(.get, SettingsCompositionTests.authMetadataPath, status: 200, body: AccountSecurityCompositionTests.metadata(actions: ["org.matrix.profile"]))
         let settings = open.session.settings
         let opened = OpenedPages()
         settings.openPage = { opened.record($0) }
@@ -45,10 +44,9 @@ struct ContactSettingsCompositionTests {
     /// offered, and no `/account/3pid` request is sent.
     @Test func threePidChangesDisabledRefusesContactChangesWithoutRequests() async throws {
         // Arrange
-        let open = try await OpenWindow.launch(rooms: 1)
+        let open = try await AccountSecurityCompositionTests.launch(.legacy(capabilities: #"{"m.3pid_changes":{"enabled":false}}"#))
         await open.waitUntilOwned()
         let transport = open.scene.transport
-        AccountPolicyCompositionTests.answerLegacyFacts(transport, capabilities: #"{"m.3pid_changes":{"enabled":false}}"#)
         let contacts = open.session.settings.contacts
 
         // Act
@@ -67,10 +65,9 @@ struct ContactSettingsCompositionTests {
     /// byte for byte, the validated number is added through the owner and listed afterwards.
     @Test func addingAPhoneNumberAsksForTheCodeAndSubmitsItToSubmitURL() async throws {
         // Arrange
-        let open = try await OpenWindow.launch(rooms: 1)
+        let open = try await AccountSecurityCompositionTests.launch(.legacy(capabilities: "{}"))
         await open.waitUntilOwned()
         let transport = open.scene.transport
-        AccountPolicyCompositionTests.answerLegacyFacts(transport, capabilities: "{}")
         transport.answer(
             .post, "/_matrix/client/v3/account/3pid/msisdn/requestToken", status: 200,
             body: #"{"sid":"phone-session","submit_url":"\#(Self.submitURL)"}"#)
@@ -115,10 +112,9 @@ struct ContactSettingsCompositionTests {
     /// try adds it.
     @Test func addingAnEmailWithoutSubmitURLWaitsForTheLink() async throws {
         // Arrange
-        let open = try await OpenWindow.launch(rooms: 1)
+        let open = try await AccountSecurityCompositionTests.launch(.legacy(capabilities: "{}"))
         await open.waitUntilOwned()
         let transport = open.scene.transport
-        AccountPolicyCompositionTests.answerLegacyFacts(transport, capabilities: "{}")
         transport.answer(.post, "/_matrix/client/v3/account/3pid/email/requestToken", status: 200, body: #"{"sid":"mail-session"}"#)
         transport.answerOnce(.post, "/_matrix/client/v3/account/3pid/add", status: 400, body: #"{"errcode":"M_THREEPID_AUTH_FAILED","error":"not validated"}"#)
         transport.answer(.post, "/_matrix/client/v3/account/3pid/add", status: 200, body: "{}")
@@ -156,10 +152,9 @@ struct ContactSettingsCompositionTests {
     /// answer's `no-support` unbind result reaches the outcome.
     @Test func removingAnAddressReportsTheIdentityServersUnbind() async throws {
         // Arrange
-        let open = try await OpenWindow.launch(rooms: 1)
+        let open = try await AccountSecurityCompositionTests.launch(.legacy(capabilities: "{}"))
         await open.waitUntilOwned()
         let transport = open.scene.transport
-        AccountPolicyCompositionTests.answerLegacyFacts(transport, capabilities: "{}")
         transport.answer(
             .get, "/_matrix/client/v3/account/3pid", status: 200,
             body: #"{"threepids":[{"medium":"email","address":"ada@example.org","validated_at":1700000000000,"added_at":1700000000001}]}"#)
