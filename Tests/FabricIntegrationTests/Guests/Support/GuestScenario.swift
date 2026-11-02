@@ -170,7 +170,8 @@ final class GuestScenario: Sendable {
     /// The production sign-in composition of the environment, without a browser.
     @MainActor
     private func composition() -> SignInComposition {
-        SignInComposition(environment: environment, authenticator: NoBrowser(), deviceName: SignInComposition.deviceName, created: { _ in })
+        SignInComposition(environment: environment, authenticator: NoBrowser(), deviceName: SignInComposition.deviceName, locale: Locale(identifier: "en_US_POSIX"),
+            created: { _ in })
     }
 
     /// The model's state once no task of the sheet runs any more.

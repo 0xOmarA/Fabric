@@ -3,6 +3,7 @@ internal import FabricCore
 internal import FabricJSON
 internal import FabricRuntime
 internal import FabricUI
+internal import Foundation
 
 /// The `signIn` control line: the user's password sign-in through the production sign-in model, the one the app's
 /// window shows (`SignInComposition`, ES 1.4.3, EI 1.9). Discovery, the password login and the account's creation
@@ -54,10 +55,15 @@ enum HostSignInOutcome: Sendable {
 /// Drives the production `SignInModel` as the user does in the sheet: the server field, then the password method.
 @MainActor
 enum HostSignIn {
+    /// The locale of the host's sign-in sheets, whose region pop-up starts at its United States: fixed, so a system test's
+    /// sign-in never depends on the locale of the Mac it runs on.
+    static let locale = Locale(identifier: "en_US_POSIX")
+
     /// Runs `request` through a fresh sheet of `environment`'s process.
     static func run(_ request: HostSignInRequest, environment: RuntimeEnvironment) async -> HostSignInOutcome {
         let signIn = SignInComposition(
-            environment: environment, authenticator: HostWebAuthenticator(), deviceName: SignInComposition.deviceName, created: { _ in })
+            environment: environment, authenticator: HostWebAuthenticator(), deviceName: SignInComposition.deviceName, locale: locale,
+            created: { _ in })
         let model = signIn.model
         model.submitServer(request.homeserver)
         let methods = await settled(model)

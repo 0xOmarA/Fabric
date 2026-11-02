@@ -85,6 +85,29 @@ package struct NotificationLedger: Projection {
     package func storedDigest(_ scope: DirtyScope, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> ProjectionDigest {
         try LedgerAudit.stored(scope, in: snapshot)
     }
+
+    /// The deadlines this owner's `LedgerDeadlines` keeps (PN 1.3.5): the store's waiting candidates, open rings and
+    /// shown alerts (`LedgerInspection.pendingDeadlines`), and the update graces of the placeholders whose update this
+    /// owner holds for their senders' device lists (PN 1.7.6).
+    package func pendingDeadlines(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [LedgerDeadline] {
+        let held = memory.heldUpdates.compactMap { key in
+            (try? EventNid(key.subject)).map { LedgerDeadline.updateGrace(room: key.room, event: $0) }
+        }
+        return try LedgerInspection.pendingDeadlines(in: snapshot) + held
+    }
+
+    /// Takes over the placeholders a previous owner left holding their update (PN 1.7.6), once per lease before the
+    /// first deadline: a shown placeholder whose event decrypted is one whose update waits for its sender's device
+    /// list, since every other decryption updates or withdraws it in its own transaction. Their graces restart, and a
+    /// settled list releases them as it does this owner's own.
+    package func adoptHeldUpdates(in snapshot: borrowing ReadTransaction) throws(StoreFailure) {
+        for row in try snapshot.query(ShownPlaceholdersQuery.all, NoBindings()) {
+            guard let event = row.event, case .decrypted = try configuration.plaintext.plaintext(of: event, in: snapshot) else {
+                continue
+            }
+            memory.holdUpdate(row.key)
+        }
+    }
 }
 
 /// What a ledger is built with.
@@ -153,7 +176,13 @@ package struct UnknownHomeserverClock: HomeserverClock {
 /// arrival is recent (PN 1.7.6), and of each live candidate shown as a placeholder, so a key that turns it into a
 /// call invite after the grace rings for the lifetime left since the invite's receipt (PN 1.9 "Encrypted DM"); an
 /// instant is forgotten when its candidate leaves those states, or with the lease. Candidates inherited from a previous owner have no instant, so neither a late key
-/// nor a grace expiry presents them with a sound (CR-W7-12). It also carries the
+/// nor a grace expiry presents them with a sound (CR-W7-12). It names the shown placeholders whose update waits for
+/// the sender's device list (PN 1.7.6) until their context grace expires; a placeholder named here whose update was
+/// posted or withdrawn meanwhile is passed over, so a transaction that rolls back never strands one, and a new owner
+/// finds a previous owner's in the store (`NotificationLedger.adoptHeldUpdates`). It names the catch-up candidates
+/// holding an individual grant for their sender's device list whose ranking gave them the episode's sound, so the
+/// present sounds when it is posted; a previous owner's held grants are posted silently, as its other inherited
+/// candidates are. It also carries the
 /// sounding live present of the latest ledger pass from one pass to the next pass of the same transaction (the
 /// ledger's, then the alert sources'), so the transaction's live presents share one sound (PN 1.7.4 step 9).
 /// Last, it counts the candidate rows the per-room steps read, the counted work of a reduction (CR-W13-69).
@@ -164,6 +193,10 @@ package final class LedgerMemory: Sendable {
     private let liveSound = Mutex<LiveSoundRecord?>(nil)
     /// The open-candidate rows read so far by the per-room steps of this owner's passes.
     private let candidateReads = Mutex<Int64>(0)
+    /// The shown placeholders whose update waits for the sender's device list.
+    private let held = Mutex<Set<CandidateKey>>([])
+    /// The held catch-up grants that took their episode's sound.
+    private let soundingGrants = Mutex<Set<CandidateKey>>([])
 
     /// Empty memory.
     package init() {}
@@ -181,6 +214,39 @@ package final class LedgerMemory: Sendable {
     /// Forgets a candidate that left the waiting states and its placeholder.
     func forget(_ key: CandidateKey) {
         _ = arrivals.withLock { $0.removeValue(forKey: key) }
+        _ = soundingGrants.withLock { $0.remove(key) }
+    }
+
+    /// Records whether a catch-up candidate holding its individual grant for its sender's device list took the
+    /// episode's sound; every hold decides it again, so a hold of a transaction that rolled back is overwritten.
+    func holdGrant(_ key: CandidateKey, sounds: Bool) {
+        soundingGrants.withLock { grants in
+            if sounds {
+                grants.insert(key)
+            } else {
+                grants.remove(key)
+            }
+        }
+    }
+
+    /// Whether a held catch-up grant this owner decided took its episode's sound.
+    func grantSounds(_ key: CandidateKey) -> Bool {
+        soundingGrants.withLock { $0.contains(key) }
+    }
+
+    /// Names a shown placeholder whose update waits for its sender's device list.
+    func holdUpdate(_ key: CandidateKey) {
+        _ = held.withLock { $0.insert(key) }
+    }
+
+    /// Forgets a held placeholder update once its context grace expired.
+    func releaseUpdate(_ key: CandidateKey) {
+        _ = held.withLock { $0.remove(key) }
+    }
+
+    /// The shown placeholders whose update waits for the sender's device list, in key order.
+    var heldUpdates: [CandidateKey] {
+        held.withLock { $0.sorted { ($0.room, $0.subject) < ($1.room, $1.subject) } }
     }
 
     /// Replaces the record of the latest pass's sounding live present (absent when the pass sounded none and found

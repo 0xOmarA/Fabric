@@ -298,6 +298,29 @@ enum InspectWaitingQuery: StoreQuery {
     var module: SchemaModuleID { .notify }
 }
 
+/// Reads the shown placeholders.
+enum ShownPlaceholdersQuery: StoreQuery {
+    /// Every shown placeholder.
+    case all
+
+    /// No parameters.
+    typealias Bindings = NoBindings
+    /// The row.
+    typealias Row = CandidateRow
+
+    /// The SQL (4 is `CandidateState.placeholderShown.code`); walks the candidates once, when an owner takes over the
+    /// placeholders whose update a previous owner held (`NotificationLedger.adoptHeldUpdates`).
+    var sql: StaticString {
+        """
+        SELECT room_nid, subject_nid, source, placement, thread_kind, thread_root_nid, stream_order, arrival_commit, arrival, episode,
+               age_known, age_ms, state, presentation, summary_gen, summary_rev, reason
+        FROM notify_candidate WHERE state = 4 AND source = 1
+        """
+    }
+    /// `notify`.
+    var module: SchemaModuleID { .notify }
+}
+
 /// Reads every presented row.
 enum InspectPresentedQuery: StoreQuery {
     /// By decision.

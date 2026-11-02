@@ -13,9 +13,17 @@ final class ControlledAuthenticity: MessageAuthenticitySource {
     private let values = Mutex<[Int64: MessageAuthenticity]>([:])
     /// The senders whose device lists wait for a query.
     private let awaitingLists = Mutex<Set<UserId>>([])
+    /// How many times the ledger asked whether an event's sender's list waits.
+    private let reads = Mutex(0)
 
     /// No values set.
     init() {}
+
+    /// How many times the ledger asked whether an event's sender's list waits (`awaitsSenderDevices`), the read that
+    /// costs the production source the event's trust evaluation.
+    var listReads: Int {
+        reads.withLock { $0 }
+    }
 
     /// Makes `event`'s decryption read as `authenticity`.
     func set(_ event: EventNid, _ authenticity: MessageAuthenticity) {
@@ -40,6 +48,7 @@ final class ControlledAuthenticity: MessageAuthenticitySource {
 
     /// Whether `event` reads as `notCrossSigned` while its sender's list waits for a query.
     func awaitsSenderDevices(of event: EventNid, sentBy sender: UserId, in txn: borrowing WriteTransaction) throws(StoreFailure) -> Bool {
+        reads.withLock { $0 += 1 }
         let notCrossSigned = try authenticity(of: event, sentBy: sender, in: txn) == .notCrossSigned
         return notCrossSigned && awaitingLists.withLock { $0.contains(sender) }
     }
