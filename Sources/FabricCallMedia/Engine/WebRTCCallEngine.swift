@@ -233,14 +233,13 @@ package final class WebRTCCallEngine {
     }
 
     /// Stops the capture of the tracks `addVideo` added to `stream` and removes their senders, so the next offer
-    /// negotiates their sections as not sending.
+    /// negotiates their sections as not sending, also when they are removed while the call is held.
     package func removeVideo(_ session: MediaSessionID, _ stream: MediaStreamID) async {
         guard let media = sessions[session] else {
             return
         }
         for track in media.local.removeAdded(stream) {
-            media.forget(track.sender)
-            _ = media.peerConnection.removeTrack(track.sender)
+            media.removeSender(track.sender)
             await track.video.stop()
         }
     }

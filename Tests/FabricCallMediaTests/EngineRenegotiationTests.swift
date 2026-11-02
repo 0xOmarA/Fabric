@@ -91,6 +91,37 @@ import WebRTC
         #expect(afterRemoval.runningCaptures == peersCaptures)
     }
 
+    /// A share added during the call and removed while the call is held (the system stopped the capture, ES 1.6.6) stays
+    /// removed after resume: no sender gets the removed track back and the next offer receives on its section without
+    /// sending, as a removal without a hold leaves it, while the call's own audio section returns to `recvonly`.
+    @Test func streamRemovedWhileHeldIsNotSentAgainAfterResume() async throws {
+        // Arrange
+        let engine = WebRTCCallEngine(configuration: .automated, time: ManualTimeSource().timeSource)
+        let pair = try await Self.negotiated(engine, Self.listenOnly)
+        let stream = LocalStream.screenShareID
+        try await engine.addVideo(pair.own, AddedVideo(stream: stream, source: .camera(.synthetic(.frameCounter))))
+        let sharing = try await engine.makeOffer(pair.own, .none)
+        try await engine.accept(pair.own, try await engine.answer(pair.other, sharing))
+        let removed = Set(engine.sessions[pair.own]?.local.added.compactMap(\.video.track?.trackId) ?? [])
+        await engine.setHold(pair.own, .hold)
+
+        // Act
+        await engine.removeVideo(pair.own, stream)
+        await engine.setHold(pair.own, .resume)
+        let resumed = try await engine.makeOffer(pair.own, .none)
+        let senderTracks = engine.sessions[pair.own]?.peerConnection.senders.compactMap(\.track?.trackId) ?? []
+        await engine.end(pair.own)
+        await engine.end(pair.other)
+
+        // Assert
+        #expect(removed.count == 1)
+        #expect(senderTracks.allSatisfy { !removed.contains($0) })
+        #expect(
+            SDPSection.sections(of: resumed.revealForEngine().sdp) == [
+                SDPSection(kind: "audio", direction: "recvonly"), SDPSection(kind: "video", direction: "recvonly"),
+            ])
+    }
+
     /// Turning the camera off and on in a voice call whose camera was added during the call mutes and unmutes the
     /// added camera's track: the call has no camera of its own, so the added one is the camera the user turns off.
     @Test func cameraMuteReachesTheCameraAddedDuringTheCall() async throws {
