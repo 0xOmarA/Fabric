@@ -23,6 +23,8 @@ enum DisplaySettingsUI {
     /// Journals the current value of `setting`'s control (unless `journal` is nil, as when restoring), sets it and reads
     /// it back.
     static func set(_ setting: DisplaySetting, deadline: Deadline, journal: SettingsJournal?) -> DriverResult {
+        // A System Settings still quitting from the last command can swallow the pane's URL: start from none.
+        SystemSettingsUI.quit()
         switch setting {
         case .increaseContrast(let state):
             setSwitch(identifier: "AX_INCREASE_CONTRAST", label: "Increase contrast", to: state, as: DisplaySetting.increaseContrast, deadline: deadline, journal: journal)

@@ -135,16 +135,17 @@ enum GlassItems {
     }
 
     /// Item 6, Reduce Transparency: the system's opaque glass on the toolbar, the header capsules and the composer:
-    /// each region is one even colour (samples within ΔE 3 of each other) and differs from the same region at rest.
+    /// inside each piece, clear of its rounded ends, its symbol and its text, the glass is one even colour (samples
+    /// within ΔE 3 of each other) that differs from the same points at rest.
     static func opaqueForm(_ capture: GlassCapture, _ facts: ShellFacts, rest: GlassCapture, state: String) -> [GlassVerdict] {
-        let regions = glassRegions(capture, facts)
+        let regions = glassSamplePoints(capture, facts)
         guard regions.count == 4 else {
             return [GlassVerdict(item: 6, state: state, outcome: .failed, detail: "found \(regions.count) of 4 glass regions")]
         }
         var details: [String] = []
         var held = true
-        for (name, rect) in regions {
-            let now = capture.samples(in: rect, inset: 3), before = rest.samples(in: rect, inset: 3)
+        for (name, points) in regions {
+            let now = points.map(capture.colour(at:)), before = points.map(rest.colour(at:))
             let spread = now.flatMap { a in now.map { a.deltaE(to: $0) } }.max() ?? .infinity
             let shift = zip(now, before).map { $0.deltaE(to: $1) }.max() ?? 0
             held = held && spread <= 3 && shift >= 1
@@ -156,13 +157,14 @@ enum GlassItems {
     /// Item 6, Increase Contrast: the glass of the header capsules and the composer carries a border: along the top
     /// edge, within 1.5 pt of it, a pixel differs from the region's middle by ΔE 8 or more.
     static func bordered(_ capture: GlassCapture, _ facts: ShellFacts, state: String) -> [GlassVerdict] {
-        let regions = glassRegions(capture, facts).filter { $0.name != "toolbar" }
+        let regions = ["header.facepile", "header.actions", "composerGlass"].compactMap { key in facts.frame(key).map { (name: key, rect: $0) } }
         guard regions.count == 3 else {
             return [GlassVerdict(item: 6, state: state, outcome: .failed, detail: "found \(regions.count) of 3 glass regions")]
         }
         var details: [String] = []
         var held = true
-        for (name, rect) in regions {
+        for (name, frame) in regions {
+            let rect = name == "composerGlass" ? CGRect(x: frame.maxX - 220, y: frame.minY, width: 180, height: frame.height) : frame
             let middle = capture.colour(at: CGPoint(x: rect.midX + rect.width / 4, y: rect.midY))
             let edge = stride(from: rect.minY, through: rect.minY + 1.5, by: 0.25).flatMap { y in
                 stride(from: rect.midX, through: rect.midX + rect.width / 4, by: 2).map { x in capture.colour(at: CGPoint(x: x, y: y)).deltaE(to: middle) }
@@ -173,17 +175,22 @@ enum GlassItems {
         return [GlassVerdict(item: 6, state: state, outcome: held ? .passed : .failed, detail: details.joined(separator: "; "))]
     }
 
-    /// The glass regions item 6 reads: Show Sidebar's platter, the two header capsules and the composer's glass.
-    private static func glassRegions(_ capture: GlassCapture, _ facts: ShellFacts) -> [(name: String, rect: CGRect)] {
-        var regions: [(name: String, rect: CGRect)] = []
+    /// The points item 6 reads, by glass piece: above and below Show Sidebar's symbol inside its platter, along the
+    /// middle of each header capsule clear of its rounded ends, and along the composer's glass between its words and
+    /// Send.
+    private static func glassSamplePoints(_ capture: GlassCapture, _ facts: ShellFacts) -> [(name: String, points: [CGPoint])] {
+        var regions: [(name: String, points: [CGPoint])] = []
         if let platter = bandPlatters(capture, facts).first {
-            regions.append(("toolbar", CGRect(x: Double(platter.lowerBound), y: 8, width: Double(platter.count), height: 24)))
+            let centre = Double(platter.lowerBound + platter.upperBound) / 2
+            regions.append(("toolbar", [CGPoint(x: centre, y: 10), CGPoint(x: centre, y: 30)]))
         }
-        for key in ["header.facepile", "header.actions", "composerGlass"] {
+        for key in ["header.facepile", "header.actions"] {
             if let frame = facts.frame(key) {
-                let rect = key == "composerGlass" ? CGRect(x: frame.maxX - 220, y: frame.minY, width: 180, height: frame.height) : frame
-                regions.append((key, rect))
+                regions.append((key, [0.3, 0.4, 0.5, 0.6, 0.7].map { CGPoint(x: frame.minX + frame.width * $0, y: frame.midY) }))
             }
+        }
+        if let frame = facts.frame("composerGlass") {
+            regions.append(("composerGlass", [40.0, 80, 120, 160].map { CGPoint(x: frame.maxX - $0, y: frame.midY) }))
         }
         return regions
     }
