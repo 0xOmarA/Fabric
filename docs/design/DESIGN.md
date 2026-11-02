@@ -1129,8 +1129,13 @@ Rules and their checks:
 - 3.0's `listFollowsTheSidebarSize`: at the three sizes the list rows, section headers, glyphs, avatars and count
   pills take 2.2's and 2.5's three values, and nothing outside the list pane moves (sidecar frames of the rail and the
   cards identical).
-- `displayOptionsReachFabricDrawing` and `componentGalleryRendersEveryStateInFourAppearances` stay as revision 2 wrote
-  them, the second extended to the Reduce Transparency, inactive-window and scale-2 renders named above.
+- `displayOptionsReachFabricDrawing` stays as revision 2 wrote it. The gallery's tests stay as run 17's U-UI-GALLERY
+  split them (CR-W13-54): `gallerySidecarHoldsEveryStateWithItsEdgesFillsAndSwatches` per sheet and appearance without
+  drawing, `everyGalleryCellDrawsOverItsAppearancesBackground` per sheet, appearance and band (whole rows, at most
+  600 pt) in memory, `galleryFileIsAnSRGBPNGAtScaleTwoBesideItsSidecar` for one written sheet,
+  `galleryBandsStackIntoTheWholeSheet`, `galleryBandHidesNothingThatDrawsIntoIt` and
+  `galleryBandsCutTheSheetAtRowsWithinTheirHeight`; their cases extend to the
+  Reduce Transparency, inactive-window and scale-2 renders named above.
 
 ### 2.2 Typography
 
@@ -14456,7 +14461,7 @@ The system draws the sheet's glass and the window's dim.
   window that asked.
 - Retired or revoked device (MAP §22): the sheet explains that old messages stay readable, with Sign In Again (the
   primary) and Remove from This Mac… (destructive consent), and the keys-at-risk line where 3.30 gives it. Check:
-  `dismissingDeviceRevokedSheetDeletesNothing` (ES C59).
+  `dismissingTheRevokedDeviceSheetOnManualCustodyDeletesNothing` (ES C59).
 
 #### 3.22.11 Guests
 
@@ -19034,11 +19039,12 @@ Motion is never rendered; `MotionRecorder` checks it (5.5). Menus are never rend
    `DisplayOptionsSource.fixed(_:)`, `WindowKeyState`, `TranscriptScale`, `ListSize`, the locale and layout
    direction, and the window size. It lays out, ticks one hand-driven frame and settles.
 5. It draws the window's frame view (`contentView.superview`, so the toolbar band and the traffic lights are
-   included) with `bitmapImageRepForCachingDisplay(in:)` and `cacheDisplay(in:to:)` into an explicit sRGB bitmap at
-   scale 2 (2880 x 1800 pixels at 1440 x 900), in two passes. The plain pass is what AppKit drew; the pixel audits
-   read it through `PixelGrid`. The critic pass adds the corrections of the artefact list below (glass emulation,
-   active window chrome, corners). The raw bitmap of a display-space rep is written without a profile, so a render
-   always converts with `converting(to: .sRGB, renderingIntent: .default)` before any pixel is read.
+   included) with `cacheDisplay(in:to:)` into an explicit bitmap from `GalleryRenderer.blankBitmap` (8-bit RGBA,
+   premultiplied alpha last, tagged sRGB, at scale 2: 2880 x 1800 pixels at 1440 x 900), in two passes. Drawing into
+   it converts every colour into sRGB, so no render is converted afterwards and nothing depends on the display's
+   backing scale or colour space (CR-W13-54). The plain pass is what AppKit drew; the pixel audits read it through
+   `PixelGrid`. The critic pass adds the corrections of the artefact list below (glass emulation, active window
+   chrome, corners).
 6. It writes a sidecar beside the render: the render key and set; window size, appearance, contrast, display options,
    key state, text step, list size, locale, layout mode (floating or edge to edge) and whether media had loaded; for
    every view its class, its module or system framework, its design region, its frame in window points (top-left
@@ -19424,7 +19430,7 @@ every set the surface's states belong to.
 
 | Surface | Package | Renders (sets) | Specific checks beyond the audits |
 |---------|---------|----------------|-----------------------------------|
-| Tokens, theme, components C28 to C70 | W14.16 | the gallery | `designTokensMatchTheSpecTables`, `customRolesHaveFourValues`, `tokensMatchReferenceMeasurements`, `textPairsMeetContrast`, `driftLimitsAdmitSlackAndRejectTheFirstRenders`, `darkCardIsNeutral`, `darkSelectionNoBrighterThanSlack`, `monogramHueIsStableAcrossRuns`, `transcriptScaleHasSevenStepsWithFourteenInTheMiddle`, `listFollowsTheSidebarSize`, the string table test, `fieldIsStatic`, `listWashMatchesTheField`, `displayOptionsAndKeyStateRedrawOnce`, `componentGalleryRendersEveryStateInFourAppearances` |
+| Tokens, theme, components C28 to C70 | W14.16 | the gallery | `designTokensMatchTheSpecTables`, `customRolesHaveFourValues`, `tokensMatchReferenceMeasurements`, `textPairsMeetContrast`, `driftLimitsAdmitSlackAndRejectTheFirstRenders`, `darkCardIsNeutral`, `darkSelectionNoBrighterThanSlack`, `monogramHueIsStableAcrossRuns`, `transcriptScaleHasSevenStepsWithFourteenInTheMiddle`, `listFollowsTheSidebarSize`, the string table test, `fieldIsStatic`, `listWashMatchesTheField`, `displayOptionsAndKeyStateRedrawOnce`, `gallerySidecarHoldsEveryStateWithItsEdgesFillsAndSwatches`, `everyGalleryCellDrawsOverItsAppearancesBackground`, `galleryFileIsAnSRGBPNGAtScaleTwoBesideItsSidecar`, `galleryBandsStackIntoTheWholeSheet`, `galleryBandHidesNothingThatDrawsIntoIt`, `galleryBandsCutTheSheetAtRowsWithinTheirHeight` |
 | The harness | W14.17 | its self-test renders | `designCorpusSeedsEveryListedState`, `designCorpusScriptsMatchTuwunel`, `designSceneEndsQuiescent`, `renderMatrixCoversEveryStateTable`, `criticPacketNeverIncludesReferencesInTheRepository`, every audit's planted-mistake test, the cost measurement of 5.1 |
 | [S3] window, field, band, rail, cards | W14.3 | A, B, C, D, G, I, J, K, R, V | 3.3.7's list, `mainWindowGlassInventory`, `shellRendersRoleValues`, `shellGoesEdgeToEdgeBelowTheThreshold`, `edgeToEdgeAppliesAtEveryWidthWhenFloatingIsNotAllowed`, `fieldShowsOnlyInItsRegions`, `themeIsDataOnly`, `cardsCarryTheirSeparation`, `rightToLeftMirrorsTheShell`, `f6CyclesTheFiveRegions`; `GlassScreenCheck` items 1, 2, 3 and 8 |
 | [S4] list | W14.4 | A, C, F, H, I, K, R | 3.4.11's list, the unread-mark tests, `listPaneTextIsLightInBothModes`, the menu-parity renders |
@@ -19511,7 +19517,7 @@ Availability, in Fabric's terms (`Package.swift` sets macOS 26): 26.0 symbols ne
 | Accessibility and settings | `NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency`, `...IncreaseContrast`, `...ReduceMotion`, `...DifferentiateWithoutColor`; `NSWorkspace.accessibilityDisplayOptionsDidChangeNotification`; `NSWorkspace.icon(for:)`, `open(_:)`; `setAccessibilityRole(.tabGroup)`, `setAccessibilityLabel(_:)`, `setAccessibilityCustomActions(_:)` with `NSAccessibilityCustomAction(name:handler:)`; `NSAccessibility.post(element:notification: .layoutChanged)`; `registerForDraggedTypes(_:)` | 10.x to 11.0 | 2.1 `DisplayOptions`, 2.9.9, 3.0, 3.7.3 |
 | Type, colour, symbols | `NSFont.systemFont(ofSize:weight:)` with `.heavy`, `.bold`, `.semibold`; `monospacedSystemFont(ofSize:weight:)`; `monospacedDigitSystemFont(ofSize:weight:)`; `preferredFont(forTextStyle:)`; `NSFontDescriptor.withDesign(.rounded)`; `NSAttributedString.Key.tracking` and `.kern`; `NSColor(name:dynamicProvider:)`; `labelColor`, `secondaryLabelColor`, `tertiaryLabelColor`, `quaternaryLabelColor`, `separatorColor`, `textBackgroundColor`, `controlAccentColor`, `linkColor`, `placeholderTextColor`, `systemRed`, `systemGreen`, `systemBlue`, `systemIndigo`, `quaternarySystemFill`, `findHighlightColor`, `unemphasizedSelectedContentBackgroundColor`, `selectedContentBackgroundColor`; `NSImage(systemSymbolName:accessibilityDescription:)`, `withSymbolConfiguration(_:)`; `NSImage.SymbolConfiguration(pointSize:weight:scale:)`, `(paletteColors:)`, `(colorRenderingMode: .gradient)`, `applying(_:)`; `NSImage(symbolName:bundle:variableValue:)` for the three custom symbols | 10.x to 13.0; `tracking` 11.0; `colorRenderingMode` 26.0 | 2.1, 2.2, 2.6, 2.8 |
 | Layers and motion | `CAGradientLayer.type` (`.axial`, `.radial`) with a `mask`; `CAShapeLayer` with `NSBezierPath.cgPath`; `CALayer.shadowPath`, `animationKeys()`; `CASpringAnimation` (`mass`, `stiffness`, `damping`, `settlingDuration`); `CAKeyframeAnimation`; `CATransaction.setDisableActions(_:)`; `NSView.displayLink(target:selector:)` | 10.x to 14.0 | 2.9.6, 2.10, `MotionRecorder` |
-| Offscreen rendering | `bitmapImageRepForCachingDisplay(in:)`, `cacheDisplay(in:to:)`; `NSBitmapImageRep(bitmapDataPlanes:pixelsWide:pixelsHigh:...)`, `converting(to:renderingIntent:)`, `retagging(with: .sRGB)`, `representation(using: .png, properties:)`; `NSEvent.enterExitEvent(with:location:modifierFlags:timestamp:windowNumber:context:eventNumber:trackingNumber:userData:)` with `mouseEntered(with:)` | 10.x | 5.4 |
+| Offscreen rendering | `cacheDisplay(in:to:)`; `CIContext.createCGImage(_:from:format:colorSpace:)` and `NSBitmapImageRep(cgImage:)` for the explicit sRGB bitmap (CR-W13-54), `representation(using: .png, properties:)`; `NSEvent.enterExitEvent(with:location:modifierFlags:timestamp:windowNumber:context:eventNumber:trackingNumber:userData:)` with `mouseEntered(with:)` | 10.x | 5.4 |
 | On-screen capture (tests only) | `SCShareableContent.excludingDesktopWindows(_:onScreenWindowsOnly:)`; `SCContentFilter(desktopIndependentWindow:)`; `SCStreamConfiguration` `width`, `height`; `SCScreenshotManager.captureImage(contentFilter:configuration:)` | 14.0 | 2.9.11 `GlassScreenCheck` |
 | Media and system | `QLPreviewPanel.shared()`; `QLThumbnailGenerator.Request(fileAt:size:scale:representationTypes:)`; `AVPlayerView.controlsStyle`; `CIFilter.qrCodeGenerator()`; `LPLinkView(url:)`; `NSNotification.Name.NSCalendarDayChanged`; `PersonNameComponentsFormatter.style = .abbreviated`; `NSDockTile.badgeLabel` | 10.x to 13.0 | [S14], [S25] to [S28], [C42] |
 | SwiftUI, where 2.9.10 allows it | `GlassEffectContainer(spacing:content:)`; `glassEffect(_:in:)` with `Glass.regular.interactive()` and `.tint(_:)`; `glassEffectID(_:in:)`; `glassEffectUnion(id:namespace:)`; `glassEffectTransition(.materialize)`; `.buttonStyle(.glass)`, `.glassProminent`, `GlassButtonStyle(_:)`; `buttonBorderShape(.capsule)`; `controlSize(.large)`; `PickerStyle.tabs` and `.menu`; `Form` with `.formStyle(.grouped)`; `Section`; `Toggle` with `.switch` and `.checkbox`; `LabeledContent`; `Slider(value:in:step:label:minimumValueLabel:maximumValueLabel:)`; `ContentUnavailableView(_:systemImage:description:)`; `scrollEdgeEffectStyle(_:for:)`; `safeAreaBar(edge:)`; `Image(systemName:)` with `.symbolRenderingMode(.hierarchical)` and `.contentTransition(.symbolEffect(.replace))`; `.monospacedDigit()`; `.textSelection(.enabled)`; `TextField` and `SecureField` with `.textContentType`; `ProgressView`; `.contextMenu`, `.popover`, `.sheet`; `.keyboardShortcut(.defaultAction)` and `.cancelAction`; `@Environment(\.accessibilityReduceMotion)`, `\.accessibilityReduceTransparency`, `\.colorSchemeContrast`; `windowToolbarStyle(.unifiedCompact)`; `NSHostingView`; `NSHostingController.sizingOptions = [.preferredContentSize]` | 26.0; `GlassButtonStyle(_:)` 26.1; `PickerStyle.tabs` 27.0 | the forms of 3.17, 3.18, 3.22 and 3.24; hosted glass only if A.4's probe passes |
