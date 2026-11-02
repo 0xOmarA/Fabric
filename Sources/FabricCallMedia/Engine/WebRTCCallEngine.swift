@@ -193,6 +193,71 @@ package final class WebRTCCallEngine {
         media.refreshRemoteMedia()
     }
 
+    /// Holds or resumes the session's sending before the offer that renegotiates it (`MediaSession.setHold(_:)`).
+    package func setHold(_ session: MediaSessionID, _ change: HoldChange) async {
+        sessions[session]?.setHold(change)
+    }
+
+    /// Starts the capture of `video` (authorised as `prepare` authorises a plan: under `neverRequest` only synthetic
+    /// frames) and adds its track to the stream it names, so the next offer negotiates it. A failure adds nothing, and
+    /// a session ended while the capture started stops it again.
+    package func addVideo(_ session: MediaSessionID, _ video: AddedVideo) async throws(CallMediaFailure) {
+        let media = try live(session)
+        let requested: VideoCapture =
+            switch video.source {
+            case .camera(.camera(let choice)): .camera(choice)
+            case .camera(.synthetic(let pattern)): .synthetic(pattern)
+            case .screen(let selection): .screen(selection)
+            }
+        let kind: CaptureKind =
+            switch video.source {
+            case .camera: .camera
+            case .screen: .screen
+            }
+        let plan = try await authorizer.resolve(CapturePlan(audio: .receiveOnly, video: requested))
+        guard plan.video != .none else {
+            throw .noDevice(kind)
+        }
+        let started = try await LocalMedia.startVideo(
+            plan.video, factory: ensureFactory(), screen: { [screenContent] in screenContent[$0] }, report: media.deliver,
+            time: time, trackSuffix: "-" + video.stream.rawValue)
+        guard sessions[session] === media, let track = started.track else {
+            await started.stop()
+            throw .unknownSession
+        }
+        guard let sender = media.peerConnection.add(track, streamIds: [video.stream.rawValue]) else {
+            await started.stop()
+            throw .deviceUnavailable(kind)
+        }
+        media.local.keep(AddedTrack(stream: video.stream, video: started, sender: sender))
+    }
+
+    /// Stops the capture of the tracks `addVideo` added to `stream` and removes their senders, so the next offer
+    /// negotiates their sections as not sending, also when they are removed while the call is held.
+    package func removeVideo(_ session: MediaSessionID, _ stream: MediaStreamID) async {
+        guard let media = sessions[session] else {
+            return
+        }
+        for track in media.local.removeAdded(stream) {
+            media.removeSender(track.sender)
+            await track.video.stop()
+        }
+    }
+
+    /// Rolls back the session's unanswered local offer; a session in any other signalling state is left alone.
+    package func rollback(_ session: MediaSessionID) async {
+        guard let media = sessions[session], media.peerConnection.signalingState == .haveLocalOffer else {
+            return
+        }
+        do {
+            try await Self.negotiating { () async throws in
+                try await media.peerConnection.setLocalDescription(RTCSessionDescription(type: .rollback, sdp: ""))
+            }
+        } catch {
+            Log.voip.notice("an unanswered offer was not rolled back: \(session.description, privacy: .public)")
+        }
+    }
+
     /// Adds remote candidates; the end-of-candidates marker and candidates without a media section are skipped,
     /// and a candidate WebRTC refuses is logged and dropped (the others still connect).
     package func addRemote(_ session: MediaSessionID, _ candidates: SignallingPayload<[IceCandidate]>) async {
