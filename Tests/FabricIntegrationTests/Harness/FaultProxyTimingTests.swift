@@ -80,7 +80,7 @@ struct FaultProxyTimingTests {
 
             // Act
             try await fixture.proxy.advanceClock(by: .seconds(89))
-            let atEightyNine = try await fixture.proxy.awaitParked(.exactly(1))
+            let atEightyNine = try await fixture.proxy.awaitParked(.everyOpenRequest)
             let logAtEightyNine = try await fixture.proxy.log()
             try await fixture.proxy.advanceClock(by: .seconds(1))
             let versions = try await response

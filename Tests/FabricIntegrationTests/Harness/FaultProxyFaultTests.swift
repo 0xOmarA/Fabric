@@ -171,7 +171,7 @@ struct FaultProxyFaultTests {
             // Act
             for _ in 0..<4 {
                 try await fixture.proxy.advanceClock(by: .milliseconds(100))
-                _ = try await fixture.proxy.awaitParked(.exactly(1))
+                _ = try await fixture.proxy.awaitParked(.everyOpenRequest)
                 let log = try await fixture.proxy.log()
                 written.append(log.map(\.bytesOut))
                 progress.append(log.map(\.progress))
@@ -357,7 +357,7 @@ struct FaultProxyFaultTests {
             // Act
             try await fixture.proxy.advanceClock(by: .seconds(3600))
             let barrier = try await fixture.viaProxy.send(ProxyFixture.versions)
-            let afterAnHour = try await fixture.proxy.awaitParked(.exactly(1))
+            let afterAnHour = try await fixture.proxy.awaitParked(.everyOpenRequest)
             let log = try await fixture.proxy.log()
             let cancelled = try await fixture.proxy.close()
             let outcome = await hole.value
@@ -393,7 +393,7 @@ struct FaultProxyFaultTests {
 
             // Act
             let releasedOther = try await fixture.proxy.release(name: "other")
-            let stillHeld = try await fixture.proxy.awaitParked(.exactly(1))
+            let stillHeld = try await fixture.proxy.awaitParked(.everyOpenRequest)
             let whileHeld = try await fixture.proxy.log()
             let forwarded = fixture.upstreamRequests(for: ProxyFixture.versionsPath).count
             let releasedNamed = try await fixture.proxy.release(name: "keys")

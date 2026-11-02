@@ -119,7 +119,6 @@ Tests/FabricIntegrationTests/Harness/FootprintChildTests.swift:childReportsTheAl
 Tests/FabricIntegrationTests/Harness/FootprintChildTests.swift:workloadIsMeasuredInAProcessOfItsOwn  # I-HARNESS: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/Harness/ProcessFootprintTests.swift:lifetimeMaximumKeepsAPeakThatWasFreedAgain  # I-HARNESS: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/Harness/ProxyProfileTests.swift:FABRIC_PROXY_PROFILE  # I-HARNESS: proxy profile sweep
-Tests/FabricIntegrationTests/Harness/ProxyProfileTests.swift:profileScopedToFabricLeavesOtherClientsTheServerAsItIs  # I-HARNESS: proxy profile sweep gate
 Tests/FabricIntegrationTests/Harness/ScenarioAuditTests.swift:engineScenarioEndingWithAQueuedRecountLeavesThoseCountsToTheRecount  # I-HARNESS: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/Harness/ScenarioAuditTests.swift:engineScenarioEndingWithDriftedCountsReportsTheProjectionOfThatRoom  # I-HARNESS: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/Harness/SlotReservationTests.swift:callerHoldingASlotGetsASecondWhileAcquireAllWaits  # I-HARNESS: per-test time limit; the watchdog is the hang guard

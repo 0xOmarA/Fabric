@@ -184,7 +184,14 @@ package actor TuwunelInstance {
     ///
     /// A variant without the admin room has no admin to act as, and a prebuilt database names no operator.
     package func admin() async throws(HarnessFailure) -> TestAccount {
-        guard variant.adminRoom == .created else {
+        try Self.admin(adminRoom: variant.adminRoom, operatorAccount: operatorAccount)
+    }
+
+    /// The admin of a server whose variant has `adminRoom` and whose database has `operatorAccount`: the operator,
+    /// when the variant has the admin room and the database names one. A pure function, so its refusals are checked
+    /// without starting a server.
+    static func admin(adminRoom: AdminRoom, operatorAccount: OperatorPresence) throws(HarnessFailure) -> TestAccount {
+        guard adminRoom == .created else {
             throw .invalidVariant(reason: "this variant has no admin room, so no user is admin")
         }
         switch operatorAccount {
@@ -309,7 +316,7 @@ private struct DatabaseStart: Sendable {
 }
 
 /// Whether the harness knows a server's operator account.
-private enum OperatorPresence: Sendable, Equatable {
+enum OperatorPresence: Sendable, Equatable {
     /// The template registered this account first.
     case registered(TestAccount)
     /// The database was seeded elsewhere (`DatabaseSource.prebuilt`); no manifest names its admin.

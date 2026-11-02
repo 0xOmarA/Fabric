@@ -205,7 +205,9 @@ enum LifelineState: String, CaseIterable, Sendable, CustomTestStringConvertible 
     case wrapperBeforeExec
     /// The program runs and waits on a pipe before it installs a handler that would ignore `SIGTERM`.
     case programBeforeItsHandlers
-    /// The program was stopped with `SIGSTOP`.
+    /// The program, blocked on a pipe, was stopped with `SIGSTOP`. It is stopped where it blocks, not while it might
+    /// still be replacing itself with another program: a run where the stop went to a program in the middle of an
+    /// `exec` never saw the kernel report it stopped.
     case stoppedProgram
     /// A peer on its command pipe, whose lifeline is the end of its input.
     case commandsPeer
@@ -248,7 +250,8 @@ enum LifelineState: String, CaseIterable, Sendable, CustomTestStringConvertible 
                 logFile: log, output: .lines)
         case .stoppedProgram:
             return ProcessSpec(
-                name: rawValue, executable: shell, arguments: ["-c", "echo \(Self.blockedLine); exec sleep 86400"], logFile: log, output: .lines)
+                name: rawValue, executable: shell, arguments: ["-c", "echo \(Self.blockedLine); read _ < \(pipe.quoted); \(touch)"],
+                logFile: log, output: .lines)
         case .commandsPeer:
             let environment = HarnessEnvironment.current
             return ProcessSpec(

@@ -4351,7 +4351,18 @@ when the program exits, which ends the reader at once. Stopping a server
 (`stop`, and a start that fails or is cancelled while the server starts) closes
 the lifeline and awaits the exit, whatever the task's cancellation, before the
 slot goes back to the pool, so a server never outlives its slot; the wrapper's
-SIGKILL makes that exit certain, so the wait has no deadline. Python
+SIGKILL makes that exit certain, so the wait has no deadline. A start reports
+its steps to a `StartPhaseObserver` (slot taken, database cloned, launched,
+listening, answered, and slot returned after a failed start) and ends a
+cancelled start at the next step with `HarnessFailure.cancelled`, never handing
+out an instance; a configuration tuwunel refuses (a request limit below 10 MiB)
+is refused before any slot is taken. The lifeline self-tests stop a start at
+each step through the observer, on a stand-in server and a pool of their own,
+and close the lifeline of a process in each state they reach as an event: a
+wrapper held before its `exec` (`ProcessSpec.execGate`: the wrapper prints
+`ExecGate.announcement` and blocks reading a named pipe nobody writes, so the
+program never runs), a program blocked before it installs its handlers, a
+stopped program, a peer at its input's end (CR-W13-67). Python
 counterparts run with `TMPDIR` set to their run folder, so a killed one leaves
 its scratch files (nio's stores) there and nowhere else, and with
 `PYTHONPYCACHEPREFIX` set to the run folder's `pycache`, so the run's
@@ -4389,7 +4400,11 @@ lifeline's real-kill test watches the dead child's processes with
 `ProcessExitWatch` (`kqueue` `NOTE_EXIT`); that test's child starts a stand-in
 server through `TuwunelLauncher` and two scripted peers through `PythonPeer`,
 the harness's own launch paths, so it runs well under a second, while
-tuwunel's own end at a closed lifeline is the launch-time lifeline test's; these calls live in the BB 1.6
+tuwunel's own end at a closed lifeline is the launch-time lifeline test's. It
+is the lifeline's only real kill (lint L25, tag `harness:`). A command to a
+peer whose input refuses the write (it died, or its input was closed) fails
+with the peer's exit, awaited, never with the failed write, so a kill and the
+next command fail the same way in either order. These calls live in the BB 1.6
 island `KernelCallsIsland.swift`. Short tools (`check_spec.py`, `shasum`) run
 through the asynchronous `CommandRunner`, which holds no thread while they run;
 only `DiskImage` and `OpenVolumeFiles`, called where nothing can be awaited (an
@@ -4531,7 +4546,12 @@ routes by method, path and query with a fixed `Date`, closing each connection
 after its answer, 404 `M_UNRECOGNIZED` for anything else, and logging every
 request it got for its own address (any other `Host` is answered 421 and not
 logged; `StrayRequest` sends one), so "the server never saw it" is an exact
-count and no tuwunel starts (`ProxyListenerTests`). The catalogue
+count and no tuwunel starts (`ProxyListenerTests`, and `ProxyFixture` for the
+fault, log, counter and profile tests: a listener of the shared host on the
+virtual clock in front of a `CannedUpstream`, so "not answered yet" is read
+from the listener's sleepers, holds and log entry, and a throttle's rate from
+the bytes written per advance). A listener reports the clock it opened, which
+`FaultProxy.clock` carries, and a real-clock listener refuses an advance. The catalogue
 is DC's (delay, black hole, drop after forwarding, status and body
 replacement including 200 HTML, throttle, duplicate responses, JSON rewrites,
 counters; profiles `spec-minimum`, `lazy-everywhere`, `hostile` as
@@ -4624,7 +4644,10 @@ order, sealed columns through the store's decoder, `PRAGMA integrity_check`)
 must be equal, and the killed store's successor must find what it expects. The
 child is awaited through its termination handler; nothing polls a marker or a
 deadline.
-`DiskImage` (64 MB APFS image through `hdiutil`, no root) for disk-full tests;
+`DiskImage` (64 MB APFS image through `hdiutil`, no root) for disk-full tests:
+each size is formatted once per test process (`DiskImageTemplates`) and every
+image is a `clonefile(2)` copy of that template, attached in a fraction of the
+format's second;
 `FixtureHTTP` (Python) serving a folder on 127.0.0.1: OpenGraph pages for URL
 previews, and the answers of an application service under
 `/_matrix/app/v1/thirdparty/...` for a registered bridge (1.13.1); it reports
