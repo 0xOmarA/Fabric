@@ -6,8 +6,8 @@ import FabricUI
 import Foundation
 import Testing
 
-/// Avatars, monograms and composites (DESIGN.md C1).
-@MainActor
+/// Avatars, monograms and composites (DESIGN.md C1). The rules over names, room IDs and request sizes run off the main
+/// actor; only the tests that build views or draw take it.
 @Suite
 struct AvatarTests {
     /// Thirty names give the initials of C1's rule: the formatter's abbreviation of a person's name, else the first
@@ -116,7 +116,7 @@ struct AvatarTests {
 
     /// The composite shows the two most recent speakers other than the user, then the first joined members, never the
     /// user and never a duplicate; one other member gives one circle.
-    @Test func compositePicksRecentSpeakers() {
+    @Test @MainActor func compositePicksRecentSpeakers() {
         // Arrange
         let me = "@me:x", alice = "@alice:x", bob = "@bob:x", sam = "@sam:x", priya = "@priya:x"
 
@@ -143,7 +143,7 @@ struct AvatarTests {
     /// The composite's members sit as in 50b: the large circle's centre 0.38 of the diameter in from the top leading
     /// corner, the small one about 0.69 in, the two touching so the small one's ring overlaps the large circle by the
     /// ring's width, and both circles inside the backing disc at every size; right to left mirrors them.
-    @Test func compositeMembersOverlapInsideTheDisc() {
+    @Test @MainActor func compositeMembersOverlapInsideTheDisc() {
         // Arrange
         let faces: [AvatarFace] = [.monogram(.initials("A"), .person), .monogram(.initials("B"), .person)]
         let diameters: [CGFloat] = [22, 35, 40, 50, 72]
@@ -199,7 +199,7 @@ struct AvatarTests {
     /// A monogram's drawn top and bottom pixels carry the role's gradient: within ΔE 2 of the measured #6A667B and
     /// #3F375B in dark (2.12 M40), and `systemGray` blended 35 percent toward white to `systemGray` in light (D35),
     /// never the dark gradient in light.
-    @Test func monogramGradientMatchesReference() throws {
+    @Test @MainActor func monogramGradientMatchesReference() throws {
         // Arrange
         let side: CGFloat = 72
 
@@ -224,7 +224,7 @@ struct AvatarTests {
     /// cuts the body leaves its lowest white row 0.91 to 0.96 down (09: 0.94) and under half as wide as the shoulders;
     /// a nameless room's `person.2.fill` is at least 0.6 wide, its top 0.36 to 0.46 down, on the same cut. At 40 and
     /// 72 pt in dark, where white stands out from the fill by more than half.
-    @Test func placeholderGlyphIsSizedAndCutAsTheGenericContact() throws {
+    @Test @MainActor func placeholderGlyphIsSizedAndCutAsTheGenericContact() throws {
         // Arrange
         let diameters: [CGFloat] = [40, 72]
 
@@ -252,7 +252,7 @@ struct AvatarTests {
 
     /// The initials are 47 percent of the diameter [M 09, M73]: "AC" on a 72 pt avatar draws 24 pt of capitals (40
     /// percent gives about 20.5), and on a 40 pt one about 13.
-    @Test func monogramInitialsTakeTheMeasuredSize() throws {
+    @Test @MainActor func monogramInitialsTakeTheMeasuredSize() throws {
         // Arrange
         let diameters: [CGFloat] = [72, 40]
 
@@ -269,7 +269,7 @@ struct AvatarTests {
     /// A pinned avatar casts C1's shadow (black 30 percent, blur 8, 3 pt down) in light as in dark, so the two differ
     /// only in colour (5.6 G12): 3 pt under the pinned avatar the backdrop is at least 8 percent darker, and darker
     /// than 3 pt above it, while under an unpinned avatar it keeps its colour.
-    @Test func pinnedAvatarCastsItsShadowInEveryAppearance() throws {
+    @Test @MainActor func pinnedAvatarCastsItsShadowInEveryAppearance() throws {
         // Arrange
         let appearances: [DesignAppearance] = [.light, .dark]
 
@@ -286,6 +286,7 @@ struct AvatarTests {
 
     /// The backdrop's colour beside, 3 pt below and 3 pt above a pinned 72 pt avatar, and 3 pt below an unpinned one,
     /// rendered offscreen in `appearance`.
+    @MainActor
     static func shadowReading(in appearance: DesignAppearance) throws -> ShadowReading {
         let backdrop = OpaqueBackdrop(frame: CGRect(x: 0, y: 0, width: 240, height: 120))
         let pinned = AvatarView(size: .size72)
@@ -304,38 +305,35 @@ struct AvatarTests {
         window.layoutIfNeeded()
         backdrop.layoutSubtreeIfNeeded()
         backdrop.displayIfNeeded()
-        let bitmap = try GalleryRenderer.bitmap(of: backdrop)
+        let grid = try PixelGrid(GalleryRenderer.bitmap(of: backdrop))
         window.contentView = nil
         window.close()
-        let scale = CGFloat(bitmap.pixelsWide) / backdrop.bounds.width
-        func colour(_ x: CGFloat, _ y: CGFloat) throws -> SRGBValue {
-            let pixel = try #require(bitmap.colorAt(x: Int(x * scale), y: Int(y * scale)))
-            return SRGBValue(red: pixel.redComponent, green: pixel.greenComponent, blue: pixel.blueComponent)
+        let scale = CGFloat(grid.width) / backdrop.bounds.width
+        func colour(_ x: CGFloat, _ y: CGFloat) -> SRGBValue {
+            let pixel = grid[x: Int(x * scale), y: Int(y * scale)]
+            return SRGBValue(red: pixel.red, green: pixel.green, blue: pixel.blue)
         }
-        return try ShadowReading(
+        return ShadowReading(
             background: colour(120, 4), belowPinned: colour(60, 99), abovePinned: colour(60, 21), belowPlain: colour(180, 99))
     }
 
     /// The near-white pixels of a drawn monogram, as shares of its side.
+    @MainActor
     static func whiteInk(_ image: NSImage, side: CGFloat) throws -> WhiteInk {
-        // Drawn four times over, so the geometry is read at a quarter point whatever the backing scale.
-        let magnified = NSImage(size: CGSize(width: side * 4, height: side * 4), flipped: false) { rect in
-            image.draw(in: rect)
-            return true
-        }
-        let rep = try #require(magnified.tiffRepresentation.flatMap(NSBitmapImageRep.init(data:)))
-        let srgb = try #require(rep.converting(to: .sRGB, renderingIntent: .default))
+        // Drawn at four pixels a point, so the geometry is read at a quarter point whatever the backing scale.
+        let grid = try PixelGrid(drawing: image, width: Int(side * 4), height: Int(side * 4))
         var rows: [Int: ClosedRange<Int>] = [:]
-        for y in 0..<srgb.pixelsHigh {
-            for x in 0..<srgb.pixelsWide {
+        for y in 0..<grid.height {
+            for x in 0..<grid.width {
                 // The dark fill's brightest stop is under 0.48, so above 0.74 a pixel is more than half white.
-                guard let colour = srgb.colorAt(x: x, y: y), min(colour.redComponent, colour.greenComponent, colour.blueComponent) > 0.74 else {
+                let colour = grid[x: x, y: y]
+                guard min(colour.red, colour.green, colour.blue) > 0.74 else {
                     continue
                 }
                 rows[y] = rows[y].map { min($0.lowerBound, x)...max($0.upperBound, x) } ?? x...x
             }
         }
-        let pixels = CGFloat(srgb.pixelsHigh)
+        let pixels = CGFloat(grid.height)
         let top = try #require(rows.keys.min()), bottom = try #require(rows.keys.max())
         let left = try #require(rows.values.map(\.lowerBound).min()), right = try #require(rows.values.map(\.upperBound).max())
         let lowest = try #require(rows[bottom])
@@ -345,15 +343,14 @@ struct AvatarTests {
     }
 
     /// The colours a drawn monogram shows 3 pt inside its top and bottom edges, on its vertical centre line.
+    @MainActor
     static func edgeColours(_ image: NSImage, side: CGFloat) throws -> BubbleStops {
-        let rep = try #require(image.tiffRepresentation.flatMap(NSBitmapImageRep.init(data:)))
-        let srgb = try #require(rep.converting(to: .sRGB, renderingIntent: .default))
-        let pixels = CGFloat(srgb.pixelsHigh) / side
-        let top = try #require(srgb.colorAt(x: srgb.pixelsWide / 2, y: Int(3 * pixels)))
-        let bottom = try #require(srgb.colorAt(x: srgb.pixelsWide / 2, y: srgb.pixelsHigh - 1 - Int(3 * pixels)))
+        let grid = try PixelGrid(drawing: image, width: Int(side) * 2, height: Int(side) * 2)
+        let pixels = CGFloat(grid.height) / side
+        let top = grid[x: grid.width / 2, y: Int(3 * pixels)]
+        let bottom = grid[x: grid.width / 2, y: grid.height - 1 - Int(3 * pixels)]
         return BubbleStops(
-            top: SRGBValue(red: top.redComponent, green: top.greenComponent, blue: top.blueComponent),
-            bottom: SRGBValue(red: bottom.redComponent, green: bottom.greenComponent, blue: bottom.blueComponent))
+            top: SRGBValue(red: top.red, green: top.green, blue: top.blue), bottom: SRGBValue(red: bottom.red, green: bottom.green, blue: bottom.blue))
     }
 }
 

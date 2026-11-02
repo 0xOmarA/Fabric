@@ -82,6 +82,7 @@ Owner decision 18 (2026-10-27) sets these rules. Lint L17-L28 and the runner enf
 - In-process rigs first. `HostRig` (several roles in one process) runs only against MemoryHomeserver, so every request is a tracked wait and `settle` sees everything.
 - `ProcessRig` (real FabricHost, `--clock manual --signals relay`, tuwunel behind a listener) only for kernel lock semantics, the account store's real kill, lifecycle signals, cross-process visibility and launch environment. At most 3 hosts. Its `settle` waits until each host's `exchangesInFlight` equals the requests its listener reports parked on the virtual clock. A response tuwunel delivers is a stimulus; the Timeline waits for it before moving any clock.
 - Unit targets spawn no processes outside `scripts/allow/L24.txt`.
+- A test reads none of the machine's git configuration. The tooling tests start git, and the scripts that run it, only through `Tooling.run`, which drops every inherited `GIT_*` variable and sets `Tooling.gitIsolation` (no global or system file, no default ignore or attributes file, a fixed identity), so signing, hooks, templates and aliases of the user never reach a scratch repository.
 
 ### UI
 

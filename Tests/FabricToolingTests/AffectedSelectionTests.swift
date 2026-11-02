@@ -484,8 +484,7 @@ enum AffectedRepository {
     private static let trackedOnce = Result<[String], any Error> {
         let result = try Tooling.run(
             URL(filePath: "/usr/bin/git"),
-            arguments: ["-C", Tooling.repositoryRoot.path(percentEncoded: false), "ls-files", "--cached", "--others", "--exclude-standard"],
-            environment: RunnerStandIns.gitEnvironment)
+            arguments: ["-C", Tooling.repositoryRoot.path(percentEncoded: false), "ls-files", "--cached", "--others", "--exclude-standard"])
         let root = Tooling.repositoryRoot
         return Set(result.standardOutput.split(separator: "\n").map(String.init))
             .filter { FileManager.default.fileExists(atPath: root.appending(path: $0).path(percentEncoded: false)) }.sorted()

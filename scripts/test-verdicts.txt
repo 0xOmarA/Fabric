@@ -24,6 +24,9 @@
 #   scheduler-race     the operating system's scheduling decided which writers raced
 #   redundant-long     a long-suite variant of a deleted test, covered by that test's replacement
 #   dead-support       a test of support code deleted with the tests it served
+#   split              one slow test whose single body held a thread for seconds, deleted for several fast tests under
+#                      new names that together assert at least what it asserted (TESTING.md rules 6 and 8); its line
+#                      names every replacement
 #   retired-gate       a test of the FabricBench baseline gate (`bench.sh --compare`, `--record`, ScenarioGate), which
 #                      owner decision 18 retired for the release report (P-BENCH-REPORT)
 #   flaky              passed and failed on one tree of develop or a merge base, or on a branch tree whose changes do
@@ -476,6 +479,7 @@ FabricToolingTests.RunnerSuiteSelectionTests/longSuiteRunsTheTransferAloneInTheS
 FabricToolingTests.RunnerSuiteSelectionTests/targetSuiteKeepsTestsMentioningLongAndDropsItsLongSuites | dead-support | f730e712 | replaced-by FabricToolingTests.RunnerSuiteSelectionTests/targetSuiteKeepsEveryTestMentioningLong
 FabricToolingTests.RunnerSuiteSelectionTests/unitSuiteKeepsLibraryTestsMentioningLong | dead-support | f730e712 | replaced-by FabricToolingTests.RunnerSuiteSelectionTests/unitSuiteKeepsEveryLibraryTestMentioningLong
 FabricToolingTests.RunnerTemporaryFolderTests/runnerDetachesAVolumeAKilledTestLeftMountedAndDeletesItsFolder | scheduler-race | e15803ce | pending U-TOOLING
+FabricUITests.ComponentGalleryTests/componentGalleryRendersEveryStateInFourAppearances | split | 8cf27cac | replaced-by FabricUITests.ComponentGalleryTests/gallerySidecarHoldsEveryStateWithItsEdgesFillsAndSwatches, FabricUITests.ComponentGalleryTests/everyGalleryCellDrawsOverItsAppearancesBackground, FabricUITests.ComponentGalleryTests/galleryFileIsAnSRGBPNGAtScaleTwoBesideItsSidecar, FabricUITests.ComponentGalleryTests/galleryBandsStackIntoTheWholeSheet, FabricUITests.ComponentGalleryTests/galleryBandHidesNothingThatDrawsIntoIt
 FabricUITests.ComposerBudgetTests/typingStaysWithinItsKeystrokeBudget | stopwatch-budget | e15803ce | pending P-LATENCY-UI
 FabricUITests.CreateRoomAndInviteTests/createdRoomEndsInItsIdentity | wall-clock-wait | e15803ce | pending U-UI-WAITS
 FabricUITests.CreateRoomAndInviteTests/everyPersonGetsAResultAndOneRefusalHidesNoOther | wall-clock-wait | e15803ce | pending U-UI-WAITS

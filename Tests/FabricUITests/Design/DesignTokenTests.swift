@@ -4,15 +4,15 @@ import Foundation
 import Testing
 
 /// The tokens of DESIGN.md 2.2 to 2.10 (W14.1), compared with the spec tables read from DESIGN.md itself, so a value
-/// changed on either side alone fails.
-@MainActor
+/// changed on either side alone fails. The scale's steps run off the main actor; the comparison with the tables, which
+/// builds fonts and symbol images, takes it.
 @Suite
 struct DesignTokenTests {
     /// Every text role of 2.2 has the table's size, weight, scaling, design and line limit; every spacing, radius and
     /// size token of 2.3 to 2.5 has the table's value and scaling; every colour role of 2.6 resolves to the table's
     /// value in all four appearances; every symbol of 2.8 is the table's and exists on this Mac; and the motion tokens
     /// of 2.10 have the table's durations and springs.
-    @Test func designTokensMatchTheSpecTables() throws {
+    @Test @MainActor func designTokensMatchTheSpecTables() throws {
         // Arrange
         let typography = try SpecTables.table(under: "### 2.2")
         let spacing = try SpecTables.table(under: "### 2.3")

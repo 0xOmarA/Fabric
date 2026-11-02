@@ -459,7 +459,6 @@ Tests/FabricUITests/Auth/UIAStageModelTests.swift:rejectedStageIsShownWithItsRej
 Tests/FabricUITests/Auth/UIAStageModelTests.swift:secondStageCancelsTheFirstAndShowsItself  # U-UI-WAITS: per-test time limit; the watchdog is the hang guard
 Tests/FabricUITests/Auth/UIAStageModelTests.swift:termsEmailAndConfirmationAreAnsweredAsTheUserDidThem  # U-UI-WAITS: per-test time limit; the watchdog is the hang guard
 Tests/FabricUITests/Auth/UIAStageModelTests.swift:typedPasswordAnswersTheSuspendedExchange  # U-UI-WAITS: per-test time limit; the watchdog is the hang guard
-Tests/FabricUITests/Design/ComponentGalleryTests.swift:ComponentGalleryTests  # U-UI-GALLERY: per-test time limit; the watchdog is the hang guard
 Tests/FabricUITests/Forms/CreateRoomAndInviteTests.swift:silentCreationTimesOutAndCanBeReset  # U-UI-WAITS: per-test time limit; the watchdog is the hang guard
 Tests/FabricUITests/Forms/CreateRoomAndInviteTests.swift:silentInvitationIsReportedUnfinishedAndTheOthersStillRun  # U-UI-WAITS: per-test time limit; the watchdog is the hang guard
 Tests/FabricUITests/Forms/DamagedUIStateTests.swift:damagedUiDatabaseKeepsBackgroundDeliveryOffAndDrafts  # U-UI-WAITS: per-test time limit; the watchdog is the hang guard
