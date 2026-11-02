@@ -3,14 +3,71 @@ import FabricTestScratch
 import FabricTestScratchTesting
 import Foundation
 import Testing
-import os
 
 /// "Export Logs…" (backbone 7.6, PN 1.14): the export streams the subsystem's entries of both processes to a file,
 /// from the unified log for an administrator and by merging the per-process exports otherwise, and no exported line
-/// holds a recovery-key-shaped or token-shaped string. Each test logs under a subsystem of its own, so no other
-/// process's entries are counted.
+/// holds a recovery-key-shaped or token-shaped string. The writing, the scan and the merge run on entries the tests
+/// hand in, as the store adapter hands them over, so no test reads the unified log, which persists entries on its own
+/// schedule and answers a query in seconds.
 @Suite(.scratchDirectory)
 struct LogExportTests {
+    /// The entries of two processes, each holding a token and a recovery key, written as the all-processes export and
+    /// as one export per process that the merge then joins: every file holds each process's lines with that
+    /// process's pid, the merge holds all ten in timestamp order, and no line holds a secret, only its replacement.
+    @Test func exportedEntriesOfBothProcessesAreMergedInOrderWithSecretsReplaced() async throws {
+        // Arrange
+        let folder = try TestScratch.newFolder(named: "export")
+        let parent = LogExportSamples.entries(marker: LogExportSamples.parentMarker, pid: 101, firstSecond: 0)
+        let child = LogExportSamples.entries(marker: LogExportSamples.childMarker, pid: 202, firstSecond: 1)
+        let interleaved = zip(parent, child).flatMap { [$0, $1] }
+        let parentFile = folder.appending(path: "parent.log")
+        let childFile = folder.appending(path: "child.log")
+        let allFile = folder.appending(path: "all.log")
+        let mergedFile = folder.appending(path: "merged.log")
+
+        // Act
+        let parentSummary = try LogExportFile.write(parent, scope: .thisProcess, to: parentFile)
+        let childSummary = try LogExportFile.write(child, scope: .thisProcess, to: childFile)
+        let all = try LogExportFile.write(interleaved, scope: .allProcesses, to: allFile)
+        let merged = try await LogExportMerge.merge([parentFile, childFile], into: mergedFile)
+        let mergedLines = try LogExportSamples.lines(of: mergedFile)
+        let allLines = try LogExportSamples.lines(of: allFile)
+
+        // Assert
+        #expect(parentSummary == LogExportSummary(scope: .thisProcess, entries: LogExportSamples.linesPerProcess))
+        #expect(childSummary == LogExportSummary(scope: .thisProcess, entries: LogExportSamples.linesPerProcess))
+        #expect(all == LogExportSummary(scope: .allProcesses, entries: 2 * LogExportSamples.linesPerProcess))
+        #expect(merged == 2 * LogExportSamples.linesPerProcess)
+        #expect(mergedLines.map(\.message) == allLines.map(\.message))
+        #expect(mergedLines.map(\.timestamp) == mergedLines.map(\.timestamp).sorted())
+        #expect(mergedLines.map(\.pid) == Array(repeating: ["101", "202"], count: LogExportSamples.linesPerProcess).flatMap { $0 })
+        #expect(mergedLines.filter { $0.message.hasPrefix(LogExportSamples.childMarker) }.map(\.pid) == Array(repeating: "202", count: 5))
+        #expect(allLines.map(\.fields) == interleaved.map(LogExportSamples.expectedFields))
+        for line in mergedLines + allLines {
+            #expect(!line.message.contains(LogExportSamples.token))
+            #expect(!line.message.contains(LogExportSamples.recoveryKey))
+            #expect(line.message.hasSuffix("token <redacted token> key <redacted recovery key>"))
+        }
+    }
+
+    /// A message with a tab, line breaks and a backslash stays one line: each is written as its escape, and the
+    /// level is written by name.
+    @Test func exportedMessageStaysOneLineWithItsControlCharactersEscaped() throws {
+        // Arrange
+        let file = try TestScratch.newFolder(named: "escape").appending(path: "escaped.log")
+        let entry = LogExportEntry(
+            date: Date(timeIntervalSince1970: 1_791_000_000), processIdentifier: 7, process: "Fab\tric", category: "net\nwork",
+            level: .fault, message: "a\tb\nc\r\nd\\e")
+
+        // Act
+        let summary = try LogExportFile.write([entry], scope: .thisProcess, to: file)
+        let text = try String(contentsOf: file, encoding: .utf8)
+
+        // Assert
+        #expect(summary == LogExportSummary(scope: .thisProcess, entries: 1))
+        #expect(text == "2026-10-03T04:00:00.000Z\t7\tFab\\tric\tnet\\nwork\tfault\ta\\tb\\nc\\r\\nd\\\\e\n")
+    }
+
     /// The merge keeps each input's order and orders lines by their timestamp field, the first input first on equal
     /// timestamps.
     @Test func mergeOrdersByTimestampAndKeepsInputOrderOnTies() async throws {
@@ -67,31 +124,31 @@ enum LogExportSamples {
     static let parentMarker = "parent-marker"
     /// The child's marker.
     static let childMarker = "child-marker"
-    /// The child's per-process export.
-    static let childFile = "child.log"
-    /// Written by the child, holding its pid, once its export is written.
-    static let childDoneMarker = "child-done"
     /// A token of tuwunel's shape (32 mixed-case alphanumerics).
     static let token = "Qx7pLm2ZrT9vWc4KsN8bHd3FgJ6yAe5U"
     /// A recovery key of the spec's shape.
     static let recoveryKey = "EsTcLW2KPGiFwKEA3As5g5c4BXwkqeeJZJV8Q9fugUMNUE4d"
     /// The secret part of every logged line.
     static let secrets = "token \(token) key \(recoveryKey)"
+    /// The instant the sample entries start at: 2026-10-03T04:00:00Z.
+    static let firstDate = Date(timeIntervalSince1970: 1_791_000_000)
 
-    /// Exports every process's entries until both processes' markers are in the file (the unified log persists
-    /// entries asynchronously), or the deadline passes, returning the last export's summary.
-    static func exportUntilComplete(_ exporter: OSLogExporter, since start: Date, to file: URL) async throws -> LogExportSummary {
-        let deadline = ContinuousClock.now + .seconds(60)
-        while true {
-            let summary = try await exporter.export(.allProcesses, since: start, to: file)
-            let markers = try lines(of: file).map(\.message)
-            let complete =
-                markers.filter { $0.hasPrefix(parentMarker) }.count == linesPerProcess && markers.filter { $0.hasPrefix(childMarker) }.count == linesPerProcess
-            if complete || ContinuousClock.now >= deadline {
-                return summary
-            }
-            try await Task.sleep(for: .milliseconds(500))
+    /// The entries one process logs: `linesPerProcess` notice lines with `marker`, their index and the secrets, two
+    /// seconds apart from `firstSecond` seconds after `firstDate`.
+    static func entries(marker: String, pid: Int32, firstSecond: Int) -> [LogExportEntry] {
+        (0..<linesPerProcess).map { index in
+            LogExportEntry(
+                date: firstDate.addingTimeInterval(Double(firstSecond + 2 * index)), processIdentifier: pid, process: "Fabric",
+                category: "platform", level: .notice, message: "\(marker) \(index) \(secrets)")
         }
+    }
+
+    /// The fields an export line of `entry` holds: its timestamp, pid, process, category, level and scanned message.
+    static func expectedFields(_ entry: LogExportEntry) -> [String] {
+        [
+            entry.date.formatted(Date.ISO8601FormatStyle(includingFractionalSeconds: true)), String(entry.processIdentifier), entry.process,
+            entry.category, "notice", entry.message.replacing(secrets, with: "token <redacted token> key <redacted recovery key>"),
+        ]
     }
 
     /// The lines of an export file.
@@ -102,6 +159,8 @@ enum LogExportSamples {
 
 /// One exported line split into its fields.
 struct ExportedLine {
+    /// Every tab-separated field.
+    let fields: [String]
     /// The timestamp.
     let timestamp: String
     /// The pid.
@@ -112,6 +171,7 @@ struct ExportedLine {
     /// The fields of `line`.
     init(_ line: String) {
         let fields = line.split(separator: "\t", maxSplits: 5, omittingEmptySubsequences: false).map(String.init)
+        self.fields = fields
         timestamp = fields.first ?? ""
         pid = fields.count > 1 ? fields[1] : ""
         message = fields.count > 5 ? fields[5] : ""

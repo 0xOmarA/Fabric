@@ -50,19 +50,7 @@ package struct OSLogExporter: Sendable {
         } catch {
             throw .readFailed
         }
-        let writer = try LogExportWriter(destination: destination)
-        var count = 0
-        for entry in entries {
-            guard let log = entry as? OSLogEntryLog else {
-                continue
-            }
-            try autoreleasepool { () throws(LogExportError) in
-                try writer.append(LogExportLine.format(log))
-            }
-            count &+= 1
-        }
-        try writer.finish()
-        return LogExportSummary(scope: scope, entries: count)
+        return try LogExportFile.write(entries.lazy.compactMap { $0 as? OSLogEntryLog }.map(LogExportEntry.init), scope: scope, to: destination)
     }
 
     /// The store of `scope`.
@@ -100,13 +88,112 @@ package struct LogExportSummary: Sendable, Equatable {
     }
 }
 
+/// One unified-log entry as an export writes it: the fields of an `OSLogEntryLog`, kept apart from the store that
+/// read it, so the writing and the secret scan run on any entries (tests hand in their own) and the store adapter
+/// only reads.
+package struct LogExportEntry: Sendable, Equatable {
+    /// When the entry was logged.
+    package let date: Date
+    /// The logging process's identifier.
+    package let processIdentifier: Int32
+    /// The logging process's name.
+    package let process: String
+    /// The logger's category.
+    package let category: String
+    /// The entry's level.
+    package let level: LogExportLevel
+    /// The composed message, secrets not yet replaced.
+    package let message: String
+
+    /// An entry from its fields.
+    package init(date: Date, processIdentifier: Int32, process: String, category: String, level: LogExportLevel, message: String) {
+        self.date = date
+        self.processIdentifier = processIdentifier
+        self.process = process
+        self.category = category
+        self.level = level
+        self.message = message
+    }
+
+    /// The fields of a unified-log entry.
+    init(_ entry: OSLogEntryLog) {
+        self.init(
+            date: entry.date, processIdentifier: entry.processIdentifier, process: entry.process, category: entry.category,
+            level: LogExportLevel(entry.level), message: entry.composedMessage)
+    }
+}
+
+/// The level of an exported entry, as the unified log states it.
+package enum LogExportLevel: Sendable, Equatable {
+    /// No level.
+    case undefined
+    /// `debug`.
+    case debug
+    /// `info`.
+    case info
+    /// `notice` (the default level).
+    case notice
+    /// `error`.
+    case error
+    /// `fault`.
+    case fault
+    /// A level this SDK does not name, by its raw value.
+    case other(Int)
+
+    /// The level of a unified-log entry.
+    init(_ level: OSLogEntryLog.Level) {
+        switch level {
+        case .undefined: self = .undefined
+        case .debug: self = .debug
+        case .info: self = .info
+        case .notice: self = .notice
+        case .error: self = .error
+        case .fault: self = .fault
+        @unknown default: self = .other(level.rawValue)
+        }
+    }
+
+    /// The level's name in an export line.
+    var name: String {
+        switch self {
+        case .undefined: "undefined"
+        case .debug: "debug"
+        case .info: "info"
+        case .notice: "notice"
+        case .error: "error"
+        case .fault: "fault"
+        case .other(let raw): "level\(raw)"
+        }
+    }
+}
+
+/// Writes export files from entries, whatever read them.
+package enum LogExportFile {
+    /// Writes `entries` to `destination`, replacing it, one scanned line each in the order given, and reports them
+    /// as an export of `scope`. Memory stays bounded by the writer's buffer however many entries there are.
+    package static func write(_ entries: some Sequence<LogExportEntry>, scope: LogScope, to destination: URL) throws(LogExportError)
+        -> LogExportSummary
+    {
+        let writer = try LogExportWriter(destination: destination)
+        var count = 0
+        for entry in entries {
+            try autoreleasepool { () throws(LogExportError) in
+                try writer.append(LogExportLine.format(entry))
+            }
+            count &+= 1
+        }
+        try writer.finish()
+        return LogExportSummary(scope: scope, entries: count)
+    }
+}
+
 /// One exported line.
 enum LogExportLine {
     /// The line of `entry`, secrets replaced, ending in a line break.
-    static func format(_ entry: OSLogEntryLog) -> String {
+    static func format(_ entry: LogExportEntry) -> String {
         let fields = [
             entry.date.formatted(Date.ISO8601FormatStyle(includingFractionalSeconds: true)), String(entry.processIdentifier),
-            escape(entry.process), escape(entry.category), level(entry.level), escape(LogExportSecretScanner.redact(entry.composedMessage)),
+            escape(entry.process), escape(entry.category), entry.level.name, escape(LogExportSecretScanner.redact(entry.message)),
         ]
         return fields.joined(separator: "\t") + "\n"
     }
@@ -126,19 +213,6 @@ enum LogExportLine {
             }
         }
         return escaped
-    }
-
-    /// The name of a level.
-    static func level(_ level: OSLogEntryLog.Level) -> String {
-        switch level {
-        case .undefined: "undefined"
-        case .debug: "debug"
-        case .info: "info"
-        case .notice: "notice"
-        case .error: "error"
-        case .fault: "fault"
-        @unknown default: "level\(level.rawValue)"
-        }
     }
 }
 

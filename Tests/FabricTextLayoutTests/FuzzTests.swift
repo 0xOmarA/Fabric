@@ -3,27 +3,43 @@ import Testing
 
 @testable import FabricTextLayout
 
-/// Layout is total over the seeded 10,000-input corpus of ES 1.7.9 (C97 part): every input lays out, and the
-/// result keeps the invariants drawing and hit-testing rely on.
+/// Layout is total over the seeded 10,000-input corpus of ES 1.7.9 (C97 part), run in shards: every input lays out,
+/// and the result keeps the invariants drawing and hit-testing rely on.
 struct FuzzTests {
     /// The corpus size of ES 1.7.9.
     static let corpusSize = 10_000
+    /// The shards the corpus runs in, each a case of its own of 250 inputs, so every case stays well under a second.
+    static let corpusShards = 40
 
-    /// Every input yields finite geometry, lines that tile the text without gaps or overlaps (only a rule's
-    /// separator lies outside every line), regions inside the text, and a batch measurement equal to the prepared
-    /// text's.
-    @Test func fuzzCorpusLaysOutWithConsistentGeometry() async throws {
+    /// The shards hold every index of the corpus exactly once, so the sharded test below lays out every input the
+    /// whole-corpus run laid out.
+    @Test func corpusShardsCoverEveryInputOnce() {
         // Arrange
-        let requests = try LayoutCorpus.inputs(seed: 0xF022_7E57, count: Self.corpusSize).map { try LayoutFixtures.request(html: $0, width: 320) }
+        let shards = 0..<Self.corpusShards
+
+        // Act
+        let covered = shards.flatMap { Array(LayoutCorpus.slice($0, of: Self.corpusShards, size: Self.corpusSize)) }
+
+        // Assert
+        #expect(covered == Array(0..<Self.corpusSize))
+    }
+
+    /// Every input of the shard yields finite geometry, lines that tile the text without gaps or overlaps (only a
+    /// rule's separator lies outside every line), regions inside the text, and a batch measurement equal to the
+    /// prepared text's.
+    @Test(arguments: 0..<FuzzTests.corpusShards) func fuzzCorpusLaysOutWithConsistentGeometry(shard: Int) async throws {
+        // Arrange
+        let indices = LayoutCorpus.slice(shard, of: Self.corpusShards, size: Self.corpusSize)
+        let requests = try LayoutCorpus.inputs(seed: 0xF022_7E57, indices: indices).map { try LayoutFixtures.request(html: $0, width: 320) }
 
         // Act
         let measured = await TextLayoutEngine.measure(requests)
-        let findings = zip(requests, measured).enumerated().flatMap { index, pair in
-            Self.violations(of: TextLayoutEngine.preparedText(for: pair.0), measured: pair.1).map { "input \(index): \($0)" }
+        let findings = zip(zip(indices, requests), measured).flatMap { pair, measurement in
+            Self.violations(of: TextLayoutEngine.preparedText(for: pair.1), measured: measurement).map { "input \(pair.0): \($0)" }
         }
 
         // Assert
-        #expect(measured.count == Self.corpusSize)
+        #expect(measured.count == indices.count)
         #expect(findings.isEmpty, "\(findings.count) violations, first: \(findings.prefix(5).joined(separator: "; "))")
     }
 

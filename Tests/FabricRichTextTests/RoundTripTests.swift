@@ -9,11 +9,20 @@ import Testing
 /// Weaker oracle (ES 4.2): the property is Fabric's serialiser against Fabric's parser; the parser itself is
 /// pinned by the spec-derived corpus of `HTMLCorpusTests`.
 struct RoundTripTests {
-    /// For 2,000 random canonical documents, parsing the serialised HTML gives back the same document.
-    @Test func documentToHtmlToDocumentIsTheIdentity() {
+    /// The number of random documents.
+    static let documentCount = 2_000
+    /// The shards the documents run in, each a case of its own, so every case stays well under a second.
+    static let documentShards = 8
+
+    /// For every one of 2,000 random canonical documents (the shard's slice of them, each generated from the corpus
+    /// seed and its own index), parsing the serialised HTML gives back the same document.
+    @Test(arguments: 0..<RoundTripTests.documentShards) func documentToHtmlToDocumentIsTheIdentity(shard: Int) {
         // Arrange
-        var generator = DocumentGenerator(random: SeededGenerator(seed: 0x5EED_0004))
-        let documents = (0..<2_000).map { _ in generator.document() }
+        let indices = FuzzCorpus.slice(shard, of: Self.documentShards, size: Self.documentCount)
+        let documents = indices.map { index in
+            var generator = DocumentGenerator(random: SeededGenerator(seed: 0x5EED_0004, item: index))
+            return generator.document()
+        }
 
         // Act
         let mismatches = documents.compactMap { document -> String? in
@@ -23,6 +32,7 @@ struct RoundTripTests {
         }
 
         // Assert
+        #expect(documents.count == indices.count)
         #expect(mismatches.isEmpty, "\(mismatches.prefix(3).joined(separator: "\n"))")
     }
 

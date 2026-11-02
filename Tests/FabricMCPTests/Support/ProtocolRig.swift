@@ -2,6 +2,7 @@ import FabricCore
 import FabricJSON
 import FabricMCP
 import FabricMCPRelay
+import FabricTestTime
 import Foundation
 import Synchronization
 import Testing
@@ -100,6 +101,8 @@ final class FakeHandler: MCPHandler, Sendable {
     private let feeds = Mutex<[TrackedStream<ServerChange>.Continuation]>([])
     /// Interests asked for, in order.
     private let interests = Mutex<[ChangeInterest]>([])
+    /// The number of interests asked for, which a test waits on instead of polling.
+    private let interestCount = CountWaiters()
     /// What `describe` waits on before it answers, if anything, so a test can order an `initialize` answer after
     /// others.
     private let describeHold: DescribeHold?
@@ -190,7 +193,13 @@ final class FakeHandler: MCPHandler, Sendable {
         let feed = TrackedStream<ServerChange>.makeStream()
         feeds.withLock { $0.append(feed.continuation) }
         interests.withLock { $0.append(interest) }
+        interestCount.increment()
         return feed.stream
+    }
+
+    /// Returns once `count` interests have been asked for, and with them their feeds handed out.
+    func untilInterests(_ count: Int) async {
+        _ = await interestCount.wait(atLeast: count)
     }
 
     /// Pushes a change into every feed handed out.

@@ -39,10 +39,18 @@ package enum LinkScanner {
 
     /// Every link and mention in `text`, in order and without overlaps.
     package static func matches(in text: String) -> [LinkMatch] {
+        scan(text).matches
+    }
+
+    /// The matches of `text` with the number of scalars the scan read to find them (none when no byte of the text
+    /// can start a match), so a test can show the scan stays linear on hostile text (C98).
+    package static func scan(_ text: String) -> LinkScanOutcome {
         guard text.utf8.contains(where: Self.mayStartMatch) else {
-            return []
+            return LinkScanOutcome(matches: [], scalarReads: 0)
         }
-        return LinkScan(text).run()
+        let scan = LinkScan(text)
+        let matches = scan.run()
+        return LinkScanOutcome(matches: matches, scalarReads: scan.reads.count)
     }
 
     /// The destination of `text` when the whole of it is one web or `mailto:` link.
@@ -61,6 +69,14 @@ package enum LinkScanner {
         byte == UInt8(ascii: ":") || byte == UInt8(ascii: ".") || byte == UInt8(ascii: "@")
             || byte == UInt8(ascii: "#") || byte == UInt8(ascii: "!")
     }
+}
+
+/// What one scan found and the work it did.
+package struct LinkScanOutcome: Sendable, Hashable {
+    /// Every link and mention, in order and without overlaps.
+    package let matches: [LinkMatch]
+    /// The scalars the scan read, each rule's reads counted.
+    package let scalarReads: Int
 }
 
 /// One link or mention the scanner found.

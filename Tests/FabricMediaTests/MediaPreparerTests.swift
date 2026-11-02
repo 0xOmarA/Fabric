@@ -24,7 +24,7 @@ import Testing
         let document = scratch.appending(path: "notes.txt")
         try Data(String(repeating: marker + "\n", count: 500).utf8).write(to: document)
         let photo = scratch.appending(path: "photo.jpg")
-        try ImageFixtures.jpeg(width: 1_600, height: 1_200, location: .at(latitude: 51.5, longitude: 0.12), comment: marker).write(to: photo)
+        try ImageFixtures.jpeg(width: 900, height: 600, location: .at(latitude: 51.5, longitude: 0.12), comment: marker).write(to: photo)
         let staging = AccountFolder(["staging"], in: scratch.appending(path: "accounts/k"))
         try FileManager.default.createDirectory(at: staging.accountDirectory, withIntermediateDirectories: true)
         let area = TemporaryPlaintextArea(root: scratch.appending(path: "tmp"), processID: 9)
@@ -61,12 +61,13 @@ import Testing
     }
 
     /// A still photo is an image with its post-orientation size, a JPEG thumbnail within 800 × 600 that has its
-    /// own key, and an exact plaintext size.
+    /// own key, and an exact plaintext size: a 1000 × 500 photo tagged "rotate 90°" is 500 × 1000, taller than the
+    /// box, so its thumbnail is scaled to 300 × 600.
     @Test func stillPhotoGetsOrientedGeometryAndSeparatelyKeyedThumbnail() async throws {
         // Arrange
         let scratch = try TestScratch.newFolder(named: "media")
         let photo = scratch.appending(path: "portrait.jpg")
-        try ImageFixtures.jpeg(width: 2_000, height: 1_000, orientation: 6).write(to: photo)
+        try ImageFixtures.jpeg(width: 1_000, height: 500, orientation: 6).write(to: photo)
         let preparer = MediaPreparer(
             staging: AccountFolder(["staging"], in: scratch), temporary: TemporaryPlaintextArea(root: scratch, processID: 3),
             mediaConfig: .known(MediaConfig(uploadSize: 50 << 20)))
@@ -77,7 +78,7 @@ import Testing
         // Assert
         #expect(plan.kind == .image)
         #expect(plan.mimeType.essence == "image/jpeg")
-        #expect(plan.geometry == .pixels(try PixelSize(width: 1_000, height: 2_000)))
+        #expect(plan.geometry == .pixels(try PixelSize(width: 500, height: 1_000)))
         #expect(plan.size.value == Int64(plan.content.file.byteCount))
         guard case .staged(let thumbnail, let size) = plan.thumbnail else {
             Issue.record("expected a thumbnail, got \(plan.thumbnail)")
@@ -133,7 +134,7 @@ import Testing
         // Arrange
         let scratch = try TestScratch.newFolder(named: "media")
         let photo = scratch.appending(path: "photo.jpg")
-        try ImageFixtures.jpeg(width: 1_600, height: 1_200, location: .at(latitude: 51.5, longitude: 0.12)).write(to: photo)
+        try ImageFixtures.jpeg(width: 400, height: 300, location: .at(latitude: 51.5, longitude: 0.12)).write(to: photo)
         let limit = Int64(try Data(contentsOf: photo).count)
         let staging = AccountFolder(["staging"], in: scratch)
         let area = TemporaryPlaintextArea(root: scratch.appending(path: "tmp"), processID: 3)
