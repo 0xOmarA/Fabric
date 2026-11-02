@@ -2785,7 +2785,7 @@ fixed radii and glass is not interactive.
 | Thread and profile card | a plain `NSSplitViewItem`, not an inspector; `canCollapse`, animated `isCollapsed` | |
 | Headers | top-aligned `NSSplitViewItemAccessoryViewController`, `preferredScrollEdgeEffectStyle = .hard` | `safeAreaBar(edge:)` and `scrollEdgeEffectStyle(_:for:)` only inside SwiftUI scroll views |
 | Composer and bars | bottom-aligned accessory, `.automatic`; `NSGlassEffectContainerView`, `NSGlassEffectView` (`cornerRadius`, `effectIsInteractive`), `NSButton` with `bezelStyle = .glass`, `borderShape`, `tintProminence`, `bezelColor`; growth by animating the glass view's frame | not used. A hosted `GlassEffectContainer` with `glassEffectID` would give the morph, and is allowed only if the probe below shows hosted SwiftUI glass renders offscreen as `NSGlassEffectView` does |
-| Header capsules, hover bar, pills, call capsule | `NSGlassEffectContainerView` and `NSGlassEffectView` capsules; `NSButton` `.glass` with `.circle` or `.capsule` and `controlSize = .large` or `.extraLarge` | `glassEffectTransition(.materialize)` is the system's way for glass to appear (GLASS §11) and needs a hosted SwiftUI view. It is used for the hover bar, pills and toasts only if the probe below shows hosted SwiftUI glass renders offscreen as `NSGlassEffectView` does; otherwise they fade their alpha over `quick` (2.10) |
+| Header capsules, hover bar, pills, call capsule | `NSGlassEffectContainerView` and `NSGlassEffectView` capsules; `NSButton` `.glass` with `.circle` or `.capsule` and `controlSize = .large` or `.extraLarge` | `glassEffectTransition(.materialize)` is the system's way for glass to appear (GLASS §11) and needs a hosted SwiftUI view. R8 (4.2) showed hosted SwiftUI glass draws nothing offscreen, so the hover bar, pills and toasts fade their alpha over `quick` (2.10) and no SwiftUI glass is used |
 | Call window | `NSGlassEffectView.style = .clear`; a `mediaDim` layer behind the controls | |
 | Toolbar | `NSToolbar`, `.toggleSidebar`, `NSToolbarItemGroup`, `NSSearchToolbarItem` in `centeredItemIdentifiers` with `preferredWidthForSearchField`, `NSToolbarItem.style = .prominent` with `backgroundTintColor` | |
 | Menu-style panels | `NSPanel` with `[.borderless, .nonactivatingPanel]`, `canBecomeKey` false, added with `addChildWindow(_:ordered: .above)`, content `NSGlassEffectView` | |
@@ -2811,7 +2811,7 @@ server composites appears in them (API §5).
 | Part | In an offscreen render | Needs a window on screen |
 |------|------------------------|--------------------------|
 | The field, its glows and veil, the list frost | exact, since Fabric draws them | nothing |
-| Cards, rims, edges, rows, all content | exact; nothing Fabric draws is vibrant. Card layer shadows: per the probe, else listed as an artefact | nothing |
+| Cards, rims, edges, rows, all content | exact; nothing Fabric draws is vibrant. Card layer shadows do not draw (R9): an artefact of every render, and the sidecar records the separation | the shadow |
 | Fabric's `NSGlassEffectView`s | the system's opaque fallback (near-white in light, near-black in dark, with a hairline). Shape, radius, frame and content are right; `OffscreenGlass` draws label roles at full opacity | translucency, refraction, the light and dark flip, merging, the interactive response, clear glass, the glass setting |
 | Glass `NSButton`s and toolbar items | the symbol only; renders paint the platters by 5.4's two-pass emulation | the real platters |
 | Tints (Send, the bars, the in-call item, End) | not visible on the control; the sidecar records `tintProminence` and the bezel colour's role | the real tint and the contrast of glyphs and titles on it, `GlassScreenCheck` item 9 |
@@ -2977,13 +2977,13 @@ For readers of citations to revision 2's 2.9:
 
 | Event | Motion | Reduce Motion |
 |-------|--------|---------------|
-| Hover bar appears | `glassEffectTransition(.materialize)` over `quick`, no delay, no bounce | fade |
+| Hover bar appears | a fade over `quick`, no delay, no bounce (R8: hosted SwiftUI glass draws nothing offscreen, so no `glassEffectTransition`) | fade |
 | Menus, popovers, sheets | the system's presentations, springing from their control | system |
 | Right card opens | slides in over `standard` | crossfade over `quick` |
 | Composer grows or shrinks | `glassEffectID` morph over `standard` | instant |
 | Composer becomes the inline editor | matched geometry from the composer's glass to the row's editor over `standard` | crossfade over `quick` |
 | Sticky date pill | the content pill crossfades into glass as it detaches (`quick`); fades after `datePillLinger` | appears and hides with no fade |
-| Jump pills, "Unread mentions" capsule | materialise in and out over `quick` | fade |
+| Jump pills, "Unread mentions" capsule | fade in and out over `quick` (R8) | fade |
 | Reaction added | `reactionAdd` | fade, no scale, no roll |
 | Jump to a message | scroll, then `jumpFlash` | the flash without the scroll animation |
 | New line | stays; fades after `newLineLinger` | removed at once |
@@ -6983,7 +6983,7 @@ Additions of CR-W14-22:
   label colour, 12 pt horizontal padding. Centred on the card the action
   came from (the conversation or the thread card), 12 pt above the top of
   its composer or join bar.
-- Time: `materialize` in (`quick`), 2.5 s on screen, paused while the
+- Time: a fade in over `quick` (R8: no hosted SwiftUI glass), 2.5 s on screen, paused while the
   pointer is over it, then out. Reduce Motion: fade. Reduce Transparency:
   an opaque `floatingPillOpaque` capsule with a 1 pt `hairline` (2.9). It may cover content for those 2.5 s; resting
   states stay clear of glass (2.9 rule 5).
