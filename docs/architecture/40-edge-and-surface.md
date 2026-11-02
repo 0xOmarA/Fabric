@@ -4597,16 +4597,20 @@ A listener serves only the test's own requests: those whose `Host` is its own
 address, `127.0.0.1:<port>`, the only one its clients are given, and that carry
 no Fetch-metadata header (`Sec-Fetch-*`). Any local process can reach a loopback
 port and some probe each new one (Node's `fetch` of `GET /` for
-`localhost:<port>`); every Fetch implementation (browsers, Electron, Node, Deno)
-sends `Sec-Fetch-Mode` on each request whatever address it names, and no client
-of a test is one (URLSession, aiohttp, tuwunel's reqwest, Python's
-`http.client`). A stray is answered 421 at once and never logged, counted,
-matched, parked or forwarded; `ProxyCounters.strays` counts them apart per
-`METHOD path`. A per-listener secret would also stop a non-Fetch client naming
-`127.0.0.1`, but every client would have to carry it, FabricHost's transport
-included, which would put a test secret on a production path; a path prefix
-cannot cover discovery, which asks for the root of a server name. FixtureHTTP
-and the readiness stand-in (`fake_tuwunel.py`) apply the same rule.
+`localhost:<port>`). The `Host` rule refuses every probe naming another address.
+The header rule adds the probes naming `127.0.0.1:<port>` from browsers and
+Node's `fetch` (Electron's included), which send `Sec-Fetch-Mode` on every
+request, but not those from Deno's or Bun's `fetch` or curl, which send no such
+header; no client of a test sends one (URLSession, aiohttp, tuwunel's reqwest,
+Python's `http.client`). A stray is answered 421 at once and never logged,
+counted, matched, parked or forwarded; `FaultProxy.strays()` counts them apart
+per `METHOD path`, outside the counters, so a reset leaves them. A per-listener
+secret would also stop a client naming `127.0.0.1` without those headers, but
+every client would have to carry it, FabricHost's transport included, which
+would put a test secret on a production path; a path prefix cannot cover
+discovery, which asks for the root of a server name. FixtureHTTP, the readiness
+stand-in (`fake_tuwunel.py`) and `CannedUpstream` (below) apply the same rule;
+`StrayRequest` sends a stray with the headers of the sender's choosing.
 
 A listener opened for a tenant (`TestTenant.proxy(clock:)`) knows the tokens of
 the users the tenant registered and registers later, and learns those a login,
@@ -4621,9 +4625,8 @@ The proxy's own tests run against `CannedUpstream` (FabricTestHarness): an
 in-process HTTP/1.1 server on loopback (Network framework) answering canned
 routes by method, path and query with a fixed `Date`, closing each connection
 after its answer, 404 `M_UNRECOGNIZED` for anything else, and logging every
-request of the test (a stray, by the listener's rule, is answered 421, not
-logged and listed in `strays`; `StrayRequest` sends one with the headers of the
-sender's choosing), so "the server never saw it" is an exact
+request it got for its own address (any other `Host` is answered 421 and not
+logged; `StrayRequest` sends one), so "the server never saw it" is an exact
 count and no tuwunel starts (`ProxyListenerTests`). The catalogue
 is DC's (delay, black hole, drop after forwarding, status and body
 replacement including 200 HTML, throttle, duplicate responses, JSON rewrites,

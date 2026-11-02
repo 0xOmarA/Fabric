@@ -281,10 +281,10 @@ struct ProxyListenerTests {
         #expect(logged.map(\.path) == [ListenerFixture.versionsPath])
     }
 
-    /// A probe from a Fetch implementation (Node's `fetch`, as one reached a test's listener: `User-Agent: node`,
-    /// `Sec-Fetch-Mode: cors`) is a stray even when it names the listener's own address: it is answered 421 and counted
-    /// apart, while the listener's counters, log and open count and the upstream's log show only the test's request.
-    /// The probe asks for a path of its own, so a real probe of `GET /` arriving meanwhile cannot change its count.
+    /// A probe from Node's `fetch` (as one reached a test's listener: `User-Agent: node`, `Sec-Fetch-Mode: cors`) is a
+    /// stray even when it names the listener's own address: it is answered 421 and counted apart, while the listener's
+    /// counters, log and open count and the upstream's log show only the test's request. The probe asks for a path of
+    /// its own, so a real probe of `GET /` arriving meanwhile cannot change its count.
     @Test func listenerAnswersAFetchProbeOfItsOwnAddressWithoutCountingLoggingOrForwardingIt() async throws {
         try await ListenerFixture.with(clock: .virtual) { fixture in
             // Arrange
@@ -296,6 +296,7 @@ struct ProxyListenerTests {
             let own = try await fixture.client.send(ListenerFixture.versions)
             let settled = try await fixture.proxy.awaitParked(.everyOpenRequest)
             let counters = try await fixture.proxy.counters()
+            let strays = try await fixture.proxy.strays()
             let log = try await fixture.proxy.log()
 
             // Assert
@@ -303,13 +304,13 @@ struct ProxyListenerTests {
             #expect(own.status == 200)
             #expect(settled.inFlight == 0)
             #expect(counters.requests == ["GET \(ListenerFixture.versionsPath)": 1])
-            #expect(counters.strays["GET \(ListenerFixture.probePath)"] == 1)
+            #expect(strays["GET \(ListenerFixture.probePath)"] == 1)
             #expect(log.map(\.path) == [ListenerFixture.versionsPath])
             #expect(fixture.upstream.requests.map(\.path) == [ListenerFixture.versionsPath])
         }
     }
 
-    /// The canned upstream answers a Fetch implementation's probe of its own address 421 and lists it apart, without
+    /// The canned upstream answers a probe of its own address from Node's `fetch` 421 and lists it apart, without
     /// logging or routing it.
     @Test func cannedUpstreamAnswersAFetchProbeOfItsOwnAddressWithoutLoggingIt() async throws {
         // Arrange

@@ -172,8 +172,8 @@ import Testing
         #expect(running.baseURL.port.map { $0 > 0 } == true)
     }
 
-    /// A probe of the stand-in's port from a Fetch implementation (Node's `fetch`, as local processes send each new
-    /// loopback port) is answered 421 and logged as a stray, never as a request the harness made.
+    /// A probe of the stand-in's port from Node's `fetch` (as local processes send each new loopback port) is answered
+    /// 421 and logged as a stray, never as a request the harness made.
     @Test func standInAnswersAFetchProbeApartFromTheHarnessRequests() async throws {
         // Arrange
         let folder = try TestScratch.newFolder(named: "stray")

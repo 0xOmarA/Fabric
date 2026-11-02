@@ -12,9 +12,10 @@ Every GET is also reported on standard output as one line ``{"request": "<path w
 
 Only the test's own requests are served and reported: those whose ``Host`` is the server's own address,
 ``127.0.0.1:<port>`` (the one tuwunel and the test are given), and that carry no Fetch-metadata header
-(``Sec-Fetch-*``), which every Fetch implementation sends and no client of a test does. Any local process can reach a
-loopback port, and some probe new ones (Node's ``fetch`` of ``GET /`` for ``localhost:<port>``); such a stray is
-answered 421 without serving a file and reported apart, as ``{"stray": "<path with query>"}``.
+(``Sec-Fetch-*``), which browsers and Node's ``fetch`` send and no client of a test does (Deno's and Bun's ``fetch``
+send none, so only the ``Host`` rule stops them). Any local process can reach a loopback port, and some probe new ones
+(Node's ``fetch`` of ``GET /`` for ``localhost:<port>``); such a stray is answered 421 without serving a file and
+reported apart, as ``{"stray": "<path with query>"}``.
 """
 
 import functools

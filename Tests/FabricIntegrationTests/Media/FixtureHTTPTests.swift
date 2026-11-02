@@ -9,10 +9,10 @@ import Testing
 /// output line of the server.
 @Suite(.scratchDirectory)
 struct FixtureHTTPTests {
-    /// A probe from a Fetch implementation of the server's own address (Node's `fetch`: `User-Agent: node`,
-    /// `Sec-Fetch-Mode: cors`) and a probe naming `localhost`, as local processes send each new loopback port, are
-    /// answered 421 and reported apart, while the requests the bridge tests read hold only the request with the
-    /// registration's token. The probes ask for paths of their own, so a real probe of `GET /` cannot change them.
+    /// A probe of the server's own address from Node's `fetch` (`User-Agent: node`, `Sec-Fetch-Mode: cors`) and a
+    /// probe naming `localhost`, as local processes send each new loopback port, are answered 421 and reported apart,
+    /// while the requests the bridge tests read hold only the request with the registration's token. The probes ask
+    /// for paths of their own, so a real probe of `GET /` cannot change them.
     @Test func strayProbesAreAnsweredWithoutBeingReportedAsForwardedRequests() async throws {
         // Arrange
         let folder = try TestScratch.newFolder(named: "appservice")

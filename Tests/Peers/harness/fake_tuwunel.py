@@ -6,9 +6,9 @@ Binds an ephemeral port on 127.0.0.1, logs tuwunel's listening line ``Listening 
 socket listens, and answers every request with ``versions-status`` and an empty JSON object. Each request is logged
 as ``REQUEST <method> <path>`` before it is answered, so a test counts exactly what the harness asked. Only the
 harness's requests count: one whose ``Host`` is not ``127.0.0.1:PORT`` or that carries a Fetch-metadata header
-(``Sec-Fetch-*``, which every Fetch implementation sends and no harness client does) is a stray from another local
-process probing new loopback ports, logged as ``STRAY <method> <path>`` and answered 421. The configuration is
-ignored. It runs until a signal ends it, as tuwunel does under its lifeline.
+(``Sec-Fetch-*``, which browsers and Node's ``fetch`` send and no harness client does; Deno's and Bun's ``fetch`` send
+none) is a stray from another local process probing new loopback ports, logged as ``STRAY <method> <path>`` and
+answered 421. The configuration is ignored. It runs until a signal ends it, as tuwunel does under its lifeline.
 """
 
 import argparse

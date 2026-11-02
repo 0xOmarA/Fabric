@@ -10,10 +10,12 @@ internal import Synchronization
 /// front of no real server: no server start, no registration, no pool slot. Its log is the server's view of what the
 /// proxy forwarded, so "the server never saw it" and "the server got it once" are exact counts. Every answer carries a
 /// fixed `Date` (`CannedResponse.fixedDate`) and closes its connection, and a request no route matches is answered
-/// 404 `M_UNRECOGNIZED`. Only the test's own requests count: any local process can reach a loopback port, and some
-/// probe each new one (Node's `fetch`), so a request whose `Host` is not `127.0.0.1:<port>` or that carries a
-/// Fetch-metadata header (`Sec-Fetch-*`, which every Fetch implementation sends and no client of a test does) is a
-/// stray: answered 421, never logged or routed, and listed apart in `strays`.
+/// 404 `M_UNRECOGNIZED`. Only requests for its own address count: any local process can reach a loopback port, and
+/// some probe each new one, so a request whose `Host` is not `127.0.0.1:<port>` is answered 421 and never logged.
+///
+/// A request carrying a Fetch-metadata header (`Sec-Fetch-*`) is refused the same way whatever address it names:
+/// browsers and Node's `fetch` send one on every request and no client of a test does (Deno's and Bun's `fetch` and
+/// curl send none, so only the `Host` rule stops them). Both kinds of stray are listed apart in `strays`.
 ///
 /// ```swift
 /// let upstream = try await CannedUpstream.start(routes: [

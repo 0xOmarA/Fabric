@@ -20,10 +20,6 @@ package struct ProxyCounters: Sendable, Equatable {
     /// Requests carrying an access token another tenant claimed, which the listener answered 500 instead of
     /// forwarding: a fixture asserts zero at teardown, so a test that leaked another test's credentials fails itself.
     package let foreignToken: Int
-    /// Stray requests per `METHOD path`: those naming another address than the listener's own or carrying a
-    /// Fetch-metadata header (`Sec-Fetch-*`), which the listener answered 421 without counting, logging or forwarding
-    /// them (local processes probe new loopback ports). A reset leaves them.
-    package let strays: [String: Int]
 
     /// Decodes the answer of the `counters` command.
     init(_ view: JSONView) throws(JSONDecodingError) {
@@ -41,7 +37,6 @@ package struct ProxyCounters: Sendable, Equatable {
         bytesOut = try view.decode(Int.self, at: "bytes_out")
         guestForbidden = try view.decode(Int.self, at: "guest_forbidden")
         foreignToken = try view.decode(Int.self, at: "foreign_token")
-        strays = try Self.counts(try view.member("strays"))
     }
 
     /// The sync counts of `token` for requests of the given `since` class.

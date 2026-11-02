@@ -30,11 +30,13 @@ answer through that tenant's listener), so a test that leaks another test's cred
 
 **Stray requests.** A listener serves only the test's own requests: those whose ``Host`` is its own address,
 ``127.0.0.1:<port>``, and that carry no Fetch-metadata header (``Sec-Fetch-*``). Any local process can reach a loopback
-port, and some probe new ones (Node's ``fetch`` of ``GET /`` for ``localhost:<port>``). Every Fetch implementation
-(browsers, Electron, Node, Deno) sends ``Sec-Fetch-Mode`` on each request whatever address it names, and no client of a
-test is one (URLSession, aiohttp, tuwunel's reqwest, Python's ``http.client``). The listener answers a stray 421 at
-once, without logging, counting, matching, parking or forwarding it, and counts it apart (``strays`` in ``counters``,
-per ``METHOD path``), so a stray never shows in what a test asserts.
+port, and some probe new ones (Node's ``fetch`` of ``GET /`` for ``localhost:<port>``). The ``Host`` rule refuses
+every probe that names another address; the header rule adds those that name the listener's own address from a client
+that sends the headers on every request, browsers and Node's ``fetch`` (Electron's included), but not one from Deno's
+or Bun's ``fetch``, which send none, or from curl. No client of a test sends them (URLSession, aiohttp, tuwunel's
+reqwest, Python's ``http.client``). The listener answers a stray 421 at once, without logging, counting, matching,
+parking or forwarding it, and counts it apart per ``METHOD path`` (the ``strays`` command, which no reset clears and
+every listener answers), so a stray never shows in what a test asserts.
 
 **Stopping.** Closing a listener, or the process, cancels every request it still handles (black holes, holds and
 sleeps included) and closes their connections at once: nothing waits for a shutdown grace.
@@ -73,8 +75,6 @@ FOREIGN_TOKEN = {"errcode": "M_UNKNOWN", "error": "fault proxy: the access token
 PENDING_MEASURES = ("holds", "waiting", "black_holes", "open", "parked", "finishing")
 # A stray request (not the test's own) is answered 421 and its connection closed.
 MISDIRECTED_HEADERS = {"Connection": "close"}
-# The prefix of the Fetch-metadata headers every Fetch implementation sends and no client of a test does.
-FETCH_METADATA_PREFIX = "sec-fetch-"
 
 
 class ListenerClosed(Exception):
@@ -333,13 +333,12 @@ class Listener:
     def addressed(self, request):
         """Whether ``request`` is the test's own: it names this listener's own address, ``127.0.0.1:<port>`` (the only
         one its clients are given, ``FaultProxy.url``, and the authority every HTTP/1.1 client sends for it), and it
-        carries no Fetch-metadata header, which only a Fetch implementation sends. Any local process can reach a
-        loopback port, and some probe each new one (one asked ``GET /`` for ``localhost:<port>`` with Node's
-        ``fetch``); such a request is not the test's and must not show in its log, counters, rules or open and parked
-        counts."""
+        carries no Fetch-metadata header, which no client of a test sends. Any local process can reach a loopback port,
+        and some probe each new one (one asked ``GET /`` for ``localhost:<port>`` with Node's ``fetch``); such a request
+        is not the test's and must not show in its log, counters, rules or open and parked counts."""
         if request.headers.get("Host") != f"127.0.0.1:{self.port}":
             return False
-        return not any(name.lower().startswith(FETCH_METADATA_PREFIX) for name in request.headers)
+        return not any(name.lower().startswith("sec-fetch-") for name in request.headers)
 
     async def handle(self, request):
         if self.closed:
@@ -799,7 +798,6 @@ class ControlLoop:
         snapshot = listener.counters.snapshot()
         snapshot["guest_forbidden"] = listener.guests.forbidden
         snapshot["foreign_token"] = listener.foreign_token
-        snapshot["strays"] = dict(listener.strays)
         return snapshot
 
     async def cmd_guest_strict(self, listener, args):
@@ -824,6 +822,9 @@ class ControlLoop:
 
     async def cmd_log_mark(self, listener, args):
         return {"mark": listener.counters.next_index()}
+
+    async def cmd_strays(self, listener, args):
+        return dict(listener.strays)
 
     async def cmd_pending(self, listener, args):
         return listener.pending()
