@@ -33,12 +33,15 @@ package struct RepositoryReader: Sendable {
         let area = area
         let migrations = migrations
         let versioned = try await readers.read { snapshot throws(StoreFailure) in
-            SnapshotResult(
-                value: try body(snapshot),
+            let value = try body(snapshot)
+            let steps = snapshot.statementSteps
+            return SnapshotResult(
+                value: value, statementSteps: steps,
                 migration: migrations.state(of: area, running: try snapshot.runningMigrationJobs()))
         }
         return RepositoryRead(
-            value: versioned.value.value, version: versioned.version, migration: versioned.value.migration)
+            value: versioned.value.value, version: versioned.version, migration: versioned.value.migration,
+            statementSteps: versioned.value.statementSteps)
     }
 }
 
@@ -51,12 +54,18 @@ package struct RepositoryRead<Value: Sendable>: Sendable {
     package let version: StoreVersion
     /// `complete`, or the progress of the slowest running data migration the area waits for.
     package let migration: DataMigrationState
+    /// The SQLite steps the repository's own statements ran in the snapshot (`ReadTransaction.statementSteps`
+    /// before the migration state is read): the work of the read, which Law 11 bounds by what it returns. Tests
+    /// compare it across store sizes (docs/TESTING.md rule 4); nothing decides on it.
+    package let statementSteps: Int64
 }
 
 /// What one snapshot produced, before the version is attached.
 private struct SnapshotResult<Value: Sendable>: Sendable {
     /// The body's value.
     let value: Value
+    /// The steps the body's statements ran.
+    let statementSteps: Int64
     /// The area's migration state in the same snapshot.
     let migration: DataMigrationState
 }

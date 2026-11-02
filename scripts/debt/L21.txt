@@ -3,8 +3,6 @@
 # the code and deletes the entry. `scripts/lint.sh --gate` refuses an entry develop does not have.
 Sources/FabricTestHarness/Environment/HarnessEnvironment.swift:FABRIC_PROXY_PROFILE  # I-QUIRKS: proxy profile sweep
 Sources/FabricTestHarness/Instance/TuwunelInstance.swift:FABRIC_PROXY_PROFILE  # I-QUIRKS: proxy profile sweep
-Tests/FabricAgentRoleTests/AgentLifecycleTests.swift:AgentLifecycleTests  # C-AGENT: per-test time limit; the watchdog is the hang guard
-Tests/FabricAgentRoleTests/AgentRuntimesTests.swift:safetyPassOfAStartedEpisodeReachesTheLifecycleFeed  # C-AGENT: per-test time limit; the watchdog is the hang guard
 Tests/FabricAppRoleTests/Accounts/AccountFeedRelayTests.swift:AccountFeedRelayTests  # U-APP-SCENE: per-test time limit; the watchdog is the hang guard
 Tests/FabricAppRoleTests/Accounts/LeasePaginationCompositionTests.swift:LeasePaginationCompositionTests  # U-RT-UNIT: per-test time limit; the watchdog is the hang guard
 Tests/FabricAppRoleTests/Activation/NotificationActivationTests.swift:NotificationActivationTests  # U-APP-SCENE: per-test time limit; the watchdog is the hang guard
@@ -277,7 +275,6 @@ Tests/FabricMediaTests/MediaRepositoryTests.swift:twoViewsOfOneResourceShareOneD
 Tests/FabricMediaTests/MediaRepositoryTests.swift:unknownFactsKeepTheLegacyFamilyTheServerTaught  # E-WATCHDOG: per-test time limit; the watchdog is the hang guard
 Tests/FabricMediaTests/MediaRepositoryTests.swift:unknownGenerationFallsBackToLegacyOnUnrecognizedAndCaches  # E-WATCHDOG: per-test time limit; the watchdog is the hang guard
 Tests/FabricNetTests/SessionDeliveryFootprintTests.swift:discontiguousDeliveriesAreWrittenWithoutJoining  # LK-STREAMING: per-test time limit; the watchdog is the hang guard
-Tests/FabricNotifyTests/Ledger/LedgerReductionBudgetTests.swift:segmentMarkingEveryRoomReducesThirtyThousandCandidatesWithinBudget  # P-STORE-COUNTS: per-test time limit; the watchdog is the hang guard
 Tests/FabricRuntimeTests/Runtime/AccountReportsTests.swift:problemShownBeforeOpeningIsDelivered  # U-RT-UNIT: per-test time limit; the watchdog is the hang guard
 Tests/FabricRuntimeTests/Runtime/ActivationPermissionTests.swift:activationOfTheUIRoleRequestsAnUndecidedPermission  # U-RT-UNIT: per-test time limit; the watchdog is the hang guard
 Tests/FabricRuntimeTests/Runtime/CreationRecoveryTests.swift:aCreationThatFailsAfterItsCommitPointIsFinished  # U-RT-UNIT: per-test time limit; the watchdog is the hang guard

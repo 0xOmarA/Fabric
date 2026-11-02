@@ -5,6 +5,7 @@ import FabricNotify
 import FabricRuntime
 import FabricStore
 import FabricTestScratch
+import FabricTestTime
 import FabricTestScratchTesting
 import Foundation
 import Testing
@@ -52,20 +53,25 @@ struct AgentRolePartsTests {
         // Arrange
         let production = try Self.bundle(named: "Production", suite: .none)
         let suite = try Self.bundle(named: "Suite", suite: "gui")
-        let environment = ["FABRIC_TIMING": "accelerated", "FABRIC_DATA_ROOT": "/Volumes/Scratch/root", "FABRIC_KEYCHAIN_RUN": "run7"]
+        let environment = ["FABRIC_DATA_ROOT": "/Volumes/Scratch/root", "FABRIC_KEYCHAIN_RUN": "run7", "FABRIC_DATA_JOB": "footprint"]
+        let time = ManualTimeSource().timeSource
 
         // Act
-        let productionOptions = AgentLaunchOptions.read(bundle: production, environment: environment)
-        let suiteOptions = AgentLaunchOptions.read(bundle: suite, environment: environment)
-        let suiteDefaults = AgentLaunchOptions.read(bundle: suite, environment: ["FABRIC_DATA_ROOT": "relative/root"])
+        let productionOptions = AgentLaunchOptions.read(bundle: production, environment: environment, time: time)
+        let suiteOptions = AgentLaunchOptions.read(bundle: suite, environment: environment, time: time)
+        let suiteDefaults = AgentLaunchOptions.read(bundle: suite, environment: ["FABRIC_DATA_ROOT": "relative/root"], time: time)
 
         // Assert
-        #expect(productionOptions == .production)
-        #expect(suiteOptions.timing == .accelerated)
+        #expect(productionOptions.root == .channel)
+        #expect(productionOptions.keychain == .channel)
+        #expect(productionOptions.dataJob == .released)
+        #expect(suiteOptions.dataJob == .footprintFixture)
         #expect(suiteOptions.root == .folder(URL(filePath: "/Volumes/Scratch/root", directoryHint: .isDirectory)))
         #expect(suiteOptions.namespace.prefix == "app.fabric.test.run7")
         #expect(try suiteOptions.paths().root.path(percentEncoded: false) == "/Volumes/Scratch/root/")
-        #expect(suiteDefaults == .production)
+        #expect(suiteDefaults.root == .channel)
+        #expect(suiteDefaults.keychain == .channel)
+        #expect(suiteDefaults.dataJob == .released)
     }
 
     /// Each phase maps to its own `agent_status.phase` code, the dormant reason and the serving mode folded in.
@@ -133,11 +139,12 @@ struct AgentRolePartsTests {
         let production = try Self.bundle(named: "ProductionJob", suite: .none)
         let suite = try Self.bundle(named: "SuiteJob", suite: "gui")
         let environment = ["FABRIC_DATA_JOB": "footprint"]
+        let time = ManualTimeSource().timeSource
 
         // Act
-        let productionJob = AgentLaunchOptions.read(bundle: production, environment: environment).dataJob
-        let suiteJob = AgentLaunchOptions.read(bundle: suite, environment: environment).dataJob
-        let suiteDefault = AgentLaunchOptions.read(bundle: suite, environment: [:]).dataJob
+        let productionJob = AgentLaunchOptions.read(bundle: production, environment: environment, time: time).dataJob
+        let suiteJob = AgentLaunchOptions.read(bundle: suite, environment: environment, time: time).dataJob
+        let suiteDefault = AgentLaunchOptions.read(bundle: suite, environment: [:], time: time).dataJob
 
         // Assert
         #expect(productionJob == .released)

@@ -156,11 +156,14 @@ package struct UnknownHomeserverClock: HomeserverClock {
 /// nor a grace expiry presents them with a sound (CR-W7-12). It also carries the
 /// sounding live present of the latest ledger pass from one pass to the next pass of the same transaction (the
 /// ledger's, then the alert sources'), so the transaction's live presents share one sound (PN 1.7.4 step 9).
+/// Last, it counts the candidate rows the per-room steps read, the counted work of a reduction (CR-W13-69).
 package final class LedgerMemory: Sendable {
     /// Arrival instants by room and subject.
     private let arrivals = Mutex<[CandidateKey: ContinuousClock.Instant]>([:])
     /// The sounding live present the latest pass decided; every pass replaces it when it flushes its presents.
     private let liveSound = Mutex<LiveSoundRecord?>(nil)
+    /// The open-candidate rows read so far by the per-room steps of this owner's passes.
+    private let candidateReads = Mutex<Int64>(0)
 
     /// Empty memory.
     package init() {}
@@ -184,6 +187,21 @@ package final class LedgerMemory: Sendable {
     /// none of its transaction).
     func recordLiveSound(_ record: LiveSoundRecord?) {
         liveSound.withLock { $0 = record }
+    }
+
+    /// The open-candidate rows the per-room steps of this owner's passes have read (PN 1.7.4 steps 5 and 6: the
+    /// reductions, the re-evaluations and the sender-label updates), summed over its transactions, a rolled-back one
+    /// included. A segment that marks every room must read each open candidate of a marked room once, in its
+    /// reductions; a room marked for nothing a re-evaluation needs reads none for re-evaluation (backbone 9.1;
+    /// docs/TESTING.md rule 4), so tests compare this count with the open candidates of the marked rooms. It decides
+    /// nothing.
+    package var candidateRowsRead: Int64 {
+        candidateReads.withLock { $0 }
+    }
+
+    /// Counts `rows` open-candidate rows a per-room step read.
+    func read(candidates rows: Int) {
+        candidateReads.withLock { $0 &+= Int64(truncatingIfNeeded: rows) }
     }
 
     /// The sounding live present recorded for `commit`, if the latest pass recorded one. The record is a claim the

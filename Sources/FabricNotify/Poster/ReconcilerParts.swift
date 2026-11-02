@@ -102,3 +102,38 @@ package protocol PosterHealthSink: Sendable {
     /// `account`'s poster changed to `progress`.
     func posterProgressChanged(_ progress: PosterProgress, account: AccountKey) async
 }
+
+/// The store work of a reconciler instance: the snapshots its preparation and passes read with their SQLite steps,
+/// and the record transactions its passes wrote (PN 1.8.3, 1.3.5). Tests compare it across the sizes of the delivered
+/// list and the live rows (docs/TESTING.md rule 4): a pass reads the live rows' headers once and the planned adds'
+/// payloads, records in one transaction, and preparation reads the pending rows alone. Nothing decides on it.
+package struct ReconcilerWork: Sendable, Equatable {
+    /// Snapshots read so far.
+    package private(set) var snapshots = 0
+    /// The SQLite steps of their statements.
+    package private(set) var snapshotSteps: Int64 = 0
+    /// Record transactions begun so far, one per pass that had something to record.
+    package private(set) var recordCommits = 0
+
+    /// Nothing done yet.
+    init() {}
+
+    /// Counts one snapshot that ran `steps` steps.
+    mutating func read(_ steps: Int64) {
+        snapshots += 1
+        snapshotSteps &+= steps
+    }
+
+    /// Counts one record transaction.
+    mutating func recordCommitted() {
+        recordCommits += 1
+    }
+}
+
+/// A snapshot's value with the SQLite steps its statements ran.
+struct StepCounted<Value: Sendable>: Sendable {
+    /// The value.
+    let value: Value
+    /// `ReadTransaction.statementSteps` when the value was read.
+    let steps: Int64
+}

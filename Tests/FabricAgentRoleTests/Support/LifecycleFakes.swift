@@ -1,4 +1,5 @@
 import FabricAgentRole
+import FabricCore
 import FabricNotify
 import FabricRuntime
 import FabricStore
@@ -246,22 +247,20 @@ struct LifecycleRig {
     let standing: ScriptedStanding
     /// The parts.
     let parts: AgentLifecycleParts
+    /// The manual clocks the startup bounds and the lifecycle's children run on; nothing advances them, so no bound
+    /// expires.
+    let time = ManualTimeSource()
 
-    /// A rig whose standing answers `script`, timing startup on the continuous clock.
+    /// A rig whose standing answers `script`, timing startup and the standing's linger on `time`.
     init(
         _ script: [StandingRead], lock: InstanceLockOutcome = .acquired, runtimes: CountingRuntimes = CountingRuntimes(),
         disk: DiskBuildReading = .read(Self.running)
     ) {
-        self.init(script, lock: lock, runtimes: runtimes, disk: disk, clock: ContinuousClock())
-    }
-
-    /// A rig whose standing answers `script`, timing startup and the standing's linger on `clock`.
-    init(_ script: [StandingRead], lock: InstanceLockOutcome = .acquired, runtimes: CountingRuntimes = CountingRuntimes(), disk: DiskBuildReading = .read(Self.running), clock: any Clock<Duration>) {
         self.runtimes = runtimes
         standing = ScriptedStanding(script)
         parts = AgentLifecycleParts(
             lock: FixedLock(outcome: lock), recorder: recorder, standing: standing, registration: registration, runtimes: runtimes,
-            builds: FixedBuilds(running: Self.running, disk: disk), startupClock: clock)
+            builds: FixedBuilds(running: Self.running, disk: disk), time: time.timeSource)
     }
 
     /// The running build of every rig.
@@ -269,11 +268,11 @@ struct LifecycleRig {
 
     /// Runs a lifecycle over the parts with `events` already queued, then returns how it ended.
     func run(_ events: [AgentEvent]) async -> AgentExit {
-        let (stream, continuation) = AsyncStream.makeStream(of: AgentEvent.self)
+        let feed = TrackedStream<AgentEvent>.makeStream()
         for event in events {
-            continuation.yield(event)
+            feed.continuation.yield(event)
         }
-        continuation.finish()
-        return await AgentLifecycle(parts: parts).run(stream)
+        feed.continuation.finish()
+        return await AgentLifecycle(parts: parts).run(feed.stream)
     }
 }

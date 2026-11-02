@@ -5,27 +5,32 @@ import FabricTestScratchTesting
 import Foundation
 import Testing
 
-/// The soaks of the bundled agent role (PN-S28, PN-S28b; backbone 9.1): the shipped executable in its agent role,
-/// started by launchd, with the real `UserNotificationPresenter`, `AgentRole`'s run loop and its autorelease pools,
-/// handing the account over to an app-role host and back again and again.
+/// The soaks of the bundled agent role as release-report figures (PN-S28, PN-S28b; backbone 9.1; owner decision 18,
+/// docs/TESTING.md rule 4): the shipped executable in its agent role, started by launchd, with the real
+/// `UserNotificationPresenter`, `AgentRole`'s run loop and its autorelease pools, handing the account over to an
+/// app-role host and back again and again, its footprint and CPU read from outside.
 ///
-/// They run in the `gui` suite only (`scripts/test.sh gui --opt-in`, hours long, the owner at the Mac). The scale can be
-/// lowered for a trial run with `FABRIC_SOAK_MINUTES` and `FABRIC_SOAK_EVENTS`; the budgets apply to the full scale.
-@Suite(.scratchDirectory, .serialized, .reservedServerSlots(1), .timeLimit(.minutes(600)), .enabled(if: GuiSuite.isOptedIn))
-struct AgentSoakGuiTests {
-    /// PN-S28b `agentIdleSoakHasNoTimeDrivenGrowth`: under accelerated timing (the safety pass every 300 ms) the agent
-    /// owns one account for two hours of real time with no events, handing it to an app-role host and back every two
-    /// minutes; its footprint, sampled every minute, stays under 40 MB, and the least-squares growth over the last hour
-    /// stays under 1 MB per hour. Weaker oracle: the bundled agent observes the Mac's real sleep, wake and path events,
-    /// which a test cannot inject, so the soak's sleep, wake and path changes of PN 4.2 are not part of this run
-    /// (PN-S28c covers them under `FabricHost`).
-    @Test func agentIdleSoakHasNoTimeDrivenGrowth() async throws {
+/// A report suite: the figures go to the release report (`ReportRun`) beside their BB 9.1 targets and never fail a run.
+/// What gates the same rows is counted elsewhere: the resource census and idle-request tests of S-IDLE-RESIDUE (timers,
+/// requests, rows and leases after simulated hours, nothing left of a lease after a handover) and the presenter's
+/// weak-reference census of its callback objects (FabricPlatformTests). The run still fails when a handover does not
+/// complete or an owner component outlives its lease. The bundled agent runs on the system clocks (the accelerated
+/// suite timing is gone), so real time passes here and only here: only `scripts/test.sh report` with `gui --opt-in`
+/// runs it, the owner at the Mac, for hours. The scale can be lowered for a trial run with `FABRIC_SOAK_MINUTES` and
+/// `FABRIC_SOAK_EVENTS`.
+@Suite(.scratchDirectory, .serialized, .reservedServerSlots(1), .enabled(if: GuiSuite.isOptedIn), .reportRun)
+struct AgentSoakGuiReportTests {
+    /// PN-S28b's idle soak as a report (it replaces `agentIdleSoakHasNoTimeDrivenGrowth`): the agent owns one account
+    /// for two hours of real time with no events, handing it to an app-role host and back every two minutes; its
+    /// footprint, sampled every minute, is reported against 40 MB, and the least-squares growth over the last hour is
+    /// reported in bytes per hour. The bundled agent observes the Mac's real sleep, wake and path events, which a test
+    /// cannot inject, so PN 4.2's sleep, wake and path changes are not part of this run.
+    @Test func bundledAgentIdleFootprintOverTwoHoursReport() async throws {
         // Arrange
         let minutes = SoakScale.minutes
-        let megabyte = 1_024.0 * 1_024.0
 
         // Act
-        let samples = try await BundledAgentScenario.with(environment: ["FABRIC_TIMING": "accelerated"], keepAlive: true) { context in
+        let samples = try await BundledAgentScenario.with(keepAlive: true) { context in
             var samples: [FootprintSample] = []
             let start = ContinuousClock.now
             for minute in 0..<minutes {
@@ -45,22 +50,25 @@ struct AgentSoakGuiTests {
         // Assert
         let lastHour = samples.suffix(max(samples.count / 2, 2))
         #expect(samples.count == minutes)
-        #expect(samples.allSatisfy { Double($0.bytes) < 40 * megabyte })
-        #expect(FootprintSample.slopePerHour(Array(lastHour)) < megabyte)
+        try ReportRun.record(
+            try ReportFigure(
+                scenario: "agent.bundledIdleFootprint", unit: .bytes, samples: samples.map(\.bytes),
+                target: FigureTarget(.p99, limit: 40 * 1_024 * 1_024)))
+        try ReportRun.record(
+            try ReportFigure(
+                scenario: "agent.bundledIdleGrowthPerHour", unit: .bytes, samples: [Int64(FootprintSample.slopePerHour(Array(lastHour)))],
+                target: FigureTarget(.median, limit: 1_024 * 1_024)))
     }
 
-    /// PN-S28 `agentStaysWithinBudgetsOverAMillionEventsAndTwoHundredHandovers`: nio sends a million events through
-    /// its own `room_send` into 1,000 rooms; every 5,000 events the account goes to an app-role host and back, once (in
-    /// the middle) with a 50 MB catch-up waiting for the agent (`SoakCatchUp`); then the agent idles for 10 minutes.
-    /// The footprint, sampled after every batch, stays under 40 MB and the least-squares slope over the second half
-    /// stays under 1 MB per 100,000 events (backbone 9.1); the agent's lease census logs no owner component that
-    /// outlived its lease (weak references, checked at each safety pass); over the idle window the agent uses under 0.1%
-    /// CPU and makes no request but its long polls, at most one held poll per 30 s period (PN 1.15; `IdleMeasurement`
-    /// tells the polls tuwunel answers early apart).
-    @Test func agentStaysWithinBudgetsOverAMillionEventsAndTwoHundredHandovers() async throws {
+    /// PN-S28's bundled soak as a report (it replaces `agentStaysWithinBudgetsOverAMillionEventsAndTwoHundredHandovers`):
+    /// nio sends a million events through its own `room_send` into 1,000 rooms; every 5,000 events the account goes to
+    /// an app-role host and back, once (in the middle) with a 50 MB catch-up waiting for the agent (`SoakCatchUp`); then
+    /// the agent idles for 10 minutes. Reported: the footprint after every batch (against 40 MB), the CPU share over
+    /// the idle window (against 0.1%), and the idle window's held and early long polls and other requests (PN 1.15).
+    /// Gating: every handover completes, and the agent's lease census logs no owner component that outlived its lease.
+    @Test func bundledAgentFootprintAndIdleCpuOverAMillionEventsReport() async throws {
         // Arrange
         let plan = SoakPlan.full(events: SoakScale.events)
-        let megabyte = 1_024.0 * 1_024.0
 
         // Act
         let run = try await BundledAgentScenario.with(keepAlive: true) { context in
@@ -77,15 +85,22 @@ struct AgentSoakGuiTests {
         }
 
         // Assert
-        let secondHalf = run.samples.suffix(max(run.samples.count / 2, 2))
         #expect(run.samples.count == plan.handovers)
-        #expect(run.samples.allSatisfy { Double($0.bytes) < 40 * megabyte })
-        #expect(FootprintSample.slopePerHour(Array(secondHalf)) / 3_600 * 100_000 < megabyte)
         #expect(run.leaseFaults.isEmpty, "owner components outlived their lease: \(run.leaseFaults)")
-        #expect(run.idle.cpuShare < 0.001, "idle CPU \(run.idle.cpu) over \(run.idle.window)")
-        #expect(run.idle.others.isEmpty, "idle requests other than /sync long polls: \(run.idle.others)")
-        #expect(run.idle.heldPolls <= run.idle.allowedHeldPolls, "held long polls: \(run.idle.heldPolls)")
-        #expect(run.idle.earlyPolls <= run.idle.heldPolls + 1, "early long polls: \(run.idle.earlyPolls)")
+        try ReportRun.record(
+            try ReportFigure(
+                scenario: "agent.bundledSoakFootprint", unit: .bytes, samples: run.samples.map(\.bytes),
+                target: FigureTarget(.p99, limit: 40 * 1_024 * 1_024)))
+        try ReportRun.record(
+            try ReportFigure(
+                scenario: "agent.bundledIdleCpu", unit: .partsPerMillion, samples: [Int64(run.idle.cpuShare * 1_000_000)],
+                target: FigureTarget(.median, limit: 1_000)))
+        try ReportRun.record(
+            try ReportFigure(
+                scenario: "agent.bundledIdleHeldPolls", unit: .count, samples: [Int64(run.idle.heldPolls)],
+                target: FigureTarget(.median, limit: Int64(run.idle.allowedHeldPolls))))
+        try ReportRun.record(try ReportFigure(scenario: "agent.bundledIdleEarlyPolls", unit: .count, samples: [Int64(run.idle.earlyPolls)]))
+        try ReportRun.record(try ReportFigure(scenario: "agent.bundledIdleOtherRequests", unit: .count, samples: [Int64(run.idle.others.count)]))
     }
 
     /// PN-S28's schedule against the bundled agent of `context`: the batches, the handovers with the catch-up, the

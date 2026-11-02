@@ -51,6 +51,13 @@ package actor ServingStanding {
         self.clock = OpenedClock(clock, activity: Activity.current)
     }
 
+    /// A standing over `source`, measuring the linger on `time`'s continuous clock and parking its sleeps in `time`'s
+    /// activity, so a caller's tracked linger timer reaches its wait (the agent lifecycle's).
+    package init(source: any AgentStandingSource, time: TimeSource) {
+        self.source = source
+        clock = OpenedClock(time.continuous, activity: time.activity)
+    }
+
     /// Handles one input and reports the plan when it changed.
     package func apply(_ input: StandingInput) async -> PlanUpdate {
         switch input {

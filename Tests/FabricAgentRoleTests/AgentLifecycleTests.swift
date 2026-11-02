@@ -8,7 +8,7 @@ import Testing
 /// The headless role's phases (PN 1.2.4, 1.13): a singleton that runs only while wanted and the registered copy, idles
 /// without unregistering when another copy is registered, unregisters its own job only when delivery is not wanted,
 /// stops on `SIGTERM` and on an update on disk, and never acts on a standing it could not read.
-@Suite(.timeLimit(.minutes(1)))
+@Suite
 struct AgentLifecycleTests {
     /// A wanted agent runs one runtime and, at `SIGTERM`, records `stopping` and waits for the runtime to end.
     @Test func wantedAgentRunsUntilTerminateThenStopsItsRuntime() async {
@@ -230,11 +230,12 @@ struct AgentLifecycleTests {
     @Test func endedDemandKeepsTheAccountForItsLingerThenStopsTheRuntime() async throws {
         // Arrange
         let alice = try AccountKey("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
-        let clock = ManualClock()
-        let rig = LifecycleRig([.read(.serving(.onDemand))], clock: clock)
-        let (events, feed) = AsyncStream.makeStream(of: AgentEvent.self)
+        let rig = LifecycleRig([.read(.serving(.onDemand))])
+        let clock = rig.time.continuous
+        let pair = TrackedStream<AgentEvent>.makeStream()
+        let feed = pair.continuation
         let lifecycle = AgentLifecycle(parts: rig.parts)
-        async let exit = lifecycle.run(events)
+        async let exit = lifecycle.run(pair.stream)
         feed.yield(.demandChanged([alice]))
         await rig.runtimes.untilPlans(1)
         feed.yield(.demandChanged([]))

@@ -17,13 +17,14 @@ package struct AgentLifecycleParts: Sendable {
     package let runtimes: any AgentRuntimeFactory
     /// The running build and the build on disk.
     package let builds: any AgentBuildSource
-    /// The clock the startup phases are bounded on.
-    package let startupClock: any Clock<Duration>
+    /// The role's clocks (`AgentLaunchOptions.time`): the startup phases are bounded on them, and the lifecycle's
+    /// children are tracked in their activity.
+    package let time: TimeSource
 
     /// Parts from their pieces.
     package init(
         lock: any AgentInstanceLock, recorder: any AgentPhaseRecorder, standing: any AgentStandingSource, registration: any AgentRegistration,
-        runtimes: any AgentRuntimeFactory, builds: any AgentBuildSource, startupClock: any Clock<Duration>
+        runtimes: any AgentRuntimeFactory, builds: any AgentBuildSource, time: TimeSource
     ) {
         self.lock = lock
         self.recorder = recorder
@@ -31,7 +32,7 @@ package struct AgentLifecycleParts: Sendable {
         self.registration = registration
         self.runtimes = runtimes
         self.builds = builds
-        self.startupClock = startupClock
+        self.time = time
     }
 }
 
