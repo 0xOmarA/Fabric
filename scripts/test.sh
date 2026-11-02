@@ -109,6 +109,11 @@
 #                assembled, so LaunchServices never launches a stale copy.
 #                Every recorded fact and each check's pass, fail or skip end up in
 #                <run>/platform-facts/summary.json and build/platform-facts-summary.json
+#                The glass checks (Tests/Platform/Glass, DESIGN.md 2.9.11) show W14.16's probe shell on the real
+#                screen and capture it through the driver, which also needs the one-time Screen Recording grant; the
+#                check reads the driver's status first and stops with the exact step when a grant is missing or the
+#                screen is locked. A run that includes them (`-- --filter GlassShell`) is a screen check: submit it to
+#                the machine queue as class quiet, so nothing else draws on the screen while it captures.
 #   gui          the bundled app and app benchmarks; needs the owner at the machine
 # Dispatch-only subcommands (outside `swift test` and outside `all`, the scripts belong to later packages;
 # profile, gui-automation and gui-notify refuse a --filter after `--`, which only narrows a `swift test` run):

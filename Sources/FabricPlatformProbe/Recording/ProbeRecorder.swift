@@ -77,6 +77,10 @@ enum ProbeRecordKind: String, Codable, Equatable {
     case reopened
     /// A process signal posted by another process reached this one (`signal` names it, PN-P4).
     case signalReceived
+    /// The glass probe shell's window became visible: its number, frames and expected colours (W14.16).
+    case glassShellShown
+    /// The glass probe shell performed a command; the facts after it.
+    case glassShellChanged
 }
 
 /// The role a probe process plays.
