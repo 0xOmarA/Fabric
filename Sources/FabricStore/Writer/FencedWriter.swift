@@ -117,7 +117,7 @@ package actor FencedWriter {
             try StatementRunner.script("COMMIT", on: connection)
             try CrashSite.reach(CommitBoundary.store(.afterCommit, file: store.paths.store))
             let record = CommitRecord(
-                commitSeq: commitSeq, generation: generation, origin: origin, changes: transaction.dirty)
+                commitSeq: commitSeq, generation: generation, origin: origin, changes: transaction.dirty.published)
             feed.publish(record)
             return Committed(value: value, record: record)
         } catch {

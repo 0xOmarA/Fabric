@@ -78,6 +78,8 @@ package actor PresentationReconciler {
     private var passWaiters: [TrackedResumer<Void, Never>] = []
     /// Where the loop of `run()` is: waiting for a signal, or anywhere else.
     private var parking = LoopParking.elsewhere
+    /// The store work of this instance's preparation and passes so far (tests and diagnostics; nothing decides on it).
+    package private(set) var work = ReconcilerWork()
 
     /// A reconciler over `parts`, timing on `time`, metering the pages of its scans in `census` (`notify.liveScanRows`,
     /// backbone 6.4).
@@ -103,9 +105,13 @@ package actor PresentationReconciler {
         let prefix = prefix
         let census = census
         let inherited = try await parts.readers.read { snapshot throws(StoreFailure) in
-            try PresentedSnapshot.inheritedFirstPresents(list: list, build: build, under: prefix, in: snapshot, census: census)
+            StepCounted(
+                value: try PresentedSnapshot.inheritedFirstPresents(
+                    list: list, build: build, under: prefix, in: snapshot, census: census),
+                steps: snapshot.statementSteps)
         }.value
-        sightings = PendingSightings(inherited: inherited)
+        work.read(inherited.steps)
+        sightings = PendingSightings(inherited: inherited.value)
         preparation = .prepared
     }
 
@@ -200,8 +206,11 @@ package actor PresentationReconciler {
         do throws(PresenterFailure) {
             delivered = try await parts.presenter.delivered()
         } catch {
-            let rows = try await parts.readers.read { snapshot throws(StoreFailure) in try PresentedSnapshot.hasPending(in: snapshot) }.value
-            return await presenterFailed(rows)
+            let rows = try await parts.readers.read { snapshot throws(StoreFailure) in
+                StepCounted(value: try PresentedSnapshot.hasPending(in: snapshot), steps: snapshot.statementSteps)
+            }.value
+            work.read(rows.steps)
+            return await presenterFailed(rows.value)
         }
         guard !Task.isCancelled else {
             return PassOutcome(plan: nil, added: [], recorded: 0, next: .onSignal)
@@ -250,9 +259,14 @@ package actor PresentationReconciler {
         let list = parts.list
         let prefix = prefix
         let census = census
-        return try await parts.readers.read { snapshot throws(StoreFailure) in
-            try PresentedSnapshot.scan(delivered, list: list, build: build, under: prefix, in: snapshot, census: census)
+        let scanned = try await parts.readers.read { snapshot throws(StoreFailure) in
+            StepCounted(
+                value: try PresentedSnapshot.scan(
+                    delivered, list: list, build: build, under: prefix, in: snapshot, census: census),
+                steps: snapshot.statementSteps)
         }.value
+        work.read(scanned.steps)
+        return scanned.value
     }
 
     /// The planned adds with their payloads, read in one snapshot (none when nothing is planned).
@@ -260,7 +274,11 @@ package actor PresentationReconciler {
         guard !adds.isEmpty else {
             return OpenedAdds()
         }
-        return try await parts.readers.read { snapshot throws(StoreFailure) in try PresentedSnapshot.open(adds, in: snapshot) }.value
+        let opened = try await parts.readers.read { snapshot throws(StoreFailure) in
+            StepCounted(value: try PresentedSnapshot.open(adds, in: snapshot), steps: snapshot.statementSteps)
+        }.value
+        work.read(opened.steps)
+        return opened.value
     }
 
     /// The permission for a pass: read (at most once a second) only when a first present waits to be added.
@@ -322,6 +340,7 @@ package actor PresentationReconciler {
         let ledger = parts.ledger
         let build = parts.build
         let instant = time.continuousNow
+        work.recordCommitted()
         return try await parts.writer.write(.job(Self.job, TraceID.random()), context: CommitContext(attention: .none, now: instant, receivedAt: instant)) {
             txn throws(StoreFailure) in try record.write(ledger: ledger, build: build, in: &txn)
         }.value

@@ -126,6 +126,26 @@ struct SummaryFixture {
         return try await deliver(segment: segment, origin: .sync, commitRoom: first, decrypting: [])
     }
 
+    /// Stores and places the events of every entry of `segment` in one sync commit, each entry inside its room's
+    /// savepoint with the room's per-event and per-room projections run there, as the room ingest applies the rooms of
+    /// a segment and the parts of an oversized room (`RoomIngest`); an entry naming a room again is its next part.
+    /// Returns the work counted at the end of the body, before the commit's own run over what is left.
+    func deliverIsolated(segment: [SegmentRoom]) async throws -> SegmentCost {
+        guard let first = segment.first?.room else {
+            throw Fixture.failure("an empty segment")
+        }
+        let planned = segment.map { part in PlannedRoom(part: part, majors: keys.reserve(part.events.count, in: part.room)) }
+        return try await writer.write(SummaryDelivery.sync.commitOrigin(first), context: SchemaFixture.context) { txn throws(StoreFailure) in
+            for plan in planned {
+                try txn.isolated(.room(plan.part.room)) { inner throws(StoreFailure) in
+                    try Self.place(plan, in: &inner)
+                    try inner.runProjections([.perEvent, .perRoom], restrictedTo: .room(plan.part.room))
+                }
+            }
+            return SegmentCost(projectionSteps: txn.projectionSteps, bookkeepingVisits: txn.bookkeepingVisits)
+        }.value
+    }
+
     /// Stores and places `segment` in one commit of `origin` (named after `commitRoom`), recording the
     /// `decrypting` payloads of earlier events in the same commit.
     private func deliver(
@@ -367,6 +387,14 @@ struct SegmentRoom: Sendable {
     let room: RoomId
     /// Its events, oldest first.
     let events: [TestEvent]
+}
+
+/// The work of one isolated segment commit, counted at the end of its body.
+struct SegmentCost: Sendable, Equatable {
+    /// `WriteTransaction.projectionSteps`: the SQLite steps of the projections' statements.
+    let projectionSteps: Int64
+    /// `WriteTransaction.bookkeepingVisits`: the entries the commit pipeline's bookkeeping handled one at a time.
+    let bookkeepingVisits: Int64
 }
 
 /// A segment room with the order-key majors its events take.

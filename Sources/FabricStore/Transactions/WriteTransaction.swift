@@ -28,11 +28,34 @@ package struct WriteTransaction: ~Copyable {
     /// The marks each projection stage has not taken yet in this transaction.
     private var backlog: ProjectionBacklog
     /// The marks added to `dirty` and taken from `backlog` since each open savepoint, which a rollback takes back.
-    private var journal = SavepointJournal()
+    private var journal: SavepointJournal
     /// The SQLite virtual-machine steps the projections' statements ran in this transaction: the work of the
     /// projection pass, which Law 11 bounds by the change rather than by the room (DC 4.1). Tests compare it
     /// across room sizes; a whole-room read shows up as steps that grow with the room.
     package private(set) var projectionSteps: Int64 = 0
+    /// The tally `dirty` carries into every set built from it, which the backlog and the journal count into too.
+    private let tally: BookkeepingTally
+    /// The in-memory work of the commit pipeline's bookkeeping so far: the entries the dirty set and every set built
+    /// from it (the backlog's taken sets, the sets handed to projection runs, whatever they are narrowed to), the
+    /// projection backlog and the savepoint journal handled one at a time, all counted in one `BookkeepingTally` the
+    /// transaction owns (DC 4.1, 6.4). SQLite steps do not see this work, so tests compare it across segment sizes to
+    /// show that a room's savepoint and projection run cost the room's own change, never the marks the transaction
+    /// already holds (docs/TESTING.md rule 4). It decides nothing.
+    package var bookkeepingVisits: Int64 {
+        tally.visits
+    }
+    /// The statements the writer connection has compiled since it opened (`WorkReading.preparedStatements`): a
+    /// statement served from the connection's cache adds none, so tests show that the commit pipeline's own
+    /// statements (the fence check, the commit counter) are prepared once per writer, never per write. It decides
+    /// nothing.
+    package var connectionPreparedStatements: Int64 {
+        connection.preparedStatements
+    }
+    /// The statement runs the writer connection has started since it opened (`WorkReading.executedStatements`), so
+    /// tests count the statements between two points of the pipeline. It decides nothing.
+    package var connectionExecutedStatements: Int64 {
+        connection.executedStatements
+    }
     /// The connection's step count when the transaction began, from which `statementSteps` counts.
     private let stepsAtBegin: Int64
     /// The SQLite virtual-machine steps every statement of this transaction ran so far, the body's and the
@@ -54,8 +77,11 @@ package struct WriteTransaction: ~Copyable {
         stepsAtBegin = connection.virtualMachineSteps
         self.registry = registry
         self.sealing = sealing
-        dirty = DirtySet()
-        backlog = ProjectionBacklog(registry)
+        let tally = BookkeepingTally()
+        self.tally = tally
+        dirty = DirtySet(counting: .tallied(tally))
+        backlog = ProjectionBacklog(registry, counting: .tallied(tally))
+        journal = SavepointJournal(counting: .tallied(tally))
     }
 
     /// Runs one statement of a schema module, recording the scope it changes.

@@ -57,6 +57,20 @@ package struct GlobPattern: Sendable, Hashable {
         }
     }
 
+    /// The same match as `matches(_:mode:)`, run over position sets of type `Bits` instead of the compiled program's
+    /// own word or word array. The matcher is generic over its position sets so that tests can pass a conformance
+    /// that counts the set operations: the cost of a match as counted work, linear in the value whatever the pattern
+    /// (PN 1.6.2; docs/TESTING.md rule 4). Production matches through `matches(_:mode:)`.
+    func matches<Bits: GlobStateBits>(_ value: String, mode: GlobMatchMode, positions: Bits.Type) -> Bool {
+        let characters = Array(value.lowercased())
+        let automaton = GlobAutomaton<Bits>(tokens: tokens)
+        switch (mode, tokens.isEmpty) {
+        case (.wholeValue, _): return automaton.accepts(characters)
+        case (.wordBounded, true): return characters.isEmpty
+        case (.wordBounded, false): return automaton.findsWordBoundedSubstring(in: characters)
+        }
+    }
+
     /// Patterns compare by their text and tokens (a literal `*` and a wildcard `*` differ).
     package static func == (lhs: GlobPattern, rhs: GlobPattern) -> Bool {
         lhs.source.utf8.elementsEqual(rhs.source.utf8) && lhs.tokens == rhs.tokens

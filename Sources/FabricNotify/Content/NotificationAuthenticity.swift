@@ -15,8 +15,8 @@ package protocol MessageAuthenticitySource: Sendable {
     func authenticity(of event: EventNid, sentBy sender: UserId, in txn: borrowing WriteTransaction) throws(StoreFailure) -> MessageAuthenticity?
 
     /// Whether `event`'s authenticity is `notCrossSigned` only for now, because `sender`'s device list is still being
-    /// fetched (EI 1.14): the ledger holds a live message for the list instead of posting the sentence for good
-    /// (PN 1.7.6, 1.7.10).
+    /// fetched (EI 1.14): the ledger holds the message's present (live, or a catch-up grant) or its placeholder's update
+    /// for the list instead of posting the sentence for good (PN 1.7.6, 1.7.10).
     func awaitsSenderDevices(of event: EventNid, sentBy sender: UserId, in txn: borrowing WriteTransaction) throws(StoreFailure) -> Bool
 }
 
@@ -50,12 +50,14 @@ package struct StoredMessageAuthenticity: MessageAuthenticitySource {
         return try TrustGraph.authenticity(of: decrypted, sentBy: sender, own: device, in: txn)
     }
 
-    /// Whether the stored decryption reads as `notCrossSigned` while the sender's list waits for a query.
+    /// Whether the stored decryption reads as `notCrossSigned` while the sender's list waits for a query. The list's
+    /// state is read first: it is one row, and settled for almost every sender, so the authenticity (the payload, the
+    /// device and identity rows, a signature check) is evaluated only for a sender whose list waits.
     package func awaitsSenderDevices(of event: EventNid, sentBy sender: UserId, in txn: borrowing WriteTransaction) throws(StoreFailure) -> Bool {
-        guard try authenticity(of: event, sentBy: sender, in: txn) == .notCrossSigned else {
+        guard try TrustGraph.isListAwaitingQuery(of: sender, in: txn) else {
             return false
         }
-        return try TrustGraph.isListAwaitingQuery(of: sender, in: txn)
+        return try authenticity(of: event, sentBy: sender, in: txn) == .notCrossSigned
     }
 }
 
