@@ -302,7 +302,7 @@ struct ScratchBundle {
     }
 
     /// LaunchServices' registration tool.
-    private static let launchServicesRegister = URL(
+    static let launchServicesRegister = URL(
         filePath: "/System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/LaunchServices.framework"
             + "/Versions/A/Support/lsregister")
 }

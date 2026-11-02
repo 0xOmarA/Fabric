@@ -2416,9 +2416,11 @@ section advises.
   (E1). The loader maps the framework in both roles of the executable; only
   the UI role's composition root ever constructs a factory (1.1).
 - `scripts/bundle.sh` copies `WebRTC.framework` into `Contents/Frameworks` and
-  signs it before the app (1.12). No hardened runtime, so library validation
-  does not reject the re-signed framework and no entitlement is needed for the
-  camera and microphone; the `Info.plist` usage strings are required (1.12).
+  signs it before the app (1.12) with the app's identity. The app runs with the
+  hardened runtime (backbone 1.4, CR-W12-88): library validation admits the
+  re-signed framework because it carries the app's Team ID (AA-P5), and the
+  camera, microphone and location need the entitlements of
+  `Packaging/Fabric.entitlements` besides the `Info.plist` usage strings (1.12).
 
 #### 1.6.3 Call state projection (both roles)
 
@@ -2976,9 +2978,9 @@ package indirect enum RichBlock: Sendable, Hashable {
     case details(summary: [RichInline], body: [RichBlock])
     /// `hr`.
     case rule
-    /// `div data-mx-maths`: the LaTeX source and the sender's HTML fallback. Fabric renders no LaTeX, so the
-    /// timeline shows the fallback, and the source in monospace only when the fallback shows nothing
-    /// (`MathsDisplay`, CR-W3-16).
+    /// `div data-mx-maths`: the LaTeX source and the sender's HTML fallback. The timeline typesets the source
+    /// (W12.6, CR-W12-99); a source the typesetter cannot set shows the fallback, and the source in monospace only
+    /// when the fallback shows nothing (`MathsDisplay`, CR-W3-16).
     case maths(source: UserText, fallback: [RichBlock])
 }
 
@@ -3082,16 +3084,57 @@ package indirect enum RichInline: Sendable, Hashable {
   store, synchronous lookup, no network); unknown members fall back to the
   link text and update in place when known, without changing the row height
   (pill width is reserved from the fallback text and remeasured off-main).
-- Maths (`data-mx-maths`, `instant_messaging.md`: a client SHOULD present the
-  fallback for syntax it cannot render): Fabric renders no LaTeX, so a maths
-  span or block draws the sender's HTML fallback like any other content (body
-  font, its own styles, links, pills and spoilers). Only a fallback that shows
-  nothing (no text but whitespace, no image, pill, list or `details`) is
-  replaced by the source in monospace, a code paragraph for a block, inline
-  code inside a table cell, so a message is never blank. `MathsDisplay`
-  (FabricRichText) is the one rule: the layout, table cells, the spoiler and
-  `details` counters and `VisibleText.shown(of:)` (the timeline's one-line
-  text, `TimelineText.summary`) follow it. The composer and the send-time
+- Maths (`data-mx-maths`, `instant_messaging.md`: clients SHOULD support the
+  basic LaTeX2e and TeX maths commands and present the fallback for syntax they
+  cannot render; owner decision 16, answers 9 and 19; W12.6, CR-W12-99):
+  FabricTextLayout's own typesetter (`Sources/FabricTextLayout/Maths/`, no web
+  view, no third-party renderer) sets a formula off the main thread inside the
+  layout functions like any prepared text. `MathsParser` reads the source into
+  a maths list, all of it or nothing: groups, scripts and primes, `\frac`,
+  `\dfrac`, `\tfrac`, `\binom`, `\sqrt` with an index, `\left`, `\middle`,
+  `\right` and `\big` to `\Bigg`, the Greek letters of LaTeX2e and their
+  `var` forms (mapped to the Unicode maths italic letters, capitals upright),
+  relations, binary operations, arrows and symbols, large operators with
+  `\limits` and `\nolimits`, the named functions and `\operatorname`,
+  accents, `\overline` and `\underline`, the maths alphabets (`\mathbf`,
+  `\mathbb`, `\mathcal`, `\mathfrak` and the rest, as Unicode maths
+  alphanumerics), `\text`, explicit spaces, style switches and the `matrix`
+  family, `cases`, `aligned` and `array`. It expands no macros, refuses every
+  other command and environment, and bounds the source (4,096 characters), the
+  nesting (32) and the item count (2,000), which meets the specification's
+  security warning. `MathsTypesetter` lays the list out by the TeXbook's
+  Appendix G (styles, the spacing table, rules 11 to 19) with Computer
+  Modern's parameters as fractions of the em and the body font's own x-height
+  and maths axis (the middle of its minus sign), measuring glyph runs with
+  Core Text in the bubble's font, colour and size; the cascade supplies the
+  maths code points (STIX Two Math), and `FontRegistryWarmUp` makes those
+  fallback fonts once before any parallel layout. An inline formula is set in
+  text style as one object character whose run delegate reserves its width
+  and, above and below the baseline, the farther of its box's edge and its ink
+  (`MathsBox.ink`: a radical's strokes reach past TeX's depth) plus one point
+  (`TypesetFormula.inkClearance`), so its ink, antialiased edges included,
+  lies inside its line box, which spoilers, the selection and its region are
+  drawn from; a block formula is set in display style as its own
+  paragraph on the code block background; a formula wider than its column is
+  set again smaller, down to half size. Whether a formula is typeset depends
+  on its source alone (`MathsFormula.typesets`), never on the width, so the
+  spoiler and `details` counters agree with the writer. A source the
+  typesetter cannot set is never typeset in part: the formula draws the
+  sender's HTML fallback like any other content (body font, its own styles,
+  links, pills and spoilers). Only a fallback that shows nothing (no text but
+  whitespace, no image, pill, list or `details`) is replaced by the source in
+  monospace, a code paragraph for a block, inline code inside a table cell, so
+  a message is never blank. `MathsDisplay` (FabricRichText) is that fallback
+  rule: the layout, table cells, the spoiler and `details` counters and
+  `VisibleText.shown(of:)` (the timeline's one-line text,
+  `TimelineText.summary`) follow it. Every formula keeps its source:
+  `PreparedText.maths` lists each formula's `MathsRegion` (source, range,
+  rectangles, `MathsPresentation` typeset, fallback or source),
+  `mathsRegion(at:)` finds the one under the pointer for the source view's
+  tooltip, `accessibilityText(in:)` reads every formula as its source,
+  `text(in:)` copies a typeset formula as its source, and
+  `drawMaths(in:)` draws the typeset formulas after the lines and before the
+  decorations over them (`MessageTextView`), so a spoiler still covers one. The composer and the send-time
   check (`VisibleText.of`) and every plain projection (1.7.5) read the source;
   the row's VoiceOver label reads it too, as DESIGN [C41] and owner decision
   16, answer 19 ask (CR-W3-16).
@@ -4078,7 +4121,7 @@ trigger (attack R3-PERFORMANCE-05).
 | ES-B5 | Typing at 30 keys/s in a room with 10,000 members while 50 events/s arrive elsewhere | main-thread time per keystroke p99 under 8 ms; no store, crypto or network signpost interval starts on the main thread | `app.typing` |
 | ES-B6 | Send to echo visible | p95 16 ms (backbone) | `app.sendEcho` |
 | ES-B7 | HTML to `RichDocument` | p50 20 µs typical; 64 KiB worst case under 5 ms | `richtext.parse` |
-| ES-B8 | Measuring a typical message at 600 pt | p50 60 µs | `layout.measure` |
+| ES-B8 | Measuring a typical message at 600 pt; the same with two typeset formulas (W12.6) | p50 60 µs | `layout.measure`, `layout.measure.maths` |
 | ES-B9 | 4000 × 3000 JPEG decoded to 400 px | under 15 ms | `media.decode` |
 | ES-B10 | Coordinator overhead per request (admission, classification; fake transport) | p99 under 50 µs | `net.coordinator` |
 | ES-B11 | App idle CPU with 1,000 rooms, receipts and typing streaming into another room: window frontmost and static / occluded / minimised | under 2% / 0.5% / 0.5%; no Core Animation animation on a layer outside the visible bounds | `app.idleCPU` |
@@ -4281,7 +4324,8 @@ permission.
    check (lint L15) and the agent-role closure check (backbone G3) have already
    run in the build.
 7. Sign inside out: `WebRTC.framework`, then the app (`codesign --force --sign
-   <sha1 from Identity.plist> --identifier <bundle id> --timestamp=none`), no hardened runtime (backbone 1.4). The
+   <sha1 from Identity.plist> --identifier <bundle id> --timestamp=none`), the app with `--options runtime
+   --entitlements Packaging/Fabric.entitlements` (backbone 1.4, CR-W12-88). The
    identity is the owner's Apple Development certificate (Personal Team,
    issued through Xcode, private key in the login keychain), named by its SHA-1
    in `Packaging/Identity.plist` and checked against `security find-identity
@@ -4293,7 +4337,12 @@ permission.
 8. ES: check `codesign --verify --deep --strict`; `codesign -dr -` must contain
    `identifier "<bundle id>"` and `anchor apple generic` and no `cdhash`
    (the stable designated requirement every Keychain ACL and the notification
-   permission depend on, EI K11), otherwise the script fails; the production
+   permission depend on, EI K11), otherwise the script fails; an identity-signed
+   app carries the `runtime` flag and exactly the entitlements of
+   `Packaging/Fabric.entitlements` (plus `get-task-allow` for a `gui`-suite
+   bundle built `--debuggable` for BB-A28, the only bundle that may carry it),
+   and an ad-hoc unit-test bundle's app carries no `runtime` flag (CR-W12-88);
+   the production
    `Info.plist` contains no `OSLogPreferences`; `--audit` builds a separate
    `build/FabricAudit.app` with `OSLogPreferences` (debug and private data
    persisted) for the secrets audit only. The audit bundle has its own bundle
@@ -4644,7 +4693,7 @@ that peer (any but `status`) starts the next sync.
 | Peer | Process | Built from | Commands (ES-owned modules; other owners add `ext_<owner>_*.py`) |
 |------|---------|-----------|------------------------------------------------------------------|
 | nio | `Tests/Peers/nio/peer.py`, hosted by `Tests/Peers/nio/peer_host.py` | matrix-nio 0.26 (vodozemac crypto) | login (users registered by the harness with raw UIA, because nio's `register_with_token` fails on tuwunel), `sync_once` followed by key upload, query and claim (nio's plain sync does none of them), create and join rooms, send text, HTML, encrypted and plain media (with info fields, including the malformed corpus of C93), reactions, edits, redactions, replies with and without legacy fallbacks, display-name changes, `m.call.*` events with arbitrary content (version variants), raw events from a corpus file |
-| aiortc call peer | `Tests/Peers/calls/call_peer.py` | aiortc 1.15 + matrix-nio | a complete independent 1:1 caller and callee: signalling through nio (`m.call.invite`, `answer`, `candidates`, `select_answer`, `reject`, `hangup`, `negotiate`), media through aiortc (440 Hz tone, video frames carrying a frame counter), `expect_video_frames(n)` decoding the counter, `stats`, `glare_invite(at:)`; renegotiation (CR-W14-50): received negotiate offers answered unless expired, `negotiate` sending its own offer (hold `direction`, `add_video`, ICE restart) only in calls it placed (aiortc's later offers keep its own first offer's RTP header extension IDs, so in a call it answered they would reassign Fabric's, which WebRTC refuses), `state` reporting `negotiations_answered` and `remote_directions`, and `configure(describe_streams:)` adding `sdp_stream_metadata` for its `a=msid` streams |
+| aiortc call peer | `Tests/Peers/calls/call_peer.py` | aiortc 1.15 + matrix-nio | a complete independent 1:1 caller and callee: signalling through nio (`m.call.invite`, `answer`, `candidates`, `select_answer`, `reject`, `hangup`, `negotiate`), media through aiortc (440 Hz tone, video frames carrying a frame counter), `expect_video_frames(n)` decoding the counter, `stats`, `glare_invite(at:)`; renegotiation (CR-W14-50): received negotiate offers answered unless expired, `negotiate` sending its own offer (hold `direction`, `add_video`, ICE restart) only in calls it placed (aiortc's later offers keep its own first offer's RTP header extension IDs, so in a call it answered they would reassign Fabric's, which WebRTC refuses), `state` reporting `negotiations_answered` and `remote_directions`, and `configure(describe_streams:)` adding `sdp_stream_metadata` for its `a=msid` streams; an `audio_heard` event once a call received 50 audio frames (CR-W12-88) |
 | vodozemac oracle | `Tests/Peers/vodozemac/oracle.py` | vodozemac 0.10, pycryptodome | EI-owned; ES uses `attachment_encrypt` and `attachment_decrypt` (AES-CTR plus SHA-256 per spec) for the encrypted-media checks |
 
 #### 1.13.3 Fault proxy
@@ -5449,8 +5498,9 @@ from the specification (weaker oracle).
 | ES-S3 | `Info.plist` keys of 1.12 present; no `OSLogPreferences` in the production bundle; icon present; `codesign --verify --deep --strict` passes; the designated requirement contains `anchor apple generic` and the bundle identifier and no `cdhash`; no nested bundle exists |
 | ES-S4 | `app.*` benchmarks (ES-B1 to ES-B6, ES-B11, ES-B13, ES-B14) within budget |
 | ES-S5 | `calls-mic`: a voice call to the aiortc peer with the microphone granted delivers audio energy to aiortc |
-| ES-S6 | PN-P7 `headlessRoleFootprintStaysSmall` and BB-A28 run on the `gui` bundle: `Contents/MacOS/Fabric` with the agent-role argument (started by `launchctl` on a scratch label, as the real job does) against tuwunel stays under 25 MB idle and 40 MB after a 10,000-event catch-up, the dirty memory attributed to WebRTC and the UI frameworks stays under 3 MB (1.1, 1.12.1); ES adds that `NSApp.windows` is empty and the activation policy reads `.prohibited` |
+| ES-S6 | PN-P7 `headlessRoleFootprintStaysSmall` and BB-A28 run on the `gui` bundle: `Contents/MacOS/Fabric` with the agent-role argument (started by `launchctl` on a scratch label, as the real job does) against tuwunel stays under 25 MB idle and 40 MB after a 10,000-event catch-up, the dirty memory attributed to WebRTC and the UI frameworks stays under 3 MB (1.1, 1.12.1); ES adds that `NSApp.windows` is empty and the activation policy reads `.prohibited`. PN-P7 runs on the production signature (`footprint` reads a hardened process); BB-A28 runs on a `gui` bundle signed `bundle.sh --debuggable`, the hardened runtime plus `get-task-allow`, because `heap` reads only the readonly memory of a hardened process without it, and its `heap` and `sample` readings fail unless the tool read the agent (CR-W12-88) |
 | ES-S7 | Optional `gui-automation`: the UI-test bundle drives the real app: sign-in sheet, a mouse-selected room whose list keeps reordering (`mouseSelectedRoomKeepsListUnfrozenAndReorders` end to end), verification sheet, health banners, and `swiftUIFormsPassAccessibilityAudit` (1.10.1) over every SwiftUI form, the forms wave 14 redesigned included (DESIGN.md 5.4 and 5.5: their accessibility tree is empty in process, so the `design` suite's audits cannot reach them; CR-W14-14) |
+| ES-S8 | `bundledAppIsHardenedAndCallsStillWork` (PLAN W12.9, CR-W12-88): the bundle's executable carries the hardened runtime and exactly the entitlements of `Packaging/Fabric.entitlements`; `Fabric --self-test webrtc` passes with `DYLD_INSERT_LIBRARIES` set and the library never loads; `Fabric --self-test media` decodes the bundled ring sound and plays it in a player until the item is ready and the player's time control reads playing; the voice call of ES-S5 connects and the peer hears Fabric's audio |
 
 ### 4.4 Fault-injection tests
 
