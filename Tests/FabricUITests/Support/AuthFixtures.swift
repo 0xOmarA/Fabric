@@ -8,6 +8,10 @@ enum AuthFixtures {
     /// The homeserver of the scenarios.
     static let homeserver = try! HomeserverURL(validating: "https://example.org")
 
+    /// The hosts a validation code may go to on `homeserver`, which declares no identity server and delegates to no
+    /// authorisation server: `example.org` alone.
+    static let hosts = ValidationHosts(homeserver: homeserver, identityServer: nil, issuer: nil)
+
     /// A local-network homeserver over plain `http`.
     static let localHomeserver = try! HomeserverURL(validating: "http://localhost:8008")
 

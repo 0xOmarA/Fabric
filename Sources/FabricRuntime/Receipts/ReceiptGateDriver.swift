@@ -213,26 +213,6 @@ package protocol InstantClock: Sendable {
     func sleep(until deadline: ContinuousClock.Instant) async throws
 }
 
-/// The system's continuous clock.
-///
-/// Deprecated: every new caller takes `TimeSourceInstantClock` over its injected `TimeSource`. It stays only for its
-/// last users (the app's `InterfaceParts`, `AppScene` of the app-role tests and the timeline UI harness) until C-APP
-/// moves them and deletes it; its real-time reading is that package's lint debt.
-package struct SystemInstantClock: InstantClock {
-    /// The clock.
-    package init() {}
-
-    /// `ContinuousClock.now`.
-    package func now() -> ContinuousClock.Instant {
-        ContinuousClock.now
-    }
-
-    /// Sleeps on `ContinuousClock`.
-    package func sleep(until deadline: ContinuousClock.Instant) async throws {
-        try await ContinuousClock().sleep(until: deadline, tolerance: nil)
-    }
-}
-
 /// The continuous clock of a `TimeSource` as an `InstantClock` (backbone 3.7, CR-W6-4): a process whose clocks are
 /// injected (a test host) judges attention facts on the clock its commit contexts read, so a jump of that clock moves
 /// dwell and idle times as it moves every other instant.

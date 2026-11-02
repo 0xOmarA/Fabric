@@ -51,7 +51,7 @@ nonisolated package struct TermsAcceptance: Sendable, Equatable {
 ///
 /// ```swift
 /// let sheet = UIAStageModel()
-/// let session = try await flows.register(username: "ada", password: password, on: server, deviceName: nil, responder: sheet)
+/// let session = try await flows.register(username: "ada", password: password, on: options.validationHosts, deviceName: nil, responder: sheet)
 /// ```
 package final class UIAStageModel: StateModel<UIAStageState>, UIAResponder {
     /// The suspended exchange, resumed by the user's answer.
@@ -128,10 +128,10 @@ package final class UIAStageModel: StateModel<UIAStageState>, UIAResponder {
         answer(.phoneNumber(try PhoneNumber(country: country, number: number)))
     }
 
-    /// Answers the phone stage with the code of the text message, passed on as typed apart from surrounding
-    /// white space.
-    package func submitPhoneCode(_ code: String) {
-        answer(.phoneCode(code.trimmingCharacters(in: .whitespacesAndNewlines)))
+    /// Answers the phone stage with the code of the text message, passed on exactly as typed like every validation
+    /// code (`ValidationCode`). An empty code, or one longer than 255 code points, throws and leaves the stage waiting.
+    package func submitPhoneCode(_ code: String) throws(ValidationCodeError) {
+        answer(.phoneCode(try ValidationCode(code)))
     }
 
     /// Reports that the user followed the text message (a server that validates the number on its own).

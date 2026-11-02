@@ -9,8 +9,8 @@ import Synchronization
 enum BackendCall: Equatable {
     /// Discovery of this input.
     case discover(DiscoveryInput)
-    /// A password sign-in of this user.
-    case password(String)
+    /// A password sign-in with this identifier.
+    case password(UserIdentifier)
     /// A single sign-on sign-in with this provider.
     case singleSignOn(SSOProvider)
     /// An OAuth authorisation with this intent.
@@ -25,6 +25,16 @@ enum BackendCall: Equatable {
     case availability(String)
     /// A validity check of this registration token.
     case tokenValidity(String)
+    /// A reset probe, failing at once offline or waiting for the network.
+    case resetProbe(OfflineBehavior)
+    /// A reset link or code request for this contact.
+    case resetRequest(ResetContact)
+    /// A reset code submission of this code text.
+    case resetCode(String)
+    /// A reset to this password text, with this choice for the other sessions.
+    case reset(String, OtherSessions)
+    /// A sign-in with this login token (a code from another device).
+    case loginToken(String)
 }
 
 /// A sign-in backend whose every answer the test scripts, and which records what it was asked.
@@ -49,6 +59,18 @@ final class ScriptedSignInBackend: SignInBackend, Sendable {
         var availability: @Sendable () async throws(NetworkFailure) -> Bool = { true }
         /// The registration-token validity check, given the token.
         var tokenValidity: @Sendable (String) async throws(NetworkFailure) -> Bool = { _ in true }
+        /// The reset probe's answer, given how it behaves offline; no link by default.
+        var resetProbe: @Sendable (OfflineBehavior) async -> ResetProbeAnswer = { _ in .notOffered }
+        /// The reset link or code request, given the contact and the hosts.
+        var resetRequest: @Sendable (ResetContact, ValidationHosts) async throws(NetworkFailure) -> PasswordResetRequest = { _, _ in
+            .notOffered
+        }
+        /// The reset code submission.
+        var resetCode: @Sendable (PasswordResetSession) async throws(NetworkFailure) -> TokenSubmission = { _ in .wrongCode }
+        /// The reset, given the session it was asked with.
+        var reset: @Sendable (PasswordResetSession) async throws(NetworkFailure) -> PasswordResetOutcome = { _ in .notOffered }
+        /// The sign-in with a login token, given the token.
+        var loginToken: @Sendable (String) async throws(SignInFailure) -> SignedInSession = { _ in throw .wrongCredentials }
 
         /// A script that answers every call with a failure.
         init() {}
@@ -58,6 +80,11 @@ final class ScriptedSignInBackend: SignInBackend, Sendable {
     private let script: Script
     /// The calls so far.
     private let log = Mutex<[BackendCall]>([])
+    /// The hosts each registration was asked on, in call order, so a test can say exactly which homeserver, identity
+    /// server and issuer a phone stage's code could go to.
+    private let registrationLog = Mutex<[ValidationHosts]>([])
+    /// The count of the calls, which a test waits on (`untilCalls(_:)`).
+    private let arrivals = Arrivals()
 
     /// A backend answering by `script`.
     init(_ script: Script) {
@@ -69,9 +96,26 @@ final class ScriptedSignInBackend: SignInBackend, Sendable {
         log.withLock { $0 }
     }
 
+    /// The hosts of each registration so far, in order.
+    var registrationHosts: [ValidationHosts] {
+        registrationLog.withLock { $0 }
+    }
+
+    /// Returns once the backend received at least `count` calls (an event, never a poll), or when the calling task is
+    /// cancelled, so a test races it against the model settling (`StateModel.awaitArrival(_:_:sourceLocation:)`).
+    func untilCalls(_ count: Int) async {
+        await arrivals.until(count)
+    }
+
+    /// Records `call` and counts it.
+    private func record(_ call: BackendCall) {
+        log.withLock { $0.append(call) }
+        arrivals.record()
+    }
+
     /// Records and answers discovery.
     func discover(_ input: DiscoveryInput) async -> DiscoveryOutcome {
-        log.withLock { $0.append(.discover(input)) }
+        record(.discover(input))
         return await script.discovery(input)
     }
 
@@ -79,7 +123,7 @@ final class ScriptedSignInBackend: SignInBackend, Sendable {
     func signIn(user: UserIdentifier, password: Passphrase, on homeserver: HomeserverURL, deviceName: String?) async throws(SignInFailure)
         -> SignedInSession
     {
-        log.withLock { $0.append(.password(Self.name(of: user))) }
+        record(.password(user))
         return try await script.password()
     }
 
@@ -87,7 +131,7 @@ final class ScriptedSignInBackend: SignInBackend, Sendable {
     func signInWithSSO(on homeserver: HomeserverURL, provider: SSOProvider, intent: AuthorizationIntent, deviceName: String?) async throws(SignInFailure)
         -> SignedInSession
     {
-        log.withLock { $0.append(.singleSignOn(provider)) }
+        record(.singleSignOn(provider))
         return try await script.singleSignOn()
     }
 
@@ -95,7 +139,7 @@ final class ScriptedSignInBackend: SignInBackend, Sendable {
     func signInWithOAuth(metadata: AuthServerMetadata, on homeserver: HomeserverURL, intent: AuthorizationIntent) async throws(OAuthFailure)
         -> SignedInSession
     {
-        log.withLock { $0.append(.oauth(intent)) }
+        record(.oauth(intent))
         return try await script.oauth()
     }
 
@@ -103,42 +147,67 @@ final class ScriptedSignInBackend: SignInBackend, Sendable {
     func signInWithDeviceGrant(metadata: AuthServerMetadata, on homeserver: HomeserverURL, presenter: any DeviceGrantPresenter) async throws(OAuthFailure)
         -> SignedInSession
     {
-        log.withLock { $0.append(.deviceGrant) }
+        record(.deviceGrant)
         return try await script.deviceGrant(presenter)
     }
 
     /// Records and answers a guest registration.
     func signInAsGuest(on homeserver: HomeserverURL, deviceName: String?) async throws(SignInFailure) -> GuestSession {
-        log.withLock { $0.append(.guest) }
+        record(.guest)
         return try await script.guest()
     }
 
-    /// Records and answers a registration.
-    func register(username: String, password: Passphrase, on homeserver: HomeserverURL, deviceName: String?, responder: any UIAResponder)
+    /// Records the registration with its hosts and answers it.
+    func register(username: String, password: StrongPassword, on hosts: ValidationHosts, deviceName: String?, responder: any UIAResponder)
         async throws(SignInFailure) -> SignedInSession
     {
-        log.withLock { $0.append(.register(username)) }
+        registrationLog.withLock { $0.append(hosts) }
+        record(.register(username))
         return try await script.register(responder)
     }
 
     /// Records and answers an availability check.
     func usernameIsAvailable(_ username: String, on homeserver: HomeserverURL) async throws(NetworkFailure) -> Bool {
-        log.withLock { $0.append(.availability(username)) }
+        record(.availability(username))
         return try await script.availability()
     }
 
     /// Records and answers a registration-token validity check.
     func registrationTokenIsValid(_ token: String, on homeserver: HomeserverURL) async throws(NetworkFailure) -> Bool {
-        log.withLock { $0.append(.tokenValidity(token)) }
+        record(.tokenValidity(token))
         return try await script.tokenValidity(token)
     }
 
-    /// The text of a user identifier.
-    private static func name(of user: UserIdentifier) -> String {
-        if case .user(let name) = user {
-            return name
-        }
-        return ""
+    /// Records and answers a reset probe.
+    func probePasswordReset(on homeserver: HomeserverURL, whenOffline: OfflineBehavior) async -> ResetProbeAnswer {
+        record(.resetProbe(whenOffline))
+        return await script.resetProbe(whenOffline)
+    }
+
+    /// Records and answers a reset link or code request.
+    func requestPasswordReset(_ contact: ResetContact, hosts: ValidationHosts) async throws(NetworkFailure) -> PasswordResetRequest {
+        record(.resetRequest(contact))
+        return try await script.resetRequest(contact, hosts)
+    }
+
+    /// Records and answers a reset code submission.
+    func submitPasswordResetCode(_ code: ValidationCode, for session: PasswordResetSession) async throws(NetworkFailure) -> TokenSubmission {
+        record(.resetCode(code.revealForSubmission()))
+        return try await script.resetCode(session)
+    }
+
+    /// Records and answers a reset.
+    func resetPassword(_ session: PasswordResetSession, to newPassword: StrongPassword, otherSessions: OtherSessions) async throws(NetworkFailure)
+        -> PasswordResetOutcome
+    {
+        record(.reset(newPassword.passphrase.revealForAuthentication(), otherSessions))
+        return try await script.reset(session)
+    }
+
+    /// Records and answers a sign-in with a login token.
+    func signIn(loginToken: String, on homeserver: HomeserverURL, deviceName: String?) async throws(SignInFailure) -> SignedInSession {
+        record(.loginToken(loginToken))
+        return try await script.loginToken(loginToken)
     }
 }
 

@@ -14356,17 +14356,20 @@ password fields is probed like any other, because the password it resets is the 
   probe rule allows. The UIA rule asks only that the first request leave out `auth`, not the endpoint's own fields,
   and `password_management.yaml` requires `new_password`, so the body is `{"new_password": "…"}` and never `{}`: a
   server that checks the body before the UIA step (the ruma-based Conduit, conduwuit and tuwunel do) would answer `{}`
-  with a 400 and hide a reset it offers. The placeholder is 32 random characters made for each probe with
-  `SecRandomCopyBytes`, holding upper- and lower-case letters, digits and a symbol, so a server that checks strength
-  first finds it strong. It can never take effect: a request with neither an access token nor `auth` names no account,
+  with a 400 and hide a reset it offers. The placeholder is 32 random characters made for each probe with the system's
+  cryptographic generator (`SystemRandomNumberGenerator`, as for every other secret Fabric makes; CR-W5-15), holding
+  upper- and lower-case letters, digits and a symbol, so a server that checks strength first finds it strong. It can never take effect: a request with neither an access token nor `auth` names no account,
   and the spec has a UIA request without `auth` never succeed. It is never stored, logged or reused. A 401 whose
-  `flows` hold an `m.login.email.identity` or `m.login.msisdn` stage draws Forgot Password?, and the media those
-  stages name decide what the reset page accepts. A 401 whose flows hold neither, a 401 with no `flows` (tuwunel
+  `flows` hold an `m.login.email.identity` or `m.login.msisdn` stage as a flow of its own (the reset answers that one
+  stage, so a flow that also wants another stage cannot be finished; CR-W5-15) draws Forgot Password?, and the media
+  those stages name decide what the reset page accepts. A 401 whose flows hold neither, a 401 with no `flows` (tuwunel
   answers `M_MISSING_TOKEN` this way), a 403, a 2xx or any other 4xx draws no link, and no reset request is ever sent.
   A 400 with `M_BAD_JSON`, `M_NOT_JSON`, `M_MISSING_PARAM` or `M_WEAK_PASSWORD` also draws no link and is logged as a
   fault, since the body matches the schema and such an answer means the probe, not the server, is wrong. A temporary
-  answer follows the probe rule. The probe is headless: W5.3's reset repair adds it to `SignInOptions` (4.4), and
-  W14.11 only reads the result.
+  answer follows the probe rule. The probe is headless (CR-W5-15: EI's `PasswordReset.probe` sends it, `SignInModel`
+  waits for it, bounds it and retries it, and `SignInOptions.passwordReset` is `PasswordResetAvailability`:
+  `notOffered`, `checking` (the disabled link with "Checking with example.org…"), `didNotAnswer` or `offered` with the
+  media, which `PasswordResetModel.media` repeats for the reset page), and W14.11 only reads the result.
 - When a definitive answer drew no link and the server then refuses a password on this page, a second line in 13 pt
   `metaText` sits in Forgot Password?'s place, right-aligned under the refusal sentence: "To reset your password,
   contact example.org's administrator." (owner decision 15's short explanation, since a user who forgot the password
@@ -18972,7 +18975,7 @@ What changes from W14.2's harness, and what happens to its tests:
 | W14.2 | Revision 3 | Tests |
 |-------|------------|-------|
 | tuwunel behind the Python fault proxy; nio peers; the fixture HTTP server for previews | `MemoryHomeserver` worlds; `InProcessPeer`s; preview answers from fixture bytes; `StartedProcess`, `ReservedServerSlots` and `CorpusFixtureServer` retire | `renderRunStopsEveryProcessItStarted` and `...WhenTheBodyFails` are deleted (no process starts); `designSceneEndsQuiescent` is new |
-| `time: .system`, `SystemInstantClock`, `eventually` and `eventuallyFinds` | one `ManualTimeSource`; event waits | every scene test is rewritten under a new name: `todaysWindowRendersTheCorpusConversationsWithAuditsAndPacket` becomes `mainWindowRendersTheCorpusWithAuditsAndPacket`; `contrastSamplerFlagsTheDarkModeTextBugInTodaysTranscript` becomes `contrastSamplerFlagsDarkTextOnTheDarkCard`; `deniedPresenterSceneShowsTheNotificationsBanner` becomes `deniedPresenterSelectsTheNotificationsLine`; `standardSceneShowsNeitherHealthTierOfRowNineteen` becomes `healthySceneShowsNoHealthLineOrBanner` |
+| `time: .system`, a real-time instant clock, `eventually` and `eventuallyFinds` | one `ManualTimeSource`; event waits | every scene test is rewritten under a new name: `todaysWindowRendersTheCorpusConversationsWithAuditsAndPacket` becomes `mainWindowRendersTheCorpusWithAuditsAndPacket`; `contrastSamplerFlagsTheDarkModeTextBugInTodaysTranscript` becomes `contrastSamplerFlagsDarkTextOnTheDarkCard`; `deniedPresenterSceneShowsTheNotificationsBanner` becomes `deniedPresenterSelectsTheNotificationsLine`; `standardSceneShowsNeitherHealthTierOfRowNineteen` becomes `healthySceneShowsNoHealthLineOrBanner` |
 | Row 19's full disk on a 64 MB disk image (`DesignDiskImages`, `OpenVolumeFiles`, `DiskImage`) | a TestVFS `diskFull` fault on the account store | `diskImageSceneShowsTheStorageBannerOnceItsDiskFills` is deleted with its verdict line, replaced by U-APP-SCENE's `fullDiskWhileSyncingSelectsTheStorageBannerUntilASegmentCommits` and the render `storageBannerRowRendersFromInjectedFullDiskHealth`; the disk-image tests (`DesignDiskImagesTests`, `DiskRemainderTests`, `OpenVolumeFilesTests`) are deleted with the images |
 | Owner's Messages captures in `.build/design-refs/owner/`; `ReferenceMapping` of capture numbers | Slack captures, the approved renders and the mapping of 5.6 | `criticPacketNeverIncludesOwnerCapturesInTheRepository` becomes `criticPacketNeverIncludesReferencesInTheRepository` |
 | The audits over hand-made sidecars | the same audits with revision 3's rules (5.5) | each audit's flag test is extended to plant revision 3's mistakes and keeps its name: `glassAuditFlagsGlassInContent`, `colourAuditFlagsColoursWithoutARoleAndRedOutsideFailure`, `customViewAuditFlagsUnlistedViews`, `symbolAuditFlagsSymbolsOutsideTheTable`, `symbolTableMatchesDesignSectionTwoEight`, `featureAuditFlagsExcludedItems`, `featureAuditFlagsMenuItemsWithoutATraceRow`, `featureAuditAllowsTheMicrophoneOnlyInCalls`, `contrastSamplerFlagsTheDarkModeTextBug`, `contrastSamplerExemptsOnlyD24`, `keyViewLoopAuditFlagsUnreachableControlsAndOpenLoops`, `motionAuditFlagsMissingMotionWithReduceMotionOff`, `motionRecorderSeesOnlyOpacityUnderReduceMotion`, `rendersAreSRGBAndWindowsNeverShow`, `sidecarRecordsFramesColoursAndLabels`, `renderOfTodaysWindowIsNotBlank` |
