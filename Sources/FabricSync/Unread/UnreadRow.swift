@@ -4,8 +4,10 @@ package import FabricStore
 /// One `room_unread` row as the projection writes it and readers decode it (DC 3.5, 11.3).
 ///
 /// The row stores counts and the kinds of uncertainty, not the gap IDs: `certainty` is a bitset of
-/// `CertaintyFlag` with the number of undecryptable counted events above it (`StoredCertainty`). Readers that
-/// need the gaps themselves resolve them from the timeline (`UnreadRead`).
+/// `CertaintyFlag` with the number of undecryptable counted events above it and, for a timeline row with a gap, the
+/// oldest gap after the read position above that (`StoredCertainty`). Readers that need the gaps themselves resolve
+/// them from the timeline (`UnreadRead`); the projection keeps the oldest one so a later transaction can tell, by one
+/// seek of that gap, that the row still has a gap without finding the read position again (DC 11.4).
 package struct UnreadRow: Sendable, Equatable {
     /// The scope the row covers.
     package let scope: UnreadScope
@@ -15,24 +17,32 @@ package struct UnreadRow: Sendable, Equatable {
     let flags: Set<CertaintyFlag>
     /// The room's `m.marked_unread` flag, copied onto every row of the room.
     package let markedUnread: MarkedUnread
+    /// The oldest gap of main after the read position the counts were computed from (after the receipt and join
+    /// terms for a row over the cap, whose walk stopped before the position), when the row has the `gap` flag and the
+    /// gap's ID fits the stored column; `nil` on the room total and on rows a build before it wrote.
+    let firstGap: GapID?
 
     /// A row from its parts.
-    init(scope: UnreadScope, tally: ScopeTally, flags: Set<CertaintyFlag>, markedUnread: MarkedUnread) {
+    init(scope: UnreadScope, tally: ScopeTally, flags: Set<CertaintyFlag>, markedUnread: MarkedUnread, firstGap: GapID?) {
         self.scope = scope
         self.tally = tally
         self.flags = flags
         self.markedUnread = markedUnread
-    }
-
-    /// Whether events added at the live end can be added to the row as stored: no gap and no unloaded own
-    /// receipt, whose resolution needs a recount (the cap and undecryptable events are kept by adding).
-    var isCertainBesidesCap: Bool {
-        flags.isDisjoint(with: [.gap, .ownReceiptUnknown])
+        self.firstGap = flags.contains(.gap) ? firstGap.flatMap(StoredCertainty.storable) : nil
     }
 
     /// The same row with another marked-unread flag.
     func marked(_ flag: MarkedUnread) -> UnreadRow {
-        UnreadRow(scope: scope, tally: tally, flags: flags, markedUnread: flag)
+        UnreadRow(scope: scope, tally: tally, flags: flags, markedUnread: flag, firstGap: firstGap)
+    }
+
+    /// The same row after a gap was appended at the live end, after every read position: a row without a gap now has
+    /// this one as its oldest; a row with one keeps its older gap.
+    func appending(_ gap: GapID) -> UnreadRow {
+        guard !flags.contains(.gap) else {
+            return self
+        }
+        return UnreadRow(scope: scope, tally: tally, flags: flags.union([.gap]), markedUnread: markedUnread, firstGap: gap)
     }
 
     /// The domain counts, with the gaps that lie after the scope's read position.
@@ -59,18 +69,20 @@ package struct UnreadRow: Sendable, Equatable {
 
     /// What the projection audit compares. Over the cap, notify, highlight and the undecryptable count are
     /// lower bounds whose values depend on the order the events arrived in (the incremental path keeps adding
-    /// to them, a rescan counts only the newest 1,000), so only the facts every path agrees on are digested.
+    /// to them, a rescan counts only the newest 1,000), so only the facts every path agrees on are digested; the
+    /// oldest gap of a row over the cap is left out too, since the rescan finds it after the receipt and join terms
+    /// while a row that reached the cap by adding keeps the one after its whole position.
     func digest(into digester: inout ProjectionDigester) {
         digester.add(scope.code.rawValue)
         digester.add(scope.rootValue)
         digester.add(Int64(tally.unread))
         digester.add(markedUnread.rawValue)
         if flags.contains(.capped) {
-            digester.add(StoredCertainty(flags: flags.subtracting([.undecryptable]), undecryptable: 0).value)
+            digester.add(StoredCertainty(flags: flags.subtracting([.undecryptable]), undecryptable: 0, firstGap: nil).value)
         } else {
             digester.add(Int64(tally.notify))
             digester.add(Int64(tally.highlight))
-            digester.add(StoredCertainty(flags: flags, undecryptable: tally.undecryptable).value)
+            digester.add(StoredCertainty(flags: flags, undecryptable: tally.undecryptable, firstGap: firstGap).value)
         }
     }
 }
@@ -89,8 +101,10 @@ enum CertaintyFlag: Int64, Sendable, Hashable, CaseIterable {
     case capped = 16
 }
 
-/// The encoding of `room_unread.certainty`: the flags in the low byte and the undecryptable count above it,
-/// so `0` still means exact (DC 3.5). The count saturates at 2^24 - 1.
+/// The encoding of `room_unread.certainty`: the flags in the low byte, the undecryptable count in the next three
+/// bytes and the row's oldest gap after its read position in bits 32 to 62, so `0` still means exact and the value
+/// stays positive (DC 3.5). The count saturates at 2^24 - 1; a gap ID of 2^31 or more is not stored (the row then
+/// counts as one whose gap is unknown). A build before the gap bits reads the flags and the count unchanged.
 struct StoredCertainty: Sendable, Equatable {
     /// The stored integer.
     let value: Int64
@@ -99,12 +113,20 @@ struct StoredCertainty: Sendable, Equatable {
     private static let flagMask: Int64 = 0xFF
     /// The largest undecryptable count stored.
     private static let maximumCount: Int64 = 0xFF_FFFF
+    /// The largest gap ID stored.
+    private static let maximumGap: Int64 = 0x7FFF_FFFF
 
-    /// The encoding of `flags` and `undecryptable`.
-    init(flags: Set<CertaintyFlag>, undecryptable: Int) {
+    /// The encoding of `flags`, `undecryptable` and `firstGap`.
+    init(flags: Set<CertaintyFlag>, undecryptable: Int, firstGap: GapID?) {
         let bits = flags.reduce(Int64(0)) { $0 | $1.rawValue }
         let count = min(Int64(clamping: undecryptable), Self.maximumCount)
-        value = bits | (count << 8)
+        let gap = firstGap.flatMap(Self.storable)?.value ?? 0
+        value = bits | (count << 8) | (gap << 32)
+    }
+
+    /// `gap` when its ID fits the stored bits.
+    static func storable(_ gap: GapID) -> GapID? {
+        gap.value <= maximumGap ? gap : nil
     }
 
     /// A stored integer.
@@ -124,6 +146,9 @@ struct StoredCertainty: Sendable, Equatable {
 
     /// The undecryptable count.
     var undecryptable: Int { Int(truncatingIfNeeded: (value >> 8) & Self.maximumCount) }
+
+    /// The oldest gap after the read position, when stored.
+    var firstGap: GapID? { try? GapID((value >> 32) & Self.maximumGap) }
 }
 
 /// Persisted parts of a scope.
@@ -163,6 +188,8 @@ struct StoredUnreadRow: Sendable, Equatable, SQLRowDecodable {
         let tally = ScopeTally(
             unread: Int(try cursor.int64(2)), notify: Int(try cursor.int64(3)), highlight: Int(try cursor.int64(4)),
             undecryptable: certainty.undecryptable)
-        row = UnreadRow(scope: scope, tally: tally, flags: try certainty.flags(), markedUnread: try cursor.code(MarkedUnread.self, 6))
+        row = UnreadRow(
+            scope: scope, tally: tally, flags: try certainty.flags(), markedUnread: try cursor.code(MarkedUnread.self, 6),
+            firstGap: certainty.firstGap)
     }
 }

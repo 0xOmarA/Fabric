@@ -13,19 +13,22 @@
 package enum SyncModule: SchemaModule {
     /// `sync`.
     package static let id = SchemaModuleID.sync
-    /// Version 5: version 4 with the accepted third-party invitation tokens of each room (`accepted_invite_token`,
-    /// DC 9.9). Version 4 added the status message of the user's presence choice (`presence_outbox.status`, DC 12.1).
+    /// Version 6: version 5 with the indexes `room_summary_successor` and `timeline_gap_sequence`, so the room list
+    /// finds the predecessors of a changed room and the unread counts the gaps of one sequence without reading a row
+    /// per stored room (Law 11, DC 4.1). Version 5 added the accepted third-party invitation tokens of each room
+    /// (`accepted_invite_token`, DC 9.9). Version 4 added the status message of the user's presence choice (`presence_outbox.status`, DC 12.1).
     /// Version 3 added the rooms held after a removal or a ban (`held_room`), the index of user tags (`room_user_tag`),
     /// and the room-list sort key that carries the tag's `order` after the section (DC 10.5), whose rewrite
     /// `room_list_rekey` drives.
-    package static let currentVersion = SchemaVersion.fifth
-    /// Every build reads version 5: an older build reads `room_list_entry` only in `sort_key` order, which version 3's
+    package static let currentVersion = SchemaVersion.sixth
+    /// Every build reads version 6: an older build reads `room_list_entry` only in `sort_key` order, which version 3's
     /// layout keeps a total order, never queries the new tables, and reads `presence_outbox` by named columns.
     package static let minReaderBuild = BuildFloor.anyBuild
-    /// Every build writes version 5: an older build writing a 25-byte key beside 34-byte ones is overwritten by the
+    /// Every build writes version 6: an older build writing a 25-byte key beside 34-byte ones is overwritten by the
     /// next commit of the room under this build, keys of two layouts never compare equal, a presence choice an older
-    /// build records leaves `status` as the user last set it, and a token an older build does not record is recorded
-    /// again by the next member event that carries it (every join's state block does).
+    /// build records leaves `status` as the user last set it, a token an older build does not record is recorded
+    /// again by the next member event that carries it (every join's state block does), and SQLite keeps version 6's
+    /// indexes for any build's writes.
     package static let minWriterBuild = BuildFloor.anyBuild
     /// The tables of DC 3.2 to 3.5, in section order.
     package static let creation: [StaticString] =
@@ -38,7 +41,9 @@ package enum SyncModule: SchemaModule {
     /// row (a choice made before it carried no status message; schema only, DC 12.1). Version 4 to 5:
     /// `accepted_invite_token`, filled from the stored member events that name a third-party invitation (their
     /// content and `unsigned.prev_content`), so an invitation accepted before the upgrade is not listed as pending
-    /// (DC 9.9); the byte search keeps the step to one pass over `event` that parses only those events.
+    /// (DC 9.9); the byte search keeps the step to one pass over `event` that parses only those events. Version 5 to 6:
+    /// the two indexes, built from `room_summary` (one row per room) and `timeline_gap` (a few rows per room), whose
+    /// rows they only index (schema only).
     package static let steps: [MigrationStep] = [
         MigrationStep(
             from: .first,
@@ -113,6 +118,13 @@ package enum SyncModule: SchemaModule {
                 ) WHERE typeof(token) = 'text'
                 ON CONFLICT (room_nid, token) DO NOTHING
                 """,
+            ],
+            followUp: .schemaOnly),
+        MigrationStep(
+            from: .fifth,
+            statements: [
+                "CREATE INDEX room_summary_successor ON room_summary (successor_nid) WHERE successor_nid IS NOT NULL",
+                "CREATE INDEX timeline_gap_sequence ON timeline_gap (sequence_id)",
             ],
             followUp: .schemaOnly),
     ]

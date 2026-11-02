@@ -9,8 +9,11 @@ internal import FabricStore
 ///   a row are counted again (positions only move forward, so a thread without a row stays at zero);
 /// - an own message was placed: its scope is counted again;
 /// - a placed event was decrypted or redacted, or moved into a thread: its scopes are counted again;
-/// - a row with a gap or an unloaded own receipt sees a timeline change: that scope is counted again;
-/// - other events placed at the live end in this transaction are classified and added to their scope;
+/// - a row that cannot take a delta (`AddableRows`: its oldest gap after the position is gone, or its unloaded own
+///   receipt's flag or the server's floor may change) sees a timeline change: that scope is counted again;
+/// - other events placed at the live end in this transaction are classified and added to their scope, a row with a
+///   gap or an unloaded own receipt included; a gap appended with them (a limited batch) lies after every read
+///   position, so every row not counted again gets the `gap` flag;
 /// - an event placed elsewhere (a page, a fold), a coarse mark, a write of the room's `m.tag` (which decides
 ///   whether its server notices count, DC 9.9), a write of the room's own member state key (where the join term
 ///   starts: a member list naming a join a page placed earlier moves every position with no event placed) or a
@@ -55,15 +58,25 @@ struct RoomCountUpdate {
             case .interned(let user): user
             case .notInterned: nil
             }
-        let plan = try RoomCountPlan(marks: marks, room: nid, rows: timelines, pending: pending.value, own: own, account: projection.account)
-            .decide(in: txn)
-        guard case .incremental(let scopes, let appends) = plan else {
+        let timelineChanged = marks.levels.contains(.timeline) || !marks.timelineEvents.isEmpty
+        let addable = timelineChanged ? try AddableRows.scopes(of: timelines, room: nid, in: txn) : []
+        let plan = try RoomCountPlan(
+            marks: marks, room: nid, rows: timelines, addable: addable, pending: pending.value, own: own, account: projection.account
+        ).decide(in: txn)
+        guard case .incremental(let incremental) = plan else {
             try projection.rebuildRoom(room, in: &txn)
             return
         }
+        let scopes = incremental.rescan
+        let appends = incremental.appends
         let marked = marks.levels.contains(.accountData) ? try MarkedUnreadFlag.read(room: nid, in: txn) : storedMain.markedUnread
         var rows = timelines.mapValues { $0.marked(marked) }
-        switch Self.need(rescan: scopes, appends: appends, rows: rows) {
+        if let gap = incremental.appendedGap {
+            for (scope, row) in rows where !scopes.contains(scope) {
+                rows[scope] = row.appending(gap)
+            }
+        }
+        switch Self.need(rescan: scopes, appends: appends, addable: addable) {
         case .nothing:
             break
         case .classification:
@@ -84,7 +97,7 @@ struct RoomCountUpdate {
                 rows[scope] = try counter.count(scope, marked: marked, in: txn)
             }
             for (scope, events) in appends.sorted(by: { $0.key < $1.key }) where !scopes.contains(scope) {
-                guard let row = rows[scope], row.isCertainBesidesCap else {
+                guard let row = rows[scope], addable.contains(scope) else {
                     rows[scope] = try counter.count(scope, marked: marked, in: txn)
                     continue
                 }
@@ -104,11 +117,11 @@ struct RoomCountUpdate {
     }
 
     /// What the update has to read: nothing, the push context for adding events, or everything a recount needs
-    /// (a rescan, or an added event whose scope has no row or an uncertain one).
-    private static func need(rescan: Set<TimelineScope>, appends: [TimelineScope: [ScopeEvent]], rows: [TimelineScope: UnreadRow])
+    /// (a rescan, or an added event whose scope has no row or one that cannot take a delta).
+    private static func need(rescan: Set<TimelineScope>, appends: [TimelineScope: [ScopeEvent]], addable: Set<TimelineScope>)
         -> CountingNeed
     {
-        let addsToUncertain = appends.keys.contains { scope in !(rows[scope]?.isCertainBesidesCap ?? false) }
+        let addsToUncertain = appends.keys.contains { !addable.contains($0) }
         switch (rescan.isEmpty && !addsToUncertain, appends.isEmpty) {
         case (false, _): return .counting
         case (true, true): return .nothing
@@ -116,7 +129,8 @@ struct RoomCountUpdate {
         }
     }
 
-    /// `events` added to `row`, a row whose only possible uncertainty is the cap or undecryptable events.
+    /// `events` added to `row`, a row that takes deltas (`AddableRows`): its gap and unloaded-receipt flags hold as
+    /// they are, and the cap and undecryptable events are kept by adding.
     private func added(_ events: [ScopeEvent], to row: UnreadRow, rules: UnreadRules, in txn: borrowing WriteTransaction)
         throws(StoreFailure) -> UnreadRow
     {
@@ -136,7 +150,7 @@ struct RoomCountUpdate {
         if tally.undecryptable > 0 {
             flags.insert(.undecryptable)
         }
-        return UnreadRow(scope: row.scope, tally: tally, flags: flags, markedUnread: row.markedUnread)
+        return UnreadRow(scope: row.scope, tally: tally, flags: flags, markedUnread: row.markedUnread, firstGap: row.firstGap)
     }
 
     /// Writes the rows that changed, drops thread rows that count nothing, and writes the total.
@@ -178,8 +192,19 @@ enum CountingNeed {
 
 /// What one room's update does.
 enum ScopePlan {
-    /// Count `rescan` again and add `appends` to the other scopes.
-    case incremental(rescan: Set<TimelineScope>, appends: [TimelineScope: [ScopeEvent]])
+    /// Count some scopes again and add events to the others.
+    case incremental(IncrementalPlan)
     /// Rebuild the room.
     case rebuild
+}
+
+/// The incremental update of one room.
+struct IncrementalPlan {
+    /// The scopes counted again.
+    let rescan: Set<TimelineScope>
+    /// The events placed at the live end, by scope, added to the scopes not counted again.
+    let appends: [TimelineScope: [ScopeEvent]]
+    /// The oldest gap appended at the live end with them, which every row not counted again now has after its
+    /// position.
+    let appendedGap: GapID?
 }

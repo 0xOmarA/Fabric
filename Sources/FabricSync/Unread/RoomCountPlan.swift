@@ -7,6 +7,9 @@ internal import FabricStore
 /// Events placed by this transaction are found from their marks in one statement each, which also says
 /// whether they sit in the room's main sequence; one more statement checks that nothing older lies after the
 /// oldest of them, so the batch was appended at the live end. Events placed anywhere else rebuild the room.
+///
+/// Nothing here reads the room's run of unread events: a timeline change counts a row again only when the row
+/// cannot take the change as a delta (`AddableRows`), so a new event costs the same at 10 and at 10,000 unread.
 struct RoomCountPlan {
     /// The room's marks.
     let marks: RoomMarks
@@ -14,6 +17,8 @@ struct RoomCountPlan {
     let room: RoomNid
     /// The room's stored timeline rows.
     let rows: [TimelineScope: UnreadRow]
+    /// The scopes whose stored rows take events appended at the live end as deltas.
+    let addable: Set<TimelineScope>
     /// The commit being built.
     let pending: Int64
     /// The account's user, when interned.
@@ -37,16 +42,17 @@ struct RoomCountPlan {
             }
         }
         if marks.levels.contains(.timeline) || !marks.timelineEvents.isEmpty {
-            scopes.formUnion(rows.filter { !$0.value.isCertainBesidesCap }.keys)
+            scopes.formUnion(rowedScopes.subtracting(addable))
         }
         var appends: [TimelineScope: [ScopeEvent]] = [:]
+        var appendedGap: GapID?
         let placed = try placedEvents(in: txn)
         if let oldest = placed.events.min(by: { $0.key < $1.key }), let main = placed.main {
             guard case .atLiveEnd(let appended) = try LiveEndTail.check(main: main, from: oldest.key, pending: pending, in: txn) else {
                 return .rebuild
             }
-            if appended == .withGap {
-                scopes.formUnion(rowedScopes)
+            if case .withGap(let gap) = appended {
+                appendedGap = gap
             }
             for event in placed.events {
                 switch (event.sender == own, event.category) {
@@ -71,7 +77,7 @@ struct RoomCountPlan {
                 scopes.formUnion([.main, .thread(root: root)])
             }
         }
-        return .incremental(rescan: scopes, appends: appends)
+        return .incremental(IncrementalPlan(rescan: scopes, appends: appends, appendedGap: appendedGap))
     }
 
     /// Whether this transaction wrote the room's own member state key. The join term starts at that key's event
@@ -140,7 +146,7 @@ private struct PlacedEvents {
 /// Checks that a transaction's placements were appended at the live end of a main sequence.
 enum LiveEndTail {
     /// Whether every item from `key` (the oldest placed event) to the end was inserted by this transaction,
-    /// and whether a gap is among them or right before them (the gap a limited batch records before its first
+    /// and the oldest gap among them or right before them (the gap a limited batch records before its first
     /// event, DC 7.3 step 4).
     static func check(main: SequenceID, from key: OrderKey, pending: Int64, in txn: borrowing WriteTransaction)
         throws(StoreFailure) -> TailPlacement
@@ -149,8 +155,10 @@ enum LiveEndTail {
         guard items.dropFirst().allSatisfy({ $0.insertedCommit == pending }) else {
             return .elsewhere
         }
-        let appendedGap = items.contains { $0.kind == .gap && $0.insertedCommit == pending }
-        return .atLiveEnd(appendedGap ? .withGap : .eventsOnly)
+        guard let gap = items.first(where: { $0.insertedCommit == pending && $0.gap != nil })?.gap else {
+            return .atLiveEnd(.eventsOnly)
+        }
+        return .atLiveEnd(.withGap(gap))
     }
 }
 
@@ -166,8 +174,8 @@ enum TailPlacement {
 enum AppendedItems: Equatable {
     /// Events only.
     case eventsOnly
-    /// A gap too (a limited batch).
-    case withGap
+    /// A gap too (a limited batch): the oldest one appended.
+    case withGap(GapID)
 }
 
 /// One placed event by ID within a room, with its slot's sequence and role.
@@ -231,7 +239,7 @@ enum TailItemsQuery: StoreQuery {
     /// The SQL.
     var sql: StaticString {
         """
-        SELECT kind, inserted_commit FROM timeline_item
+        SELECT kind, inserted_commit, gap_id FROM timeline_item
         WHERE sequence_id = ?1
           AND order_key >= coalesce((SELECT max(order_key) FROM timeline_item WHERE sequence_id = ?1 AND order_key < ?2), ?2)
         ORDER BY order_key
@@ -249,11 +257,14 @@ struct TailItemRow: Sendable, SQLRowDecodable {
     let kind: ItemKind
     /// The commit that inserted it.
     let insertedCommit: Int64
+    /// The gap a gap item holds.
+    let gap: GapID?
 
-    /// Decodes `kind, inserted_commit`.
+    /// Decodes `kind, inserted_commit, gap_id`.
     init(row: borrowing RowCursor) throws(StoreFailure) {
         kind = try row.code(ItemKind.self, 0)
         insertedCommit = try row.int64(1)
+        gap = kind == .gap ? try row.gapID(2) : nil
     }
 }
 

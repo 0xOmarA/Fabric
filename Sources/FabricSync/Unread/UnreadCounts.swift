@@ -11,10 +11,12 @@ internal import FabricWork
 /// input (`othersReceipts`), so a busy room's receipt traffic never runs it (attack R1-P5).
 ///
 /// `apply` is incremental (DC 11.4). Events placed at the live end of a scope whose read position did not
-/// move are classified and added (O(k)). A scope whose position may have moved (an own receipt, an own
-/// message, the own join), whose events changed (a late decryption, a redaction, a thread assignment that
-/// moved an event) or whose row is uncertain (a gap, an unloaded own receipt) is counted again from its read
-/// position, bounded by the 1,000-event cap; events placed anywhere but the live end, and a write of the room's
+/// move are classified and added (O(k)), also to a row with a gap or an unloaded own receipt while its flags still
+/// hold (`AddableRows`), and a gap appended with them flags every such row; so a new event costs the same whatever
+/// the room's unread count. A scope whose position may have moved (an own receipt, an own message, the own join),
+/// whose events changed (a late decryption, a redaction, a thread assignment that moved an event) or whose row
+/// cannot take a delta (its oldest gap closed, its bootstrap done, a floored main row) is counted again from its
+/// read position, bounded by the 1,000-event cap; events placed anywhere but the live end, and a write of the room's
 /// own member state key (where the own-join term starts), rebuild the room. A
 /// push-rule change recounts nothing in the delivering transaction: rooms with unread events get the
 /// `rulesChanged` flag and a `recount` job mark (DC 4.2, attack R1-P6). `rebuild` counts every scope from
@@ -170,7 +172,8 @@ struct UnreadRowWriter {
             UnreadRowUpsert.row,
             Parameters(
                 nid, row.scope.code, row.scope.rootValue, Int64(row.tally.unread), Int64(row.tally.notify), Int64(row.tally.highlight),
-                StoredCertainty(flags: row.flags, undecryptable: row.tally.undecryptable).value, row.markedUnread),
+                StoredCertainty(flags: row.flags, undecryptable: row.tally.undecryptable, firstGap: row.firstGap).value,
+                row.markedUnread),
             effect: effect)
     }
 

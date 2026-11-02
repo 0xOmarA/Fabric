@@ -589,6 +589,7 @@ CREATE TABLE timeline_gap (
   CHECK (backward_token IS NOT NULL OR forward_token IS NOT NULL),
   CHECK ((fill = 2) = (last_failure IS NOT NULL))
 ) STRICT;
+CREATE INDEX timeline_gap_sequence ON timeline_gap (sequence_id);   -- a sequence's gaps (11.4, sync v6)
 ```
 
 ```sql
@@ -922,6 +923,8 @@ CREATE TABLE room_summary (
   CHECK ((latest_kind = 2) = (latest_event_nid IS NOT NULL)),
   CHECK ((latest_kind = 3) = (latest_txn IS NOT NULL))
 ) STRICT;
+CREATE INDEX room_summary_successor ON room_summary (successor_nid) WHERE successor_nid IS NOT NULL;
+                                          -- the predecessors of one room (10.5, 9.8; sync v6)
 
 CREATE TABLE member_display (             -- disambiguated names, recomputed for colliding names only
   room_nid  INTEGER NOT NULL,
@@ -938,7 +941,9 @@ CREATE TABLE room_unread (
   unread          INTEGER NOT NULL,
   notify          INTEGER NOT NULL,
   highlight       INTEGER NOT NULL,
-  certainty       INTEGER NOT NULL,       -- bitset of UnreadUncertaintyCause (section 22, row 22.1); 0 = exact
+  certainty       INTEGER NOT NULL,       -- bitset of UnreadUncertaintyCause (section 22, row 22.1) in bits 0-7; 0 = exact;
+                                          --   bits 8-31 the undecryptable count; bits 32-62 a timeline row's oldest
+                                          --   gap after its read position when it has the gap flag (11.4), else 0
   marked_unread   INTEGER NOT NULL,       -- MarkedUnread: 1 no, 2 yes (m.marked_unread)
   PRIMARY KEY (room_nid, thread, root_nid),
   CHECK ((thread = 3) = (root_nid <> -1))
@@ -1050,7 +1055,7 @@ registry.run(stages: [.crossRoom, .deferredMarks])  // ledger (PN), list order, 
 |------|-----------|
 | Bounded by dirty scopes | `apply` receives only scopes intersecting its inputs; a projection whose correct output for an account-scope change is O(account) (push rules changed, ignored users changed) writes work marks and sets the uncertainty flag on affected rows instead (4.2, account-scope changes). |
 | Stage discipline | A projection reads primary tables and outputs of earlier stages only; `StatementEffect` marks are checked against the registry and a mark into an earlier or same stage throws `projectionOrder` (backbone). |
-| Incremental apply, separate rebuild | `apply` is a delta over its dirty inputs, O(changed rows) (backbone 2.3, attack R1-P5): counts add events newly placed after the read position and subtract events a moved own read position covers (11.4); the summary keeps a maintained latest-event pointer (10.3); relations update only the targets of changed relation rows. `rebuild(.room(id))` recomputes from primary data and is used only by repair and the audit. Both are written against one set of per-key formula functions (`UnreadFormula.count(event:)`, `LatestEvent.candidate(_:)`, ...), and the property test `incrementalProjectionEqualsRebuild` drives random batches through both. |
+| Incremental apply, separate rebuild | `apply` is a delta over its dirty inputs, O(changed rows) (backbone 2.3, attack R1-P5): counts add events newly placed after the read position whatever the unread count, and a moved own read position recounts its scope, bounded by the cap (11.4); the summary keeps a maintained latest-event pointer (10.3); relations update only the targets of changed relation rows. `rebuild(.room(id))` recomputes from primary data and is used only by repair and the audit. Both are written against one set of per-key formula functions (`UnreadFormula.count(event:)`, `LatestEvent.candidate(_:)`, ...), and the property test `incrementalProjectionEqualsRebuild` drives random batches through both. |
 | Production audit | `ProjectionAuditJob` (`appOnly`, runs only when the app has been idle for 5 minutes, one room per hour): computes `digest(.room(id), snapshot)` from primary data on a reader, off the writer, and compares it with the digest of the stored rows; only a mismatch writes: `fault` log, `rebuild` in chunks of at most 2,000 keys with a `room_epoch` check, and a `room_health` row (attack R1-P6). The agent never runs it. |
 
 ### 4.2 DC projections
@@ -2941,7 +2946,7 @@ arrival order, so the key is monotonic and comparable across rooms (R3).
 | Sections | invites, favourites (`m.favourite`), rooms, low priority (`m.lowpriority`), server notices; a room with several tags takes the first in that order. Inside favourites, low priority and server notices the rooms follow the `order` of the tag that chose the section (`tags.md`: 0 first, rooms without an `order` after those with one), then activity (CR-W3-15). |
 | `sort_key` | Bytes: section (1 byte), then the room's 33-byte tag-order key: an order presence byte (0 with an order, 1 without), the order (8 bytes: the IEEE 754 bits with the sign bit set for a positive number and every bit flipped for a negative one, zero without an order), `UInt64.max - bump_commit` (8 bytes), `UInt64.max - bump_ts` (8 bytes), room_nid (8 bytes). A received order outside [0, 1] sorts where its number falls and is never written back; an order that is not a finite number counts as none; `-0` is `0`. Invites and rooms carry no order. The comparator is `memcmp`: a total order by construction; uniqueness is a database constraint (R3, R4). Sync version 3 rewrote stored 25-byte keys to this layout in its schema step (with no order, so the list never mixes layouts) and named every listed room in `room_list_rekey`, whose `RoomListRekeyJob` (`anyOwner`, urgent, 200 rooms a chunk) writes each entry again with its order and user tags. |
 | User tags | `TagName.meaning` classifies a tag by the spec's namespaces: `m.favourite`, `m.lowpriority`, `m.server_notice`; any other `m.*` ignored; `u.<name>` a user tag shown as `<name>` (a bare `u.` ignored); a `tld.name.*` name (three or more dot-separated segments, the first two not empty) ignored as another client's namespace (Fabric defines none); any other non-empty name a user tag shown as written; a name over 255 bytes ignored. Each listed room has one `room_user_tag` row per user tag, keyed like `sort_key` without the section but with that tag's own `order`, written in the commit that writes the room's entry; names are told apart by their UTF-8 bytes, so two names that differ only in how a character is encoded (a precomposed and a decomposed accent) are two tags, as `m.tag` keys them. `UserTagReads.tags(in:)` lists the account's distinct user tags by display name; `UserTagReads.rooms(tagged:probe:in:)` and `RoomListPages.firstPage(tagged:limit:)` read the rooms under one tag in that tag's order, the row's cursor being its position under the tag; both change only with a `roomListOrder` mark (CR-W3-15). |
-| Incremental | Only rooms whose summary, unread rows, membership or hold changed are rewritten: O(k log n). An `m.tag` change of an `order` alone changes `room_summary.tags`, so the room's entry and user-tag rows move in the same commit. |
+| Incremental | Only rooms whose summary, unread rows, membership or hold changed are rewritten, with the rooms whose successor chain reaches one of them within 64 links (9.8): O(k log n). Those predecessors are found by seeking `room_summary_successor` from each changed room and each predecessor found, so a commit never reads a row per stored room (Law 11). An `m.tag` change of an `order` alone changes `room_summary.tags`, so the room's entry and user-tag rows move in the same commit. |
 
 ### 10.6 Queries
 
@@ -3068,14 +3073,22 @@ Formula, per room and per scope (main, each thread with activity):
 ### 11.4 Cost
 
 Counting is incremental (backbone 2.3, attack R1-P5). `room_unread` stores, per
-scope, the counts and the read position they were computed from. A transaction
-that places k new events after that position adds their classifications (O(k));
-a moved own read position subtracts the classifications of the events between
-the old and the new position (O(covered events), at most 1,000, beyond which the
-scope is recomputed from the new position, itself bounded at 1,000); a
-redaction or decryption of an event after the position adjusts that event's
-contribution (O(1)). Other users' receipts are not an input (`othersReceipts`,
-backbone 2.3), so a busy room's receipt traffic costs nothing here. A scope
+scope, the counts with their certainty, not the read position they were computed
+from. A transaction that places k new events at the live end adds their
+classifications (O(k)), whatever the scope's unread count, also to a row that is
+a lower bound because a gap lies after its position or its own receipt is not
+loaded yet: such a row keeps its oldest gap after the position (`certainty` bits
+32-62), so one seek of that gap says the flag still holds, and a gap the same
+batch appends (a limited batch) lies after every position, so every row takes
+the flag. A row whose kept gap was closed, whose bootstrap chunk is done, or
+whose main counts the server's hint floors (U1) is recomputed instead, as is a
+scope whose position moved (an own receipt or marker, an own message, the own
+join) and one holding a redacted or decrypted event or one moved into a thread:
+the recount walks from the live end down to the position and stops after 1,000
+counted events, so its cost is bounded by the cap, since without the old
+position there is nothing to subtract from (`UnreadCounts`). Other users'
+receipts are not an input (`othersReceipts`, backbone 2.3), so a busy room's
+receipt traffic costs nothing here. A scope
 with more than 1,000 unread events reports `atLeast(1000, ...)` with the same
 cause set. A write of the room's `m.tag` recounts the room, since the
 `m.server_notice` tag decides whether its server notices count (9.9, CR-W7-14).
@@ -3089,7 +3102,9 @@ cell: the counts kept the gap the batch gave while a rebuild counted exactly fro
 the join).
 `rebuild` (repair, audit) recomputes from primary data with the same
 per-event classification function. FabricBench seeds 40 rooms with 1,000+
-unread events each and receipt traffic (17).
+unread events each and receipt traffic (17); `UnreadApplyWorkTests` gates the
+same pass by its SQLite steps: equal at 110, 1,100 and 11,000 unread events per
+room with a gap after the position, and none for other users' receipts.
 
 ### 11.5 Own receipts and markers
 
@@ -3806,8 +3821,8 @@ are DC's.
 |-----------|--------|----------|
 | Parse a 1 MB sync body | 5 ms (200 MB/s) | `sync.parse` |
 | Normalise plus prepare, 50 rooms, 200 events | 20 ms off the writer | `sync.normalize`, `sync.prepare` |
-| Sync segment transaction, 50 rooms changed | p95 under 200 ms (backbone 9.1), target p50 under 40 ms; also for every segment of a 1,500-room catch-up (BB-A22) | `sync.commit`, `sync.segment` |
-| `UnreadCounts` apply, 40 rooms with 1,000+ unread each, one new event and five foreign receipts per room per batch | under 2 ms per batch (receipts cost nothing, 11.4) | `sync.commit` |
+| Sync segment transaction, 50 rooms changed | p95 under 200 ms (backbone 9.1), target p50 under 40 ms; also for every segment of a 1,500-room catch-up (BB-A22); gated as counted work: each unit of a catch-up runs the same SQLite steps on stores of 15 and 150 rooms (`SyncEngineCatchUpRoomScaleTests`, Law 11, CR-W13-75) | `sync.commit`, `sync.segment` |
+| `UnreadCounts` apply, 40 rooms with 1,000+ unread each, one new event and five foreign receipts per room per batch | under 2 ms per batch (receipts cost nothing, 11.4); gated as counted work (`UnreadApplyWorkTests`, CR-W13-75): the batch's projection steps are equal at 110, 1,100 and 11,000 unread per room, and five foreign receipts per room run none | `sync.commit` |
 | Single new message: response bytes to change-feed publish | p95 15 ms | `sync.request` end to `sync.commit` end |
 | Room list first page query, 2,000 rooms | 5 ms | `store.transaction` (reader) |
 | Room list update after a batch touching 500 rooms | 50 ms (R7) | `sync.commit` |

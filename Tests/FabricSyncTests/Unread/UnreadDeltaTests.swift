@@ -1,0 +1,254 @@
+import FabricCore
+import FabricProtocol
+import FabricStore
+import FabricSync
+import FabricTestScratchTesting
+import Testing
+
+/// The live-end delta of the counts on rows with a gap or an unloaded own receipt (DC 11.4, `AddableRows`): every
+/// case where adding the new events would not give what counting the scope again gives is counted again, and every
+/// other case adds, so the stored rows always equal a rebuild.
+@Suite(.scratchDirectory)
+struct UnreadDeltaTests {
+    /// The room every test uses.
+    static let room = try! RoomId("!delta:example.org")
+
+    /// Messages after a limited batch add to the main row, which keeps the batch's gap as its oldest gap after the
+    /// position, and a second limited batch adds its own gap without replacing it.
+    @Test func messagesAfterALimitedBatchAddToTheRowThatKeepsItsOldestGap() async throws {
+        // Arrange
+        let fixture = try await UnreadFixture.make()
+        try await fixture.join(Self.room)
+        try await fixture.sync(Self.room, [.message("$a")], edges: try UnreadEdges.first())
+        let limited = try await fixture.sync(Self.room, [.message("$c")], edges: try UnreadEdges.next(since: 1, limit: 1, limited: .limited, prevBatch: 2))
+        let gap = try #require(limited.gapsPlaced.first?.gap)
+
+        // Act
+        try await fixture.sync(Self.room, [.message("$d"), .mention("$e")], edges: try UnreadEdges.next(since: 3, limit: 20))
+        let later = try await fixture.sync(Self.room, [.message("$g")], edges: try UnreadEdges.next(since: 5, limit: 1, limited: .limited, prevBatch: 6))
+        let laterGap = try #require(later.gapsPlaced.first?.gap)
+        let counts = try await fixture.mainCounts(Self.room)
+        let stored = try await fixture.storedFirstGap(Self.room, scope: .main)
+
+        // Assert
+        #expect(counts.unread == .atLeast(5, UnreadUncertainty(causes: [.gap(gap), .gap(laterGap)])))
+        #expect(counts.highlight == .atLeast(1, UnreadUncertainty(causes: [.gap(gap), .gap(laterGap)])))
+        #expect(stored == gap)
+        #expect(try await fixture.auditMatches(Self.room))
+    }
+
+    /// A batch that repeats the events on both sides of the row's only gap proves them adjacent and closes the gap:
+    /// the row's oldest gap after its position is gone, so the scope is counted again and its count is exact.
+    @Test func batchClosingTheRowsGapMakesTheCountExact() async throws {
+        // Arrange
+        let fixture = try await UnreadFixture.make()
+        try await fixture.join(Self.room)
+        try await fixture.sync(Self.room, [.message("$a")], edges: try UnreadEdges.first())
+        let limited = try await fixture.sync(Self.room, [.message("$c")], edges: try UnreadEdges.next(since: 1, limit: 1, limited: .limited, prevBatch: 2))
+        let gap = try #require(limited.gapsPlaced.first?.gap)
+        let before = try await fixture.mainCounts(Self.room)
+
+        // Act
+        let closing = try await fixture.sync(Self.room, [.message("$a"), .message("$c"), .message("$d")], edges: try UnreadEdges.next(since: 3, limit: 20))
+        let after = try await fixture.mainCounts(Self.room)
+
+        // Assert
+        #expect(before.unread == .atLeast(2, UnreadUncertainty(causes: [.gap(gap)])))
+        #expect(closing.gapsClosed == [gap])
+        #expect(after.unread == .exact(3))
+        #expect(try await fixture.auditMatches(Self.room))
+    }
+
+    /// A limited batch flags every row of the room, the thread's too, with its gap, which lies after every read
+    /// position; the rows equal a rebuild.
+    @Test func limitedBatchFlagsTheMainAndTheThreadRowsWithItsGap() async throws {
+        // Arrange
+        let fixture = try await UnreadFixture.make()
+        try await fixture.join(Self.room)
+        let root = try EventId("$root")
+        try await fixture.sync(Self.room, [.message("$root"), .threadReply("$t1", root: root)], edges: try UnreadEdges.first())
+
+        // Act
+        let limited = try await fixture.sync(Self.room, [.message("$m")], edges: try UnreadEdges.next(since: 2, limit: 1, limited: .limited, prevBatch: 3))
+        let gap = try #require(limited.gapsPlaced.first?.gap)
+        let rootNid = try await fixture.nid(root)
+        guard case .counted(let counts) = try await fixture.counts(Self.room) else {
+            throw UnreadFixtureError.notCounted
+        }
+
+        // Assert
+        #expect(counts.main.unread == .atLeast(2, UnreadUncertainty(causes: [.gap(gap)])))
+        #expect(counts.threads[rootNid]?.unread == .atLeast(1, UnreadUncertainty(causes: [.gap(gap)])))
+        #expect(try await fixture.storedFirstGap(Self.room, scope: .thread(root: rootNid)) == gap)
+        #expect(try await fixture.auditMatches(Self.room))
+    }
+
+    /// A row with a gap that a build before the gap bits wrote (no oldest gap recorded) is counted again on the next
+    /// message, which records the gap.
+    @Test func rowWithoutItsOldestGapRecordedIsCountedAgainByTheNextMessage() async throws {
+        // Arrange
+        let fixture = try await UnreadFixture.make()
+        try await fixture.join(Self.room)
+        let limited = try await fixture.sync(Self.room, [.message("$a")], edges: try UnreadEdges.next(since: 0, limit: 1, limited: .limited, prevBatch: 0))
+        let gap = try #require(limited.gapsPlaced.first?.gap)
+        try await fixture.write { txn throws(StoreFailure) in
+            try txn.execute(UnreadCertaintyStrip.gapBits, NoBindings(), effect: .bookkeeping)
+        }
+        let stripped = try await fixture.storedFirstGap(Self.room, scope: .main)
+
+        // Act
+        try await fixture.sync(Self.room, [.message("$b")], edges: try UnreadEdges.next(since: 1, limit: 20))
+        let restored = try await fixture.storedFirstGap(Self.room, scope: .main)
+
+        // Assert
+        #expect(stripped == nil)
+        #expect(restored == gap)
+        #expect(try await fixture.mainCounts(Self.room).unread == .atLeast(2, UnreadUncertainty(causes: [.gap(gap)])))
+        #expect(try await fixture.auditMatches(Self.room))
+    }
+
+    /// While the bootstrap chunk is pending and no own receipt is stored, the main row of an unencrypted room is
+    /// floored by the server's counts (U1): a new message counts the scope again, so notify stays the floor instead of
+    /// the floor plus one.
+    @Test func flooredMainRowIsCountedAgainSoTheFloorDoesNotGrowWithTheMessages() async throws {
+        // Arrange
+        let fixture = try await UnreadFixture.make()
+        try await fixture.join(Self.room)
+        try await fixture.setBootstrap(.pending, notificationHint: 10, room: Self.room, recount: true)
+        try await fixture.sync(Self.room, [.message("$a")], edges: try UnreadEdges.first())
+        let before = try await fixture.mainCounts(Self.room)
+
+        // Act
+        try await fixture.sync(Self.room, [.message("$b")], edges: try UnreadEdges.next(since: 1, limit: 20))
+        let after = try await fixture.mainCounts(Self.room)
+
+        // Assert
+        #expect(before.unread == .atLeast(1, UnreadUncertainty(causes: [.ownReceiptUnknown])))
+        #expect(before.notify == .atLeast(10, UnreadUncertainty(causes: [.ownReceiptUnknown])))
+        #expect(after.unread == .atLeast(2, UnreadUncertainty(causes: [.ownReceiptUnknown])))
+        #expect(after.notify == .atLeast(10, UnreadUncertainty(causes: [.ownReceiptUnknown])))
+        #expect(try await fixture.auditMatches(Self.room))
+    }
+
+    /// A row whose own receipt was unknown while the bootstrap chunk was pending is counted again on the next message
+    /// once the chunk is done, which no mark announces, so the `ownReceiptUnknown` cause goes and the count is exact.
+    @Test func unknownReceiptRowIsCountedAgainOnceTheBootstrapIsDone() async throws {
+        // Arrange
+        let fixture = try await UnreadFixture.make()
+        try await fixture.join(Self.room)
+        try await fixture.setBootstrap(.pending, notificationHint: nil, room: Self.room, recount: true)
+        try await fixture.sync(Self.room, [.message("$a")], edges: try UnreadEdges.first())
+        try await fixture.sync(Self.room, [.message("$b")], edges: try UnreadEdges.next(since: 1, limit: 20))
+        let pending = try await fixture.mainCounts(Self.room)
+        try await fixture.setBootstrap(.done, notificationHint: nil, room: Self.room, recount: false)
+
+        // Act
+        try await fixture.sync(Self.room, [.message("$c")], edges: try UnreadEdges.next(since: 2, limit: 20))
+        let done = try await fixture.mainCounts(Self.room)
+
+        // Assert
+        #expect(pending.unread == .atLeast(2, UnreadUncertainty(causes: [.ownReceiptUnknown])))
+        #expect(done.unread == .exact(3))
+        #expect(try await fixture.auditMatches(Self.room))
+    }
+}
+
+extension UnreadFixture {
+    /// The oldest gap after the position that the stored row of `scope` records.
+    fileprivate func storedFirstGap(_ room: RoomId, scope: TimelineScope) async throws -> GapID? {
+        try await read { txn throws(StoreFailure) in
+            guard case .interned(let nid) = try txn.lookup(room) else {
+                return nil
+            }
+            let (code, root): (Int64, Int64) =
+                switch scope {
+                case .main: (2, -1)
+                case .thread(let root): (3, root.value)
+                }
+            guard let certainty = try txn.query(UnreadCertaintyProbe.ofScope, Parameters(nid, code, root)).first else {
+                return nil
+            }
+            return try? GapID((certainty >> 32) & 0x7FFF_FFFF)
+        }
+    }
+
+    /// Sets the room's bootstrap state and the server's notification count without marking anything, as the bootstrap
+    /// plan's own writes leave the counts unmarked; with `recount`, the room's counts are then rebuilt, as for a room
+    /// the skeleton lists before its rows exist.
+    fileprivate func setBootstrap(_ bootstrap: RoomBootstrap, notificationHint: Int64?, room: RoomId, recount: Bool) async throws {
+        let counts = counts
+        try await write { txn throws(StoreFailure) in
+            let nid = try txn.intern(room)
+            try txn.execute(UnreadBootstrapSet.room, Parameters(bootstrap, nid), effect: .bookkeeping)
+            if let notificationHint {
+                try txn.execute(UnreadHintSet.room, Parameters(nid, notificationHint), effect: .bookkeeping)
+            }
+            if recount {
+                try counts.rebuildRoom(room, in: &txn)
+            }
+        }
+    }
+}
+
+/// The stored certainty of one row.
+private enum UnreadCertaintyProbe: StoreQuery {
+    /// By room, scope code and root.
+    case ofScope
+
+    /// Room, scope code, root placeholder or root.
+    typealias Bindings = Parameters<RoomNid, Int64, Int64>
+    /// The certainty.
+    typealias Row = Int64
+
+    /// The SQL.
+    var sql: StaticString { "SELECT certainty FROM room_unread WHERE room_nid = ?1 AND thread = ?2 AND root_nid = ?3" }
+    /// `sync`.
+    var module: SchemaModuleID { SyncModule.id }
+}
+
+/// Clears the gap bits of every row, as a build before them writes the certainty.
+private enum UnreadCertaintyStrip: StoreStatement {
+    /// Every row.
+    case gapBits
+
+    /// None.
+    typealias Bindings = NoBindings
+
+    /// The SQL.
+    var sql: StaticString { "UPDATE room_unread SET certainty = certainty & 4294967295" }
+    /// `sync`.
+    var module: SchemaModuleID { SyncModule.id }
+}
+
+/// Sets a room's bootstrap state.
+private enum UnreadBootstrapSet: StoreStatement {
+    /// One room.
+    case room
+
+    /// The state and the room.
+    typealias Bindings = Parameters<RoomBootstrap, RoomNid>
+
+    /// The SQL.
+    var sql: StaticString { "UPDATE room_meta SET bootstrap = ?1 WHERE room_nid = ?2" }
+    /// `sync`.
+    var module: SchemaModuleID { SyncModule.id }
+}
+
+/// Stores a room's server notification count.
+private enum UnreadHintSet: StoreStatement {
+    /// One room.
+    case room
+
+    /// The room and the count.
+    typealias Bindings = Parameters<RoomNid, Int64>
+
+    /// The SQL.
+    var sql: StaticString {
+        """
+        INSERT INTO server_hint (room_nid, notification_count, highlight_count, updated_commit) VALUES (?1, ?2, 0, 1)
+        ON CONFLICT (room_nid) DO UPDATE SET notification_count = excluded.notification_count
+        """
+    }
+    /// `sync`.
+    var module: SchemaModuleID { SyncModule.id }
+}

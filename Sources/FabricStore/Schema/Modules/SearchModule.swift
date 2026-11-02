@@ -23,7 +23,7 @@ package enum SearchModule: SchemaModule {
     /// A `sync` migration must bump this value together with a review of those statements; a test fails while
     /// it differs from `SyncModule.currentVersion`, and `StatementPlanTests` re-prepares the statements against
     /// the migrated schema.
-    package static let syncVersion = SchemaVersion.fifth
+    package static let syncVersion = SchemaVersion.sixth
     /// The tables of DC 3.6.
     package static let creation: [StaticString] = [
         """

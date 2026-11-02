@@ -78,6 +78,7 @@ extension SyncTables {
           CHECK ((fill = 2) = (last_failure IS NOT NULL))
         ) STRICT
         """,
+        "CREATE INDEX timeline_gap_sequence ON timeline_gap (sequence_id)",
         """
         CREATE TABLE timeline_page_boundary (
           sequence_id  INTEGER NOT NULL,
