@@ -80,8 +80,14 @@ struct CatchUpScript {
     /// Answers `nil` with the skeleton, and the bootstrap chunks with the bootstrap room's members and every other
     /// room's creation state; the catch-up is answered once the skeleton is applied (`answerCatchUp(on:)`).
     func install(on server: ScriptedSyncServer) {
+        install(on: server, extraRooms: 0)
+    }
+
+    /// Answers as `install(on:)`, with `extraRooms` more ordinary rooms in the skeleton that the catch-up never names.
+    func install(on server: ScriptedSyncServer, extraRooms: Int) {
         let me = LocalEngine.me.rawValue
-        let skeletonRooms = (rooms + [bootstrapRoom]).map { room in
+        let others = (0..<extraRooms).map { "!other\($0):example.org" }
+        let skeletonRooms = (rooms + others + [bootstrapRoom]).map { room in
             SyntheticSync.room(
                 room, state: SyntheticSync.baseState(room: room, creator: me, encrypted: room == bootstrapRoom) + [SyntheticSync.ownJoin(of: room, user: me)],
                 timeline: [SyntheticSync.message("$skeleton_\(room)", sender: me, body: "latest")])

@@ -8,14 +8,13 @@ import Foundation
 import Testing
 
 /// The checked-in fixtures of every released module version (`Tests/FabricStoreTests/Fixtures/`, DC 2.6;
-/// C7, C24) migrate to head and read back their samples (`everyFixtureMigratesAndReadsBack`, in `unit`), and every
-/// unit of schema work of the migration stays within its budget (`everyFixtureMigratesUnderBudget`, a wall-clock
-/// budget left to `scripts/test.sh bench`).
+/// C7, C24) migrate to head and read back their samples (`everyFixtureMigratesAndReadsBack`), and no unit of schema
+/// work of the migration does work that grows with the store's events (`everyFixtureMigratesInUnitsWhoseStepsDoNotGrowWithTheEvents`,
+/// backbone 3.8's 100 ms on a 100,000-event store as counted SQLite steps, docs/TESTING.md rule 4).
 ///
-/// The correctness test keeps each fixture's cost small, since it pays it once per released module version: the
-/// grown events carry a 16-byte payload instead of the budget test's 200 bytes (nothing it asserts reads them), the
-/// growth appends rows in key order without a durable commit, and the fixtures, each in its own root, migrate side by
-/// side. The budget test grows and migrates them one at a time so its step timings stay its own.
+/// Each fixture's cost stays small, since the tests pay it once per released module version: the grown events carry
+/// a 16-byte payload (nothing asserted reads them), the growth appends rows in key order without a durable commit,
+/// and the fixtures, each in its own root, migrate side by side.
 @Suite(.serialized, .scratchDirectory)
 struct FixtureMigrationTests {
     /// The environment value that makes `missingFixturesAreGeneratedOnRequest` write fixtures.
@@ -23,8 +22,8 @@ struct FixtureMigrationTests {
     /// The growth of the correctness test: 10,000 events, enough for every migration step to work through rows in
     /// more than one place, with payloads no assertion reads, so small enough for a unit test.
     static let correctnessGrowth = FixtureGrowth(events: 10_000, payloadBytes: 16)
-    /// The growth the schema-step budget is defined on (backbone 3.8): 100,000 events of 200-byte payloads.
-    static let budgetGrowth = FixtureGrowth(events: 100_000, payloadBytes: 200)
+    /// The smaller growth the step comparison sets against `correctnessGrowth`: a tenth of its events.
+    static let smallGrowth = FixtureGrowth(events: 1_000, payloadBytes: 16)
 
     /// Every module of this build has a fixture for each of its versions; each account-store fixture, grown to
     /// 10,000 events, migrates to the current versions from the version its catalog records, passes the projection
@@ -58,24 +57,31 @@ struct FixtureMigrationTests {
         #expect(inboxLines == FixtureSamples.expectedInbox)
     }
 
-    /// Each account-store fixture, grown to 100,000 events, migrates to the current versions with every unit of
-    /// schema work under 100 ms. A wall-clock budget, so the Budget suite filter leaves it to `scripts/test.sh
-    /// bench`; what the migration produces is `everyFixtureMigratesAndReadsBack`'s.
-    @Test func everyFixtureMigratesUnderBudget() async throws {
+    /// Each account-store fixture, grown to 1,000 and then to 10,000 events, migrates in the same units, and at most
+    /// one unit's SQLite steps grow with the events, by at most 12 steps per added event: the `sync` 4 to 5 step's one
+    /// pass over `event` (`SyncModule.steps`), about 8 steps per row. Every other unit runs the same steps at both sizes
+    /// within one for a deeper index, as a schema step or a module creation leaves row work to chunked data jobs (backbone
+    /// 3.8; DC 2.6). A unit that walked the events twice, or a second unit that walked them at all, fails.
+    @Test func everyFixtureMigratesInUnitsWhoseStepsDoNotGrowWithTheEvents() async throws {
         // Arrange
         let accountFixtures = Self.accountFixtures()
 
         // Act
-        var results: [FixtureResult] = []
-        for fixture in accountFixtures {
-            results.append(try await Self.migrate(fixture, growth: Self.budgetGrowth))
-        }
+        let small = try await Self.migrateSideBySide(accountFixtures, growth: Self.smallGrowth)
+        let large = try await Self.migrateSideBySide(accountFixtures, growth: Self.correctnessGrowth)
 
         // Assert
-        #expect(results.count == accountFixtures.count)
-        for result in results {
-            #expect(result.events == Self.budgetGrowth.events, "\(result.fixture)")
-            #expect(result.slowUnits.isEmpty, "\(result.fixture): \(result.slowUnits)")
+        #expect(small.map(\.fixture.description) == accountFixtures.map(\.description))
+        #expect(large.map(\.fixture.description) == accountFixtures.map(\.description))
+        for (smaller, larger) in zip(small, large) {
+            #expect(smaller.events == Self.smallGrowth.events, "\(smaller.fixture)")
+            #expect(larger.events == Self.correctnessGrowth.events, "\(larger.fixture)")
+            #expect(smaller.unitSteps.count == larger.unitSteps.count, "\(larger.fixture)")
+            let growing = zip(smaller.unitSteps, larger.unitSteps).filter { abs($0 - $1) > 1 }
+            #expect(growing.count <= 1, "\(larger.fixture): \(smaller.unitSteps) \(larger.unitSteps)")
+            #expect(
+                growing.allSatisfy { $1 - $0 <= 12 * (Self.correctnessGrowth.events - Self.smallGrowth.events) },
+                "\(larger.fixture): \(smaller.unitSteps) \(larger.unitSteps)")
         }
     }
 
@@ -169,7 +175,7 @@ struct FixtureMigrationTests {
             target.store, modules: target.modules, connections: try ReaderCount(1), profile: .host, sealing: target.keys)
         return FixtureResult(
             fixture: fixture, recordedVersion: recorded,
-            slowUnits: report.applied.filter { $0.duration.reported >= .milliseconds(100) }.map { "\($0.module) \($0.duration)" },
+            unitSteps: report.applied.map(\.statementSteps),
             state: OpenedStore.summary(outcome), auditMismatches: audit.mismatches.count,
             events: try RawStore.integer("SELECT count(*) FROM event", on: target.store),
             samples: try await FixtureSamples.read(fixture.module, readers: readers))
@@ -221,8 +227,8 @@ struct FixtureResult: Sendable {
     let fixture: FixtureCase
     /// The module's version in the fixture's catalog before migration.
     let recordedVersion: Int64
-    /// Units of schema work that took 100 ms or more.
-    let slowUnits: [String]
+    /// The SQLite steps of each unit of schema work the migration applied, in order.
+    let unitSteps: [Int64]
     /// The store's state for this build afterwards.
     let state: OpenedStore.Summary
     /// Projection audit mismatches.
@@ -233,8 +239,7 @@ struct FixtureResult: Sendable {
     let samples: [String]
 }
 
-/// How a fixture is grown before it migrates: the event count the schema-step budget is defined on (backbone 3.8),
-/// or the smaller one the correctness test uses, and the payload of each synthetic event.
+/// How a fixture is grown before it migrates: the events it holds afterwards and the payload of each synthetic event.
 struct FixtureGrowth: Sendable {
     /// The events the store holds after growth.
     let events: Int64
