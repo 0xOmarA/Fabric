@@ -478,9 +478,10 @@ package enum ServingPlan: Sendable, Hashable {
     case stop(DormancyReason)
     /// Idle without owning anything; the listener stays up when agent access is on.
     case idle(StandingReason)
-    /// Run an episode for exactly these accounts, posting with this profile. It owns each one while no app holds
-    /// `app.lock` and, like every agent episode while the app runs, otherwise only reads and vends request senders.
-    case own(OwnershipScope, PostingProfile)
+    /// Run an episode applying this plan: its `OwnershipScope` and `PostingProfile` (CR-W12-93). It owns each account
+    /// while no app holds `app.lock` and, like every agent episode while the app runs, otherwise only reads and vends
+    /// request senders.
+    case own(OwnershipPlan)
 }
 ```
 
@@ -520,7 +521,7 @@ AA-S23 covers it: answered in the app host, then the app quits before the intent
 (2.3). It reads the operation rule above through `OperationStatusReader` for the account's agent-origin operations
 that are not yet terminal, on each coalesced wakeup of the account's change source (the same watch 4.7 keeps for
 attention), so a status change made by another device's message arriving over sync updates demand without a timer.
-`ServingStanding` plans `own(.only(demanded), .silent)`; the episode acquires an account when it joins the set and yields it
+`ServingStanding` plans `own(OwnershipPlan(scope: .only(demanded), posting: .silent))`; the episode acquires an account when it joins the set and yields it
 120 seconds after its demand ends. While the app holds `app.lock` the same episode starts but acquires nothing, since
 the app owns every account (PN 1.2); it builds the demanded accounts' request senders exactly as a delivery-on agent's
 episode does while the app runs, so directory reads work with the app open and delivery off, and when the app quits
@@ -546,7 +547,7 @@ What a call sees while its account is being acquired:
 
 The episode runs with `PostingProfile.silent`, a new value beside W12.4's guest profile (the precedent for an owner that
 skips part of its work): sync (with `set_presence=offline`, PN 1.3.6), decryption, intents and token refresh run as for
-any owner; the ledger records its decisions as `suppressed(.deliveryOff)` with each room's horizon advanced; the poster
+any owner; the ledger records its decisions as `suppressed(.deviceDeliveryOff)` with each room's horizon advanced (its pass reads the account's device delivery as `off`, CR-W12-93); the poster
 and reconciler present nothing; no health notice is posted. Turning delivery on later therefore never posts messages a
 silent owner placed. Agent access's own notices are not the ledger's and follow 2.7. The app's launch takes over within
 PN's 300 ms, as from any agent owner.
