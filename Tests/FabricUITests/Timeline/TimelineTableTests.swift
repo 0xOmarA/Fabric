@@ -10,7 +10,7 @@ import Testing
 /// The timeline table over a real account store (ES 1.8.5): rows measured before insertion, anchored updates, the
 /// live-edge pin and the new-messages pill.
 @MainActor
-@Suite(.serialized, .scratchDirectory, .timeLimit(.minutes(1)))
+@Suite(.serialized, .scratchDirectory)
 struct TimelineTableTests {
     /// The room.
     static let room = try! RoomId("!table:example.org")

@@ -40,7 +40,7 @@ struct TimelineRoomCapabilitiesTests {
         let before = Self.ownRowActions(window)
         let rowReads = model.statistics.readsStarted
         let rulesReads = model.roomCapabilities.statistics.readsStarted
-        let rowTasks = model.runningTasks
+        let rowTasks = model.queryTasks
         let rulesTasks = model.roomCapabilities.runningTasks
         let applications = window.timeline.statistics.applications
         gate.close()
@@ -73,12 +73,12 @@ struct TimelineRoomCapabilitiesTests {
         ListsMessage(id, in: room, from: ListsStore.alice, type: "m.room.power_levels", content: content, at: 1_700_000_000_500, stateKey: "")
     }
 
-    /// Lets the models' finished reads come back to the main actor without running a frame, until both models own no
-    /// more tasks than before the commit: each result then waits for the next frame.
+    /// Waits, without running a frame, until both models' finished reads came back to the main actor: each query owns
+    /// no more tasks than before the commit, and each result waits for the next frame. The queries' own task roots
+    /// report each return, so nothing polls.
     static func untilHandedBack(_ model: TimelineModel, rowTasks: Int, rulesTasks: Int) async {
-        while !Task.isCancelled, model.runningTasks > rowTasks || model.roomCapabilities.runningTasks > rulesTasks {
-            await Task.yield()
-        }
+        await model.untilQueryRunning(atMost: rowTasks)
+        await model.roomCapabilities.untilRunning(atMost: rulesTasks)
     }
 
     /// Whether the rows' room rules let the account redact its own events: `nil` until the rules are read or while

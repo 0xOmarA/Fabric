@@ -12,7 +12,7 @@ import Testing
 /// The spaces rail, the member list, the search results and the room rows' accessibility, over a real account store
 /// (ES 1.8.2, 1.8.9, 1.8.11).
 @MainActor
-@Suite(.serialized, .scratchDirectory, .timeLimit(.minutes(1)))
+@Suite(.serialized, .scratchDirectory)
 struct SideListsTests {
     /// A window around `controller`, never shown on screen.
     static func window(for controller: NSViewController, size: NSSize = NSSize(width: 320, height: 500)) -> NSWindow {

@@ -20,9 +20,11 @@ internal import Synchronization
 ///    suppressed rings, `EvictionParticipant.budgetTrimmed`);
 /// 3. eviction, while the store is over budget: whole pages of rooms not opened recently, oldest-touched first
 ///    (`RoomEviction`), encrypted rooms too unless the user keeps all encrypted history;
-/// 4. vacuum: `incremental_vacuum(2000)` while the freelist exceeds 10% of the file;
-/// 5. maintenance: one step of each participant (FabricSearch's FTS `merge`);
-/// 6. checkpoint: `wal_checkpoint(TRUNCATE)` on a separate connection that never waits (`compute`), then the run's
+/// 4. interning residue: the `event_ref` rows of deleted events that a kept row named when they went, released once
+///    nothing names them any more (`InterningResidue`);
+/// 5. vacuum: `incremental_vacuum(2000)` while the freelist exceeds 10% of the file;
+/// 6. maintenance: one step of each participant (FabricSearch's FTS `merge`);
+/// 7. checkpoint: `wal_checkpoint(TRUNCATE)` on a separate connection that never waits (`compute`), then the run's
 ///    record: the commit it finished at, `checkpointDeferred` when a reader held the log, and
 ///    `BudgetStanding.overBudget(reached:commit:)` when the store is still over the budget in force (nothing more was
 ///    evictable), which keeps the budget trigger quiet until the store has grown 5% past that size.
@@ -171,6 +173,9 @@ package struct CompactionJob: DeferredJob {
             return try budgetTrimChunk(in: &txn)
         case .eviction:
             return try evictionChunk(progress: &progress, in: &txn)
+        case .interningResidue:
+            return try InterningResidue.releaseChunk(
+                limit: policy.rowsPerChunk, after: &progress.residueCursor, participants: participants, in: &txn)
         case .vacuum:
             let before = try StoreSpace.measure(in: txn)
             guard before.needsVacuum else {
@@ -286,6 +291,8 @@ enum CompactionPhase: Int, Sendable, Comparable, CaseIterable {
     case pruning
     /// Eviction.
     case eviction
+    /// Interning residue.
+    case interningResidue
     /// Free pages.
     case vacuum
     /// Participants' maintenance.
@@ -310,6 +317,8 @@ struct RunProgress: Sendable, Equatable {
     var forgotten: ForgottenScan?
     /// Whether the maintenance step ran.
     var maintained = false
+    /// The last interning-residue mark this run looked at and kept, absent before the phase's first chunk.
+    var residueCursor: [UInt8]?
 }
 
 /// Where the current run stands, shared by the job's chunks (the drain calls them one at a time).

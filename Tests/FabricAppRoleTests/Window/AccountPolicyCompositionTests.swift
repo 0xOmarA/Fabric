@@ -182,7 +182,7 @@ struct AccountPolicyCompositionTests {
         let profile = ProfileSettings.composed(
             owner: surface.owner, readers: surface.readers, feed: surface.feed, sender: process.environment.network.sender, account: surface.key,
             access: .member, user: surface.account.userId, homeserver: surface.account.homeserver,
-            staging: process.environment.paths.account(surface.key).staging, zone: { tokyo })
+            staging: process.environment.paths.account(surface.key).staging, zone: { tokyo }, opener: RecordedPages())
 
         // Act
         await profile.refresh()
