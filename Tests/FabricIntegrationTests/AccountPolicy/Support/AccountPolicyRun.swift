@@ -32,14 +32,16 @@ struct AccountPolicyRun: Sendable {
 
     /// The settings' runner of account operations over the owner.
     var operations: OwnerOperations {
-        OwnerOperations(owner: access, readers: owner.readers, feed: owner.feed, context: UIAContext(homeserver: scenario.homeserver, user: .user(user.userID.rawValue)))
+        OwnerOperations(
+            owner: access, readers: owner.readers, feed: owner.feed, context: UIAContext(homeserver: scenario.homeserver, user: .user(user.userID.rawValue)),
+            opener: UnopenedPages())
     }
 
     /// The server administration adapter `AccountSettings.moderation` builds.
     var moderation: AdminModeration {
         AdminModeration.composed(
             owner: access, readers: owner.readers, feed: owner.feed, sender: scenario.coordinator, account: account, access: .member, user: user.userID,
-            homeserver: scenario.homeserver)
+            homeserver: scenario.homeserver, opener: UnopenedPages())
     }
 
     /// The own profile backend `AccountSettings.profile` builds, on the Mac time zone `zone` gives.
@@ -47,7 +49,7 @@ struct AccountPolicyRun: Sendable {
     func profile(zone: @escaping @Sendable () -> TimeZone) -> ProfileSettings {
         ProfileSettings.composed(
             owner: access, readers: owner.readers, feed: owner.feed, sender: scenario.coordinator, account: account, access: .member, user: user.userID,
-            homeserver: scenario.homeserver, staging: scenario.paths.account(account).staging, zone: zone)
+            homeserver: scenario.homeserver, staging: scenario.paths.account(account).staging, zone: zone, opener: UnopenedPages())
     }
 
     /// The people directory the window's profile views read.
@@ -190,6 +192,12 @@ final class MacTimeZone: Sendable {
         }
         zone.withLock { $0 = moved }
     }
+}
+
+/// The browser of a run's operations: tuwunel asks these operations for no browser step, so nothing opens a page.
+struct UnopenedPages: BrowserPageOpener {
+    /// Opens nothing.
+    func open(_ url: URL) async {}
 }
 
 /// Who a run signs in.

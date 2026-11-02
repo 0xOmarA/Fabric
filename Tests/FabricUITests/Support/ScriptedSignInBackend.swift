@@ -5,32 +5,6 @@ import Synchronization
 
 @testable import FabricUI
 
-/// A gate a scripted call waits at until the test opens it, so a test controls when a request ends.
-actor Gate {
-    /// Whether the gate was opened.
-    private var isOpen = false
-    /// The callers waiting for it.
-    private var waiters: [CheckedContinuation<Void, Never>] = []
-
-    /// Returns once the gate is open.
-    func wait() async {
-        if isOpen {
-            return
-        }
-        await withCheckedContinuation { waiters.append($0) }
-    }
-
-    /// Opens the gate and releases every waiter.
-    func open() {
-        isOpen = true
-        let released = waiters
-        waiters = []
-        for waiter in released {
-            waiter.resume()
-        }
-    }
-}
-
 /// What a scripted backend was asked.
 enum BackendCall: Equatable {
     /// Discovery of this input.

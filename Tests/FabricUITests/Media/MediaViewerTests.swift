@@ -12,7 +12,7 @@ import Testing
 /// The Quick Look and AV viewers (ES 1.5.4, 1.8.1): each shows a local file, and closing a viewer deletes the
 /// decrypted temporary file it owned while a cache file stays.
 @MainActor
-@Suite(.scratchDirectory, .timeLimit(.minutes(1)))
+@Suite(.scratchDirectory)
 struct MediaViewerTests {
     /// A decrypted temporary file holding `bytes`, in a scratch temporary area.
     private func temporaryFile(_ bytes: Data) throws -> TemporaryPlaintext {

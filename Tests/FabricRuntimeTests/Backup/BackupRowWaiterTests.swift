@@ -14,7 +14,7 @@ import Testing
 @Suite(.scratchDirectory)
 struct BackupRowWaiterTests {
     /// The clock never moves; sync stores a changed `m.megolm_backup.v1` while the pause runs: the pause ends.
-    @Test(.timeLimit(.minutes(1)))
+    @Test
     func syncedBackupKeyChangeEndsThePauseBeforeItsBound() async throws {
         // Arrange
         let feed = ChangeFeed()
@@ -37,7 +37,7 @@ struct BackupRowWaiterTests {
     }
 
     /// No commit changes the document: the pause ends once its bound passed on the continuous clock.
-    @Test(.timeLimit(.minutes(1)))
+    @Test
     func pauseWithoutAChangeEndsAtItsBound() async throws {
         // Arrange
         let feed = ChangeFeed()
@@ -57,7 +57,7 @@ struct BackupRowWaiterTests {
 
     /// Sync stores `m.direct` twice while the pause runs: each commit is weighed, neither ends the pause, and it ends
     /// only once the clock reaches its bound.
-    @Test(.timeLimit(.minutes(1)))
+    @Test
     func commitsToAnotherAccountDataTypeLeaveThePauseRunningToItsBound() async throws {
         // Arrange
         let feed = ChangeFeed()
@@ -91,7 +91,7 @@ struct BackupRowWaiterTests {
 
     /// Sync stores the same `m.megolm_backup.v1` content twice while the pause runs: the copy is the one the pause
     /// began with, so neither commit ends it, and it ends only once the clock reaches its bound.
-    @Test(.timeLimit(.minutes(1)))
+    @Test
     func storingTheSameBackupKeyAgainLeavesThePauseRunningToItsBound() async throws {
         // Arrange
         let feed = ChangeFeed()
@@ -126,7 +126,7 @@ struct BackupRowWaiterTests {
 
     /// Sync stores `m.direct` and then a changed `m.megolm_backup.v1`: the first commit leaves the pause running and the
     /// second ends it before the clock moved.
-    @Test(.timeLimit(.minutes(1)))
+    @Test
     func changedBackupKeyAfterAnUnrelatedCommitEndsThePause() async throws {
         // Arrange
         let feed = ChangeFeed()

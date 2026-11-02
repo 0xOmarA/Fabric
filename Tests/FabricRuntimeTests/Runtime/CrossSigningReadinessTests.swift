@@ -126,7 +126,7 @@ private struct ReadinessUnit {
 
     /// A fresh store for `@alice:fabric.test` on `ALICEDEVICE`; nothing it registers reaches a server.
     static func make() async throws -> ReadinessUnit {
-        let fixture = try CryptoStore.fresh()
+        let fixture = try await CryptoStore.fresh()
         let feed = ChangeFeed()
         let lease = try await FileLeaseAcquirer(modules: fixture.modules).acquire(fixture.store, as: .app, wait: .immediate)
         let writer = try FencedWriter(store: fixture.store, lease: lease, registry: .empty, sealing: fixture.keys, feed: feed)
