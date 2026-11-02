@@ -5123,7 +5123,8 @@ session), `profile` (optional, needs Xcode: `xctrace` recordings of BB 1.5; 1.10
 dispatches to `scripts/profile.sh`),
 `gui-automation` (optional, needs Xcode: the XCUITest bundle of BB 1.5; 1.10.1;
 dispatches to `scripts/gui-automation.sh`, which PN's `gui-notify` subcommand also runs),
-`lint` (`scripts/lint.sh` alone, no build), `bench` (dispatch only, never part of `all`;
+`lint` (`scripts/lint.sh` alone; the runner builds nothing, lint's L6 runs the incremental debug build it reads the
+symbol graphs of; CR-W13-77), `bench` (dispatch only, never part of `all`;
 the daily health run calls it), `design` (wave 14's verification
 harness and renders, `FabricDesignTests`, against tuwunel and the nio venv:
 offscreen windows only, no screen capture, no permission and no session
@@ -5160,7 +5161,8 @@ one fault-proxy profile.
    `aiortc`, `av`, `aiohttp`, `jsonschema`; WebRTC fetched; for `all` and
    `lint` only, and for `affected` when its selection asks for lint (CR-W13-45),
    `scripts/lint.sh` passes (`gate` runs `scripts/lint.sh --gate`; CR-W13-47) (a suite run, a one-test `--filter` run above all,
-   does not lint; CR-W13-23). A missing tool fails the run with its
+   does not lint; CR-W13-23). A run that lints and builds lints every rule but L6 here (`--skip-rules L6`) and L6
+   right after the build of step 3, on the symbol graphs it wrote (`--rules L6 --symbol-graphs`; BB 1.7, CR-W13-77). A missing tool fails the run with its
    name; suites are never skipped silently.
 2. Exports `FABRIC_REPO_ROOT`, `FABRIC_TUWUNEL`, `FABRIC_PYTHON`,
    `FABRIC_RUN_DIR=.tools/run/<timestamp>`, `FABRIC_MAX_SERVERS`,

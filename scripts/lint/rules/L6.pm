@@ -17,8 +17,8 @@ use File::Glob ();
 my $SHARDS = 8;
 
 # jq program over the graphs of some targets. For each graph it prints a header `#<TAB><graph file><TAB><symbols in
-# the target's own folder><TAB><symbols with a location>`, then the symbols of Sources without a doc comment as `file<TAB>line<TAB>path`. An init
-# at the location of its own type is the synthesised memberwise one.
+# the target's own folder><TAB><symbols with a location>`, then the symbols of Sources without a doc comment as
+# `file<TAB>line<TAB>path<TAB>kind`. An init at the location of its own type is the synthesised memberwise one.
 my $JQ = 'def key($path; $uri; $pos): ($path | join(".")) + "|" + $uri + "|" + ($pos.line | tostring) + ":" + ($pos.character | tostring);
 (input_filename | split("/") | last) as $graph
 | ($prefix + ($graph | rtrimstr(".symbols.json") | split("@") | first) + "/") as $own
@@ -28,7 +28,7 @@ my $JQ = 'def key($path; $uri; $pos): ($path | join(".")) + "|" + $uri + "|" + (
   | $all[]
   | select(.location != null and (.location.uri | startswith($prefix)) and .docComment == null)
   | select((.kind.identifier == "swift.init" and ($at[key(.pathComponents[:-1]; .location.uri; .location.position)] // false)) | not)
-  | "\(.location.uri | ltrimstr("file://"))\t\(.location.position.line + 1)\t\(.pathComponents | join("."))" )';
+  | "\(.location.uri | ltrimstr("file://"))\t\(.location.position.line + 1)\t\(.pathComponents | join("."))\t\(.kind.identifier)" )';
 
 # targets(\@files): the Sources targets, the visible folders directly in Sources that hold Swift files, in byte order.
 sub targets {
@@ -51,14 +51,16 @@ sub graphs_of {
 # The compiler writes `<T>@<Other>.symbols.json` while T extends a type of Other and never deletes it: once the last
 # such extension is gone the file stays behind with symbols that no longer exist. The main graph of a target is
 # always current (written whenever its content changes), so only a hit of an extension graph is checked against the
-# source: it is kept when its file still exists and the line still holds the symbol's name. A current graph always
-# passes, since the compiler places a symbol at its name.
+# source: it is kept when its file still exists and the line still holds the symbol's name, or for an extension block,
+# whose name is the extended type's own (`Array` for `extension [Int]`, the aliased type for a typealias), the word
+# `extension`. A current graph always passes, since the compiler places a symbol at its name.
 my %source_lines;
 sub declared_at {
-    my ($file, $line, $path) = @_;
+    my ($file, $line, $path, $kind) = @_;
     my ($name) = $path =~ /([^.]+(?:\(.*\))?)\z/;
     return 1 unless defined $name && defined $line && $line =~ /\A[0-9]+\z/;
     $name =~ s/\(.*\z//s;
+    $name = 'extension' if defined $kind && $kind eq 'swift.extension';
     return 1 if $name eq '';
     if (!exists $source_lines{$file}) {
         (my $local = $file) =~ s/%([0-9A-Fa-f]{2})/chr(hex($1))/ge;
@@ -162,9 +164,9 @@ return {
         my $sequence = 0;
         for my $graph (sort keys %hits) {
             for my $hit (@{ $hits{$graph} }) {
-                my ($file, $line, $text) = split /\t/, $hit, 3;
+                my ($file, $line, $text, $kind) = split /\t/, $hit, 4;
                 next if !defined $file || $file eq '';
-                next if $graph =~ /@/ && !declared_at($file, $line, $text);
+                next if $graph =~ /@/ && !declared_at($file, $line, $text, $kind);
                 $file = substr($file, length("$root/")) if substr($file, 0, length("$root/")) eq "$root/";
                 push @findings, { key => $sequence++, text => Lint::finding('L6', $file, $line // '', "$text has no doc comment") };
             }

@@ -198,12 +198,16 @@ struct LintRobustnessTests {
         let inputs: [String]
     }
 
-    /// One method of a `String` extension graph: its name as a path component and the file of `Sources/Lib` it lies in.
-    private struct GraphMethod {
-        /// The method's path component, such as `shout()`.
-        let name: String
+    /// One undocumented symbol of an extension graph of target Lib, as the compiler writes it.
+    private struct GraphSymbol {
+        /// The symbol kind, such as `swift.extension` or `swift.method`.
+        let kind: String
+        /// The path components, such as `["Array", "shout()"]`.
+        let path: [String]
         /// The file name in `Sources/Lib`.
         let file: String
+        /// The zero-based line of the symbol's name.
+        let line: Int
     }
 
     /// Copies a fixture root into the test's scratch scope and hands in its checked-in SwiftPM output.
@@ -219,16 +223,16 @@ struct LintRobustnessTests {
         return path
     }
 
-    /// An extension graph of target Lib for `String`: each method undocumented, at the second line (index 1) of its
-    /// file in `Sources/Lib` of `root`, as the compiler writes `Lib@Swift.symbols.json`.
-    private func stringExtensionGraph(root: URL, methods: [GraphMethod]) throws -> String {
-        let symbols: [[String: Any]] = methods.map { method in
+    /// An extension graph of target Lib (`Lib@Swift.symbols.json`) holding the given undocumented symbols, located in
+    /// `Sources/Lib` of `root`.
+    private func extensionGraph(root: URL, symbols graphSymbols: [GraphSymbol]) throws -> String {
+        let symbols: [[String: Any]] = graphSymbols.map { symbol in
             [
-                "kind": ["identifier": "swift.method"],
-                "pathComponents": ["String", method.name],
+                "kind": ["identifier": symbol.kind],
+                "pathComponents": symbol.path,
                 "location": [
-                    "uri": "file://\(resolvedPath(root))/Sources/Lib/\(method.file)",
-                    "position": ["line": 1, "character": 9],
+                    "uri": "file://\(resolvedPath(root))/Sources/Lib/\(symbol.file)",
+                    "position": ["line": symbol.line, "character": 4],
                 ],
             ]
         }
@@ -317,13 +321,19 @@ struct LintRobustnessTests {
     }
 
     /// The compiler never deletes `<T>@<Other>.symbols.json` once T stops extending Other's types, so a hit of an
-    /// extension graph counts only while its file still declares the symbol at that line; a current one is reported.
-    @Test func lintReportsACurrentExtensionGraphSymbolAndIgnoresOneWhoseDeclarationIsGone() throws {
+    /// extension graph counts only while its file still declares the symbol at that line; current ones are reported,
+    /// including an extension block whose source spells the type in sugar (`extension [String]` is `Array`).
+    @Test func lintReportsCurrentExtensionGraphSymbolsAndIgnoresOneWhoseDeclarationIsGone() throws {
         // Arrange
         let fixture = try fixtureWithInputs("L6/good")
-        try "extension String {\n    func shout() -> String { uppercased() }\n}\n"
+        try "extension [String] {\n    func shout() -> [String] { map { $0.uppercased() } }\n}\n"
             .write(to: fixture.root.appending(path: "Sources/Lib/Shout.swift"), atomically: true, encoding: .utf8)
-        try stringExtensionGraph(root: fixture.root, methods: [GraphMethod(name: "shout()", file: "Shout.swift"), GraphMethod(name: "whisper()", file: "Gone.swift")])
+        let symbols = [
+            GraphSymbol(kind: "swift.extension", path: ["Array"], file: "Shout.swift", line: 0),
+            GraphSymbol(kind: "swift.method", path: ["Array", "shout()"], file: "Shout.swift", line: 1),
+            GraphSymbol(kind: "swift.method", path: ["Array", "whisper()"], file: "Gone.swift", line: 1),
+        ]
+        try extensionGraph(root: fixture.root, symbols: symbols)
             .write(to: fixture.root.appending(path: "symbolgraphs/Lib@Swift.symbols.json"), atomically: true, encoding: .utf8)
 
         // Act
@@ -331,7 +341,11 @@ struct LintRobustnessTests {
 
         // Assert
         #expect(result.status == 1)
-        #expect(result.standardOutput == "L6 Sources/Lib/Shout.swift:2: String.shout() has no doc comment\n")
+        #expect(result.standardOutput == """
+            L6 Sources/Lib/Shout.swift:1: Array has no doc comment
+            L6 Sources/Lib/Shout.swift:2: Array.shout() has no doc comment
+
+            """)
     }
 
     /// Without a graph folder, L6 runs the incremental debug build with the shared options (the cache, and no build

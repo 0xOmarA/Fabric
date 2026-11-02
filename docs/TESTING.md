@@ -160,7 +160,7 @@ During the overhaul T3 is replaced by the transition rule:
 
 `scripts/affected.py` (`scripts/test.sh affected [--base REF]` runs its selection; CR-W13-45) maps every path that differs from the merge base of HEAD and the base (default `develop`, uncommitted and untracked files included):
 
-- Wide paths (`Package.swift`, `Package.resolved`, `scripts/test.sh`, `scripts/lint.sh`, `Sources/FabricTest*`, `Sources/FabricCore`) select only their own tests and are listed as wide. The caller applies the tier rule above.
+- Wide paths (`Package.swift`, `Package.resolved`, `scripts/test.sh`, `scripts/lint.sh`, `scripts/lib/swift-flags.sh`, `Sources/FabricTest*`, `Sources/FabricCore`) select only their own tests and are listed as wide. The caller applies the tier rule above.
 - `docs/**` and Markdown outside `Sources/`, `Tests/` and `scripts/` run lint only.
 - `Sources/<T>` selects every test target that depends on T, directly or not, through `Package.swift` (`swift package dump-package`, cached by the manifest's hash in `.build/affected/`) and the target edges of `scripts/test-runtime-edges.txt` (executables a test launches from the build products folder).
 - The targets of `scripts/area-map.json` (integration, interop, system, ui, design) run only the areas whose modules or source folders the change touches. A module's own test target runs whole when no area names the folder. Any other target the graph reaches with no matching area is reported as narrowed out and left to the health run.
