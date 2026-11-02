@@ -65,6 +65,11 @@ struct VerifyDriver: Sendable {
         try await nio.peer.send("ext_ei_sas_create", ["txn": .string(txn)]).decode(String.self, at: "key")
     }
 
+    /// The accept commitment over the driver's key of flow `txn` and the start content `start`.
+    func sasCommitment(_ txn: String, start: JSONValue) async throws -> String {
+        try await nio.peer.send("ext_ei_sas_commitment", ["txn": .string(txn), "start": start]).decode(String.self, at: "commitment")
+    }
+
     /// Whether `commitment` is the one `key` and `start` produce.
     func sasCheckCommitment(key: String, start: JSONValue, commitment: String) async throws -> Bool {
         try await nio.peer.send(

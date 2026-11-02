@@ -37,7 +37,7 @@ struct RelayScenario: Sendable {
         let alice = try UserId("@alice:fabric.test")
         let relay = ToDeviceRelay(time: time, start: start, account: alice)
         let device = try await VerificationDevice.create(
-            user: alice, device: try DeviceId("ALICEDEV"), account: try AccountKey("0123456789abcdef0123456789abcdef"), sender: relay, time: time)
+            user: alice, device: try DeviceId("ALICEDEV"), account: try AccountKey("0123456789abcdef0123456789abcdef"), sender: relay, time: time, server: .inProcess)
         let scenario = RelayScenario(time: time, relay: relay, oracle: try await SasOracle.shared(), device: device, identity: try TestIdentity(user: alice))
         let result: Swift.Result<Result, any Error>
         do {

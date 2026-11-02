@@ -119,7 +119,9 @@ def capture(peer, event):
 
 
 async def sync(peer, timeout_ms=0):
-    response = await peer.client.sync(timeout=timeout_ms)
+    # nio sends no `timeout` for 0 (`timeout or None`) and the server would long-poll for its default (30 s on tuwunel)
+    # when nothing is new: a sync meant to return at once asks for 1 ms.
+    response = await peer.client.sync(timeout=max(timeout_ms, 1))
     if isinstance(response, nio.ErrorResponse):
         raise RuntimeError(f"sync failed: {response}")
 

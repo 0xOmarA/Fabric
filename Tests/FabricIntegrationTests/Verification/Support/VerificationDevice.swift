@@ -20,7 +20,9 @@ import Synchronization
 ///
 /// One intent engine runs for the device's life as a tracked task of the manual source, so `settle()` returns once
 /// every intent the last stimulus set in motion has finished or reached a wait (a backoff on the clock, a parked
-/// prompt): a retry waits until the test advances the clock, and no request waits on real time.
+/// prompt): a retry waits until the test advances the clock, and no request waits on real time. On a real server a
+/// request on the wire is a wait the clock's activity does not see, so there `settle()` also waits for every live
+/// E2EE intent to end (`VerificationServer.remote`).
 final class VerificationDevice: Sendable {
     /// The device.
     let own: OwnDevice
@@ -44,6 +46,8 @@ final class VerificationDevice: Sendable {
     let sender: any RequestSender
     /// The room recipients the release of policy-blocked sends reads (EI 1.18), which a test sets.
     let rooms: RoomRecipientsBoard
+    /// Where the device's requests go, which decides what settling waits for.
+    private let server: VerificationServer
     /// The engine that runs the device's intents.
     private let engine: IntentEngine
     /// The last applied `next_batch`.
@@ -53,7 +57,7 @@ final class VerificationDevice: Sendable {
     private init(
         own: OwnDevice, store: E2EEStore, kinds: IntentKindRegistry, ingest: CryptoIngest, service: VerificationService,
         answers: AnswerSecretRequestsJob, creator: IntentCreator, clock: ObservedHomeserverClock, time: ManualTimeSource, sender: any RequestSender,
-        rooms: RoomRecipientsBoard
+        server: VerificationServer, rooms: RoomRecipientsBoard
     ) {
         self.own = own
         self.store = store
@@ -65,15 +69,17 @@ final class VerificationDevice: Sendable {
         self.clock = clock
         self.time = time
         self.sender = sender
+        self.server = server
         self.rooms = rooms
         engine = IntentEngine(
             writer: store.writer, readers: store.readers, feed: store.feed, kinds: kinds, conditions: AlwaysOnline(), time: time.timeSource, jitter: .none)
     }
 
-    /// A device of `account` sending through `sender` on `time`, with its Olm account created and its keys uploaded.
-    static func create(user: UserId, device: DeviceId, account: AccountKey, sender: any RequestSender, time: ManualTimeSource) async throws
-        -> VerificationDevice
-    {
+    /// A device of `account` sending through `sender` on `time` to `server`, with its Olm account created and its keys
+    /// uploaded.
+    static func create(
+        user: UserId, device: DeviceId, account: AccountKey, sender: any RequestSender, time: ManualTimeSource, server: VerificationServer
+    ) async throws -> VerificationDevice {
         let own = OwnDevice(user: user, device: device, account: account)
         let store = try await E2EEStore.create(account: account)
         let custody = ImmediateCustody()
@@ -99,7 +105,7 @@ final class VerificationDevice: Sendable {
         let created = VerificationDevice(
             own: own, store: store, kinds: kinds, ingest: CryptoIngest(device: own, creator: creator, sources: .detached, consumers: [consumer]),
             service: service, answers: AnswerSecretRequestsJob(device: own, creator: creator), creator: creator, clock: clock, time: time, sender: sender,
-            rooms: rooms)
+            server: server, rooms: rooms)
         let keys = KeyMaintenance(creator: creator)
         _ = try await store.write { txn throws(StoreFailure) in try keys.createAccount(for: own, in: &txn) }
         try await created.settle()
@@ -107,8 +113,23 @@ final class VerificationDevice: Sendable {
     }
 
     /// Returns once the device's engine and every other task on its clocks have finished or reached a wait (backbone
-    /// 3.7): the intents the last stimulus created have run as far as they can without the clock moving.
+    /// 3.7): the intents the last stimulus created have run as far as they can without the clock moving. With a remote
+    /// server it then waits for each live E2EE intent to end, oldest first, and settles again, until none is live.
     func settle() async throws {
+        try await quiesce()
+        guard case .remote = server else {
+            return
+        }
+        while let next = try await store.read({ txn throws(StoreFailure) in try txn.query(LiveIntentProbe.live, NoBindings()) }).first {
+            if case .engineStopped = await engine.handle(for: next.id).outcome() {
+                throw VerificationDeviceError.intentUnfinished(next.kind)
+            }
+            try await quiesce()
+        }
+    }
+
+    /// Runs the engine until its clocks' activity is quiescent.
+    private func quiesce() async throws {
         if case .stopped(let stop) = try await engine.runUntilQuiescent() {
             throw VerificationDeviceError.engineStopped(stop)
         }
@@ -283,10 +304,22 @@ private struct PlantedMaterial: Sendable {
     let publicKey: [UInt8]
 }
 
+/// Where a verification device's requests go.
+enum VerificationServer: Sendable {
+    /// An in-memory server answering at once (`ToDeviceRelay`): an answered request leaves no wait behind, so the clocks'
+    /// quiescence is the end of the work.
+    case inProcess
+    /// A real server: a request on the wire is invisible to the clocks' activity, so settling also waits for the live
+    /// intents to end.
+    case remote
+}
+
 /// Why a verification device could not go on.
 enum VerificationDeviceError: Error {
     /// The intent engine ended.
     case engineStopped(EngineStop)
+    /// The engine stopped before this live intent ended.
+    case intentUnfinished(String)
     /// A `/sync` answer was spilled to disk, which the test sync does not read.
     case spilledSync
     /// No response has carried the homeserver's time yet.
