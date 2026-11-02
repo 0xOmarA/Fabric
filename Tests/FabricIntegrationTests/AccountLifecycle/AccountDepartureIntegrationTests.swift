@@ -28,7 +28,7 @@ struct AccountDepartureIntegrationTests {
             let departure = AccountDeparture(
                 account: device.account, runner: runner, journal: scenario.journal(), session: RegistrySessionWatch(registry: scenario.registry, signals: scenario.signals))
             let acceptedBefore = try await scenario.tokenAccepted(device)
-            let unbind = DepartureReceipt.identityServerUnbind(.success)
+            let unbind = DepartureReceipt.identityServerUnbind(.noSupport)
 
             // Act
             let outcome = await departure.depart(
