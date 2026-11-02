@@ -85,6 +85,11 @@ final class GlassShell: NSObject, NSToolbarDelegate {
     private var occlusion: (any NSObjectProtocol)?
     /// Waits for each command's condition and the frames after it.
     private var frames: FrameWaiter?
+    /// Full-screen transitions finished since the last `fullScreen` command: AppKit posts `didEnterFullScreen` and
+    /// `didExitFullScreen` once a transition has finished, the signal the command waits for.
+    private var fullScreenTransitions = 0
+    /// The full-screen observations.
+    private var fullScreenObservations: [any NSObjectProtocol] = []
 
     /// The toolbar's search item.
     private let search = NSSearchToolbarItem(itemIdentifier: .init("search"))
@@ -116,6 +121,13 @@ final class GlassShell: NSObject, NSToolbarDelegate {
         field.autoresizingMask = [.width, .height]
         build()
         frames = FrameWaiter(view: field)
+        for name in [NSWindow.didEnterFullScreenNotification, NSWindow.didExitFullScreenNotification] {
+            fullScreenObservations.append(NotificationCenter.default.addObserver(forName: name, object: window, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.fullScreenTransitions += 1
+                }
+            })
+        }
     }
 
     /// Lays the shell out: the rail on the field, the list pane, the card with its header capsules, rows, pills,
@@ -251,10 +263,20 @@ final class GlassShell: NSObject, NSToolbarDelegate {
             wash.isHidden = !shown
             condition = { true }
         case .fullScreen(let on):
+            fullScreenTransitions = 0
             if window.styleMask.contains(.fullScreen) != on {
+                NSApplication.shared.activate()
+                window.makeKeyAndOrderFront(nil)
                 window.toggleFullScreen(nil)
+            } else {
+                fullScreenTransitions = 1
             }
-            condition = { [window] in window.styleMask.contains(.fullScreen) == on && Self.settledFrame(of: window, fullScreen: on) }
+            condition = { [weak self] in
+                guard let self else {
+                    return false
+                }
+                return self.fullScreenTransitions > 0 && self.window.styleMask.contains(.fullScreen) == on
+            }
         case .notKey:
             helper.makeKeyAndOrderFront(nil)
             condition = { [window, helper] in !window.isKeyWindow && helper.isKeyWindow }
@@ -291,14 +313,6 @@ final class GlassShell: NSObject, NSToolbarDelegate {
             values["settled"] = settled ? "yes" : "no"
             report(values)
         }
-    }
-
-    /// Whether a window entering or leaving full screen has reached its end size (the screen's, or not the screen's).
-    private static func settledFrame(of window: NSWindow, fullScreen: Bool) -> Bool {
-        guard let screen = window.screen else {
-            return false
-        }
-        return (window.frame.size == screen.frame.size) == fullScreen
     }
 
     /// Puts a fixed space between Show Sidebar and Back and Forward, or takes it out (R16).
@@ -362,10 +376,12 @@ final class GlassShell: NSObject, NSToolbarDelegate {
         var seams: [String] = []
         let pane = wash.paneRectInField
         if !wash.isHidden {
+            // Across the pane's leading edge, where the rail's field meets the wash: the trailing gutter carries the
+            // card's own shadow (2.6.6), which is the card's separation, not a seam.
             for y in stride(from: pane.minY + 20, to: pane.maxY - 20, by: 80) {
-                let gutter = CGPoint(x: pane.maxX + 4, y: y)
-                seams.append(sample(gutter, painter.colour(at: gutter)))
-                let inside = CGPoint(x: pane.maxX - 4, y: y)
+                let rail = CGPoint(x: pane.minX - 4, y: y)
+                seams.append(sample(rail, painter.colour(at: rail)))
+                let inside = CGPoint(x: pane.minX + 4, y: y)
                 seams.append(sample(inside, painter.paneColour(at: inside, paneTop: pane.minY, paneHeight: pane.height)))
             }
         }
