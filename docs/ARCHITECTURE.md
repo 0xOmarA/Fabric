@@ -191,7 +191,7 @@ or acceptance tests named in that document, written with the document's prefix (
 | C13 Restored or copied store rolls back Olm | Host UUID; custody watermark advanced by every outbound-crypto transaction and mirrored into the Keychain before any output leaves (Keychain read first); server marker checked once per boot session by the identity gate on its own lane; a boot-session change retires every outbound session and jumps the key counter (EI 1.7, 1.13, 1.19) | EI `sameBootDirectoryRestoreIsRetiredBeforeAnyOutboundUse`, `restoredStoreAndKeychainDetectedByServerMarker`, `copiedStoreIsRetiredBeforeAnyOlmUse`, `bootChangeRetiresSessionOfSendPreparedBeforeSnapshot`, `concurrentWatermarkMirrorNeverRetiresHealthyStore` |
 | C14 Stale caches across processes | Lease-scoped and version-keyed caches; no crypto cache (BB 3.5) | BB-A7, EI `agentReceivedOlmSessionUsedByAppAfterHandover` |
 | C15 Broken store kept running | `StoreFailure` with fixed policies; shares block sends visibly (BB 5.2; EI 1.18) | BB-A10, EI `corruptStoreStopsEncryptedSends` |
-| C16 Sync loop dies silently | Typed exits, no terminal state, non-advancing guard, byte liveness (DC 6.3; BB 6.4) | DC `syncRecoversFromHangHtml500DiskFullAndSuspension`, BB-A21 |
+| C16 Sync loop dies silently | Typed exits, no terminal state, non-advancing guard, byte liveness (DC 6.3; BB 6.4) | DC `loopOutlastsAWakeAnHtml500AndASilentServerAndPlacesEachNextMessage`, `fullDiskAtEveryOrdinalNeverShowsAnEncryptedRoomUnencrypted`, BB-A21 |
 | C17 Lazy members stale after gaps | Non-lazy incremental deltas; coverage enum; encrypt waits for complete members (DC 6.2, 6.7, 9.3) | DC `carolJoinedDuringGapDecryptsFirstMessageAfterReconnect`, `gapInLargeEncryptedRoomNeedsNoMembersRefetch` |
 | C18 Position persisted apart from data | Only the final segment writes the position (BB 2.2; DC 6.4) | BB-A4, BB-A22 |
 | C19 Two consumers acknowledge one stream | Only `since` acknowledges; chunks carry none; no sliding sync (DC 6.1, 6.5) | BB-A6, DC `bootstrapChunksNeverConsumeToDevice` |
@@ -201,7 +201,7 @@ or acceptance tests named in that document, written with the document's prefix (
 | C23 No self-healing | Anomaly detectors, chunked per-room repair, digest audit (DC 4.1, 6.9) | BB-A9, BB-A14 |
 | C24 Migrations slow or half-applied | 100 ms steps, data jobs after the first frame, newer schema read-only (DC 2.6; BB 3.8) | DC `killMidMigrationResumes`, `newerSchemaOpensReadOnlyWithUnchangedHash` |
 | C25 Token advances without data | Final-segment position, idempotent upserts (BB 2.2; DC 6.4) | BB-A4, BB-A22 |
-| C26 Write failures silent | One classification at the SQLite boundary; absence only from rows (BB 5.2; DC 2.3) | BB-A10, DC `diskFullNeverShowsUnencryptedForEncryptedRoom` |
+| C26 Write failures silent | One classification at the SQLite boundary; absence only from rows (BB 5.2; DC 2.3) | BB-A10, DC `fullDiskAtEveryOrdinalNeverShowsAnEncryptedRoomUnencrypted` |
 | C27 Processes share one store | Section BB 3 (lock, fence, version-keyed caches, checkpoint rule) | BB-A1, BB-A2, BB-A3, BB-A7, DC `truncateCheckpointDefersWhileASecondConnectionReads` |
 | C28 Monolithic cache blobs | Normalised schema, delta writes, row cap (DC 3) | DC `twoThousandRoomsColdStartAndIncrementalWriteVolume` |
 | C29 Store keys inaccessible | Key before store, key check, wait states, never wipe (EI 1.6, 1.7; DC 2.4) | EI `keychainUnavailable30sThenOpens`, DC `sealingKeyUnavailableRendersPlaceholdersAndWritesNothing` |

@@ -4942,7 +4942,9 @@ counts: a power-safe commit makes one full sync of the WAL, a crash-safe commit
 none, a checkpoint one full sync of the main file. Faults by ordinal: `kill` (the
 world dies at that call; its handler clones the root under the world's lock and
 every later call is dropped), `full` (one write refused with `SQLITE_FULL`),
-`fullUntilReleased` and `ioError`. Power cuts build an image of the root with all
+`fullUntilReleased` and `ioError`; a refused or dropped call leaves `errno` as
+the failed system call would (`ENOSPC` for a full disk, `EIO` otherwise), since
+SQLite reads it for an I/O error (CR-W13-74). Power cuts build an image of the root with all
 unsynced writes lost, a seeded subset lost or one write torn inside a sector;
 `TestVFSTests` proves pass-through by digest against the plain unix VFS.
 Crash worlds (FabricTestStore, DC 20.3, CR-W13-32) build on it: `CrashWorld`
@@ -4971,7 +4973,14 @@ order, sealed columns through the store's decoder, `PRAGMA integrity_check`)
 must be equal, and the killed store's successor must find what it expects. The
 child is awaited through its termination handler; nothing polls a marker or a
 deadline.
-`DiskImage` (64 MB APFS image, no root) for disk-full tests: each size is
+`DiskImage` (an APFS image, 64 MB unless the caller names a size, no root)
+for the two real disk-full tests and the design harness:
+`DiskFullParityTests` (a 16 MB image; it checks that a full APFS volume fails
+a store write as the test VFS's `fullUntilReleased` fault does, and every
+other store disk-full test injects that fault, CR-W13-74) and
+`MediaIntegrationTests/mediaCacheOnFullDiskShowsPlaceholderAndLeavesStoreIntact`
+(a 64 MB image holding the media cache, which writes plain files the SQLite
+test VFS cannot fault; C79). Each size is
 formatted once per machine with `diskutil image create blank`
 (`DiskImageTemplates`; about half a second, where `hdiutil create` never
 returns in under a second) into the machine cache's `disk-images`, named by a
