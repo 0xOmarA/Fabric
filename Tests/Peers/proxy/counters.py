@@ -58,7 +58,7 @@ class Entry:
 
 
 class Counters:
-    """Counts and logs the requests of one proxy."""
+    """Counts and logs the requests of one listener."""
 
     def __init__(self, clock, log_limit=LOG_LIMIT):
         self._clock = clock
@@ -73,7 +73,6 @@ class Counters:
         self._syncs = {}
         self._bytes_in = 0
         self._bytes_out = 0
-        self._in_flight = 0
 
     def begin(self, context, bytes_in):
         entry = Entry(self._offset + len(self._entries), context, bytes_in, self._clock.now())
@@ -86,7 +85,6 @@ class Counters:
         operation = f"{context.method} {operation_of(context.path)}"
         self._operations[operation] = self._operations.get(operation, 0) + 1
         self._bytes_in += bytes_in
-        self._in_flight += 1
         if entry.sync_kind is not None:
             sync = self._syncs.setdefault((entry.token, entry.sync_kind), {"total": 0, "in_flight": 0, "max": 0})
             sync["total"] += 1
@@ -97,14 +95,10 @@ class Counters:
     def end(self, entry):
         entry.duration = self._clock.now() - entry.started
         self._bytes_out += entry.bytes_out
-        self._in_flight -= 1
         if entry.sync_kind is not None:
             sync = self._syncs.get((entry.token, entry.sync_kind))
             if sync is not None:
                 sync["in_flight"] -= 1
-
-    def in_flight_total(self):
-        return self._in_flight
 
     def snapshot(self):
         return {
@@ -131,6 +125,17 @@ class Counters:
 
     def entries_since(self, index):
         return [entry.describe() for entry in self._entries if entry.index >= index]
+
+    def unfinished(self, indices):
+        """The indices among ``indices`` whose entries are still in flight. An index the log no longer holds (it
+        dropped its oldest entries) or never held counts as finished: nothing is left to wait for."""
+        held = {entry.index: entry for entry in self._entries}
+        return [index for index in indices if index in held and held[index].duration is None]
+
+    def entries_at(self, indices):
+        """The entries the log still holds among ``indices``, in log order."""
+        wanted = set(indices)
+        return [entry.describe() for entry in self._entries if entry.index in wanted]
 
 
 def operation_of(path):
