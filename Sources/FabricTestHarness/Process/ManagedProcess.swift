@@ -218,17 +218,19 @@ package final class ManagedProcess: Sendable {
     /// Waits for the process to end and returns how it ended; there is no deadline (ES 1.13.1).
     ///
     /// Cancellation of the waiting task does not cut the wait short. The callers stop or kill the process and
-    /// must see it gone before they give back what it held: a server stopped by a cancelled test (one past its
-    /// time limit, one cancelled while the server started) would otherwise outlive its pool slot. Every process
-    /// the harness starts does end once its lifeline closes: a peer exits at the end of its input, and the wrapper
-    /// of any other program sends `SIGKILL` after its grace.
+    /// must see it gone before they give back what it held: a server stopped by a cancelled test (one cancelled
+    /// while the server started) would otherwise outlive its pool slot. Every process the harness starts does end
+    /// once its lifeline closes: a peer exits at the end of its input, and the wrapper of any other program sends
+    /// `SIGKILL` after its grace. The wait is a pending wait of the test ("<name> to exit"), so one that never
+    /// ends is named in the runner's hang report.
     package func exited() async -> ProcessExit {
         await PendingWaits.shared.awaiting("\(name) to exit") { await exitState.wait() }
     }
 
     /// Waits for the process to end, as a step of a test rather than of a cleanup: the exit is expected but not
     /// certain (a host that should leave on its own, a child that should reach its crash point), so cancellation of
-    /// the waiting task (the test's time limit) ends the wait with `HarnessFailure.cancelled`. There is no deadline.
+    /// the waiting task ends the wait with `HarnessFailure.cancelled`. There is no deadline: an exit that never comes
+    /// is a hang, which the runner's no-progress watchdog reports with this pending wait ("<name> to exit").
     package func waitForExit() async throws(HarnessFailure) -> ProcessExit {
         guard let exit = await PendingWaits.shared.awaiting("\(name) to exit", { await exitState.wait(unlessCancelled: ()) }) else {
             throw .cancelled(what: "\(name) to exit")

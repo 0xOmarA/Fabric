@@ -1,4 +1,5 @@
 import Darwin
+import FabricCore
 import FabricTestScratch
 import FabricTestScratchTesting
 import Foundation
@@ -8,8 +9,9 @@ import Testing
 
 /// Tests of the harness's event-driven process I/O (ES 1.13.1): output lines and exits are awaited as events, a
 /// server's readiness is its listening line plus exactly one `/versions` request, template clones and short tools
-/// spawn nothing they do not need. The processes are stand-ins that print only what the test hands them, so no
-/// outcome depends on how fast the machine is.
+/// spawn nothing they do not need, and the exit and readiness waits are pending waits of their test (`PendingWaits`),
+/// so a hang report names them. The processes are stand-ins that print only what the test hands them, so no outcome
+/// depends on how fast the machine is.
 @Suite(.scratchDirectory) struct ProcessIOTests {
     /// `cat` reading commands: each line the test writes comes back as one output line, on demand.
     private static func echo(named name: String, output: ProcessOutput) throws -> ManagedProcess {
@@ -243,5 +245,98 @@ import Testing
         #expect(name == "tuwunel")
         #expect(exit == .exited(4))
         #expect(tail.contains("fatal: no database"))
+    }
+
+    /// Both exit waits of a process, a cleanup's (`exited()`) and a test step's (`waitForExit()`), are pending waits of
+    /// the test that waits, named after the process. Each registers as it begins, also for a process that already
+    /// ended; while the process runs, both stay pending until its exit ends them.
+    @Test func exitWaitsArePendingWaitsOfTheirTestUntilTheExitEndsThem() async throws {
+        // Arrange
+        let ended = try Self.echo(named: "echo-ended", output: .lines)
+        ended.closeInput()
+        let running = try Self.echo(named: "echo-running", output: .lines)
+        let own = RunningTest.test(id: String(describing: try #require(Test.current).id))
+        let runningExit: @Sendable (PendingWait) -> Bool = { $0.test == own && $0.awaits == "echo-running to exit" }
+
+        // Act
+        let cleanupWait = await Self.firstWait { _ = await ended.exited() }
+        let stepWait = try await Self.firstWait { _ = try await ended.waitForExit() }
+        /* Both register, so the sightings below find the running process's waits instead of parking the test. */
+        try #require(cleanupWait?.awaits == "echo-ended to exit")
+        try #require(stepWait?.awaits == "echo-ended to exit")
+        let cleanup = Task { await running.exited() }
+        let step = Task { try await running.waitForExit() }
+        let first = await PendingWaits.shared.sighting(where: runningExit)
+        let second = await PendingWaits.shared.sighting { runningExit($0) && $0.number != first.number }
+        let during = PendingWaits.shared.pending.filter { $0.test == own }
+        running.closeInput()
+        let exits = try await [cleanup.value, step.value]
+        let after = PendingWaits.shared.pending.filter { $0.test == own }
+
+        // Assert
+        #expect(during == [first, second])
+        #expect(exits == [.exited(0), .exited(0)])
+        #expect(after.isEmpty)
+    }
+
+    /// A server that has not logged its listening line is a pending wait of the test that starts it, named for that
+    /// line. The wait registers as the start begins waiting, also for a server whose lifeline closed as it launched;
+    /// while the server stays silent it is pending until cancelling the start ends it, stops the server and fails the
+    /// start as cancelled.
+    @Test func readinessWaitIsAPendingWaitOfItsTestUntilTheStartEnds() async throws {
+        // Arrange
+        let folder = try TestScratch.newFolder(named: "silent")
+        let pipe = try await NamedPipe.make(named: "never-written", in: folder)
+        let standIn = try StandInServer.write(named: "fake-silent", in: folder, script: "exec cat \(pipe.quoted)")
+        let launcher = StandInServer.launcher(executable: standIn)
+        let own = RunningTest.test(id: String(describing: try #require(Test.current).id))
+        let readinessWait = "tuwunel to log its listening address"
+        let closingAtLaunch = StartPhaseObserver { phase in
+            if case .launched(let process) = phase {
+                process.closeInput()
+            }
+        }
+
+        // Act
+        let closedServerWait = await Self.firstWait {
+            _ = try? await launcher.start(
+                configuration: ServerConfiguration(), directory: folder.appending(path: "closed"), registrationToken: "t",
+                phases: closingAtLaunch)
+        }
+        /* It registers, so the sighting below finds the silent server's wait instead of parking the test. */
+        try #require(closedServerWait?.awaits == readinessWait)
+        let silent = Task {
+            try await launcher.start(
+                configuration: ServerConfiguration(), directory: folder.appending(path: "silent"), registrationToken: "t")
+        }
+        let readiness = await PendingWaits.shared.sighting { $0.test == own && $0.awaits == readinessWait }
+        let during = PendingWaits.shared.pending.filter { $0.test == own }
+        silent.cancel()
+        let failure = await #expect(throws: HarnessFailure.self) { _ = try await silent.value }
+        let after = PendingWaits.shared.pending.filter { $0.test == own }
+
+        // Assert
+        #expect(during == [readiness])
+        #expect(failure == .cancelled(what: readinessWait))
+        #expect(after.isEmpty)
+    }
+
+    /// The first wait the running test begins on `PendingWaits.shared` while `body` runs, or `nil` when `body` begins
+    /// none.
+    ///
+    /// The sighting is armed before `body` starts: it is the one tracked task of an activity of its own, which is
+    /// quiescent only once the sighting has registered its watcher and parked. So a wait that begins and ends inside
+    /// `body` is seen as it begins. When `body` began none, a wait of the probe's own ends the sighting, and a missing
+    /// registration fails the caller's assertion instead of parking the test.
+    private static func firstWait(during body: () async throws -> Void) async rethrows -> PendingWait? {
+        let test = RunningTest.current
+        let activity = Activity.tracked()
+        let sighting = activity.root("pending-wait sighting") { await PendingWaits.shared.sighting { $0.test == test } }
+        await activity.quiescent()
+        try await body()
+        let none = "no wait began"
+        await PendingWaits.shared.awaiting(none) {}
+        let seen = await sighting.value
+        return seen.awaits == none ? nil : seen
     }
 }

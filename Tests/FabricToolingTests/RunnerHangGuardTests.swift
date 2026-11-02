@@ -87,10 +87,11 @@ struct RunnerHangGuardTests {
         #expect(report.failures.contains { $0.hasPrefix("unit: HANG: no test ended for 86400 s") })
     }
 
-    /// Without an injected interval the watchdog waits five minutes for a test to end, and an hour in the design
-    /// suite, whose renders take minutes inside one test.
-    @Test(arguments: [DefaultInterval(suite: "unit", seconds: 300), DefaultInterval(suite: "design", seconds: 3600)])
-    func watchdogIntervalDefaultsToFiveMinutesAndAnHourForDesign(expected: DefaultInterval) throws {
+    /// Without an injected interval the watchdog waits five minutes for a test to end, and fifteen minutes in the
+    /// design suite, whose renders take minutes inside one test: under the machine queue's 1800 s limit for a filtered
+    /// run, so a hung design run gets its hang report.
+    @Test(arguments: [DefaultInterval(suite: "unit", seconds: 300), DefaultInterval(suite: "design", seconds: 900)])
+    func watchdogIntervalDefaultsToFiveMinutesAndFifteenMinutesForDesign(expected: DefaultInterval) throws {
         // Arrange
         let repository = try RunnerStandIns.make()
         defer { try? FileManager.default.removeItem(at: repository.scratch) }

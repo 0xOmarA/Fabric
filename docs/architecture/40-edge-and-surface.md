@@ -4663,8 +4663,10 @@ without a deadline (a peer's answer or event, tuwunel's listening line, a
 process's exit) is held in the pending-wait registry `PendingWaits` against the
 test whose task began it (the `.scratchDirectory` trait names the case by its
 event-stream ID through `RunningTest`) and journalled to the file the runner
-names in `FABRIC_PENDING_WAITS` (CR-W13-62). A test with a `.timeLimit` that starts
-servers carries `.reservedServerSlots(n)` beside it: the trait builds the
+names in `FABRIC_PENDING_WAITS` (CR-W13-62). No new test has a `.timeLimit`
+(lint L21); the ones left are migration debt in `scripts/debt/L21.txt`, which
+their packages remove. Until then, a test with one that starts servers carries
+`.reservedServerSlots(n)` beside it: the trait builds the
 template and takes its `n` slots together (`HarnessPool.reserve`) in the test
 function's scope, which Swift Testing runs outside the time limit of each case,
 and the instances the test starts borrow those slots (`SlotReservation`), so the
@@ -5167,15 +5169,20 @@ one fault-proxy profile.
    layout, which is refused and never rewritten) fails the run. Nothing writes a
    tracked file: the flake intake copies a develop verdict's
    line into `scripts/test-verdicts.txt` in the change that deletes the test.
-4c. Hang guard (CR-W13-62, docs/TESTING.md section 2): no test carries a
-   `.timeLimit` (lint L21). Every `swift test` call runs under a no-progress
-   watchdog, a perl parent of `swift test`: once a second it reads what the test
-   processes appended to their own streams (SwiftPM's
-   `swiftpm-test-output-*/event-stream-<n>-<bundle>.jsonl` in TMPDIR; the
-   call's own stream is written only when every test process ended), and when
-   no `testEnded` or `testCaseEnded` event came for `FABRIC_WATCHDOG_SECONDS`
-   (300; 3600 for `design`, whose renders take minutes inside one test) it
-   fires. It copies those streams into the call's stream, sends SIGTERM to
+4c. Hang guard (CR-W13-62, docs/TESTING.md section 2): no new test carries a
+   `.timeLimit` (lint L21; the ones left are debt their packages remove). Every
+   `swift test` call runs under a no-progress watchdog, a perl parent of
+   `swift test`, except the bench suite's Budget call: it measures wall-clock
+   time, runs outside `all` and is judged by `scripts/bench.sh` alone. Once a
+   second the watchdog reads what the test processes appended to their own
+   streams (SwiftPM's `swiftpm-test-output-*/event-stream-<n>-<bundle>.jsonl`
+   in TMPDIR; the call's own stream is written only when every test process
+   ended), and when no `testEnded` or `testCaseEnded` event came for
+   `FABRIC_WATCHDOG_SECONDS` (300; 900 for `design`, whose renders take
+   minutes inside one test: about twice its longest test, and half the
+   machine queue's 1800 s limit for a `test`-class job, so a hung filtered
+   design run still gets its report) it fires. It copies those streams into
+   the call's stream, sends SIGTERM to
    `swift test` and every process under it (the tree from `ps`: SwiftPM puts
    each test process in a process group of its own), SIGKILL to what is left
    after `FABRIC_WATCHDOG_GRACE_SECONDS` (10), writes `<run>/hang-<label>.json`

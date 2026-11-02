@@ -120,15 +120,18 @@
 #                  integration, interop, system and ui skip) in a release build with testing enabled, since their
 #                  budgets are release budgets, in the build folder's budget-release subfolder so bench.sh's own
 #                  release build stays untouched; then scripts/bench.sh. Never part of `all`: a wall-clock figure
-#                  must not fail the run (docs/TESTING.md rule 4); the daily health run calls it on its own
+#                  must not fail the run (docs/TESTING.md rule 4); the daily health run calls it on its own. Its
+#                  `swift test` call is the one that does not run under the hang guard below: it measures wall-clock
+#                  time, writes no event stream for the report and is judged by bench.sh alone
 #   profile        scripts/profile.sh
 #   gui-automation scripts/gui-automation.sh
 #   gui-notify     scripts/gui-automation.sh gui-notify
 #
 # Hang guard (run-17 package E-WATCHDOG, docs/TESTING.md section 2, Waiting): no test has a time limit; every `swift
-# test` call runs under a no-progress watchdog instead (`WATCHDOG`). It fires when no test (no parameterized case)
-# ends for FABRIC_WATCHDOG_SECONDS (300; 3600 for the design suite, whose renders take minutes), counted from the events the test processes write into their own streams, so
-# a long run that keeps finishing tests never trips it and its total time is never limited. When it fires it saves
+# test` call of a suite (`swift_test`; all but bench's Budget call above) runs under a no-progress watchdog instead
+# (`WATCHDOG`). It fires when no test (no parameterized case) ends for FABRIC_WATCHDOG_SECONDS (300; 900 for the
+# design suite, whose renders take minutes), counted from the events the test processes write into their own streams,
+# so a long run that keeps finishing tests never trips it and its total time is never limited. When it fires it saves
 # those streams into the call's stream (SwiftPM writes the call's stream only when every test process ended), sends
 # SIGTERM to swift test and every process under it, SIGKILL to what is left after FABRIC_WATCHDOG_GRACE_SECONDS (10),
 # and writes <run>/hang-<label>.json. The harness journals what each test awaits (FabricTestHarness `PendingWaits`) to
@@ -961,7 +964,7 @@ ADMIT_REPETITIONS=20
 ADMIT_CONTENTION_REPETITIONS=5
 ADMIT_SERIAL_REPETITIONS=3
 
-# The no-progress watchdog every `swift test` call runs under (see the header): perl WATCHDOG INTERVAL GRACE TMPDIR
+# The no-progress watchdog every `swift_test` call runs under (see the header): perl WATCHDOG INTERVAL GRACE TMPDIR
 # STREAM HANG -- COMMAND... runs COMMAND as its child and exits with the child's status (128 + the signal for one a
 # signal ended), or with 124 after it stopped the child. Progress is a `testEnded` or `testCaseEnded` event in a test
 # process's own stream (SwiftPM's `swiftpm-test-output-*/event-stream-<n>-<bundle>.jsonl` folders in TMPDIR that
@@ -988,8 +991,10 @@ ADMIT_SERIAL_REPETITIONS=3
 # child (from `ps`), not a group. A SIGTERM, SIGINT or SIGHUP to the watchdog (a cancelled run) goes on to that tree.
 WATCHDOG_SECONDS="${FABRIC_WATCHDOG_SECONDS:-300}"
 # The design suite (FabricDesignTests, outside `all`, never gating; CR-W14-14) renders for minutes inside one test, so
-# its interval is an hour, the longest time limit its tests carried, unless FABRIC_WATCHDOG_SECONDS names one.
-DESIGN_WATCHDOG_SECONDS="${FABRIC_WATCHDOG_SECONDS:-3600}"
+# its interval is fifteen minutes unless FABRIC_WATCHDOG_SECONDS names one: about twice the longest design test in the
+# run history (503 s), and half the machine queue's 1800 s limit for a `test`-class job, so a filtered design run that
+# hangs is stopped with its hang report instead of being killed by the queue without one.
+DESIGN_WATCHDOG_SECONDS="${FABRIC_WATCHDOG_SECONDS:-900}"
 WATCHDOG_GRACE_SECONDS="${FABRIC_WATCHDOG_GRACE_SECONDS:-10}"
 [[ "$WATCHDOG_SECONDS" =~ ^[0-9]+$ && "$WATCHDOG_SECONDS" -ge 1 ]] \
     || fail "FABRIC_WATCHDOG_SECONDS must be a whole number of seconds, at least 1"
