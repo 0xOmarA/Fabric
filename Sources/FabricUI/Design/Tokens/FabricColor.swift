@@ -314,6 +314,7 @@ nonisolated package enum ContrastLevel: Sendable, Hashable, CaseIterable {
     }
 }
 
+/// One of the four appearances Fabric's own colours resolve in (DESIGN.md 2.6.1's four columns).
 nonisolated package enum DesignAppearance: String, CaseIterable, Sendable {
     /// Aqua.
     case light

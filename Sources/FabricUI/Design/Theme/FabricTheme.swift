@@ -71,8 +71,13 @@ nonisolated package struct AppearanceValues<Value: Sendable & Equatable>: Sendab
 nonisolated extension AppearanceValues: Codable where Value: Codable {
     /// The fixture's keys, the columns of 2.6's tables.
     private enum CodingKeys: String, CodingKey {
-        case light, dark
+        /// Aqua.
+        case light
+        /// Dark Aqua.
+        case dark
+        /// High-contrast Aqua.
         case lightIncreasedContrast = "lightIC"
+        /// High-contrast Dark Aqua.
         case darkIncreasedContrast = "darkIC"
     }
 }
@@ -145,6 +150,7 @@ nonisolated package struct ThemeColour: Sendable, Equatable, Codable {
     }
 }
 
+/// Hex text padding for theme colours.
 nonisolated extension String {
     /// The string with zeros before it up to `width` characters.
     fileprivate func leftPadded(to width: Int) -> String {
@@ -229,7 +235,10 @@ nonisolated package enum ThemeWash: Codable, Equatable, Sendable {
 nonisolated extension ThemeWash {
     /// The fixture's keys: `{"stops": [...]}` or `{"opaque": "#552557"}`.
     private enum CodingKeys: String, CodingKey {
-        case stops, opaque
+        /// The stops of a gradient wash.
+        case stops
+        /// An opaque wash.
+        case opaque
     }
 
     /// Reads either form.

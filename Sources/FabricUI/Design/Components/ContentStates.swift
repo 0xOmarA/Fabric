@@ -220,6 +220,7 @@ package final class ListStateView: NSView {
     }
 }
 
+/// Sizing for the states' wrapping labels.
 extension NSView {
     /// A wrapping label's size within `width`.
     @MainActor

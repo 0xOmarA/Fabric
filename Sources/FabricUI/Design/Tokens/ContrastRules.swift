@@ -71,7 +71,10 @@ nonisolated package enum ContrastRules {
     package static let pairs: [ContrastPair] = cardPairs + listPairs + railPairs + callPairs
 
     /// Text and marks on cards: the card, `rowHover`, each row tint and the result cards.
-    private static let cardPairs: [ContrastPair] = {
+    private static let cardPairs: [ContrastPair] = makeCardPairs()
+
+    /// Builds the card pairs.
+    private static func makeCardPairs() -> [ContrastPair] {
         var pairs: [ContrastPair] = []
         let surfaces: [(layers: [PaintRole], name: String)] = [
             ([], "the card"), ([.fixed(.rowHover)], "a hovered row"), ([.fixed(.mentionRowTint)], "a mention-of-you row"),
@@ -128,7 +131,7 @@ nonisolated package enum ContrastRules {
             ContrastPair(.fixed(.presenceOnline), on: [.fixed(.tileFill)], base: .card, .glyph, "presence on a tile"),
         ]
         return pairs
-    }()
+    }
 
     /// Text and marks on the list pane, its hover pill and its selected pill.
     private static let listPairs: [ContrastPair] = [

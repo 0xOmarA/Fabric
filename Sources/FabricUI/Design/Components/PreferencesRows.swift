@@ -252,7 +252,7 @@ package struct PrefsStatusLine: View {
     @ViewBuilder private var content: some View {
         PrefsText(sentence, role: .prefsDescription, colour: .fixed(.metaText))
         if let button {
-            Button(button.title, action: button.action).controlSize(.large)
+            Button(button.title, action: button.action).controlSize(.large).accessibilityLabel(button.title)
         }
     }
 }

@@ -150,6 +150,12 @@ package final class FloatingCardView: NSView {
     /// trailing card's bottom trailing corner.
     @available(macOS 27.0, *)
     override package var cornerConfiguration: NSViewCornerConfiguration? {
+        cardCornerConfiguration()
+    }
+
+    /// The configuration of the placement.
+    @available(macOS 27.0, *)
+    private func cardCornerConfiguration() -> NSViewCornerConfiguration {
         let fixed = NSViewCornerRadius.fixed(FabricMetric[.cardRadius])
         let square = NSViewCornerRadius.fixed(0)
         switch placement.layout {

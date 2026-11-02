@@ -137,8 +137,7 @@ package final class ContentButton: NSButton {
         guard style != .plain else {
             return NSSize(width: style.height, height: style.height)
         }
-        let width = (attributedTitle.size().width + 2 * style.padding).rounded(.up)
-        return NSSize(width: width, height: style.height)
+        return NSSize(width: (attributedTitle.size().width + 2 * style.padding).rounded(.up), height: style.height)
     }
 
     /// Hover starts.
@@ -178,9 +177,12 @@ package final class ContentButton: NSButton {
     }
 
     /// A centred paragraph.
-    private static let centred: NSParagraphStyle = {
+    private static let centred: NSParagraphStyle = centredParagraph()
+
+    /// Builds the centred paragraph.
+    private static func centredParagraph() -> NSParagraphStyle {
         let paragraph = NSMutableParagraphStyle()
         paragraph.alignment = .center
         return paragraph
-    }()
+    }
 }

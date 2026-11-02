@@ -106,6 +106,11 @@ package final class CountPillView: NSView {
 
     /// The pill's natural size: at least as wide as it is tall, and a circle for one digit alone.
     override package var fittingSize: NSSize {
+        pillSize()
+    }
+
+    /// The size `fittingSize` reports.
+    private func pillSize() -> NSSize {
         label.sizeToFit()
         if !isMention, label.stringValue.count <= 1 {
             return NSSize(width: height, height: height)
