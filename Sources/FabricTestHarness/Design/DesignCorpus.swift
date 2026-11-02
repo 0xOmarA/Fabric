@@ -283,7 +283,7 @@ package actor DesignCorpus {
         try await fabric.send(type: type, content: marked, in: room)
         let peer = try await peer(witness)
         let answer = try await harness { () async throws(HarnessFailure) -> JSONView in
-            try await peer.peer.send("ext_design_find", ["marker": .string(marker), "room": .string(room.rawValue), "timeout_ms": 90_000])
+            try await peer.peer.send("ext_design_find", ["marker": .string(marker), "room": .string(room.rawValue)])
         }
         return try decoded("find answer") { () throws(JSONDecodingError) in try answer.decode(EventId.self, at: "event_id") }
     }
@@ -427,6 +427,9 @@ package protocol CorpusFabric: Sendable {
     func enableImagePack(in room: RoomId, stateKey: String) async throws(CorpusFailure)
     /// Waits until Fabric's store holds a published identity (a master key) of `user`.
     func waitForIdentity(of user: UserId) async throws(CorpusFailure)
+    /// Waits until Fabric's store holds `user`'s identity as verified and since changed (EI's
+    /// `verifiedThenChanged`): Fabric learned an identity reset, so its trust policy holds a send to `user` back.
+    func waitForChangedIdentity(of user: UserId) async throws(CorpusFailure)
     /// Accepts the verification request of `transaction` from the sheet the window shows for it.
     func acceptVerification(_ transaction: String) async throws(CorpusFailure)
     /// Confirms the codes of the verification `transaction` once its sheet compares them.

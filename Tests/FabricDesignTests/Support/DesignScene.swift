@@ -40,8 +40,6 @@ final class DesignScene {
     let keychain = MemoryKeychain()
     /// The Keychain namespace of the scene.
     let namespace: KeychainNamespace
-    /// The custodian over the Keychain, as the composition builds it.
-    let custodian: KeyCustodian
     /// The launch milestones.
     let milestones = RecordedMilestones()
     /// The window's frames.
@@ -97,7 +95,6 @@ final class DesignScene {
         }
         paths = FabricPaths(root: root, cachesRoot: root.appending(path: "Caches", directoryHint: .isDirectory))
         namespace = KeychainNamespace.testRun("w142-\(UUID().uuidString.prefix(8))")
-        custodian = KeyCustodian(backend: keychain, namespace: namespace, time: .system)
         let notifications: any NotificationPresenter =
             switch presenter {
             case .quiet: QuietPresenter()
@@ -286,17 +283,24 @@ final class DesignScene {
         }
     }
 
-    /// Waits, reading the shown account's store at each poll, until `condition` holds in a snapshot.
-    func waitForStore(_ what: String, timeout: Duration = .seconds(120), _ condition: @escaping @Sendable (borrowing ReadTransaction) throws(StoreFailure) -> Bool)
-        async throws
-    {
-        guard let account else {
+    /// Waits until `condition` holds in a snapshot of the shown account's store, reading it now and again after each
+    /// of its commits (`CommitWait`): an event, never a time. Fails when a read fails or the account's feed ends first.
+    func waitForStore(_ what: String, _ condition: @escaping @Sendable (borrowing ReadTransaction) throws(StoreFailure) -> Bool) async throws {
+        guard let session = shownSession() else {
             throw DesignSceneFailure.notSignedIn
         }
-        try await eventually(what, timeout: timeout, interval: .milliseconds(50)) { [self] in
-            try await runFrames()
-            return try await read(account, condition)
+        let readers = session.surface.readers
+        let outcome = await CommitWait.until(feed: session.surface.feed) { () async -> Result<Void, StoreFailure>? in
+            do throws(StoreFailure) {
+                return try await readers.read(condition).value ? .success(()) : nil
+            } catch {
+                return .failure(error)
+            }
         }
+        guard let outcome else {
+            throw DesignSceneFailure.feedEnded(what)
+        }
+        try outcome.get()
     }
 
     /// Signs `account` in as a further account of this Mac through a production sign-in surface over the scene's
@@ -401,13 +405,6 @@ final class DesignScene {
         return try WindowRenderer.render(window, request, into: run)
     }
 
-    /// A read of `account`'s store, as any process may read it.
-    func read<Value: Sendable>(_ account: AccountKey, _ body: @escaping @Sendable (borrowing ReadTransaction) throws(StoreFailure) -> Value) async throws -> Value {
-        let pool = try ReaderPool(
-            store: StoreLocation(root: paths, account: account), connections: ReaderCount(1), profile: .host, sealing: custodian.sealingKey(for: account))
-        return try await pool.read(body).value
-    }
-
     /// Stops the corpus's peers, quits the app and stops the proxy and the server; the server's folder is kept when the
     /// run failed, for its log. The disk image is left to `run`, which releases it once the scene is gone.
     private func stop(keepingServer: Bool) async {
@@ -468,6 +465,8 @@ enum DesignSceneFailure: Error, Equatable {
     case noWindow
     /// The scene was composed on the Mac's own disk, so it cannot fill its disk.
     case noDiskImage
+    /// The shown account's change feed ended before the named wait was met: the account's store closed.
+    case feedEnded(String)
 }
 
 /// What a scene's run left for `DesignScene.run` once the scene was stopped: the body's outcome, the processes the

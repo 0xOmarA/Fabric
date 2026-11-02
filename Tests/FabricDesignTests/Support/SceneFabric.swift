@@ -163,6 +163,16 @@ extension SceneFabric {
         }
     }
 
+    /// Waits until the account's store holds `user`'s identity as verified and since changed.
+    func waitForChangedIdentity(of user: UserId) async throws(CorpusFailure) {
+        try await perform("the changed identity of \(user.rawValue)") { session in
+            let reader = TrustReader(device: OwnDevice(user: session.surface.account.userId, device: session.surface.account.deviceId, account: session.surface.account.key))
+            try await self.scene.waitForStore("the changed identity of \(user.rawValue)") { snapshot throws(StoreFailure) in
+                try reader.userIdentity(of: user, in: snapshot) == .verifiedThenChanged
+            }
+        }
+    }
+
     /// Accepts the request from the sheet the window shows for its flow.
     func acceptVerification(_ transaction: String) async throws(CorpusFailure) {
         try await perform("accept verification \(transaction)") { session in
