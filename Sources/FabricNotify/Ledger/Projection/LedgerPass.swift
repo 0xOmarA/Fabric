@@ -55,6 +55,8 @@ struct LedgerPass {
     var roomFacts: [RoomNid: RoomPushFacts] = [:]
     /// The call records the call-state projection changed in this transaction, by invite.
     let callChanges: [EventId: CallRecordChange]
+    /// What intake learned of each new candidate's event for the arrival journal (agent access 8.2), by event integer.
+    var arrivalReadings: [Int64: ArrivalReading] = [:]
 
     /// Prepares a pass: creates the state rows on first use and reads the account's facts.
     init(

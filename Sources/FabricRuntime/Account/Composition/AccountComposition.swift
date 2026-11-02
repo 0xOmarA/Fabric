@@ -5,7 +5,7 @@ package import FabricNotify
 package import FabricRichText
 internal import FabricSearch
 package import FabricStore
-internal import FabricSync
+package import FabricSync
 package import FabricVoIP
 package import FabricWork
 
@@ -36,15 +36,15 @@ package struct AccountComposition: Sendable {
     package init(context: AccountContext) throws(CompositionFailure) {
         try self.init(
             device: context.own, homeserverClock: context.homeserverClock, vocabulary: context.vocabulary, access: context.access,
-            posting: context.posting)
+            posting: context.posting, arrivals: context.arrivals)
     }
 
     /// The composition of `device`'s account from the parts the projections read: the homeserver's clock, the words of
-    /// previews, the posting profile (agent access 2.4) and the account's access profile (its Data Core variant and whether calls are offered). `init(context:)` passes its context's parts, so a test that builds
+    /// previews, the posting profile (agent access 2.4), the account's access profile (its Data Core variant and whether calls are offered) and its arrival journal (agent access 8.2). `init(context:)` passes its context's parts, so a test that builds
     /// these parts registers exactly the projections a running account registers.
     package init(
         device: OwnDevice, homeserverClock: ObservedHomeserverClock, vocabulary: ProjectionVocabulary, access: AccessProfile,
-        posting: PostingProfile = .standard
+        posting: PostingProfile = .standard, arrivals: ArrivalJournal = .notRecording()
     ) throws(CompositionFailure) {
         do {
             modules = try Self.accountModules()
@@ -56,7 +56,7 @@ package struct AccountComposition: Sendable {
             configuration: LedgerConfiguration(
                 account: device.user, accountKey: device.account, plaintext: plaintext, authenticity: StoredMessageAuthenticity(device: device),
                 homeserverClock: LedgerHomeserverClock(clock: homeserverClock), vocabulary: vocabulary, profile: access.dataCore,
-                incomingCalls: access.incomingCalls, posting: posting))
+                incomingCalls: access.incomingCalls, posting: posting, arrivals: arrivals))
         self.ledger = ledger
         projections = [
             RelationsIndex(ownUser: device.user, plaintext: plaintext),
@@ -68,6 +68,7 @@ package struct AccountComposition: Sendable {
             RoomListOrder(),
             SpaceGraph(),
             SearchIndex(ownUser: device.user, plaintext: DecryptedPayloadSearchSource(), clock: HomeserverReceiveClock(clock: homeserverClock)),
+            ArrivalProjection(journal: arrivals),
         ]
         do {
             registry = try ProjectionRegistry(projections)

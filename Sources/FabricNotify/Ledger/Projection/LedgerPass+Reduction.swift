@@ -102,6 +102,9 @@ extension LedgerPass {
         else {
             return
         }
+        if !evaluation.isUndetermined {
+            try settleArrivalMention(of: event, evaluation: evaluation, in: &txn)
+        }
         switch row.state {
         case .awaitingDecryption, .awaitingContext:
             guard evaluation.form != .undecryptable || row.state == .awaitingContext else {
@@ -289,6 +292,9 @@ extension LedgerPass {
     /// counts from the invite's receipt, not from the key's response (PN 1.9 "Start" and "Encrypted DM").
     mutating func settle(_ row: CandidateRow, roomId: RoomId, in txn: inout WriteTransaction) throws(StoreFailure) {
         try CandidateStore.update(row, roomId: roomId, in: &txn)
+        if row.state != .awaitingContext, let event = row.event {
+            try settleArrivalMention(of: event, in: &txn)
+        }
         switch row.state {
         case .awaitingDecryption, .awaitingContext, .placeholderShown: break
         case .pendingCatchUp, .shown, .summarised, .withdrawn, .suppressed: memory.forget(CandidateKey(room: row.room, subject: row.subject))
@@ -423,6 +429,7 @@ extension LedgerPass {
             arrival: .live, episode: nil, ageMilliseconds: nil, state: .suppressed(.notApplicable), summary: nil)
         let state = try inviteState(stripped, inviterNid: invite.inviter, room: room, roomId: roomId, epoch: meta.membershipEpoch, in: txn)
         try CandidateStore.insert(row.with(state: state), roomId: roomId, in: &txn)
+        try recordInvitation(room: room, roomId: roomId, inviter: invite.inviter, stripped: stripped, in: &txn)
     }
 
     /// The state of an invite candidate, with its present drafted when it notifies.

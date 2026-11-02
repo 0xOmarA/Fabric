@@ -134,6 +134,8 @@ package enum StorageClass: Sendable, Hashable, CaseIterable {
         "direct_entry": .rooms,
         "direct_held": .rooms,
         "carried_from": .bookkeeping,
+        "access_arrival": .bookkeeping,
+        "access_arrival_epoch": .bookkeeping,
         "room_summary": .rooms,
         "member_display": .rooms,
         "room_unread": .rooms,

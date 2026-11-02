@@ -78,6 +78,9 @@ package struct SchemaVersion: Sendable, Hashable, Comparable, CustomStringConver
     /// The version after a module's fourth migration step (`sync` reached it first: the accepted third-party invitation
     /// tokens of DC 9.9).
     package static let fifth = SchemaVersion(validated: 5)
+    /// The version after a module's fifth migration step (`sync` reached it first: agent access's arrival journal,
+    /// AA 8.2).
+    package static let sixth = SchemaVersion(validated: 6)
 
     /// The version after this one.
     ///

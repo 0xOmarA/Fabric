@@ -133,13 +133,19 @@ package struct LedgerConfiguration: Sendable {
     package let incomingCalls: any IncomingCallOffer
     /// How the owner posts (agent access 2.4): `silent` decides every candidate as delivery off.
     package let posting: PostingProfile
+    /// Agent access's arrival journal (agent access 8.2), which the pass writes with the ledger's own eligibility: the
+    /// placements at or above the horizon, the gaps placed there with the journal's own gap work, the settle rows of
+    /// late decryptions, and the highlight decisions it makes late.
+    package let arrivals: ArrivalJournal
 
-    /// A configuration from its parts; a full account's unless `profile` and `incomingCalls` say otherwise.
+    /// A configuration from its parts; a full account's unless `profile` and `incomingCalls` say otherwise, recording no
+    /// arrival unless `arrivals` does.
     package init(
         account: UserId, accountKey: AccountKey, plaintext: any RelationPlaintextSource, authenticity: any MessageAuthenticitySource,
         homeserverClock: any HomeserverClock, vocabulary: ProjectionVocabulary, policy: CatchUpPolicy = .standard, profile: DataCoreProfile = .member,
-        incomingCalls: any IncomingCallOffer = AnswerableCalls(), posting: PostingProfile = .standard
+        incomingCalls: any IncomingCallOffer = AnswerableCalls(), posting: PostingProfile = .standard, arrivals: ArrivalJournal = .notRecording()
     ) {
+        self.arrivals = arrivals
         self.account = account
         self.accountKey = accountKey
         self.plaintext = plaintext
