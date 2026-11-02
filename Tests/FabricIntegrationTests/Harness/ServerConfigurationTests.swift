@@ -7,8 +7,8 @@ import Testing
 @testable import FabricTestHarness
 
 /// Self-tests of what makes a tuwunel server shareable (ES 1.13.1): the configuration keys a shared server runs with,
-/// the configuration as the farm's key, which configurations are refused, the tenants' names and the template's
-/// run-folder lock. None starts a server.
+/// the configuration as the farm's key, which configurations are refused, the tenants' names, the template's lock and
+/// where the machine's cache keeps templates. None starts a server.
 @Suite(.scratchDirectory) struct ServerConfigurationTests {
     /// Every server runs with the keys that keep tenants of one server apart: the OAuth throttle off, the rendezvous
     /// throttle out of reach, presence and typing that never expire on their own, login and OpenID tokens that outlive
@@ -146,13 +146,13 @@ import Testing
         #expect(afterRelease == 0)
     }
 
-    /// A template whose operator manifest exists is reused as it is: no server is started (the environment names no
-    /// tuwunel, so a build would fail), and the template names the manifest's operator.
+    /// A template whose operator manifest exists in the machine's cache is reused as it is: no server is started (the
+    /// environment's tuwunel is a file that cannot run, so a build would fail), and the template names the manifest's
+    /// operator.
     @Test func finishedTemplateIsReusedWithoutABuild() async throws {
         // Arrange
-        let run = try TestScratch.newFolder(named: "run")
-        let environment = HarnessEnvironment(variables: ["FABRIC_RUN_DIR": run.path(percentEncoded: false), "FABRIC_TUWUNEL": "/nonexistent/tuwunel"])
-        let folder = run.appending(path: "templates/fabric.test-admin", directoryHint: .isDirectory)
+        let environment = try Self.cacheEnvironment(binary: "tuwunel 1")
+        let folder = try TemplateStore.folder(for: ServerConfiguration(), environment: environment)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let account = TestAccount(userID: try UserId("@operator:fabric.test"), deviceID: try DeviceId("OPERATOR"), accessToken: "token", password: "pw")
         try TemplateManifest.write(account, into: folder)
@@ -166,12 +166,11 @@ import Testing
     }
 
     /// A template folder without a manifest is what a builder killed halfway left: it is removed before the build
-    /// starts again (here the build then fails, as the environment names no tuwunel).
+    /// starts again (here the build then fails, as the environment's tuwunel cannot run).
     @Test func partialTemplateIsDiscardedBeforeItIsBuiltAgain() async throws {
         // Arrange
-        let run = try TestScratch.newFolder(named: "run")
-        let environment = HarnessEnvironment(variables: ["FABRIC_RUN_DIR": run.path(percentEncoded: false), "FABRIC_TUWUNEL": "/nonexistent/tuwunel"])
-        let folder = run.appending(path: "templates/fabric.test-admin", directoryHint: .isDirectory)
+        let environment = try Self.cacheEnvironment(binary: "tuwunel 1")
+        let folder = try TemplateStore.folder(for: ServerConfiguration(), environment: environment)
         try FileManager.default.createDirectory(at: folder.appending(path: "db"), withIntermediateDirectories: true)
         let leftover = folder.appending(path: "db/half-written")
         try Data("x".utf8).write(to: leftover)
@@ -182,7 +181,73 @@ import Testing
         }
 
         // Assert
-        #expect(failure == .toolMissing(name: "tuwunel", path: "/nonexistent/tuwunel"))
+        #expect(failure == .toolMissing(name: "tuwunel", path: environment.tuwunel.path()))
         #expect(FileManager.default.fileExists(atPath: leftover.path(percentEncoded: false)) == false)
+    }
+
+    /// A cached template is named by the tuwunel binary it was built with: the same binary names the same folder in
+    /// the cache's `server-templates`, starting with the template key, and the binary rewritten in place (another
+    /// tuwunel under the same path) names another one, so no run clones a database another tuwunel made.
+    @Test func cachedTemplateFolderFollowsTheTuwunelBinary() throws {
+        // Arrange
+        let environment = try Self.cacheEnvironment(binary: "tuwunel 1")
+        let before = try TemplateStore.folder(for: ServerConfiguration(), environment: environment)
+        let again = try TemplateStore.folder(for: ServerConfiguration(), environment: environment)
+
+        // Act
+        try Data("tuwunel 2, a longer build".utf8).write(to: environment.tuwunel)
+        let after = try TemplateStore.folder(for: ServerConfiguration(), environment: environment)
+
+        // Assert
+        #expect(again == before)
+        #expect(after != before)
+        #expect(before.deletingLastPathComponent().path(percentEncoded: false) == environment.cacheDirectory.appending(path: "server-templates/").path(percentEncoded: false))
+        #expect(before.lastPathComponent.hasPrefix("fabric.test-admin-"))
+        #expect(after.lastPathComponent.hasPrefix("fabric.test-admin-"))
+    }
+
+    /// Configurations whose fresh databases are the same share one cached template whatever else they set, and one
+    /// without the admin room or of another server name has its own.
+    @Test func cachedTemplateIsSharedOnlyByConfigurationsOfOneDatabase() throws {
+        // Arrange
+        let environment = try Self.cacheEnvironment(binary: "tuwunel 1")
+        let configurations = [
+            ServerConfiguration(), ServerConfiguration(guests: .allowed), ServerConfiguration(adminRoom: .absent),
+            ServerConfiguration(serverName: "other.test"),
+        ]
+
+        // Act
+        let folders = try configurations.map { try TemplateStore.folder(for: $0, environment: environment) }
+
+        // Assert
+        #expect(folders[0] == folders[1])
+        #expect(Set(folders).count == 3)
+    }
+
+    /// Without a tuwunel binary the template's cache folder cannot be named, which fails as a start would.
+    @Test func cachedTemplateOfAMissingTuwunelFailsAsAStartWould() throws {
+        // Arrange
+        let cache = try TestScratch.newFolder(named: "cache")
+        let environment = HarnessEnvironment(variables: ["FABRIC_CACHE_DIR": cache.path(percentEncoded: false), "FABRIC_TUWUNEL": "/nonexistent/tuwunel"])
+
+        // Act
+        let failure = #expect(throws: HarnessFailure.self) {
+            try TemplateStore.folder(for: ServerConfiguration(), environment: environment)
+        }
+
+        // Assert
+        #expect(failure == .toolMissing(name: "tuwunel", path: "/nonexistent/tuwunel"))
+    }
+
+    /// An environment whose machine cache is a scratch folder and whose tuwunel is a scratch file holding `binary`,
+    /// which exists (so the cache can name its templates) but cannot run.
+    private static func cacheEnvironment(binary: String) throws -> HarnessEnvironment {
+        let folder = try TestScratch.newFolder(named: "machine")
+        let tuwunel = folder.appending(path: "tuwunel", directoryHint: .notDirectory)
+        try Data(binary.utf8).write(to: tuwunel)
+        return HarnessEnvironment(variables: [
+            "FABRIC_CACHE_DIR": folder.appending(path: "cache", directoryHint: .isDirectory).path(percentEncoded: false),
+            "FABRIC_TUWUNEL": tuwunel.path(percentEncoded: false),
+        ])
     }
 }
