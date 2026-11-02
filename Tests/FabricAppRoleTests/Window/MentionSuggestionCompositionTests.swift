@@ -58,11 +58,11 @@ struct MentionSuggestionCompositionTests {
         // Assert
         #expect(offered == ["Alice"])
         #expect(sent?.content["m.mentions"] == ["user_ids": ["@alice:fabric.test"]])
-        guard case .string(let html)? = sent?.content["formatted_body"] else {
+        guard case .string(let html)? = sent?.content["formatted_body"], let link = MentionTarget.user(AppScene.alice).matrixToURL else {
             Issue.record("the mention has no formatted body")
             return
         }
-        #expect(html.contains(#"<a href="https://matrix.to/#/@alice:fabric.test">Alice</a>"#))
+        #expect(html.contains(#"<a href="\#(link)">Alice</a>"#))
     }
 
     /// `@room` is offered where the account's power reaches `notifications.room` and not where it does not; chosen, it
