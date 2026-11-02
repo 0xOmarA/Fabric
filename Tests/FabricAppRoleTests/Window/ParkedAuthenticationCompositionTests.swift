@@ -297,6 +297,199 @@ struct ParkedAuthenticationCompositionTests {
         #expect(left == [])
     }
 
+    /// Resetting the identity on a server whose flow is a password then `m.login.dummy`: the sheet asks for the
+    /// password once, and when the server has completed it the reset sends the dummy stage by itself, with the session
+    /// and no sheet, instead of ending as if the server had refused an answer Fabric never sent.
+    @Test func resetIdentitySendsTheDummyStageAfterThePassword() async throws {
+        // Arrange
+        let open = try await Self.launchForReset()
+        let transport = open.scene.transport
+        transport.answer(.post, Self.uploadPath, status: 200, body: "{}")
+        transport.answerOnce(.post, Self.uploadPath, status: 401, body: Self.passwordThenDummy(completed: []))
+        transport.answerOnce(.post, Self.uploadPath, status: 401, body: Self.passwordThenDummy(completed: ["m.login.password"]))
+        let actions = open.session.settings.securityActions
+        let stages = open.session.settings.stages
+        actions.begin(.resetIdentity)
+        actions.confirm()
+        await open.scene.settle { stages.state != .idle || Self.hasFinished(actions.state) }
+        await Self.drainMainQueue()
+
+        // Act
+        stages.submitPassword("correct horse")
+        await open.scene.settle { transport.count(.post, Self.uploadPath) >= 3 || Self.hasFinished(actions.state) }
+        await Self.drainMainQueue()
+        let bodies = transport.requests(.post, Self.uploadPath)
+        let sheets = open.window.statistics.authenticationSheets
+        await open.close()
+
+        // Assert
+        #expect(bodies.count == 3)
+        guard case .object(let password)? = Self.auth(of: bodies.dropLast().last) else {
+            Issue.record("the second upload carried no auth object")
+            return
+        }
+        #expect(password["type"] == "m.login.password")
+        #expect(Self.auth(of: bodies.last) == ["type": "m.login.dummy", "session": "reset"])
+        #expect(sheets == 1)
+    }
+
+    /// A server that lists `m.login.dummy` again after it was sent, with nothing more completed, gets it once: the reset
+    /// ends with the typed no-progress reason, with three uploads and no second sheet.
+    @Test func resetIdentitySendsARepeatedDummyStageOnce() async throws {
+        // Arrange
+        let open = try await Self.launchForReset()
+        let transport = open.scene.transport
+        transport.answer(.post, Self.uploadPath, status: 200, body: "{}")
+        transport.answerOnce(.post, Self.uploadPath, status: 401, body: Self.passwordThenDummy(completed: []))
+        transport.answerOnce(.post, Self.uploadPath, status: 401, body: Self.passwordThenDummy(completed: ["m.login.password"]))
+        transport.answerOnce(.post, Self.uploadPath, status: 401, body: Self.passwordThenDummy(completed: ["m.login.password"]))
+        let actions = open.session.settings.securityActions
+        let stages = open.session.settings.stages
+        actions.begin(.resetIdentity)
+        actions.confirm()
+        await open.scene.settle { stages.state != .idle || Self.hasFinished(actions.state) }
+        await Self.drainMainQueue()
+
+        // Act
+        stages.submitPassword("correct horse")
+        await open.scene.settle { Self.hasFinished(actions.state) }
+        let action = actions.state
+        await Self.drainMainQueue()
+        let bodies = transport.requests(.post, Self.uploadPath)
+        let sheets = open.window.statistics.authenticationSheets
+        await open.close()
+
+        // Assert
+        #expect(action == .finished(.resetIdentity, .failed(.connection(.authenticationUnavailable(.noProgress(.dummy))))))
+        #expect(bodies.count == 3)
+        #expect(Self.auth(of: bodies.last) == ["type": "m.login.dummy", "session": "reset"])
+        #expect(sheets == 1)
+    }
+
+    /// An identity reset whose server asks for `m.login.terms` with an empty `policies` object answers it by itself:
+    /// the second upload carries `{type, session}`, and no sheet is shown.
+    @Test func resetIdentityAnswersPolicyFreeTermsWithoutASheet() async throws {
+        // Arrange
+        let open = try await Self.launchForReset()
+        let transport = open.scene.transport
+        transport.answer(.post, Self.uploadPath, status: 200, body: "{}")
+        transport.answerOnce(
+            .post, Self.uploadPath, status: 401,
+            body: #"{"session":"terms","flows":[{"stages":["m.login.terms"]}],"params":{"m.login.terms":{"policies":{}}}}"#)
+        let actions = open.session.settings.securityActions
+
+        // Act
+        actions.begin(.resetIdentity)
+        actions.confirm()
+        await open.scene.settle { transport.count(.post, Self.uploadPath) >= 2 || Self.hasFinished(actions.state) }
+        await Self.drainMainQueue()
+        let bodies = transport.requests(.post, Self.uploadPath)
+        let sheets = open.window.statistics.authenticationSheets
+        await open.close()
+
+        // Assert
+        #expect(bodies.count == 2)
+        #expect(Self.auth(of: bodies.last) == ["type": "m.login.terms", "session": "terms"])
+        #expect(sheets == 0)
+    }
+
+    /// An identity reset whose server confirms it only by email, which the sheet cannot validate, ends with the typed
+    /// reason that names the flows, without showing the sheet and with one upload.
+    @Test func resetIdentityWithOnlyAnEmailFlowEndsWithoutAsking() async throws {
+        // Arrange
+        let open = try await Self.launchForReset()
+        let transport = open.scene.transport
+        transport.answer(.post, Self.uploadPath, status: 401, body: Self.challenge(stage: "m.login.email.identity", session: "email"))
+        let actions = open.session.settings.securityActions
+
+        // Act
+        actions.begin(.resetIdentity)
+        actions.confirm()
+        await open.scene.settle { Self.hasFinished(actions.state) }
+        await Self.drainMainQueue()
+        let action = actions.state
+        let uploads = transport.count(.post, Self.uploadPath)
+        let sheets = open.window.statistics.authenticationSheets
+        await open.close()
+
+        // Assert
+        let flows = [UIAFlow(stages: [.emailIdentity])]
+        #expect(action == .finished(.resetIdentity, .failed(.connection(.authenticationUnavailable(.unsupported(flows))))))
+        #expect(uploads == 1)
+        #expect(sheets == 0)
+    }
+
+    /// A device sign-out whose server asks for `m.login.terms` with policies shows the window's sheet with a box per
+    /// policy; ticking every box and Continue answer the stage with `{type, session}`, and the device is signed out.
+    @Test func deviceSignOutAsksForTermsInTheSheet() async throws {
+        // Arrange
+        let open = try await Self.launch()
+        let transport = open.scene.transport
+        let terms = """
+            {"session":"terms","flows":[{"stages":["m.login.terms"]}],"params":{"m.login.terms":{"policies":{            "privacy":{"version":"2","en":{"name":"Privacy","url":"https://offline.invalid/privacy"}},            "tos":{"version":"1","en":{"name":"Terms","url":"https://offline.invalid/tos"}}}}}}
+            """
+        transport.answer(.post, Self.deleteDevicesPath, status: 200, body: "{}")
+        transport.answerOnce(.post, Self.deleteDevicesPath, status: 401, body: terms)
+        let sessions = try await Self.sessions(of: open)
+        let stages = open.session.settings.stages
+        sessions.requestSignOut(of: [Self.oldDevice])
+        sessions.confirmSignOut()
+        await open.scene.settle { stages.state != .idle || sessions.state.notice != nil }
+        await Self.drainMainQueue()
+        let shownForm = Self.showsAuthenticationSheet(open.window.form, of: stages)
+
+        // Act
+        stages.setAccepted("privacy", true)
+        stages.setAccepted("tos", true)
+        stages.acceptTerms()
+        await open.scene.settle { sessions.state.notice != nil || stages.state != .idle }
+        let notice = sessions.state.notice
+        let bodies = transport.requests(.post, Self.deleteDevicesPath)
+        let sheets = open.window.statistics.authenticationSheets
+        await open.close()
+
+        // Assert
+        #expect(shownForm)
+        #expect(sheets == 1)
+        #expect(notice == .signedOut(count: 1))
+        #expect(bodies.count == 2)
+        #expect(Self.auth(of: bodies.last) == ["type": "m.login.terms", "session": "terms"])
+    }
+
+    /// Launches the window for an identity reset: the server has no cross-signing keys and no backup, so the reset
+    /// reaches its keys upload.
+    static func launchForReset() async throws -> OpenWindow {
+        let open = try await Self.launch()
+        open.scene.transport.answer(.get, pathPrefix: "/_matrix/client/v3/user/", status: 404, body: Self.notFound)
+        open.scene.transport.answer(.get, "/_matrix/client/v3/room_keys/version", status: 404, body: Self.notFound)
+        return open
+    }
+
+    /// The keys upload's challenge of the one flow password then `m.login.dummy`, in session `reset`, with
+    /// `completed` done.
+    static func passwordThenDummy(completed: [String]) -> String {
+        let done = completed.map { "\"\($0)\"" }.joined(separator: ",")
+        return #"{"session":"reset","completed":[\#(done)],"flows":[{"stages":["m.login.password","m.login.dummy"]}],"params":{}}"#
+    }
+
+    /// Runs the main queue's blocks enqueued so far. The window follows the stage model through an observation that
+    /// hops through the main queue, so a block enqueued after a state change runs after the window saw it.
+    static func drainMainQueue() async {
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            DispatchQueue.main.async {
+                continuation.resume()
+            }
+        }
+    }
+
+    /// Whether `form` is the window's authentication sheet of `stages`.
+    static func showsAuthenticationSheet(_ form: PresentedForm?, of stages: UIAStageModel) -> Bool {
+        guard case .authentication(let shown)? = form?.kind else {
+            return false
+        }
+        return shown === stages
+    }
+
     /// The `auth` member of `request`'s JSON body, or `nil` when it has none.
     static func auth(of request: SeenRequest?) -> JSONValue? {
         guard case .object(let body)? = request?.json else {

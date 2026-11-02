@@ -133,9 +133,11 @@ package struct UIAExchange: Sendable {
     }
 
     /// The executor requested (or re-requested) a phone token. A text that went out asks for its code (or the
-    /// user's word that they followed it); a server that refuses the medium or the number
-    /// (`M_THREEPID_MEDIUM_NOT_SUPPORTED`, `M_THREEPID_DENIED`) or names a `submit_url` Fabric does not send a
-    /// code to moves the stage to its fallback page, so it never dead-ends; any other failure abandons.
+    /// user's word that they followed it). A number the server refuses, because another account holds it
+    /// (`M_THREEPID_IN_USE`) or it does not allow it (`M_THREEPID_DENIED`), asks for a number again with the refusal
+    /// attached (DESIGN 3.22.12), so the user can enter another. A server that refuses the medium
+    /// (`M_THREEPID_MEDIUM_NOT_SUPPORTED`) or names a `submit_url` Fabric does not send a code to moves the stage to its
+    /// fallback page. The stage never dead-ends; any other failure abandons.
     package mutating func phoneTokenRequested(_ outcome: PhoneTokenOutcome) -> UIAAction {
         guard case .awaitingStage(let request) = state, let challenge else {
             return stop(.cancelledByUser)
@@ -146,7 +148,12 @@ package struct UIAExchange: Sendable {
             let waiting = UIAStageRequest(session: request.session, step: .awaitPhoneValidation(validation), previousAttempt: .none)
             state = .awaitingStage(waiting)
             return .ask(waiting)
-        case .unusableSubmitURL, .failed(.rejected(.threepidMediumNotSupported, _)), .failed(.rejected(.threepidDenied, _)):
+        case .failed(.rejected(let refusal, _)) where refusal == .threepidInUse || refusal == .threepidDenied:
+            context = context.with(phone: .native)
+            let again = UIAStageRequest(session: request.session, step: .collectPhoneNumber, previousAttempt: .rejected(refusal))
+            state = .awaitingStage(again)
+            return .ask(again)
+        case .unusableSubmitURL, .failed(.rejected(.threepidMediumNotSupported, _)):
             context = context.with(phone: .fallbackPage)
             return receive(challenge)
         case .failed(let failure):

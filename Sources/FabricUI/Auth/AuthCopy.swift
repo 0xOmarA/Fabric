@@ -232,14 +232,17 @@ nonisolated package enum AuthCopy {
     }
 
     /// Why the previous attempt of a stage was refused, or nothing when it was not: a browser step the user clicked
-    /// Done in while the server still lists it says the server has not confirmed yet.
+    /// Done in while the server still lists it says the server has not confirmed yet, and a phone number the server
+    /// refused (`M_THREEPID_IN_USE`, `M_THREEPID_DENIED`) says why, so the user enters another (DESIGN 3.22.12).
     package static func stageRejection(_ request: UIAStageRequest) -> String? {
         if case .unconfirmed = request.browser {
             return "The server hasn't confirmed yet."
         }
-        switch request.previousAttempt {
-        case .none: return nil
-        case .rejected: return "The server did not accept that. Try again."
+        switch (request.step, request.previousAttempt) {
+        case (_, .none): return nil
+        case (.collectPhoneNumber, .rejected(.threepidInUse)): return "This phone number is already used by another account."
+        case (.collectPhoneNumber, .rejected(.threepidDenied)): return "The server doesn't accept this phone number."
+        case (_, .rejected): return "The server did not accept that. Try again."
         }
     }
 

@@ -159,19 +159,54 @@ package enum UIAPlanner {
     package static func next(
         for challenge: UIAChallenge, supported: SupportedAuthStages, context: UIAContext
     ) -> UIANextStep {
+        switch plannedStage(of: challenge, supported: supported) {
+        case .noFlow:
+            return .unsupported(challenge.flows)
+        case .invalid(let problem):
+            return .invalidParameters(.terms(problem))
+        case .stage(let stage):
+            return step(for: stage, challenge: challenge, context: context) ?? .unsupported(challenge.flows)
+        }
+    }
+
+    /// The stage Fabric answers for `challenge` without asking, or `nil` when the next stage needs the user, or when
+    /// no flow can be finished or its parameters stop the exchange: `m.login.dummy` (`next`'s `submitDummy`), or
+    /// `m.login.terms` whose `policies` object lists no policy (`submitTerms`). An operation that has no `UIAContext`
+    /// of its own (EI's identity operations, which leave every other stage to the sheet) answers its automatic stages
+    /// with this, so it never parks on a stage there is nothing to ask about.
+    package static func automaticAnswer(for challenge: UIAChallenge, supported: SupportedAuthStages) -> UIAStageSubmission? {
+        guard case .stage(let stage) = plannedStage(of: challenge, supported: supported) else {
+            return nil
+        }
+        switch stage {
+        case .dummy:
+            return .dummy
+        case .terms:
+            guard let policies = try? challenge.params.termsPolicies(), policies.isEmpty else {
+                return nil
+            }
+            return .terms
+        case .password, .recaptcha, .sso, .emailIdentity, .msisdn, .registrationToken, .oauth, .unknown:
+            return nil
+        }
+    }
+
+    /// The first remaining stage of the chosen flow, or why there is none: no flow can be finished, or the flow
+    /// still needs `m.login.terms` whose parameters are invalid.
+    private static func plannedStage(of challenge: UIAChallenge, supported: SupportedAuthStages) -> PlannedStage {
         guard let flow = chosenFlow(of: challenge, supported: supported),
             let stage = flow.stages.first(where: { !challenge.completed.contains($0) })
         else {
-            return .unsupported(challenge.flows)
+            return .noFlow
         }
         if flow.stages.contains(.terms), !challenge.completed.contains(.terms) {
             do throws(TermsParametersProblem) {
                 _ = try challenge.params.termsPolicies()
             } catch {
-                return .invalidParameters(.terms(error))
+                return .invalid(error)
             }
         }
-        return step(for: stage, challenge: challenge, context: context) ?? .unsupported(challenge.flows)
+        return .stage(stage)
     }
 
     /// The flow the planner works on, or `nil` when none can be completed.
@@ -227,6 +262,16 @@ package enum UIAPlanner {
         }
         return .completeInBrowser(url, .fallback(stage))
     }
+}
+
+/// Where the planner stands on a challenge before it looks at the context.
+private enum PlannedStage {
+    /// No offered flow can be finished with the supported stages.
+    case noFlow
+    /// The chosen flow still needs `m.login.terms`, whose parameters have this problem.
+    case invalid(TermsParametersProblem)
+    /// The chosen flow's first stage the server has not completed.
+    case stage(AuthStageType)
 }
 
 /// The spec's fallback pages: `GET /_matrix/client/v3/auth/{type}/fallback/web?session=`.

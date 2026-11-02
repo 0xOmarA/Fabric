@@ -150,8 +150,9 @@ package struct InteractiveAuthPrompt: Sendable {
     }
 
     /// Why the challenge can never be finished from the sheet, or `nil` when the sheet can answer it. The prompt sees
-    /// an automatic stage only when the server asked for it again without progress (`receiving` submits it
-    /// otherwise), and a token stage only if the context could request one, which the prompt's never can.
+    /// an automatic stage only when the server asked for it again without progress: an account operation's
+    /// `receiving` and an identity operation's `IdentityAuthentication.receiving` (FabricE2EE) submit it otherwise.
+    /// It sees a token stage only if the context could request one, which the prompt's never can.
     package var impasse: UIAImpasse? {
         switch request.step {
         case .unsupported(let flows):

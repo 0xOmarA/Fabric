@@ -528,9 +528,12 @@ and no other flow is tried, since the spec says registration stops with an
 error presented to the user; `UIAExchange` ends with
 `UIAAbandonment.invalidParameters`. A `TermsPolicy` keeps every translation
 (never empty), and `translation(preferring:)` picks the one the sheet shows from
-the user's languages (`Locale.preferredLanguages`): per language, the exact tag,
-then its base language (`en-GB` reads `en`); then English; then the server's
-first. An empty `policies` object is valid (the schema requires only the
+the user's languages (`Locale.preferredLanguages`) as DESIGN 3.22.12 orders it:
+per language, the exact tag, then the bare language subtag (`en-GB` reads
+`en`), then another tag of that language (`en-GB` reads `en_US`, the first in
+sorted order of several); then English by the same rule; then the first code
+in sorted order, so the choice never depends on the server's member order
+(tags compare case-insensitively with `_` as `-`). An empty `policies` object is valid (the schema requires only the
 object): the step is `submitTerms`, which `UIAExchange` answers at once with
 `{"type": "m.login.terms", "session": …}` like `m.login.dummy`, with no page,
 and stops with `noProgress(.terms)` if the server asks for it again without

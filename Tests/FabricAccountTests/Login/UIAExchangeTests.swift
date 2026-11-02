@@ -223,11 +223,41 @@ struct UIAExchangeTests {
         #expect(exchange.state == .awaitingStage(expected))
     }
 
-    /// A server that refuses the medium or the number, or names a `submit_url` Fabric does not post to, moves the phone
-    /// stage to its fallback page instead of abandoning; any other failure of the token request abandons.
+    /// A number the server refuses, held by another account (`M_THREEPID_IN_USE`) or not allowed
+    /// (`M_THREEPID_DENIED`), asks for a number again with the refusal attached, on the first text and on Resend Code
+    /// alike, and the next number goes out as a first text (DESIGN 3.22.12): the stage never moves to the browser page
+    /// and the registration is not abandoned.
+    @Test(arguments: [MatrixErrorKind.threepidInUse, .threepidDenied], [false, true])
+    func refusedPhoneNumberIsAskedAgainWithTheRefusal(refusal: MatrixErrorKind, onResend: Bool) throws {
+        // Arrange
+        let session = try UIASessionID("session-13")
+        var exchange = UIAExchange(context: try Self.context().with(phone: .native))
+        let refused = try PhoneNumber(country: "GB", number: "07700900123")
+        let other = try PhoneNumber(country: "GB", number: "07700900456")
+        let validation = PhoneValidation(
+            number: refused, session: ThreePidValidation(sid: "sid-13", clientSecret: "secret13"), sendAttempt: 1,
+            code: .submitURL(try EndpointURL("https://example.org/submit")))
+        _ = exchange.receive(UIAChallenge(session: session, flows: [UIAFlow(stages: [.msisdn])]))
+        _ = exchange.answer(.phoneNumber(refused))
+        if onResend {
+            _ = exchange.phoneTokenRequested(.sent(validation))
+            _ = exchange.answer(.resendPhoneCode)
+        }
+
+        // Act
+        let again = exchange.phoneTokenRequested(.failed(.rejected(refusal, status: 400)))
+        let next = exchange.answer(.phoneNumber(other))
+
+        // Assert
+        let expected = UIAStageRequest(session: session, step: .collectPhoneNumber, previousAttempt: .rejected(refusal))
+        #expect(again == .ask(expected))
+        #expect(next == .requestPhoneToken(.first(other)))
+    }
+
+    /// A server that refuses the medium, or names a `submit_url` Fabric does not post to, moves the phone stage to its
+    /// fallback page instead of abandoning; any other failure of the token request abandons.
     @Test(arguments: [
         PhoneTokenOutcome.failed(.rejected(.threepidMediumNotSupported, status: 400)),
-        PhoneTokenOutcome.failed(.rejected(.threepidDenied, status: 403)),
         PhoneTokenOutcome.unusableSubmitURL,
     ])
     func refusedPhoneTokenOpensTheFallbackPage(outcome: PhoneTokenOutcome) throws {

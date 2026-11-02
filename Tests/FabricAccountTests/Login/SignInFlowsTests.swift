@@ -821,20 +821,25 @@ struct SignInFlowsTests {
         #expect(try Self.json(submission).decode(String.self, at: "sid") == "sid-2")
     }
 
-    /// A server that refuses to text the number (`M_THREEPID_DENIED`) does not end the registration: the phone stage
-    /// opens its fallback page in the browser sheet and, once the sheet closes, the request goes again with the
-    /// session alone.
-    @Test func registrationPhoneStageDeniedByServerFallsBackToTheBrowserPage() async throws {
+    /// A number another account holds (`M_THREEPID_IN_USE`) does not end the registration (DESIGN 3.22.12): the phone
+    /// stage asks for a number again with the refusal attached, never opens the browser page, and the next number gets
+    /// its text and completes the stage with its code.
+    @Test func registrationPhoneNumberTheServerRefusesIsAskedAgain() async throws {
         // Arrange
         let sender = ScriptedSender()
         sender.script(
             .register,
             .failure(.interactiveAuthRequired(UIAChallenge(session: try UIASessionID("uia-phone"), flows: [UIAFlow(stages: [.msisdn])]))))
-        sender.script(.requestTokenToRegisterMSISDN, .failure(.rejected(.threepidDenied, status: 403)))
+        sender.script(.requestTokenToRegisterMSISDN, .failure(.rejected(.threepidInUse, status: 400)))
+        sender.script(.requestTokenToRegisterMSISDN, .value(RequestTokenResponse(sid: "sid-2", submitUrl: "https://example.org/submit")))
+        sender.script(.submitValidationToken, .value(ValidationTokenResponse(success: true)))
         sender.script(
             .register,
             .value(RegisterResponse(userId: try UserId("@bob:example.org"), accessToken: AccessToken("access-1"), deviceId: try DeviceId("BOBDEVICE"))))
-        let responder = ScriptedResponder(answers: [.phoneNumber(try PhoneNumber(country: "GB", number: "07700900123"))])
+        let responder = ScriptedResponder(answers: [
+            .phoneNumber(try PhoneNumber(country: "GB", number: "07700900123")),
+            .phoneNumber(try PhoneNumber(country: "GB", number: "07700900456")), .phoneCode("123456"),
+        ])
         let browser = await ScriptedBrowser { _, _ in .success(.dismissed) }
         let flows = await Self.flows(sender: sender, browser: browser)
 
@@ -843,11 +848,13 @@ struct SignInFlowsTests {
 
         // Assert
         let presented = await browser.presented
-        #expect(presented.map(\.url.absoluteString) == ["https://example.org/_matrix/client/v3/auth/m.login.msisdn/fallback/web?session=uia-phone"])
-        #expect(presented.first?.completion == .userDismissal)
+        #expect(presented.isEmpty)
+        #expect(responder.asked.map(\.step).prefix(2) == [.collectPhoneNumber, .collectPhoneNumber])
+        #expect(responder.asked.map(\.previousAttempt).prefix(2) == [.none, .rejected(.threepidInUse)])
+        let numbers = try sender.requests(.requestTokenToRegisterMSISDN).map { try Self.json($0).decode(String.self, at: "phone_number") }
+        #expect(numbers == ["07700900123", "07700900456"])
         let last = try Self.json(try #require(sender.requests(.register).last))
-        #expect(try last["auth"]?.value() == ["session": "uia-phone"])
-        #expect(sender.requests(.submitValidationToken).isEmpty)
+        #expect(try last["auth"]?.decode(String.self, at: "type") == "m.login.msisdn")
         #expect(signedIn.userId == (try UserId("@bob:example.org")))
     }
 

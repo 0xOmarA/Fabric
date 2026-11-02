@@ -255,6 +255,33 @@ struct UIAPlannerTests {
         #expect(others.allSatisfy(SupportedAuthStages.parkedOperation.supports))
     }
 
+    /// The automatic answer of a challenge is `m.login.dummy` or `m.login.terms` without policies when the chosen flow
+    /// reaches it, and nothing when the next stage needs the user, when the terms have policies or invalid parameters,
+    /// or when no flow can be finished: what an identity operation answers without parking.
+    @Test func automaticAnswerIsOnlyTheDummyOrPolicyFreeTermsStage() throws {
+        // Arrange
+        let dummyAfterPassword = try Self.challenge(
+            #"{"session":"s1","completed":["m.login.password"],"flows":[{"stages":["m.login.password","m.login.dummy"]}]}"#)
+        let passwordFirst = try Self.challenge(#"{"session":"s2","flows":[{"stages":["m.login.password","m.login.dummy"]}]}"#)
+        let emptyTerms = try Self.challenge(
+            #"{"session":"s3","flows":[{"stages":["m.login.terms"]}],"params":{"m.login.terms":{"policies":{}}}}"#)
+        let termsWithPolicy = try Self.challenge(
+            """
+            {"session":"s4","flows":[{"stages":["m.login.terms"]}],"params":{"m.login.terms":{"policies":{"tos":{"version":"1","en":{"name":"Terms","url":"https://example.org/tos"}}}}}}
+            """)
+        let dummyBeforeInvalidTerms = try Self.challenge(
+            #"{"session":"s5","flows":[{"stages":["m.login.dummy","m.login.terms"]}],"params":{"m.login.terms":{}}}"#)
+        let emailOnly = try Self.challenge(#"{"session":"s6","flows":[{"stages":["m.login.email.identity","m.login.dummy"]}]}"#)
+
+        // Act
+        let answers = [dummyAfterPassword, passwordFirst, emptyTerms, termsWithPolicy, dummyBeforeInvalidTerms, emailOnly].map {
+            UIAPlanner.automaticAnswer(for: $0, supported: .parkedOperation)
+        }
+
+        // Assert
+        #expect(answers == [.dummy, nil, .terms, nil, nil, nil])
+    }
+
     /// A challenge from JSON text.
     private static func challenge(_ text: String) throws -> UIAChallenge {
         try UIAChallenge(json: try JSONDocument.parse(Array(text.utf8)).root)

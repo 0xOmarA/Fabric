@@ -272,6 +272,25 @@ struct UIAStageModelTests {
         // Assert
         #expect(model.state == .idle)
     }
+
+    /// A phone number the server refused is asked for again with why (DESIGN 3.22.12): held by another account, or not
+    /// allowed by the server; any other refusal keeps the general line.
+    @Test func refusedPhoneNumberSaysWhyItWasRefused() {
+        // Arrange
+        let refusals: [MatrixErrorKind] = [.threepidInUse, .threepidDenied, .forbidden]
+
+        // Act
+        let lines = refusals.map { refusal in
+            AuthCopy.stageRejection(UIAStageRequest(session: nil, step: .collectPhoneNumber, previousAttempt: .rejected(refusal)))
+        }
+
+        // Assert
+        #expect(
+            lines == [
+                "This phone number is already used by another account.", "The server doesn't accept this phone number.",
+                "The server did not accept that. Try again.",
+            ])
+    }
 }
 
 extension Result {

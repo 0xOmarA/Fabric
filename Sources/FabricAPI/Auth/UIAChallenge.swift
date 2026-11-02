@@ -171,7 +171,7 @@ package struct TermsPolicy: Sendable, Hashable {
     package let id: String
     /// The version string the server wants accepted.
     package let version: String
-    /// The translation the server listed first, the last fallback of `translation(preferring:)`.
+    /// The translation the server listed first, held apart so a policy always has one.
     private let firstTranslation: TermsTranslation
     /// The translations after the first, in the server's order.
     private let laterTranslations: [TermsTranslation]
@@ -213,22 +213,45 @@ package struct TermsPolicy: Sendable, Hashable {
     }
 
     /// The translation to show a user who reads `languages` (BCP 47 tags, most preferred first, as
-    /// `Locale.preferredLanguages` lists them). For each language in turn: the translation of exactly that tag, then
-    /// one of its base language (`en-GB` reads `en`); failing every language, English, then the server's first.
-    /// Tags compare without regard to case or to `_` against `-`.
+    /// `Locale.preferredLanguages` lists them), as DESIGN 3.22.12 orders it. For each language in turn: the translation
+    /// of exactly that tag, then one with the same language subtag (`en-GB` reads `en`, and failing that `en_US`);
+    /// failing every language, an English one by the same rule; then the first code in sorted order. Tags compare
+    /// without regard to case or to `_` against `-`, and of several translations with the same subtag the bare
+    /// subtag comes first, then the first in sorted order, so the choice never depends on the order of the server's
+    /// JSON members.
     package func translation(preferring languages: [String]) -> TermsTranslation {
-        let available = translations
-        for language in languages {
-            let tag = Self.normalized(language)
-            if let exact = available.first(where: { Self.normalized($0.language) == tag }) {
-                return exact
-            }
-            let base = Self.baseLanguage(of: tag)
-            if let general = available.first(where: { Self.normalized($0.language) == base }) {
-                return general
+        for language in languages + ["en"] {
+            if let match = Self.match(Self.normalized(language), in: translations) {
+                return match
             }
         }
-        return available.first { Self.normalized($0.language) == "en" } ?? firstTranslation
+        return laterTranslations.reduce(firstTranslation) { first, next in Self.sortsBefore(next, first) ? next : first }
+    }
+
+    /// The translation for the normalized `tag` among `available`: the same tag, then the bare language subtag, then
+    /// the first in sorted order with that subtag; `nil` when none has the subtag.
+    private static func match(_ tag: String, in available: [TermsTranslation]) -> TermsTranslation? {
+        if let exact = available.first(where: { normalized($0.language) == tag }) {
+            return exact
+        }
+        let base = baseLanguage(of: tag)
+        if let bare = available.first(where: { normalized($0.language) == base }) {
+            return bare
+        }
+        let sameLanguage = available.filter { baseLanguage(of: normalized($0.language)) == base }
+        return sameLanguage.reduce(TermsTranslation?.none) { first, next in
+            guard let first else {
+                return next
+            }
+            return sortsBefore(next, first) ? next : first
+        }
+    }
+
+    /// Whether `left`'s code sorts before `right`'s: by the normalized code, then by the code as sent.
+    private static func sortsBefore(_ left: TermsTranslation, _ right: TermsTranslation) -> Bool {
+        let leftCode = normalized(left.language)
+        let rightCode = normalized(right.language)
+        return leftCode == rightCode ? left.language < right.language : leftCode < rightCode
     }
 
     /// A language tag in lowercase with `-` separators, so `en_GB`, `en-gb` and `en-GB` compare equal.

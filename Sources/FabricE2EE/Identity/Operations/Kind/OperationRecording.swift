@@ -24,10 +24,14 @@ struct OperationRecording {
         case (.publish, .published, .publishing):
             return try flow.advance(payload, in: &txn)
         case (.publish, .challenged(let challenge), .publishing):
-            Log.identity.notice("identity upload waits for interactive authentication")
-            var parked = payload
-            parked.authentication = .awaitingUser(challenge)
-            return .next(.authenticate, parked)
+            var challenged = payload
+            challenged.authentication = payload.authentication.receiving(challenge)
+            if case .awaitingUser = challenged.authentication {
+                Log.identity.notice("identity upload waits for interactive authentication")
+            } else {
+                Log.identity.info("identity upload answers an automatic authentication stage")
+            }
+            return .next(.authenticate, challenged)
         case (.query, .keys(let keys), .reading(let progress)):
             return try decide(progress, keys: keys, payload, in: &txn)
         case (.query, .keys(let keys), .signing(let signature)):

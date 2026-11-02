@@ -103,11 +103,14 @@ struct TermsParametersTests {
         #expect(step == .submitDummy)
     }
 
-    /// The translation follows the user's languages: an exact tag, then its base language (`de-CH` reads `de`), then
-    /// English, then the server's first.
+    /// The translation follows the user's languages (DESIGN 3.22.12): an exact tag, then the bare language subtag
+    /// (`de-CH` reads `de`), then another tag of the same language (`en-GB` reads `en_US`), then English, then the
+    /// first code in sorted order, whatever order the server sent them in.
     @Test func termsTranslationFollowsPreferredLanguages() throws {
         // Arrange
         let english = try TermsTranslation(language: "en", name: "Terms", url: "https://example.org/en")
+        let american = try TermsTranslation(language: "en_US", name: "Terms (US)", url: "https://example.org/en-us")
+        let australian = try TermsTranslation(language: "en-AU", name: "Terms (AU)", url: "https://example.org/en-au")
         let german = try TermsTranslation(language: "de", name: "Bedingungen", url: "https://example.org/de")
         let swiss = try TermsTranslation(language: "de-CH", name: "Bedingungen (CH)", url: "https://example.org/de-ch")
         let french = try TermsTranslation(language: "fr", name: "Conditions", url: "https://example.org/fr")
@@ -116,6 +119,9 @@ struct TermsParametersTests {
         let withSwiss = try TermsPolicy(id: "tos", version: "1", translations: [english, german, swiss])
         let noEnglish = try TermsPolicy(id: "tos", version: "1", translations: [spanish, german])
         let frenchFirst = try TermsPolicy(id: "tos", version: "1", translations: [english, french])
+        let frenchAndAmerican = try TermsPolicy(id: "tos", version: "1", translations: [french, american])
+        let americanAndEnglish = try TermsPolicy(id: "tos", version: "1", translations: [american, english])
+        let twoRegions = try TermsPolicy(id: "tos", version: "1", translations: [american, australian, french])
 
         // Act
         let swissReader = germanAndEnglish.translation(preferring: ["de-CH"])
@@ -124,14 +130,22 @@ struct TermsParametersTests {
         let noEnglishReader = noEnglish.translation(preferring: ["fr"])
         let secondChoice = frenchFirst.translation(preferring: ["ja", "fr-CA", "en"])
         let nobody = noEnglish.translation(preferring: [])
+        let britishReader = frenchAndAmerican.translation(preferring: ["en-GB"])
+        let britishWithBareEnglish = americanAndEnglish.translation(preferring: ["en-GB"])
+        let britishAmongRegions = twoRegions.translation(preferring: ["en-GB"])
+        let japaneseAmongRegions = twoRegions.translation(preferring: ["ja"])
 
         // Assert
         #expect(swissReader == german)
         #expect(exactSwiss == swiss)
         #expect(frenchReader == english)
-        #expect(noEnglishReader == spanish)
+        #expect(noEnglishReader == german)
         #expect(secondChoice == french)
-        #expect(nobody == spanish)
+        #expect(nobody == german)
+        #expect(britishReader == american)
+        #expect(britishWithBareEnglish == english)
+        #expect(britishAmongRegions == australian)
+        #expect(japaneseAmongRegions == australian)
     }
 
     /// A policy cannot be built without a translation, nor a translation with an address the spec does not allow.
@@ -202,6 +216,14 @@ struct InvalidTermsCase: Sendable, CustomTestStringConvertible {
             name: "ftp url", params: policy(url: "ftp://x"), problem: .policy(id: "tos", .translation(language: "en", .urlUnusable))),
         InvalidTermsCase(
             name: "relative url", params: policy(url: "terms.html"), problem: .policy(id: "tos", .translation(language: "en", .urlUnusable))),
+        InvalidTermsCase(
+            name: "valid translation beside one without name",
+            params: "{\"policies\":{\"tos\":{\"version\":\"1\",\(english),\"fr\":{\"url\":\"https://example.org/fr\"}}}}",
+            problem: .policy(id: "tos", .translation(language: "fr", .nameMissing))),
+        InvalidTermsCase(
+            name: "valid translation beside a javascript url",
+            params: "{\"policies\":{\"tos\":{\"version\":\"1\",\(english),\"de\":{\"name\":\"Bedingungen\",\"url\":\"javascript:alert(1)\"}}}}",
+            problem: .policy(id: "tos", .translation(language: "de", .urlUnusable))),
         InvalidTermsCase(
             name: "valid policy beside an invalid one",
             params: "{\"policies\":{\"privacy\":{\"version\":\"1\",\(english)},\"tos\":{\(english)}}}",
