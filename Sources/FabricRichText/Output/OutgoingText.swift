@@ -1,4 +1,4 @@
-internal import FabricCore
+package import FabricCore
 package import FabricProtocol
 
 /// The `body`, formatted body and `m.mentions` of an outgoing message, built from the composer's document
@@ -8,7 +8,9 @@ package import FabricProtocol
 /// omitted. Otherwise links and mentions typed as text are detected, the document is serialised with
 /// `HTMLSerializer`, and the HTML is parsed back: when the parsed document's visible text equals the
 /// composer's, the message carries the HTML and a `body` from the export projection (pills as names, quotes
-/// as `> `, list items as `- ` or `1. `); when it differs, the message is sent as plain text exactly as shown.
+/// as `> `, list items as `- ` or `1. `, every spoiler as the spec's `[Spoiler]` fallback, never its text); when it
+/// differs, the message is sent as plain text exactly as shown, except that each spoiler is its fallback there too (a
+/// spoiler is never sent without `formatted_body` carrying its hidden text in `body`, `instant_messaging.md` 308 to 343).
 /// `m.mentions` always lists the pills' users and `room: true` for an `@room` pill, so receivers never fall
 /// back to matching the body. Fabric never sends reply fallbacks.
 ///
@@ -39,12 +41,29 @@ package struct OutgoingText: Sendable, Hashable {
         let html = HTMLSerializer.html(linked)
         let reparsed = RichContent.document(html: html)
         guard Self.sameVisibleText(VisibleText.of(reparsed), visible) else {
-            body = visible
+            body = VisibleText.of(SpoilerFallback.replacing(in: draft))
             format = .plain(.htmlWouldDiffer)
             return
         }
-        body = PlainProjection.text(of: linked, for: .export, names: names).revealForDisplay()
+        body = PlainProjection.text(of: linked, for: .outgoingBody, names: names).revealForDisplay()
         format = .html(FormattedBody(format: .customHTML, body: html))
+    }
+
+    /// The text of a message the account's own user `own` sends: the same body and format, with `own` left out of
+    /// `m.mentions.user_ids` (`mentions.md` 34 to 36: outgoing messages cannot self-notify), and `user_ids` absent when
+    /// nobody else remains. The pill stays in the body and the HTML.
+    package func sent(by own: UserId) -> OutgoingText {
+        let others = (mentions.userIds ?? []).filter { $0 != own }
+        return OutgoingText(
+            body: body, format: format,
+            mentions: MentionsContent(userIds: others.isEmpty ? nil : others, room: mentions.room, extensions: mentions.extensions))
+    }
+
+    /// A text from its parts.
+    private init(body: String, format: OutgoingFormat, mentions: MentionsContent) {
+        self.body = body
+        self.format = format
+        self.mentions = mentions
     }
 
     /// An `m.room.message` content of `msgtype` carrying this text.

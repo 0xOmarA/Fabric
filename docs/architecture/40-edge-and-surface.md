@@ -1621,6 +1621,17 @@ hold; the session and the device ID are unchanged (C58 test).
   `account_management_uri?action=<AccountManagementAction>[&device_id=]` in the
   default browser (`NSWorkspace.open`); Fabric's own device-management actions
   that the server reserves for account management are replaced by these links.
+- Which account actions are offered (owner decision 15): EI's
+  `AccountManagementPolicy` over the stored facts of 1.2.5 (EI 1.34,
+  CR-W5-12) answers the password change, contact changes, deactivation, sign
+  out everywhere and another device's sign-out as native, unavailable with a
+  reason, or the account page's link (`org.matrix.profile`,
+  `org.matrix.account_deactivate`, `org.matrix.devices_list`,
+  `org.matrix.device_delete` with `device_id`), and each profile field as
+  editable (removal from v1.16) or managed by the server; the settings read it
+  through `AccountSettings.serverPermissions`, and the account operations
+  enforce it before sending, so a request the server withholds ends
+  `notPermittedByServer` without leaving.
 
 #### 1.4.6 The web authenticator
 
@@ -1648,6 +1659,8 @@ whose request the module does not list:
 ```swift
 /// What one account may do (FabricPresentation): derived from its registry row's access and the server's facts.
 package struct AccountCapabilities: Sendable, Equatable {
+    /// The capabilities of an account of `access`, whose account actions follow `policy` (CR-W5-18).
+    package init(access: AccountAccess, versions: Knowledge<SupportedVersions>, policy: AccountManagementPolicy)
     /// Whether `action` is offered, or why not.
     package func availability(of action: AccountAction) -> ActionAvailability
 }
@@ -1658,12 +1671,24 @@ package enum ActionAvailability: Sendable, Equatable {
     case offered
     /// Offered only to a full account; the surface explains it and offers "Create Account…".
     case needsFullAccount
+    /// The account's server does not let Fabric do it; the control is not shown (owner decision 15, CR-W5-18).
+    case notOfferedByServer(ServerRefusal)
 }
 ```
 
 `AccountAction` has one case per row below. A member's capabilities offer
-everything the server's facts allow; a guest's follow this table (the spec
-reason in each row is EI S12's list):
+everything the server's facts allow: the display name and its removal, the
+profile photo, the password, contact addresses, signing out everywhere and
+deactivation follow EI's `AccountManagementPolicy` over the stored facts
+(`ActionAvailability.notOfferedByServer(ServerRefusal)` when the server manages
+the field, withholds the capability or sends the action to its OAuth account
+page; the control is then not drawn, owner decision 15), and every other action
+is offered. A guest's follow this table (the spec reason in each row is EI
+S12's list), and what the table offers is then checked against the same policy,
+so a guest whose server manages `displayname` is offered neither the name nor
+its removal, and removal follows the field's editability rather than the version
+alone (CR-W5-18). While the facts are unread the policy withholds nothing; the
+operations ask it again before any request.
 
 | Area | Offered to a guest | Needs a full account |
 |------|--------------------|----------------------|
@@ -2939,7 +2964,8 @@ package indirect enum RichInline: Sendable, Hashable {
 | `.preview` | first two lines joined, at most 200 grapheme clusters |
 | `.accessibility` | full text with localised structure words (quote, code block, list item), spoilers announced as hidden |
 | `.searchIndex` | full text including spoiler text and code; mentions as name and ID |
-| `.export` | full text with block structure |
+| `.export` | full text with block structure (what Copy writes) |
+| `.outgoingBody` | as `.export`, spoilers as `[Spoiler]` / `[Spoiler for reason]`, never their text (the `body` of outgoing messages, CR-W14-46) |
 
 The same document yields identical text in every surface except for length
 rules (RENDER-06 test). Truncation and every user-visible string operation work
@@ -2961,12 +2987,23 @@ paragraph, `br` for newlines, `matrix.to` links for pills, a custom emote as
 `image_packs.md` requires; `RichInline.customEmote(_:)` builds one from a pack
 image with the image's `body`, else its shortcode, as `alt` and the shortcode as
 `title`); `PlainProjection`
-gives `body` (pills as display names, quotes prefixed `> `, list items `- ` or
-`1. `). A document with no formatting omits `format` and `formatted_body`.
-`m.mentions` lists the pills' users and `room: true` for an `@room` pill. Fabric
-never sends reply fallbacks. A send-time check re-parses the produced HTML and
-requires its plain projection to equal the composer's visible text; on a
-mismatch the message is sent as plain text exactly as shown (C98). Editing
+gives `body` with the `.outgoingBody` purpose (pills as display names, quotes
+prefixed `> `, list items `- ` or `1. `, a spoiler as the spec's fallback
+`[Spoiler]` or `[Spoiler for <reason>]`, English wire strings that are not
+localised, the reason revealed like other user text; `instant_messaging.md`
+339 to 343). A document with no formatting omits `format` and `formatted_body`.
+`m.mentions` lists the pills' users, never the account's own user (outgoing
+messages cannot self-notify, `mentions.md` 34 to 36; `OutgoingText.sent(by:)`),
+and `room: true` for an `@room` pill. Fabric never sends reply fallbacks. A
+send-time check re-parses the produced HTML and requires its plain projection to
+equal the composer's visible text; on a mismatch the message is sent as plain
+text exactly as shown (C98), except that each spoiler is its fallback there too,
+so a spoiler's hidden text never reaches `body` and a spoiler is never sent
+without `formatted_body` carrying it. Fabric does not upload a spoiler's text to
+the media repository, which the spec only "strongly encourages": in an encrypted
+room an `mxc://` link in `body` cannot carry decryption keys, so the text would
+go up as plaintext and the server would read what end-to-end encryption hides
+(CR-W14-46). Editing
 parses the target's `formatted_body` back into the same model; Fabric's subset
 round-trips losslessly (property test: document → HTML → document is the
 identity), so editing never loses formatting (RENDER-04). An edit carries two
@@ -3349,7 +3386,17 @@ single source of truth (DESKTOP-06). Rules, each a unit test driven through
    runs off-main, is cancelled by the next keystroke and returns at most 50
    results (PERF-04). The popup never takes key status; arrows, Tab, Return and
    Escape reach it through `doCommand(by:)` only while it is visible
-   (I18N-03).
+   (I18N-03). `ComposerSuggestions` (FabricAppRole) is the production source:
+   `@` offers the shown room's joined members from DC's member rows
+   (`MentionCandidates`, FabricPresentation; the account's own user left out),
+   matched by prefix and word start of the room name or the user ID's localpart,
+   or by prefix of the whole user ID (a server name never matches alone), case-
+   and diacritic-insensitive, recent speakers first, and `@room` only when the
+   account's power reaches `notifications.room` (`RoomCapabilities.mentionRoom`
+   known `allowed`); `#` offers joined rooms by canonical and alternative alias,
+   the pill naming the canonical alias, else the alias that matched. Choosing one
+   inserts a pill (`.mention(.user)` with the member's room name, `@room` as
+   `.roomNotification`), so `m.mentions` notifies (CR-W14-49).
 5. Pills are `PillAttachment: NSTextAttachment` conforming to `NSSecureCoding`
    (target ID and display text encoded), drawn by an attachment view provider;
    their plain-text fallback for the pasteboard and Services is the display name
@@ -3363,7 +3410,22 @@ single source of truth (DESKTOP-06). Rules, each a unit test driven through
 8. Drafts per room and thread are saved 2 s after the last change by
    `DraftStore` (actor over the crash-safe `ui.sqlite`, backbone 2.4), capped at
    256 KiB.
-9. Send: `ComposerSerializer` → `CommandSubmitter.submit` (backbone 4.2). The
+9. A composer belongs to its timeline (`ComposerModel.timeline`): a thread's
+   view (View › Threads, a thread notification, W14.6's overlay) writes plain
+   thread messages of its root (`rel_type` `m.thread`, `is_falling_back` true,
+   `m.in_reply_to` the thread's latest message or sticker the store holds, read
+   at send time by `StoredThreadFallback`), and after a reply and after Escape it
+   is back in its thread. Reply in Thread follows `ThreadReplyRule`: from the main
+   timeline it starts the thread of an event that may root one (no
+   `m.relates_to.rel_type`, `EventHeader.rooting`) through
+   `ComposerModel.beginThread(root:rooting:)` for one send, and is withheld on
+   any other; in a thread's view it answers within the thread, its root
+   unchanged, a reply to the root itself being the plain thread message. Text,
+   attachment chips, stickers and locations take their relation from one builder
+   (`MessagePlacement`, `MessageRelation`, FabricSync), so a file or sticker sent
+   in a thread or while replying relates as the text beside it would; an
+   attachment-only send ends a reply like a text send (CR-W14-44, CR-W14-45).
+   Send: `ComposerSerializer` → `CommandSubmitter.submit` (backbone 4.2). The
    echo renders from the in-memory submission in the same frame (p95 16 ms even
    under parallel disk load, attack R1-P7); the composer clears at once and the
    submission keeps the document in memory until the power-safe inbox commit
@@ -3416,16 +3478,27 @@ single source of truth (DESKTOP-06). Rules, each a unit test driven through
     the first keystroke 6 s after the last start, before the 10 s server timeout
     that start carried runs out (DC 12.1 `sync.typing`; the refresh is that
     timeout less a 4 s lead for the triggering keystroke and the request's
-    delivery), and stop on send or clear (a best-effort DC command). Starts are
-    at most one per 4 s, counted from the notification before; once a start was
-    sent, a send or clear always sends the stop at once, so other clients stop
-    showing the user as typing when the message arrives (CR-W10-13).
+    delivery), and stop (a best-effort DC command) on send or clear, on a pause
+    of 5 s after the last committed keystroke with text left in the field
+    (`TypingPolicy.idleLimit`, shorter than the server timeout so the stop is
+    what clears the user), on a room switch (the composer of the room left is
+    released), when the main window closes and when the app quits
+    (`typing_notifications.md` 23 to 31). Starts are at most one per 4 s,
+    counted from the notification before; once a start was sent, a stop is
+    always sent at once, so other clients stop showing the user as typing when
+    the message arrives (CR-W10-13). The account's `TypingLedger`
+    (FabricPresentation) records which rooms have an announced start: a start in
+    room B stops room A first, `release(room)` and `releaseAll()` stop what was
+    announced and nothing else, and its one timer per account sleeps on the
+    injected clock until the earliest idle deadline, where the room's composer
+    applies its policy's idle decision (CR-W14-47).
     "Started composing in room R" is one debounced signal per room per 30 s to
     EI for key pre-sharing, never per key event (PERF-04). The account
     session's `ComposingCommands` is the signal sink of every composer it builds:
-    it submits each typing notification as DC's `SetTypingCommand` on the
-    independent lane, in the order the composer produced them (DC 12.1
-    `sync.typing`). The "started composing" signal has no receiver yet, since
+    it hands each typing notification to the ledger, which submits it as DC's
+    `SetTypingCommand` on the independent lane, in the order the composer
+    produced them (DC 12.1 `sync.typing`); `AccountSession.show` releases the
+    previous room, the window's close releases all, and `AppComposition.quit` awaits `stopAll()`, which releases all and returns once the stops are in the inbox, so a quit never loses them (the next owner sends them). The "started composing" signal has no receiver yet, since
     EI offers no pre-share entry point (EI 1.17 shares at send time; CR-W6-10).
 
 ```swift
@@ -4796,7 +4869,7 @@ in section 4.
 | C93 | Untrusted metadata crashes or breaks layout | `DeclaredSize`, `DeclaredByteCount`, `DeclaredDuration` keep invalid apart from valid; layout reserves clamped space; thumbnail sizes are enum buckets; height corrections use the anchored update. | Element validated per crash and its space reservation regressed. Here no numeric field reaches layout or the API unvalidated, by type. | I `malformedMediaInfoCorpusRendersWithoutCrashAndKeepsAnchor` (nio corpus: string size, 100000 width, negative, float, missing, zero, swapped, contradicting thumbnail) |
 | C94 | Media path decides encryption separately | The preparer never decides encryption; DC's single send kind asks EI's `EncryptionService`, which waits on unknown state. | Element's image path read the algorithm before it was stored. Here there is one decision for every content type. | I `imageSentWhileEncryptionTurnsOnMidPreparationIsEncrypted` (proxy sees only `m.room.encrypted`) |
 | C97 | Poison events crash the room | Decoding (DC) and every ES stage are total; failures become unsupported rows; ranges are grapheme-snapped on one string instance; fuzzing runs on every test run. | Element shipped a hotfix per crash. Here the row pipeline has no partial function. | U fuzz targets (1.7.9); I `fuzzCorpusOf10000EventsRendersEveryRow` (nio sends, UI test scrolls end to end) |
-| C98 | User text re-scanned by templates or Markdown | `L10nFormatter` is single-pass; no backtracking regex on user text; Markdown applies visibly as shortcuts; a send-time check falls back to the literal text when the produced HTML's visible text differs. | Element patched each engine. Here no engine re-scans user text, and what is sent is what is shown. | U `adversarialComposerCorpusSendsVisibleText` (nio verifies `body`: `%(message)s`, `[a]:[b]`, `<client>`, `$5 and $10`, `$$x$$`, 100 KB of `((((`) |
+| C98 | User text re-scanned by templates or Markdown | `L10nFormatter` is single-pass; no backtracking regex on user text; Markdown applies visibly as shortcuts; a send-time check falls back to the literal text when the produced HTML's visible text differs. | Element patched each engine. Here no engine re-scans user text, and what is sent is what is shown. | U `adversarialComposerCorpusSendsVisibleText` (nio verifies `body`: `%(message)s`, `[a]:[b]`, `<client>`, `$5 and $10`, `$$x$$`, 100 KB of `((((`); the one exception to "what is sent is what is shown" is a spoiler, whose `body` is the spec's `[Spoiler]` fallback (1.7.6; `spoilerBodyIsTheFallbackForAnIndependentClient`) |
 | C99 | OS secret-store failures read as no secret | Same mechanism as C56; the agent backs off on `denied`. | As C56. | U `keychainDeniedInAgentBacksOffWithoutPrompting` |
 | C100 | Single-instance and ownership locks hang or race | ES renders `OwnershipState`; a second UI-role instance stays `.accessory`, yields activation to the running UI, posts `activationRequested` and exits without a window, forwarding no URL (backbone 3.3, PN 1.8.7). | Element used wall-clock leases. Here the kernel lock and fence are the backbone's. | S BB-A2, A3; S `secondAppLaunchYieldsActivationToFirstAndExitsWithoutWindow` |
 | C101 | Credentials and crypto split | EI binds them; ES's sign-in flow offers a new login without reusing the old device ID when EI reports an orphan. | As EI. | EI's tests; U `orphanedStoreOffersFreshSignIn` |
@@ -4930,14 +5003,14 @@ tests and typed-error tests (weaker oracle, 4.2).
 |------|-----|---------------------|-----------------|
 | `account-data.yaml` | 4 | read (fetch), idempotentWrite (send) | Shared-document editor (DC) for global account data (`getAccountData`, `setAccountData`); `m.marked_unread` written by the `sync.publishMarker` intent (`setAccountDataPerRoom`, DC 11); ES settings for ignored users, recent emoji, image packs, invite permissions. Room account data is read from `/sync` only, so `getAccountDataPerRoom` is implemented but not used by the app (owner decision 16, answer 10) |
 | `account_deactivation.yaml` | 1 | idempotentWrite + UIA (send) | Settings → Accounts → Account Information, Deactivate Account… (DESIGN 3.24.2, W14.13's consent; on OAuth servers the account page instead, and this endpoint is never sent), journal (EI) |
-| `admin.yaml` | 5 | read (fetch), idempotentWrite (send) | Admin UI gated by `m.account_moderation` (ES): whois, lock and suspension state read through EI's `AccountReads`, changes through intent kind `edge.adminModeration` (ES); tuwunel 1.9.3 keys the whois sessions by the empty text, read as sessions not attributed to a device |
+| `admin.yaml` | 5 | read (fetch), idempotentWrite (send) | Admin UI gated by `m.account_moderation` (ES): FabricAppRole's `AdminModeration` adapter (`AccountSettings.moderation`, CR-W5-18) offers lock and suspend each only where the capability grants it and only for users of the account's own server, reads whois, lock and suspension state through EI's `AccountReads` with typed failures (`M_FORBIDDEN` not an administrator, `M_UNRECOGNIZED` not served), and changes them through intent kind `edge.adminModeration` (ES); tuwunel 1.9.3 keys the whois sessions by the empty text, read as sessions not attributed to a device |
 | `administrative_contact.yaml` | 8 | read (fetch); idempotentWrite + UIA and nonIdempotent token requests (send) | Settings → Accounts → Email and phone (DESIGN 3.24.2; `bind3PID` and `unbind3pidFromAccount` for Let people find me, after the identity server's own validation session; both are Admin Contact Information endpoints, so the find-me boxes, like + and −, are drawn only while `m.3pid_changes` is absent or enabled, DESIGN 3.24.1), intent kind `edge.threePid` (ES); `post3PIDs` deprecated, never sent; tuwunel ✗ `post3PIDs`, `bind3PID`, `unbind3pidFromAccount`; MSISDN token routed but fails without an SMS sender |
 | `appservice_ping.yaml` | 1 | nonIdempotent (send) | Appservice-token operation; implemented, not used by a user client |
 | `appservice_room_directory.yaml` | 1 | idempotentWrite (send) | Appservice-token operation; implemented, not used; tuwunel ✗ |
 | `authed-content-repo.yaml` | 5 | read (mediaDownload; `getConfigAuthed` fetch) | `MediaLocator` and `MediaRepository` (ES); `getConfigAuthed` in `ServerFactsJob` |
 | `banning.yaml` | 2 | idempotentWrite (send) | Membership intents (DC); member actions UI (ES) |
-| `capabilities.yaml` | 1 | read (fetch) | `ServerFactsJob` (ES); gates change-password, profile fields, room versions, moderation UI |
-| `content-repo.yaml` | 8 | `createContent`, `uploadContent` nonIdempotent, `uploadContentToMXC` idempotentWrite (mediaUpload); deprecated legacy reads (mediaDownload) | `MediaLocator`, `TransferSender` (ES) inside DC's send intent; legacy reads only for servers below v1.11 |
+| `capabilities.yaml` | 1 | read (fetch) | `ServerFactsJob` (ES); its stored answer feeds EI's `AccountManagementPolicy` (EI 1.34, CR-W5-12), which gates `account.changePassword` (`m.change_password`), adding and removing contacts in `account.administrativeContact` (`m.3pid_changes`), `edge.profileEdit` per field and `edge.profilePhoto` (`m.profile_fields`, else `m.set_displayname` and `m.set_avatar_url`) and `edge.adminModeration` (`m.account_moderation`) before each request, and `AccountCapabilities`' account actions (CR-W5-18); `m.room_versions` is not read as built |
+| `content-repo.yaml` | 8 | `createContent`, `uploadContent` nonIdempotent, `uploadContentToMXC` idempotentWrite (mediaUpload); deprecated legacy reads (mediaDownload) | `MediaLocator`, `TransferSender` (ES) inside DC's send intent; the own profile photo (`edge.profilePhoto`, unencrypted: `createContent` then `uploadContentToMXC`, or `uploadContent` when `create` is not recognized; CR-W5-18); legacy reads only for servers below v1.11 |
 | `create_room.yaml` | 1 | nonIdempotent (send) | Room creation intent with idempotency key (DC); create-room and new-DM sheets (ES) |
 | `cross_signing.yaml` | 2 | idempotentWrite + UIA (keys) | EI; reset UI and UIA sheet (ES) |
 | `device_management.yaml` | 5 | read (fetch); idempotentWrite, UIA for deletion (send) | Settings → Accounts → Devices (DESIGN 3.24.3; deletion never sent to an OAuth server), intent kind `edge.deviceManagement` (ES); own-device sign-out is EI's journal |
@@ -4945,11 +5018,11 @@ tests and typed-error tests (weaker oracle, 4.2).
 | `event_context.yaml` | 1 | read (pagination) | Event-focused timelines (DC); jump to event, search results (ES) |
 | `filter.yaml` | 2 | `defineFilter` nonIdempotent, `getFilter` read (fetch) | Sync engine (DC) |
 | `inviting.yaml` | 1 | idempotentWrite (send) | Membership intents (DC); invite sheet (ES) |
-| `joining.yaml` | 2 | idempotentWrite (send) | Membership intents (DC); join actions, deep links (ES) |
+| `joining.yaml` | 2 | idempotentWrite (send) | Membership intents (DC); join actions, deep links (ES). `JoinRoom`'s servers are one `JoinRouting` (`via` from v1.12, `server_name` before it and while the versions are unknown, never both; the generator's `JOIN_ROUTING` table, CR-W14-43) |
 | `key_backup.yaml` | 14 | read, idempotentWrite (keys) | EI; recovery UI (ES) |
 | `keys.yaml` | 4 | `queryKeys`, `getKeysChanges` read; `uploadKeys` idempotentWrite; `claimKeys` nonIdempotent (keys) | EI, with ES's per-server breakers |
 | `kicking.yaml` | 1 | idempotentWrite (send) | Membership intents (DC); member actions (ES) |
-| `knocking.yaml` | 1 | idempotentWrite (send) | Membership intents (DC); knock UI (ES) |
+| `knocking.yaml` | 1 | idempotentWrite (send) | Membership intents (DC); knock UI (ES). `KnockRoom`'s servers are one `JoinRouting`, as `JoinRoom`'s |
 | `leaving.yaml` | 2 | idempotentWrite (send) | Membership intents (DC); leave and forget actions (ES) |
 | `list_joined_rooms.yaml` | 1 | read (maintenance) | Repair (DC) |
 | `list_public_rooms.yaml` | 4 | read (fetch), idempotentWrite (send) | Directory browser with per-server negative cache (ES); visibility in room settings (DC intent, ES UI) |
@@ -4966,7 +5039,7 @@ tests and typed-error tests (weaker oracle, 4.2).
 | `peeking_events.yaml` | 1 | read (pagination) | Previews of world-readable rooms (DC), room preview UI (ES) |
 | `policy_server.yaml` | 1 | read (fetch) | Implemented; no client feature (server-oriented well-known); read anonymously from `https://<hostname of the named server>`, port dropped; tuwunel ✗ |
 | `presence.yaml` | 2 | read (fetch), idempotentWrite (send) | Latest-value presence (DC); own presence setting and indicators (ES). DC's half is built: `sync.setPresence` keeps the choice in `presence_outbox`, intent kind `sync.presence` sends `setPresence`, the app's `/sync` carries the choice as `set_presence` and `EphemeralState` keeps every user's latest report with the last-active instant, status message, name and avatar (DC 6.3, 6.4, 12.1, CR-W6-10). The runtime holds one `EphemeralState` per lease and exposes it read-only through the account's `AccountEphemeral` relay (`AccountSurface.ephemeral`), which every observer subscribes to with a stream of its own and which goes empty when the lease ends; `getPresence` is the on-demand read `PresenceReads` (single-flight per user, merged only when asked after the map's entry arrived; `AccountSurface.presence`, members only) (CR-W6-13). Not built yet: the Settings control and the indicators, which come with W14.8 and W14.9 (the typing line, `TypingModel`, with W14.5) |
-| `profile.yaml` | 4 | read with negative cache (fetch), idempotentWrite (send) | Profile editing intent `edge.profileEdit` and profile views (ES) |
+| `profile.yaml` | 4 | read with negative cache (fetch), idempotentWrite (send) | Profile editing intent `edge.profileEdit` (the display name, its removal, removing the photo, `m.tz`) and `edge.profilePhoto` (`avatar_url` after the upload), driven by FabricAppRole's `ProfileSettings` (`AccountSettings.profile`: the own profile read with `GET /profile/{userId}`, the fields the policy lets the user change, "Share my time zone"), and profile views, which also read another user's `m.tz` as their local time (`ServerPeopleDirectory.sharedTimeZone(of:)`, owner decision 7; CR-W5-18) (ES) |
 | `pusher.yaml` | 2 | read (fetch), idempotentWrite (send) | Settings → Notifications → Other apps lists existing pushers and removes one (DESIGN 3.24.5) through `AccountSurface.pushers` (`PusherSettings`: the list, and `sync.removePusher`, `POST /pushers/set` with an explicit `"kind": null`, DC 12.1); `PusherSummary` keeps the push key as an opaque non-printing `PusherKey`; Fabric registers none (the agent is the delivery path) |
 | `pushrules.yaml` | 9 | read (fetch), idempotentWrite (send) | Shared-document editor (DC), evaluator (PN), notification settings UI (ES) |
 | `read_markers.yaml` | 1 | idempotentWrite (send) | Receipt intents (DC) from PN's `ReceiptGate` over ES's `AttentionFacts` |

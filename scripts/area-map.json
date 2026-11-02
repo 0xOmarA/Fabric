@@ -14,6 +14,7 @@
         "API": ["FabricAPI", "FabricNet"],
         "Account": ["FabricAccount"],
         "AccountLifecycle": ["FabricAccount"],
+        "AccountPolicy": ["FabricAccount/AccountManagement", "FabricAppRole/Settings", "FabricRuntime/Account"],
         "Backup": ["FabricE2EE", "FabricCrypto"],
         "Crash": ["FabricStore/Inbox", "FabricWork/Commands", "FabricAccount/Registry", "FabricRuntime/Agent", "FabricTestStore/Crash", "FabricSQLite"],
         "Credentials": ["FabricAccount"],
