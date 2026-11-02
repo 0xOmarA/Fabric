@@ -58,8 +58,6 @@ extension PlatformChecks {
             let failed = run.verdicts.filter { $0.outcome == .failed }
             #expect(Set(run.verdicts.map(\.item)) == Set(1...9))
             #expect(!run.verdicts.contains { $0.outcome == .notRun }, "\(run.verdicts.filter { $0.outcome == .notRun }.map(\.summary))")
-            // 4.2: items 4 to 7 are fixed where they fail; items 2, 3 and 8 decide the layout; an item 1 failure goes to
-            // the band's glows and then the owner, an item 9 failure to `primaryGreen`'s bezel, both recorded in 4.2.
             let mustHold = failed.filter { (4...7).contains($0.item) }
             #expect(mustHold.isEmpty, "\(mustHold.map(\.summary))")
             let layoutItemsHeld = !failed.contains { [2, 3, 8].contains($0.item) }

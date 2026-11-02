@@ -82,7 +82,7 @@ enum DisplaySettingsUI {
                 return .failed(reason: "\(tint) is outside the slider's range \(reading.minimum) to \(reading.maximum)")
             }
             if abs(reading.current - target) > tintTolerance {
-                _ = slider.set("AXValue", number: target)
+                _ = slider.setNumber("AXValue", target)
                 let settled = deadline.capped(atMilliseconds: 2000).poll { () -> Bool? in
                     guard let now = TintSlider(slider)?.current else {
                         return nil
@@ -104,25 +104,24 @@ enum DisplaySettingsUI {
     /// deadline passes.
     private static func step(_ slider: AXNode, toward target: Double, deadline: Deadline) {
         let stepping = deadline.capped(atMilliseconds: 8000)
-        var last = TintSlider(slider)?.current
-        while let current = last, abs(current - target) > tintTolerance, !stepping.hasPassed {
-            guard slider.perform(current < target ? "AXIncrement" : "AXDecrement") == .success else {
-                return
-            }
-            let moved = stepping.poll { () -> Double? in
-                guard let now = TintSlider(slider)?.current, abs(now - current) > tintTolerance / 10 else {
-                    return nil
-                }
-                return now
-            }
-            guard let moved else {
-                return
-            }
-            if (current < target && moved > target + tintTolerance) || (current > target && moved < target - tintTolerance) {
-                return
-            }
-            last = moved
+        var reading = TintSlider(slider)?.current
+        while let value = reading, abs(value - target) > tintTolerance, !stepping.hasPassed {
+            reading = stepOnce(slider, from: value, toward: target, deadline: stepping)
         }
+    }
+
+    /// One increment or decrement from `value` toward `target`: the value the slider moved to, or nil when it refused,
+    /// did not move before the deadline, or went past the target.
+    private static func stepOnce(_ slider: AXNode, from value: Double, toward target: Double, deadline: Deadline) -> Double? {
+        let rising = value < target
+        guard slider.perform(rising ? "AXIncrement" : "AXDecrement") == .success else {
+            return nil
+        }
+        let moved = deadline.poll { TintSlider(slider)?.moved(from: value) }
+        guard let moved, rising ? moved <= target + tintTolerance : moved >= target - tintTolerance else {
+            return nil
+        }
+        return moved
     }
 
     /// The sidebar icon size pop-up button of Appearance: its menu's item chosen, then the button's value read back.
@@ -202,6 +201,11 @@ private struct TintSlider {
             return .tinted
         }
         return .between(current)
+    }
+
+    /// The value now when it has moved away from `earlier`, else nil.
+    func moved(from earlier: Double) -> Double? {
+        abs(current - earlier) > DisplaySettingsUI.tintTolerance / 10 ? current : nil
     }
 
     /// The slider value of `tint`.

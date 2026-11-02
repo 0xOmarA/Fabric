@@ -122,7 +122,7 @@ struct AXNode: TreeNode {
     }
 
     /// Sets a numeric attribute (a slider's `AXValue`).
-    func set(_ attribute: String, number: Double) -> AXError {
+    func setNumber(_ attribute: String, _ number: Double) -> AXError {
         AXUIElementSetAttributeValue(element, attribute as CFString, NSNumber(value: number))
     }
 
