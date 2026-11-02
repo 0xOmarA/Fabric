@@ -491,11 +491,12 @@ class Listener:
     async def _long_poll(self, request, context, body, target, timeout):
         """Answers a ``/sync`` long poll of ``timeout`` milliseconds on the listener's clock (``longpoll.py``): asks the
         server with a long upstream timeout, passes on an answer with news, swallows an empty one and asks again from
-        its ``next_batch`` (an initial sync asks again as one); once the clock reaches the request's arrival plus ``timeout``, asks once more from the
-        client's ``since`` with ``timeout=0`` and passes that answer on, an empty one with ``next_batch`` set to the
-        client's ``since``."""
+        its ``next_batch`` (an initial sync asks again as one); once the clock moved ``timeout`` past the moment the
+        long poll began, asks once more from the client's ``since`` with ``timeout=0`` and passes that answer on, an
+        empty one with ``next_batch`` set to the client's ``since``."""
         since = context.query.get("since")
-        timer = asyncio.ensure_future(self.sleep(timeout / 1000))
+        # The deadline is taken now, not when the timer's task first runs: an advance in between must count.
+        timer = asyncio.ensure_future(self.sleep_until(self.clock.now() + timeout / 1000))
         asked = since
         try:
             for _ in range(longpoll.EMPTY_ANSWER_LIMIT):

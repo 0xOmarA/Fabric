@@ -4539,8 +4539,8 @@ to-device events, changed or left device lists, or any other member the
 listener does not know) goes to the client at once; an empty one (only
 `next_batch` and the key counts) is swallowed and the server asked again from
 its `next_batch` (an initial sync asks again as one), at most four times, after
-which the listener only waits; when the listener's clock reaches the request's
-arrival plus its `timeout`, it asks once more from the client's `since` with
+which the listener only waits; when the listener's clock has moved the
+request's `timeout` past the moment it began the long poll, it asks once more from the client's `since` with
 `timeout=0` and passes that answer on, an empty one with `next_batch` set to the
 client's `since`. While it waits for the timeout the request is parked. So a
 client's `/sync` count depends only on its own events and the test's advances,

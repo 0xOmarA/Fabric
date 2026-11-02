@@ -8,7 +8,8 @@ A listener opened with ``long_poll: virtual`` answers a ``GET /sync`` that carri
   or a wakeup with nothing for this user) is swallowed and the server is asked again from its ``next_batch``; after
   ``EMPTY_ANSWER_LIMIT`` empty answers in one long poll the listener stops asking (a server that answers every long
   poll at once must not make it ask in a loop) and only waits for the timeout.
-* When the listener's clock reaches the request's arrival plus its ``timeout``, the listener stops asking and asks the
+* When the listener's clock has moved the request's ``timeout`` past the moment the listener began the long poll (after
+  any request delay or freeze), the listener stops asking and asks the
   server once more from the client's ``since`` with ``timeout=0``: an answer with news goes to the client as it is,
   an empty one with ``next_batch`` set to the client's ``since`` (the spec lets a server answer a timed-out poll with
   the token it was given). That last answer is the server's own, so nothing that arrived meanwhile is lost.
