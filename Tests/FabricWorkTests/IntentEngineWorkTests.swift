@@ -18,9 +18,9 @@ struct IntentEngineWorkTests {
     /// With 290 and then 2,900 room creations pending while the network path is down, the engine's first and only
     /// reconcile reads every live row once in one snapshot, in steps at most linear in the rows (within one step per
     /// row of the larger queue, for the B-tree levels it gains), and starts no plan: each creation waits for the path.
-    /// Its admission visits each tracked intent at most once in each of its three passes (the busy scan, the
-    /// forgetting of rows no longer live, the count of the slots in use), at most three visits per row read; recounting
-    /// the slots for each due intent would visit about 4.2 million entries at 2,900.
+    /// Its passes over the tracking table (the busy scan, the forgetting of rows no longer live, the count of the slots
+    /// in use) visit at most three entries per row read. A creation waiting for the path never reaches slot admission;
+    /// `reconcileWithNoSlotFreeCostsAtMostThreeTrackingVisitsPerLiveRow` counts the work of admission itself.
     @Test func reconcileReadsEachLiveRowOnceInStepsLinearInTheQueue() async throws {
         // Arrange
         var engines: [Int: IntentEngine] = [:]
@@ -53,6 +53,48 @@ struct IntentEngineWorkTests {
         #expect(statistics[2_900]?.plansStarted == 0)
         #expect(try #require(statistics[290]).trackingVisits <= 3 * 290)
         #expect(try #require(statistics[2_900]).trackingVisits <= 3 * 2_900)
+    }
+
+    /// With 290 and then 2,900 room creations pending, the path up and limits that admit no independent step, the
+    /// engine's first and only reconcile walks every due creation through slot admission and starts none: every
+    /// creation stays pending with no attempt. The slots in use are counted once per reconcile and kept current, so
+    /// the reconcile's passes over the tracking table visit at most three entries per row read; recounting the slots
+    /// in use for each due creation it admits or refuses would visit about 4.2 million entries at 2,900.
+    @Test func reconcileWithNoSlotFreeCostsAtMostThreeTrackingVisitsPerLiveRow() async throws {
+        // Arrange
+        let noIndependentSlot = RemoteStepLimits(total: 8, roomLanes: 6, independent: 0, maintenance: 1)
+        var harnesses: [Int: EngineHarness] = [:]
+        var engines: [Int: IntentEngine] = [:]
+        for count in [290, 2_900] {
+            let harness = try EngineHarness(
+                owner: try await WorkFixture.fresh().owner(), server: FakeServer(), conditions: TestConditions(path: .satisfied),
+                time: ManualTimeSource().timeSource)
+            try await Self.insertRoomCreations(count, through: harness)
+            harnesses[count] = harness
+            engines[count] = harness.engine(limits: noIndependentSlot)
+        }
+        var statistics: [Int: EngineLoopStatistics] = [:]
+        var untried: [Int: Int] = [:]
+
+        // Act
+        for count in [290, 2_900] {
+            let engine = try #require(engines[count])
+            let harness = try #require(harnesses[count])
+            _ = try await engine.runUntilQuiescent()
+            statistics[count] = await engine.statistics
+            await engine.stop()
+            untried[count] = try await harness.owner.allIntents().filter { $0.state == .pending && $0.attempts == 0 }.count
+        }
+
+        // Assert
+        for count in [290, 2_900] {
+            let read = try #require(statistics[count])
+            #expect(read.reconciles == 1, "\(count) intents")
+            #expect(read.rowsRead == count, "\(count) intents")
+            #expect(read.plansStarted == 0, "\(count) intents")
+            #expect(read.trackingVisits <= 3 * read.rowsRead, "\(count) intents: \(read.trackingVisits) visits")
+            #expect(untried[count] == count)
+        }
     }
 
     /// 64 pending independent room creations, sixteen times the four independent slots of the standard limits, all

@@ -10,14 +10,16 @@ struct SavepointJournal {
     private var openings: [Int] = []
     /// Every new mark added since the outermost open savepoint began, in order.
     private var entries: [JournalEntry] = []
-    /// The entries the journal handled one at a time so far: each one recorded, each one a rollback returned, and
-    /// each one the release of the outermost savepoint dropped. A work count for tests
+    /// The transaction's tally, where the journal counts the entries it handles one at a time: each one recorded,
+    /// each one a rollback returns, and each one the release of the outermost savepoint drops. A work count for tests
     /// (`WriteTransaction.bookkeepingVisits`): a savepoint that copied the transaction's marks instead of journaling
     /// its own would show up as visits that grow with the transaction.
-    private(set) var visits: Int64 = 0
+    private let counting: VisitCounting
 
-    /// An empty journal with no savepoint open.
-    init() {}
+    /// An empty journal with no savepoint open, counting its work into `counting`.
+    init(counting: VisitCounting) {
+        self.counting = counting
+    }
 
     /// Starts journaling for a savepoint nested in any already open.
     mutating func open() {
@@ -30,7 +32,7 @@ struct SavepointJournal {
         guard !openings.isEmpty else {
             return
         }
-        visits &+= 1
+        counting.add(1)
         entries.append(entry)
     }
 
@@ -41,7 +43,7 @@ struct SavepointJournal {
             return
         }
         if openings.isEmpty {
-            visits &+= Int64(entries.count)
+            counting.add(entries.count)
             entries.removeAll(keepingCapacity: true)
         }
     }
@@ -53,7 +55,7 @@ struct SavepointJournal {
         }
         let undone = Array(entries[start...].reversed())
         entries.removeSubrange(start...)
-        visits &+= Int64(undone.count)
+        counting.add(undone.count)
         return undone
     }
 }

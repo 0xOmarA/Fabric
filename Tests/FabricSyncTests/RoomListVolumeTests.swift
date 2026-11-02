@@ -39,14 +39,15 @@ struct RoomListVolumeTests {
     }
 
     /// The first page's query (`RoomListPages.firstPage`, 60 rows of a seek down the room-list order) costs the same
-    /// SQLite steps on stores of 200, 2,000 and 20,000 rooms, within one step per B-tree level the larger tables
-    /// gain, and on each store it returns the 60 most recent rooms and reports more.
-    @Test func firstPageStepsAreEqualAtTwoHundredTwoThousandAndTwentyThousandRooms() async throws {
+    /// SQLite steps on stores of 100, 1,000 and 10,000 rooms (two orders of magnitude, each more than a page), within
+    /// one step per B-tree level the larger tables gain, and on each store it returns the 60 most recent rooms and
+    /// reports more. A first page that scanned or sorted the list would cost steps in proportion to the rooms.
+    @Test func firstPageStepsAreEqualAtOneHundredOneThousandAndTenThousandRooms() async throws {
         // Arrange
-        let sizes = [200, 2_000, 20_000]
+        let sizes = [100, 1_000, 10_000]
         var stores: [Int: SchemaFixture] = [:]
         for rooms in sizes {
-            stores[rooms] = try await Self.seeded(rooms: rooms, eventsPerRoom: 0)
+            stores[rooms] = try await Self.seededWithoutEvents(rooms: rooms)
         }
         var starts: [Int: ColdStart] = [:]
 
@@ -66,11 +67,21 @@ struct RoomListVolumeTests {
         }
     }
 
-    /// A store of `rooms` rooms with `eventsPerRoom` events each.
-    static func seeded(rooms: Int, eventsPerRoom: Int = 10) async throws -> SchemaFixture {
+    /// A store of `rooms` rooms with ten events each.
+    static func seeded(rooms: Int) async throws -> SchemaFixture {
         let fixture = try SchemaFixture.fresh()
         let writer = try await fixture.writer()
-        try await RoomListSeeder.seed(writer, rooms: rooms, eventsPerRoom: eventsPerRoom)
+        try await RoomListSeeder.seed(writer, rooms: rooms, eventsPerRoom: 10)
+        await writer.release()
+        return fixture
+    }
+
+    /// A store of `rooms` rooms without events, cloned from the process's store template and seeded by set-based
+    /// statements (`RoomListSeeder.seedWithoutEvents`).
+    static func seededWithoutEvents(rooms: Int) async throws -> SchemaFixture {
+        let fixture = try await SchemaFixture.templated()
+        let writer = try await fixture.writer()
+        try await RoomListSeeder.seedWithoutEvents(writer, rooms: rooms)
         await writer.release()
         return fixture
     }

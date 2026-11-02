@@ -122,23 +122,30 @@ package enum ScopeFilter: Sendable, Hashable {
 /// of a room's run is bounded by its own change). Every mutation keeps both in step, and neither ever holds an empty
 /// set or an empty partition, so equality compares the per-kind marks alone.
 ///
-/// Each value also counts its `visits`: the entries the operations that built or changed it handled one at a time.
-/// A write transaction adds the visits of the sets its bookkeeping builds (`WriteTransaction.bookkeepingVisits`), so
-/// tests can show that a room's run costs its own change without a clock (docs/TESTING.md rule 4); the count decides
-/// nothing and takes no part in equality.
+/// A write transaction's set carries the transaction's `BookkeepingTally`, and so does every set built from it
+/// (restricted, subtracted, merged or partitioned): each operation adds the entries it handles one at a time to that
+/// one tally, whatever value it returns, so tests can show that a room's run costs its own change without a clock
+/// (`WriteTransaction.bookkeepingVisits`, docs/TESTING.md rule 4). The count decides nothing and takes no part in
+/// equality; a set built outside a transaction, and the change set a commit publishes, count nothing.
 package struct DirtySet: Sendable {
     /// Marks per kind.
-    package private(set) var marks: [InputKind: Set<DirtyScope>]
+    private var byKind: [InputKind: Set<DirtyScope>]
     /// The same marks per room the scope lies in, then per kind.
     private var partitions: [ScopeRoom: [InputKind: Set<DirtyScope>]]
-    /// The entries handled one at a time while building and changing this value: a mark inserted or removed, a mark
-    /// merged or compared, a kind or partition entry walked where whole scope sets are shared. A work count only.
-    private(set) var visits: Int64 = 0
+    /// Where the operations on this set count the entries they handle: the tally of the transaction whose marks it
+    /// holds or was built from, or nowhere.
+    private(set) var counting: VisitCounting
 
-    /// An empty set.
+    /// An empty set that counts nothing.
     package init() {
-        marks = [:]
+        self.init(counting: .uncounted)
+    }
+
+    /// An empty set whose operations count into `counting`: a write transaction's, with its tally.
+    init(counting: VisitCounting) {
+        byKind = [:]
         partitions = [:]
+        self.counting = counting
     }
 
     /// A set with the given marks; kinds with no scopes are dropped.
@@ -152,86 +159,112 @@ package struct DirtySet: Sendable {
     }
 
     /// A set from both indexes, which the caller has built to hold the same marks with no empty set or partition,
-    /// handling `visits` entries to build them.
+    /// counting into `counting`.
     private init(
-        marks: [InputKind: Set<DirtyScope>], partitions: [ScopeRoom: [InputKind: Set<DirtyScope>]], visits: Int64
+        marks: [InputKind: Set<DirtyScope>], partitions: [ScopeRoom: [InputKind: Set<DirtyScope>]], counting: VisitCounting
     ) {
-        self.marks = marks
+        byKind = marks
         self.partitions = partitions
-        self.visits = visits
+        self.counting = counting
     }
 
     /// Every input kind at account scope: the coarse record of a commit made by another process (backbone 2.5).
     package static let everything = DirtySet(
         Dictionary(uniqueKeysWithValues: InputKind.allCases.map { ($0, Set([DirtyScope.account])) }))
 
+    /// Marks per kind. Handing them out counts one visit per mark, since a caller that reads them walks them.
+    package var marks: [InputKind: Set<DirtyScope>] {
+        counting.add(count)
+        return byKind
+    }
+
+    /// The same marks counting nothing: the change set a commit publishes, which outlives the transaction and its
+    /// tally, so a consumer's work on it never adds to a finished transaction's count.
+    var published: DirtySet {
+        DirtySet(marks: byKind, partitions: partitions, counting: .uncounted)
+    }
+
     /// Records a change.
     package mutating func mark(_ kind: InputKind, _ scope: DirtyScope) {
         insert(DirtyMark(kind: kind, scope: scope))
     }
 
-    /// Records every change of another set; costs the marks of `other`, never a copy of this set.
+    /// Records every change of another set; costs the marks of `other`, never a copy of this set. A set that counted
+    /// nothing counts from now on into `other`'s tally, since it now holds marks built from them.
     package mutating func formUnion(_ other: DirtySet) {
+        counting = counting.joined(other.counting)
+        var handled = 0
         for (room, kinds) in other.partitions {
             for (kind, scopes) in kinds {
                 partitions[room, default: [:]][kind, default: []].formUnion(scopes)
-                marks[kind, default: []].formUnion(scopes)
-                visits &+= Int64(scopes.count)
+                byKind[kind, default: []].formUnion(scopes)
+                handled &+= scopes.count
             }
         }
+        counting.add(handled)
     }
 
-    /// Scopes changed for one kind.
+    /// Scopes changed for one kind. Handing them out counts one visit per scope, since a caller that reads them
+    /// walks them.
     package func scopes(of kind: InputKind) -> Set<DirtyScope> {
-        marks[kind] ?? []
+        let scopes = byKind[kind] ?? []
+        counting.add(scopes.count)
+        return scopes
     }
 
     /// Whether nothing is marked.
-    package var isEmpty: Bool { marks.isEmpty }
+    package var isEmpty: Bool { byKind.isEmpty }
 
-    /// The kinds with at least one mark.
-    package var kinds: Set<InputKind> { Set(marks.keys) }
+    /// The kinds with at least one mark: one visit per kind.
+    package var kinds: Set<InputKind> {
+        counting.add(byKind.count)
+        return Set(byKind.keys)
+    }
 
-    /// The marks of the given kinds whose scopes pass `filter`. The result shares its scope sets with this set, so
-    /// the cost is one step per kind and partition, never per mark; a room or outside-rooms filter reads only its
-    /// own partition.
+    /// The marks of the given kinds whose scopes pass `filter`. The result shares its scope sets with this set and
+    /// counts into the same tally, so the cost is one visit per kind and partition, never per mark; a room or
+    /// outside-rooms filter reads only its own partition.
     package func restricted(to kinds: Set<InputKind>, _ filter: ScopeFilter) -> DirtySet {
         switch filter {
         case .everything:
-            DirtySet(
-                marks: marks.filter { kinds.contains($0.key) },
+            counting.add(partitions.values.reduce(byKind.count) { $0 &+ $1.count })
+            return DirtySet(
+                marks: byKind.filter { kinds.contains($0.key) },
                 partitions: partitions.compactMapValues { partition in
                     let kept = partition.filter { kinds.contains($0.key) }
                     return kept.isEmpty ? nil : kept
                 },
-                visits: Int64(marks.count) &+ partitions.values.reduce(0) { $0 &+ Int64($1.count) })
-        case .room(let room): partition(.inside(room), restrictedTo: kinds)
-        case .outsideRooms: partition(.outsideRooms, restrictedTo: kinds)
+                counting: counting)
+        case .room(let room): return partition(.inside(room), restrictedTo: kinds)
+        case .outsideRooms: return partition(.outsideRooms, restrictedTo: kinds)
         }
     }
 
     /// The marks of this set that `other` does not hold. A kind of a partition that `other` does not touch is taken
     /// whole; otherwise each mark costs one lookup in `other`'s set for that partition and kind, whatever the size of
-    /// `other`.
+    /// `other`. The walk over this set's partitions counts into its tally (`other`'s when this one counts nothing),
+    /// which the result carries.
     package func subtracting(_ other: DirtySet) -> DirtySet {
-        var result = DirtySet()
+        var result = DirtySet(counting: counting.joined(other.counting))
+        var handled = 0
         for (room, kinds) in partitions {
             let held = other.partitions[room] ?? [:]
             for (kind, scopes) in kinds {
                 let remaining = held[kind].map { heldScopes in scopes.filter { !heldScopes.contains($0) } } ?? scopes
-                result.visits &+= held[kind] == nil ? 1 : Int64(scopes.count)
+                handled &+= held[kind] == nil ? 1 : scopes.count
                 guard !remaining.isEmpty else {
                     continue
                 }
                 result.partitions[room, default: [:]][kind] = remaining
-                if result.marks[kind] == nil {
-                    result.marks[kind] = remaining
+                if result.byKind[kind] == nil {
+                    result.byKind[kind] = remaining
                 } else {
-                    result.marks[kind]?.formUnion(remaining)
-                    result.visits &+= Int64(remaining.count)
+                    result.byKind[kind]?.formUnion(remaining)
+                    handled &+= remaining.count
                 }
             }
         }
+        result.counting.add(handled)
         return result
     }
 
@@ -239,8 +272,8 @@ package struct DirtySet: Sendable {
     /// must take back on rollback (a mark held before the savepoint stays).
     @discardableResult
     mutating func insert(_ mark: DirtyMark) -> MarkInsertion {
-        visits &+= 1
-        guard marks[mark.kind, default: []].insert(mark.scope).inserted else {
+        counting.add(1)
+        guard byKind[mark.kind, default: []].insert(mark.scope).inserted else {
             return .alreadyPresent
         }
         partitions[mark.scope.room, default: [:]][mark.kind, default: []].insert(mark.scope)
@@ -249,12 +282,12 @@ package struct DirtySet: Sendable {
 
     /// Takes one mark out of both indexes, dropping a kind or a partition it leaves empty.
     mutating func remove(_ mark: DirtyMark) {
-        visits &+= 1
-        guard marks[mark.kind]?.remove(mark.scope) != nil else {
+        counting.add(1)
+        guard byKind[mark.kind]?.remove(mark.scope) != nil else {
             return
         }
-        if marks[mark.kind]?.isEmpty == true {
-            marks[mark.kind] = nil
+        if byKind[mark.kind]?.isEmpty == true {
+            byKind[mark.kind] = nil
         }
         let room = mark.scope.room
         partitions[room]?[mark.kind]?.remove(mark.scope)
@@ -268,42 +301,50 @@ package struct DirtySet: Sendable {
 }
 
 extension DirtySet {
-    /// A set of the marks of one partition, sharing the given scope sets; kinds with no scopes are dropped. The caller
-    /// guarantees every scope lies in `room`.
-    init(partition room: ScopeRoom, _ kinds: [InputKind: Set<DirtyScope>]) {
+    /// A set of the marks of one partition, sharing the given scope sets and counting into `counting`; kinds with no
+    /// scopes are dropped, one visit per kind. The caller guarantees every scope lies in `room`.
+    init(partition room: ScopeRoom, _ kinds: [InputKind: Set<DirtyScope>], counting: VisitCounting) {
         let kept = kinds.filter { !$0.value.isEmpty }
-        self.init(marks: kept, partitions: kept.isEmpty ? [:] : [room: kept], visits: Int64(kinds.count))
+        counting.add(kinds.count)
+        self.init(marks: kept, partitions: kept.isEmpty ? [:] : [room: kept], counting: counting)
     }
 
-    /// The number of marks: one step per kind, since every mark lies in exactly one kind's scope set.
+    /// The number of marks: one step per kind, since every mark lies in exactly one kind's scope set. Counts nothing.
     var count: Int {
-        marks.values.reduce(0) { $0 + $1.count }
+        byKind.values.reduce(0) { $0 &+ $1.count }
     }
 
-    /// The partitions holding at least one mark.
-    var rooms: Dictionary<ScopeRoom, [InputKind: Set<DirtyScope>]>.Keys { partitions.keys }
+    /// The partitions holding at least one mark: one visit per partition, since a caller that reads them walks them.
+    var rooms: Dictionary<ScopeRoom, [InputKind: Set<DirtyScope>]>.Keys {
+        counting.add(partitions.count)
+        return partitions.keys
+    }
 
-    /// The marks of one partition, sharing its scope sets.
+    /// The marks of one partition, sharing its scope sets: one visit per kind of the partition.
     func marks(in room: ScopeRoom) -> [InputKind: Set<DirtyScope>] {
-        partitions[room] ?? [:]
+        let partition = partitions[room] ?? [:]
+        counting.add(partition.count)
+        return partition
     }
 
-    /// The marks of one partition whose kinds are in `kinds`, sharing its scope sets: one step per kind of the
+    /// The marks of one partition whose kinds are in `kinds`, sharing its scope sets: one visit per kind of the
     /// partition, whatever the size of the rest of the set.
     func marks(in room: ScopeRoom, of kinds: Set<InputKind>) -> [InputKind: Set<DirtyScope>] {
-        marks(in: room).filter { kinds.contains($0.key) }
+        let partition = partitions[room] ?? [:]
+        counting.add(partition.count)
+        return partition.filter { kinds.contains($0.key) }
     }
 
-    /// The marks of one partition whose kinds are in `kinds`, sharing its scope sets.
+    /// The marks of one partition whose kinds are in `kinds`, sharing its scope sets and this set's tally.
     private func partition(_ room: ScopeRoom, restrictedTo kinds: Set<InputKind>) -> DirtySet {
-        DirtySet(partition: room, marks(in: room, of: kinds))
+        DirtySet(partition: room, marks(in: room, of: kinds), counting: counting)
     }
 }
 
 extension DirtySet: Equatable {
-    /// Equal when the per-kind marks are; the room index is derived from them.
+    /// Equal when the per-kind marks are; the room index is derived from them, and the tally is a work count only.
     package static func == (lhs: DirtySet, rhs: DirtySet) -> Bool {
-        lhs.marks == rhs.marks
+        lhs.byKind == rhs.byKind
     }
 }
 
