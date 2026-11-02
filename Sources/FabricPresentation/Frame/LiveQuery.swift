@@ -30,7 +30,7 @@ package final class LiveQuery<Definition: LiveQueryDefinition>: FrameClient {
     /// The change-feed mailbox.
     private let subscription: ChangeSubscription
     /// The owner of the listener and job tasks.
-    private let tasks = ModelTasks()
+    private let tasks: ModelTasks
     /// Where applications go, once started.
     private var delivery = Delivery<Definition.Output>.unconnected
     /// The parameters of the current generation.
@@ -61,6 +61,7 @@ package final class LiveQuery<Definition: LiveQueryDefinition>: FrameClient {
         definition: Definition, parameters: Definition.Parameters, reader: any SnapshotReading, feed: ChangeFeed,
         scheduler: any FrameScheduling, shown: Prior<Definition.Output> = .nothingShown
     ) {
+        tasks = ModelTasks(census: feed.census)
         self.definition = definition
         self.parameters = parameters
         self.reader = reader

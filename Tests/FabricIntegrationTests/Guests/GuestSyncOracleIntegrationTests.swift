@@ -1,25 +1,34 @@
+import FabricAPI
 import FabricTestHarness
 import FabricTestScratchTesting
 import Testing
 
 /// The guest tests' "keeps syncing" oracle, `GuestRun.waitForSync(after:)`, at the phase that once decided it by
-/// milliseconds: the mark taken just after a long poll began, so only the next poll can satisfy it.
-@Suite(.serialized, .scratchDirectory, .reservedServerSlots(1), .timeLimit(.minutes(5)))
+/// milliseconds: the mark taken while a long poll is in flight, so only the next poll can satisfy it. The proxy ends long
+/// polls on its virtual clock and holds their answers until the test releases them, so the test reaches that phase by
+/// the proxy's events, never by reading its log on a clock.
+@Suite(.serialized, .scratchDirectory, .reservedServerSlots(1))
 struct GuestSyncOracleIntegrationTests {
-    /// The mark falls right after the guest's long poll reached the proxy (still in flight when the mark is read), and the
-    /// next long poll's answer is held back a third of a poll at its first byte, inside the engine's first-byte deadline,
-    /// as a slow server would: the oracle still finds that delayed answer, the first one after the mark, about 70 s after
-    /// it, while the straddling poll never counts. A wait bounded by two server timeouts (60 s) ends before it.
-    @Test func markTakenJustAfterALongPollBeganStillSeesTheGuestSyncing() async throws {
-        try await GuestScenario.with(InstanceVariant(suite: "guests", guests: .allowed)) { scenario in
+    /// The guest's first long poll is held at the proxy, so it is still in flight when the mark is taken, and is answered
+    /// 200 before the oracle runs; the next long poll's answer is held at its first byte, as a slow server would, until
+    /// the test releases it. The oracle counts that next poll, the first `/sync` after the mark, never the straddling one,
+    /// and its bound covers the rest of one long poll and the whole next one, each given the engine's first-byte deadline
+    /// for the server timeout the engine asked for (a bound of two server timeouts, 60 s, would not).
+    @Test func markTakenWhileALongPollIsHeldStillSeesTheGuestSyncing() async throws {
+        try await GuestScenario.with(InstanceVariant(suite: "guests", guests: .allowed), longPolls: .proxyClock) { scenario in
             // Arrange
+            let proxy = scenario.proxy
+            try await proxy.addRule(GuestSyncPhase.longPolls(), .hold(name: "straddling", until: .release), times: 1)
             let run = try await GuestRun.start(scenario)
-            let straddling = try await GuestSyncPhase.longPollInFlight(of: run)
-            let mark = try await scenario.proxy.logMark()
-            let atMark = try await GuestSyncPhase.entry(straddling.index, in: scenario)
-            try await scenario.proxy.addRule(
-                ProxyMatch(path: "^\(GuestRun.syncPath)$", since: .present, token: run.tokenText),
-                .delay(GuestRun.pollTimeout / 3, at: .firstByte), times: 1)
+            try await proxy.awaitParked(.exactly(1))
+            let mark = try await proxy.logMark()
+            let straddling = try #require(try await GuestSyncPhase.held(before: mark, in: proxy))
+            try await proxy.addRule(GuestSyncPhase.longPolls(of: run.tokenText), .hold(name: "next", until: .release), times: 1)
+            let releasedStraddling = try await GuestSyncPhase.answer(held: "straddling", in: proxy)
+            try await proxy.awaitParked(.exactly(1))
+            let straddlingEnd = try await proxy.finishedLog(since: straddling.index) { $0.index == straddling.index }.first
+            let next = try #require(try await proxy.log(since: mark).first { $0.path == GuestRun.syncPath && $0.accessToken == run.tokenText })
+            let releasedNext = try await GuestSyncPhase.answer(held: "next", in: proxy)
 
             // Act
             let answered = try await run.waitForSync(after: mark)
@@ -27,45 +36,49 @@ struct GuestSyncOracleIntegrationTests {
 
             // Assert
             #expect(straddling.index < mark)
-            #expect(atMark?.progress == .inFlight)
+            #expect(straddling.progress == .inFlight)
+            #expect(straddling.accessToken == run.tokenText)
+            #expect(releasedStraddling == 1)
+            #expect(straddlingEnd?.status == 200)
+            #expect(releasedNext == 1)
             #expect(answered.index >= mark)
-            #expect(answered.faults == ["delay"])
+            #expect(answered.index == next.index)
+            #expect(answered.faults == ["hold", "virtual_long_poll"])
             #expect(answered.query["timeout"] == GuestSyncPhase.longPollTimeout)
+            #expect(GuestRun.syncWait >= GuestSyncPhase.firstByteDeadline(of: answered) * 2)
         }
     }
 }
 
-/// Where the guest's sync loop stands in the proxy log.
+/// Where the guest's sync loop stands in the proxy log, and the proxy steps that move it on.
 enum GuestSyncPhase {
     /// The `timeout` query parameter of a long poll, in milliseconds.
     static let longPollTimeout = String(GuestRun.pollTimeout.components.seconds * 1000)
 
-    /// Waits until a long poll of `run`'s guest reaches the proxy and returns it while it is still in flight: the moment
-    /// just after a poll began, within one log reading of its arrival. A poll already in flight at the first reading may
-    /// have begun any time before, so it is skipped and the next one awaited.
-    static func longPollInFlight(of run: GuestRun) async throws -> ProxyLogEntry {
-        let proxy = run.scenario.proxy
-        let token = run.tokenText
-        let skipped = try await newestLongPoll(of: token, in: proxy)
-        return try await eventuallyFinds("a new long poll of the guest in flight", timeout: GuestRun.syncWait, interval: .milliseconds(5)) {
-            guard let newest = try await newestLongPoll(of: token, in: proxy), skipped.map({ newest.index > $0.index }) ?? true, newest.progress == .inFlight else {
-                return nil
-            }
-            return newest
-        }
+    /// The long polls of `token`, or of every account before the guest has one (only the guest syncs through the
+    /// proxy): a `/sync` with `since` and the engine's server timeout.
+    static func longPolls(of token: String? = nil) -> ProxyMatch {
+        ProxyMatch(path: "^\(GuestRun.syncPath)$", since: .present, token: token, query: ["timeout": longPollTimeout])
     }
 
-    /// The newest `/sync` with `token` when it is a long poll (`since` and the engine's server timeout).
-    private static func newestLongPoll(of token: String, in proxy: FaultProxy) async throws -> ProxyLogEntry? {
-        let newest = try await proxy.log().last { $0.path == GuestRun.syncPath && $0.accessToken == token }
-        guard let newest, newest.query["timeout"] == longPollTimeout, newest.query["since"] != nil else {
-            return nil
-        }
-        return newest
+    /// The `/sync` a hold rule caught that reached the proxy before log position `mark`, as the proxy shows it now.
+    static func held(before mark: Int, in proxy: FaultProxy) async throws -> ProxyLogEntry? {
+        try await proxy.log().first { $0.index < mark && $0.path == GuestRun.syncPath && $0.faults.contains("hold") }
     }
 
-    /// The log entry at `index` as the proxy shows it now.
-    static func entry(_ index: Int, in scenario: GuestScenario) async throws -> ProxyLogEntry? {
-        try await scenario.proxy.log(since: index).first { $0.index == index }
+    /// Answers the long poll parked at the proxy whose answer the hold `hold` keeps: moves the proxy's clock past the
+    /// poll's server timeout, so a poll the server had no news for gets its empty answer (one it had news for reached
+    /// the hold already), waits until the hold keeps that answer, and releases it; how many answers that released. The
+    /// poll must be parked before the call (`awaitParked`), so its timeout is on the clock this advance moves.
+    static func answer(held hold: String, in proxy: FaultProxy) async throws -> Int {
+        try await proxy.advanceClock(by: GuestRun.pollTimeout)
+        try await proxy.awaitPending(.holdsNamed(hold), .exactly(1))
+        return try await proxy.release(name: hold)
+    }
+
+    /// The longest the engine waits for the first byte of `entry`'s long poll, at the server timeout it asked for.
+    static func firstByteDeadline(of entry: ProxyLogEntry) -> Duration {
+        let timeout = entry.query["timeout"].flatMap(Int.init) ?? 0
+        return TimeoutProfile.longPoll(serverTimeout: .milliseconds(timeout), attempt: 0).firstByteDeadline
     }
 }

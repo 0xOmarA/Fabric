@@ -12,13 +12,14 @@ internal import FabricWork
 /// room direct (`AcceptedDirectInvites`), and for a join that accepts any invite, the report that lets the inviter's
 /// history bundle be imported (`InviteJoins`, EI 1.30); (c) the timeline merge at the live end, receipts of placed events resolved,
 /// bundled events stored, redactions settled; (d) receipts; (e) room account data; (f) hints; (g) EI's member
-/// tracking and the decryption of the room's encrypted events (the timeline's and the events bundled in them, read
-/// back from their stored rows, so an event this delta redacted is never decrypted), with any session the snapshot
-/// did not hold looked up again inside the transaction, then the placed in-room verification events handed to EI's
-/// flows (EI 1.24); then the unknown senders of a partially loaded room are queued for lookup
-/// (DC 9.3), and (h) the room's per-event and per-room projections run inside the savepoint, so a throw anywhere
-/// rolls back this room only. A state part applies its state events, its members' tracking and other users'
-/// receipts, and its room's projections.
+/// tracking, fed the member index's changes and the departures only the timeline of a lagging `state_after` carries
+/// (`RoomStateOutcome.laggingDepartures`, DC 6.10), and the decryption of the room's encrypted events (the timeline's
+/// and the events bundled in them, read back from their stored rows, so an event this delta redacted is never
+/// decrypted), with any session the snapshot did not hold looked up again inside the transaction, then the placed
+/// in-room verification events handed to EI's flows (EI 1.24); then the unknown senders of a partially loaded room
+/// are queued for lookup (DC 9.3), and (h) the room's per-event and per-room projections run inside the savepoint,
+/// so a throw anywhere rolls back this room only. A state part applies its state events, its members' tracking and
+/// other users' receipts, and its room's projections.
 ///
 /// A bootstrap chunk takes the same path with snapshot semantics: newer stream keys win, own membership is never
 /// changed, its timeline merges only where it overlaps events already in main, and nothing is quarantined.
@@ -80,7 +81,7 @@ struct RoomIngest {
         try ServerHintWrites.write(delta.hints, room: room, in: &txn)
         try crypto.applyMembershipChanges(
             MembershipChanges(
-                encryption: state.encryption.after.knowledge, transitions: state.memberChanges.map(\.transition),
+                encryption: state.encryption.after.knowledge, transitions: (state.memberChanges + state.laggingDepartures).map(\.transition),
                 timeline: delta.timeline.limited == .limited ? .limited : .continuous),
             room: room, in: &txn)
         let refs = try EncryptedEventRefs.stored(events.ids + settled.bundled, room: room, in: txn)
@@ -130,9 +131,17 @@ struct RoomIngest {
     }
 
     /// A stream delta applied in parts proves nothing new about coverage: the coverage kept before its first part
-    /// comes back (DC 6.7). The kept row is taken by the room's final part, or by the whole room when the response
-    /// requested again after a kill between parts carries the room whole; it is dropped unused when the delta
-    /// changed the own membership or carried a complete snapshot, which write coverage of their own.
+    /// comes back (DC 6.7) as a whole delta would leave it, so a complete list the delta shows stale
+    /// (`MemberListEvidence`) comes back partial: a join that only the delta's timeline carries is still missing from
+    /// the list, and no encrypted send may share a key before the members are read again (DC 6.10). The kept row is taken by
+    /// the room's final part, or by the whole room when the response requested again after a kill between parts
+    /// carries the room whole; it is dropped unused when the delta changed the own membership or carried a complete
+    /// snapshot, which write coverage of their own.
+    ///
+    /// The coverage is written at this commit, a complete list as complete as of now, so the room's member coverage
+    /// commit is never older than the parts' own marks: a member read planned before this commit is answered at the
+    /// position stored before the response, older than the member keys the earlier parts wrote, and plans again
+    /// (`MemberCapture.admits`). None is planned while the parts are applied (`PartsCoverageStore.holds`).
     private func restoreCoverageBeforeParts(_ state: RoomStateOutcome, delta: RoomDelta, delivery: ApplyDelivery, in txn: inout WriteTransaction)
         throws(StoreFailure)
     {
@@ -143,7 +152,14 @@ struct RoomIngest {
         guard let before = try PartsCoverageStore.take(nid: nid, in: &txn), case .delta = delta.state.scope, case .unchanged = state.membership else {
             return
         }
-        try RoomMetaStore.updateMemberCoverage(before, commit: try PendingCommit.read(in: txn), room: delta.room, nid: nid, in: &txn)
+        let commit = try PendingCommit.read(in: txn)
+        let restored: Completeness =
+            switch (before, state.memberList) {
+            case (.complete, .stale): .partial(.partialData)
+            case (.complete, .consistent): .complete(asOf: commit)
+            case (.partial, _): before
+            }
+        try RoomMetaStore.updateMemberCoverage(restored, commit: commit, room: delta.room, nid: nid, in: &txn)
     }
 
     /// Merges the room's timeline at the live end (DC 7.3): the stream with the evidence `limited` and the live end

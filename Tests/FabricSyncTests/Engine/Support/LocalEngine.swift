@@ -101,16 +101,16 @@ struct LocalEngine: Sendable {
     /// The engine's parts for `role` (the app unless a test checks the agent's rules) on the store's manual clocks,
     /// with the attention facts of `contexts`, publishing typing and presence to `ephemeral`, stamping receipts with
     /// `machine`, segmenting by `budget` and logging to `log` (both the production values unless a test lowers a bound
-    /// or records the lines).
+    /// or records the lines), metering its cursors in `census` (one nobody reads unless a test counts them).
     func parts(
         role: SyncRole = .app, observer: any SyncObserver = SilentSyncObserver(), contexts: CommitContextSource = .withoutAttention,
         ephemeral: EphemeralState = EphemeralState(), machine: MachineClock = .unavailable, budget: SegmentBudget = .standard,
-        log: SyncLogSink = .unified
+        log: SyncLogSink = .unified, census: ResourceCensus = .standalone()
     ) -> SyncEngineParts {
         SyncEngineParts(
             store: fixture.store, writer: writer, readers: readers, sender: server, bytes: NoResponseBytes(), crypto: crypto,
             verification: verification, kinds: kinds, user: Self.me, role: role, time: time.timeSource, observer: observer, contexts: contexts,
-            ephemeral: ephemeral, jitter: .none, machine: machine, budget: budget, log: log)
+            ephemeral: ephemeral, jitter: .none, machine: machine, budget: budget, log: log, census: census)
     }
 
     /// The engine's parts of the app role sending through `sender` instead of the scripted server, on `time`, publishing
@@ -164,6 +164,11 @@ struct LocalEngine: Sendable {
     /// Runs `body` on a reader snapshot.
     func read<Value: Sendable>(_ body: @Sendable (borrowing ReadTransaction) throws(StoreFailure) -> Value) async throws -> Value {
         try await readers.read(body).value
+    }
+
+    /// The wait for the end of a room's state parts over this store, bounded on the store's clocks.
+    var partsWait: StatePartsWait {
+        StatePartsWait(readers: readers, feed: feed, time: time.timeSource)
     }
 }
 

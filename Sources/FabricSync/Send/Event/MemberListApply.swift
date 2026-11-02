@@ -9,7 +9,9 @@ internal import FabricStore
 /// the stream's value), and the room's member list becomes complete, so EI's recipients include every member.
 ///
 /// The answer is applied only while the room's `room_epoch` and `live_gap_seq` are what they were when the fetch
-/// was planned: a reset or a non-contiguous batch in between leaves the list as it is and the send plans again.
+/// was planned and its member coverage was last written before then (`MemberCapture.admits`): a reset, a non-contiguous
+/// batch, another read that completed the list or a delta that showed it stale in between leaves the list as it is and
+/// the send plans again.
 ///
 /// ```swift
 /// try MemberListApply.apply(events, room: room, fetch: fetch, in: &txn)
@@ -18,7 +20,7 @@ enum MemberListApply {
     /// Writes `events` and completes the member list, when the room is still as the fetch captured it.
     static func apply(_ events: [ReceivedEvent], room: RoomId, fetch: MemberFetch, in txn: inout WriteTransaction) throws(StoreFailure) {
         let nid = try txn.intern(room)
-        guard try MemberCapture.read(nid, in: txn) == fetch.capture else {
+        guard try MemberCapture.admits(fetch.capture, issuedAt: fetch.issuedAt, room: nid, in: txn) else {
             return
         }
         try write(events.map(\.event), room: room, nid: nid, issuedAt: fetch.issuedAt, in: &txn)

@@ -12,13 +12,15 @@ enum StagingWriter {
     /// The `Content-Type` staged ciphertext is uploaded with.
     static let contentType = "application/octet-stream"
 
-    /// Encrypts `source` into a new staged file under `staging`.
+    /// Encrypts `source` into a new staged file under `staging`; the cipher's chunks and the open file count in `census`.
     ///
     /// `staging/` is created when missing, but never the account directory that holds it (`AccountFolder`): that exists
     /// from the store's creation until the logout journal's wipe retires it (backbone 3.1, EI 1.11), and a preparation
     /// that ends after the wipe must not bring it back. A missing account directory fails the preparation with
     /// `storage(.io)`.
-    static func stage(_ source: some JSONByteSource, in staging: AccountFolder) throws(MediaPreparationFailure) -> StagedCiphertext {
+    static func stage(_ source: some JSONByteSource, in staging: AccountFolder, census: ResourceCensus)
+        throws(MediaPreparationFailure) -> StagedCiphertext
+    {
         let name = RandomName.make()
         let partial = staging.url.appending(path: ".\(name).partial", directoryHint: .notDirectory)
         let final = staging.url.appending(path: name, directoryHint: .notDirectory)
@@ -32,13 +34,13 @@ enum StagingWriter {
         }
         var sink: FileAttachmentSink
         do {
-            sink = try FileAttachmentSink.create(at: partial)
+            sink = try FileAttachmentSink.create(at: partial, census: census)
         } catch {
             throw .storage(error)
         }
         let encryption: AttachmentEncryption
         do {
-            encryption = try AttachmentCipher.encrypt(source: source, into: &sink)
+            encryption = try AttachmentCipher.encrypt(source: source, into: &sink, census: census)
             try sink.finish()
             try FileManager.default.moveItem(at: partial, to: final)
         } catch let failure as AttachmentStreamError<MediaStorageFailure> {

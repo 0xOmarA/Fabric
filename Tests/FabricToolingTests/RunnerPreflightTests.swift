@@ -24,13 +24,17 @@ struct RunnerPreflightTests {
         #expect(try repository.lines(of: repository.swiftLog).filter { $0.hasPrefix("test ") }.count == 1)
     }
 
-    /// `all` lints once, with the run's build folder, before the build and every suite; it runs the seven suites
-    /// (`locale` once per locale) and leaves the bench out: neither its release build nor `scripts/bench.sh` runs.
-    @Test func allRunLintsOnceBeforeTheBuildAndLeavesTheBenchOut() throws {
+    /// `all` lints in two halves with the run's build folder: every rule but L6 before the build, and L6 on the
+    /// symbol graphs of that build (the package's `.build/symbolgraphs`) right after it, before any suite; it runs the
+    /// seven suites (`locale` once per locale) and leaves the bench out: neither its release build nor
+    /// `scripts/bench.sh` runs.
+    @Test func allRunLintsAllButL6BeforeTheBuildAndL6OnItsGraphsAfterItAndLeavesTheBenchOut() throws {
         // Arrange
         let repository = try RunnerStandIns.make()
         defer { try? FileManager.default.removeItem(at: repository.scratch) }
         let folder = repository.scratch.appending(path: "build-here").path()
+        var root = repository.repositoryRoot.resolvingSymlinksInPath().path(percentEncoded: false)
+        if root.hasSuffix("/") { root.removeLast() }
 
         // Act
         let result = try Tooling.run(
@@ -40,11 +44,35 @@ struct RunnerPreflightTests {
 
         // Assert
         #expect(result.status == 0, "\(result.standardError)")
-        #expect(try repository.lines(of: repository.lintLog) == [folder])
-        #expect(tools.first == "lint")
+        #expect(try repository.lines(of: repository.lintLog) == [
+            "\(folder)\t--skip-rules L6",
+            "\(folder)\t--rules L6 --symbol-graphs \(root)/.build/symbolgraphs",
+        ])
+        #expect(Array(tools.prefix(4)) == ["lint", "swift", "swift", "lint"])
         #expect(calls.filter { $0.hasPrefix("test ") }.count == 9)
         #expect(calls.allSatisfy { !$0.contains("budget-release") && !$0.contains("--filter Budget") })
         #expect(try repository.lines(of: repository.benchLog).isEmpty)
+    }
+
+    /// An L6 finding fails the run like any other lint finding: when only the second lint (`--rules L6` on the graphs
+    /// of the build) fails, the run ends with `lint failed (L6)` before any suite's `swift test` starts.
+    @Test func allRunFailsBeforeAnySuiteWhenOnlyTheL6LintAfterTheBuildFails() throws {
+        // Arrange
+        let repository = try RunnerStandIns.make()
+        defer { try? FileManager.default.removeItem(at: repository.scratch) }
+        let environment = repository.environment.merging(["FAKE_LINT_L6_STATUS": "1"]) { _, new in new }
+
+        // Act
+        let result = try Tooling.run(repository.runner, arguments: ["all"], environment: environment)
+        let lintCalls = try repository.lines(of: repository.lintLog)
+        let tests = try repository.lines(of: repository.swiftLog).filter { $0.hasPrefix("test ") }
+
+        // Assert
+        #expect(result.status == 1)
+        #expect(result.standardError.contains("test.sh: lint failed (L6)\n"))
+        #expect(lintCalls.count == 2)
+        #expect(lintCalls.last?.contains("\t--rules L6 --symbol-graphs ") == true)
+        #expect(tests.isEmpty)
     }
 
     /// `lint` runs the lint script alone, in the run's temporary folder with the run's build folder, hands it the

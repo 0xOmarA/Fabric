@@ -39,20 +39,27 @@ package struct OwnerAssembly: Sendable {
     package let services: CryptoServices
     /// The account's identity server session (EI 1.37), over the complete registry's shared-document edits.
     package let identity: IdentitySession
+    /// DC's send context of the lease, the one its send kinds and handlers share: decrypt-for-upload counts its chunks
+    /// and its open file in the context's census, the process's (backbone 6.4), which a composition test reads here.
+    let send: SendContext
 
     /// The assembly of one lease.
     package init(context: AccountContext, lease: LeaseParts) throws(CompositionFailure) {
         let empty = IntentKindRegistry()
         let first = try Self.services(context: context, lease: lease, kinds: empty)
+        let firstIdentity = Self.identity(context: context, lease: lease, kinds: empty)
         let complete = try Self.kinds(
-            context: context, lease: lease, services: first, registry: empty, identity: Self.identity(context: context, lease: lease, kinds: empty))
+            context: context, lease: lease, services: first, registry: empty, identity: firstIdentity,
+            send: Self.sendContext(context: context, lease: lease, services: first, identity: firstIdentity))
         let creator = IntentCreator(kinds: complete)
         let services = try Self.services(context: context, lease: lease, kinds: complete)
         let identity = Self.identity(context: context, lease: lease, kinds: complete)
-        kinds = try Self.kinds(context: context, lease: lease, services: services, registry: complete, identity: identity)
+        let send = Self.sendContext(context: context, lease: lease, services: services, identity: identity)
+        kinds = try Self.kinds(context: context, lease: lease, services: services, registry: complete, identity: identity, send: send)
         self.services = services
         self.identity = identity
-        handlers = try Self.handlers(context: context, lease: lease, kinds: kinds, services: services, identity: identity)
+        self.send = send
+        handlers = try Self.handlers(context: context, lease: lease, kinds: kinds, services: services, identity: identity, send: send)
         jobs = try Self.jobs(context: context, lease: lease, kinds: kinds, services: services, creator: creator)
     }
 
@@ -84,10 +91,11 @@ package struct OwnerAssembly: Sendable {
             gate: IdentityGate(creator: creator), keys: KeyMaintenance(creator: creator))
     }
 
-    /// Every intent kind of DC, EI and ES's account operations, built over `services`, creators over `registry` and the
-    /// lease's identity session `identity` (3PID binding, third-party invites).
+    /// Every intent kind of DC, EI and ES's account operations, built over `services`, creators over `registry`, the
+    /// lease's identity session `identity` (3PID binding, third-party invites) and its send context `send`.
     private static func kinds(
-        context: AccountContext, lease: LeaseParts, services: CryptoServices, registry: IntentKindRegistry, identity: IdentitySession
+        context: AccountContext, lease: LeaseParts, services: CryptoServices, registry: IntentKindRegistry, identity: IdentitySession,
+        send: SendContext
     ) throws(CompositionFailure) -> IntentKindRegistry {
         var kinds = IntentKindRegistry()
         let creator = IntentCreator(kinds: registry)
@@ -107,7 +115,10 @@ package struct OwnerAssembly: Sendable {
             try kinds.register(RepairRoomKind(steps: steps, account: me, projections: lease.projections))
             try kinds.register(RefreshRoomStateKind(steps: steps))
             try kinds.register(ResolveSendersKind(sender: sender, account: context.key))
-            try kinds.register(LoadMembersKind(sender: sender, account: context.key, paths: context.store.paths))
+            try kinds.register(
+                LoadMembersKind(
+                    sender: sender, account: context.key, paths: context.store.paths,
+                    parts: StatePartsWait(readers: lease.readers, feed: lease.feed, time: lease.time)))
             try kinds.register(
                 VerifyOwnMembershipKind(
                     sender: sender, account: context.key, user: me, kinds: registry, acceptance: context.access.dataCore.directAcceptance))
@@ -153,8 +164,7 @@ package struct OwnerAssembly: Sendable {
                         sender: sender, transfers: context.transfers, account: context.key, user: me,
                         staging: ProfilePhotoStaging(staging: context.store.paths.stagingFolder), facts: StoredPolicyFacts(readers: lease.readers, access: context.account.access),
                         limit: StoredPolicyFacts(readers: lease.readers, access: context.account.access))))
-            try SendPipeline(context: sendContext(context: context, lease: lease, services: services, identity: identity), profile: context.access.dataCore)
-                .register(into: &kinds)
+            try SendPipeline(context: send, profile: context.access.dataCore).register(into: &kinds)
             try roomAdmin(context: context, lease: lease, identity: identity).register(into: &kinds)
             try PusherRemoval(device: own, sender: sender).register(into: &kinds)
         } catch {
@@ -180,7 +190,7 @@ package struct OwnerAssembly: Sendable {
             device: context.own, sender: context.sender, transfers: context.transfers, facts: services.facts, encryption: services.encryption,
             verification: services.verification, custody: lease.custody, readers: lease.readers, feed: lease.feed, staging: context.store.paths.staging, temporary: context.temporary,
             uploadLimit: context.uploadLimit, versions: StoredServerVersions(readers: lease.readers), homeserverClock: context.homeserverClock,
-            time: lease.time, identity: .session(identity))
+            time: lease.time, identity: .session(identity), census: lease.census)
     }
 
     /// The room administration pipeline (`sync.roomAdmin`, `sync.migrateRoomSettings`) of the lease, whose third-party
@@ -207,14 +217,14 @@ package struct OwnerAssembly: Sendable {
         try handlers.register(SharingPolicyCommandHandler())
     }
 
-    /// Every command handler over the complete `kinds`.
+    /// Every command handler over the complete `kinds`, the send pipeline's over the lease's send context `send`.
     private static func handlers(
-        context: AccountContext, lease: LeaseParts, kinds: IntentKindRegistry, services: CryptoServices, identity: IdentitySession
+        context: AccountContext, lease: LeaseParts, kinds: IntentKindRegistry, services: CryptoServices, identity: IdentitySession,
+        send: SendContext
     ) throws(CompositionFailure) -> CommandHandlerRegistry {
         var handlers = CommandHandlerRegistry()
         do throws(CommandRegistrationError) {
-            try SendPipeline(context: sendContext(context: context, lease: lease, services: services, identity: identity), profile: context.access.dataCore)
-                .register(into: &handlers, kinds: kinds)
+            try SendPipeline(context: send, profile: context.access.dataCore).register(into: &handlers, kinds: kinds)
             try roomAdmin(context: context, lease: lease, identity: identity).register(into: &handlers, kinds: kinds)
             try PusherRemoval(device: context.own, sender: context.sender).register(into: &handlers, kinds: kinds)
             try MarkerImport(account: context.user, kinds: kinds, publication: context.access.dataCore.markers).register(into: &handlers)
@@ -259,7 +269,7 @@ package struct OwnerAssembly: Sendable {
                     device: context.own, media: bundleMedia(context: context, lease: lease), decryption: services.decryption,
                     facts: services.facts, creator: creator, clock: context.homeserverClock))
             try jobs.register(ExportKeysJob(exports: context.exports))
-            try jobs.register(ImportKeysJob(imports: context.imports, decryption: services.decryption))
+            try jobs.register(ImportKeysJob(imports: context.imports, decryption: services.decryption, census: lease.census))
             try jobs.register(AnswerRequestsJob(device: context.own, creator: creator))
             switch context.access {
             case .member:
@@ -275,7 +285,7 @@ package struct OwnerAssembly: Sendable {
             try jobs.register(
                 AccountCompaction.job(
                     account: context.user, decryption: services.decryption, clock: context.homeserverClock,
-                    checkpointer: WALCheckpointer(store: context.store, profile: context.role.connectionProfile)))
+                    checkpointer: WALCheckpointer(store: context.store, profile: context.role.connectionProfile, census: lease.census)))
             try context.migrations.register(into: &jobs)
         } catch {
             throw .jobs(error)
@@ -324,13 +334,17 @@ package struct LeaseParts: Sendable {
     /// The user's preferred languages, most preferred first (an identity server's terms are shown in the first it
     /// offers).
     package let languages: [String]
+    /// The process's census, where the lease's jobs meter what they hold (backbone 6.4).
+    package let census: ResourceCensus
 
     /// Parts from their values.
     package init(
         writer: FencedWriter, readers: ReaderPool, feed: ChangeFeed, projections: [any Projection], registryOfProjections: ProjectionRegistry,
         custody: GateCustody, registry: AccountRegistry, inputIdle: any InputIdleSource, time: TimeSource, salvage: any RetiredSalvageSources,
-        held: any HeldValueSources, commitContext: @escaping @Sendable () -> CommitContext, languages: [String]
+        held: any HeldValueSources, commitContext: @escaping @Sendable () -> CommitContext, languages: [String],
+        census: ResourceCensus = .standalone()
     ) {
+        self.census = census
         self.writer = writer
         self.readers = readers
         self.feed = feed

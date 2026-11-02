@@ -90,7 +90,8 @@ package struct ToDeviceSummary: Sendable, Equatable {
 package struct MembershipChanges: Sendable, Equatable {
     /// The room's encryption, from its non-member state (applied before any member event, DC 6.4).
     package let encryption: RoomEncryptionKnowledge
-    /// Members whose indexed membership changed, in application order.
+    /// Members whose indexed membership changed, in application order, then the departures only the timeline of a
+    /// `state_after` that lags it carries, which leave the index as the block wrote it (DC 6.10).
     package let transitions: [MembershipTransition]
     /// Whether the room's timeline in this batch was limited (S5: then any non-join membership rotates).
     package let timeline: TimelineContinuity

@@ -18,12 +18,13 @@ package import FabricStore
 /// ```
 extension RoomStateIngest {
     /// Writes one chunk of a complete state snapshot; the first chunk marks the state `stale(repairing)` and
-    /// returns the commit later chunks and the finish compare against.
+    /// returns the commit later chunks and the finish compare against. A room awaiting a refresh keeps
+    /// `stale(laggingStateAfter)` until the finish, so its encryption goes on waiting while the chunks land (DC 6.10).
     package func applySnapshotChunk(
         _ events: [Decoded<TimelineEvent>], room: RoomId, issuedAt: CommitSeq, position: SnapshotChunkPosition, in txn: inout WriteTransaction
     ) throws(StoreFailure) -> SnapshotChunkOutcome {
         let context = try snapshotContext(room: room, issuedAt: issuedAt, events: events, in: &txn)
-        if case .first = position {
+        if case .first = position, case .known(let meta) = try RoomMetaStore.presence(of: context.nid, in: txn), !meta.stateCoverage.awaitsRefresh {
             try RoomMetaStore.updateStateCoverage(.stale(.repairing, since: context.commit), room: room, nid: context.nid, in: &txn)
         }
         let readings = events.map { StateItem.reading($0, room: room) }
@@ -42,7 +43,9 @@ extension RoomStateIngest {
 
     /// Ends a complete state snapshot: deletes the absent non-member keys, sets state coverage `full` and
     /// member coverage complete, and confirms the room unencrypted (or records an encrypted room's downgrade)
-    /// when no `m.room.encryption` remains.
+    /// when no `m.room.encryption` remains. A member list the stream marked partial after the snapshot was fetched
+    /// stays partial (`MemberCapture.markedPartial`): in a room confirmed unencrypted a `state_after` that lagged its own
+    /// timeline for a member marks only the list (DC 6.10), and the snapshot may be the state that delta lagged behind.
     package func finishSnapshot(room: RoomId, firstChunkCommit: CommitSeq, issuedAt: CommitSeq, in txn: inout WriteTransaction)
         throws(StoreFailure) -> EncryptionTrail
     {
@@ -55,7 +58,9 @@ extension RoomStateIngest {
                 nid: context.nid, in: &txn)
         }
         try RoomMetaStore.updateStateCoverage(.full(asOf: context.commit), room: room, nid: context.nid, in: &txn)
-        try RoomMetaStore.updateMemberCoverage(.complete(asOf: context.commit), commit: context.commit, room: room, nid: context.nid, in: &txn)
+        if try !MemberCapture.markedPartial(after: issuedAt, room: context.nid, in: txn) {
+            try RoomMetaStore.updateMemberCoverage(.complete(asOf: context.commit), commit: context.commit, room: room, nid: context.nid, in: &txn)
+        }
         return EncryptionTrail(before: before, after: try RoomEncryptionStore.encryption(of: context.nid, in: txn))
     }
 

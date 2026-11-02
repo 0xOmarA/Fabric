@@ -2152,7 +2152,7 @@ Prerequisites of `prepareShares`, each a stored wait reason the send shows:
 |--------------------|-----------|-------|
 | `gateUnconfirmed` | identity gate `confirmed` (1.7) | the gate's intent; offline sends wait anyway |
 | `ownMembershipPending` | DC's store shows our `join` (C35) | DC's observation deadline |
-| `membersIncomplete` | DC's member list `complete(asOf:)` for the room | DC's member fetch |
+| `membersIncomplete` | DC's member list `complete(asOf:)` for the room, and no state refresh pending after a `state_after` that lagged its own timeline (DC 6.10, CR-W6-21) | DC's member fetch, or the refresh |
 | `deviceListsQuerying(users)` | every recipient user `fresh` | 10 s; then users with a stale list are shared with their known devices, and users with no list get a `deferred_recipient` row plus an `m.room_key.withheld` `m.no_olm` notice sent to all their devices (`*`), visible on the message; when their list arrives, `key_share` rows are created for their devices from the recorded index. The room and other rooms never wait on a dead server (C31). |
 | `olmSessionsClaiming(devices)` | sessions exist or devices are `noKeysAvailable` | 10 s; then remaining devices move to `withheldRetrying` with an `m.no_olm` notice and are shared later from their `from_index` |
 
@@ -2279,7 +2279,7 @@ without marking, because the period cannot be checked:
 | `messages ≥ rotation_period_msgs` (default 100) | spec |
 | server-time estimate ≥ `created_at + rotation_period_ms` (default 604,800,000) | spec; server time, E9 |
 | a boot-session change (the first acquisition of a boot session marks every row `retiring` in its transaction) | rollback containment (1.7) |
-| DC reports a leave, kick or ban, or any non-join membership in a `limited` batch, since creation | S5 via `applyMembershipChanges` |
+| DC reports a leave, kick or ban, or any non-join membership in a `limited` batch, since creation; a departure only the timeline of a lagging `state_after` carries counts too, though the member index keeps the block's membership (DC 6.10) | S5 via `applyMembershipChanges` |
 | a recipient user's device became `deleted` or newly excluded by policy | spec, 1.18 |
 | history visibility changed across the `shared_history` boundary | S5 |
 
@@ -3071,7 +3071,14 @@ known to keep history from new members (`HistorySharingRule`); a guest's
 pipeline creates none (D7, D15; `DataCoreProfile.inviteHistory`, A53):
 
 1. If history visibility is `invited` or `joined`, no bundle (the spec
-   allows not sharing).
+   allows not sharing). While the room waits for the state refresh a
+   `state_after` that lagged its own timeline asked for (DC 6.10), the
+   visibility reads unknown until the refresh lands, so the share hands the
+   wait to a copy of itself that depends on that refresh
+   (`RoomFactsSource.pendingStateRefresh`) with `mustAttemptFirst` and
+   succeeds, as step 5 waits for the device-list loop; the copy decides on the
+   refreshed visibility, and waits again if the refresh's attempt left the
+   room waiting. A visibility unknown for any other reason means no bundle.
 2. When backup is enabled, finish the restore of that room's keys first: the
    `restore` step fetches the room for the stored known version
    (`GET /room_keys/keys/{roomId}`; any refusal other than `M_NOT_FOUND`
@@ -4335,7 +4342,7 @@ From DC:
 
 | # | Need | Why |
 |---|------|-----|
-| D1 | `RoomFactsSource`: `encryption(room) -> RoomEncryption` (sticky; `unencrypted(confirmedBy:)` only from a complete snapshot; `encrypted` with an open algorithm enum); `recipients(room) -> Knowledge<RecipientSet>` (joined, plus invited unless history visibility is `joined`, from a complete list, with Fabric's own membership changes applied immediately); `historyVisibility(room)`; `ownMembership(room)` with the inviter; `membershipAt(event) -> Knowledge<MembershipAtEvent>` | 1.17, 1.20, 1.30 |
+| D1 | `RoomFactsSource`: `encryption(room) -> RoomEncryption` (sticky; `unencrypted(confirmedBy:)` only from a complete snapshot; `encrypted` with an open algorithm enum); `recipients(room) -> Knowledge<RecipientSet>` (joined, plus invited unless history visibility is `joined`, from a complete list, with Fabric's own membership changes applied immediately); `historyVisibility(room)`; `ownMembership(room)` with the inviter; `pendingStateRefresh(room)` (the live `sync.refreshRoomState` a lagging `state_after` left the room waiting for, DC 6.10); `membershipAt(event) -> Knowledge<MembershipAtEvent>` | 1.17, 1.20, 1.30 |
 | D2 | `NormalizedBatch.issuedAtCommit: CommitSeq` and `NormalizedBatch.continuity: SyncContinuity` (`.incremental`, `.initial(previous: SyncToken?)`) | 1.13, 1.14 (section 7) |
 | D3 | Inside each room savepoint of step 5, after state and timeline: `CryptoIngest.applyMembershipChanges` (joins, invites, leaves, kicks, bans, and every non-join membership of a `limited` batch) and `decryptRoomEvents` with the container `RoomId`; bundled and thread events extracted as separate encrypted refs. For a room applied in state parts: non-member state in the first part, and `applyMembershipChanges` once per part with that part's member events (1.14) | 1.14, 1.19, 1.20 |
 | D4 | The redaction step calls `DecryptionService.eventRedacted` | 1.20, C90 |

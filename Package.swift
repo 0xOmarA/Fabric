@@ -149,18 +149,35 @@ precondition(
     byName["Fabric"]!.deps.sorted() == ["FabricAgentRole", "FabricAppRole"],
     "the executable only dispatches roles")  // G8
 
-/// Swift settings of a node: the strict set, plus main-actor default isolation and implicit imports where the
-/// node asks for them.
+/// Every debug build of a Sources target writes the target's symbol graph (private symbols and extension blocks
+/// included, synthesised members left out) into `.build/symbolgraphs` of the package, where lint's L6 reads them
+/// right after the build instead of building again (BB 1.7; `scripts/lib/swift-flags.sh` names the folder). The
+/// flags live here rather than on the command line so that every debug build, the runner's and a bare `swift build`
+/// alike, compiles with the same flags and never invalidates the other's work, and so that test targets stay
+/// without them: their module emission skips function bodies, and the compiler then crashes emitting the symbol of a
+/// local function.
+let symbolGraphSettings: [SwiftSetting] = [
+    .unsafeFlags(
+        [
+            "-emit-symbol-graph", "-emit-symbol-graph-dir", Context.packageDirectory + "/.build/symbolgraphs",
+            "-symbol-graph-minimum-access-level", "private", "-symbol-graph-skip-synthesized-members",
+            "-emit-extension-block-symbols",
+        ],
+        .when(configuration: .debug))
+]
+
+/// Swift settings of a node: the strict set and the symbol graph flags, plus main-actor default isolation and
+/// implicit imports where the node asks for them.
 func settings(of node: Node) -> [SwiftSetting] {
     switch node.kind {
     case .mainActorLibrary:
-        strict + [.defaultIsolation(MainActor.self)]
+        strict + symbolGraphSettings + [.defaultIsolation(MainActor.self)]
     case .executable(.mainActor, _, let implicitImports):
-        strict + [.defaultIsolation(MainActor.self)] + implicitImportSettings(implicitImports)
+        strict + symbolGraphSettings + [.defaultIsolation(MainActor.self)] + implicitImportSettings(implicitImports)
     case .executable(.none, _, let implicitImports):
-        strict + implicitImportSettings(implicitImports)
+        strict + symbolGraphSettings + implicitImportSettings(implicitImports)
     case .library, .testSupport, .binary:
-        strict
+        strict + symbolGraphSettings
     }
 }
 

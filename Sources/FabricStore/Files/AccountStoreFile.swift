@@ -10,13 +10,14 @@ internal import os
 /// no process ever opens a half-created store. Creation is app-only (login) and happens before any owner
 /// exists; the creator then acquires the store like any owner.
 package enum AccountStoreFile {
-    /// Creates the store of `store` with a new random identity and returns it.
+    /// Creates the store of `store` with a new random identity and returns it; its creating connection counts in
+    /// `census` (backbone 6.4), the composition's when a runtime creates it.
     package static func create(
         _ store: StoreLocation, modules: SchemaModuleSet, creator: ProcessRole,
-        build: BuildNumber = BuildIdentity.buildNumber
+        build: BuildNumber = BuildIdentity.buildNumber, census: ResourceCensus = .standalone()
     ) throws(StoreFailure) -> StoreID {
         let storeID = StoreID.random()
-        try create(store, identity: storeID, modules: modules, creator: creator, build: build)
+        try create(store, identity: storeID, modules: modules, creator: creator, build: build, census: census)
         return storeID
     }
 
@@ -24,14 +25,15 @@ package enum AccountStoreFile {
     /// item that names the store first (EI 1.6, 1.9; C29: key before database), so the store must carry that ID
     /// (CR-W12-2). `auto_vacuum = INCREMENTAL` takes effect through a `VACUUM` of the still empty file: the writer
     /// connection has already switched it to WAL, which wrote its header with auto-vacuum off, and the compaction job's
-    /// `incremental_vacuum` chunks return nothing to the file system without it (DC 2.1, 16; CR-W12-11).
+    /// `incremental_vacuum` chunks return nothing to the file system without it (DC 2.1, 16; CR-W12-11). The creating
+    /// connection counts in `census` (backbone 6.4).
     package static func create(
         _ store: StoreLocation, identity storeID: StoreID, modules: SchemaModuleSet, creator: ProcessRole,
-        build: BuildNumber = BuildIdentity.buildNumber
+        build: BuildNumber = BuildIdentity.buildNumber, census: ResourceCensus = .standalone()
     ) throws(StoreFailure) {
         let paths = store.paths
         try prepareCreation(paths)
-        let connection = try ConnectionOpener(kind: .accountStore, profile: ConnectionProfile(creator))
+        let connection = try ConnectionOpener(kind: .accountStore, profile: ConnectionProfile(creator), census: census)
             .open(paths.creatingStore, as: .writer, mode: .createIfMissing)
         defer { connection.close() }
         try StatementRunner.script("PRAGMA auto_vacuum = INCREMENTAL; VACUUM", on: connection)
