@@ -131,6 +131,7 @@ package final class SheetHeaderView: NSView {
         for view in [titleLabel, close] + [bodyLabel].compactMap({ $0 }) {
             addSubview(view)
         }
+        needsLayout = true
     }
 
     /// Headers are never decoded from archives.
@@ -307,7 +308,7 @@ package final class ContentCardView: NSView {
 
     /// The view for one row.
     private static func view(for row: ContentCardRow, appearance: DesignAppearance) -> NSView {
-        let container = NSView()
+        let container = FlippedRowView()
         switch row {
         case .labelValue(let label, let value, let edit):
             container.addSubview(stateLabel(label, role: .sheetCardLabel, colour: .fixed(.bodyText), appearance: appearance, lines: 1, alignment: .natural))
@@ -396,6 +397,14 @@ package final class ContentCardView: NSView {
         layer?.cornerCurve = .continuous
         layer?.borderWidth = 1
         layer?.borderColor = FabricColor.resolved(.hairline, in: appearance).color.cgColor
+    }
+}
+
+/// A content card row's container, laid out from the top.
+final class FlippedRowView: NSView {
+    /// Rows lay their lines out top to bottom.
+    override var isFlipped: Bool {
+        true
     }
 }
 

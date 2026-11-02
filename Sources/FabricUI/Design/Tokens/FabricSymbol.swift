@@ -63,6 +63,13 @@ nonisolated package enum FabricSymbol {
         return configured
     }
 
+    /// The image of a hierarchical `use` in `colour`: hierarchical symbols take their colour in the configuration, not
+    /// from a tint (banners' glyphs, 2.8).
+    @MainActor
+    package static func image(_ use: SymbolUse, hierarchicalColour colour: NSColor) -> NSImage? {
+        image(use)?.withSymbolConfiguration(NSImage.SymbolConfiguration(hierarchicalColor: colour))
+    }
+
     /// The bundle that holds `Symbols.xcassets`, FabricUI's resource bundle.
     package static var symbolBundle: Bundle {
         Bundle.module

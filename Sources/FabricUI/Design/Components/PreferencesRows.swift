@@ -295,7 +295,7 @@ package struct PrefsListCard<Row: View>: View {
                 PrefsText(empty, role: .prefsDescription, colour: .fixed(.metaText)).frame(maxWidth: .infinity, minHeight: 64)
             } else {
                 ForEach(Array(rows.enumerated()), id: \.offset) { index, title in
-                    row(title).padding(.horizontal, 12).frame(minHeight: 36)
+                    row(title).padding(.horizontal, 12).frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
                     if index < rows.count - 1 {
                         Rectangle().fill(Color(nsColor: FabricColor.color(.hairline))).frame(height: 1).padding(.leading, 12)
                     }

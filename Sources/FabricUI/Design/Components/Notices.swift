@@ -190,7 +190,7 @@ package final class BannerCardView: NSView {
         layer?.cornerCurve = .continuous
         layer?.borderWidth = appearance.isHighContrast ? 1 : 0
         layer?.borderColor = FabricColor.resolved(.hairline, in: appearance).color.cgColor
-        glyph.contentTintColor = FabricColor.resolved(kind.glyph, in: appearance).color
+        glyph.image = FabricSymbol.image(kind.symbol, hierarchicalColour: FabricColor.resolved(kind.glyph, in: appearance).color)
     }
 }
 

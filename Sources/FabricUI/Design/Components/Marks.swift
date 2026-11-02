@@ -7,6 +7,9 @@ nonisolated package enum CountPillStyle: Sendable, Hashable, CaseIterable {
     case list
     /// On the selected row: inverted, the fill `listSelectedText` and the digits `listSelected`.
     case listSelected
+    /// On the selected row while the window is not key: the fill `listSelectedInactiveText` and the digits the
+    /// pane's opaque wash, so the pill stays legible on the receded pill (C29).
+    case listSelectedInactive
     /// A rail tile's top trailing corner: `railBadge` with `railBadgeText`, 17 pt.
     case rail
     /// An icon-only row: a 14 pt pill holding `at` 9 pt Bold.
@@ -59,7 +62,7 @@ package final class CountPillView: NSView {
     /// The pill's height (2.5: 18 pt list at medium, 17 pt rail, 14 pt icon-only).
     package var height: CGFloat {
         switch style {
-        case .list, .listSelected: FabricMetric.listCountPillHeight(listSize)
+        case .list, .listSelected, .listSelectedInactive: FabricMetric.listCountPillHeight(listSize)
         case .rail: MetricToken.railBadge.numbers[0]
         case .iconOnly: 14
         }
@@ -68,7 +71,7 @@ package final class CountPillView: NSView {
     /// The side padding (2.5: 5.5 pt list, 5 pt rail).
     package var padding: CGFloat {
         switch style {
-        case .list, .listSelected: FabricMetric.listCountPillPadding
+        case .list, .listSelected, .listSelectedInactive: FabricMetric.listCountPillPadding
         case .rail: MetricToken.railBadge.numbers[2]
         case .iconOnly: 2.5
         }
@@ -77,7 +80,7 @@ package final class CountPillView: NSView {
     /// The digits' font.
     private var font: NSFont {
         switch style {
-        case .list, .listSelected: FabricFont.font(.listCount, list: listSize)
+        case .list, .listSelected, .listSelectedInactive: FabricFont.font(.listCount, list: listSize)
         case .rail: FabricFont.font(.railBadge)
         case .iconOnly: FabricFont.font(size: 9, weight: .bold, design: .monospacedDigits)
         }
@@ -146,6 +149,7 @@ package final class CountPillView: NSView {
         switch style {
         case .list, .iconOnly: PillRoles(fill: .listCountPill, ink: .listCountText)
         case .listSelected: PillRoles(fill: .listSelectedText, ink: .listSelected)
+        case .listSelectedInactive: PillRoles(fill: .listSelectedInactiveText, ink: .listWashOpaque)
         case .rail: PillRoles(fill: .railBadge, ink: .railBadgeText)
         }
     }

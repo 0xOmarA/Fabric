@@ -51,6 +51,7 @@ func stateLabel(_ text: String, role: TextRole, colour: PaintRole, appearance: D
     paragraph.alignment = alignment
     attributes[.paragraphStyle] = paragraph
     label.attributedStringValue = NSAttributedString(string: text, attributes: attributes)
+    label.alignment = alignment
     label.maximumNumberOfLines = lines
     label.isSelectable = false
     label.lineBreakMode = .byWordWrapping

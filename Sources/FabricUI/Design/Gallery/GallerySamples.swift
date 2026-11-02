@@ -122,7 +122,7 @@ package enum GallerySamples {
         cells.append(cell("typing", TypingDotsView(motion: .standard), .listPane))
         cells.append(cell("typing-reduce-motion", TypingDotsView(motion: .reduced), .listPane))
         cells.append(cell("hollow-increase-contrast", UnreadDotView(kind: .hollow, contrast: .increased), .listPane))
-        cells.append(cell("selected-inactive-pill", CountPillView(style: .listSelected, count: 4), .listSelectedInactive))
+        cells.append(cell("selected-inactive-pill", CountPillView(style: .listSelectedInactive, count: 4), .listSelectedInactive))
         return cells
     }
 
@@ -138,10 +138,12 @@ package enum GallerySamples {
             let source = DisplayOptionsSource.fixed(DisplayOptions(transparency: transparency, contrast: contrast, motion: options.motion, differentiation: options.differentiation))
             let state = FieldState(options: source, keyState: key, direction: direction)
             let fieldView = FieldView(state: state, frame: CGRect(x: 0, y: 0, width: 300, height: 190))
-            let wash = ListWashView(state: state, field: fieldView, frame: CGRect(x: 16, y: 20, width: 80, height: 164))
-            wash.corners = card.layout == .edgeToEdge ? .edgeToEdge : .floating
+            let edgeToEdge = card.layout == .edgeToEdge
+            let wash = ListWashView(state: state, field: fieldView, frame: edgeToEdge ? CGRect(x: 16, y: 20, width: 84, height: 170) : CGRect(x: 16, y: 20, width: 80, height: 164))
+            wash.corners = edgeToEdge ? .edgeToEdge : .floating
             fieldView.addSubview(wash)
-            let cardView = FloatingCardView(options: source, frame: CGRect(x: 104, y: 20, width: 188, height: 164))
+            let cardFrame = edgeToEdge ? CGRect(x: 100, y: 20, width: card.isTrailingPane ? 200 : 150, height: 170) : CGRect(x: 104, y: 20, width: 188, height: 164)
+            let cardView = FloatingCardView(options: source, frame: cardFrame)
             cardView.placement = card
             fieldView.addSubview(cardView)
             return cell(name, fieldView, .card)
@@ -245,7 +247,7 @@ package enum GallerySamples {
         for (name, body) in [("header", nil), ("header-body", "Rooms people can find in the directory.")] as [(String, String?)] {
             let header = SheetHeaderView(title: "Create a Room", body: body, closeLabel: "Close", appearance: appearance)
             header.setFrameSize(NSSize(width: 520, height: 120))
-            header.layoutSubtreeIfNeeded()
+            header.layout()
             header.setFrameSize(NSSize(width: 520, height: header.contentHeight + 8))
             cells.append(cell(name, header, .card))
         }

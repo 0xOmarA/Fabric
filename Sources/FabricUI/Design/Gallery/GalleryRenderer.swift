@@ -413,7 +413,8 @@ private final class GallerySheetView: NSView {
         addSubview(background)
         let caption = NSTextField(labelWithString: cell.state)
         caption.font = FabricFont.font(.popoverDetail)
-        caption.textColor = FabricColor.color(.metaText)
+        let surface = cell.background.colour(in: DesignAppearance(effectiveAppearance, contrast: contrast))
+        caption.textColor = surface.relativeLuminance < 0.18 ? FabricColor.resolved(.listMeta, in: .dark).color : FabricColor.color(.metaText)
         caption.frame = CGRect(x: frame.minX + 8, y: frame.minY + 4, width: frame.width - 16, height: GalleryRenderer.captionHeight)
         addSubview(caption)
         let content = cell.view.frame.size
