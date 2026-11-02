@@ -454,35 +454,57 @@ private enum CannedParser {
 /// `GET /` for `localhost:<port>`, with `Sec-Fetch-Mode: cors`); the harness's self-tests send this to prove that
 /// their listeners keep such a request out of what a test counts, which URLSession cannot show because it always
 /// names the URL's own host.
+///
+/// It ends only on events: the other side closing after its answer, or the connection failing or closing first. No
+/// deadline gives up on it, so an answer that comes late under load still arrives, and one that never comes is a hang
+/// the runner's watchdog reports with this wait (`PendingWaits`). A connect that finds its source address pair still
+/// in use (`EADDRINUSE`, which heavy loopback traffic causes now and then) leaves the connection waiting before
+/// anything was sent: the other side never saw the request, so the connect is restarted at once.
 package enum StrayRequest {
     /// The headers Node's `fetch` adds to a probe, as one reached a test's listener.
     package static let nodeFetch = ["User-Agent": "node", "Sec-Fetch-Mode": "cors", "Accept": "*/*", "Accept-Language": "*"]
 
     /// Sends `GET path` with `Host: authority` and `headers` to the loopback port of `url` on a connection of its own,
-    /// and returns once the other side closed it.
-    package static func send(path: String, authority: String, headers: [String: String] = [:], to url: URL) async -> StrayOutcome {
+    /// and returns once the other side closed it. With `sourcePort` the connection leaves from that port of
+    /// `127.0.0.1`, so a test that holds the port makes the connect wait; `restarting` runs before each restart of a
+    /// waiting connect.
+    package static func send(
+        path: String, authority: String, headers: [String: String] = [:], from sourcePort: UInt16? = nil, to url: URL,
+        restarting: @escaping @Sendable () -> Void = {}
+    ) async -> StrayOutcome {
         guard let port = url.port.flatMap({ UInt16(exactly: $0) }).flatMap({ NWEndpoint.Port(rawValue: $0) }) else {
             return .noAnswer
         }
-        let connection = NWConnection(host: "127.0.0.1", port: port, using: .tcp)
+        let parameters = NWParameters.tcp
+        if let sourcePort {
+            guard let local = NWEndpoint.Port(rawValue: sourcePort) else {
+                return .noAnswer
+            }
+            parameters.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: local)
+        }
+        let connection = NWConnection(host: "127.0.0.1", port: port, using: parameters)
         let fields = headers.sorted { $0.key < $1.key }.map { "\($0.key): \($0.value)\r\n" }.joined()
         let head = "GET \(path) HTTP/1.1\r\nHost: \(authority)\r\n\(fields)Connection: close\r\n\r\n"
         let queue = DispatchQueue(label: "fabric.stray-request")
-        return await withCheckedContinuation { (continuation: CheckedContinuation<StrayOutcome, Never>) in
-            let exchange = StrayExchange(connection: connection, continuation: continuation)
-            connection.stateUpdateHandler = { state in
-                switch state {
-                case .ready:
-                    exchange.send(Array(head.utf8))
-                case .waiting, .failed:
-                    exchange.finish()
-                case .setup, .preparing, .cancelled:
-                    break
-                @unknown default:
-                    break
+        return await PendingWaits.shared.awaiting("127.0.0.1:\(port.rawValue) to answer the stray GET \(path)") {
+            await withCheckedContinuation { (continuation: CheckedContinuation<StrayOutcome, Never>) in
+                let exchange = StrayExchange(connection: connection, continuation: continuation)
+                connection.stateUpdateHandler = { state in
+                    switch state {
+                    case .ready:
+                        exchange.send(Array(head.utf8))
+                    case .waiting:
+                        exchange.restartUnlessSent(after: restarting)
+                    case .failed:
+                        exchange.finish()
+                    case .setup, .preparing, .cancelled:
+                        break
+                    @unknown default:
+                        break
+                    }
                 }
+                connection.start(queue: queue)
             }
-            connection.start(queue: queue)
         }
     }
 }
@@ -506,8 +528,8 @@ package enum StrayOutcome: Sendable, Equatable {
     }
 }
 
-/// One stray request's connection: it sends the request, reads until the other side closes, and resumes its waiter
-/// once.
+/// One stray request's connection: it restarts a connect that waits before the request went out, sends the request,
+/// reads until the other side closes, and resumes its waiter once.
 private final class StrayExchange: Sendable {
     /// The connection.
     private let connection: NWConnection
@@ -522,6 +544,7 @@ private final class StrayExchange: Sendable {
 
     /// Sends the request's bytes, then reads the answer.
     func send(_ bytes: [UInt8]) {
+        state.withLock { $0.sent = true }
         connection.send(
             content: Data(bytes),
             completion: .contentProcessed { error in
@@ -547,6 +570,17 @@ private final class StrayExchange: Sendable {
         }
     }
 
+    /// Runs `restarting` and connects again while nothing was sent; a connection that already sent the request ends
+    /// instead, so the other side never gets it twice.
+    func restartUnlessSent(after restarting: @Sendable () -> Void) {
+        guard !state.withLock({ $0.sent }) else {
+            finish()
+            return
+        }
+        restarting()
+        connection.restart()
+    }
+
     /// Closes the connection and resumes the waiter with what arrived, unless an earlier end did.
     func finish() {
         connection.cancel()
@@ -561,6 +595,8 @@ private final class StrayExchange: Sendable {
 private struct StrayState {
     /// The waiter until it was resumed.
     var continuation: CheckedContinuation<StrayOutcome, Never>?
+    /// Whether the request went out, after which a waiting connection is not restarted.
+    var sent = false
     /// The bytes received so far.
     var received: [UInt8] = []
 }
