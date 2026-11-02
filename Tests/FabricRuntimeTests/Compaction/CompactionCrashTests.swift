@@ -203,20 +203,25 @@ struct Fingerprint: Sendable, Equatable, CustomStringConvertible {
     /// Rows left without their event.
     let orphans: Int64
 
-    /// The fingerprint of `store`.
+    /// The fingerprint of `store`, read in one snapshot (the matrix's first case pays for one per reference chunk).
     static func of(_ store: CompactionStore) async throws -> Fingerprint {
-        var counts: [Int64] = []
-        for probe in [CountProbe.events, .eventReferences, .searchRows, .relations, .boundaries, .fetchRecords] {
-            counts.append(try await store.count(probe))
+        let history = CompactionSeed.history.rawValue
+        let forgotten = CompactionSeed.forgotten.rawValue
+        return try await store.read { snapshot throws(StoreFailure) in
+            var counts: [Int64] = []
+            for probe in [CountProbe.events, .eventReferences, .searchRows, .relations, .boundaries, .fetchRecords] {
+                counts.append(try snapshot.query(probe, NoBindings()).first ?? 0)
+            }
+            var left: [Int64] = []
+            for probe in [RoomCountProbe.messages, .stateEvents, .items] {
+                left.append(try snapshot.query(probe, forgotten).first ?? 0)
+            }
+            let orphanSearch = try snapshot.query(CountProbe.orphanSearchRows, NoBindings()).first ?? 0
+            let orphanDerived = try snapshot.query(CountProbe.orphanDerivedRows, NoBindings()).first ?? 0
+            return Fingerprint(
+                main: try snapshot.query(MainItemsProbe.ofRoom, history).map { $0.event ?? "gap" }, forgotten: left, counts: counts,
+                orphans: orphanSearch + orphanDerived)
         }
-        let forgotten = CompactionSeed.forgotten
-        return Fingerprint(
-            main: try await store.main(of: CompactionSeed.history).map { $0.event ?? "gap" },
-            forgotten: [
-                try await store.count(.messages, in: forgotten), try await store.count(.stateEvents, in: forgotten),
-                try await store.count(.items, in: forgotten),
-            ],
-            counts: counts, orphans: try await store.count(.orphanSearchRows) + store.count(.orphanDerivedRows))
     }
 
     /// A short form for failure messages.

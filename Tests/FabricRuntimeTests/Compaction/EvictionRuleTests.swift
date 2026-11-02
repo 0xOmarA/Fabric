@@ -104,6 +104,40 @@ struct EvictionRuleTests {
         await store.release()
     }
 
+    /// DC 16 "Eviction": a room-start or visibility boundary that opened the sequence goes with the range after it,
+    /// also when the walk reached that range from a cursor. A limited sync places two pages of 70 messages behind a
+    /// gap, and a back-pagination page without `end` proves the gap empty, so the main sequence opens with a boundary;
+    /// eviction keeps the newest 5 in chunks of one event, whose walk reads 68 items at a time. The first chunk ends
+    /// its window on the boundary, the next one reads on from there and widens until the oldest page ends: that page
+    /// leaves with the boundary, and the sequence then opens with the eviction gap and holds no boundary.
+    @Test func anOpeningBoundaryLeavesWithAPageReachedFromTheWalksCursor() async throws {
+        // Arrange
+        let store = try await CompactionStore.make(spacing: CompactionStore.spacing(70))
+        let room = try RoomId("!opening:example.org")
+        try await store.join(room)
+        let messages = (0..<140).map { TestEvent.message("$o\($0)", body: "o word\($0)", at: 1_700_000_100_000 + Int64($0)) }
+        try await store.syncBatches(messages, prefix: "o", in: room, firstLimited: .limited)
+        let gap = try #require(try await store.main(of: room).first?.gap)
+        _ = try await store.page([], into: GapID(gap), end: nil, in: room)
+        try await store.read(upTo: try EventId("$o139"), in: room)
+        try await store.endGapWork()
+        let openedBy = try await store.main(of: room).first?.kind
+
+        // Act
+        try await store.drain(store.job(policy: CompactionStore.policy(kept: 5, eventsPerChunk: 1)))
+        let main = try await store.main(of: room)
+        let evictionGap = try await store.gap(try #require(main.compactMap(\.gap).first))
+
+        // Assert
+        #expect(openedBy == ItemKind.boundary.rawValue)
+        #expect(main.first?.kind == ItemKind.gap.rawValue)
+        #expect(evictionGap?.cause == GapCause.eviction.rawValue)
+        #expect(!main.contains { $0.kind == ItemKind.boundary.rawValue })
+        #expect(main.count == 71)
+        #expect(main.compactMap(\.event) == (70..<140).map { "$o\($0)" })
+        await store.release()
+    }
+
     /// DC 16 "Keep all encrypted history on this Mac": an encrypted room and an unencrypted one hold 30 messages
     /// each, read to the newest, the newest 5 kept. With the setting on, the run evicts the unencrypted room's two
     /// oldest pages and leaves every encrypted message in place; with encrypted history evictable, the encrypted
