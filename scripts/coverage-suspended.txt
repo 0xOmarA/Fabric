@@ -24,7 +24,6 @@
 #   renamed and run in `unit` (CR-W13-16).
 # - X-DEBTS requires this file to hold no line except comments.
 FabricSyncTests.SyncEngineCatchUpBudgetTests (deleteNow) | the reference holds at least 30,000 timeline events and 40,000 tracked users; at least 60 committed units | Sources/FabricSync/Engine/, Sources/FabricSync/Normalize/, Sources/FabricSync/Bootstrap/ | pending P-STORE-COUNTS
-FabricPushTests.GlobMatcherBudgetTests | `*a*a*a*a*a*a*b` matches no run of 25,000 or 100,000 `a`; `ex*ple?` matches no word of a 25,000- or 100,000-character body in word-bounded mode | Sources/FabricPush/Matching/ | pending P-STORE-COUNTS
 FabricWorkTests.IntentEngineHandoverBudgetTests | 2,900 pending independent intents all succeed (no live intent left); a cancelled engine stops while another writer commits: commits happened and the rooms created stay between 500 and 2,899 (cancel stops further plans) | Sources/FabricWork/Engine/ | pending P-STORE-COUNTS
 FabricNotifyTests.LedgerReductionBudgetTests | a segment marking all 1,500 rooms and moving the receipt over 10 messages of the first room withdraws exactly those 10 and keeps the other 29,990 candidates shown | Sources/FabricNotify/Ledger/ | pending P-STORE-COUNTS
 FabricRuntimeTests.CompactionChunkBudgetTests | evicting a 5,600-message room down to 5,000 beside a forgotten 1,200-message room with a 1-byte budget runs in at least 8 chunk transactions | Sources/FabricSync/Compaction/ | pending P-STORE-COUNTS

@@ -2,14 +2,15 @@ import FabricCore
 import FabricStore
 import FabricSync
 import FabricTestScratchTesting
+import FabricTestStore
 import Foundation
 import Testing
 
 /// C28: the store is normalised, so the first frame reads 60 summary rows and a batch writes pages in
 /// proportion to what it changes, never in proportion to the account (DC 17, backbone 9.1).
 ///
-/// These assertions count rows and pages, so they hold on any machine under any load. The wall-clock budgets
-/// of the same scenario are in `RoomListBudgetTests`, which runs with the bench suite.
+/// These assertions count rows, pages and SQLite steps, so they hold on any machine under any load (docs/TESTING.md
+/// rule 4); the first page's 5 ms of DC 17 is a release-report figure, never a gate.
 @Suite(.serialized, .scratchDirectory)
 struct RoomListVolumeTests {
     /// On a 2,000-room store the first page holds the 60 most recent rooms in order and reports more rows, and a
@@ -37,39 +38,57 @@ struct RoomListVolumeTests {
         #expect(largeFifty <= 50 * largeOne)
     }
 
-    /// A store of `rooms` rooms with ten events each.
-    static func seeded(rooms: Int) async throws -> SchemaFixture {
+    /// The first page's query (`RoomListPages.firstPage`, 60 rows of a seek down the room-list order) costs the same
+    /// SQLite steps on stores of 200, 2,000 and 20,000 rooms, within one step per B-tree level the larger tables
+    /// gain, and on each store it returns the 60 most recent rooms and reports more.
+    @Test func firstPageStepsAreEqualAtTwoHundredTwoThousandAndTwentyThousandRooms() async throws {
+        // Arrange
+        let sizes = [200, 2_000, 20_000]
+        var stores: [Int: SchemaFixture] = [:]
+        for rooms in sizes {
+            stores[rooms] = try await Self.seeded(rooms: rooms, eventsPerRoom: 0)
+        }
+        var starts: [Int: ColdStart] = [:]
+
+        // Act
+        let verdict = try await WorkScaling.expectIndependent(sizes: sizes, tolerance: 4) { rooms in
+            let start = try await Self.coldStart(try #require(stores[rooms]))
+            starts[rooms] = start
+            return start.steps
+        }
+
+        // Assert
+        #expect(verdict.violations == [], "\(verdict.samples)")
+        for rooms in sizes {
+            #expect(starts[rooms]?.rooms.count == 60, "\(rooms) rooms")
+            #expect(starts[rooms]?.rooms.first == RoomListSeeder.roomID(rooms - 1), "\(rooms) rooms")
+            #expect(starts[rooms]?.hasMore == true, "\(rooms) rooms")
+        }
+    }
+
+    /// A store of `rooms` rooms with `eventsPerRoom` events each.
+    static func seeded(rooms: Int, eventsPerRoom: Int = 10) async throws -> SchemaFixture {
         let fixture = try SchemaFixture.fresh()
         let writer = try await fixture.writer()
-        try await RoomListSeeder.seed(writer, rooms: rooms, eventsPerRoom: 10)
+        try await RoomListSeeder.seed(writer, rooms: rooms, eventsPerRoom: eventsPerRoom)
         await writer.release()
         return fixture
     }
 
-    /// Opens readers as a launching app does and reads the first page, then times the query alone.
+    /// Opens readers as a launching app does and reads the first page: its rooms, whether more follow, and the SQLite
+    /// steps of its query.
     static func coldStart(_ fixture: SchemaFixture) async throws -> ColdStart {
-        let clock = ContinuousClock()
-        let started = clock.now
         let readers = try OpenedStore.readers(
             try StoreOpening.openReaders(
                 fixture.store, modules: fixture.modules, connections: .forRole(.app), profile: .app, sealing: fixture.keys))
         let pages = RoomListPages(reader: RepositoryReader(readers: readers, area: .roomList, migrations: .empty))
-        let first = try await pages.firstPage(limit: try PageLimit(60)).value
-        let toFirstPage = clock.now - started
-        var durations: [Duration] = []
-        for _ in 0..<20 {
-            let start = clock.now
-            _ = try await pages.firstPage(limit: try PageLimit(60))
-            durations.append(clock.now - start)
-        }
+        let read = try await pages.firstPage(limit: try PageLimit(60))
         let hasMore =
-            switch first.continuation {
+            switch read.value.continuation {
             case .more: true
             case .end: false
             }
-        return ColdStart(
-            toFirstPage: toFirstPage, firstPageQueryMedian: durations.sorted()[durations.count / 2],
-            rooms: first.items.map(\.room.rawValue), hasMore: hasMore)
+        return ColdStart(rooms: read.value.items.map(\.room.rawValue), hasMore: hasMore, steps: read.statementSteps)
     }
 
     /// The WAL pages one batch with a new message in each of `rooms` appends, measured from an empty WAL.
@@ -87,37 +106,12 @@ struct RoomListVolumeTests {
     }
 }
 
-/// What a launch reads and how long it takes.
+/// What a launch reads first.
 struct ColdStart: Sendable {
-    /// Opening the readers through the first page.
-    let toFirstPage: Duration
-    /// The median of 20 first-page reads on open readers.
-    let firstPageQueryMedian: Duration
     /// The room IDs of the first page, in order.
     let rooms: [String]
     /// Whether the page reports more rows.
     let hasMore: Bool
-}
-
-/// The wall-clock budgets of C28 (DC 17): opening readers through the first page of a 2,000-room room list and
-/// the first-page query itself.
-///
-/// Budgets are measured, not counted, so they run in the bench suite (`scripts/test.sh bench`), alone and without
-/// parallel tests, never in `unit`, where other suites share the machine. FabricBench takes them over once it can
-/// reach FabricSync (W9.1). DC 17's release budgets hold in this debug build only with a wide margin.
-@Suite(.serialized, .scratchDirectory)
-struct RoomListBudgetTests {
-    /// A cold start on a 2,000-room store reaches the first page within 350 ms and the first-page query's median
-    /// stays under 5 ms.
-    @Test func twoThousandRoomsReachTheFirstPageWithinTheFrameBudget() async throws {
-        // Arrange
-        let large = try await RoomListVolumeTests.seeded(rooms: 2_000)
-
-        // Act
-        let coldStart = try await RoomListVolumeTests.coldStart(large)
-
-        // Assert
-        #expect(coldStart.toFirstPage < .milliseconds(350))
-        #expect(coldStart.firstPageQueryMedian < .milliseconds(5))
-    }
+    /// The SQLite steps of the first page's query.
+    let steps: Int64
 }
