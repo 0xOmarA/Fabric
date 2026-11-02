@@ -128,7 +128,8 @@ struct LifecycleSystemTests {
         }
     }
 
-    /// PN-S56: background delivery switched off (the host's `notificationSettings` line) while agent-posted notifications
+    /// PN-S56, with agent access off (agent access 2.3; the shipped default `on` makes the agent serve on demand instead):
+    /// background delivery switched off (the host's `notificationSettings` line) while agent-posted notifications
     /// are visible: the app's reconciler withdraws them when they are read elsewhere, the agent stops once the app
     /// quits, an agent started by hand while the preference is off owns nothing (dormant), and once the preference is
     /// switched on again that agent owns. The agent's `dormant` event is the sync point: it reports the standing it
@@ -148,6 +149,7 @@ struct LifecycleSystemTests {
             try await app.waitForOwning(account.key)
 
             // Act
+            try await app.command("notificationSettings", ["agentAccess": "off"])
             try await app.command("notificationSettings", ["account": .string(account.key.rawValue), "backgroundDelivery": "off"])
             try await SecondSession.login(account.user, in: scenario).receipt(event, in: room)
             try await center.waitUntilGone(containing: "agent-posted-s56")
