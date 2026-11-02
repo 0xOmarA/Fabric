@@ -11,8 +11,8 @@ package import FabricUI
 package import Foundation
 internal import os
 
-/// The Settings panes of one account (ES 1.8.11) over FabricUI's models: Accounts' sessions, Notifications and
-/// Security, built when the Settings window first shows them and kept for the account's session, so a pane keeps its
+/// The Settings panes of one account (ES 1.8.11) over FabricUI's models: Accounts' sessions and "Sign in another
+/// device", Notifications and Security, built when the Settings window first shows them and kept for the account's session, so a pane keeps its
 /// state while the user switches panes.
 ///
 /// The pane models' backends run in the account's owner (`OwnerOperations`, `SecurityGateway`,
@@ -48,6 +48,8 @@ package final class AccountSettings {
     private var securityOverview: SecurityModel?
     /// The security pane's actions, once shown.
     private var securityActionsModel: SecurityActionModel?
+    /// "Sign in another device", once shown.
+    private var loginTokenModel: LoginTokenModel?
     /// The account-management links of an OAuth account, once discovered.
     package private(set) var links: AccountManagementLinks? {
         didSet { linksChanged() }
@@ -158,6 +160,22 @@ package final class AccountSettings {
         sessionsModel = model
         model.load()
         discoverLinks()
+        return model
+    }
+
+    /// Settings › Accounts' "Sign in another device": a login token behind the server's `m.get_login_token` capability,
+    /// generated through the panes' authentication sheet; it follows the account's stored server facts from the first
+    /// time it is asked for.
+    package var loginTokens: LoginTokenModel {
+        if let loginTokenModel {
+            return loginTokenModel
+        }
+        let issuer = AccountLoginTokens(
+            account: surface.key, homeserver: surface.account.homeserver, user: surface.account.userId, readers: surface.readers,
+            feed: surface.feed, flows: context.discovery)
+        let model = LoginTokenModel(issuer: issuer, stages: stages, time: context.environment.time)
+        loginTokenModel = model
+        model.start()
         return model
     }
 

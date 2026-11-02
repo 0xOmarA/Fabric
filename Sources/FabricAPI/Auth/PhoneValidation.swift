@@ -31,56 +31,38 @@ package enum PhoneNumberError: Error, Sendable, Hashable {
     case numberEmpty
 }
 
-/// Where the code of a text message goes, from the `submit_url` of the token request's answer.
+/// How the user completes a text message's validation, read from the `submit_url` of its session: the address
+/// itself lives only in the session (`ThreePidValidation.submitURL`), so it is never stored twice and nothing here
+/// can carry an address that was not checked; the code goes there only through FabricAccount's
+/// `ValidationTokens.submit(token:for:hosts:trace:)`, which admits a host by `ValidationHosts` before it sends.
 package enum PhoneCodeDestination: Sendable, Hashable {
-    /// The client posts the code the user types to this address (`submit_url`).
-    case submitURL(EndpointURL)
+    /// The user types the code of the text message, which Fabric posts to the session's `submit_url`.
+    case submitURL
     /// No `submit_url`: the server validates the number without the client, so the user follows the text
     /// message and confirms.
     case serverValidates
-
-    /// The destination `submitURL` names, or `nil` when it names an address Fabric does not send a code to: not
-    /// an absolute `http` or `https` URL, or plain `http` to a host outside the local network (the code and the
-    /// client secret never travel in clear over the internet, as N11 decides for homeservers).
-    package init?(submitURL: String?) {
-        guard let submitURL else {
-            self = .serverValidates
-            return
-        }
-        guard let url = try? EndpointURL(submitURL), let components = URLComponents(string: url.text),
-            let host = components.host, !host.isEmpty
-        else {
-            return nil
-        }
-        switch components.scheme?.lowercased() {
-        case "https":
-            self = .submitURL(url)
-        case "http" where HostClassifier.isLocal(host: host):
-            self = .submitURL(url)
-        default:
-            return nil
-        }
-    }
 }
 
-/// A phone validation the executor started: the number, the session the server opened for it, the
-/// `send_attempt` of the last text and where the code goes.
+/// A phone validation the executor started: the number, the session the server opened for it (with the answer's
+/// `submit_url`, when it named one) and the `send_attempt` of the last text.
 package struct PhoneValidation: Sendable, Hashable {
     /// The number the text went to.
     package let number: PhoneNumber
-    /// The session ID and the client secret of the token request.
+    /// The session ID, the client secret and the `submit_url` of the token request.
     package let session: ThreePidValidation
     /// The `send_attempt` of the last token request; a resend sends the next one with the same secret.
     package let sendAttempt: Int64
-    /// Where the code goes.
-    package let code: PhoneCodeDestination
 
     /// A pending validation.
-    package init(number: PhoneNumber, session: ThreePidValidation, sendAttempt: Int64, code: PhoneCodeDestination) {
+    package init(number: PhoneNumber, session: ThreePidValidation, sendAttempt: Int64) {
         self.number = number
         self.session = session
         self.sendAttempt = sendAttempt
-        self.code = code
+    }
+
+    /// How the user completes it: type the code when the session names a `submit_url`, otherwise follow the text.
+    package var code: PhoneCodeDestination {
+        session.submitURL == nil ? .serverValidates : .submitURL
     }
 
     /// The `send_attempt` of a resend: one more than the last, so the server sends another text (it sends
@@ -95,8 +77,9 @@ package struct PhoneValidation: Sendable, Hashable {
 /// How the `m.login.msisdn` stage of an operation is completed.
 package enum PhoneStage: Sendable, Hashable {
     /// In the spec fallback page: the operation cannot request a phone token (only registration can), the server
-    /// refused the medium (`M_THREEPID_MEDIUM_NOT_SUPPORTED`), or it named a `submit_url` Fabric does not send a
-    /// code to. A number in use or denied does not come here; it is asked for again (`native`).
+    /// refused the medium (`M_THREEPID_MEDIUM_NOT_SUPPORTED`), or it named a `submit_url` that is malformed or on a
+    /// host `ValidationHosts` does not admit. A number in use or denied does not come here; it is asked for again
+    /// (`native`).
     case fallbackPage
     /// Natively: ask for a number, request a token for it, then take the code.
     case native

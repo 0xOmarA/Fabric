@@ -89,11 +89,8 @@ package struct UIAExchange: Sendable {
             return .requestPhoneToken(.resend(pending))
         case (.awaitPhoneValidation(let pending), .phoneCode(let code)):
             switch pending.code {
-            case .submitURL(let url):
-                let token = ValidationTokenRequest(sid: pending.session.sid, clientSecret: pending.session.clientSecret, token: code)
-                return .submitPhoneCode(SubmitValidationToken(endpoint: url, request: token))
-            case .serverValidates:
-                return .ask(request)
+            case .submitURL: return .submitPhoneCode(code, pending.session)
+            case .serverValidates: return .ask(request)
             }
         case (.awaitPhoneValidation(let pending), .phoneConfirmed):
             switch pending.code {
@@ -136,8 +133,8 @@ package struct UIAExchange: Sendable {
     /// user's word that they followed it). A number the server refuses, because another account holds it
     /// (`M_THREEPID_IN_USE`) or it does not allow it (`M_THREEPID_DENIED`), asks for a number again with the refusal
     /// attached (DESIGN 3.22.12), so the user can enter another. A server that refuses the medium
-    /// (`M_THREEPID_MEDIUM_NOT_SUPPORTED`) or names a `submit_url` Fabric does not send a code to moves the stage to its
-    /// fallback page. The stage never dead-ends; any other failure abandons.
+    /// (`M_THREEPID_MEDIUM_NOT_SUPPORTED`) or names a `submit_url` that is malformed or on a host `ValidationHosts`
+    /// does not admit moves the stage to its fallback page. The stage never dead-ends; any other failure abandons.
     package mutating func phoneTokenRequested(_ outcome: PhoneTokenOutcome) -> UIAAction {
         guard case .awaitingStage(let request) = state, let challenge else {
             return stop(.cancelledByUser)
@@ -161,22 +158,32 @@ package struct UIAExchange: Sendable {
         }
     }
 
-    /// The `submit_url` answered the code the user typed: an accepted code submits the stage with the
-    /// validation's credentials; a wrong one asks for the code again with the rejection attached; any other
-    /// failure abandons.
-    package mutating func phoneCodeChecked(_ verdict: PhoneCodeVerdict) -> UIAAction {
-        guard case .awaitingStage(let request) = state, case .awaitPhoneValidation(let pending) = request.step else {
+    /// The code the user typed was submitted (`ValidationTokens.submit(token:for:hosts:trace:)`), with the typed
+    /// outcomes of every code submission: an accepted code submits the stage with the validation's credentials; a
+    /// wrong code (`M_THREEPID_AUTH_FAILED` attached) or too many attempts (`M_LIMIT_EXCEEDED` attached) asks for the
+    /// code again; an ended validation session asks for a number again (`M_THREEPID_AUTH_FAILED` attached), whose
+    /// token request opens a new one; a `submit_url` the host check refused at send time sent nothing and moves the
+    /// stage to its fallback page; a session without a `submit_url` sent nothing and asks again for the user's word.
+    package mutating func phoneCodeChecked(_ submission: TokenSubmission) -> UIAAction {
+        guard case .awaitingStage(let request) = state, case .awaitPhoneValidation(let pending) = request.step, let challenge else {
             return stop(.cancelledByUser)
         }
-        switch verdict {
-        case .accepted:
+        switch submission {
+        case .validated:
             return submitPhone(pending, session: request.session)
-        case .incorrect(let error):
-            let again = UIAStageRequest(session: request.session, step: request.step, previousAttempt: .rejected(error))
-            state = .awaitingStage(again)
-            return .ask(again)
-        case .failed(let failure):
-            return stop(.failed(failure))
+        case .validatesByLink:
+            return .ask(request)
+        case .wrongCode:
+            return askAgain(UIAStageRequest(session: request.session, step: request.step, previousAttempt: .rejected(.threepidAuthFailed)))
+        case .tooManyAttempts:
+            let limited = StageError.rejected(.limitExceeded(retryAfter: .notGiven))
+            return askAgain(UIAStageRequest(session: request.session, step: request.step, previousAttempt: limited))
+        case .sessionExpired:
+            context = context.with(phone: .native)
+            return askAgain(UIAStageRequest(session: request.session, step: .collectPhoneNumber, previousAttempt: .rejected(.threepidAuthFailed)))
+        case .untrustedSubmitURL:
+            context = context.with(phone: .fallbackPage)
+            return receive(challenge)
         }
     }
 
@@ -218,6 +225,12 @@ package struct UIAExchange: Sendable {
         return .submit(UIAAuthData(session: session, stage: stage))
     }
 
+    /// Moves to `awaitingStage` with `request` and asks it.
+    private mutating func askAgain(_ request: UIAStageRequest) -> UIAAction {
+        state = .awaitingStage(request)
+        return .ask(request)
+    }
+
     /// Moves to `abandoned`.
     private mutating func stop(_ reason: UIAAbandonment) -> UIAAction {
         state = .abandoned(reason)
@@ -237,8 +250,10 @@ package enum UIAAction: Sendable, Equatable {
     case requestEmailToken(address: String)
     /// Request a phone token as this says, then call `phoneTokenRequested(_:)`.
     case requestPhoneToken(PhoneTokenRequest)
-    /// Post the code the user typed to its `submit_url`, then call `phoneCodeChecked(_:)`.
-    case submitPhoneCode(SubmitValidationToken)
+    /// Submit the code the user typed for this validation to its `submit_url` through
+    /// `ValidationTokens.submit(token:for:hosts:trace:)`, which admits the host first, then call
+    /// `phoneCodeChecked(_:)`.
+    case submitPhoneCode(ValidationCode, ThreePidValidation)
     /// The exchange is over without completing.
     case stop(UIAAbandonment)
 }
@@ -264,20 +279,9 @@ package enum PhoneTokenRequest: Sendable, Equatable {
 package enum PhoneTokenOutcome: Sendable, Equatable {
     /// The server sent the text.
     case sent(PhoneValidation)
-    /// The server sent it but named a `submit_url` Fabric does not send a code to
-    /// (`PhoneCodeDestination(submitURL:)` is `nil`).
+    /// The server sent it but named a `submit_url` Fabric does not send a code to: malformed, or on a host
+    /// `ValidationHosts` does not admit.
     case unusableSubmitURL
     /// The request failed.
-    case failed(NetworkFailure)
-}
-
-/// What the `submit_url` said about the code.
-package enum PhoneCodeVerdict: Sendable, Equatable {
-    /// `success: true`: the number is validated.
-    case accepted
-    /// The code was refused (`success: false`, or a 4xx such as `M_TOKEN_INCORRECT` or `M_SESSION_EXPIRED`), with
-    /// the error to show while the code is asked for again.
-    case incorrect(MatrixErrorKind)
-    /// The submission failed for another reason.
     case failed(NetworkFailure)
 }
