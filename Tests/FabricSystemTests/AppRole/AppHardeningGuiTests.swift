@@ -1,0 +1,121 @@
+import AppKit
+import FabricCore
+import FabricJSON
+import FabricTestHarness
+import FabricTestScratch
+import FabricTestScratchTesting
+import Foundation
+import Testing
+
+/// The hardened `Fabric` executable of the real bundle (PLAN W12.9; backbone 1.4; CR-W12-58, CR-W12-88): the `gui`
+/// suite's bundle, signed by `scripts/bundle.sh` with the hardened runtime, the entitlements of
+/// `Packaging/Fabric.entitlements` and no `disable-library-validation`, still loads its re-signed WebRTC framework, plays
+/// media and places a call.
+///
+/// The `gui` suite runs it (`scripts/test.sh gui --opt-in`, the owner at the Mac: the bundle is signed with the owner's
+/// identity, the call's window comes on screen and the owner grants the microphone once); everywhere else it is skipped.
+@Suite(.scratchDirectory, .serialized, .enabled(if: GuiSuite.isOptedIn))
+struct AppHardeningGuiTests {
+    /// `bundledAppIsHardenedAndCallsStillWork`: the bundle's executable carries the `runtime` flag and exactly the
+    /// entitlements file's three entitlements; `--self-test webrtc` (the WebRTC loopback of ES-S2: a peer connection and
+    /// an offer through the call engine) passes with `DYLD_INSERT_LIBRARIES` set and the library never loads (AA-P5 on
+    /// the release bundle); `--self-test media` decodes the bundled ring sound and starts it in a player; and a voice
+    /// call from the bundle to the aiortc peer over tuwunel, as ES-S5 places it, connects and the peer hears Fabric's
+    /// audio.
+    @Test(.reservedServerSlots(1)) @MainActor func bundledAppIsHardenedAndCallsStillWork() async throws {
+        // Arrange
+        let bundle = try AppBundleRig.assemble(suite: "gui")
+        defer { AppBundleRig.unregister(bundle) }
+        let executable = bundle.app.appending(path: "Contents/MacOS/Fabric").path(percentEncoded: false)
+        let folder = try TestScratch.newFolder(named: "hardening")
+        let marker = folder.appending(path: "loaded")
+        let library = try HardeningProbe.insertLibrary(in: folder, marking: marker)
+        let webrtcReport = try AppReport.make(named: "selftest-webrtc")
+        let mediaReport = try AppReport.make(named: "selftest-media")
+        let callReport = try AppReport.make(named: "hardened-call")
+
+        // Act
+        let signature = try ToolRun.require("/usr/bin/codesign", ["-dv", executable])
+        let entitlements = try HardeningProbe.entitlements(of: bundle.app)
+        let webrtc = try ToolRun.run(
+            executable, ["--self-test", "webrtc"],
+            environment: ["FABRIC_APP_REPORT": webrtcReport.file.path(percentEncoded: false), "DYLD_INSERT_LIBRARIES": library.path(percentEncoded: false)])
+        let inserted = FileManager.default.fileExists(atPath: marker.path(percentEncoded: false))
+        let media = try ToolRun.run(executable, ["--self-test", "media"], environment: ["FABRIC_APP_REPORT": mediaReport.file.path(percentEncoded: false)])
+        let call = try await HardeningProbe.placeCall(from: bundle, report: callReport)
+
+        // Assert
+        #expect((signature.standardOutput + signature.standardError).contains("(runtime)"))
+        #expect(entitlements == HardeningProbe.expectedEntitlements)
+        #expect(webrtc.status == 0)
+        #expect((try? webrtcReport.lines().first?.decode(String.self, at: "outcome")) == "passed")
+        #expect(!inserted, "the hardened executable loaded an inserted library")
+        #expect(media.status == 0)
+        #expect((try? mediaReport.lines().first?.decode(String.self, at: "outcome")) == "passed")
+        #expect(call.phases.contains("connected"))
+        #expect(call.audioFrames > 0)
+    }
+}
+
+/// The pieces of `bundledAppIsHardenedAndCallsStillWork`.
+enum HardeningProbe {
+    /// The entitlement keys of `Packaging/Fabric.entitlements`, each `true`.
+    static let expectedEntitlements: Set<String> = [
+        "com.apple.security.device.audio-input", "com.apple.security.device.camera", "com.apple.security.personal-information.location",
+    ]
+
+    /// A library whose constructor creates `marker`.
+    static func insertLibrary(in folder: URL, marking marker: URL) throws -> URL {
+        let source = folder.appending(path: "insert.c")
+        let library = folder.appending(path: "insert.dylib")
+        try "#include <stdio.h>\n__attribute__((constructor)) static void hit(void) { FILE *f = fopen(\"\(marker.path(percentEncoded: false))\", \"w\"); if (f) fclose(f); }\n"
+            .write(to: source, atomically: true, encoding: .utf8)
+        _ = try ToolRun.require("/usr/bin/clang", ["-dynamiclib", source.path(percentEncoded: false), "-o", library.path(percentEncoded: false)])
+        return library
+    }
+
+    /// The keys of the entitlements `app`'s signature carries whose value is `true`.
+    static func entitlements(of app: URL) throws -> Set<String> {
+        let shown = try ToolRun.require("/usr/bin/codesign", ["-d", "--entitlements", "-", "--xml", app.path(percentEncoded: false)])
+        let flags = try PropertyListDecoder().decode([String: Bool].self, from: Data(shown.standardOutput.utf8))
+        return Set(flags.filter(\.value).keys)
+    }
+
+    /// ES-S5's voice call from `bundle` to the aiortc peer: the account is signed in and shares a room with the peer
+    /// through an app-role host that then quits; the bundle, started with `FABRIC_SUITE_CALL`, calls the peer, which
+    /// answers by itself; once the app reports the call connected it quits and the peer's count of Fabric's audio frames
+    /// is read.
+    @MainActor
+    static func placeCall(from bundle: GuiAgentBundle, report: AppReport) async throws -> HardenedCall {
+        try await SystemScenario.with { scenario in
+            let host = try await scenario.launch(.app)
+            let account = try await scenario.signIn("hardened-caller", through: host)
+            let callee = try await MatrixCallPeer.start(account: try await scenario.instance.registerUser(prefix: "callee"), homeserver: scenario.instance.baseURL)
+            try await scenario.waitForDeviceKeys(of: account)
+            let room = try await callee.createRoom(inviting: account.user.userID)
+            try await scenario.join(room, as: account)
+            let marker = try await callee.sendText("call me", to: room)
+            try await scenario.waitForDecrypted([marker], account: account, through: host)
+            try await callee.startSync()
+            try await host.quit()
+            let root = try await AgentRoot.prepare(scenario.root, for: bundle)
+            defer { root.cleanUp() }
+            let app = try await AppBundleRig.open(
+                bundle, root: scenario.root, keychainRun: AgentRoot.keychainRun, report: report.file, environment: ["FABRIC_SUITE_CALL": room.rawValue])
+            defer { app.forceTerminate() }
+            _ = try await report.waitFor("callPhase", timeout: .seconds(120)) { (try? $0.decode(String.self, at: "phase")) == "connected" }
+            await AppBundleRig.quit(app)
+            let frames = try await callee.stats().decode(Int64.self, at: "audio_frames")
+            await callee.stop()
+            return HardenedCall(audioFrames: frames, phases: report.lines().compactMap { try? $0.decode(String.self, at: "phase") })
+        }
+    }
+}
+
+/// What the hardened bundle's call observed.
+struct HardenedCall: Sendable {
+    /// Fabric's audio frames the peer heard by the time the app quit.
+    let audioFrames: Int64
+    /// The call phases the app reported, in order.
+    let phases: [String]
+}

@@ -10,9 +10,9 @@ internal import AVKit
 /// guard case .decoded = await MediaPlaybackCheck.decode(ring) else { ... }
 /// guard case .playing = MediaPlaybackCheck.startPlaying(ring) else { ... }
 /// ```
-package enum MediaPlaybackCheck {
+nonisolated package enum MediaPlaybackCheck {
     /// Decodes every audio sample of `file` into linear PCM and answers how many frames came out.
-    package static func decode(_ file: URL) async -> MediaDecodeOutcome {
+    @concurrent package static func decode(_ file: URL) async -> MediaDecodeOutcome {
         let asset = AVURLAsset(url: file)
         let playable: Bool
         let tracks: [AVAssetTrack]
