@@ -611,6 +611,8 @@ struct SceneMessage: Sendable {
     let timestamp: Int64
     /// Its sender.
     var sender: UserId = AppScene.alice
+    /// Its state key, for a state event placed in the timeline (a member event).
+    var stateKey: String? = nil
 
     /// A text message from Alice.
     static func text(_ id: String, in room: RoomId, body: String, at timestamp: Int64) -> SceneMessage {
@@ -641,7 +643,8 @@ struct SceneMessage: Sendable {
 
     /// The batch form DC merges.
     func batchEvent() throws -> BatchEvent {
-        let json = #"{"event_id":"\#(id)","type":"\#(type)","sender":"\#(sender.rawValue)","origin_server_ts":\#(timestamp),"content":\#(content)}"#
+        let key = stateKey.map { #","state_key":"\#($0)""# } ?? ""
+        let json = #"{"event_id":"\#(id)","type":"\#(type)","sender":"\#(sender.rawValue)","origin_server_ts":\#(timestamp),"content":\#(content)\#(key)}"#
         guard case .valid(let event, let raw) = try AppScene.event(json, in: room) else {
             throw AppSceneError.undecodable(id)
         }

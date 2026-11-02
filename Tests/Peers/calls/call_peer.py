@@ -21,8 +21,14 @@ Two signalling transports:
 Requests arrive on standard input, answers and events leave on standard output (ES 1.13.2), logs go to
 standard error, and the peer exits when standard input closes.
 
-Call commands: configure, call, glare_invite, answer, reject, hangup, deliver, state, expect_video_frames,
-stats, shutdown.
+Renegotiation (``m.call.negotiate``): a received offer is answered with a negotiate answer unless its age reached its
+``lifetime`` (the spec's recipient rule), and ``negotiate`` sends an offer of the peer's own: an ICE restart, a hold or
+resume (``direction`` set on every transceiver, WebRTC's hold), or an upgrade (``add_video``); its answer arrives through
+``deliver`` like any event. ``state`` reports the negotiations answered and the directions of the remote description's
+media sections, so a test sees Fabric's hold, upgrade or share arrive.
+
+Call commands: configure, call, glare_invite, answer, reject, hangup, negotiate, deliver, state,
+expect_video_frames, stats, shutdown.
 """
 
 import argparse
@@ -143,6 +149,8 @@ class Call:
         self.frame_waiters = []
         self.consumers = []
         self.last_stats = None
+        self.negotiations_answered = 0
+        self.remote_directions = []
 
     def describe(self):
         return {
@@ -153,6 +161,8 @@ class Call:
             "phase": self.phase,
             "remote_party": self.remote_party,
             "end_reason": self.end_reason,
+            "negotiations_answered": self.negotiations_answered,
+            "remote_directions": self.remote_directions,
         }
 
 
@@ -239,6 +249,37 @@ class CallPeer:
             await self._end(call, "local_hangup")
             return call.describe()
 
+    async def cmd_negotiate(self, args):
+        """Sends an ``m.call.negotiate`` offer in the connected call: ``ice_restart`` asks for new ICE credentials,
+        ``direction`` (``sendonly``, ``inactive``, ``sendrecv``, ``recvonly``) is set on every transceiver first, as
+        WebRTC's hold does, and ``add_video`` adds a video track carrying the frame counter."""
+        async with self.lock:
+            call = self._current(args)
+            if call.pc is None or call.phase in ("new", "ringing", "ended"):
+                raise PeerError("bad_state", f"no established call (phase {call.phase})")
+            if args.get("add_video"):
+                call.pc.addTrack(CounterVideoTrack())
+            direction = args.get("direction")
+            if direction is not None:
+                if direction not in ("sendrecv", "sendonly", "recvonly", "inactive"):
+                    raise PeerError("bad_argument", f"unknown direction {direction!r}")
+                for transceiver in call.pc.getTransceivers():
+                    transceiver.direction = direction
+            if args.get("ice_restart"):
+                restart = getattr(call.pc, "restartIce", None)
+                if restart is None:
+                    raise PeerError("unsupported", "this aiortc cannot restart ICE")
+                restart()
+            offer = await call.pc.createOffer()
+            await call.pc.setLocalDescription(offer)
+            local = call.pc.localDescription
+            await self._send(
+                call,
+                "m.call.negotiate",
+                {"description": {"type": local.type, "sdp": local.sdp}, "lifetime": args.get("lifetime_ms", INVITE_LIFETIME_MS)},
+            )
+            return call.describe()
+
     async def cmd_deliver(self, args):
         await self.on_signal(args["room"], args["sender"], args["type"], args["content"], args.get("age_ms"))
         return {}
@@ -322,12 +363,18 @@ class CallPeer:
         elif event_type in ("m.call.hangup", "m.call.reject"):
             await self._end(call, content.get("reason", "user_hangup") if event_type == "m.call.hangup" else "rejected")
         elif event_type == "m.call.negotiate":
+            lifetime = content.get("lifetime", 0)
+            if age_ms is not None and age_ms >= lifetime:
+                LOG.info("ignoring an expired negotiation of call %s", call_id)
+                return
             remote = content["description"]
             await call.pc.setRemoteDescription(description(remote))
+            call.remote_directions = section_directions(remote["sdp"])
             if remote["type"] == "offer":
                 answer = await call.pc.createAnswer()
                 await call.pc.setLocalDescription(answer)
                 local = call.pc.localDescription
+                call.negotiations_answered += 1
                 await self._send(
                     call,
                     "m.call.negotiate",
@@ -563,6 +610,17 @@ class CallPeer:
 
 def description(value):
     return RTCSessionDescription(sdp=value["sdp"], type=value["type"])
+
+
+def section_directions(sdp):
+    """The media sections of ``sdp`` as ``kind:direction`` strings, in order (``sendrecv`` when a section names none)."""
+    sections = []
+    for line in sdp.splitlines():
+        if line.startswith("m="):
+            sections.append([line[2:].split(" ")[0], "sendrecv"])
+        elif sections and line in ("a=sendrecv", "a=sendonly", "a=recvonly", "a=inactive"):
+            sections[-1][1] = line[2:]
+    return [f"{kind}:{direction}" for kind, direction in sections]
 
 
 def random_token(length):

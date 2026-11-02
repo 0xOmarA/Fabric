@@ -50,6 +50,16 @@ package enum CallSessionPhase: Sendable, Equatable {
         }
     }
 
+    /// The negotiated controls the call window offers now (CR-W14-17 "Gating"): none before an answer is selected,
+    /// to a version 0 peer, or outside an established call; disabled while connecting or renegotiating.
+    package var controls: NegotiatedControls {
+        switch self {
+        case .connected(let party, _): party.controls(in: .connected)
+        case .connecting(let party, _), .renegotiating(let party, _): party.controls(in: .settling)
+        case .preparingInvite, .inviting, .incoming, .answering, .ended: .none
+        }
+    }
+
     /// Whether the phase holds this device's attention: everything but a presented invite and the end.
     ///
     /// The registry keeps at most one active session, so at most one session is ever connecting, connected or
@@ -210,50 +220,263 @@ package struct IncomingInvite: Sendable, Equatable {
     }
 }
 
-/// The other side of an established call.
+/// The other side of an established call, and what this device sends to it.
+///
+/// Everything a renegotiation changes lives here, so it survives the moves between `connected` and `renegotiating`:
+/// the local streams (a voice call's camera, a second stream added during the call), the hold state, the peer's
+/// streams and what its latest offer sends. The call's media kind is derived from those, never stored beside them:
+/// the call is a video call while either side negotiated sending video, camera or screen (CR-W14-17 (3)).
 package struct ConnectedParty: Sendable, Equatable {
     /// The remote user and party.
     package let remote: CallParty
     /// Whether this device placed or answered the call.
     package let role: CallRole
-    /// Voice or video.
-    package let media: CallMedia
+    /// The protocol generation of the call: `legacy` when the peer's invite or selected answer was version 0, which
+    /// has no `m.call.negotiate`, so such a call never restarts ICE, holds, upgrades or shares (R148, CR-W14-17).
+    package let level: CallProtocolLevel
     /// The media session.
     package let session: MediaSessionID
-    /// The stream this device sends.
-    package let stream: LocalStream
+    /// The call's own stream, described in the invite or answer; Turn On Camera in a voice call adds the camera to
+    /// it.
+    package private(set) var stream: LocalStream
+    /// The second stream added through `m.call.negotiate`: the camera's `m.usermedia` stream of a call placed by
+    /// sharing, or the video-only `m.screenshare` stream of a share during any other call (CR-W14-17 (1)).
+    package private(set) var added: LocalStream?
     /// Local mute settings.
-    package let mute: MuteSettings
+    package private(set) var mute: MuteSettings
+    /// Who holds the call.
+    package private(set) var hold: HoldState
     /// Whether the one ICE restart is still available.
-    package let restart: RestartBudget
+    package private(set) var restart: RestartBudget
     /// The peer's streams: fixed to `notDescribed` when its initial invite or selected answer had no
     /// `sdp_stream_metadata`, otherwise replaced by each later negotiation or metadata change of the peer.
-    package let remoteStreams: RemoteStreamDescription
+    package private(set) var remoteStreams: RemoteStreamDescription
+    /// What the peer's latest description sends: its video, and the audio sections a later hold offer is judged by.
+    package private(set) var remoteSends: RemoteSending
+    /// The parties of `m.call.reject` events the account's other devices sent for this call while this device had
+    /// answered: the caller selecting one of them means the user declined elsewhere (spec `m.call.reject`).
+    private(set) var rejectedElsewhere: [CallPartyID]
+
+    /// A party at the start of the call: nothing added, not held, the restart available unless the peer is version 0.
+    init(
+        remote: CallParty, role: CallRole, level: CallProtocolLevel, session: MediaSessionID, stream: LocalStream,
+        mute: MuteSettings, remoteStreams: RemoteStreamDescription, remoteSends: RemoteSending
+    ) {
+        self.remote = remote
+        self.role = role
+        self.level = level
+        self.session = session
+        self.stream = stream
+        added = nil
+        self.mute = mute
+        hold = .none
+        restart =
+            switch level {
+            case .current: .available
+            case .legacy: .spent
+            }
+        self.remoteStreams = remoteStreams
+        self.remoteSends = remoteSends
+        rejectedElsewhere = []
+    }
+
+    /// Voice or video: video while this device sends a camera or screen in any of its streams or the peer's latest
+    /// description sends video, so a negotiated upgrade or downgrade in either direction switches the layout.
+    package var media: CallMedia {
+        localVideo == .sent || remoteSends.video == .sent ? .video : .voice
+    }
+
+    /// Whether this device's streams carry a video track.
+    package var localVideo: TrackPresence {
+        stream.video == .sent || added?.video == .sent ? .sent : .absent
+    }
+
+    /// Whether a share started during the call is on: an added `m.screenshare` stream whose screen is not muted.
+    package var sharesDuringCall: Bool {
+        added?.purpose == .screenShare && mute.screen == .unmuted
+    }
 
     /// The party with `mute` replaced.
     func muting(_ mute: MuteSettings) -> ConnectedParty {
-        ConnectedParty(
-            remote: remote, role: role, media: media, session: session, stream: stream, mute: mute, restart: restart,
-            remoteStreams: remoteStreams)
+        var party = self
+        party.mute = mute
+        return party
     }
 
     /// The party with its restart spent.
     var restartSpent: ConnectedParty {
-        ConnectedParty(
-            remote: remote, role: role, media: media, session: session, stream: stream, mute: mute, restart: .spent,
-            remoteStreams: remoteStreams)
+        var party = self
+        party.restart = .spent
+        return party
     }
 
     /// The party with the peer's streams replaced.
     func describing(_ remoteStreams: RemoteStreamDescription) -> ConnectedParty {
-        ConnectedParty(
-            remote: remote, role: role, media: media, session: session, stream: stream, mute: mute, restart: restart,
-            remoteStreams: remoteStreams)
+        var party = self
+        party.remoteStreams = remoteStreams
+        return party
     }
 
-    /// The `sdp_stream_metadata` this device sends now.
+    /// The party with the call's own stream replaced (the camera added to or removed from a voice call's stream).
+    func streaming(_ stream: LocalStream) -> ConnectedParty {
+        var party = self
+        party.stream = stream
+        return party
+    }
+
+    /// The party with its second stream replaced.
+    func adding(_ added: LocalStream?) -> ConnectedParty {
+        var party = self
+        party.added = added
+        return party
+    }
+
+    /// The party with this device's side of the hold set or cleared.
+    func holdingLocally(_ held: Bool) -> ConnectedParty {
+        var party = self
+        party.hold = hold.settingLocal(held)
+        return party
+    }
+
+    /// The party after a remote offer: the peer's side of the hold and what it sends follow the offer's directions.
+    func offered(_ offer: SignallingPayload<SessionDescription>) -> ConnectedParty {
+        var party = self
+        party.hold = hold.settingRemote(offer.holds(negotiatedAudio: remoteSends.audioSections))
+        party.remoteSends = RemoteSending(offer)
+        return party
+    }
+
+    /// The party remembering that another device of the account rejected the call as `party`.
+    func rejected(elsewhereAs party: CallPartyID) -> ConnectedParty {
+        var copy = self
+        copy.rejectedElsewhere.append(party)
+        return copy
+    }
+
+    /// The `sdp_stream_metadata` this device sends now: the call's stream, then the added one.
     var described: [DescribedStream] {
-        [stream.described(mute)]
+        [stream.described(mute)] + (added.map { [$0.described(mute)] } ?? [])
+    }
+
+    /// Which negotiated controls the call offers in `phase` (CR-W14-17 "Gating"): none to a version 0 peer; Hold
+    /// and Resume in every other established call; Turn On Camera in a voice call, and in a call placed by sharing
+    /// whose peer describes its streams; sharing during a call not placed by sharing whose peer describes its
+    /// streams. A control is disabled while the call connects or renegotiates, and the camera and sharing also
+    /// while either side holds.
+    func controls(in stage: ControlStage) -> NegotiatedControls {
+        guard case .current = level else {
+            return .none
+        }
+        let described: Bool =
+            switch remoteStreams {
+            case .described: true
+            case .notDescribed: false
+            }
+        let camera: Bool =
+            switch stream.purpose {
+            case .userMedia: stream.video == .absent
+            case .screenShare: described && added == nil
+            }
+        let sharing = stream.purpose == .userMedia && described && (added == nil || added?.purpose == .screenShare)
+        let negotiable: ControlAvailability =
+            switch stage {
+            case .connected: .enabled
+            case .settling: .disabled
+            }
+        let unheld: ControlAvailability = hold == .none ? negotiable : .disabled
+        return NegotiatedControls(
+            hold: negotiable, camera: camera ? unheld : .absent, sharing: sharing ? unheld : .absent)
+    }
+}
+
+/// How far an established call is, as its controls read it.
+enum ControlStage: Sendable, Equatable {
+    /// Media flows and nothing is being negotiated.
+    case connected
+    /// The call is connecting or renegotiating.
+    case settling
+}
+
+/// The controls that renegotiate a call (CR-W14-17 (1) to (3)), as the call window offers them.
+package struct NegotiatedControls: Sendable, Equatable {
+    /// Hold Call and Resume Call.
+    package let hold: ControlAvailability
+    /// Turn On Camera: in a voice call, and in a call placed by sharing.
+    package let camera: ControlAvailability
+    /// Share My Screen and Stop Sharing during a call not placed by sharing.
+    package let sharing: ControlAvailability
+
+    /// Controls from their parts.
+    package init(hold: ControlAvailability, camera: ControlAvailability, sharing: ControlAvailability) {
+        self.hold = hold
+        self.camera = camera
+        self.sharing = sharing
+    }
+
+    /// No negotiated control: before an answer is selected, with a version 0 peer, and outside a call.
+    package static let none = NegotiatedControls(hold: .absent, camera: .absent, sharing: .absent)
+}
+
+/// Whether a control is offered (CR-W14-17 "Gating": a control whose fact is unknown or false is not drawn).
+package enum ControlAvailability: Sendable, Equatable {
+    /// Not drawn.
+    case absent
+    /// Drawn and disabled: the call is connecting, renegotiating or on hold.
+    case disabled
+    /// Drawn and enabled.
+    case enabled
+}
+
+/// Who holds a call (WebRTC's hold, `m.call.negotiate`).
+package enum HoldState: Sendable, Equatable {
+    /// Nobody.
+    case none
+    /// This device held the call.
+    case local
+    /// The peer held the call: its last offer turned its negotiated audio sections send-only or inactive.
+    case remote
+    /// Both sides hold; the peer's hold wins the label (CR-W14-17 (2)).
+    case both
+
+    /// Whether this device holds.
+    package var isLocal: Bool { self == .local || self == .both }
+
+    /// Whether the peer holds.
+    package var isRemote: Bool { self == .remote || self == .both }
+
+    /// The state with this device's side set.
+    func settingLocal(_ held: Bool) -> HoldState {
+        Self(local: held, remote: isRemote)
+    }
+
+    /// The state with the peer's side set.
+    func settingRemote(_ held: Bool) -> HoldState {
+        Self(local: isLocal, remote: held)
+    }
+
+    /// The state of both sides.
+    private init(local: Bool, remote: Bool) {
+        switch (local, remote) {
+        case (false, false): self = .none
+        case (true, false): self = .local
+        case (false, true): self = .remote
+        case (true, true): self = .both
+        }
+    }
+}
+
+/// What the peer's latest description sends, read from its SDP when it arrives.
+package struct RemoteSending: Sendable, Equatable {
+    /// Whether it sends video.
+    package let video: TrackPresence
+    /// The `a=mid` of its audio sections: the already negotiated audio a later hold offer turns send-only or
+    /// inactive.
+    let audioSections: Set<String>
+
+    /// What `description` sends.
+    init(_ description: SignallingPayload<SessionDescription>) {
+        video = description.offeredMedia == .video ? .sent : .absent
+        audioSections = description.audioSections
     }
 }
 
@@ -339,37 +562,94 @@ package enum IceLink: Sendable, Equatable {
     case interrupted(since: ClockReading)
 }
 
-/// An `m.call.negotiate` exchange in progress.
+/// An `m.call.negotiate` exchange in progress, started by this device or answered for the peer.
 package struct Negotiation: Sendable, Equatable {
-    /// When it began; it fails 15 s later without recovery.
+    /// Why this device renegotiates.
+    package let purpose: NegotiationPurpose
+    /// When it began: an ICE restart fails 15 s later without recovery, any other purpose when the 90 s lifetime of
+    /// the negotiate it sent has passed (spec `m.call.negotiate` `lifetime`).
     package let started: ClockReading
     /// How far it is.
     package let progress: NegotiationProgress
     /// The latest ICE connection state the engine reported.
     package let ice: IceConnectionState
-    /// The media state to return to.
+    /// The media state to return to; an interruption during a negotiation that is not a restart is kept in it, so
+    /// the recovery of `connected` goes on afterwards.
     package let media: MediaState
+    /// The caller of `CallSessionRegistry.change(_:in:)` waiting for the outcome, when the user asked for it.
+    let waiter: ChangeTicket?
+
+    /// A negotiation from its parts.
+    init(
+        purpose: NegotiationPurpose, started: ClockReading, progress: NegotiationProgress, ice: IceConnectionState,
+        media: MediaState, waiter: ChangeTicket?
+    ) {
+        self.purpose = purpose
+        self.started = started
+        self.progress = progress
+        self.ice = ice
+        self.media = media
+        self.waiter = waiter
+    }
+
+    /// The instant it fails: 15 s after an ICE restart began, the sent lifetime after any other began.
+    var deadline: ClockReading {
+        switch purpose {
+        case .iceRestart: started.advanced(by: CallSession.recoveryTimeout)
+        case .hold, .resume, .addVideo, .removeStream: started.advanced(by: CallSession.inviteLifetime)
+        }
+    }
 
     /// The negotiation with `progress` replaced.
     func advancing(to progress: NegotiationProgress) -> Negotiation {
-        Negotiation(started: started, progress: progress, ice: ice, media: media)
+        Negotiation(purpose: purpose, started: started, progress: progress, ice: ice, media: media, waiter: waiter)
     }
 
     /// The negotiation with `ice` replaced.
     func observing(_ ice: IceConnectionState) -> Negotiation {
-        Negotiation(started: started, progress: progress, ice: ice, media: media)
+        Negotiation(purpose: purpose, started: started, progress: progress, ice: ice, media: media, waiter: waiter)
     }
+
+    /// The negotiation with the media state to return to replaced.
+    func returning(to media: MediaState) -> Negotiation {
+        Negotiation(purpose: purpose, started: started, progress: progress, ice: ice, media: media, waiter: waiter)
+    }
+}
+
+/// Why this device sends an `m.call.negotiate` offer (spec: "media pause, hold/resume, ICE restarts and voice/video
+/// call up/downgrading").
+package enum NegotiationPurpose: Sendable, Equatable {
+    /// The one ICE restart after a network change or disconnection.
+    case iceRestart
+    /// Hold Call: every sender's track was replaced by none when it began.
+    case hold
+    /// Resume Call: the tracks were restored when it began; the call stays held until the answer.
+    case resume
+    /// Turn On Camera or a share during the call: a video track was added.
+    case addVideo(VideoAddition)
+    /// Stop Sharing during a call: the screen was muted and its sender removed; this stream leaves the description.
+    case removeStream(LocalStream)
+}
+
+/// Where an added video track goes.
+package enum VideoAddition: Sendable, Equatable {
+    /// The camera joins the call's own `m.usermedia` stream (Turn On Camera in a voice call).
+    case cameraInCallStream
+    /// A second stream: the camera's `m.usermedia` stream of a call placed by sharing, or an `m.screenshare` stream.
+    case secondStream(LocalStream)
 }
 
 /// How far a negotiation is.
 package enum NegotiationProgress: Sendable, Equatable {
-    /// The engine is creating the restart offer.
+    /// The engine is starting the capture of an added video track.
+    case preparingTrack
+    /// The engine is creating the offer.
     case makingOffer
     /// The offer was sent; waiting for the remote answer.
     case awaitingAnswer
     /// The engine is answering the remote side's offer (this device is polite).
     case answeringRemote
-    /// Both descriptions are applied; waiting for ICE to connect.
+    /// Both descriptions are applied; an ICE restart waits for ICE to connect.
     case applied
 }
 
@@ -389,9 +669,11 @@ package enum CallEndReason: Sendable, Equatable {
     case answeredElsewhere
     /// Another device of this user declined.
     case declinedElsewhere
-    /// ICE did not connect within 30 s.
+    /// The connection failed after media had been exchanged: a renegotiation or a spent restart did not recover
+    /// (spec `m.call.hangup` `ice_timeout`).
     case iceTimeout
-    /// ICE did not recover.
+    /// No media connection could be established: ICE failed or did not connect within 30 s while connecting (spec
+    /// `ice_failed`).
     case iceFailed
     /// The other side ended the call.
     case remoteHangup(RemoteEnd)

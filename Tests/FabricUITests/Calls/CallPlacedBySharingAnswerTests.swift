@@ -26,7 +26,9 @@ import Testing
             ownUser: CallIDs.user("me"), engine: engine, sender: SilentSender(), iceServers: NoIceServers(), time: .system)
         let devices = CallDeviceChoice(camera: Self.pinned)
         let room = CallIDs.room("shared")
-        await registry.receive(Self.invite(describing: answer.purposes), in: room, age: .unknown(.notReportedByServer))
+        await registry.receive(
+            Self.invite(describing: answer.purposes), in: room, age: .unknown(.notReportedByServer), sinceReceipt: .zero,
+            joinRule: .notPublic)
 
         // Act
         await RegistryCallActions(registry: registry, devices: devices).answer(in: room)

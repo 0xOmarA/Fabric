@@ -31,7 +31,7 @@ final class FakeEngine: CallMediaEngine {
         state.withLock { $0.finished }
     }
 
-    /// Makes the next `prepare`, `makeOffer`, `answer`, `accept` or `shareScreen` throw `failure`.
+    /// Makes the next `prepare`, `makeOffer`, `answer`, `accept`, `shareScreen` or `addVideo` throw `failure`.
     func failNext(_ failure: CallMediaFailure) {
         state.withLock { $0.failure = failure }
     }
@@ -147,6 +147,29 @@ final class FakeEngine: CallMediaEngine {
         }
     }
 
+    /// Records a hold or resume.
+    func setHold(_ session: MediaSessionID, _ change: HoldChange) async {
+        state.withLock { $0.operations.append(.setHold(session, change)) }
+    }
+
+    /// Records an added track, or throws the pending failure.
+    func addVideo(_ session: MediaSessionID, _ video: AddedVideo) async throws(CallMediaFailure) {
+        try state.withLock { state throws(CallMediaFailure) in
+            try state.consumeFailure(for: session)
+            state.operations.append(.addVideo(session, video))
+        }
+    }
+
+    /// Records a removed track.
+    func removeVideo(_ session: MediaSessionID, _ stream: MediaStreamID) async {
+        state.withLock { $0.operations.append(.removeVideo(session, stream)) }
+    }
+
+    /// Records a rollback.
+    func rollback(_ session: MediaSessionID) async {
+        state.withLock { $0.operations.append(.rollback(session)) }
+    }
+
     /// Records a stream description.
     func describeRemoteStreams(_ session: MediaSessionID, _ description: RemoteStreamDescription) async {
         state.withLock { $0.operations.append(.describeRemote(session, description)) }
@@ -192,6 +215,14 @@ enum EngineOperation: Sendable, Equatable {
     case describeRemote(MediaSessionID, RemoteStreamDescription)
     /// `shareScreen`.
     case shareScreen(MediaSessionID, ScreenShareSelection)
+    /// `setHold`.
+    case setHold(MediaSessionID, HoldChange)
+    /// `addVideo`.
+    case addVideo(MediaSessionID, AddedVideo)
+    /// `removeVideo`.
+    case removeVideo(MediaSessionID, MediaStreamID)
+    /// `rollback`.
+    case rollback(MediaSessionID)
     /// `end`.
     case end(MediaSessionID)
 }
