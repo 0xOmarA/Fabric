@@ -86,8 +86,8 @@ applies the rubric of section 5.6.
    servers only (Ava Chen, Ben Ortiz, `#design-review`, `example.org`).
 4. Nothing of Slack's ships: no logo, wordmark, icon, icon font, illustration,
    sound, Lato or Slack's display face. Type is SF Pro, SF Pro Rounded and SF
-   Mono. Symbols are SF Symbols plus the three custom symbols of 2.8 (Add
-   Reaction, slash commands, waiting for keys), built in the SF Symbols app
+   Mono. Symbols are SF Symbols plus the four custom symbols of 2.8 (the
+   emoji face, Add Reaction, slash commands, waiting for keys), built in the SF Symbols app
    from SF Symbols.
 5. Colour is matched to the real product, one appearance at a time. Light
    values come from Slack's light captures, dark values from Slack's dark
@@ -362,8 +362,8 @@ full.
     against colour literals outside `Design/`.
 19. **Fictional people, system assets.** Renders, mockups, the gallery and the
     design corpus show fictional people, rooms and servers only, and only SF
-    Pro, SF Pro Rounded, SF Mono, SF Symbols, the three custom symbols of 2.8
-    (Add Reaction, slash commands, waiting for keys), the app icon and user
+    Pro, SF Pro Rounded, SF Mono, SF Symbols, the four custom symbols of 2.8
+    (the emoji face, Add Reaction, slash commands, waiting for keys), the app icon and user
     content. No reference capture is tracked in the repository.
     Checked by 3.0's `imagesAreSystemSymbolsOrContent`, `SymbolAudit`,
     `fontsAreSystemFonts` (every font in a render's sidecar is SF Pro, SF Pro
@@ -412,7 +412,7 @@ is judged on them, light and dark.
 | G8 | Does every text use a type role of 2.2, heavy names over a plain body, with no Light weights and no all-caps? |
 | G9 | Do margins, gaps and row pitches match 2.3 to 2.5 within tolerance? |
 | G10 | Do avatars, names, bodies, times and blocks keep their columns and baselines, and do header edges align across the cards? |
-| G11 | Are all symbols SF Symbols or the three custom symbols of 2.8 (Add Reaction, slash commands, waiting for keys), monochrome on glass except the hover bar's emoji, matching the weight of the text beside them? |
+| G11 | Are all symbols SF Symbols or the four custom symbols of 2.8 (the emoji face, Add Reaction, slash commands, waiting for keys), monochrome on glass except the hover bar's emoji, matching the weight of the text beside them? |
 | G12 | Do light and dark have the same layout, each reading as Slack's own mode, with no dark-on-dark or light-on-light text? |
 | G13 | In the Increase Contrast and Reduce Transparency renders, are the edges and opaque fallbacks present and every text pair clearly legible? |
 | G14 | Are the words Slack's patterns for shared things and Fabric's for Matrix things (principle 7), in title case on buttons and menus and sentence case in sentences, with names instead of Matrix IDs? |
@@ -1092,7 +1092,7 @@ a role listed in section 2; lint L29 (BB 1.7, `docs/TESTING.md`; numbered L17 un
 | `FabricColor` | The colour roles of 2.6. Each is either a system colour alias (the AppKit colour itself, so vibrancy applies) or an `NSColor(name:dynamicProvider:)` that resolves with `appearance.bestMatch(from: [.accessibilityHighContrastDarkAqua, .accessibilityHighContrastAqua, .darkAqua, .aqua])`, high contrast first because a high-contrast appearance also descends from its standard one; views that hold `DisplayOptions` resolve with `DesignAppearance(_:contrast:)` (CR-W14-31). `ContrastRules` holds the text pairs of 2.6's contrast rules and the pairs C28 to C70 register. |
 | `FabricTheme` (new) | The theme as data: every role that 2.6 and 2.9.4 mark as a theme role (from [Dir 6.5] and 3.0: the field's base and glows, the inactive veil, the list wash and its opaque form, the list selection and its window-not-key pair, the list count pill, the rail's tile fills, badge and ring, and the tab underline), each with its four values. One theme ships, `FabricTheme.aubergine`, and `FabricTheme.current` returns it. No preference, menu item, Settings row or command chooses a theme. A later theme is a new value of this type and changes nothing else. |
 | `MonogramPalette` (new) | The eight monogram hues of 2.6 and C28's rule that picks one: FNV-1a (64-bit) over the UTF-8 bytes of the full Matrix ID as received (the user ID for a person, the room ID for a room or a space), its top three bits (Appendix C.1 item 3). Swift's seeded `Hasher` and `hashValue` are never used, because they change from one process to the next. `MonogramHue.index(for:)` in FabricPresentation computes it (C28). |
-| `FabricSymbol` | The symbol table of 2.8: role to SF Symbol name, point size, weight and rendering mode, and the three custom symbols. |
+| `FabricSymbol` | The symbol table of 2.8: role to SF Symbol name, point size, weight and rendering mode, and the four custom symbols. |
 | `FabricMotion` | The durations, delays and Reduce Motion substitutes of 2.10. |
 | `DisplayOptions` | The four accessibility display flags. Production reads `NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency`, `...IncreaseContrast`, `...ReduceMotion` and `...DifferentiateWithoutColor` and observes `NSWorkspace.accessibilityDisplayOptionsDidChangeNotification` (`DisplayOptionsSource.system()`). Tests and the render harness inject values (`DisplayOptionsSource.fixed(_:)`). Increase Contrast also selects Fabric's high-contrast colour values where Fabric resolves colours itself, since no offscreen appearance reports it (5.4). Only Fabric's own drawing reads it; system controls follow the real setting. |
 | `TranscriptScale` | The seven text-size steps (D36, revised for the 14 pt body): body 11, 12, 13, **14**, 17, 21 and 28 pt, the default the fourth, the factor body / 14 (0.79 to 2.0, so the top step reaches 200 percent, WCAG 1.4.4). Settings > General > Text size and View > Bigger (⌘+), Smaller (⌘−) and Actual Size set it. It scales the message rows of the conversation card, the right card, the Pins tab and the search preview, the composers, the inline editor, and the join and replacement bars (3.0). The rail, the list pane, the toolbar, the card headers, search results, menus, popovers, sheets and forms keep their sizes. |
@@ -2319,7 +2319,7 @@ documents have none; it would need an owner decision and a row in Settings > App
 ### 2.8 Symbols
 
 Every symbol is an SF Symbol from the system, configured with `NSImage.SymbolConfiguration(pointSize:weight:scale:)`
-at the size and weight given and the `.medium` scale. Fabric ships no icon images besides its app icon and the three
+at the size and weight given and the `.medium` scale. Fabric ships no icon images besides its app icon and the four
 custom symbols below, which are SF Symbols templates composed in the SF Symbols app from system symbols, with the
 standard weights and three scales, in `Design/Symbols.xcassets`. Nothing is taken from Slack's icon set. Sizes are the
 component's or surface's; the column repeats them so `SymbolAudit` can check each use.
@@ -2356,7 +2356,7 @@ component's or surface's; the column repeats them so `SymbolAudit` can check eac
 | Reply context | `arrowshape.turn.up.left` | the name row's "replied to …" (11), the composer's reply row (13) | `metaText` | [C52], [C56] |
 | Hover bar and message actions | `arrowshape.turn.up.left` (Reply), `text.bubble` (Reply in Thread), `arrowshape.turn.up.right` (Forward), `ellipsis` (More) | the hover bar (15) and the message menu (13.5) | template | [C51], [C65] |
 | Add Reaction | `fabric.face.smiling.badge.plus` (custom) | the hover bar (15), the Add Reaction pill (14, `metaText`), the message menu (13.5) | template | [C49], [C51] |
-| Emoji | `face.smiling.inverse` | the composer's Emoji tool (15); the picker's Smileys category (15) | template; on macOS 27 `face.smiling.inverse` draws the outline face and `face.smiling` a solid disc (rendered and compared 2026-10-28, as revision 2's 2.8 found) | [C50], [C55] |
+| Emoji | `fabric.face.smiling` (custom) | the composer's Emoji tool (15); the picker's Smileys category (15) | template; the outline face in every appearance. On macOS 27 the system's `face.smiling` draws the outline face in light and a solid disc in dark, and `face.smiling.inverse` the reverse (rendered in both appearances 2026-11-02; the 2026-10-28 comparison saw dark only), so neither keeps one shape across appearances (GL4, CR-W14-55) | [C50], [C55] |
 | Formatting toggle | `textformat` | the composer's Aa tool | 15 regular | [C55] |
 | Slash commands | `fabric.slash.square` (custom) | the composer's Commands tool | 15 regular | [C55]; 3.11 |
 | Send | `paperplane.fill` | the composer's Send | 15; white on `primaryGreen` while there is something to send, `placeholderText` otherwise | [C55] |
@@ -2395,16 +2395,18 @@ component's or surface's; the column repeats them so `SymbolAudit` can check eac
 | Store unavailable | `externaldrive.badge.exclamationmark` | the full-page state | 48 regular, `metaText` | [C38]; revision 2 |
 | Federated server | `globe` | the "On Server" chip of a server-only search hit | 9 regular | [C64] |
 | Search contexts | `number`, `lock`, `text.bubble`, `bubble.left` | a result card's context line: a room, "Thread in #room", a DM; a Mentions row's context | 12 regular, `metaText` | [C34], [C64] |
-| Picker categories | `clock`, `face.smiling.inverse`, `leaf`, `fork.knife`, `sportscourt`, `car`, `lightbulb`, `heart`, `flag`; each image pack shows its own image | the reaction picker's category strip | 15 regular, template | [C50] |
+| Picker categories | `clock`, `fabric.face.smiling`, `leaf`, `fork.knife`, `sportscourt`, `car`, `lightbulb`, `heart`, `flag`; each image pack shows its own image | the reaction picker's category strip | 15 regular, template | [C50] |
 | Opens the server's website | `arrow.up.forward.app`, trailing on the button | Settings buttons that open the account page [S24] | system button image | revision 2 [R] |
 | Contact addresses | `envelope`, `phone`, hierarchical | Settings > Accounts email and phone list | | revision 2 [R] |
 | Settings panes | `gearshape`, `at`, `bell.badge`, `hand.raised`, `photo.on.rectangle`, `video`, `internaldrive`, `ellipsis.circle`, `app.connected.to.app.below.fill` | the Settings toolbar (General, Accounts, Notifications, Privacy & Security, Media, Calls, Storage, Advanced, Agents) | system toolbar | revision 2 style; Privacy & Security changes from `lock.shield` to keep the padlock rule absolute |
 | Call controls | `mic.fill`, `mic.slash.fill`, `video.fill`, `video.slash.fill`, `rectangle.on.rectangle`, `ellipsis`, `xmark`, `phone.down.fill` | the call window and the call capsule (End in `systemRed`) | clear glass; template white | revision 2 |
 
-Custom symbols, the only three, each built from system symbols in the SF Symbols app:
+Custom symbols, the only four, each built from system symbols in the SF Symbols app and drawn with one shape in
+every appearance:
 
-- `fabric.face.smiling.badge.plus` (Add Reaction): `face.smiling.inverse` with a `plus` badge at its top trailing
-  corner, the plus at 50 percent of the face's size in bold, on a knockout.
+- `fabric.face.smiling` (Emoji): the outline face, `face.smiling` as macOS 27 draws it in light (CR-W14-55).
+- `fabric.face.smiling.badge.plus` (Add Reaction): the outline face of `fabric.face.smiling` with a `plus` badge at
+  its top trailing corner, the plus at 50 percent of the face's size in bold, on a knockout.
 - `fabric.slash.square` (slash commands): `square` with `line.diagonal` at 52 percent of its size, centred.
   (`square.slash` exists on this Mac but draws a "not allowed" square; rendered and rejected 2026-10-28.)
 - `fabric.shield.dotted` (waiting for keys): `shield`'s outline drawn as dots, the way `circle.dotted` draws a circle.
@@ -2438,7 +2440,7 @@ Rendering rules (LANG §9):
 
 Checks:
 
-- `SymbolAudit` (every render): every symbol image is in this table or is one of the three custom names, exists on
+- `SymbolAudit` (every render): every symbol image is in this table or is one of the four custom names, exists on
   this Mac, and has the table's size and weight within 0.5 pt and one weight step. All 148 system names in this table's second column
   resolved with `NSImage(systemSymbolName:accessibilityDescription:)` on this Mac on 2026-10-28.
 - `encryptionNeverUsesThePadlock` (3.14.1, part of `SymbolAudit`, every render): `lock` appears only at the
@@ -4045,8 +4047,8 @@ in the gallery of 5.3, or an item of the critic rubric (5.6).
   placement and interaction only. Features come from the Matrix
   specification and Fabric's documents. Nothing Slack-only is drawn: no
   workflows, apps, canvases, lists, Clips, reminders, scheduled send, saved
-  for later, huddle notes or Slack AI. Symbols are SF Symbols and 2.8's three
-  custom symbols (`fabric.face.smiling.badge.plus`, `fabric.slash.square`,
+  for later, huddle notes or Slack AI. Symbols are SF Symbols and 2.8's four
+  custom symbols (`fabric.face.smiling`, `fabric.face.smiling.badge.plus`, `fabric.slash.square`,
   `fabric.shield.dotted`); 2.8's table is the source for every name and
   size, and `SymbolAudit` resolves each.
 - Strings in quotation marks are Fabric's. Mockups and renders use the
@@ -5150,7 +5152,7 @@ C23) are listed at the end under "Carried to part 1", so none is lost.
   [C55]. The system draws its glass; Fabric sets nothing on it. 344 pt wide,
   up to 420 pt tall.
 - Category strip, 32 pt: 24 pt cells with 15 pt symbols: `clock` (Frequently
-  Used), `face.smiling.inverse`, `leaf`, `fork.knife`, `sportscourt`, `car`,
+  Used), `fabric.face.smiling`, `leaf`, `fork.knife`, `sportscourt`, `car`,
   `lightbulb`, `heart`, `flag`, then one 20 pt pack avatar per image pack
   with emoticon usage available in this conversation (`image_packs.md`). The
   active category carries a 2 pt `tabUnderline` bar. Clicking a cell scrolls
@@ -5547,8 +5549,8 @@ C23) are listed at the end under "Carried to part 1", so none is lost.
   14 pt Medium in `glassSecondary`, 8 pt from the glass's leading edge; the
   text from 10 pt after the circle to 8 pt before the first tool, one 21 pt
   line; the tools in 30 x 30 pt cells with no gap and 15 pt symbols in
-  `glassSecondary`: Aa (`textformat`), Emoji (`face.smiling.inverse`, which
-  draws the outline face on macOS 27, 2.8), Mention
+  `glassSecondary`: Aa (`textformat`), Emoji (the custom `fabric.face.smiling`,
+  the outline face in every appearance, 2.8), Mention
   (`at`), Commands (the custom symbol `fabric.slash.square`, built from
   `square` and `line.diagonal`); a 1 x 18 pt `hairline` 6 pt from the last
   tool and from Send; Send, a 40 x 28 pt capsule with `paperplane.fill` at
@@ -9937,7 +9939,7 @@ What changed from revision 2:
 | + | 28 pt circle in `glassFill`, `plus` 14 pt medium in `glassSecondary`; 8 pt from the glass's leading edge; vertically centred in the 44 pt row or the 40 pt tool row |
 | Text, one row | starts 10 pt after the + circle, ends 8 pt before the first tool; one 21 pt line, vertically centred |
 | Text, two rows | 12 pt from the glass's leading and trailing edges; top inset 12 pt, or 8 pt under the last fill row; 11 pt between the last text line and the tool row, or 8 pt above the chip band |
-| Tools | Aa (`textformat`), Emoji (`face.smiling.inverse`, the outline face of 2.8), Mention (`at`), Commands (custom symbol `fabric.slash.square`, built from `square` and `line.diagonal`), in that order; 30 x 30 pt cells with no gap, 15 pt symbols in `glassSecondary` |
+| Tools | Aa (`textformat`), Emoji (`fabric.face.smiling`, the outline face of 2.8), Mention (`at`), Commands (custom symbol `fabric.slash.square`, built from `square` and `line.diagonal`), in that order; 30 x 30 pt cells with no gap, 15 pt symbols in `glassSecondary` |
 | Hairline | 1 x 18 pt in `hairline`, 6 pt from the last tool and from Send |
 | Send | 40 x 28 pt capsule, `paperplane.fill` 15 pt; 8 pt from the glass's trailing edge |
 | Tool row (two rows) | 40 pt at the bottom of the glass: + on the leading side, the tools, hairline and Send on the trailing side, at the one-row positions |
@@ -18765,7 +18767,7 @@ Rules for every wave-14 package, in addition to PLAN §0 and `docs/TESTING.md`:
 - Slack's captures guide look, feel, layout and interaction only. A surface offers exactly the features the Matrix
   specification and Fabric's documents give it (1.4, 1.5); nothing on 1.6's list of Slack-only features (workflows,
   apps, canvases, lists, Clips, reminders, scheduled send, Slack AI, huddle notes) is drawn, stubbed or hinted at
-  (`FeatureAudit`). Public AppKit and SwiftUI API only. SF Symbols and 2.8's three custom symbols only, and never a
+  (`FeatureAudit`). Public AppKit and SwiftUI API only. SF Symbols and 2.8's four custom symbols only, and never a
   Slack asset.
 - Renders, mockups, fixtures and the gallery use only 5.2's fictional cast. Reference images stay in
   `.build/design-refs/slack/` (git-ignored): nothing copies them into the repository, and no text describes the real
@@ -19154,7 +19156,7 @@ pass or a fail with its numbers to the run's verdict file, and the captures go t
 | `CustomViewAudit` | every `NSView` subclass in the tree is AppKit's, SwiftUI's, another system framework's, one of 2.1's base views (`FieldView`, `ListFrostView`, `CardView`), a component of 2.11 (C28 to C70), or on a package's registered list with a reason; a class `LegacyStyle` lists is allowed until the package that removes it lands, and that list only shrinks | every render |
 | `ColourAudit` | every resolved colour maps to a role of 2.6 within ΔE 1 for the render's appearance, or belongs to an image; the red roles (`failure`, `destructive`, `destructiveFill`, `listFailure`) appear only on a failed send's glyph and line and on destructive controls, with one exception, the `otherUsersDevice` shield in `failure` (3.14.1); `newLine` only on the New line with its label (principle 5); theme roles appear only in the frame (field, band, rail, list pane, selection, badges, count pills, rail tile fills, rings) and, inside a card, only as the tab underline and the jump flash (principle 13); inside a glass subtree only label roles, 2.9.2's status tints and images (the hover bar's emoji) (2.9.7 rule 7); in dark, cards, rows, pills, code blocks, dividers, hover fills and notice bands resolve to neutral roles (`noticeSurfacesAreNeutralInDark`); the Settings window carries no theme colour outside its Appearance examples (`settingsCarriesNoThemeColourOutsideExamples`) | every render |
 | `shellRendersRoleValues` | in the production window in all four appearances, the field, rail, list pane, selection, cards, header and composer pixels sit within ΔE 1 of their 2.6 roles, sampled from the regions the sidecar names with text excluded (principle 12) | W14.3 |
-| `SymbolAudit` | every symbol in a view or a menu item is in 2.8's table or is one of its three custom symbols, exists on this Mac, and has the table's point size within 0.5 pt and its weight within one step; `encryptionNeverUsesThePadlock` (2.8, 3.14.1): `lock` only at the join-rule positions and never beside an encryption string, a shield-family symbol only on encryption, verification and device-trust roles and never at a join-rule position, and `lock.fill`, `lock.open`, `lock.shield`, `lock.slash` and `lock.circle.dotted` nowhere | every render and its menus |
+| `SymbolAudit` | every symbol in a view or a menu item is in 2.8's table or is one of its four custom symbols, exists on this Mac, and has the table's point size within 0.5 pt and its weight within one step; `encryptionNeverUsesThePadlock` (2.8, 3.14.1): `lock` only at the join-rule positions and never beside an encryption string, a shield-family symbol only on encryption, verification and device-trust roles and never at a join-rule position, and `lock.fill`, `lock.open`, `lock.shield`, `lock.slash` and `lock.circle.dotted` nowhere | every render and its menus |
 | `FeatureAudit` | no menu item title, control title, control label or symbol matches 1.4's exclusion table (the last column, with Fabric's own words allowed); every menu item maps to a row of 1.5's trace; `localizedStringsUseFabricWords` holds over the string catalogue | every render, the menu test, the string catalogue |
 | String table test | every string in the catalogue follows principle 7's pattern table (Slack's patterns for shared things, Fabric's words for Matrix things) and is in title case on buttons, menu items and section names and in sentence case in sentences; the toast strings equal [C70]'s list ("Link copied", "Copied", "Forwarded to …") and no other string reaches a toast (principles 7 and 17) | W14.1 unit tests |
 | `fontsAreSystemFonts` | every font in each render's sidecar and every `NSFont` in the window tree is SF Pro, SF Pro Rounded or SF Mono; no Lato and no Slack display face (principle 19) | every render |
@@ -19526,7 +19528,7 @@ Availability, in Fabric's terms (`Package.swift` sets macOS 26): 26.0 symbols ne
 | Lists | `NSOutlineView.style = .plain`, `backgroundColor = .clear`, `rowSizeStyle`, `effectiveRowSizeStyle`, `usesAutomaticRowHeights`, `floatsGroupRows`, `refusesFirstResponder`, `noteHeightOfRows(withIndexesChanged:)`, `rowActionsVisible`; delegate `outlineView(_:heightOfRowByItem:)`, `outlineView(_:rowViewForItem:)`; `NSTableViewDelegate.tableView(_:rowActionsForRow:edge:)`; `NSTableViewRowAction(style:title:handler:)` with `image` and `backgroundColor`; `NSTableRowView` overriding `drawSelection(in:)`, reading `isEmphasized` and `interiorBackgroundStyle`; `NSScrollView.drawsBackground`; `NSClipView.postsBoundsChangedNotifications`; `NSView.boundsDidChangeNotification`; `NSTrackingArea` with `[.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect]` | 10.x to 11.0 | 2.9.5, 3.4, [C34], [C40] |
 | Menus, popovers, alerts, controls | `NSMenu(title:)`, `presentationStyle = .palette`, `selectionMode`, `selectedItems`; `NSMenuItem.keyEquivalentModifierMask`, `image`, `preferredImageVisibility = .visible`, `subtitle`, `badge` (`NSMenuItemBadge(count:)`), `sectionHeader(title:)`, `.separator()`; `NSPopover.behavior = .transient`, `contentViewController`, `show(relativeTo:of:preferredEdge:)`; `NSAlert.showsSuppressionButton`, `addButton(withTitle:)`, `beginSheetModal(for:completionHandler:)`; `NSTextView`; `NSTextField(labelWithString:)`, `maximumNumberOfLines`, `lineBreakMode`, `placeholderAttributedString`, `focusRingType`, `toolTip`; `NSTokenField.tokenStyle = .rounded`; `NSProgressIndicator.style = .bar`; `NSSwitch`; `NSDatePicker.datePickerStyle`; `NSPopUpButton`; `NSOpenPanel`; `NSCursor.pointingHand`; `NSSharingServicePicker` | 10.x to 14.0; `preferredImageVisibility` 27.0 | [D54], [C50], [C65] to [C69], 3.29, 3.30 |
 | Accessibility and settings | `NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency`, `...IncreaseContrast`, `...ReduceMotion`, `...DifferentiateWithoutColor`; `NSWorkspace.accessibilityDisplayOptionsDidChangeNotification`; `NSWorkspace.icon(for:)`, `open(_:)`; `setAccessibilityRole(.tabGroup)`, `setAccessibilityLabel(_:)`, `setAccessibilityCustomActions(_:)` with `NSAccessibilityCustomAction(name:handler:)`; `NSAccessibility.post(element:notification: .layoutChanged)`; `registerForDraggedTypes(_:)` | 10.x to 11.0 | 2.1 `DisplayOptions`, 2.9.9, 3.0, 3.7.3 |
-| Type, colour, symbols | `NSFont.systemFont(ofSize:weight:)` with `.heavy`, `.bold`, `.semibold`; `monospacedSystemFont(ofSize:weight:)`; `monospacedDigitSystemFont(ofSize:weight:)`; `preferredFont(forTextStyle:)`; `NSFontDescriptor.withDesign(.rounded)`; `NSAttributedString.Key.tracking` and `.kern`; `NSColor(name:dynamicProvider:)`; `labelColor`, `secondaryLabelColor`, `tertiaryLabelColor`, `quaternaryLabelColor`, `separatorColor`, `textBackgroundColor`, `controlAccentColor`, `linkColor`, `placeholderTextColor`, `systemRed`, `systemGreen`, `systemBlue`, `systemIndigo`, `quaternarySystemFill`, `findHighlightColor`, `unemphasizedSelectedContentBackgroundColor`, `selectedContentBackgroundColor`; `NSImage(systemSymbolName:accessibilityDescription:)`, `withSymbolConfiguration(_:)`; `NSImage.SymbolConfiguration(pointSize:weight:scale:)`, `(paletteColors:)`, `(colorRenderingMode: .gradient)`, `applying(_:)`; `NSImage(symbolName:bundle:variableValue:)` for the three custom symbols | 10.x to 13.0; `tracking` 11.0; `colorRenderingMode` 26.0 | 2.1, 2.2, 2.6, 2.8 |
+| Type, colour, symbols | `NSFont.systemFont(ofSize:weight:)` with `.heavy`, `.bold`, `.semibold`; `monospacedSystemFont(ofSize:weight:)`; `monospacedDigitSystemFont(ofSize:weight:)`; `preferredFont(forTextStyle:)`; `NSFontDescriptor.withDesign(.rounded)`; `NSAttributedString.Key.tracking` and `.kern`; `NSColor(name:dynamicProvider:)`; `labelColor`, `secondaryLabelColor`, `tertiaryLabelColor`, `quaternaryLabelColor`, `separatorColor`, `textBackgroundColor`, `controlAccentColor`, `linkColor`, `placeholderTextColor`, `systemRed`, `systemGreen`, `systemBlue`, `systemIndigo`, `quaternarySystemFill`, `findHighlightColor`, `unemphasizedSelectedContentBackgroundColor`, `selectedContentBackgroundColor`; `NSImage(systemSymbolName:accessibilityDescription:)`, `withSymbolConfiguration(_:)`; `NSImage.SymbolConfiguration(pointSize:weight:scale:)`, `(paletteColors:)`, `(colorRenderingMode: .gradient)`, `applying(_:)`; `NSImage(symbolName:bundle:variableValue:)` for the four custom symbols | 10.x to 13.0; `tracking` 11.0; `colorRenderingMode` 26.0 | 2.1, 2.2, 2.6, 2.8 |
 | Layers and motion | `CAGradientLayer.type` (`.axial`, `.radial`) with a `mask`; `CAShapeLayer` with `NSBezierPath.cgPath`; `CALayer.shadowPath`, `animationKeys()`; `CASpringAnimation` (`mass`, `stiffness`, `damping`, `settlingDuration`); `CAKeyframeAnimation`; `CATransaction.setDisableActions(_:)`; `NSView.displayLink(target:selector:)` | 10.x to 14.0 | 2.9.6, 2.10, `MotionRecorder` |
 | Offscreen rendering | `cacheDisplay(in:to:)`; `CIContext.createCGImage(_:from:format:colorSpace:)` and `NSBitmapImageRep(cgImage:)` for the explicit sRGB bitmap (CR-W13-54), `representation(using: .png, properties:)`; `NSEvent.enterExitEvent(with:location:modifierFlags:timestamp:windowNumber:context:eventNumber:trackingNumber:userData:)` with `mouseEntered(with:)` | 10.x | 5.4 |
 | On-screen capture (tests only) | `SCShareableContent.excludingDesktopWindows(_:onScreenWindowsOnly:)`; `SCContentFilter(desktopIndependentWindow:)`; `SCStreamConfiguration` `width`, `height`; `SCScreenshotManager.captureImage(contentFilter:configuration:)` | 14.0 | 2.9.11 `GlassScreenCheck` |
@@ -19592,12 +19594,14 @@ SwiftUI `MeshGradient` (2.9.4 draws the field with Core Graphics instead), `Mate
   `NSImage(systemSymbolName:accessibilityDescription:)`, and so does every symbol named elsewhere in revision 3 and
   in DIR §14.
 - `shield.dotted` does not exist, which is why 2.8 draws the custom `fabric.shield.dotted` for a message waiting for
-  its keys. The three custom symbols (`fabric.face.smiling.badge.plus`, `fabric.slash.square`,
+  its keys. The four custom symbols (`fabric.face.smiling`, `fabric.face.smiling.badge.plus`, `fabric.slash.square`,
   `fabric.shield.dotted`) are not system symbols; they load from Fabric's asset catalogue through
-  `NSImage(symbolName:bundle:variableValue:)` (typechecked), and `SymbolAudit` checks them against 2.8's three
+  `NSImage(symbolName:bundle:variableValue:)` (typechecked), the app's own `Assets.car` in the bundle and FabricUI's
+  resource bundle beside a test runner (ES 1.12 step 4, CR-W14-55), and `SymbolAudit` checks them against 2.8's four
   custom names.
-- 2.8 records that on macOS 27 `face.smiling` draws the solid disc and `face.smiling.inverse` the outline face, and
-  which one each use takes.
+- On macOS 27 `face.smiling` draws the outline face in light and a solid disc in dark, and `face.smiling.inverse` the
+  reverse (rendered in both appearances 2026-11-02). 2.8 therefore draws the emoji face as the custom
+  `fabric.face.smiling` and builds Add Reaction from it, so both keep one shape in every appearance (CR-W14-55).
 - `SymbolAudit`'s `sdkNames` map keeps resolving revision 2's renamed names (`mic.fill` is `microphone.fill`) for the
   calls window.
 
