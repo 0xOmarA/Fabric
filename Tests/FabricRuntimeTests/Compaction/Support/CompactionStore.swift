@@ -934,6 +934,10 @@ enum KeptNamingRow: CaseIterable, Sendable {
     /// held in place), so a thread summary names only events that stay.
     static let outsideThreads: [KeptNamingRow] = allCases.filter { $0 != .threadSummaryLatest }
 
+    /// The rows an eviction keeps: a thread unread scope is not among them, because the eviction places no event, so the
+    /// unread recount of its transaction (DC 11.4) finds no thread at the scope's root and drops the scope.
+    static let keptThroughAnEviction: [KeptNamingRow] = outsideThreads.filter { $0 != .unreadRoot }
+
     /// The rows a forgotten room keeps once its history is gone: a thread unread scope is not among them, because the
     /// unread recount of the emptied timeline finds no thread and drops the scope.
     static let keptByAForgottenRoom: [KeptNamingRow] = allCases.filter { $0 != .unreadRoot }
