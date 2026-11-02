@@ -109,6 +109,12 @@ final class SilentHomeserver: RequestSender, TransferSender, ResponseByteSource,
         }
     }
 
+    /// The rooms whose state was read (`GET /rooms/{roomId}/state`, DC's repair and snapshot steps), one entry per
+    /// request, in the order they were sent; each waits like any other request.
+    var stateReads: [RoomId] {
+        state.withLock { $0.stateReads }
+    }
+
     /// The number of requests waiting now.
     var waiting: Int {
         state.withLock { $0.waiting.count }
@@ -160,6 +166,9 @@ final class SilentHomeserver: RequestSender, TransferSender, ResponseByteSource,
         if endpoint is GetRoomKeysVersionCurrent {
             state.withLock { $0.backupVersionReads += 1 }
             backupVersionAsked.notify()
+        }
+        if let stateRead = endpoint as? GetRoomState {
+            state.withLock { $0.stateReads.append(stateRead.roomId) }
         }
         if case .refusing = upgrade, let answer = try upgradeAnswer(to: endpoint, options: options) {
             return answer
@@ -449,6 +458,8 @@ private struct SilentState {
     var tokenOwnerReads = 0
     /// Every `/sync` start and end, in order.
     var syncTraffic: [SyncTraffic] = []
+    /// The room of every state read, in order.
+    var stateReads: [RoomId] = []
 
     /// A fresh ticket for a starting request of `kind`, a `/sync` recorded as started.
     mutating func issue(_ kind: SilentRequestKind) -> Int {
