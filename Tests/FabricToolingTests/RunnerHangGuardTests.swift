@@ -11,6 +11,10 @@ import Testing
 /// SwiftPM's test processes do and a pending-wait journal, then fires its watchdog with `SIGUSR1`, the alarm, and
 /// blocks for good. The injected interval is a day, so the watchdog's own clock never decides anything here: no test
 /// waits on real time.
+///
+/// The watchdog's progress rule is driven tick by tick (`TickingSwift`): its one-second alarm is replaced by ticks the
+/// stand-in sends (`FABRIC_WATCHDOG_TICKS`), each acknowledged with the number of ticks no test ended in, so the
+/// tests see the very tick the watchdog fires on.
 @Suite(.scratchDirectory)
 struct RunnerHangGuardTests {
     /// The Beta bundle's test, which ended before the hang.
@@ -97,6 +101,109 @@ struct RunnerHangGuardTests {
         // Assert
         #expect(run.status == 1)
         #expect(report.hang?.intervalSeconds == expected.seconds)
+    }
+}
+
+/// The watchdog's progress rule (run-17 package E-WATCHDOG): it fires when no test ends for its interval, not after
+/// its interval of total time. The stand-in `swift test` sends every tick itself (`TickingSwift`), so each test
+/// decides how many ticks pass and what the test processes wrote before each, and waits on no clock.
+@Suite(.scratchDirectory)
+struct RunnerWatchdogProgressTests {
+    /// A run whose test processes end a test (or a parameterized case) before every tick never trips the watchdog,
+    /// however many more ticks than its interval pass: each tick finds progress and starts the count again, and the
+    /// run ends on its own and passes.
+    @Test(arguments: ["testEnded", "testCaseEnded"])
+    func testEndingBeforeEveryTickKeepsTheWatchdogQuietPastItsInterval(kind: String) throws {
+        // Arrange
+        let repository = try RunnerStandIns.make()
+        defer { try? FileManager.default.removeItem(at: repository.scratch) }
+        let ticking = try TickingSwift(in: repository, ticks: 4, progress: kind, stream: .own, intervalTicks: 2)
+
+        // Act
+        let run = try Tooling.run(repository.runner, arguments: ["unit"], environment: ticking.environment)
+        let report = try HangReport.latest(in: repository)
+        let acknowledged = try repository.lines(of: ticking.log)
+
+        // Assert
+        #expect(run.status == 0)
+        #expect(acknowledged == ["idle 0", "idle 0", "idle 0", "idle 0"])
+        #expect(report.hang == nil)
+        #expect(!run.standardOutput.contains("HANG"))
+    }
+
+    /// Ticks after which no test ended fire the watchdog on exactly the interval's tick: a test that only started, an
+    /// end line still missing its newline, and an end in a stream folder that existed before the watchdog started
+    /// are no progress of this call.
+    @Test(arguments: [
+        NoProgress(kind: "testStarted", stream: .own), NoProgress(kind: "testEnded", stream: .unterminated),
+        NoProgress(kind: "testEnded", stream: .earlier),
+    ])
+    func ticksWithoutATestEndingFireTheWatchdogOnTheIntervalsTick(noProgress: NoProgress) throws {
+        // Arrange
+        let repository = try RunnerStandIns.make()
+        defer { try? FileManager.default.removeItem(at: repository.scratch) }
+        let ticking = try TickingSwift(
+            in: repository, ticks: 5, progress: noProgress.kind, stream: noProgress.stream, intervalTicks: 3)
+
+        // Act
+        let run = try Tooling.run(repository.runner, arguments: ["unit"], environment: ticking.environment)
+        let report = try HangReport.latest(in: repository)
+        let acknowledged = try repository.lines(of: ticking.log)
+
+        // Assert
+        #expect(run.status == 1)
+        #expect(acknowledged == ["idle 1", "idle 2", "idle 3"])
+        #expect(report.hang?.intervalSeconds == 3)
+        #expect(report.hang?.stoppedWith == "SIGTERM")
+    }
+}
+
+/// Where the stand-in writes the event it appends before each tick (`FAKE_SWIFT_TICK_STREAM`).
+enum TickStream: String, Sendable {
+    /// A `swiftpm-test-output-*` folder the test process makes, one complete line per event.
+    case own
+    /// The same folder, each event without its newline, as a line still being written.
+    case unterminated
+    /// A `swiftpm-test-output-*` folder the run's `swift build` made, before the watchdog started.
+    case earlier
+}
+
+/// An event before each tick that is no progress of the watchdog's call.
+struct NoProgress: Sendable, CustomTestStringConvertible {
+    /// The event's kind.
+    let kind: String
+    /// Where it goes.
+    let stream: TickStream
+
+    /// The kind and the stream, for the case's name.
+    var testDescription: String { "\(kind) in \(stream.rawValue)" }
+}
+
+/// The stand-in environment of a run whose `swift test` sends its watchdog's ticks itself: the tick FIFO the
+/// watchdog acknowledges each tick on, the log of those acknowledgements, and what the stand-in appends before each
+/// tick.
+struct TickingSwift {
+    /// The runner's environment.
+    let environment: [String: String]
+    /// The watchdog's acknowledgements, one `idle <ticks without progress>` line per tick.
+    let log: URL
+
+    /// Makes the FIFO in the repository's scratch folder; `ticks` is how many ticks the stand-in sends, appending one
+    /// `progress` event into `stream` before each, and `intervalTicks` the watchdog's interval, counted in ticks. The
+    /// grace is a day, so a stop the watchdog makes is the SIGTERM alone.
+    init(in repository: RunnerStandIns, ticks: Int, progress: String, stream: TickStream, intervalTicks: Int) throws {
+        let fifo = repository.scratch.appending(path: "watchdog-ticks.fifo")
+        let made = try Tooling.run(URL(filePath: "/usr/bin/mkfifo"), arguments: [fifo.path(percentEncoded: false)])
+        guard made.status == 0 else {
+            throw ToolingError.scratchSetupFailed("mkfifo: \(made.standardError)")
+        }
+        log = repository.scratch.appending(path: "ticks.log")
+        environment = repository.environment.merging([
+            "FABRIC_WATCHDOG_TICKS": fifo.path(percentEncoded: false), "TICK_LOG": log.path(percentEncoded: false),
+            "FAKE_SWIFT_TICKS": String(ticks), "FAKE_SWIFT_TICK_PROGRESS": progress,
+            "FAKE_SWIFT_TICK_STREAM": stream.rawValue, "FABRIC_WATCHDOG_SECONDS": String(intervalTicks),
+            "FABRIC_WATCHDOG_GRACE_SECONDS": "86400",
+        ]) { _, new in new }
     }
 }
 

@@ -43,6 +43,13 @@ import Foundation
 /// of `FAKE_SWIFT_HANG_WAITS` to the runner's `FABRIC_PENDING_WAITS`, ignores `SIGTERM` when the value is
 /// `ignoring-term`, fires its parent watchdog with `SIGUSR1` (the alarm, so no test waits for a clock) and then blocks
 /// for good opening the FIFO `FAKE_SWIFT_HANG_BLOCK`, which nothing ever writes.
+///
+/// With `FAKE_SWIFT_TICKS` set to a count, `swift test` drives its watchdog's ticks (the watchdog's
+/// `FABRIC_WATCHDOG_TICKS` FIFO): before each tick it appends one event of the kind `FAKE_SWIFT_TICK_PROGRESS` to a
+/// per-bundle stream, sends its parent watchdog `SIGALRM`, reads the watchdog's acknowledgement from the FIFO and
+/// appends it to `TICK_LOG`, then carries on as an ordinary `swift test`. `FAKE_SWIFT_TICK_STREAM` says where the
+/// events go: `own`, a `swiftpm-test-output-*` folder it makes; `unterminated`, the same without a line's newline;
+/// `earlier`, a folder the run's `swift build` made, so it existed before the watchdog started.
 struct RunnerStandIns {
     /// Scratch folder removed by the caller.
     let scratch: URL
@@ -196,6 +203,23 @@ struct RunnerStandIns {
                 mkdir -p "$FABRIC_RUN_DIR/platform/FabricPlatformTest.app/Contents"
                 printf 'app.fabric.mac.platformtest\\t%s\\n' "$FABRIC_RUN_DIR/platform/FabricPlatformTest.app" \
                     >> "$LAUNCH_SERVICES_DATABASE"
+            fi
+            if [[ "$1" == build && "${FAKE_SWIFT_TICK_STREAM-}" == earlier ]]; then
+                mkdir -p "$TMPDIR/swiftpm-test-output-earlier"
+            fi
+            if [[ "$1" == test && -n "${FAKE_SWIFT_TICKS-}" ]]; then
+                folder="$TMPDIR/swiftpm-test-output-.standin"
+                [[ "$FAKE_SWIFT_TICK_STREAM" == earlier ]] && folder="$TMPDIR/swiftpm-test-output-earlier"
+                mkdir -p "$folder"
+                end=$'\n'
+                [[ "$FAKE_SWIFT_TICK_STREAM" == unterminated ]] && end=""
+                for tick in $(seq 1 "$FAKE_SWIFT_TICKS"); do
+                    printf '{"kind":"event","payload":{"instant":{"absolute":%s},"kind":"%s","messages":[]},"version":"6.4.0"}%s' \
+                        "$tick" "$FAKE_SWIFT_TICK_PROGRESS" "$end" >> "$folder/event-stream-0-RecorderAlphaTests.jsonl"
+                    kill -ALRM "$PPID"
+                    read -r acknowledgement < "$FABRIC_WATCHDOG_TICKS"
+                    echo "$acknowledgement" >> "$TICK_LOG"
+                done
             fi
             if [[ "$1" == test && -n "${FAKE_SWIFT_HANGS-}" ]]; then
                 echo "$$" >> "$HANG_LOG"

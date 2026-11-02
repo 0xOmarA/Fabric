@@ -140,7 +140,8 @@
 #
 # Environment overrides: FABRIC_TUWUNEL, FABRIC_PYTHON, FABRIC_MAX_SERVERS, FABRIC_KEEP_RUN_DIRS=1, FABRIC_SCRATCH_PATH,
 # FABRIC_WATCHDOG_SECONDS and FABRIC_WATCHDOG_GRACE_SECONDS (whole seconds, the interval at least 1),
-# FABRIC_LSREGISTER (LaunchServices' lsregister, replaced only by the runner's own tests).
+# FABRIC_LSREGISTER (LaunchServices' lsregister, replaced only by the runner's own tests), FABRIC_WATCHDOG_TICKS (the
+# watchdog's tick FIFO, set only by the runner's own tests; see `WATCHDOG`).
 # Refused: FABRIC_PROXY_PROFILE. A whole suite never runs under one fault-proxy profile; a test whose behaviour depends
 # on a server quirk names its profiles as cases of its own (docs/TESTING.md, PLAN section 0), so a run with the
 # variable set is refused before anything starts rather than run under a profile its tests no longer expect.
@@ -959,7 +960,11 @@ ADMIT_SERIAL_REPETITIONS=3
 # STREAM HANG -- COMMAND... runs COMMAND as its child and exits with the child's status (128 + the signal for one a
 # signal ended), or with 124 after it stopped the child. Progress is a `testEnded` or `testCaseEnded` event in a test
 # process's own stream (SwiftPM's `swiftpm-test-output-*/event-stream-<n>-<bundle>.jsonl` folders in TMPDIR that
-# appeared after the start) or in STREAM; a one-second SIGALRM tick reads what was appended since the last tick.
+# appeared after the start) or in STREAM; a one-second SIGALRM tick reads the complete lines appended since the last
+# tick. With FABRIC_WATCHDOG_TICKS naming a FIFO (the runner's own tests only) there is no one-second alarm: each tick
+# is a SIGALRM the test's stand-in sends, and the watchdog acknowledges it by writing `idle <ticks without progress>`
+# to the FIFO, which the stand-in reads before its next tick, since signals sent back to back coalesce. The interval
+# then counts those ticks, so a test drives the watchdog through any number of them without waiting on a clock.
 # SwiftPM starts each test process in a process group of its own, so the watchdog signals the process tree under its
 # child (from `ps`), not a group. A SIGTERM, SIGINT or SIGHUP to the watchdog (a cancelled run) goes on to that tree.
 WATCHDOG_SECONDS="${FABRIC_WATCHDOG_SECONDS:-300}"
@@ -1010,8 +1015,10 @@ for my $signal (qw(ALRM USR1 TERM INT HUP)) { $SIG{$signal} = sub { $flag{$signa
 my $child = fork();
 die "watchdog: cannot fork: $!\n" unless defined $child;
 if ($child == 0) { exec { $command[0] } @command or do { print STDERR "watchdog: cannot run $command[0]: $!\n"; POSIX::_exit(127); }; }
+my $ticks = $ENV{FABRIC_WATCHDOG_TICKS} // "";
+sub acknowledge { my ($idle) = @_; open(my $fh, ">", $ticks) or die "watchdog: cannot open $ticks: $!\n"; print $fh "idle $idle\n"; close($fh); }
 my $idle = 0;
-alarm 1;
+alarm 1 unless length $ticks;
 while (1) {
     my $reaped = eval { $waiting = 1; die "woke\n" if %flag; my $done = waitpid($child, 0); $waiting = 0; $done; };
     $waiting = 0;
@@ -1020,7 +1027,7 @@ while (1) {
     if (delete $flag{ALRM}) {
         $idle = ended_since_last_look() > 0 ? 0 : $idle + 1;
         $flag{USR1} = 1 if $idle >= $interval;
-        alarm 1;
+        if (length $ticks) { acknowledge($idle); } else { alarm 1; }
     }
     last if $flag{USR1};
 }
