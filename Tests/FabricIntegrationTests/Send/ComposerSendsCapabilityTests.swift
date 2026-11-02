@@ -1,6 +1,7 @@
 import FabricAPI
 import FabricAppRole
 import FabricCore
+import FabricE2EE
 import FabricJSON
 import FabricPresentation
 import FabricProtocol
@@ -133,6 +134,45 @@ struct ComposerSendsCapabilityTests {
         }
     }
 
+    /// A sticker and a location sent through the production path into an encrypted room reach the server only as
+    /// `m.room.encrypted`, and the account's own store decrypts them to an `m.sticker` event and an `m.location` message.
+    @Test func stickerAndLocationInAnEncryptedRoomGoEncrypted() async throws {
+        try await AppSurfaceScenario.with(InstanceVariant(suite: "a95-encrypted"), user: "alice") { scenario in
+            // Arrange
+            let room = try await Self.room(of: scenario, inviting: [])
+            try await Self.encrypt(room, scenario: scenario)
+            let account = scenario.user.userID
+            try await Self.untilStored(scenario.surface, "the room's encryption") { snapshot throws(StoreFailure) -> Bool? in
+                if case .encrypted = try RoomFacts(account: account).encryption(of: room, in: snapshot) { true } else { nil }
+            }
+            let image = ImagePackImage(shortcode: "wave", url: try MxcUri("mxc://fabric.test/wave"), body: "Waving hand")
+            let stickers = StickerSends(sends: scenario.surface.sends, fallback: RootThreadFallback(), capabilities: LiveCapabilities(.member))
+            let source = FixedLocationSource(.fix(LocationFix(latitude: 48.137_154, longitude: 11.576_124, altitude: .unknown, accuracy: 12)))
+            let locations = LocationSends(
+                sends: scenario.surface.sends, source: source, fallback: RootThreadFallback(), capabilities: LiveCapabilities(.member))
+
+            // Act
+            let stickerOutcome = await stickers.send(image, in: room, placement: .main)
+            let sticker = try await Self.untilDelivered(scenario, in: room)
+            let locationOutcome = await locations.send(in: room, placement: .main)
+            let location = try await Self.untilDelivered(scenario, in: room, excluding: [sticker])
+            let served = [try await Self.event(sticker, in: room, scenario: scenario).type, try await Self.event(location, in: room, scenario: scenario).type]
+            let decrypted = try await Self.untilStored(scenario.surface, "both decryptions") { snapshot throws(StoreFailure) -> [String]? in
+                guard let stickerType = try Self.decryptedKind(of: sticker, in: snapshot), let locationType = try Self.decryptedKind(of: location, in: snapshot)
+                else {
+                    return nil
+                }
+                return [stickerType, locationType]
+            }
+
+            // Assert
+            #expect(stickerOutcome == .sent)
+            #expect(locationOutcome == .sent)
+            #expect(served == ["m.room.encrypted", "m.room.encrypted"])
+            #expect(decrypted == ["m.sticker", "m.room.message m.location"])
+        }
+    }
+
     /// A pill of Bob notifies Bob: his `/notifications` lists the event as a highlight (`.m.rule.is_user_mention`).
     @Test func mentionOfBobIsAHighlightInBobsNotifications() async throws {
         try await AppSurfaceScenario.with(InstanceVariant(suite: "a97-highlight"), user: "alice") { scenario in
@@ -188,14 +228,44 @@ struct ComposerSendsCapabilityTests {
         }
     }
 
-    /// The event of this device's one send in `room`, once the server answered it or its remote echo was stored.
-    static func untilDelivered(_ scenario: AppSurfaceScenario, in room: RoomId) async throws -> EventId {
+    /// The event of this device's one send in `room` that is not among `excluding`, once the server answered it or its
+    /// remote echo was stored.
+    static func untilDelivered(_ scenario: AppSurfaceScenario, in room: RoomId, excluding: Set<EventId> = []) async throws -> EventId {
         try await untilStored(scenario.surface, "the delivered send") { snapshot throws(StoreFailure) -> EventId? in
-            guard case .interned(let nid) = try snapshot.lookup(room), let event = try snapshot.query(DeliveredInRoomQuery.events, nid.value).first else {
+            guard case .interned(let nid) = try snapshot.lookup(room) else {
                 return nil
             }
-            return try snapshot.identifier(of: event).interned
+            for delivered in try snapshot.query(DeliveredInRoomQuery.events, nid.value) {
+                if let event = try snapshot.identifier(of: delivered).interned, !excluding.contains(event) {
+                    return event
+                }
+            }
+            return nil
         }
+    }
+
+    /// Turns encryption on in `room` as the account's other client, with the spec's Megolm algorithm.
+    static func encrypt(_ room: RoomId, scenario: AppSurfaceScenario) async throws {
+        let path = "/_matrix/client/v3/rooms/\(segment(room.rawValue))/state/m.room.encryption/"
+        _ = try await scenario.instance.request(
+            RawAdminRequest(method: .put, path: path, body: ["algorithm": "m.megolm.v1.aes-sha2"]), as: scenario.user
+        ).requiring(status: 200..<300, path: "encryption")
+    }
+
+    /// The type of `event` as the store decrypted it, with the `msgtype` of a message; `nil` until EI stored a
+    /// decryption.
+    nonisolated static func decryptedKind(of event: EventId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> String? {
+        guard case .interned(let reference) = try snapshot.lookup(event),
+            case .decrypted(let decrypted) = try DecryptedPayloadReader().read(reference.nid, in: snapshot),
+            let contents = try? decrypted.payload.contents()
+        else {
+            return nil
+        }
+        let type = contents.type.rawValue
+        guard type == "m.room.message", let msgtype = try? contents.content.document().root.decode(String.self, at: "msgtype") else {
+            return type
+        }
+        return type + " " + msgtype
     }
 
     /// The first value `read` finds, read now and after each of the account's commits.
