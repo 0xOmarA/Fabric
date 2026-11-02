@@ -44,10 +44,13 @@ struct SchemaFixture {
         return fixture
     }
 
-    /// Acquires the store as `role` and builds its writer.
-    func writer(role: ProcessRole = .app, build: BuildNumber = BuildIdentity.buildNumber) async throws -> FencedWriter {
+    /// Acquires the store as `role` and builds its writer, whose background checkpointing is `checkpoints` (a crash
+    /// world passes `.manual`, so nothing writes the files between its boundaries).
+    func writer(
+        role: ProcessRole = .app, build: BuildNumber = BuildIdentity.buildNumber, checkpoints: CheckpointPolicy = .standard
+    ) async throws -> FencedWriter {
         let lease = try await FileLeaseAcquirer(modules: modules, build: build).acquire(store, as: role, wait: .immediate)
-        return try FencedWriter(store: store, lease: lease, registry: .empty, sealing: keys, feed: ChangeFeed())
+        return try FencedWriter(store: store, lease: lease, registry: .empty, sealing: keys, feed: ChangeFeed(), checkpoints: checkpoints)
     }
 
     /// A reader pool on the store.

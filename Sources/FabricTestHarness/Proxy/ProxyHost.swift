@@ -54,12 +54,13 @@ package final class ProxyHost: Sendable {
         try await SharedProxyHost.instance.host()
     }
 
-    /// Opens a listener in front of `upstream` whose delays wait on `clock` and whose log holds the last `logLimit`
-    /// requests, on `port` (an ephemeral port when `nil`, the only reason a caller gives one being an address a server
-    /// must advertise before the listener exists). A listener `owner`ed by a tenant refuses other tenants' tokens.
+    /// Opens a listener in front of `upstream` whose delays wait on `clock`, whose log holds the last `logLimit`
+    /// requests and whose `/sync` long polls end as `longPoll` says, on `port` (an ephemeral port when `nil`, the only
+    /// reason a caller gives one being an address a server must advertise before the listener exists). A listener
+    /// `owner`ed by a tenant refuses other tenants' tokens.
     package func open(
         upstream: URL, clock: ProxyClock, port: UInt16? = nil, logLimit: Int = FaultProxy.defaultLogLimit,
-        owner: ListenerOwner = .unowned
+        owner: ListenerOwner = .unowned, longPoll: LongPollMode = .upstream
     ) async throws(HarnessFailure) -> FaultProxy {
         var arguments: JSONObject = [
             "upstream": .string(upstream.absoluteString), "clock": .string(clock.rawValue),
@@ -67,6 +68,15 @@ package final class ProxyHost: Sendable {
         ]
         if let port {
             arguments["port"] = .number(JSONNumber(Int(port)))
+        }
+        switch longPoll {
+        case .upstream:
+            arguments["long_poll"] = "upstream"
+        case .virtual:
+            arguments["long_poll"] = "virtual"
+        case .realLongPoll(let reason):
+            arguments["long_poll"] = "real"
+            arguments["long_poll_reason"] = .string(reason)
         }
         switch owner {
         case .unowned:
@@ -77,12 +87,19 @@ package final class ProxyHost: Sendable {
         }
         let result = try await peer.send("open_listener", .object(arguments))
         let opened = try Self.decoded("open_listener result") { () throws(JSONDecodingError) -> OpenedListener in
-            OpenedListener(listener: try result.decode(Int.self, at: "listener"), port: try result.decode(Int.self, at: "port"))
+            OpenedListener(
+                listener: try result.decode(Int.self, at: "listener"), port: try result.decode(Int.self, at: "port"),
+                clock: try result.decode(String.self, at: "clock"))
         }
         guard let url = URL(string: "http://127.0.0.1:\(opened.port)") else {
             throw .malformed(what: "open_listener result", reason: "port \(opened.port) does not form a URL")
         }
-        return FaultProxy(url: url, clock: clock, host: self, listener: ProxyListenerID(rawValue: opened.listener))
+        /* The handle carries the clock the listener reports, not the one asked for, so a proxy that opened another
+           clock than requested shows in `FaultProxy.clock`. */
+        guard let reported = ProxyClock(rawValue: opened.clock) else {
+            throw .malformed(what: "open_listener result", reason: "unknown clock \(opened.clock)")
+        }
+        return FaultProxy(url: url, clock: reported, host: self, listener: ProxyListenerID(rawValue: opened.listener))
     }
 
     /// Declares `tokens` the access tokens of the tenant tagged `tag`: a listener another tenant owns answers a request
@@ -133,6 +150,8 @@ package final class ProxyHost: Sendable {
         let listener: Int
         /// The port it listens on.
         let port: Int
+        /// The clock it reports it waits on.
+        let clock: String
     }
 }
 

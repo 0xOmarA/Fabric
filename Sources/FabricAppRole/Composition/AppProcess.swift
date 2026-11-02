@@ -49,7 +49,7 @@ nonisolated package struct AppProcess: Sendable {
     package let restrictions: RestrictionBoard
     /// The runtime's restriction reports, subscribed before the runtime runs, which the composition hands to the board
     /// (`followRestrictions()`) while the runtime runs.
-    private let restrictionSignals: AsyncStream<AccountRestrictionSignal>
+    private let restrictionSignals: TrackedStream<AccountRestrictionSignal>
 
     /// Opens the process-long parts of `system` and builds the runtime over them.
     package static func open(_ system: AppSystem) async throws(AppCompositionFailure) -> AppProcess {

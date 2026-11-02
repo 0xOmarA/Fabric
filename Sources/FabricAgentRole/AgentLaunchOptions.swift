@@ -2,14 +2,18 @@ package import FabricAccount
 package import FabricCore
 package import Foundation
 
-/// The test-suite settings the agent role honours after dispatch (backbone 1.4.1 "Test-suite arguments"), read only in
-/// a bundle that `scripts/bundle.sh` assembled for a test suite (its `Info.plist` carries `FabricTestSuite`); a
-/// production bundle ignores every one of them and runs on its channel's data root, Keychain namespace and the system
-/// clocks.
+/// The agent role's launch settings: the clocks the composition root chose, and the test-suite settings the role
+/// honours after dispatch (backbone 1.4.1 "Test-suite arguments"), read only in a bundle that `scripts/bundle.sh`
+/// assembled for a test suite (its `Info.plist` carries `FabricTestSuite`); a production bundle ignores every one of
+/// them and runs on its channel's data root and Keychain namespace.
+///
+/// The clocks are never an environment setting: `AgentRole` passes `TimeSource.system`, and a test that composes the
+/// role's parts passes a manual source it advances (docs/TESTING.md rule 2), so every timer of the role (the safety
+/// pass, the activation relay's retention, the startup bounds, the coordinator's and custodian's deadlines, the stop
+/// bound) runs on the one `time` given here.
 ///
 /// | Environment value | Effect |
 /// |-------------------|--------|
-/// | `FABRIC_TIMING=accelerated` | the runtime's clocks run 1,000 times faster (PN-S28b: the 5-minute safety pass every 300 ms) |
 /// | `FABRIC_DATA_ROOT=<folder>` | the data root and cache root of the run, so a suite never touches the owner's channel root |
 /// | `FABRIC_KEYCHAIN_RUN=<id>` | the Keychain namespace `app.fabric.test.<id>` (EI 4.2), so a suite's items never mix with the channel's |
 /// | `FABRIC_DATA_JOB=footprint` | every account registers the fixture data migration `SuiteFootprintMigration` (DC `agentRunsDataJobWithinFootprint`) |
@@ -17,15 +21,15 @@ package import Foundation
 /// None is role-like, so `LaunchRole.parse` never sees them as a role.
 ///
 /// ```swift
-/// let options = AgentLaunchOptions.read(bundle: .main, environment: ProcessInfo.processInfo.environment)
+/// let options = AgentLaunchOptions.read(bundle: .main, environment: ProcessInfo.processInfo.environment, time: .system)
 /// let paths = try options.paths()
 /// ```
-package struct AgentLaunchOptions: Sendable, Equatable {
+package struct AgentLaunchOptions: Sendable {
     /// The `Info.plist` key `bundle.sh --suite` writes.
     package static let suiteKey = "FabricTestSuite"
 
-    /// How the runtime's clocks run.
-    package let timing: AgentTiming
+    /// The clocks every timer of the role runs on, and the activity their tasks are tracked in.
+    package let time: TimeSource
     /// Where the data lives.
     package let root: AgentDataRoot
     /// Which Keychain items the agent uses.
@@ -33,24 +37,25 @@ package struct AgentLaunchOptions: Sendable, Equatable {
     /// Which data migrations the accounts register.
     package let dataJob: AgentDataJob
 
-    /// The production options: system clocks, the channel's root and namespace, this build's data migrations.
-    package static let production = AgentLaunchOptions(timing: .production, root: .channel, keychain: .channel, dataJob: .released)
+    /// The production options on `time`: the channel's root and namespace, this build's data migrations.
+    package static func production(time: TimeSource) -> AgentLaunchOptions {
+        AgentLaunchOptions(time: time, root: .channel, keychain: .channel, dataJob: .released)
+    }
 
     /// Options from their parts.
-    package init(timing: AgentTiming, root: AgentDataRoot, keychain: AgentKeychainChoice, dataJob: AgentDataJob) {
-        self.timing = timing
+    package init(time: TimeSource, root: AgentDataRoot, keychain: AgentKeychainChoice, dataJob: AgentDataJob) {
+        self.time = time
         self.root = root
         self.keychain = keychain
         self.dataJob = dataJob
     }
 
-    /// The options of a process of `bundle` started with `environment`: production unless the bundle was assembled
-    /// for a test suite.
-    package static func read(bundle: Bundle, environment: [String: String]) -> AgentLaunchOptions {
+    /// The options of a process of `bundle` started with `environment`, on `time`: production unless the bundle was
+    /// assembled for a test suite.
+    package static func read(bundle: Bundle, environment: [String: String], time: TimeSource) -> AgentLaunchOptions {
         guard bundle.object(forInfoDictionaryKey: suiteKey) is String else {
-            return .production
+            return .production(time: time)
         }
-        let timing: AgentTiming = environment["FABRIC_TIMING"] == "accelerated" ? .accelerated : .production
         let root: AgentDataRoot =
             switch environment["FABRIC_DATA_ROOT"] {
             case .some(let path) where path.hasPrefix("/"): .folder(URL(filePath: path, directoryHint: .isDirectory))
@@ -62,7 +67,7 @@ package struct AgentLaunchOptions: Sendable, Equatable {
             case .some, .none: .channel
             }
         let dataJob: AgentDataJob = environment["FABRIC_DATA_JOB"] == "footprint" ? .footprintFixture : .released
-        return AgentLaunchOptions(timing: timing, root: root, keychain: keychain, dataJob: dataJob)
+        return AgentLaunchOptions(time: time, root: root, keychain: keychain, dataJob: dataJob)
     }
 
     /// The data root's paths.
@@ -82,18 +87,6 @@ package struct AgentLaunchOptions: Sendable, Equatable {
         case .testRun(let run): .testRun(run)
         }
     }
-
-    /// The runtime's clocks.
-    package var time: TimeSource {
-        switch timing {
-        case .production:
-            .system
-        case .accelerated:
-            TimeSource(
-                continuous: AcceleratedClock(base: ContinuousClock(), rate: AcceleratedClock.suiteRate),
-                suspending: AcceleratedClock(base: SuspendingClock(), rate: AcceleratedClock.suiteRate))
-        }
-    }
 }
 
 /// Which data migrations the agent's accounts register (DC 2.6).
@@ -102,14 +95,6 @@ package enum AgentDataJob: Sendable, Equatable {
     case released
     /// The fixture migration `SuiteFootprintMigration` alone (test-suite bundles only).
     case footprintFixture
-}
-
-/// How the agent's runtime clocks run.
-package enum AgentTiming: Sendable, Equatable {
-    /// The system clocks.
-    case production
-    /// A thousand times faster (test-suite bundles only).
-    case accelerated
 }
 
 /// Where the agent's data lives.

@@ -22,6 +22,7 @@ extension LedgerPass {
             }
         }
         let open = try txn.query(OpenCandidatesQuery.ofRoom, room)
+        memory.read(candidates: open.count)
         var closed = subjects
         for row in open {
             closed.remove(row.subject)
@@ -38,8 +39,57 @@ extension LedgerPass {
         try recordClosedAfterDecryption(subjects: closed, room: room, roomId: roomId, in: &txn)
     }
 
-    /// Re-evaluates one candidate after its event decrypted or its context arrived.
-    private mutating func reevaluate(_ row: CandidateRow, roomId: RoomId, in txn: inout WriteTransaction) throws(StoreFailure) {
+    /// Re-evaluates the candidates held for their senders' device lists (PN 1.7.6) whose senders' trust inputs this
+    /// transaction changed: a list applied, a device stored, a recorded sender upgraded. They are the live messages and
+    /// the catch-up grants waiting in `awaitingContext`, and the shown placeholders whose update this owner holds. A
+    /// candidate whose sender's list still waits for a query stays held, and one that waits for its room's push context
+    /// is left to the room's state, so neither asks for anything twice.
+    mutating func reevaluateAfterTrust(_ trust: TrustMarks, in txn: inout WriteTransaction) throws(StoreFailure) {
+        guard !trust.isEmpty else {
+            return
+        }
+        try releaseHeldUpdates(trust, in: &txn)
+        for row in try txn.query(InspectWaitingQuery.all, NoBindings()) where row.state == .awaitingContext {
+            guard row.arrivalCommit != commit, let event = row.event, let stored = try EventReads.event(event, in: txn),
+                case .interned(let sender) = try txn.identifier(of: stored.sender), trust.names(sender),
+                case .interned(let roomId) = try txn.identifier(of: row.room),
+                !(try configuration.authenticity.awaitsSenderDevices(of: event, sentBy: sender, in: txn))
+            else {
+                continue
+            }
+            let facts = try facts(of: row.room, in: txn)
+            guard
+                let evaluation = try LedgerEvaluation.evaluate(
+                    stored, roomId: roomId, sender: sender, account: account, roomFacts: facts, plaintext: configuration.plaintext,
+                    ownUser: configuration.account, in: txn), evaluation.form == .decrypted, !evaluation.isUndetermined
+            else {
+                continue
+            }
+            try reevaluate(row, roomId: roomId, in: &txn)
+        }
+    }
+
+    /// Posts the held updates of shown placeholders (PN 1.7.6) whose senders' trust inputs this transaction changed and
+    /// whose senders' lists are settled now.
+    private mutating func releaseHeldUpdates(_ trust: TrustMarks, in txn: inout WriteTransaction) throws(StoreFailure) {
+        for key in memory.heldUpdates {
+            guard let row = try txn.query(CandidateQuery.bySubject, Parameters(key.room.value, key.subject)).first, row.state == .placeholderShown,
+                row.arrivalCommit != commit, let event = row.event, let stored = try EventReads.event(event, in: txn),
+                case .interned(let sender) = try txn.identifier(of: stored.sender), trust.names(sender),
+                case .interned(let roomId) = try txn.identifier(of: row.room)
+            else {
+                continue
+            }
+            try reevaluate(row, roomId: roomId, in: &txn)
+        }
+    }
+
+    /// Re-evaluates one candidate after its event decrypted, its context arrived or its sender's device list did.
+    /// `senderDevices` says whether a placeholder's update may still wait for its sender's device list (PN 1.7.6): it
+    /// may, except when the wait's context grace expired.
+    mutating func reevaluate(
+        _ row: CandidateRow, roomId: RoomId, senderDevices: SenderDeviceWait = .mayWait, in txn: inout WriteTransaction
+    ) throws(StoreFailure) {
         guard let event = row.event, let stored = try EventReads.event(event, in: txn), case .interned(let sender) = try txn.identifier(of: stored.sender)
         else {
             return
@@ -85,6 +135,10 @@ extension LedgerPass {
                 try settle(row.with(state: .withdrawn(.silentAfterDecryption)), roomId: roomId, in: &txn)
                 return
             }
+            if senderDevices == .mayWait, try awaitsSenderDevices(event, sender: sender, evaluation: evaluation, in: txn) {
+                memory.holdUpdate(row.key)
+                return
+            }
             try recordDecision(row, evaluation: evaluation, presentation: presentation, in: &txn)
             if let request = try messageRequest(
                 row, event: stored, sender: sender, evaluation: evaluation, highlight: presentation.highlight, facts: facts, authenticity: .fresh, in: txn)
@@ -113,11 +167,18 @@ extension LedgerPass {
     /// A late decision (PN 1.7.6): a live candidate is presented individually, sounding only while its owner
     /// remembers an arrival less than 30 minutes ago (read before `settle` forgets it); a catch-up candidate joins the pending ranking while its
     /// response is still applying, else a highlight takes an individual slot while its episode is open and has
-    /// budget, and everything else joins its room's summary.
+    /// budget, and everything else joins its room's summary. A catch-up candidate in `awaitingContext` holds the
+    /// individual present its ranking granted for its sender's device list, and takes it once the list is settled.
     private mutating func decideLate(
         _ row: CandidateRow, event: StoredEvent, sender: UserId, evaluation: LedgerEvaluation, roomId: RoomId, facts: RoomPushFacts,
         in txn: inout WriteTransaction
     ) throws(StoreFailure) -> CandidateState {
+        if row.arrival == .catchUp, row.state == .awaitingContext, let presentation = evaluation.provisionalPresentation {
+            if try awaitsSenderDevices(event.nid, sender: sender, evaluation: evaluation, in: txn) {
+                return .awaitingContext
+            }
+            return try presentHeldGrant(row, event: event, sender: sender, evaluation: evaluation, presentation: presentation, facts: facts, in: &txn)
+        }
         if row.arrival == .catchUp, evaluation.role == .message || evaluation.role == .unsupportedCall, let presentation = evaluation.provisionalPresentation {
             try recordDecision(row, evaluation: evaluation, presentation: presentation, in: &txn)
             if let episodeId = row.episode, episodeId == episode?.id, !origin.isFinalSegment, episode?.response == .applying {
@@ -145,11 +206,30 @@ extension LedgerPass {
         return decided
     }
 
+    /// Presents a catch-up candidate's held individual grant (PN 1.7.6), with the episode's sound when its ranking gave
+    /// it that sound and this owner made the ranking (a previous owner's held grant is posted silently, CR-W7-12), so
+    /// waiting for the list delays the catch-up's one sound but never loses it. With delivery off it is suppressed
+    /// instead.
+    mutating func presentHeldGrant(
+        _ row: CandidateRow, event: StoredEvent, sender: UserId, evaluation: LedgerEvaluation, presentation: NotifyPresentation, facts: RoomPushFacts,
+        in txn: inout WriteTransaction
+    ) throws(StoreFailure) -> CandidateState {
+        guard state.delivery == .on else {
+            return .suppressed(.deviceDeliveryOff)
+        }
+        try recordDecision(row, evaluation: evaluation, presentation: presentation, in: &txn)
+        let claim: SoundClaim = memory.grantSounds(row.key) ? .heldGrant(presentation.sound) : .silent
+        try draftPresent(row, event: event, sender: sender, evaluation: evaluation, presentation: presentation, facts: facts, claim: claim, in: &txn)
+        return .shown(.individual)
+    }
+
     /// Applies the reductions to the room's open candidates (PN 1.7.4 step 5, 1.7.8): membership ended, redaction,
     /// an ignored sender, and coverage by a read position or the read marker. The candidates and their events'
     /// sender and redaction come from one statement (`ReducibleCandidatesQuery`), since every marked room is reduced.
     mutating func reduce(room: RoomNid, roomId: RoomId, reduction: inout RoomReduction, in txn: inout WriteTransaction) throws(StoreFailure) {
-        for open in try txn.query(ReducibleCandidatesQuery.ofRoom, room) {
+        let reducible = try txn.query(ReducibleCandidatesQuery.ofRoom, room)
+        memory.read(candidates: reducible.count)
+        for open in reducible {
             let row = open.candidate
             guard row.arrivalCommit != commit || row.state == .pendingCatchUp else {
                 continue
@@ -236,7 +316,9 @@ extension LedgerPass {
         guard state.privacy != .hidden else {
             return
         }
-        for row in try txn.query(OpenCandidatesQuery.ofRoom, room) where row.source == .timeline && row.arrivalCommit != commit {
+        let open = try txn.query(OpenCandidatesQuery.ofRoom, room)
+        memory.read(candidates: open.count)
+        for row in open where row.source == .timeline && row.arrivalCommit != commit {
             switch row.state {
             case .shown(.individual), .placeholderShown: try refresh(row, roomId: roomId, in: &txn)
             case .awaitingDecryption, .awaitingContext, .pendingCatchUp, .shown, .summarised, .withdrawn, .suppressed: continue
@@ -244,7 +326,9 @@ extension LedgerPass {
         }
     }
 
-    /// Updates a shown candidate's live notification when its rebuilt request's text differs.
+    /// Updates a shown candidate's live notification when its rebuilt request's text differs. A placeholder whose event
+    /// decrypted waits for its own update (held for its sender's device list, PN 1.7.6), which carries the label as it
+    /// stands then; refreshing it here would post its content without that wait.
     private mutating func refresh(_ row: CandidateRow, roomId: RoomId, in txn: inout WriteTransaction) throws(StoreFailure) {
         let identifier = try builder.identifier(.event(room: row.room, event: try eventNid(row)))
         guard let presented = try txn.query(PresentedQuery.byIdentifier, identifier.rawValue).first,
@@ -257,7 +341,7 @@ extension LedgerPass {
         guard
             let evaluation = try LedgerEvaluation.evaluate(
                 stored, roomId: roomId, sender: sender, account: account, roomFacts: facts, plaintext: configuration.plaintext,
-                ownUser: configuration.account, in: txn),
+                ownUser: configuration.account, in: txn), row.state != .placeholderShown || evaluation.form == .undecryptable,
             let rebuilt = try messageRequest(
                 row, event: stored, sender: sender, evaluation: evaluation, highlight: evaluation.provisionalPresentation?.highlight ?? .plain,
                 facts: facts, authenticity: current.text.postedAuthenticity, in: txn), rebuilt.text != current.text
@@ -431,4 +515,12 @@ enum OpenCandidatesBySenderQuery: StoreQuery {
     }
     /// `notify`, reading DC's `event`.
     var module: SchemaModuleID { .notify }
+}
+
+/// Whether a placeholder's update may wait for its sender's device list (PN 1.7.6).
+enum SenderDeviceWait: Sendable, Equatable {
+    /// It may: the list waits for a query, so the update waits too.
+    case mayWait
+    /// It may not: the wait's context grace expired, so the update carries the authenticity it has now.
+    case expired
 }

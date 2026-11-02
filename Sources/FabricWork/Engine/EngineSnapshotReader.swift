@@ -23,10 +23,11 @@ enum EngineSnapshotReader {
                 return (id, .noRow(imported: tombstones > 0 ? .tombstoned : .none))
             }
         }
+        let dependencies = try snapshot.query(DependencyAllQuery.all, NoBindings())
+        let watches = try snapshot.query(WatchAllQuery.all, NoBindings())
         return EngineSnapshot(
-            headers: headers, dependencies: try snapshot.query(DependencyAllQuery.all, NoBindings()),
-            watches: try snapshot.query(WatchAllQuery.all, NoBindings()),
-            settledWaits: Dictionary(settled, uniquingKeysWith: { first, _ in first }))
+            headers: headers, dependencies: dependencies, watches: watches,
+            settledWaits: Dictionary(settled, uniquingKeysWith: { first, _ in first }), statementSteps: snapshot.statementSteps)
     }
 
     /// The intents whose watches the changes can satisfy: same input kind at a covering scope (the account

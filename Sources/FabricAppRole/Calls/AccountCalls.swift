@@ -184,6 +184,26 @@ package final class AccountCalls {
         await ScreenSharePlacement(registry: registry, screens: screens).shareAgain(selection, in: room)
     }
 
+    /// Hold Call, Resume Call, Turn On Camera, and sharing during the call (CR-W14-17 (1) to (3)): renegotiates the
+    /// room's connected call through `m.call.negotiate` and returns once the peer answered, the negotiation failed or
+    /// the call ended. The call window draws only the controls `CallSessionPhase.controls` offers; a sharing selection
+    /// that names no registered content is refused as a capture failure before the registry is asked.
+    package func change(_ change: CallMediaChange, in room: RoomId) async -> MediaChangeOutcome {
+        if case .startSharing(let selection) = change, !screens.holds(selection) {
+            return .failed(.capture(.noDevice(.screen)))
+        }
+        let outcome = await registry.change(change, in: room)
+        if case .failed(let failure) = outcome {
+            Log.voip.notice("a call change was undone: \(String(describing: failure), privacy: .public)")
+        }
+        return outcome
+    }
+
+    /// The camera Turn On Camera adds: the one the Calls pane chose.
+    package var cameraSource: CameraSource {
+        .camera(devices.camera)
+    }
+
     /// Hands over the content the user picked in `SCContentSharingPicker`, so `startScreenShare(_:in:)` can name it.
     package func registerScreenContent(_ content: PickedScreenContent) -> ScreenShareSelection {
         screens.register(content)
@@ -220,8 +240,8 @@ package final class AccountCalls {
             }
             return
         }
-        if live[room] == nil, case .signal(let invite, let age) = await intake.invite(of: CallKey(room: room, call: call)) {
-            await registry.receive(invite, in: room, age: age)
+        if live[room] == nil, case .signal(let invite, let age, let joinRule) = await intake.invite(of: CallKey(room: room, call: call)) {
+            await registry.receive(invite, in: room, age: age, sinceReceipt: .zero, joinRule: joinRule)
         }
         switch action {
         case .open: coordinator.reopen(room)
@@ -338,10 +358,10 @@ nonisolated package struct AccountCallRunner: Sendable {
         let registry = registry
         let intake = intake
         let signals = signals
-        await withTaskGroup(of: Void.self) { group in
-            group.addTask { await registry.run() }
-            group.addTask { await intake.run() }
-            group.addTask { await signals.run() }
+        await withTrackedTaskGroup(in: Activity.current, of: Void.self) { group in
+            group.addTask("calls.registry") { await registry.run() }
+            group.addTask("calls.intake") { await intake.run() }
+            group.addTask("calls.signals") { await signals.run() }
             await group.waitForAll()
         }
     }

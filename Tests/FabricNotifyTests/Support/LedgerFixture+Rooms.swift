@@ -105,6 +105,21 @@ extension LedgerFixture {
         }
     }
 
+    /// Creates every room of `rooms` as `createRoom(_:members:origin:)` does, all in one transaction.
+    func createRooms(_ rooms: [RoomId], members: [UserId], origin: CommitOrigin = .commandImport(.random())) async throws {
+        try await write(origin) { txn throws(StoreFailure) in
+            for room in rooms {
+                let nid = try txn.intern(room)
+                try txn.execute(TestMetaInsert.joined, Parameters(nid, OwnMembership.joined.rawValue, Int64(1)), effect: .changes([.membership: [.room(room)]]))
+                for user in [Self.me] + members {
+                    let userNid = try txn.intern(user)
+                    try txn.execute(TestMemberInsert.joined, Parameters(nid, userNid, user.rawValue), effect: .changes([.membership: [.room(room)]]))
+                }
+                try txn.execute(TestMemberCountWrite.present, Parameters(nid, Int64(members.count + 1)), effect: .changes([.membership: [.room(room)]]))
+            }
+        }
+    }
+
     /// Sets the user's membership and its epoch, sealing the live end when it enters or leaves `joined` (DC 9.1).
     func setMembership(_ room: RoomId, _ membership: OwnMembership, epoch: Int64, origin: CommitOrigin = .commandImport(.random())) async throws {
         try await write(origin) { txn throws(StoreFailure) in

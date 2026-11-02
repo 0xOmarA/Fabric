@@ -158,4 +158,61 @@ import Testing
         #expect(failure == .cancelled(what: "scripted-peer to answer silent"))
         #expect(try echoed.decode(Bool.self, at: "after"))
     }
+
+    /// A command to a peer that is ending fails with the peer's own exit however the end and the command interleave:
+    /// killed just before the command (the write may still fit the pipe, fail on the closed pipe, or find the exit
+    /// recorded), killed and reaped before it, or with its input closed, where the write is refused before the peer has
+    /// even read the end of its input. A failed write never surfaces as a transport failure of its own.
+    @Test(arguments: EndingPeer.allCases)
+    func commandToAPeerThatIsEndingFailsWithItsExit(_ ending: EndingPeer) async throws {
+        // Arrange
+        let peer = try Self.scriptedPeer()
+        _ = try await peer.send("echo", ["ready": true])
+        await ending.end(peer.process)
+
+        // Act
+        let failure = await #expect(throws: HarnessFailure.self) { _ = try await peer.send("echo", ["late": true]) }
+
+        // Assert
+        guard case .processExited(let name, let exit, _) = failure else {
+            Issue.record("expected the peer's exit, got \(String(describing: failure))")
+            return
+        }
+        #expect(name == "scripted-peer")
+        #expect(exit == ending.expectedExit)
+    }
+}
+
+/// How a peer ends before its next command, for `commandToAPeerThatIsEndingFailsWithItsExit`.
+enum EndingPeer: String, CaseIterable, Sendable, CustomTestStringConvertible {
+    /// `SIGKILL` sent right before the command, its exit not awaited.
+    case killedJustBefore
+    /// `SIGKILL` sent and the exit awaited before the command.
+    case killedAndReaped
+    /// The peer's input closed before the command; it exits at the end of its input.
+    case inputClosed
+
+    /// The test case's name.
+    var testDescription: String { rawValue }
+
+    /// Ends `process` this way.
+    func end(_ process: ManagedProcess) async {
+        switch self {
+        case .killedJustBefore:
+            process.send(.kill)
+        case .killedAndReaped:
+            process.send(.kill)
+            _ = await process.exited()
+        case .inputClosed:
+            process.closeInput()
+        }
+    }
+
+    /// The exit the command's failure carries.
+    var expectedExit: ProcessExit {
+        switch self {
+        case .killedJustBefore, .killedAndReaped: .signaled(SIGKILL)
+        case .inputClosed: .exited(0)
+        }
+    }
 }

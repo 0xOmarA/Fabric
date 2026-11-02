@@ -33,7 +33,7 @@ struct PolicyLaunch: Sendable {
     static func start(_ unit: RuntimeUnit, account: RegisteredAccount) async throws -> PolicyLaunch {
         let runtime = try unit.processRuntime()
         let recorder = OwnershipRecorder(runtime.coordinator, account: account.key)
-        let running = Task { await runtime.run() }
+        let running = unit.environment.time.activity.root("test.process") { await runtime.run() }
         await recorder.waitForOwning()
         guard let owner = await runtime.coordinator.runtime(of: account.key) else {
             await runtime.quit(.terminating)

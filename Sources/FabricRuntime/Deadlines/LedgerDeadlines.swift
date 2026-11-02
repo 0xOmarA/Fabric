@@ -11,6 +11,7 @@ internal import os
 /// |---|---|---|
 /// | decryption grace (8 s) | awake | a live candidate first seen waiting for decryption in this lease |
 /// | context grace (30 s) | awake | a candidate seen waiting for context (restarts at a new owner) |
+/// | update grace (30 s) | awake | a shown placeholder whose update the ledger holds for its sender's device list (restarts at a new owner) |
 /// | ring re-alert (every 25 s) | awake | a ringing call, from its present decision (first 25 s after a new owner's first committed segment) |
 /// | ring end | continuous | `notify_ring.ends_at` against the homeserver's clock |
 /// | verification-alert expiry | continuous | `notify_alert.expires_at` against the homeserver's clock |
@@ -78,14 +79,14 @@ package actor LedgerDeadlines {
     package func run() async throws(StoreFailure) {
         let subscription = feed.subscribeToEveryCommit()
         try await adoptInherited()
-        let end = await withTaskGroup(of: DeadlineLoopEnd.self) { group in
-            group.addTask {
+        let end = await withTrackedTaskGroup(in: time.activity, of: DeadlineLoopEnd.self) { group in
+            group.addTask("ledgerDeadlines.commits") {
                 for await _ in subscription.wakeups {
                     await self.commitsArrived(subscription.drain())
                 }
                 return .stopped
             }
-            group.addTask { await self.loop() }
+            group.addTask("ledgerDeadlines.loop") { await self.loop() }
             let first = await group.next() ?? .stopped
             group.cancelAll()
             return first
@@ -105,15 +106,20 @@ package actor LedgerDeadlines {
         }
     }
 
-    /// The candidates a previous owner left waiting: decryption graces expire at once, context graces restart.
+    /// The candidates a previous owner left waiting: decryption graces expire at once, context graces restart, and
+    /// the placeholders whose update it held are held again, their graces restarting at the first refresh.
     private func adoptInherited() async throws(StoreFailure) {
-        let pending = try await readers.read { snapshot throws(StoreFailure) in try LedgerInspection.pendingDeadlines(in: snapshot) }.value
+        let ledger = ledger
+        let pending = try await readers.read { snapshot throws(StoreFailure) in
+            try ledger.adoptHeldUpdates(in: snapshot)
+            return try LedgerInspection.pendingDeadlines(in: snapshot)
+        }.value
         let now = awake.elapsed()
         for deadline in pending {
             switch deadline {
             case .decryptionGrace: schedule[deadline] = .due(DueReading(clock: .awake, reading: now))
             case .contextGrace: schedule[deadline] = .due(DueReading(clock: .awake, reading: now + Self.contextGrace))
-            case .ringEnd, .ringReAlert, .alertExpiry: break
+            case .updateGrace, .ringEnd, .ringReAlert, .alertExpiry: break
             }
         }
     }
@@ -190,9 +196,10 @@ package actor LedgerDeadlines {
 
     /// Adds the deadlines the store now holds that the schedule lacks and drops those it no longer holds.
     private func refresh() async throws(StoreFailure) {
+        let ledger = ledger
         let state = try await readers.read { snapshot throws(StoreFailure) in
             StoredDeadlines(
-                pending: try LedgerInspection.pendingDeadlines(in: snapshot), rings: try snapshot.query(RingEndsQuery.open, NoBindings()),
+                pending: try ledger.pendingDeadlines(in: snapshot), rings: try snapshot.query(RingEndsQuery.open, NoBindings()),
                 alerts: try snapshot.query(AlertExpiriesQuery.shown, NoBindings()))
         }.value
         let awakeNow = awake.elapsed()
@@ -202,7 +209,7 @@ package actor LedgerDeadlines {
             switch deadline {
             case .decryptionGrace where schedule[deadline] == nil:
                 schedule[deadline] = .due(DueReading(clock: .awake, reading: awakeNow + Self.decryptionGrace))
-            case .contextGrace where schedule[deadline] == nil:
+            case .contextGrace where schedule[deadline] == nil, .updateGrace where schedule[deadline] == nil:
                 schedule[deadline] = .due(DueReading(clock: .awake, reading: awakeNow + Self.contextGrace))
             case .ringEnd(let room, let callId) where phase == .resumed:
                 present.insert(.ringReAlert(room: room, callId: callId))
@@ -216,7 +223,7 @@ package actor LedgerDeadlines {
                 if schedule[deadline] == nil || schedule[deadline] == .awaitingHomeserverTime {
                     schedule[deadline] = standing(until: state.alerts.first { $0.key == key.bytes }?.expiresAt)
                 }
-            case .decryptionGrace, .contextGrace, .ringEnd, .ringReAlert, .alertExpiry:
+            case .decryptionGrace, .contextGrace, .updateGrace, .ringEnd, .ringReAlert, .alertExpiry:
                 break
             }
         }
@@ -261,13 +268,13 @@ package actor LedgerDeadlines {
         let committed = committed
         let awake = awake
         let continuous = continuous
-        await withTaskGroup(of: Void.self) { group in
-            group.addTask { await committed.wait(since: generation) }
+        await withTrackedTaskGroup(in: time.activity, of: Void.self) { group in
+            group.addTask("ledgerDeadlines.commit") { await committed.wait(since: generation) }
             if let nextAwake {
-                group.addTask { try? await awake.sleep(until: ClockReading(sinceOrigin: nextAwake)) }
+                group.addTask("ledgerDeadlines.awakeDue") { try? await awake.sleep(until: ClockReading(sinceOrigin: nextAwake)) }
             }
             if let nextContinuous {
-                group.addTask { try? await continuous.sleep(until: ClockReading(sinceOrigin: nextContinuous)) }
+                group.addTask("ledgerDeadlines.continuousDue") { try? await continuous.sleep(until: ClockReading(sinceOrigin: nextContinuous)) }
             }
             await group.next()
             group.cancelAll()
@@ -329,7 +336,7 @@ private enum DeadlineLoopEnd: Sendable {
 
 /// What one refresh read.
 private struct StoredDeadlines: Sendable {
-    /// The pending deadlines' identities.
+    /// The pending deadlines' identities, the ledger's held updates among them.
     let pending: [LedgerDeadline]
     /// The open rings' ends.
     let rings: [RingEndRow]

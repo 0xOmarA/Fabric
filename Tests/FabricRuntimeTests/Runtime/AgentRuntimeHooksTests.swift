@@ -4,6 +4,7 @@ import FabricRuntime
 import FabricStore
 import FabricSync
 import FabricTestScratchTesting
+import FabricTestTime
 import Testing
 
 /// The runtime's hooks for the headless role (PN 1.2.4, 1.4; DC 2.6, 5.5): its activity assertions reach the owned
@@ -13,23 +14,22 @@ import Testing
 struct AgentRuntimeHooksTests {
     /// The safety pass runs once per 5 minutes of awake time, and each run reaches the environment's observer: none
     /// after 299 s, one at 300 s, two at 600 s.
-    @Test(.timeLimit(.minutes(1)))
+    @Test
     func eachSafetyPassReachesTheEnvironmentsObserver() async throws {
         // Arrange
-        let awake = ManualClock()
+        let time = ManualTimeSource()
         let passes = CountingSafetyPasses()
-        let unit = try await RuntimeUnit.make(role: .agent, suspending: awake, safetyPasses: passes)
+        let unit = try await RuntimeUnit.make(role: .agent, time: time.timeSource, safetyPasses: passes)
         let runtime = try unit.processRuntime()
-        let running = Task { await runtime.run() }
-        await awake.waitForSleepers(1)
+        let running = time.activity.root("test.process") { await runtime.run() }
+        await time.settle()
 
         // Act
-        awake.advance(by: ProcessRuntime.safetyInterval - .seconds(1))
+        await time.advance(by: ProcessRuntime.safetyInterval - .seconds(1))
         let beforeInterval = passes.count
-        awake.advance(by: .seconds(1))
+        await time.advance(by: .seconds(1))
         await passes.waitFor(1)
-        await awake.waitForSleepers(1)
-        awake.advance(by: ProcessRuntime.safetyInterval)
+        await time.advance(by: ProcessRuntime.safetyInterval)
         await passes.waitFor(2)
         await runtime.quit(.terminating)
         await running.value

@@ -15,8 +15,20 @@ process exits when standard input closes, so a crashed test process leaves no pr
 Host commands: open_listener, close_listener, claim_tokens, shutdown. Listener commands (each takes ``listener``):
 add_rule, remove_rule, clear_rules, set_profiles, counters, reset_counters, log, log_mark, pending, await_pending,
 await_parked, await_finished, release, advance_clock, freeze, thaw, refuse, accept, recorded, guest_strict,
-guest_upgrade, clear_guest_upgrade, guest_state. Commands run concurrently, so one test's ``await_*`` never delays
-another test's commands. See ``rules.py`` for rule matching and faults and ``guest_rules.py`` for the guest rules.
+guest_upgrade, clear_guest_upgrade, guest_state, expire_access_token, expire_refresh_token, set_server_time,
+emulate_threepid, threepid_follow_link, threepid_state. Commands run concurrently, so one test's ``await_*`` never
+delays another test's commands. See ``rules.py`` for rule matching and faults, ``guest_rules.py`` for the guest rules
+and ``threepid.py`` for the emulated password reset.
+
+**Server timers on the listener's clock.** No test waits for a timer of the server (docs/TESTING.md 2): a listener
+emulates them on its clock. ``long_poll`` (an ``open_listener`` argument) says how ``/sync`` long polls end:
+``upstream`` forwards them and the server ends them (an upstream no other test reaches: an exclusive server, a canned
+upstream); ``virtual`` ends them on the listener's clock (``longpoll.py``), the mode of every tenant's listener on a
+shared server; ``real`` forwards them to a shared server, whose other tenants could then end one, so the listener
+refuses its ``counters`` (``SyncCountsRefused``). ``expire_access_token`` and ``expire_refresh_token`` make tokens
+expire at an instant of the clock (``tokens.py``); ``set_server_time`` answers ``unsigned.age`` and the ``Date``
+header from the virtual clock (``clock.py``, ``profiles.virtual_ages``); the ``rate_limit`` fault is a token bucket
+on the clock (``rules.py``).
 
 **Open and parked requests.** A listener counts the requests it has received and not yet fully written back (open)
 and, among them, those parked: waiting on something only the test ends (a sleep on the virtual clock, a hold, a black
@@ -28,10 +40,15 @@ until the test moves the clock or releases something (the settle condition of Pr
 carrying an access token another tenant claimed (``claim_tokens``, or learned from a login, registration or refresh
 answer through that tenant's listener), so a test that leaks another test's credentials fails itself.
 
-**Misdirected requests.** A listener serves only requests whose ``Host`` is its own address, ``127.0.0.1:<port>``.
-Any local process can reach a loopback port, and some probe new ones (``GET /`` for ``localhost:<port>``); the
-listener answers such a request 421 at once, without logging, counting, matching, parking or forwarding it, so a
-stray never shows in what a test asserts.
+**Stray requests.** A listener serves only the test's own requests: those whose ``Host`` is its own address,
+``127.0.0.1:<port>``, and that carry no Fetch-metadata header (``Sec-Fetch-*``). Any local process can reach a loopback
+port, and some probe new ones (Node's ``fetch`` of ``GET /`` for ``localhost:<port>``). The ``Host`` rule refuses
+every probe that names another address; the header rule adds those that name the listener's own address from a client
+that sends the headers on every request, browsers and Node's ``fetch`` (Electron's included), but not one from Deno's
+or Bun's ``fetch``, which send none, or from curl. No client of a test sends them (URLSession, aiohttp, tuwunel's
+reqwest, Python's ``http.client``). The listener answers a stray 421 at once, without logging, counting, matching,
+parking or forwarding it, and counts it apart per ``METHOD path`` (the ``strays`` command, which no reset clears and
+every listener answers), so a stray never shows in what a test asserts.
 
 **Stopping.** Closing a listener, or the process, cancels every request it still handles (black holes, holds and
 sleeps included) and closes their connections at once: nothing waits for a shutdown grace.
@@ -48,6 +65,7 @@ from pathlib import Path
 import aiohttp
 from aiohttp import web
 
+import longpoll
 import profiles as profile_module
 import ranges
 from clock import RealClock, VirtualClock
@@ -56,6 +74,8 @@ from guest_rules import GuestRuleError, GuestRules, load_guest_list
 from jsonrewrite import apply_rules
 from rules import RuleError, RuleSet
 from spec_schema import SpecIndex
+from threepid import ThreepidReset
+from tokens import TokenExpiries
 
 HOP_BY_HOP = {"connection", "keep-alive", "transfer-encoding", "te", "trailer", "upgrade", "proxy-authenticate"}
 DROPPED_RESPONSE_HEADERS = HOP_BY_HOP | {"content-length", "content-encoding"}
@@ -68,8 +88,18 @@ THROTTLE_STEP_SECONDS = 0.1
 TOKEN_ISSUING_PATH = re.compile(r"^/_matrix/client/(r0|v3)/(login|register|refresh)$")
 FOREIGN_TOKEN = {"errcode": "M_UNKNOWN", "error": "fault proxy: the access token belongs to another tenant"}
 PENDING_MEASURES = ("holds", "waiting", "black_holes", "open", "parked", "finishing")
-# A request for another authority than the listener's own address is answered 421 and its connection closed.
+# A stray request (not the test's own) is answered 421 and its connection closed.
 MISDIRECTED_HEADERS = {"Connection": "close"}
+# How a listener's /sync long polls end (see the module documentation).
+LONG_POLL_MODES = ("upstream", "virtual", "real")
+# Where the times of a listener's answers come from: the server's answer, or the listener's virtual clock.
+SERVER_TIME_SOURCES = ("server", "virtual_clock")
+RATE_LIMITED = {"errcode": "M_LIMIT_EXCEEDED", "error": "fault proxy: rate limited"}
+
+
+class SyncCountsRefused(Exception):
+    """A ``counters`` command on a listener whose shared server ends its long polls (``long_poll: real``): another
+    tenant's activity could end one, so its ``/sync`` counts would not be the test's own."""
 
 
 class ListenerClosed(Exception):
@@ -146,11 +176,17 @@ class RequestContext:
 class Listener:
     """One test's proxy: a port in front of one upstream, with its own rules, counters, log, guest rules and clock."""
 
-    def __init__(self, host, identifier, upstream, clock_kind, log_limit, tenant):
+    def __init__(self, host, identifier, upstream, clock_kind, log_limit, tenant, long_poll):
         self.host = host
         self.id = identifier
         self.upstream = upstream.rstrip("/")
         self.tenant = tenant
+        # How /sync long polls end, and why the server ends them on a shared server (``real``), else ``None``.
+        self.long_poll, self.long_poll_reason = long_poll
+        self.expiries = TokenExpiries()
+        # Whether ``unsigned.age`` and the ``Date`` header come from the server or from the virtual clock.
+        self.age_source = "server"
+        self.date_source = "server"
         self.changes = Changes()
         self.clock = VirtualClock(self.changes.notify) if clock_kind == "virtual" else RealClock()
         self.rules = RuleSet()
@@ -162,6 +198,7 @@ class Listener:
         self.holds = {}
         self.recorded = []
         self.guests = GuestRules(host.catalog)
+        self.threepid = None
         self.black_holes = 0
         # Requests received and not yet fully written back; kept apart from the counters, which a test may reset.
         self.open = 0
@@ -171,6 +208,8 @@ class Listener:
         # proxy waits for it, which proves the command waits instead of answering with the entry in flight.
         self.finishing = 0
         self.foreign_token = 0
+        # Stray requests answered 421 per ``METHOD path``; kept apart from the counters, which a test may reset.
+        self.strays = {}
         self.previous = {}
         # The handler tasks of the requests this listener handles now, cancelled when it closes.
         self.tasks = set()
@@ -324,11 +363,14 @@ class Listener:
         return []
 
     def addressed(self, request):
-        """Whether ``request`` names this listener's own address, ``127.0.0.1:<port>``: the only one its clients are
-        given (``FaultProxy.url``) and the authority every HTTP/1.1 client sends for it. Any local process can reach a
-        loopback port, and some probe each new one (one asked ``GET /`` for ``localhost:<port>``); such a request is
-        not the test's and must not show in its log, counters, rules or open and parked counts."""
-        return request.headers.get("Host") == f"127.0.0.1:{self.port}"
+        """Whether ``request`` is the test's own: it names this listener's own address, ``127.0.0.1:<port>`` (the only
+        one its clients are given, ``FaultProxy.url``, and the authority every HTTP/1.1 client sends for it), and it
+        carries no Fetch-metadata header, which no client of a test sends. Any local process can reach a loopback port,
+        and some probe each new one (one asked ``GET /`` for ``localhost:<port>`` with Node's ``fetch``); such a request
+        is not the test's and must not show in its log, counters, rules or open and parked counts."""
+        if request.headers.get("Host") != f"127.0.0.1:{self.port}":
+            return False
+        return not any(name.lower().startswith("sec-fetch-") for name in request.headers)
 
     async def handle(self, request):
         if self.closed:
@@ -336,6 +378,8 @@ class Listener:
             return web.Response(status=503)
         if not self.addressed(request):
             # Answered before anything counts, logs, matches a rule or parks it, and never forwarded.
+            stray = f"{request.method} {request.rel_url.raw_path}"
+            self.strays[stray] = self.strays.get(stray, 0) + 1
             return web.Response(status=421, text="fault proxy: not addressed to this listener", headers=MISDIRECTED_HEADERS)
         task = asyncio.current_task()
         self.tasks.add(task)
@@ -347,6 +391,10 @@ class Listener:
             self.open += 1
             self.changes.notify()
             await self._gate()
+            if self.threepid is not None:
+                emulated = await self.threepid.handle(self, request, context, body)
+                if emulated is not None:
+                    return await self._write(request, entry, WritePlan(), *emulated)
             return await self._pipeline(request, context, body, entry)
         finally:
             if entry is not None:
@@ -368,12 +416,20 @@ class Listener:
             except ValueError:
                 return response.status, {}
 
+    def now_milliseconds(self):
+        """The listener clock's time in whole milliseconds."""
+        return round(self.clock.now() * 1000)
+
     async def _pipeline(self, request, context, body, entry):
         json_headers = {"Content-Type": "application/json"}
         if self.host.is_foreign(self, context.token):
             self.foreign_token += 1
             entry.faults.append("foreign_token")
             return await self._write(request, entry, WritePlan(), 500, json_headers, json.dumps(FOREIGN_TOKEN).encode())
+        expired = self.expiries.rejection(context.method, context.path, context.token, body, self.now_milliseconds())
+        if expired is not None:
+            entry.faults.append("token_expired")
+            return await self._write(request, entry, WritePlan(), 401, json_headers, json.dumps(expired).encode("utf-8"))
         rejection = self.guests.rejection(context)
         if rejection is not None:
             entry.faults.append("guest_rule")
@@ -392,6 +448,10 @@ class Listener:
                     await asyncio.get_running_loop().create_future()
             elif kind == "replace" and fault.get("forward", "never") == "never":
                 return await self._write(request, entry, plan, *_replacement(fault))
+            elif kind == "rate_limit":
+                retry = fault["bucket"].take(self.now_milliseconds())
+                if retry is not None:
+                    return await self._write(request, entry, plan, *_rate_limited(retry))
         range_faults = [fault for fault in faults if fault["kind"] == "serve_ranges"]
         routes = [fault["url"] for fault in faults if fault["kind"] == "forward"]
         target = routes[-1] if routes else self.upstream + context.path
@@ -403,10 +463,14 @@ class Listener:
                 body = forward_body
             else:
                 emulated = (emulated_status, dict(json_headers), json.dumps(document).encode("utf-8"))
-        if emulated is None:
-            status, headers, payload = await self._forward(request, context, body, target, strip_ranges=bool(range_faults))
-        else:
+        long_poll = longpoll.timeout_of(context.method, context.path, context.query) if self.long_poll == "virtual" else None
+        if emulated is not None:
             status, headers, payload = emulated
+        elif long_poll is not None and not routes:
+            entry.faults.append("virtual_long_poll")
+            status, headers, payload = await self._long_poll(request, context, body, target, long_poll)
+        else:
+            status, headers, payload = await self._forward(request, context, body, target, strip_ranges=bool(range_faults))
         self.host.learn_tokens(self, context, status, payload)
         payload = self._rewrite(context, faults, headers, payload)
         for fault in range_faults:
@@ -443,11 +507,53 @@ class Listener:
         self.guests.observe(context, status, payload)
         return await self._write(request, entry, plan, status, headers, payload)
 
-    async def _forward(self, request, context, body, target, strip_ranges=False):
+    async def _long_poll(self, request, context, body, target, timeout):
+        """Answers a ``/sync`` long poll of ``timeout`` milliseconds on the listener's clock (``longpoll.py``): asks the
+        server with a long upstream timeout, passes on an answer with news, swallows an empty one and asks again from
+        its ``next_batch`` (an initial sync asks again as one); once the clock moved ``timeout`` past the moment the
+        long poll began, asks once more from the client's ``since`` with ``timeout=0`` and passes that answer on, an
+        empty one with ``next_batch`` set to the client's ``since``."""
+        since = context.query.get("since")
+        # The deadline is taken now, not when the timer's task first runs: an advance in between must count.
+        timer = asyncio.ensure_future(self.sleep_until(self.clock.now() + timeout / 1000))
+        asked = since
+        try:
+            for _ in range(longpoll.EMPTY_ANSWER_LIMIT):
+                query = longpoll.upstream_query(context.query, asked, longpoll.UPSTREAM_TIMEOUT_MILLISECONDS)
+                ask = asyncio.ensure_future(self._forward(request, context, body, target, query=query))
+                try:
+                    await asyncio.wait({timer, ask}, return_when=asyncio.FIRST_COMPLETED)
+                finally:
+                    if not ask.done():
+                        ask.cancel()
+                        await asyncio.gather(ask, return_exceptions=True)
+                if ask.cancelled():
+                    break
+                status, headers, payload = ask.result()
+                document = longpoll.document_of(status, payload)
+                if document is None or longpoll.has_news(document):
+                    return status, headers, payload
+                next_batch = document.get("next_batch")
+                if since is not None and isinstance(next_batch, str):
+                    asked = next_batch
+            await timer
+        finally:
+            timer.cancel()
+            await asyncio.gather(timer, return_exceptions=True)
+        query = longpoll.upstream_query(context.query, since, 0)
+        status, headers, payload = await self._forward(request, context, body, target, query=query)
+        document = longpoll.document_of(status, payload)
+        if since is not None and document is not None and not longpoll.has_news(document):
+            payload = longpoll.with_next_batch(document, since)
+        return status, headers, payload
+
+    async def _forward(self, request, context, body, target, strip_ranges=False, query=None):
         """Sends the request to ``target`` and returns the answer as it came: a redirect is the client's to follow
         (a browser keeps the cookies it sets and may be sent to a custom scheme no proxy can open), never the
-        proxy's."""
-        query = profile_module.rewrite_request(self.profiles_for(context), context.method, context.path, context.query)
+        proxy's. ``query`` replaces the client's query (the virtual long poll's asks); profiles still rewrite it."""
+        query = profile_module.rewrite_request(
+            self.profiles_for(context), context.method, context.path, context.query if query is None else query
+        )
         dropped = DROPPED_REQUEST_HEADERS | ({"range", "if-range"} if strip_ranges else set())
         headers = {k: v for k, v in request.headers.items() if k.lower() not in dropped}
         headers["Accept-Encoding"] = "identity"
@@ -459,20 +565,24 @@ class Listener:
             return response.status, forwarded, payload
 
     def _rewrite(self, context, faults, headers, payload):
+        """The forwarded answer's body after the listener's server time, its profiles and the request's rewrite rules,
+        and its ``Date`` header after the server time and the profiles (set in ``headers``)."""
         rewrite_rules = [rule for fault in faults if fault["kind"] == "rewrite" for rule in fault["rules"]]
         profiles = self.profiles_for(context)
-        is_json = "json" in headers.get("Content-Type", headers.get("content-type", ""))
-        if is_json and (profiles or rewrite_rules):
+        ages = self.age_source == "virtual_clock"
+        is_json = "json" in _header(headers, "Content-Type", "")
+        if is_json and (profiles or rewrite_rules or ages):
             try:
                 document = json.loads(payload)
             except ValueError:
-                return payload
-            document = profile_module.rewrite_document(profiles, context, document)
-            document = apply_rules(document, rewrite_rules)
-            payload = json.dumps(document, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
-        shifted = profile_module.rewrite_date_header(profiles, headers.get("Date"))
-        if shifted is not None:
-            headers["Date"] = shifted
+                document = None
+            if document is not None:
+                if ages:
+                    document = profile_module.virtual_ages(document, self.clock)
+                document = profile_module.rewrite_document(profiles, context, document)
+                document = apply_rules(document, rewrite_rules)
+                payload = json.dumps(document, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+        profile_module.rewrite_answer_date(headers, profiles, self.date_source, self.clock)
         return payload
 
     async def _hold(self, fault, context):
@@ -487,8 +597,11 @@ class Listener:
 
     async def _write(self, request, entry, plan, status, headers, payload):
         """Writes the answer completely before the handler returns, so a request stops counting as open only once
-        its last byte was handed to the connection."""
+        its last byte was handed to the connection. An answer the listener made up (a fault's, an expired token's)
+        carries the virtual clock's ``Date`` when the listener answers server time from it."""
         await self._gate()
+        if self.date_source == "virtual_clock" and _header(headers, "Date", None) is None:
+            headers = {**headers, "Date": self.clock.http_date()}
         entry.status = status
         entry.bytes_out = len(payload)
         if plan.plain:
@@ -606,6 +719,19 @@ def _replacement(fault):
     return fault.get("status", 500), headers, payload
 
 
+def _rate_limited(retry_milliseconds):
+    """The answer to a request a ``rate_limit`` bucket has no room for."""
+    headers = {"Content-Type": "application/json", "Retry-After": str(-(-retry_milliseconds // 1000))}
+    document = {**RATE_LIMITED, "retry_after_ms": retry_milliseconds}
+    return 429, headers, json.dumps(document).encode("utf-8")
+
+
+def _header(headers, name, default):
+    """The value of header ``name`` in a plain dictionary, whatever the case of its key."""
+    wanted = name.lower()
+    return next((value for key, value in headers.items() if key.lower() == wanted), default)
+
+
 def _token(request):
     authorization = request.headers.get("Authorization", "")
     if authorization.lower().startswith("bearer "):
@@ -637,7 +763,15 @@ class ProxyHost:
         tenant = args.get("tenant")
         if tenant is not None and (not isinstance(tenant, str) or not tenant):
             raise RuleError("tenant must be a non-empty string")
-        listener = Listener(self, self._next, args["upstream"], clock, args.get("log_limit", LOG_LIMIT), tenant)
+        long_poll = args.get("long_poll", "upstream")
+        if long_poll not in LONG_POLL_MODES:
+            raise RuleError(f"unknown long poll {long_poll!r}; known: {', '.join(LONG_POLL_MODES)}")
+        reason = args.get("long_poll_reason")
+        if (long_poll == "real") != (isinstance(reason, str) and bool(reason)):
+            raise RuleError("long_poll real needs a non-empty long_poll_reason, and only it takes one")
+        listener = Listener(
+            self, self._next, args["upstream"], clock, args.get("log_limit", LOG_LIMIT), tenant, (long_poll, reason)
+        )
         self._next += 1
         await listener.start(args.get("port", 0))
         self.listeners[listener.id] = listener
@@ -741,7 +875,12 @@ class ControlLoop:
 
     async def host_open_listener(self, args):
         listener = await self.host.open_listener(args)
-        return {"listener": listener.id, "port": listener.port, "clock": listener.clock.kind}
+        return {
+            "listener": listener.id,
+            "port": listener.port,
+            "clock": listener.clock.kind,
+            "long_poll": listener.long_poll,
+        }
 
     async def host_close_listener(self, args):
         return {"cancelled": await self.host.close_listener(args.get("listener"))}
@@ -783,6 +922,11 @@ class ControlLoop:
         return {}
 
     async def cmd_counters(self, listener, args):
+        if listener.long_poll == "real":
+            raise SyncCountsRefused(
+                f"listener {listener.id} forwards long polls to a shared server ({listener.long_poll_reason}), so its "
+                "/sync counts could be another tenant's doing; open it with long_poll virtual to count"
+            )
         snapshot = listener.counters.snapshot()
         snapshot["guest_forbidden"] = listener.guests.forbidden
         snapshot["foreign_token"] = listener.foreign_token
@@ -810,6 +954,9 @@ class ControlLoop:
 
     async def cmd_log_mark(self, listener, args):
         return {"mark": listener.counters.next_index()}
+
+    async def cmd_strays(self, listener, args):
+        return dict(listener.strays)
 
     async def cmd_pending(self, listener, args):
         return listener.pending()
@@ -877,6 +1024,20 @@ class ControlLoop:
         listener.thaw()
         return {}
 
+    async def cmd_emulate_threepid(self, listener, args):
+        listener.threepid = ThreepidReset(args)
+        return {}
+
+    async def cmd_threepid_follow_link(self, listener, args):
+        if listener.threepid is None:
+            raise RuleError("no threepid emulation")
+        return listener.threepid.follow_link()
+
+    async def cmd_threepid_state(self, listener, args):
+        if listener.threepid is None:
+            raise RuleError("no threepid emulation")
+        return listener.threepid.state()
+
     async def cmd_refuse(self, listener, args):
         await listener.refuse()
         return {}
@@ -887,6 +1048,39 @@ class ControlLoop:
 
     async def cmd_recorded(self, listener, args):
         return {"responses": listener.recorded}
+
+    async def cmd_expire_access_token(self, listener, args):
+        """Expires the access token ``token`` once the listener's clock passed ``after_milliseconds`` from now."""
+        at = listener.now_milliseconds() + _delay(args)
+        listener.expiries.expire_access(args.get("token"), at, args.get("soft_logout"))
+        return {"at_milliseconds": at}
+
+    async def cmd_expire_refresh_token(self, listener, args):
+        """Expires the refresh token ``token`` once the listener's clock passed ``after_milliseconds`` from now."""
+        at = listener.now_milliseconds() + _delay(args)
+        listener.expiries.expire_refresh(args.get("token"), at, args.get("soft_logout"))
+        return {"at_milliseconds": at}
+
+    async def cmd_set_server_time(self, listener, args):
+        """Sets where ``unsigned.age`` (``age``) and the ``Date`` header (``date``) come from: ``server`` or
+        ``virtual_clock``, which needs the virtual clock."""
+        age = args.get("age", "server")
+        date = args.get("date", "server")
+        for source in (age, date):
+            if source not in SERVER_TIME_SOURCES:
+                raise RuleError(f"unknown server time source {source!r}; known: {', '.join(SERVER_TIME_SOURCES)}")
+        if "virtual_clock" in (age, date) and listener.clock.kind != "virtual":
+            raise RuleError("server time from the clock needs the virtual clock; open the listener with clock virtual")
+        listener.age_source = age
+        listener.date_source = date
+        return {}
+
+
+def _delay(args):
+    delay = args.get("after_milliseconds", 0)
+    if not isinstance(delay, int) or isinstance(delay, bool) or delay < 0:
+        raise RuleError("after_milliseconds must be a whole number of milliseconds, at least 0")
+    return delay
 
 
 def _emit(message):

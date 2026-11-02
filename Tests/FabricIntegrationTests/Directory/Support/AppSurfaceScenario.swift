@@ -114,7 +114,7 @@ final class AppSurfaceScenario {
     /// Returns once `process`'s runtime owns `account`: at once when it does, otherwise at the ownership change of
     /// `changes` (subscribed before the runtime started, so none is missed) that says so. Cancellation, the suite's time
     /// limit running out, ends the wait with `CancellationError`.
-    private static func untilOwned(_ account: AccountKey, by process: AppProcess, changes: AsyncStream<OwnershipChange>) async throws {
+    private static func untilOwned(_ account: AccountKey, by process: AppProcess, changes: TrackedStream<OwnershipChange>) async throws {
         guard await process.runtime.coordinator.runtime(of: account) == nil else {
             return
         }
@@ -138,7 +138,8 @@ final class AppSurfaceScenario {
 
     /// The password sign-in on the main actor, where the sheet's model lives.
     private static func passwordSignIn(_ user: TestAccount, at homeserver: HomeserverURL, environment: RuntimeEnvironment) async -> SignInState {
-        let signIn = SignInComposition(environment: environment, authenticator: NoBrowser(), deviceName: SignInComposition.deviceName, created: { _ in })
+        let signIn = SignInComposition(environment: environment, authenticator: NoBrowser(), deviceName: SignInComposition.deviceName, locale: Locale(identifier: "en_US_POSIX"),
+            created: { _ in })
         signIn.model.submitServer(homeserver.baseText)
         _ = await settled(signIn.model)
         signIn.model.signIn(user: user.userID.rawValue, password: user.password)

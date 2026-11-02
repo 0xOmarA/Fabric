@@ -1,4 +1,4 @@
-internal import FabricCore
+package import FabricCore
 internal import FabricNotify
 package import FabricRuntime
 internal import os
@@ -45,14 +45,16 @@ package actor AgentLifecycle {
         self.parts = parts
     }
 
-    /// Runs the startup phases, then handles `events` until a stop; returns how the agent ended.
-    package func run(_ events: AsyncStream<AgentEvent>) async -> AgentExit {
-        let machine = StartupMachine(clock: parts.startupClock, progress: AgentStartupProgress())
+    /// Runs the startup phases, then handles `events` until a stop; returns how the agent ended. The startup bounds run
+    /// on the parts' clocks, and the episode's runtime and a self-unregistration run as tracked children of their
+    /// activity, so a test on a manual clock sees them reach their waits.
+    package func run(_ events: TrackedStream<AgentEvent>) async -> AgentExit {
+        let machine = StartupMachine(time: parts.time, progress: AgentStartupProgress())
         let startup = AgentStartup(parts: parts)
         if case .exitDuplicate = await machine.runAgent(startup) {
             return .duplicateInstance
         }
-        return await withTaskGroup(of: LifecycleChild.self) { group in
+        return await withTrackedTaskGroup(in: parts.time.activity, of: LifecycleChild.self) { group in
             var episode = Episode.notStarted
             episode = await apply(await parts.standing.read(), to: episode, in: &group)
             for await event in events {
@@ -80,7 +82,7 @@ package actor AgentLifecycle {
     }
 
     /// Moves `episode` to what `read` asks for.
-    private func apply(_ read: StandingRead, to episode: Episode, in group: inout TaskGroup<LifecycleChild>) async -> Episode {
+    private func apply(_ read: StandingRead, to episode: Episode, in group: inout TrackedTaskGroup<LifecycleChild>) async -> Episode {
         switch (read, episode) {
         case (.unreadable, _):
             Log.launch.error("the agent's standing could not be read; nothing changes")
@@ -100,7 +102,7 @@ package actor AgentLifecycle {
     }
 
     /// Builds a runtime and runs it as a child; a runtime that cannot be built leaves `episode` as it was.
-    private func startRunning(in group: inout TaskGroup<LifecycleChild>, otherwise episode: Episode) async -> Episode {
+    private func startRunning(in group: inout TrackedTaskGroup<LifecycleChild>, otherwise episode: Episode) async -> Episode {
         let handle: any AgentRuntimeHandle
         do {
             handle = try await parts.runtimes.start()
@@ -109,7 +111,7 @@ package actor AgentLifecycle {
             return episode
         }
         await record(.running)
-        group.addTask {
+        group.addTask("agent.episode") {
             await handle.run()
             return .runtimeEnded
         }
@@ -118,11 +120,11 @@ package actor AgentLifecycle {
 
     /// Records `dormant(reason)` and, when delivery is not wanted, unregisters the agent's own job in a child task, so
     /// a call that neither returns nor ends the process never holds the lifecycle.
-    private func enterDormant(_ reason: DormantReason, in group: inout TaskGroup<LifecycleChild>) async -> Episode {
+    private func enterDormant(_ reason: DormantReason, in group: inout TrackedTaskGroup<LifecycleChild>) async -> Episode {
         await record(.dormant(reason))
         if case .unregister = AgentStanding.unregisters(reason) {
             let registration = parts.registration
-            group.addTask {
+            group.addTask("agent.unregister") {
                 do throws(AgentRegistrationError) {
                     try await registration.unregister()
                 } catch {
@@ -138,7 +140,7 @@ package actor AgentLifecycle {
     }
 
     /// Stops the episode's runtime, if one runs, and waits until it ended.
-    private func stopRuntime(_ episode: Episode, in group: inout TaskGroup<LifecycleChild>) async {
+    private func stopRuntime(_ episode: Episode, in group: inout TrackedTaskGroup<LifecycleChild>) async {
         guard case .running(let handle) = episode else {
             return
         }
@@ -151,7 +153,7 @@ package actor AgentLifecycle {
     }
 
     /// The final stop: `stopping`, then the runtime yields every account.
-    private func stop(_ episode: Episode, in group: inout TaskGroup<LifecycleChild>) async {
+    private func stop(_ episode: Episode, in group: inout TrackedTaskGroup<LifecycleChild>) async {
         await record(.stopping)
         await stopRuntime(episode, in: &group)
         group.cancelAll()

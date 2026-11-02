@@ -16,8 +16,8 @@ package import Foundation
 /// let exit = await AgentLifecycle(parts: process.lifecycleParts(runtimes: runtimes)).run(events.events)
 /// ```
 package struct AgentProcess: Sendable {
-    /// The test-suite settings (production for every production bundle).
-    let options: AgentLaunchOptions
+    /// The launch settings: the role's clocks and the test-suite settings (production for every production bundle).
+    package let options: AgentLaunchOptions
     /// The data root.
     package let paths: FabricPaths
     /// The process signals, looped back to this process.
@@ -47,7 +47,7 @@ package struct AgentProcess: Sendable {
     package static func compose(options: AgentLaunchOptions, bundle: Bundle) async throws(AgentCompositionFailure) -> AgentProcess {
         let builds: BundleBuilds
         do {
-            builds = try BundleBuilds(reader: BundleBuildReader(bundle: bundle))
+            builds = try BundleBuilds(reader: BundleBuildReader(bundle: bundle), time: options.time)
         } catch {
             throw .notAnAssembledBundle(error)
         }
@@ -86,7 +86,7 @@ package struct AgentProcess: Sendable {
             lock: AgentRoleLock(paths: paths), recorder: AgentStatusRecorder(store: agentStore, build: builds.running, presenter: presenter),
             standing: AgentStandingReader(preferences: preferences, registry: registry, own: own),
             registration: ServiceManagementRegistration(), runtimes: runtimes, builds: builds,
-            startupClock: ContinuousClock())
+            time: options.time)
     }
 
     /// Opens the registry (with PN's module), the preferences, the pending logouts and `agent.sqlite`.

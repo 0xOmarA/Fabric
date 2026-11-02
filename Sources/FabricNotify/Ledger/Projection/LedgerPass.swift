@@ -99,6 +99,7 @@ struct LedgerPass {
         for room in marks.rooms {
             try self.room(room, marks: marks, in: &txn)
         }
+        try reevaluateAfterTrust(marks.trust, in: &txn)
         if marks.ignoredUsersChanged {
             try withdrawIgnoredSenders(in: &txn)
             try withdrawHiddenInvites(in: &txn)
@@ -154,7 +155,8 @@ struct LedgerPass {
     /// sounds (a highlight with sound first, then any other sound), whatever the episode's sound state, so a live
     /// present of a later segment is never silenced by earlier catch-up presents; catch-up presents sound only
     /// through the episode's one sound (PN 1.7.4 step 9). A sounding live present of an episode's response spends
-    /// the episode's sound.
+    /// the episode's sound. A held catch-up grant posted after its response keeps the episode's sound its ranking gave
+    /// it, unless another present of the transaction sounds; of several, only the first sounds.
     ///
     /// The transaction can hold more than one pass (the ledger's, then the alert sources' for a verification request
     /// that arrived in the same sync batch), so a pass whose transaction already presented a sounding live present
@@ -166,6 +168,7 @@ struct LedgerPass {
             episode?.spendSound()
         }
         var record = earlier
+        var heldGrantSounds = earlier == nil && soundingLive == nil && !drafts.contains { $0.claim.soundsWithTheEpisode }
         let ordered = drafts.indices.filter { drafts[$0].lane == .ringing } + drafts.indices.filter { drafts[$0].lane == .messages }
         for index in ordered {
             let draft = drafts[index]
@@ -174,6 +177,9 @@ struct LedgerPass {
             case .ring: sound = .ring
             case .live(_, let tweak): sound = index == soundingLive ? NotificationSound(tweak) : .none
             case .catchUp(.sounds, let tweak): sound = NotificationSound(tweak)
+            case .heldGrant(let tweak):
+                sound = heldGrantSounds ? NotificationSound(tweak) : .none
+                heldGrantSounds = heldGrantSounds && sound == .none
             case .catchUp(.silent, _), .silent: sound = .none
             }
             let decision = decisions.next
@@ -303,6 +309,17 @@ enum SoundClaim: Sendable, Equatable {
     case live(HighlightTweak, SoundTweak)
     /// A catch-up present: sounds only with the episode's grant.
     case catchUp(GrantSound, SoundTweak)
+    /// A catch-up present that held the episode's sound for its sender's device list (PN 1.7.6): it sounds unless a
+    /// live present, a catch-up present or another held grant of the transaction sounds.
+    case heldGrant(SoundTweak)
+
+    /// Whether it is a catch-up present granted its episode's sound with a sound to play.
+    var soundsWithTheEpisode: Bool {
+        guard case .catchUp(.sounds, let tweak) = self else {
+            return false
+        }
+        return tweak != .none
+    }
     /// Never sounds.
     case silent
 }

@@ -18,6 +18,7 @@ our @ISLAND_FILES = (
     'Sources/FabricMCPBridge/OwnSignature.swift',
     'Sources/FabricTextLayout/CoreTextBridge.swift',
     'Sources/FabricCallMedia/Capture/SyntheticFrameSource.swift',
+    'Sources/FabricCallMedia/Engine/TransceiverDirectionIsland.swift',
     'Sources/FabricTestDriver/Accessibility/AccessibilityCalls.swift',
     'Sources/FabricUI/Accessibility/AccessibilityNotificationIsland.swift',
     'Sources/FabricHost/Environment/OwnFootprintIsland.swift',

@@ -91,7 +91,7 @@ struct RoomActionsEndpointTests {
 
     /// The runtime of `device` once `runtime` owns it, from the ownership changes `changes` (subscribed before the
     /// runtime ran, so the change to owning is never missed).
-    private static func owner(of device: RuntimeDevice, in runtime: ProcessRuntime, changes: AsyncStream<OwnershipChange>) async throws
+    private static func owner(of device: RuntimeDevice, in runtime: ProcessRuntime, changes: TrackedStream<OwnershipChange>) async throws
         -> AccountRuntime
     {
         for await change in changes where change.account == device.account.key {

@@ -1,4 +1,4 @@
-internal import FabricCore
+package import FabricCore
 package import FabricE2EE
 internal import FabricPresentation
 package import FabricStore
@@ -22,7 +22,7 @@ internal import os
 /// (EI 1.24, R033).
 ///
 /// ```swift
-/// let verifications = AccountVerifications(device: own, readers: readers, feed: feed, commands: commands)
+/// let verifications = AccountVerifications(device: own, readers: readers, feed: feed, commands: commands, time: time)
 /// verifications.present = { model in window.showVerification(model) }
 /// verifications.dismiss = { model in window.closeVerification(model) }
 /// verifications.start()
@@ -36,6 +36,8 @@ package final class AccountVerifications {
     package let gateway: InboxVerifications
     /// The user's languages, for the names of the emoji.
     private let languages: [String]
+    /// The account's clocks, which each sheet's response wait is timed on.
+    private let time: TimeSource
     /// Shows a sheet; set by the window.
     package var present: (VerificationSheetModel) -> Void = { _ in }
     /// Takes a sheet away that closed by itself (an untouched incoming request that ended elsewhere); set by the window.
@@ -51,17 +53,20 @@ package final class AccountVerifications {
     /// The watch.
     private let tasks = ModelTasks()
 
-    /// The flows of `device`'s account, read through `readers` at each commit of `feed`, acted on through `commands`.
+    /// The flows of `device`'s account, read through `readers` at each commit of `feed`, acted on through `commands`, the
+    /// sheets' waits timed on `time`.
     package convenience init(
-        device: OwnDevice, readers: ReaderPool, feed: ChangeFeed, commands: any CommandSubmitter, languages: [String] = Locale.preferredLanguages
+        device: OwnDevice, readers: ReaderPool, feed: ChangeFeed, commands: any CommandSubmitter, time: TimeSource,
+        languages: [String] = Locale.preferredLanguages
     ) {
-        self.init(source: StoreFlowSource(device: device, readers: readers), feed: feed, commands: commands, languages: languages)
+        self.init(source: StoreFlowSource(device: device, readers: readers), feed: feed, commands: commands, time: time, languages: languages)
     }
 
-    /// The flows `source` reads at each commit of `feed`, acted on through `commands`.
-    package init(source: any VerificationFlowSource, feed: ChangeFeed, commands: any CommandSubmitter, languages: [String]) {
+    /// The flows `source` reads at each commit of `feed`, acted on through `commands`, the sheets' waits timed on `time`.
+    package init(source: any VerificationFlowSource, feed: ChangeFeed, commands: any CommandSubmitter, time: TimeSource, languages: [String]) {
         self.source = source
         self.feed = feed
+        self.time = time
         self.languages = languages
         gateway = InboxVerifications(commands: commands)
     }
@@ -161,7 +166,7 @@ package final class AccountVerifications {
         else {
             return
         }
-        let model = VerificationSheetModel(flow: VerificationFlowSnapshot(flow), gateway: gateway, languages: languages, time: .system)
+        let model = VerificationSheetModel(flow: VerificationFlowSnapshot(flow), gateway: gateway, languages: languages, time: time)
         shown = model
         present(model)
     }

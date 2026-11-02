@@ -61,10 +61,17 @@ package final class JSONLinePeer: Sendable {
     /// Sends `command` and returns the `result` of its answer, waiting for it as long as the counterpart runs.
     ///
     /// A counterpart that answers `ok: false` becomes `HarnessFailure.counterpart`; one whose output ends first
-    /// (it died) becomes `HarnessFailure.processExited` with its log tail.
+    /// (it died) becomes `HarnessFailure.processExited` with its log tail. So does one whose input no longer takes the
+    /// command (it died or its input was closed, and the write failed): the failure waits for that exit instead of
+    /// reporting the failed write, so a command to a counterpart that is ending fails the same way however the end and
+    /// the write interleave.
     package func send(_ command: String, _ arguments: JSONValue = [:]) async throws(HarnessFailure) -> JSONView {
         let identifier = inbox.nextIdentifier()
-        try process.send(line: line(identifier: identifier, command: command, arguments: arguments))
+        do {
+            try process.send(line: line(identifier: identifier, command: command, arguments: arguments))
+        } catch {
+            throw await writeFailure(error)
+        }
         let answer = await PendingWaits.shared.awaiting("\(counterpartName) to answer \(command) (command \(identifier))") {
             await inbox.answer(to: identifier)
         }
@@ -212,6 +219,18 @@ package final class JSONLinePeer: Sendable {
         channel.markClosed()
         channel.host.unroute(channel.name)
         inbox.end()
+    }
+
+    /// The failure of a command whose write failed with `failure`: a write the counterpart's input refused (a closed
+    /// pipe, a closed input) means the counterpart is ending, so it fails with that end (`exitFailure`); any other
+    /// failure is reported as it is.
+    private func writeFailure(_ failure: HarnessFailure) async -> HarnessFailure {
+        switch failure {
+        case .transport:
+            return await exitFailure()
+        default:
+            return failure
+        }
     }
 
     /// The failure of a wait whose counterpart's output ended: its exit, once the kernel reported it, and its log;

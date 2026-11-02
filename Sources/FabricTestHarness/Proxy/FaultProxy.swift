@@ -15,6 +15,11 @@ package import Foundation
 /// can show that an answer is withheld for 90 seconds in a fraction of a second. Nothing here polls: a test waits for
 /// the listener's state with `awaitPending`, `awaitParked` and `finishedLog`, which the proxy answers when it holds.
 ///
+/// The server's timers run on the listener's clock too, so no test waits for one: `/sync` long polls end on it
+/// (`LongPollMode.virtual`, every tenant's listener unless it opts out), tokens expire on it (`expireAccessToken`,
+/// `expireRefreshToken`), `unsigned.age` and the `Date` header can come from it (`setServerTime`) and a rate limit
+/// refills on it (`ProxyFault.rateLimit`).
+///
 /// ```swift
 /// let proxy = try await FaultProxy.start(upstream: instance.baseURL, clock: .virtual)
 /// try await proxy.addRule(.exactPath("/_matrix/client/v3/sync"), .delay(.seconds(90), at: .firstByte))
@@ -44,21 +49,23 @@ package struct FaultProxy: Sendable {
         self.hosting = hosting
     }
 
-    /// Opens a listener in front of `upstream` whose request log holds the last `logLimit` requests, listening on
-    /// `port` (an ephemeral port when `nil`, the only reason a caller gives one being an address a server must
-    /// advertise before the proxy exists), on the host `hosting` names.
+    /// Opens a listener in front of `upstream` whose request log holds the last `logLimit` requests and whose long
+    /// polls end as `longPoll` says, listening on `port` (an ephemeral port when `nil`, the only reason a caller gives
+    /// one being an address a server must advertise before the proxy exists), on the host `hosting` names.
     package static func start(
         upstream: URL, clock: ProxyClock = .real, port: UInt16? = nil, logLimit: Int = defaultLogLimit,
-        hosting: ProxyHosting = .shared
+        longPoll: LongPollMode = .upstream, hosting: ProxyHosting = .shared
     ) async throws(HarnessFailure) -> FaultProxy {
         switch hosting {
         case .shared:
-            return try await ProxyHost.shared().open(upstream: upstream, clock: clock, port: port, logLimit: logLimit)
+            return try await ProxyHost.shared().open(
+                upstream: upstream, clock: clock, port: port, logLimit: logLimit, longPoll: longPoll)
         case .own:
             let host = try await ProxyHost.launch()
             do throws(HarnessFailure) {
-                let opened = try await host.open(upstream: upstream, clock: clock, port: port, logLimit: logLimit)
-                return FaultProxy(url: opened.url, clock: clock, host: host, listener: opened.listener, hosting: .own)
+                let opened = try await host.open(
+                    upstream: upstream, clock: clock, port: port, logLimit: logLimit, longPoll: longPoll)
+                return FaultProxy(url: opened.url, clock: opened.clock, host: host, listener: opened.listener, hosting: .own)
             } catch {
                 _ = try? await host.stop()
                 throw error
@@ -102,6 +109,10 @@ package struct FaultProxy: Sendable {
     }
 
     /// The request counts so far.
+    ///
+    /// A listener opened with `LongPollMode.realLongPoll(reason:)` refuses them with
+    /// `CounterpartFailure.Kind.syncCountsRefused`: its shared server ends its long polls, so another tenant's
+    /// activity could change how many `/sync` requests the client made.
     package func counters() async throws(HarnessFailure) -> ProxyCounters {
         let result = try await host.send("counters", to: listener)
         return try ProxyHost.decoded("counters") { () throws(JSONDecodingError) in try ProxyCounters(result) }
@@ -110,6 +121,20 @@ package struct FaultProxy: Sendable {
     /// Resets counters and the request log.
     package func resetCounters() async throws(HarnessFailure) {
         _ = try await host.send("reset_counters", to: listener)
+    }
+
+    /// The stray requests the listener refused so far, per `METHOD path`: those naming another address than its own or
+    /// carrying a Fetch-metadata header (`Sec-Fetch-*`), which local processes probing new loopback ports send. The
+    /// listener answered them 421 without counting, logging or forwarding them. A reset leaves this count, and every
+    /// listener answers it, one whose `counters()` are refused (`LongPollMode.realLongPoll(reason:)`) included.
+    package func strays() async throws(HarnessFailure) -> [String: Int] {
+        let result = try await host.send("strays", to: listener)
+        return try ProxyHost.decoded("strays") { () throws(JSONDecodingError) in
+            try Dictionary(
+                uniqueKeysWithValues: result.members().map { member throws(JSONDecodingError) in
+                    (member.key.rawValue, try member.value.decode(Int.self))
+                })
+        }
     }
 
     /// The requests the proxy received since log position `since`, those it is still handling included.
@@ -228,6 +253,27 @@ package struct FaultProxy: Sendable {
         _ = try await host.send("advance_clock", to: listener, ["milliseconds": .number(JSONNumber(duration.wholeMilliseconds))])
     }
 
+    /// Makes the access token `token` expire once the listener's clock has moved `delay` past now: every later request
+    /// carrying it is answered 401 `M_UNKNOWN_TOKEN` with `soft_logout` as `logout` says, without reaching the server,
+    /// as a server answers a token past its lifetime. `POST /refresh` is exempt (the spec does not authenticate it), and
+    /// the server still holds the token valid, so the refresh a soft logout calls for reaches it and gets new tokens.
+    package func expireAccessToken(_ token: String, after delay: Duration = .zero, logout: LogoutKind) async throws(HarnessFailure) {
+        _ = try await host.send("expire_access_token", to: listener, Self.expiry(of: token, after: delay, logout: logout))
+    }
+
+    /// Makes the refresh token `token` expire once the listener's clock has moved `delay` past now: every later
+    /// `POST /refresh` naming it is answered 401 `M_UNKNOWN_TOKEN` with `soft_logout` as `logout` says, without reaching
+    /// the server (a refresh token past `refresh_token_ttl`; `.hard` is `refresh_token_hard_logout`).
+    package func expireRefreshToken(_ token: String, after delay: Duration = .zero, logout: LogoutKind) async throws(HarnessFailure) {
+        _ = try await host.send("expire_refresh_token", to: listener, Self.expiry(of: token, after: delay, logout: logout))
+    }
+
+    /// Sets where the `unsigned.age` of every event in the listener's answers (`age`) and their `Date` header (`date`)
+    /// come from (`ServerTimeSource`); `.fromVirtualClock` needs a listener on the virtual clock.
+    package func setServerTime(age: ServerTimeSource, date: ServerTimeSource) async throws(HarnessFailure) {
+        _ = try await host.send("set_server_time", to: listener, ["age": .string(age.wire), "date": .string(date.wire)])
+    }
+
     /// Freezes the listener as if the server stopped: every request, arriving or in flight, parks before it is
     /// forwarded and before its answer is written, until `thaw()`.
     package func freeze() async throws(HarnessFailure) {
@@ -280,6 +326,14 @@ package struct FaultProxy: Sendable {
                 _ = try? await host.stop()
             }
         }
+    }
+
+    /// The arguments of an expiry command.
+    private static func expiry(of token: String, after delay: Duration, logout: LogoutKind) -> JSONObject {
+        [
+            "token": .string(token), "after_milliseconds": .number(JSONNumber(delay.wholeMilliseconds)),
+            "soft_logout": .bool(logout == .soft),
+        ]
     }
 
     /// Decodes a pending-state answer.
@@ -398,6 +452,34 @@ package enum ParkedCount: Sendable, Equatable {
 package struct ProxyRuleID: Sendable, Equatable, Hashable {
     /// The number the proxy assigned.
     package let rawValue: Int
+}
+
+/// How a listener's `/sync` long polls end (ES 1.13.3).
+///
+/// A long poll a shared server ends could end early because of another tenant (tuwunel 1.9.3 did not, in the one-off
+/// probe of ES 1.13.1, but nothing holds it to that), so a client's `/sync` count would not be the test's own. A
+/// virtual long poll depends only on the test's events and its advances.
+package enum LongPollMode: Sendable, Equatable {
+    /// Forwarded as they are and ended by the server, and counted: for an upstream no other test reaches (an exclusive
+    /// `TuwunelInstance`, a `CannedUpstream`), where only the test's own events end one.
+    case upstream
+    /// Ended on the listener's clock: the server is asked with a long timeout, an answer with news goes to the client
+    /// at once, an empty one is swallowed and the server asked again, and when the clock reaches the request's timeout
+    /// the client gets the server's `timeout=0` answer, an empty one with `next_batch` equal to its `since`. While it
+    /// waits for the timeout the request is parked.
+    case virtual
+    /// Forwarded to a shared server, which ends them: the listener refuses its `counters()`
+    /// (`CounterpartFailure.Kind.syncCountsRefused`). Lint L24 allowlists every use; `reason` says why the test needs
+    /// the server's own long poll.
+    case realLongPoll(reason: String)
+}
+
+/// Whether a token the listener expires logs its device out softly or hard (the `soft_logout` of the 401).
+package enum LogoutKind: Sendable, Equatable {
+    /// `soft_logout: true`: the client may refresh or sign in again and keep the device and its keys.
+    case soft
+    /// `soft_logout: false`: the device is gone.
+    case hard
 }
 
 /// Which clock the proxy's delays wait on.

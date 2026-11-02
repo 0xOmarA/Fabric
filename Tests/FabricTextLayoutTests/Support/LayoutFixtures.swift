@@ -48,8 +48,8 @@ enum LayoutFixtures {
         <a href="https://ci.example.org/runs/1234">run 1234</a> and <code>make test</code>.<br>Thanks &amp; cheers!
         """
 
-    /// Documents that exercise every block and inline kind, every script direction and the hard grapheme
-    /// clusters.
+    /// Documents that exercise every block and inline kind, every script direction, the hard grapheme clusters and
+    /// formulas typeset inline and as blocks, a matrix and one that falls back (W12.6).
     static let varied: [String] = [
         typicalMessage,
         String(repeating: "Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor. ", count: 8),
@@ -66,6 +66,8 @@ enum LayoutFixtures {
         "हिन्दी पाठ क्षत्रिय और ภาษาไทยไม่มีช่องว่างระหว่างคำ",
         "\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467}\u{200D}\u{1F466} family \u{1F1E9}\u{1F1EA} flag \u{1F44D}\u{1F3FD} 1\u{FE0F}\u{20E3} e\u{301}\u{302} \u{1F3F4}\u{E0067}\u{E0062}\u{E0073}\u{E0063}\u{E0074}\u{E007F}",
         "<span data-mx-maths=\"x^2\">x squared</span> and <div data-mx-maths=\"\\\\int f\">integral</div>",
+        #"Euler: <span data-mx-maths="e^{i\pi}+1=0">e<sup>iπ</sup>+1=0</span>, so <span data-mx-maths="x = \frac{-b \pm \sqrt{b^2-4ac}}{2a}">x=…</span> wraps."#,
+        #"<div data-mx-maths="\sum_{k=1}^{n} k = \frac{n(n+1)}{2}">sum</div><div data-mx-maths="\begin{pmatrix} a & b \\ c & d \end{pmatrix}">m</div><div data-mx-maths="\unknowncmd{x}"><b>fallback</b></div>"#,
     ]
 
     /// The widths the varied documents are laid out at: a narrow column, a phone-like one and the ES-B8 width.

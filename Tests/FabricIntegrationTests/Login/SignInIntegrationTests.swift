@@ -136,8 +136,8 @@ extension SignInIntegrationTests {
 
             // Act
             let session = try await env.flows.register(
-                username: "carol\(UUID().uuidString.prefix(8).lowercased())", password: Passphrase("carol-secret"), on: env.homeserver,
-                responder: responder)
+                username: "carol\(UUID().uuidString.prefix(8).lowercased())", password: try StrongPassword("Carol-secret-1"),
+                on: ValidationHosts(homeserver: env.homeserver, identityServer: nil, issuer: nil), responder: responder)
             let owner = try await env.rawWhoami(session.tokens.access)
 
             // Assert
@@ -334,6 +334,8 @@ struct LoginEnvironment: Sendable {
     let browser: TestBrowser
     /// The executor under test.
     let flows: SignInFlows
+    /// What the coordinator put on the wire.
+    let sent: SentRequests
 
     /// Runs `body` against a fresh environment of `variant` whose browser signs in as `browserUser`.
     static func with<Result: Sendable>(
@@ -402,11 +404,12 @@ struct LoginEnvironment: Sendable {
         let alice = try await instance.registerUser(prefix: "alice")
         let homeserver = try HomeserverURL(validating: proxy.url.absoluteString)
         let account = try AccountKey("b43b43b43b43b43b43b43b43b43b43b4")
+        let transport = RoutingTransport(routes: [instance.baseURL: proxy.url, try #require(URL(string: "https://fabric.test")): proxy.url])
         let coordinator = RequestCoordinator(
             configuration: CoordinatorConfiguration(
                 accounts: SingleAccount(account: account, homeserver: homeserver),
                 credentials: StaticToken(token: AccessToken(alice.accessToken)),
-                transport: RoutingTransport(routes: [instance.baseURL: proxy.url, try #require(URL(string: "https://fabric.test")): proxy.url]),
+                transport: transport,
                 time: TestTimeSource().timeSource, spill: .memoryOnly))
         let signer: TestAccount =
             switch browserUser {
@@ -419,7 +422,7 @@ struct LoginEnvironment: Sendable {
             sender: coordinator, authenticator: browser, channel: .release, estimate: ServerClockEstimate(time: .system), time: .system)
         return LoginEnvironment(
             instance: instance, proxy: proxy, alice: alice, homeserver: homeserver, account: account, coordinator: coordinator,
-            browser: browser, flows: flows)
+            browser: browser, flows: flows, sent: transport.sent)
     }
 }
 

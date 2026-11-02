@@ -1,7 +1,7 @@
 package import FabricCore
 package import FabricNotify
 package import Foundation
-internal import UserNotifications
+package import UserNotifications
 internal import os
 
 /// The bundle's `NotificationPresenter` over `UNUserNotificationCenter` (PN 1.8.6), off the main thread (PN Law 12).
@@ -14,7 +14,10 @@ internal import os
 ///
 /// Every answer of the center is an `ExternalWait` over its completion handler (backbone 3.7, CR-W13-19): the waiting
 /// task waits on the system, not on a tracked task, and the answer is reduced to Fabric's values on the thread the center
-/// calls back on.
+/// calls back on. The Objective-C objects of each call (the request built for an add, the delivered notifications read
+/// back) are made and read by the callback adapter (`notificationRequest(for:)`, `fabricEntries(of:)`) inside its own
+/// autorelease pool and never kept, so none outlives its call however long the agent runs (PN-S28b's presenter clause,
+/// counted by FabricPlatformTests' weak-reference census).
 ///
 /// The permission is read from `notificationSettings()` at each call, never cached; posting is decided from it, not
 /// from an `add` failure, because macOS completes an add under `denied` without an error (F-PN32). An add the center
@@ -87,27 +90,35 @@ package actor UserNotificationPresenter: NotificationPresenter {
         let center = center
         return await ExternalWait.wait(on: "notify.center.delivered") { (resumer: TrackedResumer<[DeliveredNotification], Never>) in
             center.getDeliveredNotifications { notifications in
-                resumer.resume(returning: autoreleasepool { Self.fabricEntries(of: notifications) })
+                resumer.resume(returning: autoreleasepool { Self.fabricEntries(of: notifications.map(\.request)) })
             }
         }
     }
 
-    /// The delivered notifications with Fabric's identifier format among `notifications`.
-    private static func fabricEntries(of notifications: [UNNotification]) -> [DeliveredNotification] {
-        notifications.compactMap { notification in
-            let request = notification.request
-            switch NotificationContentMapping.delivered(identifier: request.identifier, userInfo: request.content.userInfo) {
-            case .fabric(let entry): return entry
-            case .foreign: return nil
+    /// The delivered notifications with Fabric's identifier format among the requests of the center's delivered
+    /// notifications, read inside an autorelease pool and reduced to Fabric's values, so nothing read here outlives it.
+    package static func fabricEntries(of requests: [UNNotificationRequest]) -> [DeliveredNotification] {
+        autoreleasepool {
+            requests.compactMap { request in
+                switch NotificationContentMapping.delivered(identifier: request.identifier, userInfo: request.content.userInfo) {
+                case .fabric(let entry): return entry
+                case .foreign: return nil
+                }
             }
+        }
+    }
+
+    /// The center's request for `request`, built inside an autorelease pool, so nothing the content mapping autoreleases
+    /// outlives the call; the center holds the request only until its add completes.
+    package static func notificationRequest(for request: PresenterRequest) -> UNNotificationRequest {
+        autoreleasepool {
+            UNNotificationRequest(identifier: request.identifier.rawValue, content: NotificationContentMapping.content(of: request), trigger: nil)
         }
     }
 
     /// Adds `request`, replacing a delivered notification with the same identifier.
     package func add(_ request: PresenterRequest) async throws(PresenterFailure) {
-        let notification = autoreleasepool {
-            UNNotificationRequest(identifier: request.identifier.rawValue, content: NotificationContentMapping.content(of: request), trigger: nil)
-        }
+        let notification = Self.notificationRequest(for: request)
         let center = center
         try await ExternalWait.wait(on: "notify.center.add") { (resumer: TrackedResumer<Void, PresenterFailure>) in
             center.add(notification) { error in

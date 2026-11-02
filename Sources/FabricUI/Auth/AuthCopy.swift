@@ -122,9 +122,14 @@ nonisolated package enum AuthCopy {
     package static func notice(_ notice: SignInNotice) -> String {
         switch notice {
         case .wrongCredentials: "The user name or password is not right."
+        case .wrongCredentialsForNumber(let hint):
+            "The user name or password is not right. If \(hint.entry) is your user name, enter \(hint.matrixID) instead."
+        case .phoneRegionNeeded: "Choose the country this phone number is dialled from."
+        case .signInCodeRejected: "The code is not right, was used already or has expired. Generate a new one on your other device."
         case .accountDeactivated: "This account has been deactivated."
         case .accountRestricted(.locked): "This account is locked. Ask the server's administrator."
         case .accountRestricted(.suspended): "This account is suspended. Ask the server's administrator."
+        case .weakPassword: "The server wants a stronger password. Choose a longer one, or one with more kinds of characters."
         case .methodNotOffered: "The server does not offer this way of signing in."
         case .browserUnavailable: "The sign-in window could not be opened."
         case .browserFailed(let code): "The sign-in window failed (code \(code))."
@@ -186,6 +191,7 @@ nonisolated package enum AuthCopy {
         switch problem {
         case .nameEmpty: "Enter a user name."
         case .passwordEmpty: "Enter a password."
+        case .passwordWeak(let shortfall): "The password needs \(Self.list(shortfall.unmet.map(Self.requirement)))."
         case .passwordsDiffer: "The two passwords differ."
         case .nameTaken: "That name is taken."
         case .nameInvalid: "That name is not allowed."
@@ -231,9 +237,19 @@ nonisolated package enum AuthCopy {
         }
     }
 
+    /// What to tell the user about a validation code that cannot be sent.
+    package static func validationCodeProblem(_ problem: ValidationCodeError) -> String {
+        switch problem {
+        case .empty: "Enter the code."
+        case .tooLong: "That code is too long. Enter the code from the message."
+        }
+    }
+
     /// Why the previous attempt of a stage was refused, or nothing when it was not: a browser step the user clicked
-    /// Done in while the server still lists it says the server has not confirmed yet, and a phone number the server
-    /// refused (`M_THREEPID_IN_USE`, `M_THREEPID_DENIED`) says why, so the user enters another (DESIGN 3.22.12).
+    /// Done in while the server still lists it says the server has not confirmed yet, a phone number the server
+    /// refused (`M_THREEPID_IN_USE`, `M_THREEPID_DENIED`) says why, so the user enters another (DESIGN 3.22.12), and
+    /// the code's typed outcomes (`UIAExchange.phoneCodeChecked(_:)`) name a wrong code, too many attempts and an
+    /// ended validation, after which the number is asked for again.
     package static func stageRejection(_ request: UIAStageRequest) -> String? {
         if case .unconfirmed = request.browser {
             return "The server hasn't confirmed yet."
@@ -242,6 +258,9 @@ nonisolated package enum AuthCopy {
         case (_, .none): return nil
         case (.collectPhoneNumber, .rejected(.threepidInUse)): return "This phone number is already used by another account."
         case (.collectPhoneNumber, .rejected(.threepidDenied)): return "The server doesn't accept this phone number."
+        case (.collectPhoneNumber, .rejected(.threepidAuthFailed)): return "The code expired. Enter the number again to get a new one."
+        case (.awaitPhoneValidation, .rejected(.threepidAuthFailed)): return "That isn't the code in the text message. Try again."
+        case (.awaitPhoneValidation, .rejected(.limitExceeded)): return "Too many tries. Wait a moment, then try again."
         case (_, .rejected): return "The server did not accept that. Try again."
         }
     }
@@ -268,6 +287,25 @@ nonisolated package enum AuthCopy {
     package static let reauthReplaced = "The server no longer knows this device. Your old messages stay readable; sign in with a new device."
     /// Result when nothing is needed.
     package static let reauthNotNeeded = "This account does not need to sign in again."
+
+    /// What a password still needs to meet one requirement of the strength rule.
+    package static func requirement(_ requirement: PasswordRequirement) -> String {
+        switch requirement {
+        case .minimumLength: "at least \(PasswordStrength.minimumLength) characters"
+        case .lowercaseLetter: "a lowercase letter"
+        case .uppercaseLetter: "an uppercase letter"
+        case .digit: "a number"
+        case .symbol: "a symbol"
+        }
+    }
+
+    /// English list of `items`: "a", "a and b", "a, b and c".
+    private static func list(_ items: [String]) -> String {
+        guard let last = items.last, items.count > 1 else {
+            return items.first ?? ""
+        }
+        return "\(items.dropLast().joined(separator: ", ")) and \(last)"
+    }
 
     /// Whole seconds of a delay, rounded up.
     private static func seconds(_ delay: Duration) -> Int {

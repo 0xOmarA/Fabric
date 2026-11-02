@@ -12,7 +12,8 @@ package import FabricStore
 /// let runtimes = try AgentRuntimes(parts: process.episodeParts, safetyPasses: events)
 /// ```
 package struct AgentEpisodeParts: Sendable {
-    /// The test-suite settings (production for every production bundle): timing, keychain namespace, data job.
+    /// The launch settings: the clocks, and the test-suite settings (production for every production bundle): data root,
+    /// keychain namespace, data job.
     let options: AgentLaunchOptions
     /// The data root.
     let paths: FabricPaths
