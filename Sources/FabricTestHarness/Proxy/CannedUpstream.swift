@@ -10,7 +10,8 @@ internal import Synchronization
 /// front of no real server: no server start, no registration, no pool slot. Its log is the server's view of what the
 /// proxy forwarded, so "the server never saw it" and "the server got it once" are exact counts. Every answer carries a
 /// fixed `Date` (`CannedResponse.fixedDate`) and closes its connection, and a request no route matches is answered
-/// 404 `M_UNRECOGNIZED`.
+/// 404 `M_UNRECOGNIZED`. Only requests for its own address count: any local process can reach a loopback port, and
+/// some probe each new one, so a request whose `Host` is not `127.0.0.1:<port>` is answered 421 and never logged.
 ///
 /// ```swift
 /// let upstream = try await CannedUpstream.start(routes: [
@@ -74,6 +75,7 @@ package final class CannedUpstream: Sendable {
                 listener.cancel()
                 throw .portUnavailable(reason: "port \(port) does not form a URL")
             }
+            ledger.serve(authority: "127.0.0.1:\(port)")
             return CannedUpstream(url: url, listener: listener, ledger: ledger)
         case .failed(let reason):
             listener.cancel()
@@ -147,6 +149,9 @@ package struct CannedResponse: Sendable, Equatable {
     package static func json(_ document: JSONValue, status: Int = 200) -> CannedResponse {
         CannedResponse(status: status, headers: ["Content-Type": "application/json"], body: document.encoded())
     }
+
+    /// What a request for another authority than the upstream's own address gets.
+    static let misdirected = CannedResponse(status: 421, body: Array("not addressed to this upstream".utf8))
 
     /// What a request no route matches gets.
     static let unrouted = CannedResponse.json(["errcode": "M_UNRECOGNIZED", "error": "no canned route"], status: 404)
@@ -223,9 +228,19 @@ private final class CannedLedger: Sendable {
         state.withLock { $0.log }
     }
 
-    /// Logs `request` and returns the answer of the first route that answers it.
+    /// Sets the authority requests must name, once the port is bound; until then every request is misdirected,
+    /// since no client of the test knows the port yet.
+    func serve(authority: String) {
+        state.withLock { $0.authority = authority }
+    }
+
+    /// Logs `request` and returns the answer of the first route that answers it, or answers a request for another
+    /// authority without logging it.
     func answer(_ request: CannedRequest) -> CannedResponse {
         state.withLock { state in
+            guard let authority = state.authority, request.headers["host"] == authority else {
+                return .misdirected
+            }
             state.log.append(request)
             return state.routes.first { $0.answers(request) }?.response ?? .unrouted
         }
@@ -263,8 +278,10 @@ private final class CannedLedger: Sendable {
     private struct State {
         /// The routes, in order.
         var routes: [CannedRoute]
-        /// The requests received.
+        /// The requests received for the upstream's own address.
         var log: [CannedRequest] = []
+        /// The `Host` a request must carry to be logged and routed, `127.0.0.1:<port>`; `nil` until the port is bound.
+        var authority: String?
         /// The open connections.
         var connections: [ObjectIdentifier: CannedExchange] = [:]
         /// Whether the upstream stopped.
@@ -406,4 +423,115 @@ private enum CannedParser {
         }
         return nil
     }
+}
+
+/// A request as a local process outside the test sends it to a loopback port: raw HTTP/1.1 naming the `Host` its
+/// sender picks. Some local processes probe every new loopback port (`GET /` for `localhost:<port>`); the proxy's
+/// self-tests send this to prove that the listener and `CannedUpstream` keep such a request out of what a test
+/// counts, which URLSession cannot show because it always names the URL's own host.
+package enum StrayRequest {
+    /// Sends `GET path` with `Host: authority` to the loopback port of `url` on a connection of its own, and returns
+    /// once the other side closed it.
+    package static func send(path: String, authority: String, to url: URL) async -> StrayOutcome {
+        guard let port = url.port.flatMap({ UInt16(exactly: $0) }).flatMap({ NWEndpoint.Port(rawValue: $0) }) else {
+            return .noAnswer
+        }
+        let connection = NWConnection(host: "127.0.0.1", port: port, using: .tcp)
+        let head = "GET \(path) HTTP/1.1\r\nHost: \(authority)\r\nConnection: close\r\n\r\n"
+        let queue = DispatchQueue(label: "fabric.stray-request")
+        return await withCheckedContinuation { (continuation: CheckedContinuation<StrayOutcome, Never>) in
+            let exchange = StrayExchange(connection: connection, continuation: continuation)
+            connection.stateUpdateHandler = { state in
+                switch state {
+                case .ready:
+                    exchange.send(Array(head.utf8))
+                case .waiting, .failed:
+                    exchange.finish()
+                case .setup, .preparing, .cancelled:
+                    break
+                @unknown default:
+                    break
+                }
+            }
+            connection.start(queue: queue)
+        }
+    }
+}
+
+/// How a `StrayRequest` ended.
+package enum StrayOutcome: Sendable, Equatable {
+    /// The other side answered with this status.
+    case answered(status: Int)
+    /// The connection was refused, failed or closed before a status line arrived.
+    case noAnswer
+
+    /// The outcome the bytes received before the connection ended show.
+    init(received: [UInt8]) {
+        let statusLine = String(decoding: received.prefix { $0 != UInt8(ascii: "\r") }, as: UTF8.self)
+        let parts = statusLine.split(separator: " ")
+        guard parts.count >= 2, parts[0].hasPrefix("HTTP/"), let status = Int(parts[1]) else {
+            self = .noAnswer
+            return
+        }
+        self = .answered(status: status)
+    }
+}
+
+/// One stray request's connection: it sends the request, reads until the other side closes, and resumes its waiter
+/// once.
+private final class StrayExchange: Sendable {
+    /// The connection.
+    private let connection: NWConnection
+    /// The waiter until it was resumed, and the bytes received so far.
+    private let state: Mutex<StrayState>
+
+    /// An exchange on `connection` resuming `continuation`.
+    init(connection: NWConnection, continuation: CheckedContinuation<StrayOutcome, Never>) {
+        self.connection = connection
+        state = Mutex(StrayState(continuation: continuation))
+    }
+
+    /// Sends the request's bytes, then reads the answer.
+    func send(_ bytes: [UInt8]) {
+        connection.send(
+            content: Data(bytes),
+            completion: .contentProcessed { error in
+                if error == nil {
+                    self.receive()
+                } else {
+                    self.finish()
+                }
+            })
+    }
+
+    /// Reads until the other side closes the connection.
+    private func receive() {
+        connection.receive(minimumIncompleteLength: 1, maximumLength: 65_536) { data, _, isComplete, error in
+            if let data {
+                self.state.withLock { $0.received.append(contentsOf: data) }
+            }
+            if isComplete || error != nil {
+                self.finish()
+            } else {
+                self.receive()
+            }
+        }
+    }
+
+    /// Closes the connection and resumes the waiter with what arrived, unless an earlier end did.
+    func finish() {
+        connection.cancel()
+        state.withLock { state in
+            state.continuation?.resume(returning: StrayOutcome(received: state.received))
+            state.continuation = nil
+        }
+    }
+}
+
+/// The mutable part of a `StrayExchange`.
+private struct StrayState {
+    /// The waiter until it was resumed.
+    var continuation: CheckedContinuation<StrayOutcome, Never>?
+    /// The bytes received so far.
+    var received: [UInt8] = []
 }

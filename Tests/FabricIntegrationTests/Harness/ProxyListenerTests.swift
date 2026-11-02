@@ -197,6 +197,90 @@ struct ProxyListenerTests {
         }
     }
 
+    /// The token a login, registration or refresh answer through one tenant's listener issues is claimed for that
+    /// tenant: the listener of another tenant then refuses it with 500 and counts it, while the issuing tenant's
+    /// listener keeps forwarding it.
+    @Test(arguments: [
+        "/_matrix/client/v3/login", "/_matrix/client/v3/register", "/_matrix/client/v3/refresh", "/_matrix/client/r0/login",
+    ])
+    func tenantListenerLearnsTheTokenAnIssuingAnswerThroughItCarries(issuingPath: String) async throws {
+        try await ListenerFixture.with(clock: .virtual) { fixture in
+            // Arrange
+            let issued = "token-issued-at\(issuingPath.replacingOccurrences(of: "/", with: "-"))"
+            fixture.upstream.add(
+                CannedRoute(method: .post, path: issuingPath, response: .json(["access_token": .string(issued), "device_id": "D"])))
+            let host = fixture.proxy.host
+            let issuing = try await host.open(
+                upstream: fixture.upstream.url, clock: .virtual, owner: .tenant(tag: "issuing\(issuingPath)", tokens: []))
+            let other = try await host.open(
+                upstream: fixture.upstream.url, clock: .virtual, owner: .tenant(tag: "other\(issuingPath)", tokens: []))
+            let issuingClient = HarnessHTTP(baseURL: issuing.url)
+
+            // Act
+            let issuance = try await issuingClient.send(RawAdminRequest(method: .post, path: issuingPath, body: [:]))
+            let refused = try await HarnessHTTP(baseURL: other.url).send(ListenerFixture.versions, bearer: issued)
+            let own = try await issuingClient.send(ListenerFixture.versions, bearer: issued)
+            let otherCounters = try await other.counters()
+            let issuingCounters = try await issuing.counters()
+            await issuing.stop()
+            await other.stop()
+
+            // Assert
+            #expect(issuance.status == 200)
+            #expect(refused.status == 500)
+            #expect(own.status == 200)
+            #expect(otherCounters.foreignToken == 1)
+            #expect(issuingCounters.foreignToken == 0)
+            #expect(fixture.upstream.requests.map(\.path) == [issuingPath, ListenerFixture.versionsPath])
+            #expect(fixture.upstream.requests.last?.headers["authorization"] == "Bearer \(issued)")
+        }
+    }
+
+    /// A request naming another authority than the listener's own address, as the probes some local processes send
+    /// every new loopback port (`GET /` for `localhost:<port>`), is answered 421 before anything counts, logs or
+    /// forwards it: the listener's counters, log and open count and the upstream's log show only the test's request.
+    @Test func listenerAnswersARequestForAnotherAuthorityWithoutCountingLoggingOrForwardingIt() async throws {
+        try await ListenerFixture.with(clock: .virtual) { fixture in
+            // Arrange
+            let port = try #require(fixture.proxy.url.port)
+
+            // Act
+            let stray = await StrayRequest.send(path: "/", authority: "localhost:\(port)", to: fixture.proxy.url)
+            let own = try await fixture.client.send(ListenerFixture.versions)
+            let settled = try await fixture.proxy.awaitParked(.everyOpenRequest)
+            let counters = try await fixture.proxy.counters()
+            let log = try await fixture.proxy.log()
+
+            // Assert
+            #expect(stray == .answered(status: 421))
+            #expect(own.status == 200)
+            #expect(settled.inFlight == 0)
+            #expect(counters.requests == ["GET \(ListenerFixture.versionsPath)": 1])
+            #expect(log.map(\.path) == [ListenerFixture.versionsPath])
+            #expect(fixture.upstream.requests.map(\.path) == [ListenerFixture.versionsPath])
+        }
+    }
+
+    /// The canned upstream answers a request naming another authority than its own address 421 without logging or
+    /// routing it, so its log holds only what the proxy forwarded.
+    @Test func cannedUpstreamAnswersARequestForAnotherAuthorityWithoutLoggingIt() async throws {
+        // Arrange
+        let upstream = try await CannedUpstream.start(routes: [ListenerFixture.versionsRoute])
+        let port = try #require(upstream.url.port)
+
+        // Act
+        let stray = await StrayRequest.send(
+            path: ListenerFixture.versionsPath, authority: "localhost:\(port)", to: upstream.url)
+        let own = try await HarnessHTTP(baseURL: upstream.url).send(ListenerFixture.versions)
+        let logged = upstream.requests
+        upstream.stop()
+
+        // Assert
+        #expect(stray == .answered(status: 421))
+        #expect(own.status == 200)
+        #expect(logged.map(\.path) == [ListenerFixture.versionsPath])
+    }
+
     /// Two tenants of one farm server each open their listener before registering a user: each registration is
     /// claimed for its tenant, so the first tenant's listener refuses the second tenant's user and forwards its own.
     @Test func tenantListenerRefusesTheUserAnotherTenantRegisteredAfterItOpened() async throws {

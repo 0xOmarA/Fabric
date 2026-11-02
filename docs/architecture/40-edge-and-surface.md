@@ -4407,6 +4407,11 @@ docs/TESTING.md 2) and `finishedLog` (`await_finished` on the picked entries'
 indices). Closing a listener, or the process, cancels every request it still
 handles and closes its connection without an answer, and reports how many
 (`close()`, `ProxyHost.stop()`); nothing waits for a shutdown grace.
+A listener serves only requests whose `Host` is its own address,
+`127.0.0.1:<port>`, the only one its clients are given: any local process can
+reach a loopback port and some probe each new one (`GET /` for
+`localhost:<port>`), so a request for another authority is answered 421 at once
+and never logged, counted, matched, parked or forwarded.
 
 A listener opened for a tenant (`TestTenant.proxy(clock:)`) knows the tokens of
 the users the tenant registered and registers later, and learns those a login,
@@ -4421,8 +4426,9 @@ The proxy's own tests run against `CannedUpstream` (FabricTestHarness): an
 in-process HTTP/1.1 server on loopback (Network framework) answering canned
 routes by method, path and query with a fixed `Date`, closing each connection
 after its answer, 404 `M_UNRECOGNIZED` for anything else, and logging every
-request it got, so "the server never saw it" is an exact count and no tuwunel
-starts (`ProxyListenerTests`). The catalogue
+request it got for its own address (any other `Host` is answered 421 and not
+logged; `StrayRequest` sends one), so "the server never saw it" is an exact
+count and no tuwunel starts (`ProxyListenerTests`). The catalogue
 is DC's (delay, black hole, drop after forwarding, status and body
 replacement including 200 HTML, throttle, duplicate responses, JSON rewrites,
 counters; profiles `spec-minimum`, `lazy-everywhere`, `hostile` as

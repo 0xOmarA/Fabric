@@ -28,6 +28,11 @@ until the test moves the clock or releases something (the settle condition of Pr
 carrying an access token another tenant claimed (``claim_tokens``, or learned from a login, registration or refresh
 answer through that tenant's listener), so a test that leaks another test's credentials fails itself.
 
+**Misdirected requests.** A listener serves only requests whose ``Host`` is its own address, ``127.0.0.1:<port>``.
+Any local process can reach a loopback port, and some probe new ones (``GET /`` for ``localhost:<port>``); the
+listener answers such a request 421 at once, without logging, counting, matching, parking or forwarding it, so a
+stray never shows in what a test asserts.
+
 **Stopping.** Closing a listener, or the process, cancels every request it still handles (black holes, holds and
 sleeps included) and closes their connections at once: nothing waits for a shutdown grace.
 """
@@ -63,6 +68,8 @@ THROTTLE_STEP_SECONDS = 0.1
 TOKEN_ISSUING_PATH = re.compile(r"^/_matrix/client/(r0|v3)/(login|register|refresh)$")
 FOREIGN_TOKEN = {"errcode": "M_UNKNOWN", "error": "fault proxy: the access token belongs to another tenant"}
 PENDING_MEASURES = ("holds", "waiting", "black_holes", "open", "parked")
+# A request for another authority than the listener's own address is answered 421 and its connection closed.
+MISDIRECTED_HEADERS = {"Connection": "close"}
 
 
 class ListenerClosed(Exception):
@@ -310,10 +317,20 @@ class Listener:
             return self.profiles
         return []
 
+    def addressed(self, request):
+        """Whether ``request`` names this listener's own address, ``127.0.0.1:<port>``: the only one its clients are
+        given (``FaultProxy.url``) and the authority every HTTP/1.1 client sends for it. Any local process can reach a
+        loopback port, and some probe each new one (one asked ``GET /`` for ``localhost:<port>``); such a request is
+        not the test's and must not show in its log, counters, rules or open and parked counts."""
+        return request.headers.get("Host") == f"127.0.0.1:{self.port}"
+
     async def handle(self, request):
         if self.closed:
             request.transport.close()
             return web.Response(status=503)
+        if not self.addressed(request):
+            # Answered before anything counts, logs, matches a rule or parks it, and never forwarded.
+            return web.Response(status=421, text="fault proxy: not addressed to this listener", headers=MISDIRECTED_HEADERS)
         task = asyncio.current_task()
         self.tasks.add(task)
         entry = None
