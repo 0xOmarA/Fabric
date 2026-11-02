@@ -13,6 +13,7 @@ Tests/FabricSyncTests/FixtureMigrationTests.swift:missingFixturesAreGeneratedOnR
 Tests/FabricSyncTests/MigrationResumeTests.swift:killMidMigrationResumes  # parent of a child-process test: skipped only inside its own child
 Tests/FabricSyncTests/MigrationResumeTests.swift:largestDataMigrationKilledAt10PointsEqualsUninterrupted  # parent of a child-process test: skipped only inside its own child
 Tests/FabricSyncTests/Support/SyncChild.swift:childMigratesUntilItsCrashPointKillsIt  # child-process entry: runs only inside the child its parent test starts
+Tests/FabricSyncTests/Timeline/MergePropertyTests.swift:mergeSweepNamesFailingSeedsAndPrintsACoveringCorpus  # tool the owner or a builder runs by hand (FABRIC_MERGE_SWEEP=1) to sweep 3,000 seeds and choose the merge corpora; no gating test
 Tests/FabricSystemTests/AgentRole/AgentBundleGuiTests.swift:AgentBundleGuiTests  # opt-in gui suite (scripts/test.sh gui)
 Tests/FabricSystemTests/AgentRole/AgentSoakGuiTests.swift:AgentSoakGuiTests  # opt-in gui suite (scripts/test.sh gui)
 Tests/FabricSystemTests/AppRole/AppGuiReportTests.swift:AppGuiReportTests  # opt-in gui suite (scripts/test.sh gui)
