@@ -29,6 +29,21 @@ package protocol CallMediaEngine: Sendable {
         -> SignallingPayload<SessionDescription>
     /// Applies a remote answer.
     func accept(_ session: MediaSessionID, _ answer: SignallingPayload<SessionDescription>) async throws(CallMediaFailure)
+    /// Holds or resumes the session's sending (WebRTC's hold, CR-W14-17 (2)), before the offer that renegotiates it:
+    /// `hold` replaces every sender's track by none, so no microphone, camera or screen media is sent whatever
+    /// direction the offer uses, and turns each sending transceiver send-only (a receive-only one inactive);
+    /// `resume` puts the same tracks and directions back, so each track keeps its mute state.
+    func setHold(_ session: MediaSessionID, _ change: HoldChange) async
+    /// Starts the capture of `video` and adds its track to the stream it names, before the offer that negotiates it
+    /// (Turn On Camera, a share during the call). A failure adds nothing: `permissionDenied` or `noDevice` for the
+    /// device, `deviceUnavailable` when it did not start.
+    func addVideo(_ session: MediaSessionID, _ video: AddedVideo) async throws(CallMediaFailure)
+    /// Stops the capture of the video track `addVideo` added to `stream` and removes its sender, before the offer
+    /// that negotiates the removal; a stream with no added track is left alone.
+    func removeVideo(_ session: MediaSessionID, _ stream: MediaStreamID) async
+    /// Rolls back the session's local offer while it is unanswered (a failed or expired negotiation), so the
+    /// connection keeps its last negotiated descriptions; does nothing otherwise.
+    func rollback(_ session: MediaSessionID) async
     /// Adds remote candidates; the empty candidate ends remote gathering.
     func addRemote(_ session: MediaSessionID, _ candidates: SignallingPayload<[IceCandidate]>) async
     /// Mutes or unmutes a local track. Unmuting the screen of a call placed by sharing does nothing: sharing starts
@@ -87,14 +102,45 @@ package enum IceRestart: Sendable, Hashable {
     case restart
 }
 
+/// Hold or resume (`CallMediaEngine.setHold(_:_:)`).
+package enum HoldChange: Sendable, Hashable {
+    /// Stop sending everything.
+    case hold
+    /// Send again what was sent before the hold.
+    case resume
+}
+
+/// A video track added to a connected call (`CallMediaEngine.addVideo(_:_:)`).
+package struct AddedVideo: Sendable, Hashable {
+    /// The stream its track joins (`a=msid`): the call's own stream for a voice call's camera, a new one otherwise.
+    package let stream: MediaStreamID
+    /// What it captures.
+    package let source: AddedVideoSource
+
+    /// An added track.
+    package init(stream: MediaStreamID, source: AddedVideoSource) {
+        self.stream = stream
+        self.source = source
+    }
+}
+
+/// What an added video track captures.
+package enum AddedVideoSource: Sendable, Hashable {
+    /// The camera, or generated frames standing in for it.
+    case camera(CameraSource)
+    /// A screen or window picked in `SCContentSharingPicker`.
+    case screen(ScreenShareSelection)
+}
+
 /// A local track the user can mute.
 package enum LocalTrackKind: Sendable, Hashable, CaseIterable {
     /// The microphone.
     case microphone
     /// The camera (or the synthetic picture standing in for it).
     case camera
-    /// The shared screen of a call placed by sharing: muting it is Stop Sharing, which stops the capture and
-    /// sends `video_muted` without renegotiating (CR-W14-17 (1)).
+    /// The shared screen: of a call placed by sharing, where muting it is Stop Sharing, which stops the capture and
+    /// sends `video_muted` without renegotiating, or of a share started during the call, whose Stop Sharing mutes it
+    /// the same way before the stream is removed (CR-W14-17 (1)).
     case screen
 }
 

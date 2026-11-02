@@ -167,6 +167,7 @@ FabricIntegrationTests.MembershipRetryTests/kickRepeatedAfterLostResponseCountsA
 FabricIntegrationTests.NioPeerTests/commandToAKilledPeerFailsWithItsExit | wall-clock-wait | e15803ce | pending I-HARNESS
 FabricIntegrationTests.PaginationIntegrationTests/delayedMessagesResponseAppliedToItsGapOrDiscarded | wall-clock-wait | e15803ce | pending I-PAGINATION-REPAIR
 FabricIntegrationTests.PresenceRuntimeTests/bootstrapChunkAfterTheChoiceKeepsItAtTuwunel | wall-clock-wait | e15803ce | pending I-GUEST
+FabricIntegrationTests.PresentationChildProcess/childRunsUntilItsCrashPointKillsIt | dead-support | c9e0ee7a | retired
 FabricIntegrationTests.ProcessControllerTests/stoppedProcessPrintsNothingUntilResumedAndKillEndsItWithSigkill | wall-clock-wait | e15803ce | replaced-by FabricIntegrationTests.ProcessControllerTests/stoppedProcessKeepsItsInputUntilResumedAndKillEndsItWithSigkill
 FabricIntegrationTests.ProxyProfileTests/skewedAgeProfileShiftsAgeAndOriginTimestamp | wall-clock-wait | e15803ce | pending I-QUIRKS
 FabricIntegrationTests.ReconcilerFootprintTests/passesOverALargeBacklogKeepDecisionsNotRows | footprint-reading | e15803ce | pending LK-STREAMING
@@ -222,6 +223,7 @@ FabricNetTests.ResponseCollectorFootprintTests/twentyMebibyteBodyWithoutLengthSp
 FabricNetTests.SystemSleepTests/sleepReturnsAtItsDeadline | wall-clock-wait | ffd3a6b3 | retired
 FabricNotifyTests.FinalSegmentFootprintTests/finalSegmentRankingHoldsViewsNotEvaluatedEvents | footprint-reading | e15803ce | pending U-NOTIFY
 FabricNotifyTests.FinalSegmentFootprintTests/finalSegmentRankingKeepsOnlyCandidatesThatMayTakeASlot | footprint-reading | e15803ce | pending U-NOTIFY
+FabricNotifyTests.LedgerChildProcess/childRunsUntilItsCrashPointKillsIt | dead-support | c9e0ee7a | retired
 FabricNotifyTests.RingLedgerTests/lateKeyRingAfterItsPlaceholderEndsFromTheInvitesReceipt | wall-clock-wait | e15803ce | pending U-NOTIFY
 FabricPlatformTests.BundleBuildReaderTests/watchNoticesARemovedAndReplacedBundle | wall-clock-wait | e15803ce | pending C-APP
 FabricPlatformTests.LogExportTests/logExportStreamsBothProcessesAndScansSecrets | wall-clock-wait | e15803ce | pending U-MISC
@@ -356,9 +358,9 @@ FabricSyncTests.SendQueueTests/failedHeadBlocksTheRoomUntilRetried | wall-clock-
 FabricSyncTests.SendQueueTests/queuedSendsGoOutOnceInLaneOrderWithTheirTransactionIds | wall-clock-wait | e15803ce | replaced-by FabricSyncTests.SendQueueTests/threeQueuedSendsArePutOnceEachInQueueOrder
 FabricSyncTests.SnapshotChunkWorkTests/snapshotChunkProjectionWorkIsEqualInRoomsOfOneThousandAndTwentyThousandMembers | rescaled | da972853 | replaced-by FabricSyncTests.SnapshotChunkWorkTests/snapshotChunkProjectionWorkIsEqualInARoomTenTimesLarger
 FabricSyncTests.SnapshotChunkWorkTests/unnamedRoomMemberChangeProjectionWorkIsEqualInRoomsOfOneThousandAndTwentyThousandMembers | rescaled | da972853 | replaced-by FabricSyncTests.SnapshotChunkWorkTests/unnamedRoomMemberChangeProjectionWorkIsEqualInARoomTenTimesLarger
-FabricSyncTests.SpaceGraphTests/childrenFollowSpecOrderAndClaimsAreNotShown | wall-clock-wait | e15803ce | pending U-SYNC-MODEL
-FabricSyncTests.SpaceGraphTests/spaceClosureStopsAtSixteenLevels | wall-clock-wait | e15803ce | pending U-SYNC-MODEL
-FabricSyncTests.SpaceGraphTests/spaceCycleDoesNotHang | stopwatch-budget | e15803ce | pending U-SYNC-MODEL
+FabricSyncTests.SpaceGraphTests/childrenFollowSpecOrderAndClaimsAreNotShown | wall-clock-wait | e15803ce | replaced-by FabricSyncTests.SpaceGraphClosureTests/childrenShowInSpecOrderWhileEmptyViasAndBareParentClaimsStayHidden
+FabricSyncTests.SpaceGraphTests/spaceClosureStopsAtSixteenLevels | wall-clock-wait | e15803ce | replaced-by FabricSyncTests.SpaceGraphClosureTests/spaceChainOfTwentyIsWalkedSixteenLevelsWithOneEdgeReadPerLevel
+FabricSyncTests.SpaceGraphTests/spaceCycleDoesNotHang | stopwatch-budget | e15803ce | replaced-by FabricSyncTests.SpaceGraphClosureTests/spaceCycleReadsEachSpaceEdgeOnce
 FabricSyncTests.SyncEngineCatchUpBudgetTests/largeCatchUpAppliesInBoundedSegmentsAndResumesAfterKillInOneProcess | stopwatch-budget | e15803ce | replaced-by FabricSyncTests.SyncEngineCatchUpResumeTests/catchUpStoppedAtAUnitBoundaryAndRequestedAgainEqualsTheUninterruptedStore
 FabricSyncTests.SyncEngineLargeRoomTests/deltaKilledBetweenStatePartsResumesWithReferenceMemberCoverage | wall-clock-wait | e15803ce | replaced-by FabricSyncTests.SyncEngineLargeRoomTests/deltaStoppedBetweenStatePartsResumesWithReferenceMemberCoverage
 FabricSyncTests.SyncEngineLargeRoomTests/deltaKilledBetweenStatePartsThenDeliveredWholeRestoresMemberCoverage | wall-clock-wait | e15803ce | replaced-by FabricSyncTests.SyncEngineLargeRoomTests/deltaStoppedBetweenStatePartsThenDeliveredWholeRestoresMemberCoverage
@@ -411,7 +413,8 @@ FabricSystemTests.HandoverBudgetTests/yieldCancelsRequestWithoutBytesAndFinishes
 FabricSystemTests.HandoverCryptoSystemTests/newOwnerDecryptsWithoutRestartAfterHandover | wall-clock-wait | e15803ce | pending S-HANDOVER
 FabricSystemTests.HandoverNotificationSystemTests/concurrentHandoversEvery3sNoUtdNoDuplicatePost | wall-clock-wait | e15803ce | pending S-HANDOVER
 FabricSystemTests.HandoverNotificationSystemTests/handoversEveryThreeSecondsLoseAndDuplicateNothing | wall-clock-wait | e15803ce | pending S-HANDOVER
-FabricSystemTests.HandoverNotificationSystemTests/killAtEveryLedgerAndReconcilerCrashPointPostsEachMessageOnce | real-kill-loop | e15803ce | pending CR-NOTIFY
+FabricSystemTests.HandoverNotificationSystemTests/killAtEveryLedgerAndReconcilerCrashPointPostsEachMessageOnce | real-kill-loop | e15803ce | replaced-by FabricIntegrationTests.NotificationCrashMatrixTests/notificationMatrixPresentsEachMessageOnceAtEveryBoundary
+FabricSystemTests.HandoverNotificationSystemTests/limitedLiveBatchGapIsEvaluatedAfterCrash | real-kill-loop | e15803ce | replaced-by FabricIntegrationTests.PresentationCrashPointTests/limitedLiveBatchGapIsPresentedOnceWhereverItsFillIsKilled
 FabricSystemTests.HandoverNotificationSystemTests/yieldInTheMiddleOfACatchUpDoesNotDoubleTheEpisodeCap | wall-clock-wait | e15803ce | pending S-HANDOVER
 FabricSystemTests.HealthSystemTests/stalledSyncRaisesOneHealthNoticeAndWithdrawsIt | wall-clock-wait | e15803ce | pending S-PORT-PN
 FabricSystemTests.HealthSystemTests/storeFailuresBecomeHealthAndLoseNothing | wall-clock-wait | e15803ce | pending CR-STORAGE

@@ -11,7 +11,7 @@ struct TimelineFixture {
 
     /// A fresh store acquired by the app role.
     static func make() async throws -> TimelineFixture {
-        let schema = try SchemaFixture.fresh()
+        let schema = try await SchemaFixture.cloned()
         return TimelineFixture(schema: schema, writer: try await schema.writer())
     }
 
