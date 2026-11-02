@@ -1050,6 +1050,10 @@ exit 124;
 # Tests/FabricToolingTests/Fixtures/events).
 swift_test() {
     local label="$1"; shift
+    # The interval follows the suite the label names (before the cost and admission prefixes), so each run_suite line
+    # keeps the `suite) swift_test suite ARGS` shape the affected selection and its oracle read.
+    local interval="$WATCHDOG_SECONDS"
+    [[ "$label" == design ]] && interval="$DESIGN_WATCHDOG_SECONDS"
     [[ $COST -eq 1 ]] && label="cost-$label"
     [[ -n "$ADMIT_PASS" ]] && label="admit-$ADMIT_PASS-$label"
     local log="$FABRIC_RUN_DIR/swift-test-$label.log" stream="$FABRIC_RUN_DIR/events-$label.jsonl"
@@ -1060,7 +1064,7 @@ swift_test() {
     rm -f "$stream" "$waits" "$hang"
     : > "$waits"
     (cd "$REPO_ROOT" && SWT_EXPERIMENTAL_EVENT_STREAM_FIELDS_ENABLED=1 FABRIC_PENDING_WAITS="$waits" \
-        perl -e "$WATCHDOG" "${CALL_WATCHDOG_SECONDS:-$WATCHDOG_SECONDS}" "$WATCHDOG_GRACE_SECONDS" "$TMPDIR" "$stream" "$hang" -- \
+        perl -e "$WATCHDOG" "$interval" "$WATCHDOG_GRACE_SECONDS" "$TMPDIR" "$stream" "$hang" -- \
         swift test --skip-build "${SWIFT_FLAGS[@]}" \
         ${serial[@]+"${serial[@]}"} --event-stream-output-path "$stream" --xunit-output "$xunit" \
         ${NARROWED[@]+"${NARROWED[@]}"} ${PASS_ARGS[@]+"${PASS_ARGS[@]}"} ${EXTRA[@]+"${EXTRA[@]}"}) 2>&1 | tee "$log"
@@ -1169,7 +1173,7 @@ run_suite() {
         calls) swift_test calls --filter "$CALLS_SUITES" ;;
         system) swift_test system --filter FabricSystemTests --skip Budget ;;
         ui) swift_test ui --filter FabricUITests --filter FabricAppRoleTests --skip Budget ;;
-        design) CALL_WATCHDOG_SECONDS="$DESIGN_WATCHDOG_SECONDS" swift_test design --filter FabricDesignTests --skip Budget ;;
+        design) swift_test design --filter FabricDesignTests --skip Budget ;;
         keychain) swift_test keychain --filter Keychain ;;
         platform)
             local status=0 restore=complete
