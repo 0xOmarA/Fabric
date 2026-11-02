@@ -22,7 +22,7 @@ internal import os
 /// deadlocked every run.
 ///
 /// ```swift
-/// let status = await SelfTest.media.run(recording: recording)
+/// let status = await SelfTest.media.run(recording: recording, time: time)
 /// ```
 enum SelfTest: Sendable {
     /// ES-S2.
@@ -43,17 +43,17 @@ enum SelfTest: Sendable {
         }
     }
 
-    /// Runs the self-test; returns the process's exit status.
-    func run(recording: any LaunchRecording) async -> Int32 {
+    /// Runs the self-test on the role's clocks `time`; returns the process's exit status.
+    func run(recording: any LaunchRecording, time: TimeSource) async -> Int32 {
         switch self {
-        case .webrtc: await Self.webrtc(recording: recording)
+        case .webrtc: await Self.webrtc(recording: recording, time: time)
         case .media: await Self.media(recording: recording, sound: Bundle.main.url(forResource: "fabric-ring", withExtension: "caf", subdirectory: "Sounds"))
         }
     }
 
-    /// Runs the WebRTC self-test; returns the process's exit status.
-    static func webrtc(recording: any LaunchRecording) async -> Int32 {
-        let engine = WebRTCCallEngine(configuration: CallMediaConfiguration(captureAccess: .neverRequest), time: .system)
+    /// Runs the WebRTC self-test on the role's clocks `time`; returns the process's exit status.
+    static func webrtc(recording: any LaunchRecording, time: TimeSource) async -> Int32 {
+        let engine = WebRTCCallEngine(configuration: CallMediaConfiguration(captureAccess: .neverRequest), time: time)
         do {
             let session = try await engine.prepare(MediaSessionRequest(iceServers: [], capture: CapturePlan(audio: .receiveOnly, video: .none)))
             _ = try await engine.makeOffer(session, .none)

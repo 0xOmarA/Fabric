@@ -39,9 +39,7 @@ struct AccountFeedRelayTests {
         rig.signals.post(.storeCommitted(rig.account))
         let agentVersion = await FeedPosition.current(of: rig.readers)
         rig.ownership.handOver(rig.account)
-        while await relay.watchersStarted == 0 {
-            await Task.yield()
-        }
+        await relay.watcherStarts.wait(since: 0)
         let carried = rig.ui.drain().map { FeedPosition.seen($0.version) }
         let position = await relay.position
         running.cancel()
@@ -65,9 +63,7 @@ struct AccountFeedRelayTests {
 
         // Act
         let running = Task { await relay.run() }
-        while await relay.watchersStarted == 0 {
-            await Task.yield()
-        }
+        await relay.watcherStarts.wait(since: 0)
         let carried = rig.ui.drain().map { FeedPosition.seen($0.version) }
         running.cancel()
         await running.value
@@ -84,9 +80,7 @@ struct AccountFeedRelayTests {
         let rig = try await RelayRig.make()
         let relay = rig.relay(position: await FeedPosition.current(of: rig.readers))
         let running = Task { await relay.run() }
-        while await relay.watchersStarted == 0 {
-            await Task.yield()
-        }
+        await relay.watcherStarts.wait(since: 0)
 
         // Act
         try await rig.scene.writeAsOwner(of: rig.account, projections: false) { _ throws(StoreFailure) in }

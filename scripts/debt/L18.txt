@@ -11,25 +11,6 @@ Sources/FabricAgentRole/AgentProcess.swift:clock-construction#1  # C-AGENT: real
 Sources/FabricAgentRole/AgentRole.swift:clock-construction#1  # C-AGENT: real clock constructed
 Sources/FabricAgentRole/AgentRuntimes.swift:system-time#1  # C-AGENT: TimeSource.system
 Sources/FabricAgentRole/AgentRuntimes.swift:system-time#2  # C-AGENT: TimeSource.system
-Sources/FabricAppRole/Accounts/AccountSurface.swift:system-time#1  # C-APP: TimeSource.system
-Sources/FabricAppRole/AppRole.swift:dispatch-now#1  # C-APP: DispatchTime.now
-Sources/FabricAppRole/AppRole.swift:wait-timeout#1  # C-APP: wait with a real timeout
-Sources/FabricAppRole/Launch/InstanceGate.swift:system-time#1  # C-APP: TimeSource.system in RoleLockTaker.init() until the app role passes its clocks
-Sources/FabricAppRole/Launch/LaunchRecording.swift:clock-reading#1  # C-APP: system clock reading
-Sources/FabricAppRole/Launch/PerfScenarioDriver.swift:clock-reading#1  # C-APP: system clock reading
-Sources/FabricAppRole/Launch/PerfScenarioDriver.swift:clock-reading#2  # C-APP: system clock reading
-Sources/FabricAppRole/Launch/SelfTest.swift:system-time#1  # C-APP: TimeSource.system
-Sources/FabricAppRole/Settings/SettingsWindowController.swift:system-time#1  # C-APP: TimeSource.system
-Sources/FabricAppRole/Window/InterfaceParts.swift:system-instant-clock#1  # C-APP: SystemInstantClock
-Sources/FabricAppRole/Window/InterfaceParts.swift:system-time#1  # C-APP: TimeSource.system
-Sources/FabricAppRole/Window/MainWindowController+Commands.swift:system-time#1  # C-APP: TimeSource.system
-Sources/FabricAppRole/Window/MainWindowController+Commands.swift:system-time#2  # C-APP: TimeSource.system
-Sources/FabricAppRole/Window/MainWindowController+Commands.swift:system-time#3  # C-APP: TimeSource.system
-Sources/FabricAppRole/Window/MainWindowController+Forms.swift:system-time#1  # C-APP: TimeSource.system
-Sources/FabricAppRole/Window/MainWindowController+Forms.swift:system-time#2  # C-APP: TimeSource.system
-Sources/FabricAppRole/Window/MainWindowController+Forms.swift:system-time#3  # C-APP: TimeSource.system
-Sources/FabricAppRole/Window/MainWindowController.swift:system-time#1  # C-APP: TimeSource.system
-Sources/FabricAppRole/Window/Security/AccountVerifications.swift:system-time#1  # C-APP: TimeSource.system
 Sources/FabricHost/Control/HostController+Identity.swift:clock-now#1  # H-CLOCK: real clock read
 Sources/FabricHost/Control/HostController+Identity.swift:clock-now#2  # H-CLOCK: real clock read
 Sources/FabricHost/Control/HostController+Identity.swift:task-sleep#1  # H-CLOCK: Task.sleep
@@ -41,13 +22,4 @@ Sources/FabricHost/Environment/HostClock.swift:clock-now#1  # H-CLOCK: real cloc
 Sources/FabricHost/Environment/HostEnvironment.swift:system-time#1  # H-CLOCK: TimeSource.system
 Sources/FabricHost/Environment/HostEnvironment.swift:system-time#2  # H-CLOCK: TimeSource.system
 Sources/FabricHost/Launch/HostProcess.swift:task-sleep#1  # H-CLOCK: Task.sleep
-Sources/FabricPlatform/Build/InfoPlistWatch.swift:async-after#1  # C-APP: asyncAfter
-Sources/FabricPlatform/Build/InfoPlistWatch.swift:dispatch-now#1  # C-APP: DispatchTime.now
-Sources/FabricPlatform/Launch/ApplicationLauncher.swift:async-after#1  # C-APP: asyncAfter
-Sources/FabricPlatform/Launch/ApplicationLauncher.swift:dispatch-now#1  # C-APP: DispatchTime.now
-Sources/FabricPlatformProbe/Probes/ActivationProbe.swift:async-after#1  # C-APP: asyncAfter
-Sources/FabricPlatformProbe/Probes/ActivationProbe.swift:dispatch-now#1  # C-APP: DispatchTime.now
-Sources/FabricPlatformProbe/Recording/ProbeRecorder.swift:dispatch-now#1  # C-APP: DispatchTime.now
 Sources/FabricRuntime/Ownership/RoleLocks.swift:system-time#1  # H-CLOCK: TimeSource.system in the acquireApp overload of FabricHost's role start and AgentBundleGuiTests
-Sources/FabricRuntime/Receipts/ReceiptGateDriver.swift:clock-construction#1  # C-APP: real clock constructed
-Sources/FabricRuntime/Receipts/ReceiptGateDriver.swift:clock-now#1  # C-APP: real clock read
