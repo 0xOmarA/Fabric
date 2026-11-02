@@ -25,7 +25,7 @@ struct ProxyOracleSystemTests {
 
             // Act
             let received = try CurlClient.get(scenario.proxy.url.appending(path: versions), token: nil, maxSeconds: 1)
-            let cut = try await scenario.proxy.finishedLog(since: cutMark, timeout: .seconds(30)) { $0.path == versions }
+            let cut = try await scenario.proxy.finishedLog(since: cutMark) { $0.path == versions }
 
             // Assert
             #expect(whole.count == 1)
