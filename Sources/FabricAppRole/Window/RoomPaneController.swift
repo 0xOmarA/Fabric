@@ -2,7 +2,7 @@ package import AppKit
 package import FabricCore
 package import FabricPresentation
 internal import FabricRichText
-internal import FabricSync
+package import FabricSync
 package import FabricTextLayout
 package import FabricUI
 
@@ -49,8 +49,9 @@ package final class RoomPaneController: NSViewController {
     package var showSource: (EventId, TimelineKey) -> Void = { _, _ in }
     /// Opens a media row in its viewer (the window fetches the original through the account's repository).
     package var openMedia: (MediaItem, TimelineKey) -> Void = { _, _ in }
-    /// Sends files as media messages of the shown room (the composer's chips, pasted text sent as a file).
-    package var sendFiles: ([FileToSend]) -> Void = { _ in }
+    /// Sends files as media messages of the shown room (the composer's chips, pasted text sent as a file), placed in its
+    /// thread or as a reply as the composer's placement says.
+    package var sendFiles: ([FileToSend], MessagePlacement) -> Void = { _, _ in }
     /// Carries out a composer's room command (`/invite`, `/topic`, `/join`, `/leave`, `/ban`, `/kick`, `/myroomnick`; ES 1.8.6
     /// rule 10) for the room that composer writes to: the composer has already emptied itself, so the window does it.
     package var slashCommand: (SlashAction, RoomId) -> Void = { _, _ in }
@@ -238,9 +239,11 @@ extension RoomPaneController: TimelineActionHandling {
         openMedia(media, timeline)
     }
 
-    /// Reply and Reply in Thread go to the composer; Edit loads the message into it; Copy puts the message's text on the
-    /// pasteboard and Copy Link the event's matrix.to link; React, Delete and View Source go to the window, which asks or
-    /// reads the store first; Load Missing goes back to the timeline, which loads a gap's history itself.
+    /// Reply and Reply in Thread go to the composer, Reply in Thread as `ThreadReplyRule` says for the row's timeline (a
+    /// new thread from the main timeline, a reply within the thread in a thread's view); Edit loads the message into it;
+    /// Copy puts the message's text on the pasteboard and Copy Link the event's matrix.to link; React, Delete and View
+    /// Source go to the window, which asks or reads the store first; Load Missing goes back to the timeline, which loads
+    /// a gap's history itself.
     package func perform(_ action: TimelineRowAction, on item: TimelineItem, in timeline: TimelineKey) {
         switch action {
         case .loadMissing:
@@ -260,7 +263,11 @@ extension RoomPaneController: TimelineActionHandling {
             composer?.beginReply(to: event, thread: timeline.thread)
             focusComposer()
         case .replyInThread:
-            composer?.beginReply(to: event, thread: .thread(root: event))
+            switch TimelineRowAction.threadReply(on: item, in: timeline.thread) {
+            case .withheld: return
+            case .newThread(let root): composer?.beginThread(root: root, rooting: TimelineRowHeader.header(of: item.content)?.rooting ?? .related)
+            case .withinThread(let root, let target): composer?.beginReply(to: target, thread: .thread(root: root))
+            }
             focusComposer()
         case .edit:
             guard case .message(let message) = item.content, message.header.authorship == .own else {
@@ -331,7 +338,9 @@ extension RoomPaneController: ComposerHost {
         }
         for item in timeline.displayed.reversed() {
             guard case .message(let message) = item.content, message.header.authorship == .own,
-                TimelineRowAction.available(for: item, capabilities: model.capabilities.current, room: .read(model.roomCapabilities.current)).contains(.edit)
+                TimelineRowAction.available(
+                    for: item, capabilities: model.capabilities.current, room: .read(model.roomCapabilities.current), thread: model.key.thread
+                ).contains(.edit)
             else {
                 continue
             }
@@ -358,9 +367,9 @@ extension RoomPaneController: ComposerHost {
         }
     }
 
-    /// Pasted text the user chose to send as a file is sent as a text file.
+    /// Pasted text the user chose to send as a file is sent as a text file, placed as the composer's text would be.
     package func composer(_ composer: ComposerController, sendAsFile text: String) {
-        sendFiles([.bytes(Data(text.utf8), name: MediaSends.pastedTextName)])
+        sendFiles([.bytes(Data(text.utf8), name: MediaSends.pastedTextName)], composer.model.placement)
     }
 
     /// A guest reached for an upload (a pasted or dropped file): the window explains that it needs a full account.
@@ -368,15 +377,16 @@ extension RoomPaneController: ComposerHost {
         needsFullAccount(action)
     }
 
-    /// The composer was sent with attachment chips: each is sent as a media message.
-    package func composer(_ composer: ComposerController, sendAttachments attachments: [ComposerAttachment]) {
+    /// The composer was sent with attachment chips: each is sent as a media message placed as the composer's text would
+    /// be (its thread, or the reply being written).
+    package func composer(_ composer: ComposerController, sendAttachments attachments: [ComposerAttachment], placement: MessagePlacement) {
         sendFiles(
             attachments.map { attachment in
                 switch attachment {
                 case .file(let url): .file(url)
                 case .image(let data, _): .bytes(data, name: MediaSends.pastedImageName)
                 }
-            })
+            }, placement)
     }
 
     /// The attachment chips changed: the composer area keeps its height.

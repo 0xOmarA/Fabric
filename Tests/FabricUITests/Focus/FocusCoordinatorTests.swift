@@ -6,13 +6,13 @@ import Testing
 /// Keyboard focus (ES 1.8.7, DESKTOP-05): synchronous first responder changes, transient surfaces, typing forwarded
 /// from the timeline, and the quick switcher taking every key from the one after ⌘K.
 @MainActor
-@Suite(.serialized)
+@Suite
 struct FocusCoordinatorTests {
     /// A window with a room list, a timeline and a composer, registered with a coordinator.
     @MainActor
     final class FocusWindow {
         /// The window.
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 600, height: 400), styleMask: [.titled], backing: .buffered, defer: false)
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 600, height: 400), styleMask: [.titled], backing: .buffered, defer: true)
         /// The room list.
         let list = FocusableView()
         /// The timeline.
@@ -105,13 +105,16 @@ struct FocusCoordinatorTests {
     }
 
     /// The twenty keys typed right after the ⌘K handler returns all reach the switcher's field, in order, and none
-    /// reaches the composer that had focus.
+    /// reaches the composer that had focus. Each key is the text system's insertion into whatever is first responder
+    /// of the panel when the key arrives, as the panel's key dispatch hands it on, so a field that took focus late or
+    /// a composer that kept it would get the keys instead.
     @Test func twentyFastKeysAfterQuickSwitcherAllReachIt() throws {
         // Arrange
         let fixture = FocusWindow()
         defer { fixture.close() }
         fixture.focus.roomOpened(ComposerFixture.room, by: .pointerInList)
-        let switcher = QuickSwitcherController(source: FixedRooms(rooms: []), presentation: .offscreen(SurfaceRecorder()))
+        let surfaces = SurfaceRecorder()
+        let switcher = QuickSwitcherController(source: FixedRooms(rooms: []), presentation: .offscreen(surfaces))
         defer { switcher.close() }
         let commands = SwitcherCommands(switcher: switcher, focus: fixture.focus)
         let responder = MenuCommandResponder(handler: commands)
@@ -120,16 +123,18 @@ struct FocusCoordinatorTests {
 
         // Act
         responder.performFabricCommand(item)
-        for character in typed {
-            if let event = Self.key(String(character), in: switcher.panel) {
-                switcher.panel.sendEvent(event)
-            }
+        let receivers = typed.map { character in
+            let receiver = switcher.panel.firstResponder
+            receiver?.insertText(String(character))
+            return receiver
         }
 
         // Assert
+        #expect(receivers.allSatisfy { $0 != nil && $0 === switcher.field.currentEditor() })
         #expect(switcher.query == typed)
         #expect(fixture.composer.text.isEmpty)
         #expect(fixture.focus.current == .quickSwitcher)
+        #expect(surfaces.isVisible(.quickSwitcher))
     }
 
     /// Escape in the switcher closes it and gives focus back to the composer that had it.
