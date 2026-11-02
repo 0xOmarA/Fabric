@@ -279,7 +279,6 @@ Tests/FabricMediaTests/MediaRepositoryTests.swift:twoViewsOfOneResourceShareOneD
 Tests/FabricMediaTests/MediaRepositoryTests.swift:unknownFactsKeepTheLegacyFamilyTheServerTaught  # E-WATCHDOG: per-test time limit; the watchdog is the hang guard
 Tests/FabricMediaTests/MediaRepositoryTests.swift:unknownGenerationFallsBackToLegacyOnUnrecognizedAndCaches  # E-WATCHDOG: per-test time limit; the watchdog is the hang guard
 Tests/FabricNetTests/SessionDeliveryFootprintTests.swift:discontiguousDeliveriesAreWrittenWithoutJoining  # LK-STREAMING: per-test time limit; the watchdog is the hang guard
-Tests/FabricNotifyTests/Ledger/LedgerReductionBudgetTests.swift:segmentMarkingEveryRoomReducesThirtyThousandCandidatesWithinBudget  # P-STORE-COUNTS: per-test time limit; the watchdog is the hang guard
 Tests/FabricRuntimeTests/Registration/AgentRegistrarTests.swift:AgentRegistrarTests  # P-STORE-COUNTS: per-test time limit; the watchdog is the hang guard
 Tests/FabricRuntimeTests/Runtime/AbandonableWorkTests.swift:cancelledWaiterReturnsWhileWorkBlocksAndLateValueIsDisposed  # U-RT-UNIT: per-test time limit; the watchdog is the hang guard
 Tests/FabricRuntimeTests/Runtime/AbandonableWorkTests.swift:workFinishingFirstHandsItsValueToTheWaiter  # U-RT-UNIT: per-test time limit; the watchdog is the hang guard

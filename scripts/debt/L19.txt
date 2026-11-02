@@ -305,8 +305,6 @@ Tests/FabricWorkTests/FreezeAndEditTests.swift:eventually#5  # U-WORK: eventuall
 Tests/FabricWorkTests/FreezeAndEditTests.swift:eventually#6  # U-WORK: eventually poll
 Tests/FabricWorkTests/FreezeAndEditTests.swift:eventually#7  # U-WORK: eventually poll
 Tests/FabricWorkTests/FreezeAndEditTests.swift:eventually#8  # U-WORK: eventually poll
-Tests/FabricWorkTests/IntentEngineHandoverBudgetTests.swift:eventually#1  # U-WORK: eventually poll
-Tests/FabricWorkTests/IntentEngineHandoverBudgetTests.swift:eventually#2  # U-WORK: eventually poll
 Tests/FabricWorkTests/LaneTests.swift:eventually#1  # U-WORK: eventually poll
 Tests/FabricWorkTests/LaneTests.swift:eventually#2  # U-WORK: eventually poll
 Tests/FabricWorkTests/LaneTests.swift:eventually#3  # U-WORK: eventually poll
