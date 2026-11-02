@@ -98,7 +98,8 @@ struct ProviderPictureTests {
     }
 
     /// Before its fetch ends a provider's button shows the name alone (`.fetching`); a fetch with no answer 5 s after it
-    /// started counts as failed and leaves the name alone.
+    /// started counts as failed and leaves the name alone. The fetches are tracked tasks of the clock's activity, so the
+    /// page is read as soon as the advance that passes the limit returns.
     @Test func pictureWithoutAnAnswerWithinFiveSecondsLeavesTheNameAlone() async throws {
         // Arrange
         let time = ManualTimeSource()
@@ -117,7 +118,6 @@ struct ProviderPictureTests {
         await time.advance(by: .seconds(5) - .milliseconds(1))
         let beforeTheLimit = Self.options(of: harness.model.state)
         await time.advance(by: .milliseconds(1))
-        await harness.model.settled()
 
         // Assert
         let page = try #require(Self.options(of: harness.model.state))
