@@ -7,6 +7,7 @@ import FabricRuntime
 import FabricStore
 import FabricTestScratch
 import FabricTestScratchTesting
+import FabricTestTime
 import Foundation
 import Testing
 
@@ -53,7 +54,7 @@ struct HostStandingTests {
         let demand = HostDemand()
         let standing = HostStanding(
             preferences: stores.preferences, registry: stores.registry, platform: HostSignals(root: stores.paths, yieldRequests: .handled),
-            demand: demand, clock: ContinuousClock(), output: HostOutput())
+            demand: demand, clock: FabricTestTime.ManualClock(), output: HostOutput())
         let idle = await standing.serving.apply(.reread)
         let waiting = Task { await standing.waitUntilServing(quit: WakeSignal()) }
 
