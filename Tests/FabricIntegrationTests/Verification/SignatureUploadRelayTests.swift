@@ -18,15 +18,17 @@ import Testing
 @Suite(.scratchDirectory)
 struct SignatureUploadRelayTests {
     /// The relay stores the first signature upload and its answer is lost: the flow is not verified yet; once the
-    /// retry's backoff passes on the clock the upload is sent again with the same bytes, the read-back finds the
-    /// signature, and only then does the flow end verified, the relay holding the self-signing key's signature on the
-    /// new device.
+    /// retry's backoff passes on the clock the upload is sent again with the same bytes, then the read-back (the one
+    /// `/keys/query` after the uploads) finds the signature, and only then does the flow end verified, the relay holding
+    /// a self-signing signature on the new device that vodozemac accepts.
     @Test func lostSignatureUploadAnswerIsUploadedAgainAndVerifiedOnlyAfterTheReadBack() async throws {
         try await RelayScenario.with { scenario in
             // Arrange
             let newcomer = try await Self.newcomerOfAVerifier(scenario)
             scenario.relay.answerSignatureUploads([.acceptAndLoseTheAnswer])
             let run = try await RelaySas.driverRequests(scenario, with: newcomer, txn: "lost-upload-answer")
+
+            let requestsBefore = scenario.relay.requests.count
 
             // Act
             try await run.driverSendsMac([MacEntry(id: "ed25519:\(newcomer.device.rawValue)", value: newcomer.deviceKey)])
@@ -37,7 +39,12 @@ struct SignatureUploadRelayTests {
 
             // Assert
             let uploads = scenario.relay.requests(to: "keys/signatures/upload")
+            let keyRequests = scenario.relay.requests.dropFirst(requestsBefore).map(\.path).filter { $0.hasSuffix("/keys/signatures/upload") || $0.hasSuffix("/keys/query") }
             #expect(afterTheLostAnswer?.isOpen == true)
+            #expect(
+                keyRequests == [
+                    ToDeviceRelay.client + "keys/signatures/upload", ToDeviceRelay.client + "keys/signatures/upload", ToDeviceRelay.client + "keys/query",
+                ])
             #expect(uploads.count == 2)
             #expect(uploads.first?.body == uploads.last?.body)
             #expect(
