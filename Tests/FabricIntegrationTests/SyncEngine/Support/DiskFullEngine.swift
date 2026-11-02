@@ -16,11 +16,13 @@ import Foundation
 /// `MemoryHomeserver` script, every clock of the engine the store's own `ManualTimeSource`: the unit of the disk-full
 /// matrix of `DiskFullEncryptionTests` (docs/TESTING.md "Crash injection": disk full is a TestVFS fault by I/O ordinal).
 ///
-/// The script is the initial sync of an account that joined one encrypted room: its state lists the members before the
-/// room's `m.room.encryption`, and a small segment budget cuts the state into parts of three events (the encryption in
-/// the second) and the room into segments, so the response commits as several units. The request from the response's `next_batch`
-/// parks: a run ends there. The writer checkpoints only when asked, so the world's counted calls during a run are the
-/// engine's commits alone.
+/// The script is the initial sync of an account that joined one encrypted room, cut by a small segment budget into
+/// state parts of three events, so the response commits as several units. The state emitter puts the room's non-member
+/// events first (create, power levels, join rules, encryption), three per part: the first part commits the room with
+/// its create and no encryption, the second the encryption alone, so a full disk at a write of the second part leaves
+/// the room stored and its encryption not. Bob's member follows in a part of its own, then the final part with the
+/// account's own member and the timeline. The request from the response's `next_batch` parks: a run ends there. The
+/// writer checkpoints only when asked, so the world's counted calls during a run are the engine's commits alone.
 ///
 /// ```swift
 /// let engine = try await DiskFullEngine.make()
@@ -39,7 +41,8 @@ struct DiskFullEngine: Sendable {
     static let account = try! AccountKey("0123456789abcdef0123456789abcdef")
     /// The position after the initial sync; its request parks.
     static let parkedSince = "s1"
-    /// The budget: state parts of three events, room segments of two events.
+    /// The budget: state parts of three events, room segments of two events. With the script's four non-member events
+    /// it puts the encryption in a part after the room's create.
     static let budget = try! SegmentBudget(
         toDeviceEvents: 100, rooms: 1, events: 2, bytes: 128 * 1_024, partEvents: 3, partBytes: 512 * 1_024, receiptGroup: 500)
 
@@ -128,6 +131,17 @@ struct DiskFullEngine: Sendable {
         try await readers.read { snapshot throws(StoreFailure) in try DCRoomFacts(account: Self.me).encryption(of: Self.room, in: snapshot) }.value
     }
 
+    /// Whether the store holds the room (its `room_meta` row, written with its first part): an `unknown` encryption
+    /// of a stored room is the state a full disk between the room's create and its encryption leaves.
+    func room() async throws -> DiskFullRoom {
+        try await readers.read { snapshot throws(StoreFailure) -> DiskFullRoom in
+            guard case .interned(let nid) = try snapshot.lookup(Self.room), case .known = try RoomMetaStore.presence(of: nid, in: snapshot) else {
+                return .unseen
+            }
+            return .stored
+        }.value
+    }
+
     /// Releases ownership.
     func release() async {
         await writer.release()
@@ -141,18 +155,21 @@ struct DiskFullEngine: Sendable {
         return .answer(.response(ServerResponse(status: 200, body: .bytes(initialSync, contentType: "application/json"))))
     }
 
-    /// The initial sync: the room's create and power levels, the joins of bob and the account, then its encryption (the
-    /// state's second part of three events); two messages in the timeline.
+    /// The initial sync: the room's create, power levels, join rules and encryption, the joins of bob and the account, and
+    /// two messages in the timeline. It commits as the parts [create, power levels, join rules], [encryption], [bob's
+    /// member], then the final part with the account's own member and the timeline: the join rules are what move the
+    /// encryption out of the create's part.
     static let initialSync: [UInt8] = {
         let members = [bob.rawValue, me.rawValue]
         var state = [
             event("$create", type: "m.room.create", key: "", sender: bob.rawValue, content: #"{"room_version":"11"}"#),
             event("$power", type: "m.room.power_levels", key: "", sender: bob.rawValue, content: #"{"users":{"\#(bob.rawValue)":100}}"#),
+            event("$joinRules", type: "m.room.join_rules", key: "", sender: bob.rawValue, content: #"{"join_rule":"invite"}"#),
+            event("$encryption", type: "m.room.encryption", key: "", sender: bob.rawValue, content: #"{"algorithm":"m.megolm.v1.aes-sha2"}"#),
         ]
         state += members.enumerated().map { index, user in
             event("$join\(index)", type: "m.room.member", key: user, sender: user, content: #"{"membership":"join"}"#)
         }
-        state.append(event("$encryption", type: "m.room.encryption", key: "", sender: bob.rawValue, content: #"{"algorithm":"m.megolm.v1.aes-sha2"}"#))
         let timeline = (1...2).map { index in
             #"{"event_id":"$message\#(index)","type":"m.room.message","sender":"\#(bob.rawValue)","origin_server_ts":\#(2_000 + index),"content":{"msgtype":"m.text","body":"message \#(index)"}}"#
         }
@@ -204,6 +221,14 @@ struct DiskFullRun: Sendable {
         stop.request(.terminating)
         return await task.value
     }
+}
+
+/// Whether a `DiskFullEngine`'s store holds the room.
+enum DiskFullRoom: Sendable, Equatable {
+    /// No row: none of the room's parts has committed.
+    case unseen
+    /// The room's row exists: at least its first part committed.
+    case stored
 }
 
 /// Where a settled `DiskFullRun` stands.

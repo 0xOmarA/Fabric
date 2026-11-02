@@ -16,12 +16,13 @@ import Testing
 /// (docs/TESTING.md "Crash injection"), the engine runs on a manual clock against an in-process server.
 @Suite(.scratchDirectory)
 struct DiskFullEncryptionTests {
-    /// The initial sync of an account that joined an encrypted room commits as several units (the room's state in
-    /// parts of three events, its encryption in the second, then its timeline). A dry run lists every write of those
-    /// commits; then, on a fresh store each time (the cases side by side), the disk fills at each write: the engine reports
-    /// `blocked(.storage(.full))` and waits on its clock, the room then reads unknown or encrypted (never unencrypted),
-    /// and after space is freed and the engine's backoff has passed it applies the whole response, the room reading
-    /// encrypted with Megolm.
+    /// The initial sync of an account that joined an encrypted room commits as several units: the room's non-member
+    /// state first, three events per part, so the room and its create commit in the first part and its encryption alone
+    /// in the second; then bob's member; then the final part with the account's own member and the timeline. A dry run
+    /// lists every write of those commits; then, on a fresh store each time (the cases side by side), the disk fills at
+    /// each write: the engine reports `blocked(.storage(.full))` and waits on its clock, the room then reads unknown or
+    /// encrypted (never unencrypted), unknown also where the room is stored and its encryption is not, and after space
+    /// is freed and the engine's backoff has passed it applies the whole response, the room reading encrypted with Megolm.
     @Test func fullDiskAtEveryOrdinalNeverShowsAnEncryptedRoomUnencrypted() async throws {
         // Arrange
         let plan = try await DiskFullMatrix.dryRun()
@@ -32,13 +33,14 @@ struct DiskFullEncryptionTests {
         // Assert
         let encrypted = RoomEncryptionFact.encrypted(
             RoomEncryptionParameters(algorithm: .megolmV1, period: .specDefault, messages: .specDefault), downgrade: .none)
-        #expect(plan.commits >= 3, "the response committed in \(plan.commits) units")
+        #expect(plan.commits >= 4, "the response committed in \(plan.commits) units")
         #expect(plan.final == encrypted)
         #expect(cases.map(\.position) == plan.writes)
         #expect(cases.allSatisfy { $0.refused == .failed(code: SQLITE_FULL) }, "\(cases.filter { $0.refused != .failed(code: SQLITE_FULL) }.map(\.position))")
         #expect(cases.allSatisfy { $0.first == .sleeping && $0.blocked }, "\(cases.filter { $0.first != .sleeping || !$0.blocked }.map(\.position))")
         #expect(cases.allSatisfy { $0.whileFull == .unknown || $0.whileFull == encrypted }, "\(cases.map { "\($0.position): \($0.whileFull)" })")
         #expect(Set(cases.map(\.whileFull)) == [.unknown, encrypted])
+        #expect(cases.contains { $0.roomWhileFull == .stored && $0.whileFull == .unknown }, "\(cases.map { "\($0.position): \($0.roomWhileFull)" })")
         #expect(cases.allSatisfy { $0.afterRelease == .parked && $0.final == encrypted }, "\(cases.filter { $0.afterRelease != .parked || $0.final != encrypted }.map(\.position))")
         #expect(cases.allSatisfy { $0.end == .success(.terminating) })
     }
@@ -106,6 +108,7 @@ private enum DiskFullMatrix {
         let run = engine.start()
         let first = await run.settled()
         let whileFull = try await engine.encryption()
+        let roomWhileFull = try await engine.room()
         let refused = engine.world.ledger.since(start).events.first { $0.ordinal == ordinal && $0.role != .directory }?.outcome
         let blocked = engine.observer.activities.contains(.blocked(.storage(.full)))
         engine.world.releaseFull()
@@ -114,8 +117,8 @@ private enum DiskFullMatrix {
         let end = await run.stopped()
         await engine.release()
         return DiskFullCase(
-            position: position, refused: refused, first: first, blocked: blocked, whileFull: whileFull, afterRelease: afterRelease, final: final,
-            end: end)
+            position: position, refused: refused, first: first, blocked: blocked, whileFull: whileFull, roomWhileFull: roomWhileFull,
+            afterRelease: afterRelease, final: final, end: end)
     }
 }
 
@@ -141,6 +144,8 @@ private struct DiskFullCase {
     let blocked: Bool
     /// The room's encryption while the disk was full.
     let whileFull: RoomEncryptionFact
+    /// Whether the store held the room while the disk was full.
+    let roomWhileFull: DiskFullRoom
     /// What the engine did once space was back and its backoff passed.
     let afterRelease: DiskFullStep
     /// The room's encryption at the end.
