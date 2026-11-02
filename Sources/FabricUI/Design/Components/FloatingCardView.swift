@@ -159,6 +159,9 @@ package final class FloatingCardView: NSView {
     private let overlay = CardEdgeOverlay()
     /// The dark mode's 1 pt highlight along the top.
     private let highlight = CALayer()
+    /// Clips the highlight to the card's corners. The edge is not clipped: it lies inside the outline already, and a
+    /// clip would shave its outer half wherever the clip's curve and the edge's differ by a fraction of a pixel.
+    private let highlightClip = CALayer()
     /// The rim or the Increase Contrast edge, drawn inside the card's outline above its content.
     private let edge = InsideEdgeLayer()
     /// The edge-to-edge hairline along the leading edge after another card.
@@ -193,10 +196,12 @@ package final class FloatingCardView: NSView {
         overlay.wantsLayer = true
         overlay.autoresizingMask = [.width, .height]
         addSubview(overlay)
-        for line in [highlight, seam] {
+        for line in [highlight, seam, highlightClip] {
             line.actions = ["bounds": NSNull(), "position": NSNull(), "hidden": NSNull(), "backgroundColor": NSNull()]
-            overlay.layer?.addSublayer(line)
         }
+        highlightClip.addSublayer(highlight)
+        overlay.layer?.addSublayer(highlightClip)
+        overlay.layer?.addSublayer(seam)
         overlay.layer?.addSublayer(edge)
         registration = options.observe { [weak self] _ in
             self?.needsLayout = true
@@ -298,14 +303,13 @@ package final class FloatingCardView: NSView {
             mask.path = path
             surface.mask = mask
         }
-        if let clip = overlay.layer {
-            clip.masksToBounds = radii.isUniform
-            clip.cornerRadius = radii.isUniform ? radii.topLeading : 0
-            clip.cornerCurve = .continuous
-            let mask = CAShapeLayer()
-            mask.path = path
-            clip.mask = radii.isUniform ? nil : mask
-        }
+        highlightClip.frame = bounds
+        highlightClip.masksToBounds = radii.isUniform
+        highlightClip.cornerRadius = radii.isUniform ? radii.topLeading : 0
+        highlightClip.cornerCurve = .continuous
+        let highlightMask = CAShapeLayer()
+        highlightMask.path = path
+        highlightClip.mask = radii.isUniform ? nil : highlightMask
         let separation = placement.separation(in: appearance)
         appliedSeparation = separation
         surface.borderWidth = 0

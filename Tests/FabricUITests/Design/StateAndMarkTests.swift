@@ -152,26 +152,31 @@ struct StateAndMarkTests {
         #expect(seamed[x: 4, y: 80].deltaE(to: red) < 1)
     }
 
-    /// G21: a 1 pt edge is one even line all round. Drawn offscreen as renders draw it, an outlined button's edge is two
-    /// pixels wide at the middle of its leading side, as wide as around its corners, with the fill inside it.
+    /// G21: a 1 pt edge is one even line all round. Drawn offscreen as renders draw it, an Increase Contrast card's
+    /// `cardEdge` covers 2 pixels across its leading side and 2 pixels measured across its corner arc, so the corner is
+    /// neither flared nor pinched where it meets the sides.
     @Test func edgesAreOnePointAlongTheSidesAsAtTheCorners() throws {
         // Arrange
-        let button = ContentButton(title: "Try Again", style: .outlined)
-        let host = SurfaceHost(colour: FabricColor.resolved(.cardBackground, in: .light), size: CGSize(width: button.frame.width + 8, height: 36))
+        let white = FabricColor.resolved(.cardBackground, in: .highContrastLight)
+        let edge = FabricColor.resolved(.cardEdge, in: .highContrastLight)
+        let host = SurfaceHost(colour: white, size: CGSize(width: 140, height: 100))
         host.appearance = NSAppearance(named: .aqua)
-        button.frame.origin = CGPoint(x: 4, y: 4)
-        host.addSubview(button)
+        let card = FloatingCardView(options: .fixed(DisplayOptions(contrast: .increased)), frame: CGRect(x: 10, y: 10, width: 120, height: 80))
+        host.addSubview(card)
+        card.layoutSubtreeIfNeeded()
 
         // Act
         let grid = try PixelGrid(GalleryRenderer.bitmap(of: host))
-        let fill = FabricColor.resolved(.cardBackground, in: .light)
-        let middle = Int(host.frame.height)
-        let sidePixels = (7...11).map { grid[x: $0, y: middle] }
+        func coverage(_ x: Int, _ y: Int) -> CGFloat {
+            let span = white.relativeLuminance - edge.relativeLuminance
+            return max(0, min(1, (white.relativeLuminance - grid[x: x, y: y].relativeLuminance) / span))
+        }
+        let side = (14..<34).map { coverage($0, 100) }.reduce(0, +)
+        let corner = (0..<24).map { coverage(20 + $0, 20 + $0) }.reduce(0, +) * 2.squareRoot()
 
         // Assert
-        #expect(sidePixels[0].deltaE(to: fill) < 1, "outside \(String(sidePixels[0].hex, radix: 16))")
-        #expect(sidePixels[1].deltaE(to: fill) > 5 && sidePixels[2].deltaE(to: fill) > 5, "edge \(sidePixels.map { String($0.hex, radix: 16) })")
-        #expect(sidePixels[3].deltaE(to: fill) < 1 && sidePixels[4].deltaE(to: fill) < 1, "inside \(sidePixels.map { String($0.hex, radix: 16) })")
+        #expect(abs(side - 2) <= 0.3, "side \(side) px")
+        #expect(abs(corner - 2) <= 0.5, "corner \(corner) px")
     }
 
     /// 5.4 step 4: renders pin the accent to Fabric's Multicolor asset values (2.6.7), whatever the Mac's accent is, so
