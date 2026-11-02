@@ -69,7 +69,7 @@ struct InviteJoinBundleTests {
         let harness = try await SendHarness.make()
         try await harness.invite(Self.room, stripped: [Self.ownInvite, Self.create])
         let own = OwnDevice(user: SendHarness.me, device: try DeviceId("SENDDEVICE"), account: harness.schema.store.account)
-        let kind = MembershipKind(device: own, sender: harness.server, kinds: harness.kinds, route: .member)
+        let kind = MembershipKind(device: own, sender: harness.server, kinds: harness.kinds, route: .member, versions: AdvertisedVersions.unknown)
         let answer = MembershipAnswer(answeredAt: .known(Self.joinedAt))
         let join = MembershipCommand(room: Self.room, action: .join(via: []))
 

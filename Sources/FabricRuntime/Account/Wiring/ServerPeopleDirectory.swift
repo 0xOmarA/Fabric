@@ -1,6 +1,7 @@
 package import FabricAPI
 package import FabricCore
 package import FabricSearch
+package import FabricAccount
 
 /// The server side of FabricSearch's people search for one account (DC 14.6, SEARCH-06): `POST
 /// /user_directory/search` for the directory and `GET /profile/{userId}` for the lookup that makes a typed user ID
@@ -57,6 +58,26 @@ package struct ServerPeopleDirectory: PeopleDirectorySource {
         }
     }
 
+    /// The time zone `user` shares in their profile (`m.tz`, owner decision 7), for their details' local time: read
+    /// through the same profile request as the name, so a server that answers the profile answers this too.
+    package func sharedTimeZone(of user: UserId) async -> TimeZoneLookup {
+        let dependency: RemoteDependency = user.server == self.user.server ? .homeserverOnly : .remoteServer(user.server)
+        let options = ReadOptions(
+            base: SendOptions(priority: .userInitiated, dependency: dependency, whenOffline: .failImmediately, trace: .random()),
+            negativeCaching: .key(.profile(user)))
+        do {
+            let received = try await sender.read(GetUserProfile(userId: user), scope: .account(account), options: options)
+            return .found(SharedTimeZone(profileValue: received.value.mTz))
+        } catch {
+            switch Self.lookup(error) {
+            case .notFound: return .notFound
+            case .cancelled: return .cancelled
+            case .failed(let failure): return .failed(failure)
+            case .found: return .found(.notShared)
+            }
+        }
+    }
+
     /// The people search failure of a directory request's failure.
     private static func directoryFailure(_ failure: NetworkFailure) -> PeopleDirectoryFailure {
         guard let failureClass = failure.failureClass else {
@@ -77,4 +98,18 @@ package struct ServerPeopleDirectory: PeopleDirectorySource {
         }
         return .failed(failureClass)
     }
+}
+
+/// What a profile's time zone read found.
+package enum TimeZoneLookup: Sendable, Equatable {
+    /// The profile, and what it shares.
+    case found(SharedTimeZone)
+    /// The server does not know the user (`M_NOT_FOUND`).
+    case notFound
+    /// The read failed.
+    case failed(FailureClass)
+    /// The read was cancelled.
+    case cancelled
+    /// Not read: the account's server advertises no v1.16, which defines `m.tz`.
+    case beforeProfileFields
 }

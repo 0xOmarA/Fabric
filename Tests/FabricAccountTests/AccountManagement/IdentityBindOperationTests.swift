@@ -21,10 +21,11 @@ struct IdentityBindOperationTests {
         let kind = AccountOperationKind<AdministrativeContactOperation>(
             context: OperationContext(
                 sender: fixture.sender, account: fixture.context.account, user: fixture.context.user, homeserver: fixture.context.homeserver,
-                identity: .session(session)))
+                facts: FixedServerFacts.legacyServer, identity: .session(session)))
         let bare = AccountOperationKind<AdministrativeContactOperation>(
             context: OperationContext(
-                sender: fixture.sender, account: fixture.context.account, user: fixture.context.user, homeserver: fixture.context.homeserver))
+                sender: fixture.sender, account: fixture.context.account, user: fixture.context.user, homeserver: fixture.context.homeserver,
+                facts: FixedServerFacts.legacyServer))
         let payload = AccountOperationPayload(AdministrativeContactOperation.bind(try OperationKindFixture.specBinding))
 
         // Act

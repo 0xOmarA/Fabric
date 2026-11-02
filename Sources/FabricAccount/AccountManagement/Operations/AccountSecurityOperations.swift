@@ -34,6 +34,11 @@ package struct ChangePasswordOperation: AccountOperation {
         request.logoutDevices == true ? .signOut : .keep
     }
 
+    /// On a legacy server `m.change_password` must not be disabled; an OAuth server changes it on its account page.
+    package func permission(under policy: AccountManagementPolicy) -> OperationPermission {
+        OperationPermission(policy.passwordChange)
+    }
+
     /// `POST /account/password`.
     package func send(auth: InteractiveAuthSubmission, in context: OperationContext, trace: TraceID) async throws(NetworkFailure) {
         let body = ChangePasswordRequest(newPassword: request.newPassword, logoutDevices: request.logoutDevices, auth: auth.data)
@@ -88,6 +93,11 @@ package struct DeactivateAccountOperation: SessionEndingOperation {
         self.erasure = erasure
     }
 
+    /// Native on a legacy server; an OAuth server deactivates on its account page.
+    package func permission(under policy: AccountManagementPolicy) -> OperationPermission {
+        OperationPermission(policy.deactivation)
+    }
+
     /// `POST /account/deactivate`.
     package func send(auth: InteractiveAuthSubmission, in context: OperationContext, trace: TraceID) async throws(NetworkFailure) {
         let body = DeactivateAccountRequest(auth: auth.data, erase: erasure.erase)
@@ -129,6 +139,11 @@ package struct LogoutAllOperation: SessionEndingOperation {
 
     /// Signs out every session of the account's user.
     package init() {}
+
+    /// Native on a legacy server; an OAuth server lists the sessions on its account page.
+    package func permission(under policy: AccountManagementPolicy) -> OperationPermission {
+        OperationPermission(policy.signOutEverywhere)
+    }
 
     /// `POST /logout/all`.
     package func send(auth: InteractiveAuthSubmission, in context: OperationContext, trace: TraceID) async throws(NetworkFailure) {
@@ -197,6 +212,15 @@ package enum AdministrativeContactOperation: AccountOperation {
     case bind(IdentityServerBinding)
     /// Unbinds a contact from the identity server it names, or from the one the homeserver remembers.
     case unbind(medium: Unbind3pidFromAccountRequestMedium, address: String, identityServer: UnbindTarget)
+
+    /// Adding and removing need `contactChanges` (`m.3pid_changes`, absent means allowed; an OAuth server's account
+    /// page); binding and unbinding at an identity server change no contact of the account and are always sent.
+    package func permission(under policy: AccountManagementPolicy) -> OperationPermission {
+        switch self {
+        case .add, .remove: OperationPermission(policy.contactChanges)
+        case .bind, .unbind: .permitted
+        }
+    }
 
     /// `POST /account/3pid/add`, `/delete` or `/unbind`; a bind goes through `attempt`, which needs the identity session.
     package func send(auth: InteractiveAuthSubmission, in context: OperationContext, trace: TraceID) async throws(NetworkFailure) {
