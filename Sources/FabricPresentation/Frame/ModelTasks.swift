@@ -29,12 +29,18 @@ package final class ModelTasks {
     private var waiters: [UInt64: CountFallWaiter] = [:]
     /// The ticket of the last wait.
     private var lastTicket: UInt64 = 0
-    /// The tasks of every root of the composition whose operation has not returned (`tasks.modelTasks`, backbone 6.4):
-    /// a task counts from its spawn until its operation returns, even after its model went away, so a listener a closed
-    /// window failed to end shows as one live task per window.
+    /// The tasks of the roots counting in this root's census whose operation has not returned (`tasks.modelTasks`,
+    /// backbone 6.4): a task counts from its spawn until its operation returns, even after its model went away, so a
+    /// listener a closed room or window failed to end shows as one live task per room or window.
     private let live: LiveCounter
 
     /// An empty root counting its tasks in `census`.
+    ///
+    /// A model built over an account's `ChangeFeed` passes the feed's census, which is its composition's: the live
+    /// queries, the timeline, room list, member, thread, reader, typing and server-notice models, the account session,
+    /// its settings, calls, verifications and migration progress. The window shell (built before the composition
+    /// exists), the sign-in and form sheets and FabricUI's view controllers receive no feed and keep the default, a
+    /// census nobody reads (backbone 6.4).
     package init(census: ResourceCensus = .standalone()) {
         live = census.counter(CensusName("tasks.modelTasks"))
     }

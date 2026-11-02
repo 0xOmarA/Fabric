@@ -22,12 +22,16 @@ package struct FileLeaseAcquirer: LeaseAcquirer {
     private let build: BuildNumber
     /// This process run, written into the holder record.
     private let instance: ProcessInstanceID
+    /// Where the inspection and generation-bump connections count (backbone 6.4).
+    private let census: ResourceCensus
 
-    /// An acquirer for a build with the given account-store modules.
+    /// An acquirer for a build with the given account-store modules, whose connections count in `census`: a composition
+    /// passes its own, the default is a census nobody reads.
     package init(
         modules: SchemaModuleSet, build: BuildNumber = BuildIdentity.buildNumber,
-        instance: ProcessInstanceID = .current
+        instance: ProcessInstanceID = .current, census: ResourceCensus = .standalone()
     ) {
+        self.census = census
         self.modules = modules
         self.build = build
         self.instance = instance
@@ -79,7 +83,7 @@ package struct FileLeaseAcquirer: LeaseAcquirer {
     /// crash point `lease.afterBump` (DC 20.3): a `fail` or `halt` there leaves the bumped generation in the file and
     /// releases the lock, as a kill before the lease was handed back would.
     private func checkAndBump(_ store: StoreLocation, as role: ProcessRole) throws(OwnershipFailure) -> OwnershipGeneration {
-        let opener = ConnectionOpener(kind: .accountStore, profile: ConnectionProfile(role))
+        let opener = ConnectionOpener(kind: .accountStore, profile: ConnectionProfile(role), census: census)
         let inspection: Inspection
         do {
             inspection = try inspect(store, as: role, opener: opener)

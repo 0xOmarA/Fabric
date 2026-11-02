@@ -69,7 +69,7 @@ package actor AccountRuntime {
     ) async throws(AccountStartFailure) -> AccountRuntime {
         let composition: AccountComposition
         do {
-            composition = try AccountComposition(context: context)
+            composition = try AccountComposition(context: context, census: environment.resources)
         } catch {
             throw .composition(error)
         }

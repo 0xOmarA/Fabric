@@ -21,10 +21,11 @@ internal import Foundation
 package enum StoreOpening {
     /// Opens `connections` readers on the store if this build may read it, with the store's identity when it
     /// is readable. Only `ENOENT` from looking for the store file is `.missing`; any other failure of the lookup (a
-    /// folder without search permission, an I/O error) throws, since the store may be there (`FilePresence`).
+    /// folder without search permission, an I/O error) throws, since the store may be there (`FilePresence`). The
+    /// inspection connection and the readers count in `census` (backbone 6.4): a composition passes its own.
     package static func openReaders(
         _ store: StoreLocation, modules: SchemaModuleSet, connections: ReaderCount, profile: ConnectionProfile,
-        sealing: any SealingKeyProvider, build: BuildNumber = BuildIdentity.buildNumber
+        sealing: any SealingKeyProvider, build: BuildNumber = BuildIdentity.buildNumber, census: ResourceCensus = .standalone()
     ) throws(StoreFailure) -> StoreOpenOutcome {
         switch FilePresence.of(store.paths.store) {
         case .present: break
@@ -36,7 +37,7 @@ package enum StoreOpening {
         }
         let inspection: StoreInspection
         do {
-            inspection = try inspect(store, modules: modules, profile: profile, build: build)
+            inspection = try inspect(store, modules: modules, profile: profile, build: build, census: census)
         } catch .corrupt {
             return .corrupt
         }
@@ -44,19 +45,19 @@ package enum StoreOpening {
         case .unreadable(let version):
             return .unreadable(version)
         case .readOnly(let version):
-            return .readOnly(try readers(store, connections, profile, sealing), version)
+            return .readOnly(try readers(store, connections, profile, sealing, census), version)
         case .readable(let identity, let schema):
             return .readable(
-                ReadableStore(readers: try readers(store, connections, profile, sealing), identity: identity, schema: schema))
+                ReadableStore(readers: try readers(store, connections, profile, sealing, census), identity: identity, schema: schema))
         }
     }
 
     /// The catalog assessed, and the identity of a store this build may read, on a connection that cannot
-    /// write the file.
+    /// write the file, counted in `census`.
     private static func inspect(
-        _ store: StoreLocation, modules: SchemaModuleSet, profile: ConnectionProfile, build: BuildNumber
+        _ store: StoreLocation, modules: SchemaModuleSet, profile: ConnectionProfile, build: BuildNumber, census: ResourceCensus
     ) throws(StoreFailure) -> StoreInspection {
-        let connection = try ConnectionOpener(kind: .accountStore, profile: profile)
+        let connection = try ConnectionOpener(kind: .accountStore, profile: profile, census: census)
             .open(store.paths.store, as: .inspection, mode: .existingOnly)
         defer { connection.close() }
         let records = try SchemaCatalog.records(on: connection)
@@ -72,12 +73,12 @@ package enum StoreOpening {
         }
     }
 
-    /// The reader pool.
+    /// The reader pool, counted in `census`.
     private static func readers(
         _ store: StoreLocation, _ connections: ReaderCount, _ profile: ConnectionProfile,
-        _ sealing: any SealingKeyProvider
+        _ sealing: any SealingKeyProvider, _ census: ResourceCensus
     ) throws(StoreFailure) -> ReaderPool {
-        try ReaderPool(store: store, connections: connections, profile: profile, sealing: sealing)
+        try ReaderPool(store: store, connections: connections, profile: profile, sealing: sealing, census: census)
     }
 }
 

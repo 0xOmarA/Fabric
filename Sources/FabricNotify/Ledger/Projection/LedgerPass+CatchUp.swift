@@ -68,7 +68,8 @@ extension LedgerPass {
     /// The few candidates granted an individual present are evaluated again when it is drafted (`apply`).
     private mutating func rankPending(of episodeId: Int64, into episode: inout EpisodeContext, in txn: inout WriteTransaction) throws(StoreFailure) {
         var ranker = FinalSegmentRanker(
-            policy: configuration.policy, budget: EpisodeBudget(used: Int(episode.individualUsed), perRoom: [:], sound: episode.sound))
+            policy: configuration.policy, budget: EpisodeBudget(used: Int(episode.individualUsed), perRoom: [:], sound: episode.sound),
+            census: configuration.census)
         var rooms: [RoomNid: RoomId] = [:]
         for room in try txn.query(PendingRoomsQuery.ofEpisode, episodeId) {
             var views: [CatchUpCandidate] = []

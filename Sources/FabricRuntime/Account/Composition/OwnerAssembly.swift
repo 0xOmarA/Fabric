@@ -179,7 +179,7 @@ package struct OwnerAssembly: Sendable {
             device: context.own, sender: context.sender, transfers: context.transfers, facts: services.facts, encryption: services.encryption,
             verification: services.verification, custody: lease.custody, readers: lease.readers, feed: lease.feed, staging: context.store.paths.staging, temporary: context.temporary,
             uploadLimit: context.uploadLimit, versions: StoredServerVersions(readers: lease.readers), homeserverClock: context.homeserverClock,
-            time: lease.time, identity: .session(identity))
+            time: lease.time, identity: .session(identity), census: lease.census)
     }
 
     /// The room administration pipeline (`sync.roomAdmin`, `sync.migrateRoomSettings`) of the lease, whose third-party
@@ -274,7 +274,7 @@ package struct OwnerAssembly: Sendable {
             try jobs.register(
                 AccountCompaction.job(
                     account: context.user, decryption: services.decryption, clock: context.homeserverClock,
-                    checkpointer: WALCheckpointer(store: context.store, profile: context.role.connectionProfile)))
+                    checkpointer: WALCheckpointer(store: context.store, profile: context.role.connectionProfile, census: lease.census)))
             try context.migrations.register(into: &jobs)
         } catch {
             throw .jobs(error)

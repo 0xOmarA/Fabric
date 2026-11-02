@@ -24,9 +24,14 @@ package final class ChangeFeed: Sendable {
     /// Live subscriptions in the composition's census (`feed.subscribers`, backbone 6.4): a listener a view model or a
     /// loop forgets to cancel shows as one more per room opened or per restart.
     private let subscribers: LiveCounter
+    /// The census of the composition that built this feed (backbone 6.4): what is built over the feed (a relay's
+    /// watched feed, a view model's task root, a send's decryption) counts there too, so a model that only receives the
+    /// feed still counts in its composition's census.
+    package let census: ResourceCensus
 
     /// An empty feed whose subscriptions count in `census`.
     package init(census: ResourceCensus = .standalone()) {
+        self.census = census
         subscribers = census.counter(CensusName("feed.subscribers"))
     }
 

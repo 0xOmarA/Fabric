@@ -50,10 +50,11 @@ package struct CatchUpPolicy: Sendable, Equatable {
     /// other candidate is summarised. The one catch-up sound goes to the best individual grant that has a
     /// sound (highlight first) when the episode's sound is unused.
     ///
-    /// The ranking is made by a `FinalSegmentRanker` fed room by room; the grants list the candidates it kept in
-    /// rank order, then the ones it summarised as their rooms were added.
-    package func rankFinalSegment(_ candidates: [CatchUpCandidate], budget: EpisodeBudget) -> CatchUpRanking {
-        var ranker = FinalSegmentRanker(policy: self, budget: EpisodeBudget(used: budget.used, perRoom: [:], sound: budget.sound))
+    /// The ranking is made by a `FinalSegmentRanker` fed room by room, metering its views in `census`; the grants list
+    /// the candidates it kept in rank order, then the ones it summarised as their rooms were added.
+    package func rankFinalSegment(_ candidates: [CatchUpCandidate], budget: EpisodeBudget, census: ResourceCensus = .standalone()) -> CatchUpRanking {
+        var ranker = FinalSegmentRanker(
+            policy: self, budget: EpisodeBudget(used: budget.used, perRoom: [:], sound: budget.sound), census: census)
         var summarised: [CatchUpGrant] = []
         for (room, members) in Dictionary(grouping: candidates, by: \.room).sorted(by: { $0.key < $1.key }) {
             summarised += ranker.add(members, roomGrants: budget.roomCount(room)).map(CatchUpGrant.summarised)
