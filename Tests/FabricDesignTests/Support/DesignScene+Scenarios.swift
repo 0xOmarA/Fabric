@@ -125,7 +125,7 @@ extension DesignScene {
         }
         let other = try await TuwunelInstance.start(variant)
         started(StartedProcess(name: "tuwunel \(variant.oauth)", processIdentifier: other.process.processIdentifier))
-        let surface = SignInSurface(process: process, sessions: browser, scheduler: window.scheduler) { _ in }
+        let surface = SignInSurface(process: process, sessions: browser, scheduler: window.scheduler, locale: parts.locale) { _ in }
         surface.model.submitServer(other.baseURL.absoluteString)
         var result = false
         do {

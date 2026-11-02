@@ -155,12 +155,13 @@ struct SignInCompositionTests {
         #expect(end == .quit)
     }
 
-    /// Creating an account on a legacy server swaps the sign-in form for the registration form with a Back button;
-    /// Back returns to the server's sign-in methods and the sign-in form.
+    /// Creating an account on a legacy server whose registration probe finds registration open swaps the sign-in form
+    /// for the registration form with a Back button; Back returns to the server's sign-in methods and the sign-in form.
     @Test func registrationFormReplacesTheSignInFormAndBackReturnsToIt() async throws {
         // Arrange
         let scene = try AppScene()
         Self.scriptHomeserver(on: scene.transport, flows: #"[{"type":"m.login.password"}]"#)
+        scene.transport.answer(.post, "/_matrix/client/v3/register", status: 401, body: #"{"session":"probe","flows":[{"stages":["m.login.dummy"]}],"params":{}}"#)
         let composition = scene.composition()
         let run = scene.launch(composition)
         await scene.runUntilFirstFrame()

@@ -28,8 +28,10 @@ struct PasswordResetModelTests {
             contact: .email("alice@example.org"), validation: validation, hosts: ValidationHosts(passwordServer), interactiveSession: nil)
     }
 
-    /// The methods page of the password server once its probe found a reset by email and phone.
+    /// The methods page of the password server once its probe found a reset by email and phone (and the scripted
+    /// registration probe found registration open).
     nonisolated private static let offeredOptions = SignInOptions(passwordServer).applying(.offered(.emailAndPhone), gaveUp: false)
+        .applying(registration: .offered(ScriptedSignInBackend.openRegistration), gaveUp: false)
 
     /// A sign-in sheet on the methods screen of `profile`, over `script`, whose reset probe answers `probe`.
     private static func signIn(

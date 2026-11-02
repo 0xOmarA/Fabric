@@ -68,6 +68,14 @@ final class SentRequests: Sendable {
         log.withLock { $0.append(request) }
     }
 
+    /// The credential each request whose path starts with `prefix` carried, oldest first, so a test can show a request
+    /// went out with none.
+    func authorizations(pathPrefix prefix: String) -> [RequestAuthorization] {
+        log.withLock { requests in
+            requests.filter { $0.url.path().hasPrefix(prefix) }.map(\.authorization)
+        }
+    }
+
     /// The bodies of the requests with `method` to `path`, oldest first; a request without bytes has an empty body.
     func bodies(_ method: FabricAPI.HTTPMethod, path: String) -> [[UInt8]] {
         log.withLock { requests in

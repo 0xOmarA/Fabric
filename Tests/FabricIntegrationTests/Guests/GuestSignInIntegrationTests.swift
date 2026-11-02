@@ -60,7 +60,8 @@ struct GuestSignInIntegrationTests {
     }
 
     /// With `/versions` rewritten to advertise only v1.1 the options offer no guest sign-in, `continueAsGuest` changes
-    /// nothing and no `kind=guest` request is sent.
+    /// nothing and no `kind=guest` request is sent (the methods page's registration probe, `POST /register` without a
+    /// `kind`, still goes out).
     @Test func guestSignInIsNotOfferedBelowVersionOnePointTwo() async throws {
         try await GuestScenario.with(InstanceVariant(suite: "guests", guests: .allowed)) { scenario in
             // Arrange
@@ -73,7 +74,9 @@ struct GuestSignInIntegrationTests {
             let signIn = try await scenario.continueAsGuest(name: "Ada")
             await runtime.quit(.terminating)
             await running.value
-            let registrations = try await scenario.proxy.log(since: mark).filter { $0.path == "/_matrix/client/v3/register" }
+            let registrations = try await scenario.proxy.log(since: mark).filter {
+                $0.path == "/_matrix/client/v3/register" && $0.query["kind"] == "guest"
+            }
             let rows = try await scenario.registry.accounts()
 
             // Assert
