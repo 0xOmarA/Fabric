@@ -3107,8 +3107,12 @@ package indirect enum RichInline: Sendable, Hashable {
   Core Text in the bubble's font, colour and size; the cascade supplies the
   maths code points (STIX Two Math), and `FontRegistryWarmUp` makes those
   fallback fonts once before any parallel layout. An inline formula is set in
-  text style as one object character whose run delegate reserves its width,
-  height and depth; a block formula is set in display style as its own
+  text style as one object character whose run delegate reserves its width
+  and, above and below the baseline, the farther of its box's edge and its ink
+  (`MathsBox.ink`: a radical's strokes reach past TeX's depth) plus one point
+  (`TypesetFormula.inkClearance`), so its ink, antialiased edges included,
+  lies inside its line box, which spoilers, the selection and its region are
+  drawn from; a block formula is set in display style as its own
   paragraph on the code block background; a formula wider than its column is
   set again smaller, down to half size. Whether a formula is typeset depends
   on its source alone (`MathsFormula.typesets`), never on the width, so the

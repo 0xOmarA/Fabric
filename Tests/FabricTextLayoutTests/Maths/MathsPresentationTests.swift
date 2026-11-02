@@ -122,6 +122,27 @@ struct MathsPresentationTests {
         }
     }
 
+    /// A typeset formula taller and deeper than the text around it sets its line's height, and its ink, a radical's
+    /// strokes included, still lies a point (a whole pixel at any backing scale) inside the line box, inline and as a
+    /// block, so a spoiler, the selection and the source view's region, all drawn from the line box, reach past its
+    /// antialiased edges.
+    @Test func typesetFormulaInkStaysAClearanceInsideItsLineBox() throws {
+        // Arrange
+        let inlineHTML = #"so <span data-mx-maths="\sqrt{\frac{\frac{a}{b}}{\frac{c}{d}}}">r</span> ok"#
+        let blockHTML = #"<div data-mx-maths="\sum_{i=0}^{n} \frac{\sqrt{a_i}}{b_i}">s</div>"#
+
+        // Act
+        let inline = try Self.inkMargins(of: TextLayoutEngine.preparedText(for: try LayoutFixtures.request(html: inlineHTML)))
+        let block = try Self.inkMargins(of: TextLayoutEngine.preparedText(for: try LayoutFixtures.request(html: blockHTML)))
+
+        // Assert
+        let clearance = 1.0
+        #expect(inline.above >= clearance - 0.001, "\(inline)")
+        #expect(abs(inline.below - clearance) < 0.001, "\(inline)")
+        #expect(block.above >= clearance - 0.001, "\(block)")
+        #expect(block.below >= clearance - 0.001, "\(block)")
+    }
+
     /// The spoilers inside a typeset formula's fallback are not drawn, so they are not counted, open or closed: the
     /// spoiler after the formula is the first, and a closed `details` block with typeset formulas does not shift it.
     @Test func spoilersInsideTypesetFormulasAreNotCounted() throws {
@@ -185,6 +206,16 @@ struct MathsPresentationTests {
         #expect(abs(tiny.box.width - roomy.box.width / 2) < roomy.box.width * 0.05)
     }
 
+    /// The room between the ink of `prepared`'s first formula and the edges of the line box it sits in.
+    private static func inkMargins(of prepared: PreparedText) throws -> InkMargins {
+        let box = try #require(prepared.maths.first?.rects.first)
+        let formula = try #require(prepared.formulas.first)
+        let inked = formula.inkRects.filter { $0.height > 0 }
+        let top = try #require(inked.map(\.y).min())
+        let bottom = try #require(inked.map(\.maxY).max())
+        return InkMargins(above: top - box.y, below: box.maxY - bottom)
+    }
+
     /// `prepared` drawn into a white bitmap one pixel per point, in black, with the text's flipped coordinates: the lines
     /// always, the formulas when `maths` is true.
     private static func render(_ prepared: PreparedText, width: Int, height: Int, maths: Bool) throws -> Bitmap {
@@ -213,6 +244,14 @@ struct MathsPresentationTests {
         let data = try #require(image.dataProvider?.data as Data?)
         return Bitmap(width: image.width, height: image.height, bytesPerRow: image.bytesPerRow, bytes: [UInt8](data))
     }
+}
+
+/// The room between a formula's ink and the top and bottom of its line box.
+private struct InkMargins {
+    /// From the line box's top to the ink's top.
+    let above: Double
+    /// From the ink's bottom to the line box's bottom.
+    let below: Double
 }
 
 /// An RGBA bitmap read back as bytes, row 0 at the top.

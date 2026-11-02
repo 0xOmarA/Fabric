@@ -23,6 +23,24 @@ struct MathsBox {
         MathsBox(width: width, height: 0, depth: 0, items: [])
     }
 
+    /// How far the ink of the box's items reaches above and below its baseline. TeX's height and depth are where the
+    /// box sits, not where it inks: a radical's strokes, a stretched delimiter or a scaled glyph can reach past them.
+    var ink: MathsInkExtent {
+        items.reduce(MathsInkExtent(top: 0, bottom: 0)) { extent, item in
+            switch item {
+            case .glyphs(let glyphs):
+                MathsInkExtent(
+                    top: max(extent.top, glyphs.y + glyphs.inkTop * glyphs.scaleY),
+                    bottom: max(extent.bottom, glyphs.inkBottom * glyphs.scaleY - glyphs.y))
+            case .rule(let rule):
+                MathsInkExtent(top: max(extent.top, rule.top), bottom: max(extent.bottom, -rule.y))
+            case .polygon(let points):
+                MathsInkExtent(
+                    top: max(extent.top, points.map(\.y).max() ?? 0), bottom: max(extent.bottom, -(points.map(\.y).min() ?? 0)))
+            }
+        }
+    }
+
     /// The items of the box moved by `x` to the right and `y` up.
     func items(shiftedBy x: Double, _ y: Double) -> [MathsItem] {
         items.map { $0.shifted(by: x, y) }
@@ -48,6 +66,14 @@ struct MathsBox {
     }
 }
 
+/// How far a box's ink reaches from its baseline, each side zero or more.
+struct MathsInkExtent: Hashable {
+    /// Above the baseline.
+    let top: Double
+    /// Below the baseline, positive downwards.
+    let bottom: Double
+}
+
 /// One drawing instruction of a formula.
 enum MathsItem {
     /// Glyphs on a baseline.
@@ -63,7 +89,7 @@ enum MathsItem {
         case .glyphs(let glyphs):
             .glyphs(MathsGlyphs(
                 text: glyphs.text, size: glyphs.size, attributes: glyphs.attributes, x: glyphs.x + x, y: glyphs.y + y, scaleX: glyphs.scaleX,
-                scaleY: glyphs.scaleY))
+                scaleY: glyphs.scaleY, inkTop: glyphs.inkTop, inkBottom: glyphs.inkBottom))
         case .rule(let rule):
             .rule(MathsRule(x: rule.x + x, y: rule.y + y, width: rule.width, height: rule.height))
         case .polygon(let points):
@@ -92,6 +118,10 @@ struct MathsGlyphs {
     let scaleX: Double
     /// The vertical scale about the origin.
     let scaleY: Double
+    /// How far the unscaled run's ink rises above its baseline (`MathsGlyphRun.inkTop`).
+    let inkTop: Double
+    /// How far the unscaled run's ink drops below its baseline, positive downwards (`MathsGlyphRun.inkBottom`).
+    let inkBottom: Double
 }
 
 /// A rectangle in a box's coordinates: `y` is its bottom edge.

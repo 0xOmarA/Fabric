@@ -60,7 +60,11 @@ struct MathsTypesetter {
         let run = glyphs(text, size: size)
         return MathsBox(
             width: run.width, height: run.inkTop, depth: run.inkBottom,
-            items: [.glyphs(MathsGlyphs(text: text.text, size: size, attributes: attributes(text, size: size), x: 0, y: 0, scaleX: 1, scaleY: 1))])
+            items: [
+                .glyphs(MathsGlyphs(
+                    text: text.text, size: size, attributes: attributes(text, size: size), x: 0, y: 0, scaleX: 1, scaleY: 1,
+                    inkTop: run.inkTop, inkBottom: run.inkBottom))
+            ])
     }
 
     // MARK: - Atoms

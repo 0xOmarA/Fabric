@@ -58,9 +58,20 @@ struct TypesetFormula {
     /// The colour of the text around it, which its glyphs carry and its rules and strokes are filled with.
     let color: TextColor
 
-    /// The space the formula's object character reserves.
+    /// The clearance beyond the formula's ink, above and below, that its object character also reserves, in points.
+    /// On a line the formula sets, ink that reached the line box's edge would spill its antialiased edge, and the
+    /// device pixel it falls on, out of every rectangle drawn from the line box: a closed spoiler would leave a sliver
+    /// of the formula showing, and the selection and the source view's region would miss it. One point is a whole pixel
+    /// at any backing scale.
+    static let inkClearance = 1.0
+
+    /// The space the formula's object character reserves: its box's width, and above and below the baseline the
+    /// farther of its box's edge and its ink (`MathsBox.ink`: a radical's strokes or a stretched delimiter reach past
+    /// TeX's height and depth) with `inkClearance` beyond, so the formula's ink lies inside its line box.
     var extent: FormulaExtent {
-        FormulaExtent(width: box.width, ascent: box.height, descent: box.depth)
+        let ink = box.ink
+        return FormulaExtent(
+            width: box.width, ascent: max(box.height, ink.top) + Self.inkClearance, descent: max(box.depth, ink.bottom) + Self.inkClearance)
     }
 }
 

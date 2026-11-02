@@ -164,7 +164,7 @@ extension MathsTypesetter {
             items: [
                 .glyphs(MathsGlyphs(
                     text: symbol.text, size: parameters.size, attributes: attributes(symbol, size: parameters.size), x: 0, y: parameters.axisHeight - centre,
-                    scaleX: scaleX, scaleY: scaleY))
+                    scaleX: scaleX, scaleY: scaleY, inkTop: run.inkTop, inkBottom: run.inkBottom))
             ])
     }
 
@@ -254,7 +254,7 @@ extension MathsTypesetter {
             items: [
                 .glyphs(MathsGlyphs(
                     text: symbol.text, size: parameters.size, attributes: attributes(symbol, size: parameters.size), x: 0, y: parameters.axisHeight - centre,
-                    scaleX: scaleX, scaleY: scaleY))
+                    scaleX: scaleX, scaleY: scaleY, inkTop: run.inkTop, inkBottom: run.inkBottom))
             ])
     }
 
@@ -280,7 +280,7 @@ extension MathsTypesetter {
         let x = body.width / 2 - (run.inkLeft + run.inkWidth / 2) * scaleX
         let mark = MathsGlyphs(
             text: accent.glyph, size: size, attributes: attributes(MathsGlyphText(accent.glyph), size: size), x: x, y: y, scaleX: scaleX,
-            scaleY: 1)
+            scaleY: 1, inkTop: run.inkTop, inkBottom: run.inkBottom)
         return MathsBox(
             width: body.width, height: max(body.height, y + run.inkTop), depth: body.depth, items: body.items + [.glyphs(mark)])
     }
