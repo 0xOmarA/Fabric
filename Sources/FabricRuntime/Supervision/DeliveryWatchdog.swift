@@ -16,7 +16,7 @@ internal import os
 /// State is a mutex-guarded value because the engine reports synchronously.
 ///
 /// ```swift
-/// let watchdog = DeliveryWatchdog(account: key, board: board, awake: time.suspending)
+/// let watchdog = DeliveryWatchdog(account: key, board: board, time: time)
 /// let parts = SyncEngineParts(..., sender: WatchedSender(base: coordinator, watchdog: watchdog), ...,
 ///                             observer: SyncWatch(watchdog: watchdog), ...)
 /// group.addTask { await watchdog.watch() }
@@ -38,11 +38,12 @@ package final class DeliveryWatchdog: Sendable {
     /// Advanced by every restart the watchdog requests.
     private let restarts = WakeSignal()
 
-    /// A watchdog for `account` reporting to `board`, measuring on `awake` (the suspending clock).
-    package init(account: AccountKey, board: HealthBoard, awake: any Clock<Duration>) {
+    /// A watchdog for `account` reporting to `board`, measuring on `time`'s suspending clock, whose waits are tracked
+    /// waits of `time`'s activity.
+    package init(account: AccountKey, board: HealthBoard, time: TimeSource) {
         self.account = account
         self.board = board
-        let clock = OpenedClock(awake, activity: Activity.current)
+        let clock = OpenedClock.suspending(of: time)
         self.awake = clock
         state = Mutex(WatchdogState(model: SyncLivenessModel(at: clock.elapsed())))
     }
@@ -148,14 +149,7 @@ package final class DeliveryWatchdog: Sendable {
 
     /// Waits for a report after `generation` or until the awake clock reads `reading`.
     private func wait(since generation: Int, until reading: Duration) async {
-        let reported = reported
-        let awake = awake
-        await withTaskGroup(of: Void.self) { group in
-            group.addTask { await reported.wait(since: generation) }
-            group.addTask { try? await awake.sleep(until: ClockReading(sinceOrigin: reading)) }
-            await group.next()
-            group.cancelAll()
-        }
+        _ = await awake.wait(until: ClockReading(sinceOrigin: reading), or: reported, since: generation)
     }
 }
 

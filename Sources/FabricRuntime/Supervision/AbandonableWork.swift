@@ -1,3 +1,4 @@
+internal import FabricCore
 internal import Synchronization
 
 /// Runs work that may not react to cancellation (a `flock` wait on a dedicated thread, a startup step blocked on a
@@ -12,23 +13,27 @@ internal import Synchronization
 /// child, so the abandoned work needs a task no scope awaits. Its owner is the hand-off: the task ends when the
 /// blocking call returns, and its result is either taken by the waiter or disposed of, never dropped.
 ///
+/// Both sides are tracked (backbone 3.7): the work is a root of the caller's activity, labelled `label`, busy until it
+/// returns (a lock wait inside it is an external wait of its own), and the waiter parks at a tracked continuation, which
+/// the work's delivery or the cancellation resumes. A manual clock therefore sees quiescence while the work waits.
+///
 /// ```swift
-/// switch await AbandonableWork.run({ await acquire() }, disposingLate: { $0.release() }) {
+/// switch await AbandonableWork.run("ownership.lease", { await acquire() }, disposingLate: { $0.release() }) {
 /// case .finished(let lease): own(lease)
 /// case .abandoned: return          // the caller was cancelled; the late lease is released when it comes
 /// }
 /// ```
 package enum AbandonableWork {
-    /// Runs `work` and returns its value, or `.abandoned` as soon as the calling task is cancelled; a value the work
-    /// returns after that goes to `disposeLate`.
+    /// Runs `work` as the tracked root `label` of the caller's activity and returns its value, or `.abandoned` as soon as
+    /// the calling task is cancelled; a value the work returns after that goes to `disposeLate`.
     package static func run<Value: Sendable>(
-        _ work: @escaping @Sendable () async -> Value, disposingLate disposeLate: @escaping @Sendable (Value) -> Void
+        _ label: String, _ work: @escaping @Sendable () async -> Value, disposingLate disposeLate: @escaping @Sendable (Value) -> Void
     ) async -> AbandonableOutcome<Value> {
         let handoff = AbandonableHandoff(disposeLate: disposeLate)
-        let task = Task { handoff.deliver(await work()) }
+        let task = Activity.current.root(label) { handoff.deliver(await work()) }
         return await withTaskCancellationHandler {
-            await withCheckedContinuation { (continuation: CheckedContinuation<AbandonableOutcome<Value>, Never>) in
-                handoff.park(continuation)
+            await TrackedContinuation.wait { (resumer: TrackedResumer<AbandonableOutcome<Value>, Never>) in
+                handoff.park(resumer)
             }
         } onCancel: {
             task.cancel()
@@ -59,11 +64,11 @@ private final class AbandonableHandoff<Value: Sendable>: Sendable {
     }
 
     /// The waiter arrives: resumed at once when the value or the abandonment came first, parked otherwise.
-    func park(_ continuation: CheckedContinuation<AbandonableOutcome<Value>, Never>) {
+    func park(_ resumer: TrackedResumer<AbandonableOutcome<Value>, Never>) {
         let immediate = state.withLock { state -> AbandonableOutcome<Value>? in
             switch state {
             case .running:
-                state = .parked(continuation)
+                state = .parked(resumer)
                 return nil
             case .finished(let value):
                 state = .settled
@@ -74,7 +79,7 @@ private final class AbandonableHandoff<Value: Sendable>: Sendable {
             }
         }
         if let immediate {
-            continuation.resume(returning: immediate)
+            resumer.resume(returning: immediate)
         }
     }
 
@@ -85,16 +90,16 @@ private final class AbandonableHandoff<Value: Sendable>: Sendable {
             case .running:
                 state = .finished(value)
                 return .kept
-            case .parked(let continuation):
+            case .parked(let resumer):
                 state = .settled
-                return .resume(continuation)
+                return .resume(resumer)
             case .abandoned, .finished, .settled:
                 return .dispose
             }
         }
         switch delivery {
         case .kept: break
-        case .resume(let continuation): continuation.resume(returning: .finished(value))
+        case .resume(let resumer): resumer.resume(returning: .finished(value))
         case .dispose: disposeLate(value)
         }
     }
@@ -106,9 +111,9 @@ private final class AbandonableHandoff<Value: Sendable>: Sendable {
             case .running:
                 state = .abandoned
                 return .nothing
-            case .parked(let continuation):
+            case .parked(let resumer):
                 state = .abandoned
-                return .resume(continuation)
+                return .resume(resumer)
             case .finished(let value):
                 state = .abandoned
                 return .dispose(value)
@@ -118,7 +123,7 @@ private final class AbandonableHandoff<Value: Sendable>: Sendable {
         }
         switch abandonment {
         case .nothing: break
-        case .resume(let continuation): continuation.resume(returning: .abandoned)
+        case .resume(let resumer): resumer.resume(returning: .abandoned)
         case .dispose(let value): disposeLate(value)
         }
     }
@@ -129,7 +134,7 @@ private enum HandoffState<Value: Sendable>: Sendable {
     /// Neither the value nor the waiter arrived, and nobody abandoned it.
     case running
     /// The waiter waits for the value.
-    case parked(CheckedContinuation<AbandonableOutcome<Value>, Never>)
+    case parked(TrackedResumer<AbandonableOutcome<Value>, Never>)
     /// The value arrived before the waiter.
     case finished(Value)
     /// The waiter left; a later value is disposed of.
@@ -143,7 +148,7 @@ private enum HandoffDelivery<Value: Sendable>: Sendable {
     /// The value waits for the waiter.
     case kept
     /// The waiter gets the value.
-    case resume(CheckedContinuation<AbandonableOutcome<Value>, Never>)
+    case resume(TrackedResumer<AbandonableOutcome<Value>, Never>)
     /// Nobody waits: the value is disposed of.
     case dispose
 }
@@ -153,7 +158,7 @@ private enum HandoffAbandonment<Value: Sendable>: Sendable {
     /// Nothing to do.
     case nothing
     /// The parked waiter is resumed with `.abandoned`.
-    case resume(CheckedContinuation<AbandonableOutcome<Value>, Never>)
+    case resume(TrackedResumer<AbandonableOutcome<Value>, Never>)
     /// A value delivered before the waiter arrived is disposed of.
     case dispose(Value)
 }

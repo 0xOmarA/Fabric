@@ -143,7 +143,7 @@ struct AgentBundleGuiTests {
                 registration: launchd, preferences: try await DevicePreferences.open(paths, profile: .host, signals: LocalOnlySignals()),
                 accounts: try await AccountRegistry.open(paths, writer: .app, profile: .host, signals: LocalOnlySignals(), modules: try .registryWithDevicePreference),
                 agentStatus: try await AgentStatusStore.open(paths, profile: .host), probe: BundleProbe(app: newer.app),
-                own: RegistrationStamp(build: newer.build, path: BundlePath(newer.app)), awake: SuspendingClock())
+                own: RegistrationStamp(build: newer.build, path: BundlePath(newer.app)), time: TimeSource(continuous: ContinuousClock(), suspending: SuspendingClock()))
             let state = try await registrar.reconcile()
             let oldAliveAfterReplacement = kill(oldPid, 0) == 0
             appLock.release()

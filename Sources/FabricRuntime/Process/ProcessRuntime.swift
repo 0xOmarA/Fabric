@@ -71,10 +71,10 @@ package actor ProcessRuntime {
         let helpers = await helpers()
         await prefixSweep()
         _ = await environment.authorization.read(.processStart)
-        await withTaskGroup(of: ProcessChild.self) { group in
+        await withTrackedTaskGroup(in: environment.time.activity, of: ProcessChild.self) { group in
             for helper in helpers {
-                group.addTask {
-                    await helper()
+                group.addTask("process.\(helper.label)") {
+                    await helper.run()
                     return .helper
                 }
             }
@@ -87,7 +87,7 @@ package actor ProcessRuntime {
                 for account in Self.ownable(read) where !running.contains(account.key) {
                     running.insert(account.key)
                     let coordinator = coordinator
-                    group.addTask {
+                    group.addTask("ownership.account") {
                         await coordinator.run(account)
                         return .account(account.key)
                     }
@@ -141,35 +141,35 @@ package actor ProcessRuntime {
     /// The process's helper loops. The agent's status rows follow the coordinator and the board from here, before
     /// `run()` starts any account (`AccountReports`), so nothing the runtime reports first is missed; so do the stored
     /// account locks (`StoredLocks`, CR-W12-72).
-    private func helpers() async -> [@Sendable () async -> Void] {
+    private func helpers() async -> [ProcessHelper] {
         let environment = environment
         let lateAnswers = environment.custodian.lateAnswers()
-        var helpers: [@Sendable () async -> Void] = [
-            { await environment.authorization.run() },
-            { [journal] in await journal.run() },
-            { [coordinator] in await Self.retryOnLateAnswers(lateAnswers, coordinator: coordinator) },
-            { [self] in await self.handleSignals() },
-            { [self] in await self.handleSystemEvents() },
-            { [self] in await self.safetyPasses() },
+        var helpers: [ProcessHelper] = [
+            ProcessHelper("authorization") { await environment.authorization.run() },
+            ProcessHelper("logoutJournal") { [journal] in await journal.run() },
+            ProcessHelper("lateKeychainAnswers") { [coordinator] in await Self.retryOnLateAnswers(lateAnswers, coordinator: coordinator) },
+            ProcessHelper("signals") { [self] in await self.handleSignals() },
+            ProcessHelper("systemEvents") { [self] in await self.handleSystemEvents() },
+            ProcessHelper("safetyPasses") { [self] in await self.safetyPasses() },
         ]
         if let loopback = environment.signals as? LoopbackSignals {
-            helpers.append { await loopback.forwardPlatform() }
+            helpers.append(ProcessHelper("platformSignals") { await loopback.forwardPlatform() })
         }
         let restrictions = environment.restrictions.signals()
         let locks = StoredLocks(registry: environment.registry)
-        helpers.append { await locks.follow(restrictions) }
+        helpers.append(ProcessHelper("storedLocks") { await locks.follow(restrictions) })
         if case .writing(let store) = agentStatus {
             let reports = await AccountReports.open(coordinator: coordinator, board: environment.board)
             let writer = AgentAccountWriter(store: store, coordinator: coordinator, board: environment.board)
-            helpers.append { await reports.run(into: writer) }
+            helpers.append(ProcessHelper("accountReports") { await reports.run(into: writer) })
         }
         if case .app = environment.role.behaviour {
             let ownership = coordinator.stateChanges()
-            helpers.append { [self] in await self.recoverGuestUpgrades(ownership) }
+            helpers.append(ProcessHelper("guestUpgradeRecovery") { [self] in await self.recoverGuestUpgrades(ownership) })
         }
         if case .agent(let noticer) = notices {
             let ownership = coordinator.stateChanges()
-            helpers.append { await noticer.run(ownership: ownership) }
+            helpers.append(ProcessHelper("healthNotices") { await noticer.run(ownership: ownership) })
         }
         return helpers
     }
@@ -199,7 +199,7 @@ package actor ProcessRuntime {
 
     /// Checks the upgrade journal of every guest the app acquires (EI 1.36 "Recovery"): the app checks it whenever it
     /// acquires the account, in the guest's queue, so never while an attempt of that guest runs.
-    private func recoverGuestUpgrades(_ ownership: AsyncStream<OwnershipChange>) async {
+    private func recoverGuestUpgrades(_ ownership: TrackedStream<OwnershipChange>) async {
         let upgrade = GuestUpgrade(environment: environment, coordinator: coordinator, authenticator: NoRecoveryBrowser())
         for await change in ownership {
             guard case .owning = change.state, case .found(let row) = try? await environment.registry.account(change.account),
@@ -267,10 +267,11 @@ package actor ProcessRuntime {
     /// Feeds the operating-system events to the coordinator's network epochs, the work conditions, every owned
     /// account and the waiting acquisitions (PN 1.3.6).
     private func handleSystemEvents() async {
-        let (observations, continuation) = AsyncStream<NetworkObservation>.makeStream()
+        let observations = TrackedStream<NetworkObservation>.makeStream()
+        let continuation = observations.continuation
         let control = environment.network.control
-        await withTaskGroup(of: Void.self) { group in
-            group.addTask { await control.follow(observations) }
+        await withTrackedTaskGroup(in: environment.time.activity, of: Void.self) { group in
+            group.addTask("process.network") { await control.follow(observations.stream) }
             for await event in environment.systemEvents.events() {
                 defer { notices.poke() }
                 conditions.record(event)
@@ -347,12 +348,7 @@ package actor ProcessRuntime {
             await accountsChanged.wait(since: generation)
         case .onChangeOrAfter(let delay):
             let clock = OpenedClock.continuous(of: environment.time)
-            await withTaskGroup(of: Void.self) { group in
-                group.addTask { await accountsChanged.wait(since: generation) }
-                group.addTask { try? await clock.sleep(for: delay) }
-                await group.next()
-                group.cancelAll()
-            }
+            _ = await clock.wait(for: delay, or: accountsChanged, since: generation)
         }
     }
 
@@ -420,6 +416,21 @@ private enum QuitState: Sendable {
     case running
     /// Quitting: no new acquisition; `run()` ends when every lease ended.
     case quitting
+}
+
+/// One helper loop of the process runtime, named for its tracked task's label (`process.<label>`), which a hang report
+/// and `Activity.snapshot` show (backbone 3.7).
+private struct ProcessHelper: Sendable {
+    /// The helper's name.
+    let label: String
+    /// The loop; it returns when its source ends or its task is cancelled.
+    let run: @Sendable () async -> Void
+
+    /// A helper named `label` running `run`.
+    init(_ label: String, run: @escaping @Sendable () async -> Void) {
+        self.label = label
+        self.run = run
+    }
 }
 
 /// How a child of the process runtime ended.
