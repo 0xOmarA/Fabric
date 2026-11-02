@@ -45,7 +45,7 @@ struct RoomSettingsAndReportTests {
 
     /// Letting guests in and keeping them out again are each one guest-access change saved without a confirmation;
     /// a room whose guests are unchanged sends nothing for them (`guest_access.md`).
-    @Test(.timeLimit(.minutes(1))) func guestAccessToggleSavesOneGuestAccessChange() async {
+    @Test func guestAccessToggleSavesOneGuestAccessChange() async {
         // Arrange
         let gateways = ScriptedRoomGateways()
         let model = Self.model(gateways)
@@ -53,7 +53,8 @@ struct RoomSettingsAndReportTests {
 
         // Act
         model.save(open)
-        let opened = await awaitState(of: model) { if case .saved = $0 { true } else { false } }
+        await model.settled()
+        let opened = model.state
         let closing = RoomSettingsModel.changes(from: open, to: Self.current)
         let unchanged = RoomSettingsModel.changes(from: open, to: open)
 
@@ -64,7 +65,7 @@ struct RoomSettingsAndReportTests {
     }
 
     /// Saving sends the changes one at a time and ends with one typed result per change.
-    @Test(.timeLimit(.minutes(1))) func savingEndsWithOneTypedResultPerChange() async {
+    @Test func savingEndsWithOneTypedResultPerChange() async {
         // Arrange
         var script = ScriptedRoomGateways.Script()
         script.setting = { change in
@@ -75,7 +76,8 @@ struct RoomSettingsAndReportTests {
 
         // Act
         model.save(Self.edited(name: "Ideas", topic: "Daily"))
-        let state = await awaitState(of: model) { if case .saved = $0 { true } else { false } }
+        await model.settled()
+        let state = model.state
 
         // Assert
         #expect(
@@ -87,7 +89,7 @@ struct RoomSettingsAndReportTests {
     }
 
     /// Switching encryption on asks first, declining changes nothing, and confirming sends the whole draft.
-    @Test(.timeLimit(.minutes(1))) func encryptionAsksFirstAndDecliningChangesNothing() async {
+    @Test func encryptionAsksFirstAndDecliningChangesNothing() async {
         // Arrange
         let gateways = ScriptedRoomGateways()
         let model = Self.model(gateways)
@@ -100,7 +102,8 @@ struct RoomSettingsAndReportTests {
         let declined = model.state
         model.save(draft)
         model.confirmEncryption()
-        let saved = await awaitState(of: model) { if case .saved = $0 { true } else { false } }
+        await model.settled()
+        let saved = model.state
 
         // Assert
         #expect(asked == .confirmingEncryption(draft))
@@ -110,7 +113,7 @@ struct RoomSettingsAndReportTests {
     }
 
     /// A change that never answers is reported unfinished and the remaining changes still go out.
-    @Test(.timeLimit(.minutes(1))) func silentChangeIsReportedUnfinishedAndTheRestStillGoOut() async {
+    @Test func silentChangeIsReportedUnfinishedAndTheRestStillGoOut() async {
         // Arrange
         let release = Gate()
         let time = ManualTimeSource()
@@ -124,25 +127,29 @@ struct RoomSettingsAndReportTests {
         let gateways = ScriptedRoomGateways(script)
         let model = Self.model(gateways, time: time)
         model.save(Self.edited(name: "Ideas", topic: "Daily"))
-        await gateways.waitForCalls(1)
-        await time.clock(of: .continuous).sleepers(atLeast: 1)
+        await model.awaitHeld(at: release)
+        await time.settle()
 
         // Act
         await time.advance(by: RoomSettingsModel.limit)
-        let state = await awaitState(of: model) { if case .saved = $0 { true } else { false } }
-        await release.open()
+        release.open()
+        await model.settled()
+        await time.settle()
 
         // Assert
         #expect(
-            state
+            model.state
                 == .saved([
                     RoomSettingResult(change: .name("Ideas"), outcome: nil),
                     RoomSettingResult(change: .topic("Daily"), outcome: .applied),
                 ]))
+        #expect(gateways.asked == ["apply \(RoomSettingChange.name("Ideas"))", "apply \(RoomSettingChange.topic("Daily"))"])
+        #expect(time.sleeperCount == 0)
+        #expect(model.runningTasks == 0)
     }
 
     /// Settings the room changes to while editing replace the form; settings that arrive while saving wait.
-    @Test(.timeLimit(.minutes(1))) func newerSettingsReplaceTheFormButNotARunningSave() async {
+    @Test func newerSettingsReplaceTheFormButNotARunningSave() async {
         // Arrange
         let release = Gate()
         var script = ScriptedRoomGateways.Script()
@@ -158,11 +165,11 @@ struct RoomSettingsAndReportTests {
         model.update(newer)
         let editing = model.state
         model.save(Self.edited(name: "Ideas"))
-        await gateways.waitForCalls(1)
+        await model.awaitHeld(at: release)
         model.update(Self.edited(name: "Again"))
         let saving = model.state
-        await release.open()
-        _ = await awaitState(of: model) { if case .saved = $0 { true } else { false } }
+        release.open()
+        await model.settled()
         model.dismiss()
 
         // Assert
@@ -172,7 +179,7 @@ struct RoomSettingsAndReportTests {
     }
 
     /// A report is sent with the trimmed reason and ends in `sent`, a typed failure or a timeout.
-    @Test(.timeLimit(.minutes(1))) func reportIsSentWithTheTrimmedReasonAndEndsTyped() async throws {
+    @Test func reportIsSentWithTheTrimmedReasonAndEndsTyped() async throws {
         // Arrange
         let event = try EventId("$event:example.org")
         var script = ScriptedRoomGateways.Script()
@@ -184,8 +191,10 @@ struct RoomSettingsAndReportTests {
         // Act
         sent.send(reason: "  Spam \n")
         failed.send(reason: "Something else")
-        let sentState = await awaitState(of: sent) { $0 == .sent }
-        let failedState = await awaitState(of: failed) { $0 != .sending }
+        await sent.settled()
+        let sentState = sent.state
+        await failed.settled()
+        let failedState = failed.state
 
         // Assert
         #expect(sentState == .sent)
@@ -194,7 +203,7 @@ struct RoomSettingsAndReportTests {
     }
 
     /// A reason that is too long is named without a request, and an empty reason is allowed.
-    @Test(.timeLimit(.minutes(1))) func tooLongReasonIsNamedAndEmptyReasonIsAllowed() async {
+    @Test func tooLongReasonIsNamedAndEmptyReasonIsAllowed() async {
         // Arrange
         let gateways = ScriptedRoomGateways()
         let long = ReportModel(target: .room(Self.room), reporter: gateways, time: ManualTimeSource().timeSource)
@@ -203,7 +212,8 @@ struct RoomSettingsAndReportTests {
         // Act
         long.send(reason: String(repeating: "x", count: ReportModel.reasonLimit + 1))
         empty.send(reason: "")
-        let sent = await awaitState(of: empty) { $0 == .sent }
+        await empty.settled()
+        let sent = empty.state
 
         // Assert
         #expect(long.state == .editing(.reasonTooLong(limit: ReportModel.reasonLimit), nil))
@@ -212,7 +222,7 @@ struct RoomSettingsAndReportTests {
     }
 
     /// A report nobody answers ends as timed out and can be retried.
-    @Test(.timeLimit(.minutes(1))) func silentReportTimesOutAndCanBeRetried() async {
+    @Test func silentReportTimesOutAndCanBeRetried() async {
         // Arrange
         let release = Gate()
         let time = ManualTimeSource()
@@ -224,20 +234,25 @@ struct RoomSettingsAndReportTests {
         let gateways = ScriptedRoomGateways(script)
         let model = ReportModel(target: .room(Self.room), reporter: gateways, time: time.timeSource)
         model.send(reason: "Spam")
-        await gateways.waitForCalls(1)
-        await time.clock(of: .continuous).sleepers(atLeast: 1)
+        await model.awaitHeld(at: release)
+        await time.settle()
 
         // Act
-        await time.advance(by: ReportModel.limit)
-        let timedOut = await awaitState(of: model) { $0 == .timedOut }
-        await release.open()
-        await yieldUntil { model.discardedResults >= 1 }
+        await time.advance(by: ReportModel.limit - .seconds(1))
+        let beforeLimit = model.state
+        await time.advance(by: .seconds(1))
+        let timedOut = model.state
+        release.open()
+        await model.settled()
         let afterLate = model.state
         model.reset()
 
         // Assert
+        #expect(beforeLimit == .sending)
         #expect(timedOut == .timedOut)
         #expect(afterLate == .timedOut)
+        #expect(model.discardedResults == 1)
+        #expect(time.sleeperCount == 0)
         #expect(model.state == .editing(nil, nil))
     }
 }
