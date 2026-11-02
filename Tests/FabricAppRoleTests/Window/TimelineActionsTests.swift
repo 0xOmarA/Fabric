@@ -150,7 +150,7 @@ struct TimelineActionsTests {
 
         // Act
         open.window.pane.perform(.viewSource, on: row, in: open.timelineKey)
-        await open.scene.settle { !open.window.sources.isEmpty }
+        await open.commandsSettled()
         let text = open.window.sources.first?.text ?? ""
         await open.close()
 
@@ -170,7 +170,7 @@ struct TimelineActionsTests {
 
         // Act
         open.window.navigate(to: .room(open.account.key, .alias(alias), via: []))
-        await open.scene.settle { open.session.shownRoom == open.rooms[1] }
+        await open.commandsSettled()
         let shown = open.session.shownRoom
         await open.close()
 
@@ -209,10 +209,11 @@ struct TimelineActionsTests {
 
         // Act
         open.window.navigate(to: .room(open.account.key, .alias(try RoomAlias("#gone:fabric.test")), via: []))
-        await open.scene.settle { open.window.statistics.unresolvedLinks == 1 }
+        await open.commandsSettled()
         await open.close()
 
         // Assert
+        #expect(open.window.statistics.unresolvedLinks == 1)
         #expect(open.scene.prompts.informations == [AppCopy.aliasUnknown])
     }
 

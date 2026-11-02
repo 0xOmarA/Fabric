@@ -32,7 +32,7 @@ struct GuestStateWriteGateCompositionTests {
         let open = try await Self.launch(entry)
         open.session.open(open.rooms[0], origin: .keyboard)
         open.window.perform(.roomInfo)
-        await open.scene.settle { open.window.inspector.shown is RoomInfoController }
+        await open.commandsSettled()
         guard case .form(let model)? = (open.window.inspector.shown as? RoomInfoController)?.settings, case .editing(let current) = model.state else {
             Issue.record("Room Info shows no settings form")
             await open.close()
@@ -84,13 +84,15 @@ struct GuestStateWriteGateCompositionTests {
         // Arrange
         let open = try await Self.launch(entry)
         open.session.open(open.rooms[0], origin: .keyboard)
-        await open.scene.settle { open.session.callPeer == .known(open.rooms[0], .user(AppScene.alice)) }
+        await open.scene.settle { open.session.callPeer != .unknown }
+        let peer = open.session.callPeer
 
         // Act
         let offered = [open.window.canPerform(.startVoiceCall), open.window.canPerform(.startVideoCall)]
         await open.close()
 
         // Assert
+        #expect(peer == .known(open.rooms[0], .user(AppScene.alice)))
         #expect(offered == [entry.offered, entry.offered])
     }
 

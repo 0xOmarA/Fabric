@@ -41,7 +41,7 @@ struct SignInCompositionTests {
         await scene.settle { if case .discovering = signIn.model.state { false } else { true } }
         let methods = signIn.model.state
         signIn.model.signIn(user: "me", password: "secret")
-        await scene.settle { composition.window?.session != nil }
+        await scene.settle { composition.window?.session != nil || Self.hasStopped(signIn.model.state) }
         let shown = try #require(composition.window?.session?.surface.account)
         let verdict = await StoreCustody(
             custodian: scene.custodian, host: FixedHost(), bindings: StoreBindingReader(profile: .host), root: scene.paths
@@ -83,7 +83,7 @@ struct SignInCompositionTests {
             return
         }
         signIn.model.signIn(singleSignOn: choice)
-        await scene.settle { !scene.browser.requests.isEmpty }
+        await scene.settle { !scene.browser.requests.isEmpty || Self.hasStopped(signIn.model.state) }
         let redirect = try #require(scene.browser.requests.first.flatMap { Self.query("redirectUrl", of: $0.url) })
         let callback = "\(redirect)&loginToken=token-from-the-browser"
         let other = "x-fabric-open://n?v=1&k=lastState"
@@ -123,7 +123,7 @@ struct SignInCompositionTests {
             return
         }
         signIn.model.signIn(singleSignOn: choice)
-        await scene.settle { !scene.browser.requests.isEmpty }
+        await scene.settle { !scene.browser.requests.isEmpty || Self.hasStopped(signIn.model.state) }
         let scheme = BuildIdentity.channel.bundleIdentifier
         let unsolicited = [
             "\(scheme):/sso/callback?loginToken=made-up-token",
@@ -172,7 +172,7 @@ struct SignInCompositionTests {
 
         // Act
         signIn.model.requestRegistration()
-        await scene.settle { signIn.registration != nil }
+        await scene.settle { signIn.registration != nil || !Self.asksForRegistration(signIn.model.state) }
         let registrationForm = signIn.controller.form
         let backShown = !signIn.controller.backButton.isHidden
         signIn.controller.goBack(nil)
@@ -362,6 +362,15 @@ struct SignInCompositionTests {
     /// Whether the form runs a sign-in.
     static func isWorking(_ state: SignInState) -> Bool {
         if case .working = state {
+            return true
+        }
+        return false
+    }
+
+    /// Whether the form asked for the registration form, which the sign-in surface brings up at its next frame; any
+    /// other state means it never will.
+    static func asksForRegistration(_ state: SignInState) -> Bool {
+        if case .registrationRequested = state {
             return true
         }
         return false

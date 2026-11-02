@@ -40,10 +40,10 @@ struct GuestWindowCompositionTests {
         open.window.perform(.newRoom)
         let forms = open.window.statistics.formsPresented
         open.window.perform(.roomInfo)
-        await open.scene.settle { open.window.inspector.shown is RoomInfoController }
+        await open.commandsSettled()
         let roomInfo = (open.window.inspector.shown as? RoomInfoController)?.buttons
         open.window.navigate(to: .user(open.account.key, AppScene.alice))
-        await open.scene.settle { open.window.inspector.shown is UserProfileController }
+        await open.commandsSettled()
         let profile = (open.window.inspector.shown as? UserProfileController)?.buttons
         let personPrompts = open.scene.prompts.personPrompts
         let told = open.scene.prompts.informations
@@ -186,7 +186,7 @@ struct GuestWindowCompositionTests {
         let terms = model.state.notice
         let asked = open.scene.transport.count(.post, "/_matrix/client/v3/publicRooms") + open.scene.transport.count(.get, "/_matrix/client/v3/publicRooms")
         model.search(text: "", server: nil)
-        await open.scene.settle { model.state.activity == .idle && model.state.notice != nil }
+        await open.scene.settle { model.state.activity == .idle }
         let listed = model.state.notice
         let credentials = open.scene.transport.requests(.get, "/_matrix/client/v3/publicRooms").map(\.authorization)
         let stage = try await open.composition.process?.registry.account(open.account.key)
@@ -215,7 +215,7 @@ struct GuestWindowCompositionTests {
         let open = try await OpenWindow.launch(rooms: 1, access: .guest)
         open.session.open(open.rooms[0], origin: .keyboard)
         open.window.perform(.roomInfo)
-        await open.scene.settle { open.window.inspector.shown is RoomInfoController }
+        await open.commandsSettled()
         (open.window.inspector.shown as? RoomInfoController)?.invite(nil)
         guard case .invite(let model) = open.window.form?.kind else {
             Issue.record("the invite form is not shown")
@@ -253,12 +253,13 @@ struct GuestWindowCompositionTests {
 
         // Act
         open.window.navigate(to: .user(open.account.key, AppScene.alice))
-        await open.scene.settle { open.scene.transport.count(.get, "/_matrix/client/v3/profile/@alice:fabric.test") > 0 }
-        await open.scene.settle { (open.window.inspector.shown as? UserProfileController)?.nameField.stringValue == access.expectations.profileName }
+        await open.commandsSettled()
+        let lookups = open.scene.transport.count(.get, "/_matrix/client/v3/profile/@alice:fabric.test")
         let name = (open.window.inspector.shown as? UserProfileController)?.nameField.stringValue
         await open.close()
 
         // Assert
+        #expect(lookups > 0)
         #expect(name == access.expectations.profileName)
     }
 
@@ -306,7 +307,12 @@ struct GuestWindowCompositionTests {
         }
         await open.scene.settle { open.session.capabilities.current.versions == facts.versions }
         open.session.open(open.rooms[0], origin: .keyboard)
-        await open.scene.settle { open.session.callPeer == .known(open.rooms[0], .user(AppScene.alice)) }
+        await open.scene.settle { open.session.callPeer != .unknown }
+        guard open.session.callPeer == .known(open.rooms[0], .user(AppScene.alice)) else {
+            Issue.record("the room's call would go to \(open.session.callPeer)")
+            await open.close()
+            return
+        }
         let offered = open.window.canPerform(.startVoiceCall)
 
         // Act

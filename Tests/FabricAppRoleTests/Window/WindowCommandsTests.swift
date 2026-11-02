@@ -1,7 +1,7 @@
 import AppKit
 import FabricAPI
 import FabricAccount
-import FabricAppRole
+@testable import FabricAppRole
 import FabricCore
 import FabricPresentation
 import FabricRuntime
@@ -177,7 +177,7 @@ struct WindowCommandsTests {
 
         // Act
         open.window.perform(.leaveRoom)
-        await open.scene.settle { !open.scene.prompts.informations.isEmpty }
+        await open.commandsSettled()
         let told = open.scene.prompts.informations
         let shown = open.session.shownRoom
         let listed = open.session.list.displayed.map(\.id)
@@ -298,7 +298,8 @@ struct WindowCommandsTests {
 
         // Act
         open.window.perform(.roomInfo)
-        await open.scene.settle { open.window.inspector.content == .roomInfo(open.rooms[0]) }
+        await open.commandsSettled()
+        let content = open.window.inspector.content
         let reading = await forms.currentSettings(of: open.rooms[0])
         let outcome = await forms.settings.apply(.topic("Plans for the week"), in: open.rooms[0])
         try await open.scene.waitForIntent("sync.setState", of: open.account.key, feed: open.session.surface.feed)
@@ -306,6 +307,7 @@ struct WindowCommandsTests {
         await open.close()
 
         // Assert
+        #expect(content == .roomInfo(open.rooms[0]))
         #expect(reading == .settings(RoomSettings(name: "Room 0", topic: "", joinRule: .invite, history: .shared, encrypted: false, guests: .notAllowed)))
         #expect(outcome == .applied)
         #expect(collapsed == false)
@@ -378,7 +380,7 @@ struct WindowCommandsTests {
 
         // Act
         open.window.perform(.jumpToFirstUnread)
-        await open.scene.settle { open.scene.milestones.milestones.contains(.navigated(.event(open.account.key, open.rooms[0], first))) }
+        await open.commandsSettled()
         await open.close()
 
         // Assert
@@ -520,6 +522,14 @@ struct OpenWindow {
                 return
             }
         }
+    }
+
+    /// Returns once every task the window's commands started has returned (`ModelTasks.settled()`, the ones they start
+    /// meanwhile included): the commands' outcomes, whichever they were, so a test reads what the window did once
+    /// instead of waiting for the one effect it expects. Only for a test whose commands all end without a further
+    /// stimulus; one that follows a request the scene never answers never settles.
+    func commandsSettled() async {
+        await window.tasks.settled()
     }
 
     /// Shows `room` and runs frames until its timeline shows rows.

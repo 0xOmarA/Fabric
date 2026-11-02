@@ -31,11 +31,13 @@ struct MediaRelationCompositionTests {
 
         // Act
         composer.send()
-        await open.scene.settle { open.window.statistics.filesSent == 1 }
+        await open.commandsSettled()
+        let sentFiles = open.window.statistics.filesSent
         let sent = await ThreadComposerCompositionTests.outgoing(in: open, room: room) { $0.content["msgtype"] == "m.image" }
         await open.close()
 
         // Assert
+        #expect(sentFiles == 1)
         #expect(sent?.thread == .thread(root: ThreadComposerCompositionTests.root))
         #expect(ThreadComposerCompositionTests.relation(of: sent)?["rel_type"] == "m.thread")
         #expect(ThreadComposerCompositionTests.relation(of: sent)?["event_id"] == .string(ThreadComposerCompositionTests.root.rawValue))
@@ -56,11 +58,13 @@ struct MediaRelationCompositionTests {
 
         // Act
         composer.send()
-        await open.scene.settle { open.window.statistics.filesSent == 1 }
+        await open.commandsSettled()
+        let sentFiles = open.window.statistics.filesSent
         let sent = await ThreadComposerCompositionTests.outgoing(in: open, room: room) { $0.content["msgtype"] == "m.image" }
         await open.close()
 
         // Assert
+        #expect(sentFiles == 1)
         #expect(ThreadComposerCompositionTests.relation(of: sent) == ["m.in_reply_to": ["event_id": .string(target.rawValue)]])
         #expect(sent?.target == .event(target))
         #expect(sent?.thread == .main)
@@ -78,10 +82,12 @@ struct MediaRelationCompositionTests {
         // Act
         composer.send()
         let mode = composer.model.mode
-        await open.scene.settle { open.window.statistics.filesSent == 1 }
+        await open.commandsSettled()
+        let sentFiles = open.window.statistics.filesSent
         await open.close()
 
         // Assert
+        #expect(sentFiles == 1)
         #expect(mode == .new)
         #expect(composer.attachments.isEmpty)
     }

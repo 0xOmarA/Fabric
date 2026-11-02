@@ -32,7 +32,7 @@ struct AccountSecurityCompositionTests {
         transport.answer(.put, "/_matrix/client/v3/devices/OLDLAPTOP", status: 200, body: "{}")
         transport.answer(.get, "/_matrix/client/v3/devices/OLDLAPTOP", status: 200, body: #"{"device_id":"OLDLAPTOP","display_name":"Old Laptop"}"#)
         let sessions = open.session.settings.sessions
-        await open.scene.settle { if case .listed = sessions.state.listing, sessions.state.management != .unknown { true } else { false } }
+        await open.scene.settle { sessions.state.listing != .loading }
         let old = try DeviceId("OLDLAPTOP")
 
         // Act
@@ -40,7 +40,8 @@ struct AccountSecurityCompositionTests {
         sessions.requestSignOut(of: [old])
         let refused = sessions.state.notice
         sessions.rename(old, to: "old laptop")
-        await open.scene.settle { sessions.state.notice == .renamed }
+        await sessions.settled()
+        let renamed = sessions.state.notice
         let listing = sessions.state.listing
         let deletions = transport.count(.post, "/_matrix/client/v3/delete_devices") + transport.paths(.delete, prefix: "/_matrix/client/v3/devices").count
         let reads = transport.count(.get, "/_matrix/client/v3/devices/OLDLAPTOP")
@@ -50,6 +51,7 @@ struct AccountSecurityCompositionTests {
         let link = DevicePageLink(action: .signOut, url: try #require(URL(string: "https://offline.invalid/manage?action=org.matrix.device_delete&device_id=OLDLAPTOP")))
         #expect(route == .accountPage(link))
         #expect(refused == .signOutNotOffered(.accountPage(link)))
+        #expect(renamed == .renamed)
         #expect(listing.names == ["APPROLEDEV", "Old Laptop"])
         #expect(reads == 1)
         #expect(deletions == 0)

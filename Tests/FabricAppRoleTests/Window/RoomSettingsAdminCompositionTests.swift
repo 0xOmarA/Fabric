@@ -163,21 +163,19 @@ struct RoomSettingsAdminCompositionTests {
     }
 
     /// The account's room-admin commands and shared-document edits in the order the owner imported them, read once the
-    /// store holds the intent `outcome` queued (now, or after the commit that imports it); none when it queued nothing.
+    /// store holds the intent `outcome` queued, or shows that the owner imported its command without one, so a command
+    /// whose import recorded nothing is missing from the list instead of being waited for
+    /// (`RoomSettingsFollowCompositionTests.importStanding(of:readers:inbox:)`), now or after the commit that imports it;
+    /// none when it queued nothing.
     static func addressWork(importedThrough outcome: AdminEditOutcome, in open: OpenWindow) async throws -> [AddressWork] {
         guard case .queued(let change) = outcome else {
             return []
         }
         let last = change.intent
         let readers = try open.scene.readers(of: open.account.key)
+        let inbox = try await RoomSettingsFollowCompositionTests.inbox(of: open)
         let imported = await CommitWait.until(feed: open.session.surface.feed) { () async -> Bool? in
-            let found = try? await readers.read { snapshot throws(StoreFailure) -> Bool in
-                guard case .found = try IntentRecords.header(of: last, in: snapshot) else {
-                    return false
-                }
-                return true
-            }.value
-            return found == true ? true : nil
+            await RoomSettingsFollowCompositionTests.importStanding(of: last, readers: readers, inbox: inbox)
         }
         guard imported != nil else {
             return []

@@ -56,7 +56,7 @@ struct SettingsCompositionTests {
         // Act
         open.window.openSettings(.accounts)
         let sessions = open.session.settings.sessions
-        await open.scene.settle { if case .listed = sessions.state.listing { true } else { false } }
+        await open.scene.settle { sessions.state.listing != .loading }
         let listing = sessions.state.listing
         await open.close()
 
@@ -189,7 +189,7 @@ struct SettingsCompositionTests {
 
         // Act
         let storage = try #require(open.window.settings?.panes.storageModel)
-        await open.scene.settle { !storage.state.files.isEmpty }
+        await storage.settled()
         let names = storage.state.files.map(\.name)
         await open.close()
 
@@ -211,15 +211,25 @@ struct SettingsCompositionTests {
         transport.answer(.post, "/_matrix/client/v3/delete_devices", status: 200, body: "{}")
         open.window.openSettings(.accounts)
         let sessions = open.session.settings.sessions
-        await open.scene.settle { if case .listed = sessions.state.listing { true } else { false } }
+        await open.scene.settle { sessions.state.listing != .loading }
         let offered = sessions.state.listing
+        guard case .listed = offered else {
+            Issue.record("the sessions were not listed: \(offered)")
+            await open.close()
+            return
+        }
 
         // Act
         sessions.requestSignOut(of: [try DeviceId("OLDLAPTOP")])
         sessions.confirmSignOut()
-        await open.scene.settle { sessions.state.notice != nil && sessions.state.listing != .loading }
+        await sessions.settled()
         let notice = sessions.state.notice
         let listing = sessions.state.listing
+        guard notice == .signedOut(count: 1) else {
+            Issue.record("the sign-out ended with \(String(describing: notice)), so the offer's answer is not waited for")
+            await open.close()
+            return
+        }
         let item = try await Self.offerState(settledFrom: .pending, in: open)
         await open.close()
 
@@ -240,14 +250,24 @@ struct SettingsCompositionTests {
         transport.answer(.get, "/_matrix/client/v3/devices", status: 200, body: Self.devices(["APPROLEDEV"]))
         open.window.openSettings(.accounts)
         let sessions = open.session.settings.sessions
-        await open.scene.settle { if case .listed = sessions.state.listing { true } else { false } }
+        await open.scene.settle { sessions.state.listing != .loading }
         let offered = sessions.state.listing
+        guard case .listed = offered else {
+            Issue.record("the sessions were not listed: \(offered)")
+            await open.close()
+            return
+        }
 
         // Act
         sessions.declineOldSessions()
-        await open.scene.settle { sessions.state.notice != nil }
+        await sessions.settled()
         let notice = sessions.state.notice
         let listing = sessions.state.listing
+        guard notice == .oldSessionsKept else {
+            Issue.record("Not Now ended with \(String(describing: notice)), so the offer's answer is not waited for")
+            await open.close()
+            return
+        }
         let item = try await Self.offerState(settledFrom: .pending, in: open)
         let deletes = transport.count(.post, "/_matrix/client/v3/delete_devices")
         await open.close()

@@ -30,7 +30,7 @@ struct RoomFormsCompositionTests {
         open.scene.transport.answer(.post, "/_matrix/client/v3/rooms/!room0:fabric.test/invite", status: 200, body: "{}")
         open.session.open(open.rooms[0], origin: .keyboard)
         open.window.perform(.roomInfo)
-        await open.scene.settle { open.window.inspector.shown is RoomInfoController }
+        await open.commandsSettled()
         (open.window.inspector.shown as? RoomInfoController)?.invite(nil)
         guard case .invite(let model) = open.window.form?.kind else {
             Issue.record("the invite form is not shown")
@@ -40,9 +40,7 @@ struct RoomFormsCompositionTests {
         // Act
         model.invite("@bob:fabric.test, @alice:fabric.test")
         try await open.scene.waitForIntent("sync.membership", of: open.account.key, feed: open.session.surface.feed)
-        await open.scene.settle {
-            if case .finished = model.state { true } else { false }
-        }
+        await model.settled()
         let state = model.state
         await open.close()
 
@@ -69,7 +67,7 @@ struct RoomFormsCompositionTests {
             body: #"{"errcode":"M_NOT_FOUND","error":"none"}"#)
         open.session.open(open.rooms[0], origin: .keyboard)
         open.window.perform(.roomInfo)
-        await open.scene.settle { open.window.inspector.shown is RoomInfoController }
+        await open.commandsSettled()
         (open.window.inspector.shown as? RoomInfoController)?.invite(nil)
         guard case .invite(let model) = open.window.form?.kind else {
             Issue.record("the invite form is not shown")
@@ -78,9 +76,7 @@ struct RoomFormsCompositionTests {
 
         // Act
         model.invite("@bob:fabric.test")
-        await open.scene.settle {
-            if case .finished = model.state { true } else { false }
-        }
+        await model.settled()
         let state = model.state
         let invitations = transport.count(.post, "/_matrix/client/v3/rooms/!room0:fabric.test/invite")
         let memberships = try await open.scene.intentStates("sync.membership", of: open.account.key)
@@ -145,7 +141,7 @@ struct RoomFormsCompositionTests {
         transport.loseAnswers(.post, path, times: 1)
         open.session.open(open.rooms[0], origin: .keyboard)
         open.window.perform(.roomInfo)
-        await open.scene.settle { open.window.inspector.shown is RoomInfoController }
+        await open.commandsSettled()
         (open.window.inspector.shown as? RoomInfoController)?.report(nil)
         guard case .report(let model) = open.window.form?.kind else {
             Issue.record("the report form is not shown")
@@ -208,7 +204,7 @@ struct RoomFormsCompositionTests {
         open.scene.transport.answer(.get, "/_matrix/client/v3/profile/@stranger:remote.test", status: 200, body: #"{"displayname":"Stranger"}"#)
         open.session.open(open.rooms[0], origin: .keyboard)
         open.window.perform(.roomInfo)
-        await open.scene.settle { open.window.inspector.shown is RoomInfoController }
+        await open.commandsSettled()
         (open.window.inspector.shown as? RoomInfoController)?.invite(nil)
         guard case .invite(let model) = open.window.form?.kind else {
             Issue.record("the invite form is not shown")
@@ -239,7 +235,7 @@ struct RoomFormsCompositionTests {
 
         // Act
         open.window.navigate(to: .user(open.account.key, AppScene.alice))
-        await open.scene.settle { (open.window.inspector.shown as? UserProfileController)?.nameField.stringValue == "Alice Liddell" }
+        await open.commandsSettled()
         let profile = open.window.inspector.shown as? UserProfileController
         let name = profile?.nameField.stringValue
         let id = profile?.idField.stringValue
@@ -256,7 +252,7 @@ struct RoomFormsCompositionTests {
         let open = try await OpenWindow.launch(rooms: 1)
         open.scene.transport.answer(.post, "/_matrix/client/v3/users/@alice:fabric.test/report", status: 200, body: "{}")
         open.window.navigate(to: .user(open.account.key, AppScene.alice))
-        await open.scene.settle { open.window.inspector.shown is UserProfileController }
+        await open.commandsSettled()
         (open.window.inspector.shown as? UserProfileController)?.report(nil)
         guard case .report(let model) = open.window.form?.kind else {
             Issue.record("the report form is not shown")
@@ -265,7 +261,7 @@ struct RoomFormsCompositionTests {
 
         // Act
         model.send(reason: "Spam")
-        await open.scene.settle { model.state == .sent }
+        await open.scene.settle { model.state != .sending }
         await open.close()
 
         // Assert

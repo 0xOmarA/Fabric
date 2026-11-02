@@ -57,7 +57,7 @@ struct SlashCommandsCompositionTests {
 
         // Act
         await open.sendInComposer("/invite @bob:fabric.test")
-        await open.scene.settle { !open.scene.prompts.informations.isEmpty }
+        await open.commandsSettled()
         let told = open.scene.prompts.informations
         await open.close()
 
@@ -113,12 +113,13 @@ struct SlashCommandsCompositionTests {
 
         // Act
         await open.sendInComposer("/myroomnick Captain")
-        await open.scene.settle { !open.scene.prompts.informations.isEmpty }
+        await open.commandsSettled()
+        let told = open.scene.prompts.informations
         let kinds = try await open.scene.intentKinds(of: open.account.key)
         await open.close()
 
         // Assert
-        #expect(open.scene.prompts.informations == [AppCopy.roomNickMemberEventUnreadable])
+        #expect(told == [AppCopy.roomNickMemberEventUnreadable])
         #expect(kinds.contains(SetStateKind.id.rawValue) == false)
     }
 
@@ -186,7 +187,8 @@ struct SlashCommandsCompositionTests {
         // Act
         open.scene.prompts.confirmation = .confirmed
         await open.sendInComposer("/leave")
-        await open.scene.settle { open.session.shownRoom == nil }
+        await open.commandsSettled()
+        let shown = open.session.shownRoom
         let leaves = open.scene.transport.count(.post, "/_matrix/client/v3/rooms/!room0:fabric.test/leave")
         await open.close()
 
@@ -194,7 +196,7 @@ struct SlashCommandsCompositionTests {
         #expect(open.scene.prompts.confirmations.map(\.confirmTitle) == [AppCopy.leaveConfirm, AppCopy.leaveConfirm])
         #expect(kindsAfterCancel.contains("sync.membership") == false)
         #expect(leaves == 1)
-        #expect(open.session.shownRoom == nil)
+        #expect(shown == nil)
     }
 }
 
