@@ -117,4 +117,37 @@ import Testing
         #expect(copy.peak > 0)
         #expect(copy.reading.imbalances == 0)
     }
+
+    /// A file this device sent to an unencrypted room is imported into the cache by decrypting its staged ciphertext
+    /// (MEDIA-10), and the decryption counts in the repository's census: the ciphertext chunk and its plaintext at the
+    /// peak, the destination file while it is written, and nothing once the file is ready.
+    @Test func importOfASentPlainFileDecryptsInTheRepositoryCensus() async throws {
+        // Arrange
+        let census = ResourceCensus.standalone()
+        try await RepositoryHarness.with(census: census) { harness in
+            let fixture = try encryptAttachment(Data(repeating: 3, count: 4_096))
+            let stagedURL = harness.root.appending(path: "staged.bin", directoryHint: .notDirectory)
+            try fixture.ciphertext.write(to: stagedURL)
+            let uri = try RepositoryHarness.uri("sentPlain")
+            harness.outgoing.stage(
+                StagedCiphertext(file: StagedFile(url: stagedURL, byteCount: UInt64(fixture.ciphertext.count)), encryption: fixture.encryption),
+                for: uri)
+            let request = MediaRequest(
+                key: try MediaResourceKey(source: .plain(uri), variant: .original), role: .content, target: .file, priority: .visible,
+                demand: .automatic)
+            let before = census.snapshot()
+
+            // Act
+            let subscription = await harness.repository.subscribe(request, for: MediaConsumer())
+            let ready = await firstState(of: subscription, where: isReady)
+            let after = census.snapshot()
+
+            // Assert
+            #expect(ready.map(isReady) == true)
+            #expect(harness.transfers.requests.isEmpty)
+            #expect(after.peak(of: CensusName("crypto.attachmentChunks")) == 2 * 4_096)
+            #expect(after.counts.keys.contains(.live(CensusName("files.open"))))
+            #expect(try after.difference(from: before).isEmpty)
+        }
+    }
 }
