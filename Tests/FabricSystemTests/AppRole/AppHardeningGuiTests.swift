@@ -16,7 +16,7 @@ import Testing
 /// identity, the call's window comes on screen and the owner grants the microphone once); everywhere else it is skipped.
 @Suite(.scratchDirectory, .serialized, .enabled(if: GuiSuite.isOptedIn))
 struct AppHardeningGuiTests {
-    /// `bundledAppIsHardenedAndCallsStillWork`: the bundle's executable carries the `runtime` flag and exactly the
+    /// `bundledAppIsHardenedAndCallsStillWork` (ES-S8): the bundle's executable carries the `runtime` flag and exactly the
     /// entitlements file's three entitlements; `--self-test webrtc` (the WebRTC loopback of ES-S2: a peer connection and
     /// an offer through the call engine) passes with `DYLD_INSERT_LIBRARIES` set and the library never loads (AA-P5 on
     /// the release bundle); `--self-test media` decodes the bundled ring sound and starts it in a player; and a voice

@@ -49,6 +49,7 @@ Tests/FabricStoreTests/Fixtures/ -> FabricRuntimeTests FabricSyncTests  # schema
 Tests/FabricDesignTests/Fixtures/ -> FabricUITests/Design  # ReferenceMeasurementTests reads ReferenceMeasurements.json
 Localization/ -> FabricStringsTests  # the strings tests check en.strings against the generated catalogue
 Packaging/ -> FabricToolingTests FabricSystemTests/Backbone FabricPlatformChecks  # bundle templates, icons and the agent plist
+Packaging/Sounds/ -> FabricUITests/Media  # MediaPlaybackCheckTests decodes the bundled ring sound (CR-W12-88)
 scripts/bench.sh -> FabricBenchTests FabricTestScratchTests  # bench tests and the scratch facility's bench folder test
 scripts/bundle.sh -> FabricAccountTests FabricSystemTests/AgentRole FabricSystemTests/AppRole FabricPlatformChecks  # bundle rigs build the app with it
 scripts/bundle-test-driver.sh -> FabricPlatformChecks  # assembles the platform checks' interface driver
