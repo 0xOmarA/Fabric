@@ -46,13 +46,13 @@ package struct AgentRuntimes: AgentRuntimeFactory {
     package init(parts: AgentEpisodeParts, safetyPasses: any SafetyPassObserver) throws(AgentStartFailure) {
         self.parts = parts
         self.safetyPasses = safetyPasses
-        accounts = ProcessAccess(initial: try Self.runtime(of: parts, safetyPasses: safetyPasses).accounts)
+        accounts = ProcessAccess(initial: try Self.runtime(of: parts, safetyPasses: safetyPasses))
     }
 
     /// A runtime ready to run, over fresh per-episode parts; responses go through its accounts from now on.
     package func start() async throws(AgentStartFailure) -> any AgentRuntimeHandle {
         let runtime = try Self.runtime(of: parts, safetyPasses: safetyPasses)
-        await accounts.switchTo(ProcessAccess.Episode(accounts: runtime.accounts, sender: runtime.environment.network.sender))
+        await accounts.switchTo(ProcessAccess.Episode(runtime: runtime))
         return ProcessRuntimeHandle(runtime: runtime, access: accounts)
     }
 

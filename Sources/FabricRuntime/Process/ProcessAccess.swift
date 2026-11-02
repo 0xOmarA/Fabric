@@ -1,10 +1,15 @@
+package import FabricAccount
 package import FabricAPI
 package import FabricCore
+internal import FabricNet
+package import FabricStore
+internal import os
 
-/// Each account's readers, inbox and request sender as one serving process reaches them across its episodes (agent
-/// access 2.6, CR-W12-53; PN 1.8.7). The agent role and the agent host build one per process and switch it to each new
-/// episode's runtime, because the notification response router and agent access are installed once per process while
-/// every episode has its own `ProcessRuntime` and so its own `ProcessAccounts` and network.
+/// Each account's readers, inbox, request sender, change source, ownership and facts as one serving process reaches
+/// them across its episodes (agent access 2.6, CR-W12-53; PN 1.8.7). The agent role and the agent host build one per
+/// process and switch it to each new episode's runtime, because the notification response router and agent access are
+/// installed once per process while every episode has its own `ProcessRuntime` and so its own `ProcessAccounts`,
+/// coordinator and network.
 ///
 /// It forwards to the newest episode. Before the first episode, and while no episode runs, readers and inboxes come
 /// from the accounts of a runtime that is built but never run, which open them on demand, so a response or a command
@@ -13,68 +18,83 @@ package import FabricCore
 /// `requestSender(for:)` waits until an episode is switched in (in `serving(.onDemand)` the episode a call's demand
 /// starts, agent access 2.4), and the caller bounds the wait by its own deadline.
 ///
+/// | Part | While an episode runs | While idle |
+/// |------|-----------------------|------------|
+/// | readers, inbox | the episode's `ProcessAccounts` | the never-run runtime's |
+/// | request sender | the episode's | waits for an episode |
+/// | ownership | the episode's coordinator | `notOwned` |
+/// | change source | an `AccountFeedRelay` over the episode's coordinator, restarted at each switch from the version it reached | the same over the never-run coordinator, which owns nothing, so the relay watches commits across processes |
+/// | facts | `ServerFactsRecord` from the account's store and `AccountCapabilities` with its registry row's access | the same |
+///
 /// ```swift
-/// let access = ProcessAccess(initial: spare.accounts)
+/// let access = ProcessAccess(initial: spare)
 /// let router = NotificationResponseRouter(routing: .headless(relay), resolver: StoreDestinationResolver(readers: access), submitters: access)
-/// await access.switchTo(ProcessAccess.Episode(accounts: runtime.accounts, sender: runtime.environment.network.sender))
+/// await access.switchTo(ProcessAccess.Episode(runtime: runtime))
 /// let sender = await access.requestSender(for: key)        // waits for an episode when none runs
+/// let changes = await access.changes(of: key)              // run `changes.run()` in a child task, read `changes.feed`
 /// ```
 package actor ProcessAccess: ResponseSubmitters, AccountReaders {
-    /// What one running episode lends the process.
+    /// What one episode lends the process.
     package struct Episode: Sendable {
         /// The episode's accounts: the owner's readers and inbox when it owns, pools and inbox writers otherwise.
         package let accounts: ProcessAccounts
         /// The episode's request sender.
         package let sender: any RequestSender
+        /// The episode's ownership coordinator.
+        package let coordinator: OwnershipCoordinator
 
-        /// An episode lending `accounts` and `sender`.
-        package init(accounts: ProcessAccounts, sender: any RequestSender) {
-            self.accounts = accounts
-            self.sender = sender
+        /// The parts `runtime` lends.
+        package init(runtime: ProcessRuntime) {
+            accounts = runtime.accounts
+            sender = runtime.environment.network.sender
+            coordinator = runtime.coordinator
         }
     }
 
-    /// Where readers and inboxes come from now.
+    /// Where the parts come from now.
     private enum Source {
-        /// No episode runs: the never-run runtime's accounts.
-        case idle(ProcessAccounts)
+        /// No episode runs: the never-run runtime's parts.
+        case idle(Episode)
         /// An episode runs.
         case running(Episode)
     }
 
     /// The idle stand-in kept for when an episode ends.
-    private let idleAccounts: ProcessAccounts
+    private let idle: Episode
     /// The current source.
     private var source: Source
-    /// Woken at every switch, for senders waited on.
+    /// Woken at every switch, for senders and change sources waited on.
     private let switched = WakeSignal()
+    /// The process's environment parts every episode shares: the registry, signals, Keychain custody and clocks.
+    private let environment: RuntimeEnvironment
 
-    /// Access starting idle over `initial`, a never-run runtime's accounts.
-    package init(initial: ProcessAccounts) {
-        idleAccounts = initial
-        source = .idle(initial)
+    /// Access starting idle over `initial`, a runtime that is built but never run.
+    package init(initial: ProcessRuntime) {
+        idle = Episode(runtime: initial)
+        source = .idle(idle)
+        environment = initial.environment
     }
 
-    /// Makes `episode` (a new episode's) the one readers, inboxes and senders come from.
+    /// Makes `episode` (a new episode's) the one the parts come from.
     package func switchTo(_ episode: Episode) {
         source = .running(episode)
         switched.notify()
     }
 
-    /// The episode ended: readers and inboxes come from the idle stand-in again and senders wait for the next episode.
+    /// The episode ended: the parts come from the idle stand-in again and senders wait for the next episode.
     package func episodeEnded() {
-        source = .idle(idleAccounts)
+        source = .idle(idle)
         switched.notify()
     }
 
     /// `account`'s submitter through the current source.
     package func submitter(for account: AccountKey) async -> SubmitterLookup {
-        await accounts.submitter(for: account)
+        await current.accounts.submitter(for: account)
     }
 
     /// `account`'s readers through the current source.
     package func readers(for account: AccountKey) async -> ReaderLookup {
-        await accounts.readers(for: account)
+        await current.accounts.readers(for: account)
     }
 
     /// The running episode's request sender for `account`, waiting until an episode runs, or `.cancelled` when the
@@ -91,6 +111,46 @@ package actor ProcessAccess: ResponseSubmitters, AccountReaders {
         return .cancelled
     }
 
+    /// Whether this process owns `account` now: the running episode's coordinator owns it. An idle process owns nothing.
+    package func ownership(of account: AccountKey) async -> AccountOwnershipNow {
+        guard case .running(let episode) = source, case .owning = await episode.coordinator.state(of: account) else {
+            return .notOwned
+        }
+        return .owned
+    }
+
+    /// `account`'s facts: the server facts its store recorded and its capabilities under its registry row's access (the
+    /// profile-field policy among them); `unavailable` when the account is not registered or its store cannot be read.
+    package func facts(of account: AccountKey) async -> AccountFactsLookup {
+        let row: RegisteredAccount
+        do throws(RegistryFailure) {
+            guard let found = try await environment.registry.accounts().first(where: { $0.key == account }) else {
+                return .unavailable
+            }
+            row = found
+        } catch {
+            Log.agentAccess.error("the registry could not be read for an account's facts: \(String(describing: error), privacy: .public)")
+            return .unavailable
+        }
+        guard case .readers(let readers) = await readers(for: account) else {
+            return .unavailable
+        }
+        let stored: StoredServerFacts
+        do {
+            stored = try await readers.read { snapshot throws(StoreFailure) in try ServerFactsRecord.read(in: snapshot) }.value
+        } catch {
+            Log.agentAccess.error("an account's server facts could not be read: \(String(describing: error), privacy: .public)")
+            return .unavailable
+        }
+        let capabilities = AccountCapabilities(access: row.access, versions: stored.values.versions, policy: AccountManagementPolicy(stored))
+        return .facts(AccountFacts(server: stored, capabilities: capabilities))
+    }
+
+    /// A change source of `account`: a feed kept moving, whoever owns the account, while its `run()` runs.
+    package func changes(of account: AccountKey) -> AccountChangeSource {
+        AccountChangeSource(account: account, access: self, time: environment.time)
+    }
+
     /// Whether an episode runs now (the host's `servingPlan` probe and tests).
     package var episodeRunning: Bool {
         switch source {
@@ -99,13 +159,110 @@ package actor ProcessAccess: ResponseSubmitters, AccountReaders {
         }
     }
 
-    /// The accounts of the current source.
-    private var accounts: ProcessAccounts {
+    /// One round of `account`'s change source: a relay over the current source's coordinator into `feed`, from
+    /// `position`, with the switch generation it belongs to; `unavailable` when the store cannot be read now.
+    func relayRound(of account: AccountKey, into feed: ChangeFeed, from position: FeedPosition) async -> RelayRound {
+        let generation = switched.generation
+        let episode = current
+        guard case .readers(let readers) = await episode.accounts.readers(for: account) else {
+            return .unavailable(generation)
+        }
+        let start: FeedPosition
+        switch position {
+        case .seen: start = position
+        case .unread: start = await FeedPosition.current(of: readers)
+        }
+        let relay = AccountFeedRelay(
+            account: account, ownership: episode.coordinator, readers: readers, feed: feed, signals: environment.signals,
+            sealing: environment.custodian.sealingKey(for: account), time: environment.time, position: start)
+        return .relay(relay, generation)
+    }
+
+    /// Returns at the first switch after `generation`, or when the calling task is cancelled.
+    func waitForSwitch(since generation: Int) async {
+        await switched.wait(since: generation)
+    }
+
+    /// The parts of the current source.
+    private var current: Episode {
         switch source {
-        case .idle(let accounts): accounts
-        case .running(let episode): episode.accounts
+        case .idle(let episode): episode
+        case .running(let episode): episode
         }
     }
+}
+
+/// One account's change source (agent access 2.6): `feed` carries a record for every commit of the account's store,
+/// precise while this process owns it and coarse otherwise (`AccountFeedRelay`), across episode switches. `CommitWait`
+/// waits on it.
+///
+/// ```swift
+/// let changes = await access.changes(of: key)
+/// group.addTask { await changes.run() }
+/// let found = await CommitWait.until(feed: changes.feed) { await read() }
+/// ```
+package struct AccountChangeSource: Sendable {
+    /// The account.
+    package let account: AccountKey
+    /// The feed tools subscribe to.
+    package let feed = ChangeFeed()
+    /// The process's access.
+    let access: ProcessAccess
+    /// The clocks and activity the relay's children run in.
+    let time: TimeSource
+
+    /// Keeps `feed` moving until the calling task is cancelled: a relay over the current episode's coordinator until the
+    /// next switch, then a new one from the store version the last reached, so a commit made during a switch is not lost.
+    package func run() async {
+        var position = FeedPosition.unread
+        while !Task.isCancelled {
+            switch await access.relayRound(of: account, into: feed, from: position) {
+            case .relay(let relay, let generation):
+                await withTrackedTaskGroup(in: time.activity, of: Void.self) { group in
+                    group.addTask("access.changes.relay") { await relay.run() }
+                    group.addTask("access.changes.switch") { await access.waitForSwitch(since: generation) }
+                    await group.next()
+                    group.cancelAll()
+                }
+                position = await relay.position
+            case .unavailable(let generation):
+                await access.waitForSwitch(since: generation)
+            }
+        }
+    }
+}
+
+/// One round of a change source.
+enum RelayRound: Sendable {
+    /// A relay for the source of this switch generation.
+    case relay(AccountFeedRelay, Int)
+    /// The store cannot be read now; wait for the switch after this generation.
+    case unavailable(Int)
+}
+
+/// Whether this process owns an account now.
+package enum AccountOwnershipNow: Sendable, Equatable {
+    /// Its running episode owns it.
+    case owned
+    /// Another process owns it, nobody does, or no episode runs here.
+    case notOwned
+}
+
+/// An account's facts, or why they cannot be read.
+package enum AccountFactsLookup: Sendable, Equatable {
+    /// The facts.
+    case facts(AccountFacts)
+    /// The account is not registered, or its store cannot be read now.
+    case unavailable
+}
+
+/// What agent access reads of an account's server (agent access 2.6): the recorded server facts and the capabilities
+/// they and the account's access give, the profile-field policy among them.
+package struct AccountFacts: Sendable, Equatable {
+    /// The server facts the store recorded.
+    package let server: StoredServerFacts
+    /// The account's capabilities.
+    package let capabilities: AccountCapabilities
 }
 
 /// A request sender as `ProcessAccess.requestSender(for:)` found it.
