@@ -111,6 +111,27 @@ struct CrashScopeTests {
         #expect(run.life == .halted(CrashBoundary(point: CrashPoint("core.step"), occurrence: 2)))
     }
 
+    /// `observe` runs the observer at each matching reach with its boundary and lets the reach proceed: the world stays
+    /// alive, every reach is counted, and a reach the rule does not match runs nothing.
+    @Test func observeRunsTheObserverAtEachMatchingReachAndProceeds() async throws {
+        // Arrange
+        let root = try TestScratch.newFolder(named: "observe")
+        let seen = BoundaryLog()
+        let rule = CrashScopeRule(name: "core.seen", match: .every, action: .observe(seen.record))
+
+        // Act
+        let run = await CrashPoints.withRules([rule], world: root) { scope in
+            let outcomes = [CrashPoint("core.seen").reach(), CrashPoint("core.other").reach(), CrashPoint("core.seen", index: 3).reach()]
+            return HaltRun(outcomes: outcomes, listed: scope.boundaries.map(\.text), life: scope.life)
+        }
+
+        // Assert
+        #expect(run.outcomes == [.proceed, .proceed, .proceed])
+        #expect(seen.entries.map(\.text) == ["core.seen#1", "core.seen(3)#2"])
+        #expect(run.listed == ["core.seen#1", "core.other#1", "core.seen(3)#2"])
+        #expect(run.life == .alive)
+    }
+
     /// `pause` parks the reaching task at the point until the test releases it: the arrival, naming the boundary, comes
     /// before the reach returns, and after `release()` the reach returns `.proceed`. Both events feed one stream, so a
     /// reach that never parks (or never sees the scope) shows up as `returned` first instead of a wait that never ends.

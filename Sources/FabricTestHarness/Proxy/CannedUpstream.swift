@@ -9,7 +9,8 @@ internal import Synchronization
 /// The proxy's rules, log and counters need a server that answers, not tuwunel's behaviour, so their tests put this in
 /// front of no real server: no server start, no registration, no pool slot. Its log is the server's view of what the
 /// proxy forwarded, so "the server never saw it" and "the server got it once" are exact counts. Every answer carries a
-/// fixed `Date` (`CannedResponse.fixedDate`) and closes its connection, and a request no route matches is answered
+/// fixed `Date` (`CannedResponse.fixedDate`) unless its route names its own, and closes its connection, and a request
+/// no route matches is answered
 /// 404 `M_UNRECOGNIZED`. Only requests for its own address count: any local process can reach a loopback port, and
 /// some probe each new one, so a request whose `Host` is not `127.0.0.1:<port>` is answered 421 and never logged.
 ///
@@ -137,12 +138,13 @@ package struct CannedRoute: Sendable, Equatable {
 
 /// A canned answer.
 package struct CannedResponse: Sendable, Equatable {
-    /// The `Date` every answer carries, so a profile that shifts it rewrites a known value.
+    /// The `Date` an answer carries when its headers name none, so a profile that shifts it rewrites a known value.
     package static let fixedDate = "Thu, 01 Jan 2026 00:00:00 GMT"
 
     /// The status code.
     package let status: Int
-    /// Headers besides `Content-Length`, `Connection` and `Date`.
+    /// Headers besides `Content-Length` and `Connection`. A `Date` among them, in any letter case, is sent as written
+    /// instead of `fixedDate`: servers name it as they like (tuwunel sends `date`), and the proxy must find it either way.
     package let headers: [String: String]
     /// The body.
     package let body: [UInt8]
@@ -167,7 +169,10 @@ package struct CannedResponse: Sendable, Equatable {
 
     /// The bytes on the wire.
     var wire: [UInt8] {
-        var head = "HTTP/1.1 \(status) Canned\r\nContent-Length: \(body.count)\r\nConnection: close\r\nDate: \(Self.fixedDate)\r\n"
+        var head = "HTTP/1.1 \(status) Canned\r\nContent-Length: \(body.count)\r\nConnection: close\r\n"
+        if !headers.keys.contains(where: { $0.lowercased() == "date" }) {
+            head += "Date: \(Self.fixedDate)\r\n"
+        }
         for (name, value) in headers.sorted(by: { $0.key < $1.key }) {
             head += "\(name): \(value)\r\n"
         }

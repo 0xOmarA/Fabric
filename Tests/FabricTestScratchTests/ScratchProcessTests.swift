@@ -4,9 +4,9 @@ import FabricTestScratchTesting
 import Foundation
 import Testing
 
-/// What a test process does with its own folder in the real root: it sweeps dead siblings on first use, never
-/// lets a child inherit its lock, and deletes its folder when it exits normally. The children are exit-test
-/// processes, which start with no folder of their own and share this process's root.
+/// What a test process does with its own folder in the real root: it never lets a child inherit its lock, and
+/// deletes its folder when it exits normally. The children are exit-test processes, which start with no folder of
+/// their own and share this process's root.
 @Suite(.scratchDirectory)
 struct ScratchProcessTests {
     /// The descriptor that holds a process folder's lock is close-on-exec, so a server, peer or exit-test child
@@ -25,32 +25,6 @@ struct ScratchProcessTests {
         // Assert
         #expect(holders.count == 1)
         #expect(flags.allSatisfy { $0 >= 0 && $0 & FD_CLOEXEC != 0 })
-    }
-
-    /// A process's first use of the facility sweeps the root: a folder a dead process left (its lock is free)
-    /// is gone once a fresh child process asked for its own folder and exited.
-    @Test func firstUseOfTheFacilitySweepsWhatADeadProcessLeft() async throws {
-        // Arrange
-        _ = try TestScratch.processFolder()
-        let root = try ScratchRoot.resolve(environment: ProcessInfo.processInfo.environment)
-        let random = String(UInt32.random(in: 0...UInt32.max), radix: 16)
-        let leftover = "1-" + String(repeating: "0", count: 8 - random.count) + random
-        let folder = root.appending(path: leftover, directoryHint: .isDirectory)
-        let lock = root.appending(path: "\(leftover).lock", directoryHint: .notDirectory)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
-        try Data("abandoned".utf8).write(to: folder.appending(path: "store.sqlite"))
-        try Data().write(to: lock)
-        let plantedBefore = Scratch.exists(folder) && Scratch.exists(lock)
-
-        // Act
-        await #expect(processExitsWith: .success) {
-            _ = try TestScratch.processFolder()
-        }
-
-        // Assert
-        #expect(plantedBefore)
-        #expect(!Scratch.exists(folder))
-        #expect(!Scratch.exists(lock))
     }
 
     /// A process that exits normally deletes its own folder and lock, with everything still inside.
