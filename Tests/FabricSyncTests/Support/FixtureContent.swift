@@ -31,6 +31,13 @@ enum FixtureContent {
     static let commandID = try! CommandID(bytes: Array(0..<16))
     /// The blind token of the sample search document.
     static let searchToken = "tokalpha"
+    /// The fixtures whose `room_unread` rows are the unread counts' own, so the migration's audit counts unread for
+    /// them: `sync-v5`, whose `!alpha` holds a main timeline the counts read (Bob's message after a gap that follows
+    /// Alice's own message) and its rows as a version-5 build stores them, with the `gap` flag and no oldest gap
+    /// (DC 11.4, CR-W13-75). The other fixtures' timeline rows are literal samples no projection wrote.
+    static let countedFixtures = ["sync-v5"]
+    /// The account whose counts `countedFixtures` hold.
+    static let account = try! UserId("@alice:fixture.example")
 
     /// The modules that have fixtures, with the version this build is at: the account-store modules and the
     /// inbox.

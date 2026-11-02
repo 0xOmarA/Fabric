@@ -93,6 +93,42 @@ struct ProfilePhotoStagingCompositionTests {
         #expect(avatarWrites == 0)
     }
 
+    /// A logout's wipe retires the account directory while Settings awaits its reads, before `setPhoto` stages the picture
+    /// (EI 1.11): the photo fails before any intent, nothing is uploaded, and neither the account directory nor its
+    /// `staging/profile-photo/` comes back with the user's picture in it, so the other process's wipe lease never meets a
+    /// directory without its store (backbone 3.1, CR-W13-71). The test puts the directory back before the window closes.
+    @Test func photoStagedAfterTheWipeRetiredTheAccountDirectoryFailsAndCreatesNothing() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        await open.waitUntilOwned()
+        let parts = try PhotoParts(open)
+        let transport = open.scene.transport
+        AccountPolicyCompositionTests.answerLegacyFacts(transport, capabilities: "{}")
+        transport.answer(.post, "/_matrix/media/v1/create", status: 200, body: Self.created)
+        transport.answer(.put, pathPrefix: "/_matrix/media/v3/upload/", status: 200, body: Self.created)
+        transport.answer(.put, Self.avatarPath, status: 200, body: "{}")
+        let picture = try Self.picture()
+        let directory = parts.staging.folder.accountDirectory
+        let tombstone = directory.deletingLastPathComponent().appending(path: ".wipe-" + directory.lastPathComponent, directoryHint: .isDirectory)
+        try FileManager.default.moveItem(at: directory, to: tombstone)
+
+        // Act
+        let outcome = await parts.profile.setPhoto(picture)
+        let recreated = FileManager.default.fileExists(atPath: directory.path(percentEncoded: false))
+        try? FileManager.default.removeItem(at: directory)
+        try FileManager.default.moveItem(at: tombstone, to: directory)
+        let live = await AccountDepartureCompositionTests.liveIntents(of: ProfilePhotoKind.id, in: parts.readers)
+        let uploads = transport.count(.put, Self.avatarPath)
+        await open.close()
+
+        // Assert
+        #expect(outcome == .failed(.internalFault))
+        #expect(!recreated)
+        #expect(live == 0)
+        #expect(uploads == 0)
+        #expect(parts.staging.names().isEmpty)
+    }
+
     /// The server's answer to the media ID creation and the upload.
     static let created = #"{"content_uri":"mxc://fabric.test/photo1"}"#
 
@@ -144,7 +180,7 @@ struct PhotoParts {
     init(_ open: OpenWindow) throws {
         let process = try #require(open.composition.process)
         let surface = open.session.surface
-        let staging = process.environment.paths.account(surface.key).staging
+        let staging = process.environment.paths.account(surface.key).stagingFolder
         profile = ProfileSettings.composed(
             owner: surface.owner, readers: surface.readers, feed: surface.feed, sender: process.environment.network.sender, account: surface.key,
             access: .member, user: surface.account.userId, homeserver: surface.account.homeserver, staging: staging, zone: { TimeZone.gmt },

@@ -94,8 +94,7 @@ struct ResponseCollectorCensusTests {
 
     /// A spill plan in a fresh scratch folder.
     private static func plan(threshold: Int) throws -> SpillPlan {
-        let folder = try TestScratch.newFolder(named: "spill")
-        return SpillPlan(threshold: threshold, partial: folder.appending(path: "sync.json.partial"), complete: folder.appending(path: "sync.json"))
+        SpillPlan(threshold: threshold, folder: AccountFolder(["staging", "spill"], in: try TestScratch.newFolder(named: "account")), name: .sync)
     }
 
     /// `count` chunks of `size` bytes.

@@ -1,0 +1,2 @@
+# Allowlist of the fixture.
+Sources/FabricStore/Creation.swift:prepareDirectories  # the store's creation makes the account directory

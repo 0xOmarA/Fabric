@@ -10,6 +10,10 @@ internal import os
 /// written), check the lifecycle for the agent, bump the generation in a power-safe transaction, empty
 /// `staging/spill/`, and hand back the lease. Any failure releases the lock before it is reported.
 ///
+/// The account directory is never created here: it is gone only once the logout journal moved it to its tombstone
+/// (EI 1.11), so a missing directory, before the lock or after a wait for it, fails `accountDirectoryMissing` with
+/// nothing created, held or written.
+///
 /// ```swift
 /// let acquirer = FileLeaseAcquirer(modules: try .accountStore(registeredModules))
 /// let lease = try await acquirer.acquire(store, as: .app, wait: .untilReleased)
@@ -66,6 +70,8 @@ package struct FileLeaseAcquirer: LeaseAcquirer {
                 to: handle)
         case .held(let record):
             return .failed(.heldBy(record))
+        case .folderMissing:
+            return .failed(.accountDirectoryMissing)
         case .failed(let failure):
             return .failed(.store(failure))
         }

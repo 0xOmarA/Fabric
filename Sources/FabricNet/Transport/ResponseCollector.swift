@@ -72,7 +72,7 @@ final class ResponseCollector: Sendable {
         let sink: BodySink =
             switch destination {
             case .memory: .memory
-            case .spill(let plan): declared.exceeds(plan.threshold) ? Self.openFile(plan.partial) : .memory
+            case .spill(let plan): declared.exceeds(plan.threshold) ? Self.openSpillFile(plan) : .memory
             case .file(let plan): Self.fileSink(for: head, plan: plan)
             }
         let held = HeldBody(declared: declared, limit: SpillLocation.threshold)
@@ -169,7 +169,7 @@ final class ResponseCollector: Sendable {
             }
             let held = state.held
             state.held = .empty
-            state.sink = spill(held, to: openFile(plan.partial))
+            state.sink = spill(held, to: openSpillFile(plan))
         case .file, .unwritable:
             state.sink = write(data, to: state.sink)
         case .discarding:
@@ -276,10 +276,22 @@ final class ResponseCollector: Sendable {
         }
     }
 
-    /// Opens (truncating) a body file.
+    /// Opens (truncating) a spill plan's partial file, creating its folder through `AccountFolder` when missing: a body
+    /// that arrives after the logout journal's wipe retired the account directory is unwritable and never brings the
+    /// directory back (backbone 3.1, EI 1.11).
+    private static func openSpillFile(_ plan: SpillPlan) -> BodySink {
+        do throws(AccountFolderFailure) {
+            try plan.folder.create(.standard)
+        } catch {
+            return .unwritable
+        }
+        return openFile(plan.partial)
+    }
+
+    /// Opens (truncating) a body file in a folder that exists: a download's caller made its folder (the media cache's,
+    /// a temporary file's, an `AccountFolder`), and the collector creates none.
     private static func openFile(_ url: URL) -> BodySink {
         do {
-            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
             guard FileManager.default.createFile(atPath: url.path(percentEncoded: false), contents: nil) else {
                 return .unwritable
             }

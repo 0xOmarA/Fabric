@@ -16,12 +16,12 @@ package import Foundation
 /// (attack R2-NOTIFICATIONS-17). Whether the upload is an encrypted attachment is DC's decision (C94).
 ///
 /// ```swift
-/// let preparer = MediaPreparer(staging: paths.account(key).staging, temporary: .current, mediaConfig: facts.mediaConfig)
+/// let preparer = MediaPreparer(staging: paths.account(key).stagingFolder, temporary: .current, mediaConfig: facts.mediaConfig)
 /// let plan = try await preparer.prepare(chosenFile, name: chosenFile.lastPathComponent)
 /// ```
 package struct MediaPreparer: Sendable {
-    /// `accounts/<key>/staging/`.
-    package let staging: URL
+    /// `accounts/<key>/staging/`, created when missing but never with the account directory.
+    package let staging: AccountFolder
     /// Where the GPS-free copy of a large image lives while it is staged.
     package let temporary: TemporaryPlaintextArea
     /// The server's media configuration (`m.upload.size`).
@@ -32,7 +32,8 @@ package struct MediaPreparer: Sendable {
 
     /// A preparer staging into `staging`, counting in `census`.
     package init(
-        staging: URL, temporary: TemporaryPlaintextArea, mediaConfig: Knowledge<MediaConfig>, census: ResourceCensus = .standalone()
+        staging: AccountFolder, temporary: TemporaryPlaintextArea, mediaConfig: Knowledge<MediaConfig>,
+        census: ResourceCensus = .standalone()
     ) {
         self.staging = staging
         self.temporary = temporary

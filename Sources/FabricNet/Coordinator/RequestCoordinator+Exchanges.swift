@@ -115,8 +115,7 @@ extension RequestCoordinator {
         case (.file(let plan), _, _):
             return .file(plan)
         case (.spillSync, .accounts(let paths), .account(let account)):
-            let files = paths.account(account)
-            return .spill(SpillPlan(threshold: SpillLocation.threshold, partial: files.partialSpillFile(.sync), complete: files.spillFile(.sync)))
+            return .spill(SpillPlan(threshold: SpillLocation.threshold, folder: paths.account(account).spillFolder, name: .sync))
         case (.spillSync, _, _), (.memory, _, _):
             return .memory
         }

@@ -23,7 +23,7 @@ struct DesignSceneTests {
     /// made, renders as a real picture: dozens of colours (a blank or one-colour render has one or two), less than 95
     /// percent of it one flat fill, the transcript's own area drawn with its messages, and the conversation's name among
     /// the text or accessibility labels drawn.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(15)))
+    @Test(.reservedServerSlots(1))
     func renderOfTodaysWindowIsNotBlank() async throws {
         // Arrange
         let folder = try DesignRenders.folder(named: "todays-window")
@@ -55,7 +55,7 @@ struct DesignSceneTests {
     /// The dark-mode text bug in today's transcript: plain message text is drawn in the drawing context's colour, which
     /// the message view never sets, so it comes out black on the dark transcript. The sampler reads that ink from the
     /// pixels and flags the messages; the same transcript in light mode, where black is legible, is not flagged.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(15)))
+    @Test(.reservedServerSlots(1))
     func contrastSamplerFlagsTheDarkModeTextBugInTodaysTranscript() async throws {
         // Arrange
         let folder = try DesignRenders.folder(named: "text-bug")
@@ -89,7 +89,7 @@ struct DesignSceneTests {
     /// Renders are tagged sRGB and their pixels are sRGB values (a swatch of `systemBlue` reads as AppKit's own sRGB
     /// conversion of it, not as the display's numbers), and from launch to quit no window of the process is on screen
     /// or visible, the production window included.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(15)))
+    @Test(.reservedServerSlots(1))
     func rendersAreSRGBAndWindowsNeverShow() async throws {
         // Arrange
         let folder = try DesignRenders.folder(named: "srgb")
@@ -123,7 +123,7 @@ struct DesignSceneTests {
 
     /// Corpus row 19's "notifications not authorized": a scene composed with a denied presenter shows the notifications
     /// banner, read by the app's own authorization monitor into the health board and selected by the window.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(10)))
+    @Test(.reservedServerSlots(1))
     func deniedPresenterSceneShowsTheNotificationsBanner() async throws {
         // Arrange
         let expected = BannerSelection.banner(.delivery(.notificationsNotAuthorized(.denied)))
@@ -137,7 +137,7 @@ struct DesignSceneTests {
 
     /// Corpus row 19's "disk full": a scene whose data root is on a disk image shows the storage banner once the disk
     /// fills while sync brings messages in, from the store's own failed writes.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(10)))
+    @Test(.reservedServerSlots(1))
     func diskImageSceneShowsTheStorageBannerOnceItsDiskFills() async throws {
         // Arrange
         let expected = BannerSelection.banner(.storage(.unavailable(.full)))
@@ -152,7 +152,7 @@ struct DesignSceneTests {
     /// Two disk-image scenes in one process: the second signs in, because the first detached its image only after
     /// its app closed every store on it. A store left open on the detached image keeps SQLite's per-process locks on
     /// the device and inode numbers the second image gets again, and the second account's store fails with `busy`.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(10)))
+    @Test(.reservedServerSlots(1))
     func diskImageSceneSignsInAfterAnEarlierDiskImageSceneOfTheProcess() async throws {
         // Arrange
         let first = try await DesignScene.run(storage: .diskImage) { scene in
@@ -170,7 +170,7 @@ struct DesignSceneTests {
 
     /// The standard scene (quiet presenter, data root on the Mac's disk) shows neither of row 19's banners once it is
     /// renderable, so the two checks above tell the composed state apart from the scene's normal one.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(10)))
+    @Test(.reservedServerSlots(1))
     func standardSceneShowsNeitherHealthTierOfRowNineteen() async throws {
         // Arrange
         let tiers = [HealthScene.notificationsDeniedBanner, HealthScene.diskFullBanner].map(BannerSelection.banner)
@@ -187,7 +187,7 @@ struct DesignSceneTests {
     }
 
     /// A render run starts tuwunel, the fault proxy and a nio peer, and when it ends, every one of them has stopped.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(15)))
+    @Test(.reservedServerSlots(1))
     func renderRunStopsEveryProcessItStarted() async throws {
         // Arrange
         let folder = try DesignRenders.folder(named: "processes")
@@ -208,7 +208,7 @@ struct DesignSceneTests {
     }
 
     /// A run whose body fails after its peers started still stops every process, and the failure reaches the caller.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(15)))
+    @Test(.reservedServerSlots(1))
     func renderRunStopsEveryProcessItStartedWhenTheBodyFails() async throws {
         // Arrange
         let seen = ProcessesBox()

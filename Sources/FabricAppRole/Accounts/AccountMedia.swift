@@ -36,7 +36,7 @@ nonisolated package struct AccountMedia: Sendable {
     /// The account's disk cache.
     package let cache: DiskMediaCache
     /// `accounts/<key>/staging/`, where the preparer stages the files the user sends.
-    private let staging: URL
+    private let staging: AccountFolder
     /// The UI's readers, where the preparer's limit is read.
     private let readers: ReaderPool
     /// Where this process's decrypted and rewritten files live while they are used.
@@ -63,7 +63,7 @@ nonisolated package struct AccountMedia: Sendable {
         census = environment.resources
         self.cache = cache
         self.temporary = temporary
-        staging = paths.staging
+        staging = paths.stagingFolder
         self.readers = readers
         user = account.userId
         threadFallback = StoredThreadFallback(readers: readers)

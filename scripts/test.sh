@@ -120,13 +120,31 @@
 #                  integration, interop, system and ui skip) in a release build with testing enabled, since their
 #                  budgets are release budgets, in the build folder's budget-release subfolder so bench.sh's own
 #                  release build stays untouched; then scripts/bench.sh. Never part of `all`: a wall-clock figure
-#                  must not fail the run (docs/TESTING.md rule 4); the daily health run calls it on its own
+#                  must not fail the run (docs/TESTING.md rule 4); the daily health run calls it on its own. Its
+#                  `swift test` call is the one that does not run under the hang guard below: it measures wall-clock
+#                  time, writes no event stream for the report and is judged by bench.sh alone
 #   profile        scripts/profile.sh
 #   gui-automation scripts/gui-automation.sh
 #   gui-notify     scripts/gui-automation.sh gui-notify
 #
+# Hang guard (run-17 package E-WATCHDOG, docs/TESTING.md section 2, Waiting): no test has a time limit; every `swift
+# test` call of a suite (`swift_test`; all but bench's Budget call above) runs under a no-progress watchdog instead
+# (`WATCHDOG`). It fires when no test (no parameterized case) ends for FABRIC_WATCHDOG_SECONDS (300; 900 for the
+# design suite, whose renders take minutes), counted from the events the test processes write into their own streams,
+# so a long run that keeps finishing tests never trips it and its total time is never limited. When it fires it saves
+# those streams into the call's stream (SwiftPM writes the call's stream only when every test process ended), sends
+# SIGTERM to swift test and every process under it, SIGKILL to what is left after FABRIC_WATCHDOG_GRACE_SECONDS (10),
+# and writes <run>/hang-<label>.json. The harness journals what each test awaits (FabricTestHarness `PendingWaits`) to
+# <run>/waits-<label>.jsonl, named in FABRIC_PENDING_WAITS, so the report lists every unfinished test with its pending
+# waits as hang work items. The run fails; a hang is never an outcome, so it gets no FLAKY verdict, and nothing
+# retries. SIGUSR1 to the watchdog (the parent of `swift test`) fires it at once: someone looking at a stuck run ends
+# it with its report, and the runner's own tests fire it the moment their stand-in has written its stream, so they
+# wait on no clock.
+#
 # Environment overrides: FABRIC_TUWUNEL, FABRIC_PYTHON, FABRIC_MAX_SERVERS, FABRIC_KEEP_RUN_DIRS=1, FABRIC_SCRATCH_PATH,
-# FABRIC_LSREGISTER (LaunchServices' lsregister, replaced only by the runner's own tests).
+# FABRIC_WATCHDOG_SECONDS and FABRIC_WATCHDOG_GRACE_SECONDS (whole seconds, the interval at least 1),
+# FABRIC_LSREGISTER (LaunchServices' lsregister, replaced only by the runner's own tests), FABRIC_WATCHDOG_TICKS (the
+# watchdog's tick FIFO, set only by the runner's own tests; see `WATCHDOG`).
 # Refused: FABRIC_PROXY_PROFILE. A whole suite never runs under one fault-proxy profile; a test whose behaviour depends
 # on a server quirk names its profiles as cases of its own (docs/TESTING.md, PLAN section 0), so a run with the
 # variable set is refused before anything starts rather than run under a profile its tests no longer expect.
@@ -946,6 +964,134 @@ ADMIT_REPETITIONS=20
 ADMIT_CONTENTION_REPETITIONS=5
 ADMIT_SERIAL_REPETITIONS=3
 
+# The no-progress watchdog every `swift_test` call runs under (see the header): perl WATCHDOG INTERVAL GRACE TMPDIR
+# STREAM HANG -- COMMAND... runs COMMAND as its child and exits with the child's status (128 + the signal for one a
+# signal ended), or with 124 after it stopped the child. Progress is a `testEnded` or `testCaseEnded` event in a test
+# process's own stream (SwiftPM's `swiftpm-test-output-*/event-stream-<n>-<bundle>.jsonl` folders in TMPDIR that
+# appeared after the start) or in STREAM; a one-second SIGALRM tick reads the complete lines appended since the last
+# tick. With FABRIC_WATCHDOG_TICKS naming a FIFO (the runner's own tests only) there is no one-second alarm: each tick
+# is a SIGALRM the test's stand-in sends, and the watchdog acknowledges every tick it does not fire on with a line
+# `idle <ticks without progress>` on the FIFO, which the stand-in reads before its next tick, since signals sent back
+# to back coalesce. On the tick it fires on (or once SIGUSR1 came) it writes nothing and goes straight to stopping the
+# tree, so the stand-in waits in its read until the SIGTERM ends it: everything a test sees was written before the
+# watchdog decided, and nothing depends on how far the stand-in gets before the signal. The watchdog opens the FIFO
+# once, at its first acknowledgement, and keeps it open until it exits, so the waiting read gets no end of file and
+# the stand-in reads every acknowledgement from one stream: a FIFO opened anew per tick would let a reader attach to
+# the previous writer before it closed and read an end of file instead of its line. The interval then counts those
+# ticks, so a test drives the watchdog through any number of them without waiting on a clock.
+# The watchdog never misses a signal: it keeps SIGALRM, SIGUSR1, SIGTERM, SIGINT, SIGHUP and SIGCHLD blocked while it
+# works, and each turn it reaps its child if it ended (waitpid WNOHANG), acts on the flags its handlers set, then
+# sleeps in sigsuspend, which unblocks those signals and sleeps in one step. A signal that comes at any moment after it
+# last read its flags (a stand-in's next tick sent the moment it read its acknowledgement among them) is held until
+# that sleep and ends it at once; perl runs its handlers only between statements, so a sleep in waitpid with the
+# signals open could start just after one arrived and never see it. The handlers only set flags; SIGCHLD wakes the
+# watchdog to reap swift test. The signals are unblocked during the sleep whatever mask the watchdog inherited, and
+# its child starts with that inherited mask, so swift test takes SIGTERM as before.
+# SwiftPM starts each test process in a process group of its own, so the watchdog signals the process tree under its
+# child (from `ps`), not a group. A SIGTERM, SIGINT or SIGHUP to the watchdog (a cancelled run) goes on to that tree.
+WATCHDOG_SECONDS="${FABRIC_WATCHDOG_SECONDS:-300}"
+# The design suite (FabricDesignTests, outside `all`, never gating; CR-W14-14) renders for minutes inside one test, so
+# its interval is fifteen minutes unless FABRIC_WATCHDOG_SECONDS names one: about twice the longest design test in the
+# run history (503 s), and half the machine queue's 1800 s limit for a `test`-class job, so a filtered design run that
+# hangs is stopped with its hang report instead of being killed by the queue without one.
+DESIGN_WATCHDOG_SECONDS="${FABRIC_WATCHDOG_SECONDS:-900}"
+WATCHDOG_GRACE_SECONDS="${FABRIC_WATCHDOG_GRACE_SECONDS:-10}"
+[[ "$WATCHDOG_SECONDS" =~ ^[0-9]+$ && "$WATCHDOG_SECONDS" -ge 1 ]] \
+    || fail "FABRIC_WATCHDOG_SECONDS must be a whole number of seconds, at least 1"
+[[ "$WATCHDOG_GRACE_SECONDS" =~ ^[0-9]+$ ]] || fail "FABRIC_WATCHDOG_GRACE_SECONDS must be a whole number of seconds"
+WATCHDOG='
+use strict;
+use warnings;
+use IO::Handle ();
+use JSON::PP ();
+use POSIX ();
+my ($interval, $grace, $tmp, $stream, $hang, $separator, @command) = @ARGV;
+die "watchdog: no command\n" unless defined $separator && $separator eq "--" && @command;
+sub listing { my ($folder, $pattern) = @_; opendir(my $dh, $folder) or return (); my @names = grep { /$pattern/ } readdir($dh); closedir($dh); return map { "$folder/$_" } @names; }
+my %earlier = map { $_ => 1 } listing($tmp, qr/^swiftpm-test-output-/);
+sub index_of { my ($path) = @_; return $path =~ m{/event-stream-(\d+)-[^/]*$} ? $1 : 0; }
+sub own_streams { return sort { index_of($a) <=> index_of($b) || $a cmp $b } map { listing($_, qr/^event-stream-.*\.jsonl$/) } grep { !$earlier{$_} && -d $_ } listing($tmp, qr/^swiftpm-test-output-/); }
+my %offset;
+sub ended_since_last_look {
+    my $ended = 0;
+    for my $file (own_streams(), $stream) {
+        open(my $fh, "<", $file) or next;
+        seek($fh, $offset{$file} // 0, 0);
+        while (my $line = <$fh>) {
+            last unless $line =~ /\n\z/;
+            $offset{$file} = tell($fh);
+            $ended++ if $line =~ /"kind"\s*:\s*"test(?:Case)?Ended"/;
+        }
+        close($fh);
+    }
+    return $ended;
+}
+sub tree {
+    my ($root) = @_;
+    my %children;
+    for (`/bin/ps -A -o pid= -o ppid=`) { my ($pid, $parent) = split; push @{ $children{$parent} }, $pid if defined $parent; }
+    my @all = ($root);
+    for (my $i = 0; $i < @all; $i++) { push @all, @{ $children{ $all[$i] } // [] }; }
+    return @all;
+}
+sub status_of { my ($wait) = @_; return POSIX::WIFSIGNALED($wait) ? 128 + POSIX::WTERMSIG($wait) : POSIX::WEXITSTATUS($wait); }
+my %flag;
+for my $signal (qw(ALRM USR1 TERM INT HUP CHLD)) { $SIG{$signal} = sub { $flag{$signal} = 1; }; }
+my @own = (POSIX::SIGALRM(), POSIX::SIGUSR1(), POSIX::SIGTERM(), POSIX::SIGINT(), POSIX::SIGHUP(), POSIX::SIGCHLD());
+my ($inherited, $asleep) = (POSIX::SigSet->new, POSIX::SigSet->new);
+POSIX::sigprocmask(POSIX::SIG_BLOCK(), POSIX::SigSet->new(@own), $inherited) or die "watchdog: cannot block its signals: $!\n";
+POSIX::sigprocmask(POSIX::SIG_BLOCK(), undef, $asleep) or die "watchdog: cannot read its signal mask: $!\n";
+$asleep->delset($_) for @own;
+my $child = fork();
+die "watchdog: cannot fork: $!\n" unless defined $child;
+if ($child == 0) {
+    POSIX::sigprocmask(POSIX::SIG_SETMASK(), $inherited) or do { print STDERR "watchdog: cannot restore the signal mask: $!\n"; POSIX::_exit(127); };
+    exec { $command[0] } @command or do { print STDERR "watchdog: cannot run $command[0]: $!\n"; POSIX::_exit(127); };
+}
+my $ticks = $ENV{FABRIC_WATCHDOG_TICKS} // "";
+my $acknowledgements;
+sub acknowledge {
+    my ($idle) = @_;
+    unless ($acknowledgements) {
+        open($acknowledgements, ">", $ticks) or die "watchdog: cannot open $ticks: $!\n";
+        $acknowledgements->autoflush(1);
+    }
+    local $SIG{PIPE} = "IGNORE";
+    print $acknowledgements "idle $idle\n";
+}
+my $idle = 0;
+alarm 1 unless length $ticks;
+while (1) {
+    if (waitpid($child, POSIX::WNOHANG()) == $child) { alarm 0; exit status_of($?); }
+    delete $flag{CHLD};
+    for my $signal (grep { $flag{$_} } qw(TERM INT HUP)) { delete $flag{$signal}; kill $signal, tree($child); }
+    if (delete $flag{ALRM}) {
+        $idle = ended_since_last_look() > 0 ? 0 : $idle + 1;
+        $flag{USR1} = 1 if $idle >= $interval;
+        if (!length $ticks) { alarm 1; } elsif (!$flag{USR1}) { acknowledge($idle); }
+    }
+    last if $flag{USR1};
+    POSIX::sigsuspend($asleep);
+}
+alarm 0;
+my @tree = tree($child);
+my $saved = "";
+for my $file (own_streams()) { open(my $fh, "<", $file) or next; local $/; $saved .= <$fh> // ""; close($fh); }
+kill "TERM", @tree;
+my $stopped = "SIGTERM";
+my $until = time + $grace;
+while (time < $until && grep { kill 0, $_ } @tree) { waitpid($child, POSIX::WNOHANG()); select(undef, undef, undef, 0.1); }
+my @left = grep { kill 0, $_ } @tree;
+if (@left) { kill "KILL", @left; $stopped = "SIGKILL"; }
+waitpid($child, 0);
+if (length $saved) { open(my $fh, ">", $stream) or die "watchdog: cannot write $stream: $!\n"; print $fh $saved; close($fh); }
+open(my $out, ">", $hang) or die "watchdog: cannot write $hang: $!\n";
+print $out JSON::PP->new->canonical->encode({ intervalSeconds => $interval + 0, stoppedWith => $stopped, processes => scalar(@tree), journal => $ENV{FABRIC_PENDING_WAITS} // "" }), "\n";
+close($out);
+print STDERR "test.sh: HANG no test ended for $interval s: stopped swift test (", scalar(@tree), " processes) with $stopped (report: $hang)\n";
+exit 124;
+'
+
 # swift_test LABEL ARGS...: one `swift test` run, narrowed by the caller's --filter patterns (`narrow`), writing its
 # event stream and xUnit report into the run folder and listing them in STREAMS; a filter that matches nothing is
 # announced, not hidden. SWT_EXPERIMENTAL_EVENT_STREAM_FIELDS_ENABLED makes each parameterized case's events carry the
@@ -953,18 +1099,26 @@ ADMIT_SERIAL_REPETITIONS=3
 # Tests/FabricToolingTests/Fixtures/events).
 swift_test() {
     local label="$1"; shift
+    # The interval follows the suite the label names (before the cost and admission prefixes), so each run_suite line
+    # keeps the `suite) swift_test suite ARGS` shape the affected selection and its oracle read.
+    local interval="$WATCHDOG_SECONDS"
+    [[ "$label" == design ]] && interval="$DESIGN_WATCHDOG_SECONDS"
     [[ $COST -eq 1 ]] && label="cost-$label"
     [[ -n "$ADMIT_PASS" ]] && label="admit-$ADMIT_PASS-$label"
     local log="$FABRIC_RUN_DIR/swift-test-$label.log" stream="$FABRIC_RUN_DIR/events-$label.jsonl"
     local xunit="$FABRIC_RUN_DIR/xunit-$label.xml" status started=$SECONDS serial=()
+    local waits="$FABRIC_RUN_DIR/waits-$label.jsonl" hang="$FABRIC_RUN_DIR/hang-$label.json"
     [[ $COST -eq 1 || "$ADMIT_PASS" == serial ]] && serial=("${COST_SERIAL[@]}")
     narrow "$@"
-    rm -f "$stream"
-    (cd "$REPO_ROOT" && SWT_EXPERIMENTAL_EVENT_STREAM_FIELDS_ENABLED=1 swift test --skip-build "${SWIFT_FLAGS[@]}" \
+    rm -f "$stream" "$waits" "$hang"
+    : > "$waits"
+    (cd "$REPO_ROOT" && SWT_EXPERIMENTAL_EVENT_STREAM_FIELDS_ENABLED=1 FABRIC_PENDING_WAITS="$waits" \
+        perl -e "$WATCHDOG" "$interval" "$WATCHDOG_GRACE_SECONDS" "$TMPDIR" "$stream" "$hang" -- \
+        swift test --skip-build "${SWIFT_FLAGS[@]}" \
         ${serial[@]+"${serial[@]}"} --event-stream-output-path "$stream" --xunit-output "$xunit" \
         ${NARROWED[@]+"${NARROWED[@]}"} ${PASS_ARGS[@]+"${PASS_ARGS[@]}"} ${EXTRA[@]+"${EXTRA[@]}"}) 2>&1 | tee "$log"
     status="${PIPESTATUS[0]}"
-    printf '%s\t%s\t%s\t%s\t%s\n' "$label" "$status" "$stream" "$((SECONDS - started))" "$xunit" >> "$STREAMS"
+    printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$label" "$status" "$stream" "$((SECONDS - started))" "$xunit" "$hang" >> "$STREAMS"
     if grep -q "No matching test cases were run" "$log"; then
         echo "test.sh: NOTICE suite $label matched no tests" >&2
     fi

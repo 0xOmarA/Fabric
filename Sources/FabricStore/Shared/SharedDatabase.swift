@@ -36,7 +36,8 @@ package actor SharedDatabase {
     /// write.
     private let checkpointer: BackgroundCheckpointer?
 
-    /// Opens (creating if missing) the database at `url` with this build's modules, on a dedicated thread.
+    /// Opens (creating if missing) the database at `url` with this build's modules, on a dedicated thread; the folder
+    /// that holds it is created only outside the account directories (`StoreFileKind.folder`).
     package static func open(
         _ url: URL, kind: StoreFileKind, modules: SchemaModuleSet, profile: ConnectionProfile,
         sealing: DatabaseSealing = .notUsed, build: BuildNumber = BuildIdentity.buildNumber
@@ -136,7 +137,7 @@ package actor SharedDatabase {
             let connection = try opener.open(url, as: .inspection, mode: .existingOnly)
             return PreparedDatabase(access: verdict.access, connection: connection, checkpointer: nil, recovery: recovery)
         case .writable:
-            try createParent(of: url)
+            try prepareFolder(of: url, kind: kind)
             let connection = try opener.open(url, as: .writer, mode: .createIfMissing)
             if !exists {
                 try StatementRunner.script("PRAGMA auto_vacuum = INCREMENTAL; VACUUM", on: connection)
@@ -148,12 +149,29 @@ package actor SharedDatabase {
         }
     }
 
-    /// Creates the folder that holds `url`.
-    private static func createParent(of url: URL) throws(StoreFailure) {
-        do {
-            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        } catch {
-            throw StoreFailure(FileSystemFailure(.createDirectory, error: error))
+    /// Creates the folder that holds `url`, or requires it when it is an account directory (`StoreFolder`).
+    ///
+    /// An account directory that is missing was never created or was retired by the logout journal's wipe (EI 1.11),
+    /// so the open fails as an open of a file that cannot be opened (`io(code: 14)`) and creates nothing. A directory
+    /// that leaves after this check makes SQLite's own open fail the same way: SQLite never creates a folder.
+    private static func prepareFolder(of url: URL, kind: StoreFileKind) throws(StoreFailure) {
+        let folder = url.deletingLastPathComponent()
+        switch kind.folder {
+        case .accountDirectory:
+            switch FilePresence.of(folder) {
+            case .present:
+                return
+            case .absent:
+                throw StoreFailure(FileSystemFailure(.openFile, errno: ENOENT))
+            case .unknown(let failure):
+                throw failure
+            }
+        case .createdOnOpen:
+            do {
+                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            } catch {
+                throw StoreFailure(FileSystemFailure(.createDirectory, error: error))
+            }
         }
     }
 

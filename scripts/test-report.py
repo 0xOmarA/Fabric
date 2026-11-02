@@ -4,18 +4,28 @@
 scripts/test.sh hands every `swift test` call a stream path (`--event-stream-output-path`) and an xUnit path, and
 lists each call in a manifest, one tab-separated line per call:
 
-    <label> <TAB> <exit status> <TAB> <stream path> <TAB> <seconds the call took> <TAB> <xUnit path>
+    <label> <TAB> <exit status> <TAB> <stream path> <TAB> <seconds the call took> <TAB> <xUnit path> [<TAB> <hang path>]
 
 This script reads every stream, pairs each test's and each parameterized case's started and ended events by test ID,
 iteration and case ID, and derives one outcome per test: passed, failed, skipped or unfinished. It writes the JSON
 report (--json), build/test-report.md (--markdown) and build/test-work-items.json (--work-items), and exits 1 when the
 run fails, 0 when it passes and 2 when its own inputs are unusable.
 
+The optional sixth field names the file the runner's no-progress watchdog writes when it stops the call (run-17
+package E-WATCHDOG, docs/TESTING.md section 2, Waiting): no test ended for the watchdog's interval, so it saved the
+test processes' own streams into the call's stream path, stopped swift test and every process under it, and wrote
+the file (JSON: `intervalSeconds`, `stoppedWith`, `processes`, `journal`). The journal is the pending-wait registry
+the test processes appended to (FabricTestHarness `PendingWaits`, one JSON line per wait that began, `wait`, and
+per wait that ended, `done`, each with its `process`). Every unfinished test of a stopped call is a hang work item
+that lists the waits still pending for it; waits of no unfinished test are listed with the call. A hang is never an
+outcome, so it never reaches a FLAKY verdict, and nothing retries.
+
 A run fails on:
   - a failed test (an issue that counts as a failure, recorded in any of its iterations or cases);
   - an issue that counts as a failure recorded outside any test (with no test ID, or against a suite);
   - a missing stream, an unreadable line, a stream without a run, or fewer ended than started events (a test, case or
     run that started and never ended: the test process crashed or was killed);
+  - a call the no-progress watchdog stopped (a hang);
   - a discovered test whose ID is listed in scripts/test-verdicts.txt, whatever the line's state;
   - a `swift test` call that exited non-zero, or whose xUnit report names more failed tests than its stream;
   - in `cost` mode only: a test or case whose own duration is over its class ceiling (scripts/test-classes.txt), or a
@@ -304,12 +314,15 @@ class TestRecord:
 class Stream:
     """One `swift test` call: its manifest line and what its stream holds."""
 
-    def __init__(self, label: str, status: int, path: str, seconds: float, xunit: str) -> None:
+    def __init__(self, label: str, status: int, path: str, seconds: float, xunit: str, hang: str | None = None) -> None:
         self.label = label
         self.status = status
         self.path = path
         self.seconds = seconds
         self.xunit = xunit
+        # Where the watchdog writes its file when it stops the call, and what the file and its journal held.
+        self.hang_path = hang
+        self.hang: dict | None = None
         self.problems: list[str] = []
         self.tests: dict[str, TestRecord] = {}
         self.suites: dict[str, Pairing] = {}
@@ -324,6 +337,7 @@ class Stream:
 
     def read(self) -> None:
         """Reads the stream, noting every reason it cannot vouch for the call."""
+        self.read_hang()
         if not os.path.isfile(self.path):
             self.problems.append(
                 f"no event stream: swift test exited {self.status} without writing {self.path}; "
@@ -355,6 +369,41 @@ class Stream:
         for suite, pairing in sorted(self.suites.items()):
             if pairing.unfinished():
                 self.problems.append(f"the suite {suite} started and never ended")
+
+    def read_hang(self) -> None:
+        """The watchdog's file, when it stopped the call: the stop as a problem of the call, and the waits its journal
+        still held, in the order they began."""
+        if not self.hang_path or not os.path.isfile(self.hang_path):
+            return
+        try:
+            with open(self.hang_path, encoding="utf-8") as listing:
+                stop = json.load(listing)
+            interval, signal, processes = stop["intervalSeconds"], stop["stoppedWith"], stop["processes"]
+        except (OSError, ValueError, KeyError, TypeError) as error:
+            raise InputError(f"cannot read the watchdog's file {self.hang_path}: {error}") from error
+        self.hang = {
+            "intervalSeconds": interval, "stoppedWith": signal, "processes": processes,
+            "pendingWaits": pending_waits(stop.get("journal")),
+        }
+        self.problems.append(
+            f"HANG: no test ended for {interval} s, so the watchdog stopped swift test ({processes} processes) with "
+            f"{signal}; nothing retries, and every unfinished test is a hang work item with its pending waits")
+
+    def waits_of(self, record: "TestRecord") -> list[str]:
+        """What the journal still held for `record` when the watchdog stopped the call."""
+        if self.hang is None:
+            return []
+        return [wait["awaits"] for wait in self.hang["pendingWaits"]
+                if wait["test"] is not None and identity_of(wait["test"]) == record.identity]
+
+    def unattributed_waits(self) -> list[dict]:
+        """The pending waits of a stopped call that belong to no unfinished test of its stream (a wait outside any
+        scoped test, or a test the stream never described)."""
+        if self.hang is None:
+            return []
+        unfinished = {record.identity for record in self.tests.values() if record.outcome() == "unfinished"}
+        return [wait for wait in self.hang["pendingWaits"]
+                if wait["test"] is None or identity_of(wait["test"]) not in unfinished]
 
     def describe(self, payload: dict, kinds: dict[str, bool]) -> None:
         """A `test` record: a suite or function the run discovered."""
@@ -425,6 +474,27 @@ class Stream:
         return None
 
 
+def pending_waits(journal: str | None) -> list[dict]:
+    """The waits a pending-wait journal (FabricTestHarness `PendingWaits`) began and never ended, in the order they
+    began: each with its `test` (None outside a scoped test), `awaits` and `process`. A line the kill cut short or
+    that is not a journal line is skipped; a missing journal holds no waits."""
+    if not journal or not os.path.isfile(journal):
+        return []
+    begun: dict[tuple[int, int], dict] = {}
+    with open(journal, encoding="utf-8", errors="replace") as lines:
+        for raw in lines:
+            try:
+                line = json.loads(raw)
+                if "wait" in line:
+                    begun[(line["process"], line["wait"])] = {
+                        "test": line["test"], "awaits": line["awaits"], "process": line["process"]}
+                elif "done" in line:
+                    begun.pop((line["process"], line["done"]), None)
+            except (ValueError, KeyError, TypeError):
+                continue
+    return list(begun.values())
+
+
 def counts_as_failure(issue: dict) -> bool:
     """Whether an issue fails its test: Swift Testing's own verdict when the stream carries it, otherwise an issue
     that is neither known nor a warning."""
@@ -450,10 +520,14 @@ def read_manifest(path: str) -> list[Stream]:
                     continue
                 fields = raw.rstrip("\n").split("\t")
                 try:
-                    label, status, stream, seconds, xunit = fields
-                    streams.append(Stream(label, int(status), stream, float(seconds), xunit))
+                    label, status, stream, seconds, xunit, *rest = fields
+                    if len(rest) > 1:
+                        raise ValueError("too many fields")
+                    streams.append(Stream(label, int(status), stream, float(seconds), xunit, rest[0] if rest else None))
                 except ValueError as error:
-                    raise InputError(f"{path}:{number}: expected label, exit status, stream, seconds and xUnit path") from error
+                    raise InputError(
+                        f"{path}:{number}: expected label, exit status, stream, seconds, xUnit path and an optional "
+                        "watchdog file") from error
     except FileNotFoundError:
         return streams
     except OSError as error:
@@ -531,13 +605,22 @@ class Report:
         if outcome == "failed":
             self.failures.append(f"FAILED {record.identity} ({stream.label}): {len(record.issues)} issue(s)")
         if outcome == "unfinished":
-            self.failures.append(
-                f"UNFINISHED {record.identity} ({stream.label}): started and never ended; the process crashed, "
-                "hung or was killed")
-            self.work_items.append({
+            item = {
                 "kind": "unfinished", "testID": record.identity, "suite": stream.label, "file": record.file,
                 "class": test_class,
-            })
+            }
+            if stream.hang is None:
+                self.failures.append(
+                    f"UNFINISHED {record.identity} ({stream.label}): started and never ended; the process crashed, "
+                    "hung or was killed")
+            else:
+                waits = stream.waits_of(record)
+                entry["pendingWaits"] = waits
+                item.update(stoppedBy="watchdog", pendingWaits=waits)
+                self.failures.append(
+                    f"UNFINISHED {record.identity} ({stream.label}): the watchdog stopped it; pending waits: "
+                    f"{'; '.join(waits) if waits else 'none registered'}")
+            self.work_items.append(item)
         key = verdict_key_of(record.identity)
         if key in self.verdicts:
             self.failures.append(
@@ -603,6 +686,7 @@ class Report:
                 {
                     "label": stream.label, "exitStatus": stream.status, "stream": stream.path, "xunit": stream.xunit,
                     "seconds": stream.seconds, "problems": stream.problems,
+                    "hang": None if stream.hang is None else dict(stream.hang, unattributedWaits=stream.unattributed_waits()),
                 }
                 for stream in self.streams
             ],
@@ -657,6 +741,20 @@ class Report:
                         lines.append(f"  - case {case['case']}: {case['outcome']}")
                 for issue in test["issues"]:
                     lines.append(f"  - {issue}")
+                for wait in test.get("pendingWaits", []):
+                    lines.append(f"  - awaits {wait}")
+            lines.append("")
+        stopped = [stream for stream in self.streams if stream.hang is not None]
+        if stopped:
+            lines += ["## Hangs: calls the no-progress watchdog stopped", ""]
+            for stream in stopped:
+                hang = stream.hang
+                lines.append(
+                    f"- {stream.label}: no test ended for {hang['intervalSeconds']} s; stopped with {hang['stoppedWith']}. "
+                    "The unfinished tests above list their pending waits.")
+                for wait in stream.unattributed_waits():
+                    owner = f"`{wait['test']}`" if wait["test"] else "outside any scoped test"
+                    lines.append(f"  - {owner} (process {wait['process']}) awaits {wait['awaits']}")
             lines.append("")
         if self.slow:
             lines += ["## Over target or ceiling (own durations)", "", "| Test | Case | Observed | Target | Ceiling |",

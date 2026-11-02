@@ -4657,9 +4657,16 @@ island `KernelCallsIsland.swift`. Short tools (`check_spec.py`, `shasum`) run
 through the asynchronous `CommandRunner`, which holds no thread while they run;
 only `DiskImage` and `OpenVolumeFiles`, called where nothing can be awaited (an
 exit hook, initialisers), spawn `diskutil`, `hdiutil` and `lsof` synchronously
-(`BlockingCommand`). A hang is caught by the test's guard, which names what
-the wait was for. A test with a `.timeLimit` that starts
-servers carries `.reservedServerSlots(n)` beside it: the trait builds the
+(`BlockingCommand`). A hang is caught by the runner's no-progress watchdog
+(1.13.6 step 4c), which names what the wait was for: every harness wait
+without a deadline (a peer's answer or event, tuwunel's listening line, a
+process's exit) is held in the pending-wait registry `PendingWaits` against the
+test whose task began it (the `.scratchDirectory` trait names the case by its
+event-stream ID through `RunningTest`) and journalled to the file the runner
+names in `FABRIC_PENDING_WAITS` (CR-W13-62). No new test has a `.timeLimit`
+(lint L21); the ones left are migration debt in `scripts/debt/L21.txt`, which
+their packages remove. Until then, a test with one that starts servers carries
+`.reservedServerSlots(n)` beside it: the trait builds the
 template and takes its `n` slots together (`HarnessPool.reserve`) in the test
 function's scope, which Swift Testing runs outside the time limit of each case,
 and the instances the test starts borrow those slots (`SlotReservation`), so the
@@ -4696,7 +4703,13 @@ one. `JSONLinePeer` parses each line as it arrives and resumes the command
 waiting for that id or the event waiter for that name; nothing is polled and no
 wait has a deadline. When the peer's output ends, every waiter fails with
 `HarnessFailure.processExited`, the exit and the log tail; cancelling the
-waiting task ends its wait (CR-W13-22):
+waiting task ends its wait (CR-W13-22). Each command and event wait is a
+pending wait of its test (`PendingWaits`, "1:@alice:fabric.test to answer
+sync_once (command 3)"), so a counterpart that never answers is reported by the
+runner's watchdog with the wait named (CR-W13-62). A wait names its peer: a
+peer with a process of its own by the process's name, a peer on a `PeerHost` by
+its name on the host, since every hosted peer shares the host's process and
+counts its command ids on its own:
 
 ```
 → {"id": 7, "cmd": "send_text", "args": {"room": "!r:fabric.test", "body": "hi"}}
@@ -5041,6 +5054,51 @@ omitted fields, lazy members). Components that take a `RequestSender` use
 server clock only dates the answers); runtime and app compositions reach it
 through FabricNet's real coordinator over `MemoryTransport` (FabricTestDoubles).
 
+Its stateful routes are the server model (`ServerModel`, CR-W13-59): accounts,
+guests and the guest upgrade, rooms and membership, sends idempotent per
+device, to-device queues acknowledged by a later `since`, keys with one-time
+and fallback keys claimed in key-ID order, account data and a `/sync` built
+from one stream, answered on arrival so a write answers the parked `/sync` it
+concerns. Where tuwunel and the spec differ the model follows tuwunel (room
+version 12, `transaction_id` to every device of the sender, a room joined
+since the last `/sync` given only the events since, every `/sync` window
+at most a room's last ten events (a left room's ending at the leave),
+`limited` with the state a skipped gap changed, state read by a member and
+by whom the room's history visibility admits (anyone in a `world_readable`
+room, an invitee in an `invited` one, a former member in a `shared` one,
+nobody else in a `joined` one), by anyone else 404 for a piece of state and
+403 for the whole, an invite's stripped state tuwunel's list (create, join rules, canonical
+alias, name, avatar, the inviter's membership, encryption and topic, as far as
+the room has them, and the invite), a join of a room the server does not hold
+500 `M_UNKNOWN` as tuwunel answers when it has no server to join through, a
+send or a state write for such a room 500 `M_UNKNOWN` too, a leave 200
+whatever the caller's membership (one from neither a join nor an invite writes
+no event but marks the room left, so the next incremental `/sync` lists it
+under `rooms.leave` once; when the room wrote nothing between `since` and the
+leave, with an empty timeline and in `state` the room's state at the leave,
+or, when it wrote events after the leave, only what they changed; a room the
+server does not hold with an empty timeline and a stand-in leave), the user's own
+and room mates' key uploads in the `device_lists.changed` of an initial
+`/sync` as of an incremental one, guests not restricted, a guest upgrade
+ignored as T7 says). Three differences from tuwunel are deliberate and no
+fact compares them: a device's creation is no device-list change in the
+model; its room-mate test for `device_lists.changed` uses the rooms the users
+share at the `/sync`, not those the uploader was in at the upload; and a left
+room's window that begins at the room's `m.room.create` (a room created after
+`since` that wrote at most ten events up to the leave) has no `state` in the
+model, the spec's answer, as `state` runs up to the start of the timeline,
+where tuwunel adds the room's whole state at the leave, which only repeats
+the timeline (CR-W13-59). The strict
+guest list
+(`GuestAccessOracle`, read from the spec copy's `guest_access.md`) and the
+upgrading server are opt-in emulations ported from the proxy's
+`guest_rules.py`. `FakeServerModelInteropTests` checks every modelled rule
+once against a `ServerFarm` tenant in plain HTTP. The counterpart device is
+`InProcessPeer`, on FabricCrypto: it uploads signed keys, shares one Megolm
+session per room (rotated on demand) over Olm with every joined device whose
+keys are self-signed, decrypts with exact counts and runs through the model
+or, in that interop suite, through tuwunel.
+
 #### 1.13.6 The runner
 
 `scripts/test.sh <suite> [--coverage] [-- extra swift test arguments]`, suites
@@ -5165,6 +5223,51 @@ one fault-proxy profile.
    layout, which is refused and never rewritten) fails the run. Nothing writes a
    tracked file: the flake intake copies a develop verdict's
    line into `scripts/test-verdicts.txt` in the change that deletes the test.
+4c. Hang guard (CR-W13-62, docs/TESTING.md section 2): no new test carries a
+   `.timeLimit` (lint L21; the ones left are debt their packages remove). Every
+   `swift test` call runs under a no-progress watchdog, a perl parent of
+   `swift test`, except the bench suite's Budget call: it measures wall-clock
+   time, runs outside `all` and is judged by `scripts/bench.sh` alone. Once a
+   second the watchdog reads what the test processes appended to their own
+   streams (SwiftPM's `swiftpm-test-output-*/event-stream-<n>-<bundle>.jsonl`
+   in TMPDIR; the call's own stream is written only when every test process
+   ended), and when no `testEnded` or `testCaseEnded` event came for
+   `FABRIC_WATCHDOG_SECONDS` (300; 900 for `design`, whose renders take
+   minutes inside one test: about twice its longest test, and half the
+   machine queue's 1800 s limit for a `test`-class job, so a hung filtered
+   design run still gets its report) it fires. It copies those streams into
+   the call's stream, sends SIGTERM to
+   `swift test` and every process under it (the tree from `ps`: SwiftPM puts
+   each test process in a process group of its own), SIGKILL to what is left
+   after `FABRIC_WATCHDOG_GRACE_SECONDS` (10), writes `<run>/hang-<label>.json`
+   (interval, last signal, process count, journal) and exits 124; SIGUSR1 to
+   the watchdog fires it at once. It never misses a signal: it keeps SIGALRM,
+   SIGUSR1, SIGTERM, SIGINT, SIGHUP and SIGCHLD blocked while it works and
+   sleeps only in `sigsuspend`, which unblocks them and sleeps in one step, so
+   a signal that comes after it last read its flags is held until that sleep
+   and wakes it (perl runs handlers only between statements, so a sleep in
+   `waitpid` could begin just after a signal and never see it); its handlers
+   only set flags, SIGCHLD wakes it to reap `swift test`, and `swift test`
+   starts with the mask the watchdog inherited. The runner's own tests replace the
+   one-second alarm with ticks they send (`FABRIC_WATCHDOG_TICKS`, a FIFO on
+   which the watchdog acknowledges every tick it does not fire on with the
+   number of ticks no test ended in; on the tick it fires on it writes nothing
+   and stops the tree, so a test sees only what was written before the
+   watchdog decided), so they check that progress restarts the count, that it
+   fires on exactly the interval's tick, that only a complete end line in
+   a stream folder that appeared after the start counts, and that a run
+   started with SIGALRM blocked still wakes the watchdog for every tick and
+   hands `swift test` that mask, without waiting on a clock. The harness journals every wait to
+   `<run>/waits-<label>.jsonl` (`FABRIC_PENDING_WAITS`; one line when a wait
+   begins, with its process, test and words, one when it ends; every test
+   process of the call appends to that one file with `O_APPEND`, so no
+   process overwrites another's line). The report
+   lists the stop as a `HANG` failure of the call and every unfinished test of
+   it as an `unfinished` work item with `stoppedBy: watchdog` and the waits
+   still pending for it; waits of no unfinished test are listed with the call.
+   A total run time is never limited, a hang is a hang item in the history and
+   never an outcome, so it reaches no FLAKY verdict, and nothing retries. The
+   watchdog passes SIGTERM, SIGINT and SIGHUP it receives on to the tree.
 5. Afterwards: restore every setting `FabricTestDriver` changed and quit it,
    killing it if it does not answer (platform suite; a setting that stays
    changed is named and fails the run); kill any process still holding a

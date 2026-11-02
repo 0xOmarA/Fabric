@@ -80,9 +80,11 @@ import Testing
         let scratch = try TestScratch.newFolder(named: "media")
         let document = scratch.appending(path: "notes.txt")
         try Data(repeating: UInt8(ascii: "n"), count: 3 * 1_024 * 1_024).write(to: document)
+        let staging = AccountFolder(["staging"], in: scratch.appending(path: "accounts/k"))
+        try FileManager.default.createDirectory(at: staging.accountDirectory, withIntermediateDirectories: true)
         let census = ResourceCensus.standalone()
         let preparer = MediaPreparer(
-            staging: scratch.appending(path: "accounts/k/staging"), temporary: TemporaryPlaintextArea(root: scratch.appending(path: "tmp"), processID: 9),
+            staging: staging, temporary: TemporaryPlaintextArea(root: scratch.appending(path: "tmp"), processID: 9),
             mediaConfig: .unknown(.notYetLoaded), census: census)
         let before = census.snapshot()
 
@@ -103,9 +105,11 @@ import Testing
         let scratch = try TestScratch.newFolder(named: "media")
         let photo = scratch.appending(path: "photo.jpg")
         try ImageFixtures.jpeg(width: 400, height: 300, location: .at(latitude: 51.5, longitude: 0.12), comment: "census").write(to: photo)
+        let staging = AccountFolder(["staging"], in: scratch.appending(path: "accounts/k"))
+        try FileManager.default.createDirectory(at: staging.accountDirectory, withIntermediateDirectories: true)
         let census = ResourceCensus.standalone()
         let preparer = MediaPreparer(
-            staging: scratch.appending(path: "accounts/k/staging"), temporary: TemporaryPlaintextArea(root: scratch.appending(path: "tmp"), processID: 9),
+            staging: staging, temporary: TemporaryPlaintextArea(root: scratch.appending(path: "tmp"), processID: 9),
             mediaConfig: .unknown(.notYetLoaded), census: census)
 
         // Act

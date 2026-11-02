@@ -124,7 +124,7 @@ struct AppCensusCompositionTests {
     private static func cachedAttachment(of file: URL) async throws -> CachedMedia {
         let folder = try TestScratch.newFolder(named: "census-ciphertext")
         let preparer = MediaPreparer(
-            staging: folder.appending(path: "staging"), temporary: TemporaryPlaintextArea(root: folder.appending(path: "tmp"), processID: 9),
+            staging: AccountFolder(["staging"], in: folder), temporary: TemporaryPlaintextArea(root: folder.appending(path: "tmp"), processID: 9),
             mediaConfig: .unknown(.notYetLoaded))
         let staged = try await preparer.prepare(file, name: "notes.txt").content
         let reference = EncryptedFileRef(uri: try MxcUri("mxc://fabric.test/census"), encryption: staged.encryption)
