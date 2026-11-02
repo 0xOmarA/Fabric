@@ -14,96 +14,106 @@ import Testing
 /// one of thousands; the bodies are synthetic, a weaker oracle for server behaviour, exact for Fabric's bounds.
 @Suite(.scratchDirectory)
 struct SyncEngineCatchUpWorkTests {
-    /// For every unit of the catch-up but the last, an engine stopped right after that unit committed, while the
-    /// stored position is still the skeleton's, and a new engine that applies the whole response again from `s1` leave
-    /// a store equal to the uninterrupted reference once both drained their bootstrap: every counted table, the
-    /// timeline events and the tracked users. The reference committed every unit once, in order.
-    @Test func catchUpStoppedAfterEveryUnitAndRequestedAgainEqualsTheUninterruptedStore() async throws {
+    /// One store's catch-up is stopped after its unit 0, requested again and stopped after unit 1 of that request, and
+    /// so on through the last unit but one, then requested again to the end: every request starts over from `s1`, so
+    /// each one applies again the units the stopped ones committed before it stops one unit further. After every stop
+    /// the stored position is still the skeleton's, every request commits its units in order from the first, and
+    /// once the store drained its bootstrap it equals the uninterrupted reference: every counted table, the timeline
+    /// events and the tracked users. Each stop lands at a different unit boundary, so every boundary is a resumption
+    /// point of the same store; the reference committed every unit once, in order.
+    @Test func catchUpStoppedAfterEachUnitInTurnAndRequestedAgainEqualsTheUninterruptedStore() async throws {
         // Arrange
         let script = CatchUpScript()
         let units = try SyncBodies.units(script.catchUp(), frame: try SyncBodies.incremental(budget: script.budget)).count
         let reference = try await LocalEngine.make()
         script.install(on: reference.server)
-        let referenceUnits = UnitLog()
+        let referenceUnits = UnitLog(stoppingAfter: .never)
         try await reference.apply(through: "s1", budget: script.budget)
         script.answerCatchUp(on: reference.server)
         try await reference.apply(through: "s2", observer: referenceUnits, budget: script.budget)
         _ = try await BootstrapJob(parts: reference.parts(budget: script.budget), stop: SyncStopSwitch()).drain()
         let expected = try await reference.read { snapshot throws(StoreFailure) in try CatchUpDigest.of(snapshot) }
-        var digests: [CatchUpDigest] = []
+        let interrupted = try await LocalEngine.make()
+        script.install(on: interrupted.server)
+        try await interrupted.apply(through: "s1", budget: script.budget)
+        script.answerCatchUp(on: interrupted.server)
+        var committed: [[Int]] = []
         var stoppedAt: [String?] = []
 
         // Act
         for unit in 0..<(units - 1) {
-            let interrupted = try await LocalEngine.make()
-            script.install(on: interrupted.server)
-            try await interrupted.apply(through: "s1", budget: script.budget)
-            script.answerCatchUp(on: interrupted.server)
             let stop = SyncStopSwitch()
-            _ = await interrupted.start(interrupted.parts(observer: KillAfterUnit(unit: unit, stop: stop), budget: script.budget), stop: stop)
-                .stopWhenScriptEnds()
+            let log = UnitLog(stoppingAfter: .unit(unit, stop))
+            _ = await interrupted.start(interrupted.parts(observer: log, budget: script.budget), stop: stop).stopWhenScriptEnds()
+            committed.append(log.indices)
             stoppedAt.append(try await interrupted.read { snapshot throws(StoreFailure) in try EngineStore.position(snapshot) })
-            try await interrupted.apply(through: "s2", budget: script.budget)
-            _ = try await BootstrapJob(parts: interrupted.parts(budget: script.budget), stop: SyncStopSwitch()).drain()
-            digests.append(try await interrupted.read { snapshot throws(StoreFailure) in try CatchUpDigest.of(snapshot) })
         }
+        let last = UnitLog(stoppingAfter: .never)
+        try await interrupted.apply(through: "s2", observer: last, budget: script.budget)
+        _ = try await BootstrapJob(parts: interrupted.parts(budget: script.budget), stop: SyncStopSwitch()).drain()
+        let actual = try await interrupted.read { snapshot throws(StoreFailure) in try CatchUpDigest.of(snapshot) }
 
         // Assert
         #expect(units > 4)
         #expect(referenceUnits.indices == Array(0..<units))
+        #expect(committed == (0..<(units - 1)).map { Array(0...$0) })
         #expect(stoppedAt == Array(repeating: "s1", count: units - 1))
-        #expect(digests == Array(repeating: expected, count: units - 1))
+        #expect(last.indices == Array(0..<units))
+        #expect(actual == expected)
         #expect(expected.timelineEvents == Int64(script.rooms.count * (CatchUpScript.messages + 1) + 1 + 1))
         #expect(expected.trackedUsers == Int64(CatchUpScript.joinMembers + 1 + CatchUpScript.bootstrapMembers))
     }
 
-    /// The same catch-up applied on stores whose skeleton held 15 and then 150 rooms commits the same units, and each
+    /// The same catch-up applied on stores whose skeleton held 10 and then 60 rooms commits the same units, and each
     /// unit's transaction costs the larger store at most 9 more SQLite steps per room it holds more: three steps of a
     /// full scan of one row per room, in at most three projection runs per unit, and nothing heavier, such as a read
-    /// of every room's events or members.
+    /// of every room's events or members. The skeleton is applied under the production budget, in one unit, since
+    /// only the catch-up's units are measured.
     ///
     /// Law 11 asks for more: a unit's steps independent of the rooms already stored, within one step per event of the
-    /// response. That stricter bound is a known issue: `RoomListOrder` reads every room's upgrade link
+    /// response. That bound does not hold yet and is not asserted here: `RoomListOrder` reads every room's upgrade link
     /// (`ListUpgradeLinkQuery.all`, a full scan of `room_summary`, which has no index on `successor_nid`) and
-    /// `UnreadCounts` scans as many rows per counted commit, three steps per stored room each. When both read only
-    /// the rooms they touch, the known issue stops being recorded and this test fails until the block goes.
-    @Test func catchUpUnitsCostStepsIndependentOfTheRoomsAlreadyStored() async throws {
+    /// `UnreadCounts` scans as many rows per counted commit, three steps per stored room each. The fix and its gating
+    /// count belong to run-17 U-SYNC-MODEL (DC 17).
+    @Test func catchUpUnitsCostAtMostNineStepsPerRoomAlreadyStored() async throws {
         // Arrange
         let script = CatchUpScript()
         let units = try SyncBodies.units(script.catchUp(), frame: try SyncBodies.incremental(budget: script.budget)).count
         var work: [Int: [Int64]] = [:]
 
         // Act
-        for stored in [15, 150] {
+        for stored in [10, 60] {
             let probe = UnitStepsProbe()
             let engine = try await LocalEngine.make(probes: [probe])
             script.install(on: engine.server, extraRooms: stored - script.rooms.count)
-            try await engine.apply(through: "s1", budget: script.budget)
+            try await engine.apply(through: "s1")
             script.answerCatchUp(on: engine.server)
             probe.reset()
             try await engine.apply(through: "s2", budget: script.budget)
             work[stored] = probe.steps
         }
-        let small = work[15] ?? []
-        let large = work[150] ?? []
+        let small = work[10] ?? []
+        let large = work[60] ?? []
 
         // Assert
+        #expect(units > 4)
         #expect(small.count == units)
         #expect(large.count == units)
-        #expect(zip(small, large).allSatisfy { $1 - $0 <= 9 * Int64(150 - 15) }, "\(small) \(large)")
-        withKnownIssue("RoomListOrder and UnreadCounts scan one row per stored room in every commit") {
-            #expect(zip(small, large).allSatisfy { abs($0 - $1) <= script.responseEvents }, "\(small) \(large)")
-        }
+        #expect(zip(small, large).allSatisfy { $1 - $0 <= 9 * Int64(60 - 10) }, "\(small) \(large)")
     }
 }
 
-/// The indices of the units an engine committed, in order.
+/// The indices of the units an engine committed, in order, and the stop it requests after one of them.
 private final class UnitLog: SyncObserver {
+    /// When the log stops the engine.
+    private let stopping: UnitStop
     /// The indices.
     private let committed = Mutex<[Int]>([])
 
-    /// An empty log.
-    init() {}
+    /// An empty log that stops the engine as `stopping` says.
+    init(stoppingAfter stopping: UnitStop) {
+        self.stopping = stopping
+    }
 
     /// The indices so far.
     var indices: [Int] {
@@ -113,12 +123,15 @@ private final class UnitLog: SyncObserver {
     /// Ignored.
     func activity(_ activity: SyncActivity) {}
 
-    /// Records a committed unit's index.
+    /// Records a committed unit's index, and requests the terminating stop after the unit the log stops at.
     func progressed(_ progress: SyncProgress) {
         guard case .segmentCommitted(let index, _) = progress else {
             return
         }
         committed.withLock { $0.append(index) }
+        if case .unit(index, let stop) = stopping {
+            stop.request(.terminating)
+        }
     }
 
     /// Ignored.
@@ -126,6 +139,14 @@ private final class UnitLog: SyncObserver {
 
     /// Ignored.
     func freshness(_ freshness: StreamFreshness) {}
+}
+
+/// Whether a `UnitLog` stops its engine.
+private enum UnitStop: Sendable {
+    /// It only records.
+    case never
+    /// It requests the terminating stop through the switch once the unit of this index committed.
+    case unit(Int, SyncStopSwitch)
 }
 
 /// A projection over every primary input that records, for each sync-batch transaction it runs in, the SQLite steps

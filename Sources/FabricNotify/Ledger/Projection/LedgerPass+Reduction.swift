@@ -22,6 +22,7 @@ extension LedgerPass {
             }
         }
         let open = try txn.query(OpenCandidatesQuery.ofRoom, room)
+        memory.read(candidates: open.count)
         var closed = subjects
         for row in open {
             closed.remove(row.subject)
@@ -177,7 +178,9 @@ extension LedgerPass {
     /// an ignored sender, and coverage by a read position or the read marker. The candidates and their events'
     /// sender and redaction come from one statement (`ReducibleCandidatesQuery`), since every marked room is reduced.
     mutating func reduce(room: RoomNid, roomId: RoomId, reduction: inout RoomReduction, in txn: inout WriteTransaction) throws(StoreFailure) {
-        for open in try txn.query(ReducibleCandidatesQuery.ofRoom, room) {
+        let reducible = try txn.query(ReducibleCandidatesQuery.ofRoom, room)
+        memory.read(candidates: reducible.count)
+        for open in reducible {
             let row = open.candidate
             guard row.arrivalCommit != commit || row.state == .pendingCatchUp else {
                 continue
@@ -264,7 +267,9 @@ extension LedgerPass {
         guard state.privacy != .hidden else {
             return
         }
-        for row in try txn.query(OpenCandidatesQuery.ofRoom, room) where row.source == .timeline && row.arrivalCommit != commit {
+        let open = try txn.query(OpenCandidatesQuery.ofRoom, room)
+        memory.read(candidates: open.count)
+        for row in open where row.source == .timeline && row.arrivalCommit != commit {
             switch row.state {
             case .shown(.individual), .placeholderShown: try refresh(row, roomId: roomId, in: &txn)
             case .awaitingDecryption, .awaitingContext, .pendingCatchUp, .shown, .summarised, .withdrawn, .suppressed: continue

@@ -101,12 +101,6 @@ struct CatchUpScript {
         }
     }
 
-    /// The events of the catch-up: the ordinary rooms' messages, and the joined room's state and message.
-    var responseEvents: Int64 {
-        let joinState = SyntheticSync.baseState(room: bigJoin, creator: LocalEngine.me.rawValue, encrypted: true).count + Self.joinMembers + 1
-        return Int64(rooms.count * Self.messages + joinState + 1)
-    }
-
     /// Answers `s1` with the catch-up.
     func answerCatchUp(on server: ScriptedSyncServer) {
         server.answer(since: "s1", with: .body(catchUp()))

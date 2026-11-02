@@ -9,41 +9,41 @@ import Testing
 /// docs/TESTING.md rule 4): a response whose device-list or receipt changes touch every room reduces every room's
 /// open candidates in one transaction, so that transaction must cost each candidate a bounded read, never the
 /// account's other rooms or every stored event again.
+///
+/// Two counts guard it. The projection steps grow at most linearly with the rooms, so no room's work reads another
+/// room's rows. The open-candidate rows the ledger's per-room steps read (`LedgerMemory.candidateRowsRead`) are
+/// exactly the marked rooms' open candidates, each read once by its reductions: the re-evaluation reads a room's
+/// candidates only for a decryption or arrived context, which a trust or receipt mark is not. Reading every
+/// candidate a second time is a constant factor that a linear bound cannot see (the regression e7aaa5b8 fixed, about
+/// 180 ms in the wall-clock suite this replaces); the exact count doubles under it.
 @Suite(.scratchDirectory)
 struct LedgerReductionWorkTests {
-    /// Rooms of 20 shown live candidates, 4 and then 40 of them, each reduced by one segment marking every room and
-    /// moving the user's receipt over 10 messages of the first room: the segment's projection steps grow at most
-    /// linearly with the rooms (within one step per room of the larger account, for the B-tree levels its tables
-    /// gain), and in the larger account exactly those 10 candidates are withdrawn while the other 790 stay shown.
-    @Test func segmentMarkingEveryRoomReducesCandidatesInStepsLinearInTheRooms() async throws {
+    /// One account of rooms of 10 shown live candidates is reduced by a segment marking every room while it holds 4
+    /// rooms and again once it holds 40; each segment also moves the user's receipt in the first room over 4 more
+    /// messages. The first segment reads the 40 open candidates once, the second the 396 still open (the first room's
+    /// 4 withdrawn ones are closed), the segments' projection steps grow at most linearly with the rooms (within one
+    /// step per room of the larger account, for the B-tree levels its tables gain), and at the end exactly the 8
+    /// covered candidates are withdrawn while the other 392 stay shown.
+    @Test func segmentMarkingEveryRoomReadsEachOpenCandidateOnceInStepsLinearInTheRooms() async throws {
         // Arrange
-        var prepared: [Int: PreparedLedger] = [:]
-        for rooms in [4, 40] {
-            let fixture = try await LedgerFixture.make()
-            prepared[rooms] = PreparedLedger(fixture: fixture, rooms: try await ReductionWorkload.prepare(fixture, rooms: rooms))
-        }
+        let fixture = try await LedgerFixture.make()
+        let small = try await ReductionWorkload.prepare(fixture, rooms: 0..<4)
+        var work: [Int: ReductionWork] = [:]
 
         // Act
+        work[4] = try await ReductionWorkload.markEveryRoom(small, coveringInFirstRoom: 4, in: fixture)
+        let large = try await small + ReductionWorkload.prepare(fixture, rooms: 4..<40)
+        work[40] = try await ReductionWorkload.markEveryRoom(large, coveringInFirstRoom: 8, in: fixture)
         let verdict = try await WorkScaling.expectAtMostLinear(sizes: [4, 40], tolerance: 40) { rooms in
-            let ledger = try #require(prepared[rooms])
-            return try await ReductionWorkload.markEveryRoom(ledger.rooms, coveringInFirstRoom: 10, in: ledger.fixture)
+            try #require(work[rooms]).projectionSteps
         }
-        let large = try #require(prepared[40])
-        let outcome = try await ReductionWorkload.outcome(large.rooms, in: large.fixture)
-        for ledger in prepared.values {
-            await ledger.fixture.release()
-        }
+        let outcome = try await ReductionWorkload.outcome(large, in: fixture)
+        await fixture.release()
 
         // Assert
+        #expect(work[4]?.candidateRowsRead == Int64(4 * ReductionWorkload.eventsPerRoom))
+        #expect(work[40]?.candidateRowsRead == Int64(40 * ReductionWorkload.eventsPerRoom - 4))
         #expect(verdict.violations == [], "\(verdict.samples)")
-        #expect(outcome == ReductionOutcome(shown: 40 * ReductionWorkload.eventsPerRoom - 10, withdrawnByReceipt: 10))
+        #expect(outcome == ReductionOutcome(shown: 40 * ReductionWorkload.eventsPerRoom - 8, withdrawnByReceipt: 8))
     }
-}
-
-/// A ledger store with its prepared rooms.
-private struct PreparedLedger {
-    /// The store.
-    let fixture: LedgerFixture
-    /// Its rooms, the first one receiving the receipt.
-    let rooms: [RoomId]
 }

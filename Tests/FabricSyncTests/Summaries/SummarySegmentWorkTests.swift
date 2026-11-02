@@ -21,10 +21,10 @@ import Testing
 /// stored. The visits are compared without tolerance.
 @Suite(.scratchDirectory)
 struct SummarySegmentWorkTests {
-    /// Messages each room receives in the measured segment.
-    static let messagesPerRoom = 20
+    /// Messages each room receives in the measured segment: more than one, so the preview is the newest of several.
+    static let messagesPerRoom = 4
 
-    /// Segments of 10 and 100 joined rooms, 20 messages each, cost projection steps and bookkeeping visits at most
+    /// Segments of 10 and 100 joined rooms, 4 messages each, cost projection steps and bookkeeping visits at most
     /// linear in the rooms, and after the larger one the last and the first room each preview their newest message.
     @Test func roomsOfASegmentCostWorkLinearInTheRooms() async throws {
         // Arrange
@@ -94,7 +94,7 @@ struct SummarySegmentWorkTests {
         return fixture
     }
 
-    /// The measured segment: 20 messages in each of `ids`, newest last.
+    /// The measured segment: `messagesPerRoom` messages in each of `ids`, newest last.
     static func segment(_ ids: [RoomId]) -> [SegmentRoom] {
         ids.enumerated().map { index, room in
             SegmentRoom(

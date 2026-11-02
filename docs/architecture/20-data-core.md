@@ -3804,15 +3804,16 @@ are DC's.
 
 What gates is counted work (docs/TESTING.md rule 4, CR-W13-69): the segment transaction's bookkeeping visits
 (`WriteTransaction.bookkeepingVisits`) and projection steps grow at most linearly with its rooms and with the parts
-of an oversized room (`SummarySegmentWorkTests`, `SegmentBookkeepingWorkTests`); a catch-up unit's steps are compared
-across the rooms already stored and a catch-up stopped after any unit resumes to the uninterrupted store
-(`SyncEngineCatchUpWorkTests`); the room list's first page costs the same steps at 200, 2,000 and 20,000 rooms
+of an oversized room (`SummarySegmentWorkTests`, `SegmentBookkeepingWorkTests`); a catch-up unit costs at most 9 more steps per room already
+stored, and a catch-up stopped after each unit in turn and requested again each time resumes to the uninterrupted
+store (`SyncEngineCatchUpWorkTests`); the room list's first page costs the same steps at 200, 2,000 and 20,000 rooms
 (`RoomListVolumeTests`); a job chunk handles at most the policy's rows (`CompactionChunkWorkTests`); and a schema step's
 steps do not grow with the events, except the `sync` 4 to 5 step's one pass over `event`
 (`FixtureMigrationTests/everyFixtureMigratesInUnitsWhoseStepsDoNotGrowWithTheEvents`). Known issues the counts found:
 `RoomListOrder` and `UnreadCounts` read one row per stored room in every commit (no index on
-`room_summary.successor_nid`), and a new message's unread counts walk the room's unread run; the `UnreadCounts` row
-above has no gating count until that is fixed.
+`room_summary.successor_nid`), so a catch-up unit's steps are not yet independent of the rooms already stored as
+Law 11 asks; the fix and its gating count belong to run-17 U-SYNC-MODEL. A new message's unread counts walk the
+room's unread run; the `UnreadCounts` row above has no gating count until that is fixed.
 
 | Operation | Budget | Signpost |
 |-----------|--------|----------|

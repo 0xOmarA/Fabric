@@ -2873,7 +2873,7 @@ No phase needs the network, a keychain prompt or another server to advance
 | Event reaches tuwunel → `presenter.add` (the owner posts, always in one process) | p95 500 ms | system tests (presenter timestamps against nio's send time), signposts `notify.plan`, `notify.post` |
 | Receipt from another device reaches tuwunel → `presenter.remove` | p95 700 ms | system tests |
 | Call invite with key present → ring `add` | p95 1 s; key delayed by d: d + 1 s | system tests |
-| Ledger work per batch, 200 new events in 50 rooms | p95 3 ms | FabricBench report; gated by counts in `LedgerReductionWorkTests`: steps at most linear in the marked rooms (CR-W13-69) |
+| Ledger work per batch, 200 new events in 50 rooms | p95 3 ms | FabricBench report; gated by counts in `LedgerReductionWorkTests`: steps at most linear in the marked rooms, and each marked room's open candidates read exactly once (`LedgerMemory.candidateRowsRead`, CR-W13-69) |
 | Push evaluation per event, spec defaults plus 50 user rules | p95 20 µs | FabricBench report; gated by counts in `GlobMatcherWorkTests`: at most 11 position-set operations per character of a glob's value (CR-W13-69) |
 | Reconciler pass with 20 adds (excluding the OS calls) | p95 5 ms: one power-safe commit records them; no commit precedes an add; under the X2 parallel-writer load (BB-A23) the record commit may take p95 92 ms, which delays only the record, never the add | FabricBench report; gated by counts in `ReconcilerWorkTests`: two snapshots and one record transaction per pass, 20 adds (CR-W13-69) |
 | Reconciler pass with 500 delivered | p95 20 ms | FabricBench report; gated by counts in `ReconcilerWorkTests`: no add, removal, record or transaction, steps at most linear in the live rows (CR-W13-69) |

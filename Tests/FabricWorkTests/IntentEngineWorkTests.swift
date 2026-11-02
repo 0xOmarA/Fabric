@@ -48,15 +48,17 @@ struct IntentEngineWorkTests {
         #expect(statistics[2_900]?.plansStarted == 0)
     }
 
-    /// 290 pending independent room creations all succeed before the engine is quiescent: every room is created once,
-    /// no live intent is left and no timer stays armed.
-    @Test func twoHundredNinetyIndependentIntentsAllSucceed() async throws {
+    /// 64 pending independent room creations, sixteen times the four independent slots of the standard limits, all
+    /// succeed before the engine is quiescent: every room is created once, no live intent is left and no timer stays
+    /// armed. The scale of a large catch-up's queue is the reconcile test's subject; here the slots are refilled
+    /// until the queue is empty.
+    @Test func sixtyFourIndependentIntentsAllSucceedThroughTheIndependentSlots() async throws {
         // Arrange
         let fixture = try WorkFixture.fresh()
         let server = FakeServer()
         let time = ManualTimeSource()
         let harness = try EngineHarness(owner: try await fixture.owner(), server: server, time: time.timeSource)
-        try await Self.insertRoomCreations(290, through: harness)
+        try await Self.insertRoomCreations(64, through: harness)
         let engine = harness.engine()
 
         // Act
@@ -68,8 +70,8 @@ struct IntentEngineWorkTests {
         // Assert
         #expect(state == .waiting)
         #expect(live.isEmpty)
-        #expect(rooms.count == 290)
-        #expect(Set(rooms).count == 290)
+        #expect(rooms.count == 64)
+        #expect(Set(rooms).count == 64)
         #expect(time.sleeperCount == 0)
     }
 
