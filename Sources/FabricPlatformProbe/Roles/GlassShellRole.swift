@@ -16,7 +16,8 @@ internal import os
 /// `appearance` (`light`, `dark`), `sidebar` (`shown`, `hidden`), `fullScreen` (`on`, `off`), `notKey` and `key` (a
 /// helper panel takes and gives back key), `settle` (`reduceTransparency=on`, `increaseContrast=off`, `glassTint=1`,
 /// `sidebarSize=small`, comma-separated: what the system must report before the facts are taken), `resize` (a width),
-/// `space` (`on`, `off`: a fixed space between Show Sidebar and Back and Forward) and `quit`.
+/// `space` (`on`, `off`: a fixed space between Show Sidebar and Back and Forward), `break` (a `ShellBreakage`: the
+/// deliberate breakage of one probe's subject for its broken run, kept until the shell quits) and `quit`.
 @MainActor
 struct GlassShellRole {
     /// Where records go.
@@ -91,8 +92,13 @@ final class GlassShell: NSObject, NSToolbarDelegate {
     let rowTable = NSTableView(frame: CGRect(x: 8, y: 8, width: 40, height: 40))
     /// R2's backdrop: a solid patch the corner probe's glass sits on, so its shape shows against one colour.
     let cornerBackdrop = NSView(frame: CGRect(x: 720, y: 300, width: 220, height: 140))
-    /// R2's glass, whose corners come from its `cornerConfiguration` alone.
-    let cornerProbe = CornerProbeGlass(frame: CGRect(x: 50, y: 40, width: 120, height: 60))
+    /// R2's glass, whose corners come from its `cornerConfiguration` alone; the `corners` breakage replaces it with one
+    /// configured otherwise.
+    var cornerProbe = CornerProbeGlass(frame: CGRect(x: 50, y: 40, width: 120, height: 60), radii: CornerProbeGlass.radii)
+    /// The breakages applied so far (`break`), each kept until the shell quits.
+    private var broken: Set<ShellBreakage> = []
+    /// The list pane's rectangle before the `seam` breakage moved the wash, which the facts keep reporting.
+    private var intendedPane: CGRect?
     /// The helper panel that takes key for the inactive item.
     let helper = NSPanel(contentRect: CGRect(x: 0, y: 0, width: 120, height: 60), styleMask: [.titled], backing: .buffered, defer: true)
     /// Called once with the shown record's values.
@@ -313,6 +319,9 @@ final class GlassShell: NSObject, NSToolbarDelegate {
         case .space(let on):
             setSpace(on)
             condition = { true }
+        case .breakage(let breakage):
+            apply(breakage)
+            condition = { true }
         case .quit:
             NSApplication.shared.terminate(nil)
             return
@@ -331,9 +340,44 @@ final class GlassShell: NSObject, NSToolbarDelegate {
         }
     }
 
-    /// Puts a fixed space between Show Sidebar and Back and Forward, or takes it out (R16).
+    /// Breaks one probe's subject for its broken run (DESIGN.md 4.2: each probe also runs once with a deliberate
+    /// breakage that must fail), while the facts go on describing the shell as built, so the measure that reads the
+    /// capture against them must fail.
+    private func apply(_ breakage: ShellBreakage) {
+        broken.insert(breakage)
+        switch breakage {
+        case .seam:
+            intendedPane = wash.paneRectInField
+            wash.frame = CGRect(x: wash.frame.minX + 6, y: wash.frame.minY, width: wash.frame.width - 6, height: wash.frame.height)
+        case .cardCorner:
+            card.placement = CardPlacement(layout: .edgeToEdge)
+        case .lights:
+            if let tile = rail.subviews.first {
+                tile.frame.origin.y = rail.frame.height - tile.frame.height
+            }
+        case .corners:
+            let replacement = CornerProbeGlass(frame: cornerProbe.frame, radii: [4, 4, 4, 4])
+            cornerProbe.removeFromSuperview()
+            cornerBackdrop.addSubview(replacement)
+            cornerProbe = replacement
+        case .space, .platters:
+            break
+        case .rowSize:
+            rowTable.rowSizeStyle = .medium
+        case .grouping:
+            header.spacing = 40
+        case .placeholder:
+            let band = field.painter.colour(at: CGPoint(x: window.frame.width / 2, y: 20)).color
+            search.searchField.placeholderAttributedString = NSAttributedString(string: "Search example.org", attributes: [.foregroundColor: band])
+        case .sendTint:
+            send.bezelColor = .white
+        }
+    }
+
+    /// Puts a fixed space between Show Sidebar and Back and Forward, or takes it out (R16); under the `space` breakage
+    /// it changes nothing.
     private func setSpace(_ on: Bool) {
-        guard let toolbar = window.toolbar else {
+        guard let toolbar = window.toolbar, !broken.contains(.space) else {
             return
         }
         let present = toolbar.items.count > 1 && toolbar.items[1].itemIdentifier == .space
@@ -374,11 +418,13 @@ final class GlassShell: NSObject, NSToolbarDelegate {
         values["accountTile"] = rail.subviews.first.map(frameText)
         values["send"] = frameText(send)
         values["composer"] = frameText(composer)
-        values["composerGlass"] = (composer.contentView?.subviews.first).map(frameText)
-        values["header.facepile"] = (header.contentView?.subviews.first).map(frameText)
-        values["header.actions"] = (header.contentView?.subviews.last).map(frameText)
-        values["pills.first"] = (pills.contentView?.subviews.first).map(frameText)
-        values["pills.second"] = (pills.contentView?.subviews.last).map(frameText)
+        // The `platters` breakage moves the frames the render emulation would draw the platters at by 6 pt.
+        let platterShift: CGFloat = broken.contains(.platters) ? 6 : 0
+        values["composerGlass"] = (composer.contentView?.subviews.first).map { frameText($0, shiftedBy: platterShift) }
+        values["header.facepile"] = (header.contentView?.subviews.first).map { frameText($0, shiftedBy: platterShift) }
+        values["header.actions"] = (header.contentView?.subviews.last).map { frameText($0, shiftedBy: platterShift) }
+        values["pills.first"] = (pills.contentView?.subviews.first).map { frameText($0, shiftedBy: platterShift) }
+        values["pills.second"] = (pills.contentView?.subviews.last).map { frameText($0, shiftedBy: platterShift) }
         values["rows"] = rows.map(frameText).joined(separator: ";")
         values["searchField"] = frameText(search.searchField)
         values["searchPreferred"] = String(Double(search.preferredWidthForSearchField))
@@ -390,7 +436,7 @@ final class GlassShell: NSObject, NSToolbarDelegate {
         }
         let painter = field.painter
         var seams: [String] = []
-        let pane = wash.paneRectInField
+        let pane = intendedPane ?? wash.paneRectInField
         if !wash.isHidden {
             // Across the pane's leading edge, where the rail's field meets the wash: the trailing gutter carries the
             // card's own shadow (2.6.6), which is the card's separation, not a seam.
@@ -431,7 +477,12 @@ final class GlassShell: NSObject, NSToolbarDelegate {
 
     /// A view's frame in window points from the top leading corner, "x,y,w,h".
     private func frameText(_ view: NSView) -> String {
-        let rect = view.convert(view.bounds, to: nil)
+        frameText(view, shiftedBy: 0)
+    }
+
+    /// A view's frame in window points from the top leading corner, "x,y,w,h", moved `shift` points along x.
+    private func frameText(_ view: NSView, shiftedBy shift: CGFloat) -> String {
+        let rect = view.convert(view.bounds, to: nil).offsetBy(dx: shift, dy: 0)
         let height = window.contentView?.bounds.height ?? window.frame.height
         return [rect.minX, height - rect.maxY, rect.width, rect.height].map { String(Double($0)) }.joined(separator: ",")
     }
@@ -473,16 +524,54 @@ final class GlassShell: NSObject, NSToolbarDelegate {
 /// different fixed radii, so a capture shows whether the glass follows the configuration.
 @MainActor
 final class CornerProbeGlass: NSGlassEffectView {
-    /// The radii configured: top left, top right, bottom left, bottom right.
+    /// The radii the shell reports as configured: top left, top right, bottom left, bottom right.
     static let radii: [CGFloat] = [20, 4, 4, 12]
+    /// The radii this glass is configured with: `radii`, or other ones for R2's broken run.
+    private let configured: [CGFloat]
 
-    /// The four fixed corners of `radii`.
+    /// A glass in `frame` whose four corners take `radii` (top left, top right, bottom left, bottom right).
+    init(frame: CGRect, radii: [CGFloat]) {
+        configured = radii.count == 4 ? radii : Self.radii
+        super.init(frame: frame)
+    }
+
+    /// The probe is never decoded from archives.
+    required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// The four fixed corners of `configured`.
     @available(macOS 27.0, *)
     override var cornerConfiguration: NSViewCornerConfiguration? {
         .corners(
-            topLeftRadius: .fixed(Self.radii[0]), topRightRadius: .fixed(Self.radii[1]), bottomLeftRadius: .fixed(Self.radii[2]),
-            bottomRightRadius: .fixed(Self.radii[3]))
+            topLeftRadius: .fixed(configured[0]), topRightRadius: .fixed(configured[1]), bottomLeftRadius: .fixed(configured[2]),
+            bottomRightRadius: .fixed(configured[3]))
     }
+}
+
+/// The deliberate breakages of the probes' broken runs (DESIGN.md 4.2), each named by what it breaks and read by the
+/// measure of the probe or `GlassScreenCheck` item beside it.
+enum ShellBreakage: String {
+    /// The list wash starts 6 pt after the pane's edge, so field shows where the wash should be (item 2: R3, R6).
+    case seam
+    /// The card takes the edge-to-edge placement's square corners (item 3: R1).
+    case cardCorner
+    /// The account tile moves under the traffic lights (item 8: R5).
+    case lights
+    /// R2's glass is configured with four 4 pt corners while the facts report 20, 4, 4 and 12 (R2).
+    case corners
+    /// The fixed toolbar space is never inserted (R16).
+    case space
+    /// The source-list table pins its row size, so it no longer follows the system's sidebar icon size (R15).
+    case rowSize
+    /// The frames the render emulation reports for the platters move 6 pt (R17).
+    case platters
+    /// The header's container merges its two capsules (`spacing` 40; item 5: R10).
+    case grouping
+    /// The search field's placeholder takes the band's own colour (item 1: R7).
+    case placeholder
+    /// Send's bezel turns white, the colour of its glyph (item 9: R11).
+    case sendTint
 }
 
 /// One command of the glass channel.
@@ -503,6 +592,8 @@ enum ShellCommand {
     case resize(width: CGFloat)
     /// The fixed toolbar space in or out.
     case space(on: Bool)
+    /// One probe's deliberate breakage.
+    case breakage(ShellBreakage)
     /// Quit.
     case quit
     /// A command this shell does not know; reported with the facts as they are.
@@ -519,6 +610,7 @@ enum ShellCommand {
         case "settle": self = .settle((argument ?? "").split(separator: ",").compactMap { SettleExpectation(String($0)) })
         case "resize": self = Double(argument ?? "").map { .resize(width: CGFloat($0)) } ?? .unknown
         case "space": self = .space(on: argument == "on")
+        case "break": self = ShellBreakage(rawValue: argument ?? "").map(ShellCommand.breakage) ?? .unknown
         case "quit": self = .quit
         default: self = .unknown
         }

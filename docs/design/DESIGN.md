@@ -2484,7 +2484,7 @@ Four layers, back to front. Every view belongs to exactly one. Checked by
 | 1 Content | The field (2.9.4), the rail, the conversation, thread, profile and search cards and everything in them, the contents of sheets and of every other window | Opaque | Fabric |
 | 2 Navigation | The list pane | Frost: Fabric's drawn wash over the field (2.9.5), covering the sidebar split item's own material completely | Fabric, over [Sys] |
 | 3 Floating controls | The elements of 2.9.2 | Liquid Glass, regular. Clear glass only in the call window | [Sys], placed by Fabric |
-| 4 System overlays | Menus, popovers, sheets, alerts, tooltips, Quick Look, and Fabric's menu-style panels | System glass. The panels are Fabric glass standing in for a menu where a menu cannot take typing | [Sys] |
+| 4 System overlays | Menus, popovers, sheets, alerts, tooltips, Quick Look, and Fabric's menu-style panels | System glass. The panels stand in for a menu where a menu cannot take typing and are not glass: R12 (4.2) never showed a glass panel beside a real `NSMenu` drawing one edge and one shadow, so they take 2.9.9's opaque form in every appearance, `floatingPillOpaque` with a 1 pt `hairline` edge at the panel's radius (CR-W14-57) | [Sys] |
 
 The rail is content on the field, not part of the sidebar item (REC §15), so
 the band and the rail are one surface and hiding the list leaves the rail.
@@ -2916,7 +2916,7 @@ pt), and set B renders at 760 x 480.
 
 | Check | Asserts | Over |
 |-------|---------|------|
-| `GlassAudit` | every glass view or glass bezel is an element of 2.9.2 in its allowed host (the toolbar, a header container, a side card header, a card's floating-controls view (hover bar, pills, toasts), a bottom accessory, the edited row's editor, the list pane's capsule host, the call capsule, the call window's `call-controls`, `call-audio-controls` and `call-ended-actions`, the ring mirror's `ring-mirror`, the photo grid's `photo-grid-controls` region, a menu-style panel); none descends from another glass view's `contentView`, a table row other than the edited row, a card's document view, or a never-glass element of 2.9.3; neighbouring glass shares a container; only `contentView`s hold subviews; every glass shape holds an enabled control, except C70 toasts, which are transient confirmations and must hold none (`toastNeverCarriesAButton`) | every render |
+| `GlassAudit` | every glass view or glass bezel is an element of 2.9.2 in its allowed host (the toolbar, a header container, a side card header, a card's floating-controls view (hover bar, pills, toasts), a bottom accessory, the edited row's editor, the list pane's capsule host, the call capsule, the call window's `call-controls`, `call-audio-controls` and `call-ended-actions`, the ring mirror's `ring-mirror`, the photo grid's `photo-grid-controls` region); none descends from another glass view's `contentView`, a table row other than the edited row, a card's document view, or a never-glass element of 2.9.3; neighbouring glass shares a container; only `contentView`s hold subviews; every glass shape holds an enabled control, except C70 toasts, which are transient confirmations and must hold none (`toastNeverCarriesAButton`) | every render |
 | `GlassTintAudit` | `tintColor` is nil on every `NSGlassEffectView`; tint prominence other than `.none` and `.prominent` toolbar items appear only on 2.9.2's tint column, at most one per area; Send, Save and the bars' forward action are untinted when the window is not key | every render |
 | `MaterialAudit` | every `NSVisualEffectView` in the tree is AppKit's own and fully covered by the wash; no view in the list pane returns `allowsVibrancy = true`; no shadow, border or filter on glass; no translucent full-area layer except `mediaDim` | every render |
 | `ScrollEdgeAudit` | each accessory's live `preferredScrollEdgeEffectStyle` matches 2.9.8 | every render |
@@ -2954,7 +2954,7 @@ For readers of citations to revision 2's 2.9:
 - Rows are no longer vibrant on a system material; the list pane is Fabric's
   drawn frost and rows draw exact roles.
 - New: the field, the frost, the hover bar, toasts, the "Unread mentions"
-  capsule, the menu-style panels on glass, the edge-to-edge fallback and
+  capsule, the menu-style panels (opaque by R12), the edge-to-edge fallback and
   `GlassScreenCheck`.
 - Unchanged in substance: the composer's and the bars' recipes, edit in
   place, the jump pills, clear glass and `mediaDim` in calls, no shadow and no
@@ -5968,7 +5968,9 @@ C23) are listed at the end under "Carried to part 1", so none is lost.
 - Panel (`composer/005`, `composer/006`, `composer/032`): 2.9's menu-style
   panel, the same recipe as the search suggestions [C63]: a borderless,
   non-activating child panel (`canBecomeKey` false) with a fixed 12 pt radius
-  on system glass, rows drawn as plain content with fills and vibrancy. Its
+  in 2.9.9's opaque form in every appearance (`floatingPillOpaque` with a 1 pt
+  `hairline` edge; R12 in 4.2, CR-W14-57), rows drawn as plain content with
+  fills. Its
   bottom edge is 6 pt above the composer's glass, so it never covers the
   composer; its leading edge is 12 pt before the trigger character's x,
   clamped to the card's 16 pt insets. 320 pt wide for `@`, `#` and `:`, 380
@@ -6573,7 +6575,7 @@ Additions of CR-W14-22:
 - ⌘F makes the field first responder inside the shortcut handler (ES
   guarantee, DESKTOP-05), so no key typed after ⌘F is lost.
 - Suggestions panel (`search/005`, `search/006`): 2.9's menu-style panel, a
-  borderless child panel that never becomes key, its leading edge on the
+  borderless child panel in 2.9.9's opaque form (R12) that never becomes key, its leading edge on the
   field's, 6 pt below it, as wide as the field but at least 560 pt, kept 8 pt
   inside the window, as tall as its rows up to 480 pt, radius 12, no scrim
   and no arrow. Rows are 32 pt with 12 pt horizontal insets; section headers
@@ -8635,8 +8637,9 @@ draws it.
 
 The panel ([C63], with the field) drops from the field as Slack's does (`search/005`, `search/006`): a borderless
 child panel of the window, its leading edge on the field's, 6 pt below the field, as wide as the field but at least
-560 pt, kept 8 pt inside the window, as tall as its rows up to 480 pt, corner radius 12. Its content view is an
-`NSGlassEffectView` (2.9.2 menu-style panel); rows are plain content, never vibrant; the selected row takes the
+560 pt, kept 8 pt inside the window, as tall as its rows up to 480 pt, corner radius 12. Its content view is a
+layer-backed view in 2.9.9's opaque form in every appearance, `floatingPillOpaque` with a 1 pt `hairline` edge (2.9.2
+menu-style panel; R12 in 4.2, CR-W14-57); rows are plain content, never vibrant; the selected row takes the
 `accent` fill with white text, as C58's (`search/007`). There is no scrim and no arrow. Rows are 32 pt with 12 pt
 horizontal insets; section headers are 12 pt Semibold `metaText`, 24 pt tall. The panel never becomes key: the field
 keeps focus, and ↑, ↓, Return and Escape reach the panel through the field's `doCommand(by:)` (the recipe 3.11.9's
@@ -12785,8 +12788,8 @@ closes.
   chevron opens the chip's menu: Remove and Copy User ID (and Co-creator in 3.17.2). Backspace at the start of the
   typed text selects the last chip; a second Backspace removes it. A chip that finds no one has no fill, a 1 pt
   `controlEdge`, no avatar and its text in `metaText`, with the help text "No one with this ID".
-- Suggestions: typing shows [C63]'s suggestions panel (2.9.2's menu-style panel: a borderless child panel with the
-  system's popover glass, 12 pt radius) attached under the field's leading edge, 360 pt wide, with at most eight rows
+- Suggestions: typing shows [C63]'s suggestions panel (2.9.2's menu-style panel: a borderless child panel in
+  2.9.9's opaque form (R12), 12 pt radius) attached under the field's leading edge, 360 pt wide, with at most eight rows
   before it scrolls. Rows are 32 pt: 8 pt padding, a 20 pt [C28] (radius 5) with its [C29]'s presence mark, 8 pt, the
   name in 14 pt Bold, then 6 pt and the user ID in 13 pt `metaText` only when two suggestions share a name. The
   highlighted row takes [C63]'s selection (the system's selected content colour), as Slack's highlight (`people/043`)
@@ -19187,7 +19190,7 @@ into the wrong container is caught wherever it moves.
 
 | Kind | Regions |
 |------|---------|
-| Glass hosts | `toolbar`, `header-capsules`, `side-card-header`, `floating-controls` (each card's view for the hover bar, jump pills, the floating date pill and toasts), `bottom-accessory` (the composer and the bars that replace it), `edited-row-editor`, `list-capsule-host`, `call-capsule`, `call-controls`, `photo-grid-controls`, `menu-style-panel` |
+| Glass hosts | `toolbar`, `header-capsules`, `side-card-header`, `floating-controls` (each card's view for the hover bar, jump pills, the floating date pill and toasts), `bottom-accessory` (the composer and the bars that replace it), `edited-row-editor`, `list-capsule-host`, `call-capsule`, `call-controls`, `photo-grid-controls` |
 | Content (never glass) | `field`, `rail`, `list-pane`, `card`, `card-document`, `table-row`, `conversation-header` (its title row and tab row), `sheet-content`, `settings-window` |
 | Retired with the Messages look | `composer-container`, `edit-field-group`, `floating-button-host`, `details-top-bar`, `details-tabs`, `photos-bottom-bar`, `tapback-picker-panel`, `invite-bar`, `new-message-capsule`, `transcript-document` |
 
@@ -19525,7 +19528,7 @@ Availability, in Fabric's terms (`Package.swift` sets macOS 26): 26.0 symbols ne
 |------|------|--------------|---------|
 | Window | `NSWindow` with `.fullSizeContentView`, `titlebarAppearsTransparent`, `titleVisibility = .hidden`, `titlebarSeparatorStyle = .none`, `toolbarStyle = .unifiedCompact`, `minSize`, `setFrameAutosaveName`, `setFrame(_:display:)`, `isVisible`, `occlusionState` (`.visible`), `standardWindowButton(_:)`, `appearance`, `effectiveAppearance.bestMatch(from:)`, `initialFirstResponder`, `addChildWindow(_:ordered:)`, `beginSheet(_:completionHandler:)`; `didBecomeKeyNotification`, `didResignKeyNotification`; `NSApplication.didBecomeActiveNotification`, `didResignActiveNotification`, `userInterfaceLayoutDirection`, `orderFrontCharacterPalette(_:)`; `NSAppearance(named:)` with `.aqua`, `.darkAqua`, `.accessibilityHighContrastAqua`, `.accessibilityHighContrastDarkAqua` | 10.x to 11.0 | 2.9.10, 3.3, 5.4 |
 | Toolbar | `NSToolbar.centeredItemIdentifiers`, `allowsUserCustomization`, `displayMode`, `insertItem(withItemIdentifier:at:)`, `removeItem(at:)`; identifiers `.toggleSidebar`, `.space`, `.flexibleSpace`, `.sidebarTrackingSeparator`; `NSSearchToolbarItem.preferredWidthForSearchField`, `searchField`; `NSToolbarItemGroup.subitems`; `NSToolbarItem.style = .prominent`, `backgroundTintColor`, `isBordered`, `visibilityPriority`, `badge` (`NSItemBadge`: `.count(_:)`, `.text(_:)`, `.indicator`); `NSMenuToolbarItem.menu` | 11.0; `style`, `backgroundTintColor`, `badge` 26.0; `NSToolbarItemGroup.role` 27.0 | 2.9.2, 3.3.2 |
-| Panels | `NSPanel` with `[.borderless, .nonactivatingPanel]` and a `canBecomeKey` override returning false, its `contentView` an `NSGlassEffectView` | 10.x | 2.9.2 menu-style panels [C58], [C63] |
+| Panels | `NSPanel` with `[.borderless, .nonactivatingPanel]` and a `canBecomeKey` override returning false, its `contentView` a layer-backed view in 2.9.9's opaque form (R12, 4.2) | 10.x | 2.9.2 menu-style panels [C58], [C63] |
 | Split view and accessories | `NSSplitViewController` with a `splitView(_:constrainSplitPosition:ofSubviewAt:)` override; `NSSplitView` subclass overriding `dividerThickness` and `drawDivider(in:)`; `NSSplitViewItem(sidebarWithViewController:)`, `(viewController:)`, `(inspectorWithViewController:)`, `allowsFullHeightLayout`, `titlebarSeparatorStyle`, `minimumThickness`, `maximumThickness`, `canCollapse`, `canCollapseFromWindowResize`, `holdingPriority`, animated `isCollapsed`, `isSpringLoaded`, `behavior`, `automaticallyAdjustsSafeAreaInsets`, `addTopAlignedAccessoryViewController(_:)`, `addBottomAlignedAccessoryViewController(_:)`; `NSSplitViewItemAccessoryViewController.automaticallyAppliesContentInsets`, `isHidden`, `preferredScrollEdgeEffectStyle` (`.hard`, `.automatic`, `.soft`); `NSTitlebarAccessoryViewController.preferredScrollEdgeEffectStyle` | 10.11 to 11.0; accessories and `automaticallyAdjustsSafeAreaInsets` 26.0; scroll edge styles 26.1 | 2.9.8, 2.9.10, 2.9.12, 3.3.3 |
 | Glass | `NSGlassEffectView` (`contentView`, `cornerRadius`, `style` `.regular` and `.clear`, `tintColor` read only to assert nil, `effectIsInteractive`); `NSGlassEffectContainerView()` with `spacing` and `contentView`; `NSButton.bezelStyle = .glass`, `borderShape` (`.capsule`, `.circle`), `controlSize` (`.large`, `.extraLarge`, `.small`, `.mini`), `tintProminence` (`.primary`, `.secondary`, `.none`), `bezelColor`, `contentTintColor`, `hasDestructiveAction`, `isBordered`, `setButtonType(.radio)`; `NSSegmentedControl.role = .tabs`, `segmentStyle`, `borderShape`; `NSSlider.tintProminence`; `NSSearchField.borderShape` | 26.0; `effectIsInteractive` and `NSSegmentedControl.role` 27.0 | 2.9.2, 2.9.7, [C35], [C51], [C55], [C60], [C62] |
 | Corners | overriding the get-only `NSView.cornerConfiguration` with `NSViewCornerConfiguration.corners(topLeftRadius:topRightRadius:bottomLeftRadius:bottomRightRadius:)`, `.capsule`, `.uniformCorners(radius:)`; `NSViewCornerRadius.fixed(_:)`, `.containerConcentric`, `.containerConcentric(_:)`; `effectiveCornerRadii` (`NSViewCornerRadii.bottomRight`); `viewDidChangeEffectiveCornerRadii()`; `invalidateCornerConfiguration()`; `CALayer.cornerCurve = .continuous` | 27.0; `cornerCurve` 10.15 | 2.4, 2.9.6, [C30] |
