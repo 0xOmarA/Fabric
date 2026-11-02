@@ -1069,3 +1069,22 @@
 /* The transcript's glass capsule above the composer when new messages are below the visible part (ChatKit's "%lu New Messages"). */
 /* @args count:int */
 "designNewMessagesCount" = "%1$d New Messages";
+
+/* The label of a local notice band in the transcript (DESIGN.md C47), after the eye symbol: the notice is on this Mac only. */
+"designOnlyVisibleToYou" = "Only visible to you";
+
+/* The accessibility label of a skeleton while its content loads (DESIGN.md C38). */
+"designLoading" = "Loading";
+
+/* The small button of an inline error line that repeats what failed (DESIGN.md 2.11, C69). */
+"designTryAgain" = "Try Again";
+
+/* The toast after Copy Link or Copy Link to Conversation (DESIGN.md C70). */
+"designToastLinkCopied" = "Link copied";
+
+/* The toast after a code block's copy button (DESIGN.md C70). */
+"designToastCopied" = "Copied";
+
+/* The toast after Forward… to another conversation, naming the destination (DESIGN.md C70). */
+/* @args destination:text */
+"designToastForwarded" = "Forwarded to %1$@";
