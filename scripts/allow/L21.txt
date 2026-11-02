@@ -3,8 +3,6 @@
 Sources/FabricTestScratchTesting/ReportRun.swift:ReportFigure  # opt-in report suite: the .reportRun trait runs *ReportTests only under scripts/test.sh report
 Tests/FabricAccountTests/KeychainSuiteTests.swift:KeychainSuiteTests  # opt-in keychain suite (scripts/test.sh keychain)
 Tests/FabricIntegrationTests/Crash/Support/ParityChild.swift:childRunsItsWorkloadUntilItsParentKillsIt  # child-process entry: runs only inside the child its parent test starts
-Tests/FabricIntegrationTests/Presentation/Support/PresentationChild.swift:childRunsUntilItsCrashPointKillsIt  # child-process entry: runs only inside the child its parent test starts
-Tests/FabricNotifyTests/Support/LedgerChild.swift:childRunsUntilItsCrashPointKillsIt  # child-process entry: runs only inside the child its parent test starts
 Tests/FabricPlatformTests/Support/PlatformChildProcess.swift:childEchoesTheSignalsItReceives  # child-process entry: runs only inside the child its parent test starts
 Tests/FabricPlatformTests/Support/PlatformChildProcess.swift:childLogsAndExportsItsOwnEntries  # child-process entry: runs only inside the child its parent test starts
 Tests/FabricRuntimeTests/CryptoState/EISchemaFixtureTests.swift:missingEIFixturesAreGeneratedOnRequest  # generator the owner runs by hand to write missing fixtures; no gating test

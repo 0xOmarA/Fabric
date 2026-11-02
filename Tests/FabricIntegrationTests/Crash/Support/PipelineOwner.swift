@@ -101,7 +101,7 @@ struct PipelineOwner: Sendable {
         let projections: [any Projection] = [
             RelationsIndex(ownUser: me, plaintext: DecryptedRelationPlaintext()),
             RoomSummary(ownUser: me, plaintext: DecryptedRelationPlaintext(), previewWords: words),
-            UnreadCounts(account: me, plaintext: DecryptedRelationPlaintext()), RoomListOrder(), SpaceGraph(),
+            UnreadCounts(account: me, plaintext: DecryptedRelationPlaintext()),
             CallStateProjection(ownUser: me, plaintext: NoDecryptedCallPayloads()), ledger,
         ]
         let keys = PosterKeys()

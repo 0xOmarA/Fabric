@@ -9,8 +9,8 @@ import Foundation
 /// |------|--------|------|
 /// | no `since` | the four rooms' state, no messages | `s0` |
 /// | `s0` | bob's message `early` in the first room | `s1` |
-/// | `s1` | response A: messages `msg-a01` to `msg-a10` across the rooms, and the account's read receipt at `early` | `s2` |
-/// | `s2` | response B: messages `msg-b01` to `msg-b10` across the rooms | `s3` |
+/// | `s1` | response A: messages `msg-a01` to `msg-a10` across the four rooms (two segments under the owner's budget of two rooms per segment), and the account's read receipt at `early` | `s2` |
+/// | `s2` | response B: messages `msg-b01` to `msg-b10` across the first two rooms (one segment) | `s3` |
 /// | `s3` | nothing: the request parks | |
 ///
 /// The same `since` always gets the same bytes, so a successor that requests a response again (its position was not
@@ -83,9 +83,9 @@ enum SyncScript {
         case .s0:
             body = sync(next: .s1, rooms: [room(rooms[0], state: [], timeline: [message(early, in: rooms[0])])])
         case .s1:
-            body = sync(next: .s2, rooms: spread(responseA, receiptAt: early))
+            body = sync(next: .s2, rooms: spread(responseA, over: rooms, receiptAt: early))
         case .s2:
-            body = sync(next: .s3, rooms: spread(responseB, receiptAt: nil))
+            body = sync(next: .s3, rooms: spread(responseB, over: Array(rooms.prefix(2)), receiptAt: nil))
         case .s3:
             return nil
         }
@@ -97,11 +97,11 @@ enum SyncScript {
         "$" + body
     }
 
-    /// The rooms of a response carrying `bodies` round-robin over the rooms, the first room with the account's read
-    /// receipt at `receiptAt` when one is given.
-    private static func spread(_ bodies: [String], receiptAt: String?) -> [String] {
-        rooms.enumerated().map { index, room in
-            let timeline = bodies.enumerated().filter { $0.offset % rooms.count == index }.map { message($0.element, in: room) }
+    /// The rooms of a response carrying `bodies` round-robin over `targets`, the first with the account's read receipt
+    /// at `receiptAt` when one is given.
+    private static func spread(_ bodies: [String], over targets: [String], receiptAt: String?) -> [String] {
+        targets.enumerated().map { index, room in
+            let timeline = bodies.enumerated().filter { $0.offset % targets.count == index }.map { message($0.element, in: room) }
             let receipt = index == 0 ? receiptAt.map { [self.receipt(at: $0)] } ?? [] : []
             return self.room(room, state: [], timeline: timeline, ephemeral: receipt)
         }

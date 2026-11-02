@@ -14,7 +14,7 @@ import Testing
 @Suite(.scratchDirectory)
 struct NotificationCrashMatrixTests {
     /// An owner applies response A (ten messages in four rooms and the account's receipt at an earlier, delivered
-    /// message) segment by segment, runs a regular pass, applies response B (ten more) and yields with its last pass,
+    /// message) in two segments, runs a regular pass, applies response B (ten more) and yields with its last pass,
     /// called directly. Killed at every sync point, every store commit, every `notify.*` point of the passes
     /// (`afterDecisionBeforeAdd`, `afterRemoveBeforePassEnd`, `afterAddBeforeRecord(k)`, `midLastPass`) and after
     /// every add the center recorded (`center.afterAdd`), and again at the successor's first boundary of the same name,
@@ -35,7 +35,7 @@ struct NotificationCrashMatrixTests {
         #expect(Self.reaches(of: "notify.afterRemoveBeforePassEnd", in: report) == 2)
         #expect(Self.reaches(of: "notify.midLastPass", in: report) == 1)
         #expect(Self.reaches(of: "sync.afterCommitBeforePublish", in: report) == 2)
-        #expect(Self.reaches(of: "sync.afterSegment", in: report) >= 4)
+        #expect(Self.reaches(of: "sync.afterSegment", in: report) == 3)
         #expect(report.cases.count > report.boundaries.count)
     }
 

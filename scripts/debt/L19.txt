@@ -263,9 +263,6 @@ Tests/FabricSystemTests/PN/CatchUpSystemTests.swift:eventually#2  # S-CATCHUP: e
 Tests/FabricSystemTests/PN/CatchUpSystemTests.swift:eventually#3  # S-CATCHUP: eventually poll
 Tests/FabricSystemTests/PN/DecryptionNotificationSystemTests.swift:eventually-finds#1  # S-CATCHUP: eventuallyFinds poll
 Tests/FabricSystemTests/PN/FocusReceiptSystemTests.swift:eventually#1  # S-IDLE-RESIDUE: eventually poll
-Tests/FabricSystemTests/PN/HandoverNotificationSystemTests.swift:eventually#1  # CR-NOTIFY: eventually poll
-Tests/FabricSystemTests/PN/HandoverNotificationSystemTests.swift:eventually#2  # CR-NOTIFY: eventually poll
-Tests/FabricSystemTests/PN/HandoverNotificationSystemTests.swift:eventually#3  # CR-NOTIFY: eventually poll
 Tests/FabricSystemTests/PN/HealthSystemTests.swift:eventually#1  # S-IDLE-RESIDUE: eventually poll
 Tests/FabricSystemTests/PN/HealthSystemTests.swift:eventually#2  # S-IDLE-RESIDUE: eventually poll
 Tests/FabricSystemTests/PN/HealthSystemTests.swift:eventually-finds#1  # S-IDLE-RESIDUE: eventuallyFinds poll
