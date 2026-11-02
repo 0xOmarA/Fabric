@@ -47,6 +47,8 @@ package final class ProfileSettings {
     private var storedEditability = ProfileEditability.unknown
     /// The own display name the stored member events last stated, to tell a rename from elsewhere.
     private var memberName: StoredMemberName?
+    /// Counts for tests and diagnostics.
+    package private(set) var statistics = ProfileSettingsStatistics()
 
     /// The backend over `parts`.
     package init(parts: ProfileParts) {
@@ -109,12 +111,16 @@ package final class ProfileSettings {
         changed()
     }
 
-    /// Starts following the account's own member events: a commit that changes the name they state reads the profile
-    /// again. It subscribes before its first read, so a change between the two is never missed.
+    /// Reads the profile and starts following the account's own member events: a commit that changes the name they
+    /// state reads the profile again. It subscribes, then notes the stored name, then reads the profile, in that order:
+    /// a rename committed before the stored name was noted is in the profile read after it (the server held the new
+    /// name before its member event was synced), and one committed later wakes the follower with a name that differs,
+    /// so neither is missed.
     package func startFollowing() {
         let subscription = parts.feed.subscribe([.membership])
         tasks.spawn { [weak self] in
             await self?.noteMemberName()
+            await self?.refresh()
             for await _ in subscription.wakeups {
                 _ = subscription.drain()
                 await self?.memberEventsChanged()
@@ -250,7 +256,15 @@ package final class ProfileSettings {
         }
         memberName = now
         await refresh()
+        statistics.renamesFollowed += 1
     }
+}
+
+/// Counts of one account's own profile backend.
+nonisolated package struct ProfileSettingsStatistics: Sendable, Equatable {
+    /// Changes of the name the own stored member events state that the profile followed with a read, counted once
+    /// the read ended.
+    package var renamesFollowed = 0
 }
 
 /// What `ProfileSettings` works with.

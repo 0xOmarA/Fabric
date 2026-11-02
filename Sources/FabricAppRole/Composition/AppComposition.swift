@@ -300,7 +300,9 @@ package final class AppComposition {
             estimate: ServerClockEstimate(time: environment.time), time: environment.time)
         let reauthentication = ReauthenticationParts(flows: flows, authenticator: authenticator, registry: process.registry)
         sessionParts = SessionParts(
-            settings: SettingsContext(environment: environment, preferences: process.preferences, agent: agent, scheduler: window.scheduler, discovery: flows),
+            settings: SettingsContext(
+                environment: environment, preferences: process.preferences, agent: agent, scheduler: window.scheduler, discovery: flows,
+                timeZone: parts.timeZone),
             health: HealthInputs(
                 board: environment.board, registry: process.registry, credentials: environment.credentials, signals: process.signals,
                 restrictions: process.restrictions, journal: process.runtime.journal, preferences: process.preferences, agent: agent,

@@ -38,13 +38,15 @@ package struct InterfaceParts {
     package let calls: any CallMediaMaking
     /// Opens the System Settings panes the banners' and the Settings panes' fixes name.
     package let systemSettings: any SystemSettingsOpening
+    /// The Mac's time zone and its changes, which Settings' own profile keeps a shared `m.tz` current from.
+    package let timeZone: SystemTimeZone
 
     /// Parts from their values.
     package init(
         frames: any FrameSourceMaking, presentation: SurfacePresentation, exporter: any LogExporting, chooser: any FileChoosing,
         activator: any ApplicationActivating, recording: any LaunchRecording, clock: any InstantClock, locale: Locale,
         webSessions: any WebAuthSessionStarting, prompts: any WindowPrompting, preferences: any WindowPreferences,
-        calls: any CallMediaMaking, systemSettings: any SystemSettingsOpening
+        calls: any CallMediaMaking, systemSettings: any SystemSettingsOpening, timeZone: SystemTimeZone
     ) {
         self.frames = frames
         self.presentation = presentation
@@ -59,6 +61,7 @@ package struct InterfaceParts {
         self.preferences = preferences
         self.calls = calls
         self.systemSettings = systemSettings
+        self.timeZone = timeZone
     }
 
     /// Whether call windows and ring panels go on screen.
@@ -76,7 +79,8 @@ package struct InterfaceParts {
             frames: frames, presentation: .onScreen, exporter: PlatformLogExporter(), chooser: PanelFileChooser(),
             activator: SystemActivation(), recording: recording, clock: SystemInstantClock(), locale: .autoupdatingCurrent,
             webSessions: SystemWebAuthSessionStarter(), prompts: SheetPrompts(), preferences: DefaultsWindowPreferences(defaults: .standard),
-            calls: WebRTCMedia(time: .system), systemSettings: WorkspaceSettingsOpener())
+            calls: WebRTCMedia(time: .system), systemSettings: WorkspaceSettingsOpener(),
+            timeZone: .system)
     }
 }
 

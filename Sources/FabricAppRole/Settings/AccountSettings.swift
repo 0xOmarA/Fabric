@@ -37,6 +37,8 @@ package final class AccountSettings {
     package var dismissStage: (UIAStageModel) -> Void = { _ in }
     /// The own profile's backend, once asked for.
     private var profileModel: ProfileSettings?
+    /// The own profile's wait for the Mac's time zone changes, once the profile was asked for.
+    private var timeZoneChanges: SystemTimeZoneChanges?
     /// The sessions pane's model, once shown.
     private var sessionsModel: SessionsModel?
     /// The security pane's overview, once shown.
@@ -100,7 +102,8 @@ package final class AccountSettings {
     }
 
     /// Settings › Accounts' own profile (display name, photo, "Share my time zone"), for W14.9's Accounts form: read the
-    /// first time it is asked for, following the account's own member events and the Mac's time zone from then on.
+    /// first time it is asked for, following the account's own member events and the Mac's time zone (the context's
+    /// `timeZone`) from then on.
     package var profile: ProfileSettings {
         if let profileModel {
             return profileModel
@@ -108,20 +111,28 @@ package final class AccountSettings {
         let model = ProfileSettings.composed(
             owner: surface.owner, readers: surface.readers, feed: surface.feed, sender: context.environment.network.sender, account: surface.key,
             access: surface.account.access, user: surface.account.userId, homeserver: surface.account.homeserver, staging: context.environment.paths.account(surface.key).staging,
-            zone: { TimeZone.autoupdatingCurrent })
+            zone: context.timeZone.current)
         profileModel = model
         model.startFollowing()
         followSystemTimeZone(of: model)
-        tasks.spawn { await model.refresh() }
         return model
     }
 
-    /// Keeps a shared time zone current: every change of the Mac's time zone is told to `model`.
+    /// Whether the own profile waits for the Mac's next time zone change now (tests and diagnostics: a change posted
+    /// before the wait registered is one the profile never hears of).
+    package var followsSystemTimeZone: Bool {
+        timeZoneChanges?.isObserving ?? false
+    }
+
+    /// Keeps a shared time zone current: every change of the Mac's time zone, as the context's center posts it, is told
+    /// to `model`.
     private func followSystemTimeZone(of model: ProfileSettings) {
-        let changes = SystemTimeZoneChanges(center: .default)
-        tasks.spawn { [weak model] in
+        let changes = SystemTimeZoneChanges(center: context.timeZone.center)
+        timeZoneChanges = changes
+        tasks.spawn { [weak self, weak model] in
             while case .changed = await changes.next() {
                 _ = await model?.systemTimeZoneChanged()
+                self?.statistics.timeZoneChanges += 1
             }
         }
     }
@@ -301,14 +312,20 @@ package struct SettingsContext {
     package let scheduler: any FrameScheduling
     /// Discovers a homeserver's sign-in methods.
     package let discovery: SignInFlows
+    /// The Mac's time zone and its changes, which the own profile's shared `m.tz` follows.
+    package let timeZone: SystemTimeZone
 
     /// The parts of their values.
-    package init(environment: RuntimeEnvironment, preferences: DevicePreferences, agent: AgentStatusBoard, scheduler: any FrameScheduling, discovery: SignInFlows) {
+    package init(
+        environment: RuntimeEnvironment, preferences: DevicePreferences, agent: AgentStatusBoard, scheduler: any FrameScheduling, discovery: SignInFlows,
+        timeZone: SystemTimeZone
+    ) {
         self.environment = environment
         self.preferences = preferences
         self.agent = agent
         self.scheduler = scheduler
         self.discovery = discovery
+        self.timeZone = timeZone
     }
 }
 
@@ -318,6 +335,8 @@ nonisolated package struct AccountSettingsStatistics: Sendable, Equatable {
     package var notificationReads = 0
     /// Times the authentication sheet was shown.
     package var stagesShown = 0
+    /// Changes of the Mac's time zone the own profile was told of and finished handling.
+    package var timeZoneChanges = 0
 }
 
 /// One wakeup stream several tasks notify: a wakeup while one is pending coalesces with it.

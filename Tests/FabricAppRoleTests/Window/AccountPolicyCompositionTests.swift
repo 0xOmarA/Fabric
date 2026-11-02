@@ -3,8 +3,10 @@ import FabricAccount
 import FabricAppRole
 import FabricCore
 import FabricPresentation
+import FabricProtocol
 import FabricRuntime
 import FabricStore
+import FabricSync
 import FabricTestScratch
 import FabricTestScratchTesting
 import Foundation
@@ -191,6 +193,62 @@ struct AccountPolicyCompositionTests {
         #expect(puts == [#"{"m.tz":"Asia/Tokyo"}"#])
     }
 
+    /// Settings' profile follows the account's own member events (R094): a commit that renames the user's member event
+    /// (another device renamed the user) makes the composed profile read `GET /profile/{user}` again, once, and show
+    /// the server's new name.
+    @Test func settingsProfileIsReadAgainWhenACommitRenamesTheOwnMemberEvent() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        await open.waitUntilOwned()
+        let transport = open.scene.transport
+        Self.answerLegacyFacts(transport, capabilities: "{}")
+        transport.answer(.get, Self.profilePath, status: 200, body: #"{"displayname":"Before"}"#)
+        let profile = open.session.settings.profile
+        await open.scene.settle { profile.profile == Self.named("Before") }
+        let readsBefore = transport.count(.get, Self.profilePath)
+        transport.answer(.get, Self.profilePath, status: 200, body: #"{"displayname":"Renamed elsewhere"}"#)
+
+        // Act
+        try await Self.renameOwnMemberEvent(of: open, to: "Renamed elsewhere")
+        await open.scene.settle { profile.statistics.renamesFollowed == 1 }
+        let readsAfter = transport.count(.get, Self.profilePath)
+        let shown = profile.profile
+        await open.close()
+
+        // Assert
+        #expect(readsBefore == 1)
+        #expect(readsAfter == 2)
+        #expect(shown == Self.named("Renamed elsewhere"))
+    }
+
+    /// Settings' profile keeps a shared time zone current through the composition (owner decision 7): the Mac moving
+    /// from Berlin, the zone the profile shares, to Tokyo reaches the composed profile from the window's time zone
+    /// parts, which writes `m.tz` once; the profile's first read, with the Mac still in the shared zone, wrote nothing.
+    @Test func macTimeZoneChangeWritesTheSharedTimeZoneThroughTheComposedSettings() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        await open.waitUntilOwned()
+        let transport = open.scene.transport
+        Self.answerLegacyFacts(transport, capabilities: "{}")
+        transport.answer(.get, Self.profilePath, status: 200, body: #"{"m.tz":"Europe/Berlin"}"#)
+        transport.answer(.put, Self.profilePath + "/m.tz", status: 200, body: "{}")
+        let settings = open.session.settings
+        let profile = settings.profile
+        await open.scene.settle { profile.timeZoneSharing == .on(AppScene.berlin) && settings.followsSystemTimeZone }
+        let writesBefore = transport.count(.put, Self.profilePath + "/m.tz")
+        let tokyo = try #require(TimeZone(identifier: "Asia/Tokyo"))
+
+        // Act
+        open.scene.macZone.move(to: tokyo)
+        await open.scene.settle { settings.statistics.timeZoneChanges == 1 }
+        let puts = transport.requests(.put, Self.profilePath + "/m.tz").map { String(decoding: $0.body, as: UTF8.self) }
+        await open.close()
+
+        // Assert
+        #expect(writesBefore == 0)
+        #expect(puts == [#"{"m.tz":"Asia/Tokyo"}"#])
+    }
+
     /// A person's shared time zone is read for their details on a server that advertises v1.16, the version that defines
     /// `m.tz`.
     @Test func sharedTimeZoneIsReadOnAVersionOneSixteenServer() async throws {
@@ -231,6 +289,31 @@ struct AccountPolicyCompositionTests {
         // Assert
         #expect(lookup == .beforeProfileFields)
         #expect(reads == 0)
+    }
+
+    /// The own profile loaded with the display name `name` and nothing else.
+    static func named(_ name: String) -> OwnProfileState {
+        .loaded(OwnProfile(displayName: name, avatar: nil, timeZone: .notShared))
+    }
+
+    /// Renames the user's member event in the window's first room to `name` in one commit of the owning runtime's
+    /// writer, as the sync of another device's rename stores it, so the window's feed carries the membership change.
+    static func renameOwnMemberEvent(of open: OpenWindow, to name: String) async throws {
+        let owner = try #require(await open.composition.process?.runtime.coordinator.runtime(of: open.account.key))
+        let room = open.rooms[0]
+        let member = try AppScene.event(
+            #"{"event_id":"$own-renamed","type":"m.room.member","state_key":"\#(AppScene.me.rawValue)","sender":"\#(AppScene.me.rawValue)","origin_server_ts":1700000500000,"content":{"membership":"join","displayname":"\#(name)"}}"#,
+            in: room)
+        let delta = RoomDelta(
+            room: room, section: .join, state: .after(StateBlock(events: [member]), scope: .delta),
+            timeline: TimelineBatch(events: [], limited: .notLimited, prevBatch: nil, requestedLimit: try TimelineLimit(20)), receipts: [],
+            accountData: [], hints: .none)
+        let ingest = RoomStateIngest(account: AppScene.me)
+        _ = try await owner.writer.write(.commandImport(TraceID.random()), context: AppScene.context) { txn throws(StoreFailure) in
+            _ = try txn.isolated(.room(room)) { txn throws(StoreFailure) in
+                try ingest.apply(delta, from: .stream(.incremental(.unobserved)), in: &txn)
+            }
+        }
     }
 
     /// Stored facts of a legacy server advertising `versions`.

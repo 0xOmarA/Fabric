@@ -1,6 +1,34 @@
 internal import FabricCore
-internal import Foundation
+package import Foundation
 internal import Synchronization
+
+/// The Mac's time zone and where its changes are posted, as the composition hands them to Settings' own profile: the
+/// running app reads `TimeZone.autoupdatingCurrent` and the default center, and a composition test injects a zone it
+/// sets and a private center it posts `NSSystemTimeZoneDidChange` to, so the follow of a shared `m.tz` (owner
+/// decision 7) runs through the composed window without touching the Mac's settings.
+///
+/// ```swift
+/// let zone = SystemTimeZone.system
+/// let changes = SystemTimeZoneChanges(center: zone.center)
+/// while case .changed = await changes.next() { print(zone.current().identifier) }
+/// ```
+nonisolated package struct SystemTimeZone: Sendable {
+    /// The center `NSSystemTimeZoneDidChange` is posted to.
+    package let center: NotificationCenter
+    /// The Mac's time zone now.
+    package let current: @Sendable () -> TimeZone
+
+    /// The zone `current` reads, its changes posted to `center`.
+    package init(center: NotificationCenter, current: @escaping @Sendable () -> TimeZone) {
+        self.center = center
+        self.current = current
+    }
+
+    /// The Mac's own: the zone the system sets now and the default center the system posts its changes to.
+    package static var system: SystemTimeZone {
+        SystemTimeZone(center: .default, current: { TimeZone.autoupdatingCurrent })
+    }
+}
 
 /// The Mac's time zone changes (`NSSystemTimeZoneDidChange`), waited for one at a time: each wait registers an observer,
 /// is declared external (backbone 3.7: the wake comes from the system, not from a tracked task) and removes the observer
