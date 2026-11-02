@@ -172,9 +172,9 @@ struct ArrivalJournalLedgerTests {
         #expect(rows.allSatisfy { !$0.flags.contains(.highlightPending) })
     }
 
-    /// A journal whose switch starts at `state`, its rows dated by a clock that has observed nothing.
+    /// A journal whose switch starts at `state`, its rows dated by a clock that knows the homeserver's time.
     static func journal(_ state: ArrivalRecordingState) -> ArrivalJournal {
-        ArrivalJournal(recording: ArrivalRecording(state), clock: ObservedHomeserverClock(continuous: ContinuousClock()))
+        ArrivalJournal(recording: ArrivalRecording(state), clock: KnownServerClock())
     }
 
     /// Every row of `fixture`'s journal, oldest first.

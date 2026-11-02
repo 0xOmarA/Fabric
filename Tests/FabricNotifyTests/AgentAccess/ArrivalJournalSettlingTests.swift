@@ -22,7 +22,7 @@ struct ArrivalJournalSettlingTests {
     func journalSettlesBeforeCursorsPass(seed: UInt64) async throws {
         // Arrange
         var generator = SeededGenerator(seed: seed)
-        let journal = ArrivalJournal(recording: ArrivalRecording(.recording), clock: ObservedHomeserverClock(continuous: ContinuousClock()))
+        let journal = ArrivalJournal(recording: ArrivalRecording(.recording), clock: KnownServerClock())
         let fixture = try await LedgerFixture.make()
         var reader = SettlingReader()
         var placed: [EventNid] = []

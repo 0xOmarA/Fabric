@@ -158,6 +158,7 @@ extension LedgerOrigin {
     }
 }
 
+/// A direct-chat lookup read for an invitation into a room the lookup itself may find (agent access 8.2 `first_contact`).
 extension DirectRoomLookup {
     /// The lookup with `room` itself not counted as an existing chat.
     func excluding(_ room: RoomId) -> DirectRoomLookup {
