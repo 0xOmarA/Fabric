@@ -1,4 +1,5 @@
 package import FabricAPI
+package import FabricAccount
 package import FabricCore
 
 /// The sign-in methods a homeserver offers, worked out once from its discovery profile (ES 1.4.3), so the sheet
@@ -22,6 +23,11 @@ nonisolated package struct SignInOptions: Sendable, Equatable {
     package let password: Bool
     /// The single sign-on choices of `m.login.sso`, in server order; empty when it is not offered.
     package let singleSignOn: [SingleSignOnChoice]
+    /// Whether the server takes a code generated on another signed-in device: its `m.login.token` flow says
+    /// `get_login_token: true` (`login.yaml`, `login_token.yaml`), so a client that is not signed in can tell the server
+    /// supports `POST /login/get_token`, and no flow carries `oauth_aware_preferred: true`, since an OAuth 2.0 aware
+    /// client then takes only the OAuth path (v1.18, EI S14); without it no code is ever sent.
+    package let acceptsSignInCode: Bool
     /// The OAuth authorisation server, when the homeserver delegates to one.
     package let oauth: OAuthOffer?
     /// How the sheet offers to create an account; absent when it offers no way.
@@ -30,6 +36,14 @@ nonisolated package struct SignInOptions: Sendable, Equatable {
     /// later (EI 1.36). Discovery cannot tell whether the server registers guests, so a refusal ends as
     /// `methodNotOffered`.
     package let guest: Bool
+    /// "Forgot Password?" (decision 15's gating fact, DESIGN 3.22): what the reset probe found. A page without the
+    /// password method has none (an OAuth-only server resets at its authorisation server), and is never probed; a
+    /// page with it waits for the probe (`checking`) until `SignInModel` applies the answer.
+    package let passwordReset: PasswordResetAvailability
+    /// The hosts a validation code may go to (EI 1.34): the homeserver, the identity server its `.well-known`
+    /// declares and its authorisation server. The reset offer the probe's answer makes and the registration form's
+    /// phone stage both submit codes only to these.
+    package let validationHosts: ValidationHosts
 
     /// The methods `profile` offers.
     package init(_ profile: HomeserverProfile) {
@@ -46,7 +60,44 @@ nonisolated package struct SignInOptions: Sendable, Equatable {
         }
         password = methods.password
         singleSignOn = methods.singleSignOn
+        acceptsSignInCode = methods.signInCode
         accountCreation = AccountCreationRoute(oauth: oauth, password: methods.password)
+        passwordReset = password ? .checking : .notOffered
+        validationHosts = ValidationHosts(profile)
+    }
+
+    /// The same methods with the reset as `availability` says.
+    private init(_ options: SignInOptions, passwordReset availability: PasswordResetAvailability) {
+        homeserver = options.homeserver
+        password = options.password
+        singleSignOn = options.singleSignOn
+        acceptsSignInCode = options.acceptsSignInCode
+        oauth = options.oauth
+        accountCreation = options.accountCreation
+        guest = options.guest
+        validationHosts = options.validationHosts
+        passwordReset = availability
+    }
+
+    /// Whether the methods page sends the reset probe: it shows the password method, whose password the reset
+    /// changes (DESIGN 3.22).
+    package var probesPasswordReset: Bool {
+        password
+    }
+
+    /// The same methods once the probe answered `answer` definitively, or with a temporary answer after which the
+    /// probe `gaveUp` (three retries) or is retried. A page without the password method keeps no link.
+    package func applying(_ answer: ResetProbeAnswer, gaveUp: Bool) -> SignInOptions {
+        guard probesPasswordReset else {
+            return self
+        }
+        let availability: PasswordResetAvailability =
+            switch answer {
+            case .offered(let media): .offered(PasswordResetOffer(hosts: validationHosts, media: media))
+            case .notOffered: .notOffered
+            case .temporary: gaveUp ? .didNotAnswer : .checking
+            }
+        return SignInOptions(self, passwordReset: availability)
     }
 
     /// Whether the connection to the homeserver is plain `http` on the local network, which the sheet warns about.
@@ -59,7 +110,7 @@ nonisolated package struct SignInOptions: Sendable, Equatable {
 
     /// Whether any way to sign in remains.
     package var offersAnything: Bool {
-        password || !singleSignOn.isEmpty || oauth != nil
+        password || !singleSignOn.isEmpty || oauth != nil || acceptsSignInCode
     }
 
     /// The controls the methods screen shows, in order: the password fields with the legacy Create Account after them,
@@ -122,34 +173,43 @@ nonisolated package enum AccountCreationRoute: Sendable, Equatable {
     }
 }
 
-/// The password and single sign-on methods of a legacy flow list.
+/// The password, single sign-on and sign-in code methods of a legacy flow list.
 nonisolated private struct LegacyMethods {
     /// Whether `m.login.password` is offered.
     let password: Bool
     /// The single sign-on choices.
     let singleSignOn: [SingleSignOnChoice]
+    /// Whether `m.login.token` is offered with `get_login_token: true` and no flow prefers OAuth.
+    let signInCode: Bool
 
     /// The legacy methods offered beside the OAuth API: those of `flows` when the server lists some, and none when its
     /// `m.login.sso` sets `oauth_aware_preferred`, because the OAuth API is then the only path offered (spec v1.18).
     init(beside flows: LoginFlows?) {
         guard let flows, !flows.prefersOAuth else {
-            self.init(password: false, singleSignOn: [])
+            self.init(password: false, singleSignOn: [], signInCode: false)
             return
         }
-        self.init(password: flows.flow(of: .password) != nil, singleSignOn: Self.singleSignOn(of: flows))
+        self.init(password: flows.flow(of: .password) != nil, singleSignOn: Self.singleSignOn(of: flows), signInCode: Self.signInCode(of: flows))
     }
 
     /// The legacy methods of a server without the OAuth API: only the single sign-on when its `m.login.sso` sets
     /// `oauth_aware_preferred` (an OAuth 2.0 aware client offers only that flow, spec v1.18), otherwise every one.
     init(alone flows: LoginFlows) {
         let password = !flows.prefersOAuth && flows.flow(of: .password) != nil
-        self.init(password: password, singleSignOn: Self.singleSignOn(of: flows))
+        self.init(password: password, singleSignOn: Self.singleSignOn(of: flows), signInCode: !flows.prefersOAuth && Self.signInCode(of: flows))
     }
 
     /// The given methods.
-    private init(password: Bool, singleSignOn: [SingleSignOnChoice]) {
+    private init(password: Bool, singleSignOn: [SingleSignOnChoice], signInCode: Bool) {
         self.password = password
         self.singleSignOn = singleSignOn
+        self.signInCode = signInCode
+    }
+
+    /// Whether `flows` lists `m.login.token` with `get_login_token: true`, the sign a client that is not signed in reads
+    /// to learn that the server issues codes through `POST /login/get_token` (`login.yaml`).
+    private static func signInCode(of flows: LoginFlows) -> Bool {
+        flows.flow(of: .token)?.getLoginToken == true
     }
 
     /// The single sign-on choices of `flows`: its named providers, or the server's own page when it names none.
@@ -202,5 +262,51 @@ nonisolated package struct OAuthOffer: Sendable, Equatable {
         self.metadata = metadata
         createsAccounts = metadata.promptValuesSupported?.contains("create") ?? false
         signsInWithAnotherDevice = metadata.deviceAuthorizationEndpoint != nil
+    }
+}
+
+/// Whether the methods page draws "Forgot Password?" (DESIGN 3.22, decision 15).
+nonisolated package enum PasswordResetAvailability: Sendable, Equatable {
+    /// No link: the page has no password method, or the probe's definitive answer found no reset.
+    case notOffered
+    /// The probe has no definitive answer yet: the link is drawn disabled with "Checking with example.org…" while
+    /// the probe is retried.
+    case checking
+    /// Three retries met temporary answers: the link stays disabled with "example.org didn't answer. Go back and
+    /// continue to try again."; the next look-up of the server probes again.
+    case didNotAnswer
+    /// The link is drawn and enabled.
+    case offered(PasswordResetOffer)
+
+    /// Whether the link waits, disabled, for the probe's answer, with "Checking with example.org…" under it: the
+    /// waiting state the registration probe (N06) shares, so the page can draw one line when both wait (DESIGN 3.22).
+    package var isChecking: Bool {
+        if case .checking = self {
+            return true
+        }
+        return false
+    }
+
+    /// The offer, when the link is enabled.
+    package var offer: PasswordResetOffer? {
+        if case .offered(let offer) = self {
+            return offer
+        }
+        return nil
+    }
+}
+
+/// The signed-out password reset a server offers.
+nonisolated package struct PasswordResetOffer: Sendable, Equatable {
+    /// The hosts a reset code may be submitted to: the homeserver, its declared identity server and its
+    /// authorisation server.
+    package let hosts: ValidationHosts
+    /// The media the server resets by, which the reset page's field follows.
+    package let media: ResetMedia
+
+    /// An offer by `media` whose codes may go to `hosts`.
+    package init(hosts: ValidationHosts, media: ResetMedia) {
+        self.hosts = hosts
+        self.media = media
     }
 }

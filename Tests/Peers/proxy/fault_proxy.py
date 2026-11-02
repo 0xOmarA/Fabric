@@ -15,9 +15,10 @@ process exits when standard input closes, so a crashed test process leaves no pr
 Host commands: open_listener, close_listener, claim_tokens, shutdown. Listener commands (each takes ``listener``):
 add_rule, remove_rule, clear_rules, set_profiles, counters, reset_counters, log, log_mark, pending, await_pending,
 await_parked, await_finished, release, advance_clock, freeze, thaw, refuse, accept, recorded, guest_strict,
-guest_upgrade, clear_guest_upgrade, guest_state, expire_access_token, expire_refresh_token, set_server_time. Commands
-run concurrently, so one test's ``await_*`` never delays another test's commands. See ``rules.py`` for rule matching
-and faults and ``guest_rules.py`` for the guest rules.
+guest_upgrade, clear_guest_upgrade, guest_state, expire_access_token, expire_refresh_token, set_server_time,
+emulate_threepid, threepid_follow_link, threepid_state. Commands run concurrently, so one test's ``await_*`` never
+delays another test's commands. See ``rules.py`` for rule matching and faults, ``guest_rules.py`` for the guest rules
+and ``threepid.py`` for the emulated password reset.
 
 **Server timers on the listener's clock.** No test waits for a timer of the server (docs/TESTING.md 2): a listener
 emulates them on its clock. ``long_poll`` (an ``open_listener`` argument) says how ``/sync`` long polls end:
@@ -68,6 +69,7 @@ from guest_rules import GuestRuleError, GuestRules, load_guest_list
 from jsonrewrite import apply_rules
 from rules import RuleError, RuleSet
 from spec_schema import SpecIndex
+from threepid import ThreepidReset
 from tokens import TokenExpiries
 
 HOP_BY_HOP = {"connection", "keep-alive", "transfer-encoding", "te", "trailer", "upgrade", "proxy-authenticate"}
@@ -191,6 +193,7 @@ class Listener:
         self.holds = {}
         self.recorded = []
         self.guests = GuestRules(host.catalog)
+        self.threepid = None
         self.black_holes = 0
         # Requests received and not yet fully written back; kept apart from the counters, which a test may reset.
         self.open = 0
@@ -376,6 +379,10 @@ class Listener:
             self.open += 1
             self.changes.notify()
             await self._gate()
+            if self.threepid is not None:
+                emulated = await self.threepid.handle(self, request, context, body)
+                if emulated is not None:
+                    return await self._write(request, entry, WritePlan(), *emulated)
             return await self._pipeline(request, context, body, entry)
         finally:
             if entry is not None:
@@ -1001,6 +1008,20 @@ class ControlLoop:
     async def cmd_thaw(self, listener, args):
         listener.thaw()
         return {}
+
+    async def cmd_emulate_threepid(self, listener, args):
+        listener.threepid = ThreepidReset(args)
+        return {}
+
+    async def cmd_threepid_follow_link(self, listener, args):
+        if listener.threepid is None:
+            raise RuleError("no threepid emulation")
+        return listener.threepid.follow_link()
+
+    async def cmd_threepid_state(self, listener, args):
+        if listener.threepid is None:
+            raise RuleError("no threepid emulation")
+        return listener.threepid.state()
 
     async def cmd_refuse(self, listener, args):
         await listener.refuse()

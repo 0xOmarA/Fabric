@@ -70,9 +70,10 @@ struct UIAPlannerTests {
         // Arrange
         let challenge = try Self.challenge("{\"session\":\"S\",\"flows\":[{\"stages\":[\"m.login.msisdn\"]}]}")
         let base = UIAContext(homeserver: try Self.homeserver(), user: .user("alice"))
+        let submitURL = try EndpointURL("https://matrix.example.org/_matrix/client/unstable/submit")
         let pending = PhoneValidation(
-            number: try PhoneNumber(country: "GB", number: "07700900123"), session: ThreePidValidation(sid: "sid1", clientSecret: "secret"),
-            sendAttempt: 1, code: .submitURL(try EndpointURL("https://matrix.example.org/_matrix/client/unstable/submit")))
+            number: try PhoneNumber(country: "GB", number: "07700900123"),
+            session: ThreePidValidation(sid: "sid1", clientSecret: "secret", submitURL: submitURL), sendAttempt: 1)
 
         // Act
         let asking = UIAPlanner.next(for: challenge, supported: .fabric, context: base.with(phone: .native))
@@ -153,7 +154,7 @@ struct UIAPlannerTests {
         let challenge = try Self.challenge("{\"session\":\"s\",\"flows\":[{\"stages\":[\"m.login.email.identity\"]}]}")
         let dummy = try Self.challenge("{\"session\":\"s\",\"flows\":[{\"stages\":[\"m.login.dummy\"]}]}")
         let user = UserIdentifier.user("alice")
-        let pending = ThreePidValidation(sid: "sid1", clientSecret: "secret")
+        let pending = ThreePidValidation(sid: "sid1", clientSecret: "secret", submitURL: nil)
 
         // Act
         let asking = UIAPlanner.next(for: challenge, supported: .fabric, context: UIAContext(homeserver: try Self.homeserver(), user: user))

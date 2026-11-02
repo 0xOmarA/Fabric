@@ -1,5 +1,7 @@
 import FabricAPI
 import FabricCore
+import FabricJSON
+import FabricTestTime
 import Testing
 
 @testable import FabricAccount
@@ -11,7 +13,8 @@ struct SignInModelTests {
     /// The account every successful scenario creates.
     private static let account = try! AccountKey("0123456789abcdef0123456789abcdef")
 
-    /// A model over `script`, creating `account` for every session, with the methods screen already shown for `profile`.
+    /// A model over `script`, creating `account` for every session, with the methods screen already shown for `profile`;
+    /// its reset probe's 5 s run on a manual clock no test moves, so the scripted probe's answer always decides.
     private static func harness(
         _ script: ScriptedSignInBackend.Script, profile: HomeserverProfile, completion: ScriptedAccountCompletion? = nil
     ) async -> SignInHarness {
@@ -19,7 +22,7 @@ struct SignInModelTests {
         script.discovery = { _ in .ready(profile) }
         let backend = ScriptedSignInBackend(script)
         let accounts = completion ?? ScriptedAccountCompletion(.success(account))
-        let model = SignInModel(backend: backend, accounts: accounts, deviceName: "Fabric on this Mac")
+        let model = SignInModel(backend: backend, accounts: accounts, deviceName: "Fabric on this Mac", time: ManualTimeSource().timeSource)
         model.submitServer("example.org")
         await model.settled()
         return SignInHarness(model: model, backend: backend, accounts: accounts)
@@ -31,13 +34,19 @@ struct SignInModelTests {
         LoginFlow(type: .sso, identityProviders: [IdentityProvider(id: "github", name: UserText("GitHub"))]),
     ])
 
+    /// The methods page of `profile` as the sheet shows it once the scripted reset probe found no reset (a page
+    /// without the password method is never probed and has none either).
+    nonisolated private static func shown(_ profile: HomeserverProfile) -> SignInOptions {
+        SignInOptions(profile).applying(.notOffered, gaveUp: false)
+    }
+
     /// A server name leads through discovery to the methods the server offers.
     @Test func serverNameShowsTheMethodsTheServerOffers() async throws {
         // Arrange
         var script = ScriptedSignInBackend.Script()
         script.discovery = { _ in .ready(Self.passwordAndSSO) }
         let backend = ScriptedSignInBackend(script)
-        let model = SignInModel(backend: backend, accounts: ScriptedAccountCompletion(.success(Self.account)), deviceName: nil)
+        let model = SignInModel(backend: backend, accounts: ScriptedAccountCompletion(.success(Self.account)), deviceName: nil, time: ManualTimeSource().timeSource)
 
         // Act
         model.submitServer("  example.org ")
@@ -45,18 +54,18 @@ struct SignInModelTests {
         let state = model.state
 
         // Assert
-        let expected = SignInOptions(Self.passwordAndSSO)
+        let expected = Self.shown(Self.passwordAndSSO)
         #expect(state == .choosing(expected, nil))
         #expect(expected.password)
         #expect(expected.singleSignOn == [.provider(id: "github", name: UserText("GitHub"))])
-        #expect(backend.calls == [.discover(.serverName(try ServerName("example.org")))])
+        #expect(backend.calls == [.discover(.serverName(try ServerName("example.org"))), .resetProbe(.failImmediately)])
     }
 
     /// An empty field is reported without any request.
     @Test func emptyServerFieldShowsTheEntryProblemWithoutARequest() {
         // Arrange
         let backend = ScriptedSignInBackend(ScriptedSignInBackend.Script())
-        let model = SignInModel(backend: backend, accounts: ScriptedAccountCompletion(.success(Self.account)), deviceName: nil)
+        let model = SignInModel(backend: backend, accounts: ScriptedAccountCompletion(.success(Self.account)), deviceName: nil, time: ManualTimeSource().timeSource)
 
         // Act
         model.submitServer("   ")
@@ -74,7 +83,7 @@ struct SignInModelTests {
             if case .url = input { .ready(Self.passwordAndSSO) } else { .prompt(.wellKnownInvalid) }
         }
         let backend = ScriptedSignInBackend(script)
-        let model = SignInModel(backend: backend, accounts: ScriptedAccountCompletion(.success(Self.account)), deviceName: nil)
+        let model = SignInModel(backend: backend, accounts: ScriptedAccountCompletion(.success(Self.account)), deviceName: nil, time: ManualTimeSource().timeSource)
         model.submitServer("example.org")
         await model.settled()
         let prompted = model.state
@@ -86,8 +95,8 @@ struct SignInModelTests {
 
         // Assert
         #expect(prompted == .confirmingServer(.wellKnownInvalid))
-        #expect(ready == .choosing(SignInOptions(Self.passwordAndSSO), nil))
-        #expect(backend.calls.last == .discover(.url(try HomeserverURL(validating: "https://matrix.example.org"))))
+        #expect(ready == .choosing(Self.shown(Self.passwordAndSSO), nil))
+        #expect(backend.calls.last { if case .discover = $0 { true } else { false } } == .discover(.url(try HomeserverURL(validating: "https://matrix.example.org"))))
     }
 
     /// A server that is not a usable homeserver returns to the field with the specific problem.
@@ -96,7 +105,8 @@ struct SignInModelTests {
         var script = ScriptedSignInBackend.Script()
         script.discovery = { _ in .failed(.unsupportedVersions(AuthFixtures.versions)) }
         let model = SignInModel(
-            backend: ScriptedSignInBackend(script), accounts: ScriptedAccountCompletion(.success(Self.account)), deviceName: nil)
+            backend: ScriptedSignInBackend(script), accounts: ScriptedAccountCompletion(.success(Self.account)), deviceName: nil,
+            time: ManualTimeSource().timeSource)
 
         // Act
         model.submitServer("example.org")
@@ -113,7 +123,8 @@ struct SignInModelTests {
         var script = ScriptedSignInBackend.Script()
         script.discovery = { _ in .ready(AuthFixtures.legacyProfile([])) }
         let model = SignInModel(
-            backend: ScriptedSignInBackend(script), accounts: ScriptedAccountCompletion(.success(Self.account)), deviceName: nil)
+            backend: ScriptedSignInBackend(script), accounts: ScriptedAccountCompletion(.success(Self.account)), deviceName: nil,
+            time: ManualTimeSource().timeSource)
 
         // Act
         model.submitServer("example.org")
@@ -143,7 +154,68 @@ struct SignInModelTests {
         // Assert
         #expect(state == .signedIn(Self.account))
         #expect(accounts.sessions == [session])
-        #expect(backend.calls.last == .password("ada"))
+        #expect(backend.calls.last == .password(.user("ada")))
+    }
+
+    /// An email address in the name field signs in with the third-party identifier of the spec's canonical form
+    /// (trimmed, case-folded), not as a user name the server can never match.
+    @Test func emailEntrySignsInWithAThirdPartyIdentifier() async {
+        // Arrange
+        let harness = await Self.harness(ScriptedSignInBackend.Script(), profile: Self.passwordAndSSO)
+
+        // Act
+        let identifiers = await Self.identifiers(sentFor: [" Ada@Example.org ", "Strauß@Example.com"], by: harness)
+
+        // Assert
+        #expect(
+            identifiers == [
+                .thirdParty(medium: "email", address: "ada@example.org", extensions: JSONObject()),
+                .thirdParty(medium: "email", address: "strauss@example.com", extensions: JSONObject()),
+            ])
+    }
+
+    /// A phone number in international form signs in as an `msisdn` third-party identifier of its digits alone,
+    /// whatever separators it was typed with; a `+` followed by too few digits or by letters stays a user name.
+    @Test func phoneEntrySignsInWithAnMsisdnIdentifier() async {
+        // Arrange
+        let harness = await Self.harness(ScriptedSignInBackend.Script(), profile: Self.passwordAndSSO)
+
+        // Act
+        let identifiers = await Self.identifiers(sentFor: ["+44 7700 900000", "+1 (555) 010-9999", "+1234567", "+44abc12345678"], by: harness)
+
+        // Assert
+        #expect(
+            identifiers == [
+                .thirdParty(medium: "msisdn", address: "447700900000", extensions: JSONObject()),
+                .thirdParty(medium: "msisdn", address: "15550109999", extensions: JSONObject()),
+                .user("+1234567"), .user("+44abc12345678"),
+            ])
+    }
+
+    /// A Matrix ID and a bare local part stay `m.id.user` identifiers, sent as typed.
+    @Test func matrixIdAndLocalpartStayUserIdentifiers() async {
+        // Arrange
+        let harness = await Self.harness(ScriptedSignInBackend.Script(), profile: Self.passwordAndSSO)
+
+        // Act
+        let identifiers = await Self.identifiers(sentFor: ["@ada:example.org", "ada", "@ada@weird:example.org"], by: harness)
+
+        // Assert
+        #expect(identifiers == [.user("@ada:example.org"), .user("ada"), .user("@ada@weird:example.org")])
+    }
+
+    /// The identifier each of `entries` was sent with, one password sign-in after another, each refused as wrong
+    /// credentials by the default script.
+    private static func identifiers(sentFor entries: [String], by harness: SignInHarness) async -> [UserIdentifier] {
+        var sent: [UserIdentifier] = []
+        for entry in entries {
+            harness.model.signIn(user: entry, password: "secret")
+            await harness.model.settled()
+            if case .password(let identifier) = harness.backend.calls.last {
+                sent.append(identifier)
+            }
+        }
+        return sent
     }
 
     /// A rejected password returns to the methods with the credentials notice, ready for another try.
@@ -160,7 +232,7 @@ struct SignInModelTests {
         let state = model.state
 
         // Assert
-        #expect(state == .choosing(SignInOptions(Self.passwordAndSSO), .wrongCredentials))
+        #expect(state == .choosing(Self.shown(Self.passwordAndSSO), .wrongCredentials))
         #expect(accounts.sessions.isEmpty)
     }
 
@@ -178,7 +250,7 @@ struct SignInModelTests {
         let state = model.state
 
         // Assert
-        #expect(state == .choosing(SignInOptions(Self.passwordAndSSO), nil))
+        #expect(state == .choosing(Self.shown(Self.passwordAndSSO), nil))
         #expect(backend.calls.last == .singleSignOn(.identityProvider("github")))
     }
 
@@ -198,7 +270,7 @@ struct SignInModelTests {
         let state = model.state
 
         // Assert
-        #expect(state == .choosing(SignInOptions(Self.passwordAndSSO), .accountNotCreated(.identifiers)))
+        #expect(state == .choosing(Self.shown(Self.passwordAndSSO), .accountNotCreated(.identifiers)))
         #expect(completion.sessions == [session])
     }
 
@@ -318,7 +390,7 @@ struct SignInModelTests {
         await model.settled()
 
         // Assert
-        #expect(model.state == .choosing(SignInOptions(Self.passwordAndSSO), nil))
+        #expect(model.state == .choosing(Self.shown(Self.passwordAndSSO), nil))
         #expect(model.discardedResults == 1)
         #expect(harness.accounts.sessions.isEmpty)
     }
@@ -333,7 +405,7 @@ struct SignInModelTests {
         let harness = await Self.harness(
             script, profile: Self.passwordAndSSO, completion: ScriptedAccountCompletion(.success(Self.account), holdingAt: hold))
         let model = harness.model
-        let options = SignInOptions(Self.passwordAndSSO)
+        let options = Self.shown(Self.passwordAndSSO)
         model.signIn(user: "ada", password: "pw")
         await model.awaitHeld(at: hold)
 
@@ -360,7 +432,8 @@ struct SignInModelTests {
             return .failed(.cancelled)
         }
         let model = SignInModel(
-            backend: ScriptedSignInBackend(script), accounts: ScriptedAccountCompletion(.success(Self.account)), deviceName: nil)
+            backend: ScriptedSignInBackend(script), accounts: ScriptedAccountCompletion(.success(Self.account)), deviceName: nil,
+            time: ManualTimeSource().timeSource)
         model.submitServer("example.org")
         await model.awaitHeld(at: release)
 
@@ -384,7 +457,7 @@ struct SignInModelTests {
 
         // Assert
         #expect(options.warnsAboutInsecureConnection)
-        #expect(!SignInOptions(Self.passwordAndSSO).warnsAboutInsecureConnection)
+        #expect(!Self.shown(Self.passwordAndSSO).warnsAboutInsecureConnection)
     }
 
     /// A server with OAuth and legacy flows beside it whose `m.login.sso` does not prefer OAuth offers the methods of both
@@ -508,7 +581,7 @@ struct SignInModelTests {
         // Assert
         #expect(signUpAfter == signUpMethods)
         #expect(legacyAfter == legacyMethods)
-        #expect(legacyForm.backend.calls.count == 1)
+        #expect(legacyForm.backend.calls == [.discover(.serverName(try ServerName("example.org"))), .resetProbe(.failImmediately)])
         #expect(legacyForm.model.state == .registrationRequested(try #require(Self.options(of: legacyMethods))))
     }
 
@@ -547,9 +620,102 @@ struct SignInModelTests {
         ssoOnly.model.requestRegistration()
 
         // Assert
-        #expect(handedOver == .registrationRequested(SignInOptions(Self.passwordAndSSO)))
-        #expect(back == .choosing(SignInOptions(Self.passwordAndSSO), nil))
+        #expect(handedOver == .registrationRequested(Self.shown(Self.passwordAndSSO)))
+        #expect(back == .choosing(Self.shown(Self.passwordAndSSO), nil))
         #expect(ssoOnly.model.state == .choosing(SignInOptions(AuthFixtures.legacyProfile([LoginFlow(type: .sso)])), nil))
+    }
+
+    /// A server whose password flow comes with an `m.login.token` flow saying `get_login_token: true` takes a code from
+    /// another device; with no token flow, or one whose flag is false or absent, the option is off and a code is never
+    /// sent. Where it is on, the pasted code is sent once, without the spaces around it, and the session becomes the account.
+    @Test func signInCodeIsOfferedOnlyWhenTheTokenFlowAdvertisesGetLoginToken() async throws {
+        // Arrange
+        let session = try AuthFixtures.session()
+        var script = ScriptedSignInBackend.Script()
+        script.loginToken = { _ in session }
+        let flows: [[LoginFlow]] = [
+            [LoginFlow(type: .password)],
+            [LoginFlow(type: .password), LoginFlow(type: .token)],
+            [LoginFlow(type: .password), LoginFlow(type: .token, getLoginToken: false)],
+            [LoginFlow(type: .password), LoginFlow(type: .token, getLoginToken: true)],
+        ]
+        var harnesses: [SignInHarness] = []
+        for list in flows {
+            harnesses.append(await Self.harness(script, profile: AuthFixtures.legacyProfile(list)))
+        }
+
+        // Act
+        for harness in harnesses {
+            harness.model.signIn(code: "  syt_code_1234 \n")
+        }
+        let offering = try #require(harnesses.last)
+        await offering.model.settled()
+        let ended = offering.model.state
+
+        // Assert
+        #expect(flows.map { SignInOptions(AuthFixtures.legacyProfile($0)).acceptsSignInCode } == [false, false, false, true])
+        #expect(harnesses.dropLast().allSatisfy { harness in !harness.backend.calls.contains { if case .loginToken = $0 { true } else { false } } })
+        #expect(harnesses.dropLast().allSatisfy { if case .choosing(_, nil) = $0.model.state { true } else { false } })
+        #expect(offering.backend.calls.filter { if case .loginToken = $0 { true } else { false } } == [.loginToken("syt_code_1234")])
+        #expect(ended == .signedIn(Self.account))
+        #expect(offering.accounts.sessions == [session])
+    }
+
+    /// A server whose single sign-on flow sets `oauth_aware_preferred: true` takes Fabric down the OAuth path only, so its
+    /// token flow's `get_login_token: true` does not offer codes and a code is never sent; the same flows without the flag
+    /// offer them.
+    @Test func signInCodeIsNotOfferedWhereAFlowPrefersOAuth() async throws {
+        // Arrange
+        let preferred = JSONObject(members: [JSONObject.Member(key: "oauth_aware_preferred", value: .bool(true))])
+        let flows: [[LoginFlow]] = [
+            [LoginFlow(type: .sso, extensions: preferred), LoginFlow(type: .token, getLoginToken: true)],
+            [LoginFlow(type: .sso), LoginFlow(type: .token, getLoginToken: true)],
+        ]
+        let harness = await Self.harness(ScriptedSignInBackend.Script(), profile: AuthFixtures.legacyProfile(flows[0]))
+
+        // Act
+        harness.model.signIn(code: "syt_code_1234")
+        let options = flows.map { SignInOptions(AuthFixtures.legacyProfile($0)).acceptsSignInCode }
+
+        // Assert
+        #expect(options == [false, true])
+        #expect(!harness.backend.calls.contains { if case .loginToken = $0 { true } else { false } })
+        #expect(harness.model.state == .choosing(SignInOptions(AuthFixtures.legacyProfile(flows[0])), nil))
+    }
+
+    /// A code the server refuses (`M_FORBIDDEN`, classified as wrong credentials) returns to the methods with the
+    /// sign-in code's own notice, not the password's.
+    @Test func refusedSignInCodeShowsTheCodeRejection() async throws {
+        // Arrange
+        var script = ScriptedSignInBackend.Script()
+        script.loginToken = { (_: String) throws(SignInFailure) -> SignedInSession in throw .wrongCredentials }
+        let profile = AuthFixtures.legacyProfile([LoginFlow(type: .token, getLoginToken: true)])
+        let harness = await Self.harness(script, profile: profile)
+
+        // Act
+        harness.model.signIn(code: "used-code")
+        await harness.model.settled()
+        let state = harness.model.state
+
+        // Assert
+        #expect(state == .choosing(SignInOptions(profile), .signInCodeRejected))
+        #expect(SignInOptions(profile).offersAnything)
+        #expect(harness.accounts.sessions.isEmpty)
+    }
+
+    /// A blank code sends nothing, even where codes are taken: the backend saw only the look-up and the page's reset
+    /// probe.
+    @Test func blankSignInCodeSendsNothing() async throws {
+        // Arrange
+        let profile = AuthFixtures.legacyProfile([LoginFlow(type: .password), LoginFlow(type: .token, getLoginToken: true)])
+        let harness = await Self.harness(ScriptedSignInBackend.Script(), profile: profile)
+
+        // Act
+        harness.model.signIn(code: " \n\t ")
+
+        // Assert
+        #expect(harness.model.state == .choosing(Self.shown(profile), nil))
+        #expect(harness.backend.calls == [.discover(.serverName(try ServerName("example.org"))), .resetProbe(.failImmediately)])
     }
 }
 
