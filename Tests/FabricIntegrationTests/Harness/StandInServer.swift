@@ -28,8 +28,20 @@ enum StandInServer {
 
     /// The shell body of a stand-in that runs `fake_tuwunel.py` answering `/versions` with `status`.
     static func answering(status: Int) -> String {
+        fakeTuwunel(arguments: "--versions-status \(status)")
+    }
+
+    /// The shell body of a stand-in that a template can be built on: `fake_tuwunel.py` answering `/versions` with 200
+    /// and registrations as tuwunel does, exiting cleanly on `SIGTERM` and journalling its launches and registrations
+    /// in `journal` beside its configuration.
+    static func registering() -> String {
+        fakeTuwunel(arguments: "--versions-status 200 --registration")
+    }
+
+    /// The shell body that runs `fake_tuwunel.py` with `arguments` and the launcher's own.
+    private static func fakeTuwunel(arguments: String) -> String {
         let environment = HarnessEnvironment.current
         let script = environment.peersDirectory.appending(path: "harness/fake_tuwunel.py").path(percentEncoded: false)
-        return "exec '\(environment.python.path(percentEncoded: false))' -u '\(script)' --versions-status \(status) \"$@\""
+        return "exec '\(environment.python.path(percentEncoded: false))' -u '\(script)' \(arguments) \"$@\""
     }
 }

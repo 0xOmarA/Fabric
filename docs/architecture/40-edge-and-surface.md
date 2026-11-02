@@ -4466,7 +4466,8 @@ time) and the template's recipe (the building server's configuration, the operat
 fields), so a new binary or recipe builds new templates and no run pays a build another run already paid
 (CR-W13-67). The template server registers the operator account first
 (`@operator:<server>`), so it is the admin and, with the admin room, a member of it, and no test's user is ever a
-server's first user; its credentials go to `operator.json` in the template's folder, written last and atomically, so
+server's first user; after its stop the builder starts and stops it once more, which flushes what tuwunel's stop left
+in RocksDB's write-ahead log into tables, so a clone does not replay that log at every start (CR-W13-67); its credentials go to `operator.json` in the template's folder, written last and atomically, so
 the manifest marks a finished template. `TemplateStore` lets one caller per key build in a process and holds an
 exclusive `flock` on `server-templates/<key>-<digest>.lock` while it checks and builds, so every process on the
 machine builds a template once; a folder without a manifest (a killed builder's) is removed and built again, and a
