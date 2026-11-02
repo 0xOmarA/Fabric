@@ -316,11 +316,187 @@ struct MarkerCommandTests {
         #expect(counts.unread == .exact(0))
     }
 
+    /// The fully-read marker and the marked-unread flag are each echoed at import and each published by one request
+    /// once the engine has nothing left to do: `/read_markers` for the marker and room account data for the flag, in
+    /// either order, and no marker intent stays behind.
+    @Test func fullyReadAndMarkedUnreadEchoLocallyAndEachSendOneRequest() async throws {
+        // Arrange
+        let harness = try await MarkerHarness.make(room: Self.room)
+        try await harness.fixture.sync(Self.room, [.message("$m1")], edges: try UnreadEdges.first())
+        try await harness.submitAndImport(SetFullyReadCommand(room: Self.room, event: try EventId("$m1")))
+        try await harness.submitAndImport(SetMarkedUnreadCommand(room: Self.room, flag: .yes))
+        let echoed = try await harness.fixture.counts(Self.room)
+
+        // Act
+        try await harness.publish()
+        let intents = try await harness.markerIntents()
+
+        // Assert
+        guard case .counted(let counts) = echoed else {
+            Issue.record("the room has no counts: \(echoed)")
+            return
+        }
+        #expect(counts.markedUnread == .yes)
+        #expect(intents.isEmpty)
+        #expect(harness.server.received.map(\.path).sorted() == [Self.readMarkersPath, Self.markedUnreadPath])
+    }
+
+    /// Opening a room whose flag was published resets it: the reset is echoed at import and written as room account
+    /// data after the flag, so the server receives the same document twice, `unread: true` then `unread: false`.
+    @Test func resetOfAPublishedMarkedRoomIsEchoedAndWrittenAfterTheFlag() async throws {
+        // Arrange
+        let harness = try await MarkerHarness.make(room: Self.room)
+        try await harness.fixture.sync(Self.room, [.message("$m1")], edges: try UnreadEdges.first())
+        try await harness.submitAndImport(SetMarkedUnreadCommand(room: Self.room, flag: .yes))
+        try await harness.publish()
+        try await harness.submitAndImport(SetMarkedUnreadCommand(room: Self.room, flag: .no))
+        let echoed = try await harness.fixture.counts(Self.room)
+
+        // Act
+        try await harness.publish()
+        let intents = try await harness.markerIntents()
+
+        // Assert
+        guard case .counted(let counts) = echoed else {
+            Issue.record("the room has no counts: \(echoed)")
+            return
+        }
+        #expect(counts.markedUnread == .no)
+        #expect(intents.isEmpty)
+        #expect(harness.server.received.map(\.path) == [Self.markedUnreadPath, Self.markedUnreadPath])
+        #expect(harness.server.accountDataWrites == [Self.markedUnread(true), Self.markedUnread(false)])
+    }
+
+    /// Marking a marked room read clears the flag with the receipt's echo and publishes both the receipt and the
+    /// reset (spec: a client marking a room read with a receipt resets the flag simultaneously).
+    @Test func markRoomReadOfAMarkedRoomSendsTheReceiptAndTheReset() async throws {
+        // Arrange
+        let harness = try await MarkerHarness.make(room: Self.room)
+        try await harness.fixture.sync(Self.room, [.message("$m1")], edges: try UnreadEdges.first())
+        try await harness.submitAndImport(SetMarkedUnreadCommand(room: Self.room, flag: .yes))
+        try await harness.publish()
+        try await harness.submitAndImport(MarkRoomReadCommand(room: Self.room, receipt: .read, evidence: ReadEvidence(userAction: .markRoomRead)))
+
+        // Act
+        try await harness.publish()
+        let counts = try await harness.fixture.counts(Self.room)
+        let intents = try await harness.markerIntents()
+
+        // Assert
+        guard case .counted(let cleared) = counts else {
+            Issue.record("the room has no counts: \(counts)")
+            return
+        }
+        #expect(cleared.markedUnread == .no)
+        #expect(intents.isEmpty)
+        #expect(harness.server.accountDataWrites == [Self.markedUnread(true), Self.markedUnread(false)])
+        #expect(
+            harness.server.received.map(\.path).sorted() == [
+                "/_matrix/client/v3/rooms/!markers:example.org/receipt/m.read/$m1", Self.markedUnreadPath, Self.markedUnreadPath,
+            ])
+    }
+
+    /// An own unthreaded receipt from another client clears the flag only locally (DC 11.3) while the server may still
+    /// say the room is marked unread, so opening the room afterwards writes the reset, once.
+    @Test func resetAfterAnOwnReceiptFromAnotherClientClearedTheFlagIsWritten() async throws {
+        // Arrange
+        let harness = try await MarkerHarness.make(room: Self.room)
+        try await harness.fixture.sync(Self.room, [.message("$m1")], edges: try UnreadEdges.first())
+        try await harness.fixture.setRoomAccountData(Self.room, type: "m.marked_unread", content: #"{"unread":true}"#)
+        try await harness.fixture.receipt(Self.room, from: UnreadFixture.me, at: try EventId("$m1"))
+        let cleared = try await harness.fixture.counts(Self.room)
+        try await harness.submitAndImport(SetMarkedUnreadCommand(room: Self.room, flag: .no))
+
+        // Act
+        try await harness.publish()
+        let intents = try await harness.markerIntents()
+
+        // Assert
+        guard case .counted(let counts) = cleared else {
+            Issue.record("the room has no counts: \(cleared)")
+            return
+        }
+        #expect(counts.markedUnread == .no)
+        #expect(intents.isEmpty)
+        #expect(harness.server.accountDataWrites == [Self.markedUnread(false)])
+    }
+
+    /// Once the reset that followed a received own receipt's local clear was written, opening the room again before
+    /// the server's document arrives queues nothing: the command's echo made the local value the account's, so the
+    /// room no longer stands as cleared only locally (DC 11.5).
+    @Test func secondOpeningAfterTheWrittenResetOfAReceivedClearQueuesNothing() async throws {
+        // Arrange
+        let harness = try await MarkerHarness.make(room: Self.room)
+        try await harness.fixture.sync(Self.room, [.message("$m1")], edges: try UnreadEdges.first())
+        try await harness.fixture.setRoomAccountData(Self.room, type: "m.marked_unread", content: #"{"unread":true}"#)
+        try await harness.fixture.receipt(Self.room, from: UnreadFixture.me, at: try EventId("$m1"))
+        try await harness.submitAndImport(SetMarkedUnreadCommand(room: Self.room, flag: .no))
+        try await harness.publish()
+
+        // Act
+        try await harness.submitAndImport(SetMarkedUnreadCommand(room: Self.room, flag: .no))
+        let intents = try await harness.markerIntents()
+
+        // Assert
+        #expect(intents.isEmpty)
+        #expect(harness.server.accountDataWrites == [Self.markedUnread(false)])
+    }
+
+    /// Opening a marked room right after marking it read, before the reset the mark-read queued is sent, joins that
+    /// live reset: two intents (the receipt and the reset) before and after the opening, and `unread: false` is written
+    /// once.
+    @Test func openingBeforeTheMarkReadResetIsSentJoinsItsLiveIntent() async throws {
+        // Arrange
+        let harness = try await MarkerHarness.make(room: Self.room)
+        try await harness.fixture.sync(Self.room, [.message("$m1")], edges: try UnreadEdges.first())
+        try await harness.submitAndImport(SetMarkedUnreadCommand(room: Self.room, flag: .yes))
+        try await harness.publish()
+        try await harness.submitAndImport(MarkRoomReadCommand(room: Self.room, receipt: .read, evidence: ReadEvidence(userAction: .markRoomRead)))
+        let afterMarkRead = try await harness.markerIntents()
+
+        // Act
+        try await harness.submitAndImport(SetMarkedUnreadCommand(room: Self.room, flag: .no))
+        let afterOpening = try await harness.markerIntents()
+        try await harness.publish()
+        let afterPublishing = try await harness.markerIntents()
+
+        // Assert
+        #expect(afterMarkRead == [.pending, .pending])
+        #expect(afterOpening == [.pending, .pending])
+        #expect(afterPublishing.isEmpty)
+        #expect(harness.server.accountDataWrites == [Self.markedUnread(true), Self.markedUnread(false)])
+    }
+
+    /// Once the reset a mark-read queued was written, opening the room before the server's echo arrives queues
+    /// nothing: the written value is the account's.
+    @Test func openingAfterTheMarkReadResetWasWrittenQueuesNothing() async throws {
+        // Arrange
+        let harness = try await MarkerHarness.make(room: Self.room)
+        try await harness.fixture.sync(Self.room, [.message("$m1")], edges: try UnreadEdges.first())
+        try await harness.submitAndImport(SetMarkedUnreadCommand(room: Self.room, flag: .yes))
+        try await harness.publish()
+        try await harness.submitAndImport(MarkRoomReadCommand(room: Self.room, receipt: .read, evidence: ReadEvidence(userAction: .markRoomRead)))
+        try await harness.publish()
+        let published = try await harness.markerIntents()
+
+        // Act
+        try await harness.submitAndImport(SetMarkedUnreadCommand(room: Self.room, flag: .no))
+        let intents = try await harness.markerIntents()
+
+        // Assert
+        #expect(published.isEmpty)
+        #expect(intents.isEmpty)
+        #expect(harness.server.accountDataWrites == [Self.markedUnread(true), Self.markedUnread(false)])
+    }
+
     /// Ten messages from another user, `$m1` to `$m10`.
     static let tenMessages: [UnreadEvent] = (1...10).map { UnreadEvent.message("$m\($0)") }
 
     /// The decoded `/read_markers` path of the room.
     static let readMarkersPath = "/_matrix/client/v3/rooms/!markers:example.org/read_markers"
+
+    /// The decoded path of the room's `m.marked_unread` account data.
+    static let markedUnreadPath = "/_matrix/client/v3/user/@me:example.org/rooms/!markers:example.org/account_data/m.marked_unread"
 
     /// The body of an `m.marked_unread` write.
     static func markedUnread(_ unread: Bool) -> JSONObject {

@@ -23,6 +23,8 @@
 #   real-kill-loop     real process kills at sampled or every crash point, timed by polling
 #   scheduler-race     the operating system's scheduling decided which writers raced
 #   redundant-long     a long-suite variant of a deleted test, covered by that test's replacement
+#   rescaled           a deterministic test rewritten at a smaller scale whose name stated the old scale: the
+#                      replacement keeps its claim and oracle (TESTING.md rule 8) under a name that states the new one
 #   dead-support       a test of support code deleted with the tests it served
 #   split              one slow test whose single body held a thread for seconds, deleted for several fast tests under
 #                      new names that together assert at least what it asserted (TESTING.md rules 6 and 8); its line
@@ -296,30 +298,30 @@ FabricSyncTests.DirectInviteAcceptTests/joinOfDirectInviteAlreadyListedQueuesNoL
 FabricSyncTests.DirectInviteAcceptTests/joinOfDirectInviteQueuesTheDirectListing | wall-clock-wait | e15803ce | replaced-by FabricSyncTests.DirectInviteAcceptTests/directInviteJoinPutsExactlyOneDirectListing
 FabricSyncTests.DirectInviteAcceptTests/joinOfOrdinaryInviteQueuesNoListing | wall-clock-wait | e15803ce | replaced-by FabricSyncTests.DirectInviteAcceptTests/ordinaryInviteJoinWritesNoDirectListing
 FabricSyncTests.EventLoaderTests/concurrentLoadsShareOneRequestAndNegativeCacheAnswers | wall-clock-wait | e15803ce | replaced-by FabricSyncTests.EventLoaderTests/loadsArrivingWhileTheRequestIsHeldJoinItAndANotFoundIsRemembered
-FabricSyncTests.MarkedUnreadSyncTests/batchWhoseServerDocumentFollowsTheOwnReceiptQueuesNoResetOnOpening | wall-clock-wait | e15803ce | pending U-SYNC-RECEIPTS-ADMIN
-FabricSyncTests.MarkedUnreadSyncTests/batchWithOnlyTheOwnReceiptQueuesTheResetOnOpening | wall-clock-wait | e15803ce | pending U-SYNC-RECEIPTS-ADMIN
-FabricSyncTests.MarkerCommandTests/fullyReadAndMarkedUnreadArePublished | wall-clock-wait | e15803ce | pending U-SYNC-RECEIPTS-ADMIN
-FabricSyncTests.MarkerCommandTests/markRoomReadOfAMarkedRoomPublishesTheReset | wall-clock-wait | e15803ce | pending U-SYNC-RECEIPTS-ADMIN
-FabricSyncTests.MarkerCommandTests/markRoomReadPublishesAtTheNewestEventOfAnyType | wall-clock-wait | e15803ce | pending U-SYNC-RECEIPTS-ADMIN
-FabricSyncTests.MarkerCommandTests/markedUnreadResetOfAMarkedRoomIsPublished | wall-clock-wait | e15803ce | pending U-SYNC-RECEIPTS-ADMIN
-FabricSyncTests.MarkerCommandTests/olderReceiptCommandNeverMovesTheOutboxBack | wall-clock-wait | e15803ce | pending U-SYNC-RECEIPTS-ADMIN
-FabricSyncTests.MarkerCommandTests/openingAfterMarkRoomReadPublishedTheResetPublishesNothingMore | wall-clock-wait | e15803ce | pending U-SYNC-RECEIPTS-ADMIN
-FabricSyncTests.MarkerCommandTests/openingAgainAfterTheResetOfAReceivedClearWasPublishedPublishesNothingMore | wall-clock-wait | e15803ce | pending U-SYNC-RECEIPTS-ADMIN
-FabricSyncTests.MarkerCommandTests/openingRightAfterMarkRoomReadOfAMarkedRoomAddsNoSecondReset | wall-clock-wait | e15803ce | pending U-SYNC-RECEIPTS-ADMIN
-FabricSyncTests.MarkerCommandTests/receiptsImportedBeforeSendingPublishOnlyTheNewest | wall-clock-wait | e15803ce | pending U-SYNC-RECEIPTS-ADMIN
-FabricSyncTests.MarkerCommandTests/resetAfterAReceivedOwnReceiptClearedTheFlagIsPublished | wall-clock-wait | e15803ce | pending U-SYNC-RECEIPTS-ADMIN
-FabricSyncTests.MigrateRoomSettingsTests/joinedSuccessorReceivesTagsRulesAndDirectEntryAsEdits | wall-clock-wait | e15803ce | pending U-SYNC-RECEIPTS-ADMIN
-FabricSyncTests.MigrateRoomSettingsTests/migrationFailsWhenTheUserIsBannedFromTheSuccessor | wall-clock-wait | e15803ce | pending U-SYNC-RECEIPTS-ADMIN
-FabricSyncTests.MigrateRoomSettingsTests/migrationGivesUpWhenTheUserNeverJoinsTheSuccessor | wall-clock-wait | e15803ce | pending U-SYNC-RECEIPTS-ADMIN
-FabricSyncTests.MigrateRoomSettingsTests/migrationWaitsForTheJoinAndRunsWhenTheStoreShowsIt | wall-clock-wait | e15803ce | pending U-SYNC-RECEIPTS-ADMIN
+FabricSyncTests.MarkedUnreadSyncTests/batchWhoseServerDocumentFollowsTheOwnReceiptQueuesNoResetOnOpening | wall-clock-wait | e15803ce | replaced-by FabricSyncTests.MarkedUnreadSyncTests/syncedBatchWhoseServerDocumentFollowsTheOwnReceiptQueuesNoResetOnOpening
+FabricSyncTests.MarkedUnreadSyncTests/batchWithOnlyTheOwnReceiptQueuesTheResetOnOpening | wall-clock-wait | e15803ce | replaced-by FabricSyncTests.MarkedUnreadSyncTests/syncedBatchWithOnlyTheOwnReceiptQueuesTheResetOnOpening
+FabricSyncTests.MarkerCommandTests/fullyReadAndMarkedUnreadArePublished | wall-clock-wait | e15803ce | replaced-by FabricSyncTests.MarkerCommandTests/fullyReadAndMarkedUnreadEchoLocallyAndEachSendOneRequest
+FabricSyncTests.MarkerCommandTests/markRoomReadOfAMarkedRoomPublishesTheReset | wall-clock-wait | e15803ce | replaced-by FabricSyncTests.MarkerCommandTests/markRoomReadOfAMarkedRoomSendsTheReceiptAndTheReset
+FabricSyncTests.MarkerCommandTests/markRoomReadPublishesAtTheNewestEventOfAnyType | wall-clock-wait | e15803ce | replaced-by FabricSyncTests.MarkerCommandTests/markRoomReadTargetsTheNewestOtherUsersEventOfAnyType
+FabricSyncTests.MarkerCommandTests/markedUnreadResetOfAMarkedRoomIsPublished | wall-clock-wait | e15803ce | replaced-by FabricSyncTests.MarkerCommandTests/resetOfAPublishedMarkedRoomIsEchoedAndWrittenAfterTheFlag
+FabricSyncTests.MarkerCommandTests/olderReceiptCommandNeverMovesTheOutboxBack | wall-clock-wait | e15803ce | replaced-by FabricSyncTests.MarkerCommandTests/olderReceiptAfterANewerOneKeepsTheNewer
+FabricSyncTests.MarkerCommandTests/openingAfterMarkRoomReadPublishedTheResetPublishesNothingMore | wall-clock-wait | e15803ce | replaced-by FabricSyncTests.MarkerCommandTests/openingAfterTheMarkReadResetWasWrittenQueuesNothing
+FabricSyncTests.MarkerCommandTests/openingAgainAfterTheResetOfAReceivedClearWasPublishedPublishesNothingMore | wall-clock-wait | e15803ce | replaced-by FabricSyncTests.MarkerCommandTests/secondOpeningAfterTheWrittenResetOfAReceivedClearQueuesNothing
+FabricSyncTests.MarkerCommandTests/openingRightAfterMarkRoomReadOfAMarkedRoomAddsNoSecondReset | wall-clock-wait | e15803ce | replaced-by FabricSyncTests.MarkerCommandTests/openingBeforeTheMarkReadResetIsSentJoinsItsLiveIntent
+FabricSyncTests.MarkerCommandTests/receiptsImportedBeforeSendingPublishOnlyTheNewest | wall-clock-wait | e15803ce | replaced-by FabricSyncTests.MarkerCommandTests/newerReceiptImportedBeforeSendingIsTheOnePublished
+FabricSyncTests.MarkerCommandTests/resetAfterAReceivedOwnReceiptClearedTheFlagIsPublished | wall-clock-wait | e15803ce | replaced-by FabricSyncTests.MarkerCommandTests/resetAfterAnOwnReceiptFromAnotherClientClearedTheFlagIsWritten
+FabricSyncTests.MigrateRoomSettingsTests/joinedSuccessorReceivesTagsRulesAndDirectEntryAsEdits | wall-clock-wait | e15803ce | replaced-by FabricSyncTests.MigrateRoomSettingsTests/joinedSuccessorGetsTagsRulesAndDirectEntryQueuedAsEdits
+FabricSyncTests.MigrateRoomSettingsTests/migrationFailsWhenTheUserIsBannedFromTheSuccessor | wall-clock-wait | e15803ce | replaced-by FabricSyncTests.MigrateRoomSettingsTests/bannedFromTheSuccessorFailsTheMigrationWithoutWaiting
+FabricSyncTests.MigrateRoomSettingsTests/migrationGivesUpWhenTheUserNeverJoinsTheSuccessor | wall-clock-wait | e15803ce | replaced-by FabricSyncTests.MigrateRoomSettingsTests/migrationRunsAtTheJoinCommitAndGivesUpAfterExactlyTheBound
+FabricSyncTests.MigrateRoomSettingsTests/migrationWaitsForTheJoinAndRunsWhenTheStoreShowsIt | wall-clock-wait | e15803ce | replaced-by FabricSyncTests.MigrateRoomSettingsTests/migrationRunsAtTheJoinCommitAndGivesUpAfterExactlyTheBound
 FabricSyncTests.OutgoingReadTests/failedItemsListOnlyItemsThatNeedTheUser | wall-clock-wait | e15803ce | replaced-by FabricSyncTests.OutgoingReadTests/refusedItemIsTheOnlyFailedItemBesideASentOne
 FabricSyncTests.OutgoingReadTests/refusedNotificationReplyIsListedAsUnsent | wall-clock-wait | e15803ce | replaced-by FabricSyncTests.OutgoingReadTests/notificationReplyTheServerRefusesIsTheOnlyUnsentResponse
-FabricSyncTests.OwnEphemeralTests/queuedPresenceChoicesPublishOnlyTheLatest | wall-clock-wait | e15803ce | pending U-SYNC-RECEIPTS-ADMIN
-FabricSyncTests.OwnEphemeralTests/queuedStartAndStopSendOnlyTheStop | wall-clock-wait | e15803ce | pending U-SYNC-RECEIPTS-ADMIN
-FabricSyncTests.OwnEphemeralTests/queuedTypingStatesForOneRoomSendOnlyTheLatest | wall-clock-wait | e15803ce | pending U-SYNC-RECEIPTS-ADMIN
-FabricSyncTests.OwnEphemeralTests/refusedTypingLeavesNoFailedRowAndTheNextStateIsSent | wall-clock-wait | e15803ce | pending U-SYNC-RECEIPTS-ADMIN
-FabricSyncTests.OwnEphemeralTests/stopArrivingWhileTheStartIsInFlightIsSentAfterIt | wall-clock-wait | e15803ce | pending U-SYNC-RECEIPTS-ADMIN
-FabricSyncTests.PaginationControllerTests/concurrentDemandsForOneGapShareOneRequest | wall-clock-wait | e15803ce | pending U-SYNC-RECEIPTS-ADMIN
+FabricSyncTests.OwnEphemeralTests/queuedPresenceChoicesPublishOnlyTheLatest | wall-clock-wait | e15803ce | replaced-by FabricSyncTests.OwnEphemeralTests/twoQueuedPresenceChoicesSendOnlyTheLatest
+FabricSyncTests.OwnEphemeralTests/queuedStartAndStopSendOnlyTheStop | wall-clock-wait | e15803ce | replaced-by FabricSyncTests.OwnEphemeralTests/queuedStartThenStopSendsOnlyTheStopWithoutATimeout
+FabricSyncTests.OwnEphemeralTests/queuedTypingStatesForOneRoomSendOnlyTheLatest | wall-clock-wait | e15803ce | replaced-by FabricSyncTests.OwnEphemeralTests/threeQueuedTypingStatesOfOneRoomSendOneRequestWithTheLatest
+FabricSyncTests.OwnEphemeralTests/refusedTypingLeavesNoFailedRowAndTheNextStateIsSent | wall-clock-wait | e15803ce | replaced-by FabricSyncTests.OwnEphemeralTests/typingRefusedForGoodLeavesNoRowAndTheNextStateIsSent
+FabricSyncTests.OwnEphemeralTests/stopArrivingWhileTheStartIsInFlightIsSentAfterIt | wall-clock-wait | e15803ce | replaced-by FabricSyncTests.OwnEphemeralTests/stopImportedWhileTheStartIsHeldIsSentRightAfterIt
+FabricSyncTests.PaginationControllerTests/concurrentDemandsForOneGapShareOneRequest | wall-clock-wait | e15803ce | replaced-by FabricSyncTests.PaginationControllerTests/twoDemandsJoinOneHeldPageRequest
 FabricSyncTests.PendingRelationTests/reactionToQueuedMessageNamesItsEventAndCountsMeanwhile | wall-clock-wait | e15803ce | replaced-by FabricSyncTests.PendingRelationTests/reactionHeldInFlightCountsAsOutgoingAndNamesTheSentMessage
 FabricSyncTests.ProcessLogTests/aRepeatedReadOfOneEntryCountsOnce | dead-support | 5c1ba9b7 | retired
 FabricSyncTests.ProcessLogTests/twoLogCallsOfTheSameTextCountTwice | wall-clock-wait | e15803ce | replaced-by FabricSyncTests.SyncEngineMalformedTimelineTests/malformedTimelineEventsReachTheObserverOncePerCommittedUnit
@@ -330,18 +332,19 @@ FabricSyncTests.QueueControlTests/redactOfSentItemQueuesRedactionOfItsEvent | wa
 FabricSyncTests.QueueControlTests/redactionAlreadyStoredByItsResponseDeletesItsRow | wall-clock-wait | e15803ce | replaced-by FabricSyncTests.QueueControlTests/redactionSyncedBeforeItsResponseIsDeletedWhenTheResponseIsRecorded
 FabricSyncTests.QueueControlTests/redactionOfSentItemIsSentOnceWithItsTransactionAndReason | wall-clock-wait | e15803ce | replaced-by FabricSyncTests.QueueControlTests/redactionOfASentItemGoesOutOnceUnderItsOwnTransaction
 FabricSyncTests.QueueControlTests/redactionWithALostResponseIsResentUnderTheSameTransaction | wall-clock-wait | e15803ce | replaced-by FabricSyncTests.QueueControlTests/lostRedactionIsResentUnderItsTransactionAfterExactlyTheBackoff
-FabricSyncTests.ReceiptTests/failedMarkerIntentDoesNotBlockNextReceipt | wall-clock-wait | e15803ce | pending U-SYNC-RECEIPTS-ADMIN
+FabricSyncTests.ReceiptTests/failedMarkerIntentDoesNotBlockNextReceipt | wall-clock-wait | e15803ce | replaced-by FabricSyncTests.ReceiptTests/refusedReceiptLeavesItsFailedRowAndTheNextMarkReadIsSent
 FabricSyncTests.ReconciliationTests/placedEventWithTheRecordedIdDeletesTheRowAndLinksTheTransaction | wall-clock-wait | e15803ce | replaced-by FabricSyncTests.ReconciliationTests/sentRowIsDeletedAndLinkedWhenSyncPlacesItsRecordedEvent
-FabricSyncTests.RoomAdminKindTests/aliasRefusedAsInUseFailsWhenItPointsAtAnotherRoom | wall-clock-wait | e15803ce | pending U-SYNC-RECEIPTS-ADMIN
-FabricSyncTests.RoomAdminKindTests/aliasRefusedAsInUseSucceedsWhenItAlreadyPointsAtTheRoom | wall-clock-wait | e15803ce | pending U-SYNC-RECEIPTS-ADMIN
-FabricSyncTests.RoomAdminKindTests/directoryVisibilityIsSentAsTheWordTheUserChose | wall-clock-wait | e15803ce | pending U-SYNC-RECEIPTS-ADMIN
-FabricSyncTests.RoomAdminKindTests/removingAnAliasNowHeldByAnotherRoomDeletesNothing | wall-clock-wait | e15803ce | pending U-SYNC-RECEIPTS-ADMIN
-FabricSyncTests.RoomAdminKindTests/removingAnAliasTheServerNoLongerHoldsSucceeds | wall-clock-wait | e15803ce | pending U-SYNC-RECEIPTS-ADMIN
-FabricSyncTests.RoomAdminKindTests/reportWithALostResponseIsSentAgainAndSucceeds | wall-clock-wait | e15803ce | pending U-SYNC-RECEIPTS-ADMIN
-FabricSyncTests.RoomAdminKindTests/thirdPartyInvitationBodyCarriesTheIdentityServerAndAddress | wall-clock-wait | e15803ce | pending U-SYNC-RECEIPTS-ADMIN
-FabricSyncTests.RoomAdminKindTests/upgradeOfARoomAnotherAdminUpgradedSucceedsWithoutJoiningTheReplacement | wall-clock-wait | e15803ce | pending U-SYNC-RECEIPTS-ADMIN
-FabricSyncTests.RoomAdminKindTests/upgradeOfTheUsersOwnWhoseReplacementWasLeftSucceeds | wall-clock-wait | e15803ce | pending U-SYNC-RECEIPTS-ADMIN
-FabricSyncTests.RoomAdminKindTests/upgradeWithALostResponseIsFoundByItsTombstoneAndMigratesTheTagOnce | wall-clock-wait | e15803ce | pending U-SYNC-RECEIPTS-ADMIN
+FabricSyncTests.RepairBudgetTests/repairOfTwentyThousandMemberRoomStaysUnder50msPerTransaction | stopwatch-budget | da972853 | replaced-by FabricSyncTests.RepairInterruptionTests/repairInterruptedAfterAnyStateChunkResumesFromAFreshSnapshot
+FabricSyncTests.RoomAdminKindTests/aliasRefusedAsInUseFailsWhenItPointsAtAnotherRoom | wall-clock-wait | e15803ce | replaced-by FabricSyncTests.RoomAdminKindTests/aliasClaimRefusedInUseFailsWhenTheAliasNamesAnotherRoom
+FabricSyncTests.RoomAdminKindTests/aliasRefusedAsInUseSucceedsWhenItAlreadyPointsAtTheRoom | wall-clock-wait | e15803ce | replaced-by FabricSyncTests.RoomAdminKindTests/aliasClaimRefusedInUseSucceedsWhenTheReadBackFindsTheRoom
+FabricSyncTests.RoomAdminKindTests/directoryVisibilityIsSentAsTheWordTheUserChose | wall-clock-wait | e15803ce | replaced-by FabricSyncTests.RoomAdminKindTests/directoryListingSendsTheChosenVisibilityWordOnce
+FabricSyncTests.RoomAdminKindTests/removingAnAliasNowHeldByAnotherRoomDeletesNothing | wall-clock-wait | e15803ce | replaced-by FabricSyncTests.RoomAdminKindTests/aliasRemovalOfAnAliasNowNamingAnotherRoomSendsNoDelete
+FabricSyncTests.RoomAdminKindTests/removingAnAliasTheServerNoLongerHoldsSucceeds | wall-clock-wait | e15803ce | replaced-by FabricSyncTests.RoomAdminKindTests/aliasRemovalTheServerAnswersUnknownSucceedsAfterOneReadBack
+FabricSyncTests.RoomAdminKindTests/reportWithALostResponseIsSentAgainAndSucceeds | wall-clock-wait | e15803ce | replaced-by FabricSyncTests.RoomAdminKindTests/lostReportResponseIsResentAfterExactlyTwoSeconds
+FabricSyncTests.RoomAdminKindTests/thirdPartyInvitationBodyCarriesTheIdentityServerAndAddress | wall-clock-wait | e15803ce | replaced-by FabricSyncTests.RoomAdminKindTests/thirdPartyInvitationSendsTheIdentityServerTokenMediumAndAddress
+FabricSyncTests.RoomAdminKindTests/upgradeOfARoomAnotherAdminUpgradedSucceedsWithoutJoiningTheReplacement | wall-clock-wait | e15803ce | replaced-by FabricSyncTests.RoomAdminKindTests/upgradeAnotherAdminMadeEndsWithTheirReplacementAndSendsNoUpgrade
+FabricSyncTests.RoomAdminKindTests/upgradeOfTheUsersOwnWhoseReplacementWasLeftSucceeds | wall-clock-wait | e15803ce | replaced-by FabricSyncTests.RoomAdminKindTests/ownUpgradeWhoseReplacementWasLeftEndsWithOneUpgradeRequest
+FabricSyncTests.RoomAdminKindTests/upgradeWithALostResponseIsFoundByItsTombstoneAndMigratesTheTagOnce | wall-clock-wait | e15803ce | replaced-by FabricSyncTests.RoomAdminKindTests/lostUpgradeResponseIsFoundByTheTombstoneAndQueuesOneTagEdit
 FabricSyncTests.SegmentCursorFootprintTests/catchUpToDeviceIsHeldOnePortionAtATime | footprint-reading | e15803ce | replaced-by FabricSyncTests.SegmentCursorReadBoundTests/toDeviceReadsNeverExceedOnePartPerCursorStep
 FabricSyncTests.SendPrerequisiteTests/sendIntoALeftRoomFailsWithoutARequest | wall-clock-wait | e15803ce | replaced-by FabricSyncTests.SendPrerequisiteTests/sendIntoARoomTheUserLeftFailsNotJoinedWithNoRequest
 FabricSyncTests.SendPrerequisiteTests/sentFileStaysStagedUntilTheRepositoryImportsIt | wall-clock-wait | e15803ce | replaced-by FabricSyncTests.SendPrerequisiteTests/sentFileIsKeptStagedUnderItsUriUntilTheRepositoryImportsIt
@@ -350,6 +353,8 @@ FabricSyncTests.SendPrerequisiteTests/unrecognizedMediaCreateFallsBackToDirectUp
 FabricSyncTests.SendQueueTests/contentAboveTheEventLimitIsBlockedBeforeAnyRequest | wall-clock-wait | e15803ce | replaced-by FabricSyncTests.SendQueueTests/contentOverTheEventSizeLimitIsBlockedWithoutARequest
 FabricSyncTests.SendQueueTests/failedHeadBlocksTheRoomUntilRetried | wall-clock-wait | e15803ce | replaced-by FabricSyncTests.SendQueueTests/refusedHeadHoldsTheMessageBehindUntilTheUserRetries
 FabricSyncTests.SendQueueTests/queuedSendsGoOutOnceInLaneOrderWithTheirTransactionIds | wall-clock-wait | e15803ce | replaced-by FabricSyncTests.SendQueueTests/threeQueuedSendsArePutOnceEachInQueueOrder
+FabricSyncTests.SnapshotChunkWorkTests/snapshotChunkProjectionWorkIsEqualInRoomsOfOneThousandAndTwentyThousandMembers | rescaled | da972853 | replaced-by FabricSyncTests.SnapshotChunkWorkTests/snapshotChunkProjectionWorkIsEqualInARoomTenTimesLarger
+FabricSyncTests.SnapshotChunkWorkTests/unnamedRoomMemberChangeProjectionWorkIsEqualInRoomsOfOneThousandAndTwentyThousandMembers | rescaled | da972853 | replaced-by FabricSyncTests.SnapshotChunkWorkTests/unnamedRoomMemberChangeProjectionWorkIsEqualInARoomTenTimesLarger
 FabricSyncTests.SpaceGraphTests/childrenFollowSpecOrderAndClaimsAreNotShown | wall-clock-wait | e15803ce | pending U-SYNC-MODEL
 FabricSyncTests.SpaceGraphTests/spaceClosureStopsAtSixteenLevels | wall-clock-wait | e15803ce | pending U-SYNC-MODEL
 FabricSyncTests.SpaceGraphTests/spaceCycleDoesNotHang | stopwatch-budget | e15803ce | pending U-SYNC-MODEL
@@ -442,7 +447,7 @@ FabricSystemTests.PushRuleSystemTests/malformedEventDoesNotDropOthersInItsBatch 
 FabricSystemTests.ReadElsewhereSystemTests/offlineReadsAreFlushedByTheAgentAfterQuit | wall-clock-wait | e15803ce | pending S-PORT-PN
 FabricSystemTests.ReadElsewhereSystemTests/readElsewhereWithdrawsInEveryOwnershipLayout | wall-clock-wait | e15803ce | pending S-PORT-PN
 FabricSystemTests.ReadElsewhereSystemTests/withdrawalsAndEditsReachNotificationsPostedByTheOtherRole | wall-clock-wait | e15803ce | pending S-PORT-PN
-FabricSystemTests.ResumableWorkSystemTests/repairResumesAfterHandoverBetweenStateChunks | wall-clock-wait | e15803ce | pending U-SYNC-RECEIPTS-ADMIN
+FabricSystemTests.ResumableWorkSystemTests/repairResumesAfterHandoverBetweenStateChunks | wall-clock-wait | e15803ce | replaced-by FabricSyncTests.RepairInterruptionTests/repairInterruptedAfterAnyStateChunkResumesFromAFreshSnapshot
 FabricSystemTests.RetiredSalvageSystemTests/aRevokedDeviceSignsInAgainAndSalvagesItsHistory | wall-clock-wait | e15803ce | pending CR-LIFECYCLE
 FabricSystemTests.RetiredSalvageSystemTests/aSourceIsDoneOnlyAfterItsYieldingOwnerCommittedItsLastResponse | wall-clock-wait | e15803ce | pending CR-LIFECYCLE
 FabricSystemTests.SalvagedPinsSystemTests/salvageCopiesPinsOnlyFromStoresThisMacCreated | wall-clock-wait | e15803ce | pending CR-LIFECYCLE
