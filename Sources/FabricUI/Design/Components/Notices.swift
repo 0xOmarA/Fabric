@@ -74,6 +74,8 @@ package final class BannerCardView: NSView {
     package let contrast: ContrastSetting
     /// Keeps the buttons' targets alive.
     private var targets: [ClosureButtonTarget] = []
+    /// The Increase Contrast `hairline` edge, drawn inside the card's outline.
+    private let edge = InsideEdgeLayer()
 
     /// A banner of `kind`.
     package init(kind: BannerKind, text: BannerText, actions: [StateAction], close: StateAction?, contrast: ContrastSetting = .standard, appearance: DesignAppearance) {
@@ -86,7 +88,7 @@ package final class BannerCardView: NSView {
         var targets: [ClosureButtonTarget] = []
         buttons = actions.map { statePushButton($0, size: .regular, appearance: appearance, targets: &targets) }
         closeButton = close.map { action in
-            let button = ContentButton(symbol: SymbolUse(.xmark, 11), label: action.title)
+            let button = ContentButton(symbol: SymbolUse(.xmark, 11), label: action.title, ink: .metaText)
             let target = ClosureButtonTarget(action.perform)
             targets.append(target)
             button.target = target
@@ -188,8 +190,13 @@ package final class BannerCardView: NSView {
         layer?.backgroundColor = FabricColor.resolved(kind.fill, in: appearance).over(card).color.cgColor
         layer?.cornerRadius = FabricMetric[.bannerRadius]
         layer?.cornerCurve = .continuous
-        layer?.borderWidth = appearance.isHighContrast ? 1 : 0
-        layer?.borderColor = FabricColor.resolved(.hairline, in: appearance).color.cgColor
+        layer?.borderWidth = 0
+        if edge.superlayer == nil {
+            layer?.addSublayer(edge)
+        }
+        edge.place(
+            in: bounds, radius: FabricMetric[.bannerRadius], width: appearance.isHighContrast ? 1 : 0,
+            colour: FabricColor.resolved(.hairline, in: appearance).color.cgColor)
         glyph.image = FabricSymbol.image(kind.symbol, hierarchicalColour: FabricColor.resolved(kind.glyph, in: appearance).color)
     }
 }

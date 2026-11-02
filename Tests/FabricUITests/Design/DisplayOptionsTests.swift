@@ -42,7 +42,7 @@ struct DisplayOptionsTests {
         window.display()
         let afterSameKey = [window.field.drawCount - fieldBefore, window.wash.drawCount - washBefore]
         window.card.layoutSubtreeIfNeeded()
-        let edge = window.card.contentView.layer?.borderWidth
+        let edge = window.card.edgeWidth
         source.set(.standard)
         let afterSet = source.options
         let rise = FabricMotion.animation(for: .standard, property: .position, options: after)

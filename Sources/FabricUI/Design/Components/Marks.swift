@@ -30,8 +30,8 @@ package final class CountPillView: NSView {
     package private(set) var isMention: Bool
     /// The digits.
     package let label = NSTextField(labelWithString: "")
-    /// The `at` symbol of a mention pill.
-    package let at = NSImageView()
+    /// The `at` symbol of a mention pill: decorative, since marks are not elements (C29).
+    package let at = DecorativeImageView()
     /// The locale the digits are in.
     package var locale = Locale.current {
         didSet { update(count: count, isMention: isMention) }
@@ -45,7 +45,7 @@ package final class CountPillView: NSView {
         self.listSize = listSize
         super.init(frame: .zero)
         wantsLayer = true
-        label.alignment = .center
+        label.alignment = .natural
         label.setAccessibilityElement(false)
         at.setAccessibilityElement(false)
         addSubview(label)
@@ -100,6 +100,7 @@ package final class CountPillView: NSView {
         self.isMention = isMention
         label.font = font
         label.stringValue = style == .iconOnly ? "" : (CountFormat.badge(count, locale: locale) ?? "")
+        label.isHidden = label.stringValue.isEmpty
         at.image = isMention ? FabricSymbol.image(atSymbol) : nil
         at.isHidden = !isMention
         isHidden = count <= 0 && !isMention
@@ -107,33 +108,63 @@ package final class CountPillView: NSView {
         needsLayout = true
     }
 
-    /// The pill's natural size: at least as wide as it is tall, and a circle for one digit alone.
+    /// The pill's natural size: at least as wide as it is tall, a circle for one digit alone, otherwise the side
+    /// padding, the `at` glyph's ink, the 1.5 pt gap and the digits' ink, then the side padding again.
     override package var fittingSize: NSSize {
-        pillSize()
-    }
-
-    /// The size `fittingSize` reports.
-    private func pillSize() -> NSSize {
-        label.sizeToFit()
-        if !isMention, label.stringValue.count <= 1 {
+        if style == .iconOnly || (!isMention && label.stringValue.count <= 1) {
             return NSSize(width: height, height: height)
         }
-        let atWidth = isMention ? (at.image?.size.width ?? 0) + (label.stringValue.isEmpty ? 0 : Self.atGap) : 0
-        let width = max(height, label.frame.width + atWidth + 2 * padding)
-        return NSSize(width: width.rounded(.up), height: height)
+        return NSSize(width: max(height, (contentWidth + 2 * padding).rounded(.up)), height: height)
     }
 
-    /// Lays out the symbol and digits and applies the roles.
+    /// The `at` glyph's ink rectangle in its image (points, y up), or nothing without a mention.
+    private var atInk: CGRect? {
+        guard isMention, let image = at.image else {
+            return nil
+        }
+        return GlyphInk.bounds(of: image, key: atSymbol)
+    }
+
+    /// The digits' drawn width, without the text field's line-fragment padding.
+    private var digitsWidth: CGFloat {
+        label.stringValue.isEmpty ? 0 : label.attributedStringValue.size().width
+    }
+
+    /// The width of the `at` glyph, the gap and the digits together.
+    private var contentWidth: CGFloat {
+        let atWidth = atInk?.width ?? 0
+        let gap = atInk != nil && !label.stringValue.isEmpty ? Self.atGap : 0
+        return atWidth + gap + digitsWidth
+    }
+
+    /// The `at` glyph's ink in the pill's coordinates, from the last layout; nothing without a mention.
+    package var atGlyphFrame: CGRect? {
+        guard let ink = atInk, !at.isHidden else {
+            return nil
+        }
+        return CGRect(x: at.frame.minX + ink.minX, y: at.frame.minY + ink.minY, width: ink.width, height: ink.height)
+    }
+
+    /// The digits' drawn extent in the pill's coordinates, from the last layout; nothing when no digits show.
+    package var digitsFrame: CGRect? {
+        guard !label.isHidden else {
+            return nil
+        }
+        let fieldPadding = (label.frame.width - digitsWidth) / 2
+        return CGRect(x: label.frame.minX + fieldPadding, y: label.frame.minY, width: digitsWidth, height: label.frame.height)
+    }
+
+    /// Lays out the symbol and digits, centred as one run, and applies the roles.
     override package func layout() {
         super.layout()
         label.sizeToFit()
-        let atSize = isMention ? (at.image?.size ?? .zero) : .zero
-        let gap = isMention && !label.stringValue.isEmpty ? Self.atGap : 0
-        let contentWidth = atSize.width + gap + label.frame.width
         var x = (bounds.width - contentWidth) / 2
-        at.frame = CGRect(x: x, y: (bounds.height - atSize.height) / 2, width: atSize.width, height: atSize.height)
-        x += atSize.width + gap
-        label.frame.origin = CGPoint(x: x, y: (bounds.height - label.frame.height) / 2)
+        if let ink = atInk, let image = at.image {
+            at.frame = CGRect(x: x - ink.minX, y: (bounds.height - image.size.height) / 2, width: image.size.width, height: image.size.height)
+            x += ink.width + (label.stringValue.isEmpty ? 0 : Self.atGap)
+        }
+        let fieldPadding = (label.frame.width - digitsWidth) / 2
+        label.frame.origin = CGPoint(x: x - fieldPadding, y: (bounds.height - label.frame.height) / 2)
         layer?.cornerRadius = bounds.height / 2
         applyColours()
     }
@@ -188,11 +219,13 @@ nonisolated package enum DotKind: Sendable, Hashable, CaseIterable {
     case tab
     /// Any dot on the selected row: `listSelectedText`.
     case onSelected
+    /// Any dot on the selected row while the window is not key: `listSelectedInactiveText` (C29, inactive window).
+    case onSelectedInactive
 
     /// The diameter.
     package var diameter: CGFloat {
         switch self {
-        case .unread, .hollow, .tab, .onSelected: MetricToken.unreadDot.numbers[0]
+        case .unread, .hollow, .tab, .onSelected, .onSelectedInactive: MetricToken.unreadDot.numbers[0]
         case .invitation: MetricToken.invitationDot.numbers[0]
         case .rail: MetricToken.railDot.numbers[0]
         }
@@ -207,6 +240,7 @@ nonisolated package enum DotKind: Sendable, Hashable, CaseIterable {
         case .rail: .theme(.railDot)
         case .tab: .fixed(.accent)
         case .onSelected: .theme(.listSelectedText)
+        case .onSelectedInactive: .theme(.listSelectedInactiveText)
         }
     }
 }
@@ -327,5 +361,64 @@ package final class TypingDotsView: NSView {
                 dot.add(cycle, forKey: AnimatedProperty.opacity.rawValue)
             }
         }
+    }
+}
+
+/// An image view that is never an accessibility element and has no label: a mark's glyph, whose meaning is in the
+/// label of its row or tile (C29), so the system's description of the symbol ("connect" for `at`) is never read.
+package final class DecorativeImageView: NSImageView {
+    /// Not an element.
+    override package func isAccessibilityElement() -> Bool {
+        false
+    }
+
+    /// No label.
+    override package func accessibilityLabel() -> String? {
+        nil
+    }
+}
+
+/// Where a symbol image's ink lies inside it. A symbol image carries side bearings and padding (the 10 pt `at` is a 13 pt
+/// image), and its alignment rectangle is not its ink, so a mark that puts a fixed gap after a glyph measures the
+/// glyph's drawn pixels once per use and keeps the answer.
+@MainActor
+enum GlyphInk {
+    /// The ink found so far, by use.
+    private static var found: [SymbolUse: CGRect] = [:]
+    /// Pixels per point of the measurement.
+    private static let scale = 4
+
+    /// The ink of `image` (drawn for `key`) in the image's points, y up; the whole image when nothing draws.
+    static func bounds(of image: NSImage, key: SymbolUse) -> CGRect {
+        if let known = found[key] {
+            return known
+        }
+        let whole = CGRect(origin: .zero, size: image.size)
+        let width = Int((image.size.width * CGFloat(scale)).rounded(.up)), height = Int((image.size.height * CGFloat(scale)).rounded(.up))
+        guard let rep = try? GalleryRenderer.blankBitmap(pixelsWide: width, pixelsHigh: height), let context = NSGraphicsContext(bitmapImageRep: rep) else {
+            return whole
+        }
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = context
+        image.draw(in: CGRect(x: 0, y: 0, width: width, height: height))
+        NSGraphicsContext.restoreGraphicsState()
+        var minX = width, maxX = -1, minY = height, maxY = -1
+        for y in 0..<height {
+            for x in 0..<width where (rep.colorAt(x: x, y: y)?.alphaComponent ?? 0) > 0.3 {
+                minX = min(minX, x)
+                maxX = max(maxX, x)
+                minY = min(minY, y)
+                maxY = max(maxY, y)
+            }
+        }
+        guard maxX >= minX, maxY >= minY else {
+            return whole
+        }
+        let unit = 1 / CGFloat(scale)
+        let ink = CGRect(
+            x: CGFloat(minX) * unit, y: image.size.height - CGFloat(maxY &+ 1) * unit, width: CGFloat(maxX &- minX &+ 1) * unit,
+            height: CGFloat(maxY &- minY &+ 1) * unit)
+        found[key] = ink
+        return ink
     }
 }

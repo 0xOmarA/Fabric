@@ -122,6 +122,18 @@ nonisolated package enum SystemColour: String, CaseIterable, Sendable {
     }
 }
 
+/// Where `accent` (2.6.7) resolves from.
+nonisolated package enum AccentSource: Sendable, Hashable, CaseIterable {
+    /// `controlAccentColor`: the person's accent, or Fabric's asset accent while it is Multicolor. Every window.
+    case system
+    /// Fabric's asset accent, the values macOS returns while the person's accent is Multicolor: what renders pin.
+    case multicolor
+
+    /// 2.6.7's four `accent` values, which Fabric's asset catalogue colour named by `NSAccentColorName` holds: #1264A3,
+    /// #1D9BD1, #0B4F84 and #5CC0E6 (Slack's link blues).
+    package static let multicolorValues = AppearanceValues(SRGBValue(hex: 0x1264A3), SRGBValue(hex: 0x1D9BD1), SRGBValue(hex: 0x0B4F84), SRGBValue(hex: 0x5CC0E6))
+}
+
 /// A colour role of either kind: one of the card roles, which every theme shares, or one of the theme's [T] roles,
 /// whose values `FabricTheme.current` holds (DESIGN.md 2.7.2). Views ask by role and never see a value.
 nonisolated package enum PaintRole: Sendable, Hashable {
@@ -184,7 +196,7 @@ nonisolated package enum FabricColor {
     /// The colour of `role`: the AppKit colour itself for a role that is one system colour in all four appearances,
     /// otherwise a dynamic colour; a value of "none" resolves to clear.
     package static func color(_ role: PaintRole) -> NSColor {
-        if case .fixed(let fixed) = role, let system = fixed.uniformSystemColour {
+        if case .fixed(let fixed) = role, let system = fixed.uniformSystemColour, system != .controlAccent {
             return system.color
         }
         return NSColor(name: NSColor.Name(role.name)) { appearance in
@@ -219,9 +231,24 @@ nonisolated package enum FabricColor {
     package static func resolved(_ value: ColourValue, in appearance: DesignAppearance) -> SRGBValue {
         switch value {
         case .srgb(let srgb): srgb
+        case .system(.controlAccent): accent(in: appearance)
         case .system(let system): components(of: system.color, in: appearance)
         case .role(let role): resolved(role, in: appearance)
-        case .accent(let alpha): components(of: SystemColour.controlAccent.color, in: appearance).withAlpha(alpha)
+        case .accent(let alpha): accent(in: appearance).withAlpha(alpha)
+        }
+    }
+
+    /// Where `accent` comes from while drawing: the person's system accent, or, while a render pins it, the asset
+    /// accent macOS returns for Fabric when the person's accent is Multicolor (2.6.7). Renders set everything that
+    /// changes the drawing so the Mac's own settings never leak in (5.4 step 4); the accent is one of them. A task
+    /// local, so only the drawing inside `withValue` sees it and concurrent work keeps the system's.
+    @TaskLocal package static var accentSource = AccentSource.system
+
+    /// The accent in `appearance` from `accentSource`.
+    package static func accent(in appearance: DesignAppearance) -> SRGBValue {
+        switch accentSource {
+        case .system: components(of: SystemColour.controlAccent.color, in: appearance)
+        case .multicolor: AccentSource.multicolorValues.value(in: appearance)
         }
     }
 

@@ -66,6 +66,10 @@ nonisolated package enum AvatarSurface: Sendable, Hashable, CaseIterable {
     case listPane
     /// The selected pill: `listPresenceOnSelected`.
     case listSelected
+    /// The selected pill while the window is not key (`listSelectedInactive`, #6B456D in light and #3A2D3E in dark):
+    /// the pane's `listPresence`, since the receded pill is dark in both modes and the near-white pill's darker green
+    /// would fall to about 1.2:1 on it.
+    case listSelectedInactive
     /// The field (the rail's own avatar): `presenceOnTheme`.
     case field
 
@@ -75,6 +79,7 @@ nonisolated package enum AvatarSurface: Sendable, Hashable, CaseIterable {
         case .card: .fixed(.presenceOnline)
         case .listPane: .theme(.listPresence)
         case .listSelected: .theme(.listPresenceOnSelected)
+        case .listSelectedInactive: .theme(.listPresence)
         case .field: .theme(.presenceOnTheme)
         }
     }
@@ -504,6 +509,8 @@ package final class CountTileView: NSView {
     package private(set) var count: Int
     /// The digits.
     package let label = NSTextField(labelWithString: "")
+    /// The 1 pt `listTileEdge`, drawn inside the tile's outline.
+    private let edge = InsideEdgeLayer()
     /// The list size, which sets the tile and its type.
     package let listSize: ListSize
 
@@ -516,6 +523,7 @@ package final class CountTileView: NSView {
         wantsLayer = true
         layer?.cornerRadius = FabricMetric.avatarRadius(side: side)
         layer?.cornerCurve = .continuous
+        layer?.addSublayer(edge)
         label.font = FabricFont.font(.listCountTile, list: listSize)
         label.alignment = .center
         label.setAccessibilityElement(false)
@@ -559,8 +567,9 @@ package final class CountTileView: NSView {
     private func applyColours() {
         let appearance = DesignAppearance(effectiveAppearance)
         layer?.backgroundColor = FabricColor.resolved(.listTile, in: appearance).color.cgColor
-        layer?.borderWidth = 1
-        layer?.borderColor = FabricColor.resolved(.listTileEdge, in: appearance).color.cgColor
+        edge.place(
+            in: bounds, radius: FabricMetric.avatarRadius(side: bounds.width), width: 1,
+            colour: FabricColor.resolved(.listTileEdge, in: appearance).color.cgColor)
         label.textColor = FabricColor.resolved(.listText, in: appearance).color
     }
 }

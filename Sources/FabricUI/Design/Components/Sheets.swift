@@ -280,12 +280,15 @@ package final class ContentCardView: NSView {
     package private(set) var rowViews: [NSView] = []
     /// The separators.
     private var separators: [CALayer] = []
+    /// The 1 pt `hairline` edge, drawn inside the card's outline.
+    private let edge = InsideEdgeLayer()
 
     /// A card of `rows`.
     package init(rows: [ContentCardRow], width: CGFloat, appearance: DesignAppearance) {
         self.rows = rows
         super.init(frame: CGRect(x: 0, y: 0, width: width, height: CGFloat(rows.count) * Self.minimumRow))
         wantsLayer = true
+        layer?.addSublayer(edge)
         rowViews = rows.map { Self.view(for: $0, appearance: appearance) }
         rowViews.forEach(addSubview)
         applyColours()
@@ -395,8 +398,8 @@ package final class ContentCardView: NSView {
         layer?.backgroundColor = FabricColor.resolved(.cardBackground, in: appearance).color.cgColor
         layer?.cornerRadius = FabricMetric[.bannerRadius]
         layer?.cornerCurve = .continuous
-        layer?.borderWidth = 1
-        layer?.borderColor = FabricColor.resolved(.hairline, in: appearance).color.cgColor
+        layer?.borderWidth = 0
+        edge.place(in: bounds, radius: FabricMetric[.bannerRadius], width: 1, colour: FabricColor.resolved(.hairline, in: appearance).color.cgColor)
     }
 }
 
@@ -438,8 +441,6 @@ package final class ToastView: NSView {
             let opaque = NSView()
             opaque.wantsLayer = true
             opaque.layer?.backgroundColor = FabricColor.resolved(.floatingPillOpaque, in: appearance).color.cgColor
-            opaque.layer?.borderWidth = 1
-            opaque.layer?.borderColor = FabricColor.resolved(.hairline, in: appearance).color.cgColor
             opaque.layer?.cornerRadius = Self.height / 2
             capsule = opaque
         }
@@ -447,6 +448,11 @@ package final class ToastView: NSView {
         let width = (Self.padding * 2 + 16 + 6 + label.frame.width).rounded(.up)
         super.init(frame: CGRect(x: 0, y: 0, width: width, height: Self.height))
         capsule.frame = bounds
+        if transparency == .reduced {
+            let edge = InsideEdgeLayer()
+            capsule.layer?.addSublayer(edge)
+            edge.place(in: capsule.bounds, radius: Self.height / 2, width: 1, colour: FabricColor.resolved(.hairline, in: appearance).color.cgColor)
+        }
         addSubview(capsule)
         let content = NSView(frame: bounds)
         symbol.frame = CGRect(x: Self.padding, y: (Self.height - 16) / 2, width: 16, height: 16)

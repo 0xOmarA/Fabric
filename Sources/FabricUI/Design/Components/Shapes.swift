@@ -1,4 +1,5 @@
 package import AppKit
+internal import SwiftUI
 
 /// The paths the components draw, built through `CGMutablePath`'s value-transform methods, so no pointer-taking
 /// `CGPath` initialiser is needed (strict memory safety).
@@ -9,6 +10,13 @@ nonisolated package enum Shapes {
         let clamped = max(0, min(radius, min(rect.width, rect.height) / 2))
         path.addRoundedRect(in: rect, cornerWidth: clamped, cornerHeight: clamped)
         return path
+    }
+
+    /// A rounded rectangle with continuous corners of `radius`, the curve a layer's `cornerCurve = .continuous` draws,
+    /// so an edge stroked along it stays concentric with the layer's own rounded fill.
+    package static func continuousRoundedRect(_ rect: CGRect, radius: CGFloat) -> CGPath {
+        let clamped = max(0, min(radius, min(rect.width, rect.height) / 2))
+        return RoundedRectangle(cornerRadius: clamped, style: .continuous).path(in: rect).cgPath
     }
 
     /// An ellipse inscribed in `rect`.
@@ -77,5 +85,59 @@ package enum GradientDrawing {
         NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: false)
         draw()
         NSGraphicsContext.restoreGraphicsState()
+    }
+}
+
+/// An edge drawn wholly inside a rounded rectangle: a stroke of `width` along the outline inset by half the width, so
+/// the edge is one even line all the way round, as wide along the sides as around the corners (G21).
+///
+/// A layer's own `borderWidth` is not used for 1 pt edges: `cacheDisplay(in:to:)` draws a layer border centred on the
+/// layer's bounds and clips its outer half along the straight sides, while the corner arcs keep their full width, so
+/// every render showed a notch where each corner meets a side. A shape layer stroking an inset path draws the same
+/// edge on screen and offscreen.
+///
+/// ```swift
+/// edge.place(in: bounds, radius: 6, width: 1, colour: FabricColor.resolved(.controlEdge, in: appearance).color.cgColor)
+/// ```
+nonisolated package final class InsideEdgeLayer: CAShapeLayer {
+    /// An edge with no outline yet, never animated, drawn above its siblings.
+    override package init() {
+        super.init()
+        fillColor = nil
+        zPosition = 1
+        actions = ["path": NSNull(), "strokeColor": NSNull(), "lineWidth": NSNull(), "bounds": NSNull(), "position": NSNull(), "hidden": NSNull()]
+    }
+
+    /// The copy Core Animation makes for presentation.
+    override package init(layer: Any) {
+        super.init(layer: layer)
+    }
+
+    /// Edges are never decoded from archives.
+    package required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// Strokes `width` inside `rect`'s rounded rectangle of `radius` (continuous corners) in `colour`; nothing when
+    /// `colour` is nil or `width` is 0.
+    package func place(in rect: CGRect, radius: CGFloat, width: CGFloat, colour: CGColor?) {
+        place(in: rect, width: width, colour: colour) { inset, half in
+            Shapes.continuousRoundedRect(inset, radius: max(0, radius - half))
+        }
+    }
+
+    /// Strokes `width` inside the outline `outline` gives for a rectangle inset by half the width (the half width is
+    /// its second argument, to shrink its radii by), in `colour`.
+    package func place(in rect: CGRect, width: CGFloat, colour: CGColor?, outline: (CGRect, CGFloat) -> CGPath) {
+        guard let colour, width > 0 else {
+            isHidden = true
+            return
+        }
+        isHidden = false
+        frame = rect
+        let half = width / 2
+        path = outline(CGRect(origin: .zero, size: rect.size).insetBy(dx: half, dy: half), half)
+        lineWidth = width
+        strokeColor = colour
     }
 }

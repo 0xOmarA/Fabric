@@ -1088,3 +1088,20 @@
 /* The toast after Forward… to another conversation, naming the destination (DESIGN.md C70). */
 /* @args destination:text */
 "designToastForwarded" = "Forwarded to %1$@";
+
+/* The headline of a locked account's conversation card (DESIGN.md 3.20.6, C38 full page). */
+"designLockedHeadline" = "Your Account Is Locked";
+
+/* The sentence of a locked account's conversation card, naming the server that locked it and the account (DESIGN.md 3.20.6). */
+/* @args server:text, userID:text */
+"designLockedSentence" = "%1$@ has locked %2$@. Your conversations and keys stay on this Mac and return when the lock is lifted.";
+
+/* The server's reason for a lock, under the locked page's sentence, quoting what the server said (DESIGN.md 3.20.6). */
+/* @args server:text, reason:text */
+"designLockedReason" = "%1$@ says: “%2$@”";
+
+/* The locked page's one button when the account's server lists a support contact or page (DESIGN.md 3.20.6, S30). */
+"designContactServerSupport" = "Contact Server Support…";
+
+/* The headline of the whole window when an account's store cannot open, for every storage case (DESIGN.md 3.31.1, C81). */
+"designStoreHeadline" = "Fabric Can't Read This Account";

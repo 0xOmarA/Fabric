@@ -47,11 +47,12 @@ struct ComponentGalleryTests {
         #expect(field("field-inactive")?.veil == true)
     }
 
-    /// Every colour swatch fills with its role's value in `appearance`.
+    /// Every colour swatch fills with its role's value in `appearance`, the accent pinned to Fabric's asset values as
+    /// every render pins it.
     static func checkSwatches(_ sidecar: GallerySidecar, in appearance: DesignAppearance) throws {
         for role in ColourRole.allCases {
             let cell = try #require(sidecar.cells.first { $0.state == role.rawValue })
-            let expected = FabricColor.resolved(role, in: appearance)
+            let expected = FabricColor.$accentSource.withValue(.multicolor) { FabricColor.resolved(role, in: appearance) }
             let fill = cell.views.first?.colours.first { $0.hasPrefix("background ") }
             #expect(fill == "background " + Self.hex(expected), "\(role)")
         }
@@ -234,11 +235,12 @@ struct GalleryRenderCase: Sendable, CustomTestStringConvertible {
     /// sheet is laid out; a render case fails when a sheet's layout gives it another number.
     static func bands(of sheet: GallerySheet) -> Int {
         switch sheet {
-        case .avatars: 3
-        case .avatarGroups, .marks, .localNotices, .toasts, .inlineErrorLine: 1
+        case .avatars: 4
+        case .marks: 2
+        case .avatarGroups, .localNotices, .toasts, .inlineErrorLine: 1
         case .fieldAndCards: 3
         case .banners: 2
-        case .states: 4
+        case .states: 6
         case .sheets: 2
         case .preferencesRows: 3
         case .typography: 10

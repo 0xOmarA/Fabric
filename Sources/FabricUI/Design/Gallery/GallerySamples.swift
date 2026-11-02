@@ -1,5 +1,6 @@
 package import AppKit
 internal import FabricPresentation
+internal import FabricRuntime
 internal import SwiftUI
 
 /// The gallery's cells, built from the production components with 5.2's fictional cast only (principle 19): Noor
@@ -93,10 +94,13 @@ package enum GallerySamples {
         ]
     }
 
-    /// The mark sheet's states.
+    /// The mark sheet's states: every mark on the surface it belongs to, and the list marks again on `listHover`, the
+    /// selected pill and the selected pill of a window that is not key (C29's gallery list).
     package static var markStates: [String] {
         ["pill-1", "pill-12", "pill-99+", "mention-3", "selected-pill-4", "rail-badge-7", "icon-only-mention"]
             + DotKind.allCases.map { "dot-\($0)" } + ["typing", "typing-reduce-motion", "hollow-increase-contrast", "selected-inactive-pill"]
+            + ["hover-pill-12", "hover-mention-3", "hover-icon-only-mention", "hover-dot-unread", "hover-dot-hollow", "hover-dot-invitation", "hover-typing"]
+            + ["selected-mention-3", "selected-typing", "selected-inactive-mention-3", "selected-inactive-typing"]
     }
 
     /// The mark cells.
@@ -115,6 +119,7 @@ package enum GallerySamples {
             case .rail: .field
             case .tab: .card
             case .onSelected: .listSelected
+            case .onSelectedInactive: .listSelectedInactive
             case .unread, .hollow, .invitation: .listPane
             }
             cells.append(cell("dot-\(kind)", UnreadDotView(kind: kind, contrast: options.contrast), background))
@@ -123,6 +128,19 @@ package enum GallerySamples {
         cells.append(cell("typing-reduce-motion", TypingDotsView(motion: .reduced), .listPane))
         cells.append(cell("hollow-increase-contrast", UnreadDotView(kind: .hollow, contrast: .increased), .listPane))
         cells.append(cell("selected-inactive-pill", CountPillView(style: .listSelectedInactive, count: 4), .listSelectedInactive))
+        cells += [
+            cell("hover-pill-12", CountPillView(style: .list, count: 12), .listHover),
+            cell("hover-mention-3", CountPillView(style: .list, count: 3, isMention: true), .listHover),
+            cell("hover-icon-only-mention", CountPillView(style: .iconOnly, count: 1, isMention: true), .listHover),
+            cell("hover-dot-unread", UnreadDotView(kind: .unread, contrast: options.contrast), .listHover),
+            cell("hover-dot-hollow", UnreadDotView(kind: .hollow, contrast: options.contrast), .listHover),
+            cell("hover-dot-invitation", UnreadDotView(kind: .invitation, contrast: options.contrast), .listHover),
+            cell("hover-typing", TypingDotsView(motion: .standard), .listHover),
+            cell("selected-mention-3", CountPillView(style: .listSelected, count: 3, isMention: true), .listSelected),
+            cell("selected-typing", TypingDotsView(role: .theme(.listSelectedText), motion: .standard), .listSelected),
+            cell("selected-inactive-mention-3", CountPillView(style: .listSelectedInactive, count: 3, isMention: true), .listSelectedInactive),
+            cell("selected-inactive-typing", TypingDotsView(role: .theme(.listSelectedInactiveText), motion: .standard), .listSelectedInactive),
+        ]
         return cells
     }
 
@@ -132,20 +150,54 @@ package enum GallerySamples {
         "card-edge-to-edge-trailing", "card-edge-to-edge-middle", "card-full-screen", "card-increase-contrast", "list-wash",
     ]
 
-    /// The field cells: a 300 x 190 field with a wash and a card on it, in each state.
+    /// The field cells: a 300 x 190 stand-in window of field with a wash and a card on it, in each state. The window's
+    /// 20 pt corners clip it as the renderer clips a window (2.9.11), except in full screen, where the window is square.
+    /// Floating, the pane and the card keep 8 pt of field between them and to the trailing and bottom edges; edge to
+    /// edge they meet each other and the window's edges, and the middle card is followed by the thread card it meets
+    /// with a hairline (2.9.12). Right to left, the rail, the pane and the card mirror with the field's glows (2.9.4).
     package static func fieldCells(options: DisplayOptions) -> [GalleryCell] {
-        func field(_ name: String, transparency: TransparencySetting = options.transparency, key: WindowKeyState = .key, direction: FieldDirection = .leftToRight, card: CardPlacement = CardPlacement(), contrast: ContrastSetting = options.contrast) -> GalleryCell {
+        let size = CGSize(width: 300, height: 190), rail: CGFloat = 16, band: CGFloat = 20, gutter: CGFloat = 8
+        func field(
+            _ name: String, transparency: TransparencySetting = options.transparency, key: WindowKeyState = .key, direction: FieldDirection = .leftToRight,
+            card: CardPlacement = CardPlacement(), contrast: ContrastSetting = options.contrast
+        ) -> GalleryCell {
             let source = DisplayOptionsSource.fixed(DisplayOptions(transparency: transparency, contrast: contrast, motion: options.motion, differentiation: options.differentiation))
             let state = FieldState(options: source, keyState: key, direction: direction)
-            let fieldView = FieldView(state: state, frame: CGRect(x: 0, y: 0, width: 300, height: 190))
+            let fieldView = FieldView(state: state, frame: CGRect(origin: .zero, size: size))
+            if card.layout != .fullScreen {
+                fieldView.layer?.cornerRadius = FabricMetric[.windowCorner]
+                fieldView.layer?.cornerCurve = .continuous
+                fieldView.layer?.masksToBounds = true
+            }
             let edgeToEdge = card.layout == .edgeToEdge
-            let wash = ListWashView(state: state, field: fieldView, frame: edgeToEdge ? CGRect(x: 16, y: 20, width: 84, height: 170) : CGRect(x: 16, y: 20, width: 80, height: 164))
+            let layoutDirection: NSUserInterfaceLayoutDirection = direction == .rightToLeft ? .rightToLeft : .leftToRight
+            func placed(_ frame: CGRect) -> CGRect {
+                direction == .rightToLeft ? CGRect(x: size.width - frame.maxX, y: frame.minY, width: frame.width, height: frame.height) : frame
+            }
+            let bottom = edgeToEdge ? size.height : size.height - gutter
+            let paneWidth: CGFloat = 80
+            let wash = ListWashView(state: state, field: fieldView, frame: placed(CGRect(x: rail, y: band, width: paneWidth, height: bottom - band)))
             wash.corners = edgeToEdge ? .edgeToEdge : .floating
+            wash.userInterfaceLayoutDirection = layoutDirection
             fieldView.addSubview(wash)
-            let cardFrame = edgeToEdge ? CGRect(x: 100, y: 20, width: card.isTrailingPane ? 200 : 150, height: 170) : CGRect(x: 104, y: 20, width: 188, height: 164)
-            let cardView = FloatingCardView(options: source, frame: cardFrame)
-            cardView.placement = card
-            fieldView.addSubview(cardView)
+            let cardLeading = rail + paneWidth + (edgeToEdge ? 0 : gutter)
+            let cardTrailing = edgeToEdge ? size.width : size.width - gutter
+            let cards: [(CGRect, CardPlacement)]
+            if edgeToEdge, !card.isTrailingPane {
+                let split = cardLeading + ((cardTrailing - cardLeading) * 0.55).rounded()
+                cards = [
+                    (CGRect(x: cardLeading, y: band, width: split - cardLeading, height: bottom - band), card),
+                    (CGRect(x: split, y: band, width: cardTrailing - split, height: bottom - band), CardPlacement(layout: .edgeToEdge, isTrailingPane: true, follows: .card)),
+                ]
+            } else {
+                cards = [(CGRect(x: cardLeading, y: band, width: cardTrailing - cardLeading, height: bottom - band), card)]
+            }
+            for (frame, placement) in cards {
+                let cardView = FloatingCardView(options: source, frame: placed(frame))
+                cardView.userInterfaceLayoutDirection = layoutDirection
+                cardView.placement = placement
+                fieldView.addSubview(cardView)
+            }
             return cell(name, fieldView, .card)
         }
         return [
@@ -186,7 +238,7 @@ package enum GallerySamples {
     /// The state sheet's states.
     package static let stateStates = [
         "card-no-conversation", "card-no-results", "card-one-sentence", "card-with-buttons", "list-short", "list-empty-account",
-        "list-no-mentions", "list-locked", "full-locked", "full-store", "skeleton-card", "skeleton-list", "skeleton-rail",
+        "list-no-mentions", "list-locked", "full-locked", "full-locked-support", "full-store", "skeleton-card", "skeleton-list", "skeleton-rail",
     ]
 
     /// The state cells.
@@ -196,7 +248,9 @@ package enum GallerySamples {
             view.layoutSubtreeIfNeeded()
             return view
         }
-        let card = CGSize(width: 420, height: 180), list = CGSize(width: 260, height: 220)
+        let card = CGSize(width: 420, height: 180), list = CGSize(width: 260, height: 220), page = CGSize(width: 560, height: 340)
+        let damaged = BannerContent(.storage(.unavailable(.corrupt)))
+        let damagedActions = damaged.button.map { FullPageActions.primary(StateAction(title: BannerCopy.label(of: $0)) {}) } ?? .none
         return [
             cell("card-no-conversation", sized(TextStateView(title: "No Conversation Selected", body: nil, appearance: appearance), card), .card),
             cell("card-no-results", sized(TextStateView(title: "No Results", body: "Check the spelling or try a new search.", appearance: appearance), card), .card),
@@ -206,8 +260,9 @@ package enum GallerySamples {
             cell("list-empty-account", sized(ListStateView(symbol: .bubbleLeftAndBubbleRight, title: "No Conversations", body: "Start one, or find a room to join.", actions: [StateAction(title: "New Message") {}, StateAction(title: "Browse Public Rooms") {}], appearance: appearance), list), .listPane),
             cell("list-no-mentions", sized(ListStateView(symbol: .at, title: "No Mentions", body: "Messages that mention you appear here.", appearance: appearance), list), .listPane),
             cell("list-locked", sized(ListStateView(symbol: .personCropCircleBadgeExclamationmark, title: "Account Locked", body: "Ask your server's administrator to unlock it.", appearance: appearance), list), .listPane),
-            cell("full-locked", sized(FullPageStateView(kind: .lockedAccount, headline: "Your account is locked", sentence: "Ask the administrator of example.org to unlock it.", primary: StateAction(title: "Sign In Again") {}, secondary: StateAction(title: "Sign Out") {}, appearance: appearance), CGSize(width: 560, height: 320)), .card),
-            cell("full-store", sized(FullPageStateView(kind: .storeUnavailable, headline: "Fabric can't open its storage", sentence: "Free some space on this Mac, then try again.", primary: StateAction(title: "Try Again") {}, secondary: nil, appearance: appearance), CGSize(width: 560, height: 320)), .card),
+            cell("full-locked", sized(FullPageStateView.lockedAccount(server: "example.org", userID: "@noor:example.org", reason: nil, contactSupport: nil, appearance: appearance), page), .card),
+            cell("full-locked-support", sized(FullPageStateView.lockedAccount(server: "example.org", userID: "@noor:example.org", reason: "Too many failed sign-ins.", contactSupport: {}, appearance: appearance), page), .card),
+            cell("full-store", sized(FullPageStateView.storeCannotOpen(sentence: BannerCopy.text(of: damaged.banner), actions: damagedActions, appearance: appearance), page), .card),
             cell("skeleton-card", SkeletonView(shapes: SkeletonView.rows(count: 3, block: 36, width: 300), surface: .card, label: "Loading", frame: CGRect(x: 0, y: 0, width: 300, height: 170)), .card),
             cell("skeleton-list", SkeletonView(shapes: SkeletonView.rows(count: 4, block: 20, width: 240, leading: 16), surface: .listPane, label: "Loading", frame: CGRect(x: 0, y: 0, width: 240, height: 160)), .listPane),
             cell("skeleton-rail", SkeletonView(shapes: (0..<3).map { .block(origin: CGPoint(x: 0, y: CGFloat($0) * 48), side: 36) }, surface: .field, label: "Loading", frame: CGRect(x: 0, y: 0, width: 36, height: 132)), .field),
@@ -311,16 +366,20 @@ package enum GallerySamples {
         }
     }
 
-    /// The inline error line cells.
+    /// The inline error line cells, each line at its cell's leading edge: the narrow line that puts Try Again under
+    /// its sentence sits at the leading edge of a frame as wide as the widest line, so the three align.
     package static func inlineErrorCells(appearance: DesignAppearance) -> [GalleryCell] {
+        let frameWidth: CGFloat = 420
         func line(_ name: String, retry: Bool, width: CGFloat) -> GalleryCell {
             let view = InlineErrorLineView(sentence: "Fabric couldn't load the members.", retry: retry ? StateAction(title: "Try Again") {} : nil, appearance: appearance)
             view.setFrameSize(NSSize(width: width, height: 60))
             view.layoutSubtreeIfNeeded()
             view.setFrameSize(NSSize(width: width, height: view.contentHeight))
-            return cell(name, view, .card)
+            let holder = NSView(frame: CGRect(x: 0, y: 0, width: frameWidth, height: view.frame.height))
+            holder.addSubview(view)
+            return cell(name, holder, .card)
         }
-        return [line("alone", retry: false, width: 360), line("retry-beside", retry: true, width: 420), line("retry-under", retry: true, width: 240)]
+        return [line("alone", retry: false, width: 360), line("retry-beside", retry: true, width: frameWidth), line("retry-under", retry: true, width: 240)]
     }
 
     /// Every text role, in its colour, on the surface it sits on.

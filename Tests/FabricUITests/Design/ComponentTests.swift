@@ -90,7 +90,7 @@ struct ComponentTests {
         #expect(heights == [18, 18, 18])
         #expect(widths[0] == 18 && widths[1] > 18 && widths[2] > widths[1], "\(widths)")
         #expect(rail.frame.height == 17 && rail.frame.width >= 17)
-        #expect(dots == [6, 6, 8, 10, 6, 6])
+        #expect(dots == [6, 6, 8, 10, 6, 6, 6])
         #expect(abs(presence.midX - (36 - 0.3 * 12)) < 0.01 && abs(presence.midY - 0.3 * 12) < 0.01 && presence.width == 12)
     }
 

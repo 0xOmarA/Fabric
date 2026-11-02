@@ -349,6 +349,14 @@ enum TokenComparison {
                     if role.definition.values.contains(where: { $0 != .system(.controlAccent) }) {
                         mismatches.append("accent: not controlAccentColor")
                     }
+                    // The asset values, which renders pin (`AccentSource.multicolor`), are the row's four.
+                    for (column, values) in columns.enumerated() {
+                        let code = cellValue(.srgb(AccentSource.multicolorValues.all[column]))
+                        let expected = position < values.count ? values[position] : .none
+                        if !same(code, expected) {
+                            mismatches.append("accent's asset value, column \(column + 1): \(code) against \(expected) (\(row[column + 1]))")
+                        }
+                    }
                     continue
                 }
                 for (column, values) in columns.enumerated() {

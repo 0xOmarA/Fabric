@@ -96,8 +96,12 @@ nonisolated package struct GallerySidecar: Sendable, Codable, Equatable {
         package let glass: String?
         /// Colours of the view's layers, `RRGGBBAA` in sRGB, each with the layer property it fills.
         package let colours: [String]
-        /// The text the view shows.
-        package let text: TextRun?
+        /// The text the view shows, one run per span of equal attributes, read from its attributed string so each
+        /// run's real font, size, weight and colour are recorded (rubric G8), not the field's default font.
+        package let text: [TextRun]
+        /// The role and resolved colour of a push button's `bezelColor` ("primaryGreen 007A5AFF"): offscreen the
+        /// system does not draw the tint, so this is where a render shows it (2.9.11).
+        package let bezel: String?
         /// The accessibility role.
         package let accessibilityRole: String?
         /// The accessibility label.
@@ -114,6 +118,8 @@ nonisolated package struct GallerySidecar: Sendable, Codable, Equatable {
         package let font: String
         /// The size in points.
         package let size: Double
+        /// The weight, as `NSFont.Weight`'s raw value (0 regular, 0.4 bold).
+        package let weight: Double
         /// The colour, `RRGGBBAA` in sRGB.
         package let colour: String
     }
@@ -156,7 +162,8 @@ nonisolated package struct GallerySidecar: Sendable, Codable, Equatable {
                 hidden: view.isHiddenOrHasHiddenAncestor, alpha: Double(view.alphaValue),
                 glass: (view as? NSGlassEffectView).map { "\($0.style)" },
                 colours: layers.flatMap { colours(of: $0, appearance: appearance) } + drawnColours(of: view, appearance: appearance),
-                text: textRun(of: view, appearance: appearance), accessibilityRole: view.accessibilityRole()?.rawValue,
+                text: textRuns(of: view, appearance: appearance), bezel: bezel(of: view, appearance: appearance),
+                accessibilityRole: view.accessibilityRole()?.rawValue,
                 accessibilityLabel: view.accessibilityLabel(), field: fieldRecord(of: view)))
         for subview in view.subviews {
             collect(subview, root: root, appearance: appearance, into: &found)
@@ -211,14 +218,54 @@ nonisolated package struct GallerySidecar: Sendable, Codable, Equatable {
         }
     }
 
-    /// The text of a text field.
+    /// The text runs of a text field or a button's title: each run Core Text lays the attributed string out in, with
+    /// the font it draws (a fallback font for characters the chosen one lacks) and its colour, falling back to the
+    /// control's font and text colour where the string sets none.
     @MainActor
-    private static func textRun(of view: NSView, appearance: DesignAppearance) -> TextRun? {
-        guard let field = view as? NSTextField, let font = field.font else {
+    private static func textRuns(of view: NSView, appearance: DesignAppearance) -> [TextRun] {
+        let string: NSAttributedString
+        let defaultFont: NSFont?
+        let defaultColour: NSColor
+        switch view {
+        case let field as NSTextField:
+            string = field.attributedStringValue
+            defaultFont = field.font
+            defaultColour = field.textColor ?? FabricColor.color(.bodyText)
+        case let button as NSButton where !button.title.isEmpty:
+            string = button.attributedTitle
+            defaultFont = button.font
+            defaultColour = FabricColor.color(.bodyText)
+        default:
+            return []
+        }
+        let line = CTLineCreateWithAttributedString(string)
+        let runs = CTLineGetGlyphRuns(line) as? [CTRun] ?? []
+        return runs.compactMap { run in
+            let attributes = CTRunGetAttributes(run) as NSDictionary
+            guard let font = attributes[NSAttributedString.Key.font] as? NSFont ?? defaultFont else {
+                return nil
+            }
+            let range = CTRunGetStringRange(run)
+            let colour = attributes[NSAttributedString.Key.foregroundColor] as? NSColor ?? defaultColour
+            return TextRun(
+                string: string.attributedSubstring(from: NSRange(location: range.location, length: range.length)).string, font: font.fontName,
+                size: Double(font.pointSize), weight: Double(weight(of: font)), colour: hex(FabricColor.components(of: colour, in: appearance)))
+        }
+    }
+
+    /// A font's weight trait.
+    private static func weight(of font: NSFont) -> CGFloat {
+        let traits = font.fontDescriptor.object(forKey: .traits) as? [NSFontDescriptor.TraitKey: Any]
+        return traits?[.weight] as? CGFloat ?? 0
+    }
+
+    /// A tinted push button's bezel role and colour.
+    @MainActor
+    private static func bezel(of view: NSView, appearance: DesignAppearance) -> String? {
+        guard let button = view as? TintedPushButton else {
             return nil
         }
-        let colour = FabricColor.components(of: field.textColor ?? FabricColor.color(.bodyText), in: appearance)
-        return TextRun(string: field.stringValue, font: font.fontName, size: Double(font.pointSize), colour: hex(colour))
+        return button.bezelRole.rawValue + " " + hex(FabricColor.resolved(button.bezelRole, in: appearance))
     }
 
     /// `RRGGBBAA` of a colour, or nothing when it has no sRGB form (a pattern).

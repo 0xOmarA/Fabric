@@ -305,7 +305,7 @@ package struct PrefsListCard<Row: View>: View {
         .frame(maxWidth: PreferencesRows.measure)
         .background(Color(nsColor: FabricColor.color(.cardBackground)))
         .clipShape(RoundedRectangle(cornerRadius: FabricMetric[.bannerRadius], style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: FabricMetric[.bannerRadius], style: .continuous).stroke(Color(nsColor: FabricColor.color(.hairline)), lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: FabricMetric[.bannerRadius], style: .continuous).strokeBorder(Color(nsColor: FabricColor.color(.hairline)), lineWidth: 1))
     }
 }
 
@@ -344,6 +344,6 @@ package struct PrefsKeyCap: View {
         Text(key).font(Font(FabricFont.font(size: 12, weight: .regular, design: .standard)))
             .foregroundStyle(Color(nsColor: FabricColor.color(.bodyText))).padding(.horizontal, 4).padding(.vertical, 1)
             .background(RoundedRectangle(cornerRadius: 4).fill(Color(nsColor: FabricColor.color(.reactionFill))))
-            .overlay(RoundedRectangle(cornerRadius: 4).stroke(Color(nsColor: FabricColor.color(.hairline)), lineWidth: 1))
+            .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(Color(nsColor: FabricColor.color(.hairline)), lineWidth: 1))
     }
 }

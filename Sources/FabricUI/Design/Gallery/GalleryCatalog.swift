@@ -51,6 +51,8 @@ nonisolated package enum GalleryBackground: Sendable, Hashable, CaseIterable {
     case card
     /// The list pane: the wash over the field, at the pane's middle.
     case listPane
+    /// A hovered row on the pane: `listHover` over the pane.
+    case listHover
     /// The selected pill on the pane.
     case listSelected
     /// The selected pill while the window is not key.
@@ -69,6 +71,7 @@ extension GalleryBackground {
         switch self {
         case .card: return FabricColor.resolved(.cardBackground, in: appearance)
         case .listPane: return paneMiddle
+        case .listHover: return FabricColor.resolved(.listHover, in: appearance).over(paneMiddle)
         case .listSelected: return FabricColor.resolved(.listSelected, in: appearance).over(paneMiddle)
         case .listSelectedInactive: return FabricColor.resolved(.listSelectedInactive, in: appearance).over(paneMiddle)
         case .field: return painter.colour(at: CGPoint(x: 36, y: 450))
@@ -79,8 +82,9 @@ extension GalleryBackground {
     package var avatarSurface: AvatarSurface {
         switch self {
         case .card: .card
-        case .listPane: .listPane
-        case .listSelected, .listSelectedInactive: .listSelected
+        case .listPane, .listHover: .listPane
+        case .listSelected: .listSelected
+        case .listSelectedInactive: .listSelectedInactive
         case .field: .field
         }
     }

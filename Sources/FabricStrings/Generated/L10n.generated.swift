@@ -9,7 +9,7 @@ package import FabricCore
 /// `baseDigest`, so a change to the strings without running `scripts/gen-strings.rb` fails.
 package enum L10nStamp {
     /// The lower-case hexadecimal SHA-256 of `Localization/en.strings`.
-    package static let baseDigest = "935c2417286cfcd3f04b33f28c78b5690a8f82e9c00afbaf3d5efba3de774d55"
+    package static let baseDigest = "13c59aee18b9822e0466ed3466d3109aa709a87882740156c1a1b834e1393fe8"
 }
 
 /// Every localisable string, one case per key of `Localization/en.strings`.
@@ -1000,6 +1000,21 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// The toast after Forward… to another conversation, naming the destination (DESIGN.md C70).
     case designToastForwarded
+
+    /// The headline of a locked account's conversation card (DESIGN.md 3.20.6, C38 full page).
+    case designLockedHeadline
+
+    /// The sentence of a locked account's conversation card, naming the server that locked it and the account (DESIGN.md 3.20.6).
+    case designLockedSentence
+
+    /// The server's reason for a lock, under the locked page's sentence, quoting what the server said (DESIGN.md 3.20.6).
+    case designLockedReason
+
+    /// The locked page's one button when the account's server lists a support contact or page (DESIGN.md 3.20.6, S30).
+    case designContactServerSupport
+
+    /// The headline of the whole window when an account's store cannot open, for every storage case (DESIGN.md 3.31.1, C81).
+    case designStoreHeadline
 
     /// The English template of the key, parsed at generation time.
     package var base: L10nTemplate {
@@ -2429,6 +2444,32 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("Forwarded to "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .designLockedHeadline:
+            L10nTemplate(segments: [
+                .literal("Your Account Is Locked"),
+            ])
+        case .designLockedSentence:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" has locked "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+                .literal(". Your conversations and keys stay on this Mac and return when the lock is lifted."),
+            ])
+        case .designLockedReason:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" says: “"),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+                .literal("”"),
+            ])
+        case .designContactServerSupport:
+            L10nTemplate(segments: [
+                .literal("Contact Server Support…"),
+            ])
+        case .designStoreHeadline:
+            L10nTemplate(segments: [
+                .literal("Fabric Can't Read This Account"),
             ])
         }
     }
@@ -5167,5 +5208,49 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func designToastForwarded(destination: String, resolver: L10nResolver = .main) -> String {
         resolver.render(.designToastForwarded, arguments: [.plain(destination)])
+    }
+
+    /// The headline of a locked account's conversation card (DESIGN.md 3.20.6, C38 full page).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func designLockedHeadline(resolver: L10nResolver = .main) -> String {
+        resolver.render(.designLockedHeadline, arguments: [])
+    }
+
+    /// The sentence of a locked account's conversation card, naming the server that locked it and the account (DESIGN.md 3.20.6).
+    ///
+    /// - Parameters:
+    ///   - server: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - userID: Text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func designLockedSentence(server: String, userID: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.designLockedSentence, arguments: [.plain(server), .plain(userID)])
+    }
+
+    /// The server's reason for a lock, under the locked page's sentence, quoting what the server said (DESIGN.md 3.20.6).
+    ///
+    /// - Parameters:
+    ///   - server: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - reason: Text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func designLockedReason(server: String, reason: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.designLockedReason, arguments: [.plain(server), .plain(reason)])
+    }
+
+    /// The locked page's one button when the account's server lists a support contact or page (DESIGN.md 3.20.6, S30).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func designContactServerSupport(resolver: L10nResolver = .main) -> String {
+        resolver.render(.designContactServerSupport, arguments: [])
+    }
+
+    /// The headline of the whole window when an account's store cannot open, for every storage case (DESIGN.md 3.31.1, C81).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func designStoreHeadline(resolver: L10nResolver = .main) -> String {
+        resolver.render(.designStoreHeadline, arguments: [])
     }
 }

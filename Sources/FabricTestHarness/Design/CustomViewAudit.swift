@@ -47,7 +47,7 @@ package struct CustomViewCatalog: Sendable, Equatable {
             "AvatarView", "MemberStackView", "CountTileView", "FacepileView", "CountPillView", "UnreadDotView", "TypingDotsView", "FieldView",
             "ListWashView", "FloatingCardView", "BannerCardView", "TextStateView", "ListStateView", "FullPageStateView", "SkeletonView",
             "LocalNoticeBandView", "InlineErrorLineView", "ContentButton", "SheetHeaderView", "SheetTabsView", "ContentCardView", "FlippedRowView",
-            "ToastView", "NewMessagesCapsule",
+            "ToastView", "NewMessagesCapsule", "CardEdgeOverlay", "TintedPushButton", "DecorativeImageView",
         ].map { ListedView(className: "FabricUI." + $0, listedBy: .designSystem, reason: "a shared component of DESIGN.md 2.1") })
 }
 

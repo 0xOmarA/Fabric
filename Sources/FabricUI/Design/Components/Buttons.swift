@@ -91,18 +91,24 @@ package final class ContentButton: NSButton {
     package private(set) var isHovered = false {
         didSet { applyLook() }
     }
+    /// The role of the title or symbol: the style's, or `metaText` for a quiet symbol such as C37's close button.
+    package let ink: ColourRole
+    /// The 1 pt `controlEdge`, drawn inside the bounds.
+    private let edge = InsideEdgeLayer()
 
     /// A text button of `style`.
     package init(title: String, style: ContentButtonStyle) {
         self.style = style
+        ink = style.ink
         super.init(frame: .zero)
         self.title = title
         configure()
     }
 
-    /// A symbol-only plain button, labelled for VoiceOver and the tooltip.
-    package init(symbol: SymbolUse, label: String) {
+    /// A symbol-only plain button in `ink`, labelled for VoiceOver and the tooltip.
+    package init(symbol: SymbolUse, label: String, ink: ColourRole = ContentButtonStyle.plain.ink) {
         style = .plain
+        self.ink = ink
         super.init(frame: .zero)
         title = ""
         image = FabricSymbol.image(symbol)
@@ -122,6 +128,7 @@ package final class ContentButton: NSButton {
         isBordered = false
         bezelStyle = .regularSquare
         wantsLayer = true
+        layer?.addSublayer(edge)
         font = style.font
         if style == .green {
             keyEquivalent = "\r"
@@ -138,6 +145,12 @@ package final class ContentButton: NSButton {
             return NSSize(width: style.height, height: style.height)
         }
         return NSSize(width: (attributedTitle.size().width + 2 * style.padding).rounded(.up), height: style.height)
+    }
+
+    /// Places the edge along the new bounds.
+    override package func setFrameSize(_ newSize: NSSize) {
+        super.setFrameSize(newSize)
+        applyLook()
     }
 
     /// Hover starts.
@@ -168,9 +181,9 @@ package final class ContentButton: NSButton {
         layer?.cornerCurve = .continuous
         let fill: ColourRole? = isHovered && (style.hasEdge || style == .plain) ? .rowHover : style.fill
         layer?.backgroundColor = fill.map { FabricColor.resolved($0, in: appearance).color.cgColor }
-        layer?.borderWidth = style.hasEdge ? 1 : 0
-        layer?.borderColor = style.hasEdge ? FabricColor.resolved(.controlEdge, in: appearance).color.cgColor : nil
-        let ink = FabricColor.resolved(style.ink, in: appearance).color
+        layer?.borderWidth = 0
+        edge.place(in: bounds, radius: style.radius, width: style.hasEdge ? 1 : 0, colour: FabricColor.resolved(.controlEdge, in: appearance).color.cgColor)
+        let ink = FabricColor.resolved(ink, in: appearance).color
         contentTintColor = ink
         attributedTitle = NSAttributedString(
             string: title, attributes: [.font: style.font, .foregroundColor: ink, .paragraphStyle: Self.centred])
@@ -184,5 +197,40 @@ package final class ContentButton: NSButton {
         let paragraph = NSMutableParagraphStyle()
         paragraph.alignment = .center
         return paragraph
+    }
+}
+
+/// A system push button tinted through `bezelColor` with a colour role (C38's full page: the one `primaryGreen` push
+/// button [D44]). The role is kept, so the bezel re-resolves when the appearance changes and the render sidecar can
+/// record which role tints it: offscreen the system does not draw the tint (2.9.11), so the sidecar is where it shows.
+package final class TintedPushButton: NSButton {
+    /// The role the bezel takes.
+    package let bezelRole: ColourRole
+
+    /// A push button titled `title` at `size`, its bezel in `bezelRole`.
+    package init(title: String, size: NSControl.ControlSize, bezelRole: ColourRole) {
+        self.bezelRole = bezelRole
+        super.init(frame: .zero)
+        self.title = title
+        bezelStyle = .push
+        controlSize = size
+        applyTint()
+        sizeToFit()
+    }
+
+    /// Buttons are never decoded from archives.
+    package required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// Re-resolves the bezel colour.
+    override package func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        applyTint()
+    }
+
+    /// Sets the bezel colour from the role in the current appearance.
+    private func applyTint() {
+        bezelColor = FabricColor.resolved(bezelRole, in: DesignAppearance(effectiveAppearance)).color
     }
 }

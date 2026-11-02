@@ -132,15 +132,18 @@ package enum GalleryRenderer {
     /// (`OffscreenLabels`, `OffscreenGlass`) so its sidecar records what a render draws, and hands it to `body`; the
     /// window is closed afterwards whatever `body` did. It all runs in its own autorelease pool: a sheet's window,
     /// views and drawing buffers (tens of megabytes at scale 2) go when the step ends, not when the caller's run loop
-    /// next drains, so a run of renders on the main actor does not pile them up.
+    /// next drains, so a run of renders on the main actor does not pile them up. The accent is pinned to Fabric's
+    /// Multicolor asset values throughout (`FabricColor.accentSource`), so the Mac's accent never leaks in (5.4 step 4).
     private static func withSheet<Value>(
         _ sheet: GallerySheet, appearance: DesignAppearance, _ body: (PlacedSheet) throws(GalleryRenderError) -> Value
     ) throws(GalleryRenderError) -> Value {
-        try autoreleasepool { () -> Result<Value, GalleryRenderError> in
-            do throws(GalleryRenderError) {
-                return .success(try placed(sheet, appearance: appearance, body))
-            } catch {
-                return .failure(error)
+        try FabricColor.$accentSource.withValue(.multicolor) {
+            autoreleasepool { () -> Result<Value, GalleryRenderError> in
+                do throws(GalleryRenderError) {
+                    return .success(try placed(sheet, appearance: appearance, body))
+                } catch {
+                    return .failure(error)
+                }
             }
         }.get()
     }

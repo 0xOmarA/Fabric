@@ -150,7 +150,8 @@ package final class TextStateView: NSView {
 
 /// The list state of C38, on the pane: the short form is one 13 pt `listMeta` line; the full form a 28 pt symbol in
 /// `listMeta`, 10 pt, the title in 15 pt Bold `listTextUnread`, 6 pt, the body in 12.5/17 pt `listMeta`, 12 pt, then
-/// small push buttons one per line. Top-aligned 24 pt under the list header, 24 pt from each side. No padlock.
+/// small push buttons one per line in C32's tone appearance (`PaneTone`: Dark Aqua on the dark pane, in light as well).
+/// Top-aligned 24 pt under the list header, 24 pt from each side. No padlock.
 package final class ListStateView: NSView {
     /// The views from top to bottom.
     private let stack: [(view: NSView, gap: CGFloat)]
@@ -174,8 +175,11 @@ package final class ListStateView: NSView {
             (image, 0), (stateLabel(title, role: .listEmptyTitle, colour: .theme(.listTextUnread), appearance: appearance, lines: 1), 10),
             (stateLabel(body, role: .listEmptyBody, colour: .theme(.listMeta), appearance: appearance), 6),
         ]
+        let tone = PaneTone.listPane(in: appearance)
         for (index, action) in actions.enumerated() {
-            parts.append((statePushButton(action, size: .small, appearance: appearance, targets: &targets), index == 0 ? 12 : 8))
+            let button = statePushButton(action, size: .small, appearance: tone.controlDesignAppearance(contrast: appearance), targets: &targets)
+            button.appearance = tone.controlAppearance(contrast: appearance)
+            parts.append((button, index == 0 ? 12 : 8))
         }
         stack = parts
         self.targets = targets
@@ -205,6 +209,11 @@ package final class ListStateView: NSView {
 
     /// The state's insets: 24 pt under the header and from each side.
     package static let inset: CGFloat = 24
+
+    /// The state's buttons, top to bottom.
+    package var buttons: [NSButton] {
+        stack.compactMap { $0.view as? NSButton }
+    }
 
     /// Lays the stack out from the top, centred.
     override package func layout() {
@@ -236,47 +245,93 @@ extension NSView {
 
 /// The full-page state of C38, only for a locked account's conversation card and a store that cannot open [D33]:
 /// centred, a 48 pt symbol in `metaText`, 16 pt, the headline in 22 pt Bold `bodyText`, 8 pt, one sentence in 14/20 pt
-/// `metaText` (420 pt wide at most), 20 pt, one large push button tinted `primaryGreen` through `bezelColor` and at most
-/// one untinted push button beside it. Neither is glass.
+/// `metaText` (420 pt wide at most), 20 pt, then the page's actions: one large push button tinted `primaryGreen`
+/// through `bezelColor` and at most one untinted push button beside it, or none. Neither is glass. The two uses build
+/// it through `lockedAccount(server:userID:reason:contactSupport:appearance:)` and
+/// `storeCannotOpen(sentence:actions:appearance:)`, which hold 3.20.6's and 3.31.1's words.
+///
+/// ```swift
+/// let page = FullPageStateView.lockedAccount(server: "example.org", userID: "@you:example.org", reason: nil,
+///     contactSupport: nil, appearance: .light)
+/// ```
 package final class FullPageStateView: NSView {
     /// What the page is for (`fullPageOnlyForLockedAndStoreFailure`).
     package let kind: FullPageKind
-    /// The primary button.
-    package let primary: NSButton
+    /// The tinted primary button, when the page has an action.
+    package let primary: TintedPushButton?
     /// The untinted second button.
     package let secondary: NSButton?
-    /// The symbol, headline and sentence.
+    /// The headline.
+    package let headlineLabel: NSTextField
+    /// The sentence and, on a locked page whose error carries one, the server's reason under it.
+    package let sentenceLabels: [NSTextField]
+    /// The symbol, headline and sentences.
     private let parts: [(view: NSView, gap: CGFloat)]
     /// Keeps the buttons' targets alive.
     private var targets: [ClosureButtonTarget] = []
 
-    /// A page of `kind`.
-    package init(kind: FullPageKind, headline: String, sentence: String, primary primaryAction: StateAction, secondary secondaryAction: StateAction?, appearance: DesignAppearance) {
+    /// The conversation card of a locked account (3.20.6): "Your Account Is Locked", the sentence naming the server
+    /// and the account, the server's reason as "example.org says: “…”" when the error carries one, and Contact Server
+    /// Support… as the one tinted button only when the account's support document lists a contact or a page
+    /// (`supportOffer` `offered`); for `unknown` and `absent` the page has no button. Never Sign In Again: signing in
+    /// cannot lift a lock (ES 1.4.5).
+    package static func lockedAccount(
+        server: String, userID: String, reason: String?, contactSupport: (() -> Void)?, appearance: DesignAppearance
+    ) -> FullPageStateView {
+        FullPageStateView(
+            kind: .lockedAccount, headline: L10n.designLockedHeadline(),
+            sentences: [L10n.designLockedSentence(server: server, userID: userID)] + [reason.map { L10n.designLockedReason(server: server, reason: $0) }].compactMap { $0 },
+            actions: contactSupport.map { FullPageActions.primary(StateAction(title: L10n.designContactServerSupport(), perform: $0)) } ?? .none,
+            appearance: appearance)
+    }
+
+    /// The whole window's page when an account's store cannot open (3.31.1): "Fabric Can't Read This Account" for
+    /// every `StorageHealth` case, with the sentence and the actions `BannerCopy` gives that case, the first tinted.
+    package static func storeCannotOpen(sentence: String, actions: FullPageActions, appearance: DesignAppearance) -> FullPageStateView {
+        FullPageStateView(kind: .storeUnavailable, headline: L10n.designStoreHeadline(), sentences: [sentence], actions: actions, appearance: appearance)
+    }
+
+    /// A page of `kind`; the two factories above give each kind its words.
+    private init(kind: FullPageKind, headline: String, sentences: [String], actions: FullPageActions, appearance: DesignAppearance) {
         self.kind = kind
         let image = NSImageView(image: FabricSymbol.image(SymbolUse(kind.symbol, MetricToken.fullPageSymbol.numbers[0])) ?? NSImage())
         image.contentTintColor = FabricColor.resolved(.metaText, in: appearance).color
         image.setAccessibilityElement(false)
         var targets: [ClosureButtonTarget] = []
-        primary = statePushButton(primaryAction, size: .large, appearance: appearance, targets: &targets)
-        primary.bezelColor = FabricColor.resolved(.primaryGreen, in: appearance).color
-        primary.keyEquivalent = "\r"
-        secondary = secondaryAction.map { statePushButton($0, size: .large, appearance: appearance, targets: &targets) }
-        parts = [
-            (image, 0), (stateLabel(headline, role: .fullPageHeadline, colour: .fixed(.bodyText), appearance: appearance, lines: 2), 16),
-            (stateLabel(sentence, role: .fullPageBody, colour: .fixed(.metaText), appearance: appearance, lines: 3), 8),
-        ]
+        func tinted(_ action: StateAction) -> TintedPushButton {
+            let target = ClosureButtonTarget(action.perform)
+            targets.append(target)
+            let button = TintedPushButton(title: action.title, size: .large, bezelRole: .primaryGreen)
+            button.target = target
+            button.action = #selector(ClosureButtonTarget.run(_:))
+            button.keyEquivalent = "\r"
+            return button
+        }
+        switch actions {
+        case .none:
+            primary = nil
+            secondary = nil
+        case .primary(let action):
+            primary = tinted(action)
+            secondary = nil
+        case .primaryAndSecondary(let first, let second):
+            primary = tinted(first)
+            secondary = statePushButton(second, size: .large, appearance: appearance, targets: &targets)
+        }
+        headlineLabel = stateLabel(headline, role: .fullPageHeadline, colour: .fixed(.bodyText), appearance: appearance, lines: 2)
+        sentenceLabels = sentences.map { stateLabel($0, role: .fullPageBody, colour: .fixed(.metaText), appearance: appearance, lines: 3) }
+        parts = [(image, 0), (headlineLabel, 16)] + sentenceLabels.map { ($0, 8) }
         self.targets = targets
         super.init(frame: CGRect(x: 0, y: 0, width: 800, height: 600))
         for part in parts {
             addSubview(part.view)
         }
-        addSubview(primary)
-        if let secondary {
-            addSubview(secondary)
+        for button in [secondary, primary].compactMap({ $0 }) {
+            addSubview(button)
         }
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
-        setAccessibilityLabel(headline + ", " + sentence)
+        setAccessibilityLabel(([headline] + sentences).joined(separator: ", "))
     }
 
     /// States are never decoded from archives.
@@ -292,13 +347,19 @@ package final class FullPageStateView: NSView {
     /// The sentence's widest measure.
     package static let maximumWidth: CGFloat = 420
 
+    /// The buttons from leading to trailing: the untinted one, then the tinted one.
+    package var buttons: [NSButton] {
+        [secondary, primary].compactMap { $0 }
+    }
+
     /// Centres the page.
     override package func layout() {
         super.layout()
         let width = min(Self.maximumWidth, bounds.width - 48)
         let sizes = parts.map { $0.view.fittingSize(width: width) }
-        let buttonsHeight = max(primary.frame.height, secondary?.frame.height ?? 0)
-        let total = zip(parts, sizes).map { $0.gap + $1.height }.reduce(0, +) + 20 + buttonsHeight
+        let buttons = buttons
+        let buttonsHeight = buttons.map(\.frame.height).max() ?? 0
+        let total = zip(parts, sizes).map { $0.gap + $1.height }.reduce(0, +) + (buttons.isEmpty ? 0 : 20 + buttonsHeight)
         var y = ((bounds.height - total) / 2).rounded()
         for (part, size) in zip(parts, sizes) {
             y += part.gap
@@ -306,7 +367,6 @@ package final class FullPageStateView: NSView {
             y += size.height
         }
         y += 20
-        let buttons = [secondary, primary].compactMap { $0 }
         let buttonsWidth = buttons.map(\.frame.width).reduce(0, +) + CGFloat(max(0, buttons.count - 1)) * 8
         var x = ((bounds.width - buttonsWidth) / 2).rounded()
         for button in buttons {
@@ -314,6 +374,18 @@ package final class FullPageStateView: NSView {
             x += button.frame.width + 8
         }
     }
+}
+
+/// The actions a full page offers (C38): none, one tinted push button, or the tinted one with one untinted push button
+/// beside it. A second button never comes without the first.
+@MainActor
+package enum FullPageActions {
+    /// No button (a locked account whose server offers no support contact).
+    case none
+    /// One push button tinted `primaryGreen`.
+    case primary(StateAction)
+    /// The tinted button and one untinted push button beside it.
+    case primaryAndSecondary(StateAction, StateAction)
 }
 
 /// The two uses of the full page (C38, [D33]); nothing else takes it.
