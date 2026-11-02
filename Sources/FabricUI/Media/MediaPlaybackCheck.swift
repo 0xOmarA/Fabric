@@ -1,14 +1,18 @@
 package import Foundation
 internal import AVKit
+internal import FabricCore
 
 /// The suite's media playback check (`Fabric --self-test media`, CR-W12-88): one local audio file decoded through
-/// AVFoundation's asset reader, the decoders the media viewer's `AVPlayer` uses, and then started in an `AVPlayer` at
-/// volume zero. A bundle signed with the hardened runtime and library validation must still load both the decoders
-/// and the audio output, which this shows without a window and without waiting on the playback clock.
+/// AVFoundation's asset reader, the decoders the media viewer's `AVPlayer` uses, and then played in an `AVPlayer` at
+/// volume zero until its item is ready and the player's time control reads playing. A bundle signed with the hardened
+/// runtime and library validation must still load both the decoders and the audio output, which this shows without a
+/// window. `AVPlayer` takes the rate of `play()` at once, even for a file that is no media, so the check waits on the
+/// item's and the player's own state (KVO) instead, and has no bound of its own: the self-test's `SelfTest.bound` ends
+/// a player that never gets there.
 ///
 /// ```swift
 /// guard case .decoded = await MediaPlaybackCheck.decode(ring) else { ... }
-/// guard case .playing = MediaPlaybackCheck.startPlaying(ring) else { ... }
+/// guard case .playing = await MediaPlaybackCheck.startPlaying(ring) else { ... }
 /// ```
 nonisolated package enum MediaPlaybackCheck {
     /// Decodes every audio sample of `file` into linear PCM and answers how many frames came out.
@@ -31,18 +35,53 @@ nonisolated package enum MediaPlaybackCheck {
         return read(track, of: asset)
     }
 
-    /// Starts `file` in an `AVPlayer` at volume zero and stops it again; answers whether the player took the play.
-    package static func startPlaying(_ file: URL) -> MediaPlaybackStart {
-        let player = AVPlayer(url: file)
+    /// Plays `file` in an `AVPlayer` at volume zero until the player plays it or it fails, then pauses it; answers which.
+    /// Every change of the item's status, the player's status and its time control wakes the wait, which reads the
+    /// state again (a `TrackedStream`, so a manual clock sees the wait); cancelling the calling task ends it as refused.
+    @concurrent package static func startPlaying(_ file: URL) async -> MediaPlaybackStart {
+        let item = AVPlayerItem(url: file)
+        let player = AVPlayer(playerItem: item)
         player.volume = 0
+        let changes = TrackedStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
+        let continuation = changes.continuation
+        let observations = [
+            item.observe(\.status) { _, _ in continuation.yield(()) },
+            player.observe(\.status) { _, _ in continuation.yield(()) },
+            player.observe(\.timeControlStatus) { _, _ in continuation.yield(()) },
+        ]
         player.play()
-        let rate = player.rate
-        let failure = player.error.map { String(describing: $0) }
-        player.pause()
-        if let failure {
-            return .refused(failure)
+        continuation.yield(())
+        let outcome = await settled(player, playing: item, wakeups: changes.stream)
+        for observation in observations {
+            observation.invalidate()
         }
-        return rate > 0 ? .playing : .refused("the player's rate stayed \(rate)")
+        player.pause()
+        return outcome
+    }
+
+    /// How `player`, playing `item`, settles: read again at every wake-up; refused when the wake-ups end first, which
+    /// only the calling task's cancellation does.
+    private static func settled(_ player: AVPlayer, playing item: AVPlayerItem, wakeups: TrackedStream<Void>) async -> MediaPlaybackStart {
+        for await _ in wakeups {
+            if case .settled(let outcome) = reading(of: player, playing: item) {
+                return outcome
+            }
+        }
+        return .refused("the wait for the player was cancelled")
+    }
+
+    /// Where `player`, playing `item`, stands: failed, playing, or not there yet.
+    private static func reading(of player: AVPlayer, playing item: AVPlayerItem) -> PlayerReading {
+        if item.status == .failed {
+            return .settled(.refused(item.error.map { String(describing: $0) } ?? "the item failed"))
+        }
+        if player.status == .failed {
+            return .settled(.refused(player.error.map { String(describing: $0) } ?? "the player failed"))
+        }
+        guard item.status == .readyToPlay, player.timeControlStatus == .playing else {
+            return .waiting
+        }
+        return .settled(.playing)
     }
 
     /// Reads `track` of `asset` to its end as linear PCM.
@@ -100,10 +139,18 @@ nonisolated package enum MediaDecodeFailure: Sendable, Equatable {
     case noFrames
 }
 
-/// Whether a player took the play.
+/// Whether a player played the file.
 nonisolated package enum MediaPlaybackStart: Sendable, Equatable {
-    /// The player is playing.
+    /// The item was ready and the player's time control read playing.
     case playing
-    /// The player refused, for this reason.
+    /// The item or the player failed, for this reason, or the wait was cancelled.
     case refused(String)
+}
+
+/// One reading of a player while `MediaPlaybackCheck.startPlaying` waits for it.
+nonisolated private enum PlayerReading {
+    /// Neither playing nor failed yet.
+    case waiting
+    /// Done: playing or refused.
+    case settled(MediaPlaybackStart)
 }

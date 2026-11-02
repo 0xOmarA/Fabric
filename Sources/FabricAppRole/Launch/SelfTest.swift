@@ -12,8 +12,10 @@ internal import os
 /// audio, makes an offer and ends the session, which proves that `Contents/Frameworks/WebRTC.framework` is found
 /// through the executable's rpath and loads under the bundle's signature. It never opens a capture device
 /// (`CaptureAccessPolicy.neverRequest`), so it shows no permission prompt. `media` (CR-W12-88) decodes the bundled ring
-/// sound through AVFoundation and starts it in an `AVPlayer` at volume zero, which proves that media playback loads
-/// under the hardened runtime. AA-P5's main-executable leg and `bundledAppIsHardenedAndCallsStillWork` run both.
+/// sound through AVFoundation and plays it in an `AVPlayer` at volume zero until the item is ready and the player's
+/// time control reads playing, which proves that the decoders and the audio output load under the hardened runtime;
+/// a player that never gets there runs into `bound`. AA-P5's main-executable leg and
+/// `bundledAppIsHardenedAndCallsStillWork` run both.
 ///
 /// The call engine is main-actor isolated, so `AppRole` waits for a self-test on a thread of its own, bounded by
 /// `bound`, while the main thread serves the main queue; blocking the main thread for it, as the role once did,
@@ -28,8 +30,9 @@ enum SelfTest: Sendable {
     /// Media playback.
     case media
 
-    /// How long a self-test may take before the process exits with `EXIT_FAILURE`.
-    static let bound: Duration = .seconds(30)
+    /// How long a self-test may take before the process exits with `EXIT_FAILURE`. Nonisolated, because `AppRole` reads
+    /// it on the thread that waits for the self-test, off the main actor.
+    nonisolated static let bound: Duration = .seconds(30)
 
     /// The self-test `choice` names, if any.
     nonisolated init?(_ choice: SelfTestChoice) {
@@ -70,7 +73,7 @@ enum SelfTest: Sendable {
         if case .failed(let failure) = await MediaPlaybackCheck.decode(sound) {
             return failed("the media self-test could not decode the ring sound", String(describing: failure), recording: recording)
         }
-        if case .refused(let reason) = MediaPlaybackCheck.startPlaying(sound) {
+        if case .refused(let reason) = await MediaPlaybackCheck.startPlaying(sound) {
             return failed("the media self-test could not start the ring sound", reason, recording: recording)
         }
         recording.record(.selfTest(.passed))

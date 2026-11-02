@@ -4,9 +4,10 @@ import FabricUI
 import Foundation
 import Testing
 
-/// The decoding half of the suite's media playback check (`Fabric --self-test media`, CR-W12-88): the checked-in ring
-/// sound decodes through AVFoundation's asset reader to every one of its frames, and a file that is no media is
-/// refused. Starting the player needs the bundle and runs in `bundledAppIsHardenedAndCallsStillWork`.
+/// The suite's media playback check (`Fabric --self-test media`, CR-W12-88): the checked-in ring sound decodes through
+/// AVFoundation's asset reader to every one of its frames and plays in an `AVPlayer`, and a file that is no media, or
+/// none at all, is refused by both halves. Under the hardened runtime the check runs in
+/// `bundledAppIsHardenedAndCallsStillWork`.
 @Suite(.scratchDirectory)
 struct MediaPlaybackCheckTests {
     /// The ring sound the bundle carries in `Contents/Resources/Sounds`.
@@ -38,6 +39,49 @@ struct MediaPlaybackCheckTests {
         // Assert
         guard case .failed = outcome else {
             Issue.record("a text file decoded: \(outcome)")
+            return
+        }
+    }
+
+    /// The ring sound plays: its item gets ready and the player's time control reads playing.
+    @Test func ringSoundPlaysInAPlayer() async {
+        // Arrange
+        let file = Self.ring
+
+        // Act
+        let start = await MediaPlaybackCheck.startPlaying(file)
+
+        // Assert
+        #expect(start == .playing)
+    }
+
+    /// A text file named like the ring sound is refused by the player, although `play()` sets its rate at once.
+    @Test func playerRefusesAFileThatIsNoMedia() async throws {
+        // Arrange
+        let file = try TestScratch.newFolder(named: "not-media").appending(path: "fabric-ring.caf")
+        try Data("not a sound".utf8).write(to: file)
+
+        // Act
+        let start = await MediaPlaybackCheck.startPlaying(file)
+
+        // Assert
+        guard case .refused = start else {
+            Issue.record("a text file played: \(start)")
+            return
+        }
+    }
+
+    /// A file that does not exist is refused by the player.
+    @Test func playerRefusesAMissingFile() async throws {
+        // Arrange
+        let file = try TestScratch.newFolder(named: "missing").appending(path: "fabric-ring.caf")
+
+        // Act
+        let start = await MediaPlaybackCheck.startPlaying(file)
+
+        // Assert
+        guard case .refused = start else {
+            Issue.record("a missing file played: \(start)")
             return
         }
     }

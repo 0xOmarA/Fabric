@@ -22,7 +22,9 @@ Two signalling transports:
   each also naming the peer (``"peer"``: the ``--user``).
 
 Requests arrive on standard input, answers and events leave on standard output (ES 1.13.2), logs go to
-standard error, and the peer exits when standard input closes.
+standard error, and the peer exits when standard input closes. Besides ``call_state`` on every phase, the peer
+emits ``{"event": "audio_heard", "data": {"call_id", "frames"}}`` once a call has received ``AUDIO_HEARD_FRAMES``
+audio frames, so a test waits for the other side's audio on that event instead of polling ``stats``.
 
 Call commands: configure, call, glare_invite, answer, reject, hangup, deliver, state, expect_video_frames,
 stats, shutdown.
@@ -57,6 +59,8 @@ LOG = logging.getLogger("call-peer")
 VIDEO_WIDTH = 320
 VIDEO_HEIGHT = 240
 INVITE_LIFETIME_MS = 90000
+# The audio frames after which a call's remote audio counts as heard: one second of 20 ms frames.
+AUDIO_HEARD_FRAMES = 50
 
 
 class PeerError(Exception):
@@ -462,6 +466,8 @@ class CallPeer:
 
     def _audio_frame(self, call, frame):
         call.audio_frames += 1
+        if call.audio_frames == AUDIO_HEARD_FRAMES:
+            emit({"event": "audio_heard", "data": {"call_id": call.call_id, "frames": call.audio_frames}})
         name = frame.format.name
         data = bytes(frame.planes[0])
         if name.startswith("s16"):

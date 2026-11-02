@@ -19,9 +19,9 @@ struct AppHardeningGuiTests {
     /// `bundledAppIsHardenedAndCallsStillWork` (ES-S8): the bundle's executable carries the `runtime` flag and exactly the
     /// entitlements file's three entitlements; `--self-test webrtc` (the WebRTC loopback of ES-S2: a peer connection and
     /// an offer through the call engine) passes with `DYLD_INSERT_LIBRARIES` set and the library never loads (AA-P5 on
-    /// the release bundle); `--self-test media` decodes the bundled ring sound and starts it in a player; and a voice
-    /// call from the bundle to the aiortc peer over tuwunel, as ES-S5 places it, connects and the peer hears Fabric's
-    /// audio.
+    /// the release bundle); `--self-test media` decodes the bundled ring sound and plays it in a player; and a voice call
+    /// from the bundle to the aiortc peer over tuwunel, as ES-S5 places it, connects and the peer hears Fabric's audio.
+    /// Every wait is on an event (`HardeningProbe.placeCall`); none has a deadline.
     @Test(.reservedServerSlots(1)) @MainActor func bundledAppIsHardenedAndCallsStillWork() async throws {
         // Arrange
         let bundle = try AppBundleRig.assemble(suite: "gui")
@@ -53,7 +53,7 @@ struct AppHardeningGuiTests {
         #expect(media.status == 0)
         #expect((try? mediaReport.lines().first?.decode(String.self, at: "outcome")) == "passed")
         #expect(call.phases.contains("connected"))
-        #expect(call.audioFrames > 0)
+        #expect(call.audioFrames >= 50)
     }
 }
 
@@ -81,21 +81,21 @@ enum HardeningProbe {
         return Set(flags.filter(\.value).keys)
     }
 
-    /// ES-S5's voice call from `bundle` to the aiortc peer: the account is signed in and shares a room with the peer
-    /// through an app-role host that then quits; the bundle, started with `FABRIC_SUITE_CALL`, calls the peer, which
-    /// answers by itself; once the app reports the call connected it quits and the peer's count of Fabric's audio frames
-    /// is read.
+    /// ES-S5's voice call from `bundle` to the aiortc peer, waiting on events only: the account is signed in through an
+    /// app-role host that then quits; the peer creates an unencrypted room inviting the account, the account joins it
+    /// at the server and the peer starts syncing; the bundle, started with `FABRIC_SUITE_CALL`, syncs the join itself
+    /// and calls the peer once the room is one-to-one in its store (`AppComposition.placeSuiteCall`), and the peer
+    /// answers by itself. The test waits for the app's report line of the connected call (the report file's writes wake
+    /// it) and for the peer's `audio_heard` event, then quits the app and waits for its exit (KVO); none of them has a
+    /// deadline, so a call that never connects is left to the runner's watchdog, and an app that ends first fails.
     @MainActor
     static func placeCall(from bundle: GuiAgentBundle, report: AppReport) async throws -> HardenedCall {
         try await SystemScenario.with { scenario in
             let host = try await scenario.launch(.app)
             let account = try await scenario.signIn("hardened-caller", through: host)
             let callee = try await MatrixCallPeer.start(account: try await scenario.instance.registerUser(prefix: "callee"), homeserver: scenario.instance.baseURL)
-            try await scenario.waitForDeviceKeys(of: account)
             let room = try await callee.createRoom(inviting: account.user.userID)
             try await scenario.join(room, as: account)
-            let marker = try await callee.sendText("call me", to: room)
-            try await scenario.waitForDecrypted([marker], account: account, through: host)
             try await callee.startSync()
             try await host.quit()
             let root = try await AgentRoot.prepare(scenario.root, for: bundle)
@@ -103,9 +103,9 @@ enum HardeningProbe {
             let app = try await AppBundleRig.open(
                 bundle, root: scenario.root, keychainRun: AgentRoot.keychainRun, report: report.file, environment: ["FABRIC_SUITE_CALL": room.rawValue])
             defer { app.forceTerminate() }
-            _ = try await report.waitFor("callPhase", timeout: .seconds(120)) { (try? $0.decode(String.self, at: "phase")) == "connected" }
-            await AppBundleRig.quit(app)
-            let frames = try await callee.stats().decode(Int64.self, at: "audio_frames")
+            _ = try await report.line("callPhase", from: app) { (try? $0.decode(String.self, at: "phase")) == "connected" }
+            let frames = try await callee.heardAudio()
+            await AppBundleRig.quitAwaitingExit(app)
             await callee.stop()
             return HardenedCall(audioFrames: frames, phases: report.lines().compactMap { try? $0.decode(String.self, at: "phase") })
         }
@@ -114,7 +114,7 @@ enum HardeningProbe {
 
 /// What the hardened bundle's call observed.
 struct HardenedCall: Sendable {
-    /// Fabric's audio frames the peer heard by the time the app quit.
+    /// Fabric's audio frames the peer had heard when it reported hearing them.
     let audioFrames: Int64
     /// The call phases the app reported, in order.
     let phases: [String]
