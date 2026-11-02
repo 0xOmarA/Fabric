@@ -86,8 +86,12 @@ package struct RepairRoomKind: IntentKind {
             switch try steps.applyChunk(payload.room, intent: payload.intent, capture: capture.snapshot, application: application, in: &txn) {
             case .stale: return .next(.capture, payload.at(.capturing))
             case .missing: return .next(.fetchState, payload.at(.fetching(capture)))
-            case .applied(let next): return .next(.applyState, payload.at(.applying(capture, next)))
-            case .finished: return .next(.replay, payload.at(.replaying(capture)))
+            case .applied(let next):
+                try Self.reachAfterStateChunk()
+                return .next(.applyState, payload.at(.applying(capture, next)))
+            case .finished:
+                try Self.reachAfterStateChunk()
+                return .next(.replay, payload.at(.replaying(capture)))
             }
         case (.replay, .replaying(let capture)):
             steps.discardSpill(of: payload.intent)
@@ -161,6 +165,14 @@ package struct RepairRoomKind: IntentKind {
     /// The read is simply read again.
     package func resumption(of step: RepairStep) -> Resumption<RepairStep> {
         .resendCommittedBytes
+    }
+
+    /// The debug crash point after an `applyState` chunk's writes, inside its transaction (`SyncCrashPoints`): an armed
+    /// `fail` throws, so the chunk rolls back as a kill before its commit leaves it.
+    private static func reachAfterStateChunk() throws(StoreFailure) {
+        if case .fail = SyncCrashPoints.afterStateChunk.reach() {
+            throw SyncCrashPoints.injected(SyncCrashPoints.afterStateChunk)
+        }
     }
 
     /// `capture`: bumps and records the epoch and marks the room `repairing`; a room the store has never

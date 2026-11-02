@@ -11,6 +11,10 @@ nonisolated package enum SecurityCompletion: Sendable, Equatable {
     case recoveryKeyCreated(RecoveryKeyText?)
     /// The recovery input unlocked the secrets.
     case recoveryUnlocked
+    /// The recovery input was the key backup's own decryption key: it opens the current backup, which is now trusted and
+    /// being restored (EI 1.26 `backupUntrusted`, "enter the recovery key (key match)"). Nothing was written to secret
+    /// storage.
+    case backupKeyAccepted
     /// Room keys were written to the file.
     case exported(sessions: Int)
     /// Room keys were read from the file.
