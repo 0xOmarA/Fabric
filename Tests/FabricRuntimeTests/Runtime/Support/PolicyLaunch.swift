@@ -29,9 +29,10 @@ struct PolicyLaunch: Sendable {
     /// The account's runtime of this lease.
     let owner: AccountRuntime
 
-    /// Starts a process runtime over `unit` and returns once it owns `account`, with the account's homeserver time known.
-    static func start(_ unit: RuntimeUnit, account: RegisteredAccount) async throws -> PolicyLaunch {
-        let runtime = try unit.processRuntime()
+    /// Starts a process runtime over `unit` that uses `agent.sqlite` as `agentStatus` says and returns once it owns
+    /// `account`, with the account's homeserver time known.
+    static func start(_ unit: RuntimeUnit, account: RegisteredAccount, agentStatus: AgentStatusAccess = .none) async throws -> PolicyLaunch {
+        let runtime = try unit.processRuntime(agentStatus: agentStatus)
         let recorder = OwnershipRecorder(runtime.coordinator, account: account.key)
         let running = unit.environment.time.activity.root("test.process") { await runtime.run() }
         await recorder.waitForOwning()
