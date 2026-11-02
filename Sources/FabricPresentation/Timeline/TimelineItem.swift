@@ -132,6 +132,10 @@ nonisolated package struct EventHeader: Sendable, Equatable {
     /// clears in the frame the redaction lands (the row turns `redacted`), is cancelled or is refused. A header built
     /// without the timeline's read (a test's row, a quote) has none.
     package var pendingRedaction: PendingRedactionMark = .none
+    /// Whether a thread may start from the event (`ThreadReplyRule`), from its cleartext `m.relates_to` as the
+    /// classifier read it. A header built without that read (a test's row) may root none, so Reply in Thread is never
+    /// offered on a relation nobody read.
+    package var rooting: ThreadRooting = .related
 }
 
 /// Whether a redaction of an event is on its way (CR-W14-20): an Undo Send… or Remove… that is queued or sending. It is

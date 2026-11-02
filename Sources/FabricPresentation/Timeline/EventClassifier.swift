@@ -312,7 +312,7 @@ nonisolated struct EventClassifier {
             event: event.id, sender: event.sender, senderLabel: label, authorship: event.sender == account ? .own : .others,
             timestamp: event.timestamp, time: formatter.time(of: event.timestamp), edit: edit,
             reactions: event.reactions.map(Self.reaction), thread: thread, authenticity: Self.authenticity(of: event),
-            pendingRedaction: event.pendingRedaction)
+            pendingRedaction: event.pendingRedaction, rooting: event.rooting)
     }
 
     /// The authenticity of the content the row shows: a decrypted edit's when its replacement applies, the event's

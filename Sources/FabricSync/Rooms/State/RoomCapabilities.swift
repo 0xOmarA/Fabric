@@ -118,6 +118,13 @@ package struct RoomCapabilities: Sendable, Equatable {
         }
     }
 
+    /// Whether an `@room` mention of the account notifies the room (`m.room.power_levels` `notifications.room`, default
+    /// 50; push rule `.m.rule.is_room_mention` checks `sender_notification_permission`): the account is joined and its
+    /// power reaches the level.
+    package var mentionRoom: CapabilityVerdict {
+        joined.and(reaching { levels in RequiredLevel(source: .roomNotification, level: levels.roomNotificationLevel) })
+    }
+
     /// Whether the account may replace the room's power levels with `content` (auth rules 6, 8 and 10): the first
     /// rule the change breaks, read under the room version's value rules.
     package func powerLevelChange(to content: JSONView) -> CapabilityVerdict {
@@ -400,6 +407,8 @@ package enum LevelSource: Sendable, Equatable {
     case ban
     /// `redact`.
     case redact
+    /// `notifications.room`: the level an `@room` mention needs to notify the room.
+    case roomNotification
 }
 
 /// Which part of auth rule 10 a power-level change breaks.

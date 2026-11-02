@@ -3,7 +3,9 @@ import FabricAccount
 import FabricAppRole
 import FabricCore
 import FabricStore
+import FabricSync
 import FabricTestScratchTesting
+import FabricWork
 import FabricUI
 import Foundation
 import Testing
@@ -68,6 +70,31 @@ struct ComposingCommandsTests {
 
 /// Reads of the typing state the owner imported.
 extension AppScene {
+    /// The typing state `account`'s store holds for `room` now, without waiting.
+    func typingState(of room: RoomId, account: AccountKey) async throws -> OwnTyping? {
+        try await read(account) { snapshot throws(StoreFailure) in try snapshot.query(TypingStateProbe.ofRoom, room.rawValue).first?.state }
+    }
+
+    /// The typing state `account` last recorded for `room`, imported or not: the newest `sync.setTyping` command of the
+    /// room still in the account's inbox, else the state the owner imported into the store. Every recorded command is in
+    /// one of the two, and the owner deletes an inbox row only after importing it, so this reads what the account last
+    /// asked for even when no owner ran after the command was recorded (the app quit).
+    func recordedTypingState(of room: RoomId, account: AccountKey) async throws -> OwnTyping? {
+        let inbox = try await InboxWriter.open(paths.account(account), profile: .host, sealing: custodian.sealingKey(for: account), modules: try .inbox)
+        let pending = try await inbox.entries(limit: 10_000).compactMap { entry -> OwnTyping? in
+            guard case .readable(let row) = entry, row.kind.rawValue == SetTypingCommand.kind.rawValue,
+                let command = try? SetTypingCommand(json: try CommandEnvelope.decode(row.envelope).payload), command.room == room
+            else {
+                return nil
+            }
+            return command.typing
+        }
+        guard let newest = pending.last else {
+            return try await typingState(of: room, account: account)
+        }
+        return newest
+    }
+
     /// Waits until `account`'s store holds `expected` as the typing state of `room`, reading again at every commit
     /// `feed` carries; the suite's time limit bounds the wait.
     func waitForTypingState(_ expected: OwnTyping, of room: RoomId, account: AccountKey, feed: ChangeFeed) async throws -> OwnTyping? {

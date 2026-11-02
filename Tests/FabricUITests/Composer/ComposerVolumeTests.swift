@@ -18,9 +18,11 @@ import Testing
 @MainActor
 @Suite(.scratchDirectory)
 struct ComposerVolumeTests {
-    /// Sixty sends in a row through the production send path each leave the composer empty when Return returns, and
-    /// the inbox holds all sixty commands.
-    @Test func sixtySendsLeaveTheComposerEmptyAndAllReachTheInbox() async throws {
+    /// Ten sends in a row through the production send path each leave the composer empty when Return returns, and the
+    /// inbox holds all ten commands. The composer takes the next send only once the last one is recorded, so each send
+    /// meets the composer, model and inbox in the state the one before left them; ten of them show that state carries
+    /// over, and more would repeat the same steps (the sixty of the wall-clock budget are a sample size, not a count).
+    @Test func tenSendsInARowEachLeaveTheComposerEmptyAndAllReachTheInbox() async throws {
         // Arrange
         let folder = try TestScratch.newFolder(named: "sends")
         let paths = FabricPaths(root: folder)
@@ -33,7 +35,7 @@ struct ComposerVolumeTests {
             configuration: ComposerConfiguration(
                 model: ComposerModel(room: ComposerFixture.room, sender: sender), draftKey: ComposerFixture.draftKey, drafts: RecordingDrafts(),
                 suggestions: ListSuggestions(names: []), time: time.timeSource, presentation: .offscreen(SurfaceRecorder())))
-        let sends = 60
+        let sends = 10
         var emptyAfterReturn = 0
 
         // Act

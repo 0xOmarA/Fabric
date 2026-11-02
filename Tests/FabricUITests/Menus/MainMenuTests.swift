@@ -80,7 +80,7 @@ struct MainMenuTests {
     /// its target, the composer, the window, the window's delegate or the application, the places AppKit searches.
     @Test func everyActionIsReachable() {
         // Arrange
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.titled], backing: .buffered, defer: false)
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.titled], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
         defer { window.close() }
         let composer = ComposerHarness()

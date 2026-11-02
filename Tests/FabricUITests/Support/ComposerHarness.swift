@@ -4,6 +4,10 @@ import FabricUI
 
 /// A composer text view wired to a recording controller and an undo manager of its own, driven the way the text
 /// system drives it: `insertText`, `setMarkedText` and `doCommand(by:)` of `NSTextInputClient`.
+///
+/// Undo groups follow the simulated events with no run-loop pass: `EventUndoManager` opens an event's group at its
+/// first registration, as the app's manager does, and `endEvent()` closes it where the app's run loop would. No pass of
+/// the main run loop runs, so no other test's main-actor job ever runs inside this test.
 @MainActor
 final class ComposerHarness {
     /// The view under test.
@@ -11,7 +15,7 @@ final class ComposerHarness {
     /// What the view asked of its controller.
     let actions = RecordingComposerActions()
     /// The view's undo manager.
-    let undo = UndoManager()
+    let undo = EventUndoManager()
     /// Hands the undo manager to the view.
     private let undoSource: UndoSource
 
@@ -37,10 +41,10 @@ final class ComposerHarness {
         }
     }
 
-    /// Ends the current event as the application's run loop does after each key: one pass of the main run loop,
-    /// whose observer closes the undo group the event opened (undo groups follow events).
+    /// Ends the current event as the application's run loop does after each key: closes the undo group the event's
+    /// first registration opened, so the next event's edits form a step of their own.
     func endEvent() {
-        _ = RunLoop.main.run(mode: .default, before: .distantPast)
+        undo.endEvent()
     }
 
     /// A committed insertion at the selection.
@@ -61,6 +65,74 @@ final class ComposerHarness {
     /// The composer's text.
     var text: String {
         view.string
+    }
+}
+
+/// An undo manager that groups by simulated event without a run loop.
+///
+/// The app's manager groups by event: the first registration of an event opens a top-level group and the run loop
+/// closes it when the event ends, so an event that registers nothing adds no undo step and an explicit group begun
+/// while none is open is a step of its own. This manager does the same with `groupsByEvent` off: every registration
+/// entry point opens the event's group when no group is open, `endEvent()` closes it, and Undo or Redo closes an
+/// event's group still open first, as the app's manager does when the menu item runs.
+@MainActor
+final class EventUndoManager: UndoManager {
+    /// Whether the open top-level group is the current event's, opened by a registration.
+    private var eventGroupOpen = false
+
+    /// A manager that never groups through the run loop.
+    override init() {
+        super.init()
+        groupsByEvent = false
+    }
+
+    /// Opens the event's group, then registers.
+    override func registerUndo(withTarget target: Any, selector: Selector, object anObject: Any?) {
+        openEventGroupIfNeeded()
+        super.registerUndo(withTarget: target, selector: selector, object: anObject)
+    }
+
+    /// Opens the event's group, then registers.
+    override func __registerUndoWithTarget(_ target: Any, handler undoHandler: @escaping @MainActor (Any) -> Void) {
+        openEventGroupIfNeeded()
+        super.__registerUndoWithTarget(target, handler: undoHandler)
+    }
+
+    /// Opens the event's group, then prepares the invocation.
+    override func prepare(withInvocationTarget target: Any) -> Any {
+        openEventGroupIfNeeded()
+        return super.prepare(withInvocationTarget: target)
+    }
+
+    /// Closes an event's group still open, then undoes the last step.
+    override func undo() {
+        endEvent()
+        super.undo()
+    }
+
+    /// Closes an event's group still open, then redoes the last undone step.
+    override func redo() {
+        endEvent()
+        super.redo()
+    }
+
+    /// Closes the current event's group; an event that registered nothing has none.
+    func endEvent() {
+        guard eventGroupOpen else {
+            return
+        }
+        eventGroupOpen = false
+        endUndoGrouping()
+    }
+
+    /// Opens a top-level group for the current event when no group is open, as the first registration of an event
+    /// does in the app.
+    private func openEventGroupIfNeeded() {
+        guard groupingLevel == 0, !isUndoing, !isRedoing else {
+            return
+        }
+        beginUndoGrouping()
+        eventGroupOpen = true
     }
 }
 
