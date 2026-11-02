@@ -61,6 +61,9 @@ enum DriverCommand: Codable, Equatable {
     case setFocus(state: FocusState)
     /// Report which Focus Control Center's Focus list shows, changing nothing.
     case readFocus
+    /// Change one display setting the glass checks switch (Reduce Transparency, Increase Contrast, the Liquid Glass
+    /// tint, the sidebar icon size) in System Settings, journaled (DESIGN.md 2.9.11 and 4.2, CR-W14-56).
+    case setDisplaySetting(setting: DisplaySetting)
     /// Report the Dock tiles, menu-bar ownership, status items and app-switcher entries of a bundle now.
     case presence(target: PresenceTarget)
     /// Sample the presence every 25 ms for a while and report the maxima.
@@ -398,6 +401,42 @@ enum SettingValue: Codable, Equatable {
     case notification(app: AppReference, setting: NotificationSetting)
     /// The Focus that Control Center shows.
     case focus(state: FocusState)
+    /// A display setting of Accessibility > Display or Appearance.
+    case display(setting: DisplaySetting)
+}
+
+/// A display setting with its value, as System Settings shows it on macOS 27: Accessibility > Display's "Increase
+/// contrast" (`AX_INCREASE_CONTRAST`) and "Reduce transparency" (`AX_REDUCE_TRANSPARENCY`) switches, Appearance's
+/// "Liquid Glass Tint Amount" slider and its "Sidebar icon size" pop-up button (`SidebarIconSizePicker`).
+enum DisplaySetting: Codable, Equatable {
+    /// "Increase contrast".
+    case increaseContrast(SwitchState)
+    /// "Reduce transparency".
+    case reduceTransparency(SwitchState)
+    /// The Liquid Glass tint slider: the glass setting of DESIGN.md 2.9.11, whose two ends the glass checks measure.
+    case glassTint(GlassTint)
+    /// "Sidebar icon size", which `NSTableView.RowSizeStyle.default` follows (DESIGN.md 4.2 R15).
+    case sidebarIconSize(SidebarIconSize)
+}
+
+/// Where the Liquid Glass tint slider stands.
+enum GlassTint: Codable, Equatable {
+    /// At its minimum: the clear end.
+    case clear
+    /// At its maximum: the tinted end.
+    case tinted
+    /// Between the ends, at this value of the slider's own scale; only ever a journaled previous value.
+    case between(Double)
+}
+
+/// The sidebar icon sizes of Appearance, as its pop-up menu names them.
+enum SidebarIconSize: String, Codable, Equatable, CaseIterable {
+    /// "Small".
+    case small = "Small"
+    /// "Medium", the default.
+    case medium = "Medium"
+    /// "Large".
+    case large = "Large"
 }
 
 /// The Focus states the driver switches between; any other active Focus (Work, Sleep, a scheduled one) makes `setFocus`

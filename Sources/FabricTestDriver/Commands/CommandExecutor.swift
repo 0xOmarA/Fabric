@@ -63,7 +63,7 @@ struct CommandExecutor {
             return WindowCapture.capture(windowNumber: number, path: path, deadline: deadline)
         case .findNotification, .clickNotification, .pressNotificationAction, .replyToNotification, .awaitBannerGone,
             .answerPermissionPrompt, .readLoginItem, .setLoginItem, .setNotificationSetting,
-            .removeNotificationSettings, .setFocus, .readFocus, .dumpTree:
+            .removeNotificationSettings, .setFocus, .readFocus, .setDisplaySetting, .dumpTree:
             guard AccessibilityTrustCheck.current() == .granted else {
                 return .accessibilityNotGranted(instruction: instruction)
             }
@@ -110,6 +110,8 @@ struct CommandExecutor {
             SettingsCommands.setFocus(state, deadline: deadline, journal: journal)
         case .readFocus:
             SettingsCommands.readFocus(deadline: deadline)
+        case .setDisplaySetting(let setting):
+            DisplaySettingsUI.set(setting, deadline: deadline, journal: journal)
         case .dumpTree(let target):
             TreeDump.dump(target, deadline: deadline)
         case .status, .presence, .watchPresence, .openApplication, .systemDialogs, .restoreAll, .quit, .capture:

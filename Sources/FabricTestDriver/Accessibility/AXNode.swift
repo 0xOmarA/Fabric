@@ -76,6 +76,11 @@ struct AXNode: TreeNode {
         }
     }
 
+    /// A numeric attribute (a slider's `AXValue`, `AXMinValue`, `AXMaxValue`); nothing when absent or not a number.
+    func number(_ attribute: String) -> Double? {
+        (AccessibilityCalls.copyAttribute(attribute, of: element) as? NSNumber)?.doubleValue
+    }
+
     /// A boolean attribute; nothing when absent or not a number.
     func flag(_ attribute: String) -> Bool? {
         (AccessibilityCalls.copyAttribute(attribute, of: element) as? NSNumber)?.boolValue
@@ -114,6 +119,11 @@ struct AXNode: TreeNode {
     /// Sets a text attribute (a text field's `AXValue`, `AXFocused` through `setFlag`).
     func set(_ attribute: String, text: String) -> AXError {
         AXUIElementSetAttributeValue(element, attribute as CFString, text as CFString)
+    }
+
+    /// Sets a numeric attribute (a slider's `AXValue`).
+    func set(_ attribute: String, number: Double) -> AXError {
+        AXUIElementSetAttributeValue(element, attribute as CFString, NSNumber(value: number))
     }
 
     /// Sets a boolean attribute.
