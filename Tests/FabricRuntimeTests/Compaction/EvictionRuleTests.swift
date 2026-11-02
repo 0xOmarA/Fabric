@@ -9,107 +9,108 @@ import Testing
 
 /// DC 16's eviction rules one by one, through the job the runtime registers (`AccountCompaction`) over the real
 /// participants: what a range may never hold or reach, which rooms the job may touch, what a purge keeps, and the
-/// integer it never hands out twice. Each test sets up a store where breaking its one rule changes what is evicted.
+/// integer it never hands out twice. Each test sets up a store where breaking its one rule changes what is evicted. The
+/// stores record a sync page boundary every 10 items, so a few pages take a few dozen events.
 @Suite(.scratchDirectory)
 struct EvictionRuleTests {
-    /// DC 16 "Undecryptable events (no session held) are never evicted": an encrypted room holds 100 messages of a
-    /// session the account never received, then 200 of one it holds, read to the newest; eviction keeps the newest
-    /// 50. The decryptable range behind the undecryptable messages leaves (its oldest page), while every
-    /// undecryptable message stays placed with its row and its undecryptable record, although it is older.
+    /// DC 16 "Undecryptable events (no session held) are never evicted": an encrypted room holds 10 messages of a
+    /// session the account never received, then 20 of one it holds, read to the newest; eviction keeps the newest 5.
+    /// The decryptable range behind the undecryptable messages leaves (its oldest page), while every undecryptable
+    /// message stays placed with its row and its undecryptable record, although it is older.
     @Test func undecryptableEventsAreNeverEvicted() async throws {
         // Arrange
-        let store = try await CompactionStore.make()
+        let store = try await CompactionStore.make(spacing: CompactionStore.spacing(10))
         let room = try RoomId("!held:example.org")
         try await store.join(room)
         try await store.markEncrypted(room)
         var missing = try Megolm.newOutbound()
-        let undecryptable = try await store.encryptedHistory(100, prefix: "u", in: room, session: &missing, deliverFrom: nil)
+        let undecryptable = try await store.encryptedHistory(10, prefix: "u", in: room, session: &missing, deliverFrom: nil)
         let initial = try Megolm.newOutbound()
         var held = initial
-        let readable = try await store.encryptedHistory(200, prefix: "d", in: room, session: &held, deliverFrom: initial)
-        try await store.read(upTo: readable[199], in: room)
+        let readable = try await store.encryptedHistory(20, prefix: "d", in: room, session: &held, deliverFrom: initial)
+        try await store.read(upTo: readable[19], in: room)
         try await store.endGapWork()
         let undecryptableBefore = try await store.undecryptable(in: room)
 
         // Act
-        try await store.drain(store.job(policy: CompactionStore.policy(kept: 50)))
+        try await store.drain(store.job(policy: CompactionStore.policy(kept: 5)))
         let placed = Set(try await store.main(of: room).compactMap(\.event))
 
         // Assert
-        #expect(undecryptableBefore == 100)
+        #expect(undecryptableBefore == 10)
         #expect(undecryptable.filter { !placed.contains($0.rawValue) }.isEmpty)
-        #expect(try await store.undecryptable(in: room) == 100)
+        #expect(try await store.undecryptable(in: room) == 10)
         #expect(try await store.isStored(undecryptable[0]))
-        #expect(readable[0..<100].filter { placed.contains($0.rawValue) }.isEmpty)
-        #expect(readable[100..<200].filter { !placed.contains($0.rawValue) }.isEmpty)
+        #expect(readable[0..<10].filter { placed.contains($0.rawValue) }.isEmpty)
+        #expect(readable[10..<20].filter { !placed.contains($0.rawValue) }.isEmpty)
         await store.release()
     }
 
-    /// DC 16 "Keep all encrypted history on this Mac": an encrypted room and an unencrypted one hold 300 messages
-    /// each, read to the newest, the newest 50 kept. With the setting on, the run evicts the unencrypted room's two
+    /// DC 16 "Keep all encrypted history on this Mac": an encrypted room and an unencrypted one hold 30 messages
+    /// each, read to the newest, the newest 5 kept. With the setting on, the run evicts the unencrypted room's two
     /// oldest pages and leaves every encrypted message in place; with encrypted history evictable, the encrypted
     /// room loses the same two pages.
     @Test(arguments: [EncryptedHistoryRetention.keptAll, .evictable])
     func encryptedRoomsAreEvictedOnlyWhileEncryptedHistoryIsEvictable(_ retention: EncryptedHistoryRetention) async throws {
         // Arrange
-        let store = try await CompactionStore.make()
+        let store = try await CompactionStore.make(spacing: CompactionStore.spacing(10))
         let encrypted = try RoomId("!sealed:example.org")
         let plain = try RoomId("!plain:example.org")
         try await store.join(encrypted)
         try await store.join(plain)
         try await store.markEncrypted(encrypted)
-        let sealedHistory = try await store.history(300, prefix: "s", in: encrypted)
-        let plainHistory = try await store.history(300, prefix: "p", in: plain)
-        try await store.read(upTo: sealedHistory[299], in: encrypted)
-        try await store.read(upTo: plainHistory[299], in: plain)
+        let sealedHistory = try await store.history(30, prefix: "s", in: encrypted)
+        let plainHistory = try await store.history(30, prefix: "p", in: plain)
+        try await store.read(upTo: sealedHistory[29], in: encrypted)
+        try await store.read(upTo: plainHistory[29], in: plain)
         try await store.endGapWork()
         try await store.setEncryptedHistory(retention)
 
         // Act
-        try await store.drain(store.job(policy: CompactionStore.policy(kept: 50)))
+        try await store.drain(store.job(policy: CompactionStore.policy(kept: 5)))
         let sealedPlaced = try await store.main(of: encrypted).compactMap(\.event)
         let plainPlaced = try await store.main(of: plain).compactMap(\.event)
 
         // Assert
-        let expectedSealed = retention == .keptAll ? sealedHistory.map(\.rawValue) : sealedHistory[200...].map(\.rawValue)
+        let expectedSealed = retention == .keptAll ? sealedHistory.map(\.rawValue) : sealedHistory[20...].map(\.rawValue)
         #expect(sealedPlaced == expectedSealed)
-        #expect(plainPlaced == plainHistory[200...].map(\.rawValue))
+        #expect(plainPlaced == plainHistory[20...].map(\.rawValue))
         await store.release()
     }
 
-    /// DC 16 "Ranges": a range never reaches past the user's read position, so unread counts never change. 600
-    /// messages, the account's receipt at the 251st, the newest 50 kept: only the two pages wholly before the read
-    /// position's page leave (the next page boundary past them, on the 301st, is beyond the receipt), the room's
-    /// unread rows are exactly what they were, and every message from the 201st on stays placed.
+    /// DC 16 "Ranges": a range never reaches past the user's read position, so unread counts never change. 60
+    /// messages, the account's receipt at the 26th, the newest 5 kept: only the two pages wholly before the read
+    /// position's page leave (the next page boundary past them, on the 31st, is beyond the receipt), the room's
+    /// unread rows are exactly what they were, and every message from the 21st on stays placed.
     @Test func evictionNeverReachesPastTheReadPosition() async throws {
         // Arrange
-        let store = try await CompactionStore.make()
+        let store = try await CompactionStore.make(spacing: CompactionStore.spacing(10))
         let room = try RoomId("!unread:example.org")
         try await store.join(room)
-        let history = try await store.history(600, prefix: "r", in: room)
-        try await store.read(upTo: history[250], in: room)
+        let history = try await store.history(60, prefix: "r", in: room)
+        try await store.read(upTo: history[25], in: room)
         try await store.endGapWork()
         let unreadBefore = try await store.unread(of: room)
 
         // Act
-        try await store.drain(store.job(policy: CompactionStore.policy(kept: 50)))
+        try await store.drain(store.job(policy: CompactionStore.policy(kept: 5)))
         let placed = try await store.main(of: room).compactMap(\.event)
         let unreadAfter = try await store.unread(of: room)
 
         // Assert
-        #expect(placed == history[200...].map(\.rawValue))
+        #expect(placed == history[20...].map(\.rawValue))
         #expect(unreadAfter == unreadBefore)
-        #expect(unreadBefore.contains { $0.unread == 349 })
+        #expect(unreadBefore.contains { $0.unread == 34 })
         await store.release()
     }
 
-    /// DC 16 "rooms not opened for 30 days" under the production window: three rooms of 300 read messages, one
-    /// opened 10 days before the homeserver's now, one opened 40 days before, one never opened. The run evicts the
-    /// stale room and the never-opened one down to their newest page boundary past the kept 50, and leaves the
-    /// recently opened room whole.
+    /// DC 16 "rooms not opened for 30 days" under the production window, over pages of 5: three rooms of 15 read
+    /// messages, one opened 10 days before the homeserver's now, one opened 40 days before, one never opened. The run
+    /// evicts the stale room and the never-opened one down to their newest page boundary past the kept 3 (the newest
+    /// page of 5 stays), and leaves the recently opened room whole.
     @Test func roomsOpenedWithinThirtyDaysAreNeverEvicted() async throws {
         // Arrange
-        let store = try await CompactionStore.make()
+        let store = try await CompactionStore.make(spacing: CompactionStore.spacing(5))
         let now: Int64 = 1_800_000_000_000
         let day: Int64 = 86_400_000
         let recent = try RoomId("!recent:example.org")
@@ -118,14 +119,18 @@ struct EvictionRuleTests {
         var histories: [RoomId: [EventId]] = [:]
         for (room, prefix) in [(recent, "n"), (stale, "o"), (never, "v")] {
             try await store.join(room)
-            let history = try await store.history(300, prefix: prefix, in: room)
-            try await store.read(upTo: history[299], in: room)
+            let history = try await store.history(15, prefix: prefix, in: room)
+            try await store.read(upTo: history[14], in: room)
             histories[room] = history
         }
         try await store.endGapWork()
         try await store.opened(recent, atMilliseconds: now - 10 * day)
         try await store.opened(stale, atMilliseconds: now - 40 * day)
-        let policy = CompactionPolicy.standard.lowered(keptNewestEvents: 50, evictableRooms: CompactionPolicy.standard.evictableRooms, budget: .fixed(try StoreBytes(1)))
+        let small = CompactionStore.policy(kept: 3)
+        let policy = CompactionPolicy(
+            keptNewestEvents: small.keptNewestEvents, evictableRooms: CompactionPolicy.standard.evictableRooms, budget: small.budget,
+            periodCommits: small.periodCommits, eventsPerChunk: small.eventsPerChunk, rowsPerChunk: small.rowsPerChunk,
+            negativeFetchCommits: small.negativeFetchCommits)
 
         // Act
         try await store.drain(store.job(policy: policy, now: ServerInstant(milliseconds: now)))
@@ -136,42 +141,42 @@ struct EvictionRuleTests {
         // Assert
         #expect(policy.evictableRooms == .notOpenedWithin(.seconds(30 * 86_400)))
         #expect(recentPlaced == histories[recent]?.map(\.rawValue))
-        #expect(stalePlaced == histories[stale]?[200...].map(\.rawValue))
-        #expect(neverPlaced == histories[never]?[200...].map(\.rawValue))
+        #expect(stalePlaced == histories[stale]?[10...].map(\.rawValue))
+        #expect(neverPlaced == histories[never]?[10...].map(\.rawValue))
         await store.release()
     }
 
     /// DC 16 "Pins": every event joined by a relation to an event that stays keeps its row, in either direction and
-    /// through other evicted events. 300 messages, the newest 50 kept; `$c5` is evicted but a kept reaction of the
-    /// account (`$c290`) targets it, and Alice's evicted reaction `$c20` targets `$c5` too. Both leave the timeline and keep their rows,
+    /// through other evicted events. 30 messages, the newest 5 kept; `$c5` is evicted but a kept reaction of the
+    /// account (`$c27`) targets it, and Alice's evicted reaction `$c12` targets `$c5` too. Both leave the timeline and keep their rows,
     /// both relation rows and the aggregate on `$c5` stay, and nothing derived names a deleted row; an unrelated
     /// evicted message loses its row.
     @Test func evictedEventsRelatedToKeptEventsKeepTheirRows() async throws {
         // Arrange
-        let store = try await CompactionStore.make()
+        let store = try await CompactionStore.make(spacing: CompactionStore.spacing(10))
         let room = try RoomId("!pins:example.org")
         try await store.join(room)
-        var events = (0..<300).map { TestEvent.message("$c\($0)", body: "c word\($0)", at: 1_700_000_100_000 + Int64($0)) }
-        events[20] = TestEvent.reaction("$c20", to: "$c5", at: 1_700_000_100_020)
-        events[290] = TestEvent(
-            id: "$c290", sender: CompactionStore.me, type: "m.reaction",
-            content: #"{"m.relates_to":{"rel_type":"m.annotation","event_id":"$c5","key":"👍"}}"#, timestamp: 1_700_000_100_290)
+        var events = (0..<30).map { TestEvent.message("$c\($0)", body: "c word\($0)", at: 1_700_000_100_000 + Int64($0)) }
+        events[12] = TestEvent.reaction("$c12", to: "$c5", at: 1_700_000_100_012)
+        events[27] = TestEvent(
+            id: "$c27", sender: CompactionStore.me, type: "m.reaction",
+            content: #"{"m.relates_to":{"rel_type":"m.annotation","event_id":"$c5","key":"👍"}}"#, timestamp: 1_700_000_100_027)
         try await store.syncBatches(events, prefix: "c", in: room)
-        try await store.read(upTo: try EventId("$c299"), in: room)
+        try await store.read(upTo: try EventId("$c29"), in: room)
         try await store.endGapWork()
         let target = try EventId("$c5")
-        let evictedReaction = try EventId("$c20")
+        let evictedReaction = try EventId("$c12")
         let reactionsBefore = try await store.reactions(on: target)
 
         // Act
-        try await store.drain(store.job(policy: CompactionStore.policy(kept: 50)))
+        try await store.drain(store.job(policy: CompactionStore.policy(kept: 5)))
         let placed = Set(try await store.main(of: room).compactMap(\.event))
 
         // Assert
         #expect(reactionsBefore == 2)
         #expect(!placed.contains(target.rawValue))
         #expect(!placed.contains(evictedReaction.rawValue))
-        #expect(placed.contains("$c290"))
+        #expect(placed.contains("$c27"))
         #expect(try await store.isStored(target))
         #expect(try await store.isStored(evictedReaction))
         #expect(!(try await store.isStored(try EventId("$c6"))))
@@ -182,37 +187,37 @@ struct EvictionRuleTests {
     }
 
     /// DC 16 "Deleted rows": `event_nid` has no `AUTOINCREMENT`, so the row of the greatest integer stays. A limited
-    /// sync places 200 messages behind a gap and a back-pagination page brings the 100 older ones, which get the
-    /// greatest integers; eviction (the newest 50 kept, candidates pruned) removes those 100 and the next 100. The
+    /// sync places 20 messages behind a gap and a back-pagination page brings the 10 older ones, which get the
+    /// greatest integers; eviction (the newest 5 kept, candidates pruned) removes those 10 and the next 10. The
     /// greatest integer's row is still interned afterwards, and an event that arrives next is interned above every
     /// integer handed out before.
     @Test func theGreatestEventIntegerIsNeverHandedOutAgain() async throws {
         // Arrange
-        let store = try await CompactionStore.make()
+        let store = try await CompactionStore.make(spacing: CompactionStore.spacing(10))
         let room = try RoomId("!greatest:example.org")
         try await store.join(room)
-        let live = (100..<300).map { TestEvent.message("$g\($0)", body: "g word\($0)", at: 1_700_000_100_000 + Int64($0)) }
+        let live = (10..<30).map { TestEvent.message("$g\($0)", body: "g word\($0)", at: 1_700_000_100_000 + Int64($0)) }
         try await store.syncBatches(live, prefix: "g", in: room, firstLimited: .limited)
         let gap = try #require(try await store.main(of: room).first?.gap)
-        let older = (0..<100).reversed().map { TestEvent.message("$g\($0)", body: "g word\($0)", at: 1_700_000_100_000 + Int64($0)) }
+        let older = (0..<10).reversed().map { TestEvent.message("$g\($0)", body: "g word\($0)", at: 1_700_000_100_000 + Int64($0)) }
         _ = try await store.page(older, into: GapID(gap), end: "g-back", in: room)
-        try await store.read(upTo: try EventId("$g299"), in: room)
+        try await store.read(upTo: try EventId("$g29"), in: room)
         try await store.endGapWork()
         try await store.pruneCandidates()
         let greatest = try await store.count(.maxEventNid)
         let paginated = try #require(try await store.nid(of: try EventId("$g0")))
-        let liveNewest = try #require(try await store.nid(of: try EventId("$g299")))
+        let liveNewest = try #require(try await store.nid(of: try EventId("$g29")))
 
         // Act
-        try await store.drain(store.job(policy: CompactionStore.policy(kept: 50)))
+        try await store.drain(store.job(policy: CompactionStore.policy(kept: 5)))
         let greatestAfterEviction = try await store.count(.maxEventNid)
         let placed = try await store.main(of: room).compactMap(\.event)
-        try await store.syncBatches([TestEvent.message("$g300", body: "g word300", at: 1_700_000_100_300)], prefix: "n", in: room)
-        let next = try #require(try await store.nid(of: try EventId("$g300")))
+        try await store.syncBatches([TestEvent.message("$g30", body: "g word30", at: 1_700_000_100_030)], prefix: "n", in: room)
+        let next = try #require(try await store.nid(of: try EventId("$g30")))
 
         // Assert
         #expect(paginated.value > liveNewest.value)
-        #expect(placed == (200..<300).map { "$g\($0)" })
+        #expect(placed == (20..<30).map { "$g\($0)" })
         #expect(greatestAfterEviction == greatest)
         #expect(next.value > greatest)
         await store.release()

@@ -65,7 +65,7 @@ struct RegistrationView: View {
     /// The running registration: the stage the server asks for, or progress while it works.
     @ViewBuilder private var registering: some View {
         switch model.stages.state {
-        case .asking:
+        case .asking, .acceptingTerms:
             UIAStageView(model: model.stages)
         case .idle:
             BusyRow(text: AuthCopy.registering, cancelLabel: AuthCopy.cancelButton) { model.cancel() }

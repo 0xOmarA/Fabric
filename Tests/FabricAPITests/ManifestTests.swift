@@ -7,8 +7,9 @@ import Testing
 struct ManifestTests {
     /// The generated endpoint types are exactly the operations of the specification, with the method and
     /// path the OpenAPI files give them (read by a second implementation, Python's `yaml`), plus the four
-    /// OAuth endpoints that are not spec operations; the metadata of every type equals the checked-in
-    /// manifest. `OperationID` also holds the 23 Identity Service API operations (`IdentityManifestTests`).
+    /// OAuth endpoints and the `submit_url` token submission, which are not spec operations; the metadata of
+    /// every type equals the checked-in manifest. `OperationID` also holds the 23 Identity Service API operations
+    /// (`IdentityManifestTests`).
     @Test func manifestMatchesSpecOperations() throws {
         // Arrange
         let manifest = try SpecFixtures.manifest()
@@ -36,7 +37,7 @@ struct ManifestTests {
         // Assert
         #expect(specOperations.count == 166)
         #expect(generated.sorted { $0.operationId < $1.operationId } == specOperations.sorted { $0.operationId < $1.operationId })
-        #expect(OperationID.allCases.count == 193)
+        #expect(OperationID.allCases.count == 194)
         #expect(OperationID.allCases.filter { $0.isSpecOperation && !$0.isIdentityServiceOperation }.count == 166)
         let manifestSpec = manifest.filter(\.specOperation).map { entry in
             SpecFixtures.ManifestOperation(
@@ -44,11 +45,11 @@ struct ManifestTests {
                 effect: entry.effect, rateClass: entry.rateClass, auth: entry.auth, specOperation: true)
         }
         #expect(swiftMetadata.sorted { $0.operationId < $1.operationId } == manifestSpec.sorted { $0.operationId < $1.operationId })
-        #expect(manifest.filter { !$0.specOperation }.map(\.operationId).sorted() == Self.oauthOperations.map(\.rawValue).sorted())
+        #expect(manifest.filter { !$0.specOperation }.map(\.operationId).sorted() == Self.absoluteOperations.map(\.rawValue).sorted())
     }
 
-    /// The four OAuth server endpoints are `Endpoint` types whose metadata the manifest records with
-    /// `specOperation` false, and `OperationID` flags them the same way.
+    /// The four OAuth server endpoints and the `submit_url` token submission are `Endpoint` types whose metadata
+    /// the manifest records with `specOperation` false, and `OperationID` flags them the same way.
     @Test func oauthEndpointsAreListedAsNonSpecOperations() throws {
         // Arrange
         let manifest = try SpecFixtures.manifest().filter { !$0.specOperation }
@@ -62,10 +63,14 @@ struct ManifestTests {
                 OAuthDeviceAuthorization.operation, OAuthDeviceAuthorization.method, OAuthDeviceAuthorization.effect,
                 OAuthDeviceAuthorization.rateClass, OAuthDeviceAuthorization.auth
             ),
+            (
+                SubmitValidationToken.operation, SubmitValidationToken.method, SubmitValidationToken.effect,
+                SubmitValidationToken.rateClass, SubmitValidationToken.auth
+            ),
         ]
 
         // Assert
-        #expect(manifest.count == 4)
+        #expect(manifest.count == 5)
         for (operation, method, effect, rate, auth) in swift {
             let entry = try #require(manifest.first { $0.operationId == operation.rawValue })
             #expect(!operation.isSpecOperation)
@@ -124,8 +129,10 @@ struct ManifestTests {
         let path: String
     }
 
-    /// The OAuth operation identifiers.
-    private static let oauthOperations: [OperationID] = [.oauthRegister, .oauthToken, .oauthRevoke, .oauthDeviceAuthorization]
+    /// The identifiers of the operations at absolute addresses: the OAuth endpoints and the `submit_url`.
+    private static let absoluteOperations: [OperationID] = [
+        .oauthRegister, .oauthToken, .oauthRevoke, .oauthDeviceAuthorization, .submitValidationToken,
+    ]
 
     /// Lists every operation of `data/api/client-server/*.yaml` with its full path, as plain data.
     private static let operationLister = """

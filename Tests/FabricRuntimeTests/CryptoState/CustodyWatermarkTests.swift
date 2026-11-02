@@ -72,7 +72,7 @@ struct CustodyWatermarkTests {
     /// tried to store is not there afterwards.
     @Test func outboundWriteOnUnboundStoreRollsBackWithoutState() async throws {
         // Arrange
-        let fixture = try CryptoStore.fresh()
+        let fixture = try await CryptoStore.fresh()
         let writer = try await fixture.writer()
         let material = try SessionMaterial.make()
         let id = material.session.sessionId

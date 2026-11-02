@@ -55,17 +55,18 @@ package final class ProfileSettings {
         self.parts = parts
     }
 
-    /// The backend of one account: its owner's operations and the account's reads, staging folder and stored facts.
+    /// The backend of one account: its owner's operations, which open a browser step's page through `opener`, and the
+    /// account's reads, staging folder and stored facts.
     package static func composed(
         owner: OwnerAccess, readers: ReaderPool, feed: ChangeFeed, sender: any RequestSender, account: AccountKey, access: AccountAccess, user: UserId,
-        homeserver: HomeserverURL, staging: URL, zone: @escaping @Sendable () -> TimeZone
+        homeserver: HomeserverURL, staging: URL, zone: @escaping @Sendable () -> TimeZone, opener: any BrowserPageOpener
     ) -> ProfileSettings {
         let facts = StoredPolicyFacts(readers: readers, access: access)
         return ProfileSettings(
             parts: ProfileParts(
                 sender: sender, account: account, user: user,
                 operations: OwnerOperations(
-                    owner: owner, readers: readers, feed: feed, context: UIAContext(homeserver: homeserver, user: .user(user.rawValue))),
+                    owner: owner, readers: readers, feed: feed, context: UIAContext(homeserver: homeserver, user: .user(user.rawValue)), opener: opener),
                 permissions: ServerAccountPermissions(stored: facts, sender: sender, scope: .account(account)), limit: facts,
                 staging: ProfilePhotoStaging(staging: staging), readers: readers, feed: feed, access: access, zone: zone))
     }
@@ -426,6 +427,7 @@ nonisolated package enum ProfileEditOutcome: Sendable, Equatable {
         case .ended(.failed(let reason)) where reason == ProfilePhotoKind.tooLarge: self = .tooLarge
         case .ended(.failed(let reason)): self = .failed(ConnectionNotice(reason))
         case .ended(.cancelled), .interrupted: self = .failed(.cancelled)
+        case .ended(.authenticationUnavailable(let impasse)): self = .failed(.authenticationUnavailable(impasse))
         case .ended(.parked(.accountRestricted)): self = .failed(.accountRestricted(nil))
         case .ended(.parked): self = .failed(.sessionNeedsAttention)
         case .notOwned, .storeUnreadable: self = .failed(.internalFault)
@@ -449,9 +451,10 @@ nonisolated enum StagedPictureUse: Sendable, Equatable {
     /// The use of the picture after a run of `ProfilePhotoKind` through `OwnerOperations.run(_:id:payload:)` ended with
     /// `end`. `notOwned` comes only before the intent is written there (the run never writes to the owner after its
     /// insert), so nothing names the picture; an unreadable store may have committed the intent, so its picture stays.
+    /// A challenge no answer could finish ends `authenticationUnavailable` only after the run cancelled the intent.
     init(after end: OwnerOperationEnd) {
         switch end {
-        case .ended(.succeeded), .ended(.cancelled), .ended(.failed), .ended(.parked(.accountRestricted)):
+        case .ended(.succeeded), .ended(.cancelled), .ended(.authenticationUnavailable), .ended(.failed), .ended(.parked(.accountRestricted)):
             self = .spent
         case .interrupted(.held(.notWritten)), .notOwned:
             self = .spent
