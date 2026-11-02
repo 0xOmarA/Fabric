@@ -24,24 +24,25 @@ enum ListSummaryQuery: StoreQuery {
     var heat: StatementHeat { .hot }
 }
 
-/// Every tombstone link (hot): `apply` reads it once per commit to find the rooms whose entry depends on a
-/// changed room, namely those whose successor it is and those on an upgrade loop through it (DC 9.8). It
-/// scans `room_summary`, which holds one row per room and is not a large table, and returns only the rows of
-/// tombstoned rooms; no index on `successor_nid` exists to look up the predecessors of one room.
-enum ListUpgradeLinkQuery: StoreQuery {
-    /// Every link.
-    case all
+/// The rooms whose tombstone names a room as their successor (hot): `apply` asks it for each changed room and each
+/// predecessor found, to find the rooms whose entry depends on a changed room, namely those whose successor it is and
+/// those on an upgrade loop through it (DC 9.8). It seeks `room_summary_successor`, so it reads the predecessors of
+/// one room and never a row per stored room (Law 11).
+enum ListPredecessorQuery: StoreQuery {
+    /// By successor.
+    case ofSuccessor
 
-    /// None.
-    typealias Bindings = NoBindings
-    /// One link.
-    typealias Row = UpgradeLinkRow
+    /// The successor.
+    typealias Bindings = RoomNid
+    /// A tombstoned room.
+    typealias Row = RoomNid
 
-    /// The SQL.
-    var sql: StaticString { "SELECT room_nid, successor_nid FROM room_summary WHERE successor_nid IS NOT NULL" }
+    /// The SQL; `successor_nid IS NOT NULL` lets SQLite use the partial index without reading the bound value, so the
+    /// statement is never re-prepared at rebinding.
+    var sql: StaticString { "SELECT room_nid FROM room_summary WHERE successor_nid = ?1 AND successor_nid IS NOT NULL" }
     /// `sync`.
     var module: SchemaModuleID { .sync }
-    /// Per commit that touches the list's inputs.
+    /// Per changed room of a commit that touches the list's inputs.
     var heat: StatementHeat { .hot }
 }
 
@@ -174,29 +175,6 @@ struct ListSummaryRow: Sendable, SQLRowDecodable {
         tags = try row.blob(0)
         activity = ActivityKey(commit: try row.int64(1), timestamp: try row.int64(2))
         successor = try SummaryColumns.optionalRoom(row, 3)
-    }
-}
-
-/// A tombstoned room and the successor its tombstone names.
-struct UpgradeLinkRow: Sendable, SQLRowDecodable {
-    /// The tombstoned room.
-    let room: RoomNid
-    /// Its successor.
-    let successor: RoomNid
-
-    /// Decodes `room_nid, successor_nid`; the query selects only rows whose successor is present.
-    init(row: borrowing RowCursor) throws(StoreFailure) {
-        room = try Self.room(row, 0)
-        successor = try Self.room(row, 1)
-    }
-
-    /// The room integer at `index`, which must be present.
-    private static func room(_ row: borrowing RowCursor, _ index: Int32) throws(StoreFailure) -> RoomNid {
-        let raw = try row.int64(index)
-        guard let room = try? RoomNid(raw) else {
-            throw row.failure(index, .outOfRange)
-        }
-        return room
     }
 }
 

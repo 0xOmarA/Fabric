@@ -111,13 +111,18 @@ extension JournalParts {
     }
 
     /// `wipingLocal`: under the wipe lease, the account's delivered notifications are removed and its directory
-    /// leaves its place; then the tombstone, the caches and the sealing-key item are deleted.
+    /// leaves its place; then the tombstone, the caches and the sealing-key item are deleted. A lease that finds the
+    /// directory gone (another process's journal retired it after the presence check here) re-reads the registry, and
+    /// the step then runs on as for a directory already gone.
     private func wipeLocal(_ row: RegisteredAccount, consent: DestructiveConsent) async -> StepOutcome {
         if wipe.directoryPresent(of: row.key) {
             let lease: any WipeLease
             do throws(WipeLeaseFailure) {
                 lease = try await leases.acquireForWipe(row.key)
             } catch {
+                if error == .alreadyWiped {
+                    return .advanced
+                }
                 return .settled(.waiting(.lease(error)))
             }
             let underLease = await wipeUnderLease(row, consent: consent)

@@ -4933,7 +4933,9 @@ counts: a power-safe commit makes one full sync of the WAL, a crash-safe commit
 none, a checkpoint one full sync of the main file. Faults by ordinal: `kill` (the
 world dies at that call; its handler clones the root under the world's lock and
 every later call is dropped), `full` (one write refused with `SQLITE_FULL`),
-`fullUntilReleased` and `ioError`. Power cuts build an image of the root with all
+`fullUntilReleased` and `ioError`; a refused or dropped call leaves `errno` as
+the failed system call would (`ENOSPC` for a full disk, `EIO` otherwise), since
+SQLite reads it for an I/O error (CR-W13-74). Power cuts build an image of the root with all
 unsynced writes lost, a seeded subset lost or one write torn inside a sector;
 `TestVFSTests` proves pass-through by digest against the plain unix VFS.
 Crash worlds (FabricTestStore, DC 20.3, CR-W13-32) build on it: `CrashWorld`
@@ -4962,7 +4964,14 @@ order, sealed columns through the store's decoder, `PRAGMA integrity_check`)
 must be equal, and the killed store's successor must find what it expects. The
 child is awaited through its termination handler; nothing polls a marker or a
 deadline.
-`DiskImage` (64 MB APFS image, no root) for disk-full tests: each size is
+`DiskImage` (an APFS image, 64 MB unless the caller names a size, no root)
+for the two real disk-full tests and the design harness:
+`DiskFullParityTests` (a 16 MB image; it checks that a full APFS volume fails
+a store write as the test VFS's `fullUntilReleased` fault does, and every
+other store disk-full test injects that fault, CR-W13-74) and
+`MediaIntegrationTests/mediaCacheOnFullDiskShowsPlaceholderAndLeavesStoreIntact`
+(a 64 MB image holding the media cache, which writes plain files the SQLite
+test VFS cannot fault; C79). Each size is
 formatted once per machine with `diskutil image create blank`
 (`DiskImageTemplates`; about half a second, where `hdiutil create` never
 returns in under a second) into the machine cache's `disk-images`, named by a
@@ -5031,6 +5040,51 @@ omitted fields, lazy members). Components that take a `RequestSender` use
 `sender(time:)` with their own time source, which stamps their receipts (the
 server clock only dates the answers); runtime and app compositions reach it
 through FabricNet's real coordinator over `MemoryTransport` (FabricTestDoubles).
+
+Its stateful routes are the server model (`ServerModel`, CR-W13-59): accounts,
+guests and the guest upgrade, rooms and membership, sends idempotent per
+device, to-device queues acknowledged by a later `since`, keys with one-time
+and fallback keys claimed in key-ID order, account data and a `/sync` built
+from one stream, answered on arrival so a write answers the parked `/sync` it
+concerns. Where tuwunel and the spec differ the model follows tuwunel (room
+version 12, `transaction_id` to every device of the sender, a room joined
+since the last `/sync` given only the events since, every `/sync` window
+at most a room's last ten events (a left room's ending at the leave),
+`limited` with the state a skipped gap changed, state read by a member and
+by whom the room's history visibility admits (anyone in a `world_readable`
+room, an invitee in an `invited` one, a former member in a `shared` one,
+nobody else in a `joined` one), by anyone else 404 for a piece of state and
+403 for the whole, an invite's stripped state tuwunel's list (create, join rules, canonical
+alias, name, avatar, the inviter's membership, encryption and topic, as far as
+the room has them, and the invite), a join of a room the server does not hold
+500 `M_UNKNOWN` as tuwunel answers when it has no server to join through, a
+send or a state write for such a room 500 `M_UNKNOWN` too, a leave 200
+whatever the caller's membership (one from neither a join nor an invite writes
+no event but marks the room left, so the next incremental `/sync` lists it
+under `rooms.leave` once; when the room wrote nothing between `since` and the
+leave, with an empty timeline and in `state` the room's state at the leave,
+or, when it wrote events after the leave, only what they changed; a room the
+server does not hold with an empty timeline and a stand-in leave), the user's own
+and room mates' key uploads in the `device_lists.changed` of an initial
+`/sync` as of an incremental one, guests not restricted, a guest upgrade
+ignored as T7 says). Three differences from tuwunel are deliberate and no
+fact compares them: a device's creation is no device-list change in the
+model; its room-mate test for `device_lists.changed` uses the rooms the users
+share at the `/sync`, not those the uploader was in at the upload; and a left
+room's window that begins at the room's `m.room.create` (a room created after
+`since` that wrote at most ten events up to the leave) has no `state` in the
+model, the spec's answer, as `state` runs up to the start of the timeline,
+where tuwunel adds the room's whole state at the leave, which only repeats
+the timeline (CR-W13-59). The strict
+guest list
+(`GuestAccessOracle`, read from the spec copy's `guest_access.md`) and the
+upgrading server are opt-in emulations ported from the proxy's
+`guest_rules.py`. `FakeServerModelInteropTests` checks every modelled rule
+once against a `ServerFarm` tenant in plain HTTP. The counterpart device is
+`InProcessPeer`, on FabricCrypto: it uploads signed keys, shares one Megolm
+session per room (rotated on demand) over Olm with every joined device whose
+keys are self-signed, decrypts with exact counts and runs through the model
+or, in that interop suite, through tuwunel.
 
 #### 1.13.6 The runner
 

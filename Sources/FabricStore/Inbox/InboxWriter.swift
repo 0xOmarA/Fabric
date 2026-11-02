@@ -17,7 +17,9 @@ package struct InboxWriter: Sendable {
     /// The inbox database.
     package let database: SharedDatabase
 
-    /// Opens (creating if missing) the inbox of an account with this build's inbox modules.
+    /// Opens (creating the file if missing) the inbox of an account with this build's inbox modules. The account
+    /// directory is never created: an account whose directory is missing (never created, or retired by the logout
+    /// journal's wipe, EI 1.11) has no inbox, and the open fails `io(code: 14)` with nothing written.
     package static func open(
         _ paths: AccountPaths, profile: ConnectionProfile, sealing: any SealingKeyProvider,
         modules: SchemaModuleSet, build: BuildNumber = BuildIdentity.buildNumber

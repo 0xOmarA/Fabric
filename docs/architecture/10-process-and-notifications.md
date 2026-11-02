@@ -556,7 +556,12 @@ otherwise it acquires `owner.lock` itself, first posting `yieldRequested` (a
 holder that has not yet read the `loggingOut` stage yields with
 `YieldReason.loggingOut`, backbone 3.3), and hands that lock over. A caller
 that is cancelled while it waits for another holder gets
-`WipeLeaseFailure.cancelled` at once (CR-W9-4). The stage
+`WipeLeaseFailure.cancelled` at once (CR-W9-4). When the account
+directory is no longer at its path (another process's journal retired it
+before this lease opened `owner.lock`, or while this lease waited for that
+journal's lock), `acquireForWipe` fails `WipeLeaseFailure.alreadyWiped`: the
+acquisition never creates the directory (backbone 3.2 step 1), and the journal
+goes on as for a directory already gone (EI 1.11, CR-W13-71). The stage
 re-check above does not refuse this path, because the journal's stage is
 `loggingOut(.wipingLocal)` by construction. Holding the lock proves that no
 owner, and so no reconciler of the account, remains (round 2:
@@ -2395,7 +2400,11 @@ or readers whenever the key is not available: the check only reads, publishes
 the key on a match and writes nothing; its verdict (health, retirement) stays
 the ownership loop's to act on. Without the key the command could not be
 sealed, the router would open the UI instead, and the reply would never reach
-the owner (PN-S57; CR-W9-7).
+the owner (PN-S57; CR-W9-7). An account whose directory the logout journal's
+wipe already retired has no inbox: opening it never creates
+`accounts/<AccountKey>/` (backbone 3.1), so a response still in flight when the
+wipe ran finds the submitter unavailable and is dropped, and the retired
+directory does not come back (CR-W13-71).
 
 `ActivationRelay` (headless role only) has one sequence for both paths, so it
 never depends on how LaunchServices picks among processes that share a bundle
@@ -3290,7 +3299,7 @@ System (`FabricSystemTests`: `FabricHost` processes, tuwunel with `client_sync_t
 | PN-S39 | `agentNeverCreatesAStoreOrADevice` | Registry entry without a store: `storeNotInitialized`, no request with that device's token, health shown. |
 | PN-S40 | `notificationClickOpensTheEventOfflineOnColdLaunch` | The built `Fabric` executable launched by `NSWorkspace` with an `ActivationURL`, network blocked: the app reports navigation to the event, rendered from the store. |
 | PN-S41 | `logoutRemovesEveryNotificationOfTheAccount` | Notifications posted by both roles; logout with the agent owning and nio sending throughout, the journal run by either role with the network blocked: after `wipingLocal` none of the account's identifiers is delivered, and none appears afterwards (no last pass, no reconciler under the wipe's lease); a crash between the removal and the directory deletion repeats the removal at resume, and a store deleted by a crash is cleaned by the prefix sweep at the next start. A `softLoggedOut` account with delivered notifications survives ten agent restarts and an app launch with every notification still delivered and none recorded `dismissed`; an account whose stage an old agent reads as `unknown` is never swept (round 3: R3-NOTIFICATIONS-10, R3-NOTIFICATIONS-11, R3-INTEGRITY-08). |
-| PN-S42 | `storeFailuresBecomeHealthAndLoseNothing` | Injected disk full, corruption and integrity problem: health shown, no posts lost or repeated after recovery (a repeat judged as in PN-S4: an update, or the quiet re-add of an unrecorded later revision, is none; CR-W13-8, CR-W13-10). A corrupted `agent.sqlite` (byte flips) and one rolled back by a forced WAL restart: the file is recreated or rewritten, a health notice already shown is neither repeated nor lost, a pending activation in the recreated file is not skipped (1.10.2; BB-A29). |
+| PN-S42 | `storeFailuresBecomeHealthOnManualBackoffAndLoseNothing` (disk full, FabricRuntimeTests; CR-W13-74), `StoreDamageSystemTests/corruptAccountStoreBecomesHealthAndLosesNothing` (account-store corruption); the integrity variant and the `agent.sqlite` damage cases are pending U-RT-UNIT (`scripts/test-verdicts.txt`) | Injected disk full: a TestVFS fault under the agent role's running owner, its sync backoff and its poster's supervised restart on the manual clock with fixed jitter. Health shows `storageUnavailable(full)` and its notice is added once with an alert; while the disk is full the store's files, every Keychain item, the stored events and the position stay unchanged; after recovery every message is stored once, each message sent while full is added to the presenter exactly once, and the notice is withdrawn without a second add. Corruption and integrity problem: health shown, no posts lost or repeated after recovery (a repeat judged as in PN-S4: an update, or the quiet re-add of an unrecorded later revision, is none; CR-W13-8, CR-W13-10). A corrupted `agent.sqlite` (byte flips) and one rolled back by a forced WAL restart, while the disk-full notice is wanted (pending U-RT-UNIT): the file is recreated or rewritten (the `agentStatus` opening says which), a health notice already shown is neither touched, repeated nor lost and stays delivered, and the click relayed after the damage is at a position newer than the one consumed in the old file (a recreated file has a new identity, a rolled-back one keeps it; 1.8.7, 1.10.2; BB-A29). |
 | PN-S43 | `acquisitionAfterUnobservedNightClassifiesByAge` | The app quits while the agent cannot read the account's sealing key (its `EphemeralSecretStore` answers `unavailable`); 300 messages arrive over a simulated night; the app relaunches: catch-up limits, no flood (attacks R1-IC-03, R1-B4). A handover with events seconds old: every event individual. An awake 3-hour blackhole (window over 120 s): events older than 120 s get catch-up limits (attack R1-P14). |
 | PN-S44 | `idleUserIsNotFocusedWithoutRepublishedFacts` | FabricHost publishes facts once (room R at live edge, input at t0) and nothing after, system idle growing with the clock; a mention arrives at t0 + 20 min: posted (not suppressed). A message in R while input is recent: suppressed, and a receipt is sent 1 s after its row became visible with no further fact (attack R1-B2). The same scenario runs through the real `AttentionPublisher` in ES's UI suite (ES 4.1). |
 | PN-S44b | `readingALiveConversationWithoutInputIsFocused` | Room R open at the live edge, key window, no input in Fabric for 3 minutes while system idle stays under 5 minutes, nio posts every 10 s: no notification for R; receipts for rows that became visible within 120 s of the last input; after the first input anywhere (idle reset, no Fabric event), every visible row is receipted within 5 s; after 5 minutes of system-wide idle the next message is posted (round 2: R2-NOTIFICATIONS-06). |

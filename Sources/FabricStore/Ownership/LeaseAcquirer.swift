@@ -24,6 +24,9 @@ package enum OwnershipFailure: Error, Sendable, Equatable {
     case schemaTooNew(SchemaVersion)
     /// The store is not initialised (agent only).
     case storeNotInitialized
+    /// The account directory is not at its path (the logout journal's wipe moved it away, EI 1.11); nothing was
+    /// created, held or written.
+    case accountDirectoryMissing
     /// The store could not be opened.
     case store(StoreFailure)
 }

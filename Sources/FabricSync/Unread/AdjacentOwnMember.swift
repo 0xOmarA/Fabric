@@ -99,11 +99,13 @@ private enum EarlierOwnMemberQuery: StoreQuery {
     /// One placed own member event.
     typealias Row = OwnPlacedMemberRow
 
-    /// The SQL; `event_room_type` narrows to the room's member events and `timeline_item_event` finds each slot.
+    /// The SQL; `event_member_key` narrows to the user's own member events and `timeline_item_event` finds each slot.
+    /// `CROSS JOIN` keeps the own member events as the outer loop: without it SQLite walks the sequence from the key
+    /// to skip the sort, an item at a time, which reads every item between the key and the nearest own member event.
     var sql: StaticString {
         """
         SELECT e.event_nid, ti.order_key, e.raw FROM event AS e
-        JOIN timeline_item AS ti ON ti.event_nid = e.event_nid
+        CROSS JOIN timeline_item AS ti ON ti.event_nid = e.event_nid
         WHERE e.room_nid = ?1 AND e.type = 'm.room.member' AND e.state_key = ?2 AND ti.sequence_id = ?3 AND ti.order_key < ?4
         ORDER BY ti.order_key DESC LIMIT 1
         """
@@ -124,11 +126,13 @@ private enum LaterOwnMemberQuery: StoreQuery {
     /// One placed own member event.
     typealias Row = OwnPlacedMemberRow
 
-    /// The SQL; `event_room_type` narrows to the room's member events and `timeline_item_event` finds each slot.
+    /// The SQL; `event_member_key` narrows to the user's own member events and `timeline_item_event` finds each slot.
+    /// `CROSS JOIN` keeps the own member events as the outer loop: without it SQLite walks the sequence from the key
+    /// to skip the sort, an item at a time, which reads every item between the key and the nearest own member event.
     var sql: StaticString {
         """
         SELECT e.event_nid, ti.order_key, e.raw FROM event AS e
-        JOIN timeline_item AS ti ON ti.event_nid = e.event_nid
+        CROSS JOIN timeline_item AS ti ON ti.event_nid = e.event_nid
         WHERE e.room_nid = ?1 AND e.type = 'm.room.member' AND e.state_key = ?2 AND ti.sequence_id = ?3 AND ti.order_key > ?4
         ORDER BY ti.order_key LIMIT 1
         """
@@ -150,7 +154,7 @@ private enum BatchStartOwnMemberQuery: StoreQuery {
     /// One stored own member event.
     typealias Row = StoredOwnMemberRow
 
-    /// The SQL; two rows at most, since only one decides.
+    /// The SQL; two rows at most, since only one decides. `event_member_key` narrows to the user's own member events.
     var sql: StaticString {
         """
         SELECT e.event_nid, e.raw FROM event AS e JOIN event AS j ON j.event_nid = ?4
