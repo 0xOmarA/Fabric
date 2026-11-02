@@ -150,6 +150,48 @@ struct ComposedAccountUnit {
         }
     }
 
+    /// Starts following `user`'s device list, as a join of an encrypted room does (EI 1.14): `neverQueried`, with a query
+    /// asked for that nothing here answers.
+    func track(_ user: UserId) async throws {
+        try await write(.commandImport(TraceID.random())) { txn throws(StoreFailure) in
+            _ = try TrackedUserStore.track(user, nid: try txn.intern(user), in: &txn)
+        }
+    }
+
+    /// Marks `user`'s list `dirty`, as `device_lists.changed` does (EI 1.14).
+    func markListChanged(of user: UserId) async throws {
+        try await write(.commandImport(TraceID.random())) { txn throws(StoreFailure) in
+            _ = try TrackedUserStore.markDirty(user, nid: try txn.intern(user), in: &txn)
+        }
+    }
+
+    /// Applies a `/keys/query` answer listing `devices` of `user` with the keys of their secrets and no cross-signing
+    /// keys, as the device query's recording transaction does (EI 1.14): pending sender evidence of `user`'s sessions is
+    /// upgraded to the device that now matches.
+    func applyDeviceList(of user: UserId, devices: [DeviceId: OlmAccountSecrets]) async throws {
+        var listed: [JSONObject.Member] = []
+        for (device, secrets) in devices.sorted(by: { $0.key.rawValue < $1.key.rawValue }) {
+            let keys = try KeySigning.deviceKeys(of: secrets, for: OwnDevice(user: user, device: device, account: Self.own.account))
+            listed.append(JSONObject.Member(key: JSONKey(device.rawValue), value: keys))
+        }
+        let body: JSONValue = ["device_keys": .object(JSONObject(members: [JSONObject.Member(key: JSONKey(user.rawValue), value: .object(JSONObject(members: listed)))]))]
+        try await applyQueryAnswer(body)
+    }
+
+    /// Applies a `/keys/query` answer whose `failures` name `server`: every pending list there becomes `failing`.
+    func failDeviceQuery(server: String) async throws {
+        let body: JSONValue = ["device_keys": .object(JSONObject(members: [])), "failures": .object(JSONObject(members: [JSONObject.Member(key: JSONKey(server), value: .object(JSONObject(members: [])))]))]
+        try await applyQueryAnswer(body)
+    }
+
+    /// Applies `body` as the answer to every pending query.
+    private func applyQueryAnswer(_ body: JSONValue) async throws {
+        let result = try DeviceKeysQueryResult(json: try JSONDocument.parse(body.encoded()).root)
+        try await write(.commandImport(TraceID.random())) { txn throws(StoreFailure) in
+            _ = try DeviceQueryApplication.apply(result, to: try TrackedUserStore.pendingQueries(limit: 10, in: txn), validation: .never, in: &txn)
+        }
+    }
+
     /// The texts of the live message notifications.
     func messageTexts() async throws -> [NotificationText] {
         try await read { snapshot throws(StoreFailure) in

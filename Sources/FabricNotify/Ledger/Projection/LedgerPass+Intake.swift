@@ -120,6 +120,11 @@ extension LedgerPass {
         if case .app = attention, attention.isFocused(account: configuration.accountKey, room: roomId, thread: try threadSelection(row, in: txn), at: now) {
             return .suppressed(.focused)
         }
+        if provisional == .afterGraceOnly, evaluation.form == .decrypted, evaluation.role == .message,
+            try configuration.authenticity.awaitsSenderDevices(of: event.nid, sentBy: sender, in: txn)
+        {
+            return .awaitingContext
+        }
         try draftPresent(row, event: event, sender: sender, evaluation: evaluation, presentation: presentation, facts: facts, claim: .live(presentation.highlight, presentation.sound), in: &txn)
         return evaluation.form == .undecryptable ? .placeholderShown : .shown(.individual)
     }

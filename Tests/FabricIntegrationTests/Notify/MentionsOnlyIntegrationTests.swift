@@ -38,8 +38,9 @@ struct MentionsOnlyIntegrationTests {
     }
 
     /// Alice chooses mentions and keywords only for group rooms and adds the keyword "cake" (both through
-    /// `NotificationSettingsEditor`); Bob and Carol send the five messages into an encrypted room and its plaintext
-    /// twin. The ledger notifies for the mention, the keyword and the moderator's `@room` only, and every decision
+    /// `NotificationSettingsEditor`); once Alice's device has their device lists, as a running account queries them
+    /// after the joins, Bob and Carol send the five messages into an encrypted room and its plaintext twin (a message
+    /// from a sender whose list is still being queried waits for it, PN 1.7.6). The ledger notifies for the mention, the keyword and the moderator's `@room` only, and every decision
     /// equals tuwunel's on the twin.
     @Test(.engineGate(.shared), .reservedServerSlots(1), .timeLimit(.minutes(6)))
     func mentionsOnlyEncryptedRoomMatchesTuwunelOnThePlaintextTwin() async throws {
@@ -67,6 +68,7 @@ struct MentionsOnlyIntegrationTests {
                 let second = try EngineProbes.ownMembership(of: twin, snapshot)
                 return first == 1 && second == 1
             }
+            try await owner.settleIntents(prefix: "e2ee.queryKeys")
             let cases = Self.cases(alice: fixture.alice)
             var encryptedEvents: [EventId] = []
             var twinEvents: [EventId] = []
