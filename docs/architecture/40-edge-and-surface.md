@@ -5041,6 +5041,51 @@ omitted fields, lazy members). Components that take a `RequestSender` use
 server clock only dates the answers); runtime and app compositions reach it
 through FabricNet's real coordinator over `MemoryTransport` (FabricTestDoubles).
 
+Its stateful routes are the server model (`ServerModel`, CR-W13-59): accounts,
+guests and the guest upgrade, rooms and membership, sends idempotent per
+device, to-device queues acknowledged by a later `since`, keys with one-time
+and fallback keys claimed in key-ID order, account data and a `/sync` built
+from one stream, answered on arrival so a write answers the parked `/sync` it
+concerns. Where tuwunel and the spec differ the model follows tuwunel (room
+version 12, `transaction_id` to every device of the sender, a room joined
+since the last `/sync` given only the events since, every `/sync` window
+at most a room's last ten events (a left room's ending at the leave),
+`limited` with the state a skipped gap changed, state read by a member and
+by whom the room's history visibility admits (anyone in a `world_readable`
+room, an invitee in an `invited` one, a former member in a `shared` one,
+nobody else in a `joined` one), by anyone else 404 for a piece of state and
+403 for the whole, an invite's stripped state tuwunel's list (create, join rules, canonical
+alias, name, avatar, the inviter's membership, encryption and topic, as far as
+the room has them, and the invite), a join of a room the server does not hold
+500 `M_UNKNOWN` as tuwunel answers when it has no server to join through, a
+send or a state write for such a room 500 `M_UNKNOWN` too, a leave 200
+whatever the caller's membership (one from neither a join nor an invite writes
+no event but marks the room left, so the next incremental `/sync` lists it
+under `rooms.leave` once; when the room wrote nothing between `since` and the
+leave, with an empty timeline and in `state` the room's state at the leave,
+or, when it wrote events after the leave, only what they changed; a room the
+server does not hold with an empty timeline and a stand-in leave), the user's own
+and room mates' key uploads in the `device_lists.changed` of an initial
+`/sync` as of an incremental one, guests not restricted, a guest upgrade
+ignored as T7 says). Three differences from tuwunel are deliberate and no
+fact compares them: a device's creation is no device-list change in the
+model; its room-mate test for `device_lists.changed` uses the rooms the users
+share at the `/sync`, not those the uploader was in at the upload; and a left
+room's window that begins at the room's `m.room.create` (a room created after
+`since` that wrote at most ten events up to the leave) has no `state` in the
+model, the spec's answer, as `state` runs up to the start of the timeline,
+where tuwunel adds the room's whole state at the leave, which only repeats
+the timeline (CR-W13-59). The strict
+guest list
+(`GuestAccessOracle`, read from the spec copy's `guest_access.md`) and the
+upgrading server are opt-in emulations ported from the proxy's
+`guest_rules.py`. `FakeServerModelInteropTests` checks every modelled rule
+once against a `ServerFarm` tenant in plain HTTP. The counterpart device is
+`InProcessPeer`, on FabricCrypto: it uploads signed keys, shares one Megolm
+session per room (rotated on demand) over Olm with every joined device whose
+keys are self-signed, decrypts with exact counts and runs through the model
+or, in that interop suite, through tuwunel.
+
 #### 1.13.6 The runner
 
 `scripts/test.sh <suite> [--coverage] [-- extra swift test arguments]`, suites
