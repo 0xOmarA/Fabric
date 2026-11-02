@@ -2978,9 +2978,9 @@ package indirect enum RichBlock: Sendable, Hashable {
     case details(summary: [RichInline], body: [RichBlock])
     /// `hr`.
     case rule
-    /// `div data-mx-maths`: the LaTeX source and the sender's HTML fallback. Fabric renders no LaTeX, so the
-    /// timeline shows the fallback, and the source in monospace only when the fallback shows nothing
-    /// (`MathsDisplay`, CR-W3-16).
+    /// `div data-mx-maths`: the LaTeX source and the sender's HTML fallback. The timeline typesets the source
+    /// (W12.6, CR-W12-99); a source the typesetter cannot set shows the fallback, and the source in monospace only
+    /// when the fallback shows nothing (`MathsDisplay`, CR-W3-16).
     case maths(source: UserText, fallback: [RichBlock])
 }
 
@@ -3084,16 +3084,57 @@ package indirect enum RichInline: Sendable, Hashable {
   store, synchronous lookup, no network); unknown members fall back to the
   link text and update in place when known, without changing the row height
   (pill width is reserved from the fallback text and remeasured off-main).
-- Maths (`data-mx-maths`, `instant_messaging.md`: a client SHOULD present the
-  fallback for syntax it cannot render): Fabric renders no LaTeX, so a maths
-  span or block draws the sender's HTML fallback like any other content (body
-  font, its own styles, links, pills and spoilers). Only a fallback that shows
-  nothing (no text but whitespace, no image, pill, list or `details`) is
-  replaced by the source in monospace, a code paragraph for a block, inline
-  code inside a table cell, so a message is never blank. `MathsDisplay`
-  (FabricRichText) is the one rule: the layout, table cells, the spoiler and
-  `details` counters and `VisibleText.shown(of:)` (the timeline's one-line
-  text, `TimelineText.summary`) follow it. The composer and the send-time
+- Maths (`data-mx-maths`, `instant_messaging.md`: clients SHOULD support the
+  basic LaTeX2e and TeX maths commands and present the fallback for syntax they
+  cannot render; owner decision 16, answers 9 and 19; W12.6, CR-W12-99):
+  FabricTextLayout's own typesetter (`Sources/FabricTextLayout/Maths/`, no web
+  view, no third-party renderer) sets a formula off the main thread inside the
+  layout functions like any prepared text. `MathsParser` reads the source into
+  a maths list, all of it or nothing: groups, scripts and primes, `\frac`,
+  `\dfrac`, `\tfrac`, `\binom`, `\sqrt` with an index, `\left`, `\middle`,
+  `\right` and `\big` to `\Bigg`, the Greek letters of LaTeX2e and their
+  `var` forms (mapped to the Unicode maths italic letters, capitals upright),
+  relations, binary operations, arrows and symbols, large operators with
+  `\limits` and `\nolimits`, the named functions and `\operatorname`,
+  accents, `\overline` and `\underline`, the maths alphabets (`\mathbf`,
+  `\mathbb`, `\mathcal`, `\mathfrak` and the rest, as Unicode maths
+  alphanumerics), `\text`, explicit spaces, style switches and the `matrix`
+  family, `cases`, `aligned` and `array`. It expands no macros, refuses every
+  other command and environment, and bounds the source (4,096 characters), the
+  nesting (32) and the item count (2,000), which meets the specification's
+  security warning. `MathsTypesetter` lays the list out by the TeXbook's
+  Appendix G (styles, the spacing table, rules 11 to 19) with Computer
+  Modern's parameters as fractions of the em and the body font's own x-height
+  and maths axis (the middle of its minus sign), measuring glyph runs with
+  Core Text in the bubble's font, colour and size; the cascade supplies the
+  maths code points (STIX Two Math), and `FontRegistryWarmUp` makes those
+  fallback fonts once before any parallel layout. An inline formula is set in
+  text style as one object character whose run delegate reserves its width
+  and, above and below the baseline, the farther of its box's edge and its ink
+  (`MathsBox.ink`: a radical's strokes reach past TeX's depth) plus one point
+  (`TypesetFormula.inkClearance`), so its ink, antialiased edges included,
+  lies inside its line box, which spoilers, the selection and its region are
+  drawn from; a block formula is set in display style as its own
+  paragraph on the code block background; a formula wider than its column is
+  set again smaller, down to half size. Whether a formula is typeset depends
+  on its source alone (`MathsFormula.typesets`), never on the width, so the
+  spoiler and `details` counters agree with the writer. A source the
+  typesetter cannot set is never typeset in part: the formula draws the
+  sender's HTML fallback like any other content (body font, its own styles,
+  links, pills and spoilers). Only a fallback that shows nothing (no text but
+  whitespace, no image, pill, list or `details`) is replaced by the source in
+  monospace, a code paragraph for a block, inline code inside a table cell, so
+  a message is never blank. `MathsDisplay` (FabricRichText) is that fallback
+  rule: the layout, table cells, the spoiler and `details` counters and
+  `VisibleText.shown(of:)` (the timeline's one-line text,
+  `TimelineText.summary`) follow it. Every formula keeps its source:
+  `PreparedText.maths` lists each formula's `MathsRegion` (source, range,
+  rectangles, `MathsPresentation` typeset, fallback or source),
+  `mathsRegion(at:)` finds the one under the pointer for the source view's
+  tooltip, `accessibilityText(in:)` reads every formula as its source,
+  `text(in:)` copies a typeset formula as its source, and
+  `drawMaths(in:)` draws the typeset formulas after the lines and before the
+  decorations over them (`MessageTextView`), so a spoiler still covers one. The composer and the send-time
   check (`VisibleText.of`) and every plain projection (1.7.5) read the source;
   the row's VoiceOver label reads it too, as DESIGN [C41] and owner decision
   16, answer 19 ask (CR-W3-16).
@@ -4080,7 +4121,7 @@ trigger (attack R3-PERFORMANCE-05).
 | ES-B5 | Typing at 30 keys/s in a room with 10,000 members while 50 events/s arrive elsewhere | main-thread time per keystroke p99 under 8 ms; no store, crypto or network signpost interval starts on the main thread | `app.typing` |
 | ES-B6 | Send to echo visible | p95 16 ms (backbone) | `app.sendEcho` |
 | ES-B7 | HTML to `RichDocument` | p50 20 µs typical; 64 KiB worst case under 5 ms | `richtext.parse` |
-| ES-B8 | Measuring a typical message at 600 pt | p50 60 µs | `layout.measure` |
+| ES-B8 | Measuring a typical message at 600 pt; the same with two typeset formulas (W12.6) | p50 60 µs | `layout.measure`, `layout.measure.maths` |
 | ES-B9 | 4000 × 3000 JPEG decoded to 400 px | under 15 ms | `media.decode` |
 | ES-B10 | Coordinator overhead per request (admission, classification; fake transport) | p99 under 50 µs | `net.coordinator` |
 | ES-B11 | App idle CPU with 1,000 rooms, receipts and typing streaming into another room: window frontmost and static / occluded / minimised | under 2% / 0.5% / 0.5%; no Core Animation animation on a layer outside the visible bounds | `app.idleCPU` |
@@ -4466,13 +4507,20 @@ outcome depends on how long a run took. `media_rc_create_*` is per user and stay
 
 Lifecycle: `HarnessPool` caps concurrent exclusive instances (`TuwunelInstance.start`) at `FABRIC_MAX_SERVERS`
 (default 8); farm servers take no slot. Per (server name, admin room) a template database is created once
-per run and each server starts from an APFS clone (`clonefile(2)`, one call
-for the whole folder, no process spawned; CR-W13-22). The template server registers the operator account first
+per machine and tuwunel binary and each server starts from an APFS clone (`clonefile(2)`, one call
+for the whole folder, no process spawned; CR-W13-22). Templates live in the machine's cache
+(`HarnessEnvironment.cacheDirectory`: `.tools/cache`, or `FABRIC_CACHE_DIR`) as
+`server-templates/<key>-<digest>/`, the digest naming the tuwunel binary (device, inode, size and modification
+time) and the template's recipe (the building server's configuration, the operator's credentials, the manifest's
+fields), so a new binary or recipe builds new templates and no run pays a build another run already paid
+(CR-W13-67). The template server registers the operator account first
 (`@operator:<server>`), so it is the admin and, with the admin room, a member of it, and no test's user is ever a
-server's first user; its credentials go to `templates/<key>/operator.json`, written last and atomically, so the
-manifest marks a finished template. `TemplateStore` lets one caller per key build in a process and holds an exclusive
-`flock` on `templates/<key>.lock` while it checks and builds, so processes sharing a run folder build once; a folder
-without a manifest (a killed builder's) is removed and built again. `admin()` and `TestTenant.operatorAccount()`
+server's first user; after its stop the builder starts and stops it once more, which flushes what tuwunel's stop left
+in RocksDB's write-ahead log into tables, so a clone does not replay that log at every start (CR-W13-67); its credentials go to `operator.json` in the template's folder, written last and atomically, so
+the manifest marks a finished template. `TemplateStore` lets one caller per key build in a process and holds an
+exclusive `flock` on `server-templates/<key>-<digest>.lock` while it checks and builds, so every process on the
+machine builds a template once; a folder without a manifest (a killed builder's) is removed and built again, and a
+finished one is never written again. `admin()` and `TestTenant.operatorAccount()`
 return the manifest's account; a prebuilt database names none (CR-W13-56). The operator is the only account a test holds
 that is an administrator and a member of the admin room, so a test of what needs an administrator (the `admin.yaml` lock, suspend and
 whois, `AccountOperationHarness.with(owner: .serverOperator)`) acts as the operator, and a test that reads what
@@ -4532,12 +4580,24 @@ when the program exits, which ends the reader at once. Stopping a server
 (`stop`, and a start that fails or is cancelled while the server starts) closes
 the lifeline and awaits the exit, whatever the task's cancellation, before the
 slot goes back to the pool, so a server never outlives its slot; the wrapper's
-SIGKILL makes that exit certain, so the wait has no deadline. Python
+SIGKILL makes that exit certain, so the wait has no deadline. A start reports
+its steps to a `StartPhaseObserver` (slot taken, database cloned, launched,
+listening, answered, and slot returned after a failed start) and ends a
+cancelled start at the next step with `HarnessFailure.cancelled`, never handing
+out an instance; a configuration tuwunel refuses (a request limit below 10 MiB)
+is refused before any slot is taken. The lifeline self-tests stop a start at
+each step through the observer, on a stand-in server and a pool of their own,
+and close the lifeline of a process in each state they reach as an event: a
+wrapper held before its `exec` (`ProcessSpec.execGate`: the wrapper prints
+`ExecGate.announcement` and blocks reading a named pipe nobody writes, so the
+program never runs), a program blocked before it installs its handlers, a
+stopped program, a peer at its input's end (CR-W13-67). Python
 counterparts run with `TMPDIR` set to their run folder, so a killed one leaves
 its scratch files (nio's stores) there and nowhere else, and with
-`PYTHONPYCACHEPREFIX` set to the run folder's `pycache`, so the run's
-interpreters share one bytecode cache and none writes `__pycache__` into the
-repository (CR-W13-61).
+`PYTHONPYCACHEPREFIX` set to the machine cache's `pycache`, so every run's
+interpreters share one bytecode cache (aiohttp and the proxy compile once per
+machine, not once per run) and none writes `__pycache__` into the repository
+(CR-W13-61, CR-W13-67).
 
 Process I/O is event-driven and has no deadline (CR-W13-22). A process's
 output arrives in its `LineBuffer` as lines the moment it is written: a pipe's
@@ -4570,11 +4630,19 @@ lifeline's real-kill test watches the dead child's processes with
 `ProcessExitWatch` (`kqueue` `NOTE_EXIT`); that test's child starts a stand-in
 server through `TuwunelLauncher` and two scripted peers through `PythonPeer`,
 the harness's own launch paths, so it runs well under a second, while
-tuwunel's own end at a closed lifeline is the launch-time lifeline test's; these calls live in the BB 1.6
+tuwunel's own end at a closed lifeline is the launch-time lifeline test's. It
+is the lifeline's only real kill (lint L25, tag `harness:`). The lifeline
+self-tests count what a wrapper started only once its reader has forked `cat`:
+`ProcessForkWatch` registers a `kqueue` `NOTE_FORK` on the reader, then lists
+its children (`proc_listchildpids`), so a fork before the registration shows
+in the list and one after it wakes the wait. A command to a
+peer whose input refuses the write (it died, or its input was closed) fails
+with the peer's exit, awaited, never with the failed write, so a kill and the
+next command fail the same way in either order. These calls live in the BB 1.6
 island `KernelCallsIsland.swift`. Short tools (`check_spec.py`, `shasum`) run
 through the asynchronous `CommandRunner`, which holds no thread while they run;
 only `DiskImage` and `OpenVolumeFiles`, called where nothing can be awaited (an
-exit hook, initialisers), spawn `hdiutil` and `lsof` synchronously
+exit hook, initialisers), spawn `diskutil`, `hdiutil` and `lsof` synchronously
 (`BlockingCommand`). A hang is caught by the test's guard, which names what
 the wait was for. A test with a `.timeLimit` that starts
 servers carries `.reservedServerSlots(n)` beside it: the trait builds the
@@ -4763,7 +4831,12 @@ names, in the letter case it names it), closing each connection
 after its answer, 404 `M_UNRECOGNIZED` for anything else, and logging every
 request it got for its own address (any other `Host` is answered 421 and not
 logged; `StrayRequest` sends one), so "the server never saw it" is an exact
-count and no tuwunel starts (`ProxyListenerTests`). The catalogue
+count and no tuwunel starts (`ProxyListenerTests`, and `ProxyFixture` for the
+fault, log, counter and profile tests: a listener of the shared host on the
+virtual clock in front of a `CannedUpstream`, so "not answered yet" is read
+from the listener's sleepers, holds and log entry, and a throttle's rate from
+the bytes written per advance). A listener reports the clock it opened, which
+`FaultProxy.clock` carries, and a real-clock listener refuses an advance. The catalogue
 is DC's (delay, black hole, drop after forwarding, status and body
 replacement including 200 HTML, throttle, duplicate responses, JSON rewrites,
 counters; profiles `spec-minimum`, `lazy-everywhere`, `hostile` as
@@ -4861,7 +4934,14 @@ order, sealed columns through the store's decoder, `PRAGMA integrity_check`)
 must be equal, and the killed store's successor must find what it expects. The
 child is awaited through its termination handler; nothing polls a marker or a
 deadline.
-`DiskImage` (64 MB APFS image through `hdiutil`, no root) for disk-full tests;
+`DiskImage` (64 MB APFS image, no root) for disk-full tests: each size is
+formatted once per machine with `diskutil image create blank`
+(`DiskImageTemplates`; about half a second, where `hdiutil create` never
+returns in under a second) into the machine cache's `disk-images`, named by a
+digest of the format's options and the macOS version and published by a rename
+(CR-W13-67), and every image is a `clonefile(2)` copy of that
+template, attached and detached with `hdiutil` (a few tenths of a second each,
+more while other processes use the system's disk daemons);
 `FixtureHTTP` (Python) serving a folder on 127.0.0.1: OpenGraph pages for URL
 previews, and the answers of an application service under
 `/_matrix/app/v1/thirdparty/...` for a registered bridge (1.13.1); it reports

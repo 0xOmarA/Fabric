@@ -25,13 +25,20 @@ package final class PreparedText {
     let boundaries: GraphemeBoundaries
     /// Where the glyphs of `lines` sit, for selection geometry.
     let glyphs: GlyphMap
-    /// The inline images and their alt text, which `text(in:)` puts in place of the object characters.
+    /// The inline images and typeset formulas with their alt text or LaTeX source, which `text(in:)` puts in place of
+    /// the object characters.
     let objects: [InlineObjectText]
+    /// Every formula (`data-mx-maths`) of the text, typeset or shown as its fallback, with its LaTeX source, in document
+    /// order: what the source view (the tooltip on hover) and accessibility read (W12.6, owner decision 16 answer 19).
+    package let maths: [MathsRegion]
+    /// The typeset formulas, placed where their object characters are; `drawMaths(in:)` draws them.
+    let formulas: [PlacedFormula]
 
     /// A prepared text; only the layout engine creates these.
     init(
         lines: [PreparedLine], size: LayoutSize, interactiveRegions: [InteractiveRegion], decorations: [TextDecoration],
-        attributedString: NSAttributedString, boundaries: GraphemeBoundaries, glyphs: GlyphMap, objects: [InlineObjectText]
+        attributedString: NSAttributedString, boundaries: GraphemeBoundaries, glyphs: GlyphMap, objects: [InlineObjectText],
+        maths: PlacedMaths
     ) {
         self.lines = lines
         self.size = size
@@ -41,6 +48,8 @@ package final class PreparedText {
         self.boundaries = boundaries
         self.glyphs = glyphs
         self.objects = objects
+        self.maths = maths.regions
+        self.formulas = maths.formulas
     }
 
     /// The measurement of this text: what `TextLayoutEngine.measure` returns for the same request.
@@ -59,7 +68,8 @@ package final class PreparedText {
         boundaries.snap(utf16Range)
     }
 
-    /// The plain text of `range` for copying: inline images become their alt text.
+    /// The plain text of `range` for copying: inline images become their alt text and typeset formulas their LaTeX
+    /// source; a formula shown as its fallback copies the fallback, as it reads.
     package func text(in range: TextRange) -> String {
         let string = attributedString.string
         let pieces = objects.filter { range.utf16Range.contains($0.offset) }.reduce(into: TextPieces(start: range.lowerBound.utf16Offset)) { pieces, object in
@@ -162,11 +172,11 @@ package struct InlineImage: Sendable, Hashable {
     }
 }
 
-/// The object character of an inline image and its alt text.
+/// The object character of an inline image or a typeset formula and the text that stands for it.
 struct InlineObjectText {
     /// The UTF-16 offset of the U+FFFC character.
     let offset: Int
-    /// The alt text.
+    /// The image's alt text or the formula's LaTeX source.
     let alt: UserText
 }
 
