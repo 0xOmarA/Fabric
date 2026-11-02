@@ -116,7 +116,8 @@ struct AgentOperationStatusTests {
     /// 6.3 says (each compared with a literal JSON object): every `MembershipCommand` value once its intent succeeded
     /// (an own join at once, the room row already showing it), naming the user or the target and the membership it
     /// leads to; a state change once the room's state holds the event the server returned; a message and an attachment
-    /// once sent; a new direct chat once created and joined; a send's cancel and a withdrawal once imported.
+    /// once sent; a new direct chat once created and joined; a history fill once its intent succeeded; a send's cancel
+    /// and a withdrawal once imported.
     @Test(arguments: RegisteredValue.allCases)
     func everyRegisteredValueHasStatusSuccessAndPreview(_ value: RegisteredValue) async throws {
         // Arrange
@@ -318,9 +319,16 @@ enum NonOwnerCase: String, CaseIterable, Sendable, CustomTestStringConvertible {
     case openDMGaveUp
     /// A send's cancel.
     case cancelOutgoing
+    /// A history fill of a gap the store no longer holds: the fill finds nothing to page and succeeds.
+    case fillHistorySucceeds
+    /// A history fill that gave up: its intent is handed back and removed, and its kept end reads the shared reason.
+    case fillHistoryGaveUp
 
     /// The case's name.
     var testDescription: String { rawValue }
+
+    /// The history fill both fill cases submit.
+    static let fill = FillHistoryCommand(room: SendHarness.room, before: try! GapID(1), limit: try! HistoryFillLimit(30))
 
     /// The statuses the agent reads at each step.
     var expected: [OperationLookup] {
@@ -348,6 +356,9 @@ enum NonOwnerCase: String, CaseIterable, Sendable, CustomTestStringConvertible {
         case .openDMRefused: return [.found(.queued), .found(.running(.unmeasured)), .found(.failed(.registered(OpenDMCommand.failureReasons[0])))]
         case .openDMGaveUp: return [.found(.queued), .found(.running(.unmeasured)), .found(.failed(.terminal(.gaveUp)))]
         case .cancelOutgoing: return [.found(.queued), .found(.succeeded(RegisteredSuccess(kind: CancelOutgoingCommand.kind, success: RoomSuccess(room: room))))]
+        case .fillHistorySucceeds:
+            return [.found(.queued), .found(.running(.unmeasured)), .found(.succeeded(RegisteredSuccess(kind: FillHistoryCommand.kind, success: RoomSuccess(room: room))))]
+        case .fillHistoryGaveUp: return [.found(.queued), .found(.running(.unmeasured)), .found(.failed(.terminal(.gaveUp)))]
         }
     }
 
@@ -363,7 +374,7 @@ enum NonOwnerCase: String, CaseIterable, Sendable, CustomTestStringConvertible {
             case .sendRefused: harness.server.refuse(1, with: .forbidden, status: 403)
             case .sendRefusedOtherwise: harness.server.refuse(1, with: .tooLarge, status: 413)
             case .sendSucceeds, .setStateSucceeds, .setStateRefused, .inviteSucceeds, .inviteRefused, .kickOfANonMember, .kickRefused, .membershipGaveUp,
-                .openDMSucceeds, .openDMRefused, .openDMGaveUp, .cancelOutgoing:
+                .openDMSucceeds, .openDMRefused, .openDMGaveUp, .cancelOutgoing, .fillHistorySucceeds, .fillHistoryGaveUp:
                 break
             }
             let send = SendRoomEventCommand(room: room, transaction: try TransactionId("fixed"), eventType: try EventType("m.room.message"), content: SendHarness.content("hi"))
@@ -433,6 +444,17 @@ enum NonOwnerCase: String, CaseIterable, Sendable, CustomTestStringConvertible {
         case .cancelOutgoing:
             let id = try await agent.submit(CancelOutgoingCommand(room: room, item: .generate()), lane: lane, through: harness)
             return try await steps(agent, id, CancelOutgoingCommand.kind, harness, count: 1) { _ in _ = try await harness.importer.importPending() }
+        case .fillHistorySucceeds:
+            let id = try await agent.submit(Self.fill, lane: .independent, through: harness)
+            return try await steps(agent, id, FillHistoryCommand.kind, harness) { step in
+                switch step {
+                case 0: _ = try await harness.importer.importPending()
+                default: _ = try await harness.settle(IntentID(id))
+                }
+            }
+        case .fillHistoryGaveUp:
+            let id = try await agent.submit(Self.fill, lane: .independent, through: harness)
+            return try await failing(agent, id, FillHistoryCommand.kind, harness, reason: .gaveUp)
         }
     }
 
@@ -540,6 +562,8 @@ enum RegisteredValue: String, CaseIterable, Sendable, CustomTestStringConvertibl
     case cancelOutgoing
     /// A withdrawal of a queued command (`work.withdrawCommand`).
     case withdraw
+    /// A history fill (`sync.fillHistory`) of a gap the store no longer holds.
+    case fillHistory
 
     /// The case's name.
     var testDescription: String { rawValue }
@@ -558,7 +582,7 @@ enum RegisteredValue: String, CaseIterable, Sendable, CustomTestStringConvertibl
         case .kick: action = .kick(carol)
         case .ban: action = .ban(carol)
         case .unban: action = .unban(carol)
-        case .topic, .powerLevels, .send, .attachment, .openDM, .cancelOutgoing, .withdraw: return nil
+        case .topic, .powerLevels, .send, .attachment, .openDM, .cancelOutgoing, .withdraw, .fillHistory: return nil
         }
         return MembershipCommand(room: SendHarness.room, action: action)
     }
@@ -569,7 +593,7 @@ enum RegisteredValue: String, CaseIterable, Sendable, CustomTestStringConvertibl
         case .topic: SetStateCommand(room: SendHarness.room, eventType: try! EventType("m.room.topic"), stateKey: StateKey(""), content: ["topic": "new"])
         case .powerLevels:
             SetStateCommand(room: SendHarness.room, eventType: try! EventType("m.room.power_levels"), stateKey: StateKey(""), content: ["users_default": 0])
-        case .join, .leave, .knock, .forget, .invite, .kick, .ban, .unban, .send, .attachment, .openDM, .cancelOutgoing, .withdraw: nil
+        case .join, .leave, .knock, .forget, .invite, .kick, .ban, .unban, .send, .attachment, .openDM, .cancelOutgoing, .withdraw, .fillHistory: nil
         }
     }
 
@@ -582,6 +606,9 @@ enum RegisteredValue: String, CaseIterable, Sendable, CustomTestStringConvertibl
 
     /// The direct chat, for its case.
     private static let directChat = OpenDMCommand(user: AgentOperationStatusTests.carol)
+
+    /// The history fill, for its case.
+    private static let fill = FillHistoryCommand(room: SendHarness.room, before: try! GapID(1), limit: try! HistoryFillLimit(30))
 
     /// The command the withdrawal case withdraws while it is queued.
     private static let withdrawnTarget = try! CommandID(bytes: Array(repeating: 7, count: 16))
@@ -598,6 +625,7 @@ enum RegisteredValue: String, CaseIterable, Sendable, CustomTestStringConvertibl
         case .send, .attachment: return SendRoomEventCommand.kind
         case .openDM: return OpenDMCommand.kind
         case .withdraw: return WithdrawCommand.kind
+        case .fillHistory: return FillHistoryCommand.kind
         case .join, .leave, .knock, .forget, .invite, .kick, .ban, .unban, .topic, .powerLevels, .cancelOutgoing: return CancelOutgoingCommand.kind
         }
     }
@@ -613,6 +641,7 @@ enum RegisteredValue: String, CaseIterable, Sendable, CustomTestStringConvertibl
         switch self {
         case .send, .attachment: return .preview(Self.message.preview)
         case .openDM: return .preview(Self.directChat.preview)
+        case .fillHistory: return .preview(Self.fill.preview)
         case .join, .leave, .knock, .forget, .invite, .kick, .ban, .unban, .topic, .powerLevels, .cancelOutgoing, .withdraw: return .unavailable
         }
     }
@@ -621,7 +650,7 @@ enum RegisteredValue: String, CaseIterable, Sendable, CustomTestStringConvertibl
     var before: OperationLookup {
         switch self {
         case .join, .cancelOutgoing, .withdraw: .found(.succeeded(success))
-        case .leave, .knock, .forget, .invite, .kick, .ban, .unban, .topic, .powerLevels, .openDM: .found(.running(.unmeasured))
+        case .leave, .knock, .forget, .invite, .kick, .ban, .unban, .topic, .powerLevels, .openDM, .fillHistory: .found(.running(.unmeasured))
         case .send, .attachment: .found(.waiting(.forOwner))
         }
     }
@@ -645,6 +674,7 @@ enum RegisteredValue: String, CaseIterable, Sendable, CustomTestStringConvertibl
         case .openDM: return ["room": "!dm:example.org"]
         case .cancelOutgoing: return ["room": room]
         case .withdraw: return ["target": "07070707070707070707070707070707"]
+        case .fillHistory: return ["room": room]
         }
     }
 
@@ -682,6 +712,8 @@ enum RegisteredValue: String, CaseIterable, Sendable, CustomTestStringConvertibl
                 origin: AgentSide.origin, payload: topic.jsonValue(), trace: TraceID.random())
             _ = try await agent.submitter.submit(target)
             return try await agent.submit(WithdrawCommand(target: Self.withdrawnTarget), lane: .independent, through: harness)
+        case .fillHistory:
+            return try await agent.submit(Self.fill, lane: .independent, through: harness)
         case .join, .leave, .knock, .forget, .invite, .kick, .ban, .unban, .topic, .powerLevels, .cancelOutgoing:
             return try await agent.submit(Self.cancel, lane: lane, through: harness)
         }
@@ -710,7 +742,7 @@ enum RegisteredValue: String, CaseIterable, Sendable, CustomTestStringConvertibl
             return
         }
         switch self {
-        case .send, .attachment:
+        case .send, .attachment, .fillHistory:
             _ = try await harness.settle(IntentID(id))
         case .openDM:
             _ = try await harness.settle(IntentID(id))

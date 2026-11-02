@@ -114,11 +114,12 @@ package struct OwnerAssembly: Sendable {
             try kinds.register(PublishMarkerKind(account: me, accountKey: context.key, sender: sender))
             try kinds.register(PublishTypingKind(account: me, accountKey: context.key, sender: sender))
             try kinds.register(PublishPresenceKind(account: me, accountKey: context.key, sender: sender))
+            let settlement = FetchedEventSettlement(account: me, payloads: DecryptionPayloads(decryption: services.decryption))
             let exchange = PageExchange(
-                sender: sender, account: context.key, writer: lease.writer,
-                settlement: FetchedEventSettlement(account: me, payloads: DecryptionPayloads(decryption: services.decryption)),
-                anomalies: RoomAnomalies(kinds: registry), time: lease.time)
+                sender: sender, account: context.key, writer: lease.writer, settlement: settlement, anomalies: RoomAnomalies(kinds: registry), time: lease.time)
             try kinds.register(NotificationGapFillKind(exchange: exchange, readers: lease.readers, work: LedgerGapFillWorkSource(), throttle: GapFillThrottle()))
+            try HistoryFills(controller: historyController(context: context, lease: lease, exchange: exchange, settlement: settlement), readers: lease.readers)
+                .register(into: &kinds)
             try kinds.register(SharedDocumentEditKind<UserDocuments>(editor: editor))
             try kinds.register(SharedDocumentEditKind<IdentityDocuments>(editor: editor))
             try kinds.register(UploadKeysKind(device: own, sender: sender, custody: custody))
@@ -160,6 +161,22 @@ package struct OwnerAssembly: Sendable {
             throw .kinds(error)
         }
         return try context.registrations.kinds(kinds)
+    }
+
+    /// The pagination controller `sync.fillHistory` fills through (DC 12.1, agent access 6.4): the lease's page exchange
+    /// with loaders over the same sender, readers, writer and settlement as the interface's controller
+    /// (`AccountRuntime.paginationController`), so an agent's fill pages exactly as a scroll does. Its commits check the
+    /// room's epoch and the gap's tokens like every page (Law 19), so a scroll and a fill of one gap never place a page
+    /// twice.
+    private static func historyController(context: AccountContext, lease: LeaseParts, exchange: PageExchange, settlement: FetchedEventSettlement)
+        -> PaginationController
+    {
+        let focus = ContextLoader(
+            sender: context.sender, account: context.key, readers: lease.readers, writer: lease.writer, settlement: settlement, time: lease.time)
+        let threads = ThreadLoader(
+            sender: context.sender, account: context.key, readers: lease.readers, writer: lease.writer, settlement: settlement, time: lease.time,
+            route: context.access.dataCore.threads)
+        return PaginationController(exchange: exchange, readers: lease.readers, focus: focus, threads: threads)
     }
 
     /// The identity session of the lease, queuing its shared-document edits as intents of `kinds`: the first pass's
@@ -216,6 +233,7 @@ package struct OwnerAssembly: Sendable {
                 .register(into: &handlers, kinds: kinds)
             try roomAdmin(context: context, lease: lease, identity: identity).register(into: &handlers, kinds: kinds)
             try PusherRemoval(device: context.own, sender: context.sender).register(into: &handlers, kinds: kinds)
+            try HistoryFills.register(into: &handlers, kinds: kinds)
             try MarkerImport(account: context.user, kinds: kinds, publication: context.access.dataCore.markers).register(into: &handlers)
             try OwnEphemeralImport(kinds: kinds, publication: context.access.dataCore.ephemeral).register(into: &handlers)
             try SharedDocumentImport(kinds: kinds).register(into: &handlers)

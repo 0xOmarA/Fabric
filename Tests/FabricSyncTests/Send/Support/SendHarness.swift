@@ -14,7 +14,8 @@ import Synchronization
 
 /// The send pipeline over a fresh store and a scripted homeserver (DC 12): DC's modules and EI's `e2ee` module (a sent
 /// in-room verification request becomes a flow) with the relations index, EI's history share (an invite to an encrypted
-/// room creates one, EI 1.30), the send kinds and their handlers, the inbox with its submitter and importer, and an intent engine run on demand.
+/// room creates one, EI 1.30), the send kinds and their handlers, `sync.fillHistory` over a pagination controller of the
+/// scripted server (the agent-access status tests read it), the inbox with its submitter and importer, and an intent engine run on demand.
 /// The room `room` is joined from a complete snapshot, so its encryption is confirmed unencrypted.
 ///
 /// The store is cloned from the process's template (`StoreTemplates`), and the pipeline, the importer and every engine
@@ -118,8 +119,17 @@ struct SendHarness {
             versions: versions, homeserverClock: homeserverClock, time: time.timeSource)
         let pipeline = SendPipeline(context: context, profile: profile)
         try pipeline.register(into: &kinds)
+        let settlement = FetchedEventSettlement(account: me, payloads: NoStoredPayloads())
+        let exchange = PageExchange(
+            sender: server, account: schema.store.account, writer: writer, settlement: settlement, anomalies: RoomAnomalies(kinds: kinds), time: time.timeSource)
+        let pagination = PaginationController(
+            exchange: exchange, readers: readers,
+            focus: ContextLoader(sender: server, account: schema.store.account, readers: readers, writer: writer, settlement: settlement, time: time.timeSource),
+            threads: ThreadLoader(sender: server, account: schema.store.account, readers: readers, writer: writer, settlement: settlement, time: time.timeSource))
+        try HistoryFills(controller: pagination, readers: readers).register(into: &kinds)
         var handlers = CommandHandlerRegistry()
         try pipeline.register(into: &handlers, kinds: kinds)
+        try HistoryFills.register(into: &handlers, kinds: kinds)
         let inbox = try await InboxWriter.open(schema.store.paths, profile: ConnectionProfile(.app), sealing: schema.keys, modules: .inbox)
         let submitter = InboxCommandSubmitter(inbox: inbox, account: schema.store.account, role: .app, signals: NoSignals(), localImports: ImportTrigger())
         let harness = SendHarness(

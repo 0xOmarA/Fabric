@@ -16,6 +16,7 @@ package import FabricWork
 /// | `sync.markRead` | `converse` | the marker is stored and, for a member, its publishing intent (the command's ID) succeeded | none |
 /// | `sync.openDM` | `converse` | its kept intent names the created room (`RoomCreations`) | `not_permitted` (403) |
 /// | `sync.cancelOutgoing` | `.cancellation` | it is imported: the import cancels the item | none |
+/// | `sync.fillHistory` | `read` (`.localOnly`) | its intent (the command's ID) succeeded: the fill's pages are placed, or the gap was already gone or `unavailable` | none |
 ///
 /// Once a command's intent row is gone, the payload `AgentCommands` kept at import and the end it recorded when the
 /// engine deleted the row decide: a cancelled row reads `cancelled`, a failed one (dismissed, discarded or superseded by
@@ -30,6 +31,7 @@ package enum RoomKindRegistrations {
         KindRegistration(MarkReadCommand.self, intentKinds: []),
         KindRegistration(OpenDMCommand.self, intentKinds: [OpenDMKind.id]),
         KindRegistration(CancelOutgoingCommand.self, intentKinds: []),
+        KindRegistration(FillHistoryCommand.self, intentKinds: [FillHistoryKind.id]),
     ]
 }
 
@@ -646,5 +648,62 @@ extension CancelOutgoingCommand: RegisteredCommandPayload {
     /// It creates no intent.
     package static func preview(of intent: IntentHeader, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> PreviewLookup {
         .unavailable
+    }
+}
+
+extension FillHistoryCommand: RegisteredCommandPayload {
+    /// The room whose history was filled.
+    package typealias Success = RoomSuccess
+
+    /// Placing older history changes nothing for anyone else: `read` (agent access 4.2).
+    package var actionClass: PayloadActionClass {
+        .is(.read)
+    }
+
+    /// The conversation whose older messages are loaded.
+    package var preview: CommandPreview {
+        CommandPreview(rows: [PreviewRow(label: "Conversation", value: .conversation(room)), PreviewRow(label: "Change", value: .fabric("Load older messages"))], stepLine: .none)
+    }
+
+    /// Only `QueryContext.local`, at read scope.
+    package static let submission = SubmissionRule.localOnly
+    /// The agent submits it.
+    package static let consent = ConsentRule.agentSubmits
+    /// None of its own: a history the server will not give reads as the gap's `unavailable`, not a failure.
+    package static let failureReasons: [KindFailureReason] = []
+    /// The room's waits.
+    package static let waits = RoomKindDefaults.waits
+    /// Cancelled only while queued.
+    package static let cancelRule = CancelRule.beforeImportOnly
+
+    /// Its intent's state decides while it runs.
+    package static func reading(of intent: IntentHeader, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> KindReading<RoomSuccess> {
+        .followIntent
+    }
+
+    /// The import always makes an intent of the command's ID, which the engine deletes at success: a deleted success is
+    /// the fill done, and no intent names nothing.
+    package static func reading(afterIntentOf command: CommandID, payload: FillHistoryCommand, after: AfterIntent, in snapshot: borrowing ReadTransaction)
+        throws(StoreFailure) -> FinishedReading<RoomSuccess>
+    {
+        switch after {
+        case .succeeded: .succeeded(RoomSuccess(room: payload.room))
+        case .noIntent: .unknown
+        }
+    }
+
+    /// No reasons of its own.
+    package static func failure(of reason: TerminalReason, payload: FillHistoryCommand, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
+        -> FailureMeaning
+    {
+        .shared
+    }
+
+    /// The conversation, from the intent's kept command.
+    package static func preview(of intent: IntentHeader, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> PreviewLookup {
+        guard case .found(let payload) = try IntentRecords.payload(of: intent.id, as: FillHistoryKind.self, in: snapshot) else {
+            return .unavailable
+        }
+        return .preview(payload.command.preview)
     }
 }
