@@ -4509,7 +4509,7 @@ at its timeout (4.0 s) with nothing for A and `next_batch == since`. With B's wr
 `next_batch` moved to the current stream position. So another tenant's activity does not end a tenant's long poll
 early on this server; it can change the token a timed-out poll returns, which tests never assert. Request-count
 tests still run with the listener's `virtualLongPoll` on by default (F-PROXY-TIMERS), so no count depends on
-tuwunel's wake rules. Every process
+tuwunel's wake rules (1.13.3). Every process
 the harness starts is tied to the test process by a lifeline: the write end of
 its standard-input pipe, which only the test process holds (close-on-exec, so
 no other child inherits it), so the kernel closes it however the test process
@@ -4711,9 +4711,60 @@ another test's credentials fails itself. `freeze()` parks every request of the
 listener before it is forwarded and before its answer is written until
 `thaw()`, the listener's stand-in for a stopped server.
 
+The server's timers run on the listener's clock too (CR-W13-66), so no test
+waits for one of tuwunel's. **Long polls**: a listener's `LongPollMode` is
+`.upstream` (forwarded and ended by the server, and counted: for an upstream
+no other test reaches, an exclusive `TuwunelInstance` or a `CannedUpstream`;
+the default of `FaultProxy.start` and `ProxyHost.open`), `.virtual` (every
+tenant's listener unless it opts out, `TestTenant.proxy(clock:longPoll:)`) or
+`.realLongPoll(reason:)` (a tenant's opt-out, allowlisted by lint L24). A
+virtual long poll (a `GET /sync` with `timeout` above zero, `longpoll.py`) asks
+the server with the client's query and a 90 s timeout; an answer with news (an
+`events` list with an item anywhere in a room, presence, account data or
+to-device events, changed or left device lists, or any other member the
+listener does not know) goes to the client at once; an empty one (only
+`next_batch` and the key counts) is swallowed and the server asked again from
+its `next_batch` (an initial sync asks again as one), at most four times, after
+which the listener only waits; when the listener's clock has moved the
+request's `timeout` past the moment it began the long poll, it asks once more from the client's `since` with
+`timeout=0` and passes that answer on, an empty one with `next_batch` set to the
+client's `since`. While it waits for the timeout the request is parked. So a
+client's `/sync` count depends only on its own events and the test's advances,
+whatever other tenants of the server do (tuwunel 1.9.3 ended no long poll early
+for them in the probe of 1.13.1, but nothing holds it to that). A
+`.realLongPoll` listener refuses `counters()` (`CounterpartFailure.Kind
+.syncCountsRefused`), so no count is read from a long poll another tenant could
+end. **Tokens**: `expireAccessToken(_:after:logout:)` answers every later
+request carrying the token 401 `M_UNKNOWN_TOKEN` with `soft_logout` per
+`LogoutKind` once the clock passed the instant, without forwarding it (`POST
+/refresh` is exempt: the spec does not authenticate it);
+`expireRefreshToken(_:after:logout:)` does the same for a `POST /refresh`
+naming the refresh token. tuwunel keeps both valid, so the refresh a soft
+logout calls for reaches it and it issues new tokens (`tokens.py`). **Server
+time**: `setServerTime(age:date:)` with `ServerTimeSource.fromVirtualClock`
+rewrites every `unsigned.age` of an event with `origin_server_ts` to the
+virtual time since it was sent and sets the `Date` of every answer, forwarded
+or made up, to the second the listener opened at plus the virtual seconds
+since; profiles apply on top. With `.asServed` a forwarded answer keeps the
+server's own `Date`, found whatever the case of its name (tuwunel sends
+`date`; aiohttp's C parser hands it on as `Date`, its pure-Python parser as
+sent), and a `skewed-age` date shift starts from it and replaces it, so the
+client gets one `Date` (`profiles.rewrite_answer_date`). The virtual clock keeps a checkpoint table: every
+advance waits for the wall clock to enter its next millisecond (at most one
+millisecond) and records that millisecond with the virtual time it reached, so
+an event the server stamped before the advance began counts the advance and
+one stamped after it was answered does not, and real time between advances
+counts as zero. **Rate limits**: the `rate_limit` fault is a token bucket on the
+clock (`ProxyFault.rateLimit(interval:burst:)`). The proxy's Python unit checks
+(`Tests/Peers/proxy/test_*.py`: the checkpoint table, news, expiry, the bucket,
+virtual ages and the virtual long poll against a scripted server) run from
+FabricToolingTests (`ProxyUnitCheckTests`); `ProxyTimerTests` proves the
+Swift API, the acceptance on a farm server among them.
+
 The proxy's own tests run against `CannedUpstream` (FabricTestHarness): an
 in-process HTTP/1.1 server on loopback (Network framework) answering canned
-routes by method, path and query with a fixed `Date`, closing each connection
+routes by method, path and query with a fixed `Date` (or the one a route
+names, in the letter case it names it), closing each connection
 after its answer, 404 `M_UNRECOGNIZED` for anything else, and logging every
 request it got for its own address (any other `Host` is answered 421 and not
 logged; `StrayRequest` sends one), so "the server never saw it" is an exact
@@ -4725,7 +4776,7 @@ counters; profiles `spec-minimum`, `lazy-everywhere`, `hostile` as
 
 | Fault | Behaviour |
 |-------|-----------|
-| `rate_limit(path, every_n, retry_after, as_html)` | 429 with `Retry-After` seconds or HTTP date, or `retry_after_ms`, or an HTML body |
+| `rate_limit(interval, burst)` | a token bucket on the listener's clock holding `burst` requests and gaining one every `interval`: a matching request it has no room for is answered 429 `M_LIMIT_EXCEEDED` with `retry_after_ms` and `Retry-After` (whole seconds, rounded up) without reaching the server and takes nothing from the bucket. Other 429 shapes (an HTTP-date `Retry-After`, an HTML body) are `replace` faults |
 | `server_error(path, status, body: json|html|empty)` | 500, 502, 503, 504 |
 | `drop_response(path)` | forwards the request, then closes the connection without answering (outcome unknown) |
 | `black_hole(path)` | accepts and never answers, never resets (stale connection after sleep) |
@@ -4738,7 +4789,8 @@ counters; profiles `spec-minimum`, `lazy-everywhere`, `hostile` as
 | `profile("spec-minimum")` | remove every optional field, turn empty arrays into absent keys, omit `end` at the room start and one-time key counts (C46) |
 | `serve_ranges(path)` | answer `Range` requests from its own buffered copy (resume oracle; weaker, 4.2) |
 | `forward(path, url)` | send the request to another absolute URL (method, query, headers, body kept), as a reverse proxy's path route; the legacy SSO variant's callback relay (1.13.1) |
-| `count()`, `concurrency()` | request counts per operation and in-flight `/sync` per access token (C19, C55, C75, ES-B12) |
+| `count()`, `concurrency()` | request counts per operation and in-flight `/sync` per access token (C19, C55, C75, ES-B12); refused on a `.realLongPoll` listener |
+| `expire_access_token(token, after, soft_logout)`, `expire_refresh_token(token, after, soft_logout)`, `set_server_time(age, date)` | token expiry and server time on the listener's clock (above) |
 | `log(since)`, `finishedLog(since, where)`, `logMark()` | the request log, holding the last `logLimit` requests (20,000 unless the listener is opened with another); an entry the proxy is still handling has no status yet, so a test that inspects answers waits for the entries it picks to be finished (the proxy answers `await_finished` once they are); `logMark()` is the index the next request gets, the mark later reads start from (the number of entries held stops growing at the limit while indices go on, so it is no mark; CR-W10-12) |
 | `record(path)` | keeps the status and body of matching answers for `recordedResponses()`, so a test learns what the server handed the client (the tokens of every refresh, which the secrets audit searches the logs for, BB-A17) |
 | `set_profiles(profiles, user_agent_prefix)` | profiles applied only to requests whose `User-Agent` starts with the prefix (Fabric's transport sends `Fabric/<version> ...`), so Fabric sees a profiled server while nio and the harness's oracle requests see tuwunel as it is |
@@ -4793,7 +4845,11 @@ runs a composition in process, one incarnation at a time, and a `halt` crash
 rule kills the incarnation by cloning its root under the world lock and dropping
 everything it does afterwards; the successor opens the clone on the same path.
 `CrashMatrix` kills a scenario at every boundary it reaches, once and during
-recovery, and judges each recovered state with the scenario's oracle.
+recovery, and judges each recovered state with the scenario's oracle; a scenario
+whose surviving state all lies under the root is imaged instead (an `observe`
+rule copies the root at each boundary of one run as a `halt` would, and
+boundaries with nothing written between them share one image and one successor;
+CR-W13-65), so its operation runs twice in all.
 `PowerCutMatrix` (CR-W13-44) cuts the power at every durable instant of an
 operation instead: one run lists its calls, a second images the world before and
 after each sync, truncate and delete, between steps and after the last call
