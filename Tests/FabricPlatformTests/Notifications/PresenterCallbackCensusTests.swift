@@ -2,7 +2,6 @@ import FabricCore
 import FabricNotify
 import FabricPlatform
 import Foundation
-import Synchronization
 import Testing
 import UserNotifications
 
@@ -43,28 +42,32 @@ struct PresenterCallbackCensusTests {
 }
 
 /// Weak references to the objects a test made, read back as a count of those still alive.
-final class WeakObjectCensus: Sendable {
+///
+/// The test tracks and counts on its own task alone, so the census is neither `Sendable` nor locked: a weak
+/// reference to an object of the caller's isolation region cannot be handed to a lock's shared region without an
+/// unchecked conformance (BB 0.2).
+final class WeakObjectCensus {
     /// The references, in the order tracked.
-    private let references = Mutex<[WeakObject]>([])
+    private var references: [WeakObject] = []
 
     /// Tracks `object` without keeping it alive.
     func track(_ object: AnyObject) {
-        references.withLock { $0.append(WeakObject(object)) }
+        references.append(WeakObject(object))
     }
 
     /// How many objects were tracked.
     var tracked: Int {
-        references.withLock { $0.count }
+        references.count
     }
 
     /// How many tracked objects are still alive.
     var alive: Int {
-        references.withLock { $0.count { $0.object != nil } }
+        references.count { $0.object != nil }
     }
 }
 
 /// One weak reference.
-struct WeakObject: @unchecked Sendable {
+struct WeakObject {
     /// The object while it lives.
     weak var object: AnyObject?
 
