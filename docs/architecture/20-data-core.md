@@ -543,6 +543,8 @@ CREATE TABLE event (
   CHECK (raw_size <= 1048576)
 ) STRICT;
 CREATE INDEX event_room_type ON event (room_nid, type);
+CREATE INDEX event_member_key ON event (room_nid, state_key) WHERE type = 'm.room.member';
+                                          -- the user's own member events (11.4, sync v7)
 
 CREATE TABLE event_txn (                 -- own events: transaction ID <-> event, from /send responses and unsigned.transaction_id
   txn_id     TEXT    PRIMARY KEY,         -- TransactionId
@@ -3080,7 +3082,11 @@ a lower bound because a gap lies after its position or its own receipt is not
 loaded yet: such a row keeps its oldest gap after the position (`certainty` bits
 32-62), so one seek of that gap says the flag still holds, and a gap the same
 batch appends (a limited batch) lies after every position, so every row takes
-the flag. A row whose kept gap was closed, whose bootstrap chunk is done, or
+the flag. A row with the flag and no kept gap (every one a sync v5 build wrote,
+and one a build before the gap bits writes after a downgrade) is recomputed on
+its next append, and the projection audit compares the kept gap only where a row
+records one, so such a row equals its rebuild while its counts and flags are
+right and an upgrade reports and repairs no room for it. A row whose kept gap was closed, whose bootstrap chunk is done, or
 that is the main row of a room the server sent counts for (the row may be
 floored by them, U1, whatever the room's encryption is now) is recomputed
 instead, as is a scope whose position moved (an own receipt or marker, an own
@@ -3828,23 +3834,29 @@ are DC's.
 What gates is counted work (docs/TESTING.md rule 4, CR-W13-69): the segment transaction's bookkeeping visits
 (`WriteTransaction.bookkeepingVisits`, one tally the transaction owns that every set built from its marks counts into)
 and projection steps grow at most linearly with its rooms and with the parts
-of an oversized room (`SummarySegmentWorkTests`, `SegmentBookkeepingWorkTests`); a catch-up unit costs at most 9 more steps per room already
-stored, and a catch-up stopped after each unit in turn and requested again each time resumes to the uninterrupted
-store (`SyncEngineCatchUpWorkTests`); the room list's first page costs the same steps at 100, 1,000 and 10,000 rooms
-(`RoomListVolumeTests`); a job chunk handles at most the policy's rows (`CompactionChunkWorkTests`); and a schema step's
-steps do not grow with the events, except the `sync` 4 to 5 step's one pass over `event`
-(`FixtureMigrationTests/everyFixtureMigratesInUnitsWhoseStepsDoNotGrowWithTheEvents`). Known issues the counts found:
-`RoomListOrder` and `UnreadCounts` read one row per stored room in every commit (no index on
-`room_summary.successor_nid`), so a catch-up unit's steps are not yet independent of the rooms already stored as
-Law 11 asks; the fix and its gating count belong to run-17 U-SYNC-MODEL. A new message's unread counts walk the
-room's unread run; the `UnreadCounts` row above has no gating count until that is fixed.
+of an oversized room (`SummarySegmentWorkTests`, `SegmentBookkeepingWorkTests`); a catch-up unit runs exactly the same
+steps on stores of 5 and 50 rooms, since `RoomListOrder` seeks the predecessors of the changed rooms by
+`room_summary_successor` and `UnreadCounts` the gaps of one sequence by `timeline_gap_sequence` (Law 11, CR-W13-75), and
+a catch-up stopped after each unit in turn and requested again each time resumes to the uninterrupted store
+(`SyncEngineCatchUpWorkTests`); a new message's unread counts are a delta, the same steps at 110, 1,100 and 11,000
+unread (`UnreadApplyWorkTests`); the room list's first page costs the same steps at 100, 1,000 and 10,000 rooms
+(`RoomListVolumeTests`); and a job chunk handles at most the policy's rows (`CompactionChunkWorkTests`). Two units of
+schema work grow with the store's events, and no other may: the `sync` 4 to 5 step, which fills `accepted_invite_token`
+in one pass over `event` (8 SQLite steps per event), and the `sync` 6 to 7 step, which builds `event_member_key` and
+nothing else (3 steps per event). Each is one statement over the rows of `event`, run once per store at its upgrade;
+building an index is a single SQLite statement that cannot be cut into chunks, so the product owner accepted it, like
+the 4 to 5 step before it, as a known one-time unit, kept in a step of its own so no other work rides on it
+(CR-W13-75). The 100 ms row below stays a bench report for both.
+`FixtureMigrationTests/everyFixtureMigratesInUnitsWhoseStepsDoNotGrowWithTheEvents` names the two, bounds them at 12
+and 4 steps per event, and fails for any other unit whose steps differ by more than one between 1,000 and 10,000
+events.
 
 | Operation | Budget | Signpost |
 |-----------|--------|----------|
 | Parse a 1 MB sync body | 5 ms (200 MB/s) | `sync.parse` |
 | Normalise plus prepare, 50 rooms, 200 events | 20 ms off the writer | `sync.normalize`, `sync.prepare` |
-| Sync segment transaction, 50 rooms changed | p95 under 200 ms (backbone 9.1), target p50 under 40 ms; also for every segment of a 1,500-room catch-up (BB-A22); gated as counted work: each unit of a catch-up runs the same SQLite steps on stores of 5 and 50 rooms (`SyncEngineCatchUpRoomScaleTests`, Law 11, CR-W13-75) | `sync.commit`, `sync.segment` |
-| `UnreadCounts` apply, 40 rooms with 1,000+ unread each, one new event and five foreign receipts per room per batch | under 2 ms per batch (receipts cost nothing, 11.4); gated as counted work (`UnreadApplyWorkTests`, CR-W13-75): the batch's projection steps are equal at 110 and 1,100 unread per room over 40 rooms and at 1,100 and 11,000 in one room, an own receipt's recount costs the same at 1,100 and 11,000 events, and five foreign receipts per room run none | `sync.commit` |
+| Sync segment transaction, 50 rooms changed | p95 under 200 ms (backbone 9.1), target p50 under 40 ms; also for every segment of a 1,500-room catch-up (BB-A22); gated as counted work: each unit of a catch-up runs the same SQLite steps on stores of 5 and 50 rooms (`SyncEngineCatchUpWorkTests`, Law 11, CR-W13-75) | `sync.commit`, `sync.segment` |
+| `UnreadCounts` apply, 40 rooms with 1,000+ unread each, one new event and five foreign receipts per room per batch | under 2 ms per batch (receipts cost nothing, 11.4); gated as counted work (`UnreadApplyWorkTests`, CR-W13-75): the batch's projection steps are equal at 110 and 1,100 unread per room over 40 rooms and at 110, 1,100 and 11,000 in one room, an own receipt's recount costs the same at 1,100 and 11,000 events, and five foreign receipts per room run none | `sync.commit` |
 | Single new message: response bytes to change-feed publish | p95 15 ms | `sync.request` end to `sync.commit` end |
 | Room list first page query, 2,000 rooms | 5 ms | `store.transaction` (reader) |
 | Room list update after a batch touching 500 rooms | 50 ms (R7) | `sync.commit` |
