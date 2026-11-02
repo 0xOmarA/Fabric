@@ -1,5 +1,5 @@
 package import AppKit
-internal import FabricCore
+package import FabricCore
 package import FabricRuntime
 package import FabricUI
 package import Foundation
@@ -10,6 +10,9 @@ package import Foundation
 /// the running application; in-process tests keep windows off screen and drive frames by hand, so the launch path,
 /// navigation and menus they check are the production code (ES E8: AppKit lays out and builds accessibility trees in
 /// process without showing anything).
+///
+/// `time` is the role's one `TimeSource`, the same one `AppSystem.time` carries (backbone 3.7): every form, banner,
+/// sheet and engine the window builds times its waits on it, so a test that drives a manual clock drives them all.
 @MainActor
 package struct InterfaceParts {
     /// Makes a window's frame source.
@@ -24,7 +27,9 @@ package struct InterfaceParts {
     package let activator: any ApplicationActivating
     /// Where launch milestones go.
     package let recording: any LaunchRecording
-    /// The continuous clock of the attention facts and pointer holds.
+    /// The clocks of the window's forms, banners, sheets and call media, and the activity their tasks are counted in.
+    package let time: TimeSource
+    /// The continuous clock of the attention facts and pointer holds: `TimeSourceInstantClock(time)` in production.
     package let clock: any InstantClock
     /// The locale texts are formatted in.
     package let locale: Locale
@@ -44,7 +49,7 @@ package struct InterfaceParts {
     /// Parts from their values.
     package init(
         frames: any FrameSourceMaking, presentation: SurfacePresentation, exporter: any LogExporting, chooser: any FileChoosing,
-        activator: any ApplicationActivating, recording: any LaunchRecording, clock: any InstantClock, locale: Locale,
+        activator: any ApplicationActivating, recording: any LaunchRecording, time: TimeSource, clock: any InstantClock, locale: Locale,
         webSessions: any WebAuthSessionStarting, prompts: any WindowPrompting, preferences: any WindowPreferences,
         calls: any CallMediaMaking, systemSettings: any SystemSettingsOpening, timeZone: SystemTimeZone
     ) {
@@ -54,6 +59,7 @@ package struct InterfaceParts {
         self.chooser = chooser
         self.activator = activator
         self.recording = recording
+        self.time = time
         self.clock = clock
         self.locale = locale
         self.webSessions = webSessions
@@ -72,14 +78,14 @@ package struct InterfaceParts {
         }
     }
 
-    /// The running application's parts: display links (timed by a bench scenario's meter when one runs), windows on
-    /// screen, the unified log, the system panels and the system browser sheet.
-    package static func production(recording: any LaunchRecording, frames: any FrameSourceMaking = DisplayLinkFrames()) -> InterfaceParts {
+    /// The running application's parts on the role's clocks `time`: display links (timed by a bench scenario's meter when
+    /// one runs), windows on screen, the unified log, the system panels and the system browser sheet.
+    package static func production(recording: any LaunchRecording, frames: any FrameSourceMaking, time: TimeSource) -> InterfaceParts {
         InterfaceParts(
             frames: frames, presentation: .onScreen, exporter: PlatformLogExporter(), chooser: PanelFileChooser(),
-            activator: SystemActivation(), recording: recording, clock: SystemInstantClock(), locale: .autoupdatingCurrent,
+            activator: SystemActivation(), recording: recording, time: time, clock: TimeSourceInstantClock(time), locale: .autoupdatingCurrent,
             webSessions: SystemWebAuthSessionStarter(), prompts: SheetPrompts(), preferences: DefaultsWindowPreferences(defaults: .standard),
-            calls: WebRTCMedia(time: .system), systemSettings: WorkspaceSettingsOpener(),
+            calls: WebRTCMedia(time: time), systemSettings: WorkspaceSettingsOpener(),
             timeZone: .system)
     }
 }

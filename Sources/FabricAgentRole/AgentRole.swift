@@ -69,7 +69,7 @@ enum AgentMain {
             Log.launch.fault("the headless role could not be composed: \(String(describing: error), privacy: .public)")
             return EX_CONFIG
         }
-        let relay = ActivationRelay(store: process.agentStore, signals: process.signals, launcher: ApplicationLauncher(), awake: SuspendingClock())
+        let relay = ActivationRelay(store: process.agentStore, signals: process.signals, launcher: ApplicationLauncher(time: options.time), awake: SuspendingClock())
         let router = NotificationResponseRouter(
             routing: .headless(relay), resolver: StoreDestinationResolver(readers: runtimes.accounts), submitters: runtimes.accounts)
         await process.presenter.registerCategories(vocabulary: .base)
@@ -108,7 +108,7 @@ enum AgentMain {
     }
 
     /// Checks the disk build on every change of the bundle's `Info.plist`.
-    private static func forwardDiskChanges(_ changes: AsyncStream<DiskBuildChange>, to events: AgentEventFeed) async {
+    private static func forwardDiskChanges(_ changes: TrackedStream<DiskBuildChange>, to events: AgentEventFeed) async {
         for await _ in changes {
             events.send(.diskChanged)
         }

@@ -428,21 +428,24 @@ nonisolated package struct AccountSettingsStatistics: Sendable, Equatable {
     package var timeZoneChanges = 0
 }
 
-/// One wakeup stream several tasks notify: a wakeup while one is pending coalesces with it.
+/// One wakeup stream several tasks notify: a wakeup while one is pending coalesces with it. Its reader's wait is a
+/// tracked wait (backbone 3.7).
 nonisolated private final class WakeStream: Sendable {
     /// The wakeups.
-    let stream: AsyncStream<Void>
+    let stream: TrackedStream<Void>
     /// Their continuation.
-    private let continuation: AsyncStream<Void>.Continuation
+    private let continuation: TrackedStream<Void>.Continuation
 
     /// An empty stream.
     init() {
-        (stream, continuation) = AsyncStream.makeStream(of: Void.self, bufferingPolicy: .bufferingNewest(1))
+        let pair = TrackedStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
+        stream = pair.stream
+        continuation = pair.continuation
     }
 
     /// Wakes the reader.
     func notify() {
-        continuation.yield()
+        continuation.yield(())
     }
 }
 

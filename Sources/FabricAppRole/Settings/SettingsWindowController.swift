@@ -1,5 +1,5 @@
 package import AppKit
-internal import FabricCore
+package import FabricCore
 package import FabricCallMedia
 package import FabricMedia
 package import FabricPresentation
@@ -129,7 +129,7 @@ package final class SettingsPanes {
             model.load()
             return FormHosting.storage(model)
         case .advanced:
-            return FormHosting.logExport(LogExportModel(exporter: window.exporter, time: .system), chooser: window.chooser)
+            return FormHosting.logExport(LogExportModel(exporter: window.exporter, time: window.time), chooser: window.chooser)
         }
     }
 
@@ -171,7 +171,8 @@ package final class SettingsPanes {
 }
 
 /// What the Settings panes act through: the window's text size, the opened accounts' media caches and call devices, the
-/// panels, prompts and System Settings opener, the storage pane's file access and drafts, and the log exporter.
+/// panels, prompts and System Settings opener, the storage pane's file access and drafts, the log exporter, and the
+/// window's clocks its forms time their waits on.
 package struct SettingsWindowParts {
     /// The text size now.
     package let textSize: () -> TextSize
@@ -207,4 +208,6 @@ package struct SettingsWindowParts {
     package let drafts: any DraftRestoring
     /// Writes the log file of Export Logs.
     package let exporter: any LogExporting
+    /// The role's clocks (`InterfaceParts.time`), which the Advanced pane's export times its wait on.
+    package let time: TimeSource
 }
