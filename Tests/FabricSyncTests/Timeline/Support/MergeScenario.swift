@@ -9,6 +9,9 @@ import FabricSync
 /// After every operation the store's shape must equal the model's and satisfy the ground-truth invariants;
 /// after every sync every event of its batch must be in main (R2-INTEGRITY-01); at the end main must be
 /// the server's history from its start, once each, with nothing older left in an island.
+///
+/// A run also reports the `MergeFeature`s it reached, read from the operations it drew and the `MergeReport`s the
+/// merges returned, so a corpus of seeds can prove which of the merge's paths it exercises.
 struct MergeScenario {
     /// The operation mix.
     let mix: ScenarioMix
@@ -17,18 +20,125 @@ struct MergeScenario {
     /// The number of random operations.
     let operations: Int
 
-    /// Runs the scenario in a room of its own and returns every discrepancy found.
-    func run(_ txn: inout WriteTransaction) throws(StoreFailure) -> [String] {
+    /// Runs the scenario in a room of its own and returns every discrepancy found with the features reached.
+    func run(_ txn: inout WriteTransaction) throws(StoreFailure) -> ScenarioRun {
         var state = try ScenarioState(seed: seed, mix: mix, txn: &txn)
         for step in 0..<operations {
             let operation = state.nextOperation()
             try state.perform(operation, &txn)
             let failures = try state.check(after: "step \(step) \(operation)", &txn)
             guard failures.isEmpty else {
-                return failures
+                return ScenarioRun(failures: failures, features: state.features)
             }
         }
-        return try state.fillMain(&txn)
+        let failures = try state.fillMain(&txn)
+        return ScenarioRun(failures: failures, features: state.features)
+    }
+}
+
+/// What one scenario found and reached.
+struct ScenarioRun: Sendable {
+    /// Every discrepancy, empty when the store followed the model and the ground truth throughout.
+    let failures: [String]
+    /// The merge features the scenario exercised.
+    let features: Set<MergeFeature>
+}
+
+/// A path of `TimelineMerge.apply` a corpus of seeds must reach: one kind of merge the scenario made, and one thing
+/// its `MergeReport` shows.
+struct MergeFeature: Hashable, Sendable, Comparable, CustomStringConvertible {
+    /// The kind of merge.
+    let step: MergeStep
+    /// What the report showed.
+    let signal: MergeSignal
+
+    /// `step.signal`.
+    var description: String {
+        "\(step.rawValue).\(signal.rawValue)"
+    }
+
+    /// By description.
+    static func < (lhs: MergeFeature, rhs: MergeFeature) -> Bool {
+        lhs.description < rhs.description
+    }
+
+    /// The features of one merge of kind `step` with `report`; a merge whose report shows nothing is `placedNothing`.
+    static func of(_ report: MergeReport, step: MergeStep) -> Set<MergeFeature> {
+        let routes = Set(report.placedInMain.map(\.route))
+        let gapRoutes = Set(report.gapsPlaced.map(\.route))
+        let shown: [MergeSignal?] = [
+            routes.contains(.inserted) ? .insertedInMain : nil,
+            routes.contains(.foldedFromIsland) ? .foldedFromIsland : nil,
+            report.placedInIslands.isEmpty ? nil : .placedInIsland,
+            gapRoutes.contains(.created) ? .gapCreated : nil,
+            gapRoutes.contains(.foldedFromIsland) ? .gapFoldedFromIsland : nil,
+            report.gapsClosed.isEmpty ? nil : .gapClosed,
+            report.gapsCoalesced.isEmpty ? nil : .gapsCoalesced,
+            report.boundariesPlaced.isEmpty ? nil : .boundaryPlaced,
+            report.liveEnd == .unchanged ? nil : (report.liveEnd.isContinued ? .liveEndContinued : .liveEndBroken),
+        ]
+        let signals = shown.compactMap(\.self)
+        return Set((signals.isEmpty ? [.placedNothing] : signals).map { MergeFeature(step: step, signal: $0) })
+    }
+}
+
+/// The kinds of merge a scenario makes.
+enum MergeStep: String, CaseIterable, Sendable {
+    /// A sync response whose `limited` flag was left alone.
+    case syncUnfaulted
+    /// A sync response whose `limited: true` was rewritten to `false`.
+    case syncRewrittenFalse
+    /// A sync response without its `limited` field.
+    case syncStripped
+    /// A backward page that repeats none of the events past its token.
+    case backwardPage
+    /// A backward page that repeats events the store already holds.
+    case overlappingBackwardPage
+    /// A forward page.
+    case forwardPage
+    /// A `/context` response.
+    case context
+    /// The `/context` response of a permalink opened while a sync response was in flight.
+    case racingContext
+    /// The sync response applied after that permalink.
+    case racingSync
+    /// The first page of filling main at the end.
+    case firstFillPage
+    /// A later page of filling main at the end.
+    case laterFillPage
+}
+
+/// What a merge's report shows.
+enum MergeSignal: String, CaseIterable, Sendable {
+    /// An event inserted into main from the batch.
+    case insertedInMain
+    /// An event moved into main with an island the batch joined to it.
+    case foldedFromIsland
+    /// An event placed in an island.
+    case placedInIsland
+    /// A new gap row.
+    case gapCreated
+    /// An island's gap that moved into main with its island.
+    case gapFoldedFromIsland
+    /// A gap the batch proved closed.
+    case gapClosed
+    /// Two adjacent gaps coalesced.
+    case gapsCoalesced
+    /// A boundary placed.
+    case boundaryPlaced
+    /// The batch was proven to continue the live end.
+    case liveEndContinued
+    /// The batch broke the live end.
+    case liveEndBroken
+    /// Nothing changed: every event of the batch was already placed.
+    case placedNothing
+}
+
+/// Whether a live-end change continued the live end.
+extension LiveEndChange {
+    /// `true` for `continued`.
+    var isContinued: Bool {
+        if case .continued = self { true } else { false }
     }
 }
 
@@ -79,6 +189,8 @@ private struct ScenarioState {
     var syncPosition: Int?
     /// The batch events of the last sync, which must be in main.
     var lastSyncEvents: [Int] = []
+    /// The features reached so far.
+    var features: Set<MergeFeature> = []
 
     /// The stream epoch every request belongs to.
     static let epoch: Int64 = 1
@@ -119,33 +231,42 @@ private struct ScenarioState {
             server.head += count
         case .sync(let limit, let fault):
             let response = try Fixture.make { try server.sync(since: syncPosition, limit: limit, epoch: Self.epoch, fault: fault) }
-            try applySync(response, &txn)
+            try applySync(response, step: Self.step(of: fault), &txn)
         case .page(let sequence, let index, let size, let overlap, let preferForward):
             try page(sequence: sequence, index: index, size: size, overlap: overlap, preferForward: preferForward, &txn)
         case .context(let focus, let before, let after):
             let response = try Fixture.make { try server.context(around: focus, before: before, after: after) }
-            try applyContext(response, &txn)
+            try applyContext(response, step: .context, &txn)
         case .racingPermalink(let limit, let grow, let back):
             let response = try Fixture.make { try server.sync(since: syncPosition, limit: limit, epoch: Self.epoch) }
             server.head += grow
             let focus = max(0, server.head - 1 - back)
             let context = try Fixture.make { try server.context(around: focus, before: 3, after: 3) }
-            try applyContext(context, &txn)
-            try applySync(response, &txn)
+            try applyContext(context, step: .racingContext, &txn)
+            try applySync(response, step: .racingSync, &txn)
         }
     }
 
-    /// Applies a sync response.
-    private mutating func applySync(_ response: SyncResponse, _ txn: inout WriteTransaction) throws(StoreFailure) {
-        _ = try TimelineFixture.applySync(response, &txn)
+    /// The merge step of a sync with `fault`.
+    private static func step(of fault: LimitedFault) -> MergeStep {
+        switch fault {
+        case .none: .syncUnfaulted
+        case .rewrittenFalse: .syncRewrittenFalse
+        case .stripped: .syncStripped
+        }
+    }
+
+    /// Applies a sync response as merge `step`.
+    private mutating func applySync(_ response: SyncResponse, step: MergeStep, _ txn: inout WriteTransaction) throws(StoreFailure) {
+        features.formUnion(MergeFeature.of(try TimelineFixture.applySync(response, &txn), step: step))
         model.sync(response.indexes, edges: response.edges, prevBatch: response.indexes.first ?? syncPosition ?? 0, since: syncPosition)
         syncPosition = response.nextBatch
         lastSyncEvents = response.indexes
     }
 
-    /// Applies a context response.
-    private mutating func applyContext(_ response: ContextResponse, _ txn: inout WriteTransaction) throws(StoreFailure) {
-        _ = try TimelineFixture.applyContext(response, &txn)
+    /// Applies a context response as merge `step`.
+    private mutating func applyContext(_ response: ContextResponse, step: MergeStep, _ txn: inout WriteTransaction) throws(StoreFailure) {
+        features.formUnion(MergeFeature.of(try TimelineFixture.applyContext(response, &txn), step: step))
         model.context(response.indexes, start: response.edges.start.flatMap { ServerRoom.position(of: $0.rawValue) },
                       end: response.edges.end.flatMap { ServerRoom.position(of: $0.rawValue) })
     }
@@ -159,12 +280,12 @@ private struct ScenarioState {
             return
         }
         let chosen = gaps[(sequence * 64 + index) % gaps.count]
-        try page(chosen, size: size, overlap: overlap, preferForward: preferForward, &txn)
+        try page(chosen, size: size, overlap: overlap, preferForward: preferForward, fill: nil, &txn)
     }
 
     /// Pages into one gap, backward from its backward token unless the forward direction is preferred and
-    /// possible.
-    private mutating func page(_ stored: StoredGap, size: Int, overlap: Int, preferForward: Bool, _ txn: inout WriteTransaction)
+    /// possible; `fill` numbers the page of the final fill, `nil` for a page the scenario drew.
+    private mutating func page(_ stored: StoredGap, size: Int, overlap: Int, preferForward: Bool, fill: Int?, _ txn: inout WriteTransaction)
         throws(StoreFailure)
     {
         guard let tag = model.gapTag(sequence: stored.sequence, index: stored.index) else {
@@ -182,7 +303,15 @@ private struct ScenarioState {
             case .forward:
                 try Fixture.make { try server.forwardPage(from: stored.gap.forward ?? 0, to: stored.gap.backward, size: size) }
             }
-        _ = try TimelineFixture.applyPage(response, into: stored.id, direction, &txn)
+        let step: MergeStep =
+            switch (fill, direction, overlap > 0) {
+            case (.some(0), _, _): .firstFillPage
+            case (.some, _, _): .laterFillPage
+            case (.none, .forward, _): .forwardPage
+            case (.none, .backward, true): .overlappingBackwardPage
+            case (.none, .backward, false): .backwardPage
+            }
+        features.formUnion(MergeFeature.of(try TimelineFixture.applyPage(response, into: stored.id, direction, &txn), step: step))
         guard case .paginationResponse(let end, let bound) = response.evidence else {
             return
         }
@@ -214,7 +343,7 @@ private struct ScenarioState {
             guard let gap = stored.gaps.first(where: { $0.sequence == 0 && stored.shape.sequences.first?.role == .main }) else {
                 break
             }
-            try page(gap, size: 7, overlap: 0, preferForward: false, &txn)
+            try page(gap, size: 7, overlap: 0, preferForward: false, fill: round, &txn)
             let failures = try check(after: "fill \(round)", &txn)
             guard failures.isEmpty else {
                 return failures

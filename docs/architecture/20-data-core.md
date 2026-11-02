@@ -1796,9 +1796,13 @@ rules make fractions rare:
 | Prepend at the top of a sequence | majors below the first item |
 | Insertion next to a known event with no free major | fractions (7.3 rule "place next to known neighbour") |
 
-`OrderKeyTests` property-test strict order, count, termination of `between`
-for 10^5 random insertions, and key length staying under 32 bytes for 10^5
-adversarial insertions at one spot.
+`OrderKeyTests` property-test strict order, count and termination of `between`
+for each key of a 90-key boundary catalogue (smallest and largest majors,
+adjacent majors, fractions of one to eight bytes) against the next two keys in
+key order and against open sides, with every returned fraction at most four
+bytes longer than the longer bound's; and the length bound of repeated
+insertion at one spot by the exact keys the first and the 100,000th insertion
+get, both still three-byte fractions (20.4, CR-W13-58).
 
 ### 7.2 Sequences, items, boundaries
 
@@ -2562,7 +2566,7 @@ is EI's single function (`EncryptionService`), fed by `RoomFactsSource`.
 |------|--------|
 | Child edges | From `m.space.child` state in joined spaces with a non-empty `via` (spec spaces). A redacted or empty-content child event removes the edge (rooms M7). |
 | Parent edges | `m.space.parent` with `canonical`: kept as `parentClaim`; promoted to `parentCanonical` when the sender's power level in the parent (known only if Fabric is in the parent) allows `m.space.child`. Claims never move a space under another space in Fabric's display unless canonical (element-meta#306). |
-| Ordering | Spec order: valid `order` strings (printable ASCII 0x20-0x7E, at most 50 characters) by byte comparison first, then children without `order`, then `edge_ts` (the `m.space.child` event's `origin_server_ts`, spec-mandated), then room ID; a total order, property-tested with 10^4 random triples (rooms M7). |
+| Ordering | Spec order: valid `order` strings (printable ASCII 0x20-0x7E, at most 50 characters) by byte comparison first, then children without `order`, then `edge_ts` (the `m.space.child` event's `origin_server_ts`, spec-mandated), then room ID; a total order, property-tested (rooms M7) over the product of its fields' boundary values, every pair of the sorted 186 children checked: no `order` or orders of one and two characters from `a`, `A`, `b`, `~` and space, `edge_ts` 0 and 1, three room IDs (20.4, CR-W13-58). |
 | Closure | Incremental: an edge change recomputes descendants of the affected spaces by breadth-first walk with a visited set (cycle-safe), bounded by the space's size; depth capped at 16. |
 | Unjoined intermediates | `GET /rooms/{roomId}/hierarchy` pages are stored in `space_hierarchy_cache` with `fetched_commit`; a stale page (older than 10,000 commits) is refetched when the space is opened; `M_INVALID_PARAM` on a `from` token restarts pagination from the first page (rooms M7). |
 
@@ -3809,7 +3813,7 @@ are DC's.
 | Room list update after a batch touching 500 rooms | 50 ms (R7) | `sync.commit` |
 | Timeline window open from the store, 60 rows | 3 ms query | `timeline.window` |
 | Pagination page apply, 50 events | 20 ms | `store.transaction` |
-| Merge property test, 10^5 operations | under 10 s in CI | |
+| Merge property tests, seed corpora reaching every merge feature of the 3,000-scenario sweep (CR-W13-58) | under 1 s each (unit test); the sweep itself is the opt-in `MergeSweepTool`, never a gate | |
 | Member list first page, 10,000-member room | 10 ms query, 200 ms to first screen after fetch (M13) | |
 | Message search first page, 1,000,000 indexed events | 100 ms (SEARCH-07), account-wide and scoped to one quiet 300-message room for a term in 60% of the account's messages, warm and after a cold launch: reported by `SearchFirstPageReportTests`; gated as counted work (`firstPageStepsAreEqualAtTenAndHundredThousandDocuments`: the candidate statement keeps FTS5's rowid order with no temporary B-tree, and each first page runs one candidate batch, examines exactly its 30 hits and runs the same statement steps over 10,000 and 100,000 documents and on fresh readers, CR-W13-51) | `search.query` |
 | Room switcher keystroke, 5,000 rooms | 16 ms p99 | `search.query` |
@@ -3959,7 +3963,7 @@ mechanism is backbone-wide and DC's part is named.
 | Server: `/sync` quirks | 6.4 rules. | `leaveAndInviteSectionsResolveToInvite`, `duplicateEventOneItem`, `oldEventLiveNoNotification`, `sameNextBatchTenTimesBounded` [P] |
 | Server: clock skew | 10.4 clamping; no wall clock. | `skewedClockAndYear2100TimestampDoNotReorder` |
 | Server: duplicate data | Upserts by natural identity. | `duplicateEventsAndRoomsCommitOnce` [P] |
-| Rooms: space graph | 9.6. | `grandchildThroughUnjoinedSubspaceAppears` [T N], `spaceCycleDoesNotHang`, `spaceOrderIsTotal` (property), `invalidHierarchyTokenRestarts` [P] |
+| Rooms: space graph | 9.6. | `grandchildThroughUnjoinedSubspaceAppears` [T N], `spaceCycleReadsEachSpaceEdgeOnce` (termination by counted edge reads, CR-W13-58), `spaceOrderIsTotal` (property), `invalidHierarchyTokenRestarts` [P] |
 | Rooms: upgrades | 9.8. | `upgradeShowsOneEntryCarriesTagsAndRules` [T N], `tombstoneLoopKeepsSyncing` [P] |
 | Rooms: join/leave/create before local | Observation and local application. | `aliasJoinNoDuplicateAndJoin504StillJoins` [T P], `killMidJoinResumes` [T] |
 | Rooms: power levels | 9.7, 13. | `v12CapabilitiesMatchSpecTable` [T N], `concurrentPowerLevelEditsBothPersist` [T N] |
@@ -4168,7 +4172,7 @@ names state scenario and outcome; assertions check returned data.
 | `capabilities` (power levels) | tuwunel's authorization: nio attempts each action as users of each level; allowed or `M_FORBIDDEN` must equal Fabric's prediction | Per action and version | third-party |
 | Sync engine, state model | tuwunel `GET /state` and `/joined_members` after every scenario | State hash and member set equality | third-party |
 | Timeline order and gaps | tuwunel `/messages` full history (paginated to the start) and nio's send order | After filling all gaps, Fabric's `main` order equals the server's, every event once | third-party |
-| Merge algorithm | Reference model (a list-of-lists simulator) in property tests | Order, uniqueness, closure rules over 10^5 random interleavings | weaker oracle (model written by Fabric's authors), labelled; complemented by the integration oracle above |
+| Merge algorithm | Reference model (a list-of-lists simulator) in property tests | Order, uniqueness, closure rules over checked-in seed corpora (11 mixed, 10 island-heavy scenarios) asserted to reach every merge feature the opt-in 3,000-scenario `MergeSweepTool` sweep reaches (20.4) | weaker oracle (model written by Fabric's authors), labelled; complemented by the integration oracle above |
 | Order keys | Property tests | Strict order, termination, length bound | weaker oracle, labelled |
 | Send pipeline | nio receives and decrypts (vodozemac) | Exactly once, in queue order, identical txn IDs on retry (proxy log) | third-party |
 | Shared documents | nio edits concurrently; tuwunel's final document | Every patch present, malformed entries preserved | third-party |
@@ -4201,6 +4205,21 @@ names state scenario and outcome; assertions check returned data.
 `tokenizerMatchesSubstringSemantics` (random Unicode text: a query that is a
 substring after folding is always found; candidates that are not substrings
 are always filtered), `unreadCountsEqualBruteForce`.
+
+The merge, order-key, sort-key and space-order properties run bounded, deterministic domains chosen so that the run
+proves what a large random sample only made likely (docs/TESTING.md rule 4, CR-W13-58); the others above keep the
+domains their own descriptions give (random interleavings, batches and text are seeded samples). The merge
+properties run checked-in seed corpora; every merge they make records a `MergeFeature` (the kind of merge, such as a
+sync with a rewritten `limited` flag, an overlapping backward page, a `/context` racing a sync or a later page of
+the final fill, crossed with what its `MergeReport` shows: inserted, folded from an island, placed in an island, gap
+created, folded, closed or coalesced, boundary placed, live end continued or broken, nothing placed), and each test
+asserts that its corpus reaches exactly the features the full 3,000-scenario sweep reaches, so a corpus that stops
+reaching a path fails. The sweep is `MergeSweepTool`, run only on request (`FABRIC_MERGE_SWEEP=1`): it fails naming
+any failing seed, which then joins its corpus, and prints a greedy covering corpus. Order keys are checked for each
+key of a catalogue of boundary keys (smallest and largest majors, adjacent majors, fractions of one to eight bytes)
+against the next two keys in key order and against open sides, and the one-spot length bound by the exact bounds the
+100,000th insertion at one spot sees; sort keys and space child orders over the products of their fields' boundary
+values.
 
 ### 20.5 Static checks
 
