@@ -3364,8 +3364,9 @@ single source of truth (DESKTOP-06). Rules, each a unit test driven through
    (I18N-03). `ComposerSuggestions` (FabricAppRole) is the production source:
    `@` offers the shown room's joined members from DC's member rows
    (`MentionCandidates`, FabricPresentation; the account's own user left out),
-   matched by prefix and word start of the room name or the user ID, case- and
-   diacritic-insensitive, recent speakers first, and `@room` only when the
+   matched by prefix and word start of the room name or the user ID's localpart,
+   or by prefix of the whole user ID (a server name never matches alone), case-
+   and diacritic-insensitive, recent speakers first, and `@room` only when the
    account's power reaches `notifications.room` (`RoomCapabilities.mentionRoom`
    known `allowed`); `#` offers joined rooms by canonical and alternative alias,
    the pill naming the canonical alias, else the alias that matched. Choosing one
