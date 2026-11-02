@@ -83,8 +83,7 @@ struct FocusSurvivalTests {
     /// the window (its oldest rows leave), the focused message is redacted (its row becomes another kind of row, so its
     /// view is replaced), and then older rows are paged in at the top: after each update the same item's row holds
     /// accessibility focus at the same offset from the viewport's top, and only the replaced view got focus re-posted,
-    /// once. In the room list, a keyboard-focused row keeps its place while a reorder is frozen, and after the user's
-    /// "Update list" the selection follows the room to its new row.
+    /// once.
     @Test func focusedRowSurvivesReorderAndWindowShift() async throws {
         // Arrange
         let store = try await ListsStore.make()
@@ -112,7 +111,6 @@ struct FocusSurvivalTests {
         focusedView?.setAccessibilityFocused(true)
         let offset = (table.rect(ofRow: focusedIndex).minY - clip.documentVisibleRect.minY).rounded()
         let firstRowBefore = window.timeline.displayed.first?.id
-        let rooms = try await RoomListReorderFixture.make(in: store)
 
         // Act
         let shift = try await Self.outcome(of: focusedRow, in: window, before: focusedView) {
@@ -130,7 +128,6 @@ struct FocusSurvivalTests {
         } until: {
             window.timeline.displayed.first?.id != redaction.firstRow
         }
-        let listOutcome = await rooms.reorderWhileFocused()
 
         // Assert
         #expect(shift.state == FocusState(focused: true, offset: offset, viewReplaced: false, reposts: 0))
@@ -140,17 +137,31 @@ struct FocusSurvivalTests {
         #expect(paging.state == FocusState(focused: true, offset: offset, viewReplaced: false, reposts: 0))
         #expect(paging.firstRow != redaction.firstRow)
         #expect(window.timeline.statistics.focusReposts == 1)
+        window.close()
+        await store.release()
+    }
+
+    /// In the room list, a keyboard-focused row keeps its place while a reorder is frozen, and after the user's "Update
+    /// list" the selection follows the room to its new row and the list keeps keyboard focus.
+    @Test func keyboardFocusedRoomRowHoldsItsPlaceUntilTheListIsUpdated() async throws {
+        // Arrange
+        let store = try await ListsStore.make()
+        let rooms = try await RoomListReorderFixture.make(in: store)
+
+        // Act
+        let listOutcome = await rooms.reorderWhileFocused()
+
+        // Assert
         #expect(listOutcome.frozenRow == listOutcome.focusedRowBefore)
         #expect(listOutcome.selectedRoomAfterUpdate == listOutcome.focusedRoom)
         #expect(listOutcome.orderAfterUpdate == listOutcome.modelOrder)
         #expect(listOutcome.keyboardFocusKept)
         rooms.close()
-        window.close()
         await store.release()
     }
 }
 
-/// The room-list half of the focus test: ten rooms in their own window over the same store.
+/// The room-list focus test's fixture: ten rooms in their own window over a lists store.
 @MainActor
 struct RoomListReorderFixture {
     /// The window.

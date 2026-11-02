@@ -24,7 +24,9 @@ struct AttentionThroughTimelineTests {
     /// The room is shown and the user stops giving input; the test idle source grows with the clock. Rows visible
     /// at the start are receipted 1 s later; a row inserted at 100 s is receipted at 101 s with no further frame or
     /// publication; past 120 s a newly visible row is never receipted; and the writer's focus predicate holds at
-    /// 299 s and fails at 301 s, again with no event, frame or publication in between.
+    /// 299 s and fails at 301 s, again with no event, frame or publication in between. The driver runs as a tracked task
+    /// of the test's time, as its own documentation asks: every advance then waits until its sleep is parked again, so
+    /// no sleeper of it arrives while the clock moves and none is passed without waking.
     @Test func idleUserIsNotFocusedThroughRealPublisher() async throws {
         // Arrange
         let store = try await ListsStore.make()
@@ -33,7 +35,7 @@ struct AttentionThroughTimelineTests {
         let time = ManualTimeSource()
         let clock = TimeSourceInstantClock(time.timeSource)
         let idle = SteppedIdle(clock: clock)
-        let writerSource = AttentionSource(idle: idle, time: .system)
+        let writerSource = AttentionSource(idle: idle, time: time.timeSource)
         let recorder = DecisionRecorder(clock: clock)
         let driver = ReceiptGateDriver(idle: idle, clock: clock, sink: recorder)
         let window = TimelineWindow(store: store, time: time, sink: AttentionFanOut([writerSource, driver]))
@@ -42,7 +44,7 @@ struct AttentionThroughTimelineTests {
         window.publisher.windowChanged(.keyAndVisible)
         window.publisher.recordInput()
         await window.run { window.publisher.publications >= 1 && window.scheduler.state == .paused }
-        let driving = Task { await driver.run() }
+        let driving = time.activity.root("receiptGate.driver") { await driver.run() }
 
         // Act
         await time.advance(by: .seconds(1))
@@ -100,7 +102,7 @@ struct AttentionThroughTimelineTests {
         let time = ManualTimeSource()
         let clock = TimeSourceInstantClock(time.timeSource)
         let idle = SteppedIdle(clock: clock)
-        let writerSource = AttentionSource(idle: idle, time: .system)
+        let writerSource = AttentionSource(idle: idle, time: time.timeSource)
         let window = TimelineWindow(store: store, time: time, sink: writerSource)
         _ = await window.show(Self.room)
         window.publisher.windowChanged(.keyAndVisible)

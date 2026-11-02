@@ -40,7 +40,7 @@ struct RegistrationModelTests {
     }
 
     /// A taken or invalid name stops before the registration is sent.
-    @Test(.timeLimit(.minutes(1))) func takenAndInvalidNamesStopBeforeRegistering() async {
+    @Test func takenAndInvalidNamesStopBeforeRegistering() async {
         // Arrange
         var taken = ScriptedSignInBackend.Script()
         taken.availability = { () async throws(NetworkFailure) -> Bool in throw .rejected(.userInUse, status: 400) }
@@ -52,8 +52,10 @@ struct RegistrationModelTests {
         // Act
         first.model.register(username: "ada", password: "pw", confirmation: "pw")
         second.model.register(username: "A da", password: "pw", confirmation: "pw")
-        let firstEnd = await awaitState(of: first.model) { $0 != .checkingName && $0 != .filling(nil) }
-        let secondEnd = await awaitState(of: second.model) { $0 != .checkingName && $0 != .filling(nil) }
+        await first.model.settled()
+        await second.model.settled()
+        let firstEnd = first.model.state
+        let secondEnd = second.model.state
 
         // Assert
         #expect(firstEnd == .filling(.nameTaken))
@@ -63,7 +65,7 @@ struct RegistrationModelTests {
     }
 
     /// A failed availability check names the connection problem and keeps the form.
-    @Test(.timeLimit(.minutes(1))) func offlineAvailabilityCheckNamesTheConnectionProblem() async {
+    @Test func offlineAvailabilityCheckNamesTheConnectionProblem() async {
         // Arrange
         var script = ScriptedSignInBackend.Script()
         script.availability = { () async throws(NetworkFailure) -> Bool in throw .connectivity(.noPath) }
@@ -71,14 +73,15 @@ struct RegistrationModelTests {
 
         // Act
         harness.model.register(username: "ada", password: "pw", confirmation: "pw")
-        let state = await awaitState(of: harness.model) { $0 != .checkingName && $0 != .filling(nil) }
+        await harness.model.settled()
+        let state = harness.model.state
 
         // Assert
         #expect(state == .filling(.connection(.offline)))
     }
 
     /// A free name registers through the shared stage sheet and creates the account.
-    @Test(.timeLimit(.minutes(1))) func freeNameRegistersThroughTheStageSheetAndCreatesTheAccount() async throws {
+    @Test func freeNameRegistersThroughTheStageSheetAndCreatesTheAccount() async throws {
         // Arrange
         let session = try AuthFixtures.session(user: "@ada:example.org")
         let stage = UIAStageRequest(session: nil, step: .collectRegistrationToken, previousAttempt: .none)
@@ -93,11 +96,14 @@ struct RegistrationModelTests {
 
         // Act
         harness.model.register(username: "ada", password: "pw", confirmation: "pw")
-        _ = await awaitState(of: harness.stages) { $0 == .asking(stage) }
+        await harness.model.awaitAsking(harness.stages)
+        let asked = harness.stages.state
         harness.stages.submitRegistrationToken("invite-7")
-        let state = await awaitState(of: harness.model) { if case .completed = $0 { true } else { false } }
+        await harness.model.settled()
+        let state = harness.model.state
 
         // Assert
+        #expect(asked == .asking(stage))
         #expect(state == .completed(Self.account))
         #expect(harness.accounts.sessions == [session])
         #expect(harness.backend.calls == [.availability("ada"), .register("ada"), .tokenValidity("invite-7")])
@@ -105,7 +111,7 @@ struct RegistrationModelTests {
 
     /// A registration token the server's validity check calls invalid is asked for again with the rejection shown,
     /// and only the valid one reaches the registration's stage, so a typo costs no UIA attempt.
-    @Test(.timeLimit(.minutes(1))) func invalidRegistrationTokenIsAskedAgainBeforeItReachesTheServer() async throws {
+    @Test func invalidRegistrationTokenIsAskedAgainBeforeItReachesTheServer() async throws {
         // Arrange
         let session = try AuthFixtures.session(user: "@ada:example.org")
         let stage = UIAStageRequest(session: nil, step: .collectRegistrationToken, previousAttempt: .none)
@@ -122,15 +128,19 @@ struct RegistrationModelTests {
         }
         let harness = Self.harness(script)
         harness.model.register(username: "ada", password: "pw", confirmation: "pw")
-        _ = await awaitState(of: harness.stages) { $0 == .asking(stage) }
+        await harness.model.awaitAsking(harness.stages)
+        let first = harness.stages.state
 
         // Act
         harness.stages.submitRegistrationToken("invite-6")
-        let second = await awaitState(of: harness.stages) { $0 == .asking(reasked) }
+        await harness.model.awaitAsking(harness.stages)
+        let second = harness.stages.state
         harness.stages.submitRegistrationToken("invite-7")
-        let state = await awaitState(of: harness.model) { if case .completed = $0 { true } else { false } }
+        await harness.model.settled()
+        let state = harness.model.state
 
         // Assert
+        #expect(first == .asking(stage))
         #expect(second == .asking(reasked))
         #expect(state == .completed(Self.account))
         #expect(delivered.withLock { $0 } == ["invite-7"])
@@ -140,7 +150,7 @@ struct RegistrationModelTests {
 
     /// When the validity check cannot answer, the token goes to the server unchanged: the registration's own stage
     /// decides, so an offline check or a server without the endpoint never blocks sign-up.
-    @Test(.timeLimit(.minutes(1))) func failedValidityCheckSendsTheTokenToTheServer() async throws {
+    @Test func failedValidityCheckSendsTheTokenToTheServer() async throws {
         // Arrange
         let session = try AuthFixtures.session(user: "@ada:example.org")
         let stage = UIAStageRequest(session: nil, step: .collectRegistrationToken, previousAttempt: .none)
@@ -156,19 +166,22 @@ struct RegistrationModelTests {
         }
         let harness = Self.harness(script)
         harness.model.register(username: "ada", password: "pw", confirmation: "pw")
-        _ = await awaitState(of: harness.stages) { $0 == .asking(stage) }
+        await harness.model.awaitAsking(harness.stages)
+        let asked = harness.stages.state
 
         // Act
         harness.stages.submitRegistrationToken("invite-9")
-        let state = await awaitState(of: harness.model) { if case .completed = $0 { true } else { false } }
+        await harness.model.settled()
+        let state = harness.model.state
 
         // Assert
+        #expect(asked == .asking(stage))
         #expect(state == .completed(Self.account))
         #expect(delivered.withLock { $0 } == ["invite-9"])
     }
 
     /// Cancelling a stage ends the registration back at the form without a notice.
-    @Test(.timeLimit(.minutes(1))) func cancellingAStageReturnsToTheFormWithoutANotice() async {
+    @Test func cancellingAStageReturnsToTheFormWithoutANotice() async {
         // Arrange
         let stage = UIAStageRequest(session: nil, step: .collectRegistrationToken, previousAttempt: .none)
         var script = ScriptedSignInBackend.Script()
@@ -178,19 +191,22 @@ struct RegistrationModelTests {
         }
         let harness = Self.harness(script)
         harness.model.register(username: "ada", password: "pw", confirmation: "pw")
-        _ = await awaitState(of: harness.stages) { $0 == .asking(stage) }
+        await harness.model.awaitAsking(harness.stages)
+        let asked = harness.stages.state
 
         // Act
         harness.stages.cancel()
-        let state = await awaitState(of: harness.model) { $0 == .filling(nil) }
+        await harness.model.settled()
+        let state = harness.model.state
 
         // Assert
+        #expect(asked == .asking(stage))
         #expect(state == .filling(nil))
         #expect(harness.accounts.sessions.isEmpty)
     }
 
     /// A server error during registration is named, and the form can be submitted again.
-    @Test(.timeLimit(.minutes(1))) func serverErrorDuringRegistrationIsNamedAndTheFormStaysOpen() async {
+    @Test func serverErrorDuringRegistrationIsNamedAndTheFormStaysOpen() async {
         // Arrange
         var script = ScriptedSignInBackend.Script()
         script.register = { (_: any UIAResponder) async throws(SignInFailure) -> SignedInSession in throw .network(.serverUnavailable(status: 502)) }
@@ -198,14 +214,15 @@ struct RegistrationModelTests {
 
         // Act
         harness.model.register(username: "ada", password: "pw", confirmation: "pw")
-        let state = await awaitState(of: harness.model) { if case .filling(.some) = $0 { true } else { false } }
+        await harness.model.settled()
+        let state = harness.model.state
 
         // Assert
         #expect(state == .filling(.failed(.connection(.serverUnavailable))))
     }
 
     /// An account that cannot be created locally is reported after the server accepted.
-    @Test(.timeLimit(.minutes(1))) func accountCreationFailureAfterRegistrationIsReported() async throws {
+    @Test func accountCreationFailureAfterRegistrationIsReported() async throws {
         // Arrange
         let session = try AuthFixtures.session()
         var script = ScriptedSignInBackend.Script()
@@ -214,14 +231,15 @@ struct RegistrationModelTests {
 
         // Act
         harness.model.register(username: "ada", password: "pw", confirmation: "pw")
-        let state = await awaitState(of: harness.model) { if case .filling(.some) = $0 { true } else { false } }
+        await harness.model.settled()
+        let state = harness.model.state
 
         // Assert
         #expect(state == .filling(.failed(.accountNotCreated(.identifiers))))
     }
 
     /// Cancelling during the name check ends at the plain form: the cancelled check shows no connection problem.
-    @Test(.timeLimit(.minutes(1))) func cancellingTheNameCheckShowsNoNoticeAndNeverRegisters() async {
+    @Test func cancellingTheNameCheckShowsNoNoticeAndNeverRegisters() async {
         // Arrange
         let release = Gate()
         var script = ScriptedSignInBackend.Script()
@@ -231,22 +249,23 @@ struct RegistrationModelTests {
         }
         let harness = Self.harness(script)
         harness.model.register(username: "ada", password: "pw", confirmation: "pw")
-        _ = await awaitState(of: harness.model) { $0 == .checkingName }
-        await yieldUntil { harness.backend.calls == [.availability("ada")] }
+        await harness.model.awaitHeld(at: release)
+        let checking = harness.model.state
 
         // Act
         harness.model.cancel()
-        await release.open()
-        await yieldUntil { harness.model.discardedResults >= 1 }
+        release.open()
+        await harness.model.settled()
 
         // Assert
+        #expect(checking == .checkingName)
         #expect(harness.model.state == .filling(nil))
         #expect(harness.model.discardedResults == 1)
         #expect(harness.backend.calls == [.availability("ada")])
     }
 
     /// A "name is free" answer that arrives after the cancel does not start the registration behind the user's back.
-    @Test(.timeLimit(.minutes(1))) func lateFreeNameAnswerAfterCancelDoesNotRegister() async {
+    @Test func lateFreeNameAnswerAfterCancelDoesNotRegister() async {
         // Arrange
         let release = Gate()
         var script = ScriptedSignInBackend.Script()
@@ -256,30 +275,32 @@ struct RegistrationModelTests {
         }
         let harness = Self.harness(script)
         harness.model.register(username: "ada", password: "pw", confirmation: "pw")
-        _ = await awaitState(of: harness.model) { $0 == .checkingName }
-        await yieldUntil { harness.backend.calls == [.availability("ada")] }
+        await harness.model.awaitHeld(at: release)
 
         // Act
         harness.model.cancel()
-        await release.open()
-        await yieldUntil { harness.model.discardedResults >= 1 }
+        release.open()
+        await harness.model.settled()
 
         // Assert
         #expect(harness.model.state == .filling(nil))
+        #expect(harness.model.discardedResults == 1)
         #expect(harness.backend.calls == [.availability("ada")])
     }
 
     /// A late result of a cancelled attempt does not touch the attempt submitted after the cancel.
-    @Test(.timeLimit(.minutes(1))) func resubmittingAfterACancelIgnoresTheFirstAttemptsLateResult() async throws {
+    @Test func resubmittingAfterACancelIgnoresTheFirstAttemptsLateResult() async throws {
         // Arrange
         let session = try AuthFixtures.session()
         let firstCheck = Gate()
         let secondRegistration = Gate()
+        let lateResults = Arrivals()
         let checks = Mutex(0)
         var script = ScriptedSignInBackend.Script()
         script.availability = { () async throws(NetworkFailure) -> Bool in
             if checks.withLock({ $0 += 1; return $0 }) == 1 {
                 await firstCheck.wait()
+                lateResults.record()
                 throw .cancelled
             }
             return true
@@ -290,28 +311,29 @@ struct RegistrationModelTests {
         }
         let harness = Self.harness(script)
         harness.model.register(username: "ada", password: "pw", confirmation: "pw")
-        _ = await awaitState(of: harness.model) { $0 == .checkingName }
-        await yieldUntil { harness.backend.calls == [.availability("ada")] }
+        await harness.model.awaitHeld(at: firstCheck)
         harness.model.cancel()
         harness.model.register(username: "ada", password: "pw", confirmation: "pw")
-        _ = await awaitState(of: harness.model) { $0 == .registering }
-        await yieldUntil { harness.backend.calls.contains(.register("ada")) }
+        await harness.model.awaitHeld(at: secondRegistration)
 
         // Act
-        await firstCheck.open()
-        await yieldUntil { harness.model.discardedResults == 1 }
+        firstCheck.open()
+        await harness.model.awaitArrival({ await lateResults.until(1) }, "the first check's late result")
         let afterLateResult = harness.model.state
-        await secondRegistration.open()
-        let end = await awaitState(of: harness.model) { if case .completed = $0 { true } else { false } }
+        let discardedLate = harness.model.discardedResults
+        secondRegistration.open()
+        await harness.model.settled()
+        let end = harness.model.state
 
         // Assert
         #expect(afterLateResult == .registering)
+        #expect(discardedLate == 1)
         #expect(end == .completed(Self.account))
         #expect(harness.accounts.sessions == [session])
     }
 
     /// A session that arrives after the user cancelled still becomes an account, so no device is orphaned.
-    @Test(.timeLimit(.minutes(1))) func sessionArrivingAfterCancelStillBecomesAnAccount() async throws {
+    @Test func sessionArrivingAfterCancelStillBecomesAnAccount() async throws {
         // Arrange
         let session = try AuthFixtures.session()
         let release = Gate()
@@ -322,13 +344,13 @@ struct RegistrationModelTests {
         }
         let harness = Self.harness(script)
         harness.model.register(username: "ada", password: "pw", confirmation: "pw")
-        _ = await awaitState(of: harness.model) { $0 == .registering }
-        await yieldUntil { harness.backend.calls.contains(.register("ada")) }
+        await harness.model.awaitHeld(at: release)
         harness.model.cancel()
 
         // Act
-        await release.open()
-        let state = await awaitState(of: harness.model) { if case .completed = $0 { true } else { false } }
+        release.open()
+        await harness.model.settled()
+        let state = harness.model.state
 
         // Assert
         #expect(state == .completed(Self.account))
@@ -336,7 +358,7 @@ struct RegistrationModelTests {
     }
 
     /// Once the server issued a session, cancelling does nothing: the account is created and becomes the result.
-    @Test(.timeLimit(.minutes(1))) func cancellingWhileTheAccountIsCreatedIsRefused() async throws {
+    @Test func cancellingWhileTheAccountIsCreatedIsRefused() async throws {
         // Arrange
         let session = try AuthFixtures.session()
         let hold = Gate()
@@ -344,14 +366,14 @@ struct RegistrationModelTests {
         script.register = { _ in session }
         let harness = Self.harness(script, completion: ScriptedAccountCompletion(.success(Self.account), holdingAt: hold))
         harness.model.register(username: "ada", password: "pw", confirmation: "pw")
-        _ = await awaitState(of: harness.model) { $0 == .creatingAccount }
-        await yieldUntil { harness.accounts.sessions.count == 1 }
+        await harness.model.awaitHeld(at: hold)
 
         // Act
         harness.model.cancel()
         let duringCreation = harness.model.state
-        await hold.open()
-        let state = await awaitState(of: harness.model) { if case .completed = $0 { true } else { false } }
+        hold.open()
+        await harness.model.settled()
+        let state = harness.model.state
 
         // Assert
         #expect(duringCreation == .creatingAccount)
