@@ -104,13 +104,13 @@ struct EvictionRuleTests {
         await store.release()
     }
 
-    /// DC 16 "rooms not opened for 30 days" under the production window: three rooms of 30 read messages, one
-    /// opened 10 days before the homeserver's now, one opened 40 days before, one never opened. The run evicts the
-    /// stale room and the never-opened one down to their newest page boundary past the kept 5, and leaves the
-    /// recently opened room whole.
+    /// DC 16 "rooms not opened for 30 days" under the production window, over pages of 5: three rooms of 15 read
+    /// messages, one opened 10 days before the homeserver's now, one opened 40 days before, one never opened. The run
+    /// evicts the stale room and the never-opened one down to their newest page boundary past the kept 3 (the newest
+    /// page of 5 stays), and leaves the recently opened room whole.
     @Test func roomsOpenedWithinThirtyDaysAreNeverEvicted() async throws {
         // Arrange
-        let store = try await CompactionStore.make(spacing: CompactionStore.spacing(10))
+        let store = try await CompactionStore.make(spacing: CompactionStore.spacing(5))
         let now: Int64 = 1_800_000_000_000
         let day: Int64 = 86_400_000
         let recent = try RoomId("!recent:example.org")
@@ -119,14 +119,14 @@ struct EvictionRuleTests {
         var histories: [RoomId: [EventId]] = [:]
         for (room, prefix) in [(recent, "n"), (stale, "o"), (never, "v")] {
             try await store.join(room)
-            let history = try await store.history(30, prefix: prefix, in: room)
-            try await store.read(upTo: history[29], in: room)
+            let history = try await store.history(15, prefix: prefix, in: room)
+            try await store.read(upTo: history[14], in: room)
             histories[room] = history
         }
         try await store.endGapWork()
         try await store.opened(recent, atMilliseconds: now - 10 * day)
         try await store.opened(stale, atMilliseconds: now - 40 * day)
-        let small = CompactionStore.policy(kept: 5)
+        let small = CompactionStore.policy(kept: 3)
         let policy = CompactionPolicy(
             keptNewestEvents: small.keptNewestEvents, evictableRooms: CompactionPolicy.standard.evictableRooms, budget: small.budget,
             periodCommits: small.periodCommits, eventsPerChunk: small.eventsPerChunk, rowsPerChunk: small.rowsPerChunk,
@@ -141,8 +141,8 @@ struct EvictionRuleTests {
         // Assert
         #expect(policy.evictableRooms == .notOpenedWithin(.seconds(30 * 86_400)))
         #expect(recentPlaced == histories[recent]?.map(\.rawValue))
-        #expect(stalePlaced == histories[stale]?[20...].map(\.rawValue))
-        #expect(neverPlaced == histories[never]?[20...].map(\.rawValue))
+        #expect(stalePlaced == histories[stale]?[10...].map(\.rawValue))
+        #expect(neverPlaced == histories[never]?[10...].map(\.rawValue))
         await store.release()
     }
 

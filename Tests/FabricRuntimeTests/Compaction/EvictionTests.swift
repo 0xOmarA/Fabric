@@ -13,43 +13,43 @@ import Testing
 @Suite(.scratchDirectory)
 struct EvictionTests {
     /// The newest-kept rule at a policy's own count (production's 5,000 is pinned by `CompactionConstantsTests`, so
-    /// the rule runs here at 100 over pages of 10): 160 messages in sync batches of 10 (each batch's oldest event
-    /// carries its `prev_batch` as page boundary), a reaction among the oldest, the account read to the newest; the
-    /// store far over a 1-byte budget. The run keeps exactly the newest 100 events, the oldest item becomes a gap of
-    /// cause `eviction` whose backward token is the boundary token of the first kept event (the 61st, whose batch
-    /// `prev_batch` is `h-p6`), and the evicted events leave with their rows, search documents, relation rows and page
+    /// the rule runs here at 25 over pages of 5): 40 messages in sync batches of 5 (each batch's oldest event carries
+    /// its `prev_batch` as page boundary), a reaction among the oldest, the account read to the newest; the store far
+    /// over a 1-byte budget. The run keeps exactly the newest 25 events, the oldest item becomes a gap of cause
+    /// `eviction` whose backward token is the boundary token of the first kept event (the 16th, whose batch
+    /// `prev_batch` is `h-p3`), and the evicted events leave with their rows, search documents, relation rows and page
     /// boundaries.
     @Test func evictionKeepsTheNewest5000AndLeavesAGapWithTheBoundaryToken() async throws {
         // Arrange
-        let store = try await CompactionStore.make(spacing: CompactionStore.spacing(10))
+        let store = try await CompactionStore.make(spacing: CompactionStore.spacing(5))
         let room = try RoomId("!history:example.org")
         try await store.join(room)
-        var events = (0..<160).map { TestEvent.message("$h\($0)", body: "h word\($0)", at: 1_700_000_100_000 + Int64($0)) }
+        var events = (0..<40).map { TestEvent.message("$h\($0)", body: "h word\($0)", at: 1_700_000_100_000 + Int64($0)) }
         events[10] = TestEvent.reaction("$h10", to: "$h5", at: 1_700_000_100_010)
         try await store.syncBatches(events, prefix: "h", in: room)
-        try await store.read(upTo: try EventId("$h159"), in: room)
+        try await store.read(upTo: try EventId("$h39"), in: room)
         try await store.endGapWork()
         let searchBefore = try await store.count(.searchRows)
         let relationsBefore = try await store.count(.relations)
         let eventsBefore = try await store.count(.events)
 
         // Act
-        try await store.drain(store.job(policy: CompactionStore.policy(kept: 100)))
+        try await store.drain(store.job(policy: CompactionStore.policy(kept: 25)))
         let main = try await store.main(of: room)
         let gap = try await store.gap(try #require(main.first?.gap))
 
         // Assert
-        #expect(main.filter { $0.kind == 1 }.count == 100)
+        #expect(main.filter { $0.kind == 1 }.count == 25)
         #expect(main.first?.kind == 2)
-        #expect(main.dropFirst().first?.event == "$h60")
-        #expect(main.last?.event == "$h159")
-        #expect(gap?.backward == "h-p6")
+        #expect(main.dropFirst().first?.event == "$h15")
+        #expect(main.last?.event == "$h39")
+        #expect(gap?.backward == "h-p3")
         #expect(gap?.cause == GapCause.eviction.rawValue)
         #expect(relationsBefore == 1)
         #expect(try await store.count(.relations) == 0)
-        #expect(searchBefore - (try await store.count(.searchRows)) == 59)
-        #expect(try await store.count(.boundaries) == 10)
-        #expect(eventsBefore - (try await store.count(.events)) == 60)
+        #expect(searchBefore - (try await store.count(.searchRows)) == 14)
+        #expect(try await store.count(.boundaries) == 5)
+        #expect(eventsBefore - (try await store.count(.events)) == 15)
         await store.release()
     }
 
@@ -229,9 +229,10 @@ struct EvictionTests {
         await store.release()
     }
 
-    /// Law 11, DC 17 "Job chunk transaction", over pages of 10 and chunks of at most 20 events: two rooms of 60 read
-    /// messages evicted down to their newest 10 in three chunks, each in a store of its own; in the small one Alice and one more member
-    /// hold a receipt at the 11th message, in the large one Alice and 600 more members, 30 times a chunk's events.
+    /// Law 11, DC 17 "Job chunk transaction", over pages of 10 and chunks of at most 10 events: two rooms of 30 read
+    /// messages evicted down to their newest 10 in two chunks, each in a store of its own; in the small one Alice and one
+    /// more member hold a receipt at the 11th message, in the large one Alice and 300 more members, 30 times a chunk's
+    /// events.
     /// Whether a kept receipt names an evicted event is a seek of that event, never a read of every receipt of the room,
     /// so the costliest eviction chunk of the large room runs no more virtual-machine steps than the costliest of the
     /// small one (counted, not timed; a read of the receipts would add hundreds), and in both the receipt keeps the
@@ -243,22 +244,22 @@ struct EvictionTests {
         let room = try RoomId("!crowd:example.org")
         try await small.join(room)
         try await large.join(room)
-        let smallHistory = try await small.history(60, prefix: "c", in: room)
-        let largeHistory = try await large.history(60, prefix: "c", in: room)
-        try await small.read(upTo: smallHistory[59], in: room)
-        try await large.read(upTo: largeHistory[59], in: room)
+        let smallHistory = try await small.history(30, prefix: "c", in: room)
+        let largeHistory = try await large.history(30, prefix: "c", in: room)
+        try await small.read(upTo: smallHistory[29], in: room)
+        try await large.read(upTo: largeHistory[29], in: room)
         try await small.receipt(of: CompactionStore.alice, at: smallHistory[10], in: room)
         try await large.receipt(of: CompactionStore.alice, at: largeHistory[10], in: room)
         try await small.receipts(ofMembers: 1, at: smallHistory[10], in: room)
-        try await large.receipts(ofMembers: 600, at: largeHistory[10], in: room)
+        try await large.receipts(ofMembers: 300, at: largeHistory[10], in: room)
         try await small.endGapWork()
         try await large.endGapWork()
         try await small.pruneCandidates()
         try await large.pruneCandidates()
 
         // Act
-        let smallChunks = try await small.drainMeasuring(small.job(policy: CompactionStore.policy(kept: 10))).filter { $0.processedRows > 0 }
-        let largeChunks = try await large.drainMeasuring(large.job(policy: CompactionStore.policy(kept: 10))).filter { $0.processedRows > 0 }
+        let smallChunks = try await small.drainMeasuring(small.job(policy: CompactionStore.policy(kept: 10, eventsPerChunk: 10))).filter { $0.processedRows > 0 }
+        let largeChunks = try await large.drainMeasuring(large.job(policy: CompactionStore.policy(kept: 10, eventsPerChunk: 10))).filter { $0.processedRows > 0 }
         let smallCostliest = try #require(smallChunks.map(\.steps).max())
         let largeCostliest = try #require(largeChunks.map(\.steps).max())
 

@@ -11,16 +11,17 @@ import Testing
 /// over budget until the store could have something new to evict.
 @Suite(.scratchDirectory)
 struct CompactionTriggerTests {
-    /// 200 messages, the newest 10,000 kept (nothing is evictable) and a 1-byte budget: the run ends over budget and
-    /// records the size it reached. More messages that grow the store by less than 5% start no run; once the store has
-    /// grown 5% past that size the trigger fires again (attack R2-PERFORMANCE-07; the system variant is W13.1's).
+    /// 50 messages, the newest 10,000 kept (nothing is evictable) and a 1-byte budget: the run ends over budget and
+    /// records the size it reached. Batches of 5 messages until the store is larger than that size, but by less than
+    /// 5%, start no run; once batches of 25 messages have grown the store 5% past that size the trigger fires again
+    /// (attack R2-PERFORMANCE-07; the system variant is W13.1's).
     @Test func overLimitCompactionDoesNotRetrigger() async throws {
         // Arrange
         let store = try await CompactionStore.make()
         let room = try RoomId("!full:example.org")
         try await store.join(room)
-        try await store.history(200, prefix: "o", in: room)
-        try await store.read(upTo: try EventId("$o199"), in: room)
+        try await store.history(50, prefix: "o", in: room)
+        try await store.read(upTo: try EventId("$o49"), in: room)
         try await store.endGapWork()
         let job = store.job(policy: CompactionStore.policy(kept: 10_000))
         try await store.drain(job)
@@ -31,19 +32,15 @@ struct CompactionTriggerTests {
         }
 
         // Act
-        try await store.syncBatches([TestEvent.message("$o200", body: "o word200", at: 1_700_000_200_000)], prefix: "o2", in: room)
+        var batches = 0
+        let slightlyGrown = try await Self.grow(store, in: room, batchesOf: 5, counting: &batches) { $0.value > reached.value }
         let afterSmallGrowth = try await Self.planning(of: job, in: store)
-        var batch = 0
-        var grown = try await Self.live(of: store)
-        while grown.value < reached.value + reached.value / 20, batch < 40 {
-            let events = (0..<100).map { TestEvent.message("$g\(batch)-\($0)", body: "g \(batch) word\($0)", at: 1_700_000_300_000 + Int64(batch * 100 + $0)) }
-            try await store.syncBatches(events, prefix: "g\(batch)", in: room)
-            batch += 1
-            grown = try await Self.live(of: store)
-        }
+        let grown = try await Self.grow(store, in: room, batchesOf: 25, counting: &batches) { $0.value >= reached.value + reached.value / 20 }
         let afterGrowth = try await Self.planning(of: job, in: store)
 
         // Assert
+        #expect(slightlyGrown.value > reached.value)
+        #expect(slightlyGrown.value < reached.value + reached.value / 20)
         #expect(afterSmallGrowth == nil)
         #expect(grown.value >= reached.value + reached.value / 20)
         #expect(afterGrowth == .phases)
@@ -93,6 +90,25 @@ struct CompactionTriggerTests {
             return nil
         }
         return plan
+    }
+
+    /// Syncs batches of `size` messages into `room` until the store's live bytes satisfy `done` (at most 160 batches,
+    /// so a store that never grows ends the loop and fails the test's assertions); `batches` numbers the batches across
+    /// calls so every message has its own ID. Returns the live bytes reached.
+    private static func grow(
+        _ store: CompactionStore, in room: RoomId, batchesOf size: Int, counting batches: inout Int, until done: (StoreBytes) -> Bool
+    ) async throws -> StoreBytes {
+        var live = try await Self.live(of: store)
+        var added = 0
+        while !done(live), added < 160 {
+            let batch = batches
+            let events = (0..<size).map { TestEvent.message("$g\(batch)-\($0)", body: "g \(batch) word\($0)", at: 1_700_000_300_000 + Int64(batch * 100 + $0)) }
+            try await store.syncBatches(events, prefix: "g\(batch)", in: room)
+            batches += 1
+            added += 1
+            live = try await Self.live(of: store)
+        }
+        return live
     }
 
     /// The store's live bytes now.
