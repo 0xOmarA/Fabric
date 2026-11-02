@@ -71,9 +71,9 @@ package actor AccountFeedRelay {
     /// Follows the account's ownership and its sealing key until the calling task is cancelled.
     package func run() async {
         let keys = sealing.availabilityChanges()
-        await withTaskGroup(of: Void.self) { group in
-            group.addTask { await self.followOwnership() }
-            group.addTask {
+        await withTrackedTaskGroup(in: time.activity, of: Void.self) { group in
+            group.addTask("feed.relay.ownership") { await self.followOwnership() }
+            group.addTask("feed.relay.sealing") {
                 for await change in keys {
                     if case .available = change {
                         await self.refreshAll()
@@ -103,13 +103,13 @@ package actor AccountFeedRelay {
         await catchUp()
         let account = account
         let generation = owner.generation
-        await withTaskGroup(of: Void.self) { group in
-            group.addTask {
+        await withTrackedTaskGroup(in: time.activity, of: Void.self) { group in
+            group.addTask("feed.relay.owner") {
                 for await _ in subscription.wakeups {
                     await self.republish(subscription.drain())
                 }
             }
-            group.addTask {
+            group.addTask("feed.relay.handover") {
                 for await change in changes where change.account == account {
                     if case .owning(let current) = change.state, current == generation {
                         continue
@@ -138,14 +138,14 @@ package actor AccountFeedRelay {
         let subscription = watched.subscribeToEveryCommit()
         let watcher = CrossProcessCommitWatcher(readers: readers, feed: watched, signals: wakeups, account: account, time: time, baseline: baseline)
         watchersStarted += 1
-        await withTaskGroup(of: Void.self) { group in
-            group.addTask { await watcher.run() }
-            group.addTask {
+        await withTrackedTaskGroup(in: time.activity, of: Void.self) { group in
+            group.addTask("feed.relay.watcher") { await watcher.run() }
+            group.addTask("feed.relay.watched") {
                 for await _ in subscription.wakeups {
                     await self.republish(subscription.drain())
                 }
             }
-            group.addTask { await self.waitForOwnership(changes) }
+            group.addTask("feed.relay.ownership") { await self.waitForOwnership(changes) }
             await group.next()
             group.cancelAll()
         }
