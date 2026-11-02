@@ -10,8 +10,8 @@ package import FabricStore
 /// Only events that an incremental sync response brought (`Arrival.liveSync`, `Arrival.catchUpSync`) and that a commit
 /// after `bound` first stored count. Event NIDs are handed out when an event ID is first seen, so an older event of the
 /// key that pagination, `/context`, a fetch by ID, a server search, a notification gap fill or a skeleton's timeline
-/// stores later gets a newer NID than the event stored before the write, and than the write's echo; it never shows the
-/// room's state after the write, and an unblock that read such an event (one from before the block) would look done
+/// stores later may get a newer NID than the event stored before the write, or than the write's echo; it never shows
+/// the room's state after the write, and an unblock that read such an event (one from before the block) would look done
 /// while it is still queued. Among the events that count, the one the latest commit stored wins, and within one commit
 /// the one stored last.
 ///
