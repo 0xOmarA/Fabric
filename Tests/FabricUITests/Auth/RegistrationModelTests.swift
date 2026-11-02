@@ -14,13 +14,15 @@ struct RegistrationModelTests {
     /// A password that meets every requirement of the strength rule.
     private static let password = "Correct-Horse-9"
 
-    /// A form over `script` with the sheet it routes stages to.
-    private static func harness(_ script: ScriptedSignInBackend.Script, completion: ScriptedAccountCompletion? = nil) -> RegistrationHarness {
+    /// A form on `hosts` over `script` with the sheet it routes stages to.
+    private static func harness(
+        _ script: ScriptedSignInBackend.Script, completion: ScriptedAccountCompletion? = nil, hosts: ValidationHosts = AuthFixtures.hosts
+    ) -> RegistrationHarness {
         let backend = ScriptedSignInBackend(script)
         let accounts = completion ?? ScriptedAccountCompletion(.success(account))
         let stages = UIAStageModel()
         let model = RegistrationModel(
-            backend: backend, accounts: accounts, hosts: AuthFixtures.hosts, stages: stages, deviceName: "Fabric")
+            backend: backend, accounts: accounts, hosts: hosts, stages: stages, deviceName: "Fabric")
         return RegistrationHarness(model: model, backend: backend, accounts: accounts, stages: stages)
     }
 
@@ -154,6 +156,26 @@ struct RegistrationModelTests {
         #expect(state == .completed(Self.account))
         #expect(harness.accounts.sessions == [session])
         #expect(harness.backend.calls == [.availability("ada"), .register("ada"), .tokenValidity("invite-7")])
+    }
+
+    /// The registration goes to the backend on exactly the hosts the form was built with (`SignInOptions.validationHosts`,
+    /// the discovered profile's homeserver, declared identity server and issuer), never a narrower set: a phone stage
+    /// whose `submit_url` is on the identity server or the authorisation server keeps its native code entry only then.
+    @Test func registrationGoesToTheBackendOnExactlyTheFormsHosts() async throws {
+        // Arrange
+        let hosts = ValidationHosts(
+            homeserver: try HomeserverURL(validating: "https://matrix.example.org"),
+            identityServer: try IdentityServerURL(validating: "https://id.example.org"), issuer: "https://auth.example.org/")
+        let harness = Self.harness(ScriptedSignInBackend.Script(), hosts: hosts)
+
+        // Act
+        harness.model.register(username: "ada", password: Self.password, confirmation: Self.password)
+        await harness.model.settled()
+        let registered = harness.backend.registrationHosts
+
+        // Assert
+        #expect(registered == [hosts])
+        #expect(harness.backend.calls == [.availability("ada"), .register("ada")])
     }
 
     /// A registration token the server's validity check calls invalid is asked for again with the rejection shown,

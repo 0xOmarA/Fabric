@@ -80,6 +80,9 @@ final class ScriptedSignInBackend: SignInBackend, Sendable {
     private let script: Script
     /// The calls so far.
     private let log = Mutex<[BackendCall]>([])
+    /// The hosts each registration was asked on, in call order, so a test can say exactly which homeserver, identity
+    /// server and issuer a phone stage's code could go to.
+    private let registrationLog = Mutex<[ValidationHosts]>([])
     /// The count of the calls, which a test waits on (`untilCalls(_:)`).
     private let arrivals = Arrivals()
 
@@ -91,6 +94,11 @@ final class ScriptedSignInBackend: SignInBackend, Sendable {
     /// The calls so far, in order.
     var calls: [BackendCall] {
         log.withLock { $0 }
+    }
+
+    /// The hosts of each registration so far, in order.
+    var registrationHosts: [ValidationHosts] {
+        registrationLog.withLock { $0 }
     }
 
     /// Returns once the backend received at least `count` calls (an event, never a poll), or when the calling task is
@@ -149,10 +157,11 @@ final class ScriptedSignInBackend: SignInBackend, Sendable {
         return try await script.guest()
     }
 
-    /// Records and answers a registration.
+    /// Records the registration with its hosts and answers it.
     func register(username: String, password: StrongPassword, on hosts: ValidationHosts, deviceName: String?, responder: any UIAResponder)
         async throws(SignInFailure) -> SignedInSession
     {
+        registrationLog.withLock { $0.append(hosts) }
         record(.register(username))
         return try await script.register(responder)
     }
