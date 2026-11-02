@@ -56,6 +56,22 @@ package enum GalleryRenderer {
         try withSheet(sheet, appearance: appearance) { placed throws(GalleryRenderError) in placed.sidecar }
     }
 
+    /// The sidecar of `sheet` built, laid out and displayed in `appearance` as production views are, without the
+    /// preparations for caching a render makes (`OffscreenGlass` sets label colours of its own), so it records exactly
+    /// what the views hold.
+    package static func productionSidecar(of sheet: GallerySheet, appearance: DesignAppearance) throws(GalleryRenderError) -> GallerySidecar {
+        try withSheet(sheet, appearance: appearance, steps: .production) { placed throws(GalleryRenderError) in placed.sidecar }
+    }
+
+    /// The sidecar of `sheet` built, laid out and displayed in `change.from` in a window that stays open, then switched
+    /// to `change.to` in that same window and laid out and displayed again (DESIGN.md 2.7.2 and 3.0's
+    /// `rolesResolveAtDrawTime`: no colour is cached across an appearance change). Nothing is prepared for caching, as
+    /// in `productionSidecar(of:appearance:)`, and the cells are built with the display options of `change.from`, which
+    /// `change.to` shares.
+    package static func sidecar(of sheet: GallerySheet, after change: AppearanceChange) throws(GalleryRenderError) -> GallerySidecar {
+        try withSheet(sheet, appearance: change.from, steps: .switching(to: change.to)) { placed throws(GalleryRenderError) in placed.sidecar }
+    }
+
     /// `sheet` laid out and drawn in `appearance`, in memory: its sidecar and its bitmap, nothing encoded or written.
     package static func draw(_ sheet: GallerySheet, appearance: DesignAppearance) throws(GalleryRenderError) -> GalleryDrawing {
         try withSheet(sheet, appearance: appearance) { placed throws(GalleryRenderError) in
@@ -137,12 +153,12 @@ package enum GalleryRenderer {
     /// next drains, so a run of renders on the main actor does not pile them up. The accent is pinned to Fabric's
     /// Multicolor asset values throughout (`FabricColor.accentSource`), so the Mac's accent never leaks in (5.4 step 4).
     private static func withSheet<Value>(
-        _ sheet: GallerySheet, appearance: DesignAppearance, _ body: (PlacedSheet) throws(GalleryRenderError) -> Value
+        _ sheet: GallerySheet, appearance: DesignAppearance, steps: SheetSteps = .render, _ body: (PlacedSheet) throws(GalleryRenderError) -> Value
     ) throws(GalleryRenderError) -> Value {
         try FabricColor.$accentSource.withValue(.multicolor) {
             autoreleasepool { () -> Result<Value, GalleryRenderError> in
                 do throws(GalleryRenderError) {
-                    return .success(try placed(sheet, appearance: appearance, body))
+                    return .success(try placed(sheet, appearance: appearance, steps: steps, body))
                 } catch {
                     return .failure(error)
                 }
@@ -152,7 +168,7 @@ package enum GalleryRenderer {
 
     /// The body of `withSheet(_:appearance:_:)`, inside its autorelease pool.
     private static func placed<Value>(
-        _ sheet: GallerySheet, appearance: DesignAppearance, _ body: (PlacedSheet) throws(GalleryRenderError) -> Value
+        _ sheet: GallerySheet, appearance: DesignAppearance, steps: SheetSteps, _ body: (PlacedSheet) throws(GalleryRenderError) -> Value
     ) throws(GalleryRenderError) -> Value {
         let options = options(for: appearance)
         let cells = ComponentGallery.cells(of: sheet, appearance: appearance, options: options)
@@ -175,16 +191,29 @@ package enum GalleryRenderer {
         for cell in cells {
             cell.view.layoutSubtreeIfNeeded()
         }
-        OffscreenLabels.prepareForCaching(sheetView)
-        OffscreenGlass.prepareForCaching(sheetView)
+        if case .render = steps {
+            OffscreenLabels.prepareForCaching(sheetView)
+            OffscreenGlass.prepareForCaching(sheetView)
+        }
         sheetView.displayIfNeeded()
+        var shown = appearance
+        if case .switching(let next) = steps {
+            window.appearance = next.appearance
+            window.layoutIfNeeded()
+            sheetView.layoutSubtreeIfNeeded()
+            for cell in cells {
+                cell.view.layoutSubtreeIfNeeded()
+            }
+            sheetView.displayIfNeeded()
+            shown = next
+        }
         guard !window.isVisible else {
             throw .windowShown
         }
         let sidecar = GallerySidecar(
-            sheet: sheet.rawValue, appearance: appearance.rawValue, options: GallerySidecar.Options(options), scale: scale,
+            sheet: sheet.rawValue, appearance: shown.rawValue, options: GallerySidecar.Options(options), scale: scale,
             size: GallerySidecar.Size(layout.size), cells: zip(cells, layout.cellFrames).map { cell, frame in
-                GallerySidecar.Cell(state: cell.state, frame: GallerySidecar.Frame(frame), views: GallerySidecar.views(in: cell.view, root: sheetView, appearance: appearance))
+                GallerySidecar.Cell(state: cell.state, frame: GallerySidecar.Frame(frame), views: GallerySidecar.views(in: cell.view, root: sheetView, appearance: shown))
             })
         return try body(PlacedSheet(view: sheetView, sidecar: sidecar, bezels: OffscreenTints.bezels(in: sheetView)))
     }
@@ -231,6 +260,55 @@ package enum GalleryRenderer {
             throw .bitmap
         }
         return NSBitmapImageRep(cgImage: pixels)
+    }
+}
+
+/// What happens to a sheet in its offscreen window before its sidecar is taken.
+private enum SheetSteps {
+    /// Made ready for caching (`OffscreenLabels`, `OffscreenGlass`), as every render is.
+    case render
+    /// Laid out and displayed as production views are, nothing prepared.
+    case production
+    /// Laid out and displayed as production views are, then switched to another appearance in the same window and
+    /// displayed again.
+    case switching(to: DesignAppearance)
+}
+
+/// An appearance change with the window open between two appearances of one contrast, so the display options the
+/// sheet's views hold stay right (DESIGN.md 3.0 `rolesResolveAtDrawTime`).
+nonisolated package enum AppearanceChange: Sendable, Hashable, CaseIterable, CustomStringConvertible {
+    /// Light to dark.
+    case lightToDark
+    /// Dark to light.
+    case darkToLight
+    /// Light to dark, both with Increase Contrast.
+    case highContrastLightToDark
+    /// Dark to light, both with Increase Contrast.
+    case highContrastDarkToLight
+
+    /// The appearance the window opens in.
+    package var from: DesignAppearance {
+        switch self {
+        case .lightToDark: .light
+        case .darkToLight: .dark
+        case .highContrastLightToDark: .highContrastLight
+        case .highContrastDarkToLight: .highContrastDark
+        }
+    }
+
+    /// The appearance it switches to.
+    package var to: DesignAppearance {
+        switch self {
+        case .lightToDark: .dark
+        case .darkToLight: .light
+        case .highContrastLightToDark: .highContrastDark
+        case .highContrastDarkToLight: .highContrastLight
+        }
+    }
+
+    /// "light to dark", for test names.
+    package var description: String {
+        "\(from.rawValue) to \(to.rawValue)"
     }
 }
 

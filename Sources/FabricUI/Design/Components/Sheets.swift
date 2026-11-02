@@ -238,6 +238,12 @@ package final class SheetTabsView: NSView {
         }
     }
 
+    /// Lays the tabs out again, which re-resolves their colours, in the appearance the tabs now draw in.
+    override package func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        needsLayout = true
+    }
+
     /// Lays the tabs out 20 pt apart and draws the underline under the selected one.
     override package func layout() {
         super.layout()
@@ -437,10 +443,15 @@ package final class ToastView: NSView {
     package let symbol = NSImageView()
     /// The label.
     package let label: NSTextField
+    /// The contrast the toast was made for, which its opaque form's colours take in every appearance.
+    private let contrast: ContrastSetting
+    /// The opaque form's 1 pt edge; none on glass.
+    private let edge: InsideEdgeLayer?
 
     /// A toast for `toast`.
     package init(_ toast: Toast, text: String, transparency: TransparencySetting, appearance: DesignAppearance) {
         self.toast = toast
+        contrast = ContrastSetting(appearance)
         label = NSTextField(labelWithString: text)
         label.font = FabricFont.font(size: 13, weight: .semibold, design: .standard)
         label.textColor = FabricColor.color(.glassLabel)
@@ -454,19 +465,18 @@ package final class ToastView: NSView {
         case .reduced:
             let opaque = NSView()
             opaque.wantsLayer = true
-            opaque.layer?.backgroundColor = FabricColor.resolved(.floatingPillOpaque, in: appearance).color.cgColor
             opaque.layer?.cornerRadius = Self.height / 2
             capsule = opaque
         }
+        edge = transparency == .reduced ? InsideEdgeLayer() : nil
         label.sizeToFit()
         let width = (Self.padding * 2 + 16 + 6 + label.frame.width).rounded(.up)
         super.init(frame: CGRect(x: 0, y: 0, width: width, height: Self.height))
         capsule.frame = bounds
-        if transparency == .reduced {
-            let edge = InsideEdgeLayer()
+        if let edge {
             capsule.layer?.addSublayer(edge)
-            edge.place(in: capsule.bounds, radius: Self.height / 2, width: 1, colour: FabricColor.resolved(.hairline, in: appearance).color.cgColor)
         }
+        applyColours(in: appearance)
         addSubview(capsule)
         let content = NSView(frame: bounds)
         symbol.frame = CGRect(x: Self.padding, y: (Self.height - 16) / 2, width: 16, height: 16)
@@ -484,6 +494,21 @@ package final class ToastView: NSView {
     /// Toasts are never decoded from archives.
     package required init?(coder: NSCoder) {
         nil
+    }
+
+    /// Re-resolves the opaque form's colours in the appearance the toast now draws in.
+    override package func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        applyColours(in: DesignAppearance(effectiveAppearance, contrast: contrast))
+    }
+
+    /// The opaque form's fill and edge in `appearance`; glass takes its own.
+    private func applyColours(in appearance: DesignAppearance) {
+        guard let edge else {
+            return
+        }
+        capsule.layer?.backgroundColor = FabricColor.resolved(.floatingPillOpaque, in: appearance).color.cgColor
+        edge.place(in: capsule.bounds, radius: Self.height / 2, width: 1, colour: FabricColor.resolved(.hairline, in: appearance).color.cgColor)
     }
 
     /// The capsule's height.

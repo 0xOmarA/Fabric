@@ -197,11 +197,16 @@ nonisolated package enum FabricColor {
     /// otherwise a dynamic colour; a value of "none" resolves to clear. With `contrast` increased the dynamic colour
     /// takes the role's increased-contrast value in every appearance, as `DesignAppearance(_:contrast:)` does: offscreen
     /// no appearance reports Increase Contrast, so a view that draws with the display options passes their contrast.
+    ///
+    /// The colour's name is the role's, with `@increasedContrast` after it for the increased form: AppKit keeps one
+    /// provider per name and an `NSTextField` hands its text back with the colour of that name, so the two forms of a
+    /// role must never share one (the standard form came back for a banner made for Increase Contrast, CR-W14-55).
     package static func color(_ role: PaintRole, contrast: ContrastSetting = .standard) -> NSColor {
         if case .fixed(let fixed) = role, let system = fixed.uniformSystemColour, system != .controlAccent {
             return system.color
         }
-        return NSColor(name: NSColor.Name(role.name)) { appearance in
+        let name = contrast == .increased ? role.name + "@increasedContrast" : role.name
+        return NSColor(name: NSColor.Name(name)) { appearance in
             resolved(role, in: DesignAppearance(appearance, contrast: contrast)).color
         }
     }

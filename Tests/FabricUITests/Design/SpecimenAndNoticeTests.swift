@@ -23,7 +23,7 @@ struct SpecimenAndNoticeTests {
         var ratios: [String: CGFloat] = [:]
         for cell in cells {
             let label = try #require(Self.descendants(of: cell.view).compactMap { $0 as? NSTextField }.first, "\(cell.state)")
-            let ink = try #require(Self.colour(Self.foreground(of: label.attributedStringValue)), "\(cell.state)")
+            let ink = try #require(Self.foreground(of: label.attributedStringValue).map { FabricColor.components(of: $0, in: appearance) }, "\(cell.state)")
             let surface = cell.background.colour(in: appearance)
             let fill = cell.view === label ? nil : cell.view.layer?.backgroundColor.flatMap(Self.colour(cg:))
             let backdrop = fill.map { $0.over(surface) } ?? surface
@@ -128,7 +128,7 @@ struct SpecimenAndNoticeTests {
 
         // Assert
         #expect(font == FabricFont.font(size: 13, weight: .semibold, design: .standard), "\(String(describing: font))")
-        #expect(colour == FabricColor.resolved(.link, in: .light).color)
+        #expect(colour.map { FabricColor.components(of: $0, in: .light) } == FabricColor.resolved(.link, in: .light))
         #expect(edit.accessibilityRole() == .link)
     }
 

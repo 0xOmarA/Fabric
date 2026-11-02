@@ -41,12 +41,14 @@ final class ClosureButtonTarget: NSObject {
     }
 }
 
-/// A label for a state's text, wrapping within `width` and not selectable.
+/// A label for a state's text, wrapping within `width` and not selectable. Its colour is the role's dynamic colour at
+/// `appearance`'s contrast, so the text resolves where it draws and again after an appearance change (3.0
+/// `rolesResolveAtDrawTime`).
 @MainActor
 func stateLabel(_ text: String, role: TextRole, colour: PaintRole, appearance: DesignAppearance, lines: Int = 0, alignment: NSTextAlignment = .center) -> NSTextField {
     let label = NSTextField(wrappingLabelWithString: text)
     var attributes = FabricFont.attributes(role)
-    attributes[.foregroundColor] = FabricColor.resolved(colour, in: appearance).color
+    attributes[.foregroundColor] = FabricColor.color(colour, contrast: ContrastSetting(appearance))
     let paragraph = (attributes[.paragraphStyle] as? NSParagraphStyle)?.mutableCopy() as? NSMutableParagraphStyle ?? NSMutableParagraphStyle()
     paragraph.alignment = alignment
     attributes[.paragraphStyle] = paragraph
@@ -68,7 +70,7 @@ func statePushButton(_ action: StateAction, size: NSControl.ControlSize, appeara
     button.controlSize = size
     if action.isDestructive {
         button.attributedTitle = NSAttributedString(
-            string: action.title, attributes: [.foregroundColor: FabricColor.resolved(.destructive, in: appearance).color])
+            string: action.title, attributes: [.foregroundColor: FabricColor.color(.fixed(.destructive), contrast: ContrastSetting(appearance))])
     }
     button.sizeToFit()
     return button
@@ -168,7 +170,7 @@ package final class ListStateView: NSView {
     /// The full form.
     package init(symbol: SymbolName, title: String, body: String, actions: [StateAction] = [], appearance: DesignAppearance) {
         let image = NSImageView(image: FabricSymbol.image(SymbolUse(symbol, MetricToken.listEmptySymbol.numbers[0])) ?? NSImage())
-        image.contentTintColor = FabricColor.resolved(.listMeta, in: appearance).color
+        image.contentTintColor = FabricColor.color(.theme(.listMeta), contrast: ContrastSetting(appearance))
         image.setAccessibilityElement(false)
         var targets: [ClosureButtonTarget] = []
         var parts: [(view: NSView, gap: CGFloat)] = [
@@ -295,7 +297,7 @@ package final class FullPageStateView: NSView {
     private init(kind: FullPageKind, headline: String, sentences: [String], actions: FullPageActions, appearance: DesignAppearance) {
         self.kind = kind
         let image = NSImageView(image: FabricSymbol.image(SymbolUse(kind.symbol, MetricToken.fullPageSymbol.numbers[0])) ?? NSImage())
-        image.contentTintColor = FabricColor.resolved(.metaText, in: appearance).color
+        image.contentTintColor = FabricColor.color(.fixed(.metaText), contrast: ContrastSetting(appearance))
         image.setAccessibilityElement(false)
         var targets: [ClosureButtonTarget] = []
         func tinted(_ action: StateAction) -> TintedPushButton {

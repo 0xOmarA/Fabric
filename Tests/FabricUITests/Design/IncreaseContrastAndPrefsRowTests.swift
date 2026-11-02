@@ -242,7 +242,8 @@ struct IncreaseContrastAndPrefsRowTests {
         #expect(abs(size.height - probe.height(forWidth: PreferencesRows.measure)) < 0.5, "\(size)")
         #expect(abs(rowHeight - size.height - 12) < 0.5, "row \(rowHeight), banner \(size.height)")
         #expect(banner.contrast == .increased && banner.buttons.map(\.title) == ["Sign In Again"])
-        #expect(titleColour == FabricColor.resolved(.bodyText, in: .highContrastLight).color, "\(String(describing: titleColour))")
+        let titleValue = titleColour.map { FabricColor.components(of: $0, in: .highContrastLight) }
+        #expect(titleValue == FabricColor.resolved(.bodyText, in: .highContrastLight), "\(String(describing: titleValue))")
     }
 
     /// `view` hosted in a borderless window that is never shown, in `appearance` and its contrast, laid out at its

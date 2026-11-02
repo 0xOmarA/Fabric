@@ -482,16 +482,16 @@ package enum GallerySamples {
             switch role.colour {
             case .role(.theme(let themed)):
                 background = themed.rawValue.hasPrefix("rail") || themed.rawValue.hasPrefix("account") ? .field : (themed == .listSelectedText ? .listSelected : .listPane)
-                attributes[.foregroundColor] = FabricColor.resolved(themed, in: appearance).color
+                attributes[.foregroundColor] = FabricColor.color(.theme(themed), contrast: ContrastSetting(appearance))
             case .role(.fixed(let fixed)):
                 background = fixed == .monogramText ? .field : .card
-                attributes[.foregroundColor] = FabricColor.resolved(fixed, in: appearance).color
+                attributes[.foregroundColor] = FabricColor.color(.fixed(fixed), contrast: ContrastSetting(appearance))
             case .glass where role == .searchField:
                 background = .field
-                attributes[.foregroundColor] = ToolbarStandIn.placeholder(in: appearance).color
+                attributes[.foregroundColor] = dynamicColour(contrast: ContrastSetting(appearance), ToolbarStandIn.placeholder(in:))
             case .glass, .system, .inherent:
                 background = .card
-                attributes[.foregroundColor] = FabricColor.resolved(.bodyText, in: appearance).color
+                attributes[.foregroundColor] = FabricColor.color(.fixed(.bodyText), contrast: ContrastSetting(appearance))
             }
             label.attributedStringValue = NSAttributedString(string: role.rawValue, attributes: attributes)
             label.sizeToFit()
@@ -507,7 +507,7 @@ package enum GallerySamples {
     private static func searchQueryCell(appearance: DesignAppearance) -> GalleryCell {
         let label = NSTextField(labelWithString: "")
         let font = FabricFont.font(size: TextRole.searchField.style.pointSize, weight: .medium, design: .standard)
-        label.attributedStringValue = NSAttributedString(string: "searchField-query", attributes: [.font: font, .foregroundColor: ToolbarStandIn.ink(in: appearance).color])
+        label.attributedStringValue = NSAttributedString(string: "searchField-query", attributes: [.font: font, .foregroundColor: dynamicColour(contrast: ContrastSetting(appearance), ToolbarStandIn.ink(in:))])
         label.sizeToFit()
         return cell("searchField-query", SpecimenFill.toolbarGlass.holder(for: label, appearance: appearance), .field)
     }
@@ -519,7 +519,7 @@ package enum GallerySamples {
         let label = NSTextField(labelWithString: "")
         let text = initials == .two ? "NH" : "N"
         label.attributedStringValue = NSAttributedString(
-            string: text, attributes: [.font: FabricFont.monogram(side: side, initials: initials), .foregroundColor: FabricColor.resolved(.monogramText, in: appearance).color])
+            string: text, attributes: [.font: FabricFont.monogram(side: side, initials: initials), .foregroundColor: FabricColor.color(.fixed(.monogramText), contrast: ContrastSetting(appearance))])
         label.sizeToFit()
         let state = initials == .two ? "monogram-two-initials" : "monogram-one-initial"
         return cell(state, SpecimenFill.monogramTile(side: side).holder(for: label, appearance: appearance), .card)
@@ -528,10 +528,10 @@ package enum GallerySamples {
     /// Every colour role as a 64 x 28 swatch over its surface.
     package static func colourCells(appearance: DesignAppearance) -> [GalleryCell] {
         let fixed = ColourRole.allCases.map { role in
-            cell(role.rawValue, Swatch(colour: FabricColor.resolved(role, in: appearance)), .card)
+            cell(role.rawValue, Swatch(role: .fixed(role), appearance: appearance), .card)
         }
         let themed = ThemeColourRole.allCases.map { role in
-            cell(role.rawValue, Swatch(colour: FabricColor.resolved(role, in: appearance)), role.rawValue.hasPrefix("list") ? .listPane : (role == .tabUnderline || role.rawValue.hasPrefix("jump") ? .card : .field))
+            cell(role.rawValue, Swatch(role: .theme(role), appearance: appearance), role.rawValue.hasPrefix("list") ? .listPane : (role == .tabUnderline || role.rawValue.hasPrefix("jump") ? .card : .field))
         }
         return fixed + themed
     }
@@ -684,13 +684,42 @@ nonisolated private enum SpecimenFill {
         } else {
             width = max(height, label.frame.width + padding * 2)
         }
-        let holder = NSView(frame: CGRect(x: 0, y: 0, width: width, height: max(height, label.frame.height)))
-        holder.wantsLayer = true
-        holder.layer?.backgroundColor = fill(in: appearance).color.cgColor
+        let fills = AppearanceValues(fill(in: .light), fill(in: .dark), fill(in: .highContrastLight), fill(in: .highContrastDark))
+        let holder = SpecimenHolder(frame: CGRect(x: 0, y: 0, width: width, height: max(height, label.frame.height)), fills: fills, appearance: appearance)
         holder.layer?.cornerRadius = radius
         label.setFrameOrigin(CGPoint(x: ((width - label.frame.width) / 2).rounded(), y: ((holder.frame.height - label.frame.height) / 2).rounded()))
         holder.addSubview(label)
         return holder
+    }
+}
+
+/// The filled shape a type specimen sits in, whose fill follows the appearance it draws in, again after every
+/// appearance change.
+@MainActor
+private final class SpecimenHolder: NSView {
+    /// The fill in each appearance.
+    let fills: AppearanceValues<SRGBValue>
+    /// The contrast of the sheet's display options.
+    let contrast: ContrastSetting
+
+    /// A holder of `frame` filled with `fills`, made on a sheet in `appearance`.
+    init(frame: CGRect, fills: AppearanceValues<SRGBValue>, appearance: DesignAppearance) {
+        self.fills = fills
+        contrast = ContrastSetting(appearance)
+        super.init(frame: frame)
+        wantsLayer = true
+        layer?.backgroundColor = fills.value(in: appearance).color.cgColor
+    }
+
+    /// Holders are never decoded from archives.
+    required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// Re-resolves the fill in the appearance the holder now draws in.
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        layer?.backgroundColor = fills.value(in: DesignAppearance(effectiveAppearance, contrast: contrast)).color.cgColor
     }
 }
 
@@ -702,27 +731,52 @@ nonisolated package struct GalleryPerson: Sendable, Hashable {
     package let name: String
 }
 
-/// A colour swatch: a rounded rectangle filled with one resolved value inside a mid-grey outline, so a value equal to
-/// the surface or a role that draws nothing in an appearance still shows where it is.
+/// A colour swatch: a rounded rectangle filled with one role's value inside a mid-grey outline, so a value equal to
+/// the surface or a role that draws nothing in an appearance still shows where it is. The fill is resolved in the
+/// appearance the swatch draws in, again after every appearance change.
 @MainActor
 private final class Swatch: NSView {
-    /// The colour.
-    let colour: SRGBValue
+    /// The role shown.
+    let role: PaintRole
+    /// The contrast of the sheet's display options.
+    let contrast: ContrastSetting
 
-    /// A swatch of `colour`.
-    init(colour: SRGBValue) {
-        self.colour = colour
+    /// A swatch of `role` on a sheet made in `appearance`.
+    init(role: PaintRole, appearance: DesignAppearance) {
+        self.role = role
+        contrast = ContrastSetting(appearance)
         super.init(frame: CGRect(x: 0, y: 0, width: 64, height: 28))
         wantsLayer = true
-        layer?.backgroundColor = colour.color.cgColor
         layer?.cornerRadius = 6
         layer?.borderWidth = 1
         layer?.borderColor = SRGBValue(hex: 0x808080).color.cgColor
+        fill(in: appearance)
     }
 
     /// Swatches are never decoded from archives.
     required init?(coder: NSCoder) {
         nil
+    }
+
+    /// Re-resolves the fill in the appearance the swatch now draws in.
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        fill(in: DesignAppearance(effectiveAppearance, contrast: contrast))
+    }
+
+    /// Fills with the role's value in `appearance`.
+    private func fill(in appearance: DesignAppearance) {
+        layer?.backgroundColor = FabricColor.resolved(role, in: appearance).color.cgColor
+    }
+}
+
+/// A colour that takes `value` of the appearance it draws in, at `contrast`: for the gallery's stand-ins of system
+/// colours, which are values of an appearance rather than roles. The four values are worked out once, here.
+@MainActor
+func dynamicColour(contrast: ContrastSetting, _ value: (DesignAppearance) -> SRGBValue) -> NSColor {
+    let values = AppearanceValues(value(.light), value(.dark), value(.highContrastLight), value(.highContrastDark))
+    return NSColor(name: nil) { appearance in
+        values.value(in: DesignAppearance(appearance, contrast: contrast)).color
     }
 }
 

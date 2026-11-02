@@ -221,13 +221,13 @@ package final class BannerCardView: NSView {
     }
 }
 
-/// Sets `label`'s text to `role` in `appearance` over its whole length, keeping its fonts and paragraph: a card made
-/// before it reaches its window (a hosted Preferences banner, a live appearance change) takes the appearance it draws
-/// in, not the one it was made with.
+/// Sets `label`'s text to `role`'s dynamic colour at `appearance`'s contrast over its whole length, keeping its fonts and
+/// paragraph: a card made before it reaches its window (a hosted Preferences banner, a live appearance change) takes
+/// the appearance it draws in, not the one it was made with.
 @MainActor
 func recolour(_ label: NSTextField, _ role: PaintRole, in appearance: DesignAppearance) {
     let text = NSMutableAttributedString(attributedString: label.attributedStringValue)
-    text.addAttribute(.foregroundColor, value: FabricColor.resolved(role, in: appearance).color, range: NSRange(location: 0, length: text.length))
+    text.addAttribute(.foregroundColor, value: FabricColor.color(role, contrast: ContrastSetting(appearance)), range: NSRange(location: 0, length: text.length))
     label.attributedStringValue = text
 }
 
@@ -457,7 +457,7 @@ package final class InlineErrorLineView: NSView {
             addSubview(retry)
         }
         glyph.image = FabricSymbol.image(SymbolUse(.exclamationmarkTriangle, 13))
-        glyph.contentTintColor = FabricColor.resolved(.metaText, in: appearance).color
+        glyph.contentTintColor = FabricColor.color(.fixed(.metaText), contrast: ContrastSetting(appearance))
         glyph.setAccessibilityElement(false)
         addSubview(glyph)
         addSubview(sentence)
