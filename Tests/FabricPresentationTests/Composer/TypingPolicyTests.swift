@@ -1,11 +1,12 @@
 import FabricPresentation
 import FabricSync
+import FabricTestTime
 import Testing
 
 /// The typing notifications rule (ES 1.8.6 rule 11, DC 12.1 `sync.typing`): a start at the first keystroke, a refresh
 /// before the server timeout the last start carried runs out, a stop at once on send or clear whenever a start was
-/// sent, and starts at most one per 4 s. Every instant is a fixed offset from one reading, so the timeline is the
-/// test's own.
+/// sent, and starts at most one per 4 s. Every instant is a fixed offset from the start of a manual clock nothing
+/// advances, so the timeline is the test's own and no real time is read.
 @Suite
 struct TypingPolicyTests {
     /// The server timeout DC sends with every start.
@@ -20,7 +21,7 @@ struct TypingPolicyTests {
     /// far apart as the server's 10 s timeout and the user never disappears from other clients while typing.
     @Test func continuousTypingIsRefreshedBeforeTheServerTimeoutRunsOut() {
         // Arrange
-        let start = ContinuousClock.now
+        let start = ManualClock().continuousInstant
         var policy = TypingPolicy()
         let offsets = (0...60).map { Duration.seconds($0) }
 
@@ -39,7 +40,7 @@ struct TypingPolicyTests {
     /// the start's spacing never holds a stop back.
     @Test func sendOrClearRightAfterTheStartAlwaysSendsTheStop() {
         // Arrange
-        let start = ContinuousClock.now
+        let start = ManualClock().continuousInstant
         let endings: [Duration] = [.zero, .seconds(1), .milliseconds(3_999)]
         var policies = endings.map { _ in TypingPolicy() }
         let starts = policies.indices.map { policies[$0].keystroke(at: start) }
@@ -55,7 +56,7 @@ struct TypingPolicyTests {
     /// A send 1 s after a refresh sends the stop at once.
     @Test func sendRightAfterARefreshSendsTheStop() {
         // Arrange
-        let start = ContinuousClock.now
+        let start = ManualClock().continuousInstant
         var policy = TypingPolicy()
         let decisions = Self.keystrokes(&policy, from: start, at: [.zero, .seconds(3), .seconds(6)])
 
@@ -70,7 +71,7 @@ struct TypingPolicyTests {
     /// Ending a composer that announced nothing, or ending twice, sends no stop.
     @Test func endingWithoutAnAnnouncedStartSendsNothing() {
         // Arrange
-        let start = ContinuousClock.now
+        let start = ManualClock().continuousInstant
         var fresh = TypingPolicy()
         var twice = TypingPolicy()
         _ = twice.keystroke(at: start)
@@ -89,7 +90,7 @@ struct TypingPolicyTests {
     /// one at 4 s announces typing.
     @Test func startAfterAStopKeepsTheSpacing() {
         // Arrange
-        let start = ContinuousClock.now
+        let start = ManualClock().continuousInstant
         var policy = TypingPolicy()
         _ = policy.keystroke(at: start)
         let stop = policy.ended(at: start + .seconds(1))

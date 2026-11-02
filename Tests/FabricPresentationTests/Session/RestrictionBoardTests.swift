@@ -55,7 +55,7 @@ struct RestrictionBoardTests {
         // Arrange
         let fixture = try await SessionFixture.signedIn()
         let board = RestrictionBoard()
-        let process = try fixture.relaunch(restrictions: board)
+        let process = try await fixture.relaunch(restrictions: board)
         await process.attach()
         _ = await process.checkCustody()
         let model = SessionModel(account: fixture.account, facts: process.facts, removal: RegistryRemoval(registry: fixture.registry))
@@ -83,7 +83,7 @@ struct RestrictionBoardTests {
         // Arrange
         let fixture = try await SessionFixture.signedIn()
         let board = RestrictionBoard()
-        let process = try fixture.relaunch(restrictions: board)
+        let process = try await fixture.relaunch(restrictions: board)
         await process.attach()
         _ = await process.checkCustody()
         try await fixture.registry.storeLock(AccountLock(reason: Self.reason), for: fixture.account)

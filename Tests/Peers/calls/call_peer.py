@@ -16,7 +16,10 @@ Two signalling transports:
   delivery (glare).
 * ``--transport matrix`` (system tests): signalling goes through matrix-nio against tuwunel. Every command of
   the nio base peer (``Tests/Peers/nio/peer.py``: ``login``, ``join``, ``start_sync``, ...) is available, and
-  ``m.call.*`` events of other users in synced rooms reach the call machine.
+  ``m.call.*`` events of other users in synced rooms reach the call machine. The peer runs here, outside the
+  shared peer host (``Tests/Peers/nio/peer_host.py``): this process builds its one ``Peer`` with its own
+  ``emit``, so the base peer's events (``room_message``, ``sync_failed``, ...) leave on this process's output,
+  each also naming the peer (``"peer"``: the ``--user``).
 
 Requests arrive on standard input, answers and events leave on standard output (ES 1.13.2), logs go to
 standard error, and the peer exits when standard input closes.
@@ -627,7 +630,9 @@ def main():
         asyncio.run(serve(CallPeer(arguments.user, PipeTransport())))
         return
     with tempfile.TemporaryDirectory(prefix="call-peer-") as scratch:
-        nio_peer = load_nio_peer_module().Peer(arguments.store or scratch)
+        # This process hosts its one nio peer itself (no peer host): the peer's events leave through this
+        # process's own output, named after the user it signals as.
+        nio_peer = load_nio_peer_module().Peer(arguments.user, arguments.store or scratch, emit)
         asyncio.run(serve(CallPeer(arguments.user, MatrixTransport(nio_peer), nio_peer)))
 
 

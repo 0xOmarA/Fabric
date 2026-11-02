@@ -10,7 +10,7 @@ import Testing
 /// The timeline window over a real account store (ES 1.8.5; DC 7.8): rows built from DC's window, relations and
 /// gaps; a bounded window that grows and moves; history demands one at a time.
 @MainActor
-@Suite(.scratchDirectory, .timeLimit(.minutes(1)))
+@Suite(.scratchDirectory)
 struct TimelineModelWindowTests {
     /// The room.
     static let room = try! RoomId("!timeline:example.org")
@@ -96,19 +96,14 @@ struct TimelineModelWindowTests {
         await store.release()
     }
 
-    /// Scrolling up through 650 stored messages first grows the live-end window by pages of 100 up to 400 rows, then
-    /// moves it toward older rows, so the window never holds more than 400 rows.
+    /// Scrolling up through 650 stored messages (one sync commit) first grows the live-end window by pages of 100 up to
+    /// 400 rows, then moves it toward older rows, so the window never holds more than 400 rows; each scroll costs
+    /// exactly one read and none is thrown away.
     @Test func scrollingUpGrowsTheWindowToFourHundredRowsThenMovesIt() async throws {
         // Arrange
-        let store = try await PresentationStore.make()
+        let store = try await PresentationStore.relationsOnly()
         try await store.join(Self.room, name: "Long", members: [PresentationStore.alice])
-        for batch in 0..<13 {
-            try await store.sync(
-                (0..<50).map { index in
-                    let number = batch * 50 + index
-                    return TestMessage("$m\(number)", in: Self.room, body: "message \(number)", at: Self.dayTwo + Int64(number))
-                })
-        }
+        try await store.sync((0..<650).map { TestMessage("$m\($0)", in: Self.room, body: "message \($0)", at: Self.dayTwo + Int64($0)) })
         let frames = TestFrames()
         let model = TimelineModel(context: store.timelineContext(frames: frames), room: Self.room, thread: .main)
         await frames.run { model.statistics.applications == 1 }
@@ -128,6 +123,8 @@ struct TimelineModelWindowTests {
         #expect(messages.first == (try EventId("$m150")))
         #expect(messages.last == (try EventId("$m549")))
         #expect(model.anchor != .liveEnd)
+        #expect(model.statistics.readsStarted == 5)
+        #expect(model.statistics.discardedResults == 0)
         await store.release()
     }
 

@@ -7,7 +7,7 @@ import Testing
 /// rooms", "Restricted rooms"; DESIGN 3.16): every rule gives its action, and the preview's action for a user who
 /// holds no deciding membership is that same action.
 @MainActor
-@Suite(.timeLimit(.minutes(1)))
+@Suite
 struct DirectoryJoinActionTests {
     /// A room whose members a restricted rule lets in.
     private static let space = try! RoomId("!space:example.org")

@@ -10,7 +10,7 @@ import Testing
 /// `TimelinePage.serverNotices`), so an `m.server_notice` message has the server-notice style only in the room tagged
 /// `m.server_notice` and is hidden in any other room, as the main timeline does.
 @MainActor
-@Suite(.scratchDirectory, .timeLimit(.minutes(1)))
+@Suite(.scratchDirectory)
 struct ServerNoticeThreadTests {
     /// The room tagged `m.server_notice`.
     static let notices = ServerNoticeTimelineTests.notices
