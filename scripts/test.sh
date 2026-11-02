@@ -350,22 +350,27 @@ repo_git() {
 # tree a temporary index (a copy of the real one, so unchanged files are not hashed again) writes after `git add -A`:
 # the content of every tracked and every untracked, unignored file, so equal content in two worktrees hashes equal and
 # a merge that reproduces a tree shares its history. Only unreferenced objects are written; the real index, HEAD and
-# every tracked file stay as they were. Fails, saying why, when REPO_ROOT is not the top of a git work tree with a
-# commit checked out.
+# every tracked file stay as they were. The copy keeps the real index's modification time: git compares a file's
+# times in whole seconds and re-reads the content of every entry not older than the index file, so a same-size
+# rewrite in the second the index was refreshed (a mutation right after a restore) is still hashed, where a copy
+# stamped later would take its unchanged stat data for unchanged content. Fails, saying why, when REPO_ROOT is not
+# the top of a git work tree with a commit checked out, or when git fails.
 tree_hash() {
-    local top index real
+    local top index real changes
     top="$(repo_git rev-parse --show-toplevel 2>/dev/null)" || { echo "test.sh: $REPO_ROOT is not in a git work tree" >&2; return 1; }
     [[ "$(cd "$top" && pwd -P)" == "$REPO_ROOT" ]] \
         || { echo "test.sh: $REPO_ROOT is not the top of its git work tree ($top is)" >&2; return 1; }
     repo_git rev-parse -q --verify 'HEAD^{commit}' >/dev/null || { echo "test.sh: $REPO_ROOT has no commit checked out" >&2; return 1; }
-    if [[ -z "$(repo_git status --porcelain=v1 --untracked-files=normal)" ]]; then
+    changes="$(repo_git status --porcelain=v1 --untracked-files=normal)" \
+        || { echo "test.sh: git status failed in $REPO_ROOT" >&2; return 1; }
+    if [[ -z "$changes" ]]; then
         repo_git rev-parse 'HEAD^{tree}'
         return
     fi
     index="$RUN_TMP/tree-index"
     real="$(repo_git rev-parse --path-format=absolute --git-path index)" || return 1
     if [[ -f "$real" ]]; then
-        cp "$real" "$index" || return 1
+        cp -p "$real" "$index" || return 1
     else
         env -u GIT_DIR -u GIT_WORK_TREE GIT_INDEX_FILE="$index" git -C "$REPO_ROOT" read-tree HEAD || return 1
     fi

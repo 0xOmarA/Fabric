@@ -99,6 +99,7 @@ struct LedgerPass {
         for room in marks.rooms {
             try self.room(room, marks: marks, in: &txn)
         }
+        try reevaluateAfterTrust(marks.trust, in: &txn)
         if marks.ignoredUsersChanged {
             try withdrawIgnoredSenders(in: &txn)
             try withdrawHiddenInvites(in: &txn)
