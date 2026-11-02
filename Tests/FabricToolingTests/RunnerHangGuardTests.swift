@@ -133,6 +133,39 @@ struct RunnerWatchdogProgressTests {
         #expect(!run.standardOutput.contains("HANG"))
     }
 
+    /// A run started with SIGALRM blocked (blocked signals pass through `exec` to everything a process starts) still
+    /// wakes its watchdog for every tick, and its `swift test` starts with that mask, no more: the watchdog keeps its
+    /// signals blocked while it works and sleeps only in `sigsuspend`, which unblocks them and sleeps in one step, so
+    /// a tick still pending when it goes to sleep wakes it. A watchdog that slept in a call a pending signal does not
+    /// end (`waitpid`), or with the mask it inherited, never sees the first tick and the run hangs; one that handed
+    /// its own mask on would leave `swift test` deaf to the SIGTERM that stops it.
+    @Test func runStartedWithTheTickBlockedWakesTheWatchdogForEveryTickAndHandsSwiftTestThatMask() throws {
+        // Arrange
+        let repository = try RunnerStandIns.make()
+        defer { try? FileManager.default.removeItem(at: repository.scratch) }
+        let ticking = try TickingSwift(in: repository, ticks: 4, progress: "testEnded", stream: .own, intervalTicks: 2)
+
+        // Act
+        let run = try Tooling.run(
+            URL(filePath: "/usr/bin/perl"),
+            arguments: ["-MPOSIX", "-e", Self.withTheTickBlocked, repository.runner.path(percentEncoded: false), "unit"],
+            environment: ticking.environment)
+        let acknowledged = try repository.lines(of: ticking.log)
+        let masks = try String(contentsOf: ticking.masks, encoding: .utf8)
+
+        // Assert
+        #expect(run.status == 0)
+        #expect(acknowledged == ["idle 0", "idle 0", "idle 0", "idle 0"])
+        #expect(masks == "ALRM\n")
+    }
+
+    /// A perl program that sets its signal mask to SIGALRM alone and runs its arguments in its place, so the runner
+    /// starts with exactly that signal blocked whatever mask the test process has.
+    static let withTheTickBlocked = #"""
+        POSIX::sigprocmask(POSIX::SIG_SETMASK(), POSIX::SigSet->new(POSIX::SIGALRM())) or die "cannot block SIGALRM: $!\n";
+        exec { $ARGV[0] } @ARGV or die "cannot run $ARGV[0]: $!\n";
+        """#
+
     /// Ticks after which no test ended fire the watchdog on exactly the interval's tick: the two before it are
     /// acknowledged and the third is not, the watchdog stopping the stand-in instead. A test that only started, an
     /// end line still missing its newline, and an end in a stream folder that existed before the watchdog started
@@ -183,14 +216,18 @@ struct NoProgress: Sendable, CustomTestStringConvertible {
 }
 
 /// The stand-in environment of a run whose `swift test` sends its watchdog's ticks itself: the tick FIFO the
-/// watchdog acknowledges every tick it does not fire on, the log of those acknowledgements, and what the stand-in
-/// appends before each tick.
+/// watchdog acknowledges every tick it does not fire on, the log of those acknowledgements, the log of the signals
+/// the stand-in started with blocked, and what the stand-in appends before each tick.
 struct TickingSwift {
     /// The runner's environment.
     let environment: [String: String]
     /// The watchdog's acknowledgements, one `idle <ticks without progress>` line per tick it did not fire on, each
     /// appended before the stand-in sent the next tick.
     let log: URL
+    /// One line per stand-in `swift test`, naming which of SIGALRM, SIGUSR1, SIGTERM, SIGINT and SIGHUP it started
+    /// with blocked (`TICK_MASK_LOG`): the watchdog blocks them while it works, and must hand `swift test` the mask
+    /// it started with instead.
+    let masks: URL
 
     /// Makes the FIFO in the repository's scratch folder; `ticks` is how many ticks the stand-in sends unless the
     /// watchdog stops it first, appending one `progress` event into `stream` before each, and `intervalTicks` the
@@ -202,8 +239,10 @@ struct TickingSwift {
             throw ToolingError.scratchSetupFailed("mkfifo: \(made.standardError)")
         }
         log = repository.scratch.appending(path: "ticks.log")
+        masks = repository.scratch.appending(path: "masks.log")
         environment = repository.environment.merging([
             "FABRIC_WATCHDOG_TICKS": fifo.path(percentEncoded: false), "TICK_LOG": log.path(percentEncoded: false),
+            "TICK_MASK_LOG": masks.path(percentEncoded: false),
             "FAKE_SWIFT_TICKS": String(ticks), "FAKE_SWIFT_TICK_PROGRESS": progress,
             "FAKE_SWIFT_TICK_STREAM": stream.rawValue, "FABRIC_WATCHDOG_SECONDS": String(intervalTicks),
             "FABRIC_WATCHDOG_GRACE_SECONDS": "86400",

@@ -45,7 +45,9 @@ import Foundation
 /// for good opening the FIFO `FAKE_SWIFT_HANG_BLOCK`, which nothing ever writes.
 ///
 /// With `FAKE_SWIFT_TICKS` set to a count, `swift test` drives its watchdog's ticks (the watchdog's
-/// `FABRIC_WATCHDOG_TICKS` FIFO): before each tick it appends one event of the kind `FAKE_SWIFT_TICK_PROGRESS` to a
+/// `FABRIC_WATCHDOG_TICKS` FIFO): it first appends to `TICK_MASK_LOG` one line naming which of SIGALRM, SIGUSR1,
+/// SIGTERM, SIGINT and SIGHUP it started with blocked (`ALRM`, `USR1`, ... separated by spaces; an empty line for
+/// none), the mask the watchdog handed on to it; before each tick it appends one event of the kind `FAKE_SWIFT_TICK_PROGRESS` to a
 /// per-bundle stream, sends its parent watchdog `SIGALRM`, reads the watchdog's acknowledgement line from the FIFO
 /// (opened once, after the first tick, as the watchdog opens its end at its first acknowledgement) and appends it to
 /// `TICK_LOG`, then carries on as an ordinary `swift test`. On the tick the watchdog fires on no line comes: the
@@ -211,6 +213,8 @@ struct RunnerStandIns {
                 mkdir -p "$TMPDIR/swiftpm-test-output-earlier"
             fi
             if [[ "$1" == test && -n "${FAKE_SWIFT_TICKS-}" ]]; then
+                perl -MPOSIX -e 'my $mask = POSIX::SigSet->new; POSIX::sigprocmask(POSIX::SIG_BLOCK(), undef, $mask) or exit 1; print join(" ", grep { $mask->ismember(POSIX->can("SIG$_")->()) } qw(ALRM USR1 TERM INT HUP)), "\\n"' \\
+                    >> "$TICK_MASK_LOG"
                 folder="$TMPDIR/swiftpm-test-output-.standin"
                 [[ "$FAKE_SWIFT_TICK_STREAM" == earlier ]] && folder="$TMPDIR/swiftpm-test-output-earlier"
                 mkdir -p "$folder"

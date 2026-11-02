@@ -4824,15 +4824,23 @@ one fault-proxy profile.
    each test process in a process group of its own), SIGKILL to what is left
    after `FABRIC_WATCHDOG_GRACE_SECONDS` (10), writes `<run>/hang-<label>.json`
    (interval, last signal, process count, journal) and exits 124; SIGUSR1 to
-   the watchdog fires it at once. The runner's own tests replace the
+   the watchdog fires it at once. It never misses a signal: it keeps SIGALRM,
+   SIGUSR1, SIGTERM, SIGINT, SIGHUP and SIGCHLD blocked while it works and
+   sleeps only in `sigsuspend`, which unblocks them and sleeps in one step, so
+   a signal that comes after it last read its flags is held until that sleep
+   and wakes it (perl runs handlers only between statements, so a sleep in
+   `waitpid` could begin just after a signal and never see it); its handlers
+   only set flags, SIGCHLD wakes it to reap `swift test`, and `swift test`
+   starts with the mask the watchdog inherited. The runner's own tests replace the
    one-second alarm with ticks they send (`FABRIC_WATCHDOG_TICKS`, a FIFO on
    which the watchdog acknowledges every tick it does not fire on with the
    number of ticks no test ended in; on the tick it fires on it writes nothing
    and stops the tree, so a test sees only what was written before the
    watchdog decided), so they check that progress restarts the count, that it
-   fires on exactly the interval's tick, and that only a complete end line in
-   a stream folder that appeared after the start counts, without waiting on a
-   clock. The harness journals every wait to
+   fires on exactly the interval's tick, that only a complete end line in
+   a stream folder that appeared after the start counts, and that a run
+   started with SIGALRM blocked still wakes the watchdog for every tick and
+   hands `swift test` that mask, without waiting on a clock. The harness journals every wait to
    `<run>/waits-<label>.jsonl` (`FABRIC_PENDING_WAITS`; one line when a wait
    begins, with its process, test and words, one when it ends; every test
    process of the call appends to that one file with `O_APPEND`, so no

@@ -971,6 +971,14 @@ ADMIT_SERIAL_REPETITIONS=3
 # the stand-in reads every acknowledgement from one stream: a FIFO opened anew per tick would let a reader attach to
 # the previous writer before it closed and read an end of file instead of its line. The interval then counts those
 # ticks, so a test drives the watchdog through any number of them without waiting on a clock.
+# The watchdog never misses a signal: it keeps SIGALRM, SIGUSR1, SIGTERM, SIGINT, SIGHUP and SIGCHLD blocked while it
+# works, and each turn it reaps its child if it ended (waitpid WNOHANG), acts on the flags its handlers set, then
+# sleeps in sigsuspend, which unblocks those signals and sleeps in one step. A signal that comes at any moment after it
+# last read its flags (a stand-in's next tick sent the moment it read its acknowledgement among them) is held until
+# that sleep and ends it at once; perl runs its handlers only between statements, so a sleep in waitpid with the
+# signals open could start just after one arrived and never see it. The handlers only set flags; SIGCHLD wakes the
+# watchdog to reap swift test. The signals are unblocked during the sleep whatever mask the watchdog inherited, and
+# its child starts with that inherited mask, so swift test takes SIGTERM as before.
 # SwiftPM starts each test process in a process group of its own, so the watchdog signals the process tree under its
 # child (from `ps`), not a group. A SIGTERM, SIGINT or SIGHUP to the watchdog (a cancelled run) goes on to that tree.
 WATCHDOG_SECONDS="${FABRIC_WATCHDOG_SECONDS:-300}"
@@ -1017,11 +1025,19 @@ sub tree {
     return @all;
 }
 sub status_of { my ($wait) = @_; return POSIX::WIFSIGNALED($wait) ? 128 + POSIX::WTERMSIG($wait) : POSIX::WEXITSTATUS($wait); }
-my (%flag, $waiting);
-for my $signal (qw(ALRM USR1 TERM INT HUP)) { $SIG{$signal} = sub { $flag{$signal} = 1; die "woke\n" if $waiting; }; }
+my %flag;
+for my $signal (qw(ALRM USR1 TERM INT HUP CHLD)) { $SIG{$signal} = sub { $flag{$signal} = 1; }; }
+my @own = (POSIX::SIGALRM(), POSIX::SIGUSR1(), POSIX::SIGTERM(), POSIX::SIGINT(), POSIX::SIGHUP(), POSIX::SIGCHLD());
+my ($inherited, $asleep) = (POSIX::SigSet->new, POSIX::SigSet->new);
+POSIX::sigprocmask(POSIX::SIG_BLOCK(), POSIX::SigSet->new(@own), $inherited) or die "watchdog: cannot block its signals: $!\n";
+POSIX::sigprocmask(POSIX::SIG_BLOCK(), undef, $asleep) or die "watchdog: cannot read its signal mask: $!\n";
+$asleep->delset($_) for @own;
 my $child = fork();
 die "watchdog: cannot fork: $!\n" unless defined $child;
-if ($child == 0) { exec { $command[0] } @command or do { print STDERR "watchdog: cannot run $command[0]: $!\n"; POSIX::_exit(127); }; }
+if ($child == 0) {
+    POSIX::sigprocmask(POSIX::SIG_SETMASK(), $inherited) or do { print STDERR "watchdog: cannot restore the signal mask: $!\n"; POSIX::_exit(127); };
+    exec { $command[0] } @command or do { print STDERR "watchdog: cannot run $command[0]: $!\n"; POSIX::_exit(127); };
+}
 my $ticks = $ENV{FABRIC_WATCHDOG_TICKS} // "";
 my $acknowledgements;
 sub acknowledge {
@@ -1036,9 +1052,8 @@ sub acknowledge {
 my $idle = 0;
 alarm 1 unless length $ticks;
 while (1) {
-    my $reaped = eval { $waiting = 1; die "woke\n" if %flag; my $done = waitpid($child, 0); $waiting = 0; $done; };
-    $waiting = 0;
-    if (defined $reaped && $reaped == $child) { alarm 0; exit status_of($?); }
+    if (waitpid($child, POSIX::WNOHANG()) == $child) { alarm 0; exit status_of($?); }
+    delete $flag{CHLD};
     for my $signal (grep { $flag{$_} } qw(TERM INT HUP)) { delete $flag{$signal}; kill $signal, tree($child); }
     if (delete $flag{ALRM}) {
         $idle = ended_since_last_look() > 0 ? 0 : $idle + 1;
@@ -1046,6 +1061,7 @@ while (1) {
         if (!length $ticks) { alarm 1; } elsif (!$flag{USR1}) { acknowledge($idle); }
     }
     last if $flag{USR1};
+    POSIX::sigsuspend($asleep);
 }
 alarm 0;
 my @tree = tree($child);
