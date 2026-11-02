@@ -68,16 +68,24 @@ package enum TextLayoutEngine {
             SpanGeometry.blockDecorations(of: layout.typeset.frames, width: layout.width, metrics: layout.metrics)
             + SpanGeometry.inlineDecorations(of: spans, glyphs: glyphs, boundaries: layout.boundaries, metrics: layout.metrics)
         let objects = spans.compactMap { span -> InlineObjectText? in
-            guard case .inlineImage(let image, _) = span.kind else {
+            switch span.kind {
+            case .inlineImage(let image, _):
+                return InlineObjectText(offset: span.range.lowerBound, alt: image.alt)
+            case .maths(let maths):
+                guard case .typeset = maths.presentation else {
+                    return nil
+                }
+                return InlineObjectText(offset: span.range.lowerBound, alt: maths.source)
+            case .link, .mention, .spoiler, .disclosure, .inlineCode, .highlight, .strikethrough:
                 return nil
             }
-            return InlineObjectText(offset: span.range.lowerBound, alt: image.alt)
         }
         return PreparedText(
             lines: lines, size: LayoutSize(width: layout.width, height: layout.typeset.height),
             interactiveRegions: SpanGeometry.regions(of: spans, glyphs: glyphs, boundaries: layout.boundaries),
             decorations: decorations, attributedString: layout.attributed, boundaries: layout.boundaries, glyphs: glyphs,
-            objects: objects)
+            objects: objects,
+            maths: SpanGeometry.maths(of: spans, glyphs: glyphs, boundaries: layout.boundaries, metrics: layout.metrics))
     }
 }
 

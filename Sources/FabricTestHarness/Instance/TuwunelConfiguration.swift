@@ -199,10 +199,21 @@ package struct TuwunelConfiguration: Sendable, Equatable {
         }
     }
 
-    /// Media limits. tuwunel refuses to start with a request limit below 10 MiB (federation needs room), so a
-    /// smaller one is refused here with a clear reason instead of a ten second startup timeout.
+    /// Refuses `configuration` when tuwunel would refuse to start with it, before a start spends a slot, a run folder
+    /// or a launch on it.
+    static func checkStartable(_ configuration: ServerConfiguration) throws(HarnessFailure) {
+        _ = try mediaLines(for: configuration.media)
+    }
+
+    /// Media limits.
     private func mediaLines() throws(HarnessFailure) -> [String] {
-        switch configuration.media {
+        try Self.mediaLines(for: configuration.media)
+    }
+
+    /// The lines of `media`. tuwunel refuses to start with a request limit below 10 MiB (federation needs room), so
+    /// a smaller one is refused here with a clear reason instead of a server that exits while it starts.
+    private static func mediaLines(for media: MediaPolicy) throws(HarnessFailure) -> [String] {
+        switch media {
         case .serverDefaults:
             return []
         case .uploadLimit(let bytes):
