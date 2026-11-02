@@ -68,7 +68,7 @@ struct MediaTransfer {
             plaintext = nil
             file = staged.stagedFile(in: context.staging)
         case .plaintext:
-            let decrypted = try PlaintextUpload.decrypt(staged, from: context.staging, into: context.temporary)
+            let decrypted = try PlaintextUpload.decrypt(staged, from: context.staging, into: context.temporary, census: context.census)
             plaintext = decrypted
             file = decrypted.file
         case .undecided:

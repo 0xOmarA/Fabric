@@ -1,3 +1,4 @@
+internal import FabricCore
 internal import FabricCrypto
 internal import FabricJSON
 import Foundation
@@ -12,24 +13,27 @@ struct FileAttachmentSink: AttachmentSink {
     let url: URL
     /// The open handle.
     private let handle: FileHandle
+    /// Counts the handle in the census's `files.open` (backbone 6.4) until the sink's last copy goes.
+    private let open: LiveToken
 
-    /// A sink over the existing, empty file at `url`.
-    init(url: URL) throws(MediaStorageFailure) {
+    /// A sink over the existing, empty file at `url`, counted in `census`.
+    init(url: URL, census: ResourceCensus = .standalone()) throws(MediaStorageFailure) {
         do {
             handle = try FileHandle(forWritingTo: url)
         } catch {
             throw MediaStorageFailure(fileError: error)
         }
         self.url = url
+        open = census.counter(CensusName("files.open")).token()
     }
 
-    /// A sink over a new file at `url` with mode `0600`.
-    static func create(at url: URL) throws(MediaStorageFailure) -> FileAttachmentSink {
+    /// A sink over a new file at `url` with mode `0600`, counted in `census`.
+    static func create(at url: URL, census: ResourceCensus = .standalone()) throws(MediaStorageFailure) -> FileAttachmentSink {
         guard FileManager.default.createFile(atPath: url.path(percentEncoded: false), contents: nil, attributes: [.posixPermissions: 0o600])
         else {
             throw .probe(url.deletingLastPathComponent())
         }
-        return try FileAttachmentSink(url: url)
+        return try FileAttachmentSink(url: url, census: census)
     }
 
     /// Appends bytes.

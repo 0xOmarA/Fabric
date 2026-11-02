@@ -30,7 +30,7 @@ package actor RequestCoordinator {
     /// Concurrency slots.
     let slots = RateClassGate()
     /// Exchanges in flight.
-    let inFlight = InFlightTable()
+    let inFlight: InFlightTable
     /// Wakes admission waits: a tracked wait (backbone 3.7), raced against a gate's deadline by `OpenedClock.wait`.
     let signal = WakeSignal()
     /// Connectivity change subscribers.
@@ -40,7 +40,11 @@ package actor RequestCoordinator {
     /// Per-operation pauses.
     var pauses = RateLimitGate()
     /// Remembered failures of keyed reads.
-    var negativeCache = NegativeCache()
+    var negativeCache: NegativeCache
+    /// Requests parked at an admission gate now (`net.admissionWaiters`, backbone 6.4).
+    let admissionWaiters: LiveCounter
+    /// Deadline watches running now, one per exchange being waited for (`net.deadlineWatches`, backbone 6.4).
+    let deadlineWatches: LiveCounter
     /// Reachability per homeserver.
     var connectivityModel = ConnectivityModel()
     /// The path and the epoch debounce.
@@ -57,7 +61,11 @@ package actor RequestCoordinator {
     /// A coordinator over `configuration`.
     package init(configuration: CoordinatorConfiguration) {
         self.configuration = configuration
-        clock = OpenedClock.continuous(of: configuration.time)
+        clock = OpenedClock.continuous(of: configuration.time).counted(in: configuration.census)
+        inFlight = InFlightTable(census: configuration.census)
+        negativeCache = NegativeCache(census: configuration.census)
+        admissionWaiters = configuration.census.counter(CensusName("net.admissionWaiters"))
+        deadlineWatches = configuration.census.counter(CensusName("net.deadlineWatches"))
         breakers = RemoteServerBreakers(clock: clock)
         progress = TransferProgressBoard(clock: clock)
     }

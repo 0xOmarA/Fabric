@@ -20,13 +20,19 @@ enum PresentedSnapshot {
     /// The rows each query reads.
     static let pageSize: Int64 = 256
 
-    /// `L` compared with `delivered`, the identifiers of first presents keyed under `prefix`.
+    /// `L` compared with `delivered`, the identifiers of first presents keyed under `prefix`. The rows of the page held
+    /// count in `census`'s `notify.liveScanRows` (backbone 6.4, a count of rows in a held-amount meter): one page at most,
+    /// whatever `L` holds. Each page replaces the one before in the meter, and the last is released when `page` goes
+    /// with the scan (`HeldAmount` releases in its deinit, also when a query throws).
     static func scan(
-        _ delivered: DeliveredList, list: DeliveredListMode, build: BuildStamp, under prefix: String, in snapshot: borrowing ReadTransaction
+        _ delivered: DeliveredList, list: DeliveredListMode, build: BuildStamp, under prefix: String, in snapshot: borrowing ReadTransaction,
+        census: ResourceCensus = .standalone()
     ) throws(StoreFailure) -> LiveSummary {
+        let page = HeldAmount(in: census.heldBytes(CensusName("notify.liveScanRows")))
         var scan = LiveScan(delivered: delivered, list: list)
         var live = try snapshot.query(LivePage.first, Parameters(build.bytes, pageSize))
         while true {
+            page.holds(live.count)
             for row in live {
                 scan.consumeLive(row)
             }
@@ -35,30 +41,33 @@ enum PresentedSnapshot {
             }
             live = try snapshot.query(LiveNextPage.after, Parameters(build.bytes, last.identifier.rawValue, pageSize))
         }
-        try consumePendingRows(into: &scan, build: build, under: prefix, in: snapshot)
+        try consumePendingRows(into: &scan, build: build, under: prefix, in: snapshot, page: page)
         return scan.finish()
     }
 
     /// The pending first presents a new reconciler instance inherits (PN 1.3.5), keyed under `prefix`, in pass order.
     /// Only the pending rows are read: the delivered rows, which a pass compares with the delivered list, play no part
     /// in what is inherited, and during a large catch-up they are tens of thousands that a new owner would otherwise
-    /// read before it owns (backbone 9.1 handover).
+    /// read before it owns (backbone 9.1 handover). Its pages count in `notify.liveScanRows` as `scan`'s do.
     static func inheritedFirstPresents(
-        list: DeliveredListMode, build: BuildStamp, under prefix: String, in snapshot: borrowing ReadTransaction
+        list: DeliveredListMode, build: BuildStamp, under prefix: String, in snapshot: borrowing ReadTransaction,
+        census: ResourceCensus = .standalone()
     ) throws(StoreFailure) -> [FirstPresent] {
         var scan = LiveScan(delivered: .empty, list: list)
-        try consumePendingRows(into: &scan, build: build, under: prefix, in: snapshot)
+        let page = HeldAmount(in: census.heldBytes(CensusName("notify.liveScanRows")))
+        try consumePendingRows(into: &scan, build: build, under: prefix, in: snapshot, page: page)
         return scan.finish().firstPresents
     }
 
     /// Feeds `scan` every pending row, ring lane first, each lane in decision order through
     /// `notify_presented_pending`, a page at a time.
     private static func consumePendingRows(
-        into scan: inout LiveScan, build: BuildStamp, under prefix: String, in snapshot: borrowing ReadTransaction
+        into scan: inout LiveScan, build: BuildStamp, under prefix: String, in snapshot: borrowing ReadTransaction, page: HeldAmount
     ) throws(StoreFailure) {
         for lane in [PresentLane.ringing, .messages] {
             var pending = try snapshot.query(PendingPage.first, Parameters(build.bytes, lane, pageSize))
             while true {
+                page.holds(pending.count)
                 for row in pending {
                     scan.consumePending(row, lane: lane, under: prefix)
                 }

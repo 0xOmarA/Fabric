@@ -18,7 +18,8 @@ import Foundation
 /// `FAKE_SWIFT_CONTENTION_STATUS` when set; each `swift test` call also records, in
 /// `eventFieldsLog`, the value it was given for `SWT_EXPERIMENTAL_EVENT_STREAM_FIELDS_ENABLED` (`unset` without one),
 /// and in `widthLog` the one for `SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH`. `scripts/lint.sh` exits with
-/// `FAKE_LINT_STATUS` (default 0). For the
+/// `FAKE_LINT_STATUS` (default 0), or, when called with `--rules L6` (the runner's second lint, after its build), with
+/// `FAKE_LINT_L6_STATUS` when that is set. For the
 /// platform suite, `scripts/bundle-test-driver.sh` records each call in `bundleLog` and prints a bundle path, and
 /// `open` starts `fake-driver --channel <folder>` instead of a bundle. Like the real driver it skips requests written
 /// before it started and writes a `hello` status from `FAKE_DRIVER_ACCESSIBILITY`, `FAKE_DRIVER_JOURNAL` (the
@@ -156,6 +157,8 @@ struct RunnerStandIns {
         for name in ["test.sh", "test-report.py", "test-classes.txt", "test-budgets.txt"] {
             try FileManager.default.copyItem(at: Tooling.script(name), to: scripts.appending(path: name))
         }
+        try FileManager.default.createDirectory(at: scripts.appending(path: "lib"), withIntermediateDirectories: true)
+        try FileManager.default.copyItem(at: Tooling.script("lib/swift-flags.sh"), to: scripts.appending(path: "lib/swift-flags.sh"))
         let verdicts = scripts.appending(path: "test-verdicts.txt")
         try "# Deleted test IDs of the throwaway repository.\n".write(to: verdicts, atomically: true, encoding: .utf8)
         let swiftLog = scratch.appending(path: "swift.log")
@@ -175,7 +178,9 @@ struct RunnerStandIns {
             if [ $# -gt 0 ]; then printf '%s\\t%s\\n' "${FABRIC_SCRATCH_PATH-unset}" "$*"; else echo "${FABRIC_SCRATCH_PATH-unset}"; fi \\
                 >> "$LINT_LOG"
             \(recordEnvironment("lint"))
-            exit "${FAKE_LINT_STATUS:-0}"
+            status="${FAKE_LINT_STATUS:-0}"
+            case " $* " in *" --rules L6 "*) status="${FAKE_LINT_L6_STATUS:-$status}" ;; esac
+            exit "$status"
             """,
             to: scripts.appending(path: "lint.sh"))
         try writeExecutable("#!/bin/sh\nexit 0\n", to: scripts.appending(path: "fetch-webrtc.sh"))

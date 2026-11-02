@@ -52,6 +52,40 @@ struct CrashMatrixTests {
         #expect(scenario.recoveries == 9)
     }
 
+    /// A matrix that selects two point names, or the positions of the first commit's two boundaries and the probe
+    /// point after it, kills only there, once and twice, with the cases a full matrix judges at those boundaries,
+    /// whether it kills a run per boundary or images one run; its report still lists every boundary the operation
+    /// reached, the unselected ones included (CR-W13-76).
+    @Test(arguments: [CrashSurvivingState.outsideTheRoot, .underTheRoot])
+    func selectedMatrixKillsOnlyTheSelectedBoundariesAndStillListsEveryBoundary(surviving: CrashSurvivingState) async throws {
+        // Arrange
+        let scenario = ProbeWrites(labels: ["a", "b"], recovery: .writesWhatIsMissing, surviving: surviving)
+        let oracle: @Sendable (CrashMatrixCase, [String]) -> [String] = { _, labels in Self.exactlyOnce(["a", "b"], labels) }
+
+        // Act
+        let named = try await CrashMatrix.run(scenario: scenario, killing: .named(["store.afterCommit", "probe.afterWrite"]), oracle: oracle)
+        let positioned = try await CrashMatrix.run(scenario: scenario, killing: .positions(1..<4), oracle: oracle)
+
+        // Assert
+        #expect(named.findings.map(\.description) == [])
+        #expect(positioned.findings.map(\.description) == [])
+        #expect(named.boundaries.count == 7)
+        #expect(positioned.boundaries.count == 7)
+        #expect(named.cases.map(\.description) == [
+            "uninterrupted",
+            "killed at store.afterCommit#1", "killed at store.afterCommit#1, then in recovery at store.afterCommit#1",
+            "killed at probe.afterWrite(1)#1",
+            "killed at store.afterCommit#2",
+            "killed at probe.afterWrite(2)#2",
+        ])
+        #expect(positioned.cases.map(\.description) == [
+            "uninterrupted",
+            "killed at store.beforeCommit#1", "killed at store.beforeCommit#1, then in recovery at store.beforeCommit#1",
+            "killed at store.afterCommit#1", "killed at store.afterCommit#1, then in recovery at store.afterCommit#1",
+            "killed at probe.afterWrite(1)#1",
+        ])
+    }
+
     /// A recovery that writes every label again duplicates whatever the operation committed: the oracle's violation
     /// is reported for exactly the cases whose operation committed something before it died.
     @Test func recoveryThatRepeatsCommittedWritesFailsWhereSomethingWasCommitted() async throws {

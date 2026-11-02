@@ -40,7 +40,7 @@ package final class ThreadListModel: Observable {
     /// Observation bookkeeping.
     private let registrar = ObservationRegistrar()
     /// The server thread-list fetch and the fetches of missing roots.
-    private let tasks = ModelTasks()
+    private let tasks: ModelTasks
     /// The threads shown.
     private var storedThreads: ThreadListContent = .loading
     /// How the server thread-list fetch stands.
@@ -53,6 +53,7 @@ package final class ThreadListModel: Observable {
         room: RoomId, own: OwnDevice, reader: any SnapshotReading, feed: ChangeFeed, scheduler: any FrameScheduling, formatter: TimeFormatter,
         history: any ThreadHistoryRequesting, events: any EventFetching
     ) {
+        tasks = ModelTasks(census: feed.census)
         self.room = room
         self.events = events
         query = LiveQuery(

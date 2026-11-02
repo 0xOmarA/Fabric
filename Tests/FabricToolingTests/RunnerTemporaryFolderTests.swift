@@ -8,7 +8,8 @@ import Testing
 /// run's start.
 @Suite(.scratchDirectory)
 struct RunnerTemporaryFolderTests {
-    /// Every tool the run starts (in `all`: lint, the build, the bin-path query and the nine `swift test` calls)
+    /// Every tool the run starts (in `all`: lint without L6, the build, the bin-path query, lint's L6 on the build's
+    /// symbol graphs and the nine `swift test` calls)
     /// sees the same existing run folder inside the throwaway repository and inherits the run folder's lock, and the
     /// folder is gone once the run ended.
     @Test func runnerGivesEveryToolATemporaryFolderOfItsRunInsideTheRepositoryAndDeletesIt() throws {
@@ -23,7 +24,7 @@ struct RunnerTemporaryFolderTests {
 
         // Assert
         #expect(result.status == 0)
-        #expect(calls.map { $0.first ?? "" } == ["lint"] + Array(repeating: "swift", count: 11))
+        #expect(calls.map { $0.first ?? "" } == ["lint", "swift", "swift", "lint"] + Array(repeating: "swift", count: 9))
         #expect(calls.allSatisfy { $0.count == 5 && $0[3] == "present" && $0[4] == "inherited" })
         let runFolders = Set(calls.compactMap { $0.count == 5 ? URL(filePath: $0[1]).deletingLastPathComponent().path() : nil })
         #expect(runFolders.count == 1)

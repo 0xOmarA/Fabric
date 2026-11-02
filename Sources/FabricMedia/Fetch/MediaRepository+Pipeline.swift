@@ -157,7 +157,7 @@ extension MediaRepository {
                 try FileManager.default.copyItem(at: staged.file.url, to: temporary)
                 imported = try await cache.importFile(temporary, as: key.digest, pool: order.pool, content: .ciphertext)
             case .plain:
-                try Self.decrypt(staged, into: temporary)
+                try Self.decrypt(staged, into: temporary, census: dependencies.census)
                 imported = try await cache.importFile(temporary, as: key.digest, pool: order.pool, content: .plainBytes)
             }
         } catch {
@@ -181,7 +181,8 @@ extension MediaRepository {
         }
         defer { gate.leave() }
         do {
-            let plaintext = try await AttachmentReader.plaintext(of: order.media, use: .decodeImage, area: dependencies.temporary)
+            let plaintext = try await AttachmentReader.plaintext(
+                of: order.media, use: .decodeImage, area: dependencies.temporary, census: dependencies.census)
             defer { plaintext.close() }
             let result = try await Self.decoded(plaintext, target: order.target)
             await decoded.insert(result.reference, cost: result.cost, for: entry)
@@ -216,13 +217,14 @@ extension MediaRepository {
         }
     }
 
-    /// Decrypts staged ciphertext into `destination` (plain media Fabric sent to an unencrypted room).
-    private static func decrypt(_ staged: StagedCiphertext, into destination: URL) throws(MediaFailure) {
+    /// Decrypts staged ciphertext into `destination` (plain media Fabric sent to an unencrypted room), counting the open
+    /// file and the chunks held in the repository's `census`.
+    private static func decrypt(_ staged: StagedCiphertext, into destination: URL, census: ResourceCensus) throws(MediaFailure) {
         let source: FileByteSource
         let sink: FileAttachmentSink
         do {
             source = try FileByteSource(url: staged.file.url)
-            sink = try FileAttachmentSink.create(at: destination)
+            sink = try FileAttachmentSink.create(at: destination, census: census)
         } catch let failure as MediaStorageFailure {
             throw .storage(failure)
         } catch {
@@ -230,7 +232,7 @@ extension MediaRepository {
         }
         let verdict: AttachmentVerdict<FileAttachmentSink>
         do {
-            verdict = try AttachmentCipher.decrypt(source: source, encryption: staged.encryption, into: sink)
+            verdict = try AttachmentCipher.decrypt(source: source, encryption: staged.encryption, into: sink, census: census)
         } catch {
             try? FileManager.default.removeItem(at: destination)
             throw .decryptionFailed(.cipher)
