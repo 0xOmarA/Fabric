@@ -46,8 +46,9 @@ import Foundation
 ///
 /// With `FAKE_SWIFT_TICKS` set to a count, `swift test` drives its watchdog's ticks (the watchdog's
 /// `FABRIC_WATCHDOG_TICKS` FIFO): before each tick it appends one event of the kind `FAKE_SWIFT_TICK_PROGRESS` to a
-/// per-bundle stream, sends its parent watchdog `SIGALRM`, reads the watchdog's acknowledgement from the FIFO and
-/// appends it to `TICK_LOG`, then carries on as an ordinary `swift test`. `FAKE_SWIFT_TICK_STREAM` says where the
+/// per-bundle stream, sends its parent watchdog `SIGALRM`, reads the watchdog's acknowledgement line from the FIFO
+/// (opened once, after the first tick, as the watchdog opens its end at the first tick) and appends it to
+/// `TICK_LOG`, then carries on as an ordinary `swift test`. `FAKE_SWIFT_TICK_STREAM` says where the
 /// events go: `own`, a `swiftpm-test-output-*` folder it makes; `unterminated`, the same without a line's newline;
 /// `earlier`, a folder the run's `swift build` made, so it existed before the watchdog started.
 struct RunnerStandIns {
@@ -217,9 +218,11 @@ struct RunnerStandIns {
                     printf '{"kind":"event","payload":{"instant":{"absolute":%s},"kind":"%s","messages":[]},"version":"6.4.0"}%s' \
                         "$tick" "$FAKE_SWIFT_TICK_PROGRESS" "$end" >> "$folder/event-stream-0-RecorderAlphaTests.jsonl"
                     kill -ALRM "$PPID"
-                    read -r acknowledgement < "$FABRIC_WATCHDOG_TICKS"
+                    [[ "$tick" == 1 ]] && exec 3< "$FABRIC_WATCHDOG_TICKS"
+                    read -r acknowledgement <&3
                     echo "$acknowledgement" >> "$TICK_LOG"
                 done
+                exec 3<&-
             fi
             if [[ "$1" == test && -n "${FAKE_SWIFT_HANGS-}" ]]; then
                 echo "$$" >> "$HANG_LOG"

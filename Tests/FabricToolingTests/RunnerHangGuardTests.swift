@@ -113,7 +113,7 @@ struct RunnerWatchdogProgressTests {
     /// however many more ticks than its interval pass: each tick finds progress and starts the count again, and the
     /// run ends on its own and passes.
     @Test(arguments: ["testEnded", "testCaseEnded"])
-    func testEndingBeforeEveryTickKeepsTheWatchdogQuietPastItsInterval(kind: String) throws {
+    func endedTestBeforeEveryTickKeepsTheWatchdogQuietPastItsInterval(kind: String) throws {
         // Arrange
         let repository = try RunnerStandIns.make()
         defer { try? FileManager.default.removeItem(at: repository.scratch) }

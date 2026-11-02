@@ -962,9 +962,12 @@ ADMIT_SERIAL_REPETITIONS=3
 # process's own stream (SwiftPM's `swiftpm-test-output-*/event-stream-<n>-<bundle>.jsonl` folders in TMPDIR that
 # appeared after the start) or in STREAM; a one-second SIGALRM tick reads the complete lines appended since the last
 # tick. With FABRIC_WATCHDOG_TICKS naming a FIFO (the runner's own tests only) there is no one-second alarm: each tick
-# is a SIGALRM the test's stand-in sends, and the watchdog acknowledges it by writing `idle <ticks without progress>`
-# to the FIFO, which the stand-in reads before its next tick, since signals sent back to back coalesce. The interval
-# then counts those ticks, so a test drives the watchdog through any number of them without waiting on a clock.
+# is a SIGALRM the test's stand-in sends, and the watchdog acknowledges it with a line `idle <ticks without progress>`
+# on the FIFO, which the stand-in reads before its next tick, since signals sent back to back coalesce. The watchdog
+# opens the FIFO once, at the first tick, and keeps it open, so the stand-in reads every acknowledgement from one
+# stream: a FIFO opened anew per tick would let a reader attach to the previous writer before it closed and read an
+# end of file instead of its line. The interval then counts those ticks, so a test drives the watchdog through any
+# number of them without waiting on a clock.
 # SwiftPM starts each test process in a process group of its own, so the watchdog signals the process tree under its
 # child (from `ps`), not a group. A SIGTERM, SIGINT or SIGHUP to the watchdog (a cancelled run) goes on to that tree.
 WATCHDOG_SECONDS="${FABRIC_WATCHDOG_SECONDS:-300}"
@@ -978,6 +981,7 @@ WATCHDOG_GRACE_SECONDS="${FABRIC_WATCHDOG_GRACE_SECONDS:-10}"
 WATCHDOG='
 use strict;
 use warnings;
+use IO::Handle ();
 use JSON::PP ();
 use POSIX ();
 my ($interval, $grace, $tmp, $stream, $hang, $separator, @command) = @ARGV;
@@ -1016,7 +1020,16 @@ my $child = fork();
 die "watchdog: cannot fork: $!\n" unless defined $child;
 if ($child == 0) { exec { $command[0] } @command or do { print STDERR "watchdog: cannot run $command[0]: $!\n"; POSIX::_exit(127); }; }
 my $ticks = $ENV{FABRIC_WATCHDOG_TICKS} // "";
-sub acknowledge { my ($idle) = @_; open(my $fh, ">", $ticks) or die "watchdog: cannot open $ticks: $!\n"; print $fh "idle $idle\n"; close($fh); }
+my $acknowledgements;
+sub acknowledge {
+    my ($idle) = @_;
+    unless ($acknowledgements) {
+        open($acknowledgements, ">", $ticks) or die "watchdog: cannot open $ticks: $!\n";
+        $acknowledgements->autoflush(1);
+    }
+    local $SIG{PIPE} = "IGNORE";
+    print $acknowledgements "idle $idle\n";
+}
 my $idle = 0;
 alarm 1 unless length $ticks;
 while (1) {
