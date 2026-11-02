@@ -9,6 +9,15 @@ package enum PreferencesRows {
     package static let measure: CGFloat = 496
 }
 
+/// The display options' contrast the rows draw Fabric's own colours in.
+extension EnvironmentValues {
+    /// Under Increase Contrast every custom role of the rows takes its increased-contrast value (2.9.9): the list
+    /// card's, example card's and key cap's edges and the section hairline the increased-contrast `hairline` (3.24).
+    /// A Settings window under the system's setting already resolves in a high-contrast appearance; offscreen no
+    /// appearance reports it, so the render harness sets this from its display options.
+    @Entry package var fabricContrast: ContrastSetting = .standard
+}
+
 /// A section (C69): the title in 15/20 Bold, an optional description 4 pt under it in 13/18 `metaText`, 12 pt to the
 /// first control. A section whose every row is absent is absent with its title and hairline: pass no rows and it
 /// draws nothing (`emptySectionsLeaveNoHeadingOrHairline`).
@@ -48,12 +57,18 @@ package struct PrefsSection<Content: View>: View {
 
 /// The 1 pt `hairline` across the measure between sections, with 24 pt above and below.
 package struct PrefsSectionDivider: View {
+    /// The display options' contrast.
+    @Environment(\.fabricContrast) private var contrast
+
     /// A divider.
     package init() {}
 
+    /// The space above and below the hairline (C69).
+    package static let spacing: CGFloat = 24
+
     /// The hairline.
     package var body: some View {
-        Rectangle().fill(Color(nsColor: FabricColor.color(.hairline))).frame(height: 1).padding(.vertical, 24)
+        Rectangle().fill(Color(nsColor: FabricColor.color(.fixed(.hairline), contrast: contrast))).frame(height: 1).padding(.vertical, Self.spacing)
             .frame(maxWidth: PreferencesRows.measure)
     }
 }
@@ -66,6 +81,8 @@ package struct PrefsText: View {
     let role: TextRole
     /// The colour role.
     let colour: PaintRole
+    /// The display options' contrast.
+    @Environment(\.fabricContrast) private var contrast
 
     /// Text in `role` and `colour`.
     package init(_ text: String, role: TextRole, colour: PaintRole) {
@@ -79,7 +96,7 @@ package struct PrefsText: View {
         let style = role.style
         let font = FabricFont.font(role)
         let extra = max(0, (style.lineHeight() ?? font.ascender - font.descender + font.leading) - (font.ascender - font.descender + font.leading))
-        Text(text).font(Font(font)).foregroundStyle(Color(nsColor: FabricColor.color(colour))).lineSpacing(extra)
+        Text(text).font(Font(font)).foregroundStyle(Color(nsColor: FabricColor.color(colour, contrast: contrast))).lineSpacing(extra)
             .fixedSize(horizontal: false, vertical: true)
     }
 }
@@ -347,6 +364,8 @@ package struct PrefsListCard<Row: View>: View {
     let add: PrefsButton?
     /// One row's view.
     let row: (String) -> Row
+    /// The display options' contrast.
+    @Environment(\.fabricContrast) private var contrast
 
     /// A list card.
     package init(rows: [String], empty: String, removal: PrefsRowRemoval? = nil, add: PrefsButton? = nil, @ViewBuilder row: @escaping (String) -> Row) {
@@ -399,15 +418,20 @@ package struct PrefsListCard<Row: View>: View {
                     .padding(.leading, 12).padding(.trailing, removal == nil ? 12 : 6)
                     .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
                     if index < rows.count - 1 {
-                        Rectangle().fill(Color(nsColor: FabricColor.color(.hairline))).frame(height: 1).padding(.leading, 12)
+                        Rectangle().fill(colour(.hairline)).frame(height: 1).padding(.leading, 12)
                     }
                 }
             }
         }
         .frame(maxWidth: PreferencesRows.measure)
-        .background(Color(nsColor: FabricColor.color(.cardBackground)))
+        .background(colour(.cardBackground))
         .clipShape(RoundedRectangle(cornerRadius: FabricMetric[.bannerRadius], style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: FabricMetric[.bannerRadius], style: .continuous).strokeBorder(Color(nsColor: FabricColor.color(.hairline)), lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: FabricMetric[.bannerRadius], style: .continuous).strokeBorder(colour(.hairline), lineWidth: 1))
+    }
+
+    /// `role` in the display options' contrast.
+    private func colour(_ role: ColourRole) -> Color {
+        Color(nsColor: FabricColor.color(.fixed(role), contrast: contrast))
     }
 
     /// A row's remove button: the glyph centred on its 24 pt target, always visible.
@@ -415,7 +439,7 @@ package struct PrefsListCard<Row: View>: View {
         let label = removal.label(title)
         return Button { removal.action(title) } label: {
             Image(nsImage: FabricSymbol.image(Self.removeSymbol) ?? NSImage()).renderingMode(.template)
-                .foregroundStyle(Color(nsColor: FabricColor.color(.metaText)))
+                .foregroundStyle(colour(.metaText))
                 .frame(width: Self.removeTarget, height: Self.removeTarget).contentShape(Rectangle())
         }
         .buttonStyle(.plain).help(label).accessibilityLabel(label)
@@ -446,6 +470,8 @@ package struct PrefsQuietLink: View {
 package struct PrefsKeyCap: View {
     /// The key's name.
     let key: String
+    /// The display options' contrast.
+    @Environment(\.fabricContrast) private var contrast
 
     /// A key cap.
     package init(_ key: String) {
@@ -455,8 +481,13 @@ package struct PrefsKeyCap: View {
     /// The cap.
     package var body: some View {
         Text(key).font(Font(FabricFont.font(size: 12, weight: .regular, design: .standard)))
-            .foregroundStyle(Color(nsColor: FabricColor.color(.bodyText))).padding(.horizontal, 4).padding(.vertical, 1)
-            .background(RoundedRectangle(cornerRadius: 4).fill(Color(nsColor: FabricColor.color(.reactionFill))))
-            .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(Color(nsColor: FabricColor.color(.hairline)), lineWidth: 1))
+            .foregroundStyle(colour(.bodyText)).padding(.horizontal, 4).padding(.vertical, 1)
+            .background(RoundedRectangle(cornerRadius: 4).fill(colour(.reactionFill)))
+            .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(colour(.hairline), lineWidth: 1))
+    }
+
+    /// `role` in the display options' contrast.
+    private func colour(_ role: ColourRole) -> Color {
+        Color(nsColor: FabricColor.color(.fixed(role), contrast: contrast))
     }
 }

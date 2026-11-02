@@ -301,7 +301,7 @@ package final class FullPageStateView: NSView {
         func tinted(_ action: StateAction) -> TintedPushButton {
             let target = ClosureButtonTarget(action.perform)
             targets.append(target)
-            let button = TintedPushButton(title: action.title, size: .large, bezelRole: .primaryGreen)
+            let button = TintedPushButton(title: action.title, size: .large, bezelRole: .primaryGreen, contrast: ContrastSetting(appearance))
             button.target = target
             button.action = #selector(ClosureButtonTarget.run(_:))
             button.keyEquivalent = "\r"
@@ -453,6 +453,33 @@ nonisolated package enum SkeletonShape: Sendable, Hashable {
     }
 }
 
+/// How a skeleton's shapes fade down the area it fills (3.31.2).
+nonisolated package enum SkeletonFade: Sendable, Hashable, CaseIterable {
+    /// Every shape at the role's full value: the list rows, the space tiles and the cards of search and the details
+    /// sheet.
+    case none
+    /// The transcript's rows fade toward the bottom (`states/077`): a shape's opacity falls in a straight line from 1
+    /// at the top of the area to `towardBottomFloor` at its bottom, by the shape's top edge.
+    case towardBottom
+
+    /// The opacity at the bottom of a fading area.
+    package static let towardBottomFloor: Float = 0.25
+
+    /// The opacity of a shape whose top is `top` points down an area `height` tall.
+    package func opacity(top: CGFloat, height: CGFloat) -> Float {
+        switch self {
+        case .none:
+            return 1
+        case .towardBottom:
+            guard height > 0 else {
+                return 1
+            }
+            let fraction = Float(min(max(top / height, 0), 1))
+            return 1 - (1 - Self.towardBottomFloor) * fraction
+        }
+    }
+}
+
 /// A skeleton (C38): blocks and bars from a shape list, static (no shimmer, no pulse, no animation of any kind), one
 /// accessibility element labelled "Loading" with nothing inside it exposed. Surfaces give the shapes.
 package final class SkeletonView: NSView {
@@ -460,11 +487,21 @@ package final class SkeletonView: NSView {
     package let shapes: [SkeletonShape]
     /// The surface.
     package let surface: SkeletonSurface
+    /// How the shapes fade down the view.
+    package let fade: SkeletonFade
+    /// The display options' contrast: the surface's role takes its increased-contrast value under Increase Contrast
+    /// (`skeleton` 10 percent, `listSkeleton` 12, `railSkeleton` 24 and 16; 2.9.9).
+    package let contrast: ContrastSetting
 
     /// A skeleton of `shapes` on `surface`.
-    package init(shapes: [SkeletonShape], surface: SkeletonSurface, label: String = L10n.designLoading(), frame: CGRect) {
+    package init(
+        shapes: [SkeletonShape], surface: SkeletonSurface, fade: SkeletonFade = .none, contrast: ContrastSetting = .standard, label: String = L10n.designLoading(),
+        frame: CGRect
+    ) {
         self.shapes = shapes
         self.surface = surface
+        self.fade = fade
+        self.contrast = contrast
         super.init(frame: frame)
         wantsLayer = true
         for shape in shapes {
@@ -474,6 +511,7 @@ package final class SkeletonView: NSView {
             layer.frame = shape.frame
             layer.cornerRadius = shape.radius
             layer.cornerCurve = .continuous
+            layer.opacity = fade.opacity(top: shape.frame.minY, height: frame.height)
         }
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
@@ -502,9 +540,9 @@ package final class SkeletonView: NSView {
         layer?.sublayers ?? []
     }
 
-    /// Fills every shape with the surface's role.
+    /// Fills every shape with the surface's role in the current appearance and contrast.
     private func applyColours() {
-        let colour = FabricColor.resolved(surface.role, in: DesignAppearance(effectiveAppearance)).color.cgColor
+        let colour = FabricColor.resolved(surface.role, in: DesignAppearance(effectiveAppearance, contrast: contrast)).color.cgColor
         for layer in shapeLayers {
             layer.backgroundColor = colour
         }
@@ -545,6 +583,42 @@ package final class SkeletonView: NSView {
 
     /// The glyph column's end to the name's leading edge (C34: the column ends at 34, the name starts at 42).
     private static let nameGap: CGFloat = 8
+
+    /// The transcript's skeleton (3.31.2, 3.8.1, `states/077`): `count` rows, each a 32 pt block at C28's radius at the
+    /// message margin (x 20) and 8 pt bars 10 pt apart from the text column (x 68, C40's: the margin, the 36 pt avatar
+    /// column and 12 pt), three bars of 210, 420 and 560 pt on the even rows and two of 210 and 420 on the odd ones,
+    /// rows 20 pt apart. The view draws it with `SkeletonFade.towardBottom`.
+    package static func transcriptRows(count: Int) -> [SkeletonShape] {
+        let bar = MetricToken.skeleton.numbers[0], barGap = MetricToken.skeleton.numbers[1]
+        let margin = FabricMetric[.messageMargin]
+        let textX = margin + transcriptAvatarColumn + FabricMetric[.avatarToText]
+        var shapes: [SkeletonShape] = []
+        var y: CGFloat = 0
+        for row in 0..<max(0, count) {
+            let widths = row.isMultiple(of: 2) ? transcriptBarWidths : Array(transcriptBarWidths.prefix(2))
+            shapes.append(.block(origin: CGPoint(x: margin, y: y), side: transcriptBlock))
+            for (index, width) in widths.enumerated() {
+                shapes.append(.bar(origin: CGPoint(x: textX, y: y + CGFloat(index) * (bar + barGap)), width: width))
+            }
+            let barsHeight = CGFloat(widths.count) * bar + CGFloat(widths.count - 1) * barGap
+            y += max(transcriptBlock, barsHeight) + transcriptRowGap
+        }
+        return shapes
+    }
+
+    /// The transcript skeleton's block side (3.31.2).
+    package static let transcriptBlock: CGFloat = 32
+    /// The transcript skeleton's bar widths, top to bottom (3.31.2: 210, 420 and 560 pt).
+    package static let transcriptBarWidths: [CGFloat] = [210, 420, 560]
+    /// The gap between transcript skeleton rows.
+    package static let transcriptRowGap: CGFloat = 20
+    /// C40's avatar column, which the text column follows whatever the block's side.
+    private static let transcriptAvatarColumn: CGFloat = 36
+
+    /// The height `transcriptRows(count:)` fills.
+    package static func transcriptHeight(count: Int) -> CGFloat {
+        transcriptRows(count: count).map(\.frame.maxY).max() ?? 0
+    }
 
     /// The standard skeleton rows of a list or a transcript: a block and two bars per row, rows 10 pt apart.
     package static func rows(count: Int, block: CGFloat, width: CGFloat, leading: CGFloat = 16) -> [SkeletonShape] {

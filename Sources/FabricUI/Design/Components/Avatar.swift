@@ -275,11 +275,15 @@ package final class AvatarView: NSView {
     private let presence = CAShapeLayer()
     /// The corner badge.
     private let badge = CALayer()
+    /// The display options' contrast: the presence mark and the seal take their increased-contrast values under
+    /// Increase Contrast (2.6.5, 2.6.10, 2.9.9).
+    package let contrast: ContrastSetting
 
     /// An avatar of `side` on `surface`.
-    package init(side: CGFloat, surface: AvatarSurface) {
+    package init(side: CGFloat, surface: AvatarSurface, contrast: ContrastSetting = .standard) {
         self.side = side
         self.surface = surface
+        self.contrast = contrast
         super.init(frame: CGRect(x: 0, y: 0, width: side, height: side))
         wantsLayer = true
         layer?.masksToBounds = false
@@ -363,7 +367,7 @@ package final class AvatarView: NSView {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         defer { CATransaction.commit() }
-        let appearance = DesignAppearance(effectiveAppearance)
+        let appearance = DesignAppearance(effectiveAppearance, contrast: contrast)
         tile.frame = bounds
         tile.cornerRadius = cornerRadius
         tile.contents = Self.image(of: content, side: side, locale: locale)
@@ -513,11 +517,15 @@ package final class CountTileView: NSView {
     private let edge = InsideEdgeLayer()
     /// The list size, which sets the tile and its type.
     package let listSize: ListSize
+    /// The display options' contrast: the fill, the edge (30 percent light, 50 dark) and the digits take their
+    /// increased-contrast values under Increase Contrast (2.6.5, 2.9.9).
+    package let contrast: ContrastSetting
 
     /// A tile at `listSize` showing `count` other members.
-    package init(count: Int, listSize: ListSize = .medium) {
+    package init(count: Int, listSize: ListSize = .medium, contrast: ContrastSetting = .standard) {
         self.count = count
         self.listSize = listSize
+        self.contrast = contrast
         let side = FabricMetric.listRowAvatar(listSize)
         super.init(frame: CGRect(x: 0, y: 0, width: side, height: side))
         wantsLayer = true
@@ -563,9 +571,9 @@ package final class CountTileView: NSView {
         applyColours()
     }
 
-    /// The fill, edge and digits in the current appearance.
+    /// The fill, edge and digits in the current appearance and contrast.
     private func applyColours() {
-        let appearance = DesignAppearance(effectiveAppearance)
+        let appearance = DesignAppearance(effectiveAppearance, contrast: contrast)
         layer?.backgroundColor = FabricColor.resolved(.listTile, in: appearance).color.cgColor
         edge.place(
             in: bounds, radius: FabricMetric.avatarRadius(side: bounds.width), width: 1,

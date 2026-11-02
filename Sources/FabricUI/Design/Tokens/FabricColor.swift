@@ -194,13 +194,15 @@ nonisolated package enum FabricColor {
     }
 
     /// The colour of `role`: the AppKit colour itself for a role that is one system colour in all four appearances,
-    /// otherwise a dynamic colour; a value of "none" resolves to clear.
-    package static func color(_ role: PaintRole) -> NSColor {
+    /// otherwise a dynamic colour; a value of "none" resolves to clear. With `contrast` increased the dynamic colour
+    /// takes the role's increased-contrast value in every appearance, as `DesignAppearance(_:contrast:)` does: offscreen
+    /// no appearance reports Increase Contrast, so a view that draws with the display options passes their contrast.
+    package static func color(_ role: PaintRole, contrast: ContrastSetting = .standard) -> NSColor {
         if case .fixed(let fixed) = role, let system = fixed.uniformSystemColour, system != .controlAccent {
             return system.color
         }
         return NSColor(name: NSColor.Name(role.name)) { appearance in
-            resolved(role, in: DesignAppearance(appearance)).color
+            resolved(role, in: DesignAppearance(appearance, contrast: contrast)).color
         }
     }
 

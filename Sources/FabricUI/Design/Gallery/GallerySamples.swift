@@ -42,8 +42,11 @@ package enum GallerySamples {
         return "!design:example.org"
     }
 
-    /// The avatar cells.
-    package static func avatarCells() -> [GalleryCell] {
+    /// The avatar cells, in the display options' contrast.
+    package static func avatarCells(options: DisplayOptions) -> [GalleryCell] {
+        func avatar(side: CGFloat, content: AvatarContent, on background: GalleryBackground) -> AvatarView {
+            Self.avatar(side: side, content: content, on: background, contrast: options.contrast)
+        }
         var cells: [GalleryCell] = []
         for (index, side) in avatarSides.enumerated() {
             cells.append(cell("size-\(Int(side))", avatar(side: side, content: person(index), on: .card), .card))
@@ -81,13 +84,13 @@ package enum GallerySamples {
     /// The avatar group sheet's states.
     package static let avatarGroupStates = ["stack-36", "stack-24", "count-tile-3", "count-tile-12", "facepile-1", "facepile-3", "facepile-5"]
 
-    /// The avatar group cells.
-    package static func avatarGroupCells() -> [GalleryCell] {
+    /// The avatar group cells, in the display options' contrast.
+    package static func avatarGroupCells(options: DisplayOptions) -> [GalleryCell] {
         [
             cell("stack-36", MemberStackView(side: 36, surface: .card, first: person(0), second: person(1)), .card),
             cell("stack-24", MemberStackView(side: 24, surface: .card, first: person(3), second: person(4)), .card),
-            cell("count-tile-3", CountTileView(count: 3), .listPane),
-            cell("count-tile-12", CountTileView(count: 12), .listPane),
+            cell("count-tile-3", CountTileView(count: 3, contrast: options.contrast), .listPane),
+            cell("count-tile-12", CountTileView(count: 12, contrast: options.contrast), .listPane),
             cell("facepile-1", FacepileView(members: [person(0)]), .card),
             cell("facepile-3", FacepileView(members: (0..<3).map(person)), .card),
             cell("facepile-5", FacepileView(members: (0..<5).map(person)), .card),
@@ -107,14 +110,21 @@ package enum GallerySamples {
 
     /// The mark cells.
     package static func markCells(options: DisplayOptions) -> [GalleryCell] {
+        let contrast = options.contrast
+        func pill(_ style: CountPillStyle, _ count: Int, mention: Bool = false) -> CountPillView {
+            CountPillView(style: style, count: count, isMention: mention, contrast: contrast)
+        }
+        func typing(_ role: PaintRole = .theme(.listMeta), motion: MotionSetting = .standard) -> TypingDotsView {
+            TypingDotsView(role: role, motion: motion, contrast: contrast)
+        }
         var cells: [GalleryCell] = [
-            cell("pill-1", CountPillView(style: .list(.unselected), count: 1), .listPane),
-            cell("pill-12", CountPillView(style: .list(.unselected), count: 12), .listPane),
-            cell("pill-99+", CountPillView(style: .list(.unselected), count: 140), .listPane),
-            cell("mention-3", CountPillView(style: .list(.unselected), count: 3, isMention: true), .listPane),
-            cell("selected-pill-4", CountPillView(style: .list(.selected), count: 4), .listSelected),
-            cell("rail-badge-7", CountPillView(style: .rail, count: 7), .field),
-            cell("icon-only-mention", CountPillView(style: .iconOnly(.unselected), count: 1, isMention: true), .listPane),
+            cell("pill-1", pill(.list(.unselected), 1), .listPane),
+            cell("pill-12", pill(.list(.unselected), 12), .listPane),
+            cell("pill-99+", pill(.list(.unselected), 140), .listPane),
+            cell("mention-3", pill(.list(.unselected), 3, mention: true), .listPane),
+            cell("selected-pill-4", pill(.list(.selected), 4), .listSelected),
+            cell("rail-badge-7", pill(.rail, 7), .field),
+            cell("icon-only-mention", pill(.iconOnly(.unselected), 1, mention: true), .listPane),
         ]
         for kind in DotKind.allCases {
             let background: GalleryBackground = switch kind {
@@ -124,28 +134,28 @@ package enum GallerySamples {
             case .list(_, .selected): .listSelected
             case .list(_, .selectedInactive): .listSelectedInactive
             }
-            cells.append(cell("dot-\(kind.name)", UnreadDotView(kind: kind, contrast: options.contrast), background))
+            cells.append(cell("dot-\(kind.name)", UnreadDotView(kind: kind, contrast: contrast), background))
         }
-        cells.append(cell("typing", TypingDotsView(motion: .standard), .listPane))
-        cells.append(cell("typing-reduce-motion", TypingDotsView(motion: .reduced), .listPane))
+        cells.append(cell("typing", typing(), .listPane))
+        cells.append(cell("typing-reduce-motion", typing(motion: .reduced), .listPane))
         cells.append(cell("hollow-increase-contrast", UnreadDotView(kind: .list(.hollow, on: .unselected), contrast: .increased), .listPane))
-        cells.append(cell("selected-inactive-pill", CountPillView(style: .list(.selectedInactive), count: 4), .listSelectedInactive))
+        cells.append(cell("selected-inactive-pill", pill(.list(.selectedInactive), 4), .listSelectedInactive))
         cells += [
-            cell("hover-pill-12", CountPillView(style: .list(.unselected), count: 12), .listHover),
-            cell("hover-mention-3", CountPillView(style: .list(.unselected), count: 3, isMention: true), .listHover),
-            cell("hover-icon-only-mention", CountPillView(style: .iconOnly(.unselected), count: 1, isMention: true), .listHover),
+            cell("hover-pill-12", pill(.list(.unselected), 12), .listHover),
+            cell("hover-mention-3", pill(.list(.unselected), 3, mention: true), .listHover),
+            cell("hover-icon-only-mention", pill(.iconOnly(.unselected), 1, mention: true), .listHover),
         ]
         cells += ListDot.allCases.map { dot in
-            cell("hover-dot-\(dot)", UnreadDotView(kind: .list(dot, on: .unselected), contrast: options.contrast), .listHover)
+            cell("hover-dot-\(dot)", UnreadDotView(kind: .list(dot, on: .unselected), contrast: contrast), .listHover)
         }
         cells += [
-            cell("hover-typing", TypingDotsView(motion: .standard), .listHover),
-            cell("selected-mention-3", CountPillView(style: .list(.selected), count: 3, isMention: true), .listSelected),
-            cell("selected-icon-only-mention", CountPillView(style: .iconOnly(.selected), count: 1, isMention: true), .listSelected),
-            cell("selected-typing", TypingDotsView(role: .theme(.listSelectedText), motion: .standard), .listSelected),
-            cell("selected-inactive-mention-3", CountPillView(style: .list(.selectedInactive), count: 3, isMention: true), .listSelectedInactive),
-            cell("selected-inactive-icon-only-mention", CountPillView(style: .iconOnly(.selectedInactive), count: 1, isMention: true), .listSelectedInactive),
-            cell("selected-inactive-typing", TypingDotsView(role: .theme(.listSelectedInactiveText), motion: .standard), .listSelectedInactive),
+            cell("hover-typing", typing(), .listHover),
+            cell("selected-mention-3", pill(.list(.selected), 3, mention: true), .listSelected),
+            cell("selected-icon-only-mention", pill(.iconOnly(.selected), 1, mention: true), .listSelected),
+            cell("selected-typing", typing(.theme(.listSelectedText)), .listSelected),
+            cell("selected-inactive-mention-3", pill(.list(.selectedInactive), 3, mention: true), .listSelectedInactive),
+            cell("selected-inactive-icon-only-mention", pill(.iconOnly(.selectedInactive), 1, mention: true), .listSelectedInactive),
+            cell("selected-inactive-typing", typing(.theme(.listSelectedInactiveText)), .listSelectedInactive),
         ]
         return cells
     }
@@ -247,8 +257,8 @@ package enum GallerySamples {
         "list-no-mentions", "list-locked", "full-locked", "full-locked-support", "full-store", "skeleton-card", "skeleton-list", "skeleton-rail",
     ]
 
-    /// The state cells.
-    package static func stateCells(appearance: DesignAppearance) -> [GalleryCell] {
+    /// The state cells; the skeletons in the display options' contrast.
+    package static func stateCells(appearance: DesignAppearance, options: DisplayOptions) -> [GalleryCell] {
         func sized(_ view: NSView, _ size: CGSize) -> NSView {
             view.setFrameSize(size)
             view.layoutSubtreeIfNeeded()
@@ -269,10 +279,21 @@ package enum GallerySamples {
             cell("full-locked", sized(FullPageStateView.lockedAccount(server: "example.org", userID: "@noor:example.org", reason: nil, contactSupport: nil, appearance: appearance), page), .card),
             cell("full-locked-support", sized(FullPageStateView.lockedAccount(server: "example.org", userID: "@noor:example.org", reason: "Too many failed sign-ins.", contactSupport: {}, appearance: appearance), page), .card),
             cell("full-store", sized(FullPageStateView.storeCannotOpen(sentence: BannerCopy.text(of: damaged.banner), actions: damagedActions, appearance: appearance), page), .card),
-            cell("skeleton-card", SkeletonView(shapes: SkeletonView.rows(count: 3, block: 36, width: 300), surface: .card, label: "Loading", frame: CGRect(x: 0, y: 0, width: 300, height: 170)), .card),
-            cell("skeleton-list", SkeletonView(shapes: SkeletonView.listRows(paneWidth: list.width), surface: .listPane, label: "Loading", frame: CGRect(x: 0, y: 0, width: list.width, height: FabricMetric.listRowPitch(.medium) * 8)), .listPane),
-            cell("skeleton-rail", SkeletonView(shapes: SkeletonView.railTiles, surface: .field, label: "Loading", frame: CGRect(x: 0, y: 0, width: MetricToken.railTile.numbers[0], height: MetricToken.railSpacePitch.numbers[0] + MetricToken.railTile.numbers[0])), .field),
+            cell("skeleton-card", transcriptSkeleton(contrast: options.contrast), .card),
+            cell("skeleton-list", SkeletonView(shapes: SkeletonView.listRows(paneWidth: list.width), surface: .listPane, contrast: options.contrast, label: "Loading", frame: CGRect(x: 0, y: 0, width: list.width, height: FabricMetric.listRowPitch(.medium) * 8)), .listPane),
+            cell("skeleton-rail", SkeletonView(shapes: SkeletonView.railTiles, surface: .field, contrast: options.contrast, label: "Loading", frame: CGRect(x: 0, y: 0, width: MetricToken.railTile.numbers[0], height: MetricToken.railSpacePitch.numbers[0] + MetricToken.railTile.numbers[0])), .field),
         ]
+    }
+
+    /// The conversation card's skeleton (3.31.2, `states/077`): four of the transcript's rows, fading toward the bottom,
+    /// across the card from the message margin to 20 pt past the longest bar.
+    private static func transcriptSkeleton(contrast: ContrastSetting) -> SkeletonView {
+        let rows = 4
+        let shapes = SkeletonView.transcriptRows(count: rows)
+        let width = (shapes.map(\.frame.maxX).max() ?? 0) + FabricMetric[.messageMargin]
+        return SkeletonView(
+            shapes: shapes, surface: .card, fade: .towardBottom, contrast: contrast, label: "Loading",
+            frame: CGRect(x: 0, y: 0, width: width, height: SkeletonView.transcriptHeight(count: rows)))
     }
 
     /// The local notice cells.
@@ -312,10 +333,10 @@ package enum GallerySamples {
             header.setFrameSize(NSSize(width: 520, height: header.contentHeight + 8))
             cells.append(cell(name, header, .card))
         }
-        let tabs = SheetTabsView(titles: ["About", "Members", "Settings"], selected: 1)
+        let tabs = SheetTabsView(titles: ["About", "Members", "Settings"], selected: 1, contrast: options.contrast)
         tabs.layoutSubtreeIfNeeded()
         cells.append(cell("tabs", tabs, .card))
-        let notKey = SheetTabsView(titles: ["About", "Members", "Settings"], selected: 1)
+        let notKey = SheetTabsView(titles: ["About", "Members", "Settings"], selected: 1, contrast: options.contrast)
         notKey.keyState = .notKey
         notKey.layoutSubtreeIfNeeded()
         cells.append(cell("tabs-not-key", notKey, .card))
@@ -329,24 +350,45 @@ package enum GallerySamples {
         return cells
     }
 
-    /// The Preferences rows sheet's states.
-    package static let preferencesStates = ["section", "checkbox", "checkbox-dependent-off", "checkbox-dependent-on", "pop-up", "value", "status-line", "list-card-empty", "list-card", "quiet-link", "key-cap"]
+    /// The Preferences rows sheet's states: two sections with the hairline between them, then every row kind of C69.
+    package static let preferencesStates = [
+        "sections", "checkbox", "checkbox-dependent-off", "checkbox-dependent-on", "radio-group", "pop-up", "field", "field-error", "value",
+        "button-row", "slider-and-example", "status-line", "banner", "list-card-empty", "list-card", "quiet-link", "key-cap",
+    ]
 
-    /// The Preferences rows, hosted.
-    package static func preferencesCells() -> [GalleryCell] {
+    /// The Preferences rows, hosted at the measure in the display options' contrast.
+    package static func preferencesCells(options: DisplayOptions) -> [GalleryCell] {
         func hosted<V: View>(_ name: String, _ view: V) -> GalleryCell {
-            let host = NSHostingView(rootView: view.padding(8).frame(width: PreferencesRows.measure, alignment: .leading))
+            let host = NSHostingView(
+                rootView: view.frame(width: PreferencesRows.measure, alignment: .leading).padding(8).environment(\.fabricContrast, options.contrast))
             host.setFrameSize(host.fittingSize)
             return cell(name, host, .card)
         }
         return [
-            hosted("section", PrefsSection("Notifications", description: "Choose what Fabric tells you about.") { PrefsValueRow("Account", value: "@noor:example.org") }),
+            hosted("sections", twoSections),
             hosted("checkbox", PrefsCheckboxRow("Show a preview of the message", help: "Shown in banners and Notification Center.", isOn: .constant(true))),
             hosted("checkbox-dependent-off", dependentPair(parent: .off)),
             hosted("checkbox-dependent-on", dependentPair(parent: .on)),
+            hosted(
+                "radio-group",
+                PrefsRadioGroup(
+                    "Conversation list", options: [PrefsRadioOption("Compact"), PrefsRadioOption("Standard", help: "Shows a preview of the latest message under each name.")],
+                    selection: .constant(0))),
             hosted("pop-up", PrefsPopUpRow("Text size", items: ["Small", "Default", "Large"], selection: .constant(1), help: "Applies to messages and the composer.")),
+            hosted("field", PrefsFieldRow("Display name", value: .constant("Noor Haddad"), notes: PrefsFieldNotes(help: "Shown to people in your conversations."))),
+            hosted("field-error", PrefsFieldRow("Display name", value: .constant(""), notes: PrefsFieldNotes(error: "Enter a display name."))),
             hosted("value", PrefsValueRow("Homeserver", value: "example.org")),
+            hosted("button-row", PrefsButtonRow([PrefsButton("Export Keys…") {}, PrefsButton("Import Keys…") {}])),
+            hosted("slider-and-example", textSizeRow),
             hosted("status-line", PrefsStatusLine("Key backup is on.", button: PrefsButton("Manage…") {})),
+            hosted(
+                "banner",
+                PrefsSection("Account") {
+                    PrefsBannerRow(
+                        kind: .warning, text: BannerText(title: "Your session ended", body: "Sign in again to change these settings."),
+                        action: StateAction(title: "Sign In Again") {})
+                    PrefsValueRow("Account", value: "@noor:example.org")
+                }),
             hosted("list-card-empty", PrefsListCard(rows: [], empty: "You haven't blocked anyone.") { Text($0) }),
             hosted(
                 "list-card",
@@ -357,6 +399,26 @@ package enum GallerySamples {
             hosted("quiet-link", PrefsQuietLink("Edit") {}),
             hosted("key-cap", HStack { PrefsText("Press", role: .prefsHelp, colour: .fixed(.metaText)); PrefsKeyCap("⌘K") }),
         ]
+    }
+
+    /// Two sections with C69's hairline between them, 24 pt above and below it.
+    private static var twoSections: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            PrefsSection("Notifications", description: "Choose what Fabric tells you about.") {
+                PrefsCheckboxRow("Show a preview of the message", isOn: .constant(true))
+            }
+            PrefsSectionDivider()
+            PrefsSection("Privacy") { PrefsValueRow("Account", value: "@noor:example.org") }
+        }
+    }
+
+    /// 3.24's text size: the section, the slider on the middle step and the example card with a stand-in of C40's
+    /// message row at that step (5.7: C40 is W14.5's).
+    private static var textSizeRow: some View {
+        PrefsSection("Text size", description: "Message text in conversations and threads.") {
+            PrefsSliderRow("Text size", scale: .constant(.standard), valueDescription: { "\(Int($0.bodyPointSize)) points" })
+            PrefsExampleCard("Here's an example:") { ExampleMessageRow(scale: .standard) }
+        }
     }
 
     /// A parent checkbox row with its dependent row under it, the parent `parent`: off, the dependent row is disabled
@@ -500,9 +562,9 @@ package enum GallerySamples {
     /// The desktop stand-in's grey, between the light and dark field and card values.
     package static let desktopColour = SRGBValue(hex: 0x8E8E93)
 
-    /// An avatar of `side` showing `content` on `background`'s surface.
-    private static func avatar(side: CGFloat, content: AvatarContent, on background: GalleryBackground) -> AvatarView {
-        let view = AvatarView(side: side, surface: background.avatarSurface)
+    /// An avatar of `side` showing `content` on `background`'s surface in `contrast`.
+    private static func avatar(side: CGFloat, content: AvatarContent, on background: GalleryBackground, contrast: ContrastSetting) -> AvatarView {
+        let view = AvatarView(side: side, surface: background.avatarSurface, contrast: contrast)
         view.show(content)
         return view
     }
@@ -661,5 +723,41 @@ private final class Swatch: NSView {
     /// Swatches are never decoded from archives.
     required init?(coder: NSCoder) {
         nil
+    }
+}
+
+/// The stand-in of C40's message row inside the text size example card (3.24, 5.7): Ava Chen's 36 pt monogram (C28's
+/// renderer, drawn by SwiftUI, since the hosted card is drawn by SwiftUI), her name, "9:41 AM" and one line of text in the transcript's roles at `scale`, so the card grows with the step.
+private struct ExampleMessageRow: View {
+    /// The step the row is drawn at.
+    let scale: TranscriptScale
+    /// The display options' contrast.
+    @Environment(\.fabricContrast) private var contrast
+
+    /// The row.
+    var body: some View {
+        HStack(alignment: .top, spacing: FabricMetric[.avatarToText]) {
+            Image(nsImage: MonogramRenderer.image(MonogramInitials.person(name: "Ava Chen", userID: Self.ava, side: Self.avatar, locale: .current), hue: MonogramPalette.hue(for: Self.ava), side: Self.avatar))
+                .resizable().frame(width: Self.avatar, height: Self.avatar)
+                .clipShape(RoundedRectangle(cornerRadius: FabricMetric.avatarRadius(side: Self.avatar), style: .continuous)).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    text("Ava Chen", role: .senderName)
+                    text("9:41\u{202F}AM", role: .messageTime)
+                }
+                text("The new header spacing works. Can we ship it Thursday?", role: .messageBody)
+            }
+        }
+    }
+
+    /// Ava Chen's Matrix ID, which picks her monogram's hue.
+    private static let ava = "@ava:example.org"
+    /// C40's avatar side.
+    private static let avatar: CGFloat = 36
+
+    /// `string` in `role` at the row's step, in the role's colour.
+    private func text(_ string: String, role: TextRole) -> some View {
+        let colour: PaintRole = if case .role(let paint) = role.colour { paint } else { .fixed(.bodyText) }
+        return Text(string).font(Font(FabricFont.font(role, scale: scale))).foregroundStyle(Color(nsColor: FabricColor.color(colour, contrast: contrast)))
     }
 }

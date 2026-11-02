@@ -459,9 +459,21 @@ private final class GalleryCellBackground: NSView {
         nil
     }
 
-    /// Fills the cell.
+    /// Fills the cell, and on a selected-pill cell draws the pill's 1 pt `listSelectedEdge` inside it where the
+    /// appearance has one (Increase Contrast, 2.6.5 and 2.9.9), so the stand-in is the pill its marks belong to.
     override func draw(_ dirtyRect: NSRect) {
-        background.colour(in: DesignAppearance(effectiveAppearance, contrast: contrast)).color.setFill()
-        NSBezierPath(roundedRect: bounds, xRadius: 8, yRadius: 8).fill()
+        let appearance = DesignAppearance(effectiveAppearance, contrast: contrast)
+        background.colour(in: appearance).color.setFill()
+        NSBezierPath(roundedRect: bounds, xRadius: Self.radius, yRadius: Self.radius).fill()
+        guard let edge = background.edge(in: appearance) else {
+            return
+        }
+        edge.color.setStroke()
+        let path = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: Self.radius - 0.5, yRadius: Self.radius - 0.5)
+        path.lineWidth = 1
+        path.stroke()
     }
+
+    /// The cell's corner radius.
+    static let radius: CGFloat = 8
 }

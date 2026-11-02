@@ -78,6 +78,16 @@ extension GalleryBackground {
         }
     }
 
+    /// The 1 pt edge drawn inside the background in `appearance`: the selected pill's `listSelectedEdge` where it
+    /// draws (Increase Contrast); nothing elsewhere.
+    @MainActor
+    package func edge(in appearance: DesignAppearance) -> SRGBValue? {
+        guard self == .listSelected, FabricTheme.current.colour(.listSelectedEdge).value(in: appearance) != nil else {
+            return nil
+        }
+        return FabricColor.resolved(ThemeColourRole.listSelectedEdge, in: appearance)
+    }
+
     /// The avatar and mark surface of the background.
     package var avatarSurface: AvatarSurface {
         switch self {
@@ -101,15 +111,15 @@ package enum ComponentGallery {
     /// The cells of `sheet` drawn in `appearance` with `options`.
     package static func cells(of sheet: GallerySheet, appearance: DesignAppearance, options: DisplayOptions) -> [GalleryCell] {
         switch sheet {
-        case .avatars: GallerySamples.avatarCells()
-        case .avatarGroups: GallerySamples.avatarGroupCells()
+        case .avatars: GallerySamples.avatarCells(options: options)
+        case .avatarGroups: GallerySamples.avatarGroupCells(options: options)
         case .marks: GallerySamples.markCells(options: options)
         case .fieldAndCards: GallerySamples.fieldCells(options: options)
         case .banners: GallerySamples.bannerCells(appearance: appearance, options: options)
-        case .states: GallerySamples.stateCells(appearance: appearance)
+        case .states: GallerySamples.stateCells(appearance: appearance, options: options)
         case .localNotices: GallerySamples.noticeCells(appearance: appearance, options: options)
         case .sheets: GallerySamples.sheetCells(appearance: appearance, options: options)
-        case .preferencesRows: GallerySamples.preferencesCells()
+        case .preferencesRows: GallerySamples.preferencesCells(options: options)
         case .toasts: GallerySamples.toastCells(appearance: appearance)
         case .inlineErrorLine: GallerySamples.inlineErrorCells(appearance: appearance)
         case .typography: GallerySamples.typographyCells(appearance: appearance)

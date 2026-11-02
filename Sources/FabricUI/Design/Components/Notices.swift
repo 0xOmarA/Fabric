@@ -94,6 +94,7 @@ package final class BannerCardView: NSView {
         buttons = actions.map { statePushButton($0, size: .regular, appearance: appearance, targets: &targets) }
         closeButton = close.map { action in
             let button = ContentButton(symbol: SymbolUse(.xmark, 11), label: action.title, ink: .metaText)
+            button.contrast = contrast
             let target = ClosureButtonTarget(action.perform)
             targets.append(target)
             button.target = target
@@ -212,7 +213,22 @@ package final class BannerCardView: NSView {
             in: bounds, radius: FabricMetric[.bannerRadius], width: appearance.isHighContrast ? 1 : 0,
             colour: FabricColor.resolved(.hairline, in: appearance).color.cgColor)
         glyph.contentTintColor = FabricColor.resolved(kind.glyph, in: appearance).color
+        recolour(titleLabel, .fixed(.bodyText), in: appearance)
+        recolour(bodyLabel, .fixed(.bodyText), in: appearance)
+        if let quoteLabel {
+            recolour(quoteLabel, .fixed(.metaText), in: appearance)
+        }
     }
+}
+
+/// Sets `label`'s text to `role` in `appearance` over its whole length, keeping its fonts and paragraph: a card made
+/// before it reaches its window (a hosted Preferences banner, a live appearance change) takes the appearance it draws
+/// in, not the one it was made with.
+@MainActor
+func recolour(_ label: NSTextField, _ role: PaintRole, in appearance: DesignAppearance) {
+    let text = NSMutableAttributedString(attributedString: label.attributedStringValue)
+    text.addAttribute(.foregroundColor, value: FabricColor.resolved(role, in: appearance).color, range: NSRange(location: 0, length: text.length))
+    label.attributedStringValue = text
 }
 
 /// The local notice band of C47 (Slack's "Only visible to you"): across the full card width on `localNoticeFill`, a
@@ -260,6 +276,7 @@ package final class LocalNoticeBandView: NSView {
         var targets: [ClosureButtonTarget] = []
         buttons = actions.map { action in
             let button = ContentButton(title: action.title, style: .smallOutlined)
+            button.contrast = contrast
             let target = ClosureButtonTarget(action.perform)
             targets.append(target)
             button.target = target
@@ -432,6 +449,7 @@ package final class InlineErrorLineView: NSView {
         retry = retryAction.map { ContentButton(title: $0.title, style: .smallOutlined) }
         super.init(frame: CGRect(x: 0, y: 0, width: 400, height: 22))
         if let retry, let retryAction {
+            retry.contrast = ContrastSetting(appearance)
             let target = ClosureButtonTarget(retryAction.perform)
             self.target = target
             retry.target = target

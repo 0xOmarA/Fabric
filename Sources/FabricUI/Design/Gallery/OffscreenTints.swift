@@ -28,7 +28,7 @@ package enum OffscreenTints {
                 continue
             }
             let frame = button.convert(bezelRect(of: button), to: root)
-            let appearance = DesignAppearance(button.effectiveAppearance)
+            let appearance = button.designAppearance
             found.append(
                 TintedBezel(
                     frame: frame, colour: FabricColor.resolved(button.bezelRole, in: appearance), ink: FabricColor.resolved(.onPrimary, in: appearance), title: button.title,

@@ -56,13 +56,17 @@ package final class CountPillView: NSView {
     package var locale = Locale.current {
         didSet { update(count: count, isMention: isMention) }
     }
+    /// The display options' contrast: under Increase Contrast the pill's roles take their increased-contrast values
+    /// (2.9.9), as the dots beside it do.
+    package let contrast: ContrastSetting
 
     /// A pill of `style`.
-    package init(style: CountPillStyle, count: Int, isMention: Bool = false, listSize: ListSize = .medium) {
+    package init(style: CountPillStyle, count: Int, isMention: Bool = false, listSize: ListSize = .medium, contrast: ContrastSetting = .standard) {
         self.style = style
         self.count = count
         self.isMention = isMention
         self.listSize = listSize
+        self.contrast = contrast
         super.init(frame: .zero)
         wantsLayer = true
         label.alignment = .natural
@@ -205,9 +209,9 @@ package final class CountPillView: NSView {
         }
     }
 
-    /// Applies the style's roles in the current appearance.
+    /// Applies the style's roles in the current appearance and contrast.
     private func applyColours() {
-        let appearance = DesignAppearance(effectiveAppearance)
+        let appearance = DesignAppearance(effectiveAppearance, contrast: contrast)
         let roles = roles
         layer?.backgroundColor = FabricColor.resolved(roles.fill, in: appearance).color.cgColor
         let ink = FabricColor.resolved(roles.ink, in: appearance).color
@@ -353,11 +357,14 @@ package final class TypingDotsView: NSView {
     package let role: PaintRole
     /// Whether the dots animate.
     package let motion: MotionSetting
+    /// The display options' contrast: the role's increased-contrast value under Increase Contrast (2.9.9).
+    package let contrast: ContrastSetting
 
     /// Typing dots in `role`.
-    package init(role: PaintRole = .theme(.listMeta), motion: MotionSetting) {
+    package init(role: PaintRole = .theme(.listMeta), motion: MotionSetting, contrast: ContrastSetting = .standard) {
         self.role = role
         self.motion = motion
+        self.contrast = contrast
         super.init(frame: CGRect(x: 0, y: 0, width: Self.width, height: Self.dot))
         wantsLayer = true
         for (index, dot) in dots.enumerated() {
@@ -405,7 +412,7 @@ package final class TypingDotsView: NSView {
 
     /// Colours the dots and starts or holds their cycle.
     private func applyLook() {
-        let colour = FabricColor.resolved(role, in: DesignAppearance(effectiveAppearance)).color.cgColor
+        let colour = FabricColor.resolved(role, in: DesignAppearance(effectiveAppearance, contrast: contrast)).color.cgColor
         for (index, dot) in dots.enumerated() {
             dot.backgroundColor = colour
             dot.removeAllAnimations()

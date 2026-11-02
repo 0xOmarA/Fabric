@@ -125,6 +125,7 @@ package final class SheetHeaderView: NSView {
         titleLabel = stateLabel(title, role: .sheetTitle, colour: .fixed(.bodyText), appearance: appearance, lines: 2, alignment: .natural)
         bodyLabel = body.map { stateLabel($0, role: .sheetBody, colour: .fixed(.metaText), appearance: appearance, alignment: .natural) }
         close = ContentButton(symbol: SymbolUse(.xmark, 12.5, .semibold), label: closeLabel)
+        close.contrast = ContrastSetting(appearance)
         close.action = #selector(NSResponder.cancelOperation(_:))
         close.keyEquivalent = "\u{1b}"
         super.init(frame: CGRect(x: 0, y: 0, width: 520, height: 80))
@@ -178,10 +179,14 @@ package final class SheetTabsView: NSView {
     package var keyState: WindowKeyState = .key {
         didSet { needsLayout = true }
     }
+    /// The display options' contrast: the titles and both underlines take their increased-contrast values under
+    /// Increase Contrast (2.6.7, 2.9.9).
+    package let contrast: ContrastSetting
 
     /// Tabs titled `titles`, the first selected.
-    package init(titles: [String], selected: Int = 0) {
+    package init(titles: [String], selected: Int = 0, contrast: ContrastSetting = .standard) {
         selectedIndex = selected
+        self.contrast = contrast
         tabs = titles.map { NSButton(title: $0, target: nil, action: nil) }
         super.init(frame: CGRect(x: 0, y: 0, width: 400, height: 34))
         wantsLayer = true
@@ -236,7 +241,7 @@ package final class SheetTabsView: NSView {
     /// Lays the tabs out 20 pt apart and draws the underline under the selected one.
     override package func layout() {
         super.layout()
-        let appearance = DesignAppearance(effectiveAppearance)
+        let appearance = DesignAppearance(effectiveAppearance, contrast: contrast)
         var x: CGFloat = 0
         for (index, tab) in tabs.enumerated() {
             let selected = index == selectedIndex
@@ -282,10 +287,14 @@ package final class ContentCardView: NSView {
     private var separators: [CALayer] = []
     /// The 1 pt `hairline` edge, drawn inside the card's outline.
     private let edge = InsideEdgeLayer()
+    /// The contrast of the appearance the card was made in: the edge and the separators take the increased-contrast
+    /// `hairline` under Increase Contrast (2.6.6, 2.9.9), as the rows' text does.
+    package let contrast: ContrastSetting
 
     /// A card of `rows`.
     package init(rows: [ContentCardRow], width: CGFloat, appearance: DesignAppearance) {
         self.rows = rows
+        contrast = ContrastSetting(appearance)
         super.init(frame: CGRect(x: 0, y: 0, width: width, height: CGFloat(rows.count) * Self.minimumRow))
         wantsLayer = true
         layer?.addSublayer(edge)
@@ -349,7 +358,7 @@ package final class ContentCardView: NSView {
         separators.forEach { $0.removeFromSuperlayer() }
         separators = []
         var y: CGFloat = 0
-        let appearance = DesignAppearance(effectiveAppearance)
+        let appearance = DesignAppearance(effectiveAppearance, contrast: contrast)
         for (index, view) in rowViews.enumerated() {
             let labels = view.subviews
             let width = bounds.width - 2 * Self.inset
@@ -399,7 +408,7 @@ package final class ContentCardView: NSView {
 
     /// The fill, the radius and the edge.
     private func applyColours() {
-        let appearance = DesignAppearance(effectiveAppearance)
+        let appearance = DesignAppearance(effectiveAppearance, contrast: contrast)
         layer?.backgroundColor = FabricColor.resolved(.cardBackground, in: appearance).color.cgColor
         layer?.cornerRadius = FabricMetric[.bannerRadius]
         layer?.cornerCurve = .continuous
