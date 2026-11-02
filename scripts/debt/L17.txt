@@ -257,33 +257,9 @@ Tests/FabricStoreTests/WriteTransactionBudgetTests.swift:clock-construction#1  #
 Tests/FabricStoreTests/WriteTransactionBudgetTests.swift:clock-construction#2  # U-SEARCH-STORE: real clock constructed
 Tests/FabricStoreTests/WriteTransactionBudgetTests.swift:clock-construction#3  # U-SEARCH-STORE: real clock constructed
 Tests/FabricSyncTests/MigrationResumeTests.swift:system-time#1  # CR-JOBS: TimeSource.system
-Tests/FabricSyncTests/OwnEphemeral/Support/EphemeralHarness.swift:clock-now#1  # U-SYNC-RECEIPTS-ADMIN: real clock read
-Tests/FabricSyncTests/OwnEphemeral/Support/EphemeralHarness.swift:clock-now#2  # U-SYNC-RECEIPTS-ADMIN: real clock read
-Tests/FabricSyncTests/OwnEphemeral/Support/EphemeralHarness.swift:system-time#1  # U-SYNC-RECEIPTS-ADMIN: TimeSource.system
-Tests/FabricSyncTests/OwnEphemeral/Support/EphemeralHarness.swift:system-time#2  # U-SYNC-RECEIPTS-ADMIN: TimeSource.system
-Tests/FabricSyncTests/OwnEphemeral/Support/EphemeralHarness.swift:system-time#3  # U-SYNC-RECEIPTS-ADMIN: TimeSource.system
-Tests/FabricSyncTests/OwnEphemeral/Support/EphemeralHarness.swift:task-sleep#1  # U-SYNC-RECEIPTS-ADMIN: Task.sleep
-Tests/FabricSyncTests/Pagination/PaginationControllerTests.swift:clock-now#1  # U-SYNC-RECEIPTS-ADMIN: real clock read
-Tests/FabricSyncTests/Pagination/PaginationControllerTests.swift:clock-now#2  # U-SYNC-RECEIPTS-ADMIN: real clock read
-Tests/FabricSyncTests/Pagination/PaginationControllerTests.swift:task-sleep#1  # U-SYNC-RECEIPTS-ADMIN: Task.sleep
-Tests/FabricSyncTests/Pagination/Support/PaginationFixture.swift:system-time#1  # C-SYNC: TimeSource.system
 Tests/FabricSyncTests/Pagination/Support/ScriptedHomeserver.swift:clock-now#1  # U-SYNC-ENGINE: real clock read
-Tests/FabricSyncTests/Receipts/Support/MarkerHarness.swift:clock-now#1  # U-SYNC-RECEIPTS-ADMIN: real clock read
-Tests/FabricSyncTests/Receipts/Support/MarkerHarness.swift:clock-now#2  # U-SYNC-RECEIPTS-ADMIN: real clock read
-Tests/FabricSyncTests/Receipts/Support/MarkerHarness.swift:system-time#1  # U-SYNC-RECEIPTS-ADMIN: TimeSource.system
-Tests/FabricSyncTests/Receipts/Support/MarkerHarness.swift:system-time#2  # U-SYNC-RECEIPTS-ADMIN: TimeSource.system
-Tests/FabricSyncTests/Receipts/Support/MarkerHarness.swift:system-time#3  # U-SYNC-RECEIPTS-ADMIN: TimeSource.system
-Tests/FabricSyncTests/Receipts/Support/MarkerHarness.swift:task-sleep#1  # U-SYNC-RECEIPTS-ADMIN: Task.sleep
-Tests/FabricSyncTests/Repair/Support/RepairDriver.swift:clock-construction#1  # U-SYNC-RECEIPTS-ADMIN: real clock constructed
 Tests/FabricSyncTests/RoomListRekeyMigrationTests.swift:system-time#1  # P-STORE-COUNTS: TimeSource.system
 Tests/FabricSyncTests/RoomListVolumeTests.swift:clock-construction#1  # P-STORE-COUNTS: real clock constructed
-Tests/FabricSyncTests/Rooms/Admin/Support/AdminHarness.swift:clock-now#1  # U-SYNC-RECEIPTS-ADMIN: real clock read
-Tests/FabricSyncTests/Rooms/Admin/Support/AdminHarness.swift:clock-now#2  # U-SYNC-RECEIPTS-ADMIN: real clock read
-Tests/FabricSyncTests/Rooms/Admin/Support/AdminHarness.swift:system-time#1  # U-SYNC-RECEIPTS-ADMIN: TimeSource.system
-Tests/FabricSyncTests/Rooms/Admin/Support/AdminHarness.swift:system-time#2  # U-SYNC-RECEIPTS-ADMIN: TimeSource.system
-Tests/FabricSyncTests/Rooms/Admin/Support/AdminHarness.swift:system-time#3  # U-SYNC-RECEIPTS-ADMIN: TimeSource.system
-Tests/FabricSyncTests/Rooms/Admin/Support/AdminHarness.swift:task-sleep#1  # U-SYNC-RECEIPTS-ADMIN: Task.sleep
-Tests/FabricSyncTests/Rooms/Admin/Support/AdminServer.swift:task-sleep#1  # U-SYNC-RECEIPTS-ADMIN: Task.sleep
 Tests/FabricSyncTests/Summaries/SummaryBudgetTests.swift:clock-construction#1  # U-SYNC-MODEL: real clock constructed
 Tests/FabricSyncTests/Summaries/Support/SummaryFixture.swift:system-time#1  # U-SYNC-MODEL: TimeSource.system
 Tests/FabricSyncTests/Support/SchemaFixture.swift:clock-now#1  # P-STORE-COUNTS: real clock read

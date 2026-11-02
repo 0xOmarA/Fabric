@@ -382,6 +382,7 @@ struct AccountRestrictionCompositionTests {
         let open = try await OpenWindow.launch(rooms: 1)
         await open.waitUntilOwned()
         open.scene.transport.answer(.post, "/_matrix/client/v3/delete_devices", status: 403, body: Self.suspendedBody)
+        open.scene.transport.answer(.get, SettingsCompositionTests.authMetadataPath, status: 404, body: SettingsCompositionTests.noOAuth)
         let parts = try DepartureParts(open)
         let sheet = LateSheet()
 

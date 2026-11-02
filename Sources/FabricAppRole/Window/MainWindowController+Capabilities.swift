@@ -1,6 +1,8 @@
 internal import AppKit
+internal import FabricCore
 internal import FabricPresentation
 internal import FabricUI
+internal import os
 
 /// The account's capabilities at the window's always-there controls (ES 1.4.7): where a guest reaches for an action it
 /// is not offered (⌘N, New Room, a dropped or pasted file, Report, Explore Space), the window explains in one sheet that
@@ -15,6 +17,9 @@ extension MainWindowController {
             return true
         case .needsFullAccount:
             explainNeedsFullAccount(action)
+            return false
+        case .notOfferedByServer(let refusal):
+            Log.ui.notice("\(String(describing: action), privacy: .public) is not offered by the server: \(String(describing: refusal), privacy: .public)")
             return false
         }
     }

@@ -1,6 +1,7 @@
 internal import FabricCore
 internal import FabricStore
 internal import FabricWork
+internal import os
 
 /// DC 13.2's decisions for the patch in progress (EI 1.25, 1.28): what a fetched copy, a merge and a
 /// read-back mean, shared by the kind's `merge` step and its recording of `fetch` and `verify`.
@@ -84,10 +85,15 @@ struct PatchSteps {
         return .next(.merge, payload.at(.patching(again)))
     }
 
-    /// The current patch's effect is present: the next patch, or the next phase.
+    /// The current patch's effect is present: the next patch, or the next phase. A confirmed `m.key_backup` flag is the
+    /// local backup preference at once (EI 1.27): uploads stop or resume in this transaction, not only when the
+    /// document's echo comes back with a sync batch (whose application then finds nothing to change).
     private func confirmed(
         _ progress: PatchProgress, _ payload: IdentityOperationPayload, in txn: inout WriteTransaction
     ) throws(StoreFailure) -> StepResult<IdentityOperationStep, IdentityOperationPayload> {
+        if case .some(.keyBackup(let value)) = progress.current {
+            try Self.recordPreference(value, in: &txn)
+        }
         let advanced = progress.advanced()
         guard advanced.current != nil else {
             return try OperationFlow(context: context).advance(payload, in: &txn)
@@ -123,6 +129,20 @@ struct PatchSteps {
             return .failed(.localFault)
         }
         return .park(.documentNeedsAttention(.globalAccountData(type)))
+    }
+
+    /// Records the flag an identity operation confirmed on the server as `backup_state.preference`.
+    private static func recordPreference(_ value: BackupPreferenceValue, in txn: inout WriteTransaction) throws(StoreFailure) {
+        let preference: BackupPreference =
+            switch value {
+            case .enabled: .enabled
+            case .disabled: .disabled
+            }
+        guard try BackupStateStore.current(in: txn).preference != preference else {
+            return
+        }
+        try BackupStateStore.setPreference(preference, in: &txn)
+        Log.backup.info("backup preference set by the user's operation: \(String(describing: preference), privacy: .public)")
     }
 
     /// The overwritten rounds after which a patch stops (DC 13.2).

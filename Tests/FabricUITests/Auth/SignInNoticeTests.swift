@@ -1,6 +1,7 @@
 import FabricAPI
 import FabricAccount
 import FabricCore
+import FabricWork
 import Testing
 
 @testable import FabricUI
@@ -66,5 +67,48 @@ struct SignInNoticeTests {
 
         // Assert
         #expect(notices == [.refused(.userInUse), .unreadableAnswer, .sessionNeedsAttention, .internalFault])
+    }
+
+    /// An account operation the server's facts withheld before sending reads as the server's `M_FORBIDDEN`, beside a
+    /// server refusal that keeps its own code and the ends that are no refusal at all.
+    @Test func accountOperationWithheldByServerReadsAsForbiddenRefusal() throws {
+        // Arrange
+        let unknown = try ErrorCode("ORG_EXAMPLE_UNKNOWN")
+        let reasons: [TerminalReason] = [
+            .notPermittedByServer, .rejected(try ErrorCode("M_USER_IN_USE")), .rejected(unknown), .gaveUp, .cancelled,
+            .localFault, .concurrentEditing, .preconditionFailed,
+        ]
+
+        // Act
+        let notices = reasons.map { ConnectionNotice($0) }
+
+        // Assert
+        #expect(
+            notices == [
+                .refused(.forbidden), .refused(.userInUse), .refused(.unrecognizedCode(unknown)), .noAnswer, .cancelled,
+                .internalFault, .internalFault, .internalFault,
+            ])
+    }
+
+    /// A room administration request the server's facts withheld before sending reads as the server's `M_FORBIDDEN`
+    /// refusal, so the room form shows the not-allowed sentence rather than a Fabric fault.
+    @Test func roomAdministrationWithheldByServerReadsAsForbiddenRefusal() throws {
+        // Arrange
+        let unknown = try ErrorCode("ORG_EXAMPLE_UNKNOWN")
+        let reasons: [TerminalReason] = [
+            .notPermittedByServer, .rejected(try ErrorCode("M_ROOM_IN_USE")), .rejected(unknown), .gaveUp, .cancelled,
+            .localFault, .concurrentEditing, .preconditionFailed,
+        ]
+
+        // Act
+        let failures = reasons.map { RoomAdminFailure($0) }
+
+        // Assert
+        #expect(
+            failures == [
+                .connection(.refused(.forbidden)), .connection(.refused(.roomInUse)), .connection(.refused(.unrecognizedCode(unknown))),
+                .connection(.noAnswer), .connection(.cancelled), .connection(.internalFault), .connection(.internalFault),
+                .connection(.internalFault),
+            ])
     }
 }

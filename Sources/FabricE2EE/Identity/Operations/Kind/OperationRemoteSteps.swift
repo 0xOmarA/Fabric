@@ -61,7 +61,7 @@ struct OperationRemoteSteps {
             return .version(try await requests.currentVersion(trace: trace))
         case (.backupWrite, .backup(.creating(let authData))):
             return .created(try await requests.createVersion(authData, trace: trace))
-        case (.backupWrite, .backup(.signingWrite(let version))):
+        case (.backupWrite, .backup(.signingWrite(let version, _))):
             try await requests.updateVersion(version, authData: version.authData, trace: trace)
             return .versionUpdated
         case (.backupWrite, .backup(.deleting(let version))):

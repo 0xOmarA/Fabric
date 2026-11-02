@@ -892,3 +892,29 @@ private struct ScriptedSystemEventsState: Sendable {
     /// The path last posted, if any.
     var path: FabricRuntime.PathStatus?
 }
+
+/// The Mac's time zone as a test sets it, with a private center a test posts `NSSystemTimeZoneDidChange` to: the
+/// composed window's own profile reads the zone and waits on the center, so the follow of a shared `m.tz` runs without
+/// the Mac's settings.
+final class HandTimeZone: Sendable {
+    /// The center the scene's changes are posted to.
+    let center = NotificationCenter()
+    /// The zone now.
+    private let zone: Mutex<TimeZone>
+
+    /// A Mac in `zone`.
+    init(_ zone: TimeZone) {
+        self.zone = Mutex(zone)
+    }
+
+    /// The composition's view of it.
+    var parts: SystemTimeZone {
+        SystemTimeZone(center: center, current: { [self] in zone.withLock { $0 } })
+    }
+
+    /// Moves the Mac to `zone` and posts the change, as macOS does when the user picks another zone.
+    func move(to zone: TimeZone) {
+        self.zone.withLock { $0 = zone }
+        center.post(name: .NSSystemTimeZoneDidChange, object: nil)
+    }
+}

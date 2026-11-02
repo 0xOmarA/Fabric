@@ -138,12 +138,13 @@ package enum SendFailure: Sendable, Hashable, JSONCodable {
     case localFault
 
     /// The failure an intent's terminal reason means for its item: a rejection keeps the server's code, a give-up is
-    /// `noAnswer`, anything else (a local fault, a cancel that raced the failure) is a fault on this Mac.
+    /// `noAnswer`, anything else (a local fault, a cancel that raced the failure, or an account operation's
+    /// `notPermittedByServer`, which no send step produces) is a fault on this Mac.
     package static func of(_ reason: TerminalReason) -> SendFailure {
         switch reason {
         case .rejected(let code): .rejected(code)
         case .gaveUp: .noAnswer
-        case .localFault, .cancelled, .concurrentEditing, .preconditionFailed: .localFault
+        case .localFault, .cancelled, .concurrentEditing, .preconditionFailed, .notPermittedByServer: .localFault
         }
     }
 

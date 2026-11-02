@@ -3,6 +3,7 @@ import FabricCore
 import FabricJSON
 import FabricStore
 import FabricSync
+import FabricTestTime
 import FabricWork
 import Foundation
 import Synchronization
@@ -10,6 +11,11 @@ import Synchronization
 /// The owner-side pieces that carry a typing state or a presence choice from a command to the server: the inbox and
 /// submitter, the importer with the typing and presence handlers, and the intent engine with `sync.typing` and
 /// `sync.presence` sending through a scripted server (DC 5.6, 12.1).
+///
+/// Every clock of the importer and of the engines is the one manual time source `time`, which only a test moves.
+/// `startEngine()` returns an engine once everything it set in motion waits (a request the server holds waits at a
+/// tracked wait), and `time.settle()` after a commit or a release returns once the engine has acted on it: the requests
+/// and rows a test then reads are final, with no polling and no deadline.
 struct EphemeralHarness {
     /// The store, with `room` joined.
     let fixture: UnreadFixture
@@ -21,6 +27,8 @@ struct EphemeralHarness {
     let submitter: InboxCommandSubmitter
     /// Imports them as the owner does.
     let importer: CommandImporter
+    /// The clocks of the importer and of every engine the harness runs.
+    let time: ManualTimeSource
 
     /// A harness over a fresh store whose room `room` is joined, publishing or dropping as `publication` says.
     static func make(room: RoomId, publication: EphemeralPublication = .published) async throws -> EphemeralHarness {
@@ -36,8 +44,9 @@ struct EphemeralHarness {
             fixture.schema.store.paths, profile: ConnectionProfile(.app), sealing: fixture.schema.keys, modules: .inbox)
         let submitter = InboxCommandSubmitter(
             inbox: inbox, account: fixture.schema.store.account, role: .app, signals: NoSignals(), localImports: ImportTrigger())
-        let importer = CommandImporter(inbox: inbox, writer: fixture.writer, handlers: handlers, time: .system)
-        return EphemeralHarness(fixture: fixture, server: server, kinds: kinds, submitter: submitter, importer: importer)
+        let time = ManualTimeSource()
+        let importer = CommandImporter(inbox: inbox, writer: fixture.writer, handlers: handlers, time: time.timeSource)
+        return EphemeralHarness(fixture: fixture, server: server, kinds: kinds, submitter: submitter, importer: importer, time: time)
     }
 
     /// Submits commands in order, then imports them all as one owner turn does.
@@ -48,15 +57,18 @@ struct EphemeralHarness {
         _ = try await importer.importPending()
     }
 
-    /// Runs the intent engine while `body` runs, then stops it.
-    func running(_ body: () async throws -> Void) async throws {
-        let engine = IntentEngine(
-            writer: fixture.writer, readers: fixture.readers, feed: fixture.feed, kinds: kinds, conditions: AlwaysOnline(), time: .system, jitter: .none)
-        let task = Task { try await engine.run() }
-        defer { task.cancel() }
-        try await body()
-        task.cancel()
-        _ = await task.result
+    /// Starts an intent engine on the harness's clock and returns it once everything it set in motion waits; the
+    /// caller stops it.
+    func startEngine() async throws -> IntentEngine {
+        let engine = engine()
+        _ = try await engine.runUntilQuiescent()
+        return engine
+    }
+
+    /// Runs an intent engine until everything it set in motion waits, then stops it.
+    func publish() async throws {
+        let engine = try await startEngine()
+        await engine.stop()
     }
 
     /// Submits a command, imports it and returns the ID of the intent its import creates (the command's ID).
@@ -67,27 +79,22 @@ struct EphemeralHarness {
         return IntentID(command.id)
     }
 
-    /// Runs the intent engine until `intent` settles or parks, then stops it; waits on the engine's handle, not on
-    /// time.
+    /// Runs an intent engine until everything it set in motion waits, then stops it, and returns the outcome of
+    /// `intent`: the outcome it settled with, or `engineStopped` when it still waited. The watch is registered before
+    /// the engine starts, so the outcome never races the engine.
     func run(_ intent: IntentID) async throws -> IntentOutcome {
-        let engine = IntentEngine(
-            writer: fixture.writer, readers: fixture.readers, feed: fixture.feed, kinds: kinds, conditions: AlwaysOnline(), time: .system, jitter: .none)
-        let task = Task { try await engine.run() }
-        let outcome = await engine.handle(for: intent).outcome()
-        task.cancel()
-        _ = await task.result
-        return outcome
+        let engine = engine()
+        let watch = await engine.watch(intent)
+        _ = try await engine.runUntilQuiescent()
+        await engine.stop()
+        return await watch.outcome()
     }
 
-    /// Waits until `condition` holds, for at most 20 s.
-    func until(_ description: String, _ condition: @Sendable () async throws -> Bool) async throws {
-        let deadline = ContinuousClock.now + .seconds(20)
-        while try await !condition() {
-            guard ContinuousClock.now < deadline else {
-                throw MarkerHarnessError.timedOut(description)
-            }
-            try await Task.sleep(for: .milliseconds(10))
-        }
+    /// A new intent engine over the store on the harness's clock.
+    private func engine() -> IntentEngine {
+        IntentEngine(
+            writer: fixture.writer, readers: fixture.readers, feed: fixture.feed, kinds: kinds, conditions: AlwaysOnline(), time: time.timeSource,
+            jitter: .none)
     }
 
     /// The `sync.typing` and `sync.presence` intent rows, live or terminal, with their states.
@@ -102,7 +109,8 @@ struct EphemeralHarness {
 }
 
 /// A homeserver that records every typing and presence request, answers 200 unless told to refuse, and can hold the
-/// first typing request until released.
+/// first typing request until released. The held request waits at a tracked wait (`TrackedContinuation`), so an engine
+/// whose only work is that request is quiescent while it is held.
 final class ScriptedEphemeralServer: RequestSender {
     /// The log, the script and the held request.
     private let state = Mutex(EphemeralServerState())
@@ -137,11 +145,11 @@ final class ScriptedEphemeralServer: RequestSender {
 
     /// Lets the held request go on.
     func release() {
-        let parked = state.withLock { state -> CheckedContinuation<Void, Never>? in
+        let parked = state.withLock { state -> TrackedResumer<Void, Never>? in
             defer { state.parked = nil }
             return state.parked
         }
-        parked?.resume()
+        parked?.resume(returning: ())
     }
 
     /// Refuses the next typing request with `kind` and `status`.
@@ -160,17 +168,17 @@ final class ScriptedEphemeralServer: RequestSender {
             if let refusal {
                 throw .rejected(refusal.kind, status: refusal.status)
             }
-            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            await TrackedContinuation.wait { (resumer: TrackedResumer<Void, Never>) in
                 let resumeNow = state.withLock { state -> Bool in
                     guard state.holdNext else {
                         return true
                     }
                     state.holdNext = false
-                    state.parked = continuation
+                    state.parked = resumer
                     return false
                 }
                 if resumeNow {
-                    continuation.resume()
+                    resumer.resume(returning: ())
                 }
             }
         } else if let presence = endpoint as? SetPresence {
@@ -216,8 +224,8 @@ private struct EphemeralServerState {
     var presenceBodies: [String] = []
     /// Whether the next typing request is held.
     var holdNext = false
-    /// The held request.
-    var parked: CheckedContinuation<Void, Never>?
+    /// The held request, parked at a tracked wait so a manual clock's `settle()` counts it as waiting.
+    var parked: TrackedResumer<Void, Never>?
     /// A refusal for the next typing request.
     var refusal: EphemeralRefusal?
 }

@@ -1621,6 +1621,17 @@ hold; the session and the device ID are unchanged (C58 test).
   `account_management_uri?action=<AccountManagementAction>[&device_id=]` in the
   default browser (`NSWorkspace.open`); Fabric's own device-management actions
   that the server reserves for account management are replaced by these links.
+- Which account actions are offered (owner decision 15): EI's
+  `AccountManagementPolicy` over the stored facts of 1.2.5 (EI 1.34,
+  CR-W5-12) answers the password change, contact changes, deactivation, sign
+  out everywhere and another device's sign-out as native, unavailable with a
+  reason, or the account page's link (`org.matrix.profile`,
+  `org.matrix.account_deactivate`, `org.matrix.devices_list`,
+  `org.matrix.device_delete` with `device_id`), and each profile field as
+  editable (removal from v1.16) or managed by the server; the settings read it
+  through `AccountSettings.serverPermissions`, and the account operations
+  enforce it before sending, so a request the server withholds ends
+  `notPermittedByServer` without leaving.
 
 #### 1.4.6 The web authenticator
 
@@ -1648,6 +1659,8 @@ whose request the module does not list:
 ```swift
 /// What one account may do (FabricPresentation): derived from its registry row's access and the server's facts.
 package struct AccountCapabilities: Sendable, Equatable {
+    /// The capabilities of an account of `access`, whose account actions follow `policy` (CR-W5-18).
+    package init(access: AccountAccess, versions: Knowledge<SupportedVersions>, policy: AccountManagementPolicy)
     /// Whether `action` is offered, or why not.
     package func availability(of action: AccountAction) -> ActionAvailability
 }
@@ -1658,12 +1671,24 @@ package enum ActionAvailability: Sendable, Equatable {
     case offered
     /// Offered only to a full account; the surface explains it and offers "Create Account…".
     case needsFullAccount
+    /// The account's server does not let Fabric do it; the control is not shown (owner decision 15, CR-W5-18).
+    case notOfferedByServer(ServerRefusal)
 }
 ```
 
 `AccountAction` has one case per row below. A member's capabilities offer
-everything the server's facts allow; a guest's follow this table (the spec
-reason in each row is EI S12's list):
+everything the server's facts allow: the display name and its removal, the
+profile photo, the password, contact addresses, signing out everywhere and
+deactivation follow EI's `AccountManagementPolicy` over the stored facts
+(`ActionAvailability.notOfferedByServer(ServerRefusal)` when the server manages
+the field, withholds the capability or sends the action to its OAuth account
+page; the control is then not drawn, owner decision 15), and every other action
+is offered. A guest's follow this table (the spec reason in each row is EI
+S12's list), and what the table offers is then checked against the same policy,
+so a guest whose server manages `displayname` is offered neither the name nor
+its removal, and removal follows the field's editability rather than the version
+alone (CR-W5-18). While the facts are unread the policy withholds nothing; the
+operations ask it again before any request.
 
 | Area | Offered to a guest | Needs a full account |
 |------|--------------------|----------------------|
@@ -3682,7 +3707,7 @@ for the owner, woken by the account feed's commits, instead of failing:
 |---|---|---|
 | Accounts | `SessionsModel` (with the account-management links of an OAuth account, found by the homeserver's discovery) | `DeviceSessions`: `GET /devices` through the coordinator; rename and sign-out are EI's `account.renameDevice` and `account.deleteDevices` intents inserted by the owner's writer; the devices of the user's retired stores on this Mac are marked as old sessions while `retiredSessionsOffered` waits for the user (`DeviceSession.origin` `.oldSessionOfThisMac`, an old device the server no longer lists added to the list, read through FabricRuntime's `OldSessionsOffer`), and the offer's answer (removed or declined) is `edge.deviceManagement`'s `answerOldSessions` action, which records the item (EI 1.12; W12.5). `SessionsModel` gives it: `removed` once a sign-out that included an old session the list offers succeeded and left none the server still lists (in the same bounded action; one the server no longer lists counts as removed already, EI 1.12 T9, so the old sessions may go one sign-out at a time, as the rows offer them), `declined` for the row's Not Now (`declineOldSessions`, `SessionsActivity.decliningOldSessions`, notice `oldSessionsKept`); once the pane answered, its lists show no old session even before the owner imported the answer (one the server still lists shows as an ordinary session, one it no longer lists is left out). `DeviceSessions` lives in FabricUI over any `AccountOperationRunner` (the app's `OwnerOperations`, now in FabricRuntime), so the test host's session lines drive it too (CR-W12-30) |
 | Notifications | `NotificationSettingsModel`, built at the first read of the account's facts and updated at every commit, health change and agent state | `NotificationSettingsBackend`: push-rule choices become `NotificationSettingsEditor`'s minimal `sync.editSharedDocument` commands over the stored rules (PN's `NotificationRulesReading`); "Notifications on this Mac", privacy and receipts are `LedgerPreferences` writes in the owner; background delivery is `DevicePreferences`, whose `agentStatusChanged` lets the registrar reconcile |
-| Security | `SecurityModel`, `SecurityActionModel` | `SecurityGateway`: EI's identity operations (`IdentityOperations.start` with the prepared material in one owner transaction, followed to the journal's end), recovery entry checked with `RecoveryValidator` then `adoptIdentity`, the entered key kept in memory for the backup actions, key export and import through the lease's key transfers (`AccountRuntime.exportKeys`/`importKeys`), verification through the account's flows, withdrawal and acceptance as `e2ee.pin` |
+| Security | `SecurityModel` (its `SecurityOverview.keyStorage` is EI 1.26's verdict), `SecurityActionModel` | `SecurityGateway`: EI's identity operations (`IdentityOperations.start` with the prepared material in one owner transaction, followed to the journal's end; turning backup on and off, `disableBackup`, and the key-storage repairs `storeHeldSecrets`, `reencryptUnderDefault` and `removeOtherCopies`, the last only with its consent, CR-W8-15, CR-W10-15), recovery entry checked with `RecoveryValidator` then `adoptIdentity`, or adopted as the backup's own decryption key when it opens no secret-storage key but opens the current version (`EnteredBackupKey`), the entered key kept in memory for the backup actions, key export and import through the lease's key transfers (`AccountRuntime.exportKeys`/`importKeys`), verification through the account's flows, withdrawal and acceptance as `e2ee.pin` |
 | Appearance | the text size pop-up | the window's text size (View › Bigger) |
 | Media | cache use, Clear Media Cache, the automatic download limit | the opened accounts' `DiskMediaCache`; the consent is built by the confirmation only |
 | Calls | the next call's camera, the capture permissions | the account's `CallDeviceChoice`; the privacy panes of System Settings |
@@ -4243,7 +4268,7 @@ outcome depends on how long a run took. `media_rc_create_*` is per user and stay
 | `listening: .ephemeral` (default) | `port = 0`; the port is parsed from the line `Listening on ["tcp:127.0.0.1:PORT"]` only (the config dump also contains `127.0.0.1:0`) | everything else |
 | `listening: .reserved` | Network.framework binds port 0, closes it, passes the port; up to 3 retries on a bind error in the log | variants that must know their URL before start (OAuth) |
 | `oauth: .native` | `oidc_native_auth = true`, `[global.well_known] client = "{baseURL}"` (required by tuwunel's OAuth server) | OAuth suites |
-| `sso: .upstream(server)` | `[[global.identity_provider]]` pointing at a second instance with `oidc_native_auth`: before start the harness registers the broker as a native public client of the upstream (RFC 7591, redirect `http://127.0.0.1/_fabric/sso/callback`, port-free per RFC 8252 7.3) and starts a fault proxy as callback relay; `client_id` is the registered ID, `callback_url` the relay's `/_fabric/sso/callback`, which a `forward` rule routes to the broker's `/login/sso/callback/{client_id}` once it runs (tuwunel derives the client ID from a hash of the registration, so no callback URL can name its own client). `brand = "appleoidc"`, `name = "tuwunel"`: tuwunel 1.9.3's userinfo answers only tokens of devices an upstream provider authenticated, never a native account's, and for that brand the broker reads the identity from the signed ID token | legacy SSO (`LegacySSOIntegrationTests`) |
+| `sso: .upstream(server)` | `[[global.identity_provider]]` pointing at a second instance with `oidc_native_auth`: before start the harness registers the broker as a native public client of the upstream (RFC 7591, redirect `http://127.0.0.1/_fabric/sso/callback`, port-free per RFC 8252 7.3) and opens a listener of the shared proxy host as callback relay; `client_id` is the registered ID, `callback_url` the relay's `/_fabric/sso/callback`, which a `forward` rule routes to the broker's `/login/sso/callback/{client_id}` once it runs (tuwunel derives the client ID from a hash of the registration, so no callback URL can name its own client). `brand = "appleoidc"`, `name = "tuwunel"`: tuwunel 1.9.3's userinfo answers only tokens of devices an upstream provider authenticated, never a native account's, and for that brand the broker reads the identity from the signed ID token | legacy SSO (`LegacySSOIntegrationTests`) |
 | `tokens: .shortLived(access:, refresh:, grace:)` | `access_token_ttl`, `refresh_token_ttl` (an expired refresh token yields `soft_logout: true`), `refresh_token_reuse_grace` (0 for the strict variant), `refresh_token_hard_logout` | refresh and soft-logout suites (E12) |
 | `turn: .configured(ttl:)` | `turn_uris` (one valid, one `stun:host:3478?transport=udp`), `turn_secret`, `turn_ttl` | TURN suite (E11, V8) |
 | `media: .uploadLimit(bytes)` | `max_request_size` | C91 size check |
@@ -4349,9 +4374,11 @@ its input and awaits its exit; peers whose shutdowns wait for each other (an
 agent host standing by on `app.lock` quits only once the app host has) are
 stopped together, every input closed before any exit is awaited
 (`JSONLinePeer.stop(together:)`, which `SystemScenario` uses for its hosts),
-so launch order cannot deadlock a teardown; the fault proxy, which keeps nothing a test
-reads afterwards and would not finish its shutdown while it holds a request,
-is stopped with SIGKILL. Readiness is tuwunel's listening line or
+so launch order cannot deadlock a teardown; a fault proxy listener is closed
+with a command that cancels every request it still handles, and the proxy
+process, shared by the test process, exits by itself at the end of its input
+after cancelling what its listeners hold (1.13.3; CR-W13-60), so neither waits
+for a shutdown grace nor needs a kill. Readiness is tuwunel's listening line or
 its exit, whichever comes first (the exit fails the start with its status and
 log tail), then exactly one `GET /_matrix/client/versions`, which must answer
 200; there is no polling and no retry, since the socket listens once the line
@@ -4450,8 +4477,61 @@ that peer (any but `status`) starts the next sync.
 #### 1.13.3 Fault proxy
 
 `FaultProxy` (FabricTestHarness, the type DC's tests use, 20-data-core 20.3)
-controls `Tests/Peers/proxy/fault_proxy.py`, an aiohttp reverse proxy between
-Fabric and tuwunel, one per test that needs it, over JSON lines. The catalogue
+is one test's **listener** on a `ProxyHost`, which controls
+`Tests/Peers/proxy/fault_proxy.py`, an aiohttp reverse proxy between Fabric and
+tuwunel, over JSON lines (CR-W13-60). One proxy process serves every test of a
+test process (`ProxyHost.shared()`, launched by its first caller, single
+flight; a test that must see the proxy process end launches its own,
+`ProxyHosting.own`). Each test opens a listener (`open_listener`: its own port,
+upstream, rules, profiles, counters, request log, guest rules and real or
+virtual clock) and closes it at its end, so a test's proxy costs a command, not
+a Python launch; the spec index and the guest list are parsed once per process.
+Commands run concurrently in the process, so one test's waits never delay
+another's commands.
+
+Every wait of the proxy is on its listener's clock: delays, a held response
+polling the server between asks (`hold` until a condition), the throttle's
+steps (step k is due at the body's start plus k × 100 ms, so one advance
+releases every step that came due during it) and the delivery grace of
+`drop_after_bytes` (after the writer's buffer drained). `clock.py` is the only
+proxy file that reads real time (lint L28). A listener counts its **open**
+requests (received and not yet fully written back; every answer is written
+before the handler returns) and, among them, its **parked** ones: waiting on
+what only the test ends (a sleep on the virtual clock until its deadline comes,
+a hold until it is released, a frozen request until the thaw, a black hole), so
+right after an advance or a release the requests it woke count as open and not
+parked. `pending()` reports both with the virtual clock's next deadline, and
+the test waits on the proxy's own answers, never by polling:
+`awaitPending(measure, count)` (holds, holds of a name, sleepers, black holes,
+open, parked, finishing; at least or exactly n), `awaitParked` (every open
+request parked, optionally exactly n of them: the proxy's half of ProcessRig's
+settle, docs/TESTING.md 2) and `finishedLog` (`await_finished` on the picked
+entries' indices; while it waits for entries in flight it counts as finishing,
+so a test lets an entry finish only once that wait is registered). Closing a listener, or the process, cancels every request it still
+handles and closes its connection without an answer, and reports how many
+(`close()`, `ProxyHost.stop()`); nothing waits for a shutdown grace.
+A listener serves only requests whose `Host` is its own address,
+`127.0.0.1:<port>`, the only one its clients are given: any local process can
+reach a loopback port and some probe each new one (`GET /` for
+`localhost:<port>`), so a request for another authority is answered 421 at once
+and never logged, counted, matched, parked or forwarded.
+
+A listener opened for a tenant (`TestTenant.proxy(clock:)`) knows the tokens of
+the users the tenant registered and registers later, and learns those a login,
+registration or refresh through it issues; a request through it carrying a
+token another tenant claimed is answered 500 without being forwarded and
+counted in `foreign_token` (`ProxyCounters.foreignToken`), so a test that leaks
+another test's credentials fails itself. `freeze()` parks every request of the
+listener before it is forwarded and before its answer is written until
+`thaw()`, the listener's stand-in for a stopped server.
+
+The proxy's own tests run against `CannedUpstream` (FabricTestHarness): an
+in-process HTTP/1.1 server on loopback (Network framework) answering canned
+routes by method, path and query with a fixed `Date`, closing each connection
+after its answer, 404 `M_UNRECOGNIZED` for anything else, and logging every
+request it got for its own address (any other `Host` is answered 421 and not
+logged; `StrayRequest` sends one), so "the server never saw it" is an exact
+count and no tuwunel starts (`ProxyListenerTests`). The catalogue
 is DC's (delay, black hole, drop after forwarding, status and body
 replacement including 200 HTML, throttle, duplicate responses, JSON rewrites,
 counters; profiles `spec-minimum`, `lazy-everywhere`, `hostile` as
@@ -4463,7 +4543,8 @@ counters; profiles `spec-minimum`, `lazy-everywhere`, `hostile` as
 | `server_error(path, status, body: json|html|empty)` | 500, 502, 503, 504 |
 | `drop_response(path)` | forwards the request, then closes the connection without answering (outcome unknown) |
 | `black_hole(path)` | accepts and never answers, never resets (stale connection after sleep) |
-| `refuse()` | closes the listening socket (connectivity before send) |
+| `refuse()` | closes the listening socket (connectivity before send); `accept()` listens again on the same port |
+| `freeze()`, `thaw()` | parks every request of the listener, arriving or in flight, before forwarding and before writing its answer, until the thaw (a stopped server without touching a shared one) |
 | `delay(path, seconds)`, `throttle(bytes_per_second)` | slow servers and links (C82, C91) |
 | `truncate(path, at_byte)` | cut a response body |
 | `inject(path, corpus)` | splice malformed events into `/sync` bodies (C47, C97) |
@@ -4472,7 +4553,7 @@ counters; profiles `spec-minimum`, `lazy-everywhere`, `hostile` as
 | `serve_ranges(path)` | answer `Range` requests from its own buffered copy (resume oracle; weaker, 4.2) |
 | `forward(path, url)` | send the request to another absolute URL (method, query, headers, body kept), as a reverse proxy's path route; the legacy SSO variant's callback relay (1.13.1) |
 | `count()`, `concurrency()` | request counts per operation and in-flight `/sync` per access token (C19, C55, C75, ES-B12) |
-| `log(since)`, `finishedLog(since, where)`, `logMark()` | the request log, holding the last `logLimit` requests (20,000 unless the proxy is started with another); an entry the proxy is still handling has no status yet, so a test that inspects answers waits for the entries it picks to be finished; `logMark()` is the index the next request gets, the mark later reads start from (the number of entries held stops growing at the limit while indices go on, so it is no mark; CR-W10-12) |
+| `log(since)`, `finishedLog(since, where)`, `logMark()` | the request log, holding the last `logLimit` requests (20,000 unless the listener is opened with another); an entry the proxy is still handling has no status yet, so a test that inspects answers waits for the entries it picks to be finished (the proxy answers `await_finished` once they are); `logMark()` is the index the next request gets, the mark later reads start from (the number of entries held stops growing at the limit while indices go on, so it is no mark; CR-W10-12) |
 | `record(path)` | keeps the status and body of matching answers for `recordedResponses()`, so a test learns what the server handed the client (the tokens of every refresh, which the secrets audit searches the logs for, BB-A17) |
 | `set_profiles(profiles, user_agent_prefix)` | profiles applied only to requests whose `User-Agent` starts with the prefix (Fabric's transport sends `Fabric/<version> ...`), so Fabric sees a profiled server while nio and the harness's oracle requests see tuwunel as it is |
 | `guest_strict(tokens)` | a request carrying one of `tokens` whose operation (found through the spec index from method and path) is not on `guest_access.md`'s list is answered 403 `M_GUEST_ACCESS_FORBIDDEN` without being forwarded and counted in `guest_forbidden`; listed operations and token-less requests pass. The list is read from the spec copy's module text (its endpoint links, resolved to operations), and then narrowed by the module's prose, which the links alone do not carry: `PUT` and `DELETE /profile/{userId}/{keyName}` pass only when `keyName` is `displayname` ("Guest users may only modify their display name"), and `GET /events` passes only with a `room_id` query parameter, the peeking form the module allows for previews (the deprecated `getEvents` on the same path has none). It also follows the module's `added-in` markers against the newest version the server's `/versions` answer advertises as the client receives it (after the proxy's own rewrites): an entry added later than that version is refused like an unlisted one, so `DELETE /profile/{userId}/displayname` passes only when v1.16 or later is advertised and the authenticated media reads only from v1.12. The rule's own test (`guestStrictRefusesWhatTheModuleForbids`, PLAN W12.4) sends an avatar, an `m.tz` field and a `GET /events` without `room_id` on a guest token and expects three refusals, a display-name set and delete and a peek with `room_id` and expects them forwarded, and, with `/versions` rewritten to advertise up to v1.15, expects the display-name delete refused. The guest suites assert the counter is zero and read the log per token |
@@ -4938,14 +5019,14 @@ tests and typed-error tests (weaker oracle, 4.2).
 |------|-----|---------------------|-----------------|
 | `account-data.yaml` | 4 | read (fetch), idempotentWrite (send) | Shared-document editor (DC) for global account data (`getAccountData`, `setAccountData`); `m.marked_unread` written by the `sync.publishMarker` intent (`setAccountDataPerRoom`, DC 11); ES settings for ignored users, recent emoji, image packs, invite permissions. Room account data is read from `/sync` only, so `getAccountDataPerRoom` is implemented but not used by the app (owner decision 16, answer 10) |
 | `account_deactivation.yaml` | 1 | idempotentWrite + UIA (send) | Settings → Accounts → Account Information, Deactivate Account… (DESIGN 3.24.2, W14.13's consent; on OAuth servers the account page instead, and this endpoint is never sent), journal (EI) |
-| `admin.yaml` | 5 | read (fetch), idempotentWrite (send) | Admin UI gated by `m.account_moderation` (ES): whois, lock and suspension state read through EI's `AccountReads`, changes through intent kind `edge.adminModeration` (ES); tuwunel 1.9.3 keys the whois sessions by the empty text, read as sessions not attributed to a device |
+| `admin.yaml` | 5 | read (fetch), idempotentWrite (send) | Admin UI gated by `m.account_moderation` (ES): FabricAppRole's `AdminModeration` adapter (`AccountSettings.moderation`, CR-W5-18) offers lock and suspend each only where the capability grants it and only for users of the account's own server, reads whois, lock and suspension state through EI's `AccountReads` with typed failures (`M_FORBIDDEN` not an administrator, `M_UNRECOGNIZED` not served), and changes them through intent kind `edge.adminModeration` (ES); tuwunel 1.9.3 keys the whois sessions by the empty text, read as sessions not attributed to a device |
 | `administrative_contact.yaml` | 8 | read (fetch); idempotentWrite + UIA and nonIdempotent token requests (send) | Settings → Accounts → Email and phone (DESIGN 3.24.2; `bind3PID` and `unbind3pidFromAccount` for Let people find me, after the identity server's own validation session; both are Admin Contact Information endpoints, so the find-me boxes, like + and −, are drawn only while `m.3pid_changes` is absent or enabled, DESIGN 3.24.1), intent kind `edge.threePid` (ES); `post3PIDs` deprecated, never sent; tuwunel ✗ `post3PIDs`, `bind3PID`, `unbind3pidFromAccount`; MSISDN token routed but fails without an SMS sender |
 | `appservice_ping.yaml` | 1 | nonIdempotent (send) | Appservice-token operation; implemented, not used by a user client |
 | `appservice_room_directory.yaml` | 1 | idempotentWrite (send) | Appservice-token operation; implemented, not used; tuwunel ✗ |
 | `authed-content-repo.yaml` | 5 | read (mediaDownload; `getConfigAuthed` fetch) | `MediaLocator` and `MediaRepository` (ES); `getConfigAuthed` in `ServerFactsJob` |
 | `banning.yaml` | 2 | idempotentWrite (send) | Membership intents (DC); member actions UI (ES) |
-| `capabilities.yaml` | 1 | read (fetch) | `ServerFactsJob` (ES); gates change-password, profile fields, room versions, moderation UI |
-| `content-repo.yaml` | 8 | `createContent`, `uploadContent` nonIdempotent, `uploadContentToMXC` idempotentWrite (mediaUpload); deprecated legacy reads (mediaDownload) | `MediaLocator`, `TransferSender` (ES) inside DC's send intent; legacy reads only for servers below v1.11 |
+| `capabilities.yaml` | 1 | read (fetch) | `ServerFactsJob` (ES); its stored answer feeds EI's `AccountManagementPolicy` (EI 1.34, CR-W5-12), which gates `account.changePassword` (`m.change_password`), adding and removing contacts in `account.administrativeContact` (`m.3pid_changes`), `edge.profileEdit` per field and `edge.profilePhoto` (`m.profile_fields`, else `m.set_displayname` and `m.set_avatar_url`) and `edge.adminModeration` (`m.account_moderation`) before each request, and `AccountCapabilities`' account actions (CR-W5-18); `m.room_versions` is not read as built |
+| `content-repo.yaml` | 8 | `createContent`, `uploadContent` nonIdempotent, `uploadContentToMXC` idempotentWrite (mediaUpload); deprecated legacy reads (mediaDownload) | `MediaLocator`, `TransferSender` (ES) inside DC's send intent; the own profile photo (`edge.profilePhoto`, unencrypted: `createContent` then `uploadContentToMXC`, or `uploadContent` when `create` is not recognized; CR-W5-18); legacy reads only for servers below v1.11 |
 | `create_room.yaml` | 1 | nonIdempotent (send) | Room creation intent with idempotency key (DC); create-room and new-DM sheets (ES) |
 | `cross_signing.yaml` | 2 | idempotentWrite + UIA (keys) | EI; reset UI and UIA sheet (ES) |
 | `device_management.yaml` | 5 | read (fetch); idempotentWrite, UIA for deletion (send) | Settings → Accounts → Devices (DESIGN 3.24.3; deletion never sent to an OAuth server), intent kind `edge.deviceManagement` (ES); own-device sign-out is EI's journal |
@@ -4953,11 +5034,11 @@ tests and typed-error tests (weaker oracle, 4.2).
 | `event_context.yaml` | 1 | read (pagination) | Event-focused timelines (DC); jump to event, search results (ES) |
 | `filter.yaml` | 2 | `defineFilter` nonIdempotent, `getFilter` read (fetch) | Sync engine (DC) |
 | `inviting.yaml` | 1 | idempotentWrite (send) | Membership intents (DC); invite sheet (ES) |
-| `joining.yaml` | 2 | idempotentWrite (send) | Membership intents (DC); join actions, deep links (ES) |
+| `joining.yaml` | 2 | idempotentWrite (send) | Membership intents (DC); join actions, deep links (ES). `JoinRoom`'s servers are one `JoinRouting` (`via` from v1.12, `server_name` before it and while the versions are unknown, never both; the generator's `JOIN_ROUTING` table, CR-W14-43) |
 | `key_backup.yaml` | 14 | read, idempotentWrite (keys) | EI; recovery UI (ES) |
 | `keys.yaml` | 4 | `queryKeys`, `getKeysChanges` read; `uploadKeys` idempotentWrite; `claimKeys` nonIdempotent (keys) | EI, with ES's per-server breakers |
 | `kicking.yaml` | 1 | idempotentWrite (send) | Membership intents (DC); member actions (ES) |
-| `knocking.yaml` | 1 | idempotentWrite (send) | Membership intents (DC); knock UI (ES) |
+| `knocking.yaml` | 1 | idempotentWrite (send) | Membership intents (DC); knock UI (ES). `KnockRoom`'s servers are one `JoinRouting`, as `JoinRoom`'s |
 | `leaving.yaml` | 2 | idempotentWrite (send) | Membership intents (DC); leave and forget actions (ES) |
 | `list_joined_rooms.yaml` | 1 | read (maintenance) | Repair (DC) |
 | `list_public_rooms.yaml` | 4 | read (fetch), idempotentWrite (send) | Directory browser with per-server negative cache (ES); visibility in room settings (DC intent, ES UI) |
@@ -4974,7 +5055,7 @@ tests and typed-error tests (weaker oracle, 4.2).
 | `peeking_events.yaml` | 1 | read (pagination) | Previews of world-readable rooms (DC), room preview UI (ES) |
 | `policy_server.yaml` | 1 | read (fetch) | Implemented; no client feature (server-oriented well-known); read anonymously from `https://<hostname of the named server>`, port dropped; tuwunel ✗ |
 | `presence.yaml` | 2 | read (fetch), idempotentWrite (send) | Latest-value presence (DC); own presence setting and indicators (ES). DC's half is built: `sync.setPresence` keeps the choice in `presence_outbox`, intent kind `sync.presence` sends `setPresence`, the app's `/sync` carries the choice as `set_presence` and `EphemeralState` keeps every user's latest report with the last-active instant, status message, name and avatar (DC 6.3, 6.4, 12.1, CR-W6-10). The runtime holds one `EphemeralState` per lease and exposes it read-only through the account's `AccountEphemeral` relay (`AccountSurface.ephemeral`), which every observer subscribes to with a stream of its own and which goes empty when the lease ends; `getPresence` is the on-demand read `PresenceReads` (single-flight per user, merged only when asked after the map's entry arrived; `AccountSurface.presence`, members only) (CR-W6-13). Not built yet: the Settings control and the indicators, which come with W14.8 and W14.9 (the typing line, `TypingModel`, with W14.5) |
-| `profile.yaml` | 4 | read with negative cache (fetch), idempotentWrite (send) | Profile editing intent `edge.profileEdit` and profile views (ES) |
+| `profile.yaml` | 4 | read with negative cache (fetch), idempotentWrite (send) | Profile editing intent `edge.profileEdit` (the display name, its removal, removing the photo, `m.tz`) and `edge.profilePhoto` (`avatar_url` after the upload), driven by FabricAppRole's `ProfileSettings` (`AccountSettings.profile`: the own profile read with `GET /profile/{userId}`, the fields the policy lets the user change, "Share my time zone"), and profile views, which also read another user's `m.tz` as their local time (`ServerPeopleDirectory.sharedTimeZone(of:)`, owner decision 7; CR-W5-18) (ES) |
 | `pusher.yaml` | 2 | read (fetch), idempotentWrite (send) | Settings → Notifications → Other apps lists existing pushers and removes one (DESIGN 3.24.5) through `AccountSurface.pushers` (`PusherSettings`: the list, and `sync.removePusher`, `POST /pushers/set` with an explicit `"kind": null`, DC 12.1); `PusherSummary` keeps the push key as an opaque non-printing `PusherKey`; Fabric registers none (the agent is the delivery path) |
 | `pushrules.yaml` | 9 | read (fetch), idempotentWrite (send) | Shared-document editor (DC), evaluator (PN), notification settings UI (ES) |
 | `read_markers.yaml` | 1 | idempotentWrite (send) | Receipt intents (DC) from PN's `ReceiptGate` over ES's `AttentionFacts` |
