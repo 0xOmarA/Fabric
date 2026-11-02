@@ -78,8 +78,13 @@ nonisolated package struct CallFacts: Sendable, Equatable {
                 room: room, call: call, stage: .connected(state.quality), media: party.media,
                 counterpart: .user(party.remote.user), microphone: party.mute.microphone, camera: party.mute.camera, session: party.session)
         case .renegotiating(let party, let negotiation):
+            let stage: CallStage =
+                switch negotiation.purpose {
+                case .iceRestart: .reconnecting(negotiation.media.quality)
+                case .hold, .resume, .addVideo, .removeStream: .connected(negotiation.media.quality)
+                }
             self.init(
-                room: room, call: call, stage: .reconnecting(negotiation.media.quality), media: party.media,
+                room: room, call: call, stage: stage, media: party.media,
                 counterpart: .user(party.remote.user), microphone: party.mute.microphone, camera: party.mute.camera, session: party.session)
         case .ended(let reason):
             self.init(
@@ -116,7 +121,8 @@ nonisolated package enum CallStage: Sendable, Equatable {
     case connecting
     /// Media flows, with the latest quality sample when there is one.
     case connected(CallQuality?)
-    /// The connection is being restarted, with the quality the call had.
+    /// The connection is being restarted, with the quality the call had. A hold, resume, camera or share being
+    /// negotiated is still `connected`: the connection is not interrupted.
     case reconnecting(CallQuality?)
     /// The call is over.
     case ended(CallEndReason)

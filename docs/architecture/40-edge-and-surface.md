@@ -2395,7 +2395,9 @@ Image" writes the full-resolution image (DESKTOP-07, C61).
 Fabric implements the v1.19 VoIP module: `m.call.invite`, `candidates`,
 `answer`, `select_answer`, `reject`, `negotiate`, `hangup`,
 `sdp_stream_metadata_changed`, `/voip/turnServer`, glare, party IDs, invitees,
-politeness, screen-share streams, DTMF reception. MatrixRTC (`m.rtc.*`,
+politeness, screen-share streams, DTMF reception, and through `m.call.negotiate`
+ICE restarts, hold and resume, the voice-to-video upgrade (Turn On Camera), a
+peer's upgrade or downgrade, and sharing a screen during a call (CR-W14-50). MatrixRTC (`m.rtc.*`,
 `m.call.member`, `m.call.notify`) is not in v1.19 (no occurrence in the spec
 source); such events decode as `unrecognized`, render a "call started in an
 unsupported app" tile, and do not ring. Calls are 1:1: placing a call is
@@ -2550,18 +2552,36 @@ package enum CallSessionPhase: Sendable, Equatable {
 | `inviting` | incoming invite for the room | compare call IDs bytewise; the lesser call survives; if it is the incoming one, hang up own and answer it | `answering` or unchanged |
 | `inviting` | first `m.call.answer` | send `select_answer` naming its party; accept answer | `connecting` |
 | `inviting` | later answers from other parties | ignore (those devices end on our `select_answer`) | unchanged |
-| `inviting` | `reject` | | `ended(.rejected)` |
+| `inviting` | `reject` | send `select_answer` naming the reject's party (untracked), so a device that already answered stops (spec `m.call.reject`) | `ended(.rejected)` |
 | `inviting` | lifetime elapsed | send hangup `invite_timeout` | `ended(.inviteTimeout)` |
 | `incoming` | user answers | prepare engine with the invite's offer | `answering` |
 | `incoming` | user declines | send `m.call.reject` | `ended(.declined)` |
 | `incoming` | caller hangup, own answer elsewhere, lifetime | | `ended(...)` |
 | `answering` | answer ready | send answer (candidates within 200 ms) | `connecting` |
+| `connecting`, `connected`, `renegotiating` (callee) | `m.call.reject` from another device of the account | remember its party | unchanged |
+| `connecting`, `connected`, `renegotiating` (callee) | `select_answer` naming a remembered reject | send nothing | `ended(.declinedElsewhere)` |
 | `connecting`, `connected` | `select_answer` naming another party | send nothing | `ended(.answeredElsewhere)` |
 | `connecting` | ICE connected | begin power activity | `connected` |
-| `connecting` | 30 s without ICE connection | send hangup `ice_timeout` | `ended(.iceTimeout)` |
-| `connected` | ICE disconnected 5 s, or a network epoch change | ICE restart through `m.call.negotiate` (once) | `renegotiating` |
-| `renegotiating` | answer applied and ICE connected | | `connected` |
-| `renegotiating` | 15 s without recovery | send hangup `ice_failed` | `ended(.iceFailed)` |
+| `connecting` | 30 s without ICE connection | send hangup `ice_failed` (no media connection was established) | `ended(.iceFailed)` |
+| `connecting` | ICE failed | send hangup `ice_failed` at once | `ended(.iceFailed)` |
+| `connected` | ICE disconnected 5 s, or a network epoch change | ICE restart through `m.call.negotiate` (once) | `renegotiating(.iceRestart)` |
+| `connected` | ICE failed, restart available | ICE restart | `renegotiating(.iceRestart)` |
+| `connected` | ICE failed, or disconnected 15 s, restart spent | send hangup `ice_timeout` (media had been exchanged) | `ended(.iceTimeout)` |
+| `connected` with a version 0 peer | any interruption | no ICE restart; recovery or failure ends the call as above | `connected` or `ended(.iceTimeout)` |
+| `renegotiating(.iceRestart)` | answer applied and ICE connected | | `connected` |
+| `renegotiating(.iceRestart)` | 15 s without recovery | send hangup `ice_timeout` ("even if the ICE renegotiation itself failed", spec `m.call.hangup`) | `ended(.iceTimeout)` |
+| `connected` | user holds (`CallMediaChange.hold`) | replace every sender's track by none, turn sending transceivers `sendonly` (`recvonly` ones `inactive`), negotiate offer; hold `local` at once | `renegotiating(.hold)` |
+| `connected`, held locally | user resumes | restore the tracks and directions, negotiate offer | `renegotiating(.resume)` |
+| `connected`, voice call | user turns on the camera | start the camera in the call's `m.usermedia` stream, negotiate offer | `renegotiating(.addVideo)` |
+| `connected`, call placed by sharing, peer describes its streams | user turns on the camera | start the camera in a second `m.usermedia` stream (the microphone stays in the `m.screenshare` stream), negotiate offer | `renegotiating(.addVideo)` |
+| `connected`, not placed by sharing, peer describes its streams | user shares a screen | start the screen in a second, video-only `m.screenshare` stream, negotiate offer | `renegotiating(.addVideo)` |
+| `connected`, sharing during the call | Stop Sharing (the control, the system's menu bar item, a closed shared window) | stop the track and capture, send `video_muted` true untracked, then remove the sender and negotiate offer without the stream | `renegotiating(.removeStream)` |
+| `renegotiating` (any purpose but ICE restart) | answer applied | keep the change; a resume clears the local hold | `connected` |
+| `renegotiating` (any purpose but ICE restart) | the 90 s lifetime the offer declared passed, or the engine refused | roll the offer back and undo: a hold restores the tracks, a resume leaves the call held, an added track is stopped, a removed stream stays muted; nothing is hung up | `connected` |
+| `connecting`, `connected` | negotiate offer | answer with an `m.call.negotiate` answer; the peer's already negotiated audio turned `sendonly` or `inactive` is a remote hold (a new send-only `m.screenshare` section is not), its sending video is the remote video | unchanged |
+| `renegotiating`, callee | negotiate offer (collision) | polite: give up an own change (undone as above) or turn an ICE restart into answering, then answer | `connected` or `renegotiating(.iceRestart)` |
+| `renegotiating`, caller | negotiate offer (collision) | impolite: ignore | unchanged |
+| any established | negotiate whose known age (plus its wait for a key) reached its `lifetime`, or any negotiate of a version 0 call | ignore, send nothing | unchanged |
 | any non-ended | user hangs up | send hangup `user_hangup` | `ended(.localHangup)` |
 | any non-ended | remote hangup, or the other party leaves the room | | `ended(.remoteHangup(reason))` |
 | any non-ended | capture or engine failure | send hangup `user_media_failed` | `ended(.mediaFailed(reason))` |
@@ -2581,7 +2601,38 @@ party not yet known are buffered until its answer or `select_answer`. Peers
 that embed every candidate in the SDP (aiortc, E7) need nothing more.
 
 Interop (V11): `version` accepted as `"1"`, `1` or `0` (v0 invites without
-`party_id`, no `select_answer`); sent as `"1"`. Unknown hangup reasons are
+`party_id`, no `select_answer`); sent as `"1"`. Only the number `0` is version 0;
+every other value, the string `"0"` included, is version 1 (`voip_events.md`
+lines 15-17). `ConnectedParty.level` is `legacy` when the peer's invite (callee)
+or selected answer (caller) is version 0: such a call has its restart spent from
+the start, ignores received negotiations and offers no negotiated control, so a
+version 0 peer is never sent `m.call.negotiate`.
+
+Renegotiation (CR-W14-50, spec `m.call.negotiate`): `CallSessionRegistry.change(_:in:)`
+(or `requestChange(_:in:)`, whose `ChangeRequest.outcome()` is collected later)
+takes a `CallMediaChange` (`hold`, `resume`, `turnOnCamera(CameraSource)`,
+`startSharing(ScreenShareSelection)`, `stopSharing`) and returns a
+`MediaChangeOutcome` (`changed`, `unavailable`, `failed(capture | negotiationFailed
+| callEnded)`) once the peer answered, the negotiation failed or the call ended;
+a failed removal is `changed`, since sharing stopped. A change starts only while
+`CallSessionPhase.controls` (`NegotiatedControls`: `hold`, `camera`, `sharing`,
+each `absent`, `disabled` or `enabled`) enables it: no control before an answer
+is selected or with a version 0 peer; the camera in a voice call, or in a call
+placed by sharing whose peer describes its streams; sharing in a call not placed
+by sharing whose peer describes its streams; all disabled while connecting or
+renegotiating, the camera and sharing also while either side holds. The power to
+send `m.call.negotiate` in the room is the window's fact (W14.12, CR-W14-17
+"Gating"). `Negotiation` carries its `NegotiationPurpose` (`iceRestart`, `hold`,
+`resume`, `addVideo(VideoAddition)`, `removeStream(LocalStream)`); only the ICE
+restart keeps the restart budget, the 15 s recovery and the hangup, every other
+purpose fails after the 90 s lifetime it declared (the sender's rule of
+`m.call.negotiate`'s `lifetime`). `ConnectedParty` keeps the change across
+phases: `stream` (a voice call's stream gains video), `added` (the second
+stream), `hold` (`HoldState`: `none`, `local`, `remote`, `both`) and
+`remoteSends` (the peer's latest offer's video and audio sections); its `media`
+is derived, video while either side negotiated sending video. Fabric never sends a
+downgrade: camera off in a video call is the `video_muted` mute. The window shows
+a renegotiation that is not an ICE restart as connected, not reconnecting. Unknown hangup reasons are
 kept raw. `sdp_stream_metadata` absent means a single stream (spec
 compatibility rule).
 
@@ -2621,10 +2672,11 @@ reconciled `event_txn` link reports delivery, `failed` reports refusal; one
 follower task re-reads the pending sends at each commit of the account's UI
 feed), `CallIntake` (at each commit of the UI feed, the events after the last
 one read whose `first_arrival` is a live or catch-up sync: `m.call.*` events
-and decrypted encrypted events go to `receive(_:in:age:)` with their
-`unsigned.age`, an encrypted event without its key is looked at again for 90 s
-and its wait is added to its age, a member's leave or ban goes to
-`memberLeft`; the intake starts after the newest event stored when the
+and decrypted encrypted events go to `receive(_:in:age:sinceReceipt:joinRule:)`
+with their `unsigned.age`, the time since receipt (an encrypted event without its
+key is looked at again for 90 s, and its wait travels apart from its age) and
+the room's `m.room.join_rules` read in the same read transaction; a member's
+leave or ban goes to `memberLeft`, any other member event to nothing; the intake starts after the newest event stored when the
 account's calls are built, so history never reaches a session), the TURN cache
 (told of each received invite) and the `CallSurfaceCoordinator`. The
 registry, intake and follower run in the composition's task tree after the
@@ -2632,6 +2684,15 @@ first frame. A notification's call action (`Destination.call`) shows the room
 and then opens the call window, answers or declines; an invite that arrived
 before the app started is read from the `call` row while its phase is
 `invited` and handed to the registry first.
+
+Presentation (R149): the registry presents an invite only under PN 1.9's ring
+rules, through the `InviteLiveness` FabricVoIP shares with `RingDecider`: not in
+a room whose join rule is `public`, not with less than 10 s of ring time left,
+the ring time being min(lifetime, 120 s) − min(age, 10 s) − time since receipt,
+or min(lifetime, 60 s) − time since receipt without an age; the presented
+invite expires when that time has passed. A call-waiting invite follows the same
+rules. An invite read back for a notification's action has no receipt time in
+the store and counts from the action.
 
 TURN: `TurnCredentialCache` (actor, UI role only) fetches `/voip/turnServer` at
 call setup when its entry is older than half its `ttl` (seconds), and when a
@@ -2656,6 +2717,16 @@ package protocol CallMediaEngine: Sendable {
     func answer(_ session: MediaSessionID, _ offer: SessionDescription) async throws(CallMediaFailure) -> SessionDescription
     /// Applies a remote answer.
     func accept(_ session: MediaSessionID, _ answer: SessionDescription) async throws(CallMediaFailure)
+    /// Hold: replaces every sender's track by none and turns sending transceivers send-only (receive-only ones
+    /// inactive); resume puts the same tracks and directions back (CR-W14-50).
+    func setHold(_ session: MediaSessionID, _ change: HoldChange) async
+    /// Starts the capture of an added video track (camera or screen) and adds it to the stream it names; a failure
+    /// adds nothing (CR-W14-50).
+    func addVideo(_ session: MediaSessionID, _ video: AddedVideo) async throws(CallMediaFailure)
+    /// Stops an added track's capture and removes its sender (CR-W14-50).
+    func removeVideo(_ session: MediaSessionID, _ stream: MediaStreamID) async
+    /// Rolls back an unanswered local offer (a failed or expired negotiation, CR-W14-50).
+    func rollback(_ session: MediaSessionID) async
     /// Adds remote candidates; the empty candidate ends remote gathering.
     func addRemote(_ session: MediaSessionID, _ candidates: [IceCandidate]) async
     /// Mutes or unmutes a local track (`microphone`, `camera`, or `screen` for Stop Sharing in a call placed by
@@ -2777,11 +2848,27 @@ package enum CallMediaFailure: Error, Sendable, Equatable {
   for the user-declined error, `deviceUnavailable(.screen)` otherwise) leaves
   the screen muted and sends nothing; `noScreenStream` answers a call not
   placed by sharing. Neither path touches the SDP (CR-W14-17 (1)). The camera
-  of a call placed by sharing, an `m.usermedia` stream added through
-  `m.call.negotiate`, needs the negotiate rules (A100) and the upgrade (A103)
-  and is W14.12's. Sharing during a connected call, a second `m.screenshare`
-  stream added and removed through `m.call.negotiate`, is A121's (CR-W14-17,
-  DESIGN 3.25).
+  of a call placed by sharing (a second, camera-only `m.usermedia` stream) and
+  a share during any other call (a second, video-only `m.screenshare` stream)
+  are added through `addVideo` and `m.call.negotiate` and removed through
+  `removeVideo` (CR-W14-50): `LocalMedia` keeps each added track with the
+  sender `addTrack` returned, mutes it with the track of its kind, and stops it
+  on removal and at `stop()`; Turn On Camera in a voice call adds the camera
+  to the call's own `fabric-usermedia` stream the same way. Under
+  `.automated` only synthetic frames are added.
+- Hold (CR-W14-50): `MediaSession.setHold(.hold)` records each transceiver's
+  track and direction, sets every sender's track to none (`RTCRtpSender.track
+  = nil`, WebRTC's `replaceTrack`) and turns `sendrecv` into `sendonly` and
+  `recvonly` into `inactive` through `TransceiverDirectionIsland.swift` (BB 1.6:
+  `setDirection:error:` is the only setter and takes an out-pointer); resume
+  restores both, so each track keeps its `isEnabled` (mute). A sender removed
+  while held (`MediaSession.removeSender`) has no track for WebRTC's
+  `removeTrack` to drop, which then changes nothing, so its held record is
+  rewritten instead: no track, the direction without sending (`sendrecv` to
+  `recvonly`), and the transceiver takes that direction's held form. Resume
+  never sends a removed stream again and leaves its section receive-only, as a
+  removal outside a hold does.
+  `rollback` sets a rollback description while the session has a local offer.
 - Remote streams (A104, CR-W14-36): `RemoteRouting` decides from the
   applied remote description's sections (`RemoteSections`: each section's
   `a=mid`, kind, direction and first `a=msid` stream) and the peer's
@@ -2839,7 +2926,10 @@ through a command from whichever process received the action; Answer
 activates the app with `Destination.call(account, room, call, .answer)`; Call
 Back on a missed-call notification opens `.callBack`, which starts a new call.
 When the app is frontmost an in-app panel mirrors the ring silently (the
-system ring is the only ringing sound, PN 1.9).
+system ring is the only ringing sound, PN 1.9). The mirror shows only what the
+system ring would ring for: the registry presents an invite under the same
+`InviteLiveness` rule and the same public-room rule `RingDecider` applies
+(1.6.4 "Presentation", R149).
 
 ### 1.7 Rich text and text layout
 
@@ -4406,7 +4496,7 @@ at its timeout (4.0 s) with nothing for A and `next_batch == since`. With B's wr
 `next_batch` moved to the current stream position. So another tenant's activity does not end a tenant's long poll
 early on this server; it can change the token a timed-out poll returns, which tests never assert. Request-count
 tests still run with the listener's `virtualLongPoll` on by default (F-PROXY-TIMERS), so no count depends on
-tuwunel's wake rules. Every process
+tuwunel's wake rules (1.13.3). Every process
 the harness starts is tied to the test process by a lifeline: the write end of
 its standard-input pipe, which only the test process holds (close-on-exec, so
 no other child inherits it), so the kernel closes it however the test process
@@ -4569,7 +4659,7 @@ that peer (any but `status`) starts the next sync.
 | Peer | Process | Built from | Commands (ES-owned modules; other owners add `ext_<owner>_*.py`) |
 |------|---------|-----------|------------------------------------------------------------------|
 | nio | `Tests/Peers/nio/peer.py`, hosted by `Tests/Peers/nio/peer_host.py` | matrix-nio 0.26 (vodozemac crypto) | login (users registered by the harness with raw UIA, because nio's `register_with_token` fails on tuwunel), `sync_once` followed by key upload, query and claim (nio's plain sync does none of them), create and join rooms, send text, HTML, encrypted and plain media (with info fields, including the malformed corpus of C93), reactions, edits, redactions, replies with and without legacy fallbacks, display-name changes, `m.call.*` events with arbitrary content (version variants), raw events from a corpus file |
-| aiortc call peer | `Tests/Peers/calls/call_peer.py` | aiortc 1.15 + matrix-nio | a complete independent 1:1 caller and callee: signalling through nio (`m.call.invite`, `answer`, `candidates`, `select_answer`, `reject`, `hangup`, `negotiate`), media through aiortc (440 Hz tone, video frames carrying a frame counter), `expect_video_frames(n)` decoding the counter, `stats`, `glare_invite(at:)` |
+| aiortc call peer | `Tests/Peers/calls/call_peer.py` | aiortc 1.15 + matrix-nio | a complete independent 1:1 caller and callee: signalling through nio (`m.call.invite`, `answer`, `candidates`, `select_answer`, `reject`, `hangup`, `negotiate`), media through aiortc (440 Hz tone, video frames carrying a frame counter), `expect_video_frames(n)` decoding the counter, `stats`, `glare_invite(at:)`; renegotiation (CR-W14-50): received negotiate offers answered unless expired, `negotiate` sending its own offer (hold `direction`, `add_video`, ICE restart) only in calls it placed (aiortc's later offers keep its own first offer's RTP header extension IDs, so in a call it answered they would reassign Fabric's, which WebRTC refuses), `state` reporting `negotiations_answered` and `remote_directions`, and `configure(describe_streams:)` adding `sdp_stream_metadata` for its `a=msid` streams |
 | vodozemac oracle | `Tests/Peers/vodozemac/oracle.py` | vodozemac 0.10, pycryptodome | EI-owned; ES uses `attachment_encrypt` and `attachment_decrypt` (AES-CTR plus SHA-256 per spec) for the encrypted-media checks |
 
 #### 1.13.3 Fault proxy
@@ -4623,9 +4713,60 @@ another test's credentials fails itself. `freeze()` parks every request of the
 listener before it is forwarded and before its answer is written until
 `thaw()`, the listener's stand-in for a stopped server.
 
+The server's timers run on the listener's clock too (CR-W13-66), so no test
+waits for one of tuwunel's. **Long polls**: a listener's `LongPollMode` is
+`.upstream` (forwarded and ended by the server, and counted: for an upstream
+no other test reaches, an exclusive `TuwunelInstance` or a `CannedUpstream`;
+the default of `FaultProxy.start` and `ProxyHost.open`), `.virtual` (every
+tenant's listener unless it opts out, `TestTenant.proxy(clock:longPoll:)`) or
+`.realLongPoll(reason:)` (a tenant's opt-out, allowlisted by lint L24). A
+virtual long poll (a `GET /sync` with `timeout` above zero, `longpoll.py`) asks
+the server with the client's query and a 90 s timeout; an answer with news (an
+`events` list with an item anywhere in a room, presence, account data or
+to-device events, changed or left device lists, or any other member the
+listener does not know) goes to the client at once; an empty one (only
+`next_batch` and the key counts) is swallowed and the server asked again from
+its `next_batch` (an initial sync asks again as one), at most four times, after
+which the listener only waits; when the listener's clock has moved the
+request's `timeout` past the moment it began the long poll, it asks once more from the client's `since` with
+`timeout=0` and passes that answer on, an empty one with `next_batch` set to the
+client's `since`. While it waits for the timeout the request is parked. So a
+client's `/sync` count depends only on its own events and the test's advances,
+whatever other tenants of the server do (tuwunel 1.9.3 ended no long poll early
+for them in the probe of 1.13.1, but nothing holds it to that). A
+`.realLongPoll` listener refuses `counters()` (`CounterpartFailure.Kind
+.syncCountsRefused`), so no count is read from a long poll another tenant could
+end. **Tokens**: `expireAccessToken(_:after:logout:)` answers every later
+request carrying the token 401 `M_UNKNOWN_TOKEN` with `soft_logout` per
+`LogoutKind` once the clock passed the instant, without forwarding it (`POST
+/refresh` is exempt: the spec does not authenticate it);
+`expireRefreshToken(_:after:logout:)` does the same for a `POST /refresh`
+naming the refresh token. tuwunel keeps both valid, so the refresh a soft
+logout calls for reaches it and it issues new tokens (`tokens.py`). **Server
+time**: `setServerTime(age:date:)` with `ServerTimeSource.fromVirtualClock`
+rewrites every `unsigned.age` of an event with `origin_server_ts` to the
+virtual time since it was sent and sets the `Date` of every answer, forwarded
+or made up, to the second the listener opened at plus the virtual seconds
+since; profiles apply on top. With `.asServed` a forwarded answer keeps the
+server's own `Date`, found whatever the case of its name (tuwunel sends
+`date`; aiohttp's C parser hands it on as `Date`, its pure-Python parser as
+sent), and a `skewed-age` date shift starts from it and replaces it, so the
+client gets one `Date` (`profiles.rewrite_answer_date`). The virtual clock keeps a checkpoint table: every
+advance waits for the wall clock to enter its next millisecond (at most one
+millisecond) and records that millisecond with the virtual time it reached, so
+an event the server stamped before the advance began counts the advance and
+one stamped after it was answered does not, and real time between advances
+counts as zero. **Rate limits**: the `rate_limit` fault is a token bucket on the
+clock (`ProxyFault.rateLimit(interval:burst:)`). The proxy's Python unit checks
+(`Tests/Peers/proxy/test_*.py`: the checkpoint table, news, expiry, the bucket,
+virtual ages and the virtual long poll against a scripted server) run from
+FabricToolingTests (`ProxyUnitCheckTests`); `ProxyTimerTests` proves the
+Swift API, the acceptance on a farm server among them.
+
 The proxy's own tests run against `CannedUpstream` (FabricTestHarness): an
 in-process HTTP/1.1 server on loopback (Network framework) answering canned
-routes by method, path and query with a fixed `Date`, closing each connection
+routes by method, path and query with a fixed `Date` (or the one a route
+names, in the letter case it names it), closing each connection
 after its answer, 404 `M_UNRECOGNIZED` for anything else, and logging every
 request it got for its own address (any other `Host` is answered 421 and not
 logged; `StrayRequest` sends one), so "the server never saw it" is an exact
@@ -4642,7 +4783,7 @@ counters; profiles `spec-minimum`, `lazy-everywhere`, `hostile` as
 
 | Fault | Behaviour |
 |-------|-----------|
-| `rate_limit(path, every_n, retry_after, as_html)` | 429 with `Retry-After` seconds or HTTP date, or `retry_after_ms`, or an HTML body |
+| `rate_limit(interval, burst)` | a token bucket on the listener's clock holding `burst` requests and gaining one every `interval`: a matching request it has no room for is answered 429 `M_LIMIT_EXCEEDED` with `retry_after_ms` and `Retry-After` (whole seconds, rounded up) without reaching the server and takes nothing from the bucket. Other 429 shapes (an HTTP-date `Retry-After`, an HTML body) are `replace` faults |
 | `server_error(path, status, body: json|html|empty)` | 500, 502, 503, 504 |
 | `drop_response(path)` | forwards the request, then closes the connection without answering (outcome unknown) |
 | `black_hole(path)` | accepts and never answers, never resets (stale connection after sleep) |
@@ -4655,7 +4796,8 @@ counters; profiles `spec-minimum`, `lazy-everywhere`, `hostile` as
 | `profile("spec-minimum")` | remove every optional field, turn empty arrays into absent keys, omit `end` at the room start and one-time key counts (C46) |
 | `serve_ranges(path)` | answer `Range` requests from its own buffered copy (resume oracle; weaker, 4.2) |
 | `forward(path, url)` | send the request to another absolute URL (method, query, headers, body kept), as a reverse proxy's path route; the legacy SSO variant's callback relay (1.13.1) |
-| `count()`, `concurrency()` | request counts per operation and in-flight `/sync` per access token (C19, C55, C75, ES-B12) |
+| `count()`, `concurrency()` | request counts per operation and in-flight `/sync` per access token (C19, C55, C75, ES-B12); refused on a `.realLongPoll` listener |
+| `expire_access_token(token, after, soft_logout)`, `expire_refresh_token(token, after, soft_logout)`, `set_server_time(age, date)` | token expiry and server time on the listener's clock (above) |
 | `log(since)`, `finishedLog(since, where)`, `logMark()` | the request log, holding the last `logLimit` requests (20,000 unless the listener is opened with another); an entry the proxy is still handling has no status yet, so a test that inspects answers waits for the entries it picks to be finished (the proxy answers `await_finished` once they are); `logMark()` is the index the next request gets, the mark later reads start from (the number of entries held stops growing at the limit while indices go on, so it is no mark; CR-W10-12) |
 | `record(path)` | keeps the status and body of matching answers for `recordedResponses()`, so a test learns what the server handed the client (the tokens of every refresh, which the secrets audit searches the logs for, BB-A17) |
 | `set_profiles(profiles, user_agent_prefix)` | profiles applied only to requests whose `User-Agent` starts with the prefix (Fabric's transport sends `Fabric/<version> ...`), so Fabric sees a profiled server while nio and the harness's oracle requests see tuwunel as it is |
@@ -5290,7 +5432,7 @@ from the specification (weaker oracle).
 | Sign-in, refresh, soft logout, UIA | tuwunel (password, short-lived tokens, strict reuse grace, UIA stages, native OAuth, device grant, SSO through a second instance); nio | tuwunel accepts or rejects each step; nio confirms the device ID and identity keys are unchanged after re-authentication | integration, system |
 | Media fetch, cache, decoding | tuwunel (authenticated media only, thumbnails, previews with `FixtureHTTP`), nio (plain and encrypted attachments) | Authenticated endpoints only; thumbnails at bucket sizes; nio-encrypted attachments decrypt and hash-verify; ImageIO decodes generated corpora | integration, interop, unit |
 | Media sending | tuwunel, nio, vodozemac oracle | nio downloads, decrypts and hashes Fabric's encrypted uploads; vodozemac oracle `attachment_decrypt` cross-checks; exactly one event after kills | interop |
-| Call signalling | nio (raw `m.call.*`, version variants), aiortc call peer | Spec-conformant events accepted by an independent caller and callee; glare converges; rejects and hangups end the other side | interop, system |
+| Call signalling | nio (raw `m.call.*`, version variants), aiortc call peer | Spec-conformant events accepted by an independent caller and callee; glare converges; rejects and hangups end the other side; Fabric's hold, upgrade and share reach aiortc as the directions it applied and answered, aiortc's hold and upgrade are honoured and answered, and an expired negotiation is ignored and undone (`AiortcNegotiationCallsTests`, event-driven `NegotiationRig`, call timers on a manual clock) | interop, calls, system |
 | Call media | aiortc call peer | Two-way video with frame counters decoded on both sides, aiortc's tone received with audio level above zero, `recvOnly` answers (E7) | calls |
 | Ring decisions | tuwunel, nio, PN's `RecordingPresenter` | Rings, withdrawals and missed-call replacements exactly as committed state implies | system |
 | Rich text in | nio (sends the HTML corpus as real events) | Wire round trip; rendering goldens are spec-derived (weaker, 4.2) | integration, unit |

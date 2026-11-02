@@ -54,12 +54,13 @@ package final class ProxyHost: Sendable {
         try await SharedProxyHost.instance.host()
     }
 
-    /// Opens a listener in front of `upstream` whose delays wait on `clock` and whose log holds the last `logLimit`
-    /// requests, on `port` (an ephemeral port when `nil`, the only reason a caller gives one being an address a server
-    /// must advertise before the listener exists). A listener `owner`ed by a tenant refuses other tenants' tokens.
+    /// Opens a listener in front of `upstream` whose delays wait on `clock`, whose log holds the last `logLimit`
+    /// requests and whose `/sync` long polls end as `longPoll` says, on `port` (an ephemeral port when `nil`, the only
+    /// reason a caller gives one being an address a server must advertise before the listener exists). A listener
+    /// `owner`ed by a tenant refuses other tenants' tokens.
     package func open(
         upstream: URL, clock: ProxyClock, port: UInt16? = nil, logLimit: Int = FaultProxy.defaultLogLimit,
-        owner: ListenerOwner = .unowned
+        owner: ListenerOwner = .unowned, longPoll: LongPollMode = .upstream
     ) async throws(HarnessFailure) -> FaultProxy {
         var arguments: JSONObject = [
             "upstream": .string(upstream.absoluteString), "clock": .string(clock.rawValue),
@@ -67,6 +68,15 @@ package final class ProxyHost: Sendable {
         ]
         if let port {
             arguments["port"] = .number(JSONNumber(Int(port)))
+        }
+        switch longPoll {
+        case .upstream:
+            arguments["long_poll"] = "upstream"
+        case .virtual:
+            arguments["long_poll"] = "virtual"
+        case .realLongPoll(let reason):
+            arguments["long_poll"] = "real"
+            arguments["long_poll_reason"] = .string(reason)
         }
         switch owner {
         case .unowned:

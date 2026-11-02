@@ -1796,9 +1796,13 @@ rules make fractions rare:
 | Prepend at the top of a sequence | majors below the first item |
 | Insertion next to a known event with no free major | fractions (7.3 rule "place next to known neighbour") |
 
-`OrderKeyTests` property-test strict order, count, termination of `between`
-for 10^5 random insertions, and key length staying under 32 bytes for 10^5
-adversarial insertions at one spot.
+`OrderKeyTests` property-test strict order, count and termination of `between`
+for each key of a 90-key boundary catalogue (smallest and largest majors,
+adjacent majors, fractions of one to eight bytes) against the next two keys in
+key order and against open sides, with every returned fraction at most four
+bytes longer than the longer bound's; and the length bound of repeated
+insertion at one spot by the exact keys the first and the 100,000th insertion
+get, both still three-byte fractions (20.4, CR-W13-58).
 
 ### 7.2 Sequences, items, boundaries
 
@@ -2562,7 +2566,7 @@ is EI's single function (`EncryptionService`), fed by `RoomFactsSource`.
 |------|--------|
 | Child edges | From `m.space.child` state in joined spaces with a non-empty `via` (spec spaces). A redacted or empty-content child event removes the edge (rooms M7). |
 | Parent edges | `m.space.parent` with `canonical`: kept as `parentClaim`; promoted to `parentCanonical` when the sender's power level in the parent (known only if Fabric is in the parent) allows `m.space.child`. Claims never move a space under another space in Fabric's display unless canonical (element-meta#306). |
-| Ordering | Spec order: valid `order` strings (printable ASCII 0x20-0x7E, at most 50 characters) by byte comparison first, then children without `order`, then `edge_ts` (the `m.space.child` event's `origin_server_ts`, spec-mandated), then room ID; a total order, property-tested with 10^4 random triples (rooms M7). |
+| Ordering | Spec order: valid `order` strings (printable ASCII 0x20-0x7E, at most 50 characters) by byte comparison first, then children without `order`, then `edge_ts` (the `m.space.child` event's `origin_server_ts`, spec-mandated), then room ID; a total order, property-tested (rooms M7) over the product of its fields' boundary values, every pair of the sorted 186 children checked: no `order` or orders of one and two characters from `a`, `A`, `b`, `~` and space, `edge_ts` 0 and 1, three room IDs (20.4, CR-W13-58). |
 | Closure | Incremental: an edge change recomputes descendants of the affected spaces by breadth-first walk with a visited set (cycle-safe), bounded by the space's size; depth capped at 16. |
 | Unjoined intermediates | `GET /rooms/{roomId}/hierarchy` pages are stored in `space_hierarchy_cache` with `fetched_commit`; a stale page (older than 10,000 commits) is refetched when the space is opened; `M_INVALID_PARAM` on a `from` token restarts pagination from the first page (rooms M7). |
 
@@ -3809,7 +3813,7 @@ are DC's.
 | Room list update after a batch touching 500 rooms | 50 ms (R7) | `sync.commit` |
 | Timeline window open from the store, 60 rows | 3 ms query | `timeline.window` |
 | Pagination page apply, 50 events | 20 ms | `store.transaction` |
-| Merge property test, 10^5 operations | under 10 s in CI | |
+| Merge property tests, seed corpora reaching every merge feature of the 3,000-scenario sweep (CR-W13-58) | under 1 s each (unit test); the sweep itself is the opt-in `MergeSweepTool`, never a gate | |
 | Member list first page, 10,000-member room | 10 ms query, 200 ms to first screen after fetch (M13) | |
 | Message search first page, 1,000,000 indexed events | 100 ms (SEARCH-07), account-wide and scoped to one quiet 300-message room for a term in 60% of the account's messages, warm and after a cold launch: reported by `SearchFirstPageReportTests`; gated as counted work (`firstPageStepsAreEqualAtTenAndHundredThousandDocuments`: the candidate statement keeps FTS5's rowid order with no temporary B-tree, and each first page runs one candidate batch, examines exactly its 30 hits and runs the same statement steps over 10,000 and 100,000 documents and on fresh readers, CR-W13-51) | `search.query` |
 | Room switcher keystroke, 5,000 rooms | 16 ms p99 | `search.query` |
@@ -3959,7 +3963,7 @@ mechanism is backbone-wide and DC's part is named.
 | Server: `/sync` quirks | 6.4 rules. | `leaveAndInviteSectionsResolveToInvite`, `duplicateEventOneItem`, `oldEventLiveNoNotification`, `sameNextBatchTenTimesBounded` [P] |
 | Server: clock skew | 10.4 clamping; no wall clock. | `skewedClockAndYear2100TimestampDoNotReorder` |
 | Server: duplicate data | Upserts by natural identity. | `duplicateEventsAndRoomsCommitOnce` [P] |
-| Rooms: space graph | 9.6. | `grandchildThroughUnjoinedSubspaceAppears` [T N], `spaceCycleDoesNotHang`, `spaceOrderIsTotal` (property), `invalidHierarchyTokenRestarts` [P] |
+| Rooms: space graph | 9.6. | `grandchildThroughUnjoinedSubspaceAppears` [T N], `spaceCycleReadsEachSpaceEdgeOnce` (termination by counted edge reads, CR-W13-58), `spaceOrderIsTotal` (property), `invalidHierarchyTokenRestarts` [P] |
 | Rooms: upgrades | 9.8. | `upgradeShowsOneEntryCarriesTagsAndRules` [T N], `tombstoneLoopKeepsSyncing` [P] |
 | Rooms: join/leave/create before local | Observation and local application. | `aliasJoinNoDuplicateAndJoin504StillJoins` [T P], `killMidJoinResumes` [T] |
 | Rooms: power levels | 9.7, 13. | `v12CapabilitiesMatchSpecTable` [T N], `concurrentPowerLevelEditsBothPersist` [T N] |
@@ -4168,7 +4172,7 @@ names state scenario and outcome; assertions check returned data.
 | `capabilities` (power levels) | tuwunel's authorization: nio attempts each action as users of each level; allowed or `M_FORBIDDEN` must equal Fabric's prediction | Per action and version | third-party |
 | Sync engine, state model | tuwunel `GET /state` and `/joined_members` after every scenario | State hash and member set equality | third-party |
 | Timeline order and gaps | tuwunel `/messages` full history (paginated to the start) and nio's send order | After filling all gaps, Fabric's `main` order equals the server's, every event once | third-party |
-| Merge algorithm | Reference model (a list-of-lists simulator) in property tests | Order, uniqueness, closure rules over 10^5 random interleavings | weaker oracle (model written by Fabric's authors), labelled; complemented by the integration oracle above |
+| Merge algorithm | Reference model (a list-of-lists simulator) in property tests | Order, uniqueness, closure rules over checked-in seed corpora (11 mixed, 10 island-heavy scenarios) asserted to reach every merge feature the opt-in 3,000-scenario `MergeSweepTool` sweep reaches (20.4) | weaker oracle (model written by Fabric's authors), labelled; complemented by the integration oracle above |
 | Order keys | Property tests | Strict order, termination, length bound | weaker oracle, labelled |
 | Send pipeline | nio receives and decrypts (vodozemac) | Exactly once, in queue order, identical txn IDs on retry (proxy log) | third-party |
 | Shared documents | nio edits concurrently; tuwunel's final document | Every patch present, malformed entries preserved | third-party |
@@ -4185,7 +4189,7 @@ names state scenario and outcome; assertions check returned data.
 
 | Tool | Faults |
 |------|--------|
-| Fault proxy (`FabricTestHarness.FaultProxy`) | delay (including delaying the first byte of a response by N seconds), black-hole without RST, drop response after forwarding, replace status and body (HTML 5xx, 52x, 429 with and without `Retry-After`, 200 HTML), throttle to N KB/s, duplicate responses, rewrite JSON (flip `limited`, strip fields and `state_after`, inject malformed items, move rooms between sections, rewrite timestamps and counts), hold a response until a condition (a nio event stored), count concurrent requests per path and token (separating requests that carry `since`), record bytes; profiles `spec-minimum`, `lazy-everywhere`, `hostile` (6.10) and `skewed-age` (shifts `unsigned.age`, `origin_server_ts` and optionally the `Date` header per event, the way federation skew appears on tuwunel, backbone F21) |
+| Fault proxy (`FabricTestHarness.FaultProxy`) | delay (including delaying the first byte of a response by N seconds), black-hole without RST, drop response after forwarding, replace status and body (HTML 5xx, 52x, 429 with and without `Retry-After`, 200 HTML), throttle to N KB/s, duplicate responses, rewrite JSON (flip `limited`, strip fields and `state_after`, inject malformed items, move rooms between sections, rewrite timestamps and counts), hold a response until a condition (a nio event stored), count concurrent requests per path and token (separating requests that carry `since`), record bytes; profiles `spec-minimum`, `lazy-everywhere`, `hostile` (6.10) and `skewed-age` (shifts `unsigned.age`, `origin_server_ts` and optionally the `Date` header per event, the way federation skew appears on tuwunel, backbone F21); the server's timers on the listener's clock: virtual `/sync` long polls, token expiry, `unsigned.age` and `Date`, a rate-limit bucket (ES 1.13.3, CR-W13-66) |
 | Crash points (`CrashPoint`, debug builds) | Named: `sync.afterParse`, `sync.afterNormalize`, `sync.inRoom(k)`, `sync.afterSegment(k)`, `sync.afterStatePart(k)`, `sync.beforeProjections`, `sync.beforeCommit`, `sync.afterCommitBeforePublish`, `intent.afterLocalCommit`, `intent.afterRequestBeforeRecord`, `import.afterImportBeforeInboxDelete`, `job.inChunk`, `migration.inStep(k)`, `bootstrap.inChunk(k)`, `repair.afterStateChunk` (after an `applyState` chunk's writes, inside its transaction; no index, since the chunk ordinal is not persisted: a world's `k+1`-th reach is chunk `k`, CR-W13-55), `search.inIndexChunk`. Generic commit boundaries (`CommitBoundary`, FabricStore), each carrying the database file it writes: `store.beforeCommit` and `store.afterCommit` around the `COMMIT` of `FencedWriter.write` (after it, before the change feed publishes, so a `fail` there leaves the commit in the file unpublished); `shared.<kind>.beforeCommit` and `shared.<kind>.afterCommit` around every `SharedDatabase` transaction, the schema steps of opening included (`<kind>` is `inbox`, `registry`, `agentStatus`, `uiState` or `accountStore`); `lease.afterBump` after `FileLeaseAcquirer`'s generation bump commits, before the lease is handed back. Arming: a test arms its own tasks only, through `CrashPoints.withRules` (a task-local `CrashScope`, inherited by child and unstructured tasks; `CrashPoints.bound` carries it onto a thread of its own, as the acquirer's lock thread does). The scope owns a world, the root folder of the stores it simulates; it counts every reach by name, so a boundary without an index has a world ordinal (`CrashScopeMatch.occurrence(k)`, listed as `name#k`), and its actions are `fail`, `halt` (the world dies: its handler runs once and every later point of the world fails) and `pause` (the reaching thread parks until released). A reach of a generic boundary outside every scope whose file lies under a live world's root is recorded as a fault of that world (`CrashScope.faults`, one per file), never a trap; a file under no live root is ignored, so parallel tests never touch each other. Named points carry no file and get no such check. Process-wide arming (`CrashPoints.arm`, `FABRIC_CRASH_POINTS` with `fail` and `terminate`) stays for spawned hosts; `halt` and `pause` never parse from the environment. Release builds return a constant `.proceed` without reading any arming (CR-W13-20). A `halt` kills a crash world (`CrashWorld`, FabricTestStore, CR-W13-32): one simulated process per incarnation over a root; at the kill the root is cloned under the test VFS world lock without `-shm` and `.lock` files, every later SQLite call and every call of the dead incarnation to a double that outlives it (`MemoryKeychain`; `CrashWorld.current`) is dropped, its tasks are cancelled and awaited, and the clone replaces the root for the successor. `CrashMatrix` kills an operation at every boundary its two identical dry runs list, once and again in recovery, and judges each recovered state; a declared named point missing from the list, a missed kill or an out-of-scope fault fails it. Keychain item lanes carry the caller's scope onto their threads |
 | Disk | 64 MB APFS image (`hdiutil`) holding the account directory |
 | SQLite I/O (test VFS, ES 1.13.5, CR-W13-31) | Every test process's connections run on `SQLiteTestVFS`, which never flushes and records each world's writes, truncates, syncs (role, `FULL` or `NORMAL`) and deletes by I/O ordinal in a sync ledger. Faults by ordinal: `kill` (the world's root is cloned at that instant under the world's lock and every later call is dropped), `full`, `fullUntilReleased` (`SQLITE_FULL` until released) and `ioError` (`SQLITE_IOERR_WRITE`, `_TRUNCATE`, `_FSYNC`, `_DELETE`). Power loss: an image of the root with every unsynced write lost, a seeded subset lost or one write torn inside a 512-byte sector. Trust boundary: that `F_FULLFSYNC` reaches the medium and APFS orders its metadata is Apple's and SQLite's promise; Fabric proves that it issues the syncs and orders its files. `observe` and `snapshot` image an instant without killing the world; `PowerCutMatrix` (FabricTestStore, CR-W13-44) runs an operation once to list its calls and once more imaging every durable instant (before and after each sync, truncate and delete, between steps, after the last call) under the models the matrix picks for each cut, and judges a successor's reading of each image. Per store kind (`PowerLossMatrixTests`) and across the inbox import and delete (`InboxPowerLossTests`) every cut is imaged with every unsynced write lost, a seeded subset lost and one write torn. Across the creation journal (`CreationPowerLossTests`) every cut is imaged with every unsynced write lost only: the journal's question is which commits of which file a cut keeps, every commit of the registry and the store syncs before it returns, so a write of the commit in flight that landed anyway gives the image of the next cut, and torn or partly landed writes within one file are the per-kind matrix's |
@@ -4201,6 +4205,21 @@ names state scenario and outcome; assertions check returned data.
 `tokenizerMatchesSubstringSemantics` (random Unicode text: a query that is a
 substring after folding is always found; candidates that are not substrings
 are always filtered), `unreadCountsEqualBruteForce`.
+
+The merge, order-key, sort-key and space-order properties run bounded, deterministic domains chosen so that the run
+proves what a large random sample only made likely (docs/TESTING.md rule 4, CR-W13-58); the others above keep the
+domains their own descriptions give (random interleavings, batches and text are seeded samples). The merge
+properties run checked-in seed corpora; every merge they make records a `MergeFeature` (the kind of merge, such as a
+sync with a rewritten `limited` flag, an overlapping backward page, a `/context` racing a sync or a later page of
+the final fill, crossed with what its `MergeReport` shows: inserted, folded from an island, placed in an island, gap
+created, folded, closed or coalesced, boundary placed, live end continued or broken, nothing placed), and each test
+asserts that its corpus reaches exactly the features the full 3,000-scenario sweep reaches, so a corpus that stops
+reaching a path fails. The sweep is `MergeSweepTool`, run only on request (`FABRIC_MERGE_SWEEP=1`): it fails naming
+any failing seed, which then joins its corpus, and prints a greedy covering corpus. Order keys are checked for each
+key of a catalogue of boundary keys (smallest and largest majors, adjacent majors, fractions of one to eight bytes)
+against the next two keys in key order and against open sides, and the one-spot length bound by the exact bounds the
+100,000th insertion at one spot sees; sort keys and space child orders over the products of their fields' boundary
+values.
 
 ### 20.5 Static checks
 
