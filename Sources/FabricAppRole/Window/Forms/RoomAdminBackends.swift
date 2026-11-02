@@ -312,7 +312,7 @@ nonisolated private struct HierarchyBrowser: SpaceBrowsing {
         let fresh: Set<RoomId> = after == nil ? Set(pages.rooms.map(\.roomId)) : Set((pages.pages.last?.response.rooms ?? []).map(\.roomId))
         let shown = walk.ordered.filter { fresh.contains($0.room.roomId) && !earlier.contains($0.room.roomId) && $0.room.roomId != space }
         let joined = await joinedRooms(among: shown.map(\.room.roomId))
-        let stored = await storedVia(of: shown.filter { $0.via.isEmpty })
+        let stored = await storedVia(of: shown.filter { $0.via.isEmpty }, below: space)
         let children = shown.map { entry in
             let room = entry.room
             return SpaceChild(
@@ -341,9 +341,9 @@ nonisolated private struct HierarchyBrowser: SpaceBrowsing {
         }
     }
 
-    /// The `via` of the stored `m.space.child` edges of the entries' parents (joined spaces the store holds), by child;
-    /// an entry whose parent's edge the store lacks gets none.
-    private func storedVia(of entries: [HierarchyEntry]) async -> [RoomId: [ServerName]] {
+    /// The `via` of the stored `m.space.child` edges naming the entries (DC 9.6's space state of joined spaces), by child:
+    /// the edge of the entry's parent in the walk, else the explored space's own; an entry neither names gets none.
+    private func storedVia(of entries: [HierarchyEntry], below space: RoomId) async -> [RoomId: [ServerName]] {
         guard !entries.isEmpty else {
             return [:]
         }
@@ -351,13 +351,19 @@ nonisolated private struct HierarchyBrowser: SpaceBrowsing {
         let found = try? await readers.read { snapshot throws(StoreFailure) -> [RoomId: [ServerName]] in
             var via: [RoomId: [ServerName]] = [:]
             for entry in entries {
-                guard case .parent(let parent) = entry.parent,
-                    case .content(let view) = try facts.state("m.space.child", stateKey: entry.room.roomId.rawValue, of: parent, in: snapshot),
-                    let servers = (try? SpaceChildContent(json: view))?.via, !servers.isEmpty
-                else {
-                    continue
+                let parents: [RoomId] =
+                    switch entry.parent {
+                    case .parent(let parent): [parent, space]
+                    case .unreached: [space]
+                    }
+                for parent in parents where via[entry.room.roomId] == nil {
+                    guard case .content(let view) = try facts.state("m.space.child", stateKey: entry.room.roomId.rawValue, of: parent, in: snapshot),
+                        let servers = (try? SpaceChildContent(json: view))?.via, !servers.isEmpty
+                    else {
+                        continue
+                    }
+                    via[entry.room.roomId] = servers
                 }
-                via[entry.room.roomId] = servers
             }
             return via
         }.value
