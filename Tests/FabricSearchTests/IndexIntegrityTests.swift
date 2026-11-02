@@ -18,8 +18,8 @@ struct IndexIntegrityTests {
     /// The seeded corpus of the indexing crash cases, built once per test process and cloned by every case.
     static let seeded = ProcessOnce { try await IndexingSeed.build() }
 
-    /// One case of the indexing crash matrix: 1,000 messages stored in two transactions of 500 (64 indexed inline each,
-    /// the rest queued for the `searchIndex` job, whose chunks take 200: five chunks), seeded once per process. A crash world over a
+    /// One case of the indexing crash matrix: 1,000 messages stored in four transactions of 250 (64 indexed inline each,
+    /// the rest queued for the `searchIndex` job, whose chunks take 200: four chunks), seeded once per process. A crash world over a
     /// clone of the seed drains the search jobs and kills its owner in chunk `k` before its commit
     /// (`search.inIndexChunk(k)`) or right after chunk `k`'s commit (`store.afterCommit`); the cases cover both for
     /// every chunk of the back-fill. The next owner finds exactly the documents of the chunks committed before the
@@ -129,8 +129,8 @@ struct IndexIntegrityTests {
 
 /// Where one indexing case kills the owner.
 struct IndexingCrash: Sendable, CustomTestStringConvertible {
-    /// The back-fill's chunks: 1,000 messages less two transactions' 64 inline ones, 200 a chunk.
-    static let chunks = 5
+    /// The back-fill's chunks: 1,000 messages less four transactions' 64 inline ones, 200 a chunk.
+    static let chunks = 4
 
     /// Both deaths at every chunk of the back-fill.
     static let all = (0..<chunks).flatMap { [IndexingCrash(chunk: $0, death: .beforeCommit), IndexingCrash(chunk: $0, death: .afterCommit)] }
@@ -223,7 +223,7 @@ struct IndexingSeed: Sendable {
         return root
     }
 
-    /// Stores the corpus in a store in the process's scratch folder in transactions of 500.
+    /// Stores the corpus in a store in the process's scratch folder in transactions of 250.
     static func build() async throws -> IndexingSeed {
         let seed = try TestScratch.processFolder().appending(path: "indexing-crash-\(UUID().uuidString)", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: seed, withIntermediateDirectories: true)
@@ -231,7 +231,7 @@ struct IndexingSeed: Sendable {
         let location = StoreLocation(root: FabricPaths(root: seed), account: try AccountKey("0123456789abcdef0123456789abcdef"))
         _ = try await StoreTemplates.createAccountStore(location, modules: try SearchStore.modules(), creator: .app)
         let store = try await SearchStore.open(root: seed)
-        try await store.store(corpus, in: room, perTransaction: 500)
+        try await store.store(corpus, in: room, perTransaction: 250)
         let seeded = try await IndexRows.read(store, room: room)
         await store.close()
         return IndexingSeed(folder: seed, seeded: seeded, oracle: IndexIntegrityTests.oracle(corpus))
