@@ -92,13 +92,14 @@ nonisolated package struct AccountMedia: Sendable {
     }
 
     /// Runs the repository's fetches, decodes and cache upkeep, purging decoded images on `memoryPressure`, and follows
-    /// the stored server facts, until the calling task is cancelled.
+    /// the stored server facts, until the calling task is cancelled. Both run as tracked children of the calling task's
+    /// activity (backbone 3.7), so a manual clock sees the helper idle while both wait.
     package func run(memoryPressure: TrackedStream<MemoryPressure>) async {
         let repository = repository
         let follower = follower
-        await withDiscardingTaskGroup { group in
-            group.addTask { await repository.run(memoryPressure: memoryPressure) }
-            group.addTask { await follower.run() }
+        await withTrackedDiscardingTaskGroup(in: Activity.current) { group in
+            group.addTask("accountMedia.repository") { await repository.run(memoryPressure: memoryPressure) }
+            group.addTask("accountMedia.serverFacts") { await follower.run() }
         }
     }
 }

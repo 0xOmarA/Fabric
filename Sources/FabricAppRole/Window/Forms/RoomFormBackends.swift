@@ -275,12 +275,13 @@ nonisolated private struct DirectoryRooms: RoomDirectorySearching {
             return .failed(.storage)
         }
         let intent = IntentID(receipt.id)
-        let clock = clock
-        return await withTaskGroup(of: DirectoryJoinAnswer.self) { group in
-            group.addTask {
+        let activity = Activity.current
+        let clock = OpenedClock(clock, activity: activity)
+        return await withTrackedTaskGroup(in: activity, of: DirectoryJoinAnswer.self) { group in
+            group.addTask("directory.joinOutcome") {
                 await follow(intent)
             }
-            group.addTask {
+            group.addTask("directory.joinWait") {
                 try? await clock.sleep(for: Self.outcomeWait)
                 return .queued
             }

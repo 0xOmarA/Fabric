@@ -25,7 +25,7 @@ internal import os
 /// ```
 package final class ComposingCommands: ComposingSignalSink {
     /// The typing commands waiting to be submitted, in order, with the waits for them to be recorded.
-    private let queue: AsyncStream<TypingQueueEntry>.Continuation
+    private let queue: TrackedStream<TypingQueueEntry>.Continuation
     /// The one task that submits them.
     private let tasks = ModelTasks()
     /// The account's announced rooms and its idle timer.
@@ -37,7 +37,9 @@ package final class ComposingCommands: ComposingSignalSink {
     /// A sink submitting through `commands` for an account of `capabilities`, timing pauses on `time`.
     package init(commands: any CommandSubmitter, capabilities: LiveCapabilities, time: TimeSource) {
         self.capabilities = capabilities
-        let (stream, queue) = AsyncStream.makeStream(of: TypingQueueEntry.self)
+        let pair = TrackedStream<TypingQueueEntry>.makeStream()
+        let stream = pair.stream
+        let queue = pair.continuation
         self.queue = queue
         ledger = TypingLedger(time: time) { room, state in
             queue.yield(.command(SetTypingCommand(room: room, typing: Self.typing(state))))
