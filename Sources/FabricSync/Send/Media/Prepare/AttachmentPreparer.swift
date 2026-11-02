@@ -32,11 +32,14 @@ package struct AttachmentPreparer: Sendable {
     package let staging: AccountFolder
     /// The server's media configuration (`m.upload.size`).
     package let mediaConfig: Knowledge<MediaConfig>
+    /// Told of every thumbnail decode before ImageIO runs it (AA 7.7's footprint bound is a property of these).
+    package let decodes: any ThumbnailDecodeObserver
 
-    /// A preparer staging into `staging`.
-    package init(staging: AccountFolder, mediaConfig: Knowledge<MediaConfig>) {
+    /// A preparer staging into `staging`, reporting its thumbnail decodes to `decodes`.
+    package init(staging: AccountFolder, mediaConfig: Knowledge<MediaConfig>, decodes: any ThumbnailDecodeObserver = LoggedThumbnailDecodes()) {
         self.staging = staging
         self.mediaConfig = mediaConfig
+        self.decodes = decodes
     }
 
     /// The prepared image of `source`, named `name` by its sender (an untrusted leaf name), or `.notAnImage`.
@@ -55,7 +58,8 @@ package struct AttachmentPreparer: Sendable {
         do throws(AttachmentPreparationFailure) {
             let size = try Self.byteCount(content.file.byteCount)
             try checkLimit(size.value)
-            let rendered = ImageRewriter.thumbnail(of: opened.imageSource, image: image, budget: budget, originalBytes: size.value)
+            let rendered = ImageRewriter.thumbnail(
+                of: opened.imageSource, image: image, budget: budget, decodes: decodes, originalBytes: size.value)
             let prepared = PreparedAttachment(
                 content: try Self.upload(content, mimeType: mimeType), kind: .image, mimeType: mimeType, size: size,
                 geometry: image.geometry, duration: .none, thumbnail: try stage(rendered), name: fileName)

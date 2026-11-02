@@ -54,9 +54,11 @@ package enum ImageRewriter {
         }
     }
 
-    /// A JPEG thumbnail of the image of `source` within 800 × 600 with orientation applied, decoded as `budget` allows,
-    /// or why there is none.
-    static func thumbnail(of source: CGImageSource, image: SniffedImage, budget: PreparationBudget, originalBytes: Int64) -> RenderedThumbnail {
+    /// A JPEG thumbnail of the image of `source` within 800 × 600 with orientation applied, decoded as `budget` allows
+    /// and reported to `decodes` before ImageIO runs, or why there is none.
+    static func thumbnail(
+        of source: CGImageSource, image: SniffedImage, budget: PreparationBudget, decodes: any ThumbnailDecodeObserver, originalBytes: Int64
+    ) -> RenderedThumbnail {
         guard case .pixels(let shown) = image.geometry else {
             return .unavailable(.renderingFailed)
         }
@@ -64,20 +66,18 @@ package enum ImageRewriter {
         guard let longest = Int(exactly: (Double(max(shown.width, shown.height)) * scale).rounded()).map({ max($0, 1) }) else {
             return .unavailable(.renderingFailed)
         }
-        var options: [CFString: Any] = [
-            kCGImageSourceThumbnailMaxPixelSize: longest,
-            kCGImageSourceCreateThumbnailFromImageAlways: true,
-            kCGImageSourceCreateThumbnailWithTransform: true,
-        ]
+        let subsampling: SubsampleFactor
         switch budget.thumbnailDecode(of: image.facts, longest: longest) {
         case .full:
-            break
+            subsampling = .one
         case .subsampled(let factor):
-            options[kCGImageSourceSubsampleFactor] = factor.rawValue
+            subsampling = factor
         case .skipped:
             return .unavailable(.overBudget)
         }
-        guard let thumbnail = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else {
+        let request = ThumbnailRequest(of: image.facts, longest: longest, subsampling: subsampling)
+        decodes.decoding(request)
+        guard let thumbnail = CGImageSourceCreateThumbnailAtIndex(source, 0, request.options) else {
             return .unavailable(.renderingFailed)
         }
         return encoded(thumbnail, originalBytes: originalBytes)

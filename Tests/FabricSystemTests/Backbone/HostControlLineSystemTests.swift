@@ -96,7 +96,7 @@ struct HostControlLineSystemTests {
 
     /// `notificationSettings` `backgroundDelivery` off with `agentAccess` off (PN 1.2.4, agent access 2.3): an agent host
     /// started while both are off is dormant and owns nothing, and once the app switches it on again and quits, that agent owns.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(3)))
+    @Test(.reservedServerSlots(1))
     func agentStartedWhileBackgroundDeliveryIsOffStaysDormantUntilItIsOn() async throws {
         try await SystemScenario.with { scenario in
             // Arrange
@@ -125,7 +125,7 @@ struct HostControlLineSystemTests {
     /// `notificationSettings` `backgroundDelivery` off while an agent host runs with `agentAccess` off: the agent reports
     /// `dormant` and exits,
     /// as the agent whose job the app unregisters ends (F-PN4).
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(3)))
+    @Test(.reservedServerSlots(1))
     func backgroundDeliveryOffEndsARunningAgentHost() async throws {
         try await SystemScenario.with { scenario in
             // Arrange

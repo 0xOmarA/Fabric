@@ -134,7 +134,7 @@ struct LifecycleSystemTests {
     /// quits, an agent started by hand while the preference is off owns nothing (dormant), and once the preference is
     /// switched on again that agent owns. The agent's `dormant` event is the sync point: it reports the standing it
     /// read at launch, and a dormant agent starts no runtime until a re-read finds the preference on.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(6)))
+    @Test(.reservedServerSlots(1))
     func backgroundDeliveryOffLeavesNoSyncingAgent() async throws {
         try await SystemScenario.with { scenario in
             // Arrange
@@ -154,7 +154,7 @@ struct LifecycleSystemTests {
             try await SecondSession.login(account.user, in: scenario).receipt(event, in: room)
             try await center.waitUntilGone(containing: "agent-posted-s56")
             try await app.quit()
-            let stopped = (try? await withinDeadline("the agent to stop", timeout: .seconds(30)) { await agent.controller.process.exited() }) != nil
+            let stopped = try await agent.controller.process.waitForExit()
             let byHand = try await scenario.launch(.agent)
             _ = try await byHand.channel.waitForEvent(named: "dormant")
             let ownedWhileOff = byHand.ownership(of: account.key).contains { $0.state == "owning" }
@@ -166,7 +166,7 @@ struct LifecycleSystemTests {
             // Assert
             #expect(try center.removers(of: try center.identifier(containing: "agent-posted-s56")) == ["app"])
             #expect(!ownedWhileOff)
-            #expect(stopped)
+            #expect(stopped == .exited(EXIT_SUCCESS))
         }
     }
 

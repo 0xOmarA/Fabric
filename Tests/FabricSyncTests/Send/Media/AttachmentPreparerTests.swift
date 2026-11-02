@@ -8,6 +8,8 @@ import FabricSync
 import FabricTestScratch
 import FabricTestScratchTesting
 import Foundation
+import ImageIO
+import Synchronization
 import Testing
 
 /// Preparing a send in the core the interface and agent access share (ES 1.5.7, AA 7.7, CR-W12-60): ciphertext-only
@@ -232,35 +234,49 @@ import Testing
         #expect(prepared.thumbnail == .unavailable(.notApplicable))
     }
 
-    /// AA 7.7's footprint bound, by decode plan rather than a memory reading: under the agent's budget a 12-megapixel
-    /// JPEG, HEIC or PNG staged as ciphertext decodes its thumbnail subsampled to at most 4 megapixels and still renders
-    /// one (staged, or left out only because it is not smaller than a well-compressed original), and no file other than staged ciphertext ever exists (the source is staged from memory, the rewrite and the
-    /// thumbnail go straight into ciphertext). The interface's budget decodes the same image in full, as ES 1.5.7 does.
+    /// AA 7.7's footprint bound, by the decode the preparer hands ImageIO rather than a memory reading: under the agent's
+    /// budget a 12-megapixel JPEG, HEIC or PNG staged as ciphertext has its thumbnail decoded at every fourth pixel in
+    /// each direction (750 000 pixels, within 4 megapixels; ImageIO's options carry subsample factor 4) and still gets
+    /// one (staged, or left out only because it is not smaller than a well-compressed original), and no file other than
+    /// staged ciphertext ever exists (the source is staged from memory, the rewrite and the thumbnail go straight into
+    /// ciphertext). The interface's budget decodes the same staged photo in full (12 000 000 pixels, no subsample
+    /// option), as ES 1.5.7 does.
     @Test(arguments: [PhotoFormat.jpeg, .heic, .png])
     func attachmentPreparerDecodesWithinTheAgentsPixelLimit(_ format: PhotoFormat) async throws {
         // Arrange
         let scratch = try TestScratch.newFolder(named: "media")
         let staging = AccountFolder(["staging"], in: scratch)
         let photo = format.photo(width: 4_000, height: 3_000)
-        let original = try StagingWriter.stage(MemoryByteSource(data: photo), in: staging)
-        let preparer = AttachmentPreparer(staging: staging, mediaConfig: .unknown(.notYetLoaded))
-        let facts = SniffedImageFacts(width: 4_000, height: 3_000, decoding: .subsampling)
+        let agentSource = try StagingWriter.stage(MemoryByteSource(data: photo), in: staging)
+        let interfaceSource = try StagingWriter.stage(MemoryByteSource(data: photo), in: staging)
+        let agentDecodes = RecordedThumbnailDecodes()
+        let interfaceDecodes = RecordedThumbnailDecodes()
+        let agent = AttachmentPreparer(staging: staging, mediaConfig: .unknown(.notYetLoaded), decodes: agentDecodes)
+        let interface = AttachmentPreparer(staging: staging, mediaConfig: .unknown(.notYetLoaded), decodes: interfaceDecodes)
 
         // Act
-        let prepared = try await Self.image(preparer.prepare(.staged(original), name: "photo", budget: .agent))
-        let agentPlan = PreparationBudget.agent.thumbnailDecode(of: facts, longest: 800)
-        let interfacePlan = PreparationBudget.interface.thumbnailDecode(of: facts, longest: 800)
+        let prepared = try await Self.image(agent.prepare(.staged(agentSource), name: "photo", budget: .agent))
+        let full = try await Self.image(interface.prepare(.staged(interfaceSource), name: "photo", budget: .interface))
+        let agentRequests = agentDecodes.requests
+        let interfaceRequests = interfaceDecodes.requests
         let staged = try FileManager.default.contentsOfDirectory(atPath: staging.url.path(percentEncoded: false))
         let heads = try staged.map { try Data(contentsOf: staging.url.appending(path: $0)).prefix(12) }
 
         // Assert
-        #expect(agentPlan == .subsampled(.four))
-        #expect(interfacePlan == .full)
+        #expect(agentRequests.map(\.subsampling) == [.four])
+        #expect(agentRequests.map(\.decodedPixels) == [750_000])
+        #expect(agentRequests.allSatisfy { $0.decodedPixels <= PreparationBudget.agentPixelLimit })
+        #expect(agentRequests.map { Self.subsampleOption(of: $0) } == [4])
+        #expect(interfaceRequests.map(\.subsampling) == [.one])
+        #expect(interfaceRequests.map(\.decodedPixels) == [12_000_000])
+        #expect(interfaceRequests.map { Self.subsampleOption(of: $0) } == [nil])
+        #expect((agentRequests + interfaceRequests).map(\.maxPixelSize) == [800, 800])
         switch prepared.thumbnail {
         case .staged(_, let size): #expect(size == (try PixelSize(width: 800, height: 600)))
         case .unavailable(let reason): #expect(reason == .notSmaller)
         }
         #expect(prepared.geometry == .pixels(try PixelSize(width: 4_000, height: 3_000)))
+        #expect(full.geometry == prepared.geometry)
         #expect(Self.files(under: scratch) == Set(staged.map { "staging/\($0)" }))
         #expect(heads.allSatisfy { head in !PhotoFormat.allCases.contains { $0.isHeader(of: head) } })
     }
@@ -299,6 +315,11 @@ import Testing
             throw PreparationExpectation.notAnImage
         }
         return prepared
+    }
+
+    /// The subsample factor ImageIO's options of `request` carry, or `nil` when they carry none (a full decode).
+    static func subsampleOption(of request: ThumbnailRequest) -> Int? {
+        (request.options as NSDictionary)[kCGImageSourceSubsampleFactor as String] as? Int
     }
 
     /// The plaintext of a staged upload under `staging`.
@@ -387,6 +408,22 @@ enum PhotoFormat: Sendable, CaseIterable, CustomTestStringConvertible {
         case .heic: "HEIC"
         case .png: "PNG"
         }
+    }
+}
+
+/// The thumbnail decodes a preparer asked ImageIO for, in order.
+final class RecordedThumbnailDecodes: ThumbnailDecodeObserver {
+    /// The requests so far.
+    private let recorded = Mutex<[ThumbnailRequest]>([])
+
+    /// The requests so far, in order.
+    var requests: [ThumbnailRequest] {
+        recorded.withLock { $0 }
+    }
+
+    /// Records `request`.
+    func decoding(_ request: ThumbnailRequest) {
+        recorded.withLock { $0.append(request) }
     }
 }
 
