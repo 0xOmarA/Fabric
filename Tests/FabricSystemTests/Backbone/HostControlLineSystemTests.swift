@@ -94,14 +94,15 @@ struct HostControlLineSystemTests {
         }
     }
 
-    /// `notificationSettings` `backgroundDelivery` off (PN 1.2.4): an agent host started while it is off is dormant and
-    /// owns nothing, and once the app switches it on again and quits, that agent owns.
+    /// `notificationSettings` `backgroundDelivery` off with `agentAccess` off (PN 1.2.4, agent access 2.3): an agent host
+    /// started while both are off is dormant and owns nothing, and once the app switches it on again and quits, that agent owns.
     @Test(.reservedServerSlots(1), .timeLimit(.minutes(3)))
     func agentStartedWhileBackgroundDeliveryIsOffStaysDormantUntilItIsOn() async throws {
         try await SystemScenario.with { scenario in
             // Arrange
             let app = try await scenario.launch(.app)
             let account = try await scenario.signedIn("dormantline", through: app)
+            try await app.command("notificationSettings", ["agentAccess": "off"])
             try await app.command("notificationSettings", ["backgroundDelivery": "off"])
             try await app.quit()
 
@@ -121,7 +122,8 @@ struct HostControlLineSystemTests {
         }
     }
 
-    /// `notificationSettings` `backgroundDelivery` off while an agent host runs: the agent reports `dormant` and exits,
+    /// `notificationSettings` `backgroundDelivery` off while an agent host runs with `agentAccess` off: the agent reports
+    /// `dormant` and exits,
     /// as the agent whose job the app unregisters ends (F-PN4).
     @Test(.reservedServerSlots(1), .timeLimit(.minutes(3)))
     func backgroundDeliveryOffEndsARunningAgentHost() async throws {
@@ -131,6 +133,7 @@ struct HostControlLineSystemTests {
             let account = try await scenario.signedIn("endline", through: agent)
             let app = try await scenario.launch(.app)
             try await app.waitForOwning(account.key)
+            try await app.command("notificationSettings", ["agentAccess": "off"])
 
             // Act
             try await app.command("notificationSettings", ["backgroundDelivery": "off"])
