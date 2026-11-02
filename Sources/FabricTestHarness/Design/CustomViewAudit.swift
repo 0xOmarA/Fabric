@@ -39,13 +39,15 @@ package struct CustomViewCatalog: Sendable, Equatable {
         CustomViewCatalog(entries: entries + more)
     }
 
-    /// The components of DESIGN.md 2.1, which W14.1 builds in `Sources/FabricUI/Design/`: the views among them and the
-    /// SwiftUI wrapper's hosting view. Renderers and shapes (`MonogramRenderer`, `BubbleShape`, `TapbackGlyphRenderer`)
-    /// and the layer `BubbleLayer` are no views and need no entry.
+    /// The components of DESIGN.md 2.1 and 2.11, which W14.16 builds in `Sources/FabricUI/Design/` (revision 3): the
+    /// views among them. Renderers (`MonogramRenderer`, `FieldPainter`) are no views and need no entry; revision 2's
+    /// bubble, tapback and glass-circle views left with their code (CR-W14-51).
     package static let designSystem = CustomViewCatalog(
         entries: [
-            "AvatarView", "CompositeAvatarView", "UnreadMarkView", "TapbackClusterView", "GlassCircleButton", "GlassCapsuleField", "GroupedBoxView",
-            "ContentCardView", "StatusFooterView", "SkeletonView", "TextOnlyEmptyStateView",
+            "AvatarView", "MemberStackView", "CountTileView", "FacepileView", "CountPillView", "UnreadDotView", "TypingDotsView", "FieldView",
+            "ListWashView", "FloatingCardView", "BannerCardView", "TextStateView", "ListStateView", "FullPageStateView", "SkeletonView",
+            "LocalNoticeBandView", "InlineErrorLineView", "ContentButton", "SheetHeaderView", "SheetTabsView", "ContentCardView", "FlippedRowView",
+            "ToastView", "NewMessagesCapsule",
         ].map { ListedView(className: "FabricUI." + $0, listedBy: .designSystem, reason: "a shared component of DESIGN.md 2.1") })
 }
 
