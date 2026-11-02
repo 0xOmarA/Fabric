@@ -30,7 +30,6 @@ struct RealTimeSites {
         let instant = ContinuousClock.Instant.now
         let named = TimeSource.system
         start(time: .system)
-        let instants = SystemInstantClock()
         let dispatched = DispatchTime.now()
         let wall = DispatchWallTime.now()
         group.notify(deadline: .now())

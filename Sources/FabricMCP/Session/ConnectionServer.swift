@@ -26,9 +26,9 @@ package actor ConnectionServer {
     /// Server info, read once.
     var info = ServerInfo(name: "fabric", title: "Fabric", version: "0")
     /// The writer's queue.
-    let outbound: AsyncStream<Outbound>.Continuation
+    let outbound: TrackedStream<Outbound>.Continuation
     /// The writer's input.
-    private let outboundItems: AsyncStream<Outbound>
+    private let outboundItems: TrackedStream<Outbound>
     /// Who is on the connection, once the hello was measured.
     var context: PeerContext?
     /// The line being assembled.
@@ -46,9 +46,9 @@ package actor ConnectionServer {
     /// The number of the next `elicitation/create`.
     var nextElicitation = 1
     /// Work for the connection's task group.
-    let work: AsyncStream<ConnectionWork>.Continuation
+    let work: TrackedStream<ConnectionWork>.Continuation
     /// The task group's input.
-    private let workItems: AsyncStream<ConnectionWork>
+    private let workItems: TrackedStream<ConnectionWork>
 
     /// A server for one connection.
     package init(
@@ -60,17 +60,23 @@ package actor ConnectionServer {
         self.limits = limits
         self.number = number
         self.admit = admit
-        (outboundItems, outbound) = AsyncStream.makeStream(of: Outbound.self)
-        (workItems, work) = AsyncStream.makeStream(of: ConnectionWork.self)
+        /// The writer's queue, both ends.
+        let outboundPair = TrackedStream<Outbound>.makeStream()
+        (outboundItems, outbound) = (outboundPair.stream, outboundPair.continuation)
+        /// The work queue, both ends.
+        let workPair = TrackedStream<ConnectionWork>.makeStream()
+        (workItems, work) = (workPair.stream, workPair.continuation)
     }
 
-    /// Serves until the peer goes away; every task of the connection ends with it.
+    /// Serves until the peer goes away; every task of the connection ends with it. The writer, the intake and each
+    /// piece of work are children of a tracked discarding group in the caller's activity, and the queues between them
+    /// are tracked streams (backbone 3.7), so a tracked caller sees each line's work reach its next wait.
     package func run() async {
-        await withTaskGroup(of: Void.self) { group in
-            group.addTask { await self.write() }
-            group.addTask { await self.intake() }
+        await withTrackedDiscardingTaskGroup(in: Activity.current) { group in
+            group.addTask("mcp.write") { await self.write() }
+            group.addTask("mcp.intake") { await self.intake() }
             for await item in workItems {
-                group.addTask { await self.perform(item) }
+                group.addTask("mcp.work") { await self.perform(item) }
             }
             group.cancelAll()
         }
