@@ -97,6 +97,17 @@ package struct AccountManagementPolicy: Sendable, Equatable {
         managed(on: .profile, legacy: .capability(.threePidChanges, \.threePidChanges))
     }
 
+    /// Binding or unbinding one of the account's addresses at an identity server (`POST /account/3pid/bind` and
+    /// `/unbind`, endpoints of the Admin Contact Information API): `m.3pid_changes` decides on every server, OAuth or not
+    /// (an OAuth-aware client MUST honour it, and the account page offers no binding), absent meaning allowed
+    /// (DESIGN 3.24.1, the find-me checkboxes).
+    package var contactBinding: AccountActionRoute {
+        guard capabilities.isAnswered else {
+            return .unknown
+        }
+        return capabilities.value?.threePidChanges?.enabled == false ? .unavailable(.capability(.threePidChanges)) : .native
+    }
+
     /// Deactivating the account: native on a legacy server. On an OAuth server the client MUST refer the user to the
     /// account page (`account_deactivation.yaml`): a link with `org.matrix.account_deactivate` when the page lists that
     /// action, and otherwise withheld (`accountManagementPage`), since the page itself is what Manage Account… opens and

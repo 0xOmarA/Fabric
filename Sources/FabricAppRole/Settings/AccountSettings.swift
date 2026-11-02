@@ -40,6 +40,12 @@ package final class AccountSettings {
     package var openPage: (URL) -> Void = { _ in }
     /// The own profile's backend, once asked for.
     private var profileModel: ProfileSettings?
+    /// The password and account-ending actions, once asked for.
+    private var accountSecurityModel: AccountSecuritySettings?
+    /// Email and phone, once asked for.
+    private var contactsModel: ContactSettings?
+    /// "Show when I'm online", once asked for.
+    private var presenceModel: PresenceSetting?
     /// The own profile's wait for the Mac's time zone changes, once the profile was asked for.
     private var timeZoneChanges: SystemTimeZoneChanges?
     /// The sessions pane's model, once shown.
@@ -124,6 +130,62 @@ package final class AccountSettings {
         profileModel = model
         model.startFollowing()
         followSystemTimeZone(of: model)
+        return model
+    }
+
+    /// Settings › Accounts' Change Password…, Sign Out of All Devices… and Deactivate Account…, for W14.9's Account
+    /// Information form and W14.13's departure sheets: over the account's owner, the registry's session watch, the
+    /// process's logout journal and the panes' authentication sheet, built the first time it is asked for and kept, so a
+    /// departure's Cancel reaches the run it started; the account page opens through the window (`openPage`).
+    package var accountSecurity: AccountSecuritySettings {
+        if let accountSecurityModel {
+            return accountSecurityModel
+        }
+        let model = AccountSecuritySettings.composed(
+            owner: surface.owner, readers: surface.readers, feed: surface.feed, sender: context.environment.network.sender, account: surface.key,
+            access: surface.account.access, user: surface.account.userId, homeserver: surface.account.homeserver, registry: context.environment.registry,
+            signals: context.environment.signals, journal: context.journal, identity: surface.identity, stages: stages,
+            opener: SettingsPageOpener(settings: self), open: { [weak self] url in self?.openPage(url) })
+        accountSecurityModel = model
+        return model
+    }
+
+    /// Settings › Accounts' Email and phone, for W14.9's card and sheets: the account's addresses, adding by code or
+    /// link, removing, and "Let people find me", over the account's owner and the panes' authentication sheet, built the
+    /// first time it is asked for and read then; a code goes only to the hosts the homeserver's discovery names.
+    package var contacts: ContactSettings {
+        if let contactsModel {
+            return contactsModel
+        }
+        let discovery = context.discovery
+        let homeserver = surface.account.homeserver
+        let model = ContactSettings.composed(
+            owner: surface.owner, readers: surface.readers, feed: surface.feed, sender: context.environment.network.sender, account: surface.key,
+            access: surface.account.access, user: surface.account.userId, homeserver: homeserver, identity: surface.identity, stages: stages,
+            opener: SettingsPageOpener(settings: self),
+            hosts: {
+                guard case .ready(let profile) = await discovery.discover(.url(homeserver)) else {
+                    return ValidationHosts(homeserver: homeserver, identityServer: nil, issuer: nil)
+                }
+                return ValidationHosts(profile)
+            },
+            region: { Locale.current.region?.identifier ?? "" }, open: { [weak self] url in self?.openPage(url) })
+        contactsModel = model
+        tasks.spawn { [weak model] in
+            await model?.refresh()
+        }
+        return model
+    }
+
+    /// Settings › Accounts' "Show when I'm online", for every account (a guest's choice rides on `/sync`), following
+    /// the stored choice from the first time it is asked for.
+    package var presence: PresenceSetting {
+        if let presenceModel {
+            return presenceModel
+        }
+        let model = PresenceSetting(readers: surface.readers, feed: surface.feed, commands: surface.commands)
+        presenceModel = model
+        model.startFollowing()
         return model
     }
 
@@ -338,11 +400,13 @@ package struct SettingsContext {
     package let discovery: SignInFlows
     /// The Mac's time zone and its changes, which the own profile's shared `m.tz` follows.
     package let timeZone: SystemTimeZone
+    /// The process's logout journal, which a departure enters once it succeeded.
+    package let journal: any LogoutJournalEntry
 
     /// The parts of their values.
     package init(
         environment: RuntimeEnvironment, preferences: DevicePreferences, agent: AgentStatusBoard, scheduler: any FrameScheduling, discovery: SignInFlows,
-        timeZone: SystemTimeZone
+        timeZone: SystemTimeZone, journal: any LogoutJournalEntry
     ) {
         self.environment = environment
         self.preferences = preferences
@@ -350,6 +414,7 @@ package struct SettingsContext {
         self.scheduler = scheduler
         self.discovery = discovery
         self.timeZone = timeZone
+        self.journal = journal
     }
 }
 
