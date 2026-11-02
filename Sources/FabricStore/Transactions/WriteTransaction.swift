@@ -43,6 +43,18 @@ package struct WriteTransaction: ~Copyable {
     package var bookkeepingVisits: Int64 {
         dirty.visits &+ backlog.visits &+ journal.visits &+ runVisits
     }
+    /// The statements the writer connection has compiled since it opened (`WorkReading.preparedStatements`): a
+    /// statement served from the connection's cache adds none, so tests show that the commit pipeline's own
+    /// statements (the fence check, the commit counter) are prepared once per writer, never per write. It decides
+    /// nothing.
+    package var connectionPreparedStatements: Int64 {
+        connection.preparedStatements
+    }
+    /// The statement runs the writer connection has started since it opened (`WorkReading.executedStatements`), so
+    /// tests count the statements between two points of the pipeline. It decides nothing.
+    package var connectionExecutedStatements: Int64 {
+        connection.executedStatements
+    }
     /// The connection's step count when the transaction began, from which `statementSteps` counts.
     private let stepsAtBegin: Int64
     /// The SQLite virtual-machine steps every statement of this transaction ran so far, the body's and the
