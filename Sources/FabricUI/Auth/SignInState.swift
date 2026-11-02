@@ -55,6 +55,13 @@ nonisolated package enum SignInWork: Sendable, Equatable {
 nonisolated package enum SignInNotice: Sendable, Equatable {
     /// The server rejected the user name or password.
     case wrongCredentials
+    /// The server rejected the password of an entry made of digits alone, which was sent as a phone number
+    /// (`m.id.phone`): the wrong-password sentence, then the hint that a user name of digits is typed as a full Matrix
+    /// ID (DESIGN 3.22.5).
+    case wrongCredentialsForNumber(UserNameHint)
+    /// The name field reads as a phone number but no region is chosen in the pop-up, so its country is unknown;
+    /// nothing was sent.
+    case phoneRegionNeeded
     /// The server refused the sign-in code: mistyped, used already or expired (`M_FORBIDDEN` on `m.login.token`).
     case signInCodeRejected
     /// The account was deactivated.

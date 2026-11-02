@@ -1,6 +1,8 @@
 package import FabricAPI
 package import FabricAccount
 package import FabricCore
+internal import FabricJSON
+internal import FabricMedia
 internal import FabricPresentation
 internal import Foundation
 
@@ -30,40 +32,67 @@ package final class SignInModel: StateModel<SignInState> {
     private var attempt = 0
     /// How many results were thrown away because their attempt was stale (tests and diagnostics).
     package private(set) var discardedResults = 0
-    /// Measures the reset probe's 5 s and the delays before it is sent again: the continuous clock of the sheet's time
-    /// source (backbone 3.7, CR-W13-41).
+    /// Measures the probes' 5 s, the delays before they are sent again and the pictures' 5 s: the continuous clock of
+    /// the sheet's time source (backbone 3.7, CR-W13-41).
     private let clock: OpenedClock
-    /// The tracked tasks of the sheet's time source, which the reset probe runs as, so a test that moves a manual clock
-    /// past a delay reads the probe's next state when `advance` returns.
+    /// The tracked tasks of the sheet's time source, which the probes and picture fetches run as, so a test that moves a
+    /// manual clock past a delay reads the probe's next state when `advance` returns.
     private let activity: Activity
-    /// The reset probe's retries; separate from `tasks` so a sign-in attempt, or cancelling one, never stops them.
+    /// The probes' retries; separate from `tasks` so a sign-in attempt, or cancelling one, never stops them.
     private let probes = ModelTasks()
-    /// The number of the methods page whose reset probe may still change it; a new look-up makes older ones stale.
+    /// The identity provider picture fetches, each bounded to 5 s; separate from `tasks` for the same reason.
+    private let pictureFetches = ModelTasks()
+    /// The number of the methods page whose probes and pictures may still change it; a new look-up makes older ones
+    /// stale.
     private var probeRound = 0
-    /// The methods page as the reset probe last left it, which every state showing that server's methods shows.
+    /// The methods page as its probes and pictures last left it, which every state showing that server's methods shows.
     private var methods: SignInOptions?
+    /// The look-up's own probes that have not answered yet: step 1 keeps "Looking up…" until this is empty, so the
+    /// methods page is drawn once and complete (DESIGN 3.22.5).
+    private var awaitedProbes: Set<PageProbe> = []
+    /// The name of the server the user typed, which the user-name hint of a refused digits-only entry completes a
+    /// Matrix ID with.
+    private var serverName: String?
     /// The definitive reset probe answer of each server, kept while the sheet is open so going back and continuing
     /// with the same server sends no second probe (DESIGN 3.22).
     private var resetVerdicts: [HomeserverURL: ResetProbeAnswer] = [:]
+    /// The definitive registration probe answer of each server, kept the same way: servers rate-limit `/register`
+    /// strictly (DESIGN 3.22.5).
+    private var registrationVerdicts: [HomeserverURL: RegistrationProbeAnswer] = [:]
+    /// What each identity provider picture's fetch gave, by server and icon, kept while the sheet is open so going
+    /// back and continuing fetches nothing again; `nil` is a fetch that gave no picture.
+    private var pictureResults: [HomeserverURL: [MxcUri: DecodedImage?]] = [:]
+    /// The region pop-up's selection (DESIGN 3.22.5): the country a number typed into the name field is dialled from.
+    /// It starts at the Mac's region, which the composition passes; `nil` when the Mac names none, and then a number
+    /// is not sent until one is chosen.
+    package var phoneRegion: PhoneRegion?
 
-    /// A sheet signing in through `backend`, creating accounts through `accounts`, timing the reset probe on the
-    /// continuous clock of `time`, which has no default so every composition says whose time the probe's waits run on
-    /// (docs/TESTING.md 2, "Clock").
-    package init(backend: any SignInBackend, accounts: any AccountCompleting, deviceName: String?, time: TimeSource) {
+    /// A sheet signing in through `backend`, creating accounts through `accounts`, timing the probes on the continuous
+    /// clock of `time`, which has no default so every composition says whose time the probes' waits run on
+    /// (docs/TESTING.md 2, "Clock"), and reading a typed number as dialled from `region` until the pop-up says
+    /// otherwise.
+    package init(backend: any SignInBackend, accounts: any AccountCompleting, deviceName: String?, time: TimeSource, region: PhoneRegion?) {
         self.backend = backend
         self.accounts = accounts
         self.deviceName = deviceName
         clock = .continuous(of: time)
         activity = time.activity
+        phoneRegion = region
         super.init(.askingServer(nil))
         settles(on: tasks)
         settles(on: creations)
+        settles(on: pictureFetches)
+    }
+
+    /// A sheet whose pop-up starts with no region selected, for the forms that never read a number.
+    package convenience init(backend: any SignInBackend, accounts: any AccountCompleting, deviceName: String?, time: TimeSource) {
+        self.init(backend: backend, accounts: accounts, deviceName: deviceName, time: time, region: nil)
     }
 
     /// The number of tasks still running (tests and diagnostics): zero means every started attempt, stale ones,
     /// account creations and reset probe retries included, has ended.
     package var runningTasks: Int {
-        tasks.count + creations.count + probes.count
+        tasks.count + creations.count + probes.count + pictureFetches.count
     }
 
     /// Looks up the server the user typed (or confirms a corrected address after `.confirmingServer`).
@@ -77,6 +106,7 @@ package final class SignInModel: StateModel<SignInState> {
         }
         let mine = beginAttempt()
         leaveMethods()
+        serverName = Self.serverName(of: input)
         show(.discovering)
         let backend = backend
         tasks.spawn { [weak self] in
@@ -85,21 +115,36 @@ package final class SignInModel: StateModel<SignInState> {
         }
     }
 
-    /// Signs in with a password and what the user typed in the name field: a user name or Matrix ID, or an email
-    /// address or phone number bound to the account, which `SignInIdentifier` tells apart. Does nothing where the
-    /// options offer no password method, so a server that prefers OAuth never gets a legacy `POST /login` (spec v1.18
-    /// "OAuth 2.0 aware clients").
+    /// Signs in with a password and what the user typed in the name field: a user name or Matrix ID, an email address,
+    /// or a phone number read as dialled from `phoneRegion`, which `SignInIdentifier` tells apart. Does nothing where
+    /// the options offer no password method, so a server that prefers OAuth never gets a legacy `POST /login` (spec
+    /// v1.18 "OAuth 2.0 aware clients"). A number with no region chosen sends nothing and asks for one. A digits-only
+    /// entry the server refuses carries the hint that a user name of digits is typed as a full Matrix ID.
     package func signIn(user: String, password: String) {
         guard let options = currentOptions, options.password else {
             return
         }
+        let identifier: UserIdentifier
+        switch (SignInIdentifier.reading(of: user), phoneRegion) {
+        case (.number, .none):
+            show(.choosing(options, .phoneRegionNeeded))
+            return
+        case (.number, .some(let region)), (.user, .some(let region)), (.email, .some(let region)):
+            identifier = SignInIdentifier.identifier(for: user, region: region)
+        case (.user, .none):
+            identifier = .user(user)
+        case (.email(let address), .none):
+            identifier = .thirdParty(medium: "email", address: address, extensions: JSONObject())
+        }
+        let hint = SignInIdentifier.digitsOnlyEntry(user).flatMap { entry in serverName.map { UserNameHint(entry: entry, serverName: $0) } }
         let backend = backend
         let deviceName = deviceName
         let credentials = Passphrase(password)
-        let identifier = SignInIdentifier.identifier(for: user)
         run(.password, options: options) {
             do throws(SignInFailure) {
                 return .granted(.member(try await backend.signIn(user: identifier, password: credentials, on: options.homeserver, deviceName: deviceName)))
+            } catch .wrongCredentials {
+                return .failed(hint.map(SignInNotice.wrongCredentialsForNumber) ?? .wrongCredentials)
             } catch {
                 return .failed(SignInNotice(error))
             }
@@ -225,10 +270,11 @@ package final class SignInModel: StateModel<SignInState> {
         }
     }
 
-    /// Hands over to the legacy registration form, only where it is the options' way to create an account: never on a
-    /// server whose `m.login.sso` prefers OAuth, where `POST /register` must not be used (spec v1.18, EI S14).
+    /// Hands over to the legacy registration form, only where it is the options' way to create an account and the
+    /// registration probe found registration open: never on a server whose `m.login.sso` prefers OAuth, where
+    /// `POST /register` must not be used (spec v1.18, EI S14), and never while the probe waits or after it gave up.
     package func requestRegistration() {
-        guard case .choosing(let options, _) = state, options.accountCreation == .legacyRegistration else {
+        guard case .choosing(let options, _) = state, options.accountCreation == .legacyRegistration, options.registration.offer != nil else {
             return
         }
         show(.registrationRequested(options))
@@ -289,17 +335,7 @@ package final class SignInModel: StateModel<SignInState> {
                 show(.askingServer(.discovery(.noSignInMethods)))
                 return
             }
-            guard options.probesPasswordReset else {
-                methods = options
-                show(.choosing(options, nil))
-                return
-            }
-            if let verdict = resetVerdicts[options.homeserver] {
-                methods = options.applying(verdict, gaveUp: false)
-                show(.choosing(options, nil))
-                return
-            }
-            probeReset(options, retry: 0, whenOffline: .failImmediately, after: nil)
+            openMethods(options)
         case .prompt(let problem):
             show(.confirmingServer(problem))
         case .failed(let problem):
@@ -316,17 +352,57 @@ package final class SignInModel: StateModel<SignInState> {
         move(to: next.showing(methods))
     }
 
-    /// Ends the methods page of the last server: its reset probe stops and its answers become stale.
+    /// Ends the methods page of the last server: its probes and picture fetches stop and their answers become stale.
     private func leaveMethods() {
         probeRound += 1
         probes.cancelAll()
+        pictureFetches.cancelAll()
         methods = nil
+        awaitedProbes = []
     }
 
-    /// Sends the reset probe of `options`' server (DESIGN 3.22), after `delay` when one is given; retry 0 is the
-    /// look-up's own probe, which the sheet waits for in `.discovering`. A probe that may fail at once offline has
-    /// no answer after 5 s counts as a timeout; one that waits for the network has no such bound.
-    private func probeReset(_ options: SignInOptions, retry: Int, whenOffline: OfflineBehavior, after delay: Duration?) {
+    /// Shows the methods page of `options` once its probes have answered (DESIGN 3.22.5's probe rule): a probe whose
+    /// link the page can draw is sent after discovery, so after `GET /login` and `GET /auth_metadata` answered, unless
+    /// the server's definitive answer is kept from an earlier look-up; both probes go out together, and step 1 keeps
+    /// "Looking up…" until each has answered. The identity provider pictures are fetched beside them and fill in the
+    /// page as they arrive.
+    private func openMethods(_ options: SignInOptions) {
+        var page = options
+        var sending: [PageProbe] = []
+        if page.probesPasswordReset {
+            if let verdict = resetVerdicts[page.homeserver] {
+                page = page.applying(verdict, gaveUp: false)
+            } else {
+                sending.append(.reset)
+            }
+        }
+        if page.probesRegistration {
+            if let verdict = registrationVerdicts[page.homeserver] {
+                page = page.applying(registration: verdict, gaveUp: false)
+            } else {
+                sending.append(.registration)
+            }
+        }
+        for (icon, result) in pictureResults[page.homeserver] ?? [:] {
+            page = page.applying(picture: result, of: icon)
+        }
+        methods = page
+        awaitedProbes = Set(sending)
+        if sending.isEmpty {
+            show(.choosing(page, nil))
+        }
+        for probe in sending {
+            send(probe, on: page.homeserver, retry: 0, whenOffline: .failImmediately, after: nil)
+        }
+        for icon in page.picturesToFetch {
+            fetchPicture(icon, on: page.homeserver)
+        }
+    }
+
+    /// Sends `probe` to `homeserver` (DESIGN 3.22's probe rule), after `delay` when one is given; retry 0 is the
+    /// look-up's own probe, which the sheet waits for in `.discovering`. A probe that may fail at once offline has no
+    /// answer after 5 s counts as a timeout; one that waits for the network has no such bound.
+    private func send(_ probe: PageProbe, on homeserver: HomeserverURL, retry: Int, whenOffline: OfflineBehavior, after delay: Duration?) {
         let round = probeRound
         let backend = backend
         let clock = clock
@@ -344,53 +420,120 @@ package final class SignInModel: StateModel<SignInState> {
                     return
                 }
             }
-            let answer = await Self.probe(
-                backend, on: options.homeserver, whenOffline: whenOffline, within: limit, clock: clock, activity: activity)
-            self?.probed(answer, options: options, retry: retry, round: round)
+            let answer = await Self.bounded(within: limit, clock: clock, activity: activity, timeout: probe.timeout) {
+                await probe.ask(backend, on: homeserver, whenOffline: whenOffline)
+            }
+            self?.probed(answer, on: homeserver, retry: retry, round: round)
         }
         if retry == 0 {
-            tasks.spawn(tracked: activity, "signIn.resetProbe", work)
+            tasks.spawn(tracked: activity, probe.label, work)
         } else {
-            probes.spawn(tracked: activity, "signIn.resetProbeRetry", work)
+            probes.spawn(tracked: activity, probe.retryLabel, work)
         }
     }
 
-    /// Applies a reset probe answer to the methods page it belongs to, keeps a definitive one for the server and
-    /// schedules the next retry of a temporary one: after the server's delay (5 s without one) for a 429, after 5,
-    /// 15 and 45 s for the others, and as soon as the network returns offline. After three retries the link stays
-    /// disabled until the server is looked up again.
-    private func probed(_ answer: ResetProbeAnswer, options: SignInOptions, retry: Int, round: Int) {
-        guard round == probeRound else {
+    /// Applies a probe answer to the methods page it belongs to, keeps a definitive one for the server and schedules
+    /// the next retry of a temporary one: after the server's delay (5 s without one) for a 429, after 5, 15 and 45 s
+    /// for the others, and as soon as the network returns offline. After three retries the link stays disabled until
+    /// the server is looked up again. Step 1 gives way to the methods page once the look-up's last probe answered.
+    private func probed(_ answer: PageProbeAnswer, on homeserver: HomeserverURL, retry: Int, round: Int) {
+        guard round == probeRound, let current = methods, current.homeserver == homeserver else {
             discardedResults += 1
             return
         }
         let gaveUp = retry >= Self.probeRetries
-        let updated = options.applying(answer, gaveUp: gaveUp)
+        let updated: SignInOptions
+        let delay: ProbeDelay?
+        switch answer {
+        case .reset(let reset):
+            updated = current.applying(reset, gaveUp: gaveUp)
+            switch reset {
+            case .offered, .notOffered:
+                resetVerdicts[homeserver] = reset
+                delay = nil
+            case .temporary(let reason):
+                delay = reason
+            }
+        case .registration(let registration):
+            updated = current.applying(registration: registration, gaveUp: gaveUp)
+            switch registration {
+            case .offered, .notOffered:
+                registrationVerdicts[homeserver] = registration
+                delay = nil
+            case .temporary(let reason):
+                delay = reason
+            }
+        }
         methods = updated
+        awaitedProbes.remove(answer.probe)
         if case .discovering = state {
-            show(.choosing(updated, nil))
+            if awaitedProbes.isEmpty {
+                show(.choosing(updated, nil))
+            }
         } else {
             show(state)
         }
-        switch answer {
-        case .offered, .notOffered:
-            resetVerdicts[options.homeserver] = answer
-        case .temporary(let reason):
-            guard !gaveUp else {
-                return
-            }
-            switch reason {
-            case .rateLimited(let retryAfter):
-                probeReset(options, retry: retry + 1, whenOffline: .failImmediately, after: retryAfter ?? Self.retryDelay(after: 0))
-            case .unavailable:
-                probeReset(options, retry: retry + 1, whenOffline: .failImmediately, after: Self.retryDelay(after: retry))
-            case .offline:
-                probeReset(options, retry: retry + 1, whenOffline: .waitForPath, after: nil)
-            }
+        guard let delay, !gaveUp else {
+            return
+        }
+        switch delay {
+        case .rateLimited(let retryAfter):
+            send(answer.probe, on: homeserver, retry: retry + 1, whenOffline: .failImmediately, after: retryAfter ?? Self.retryDelay(after: 0))
+        case .unavailable:
+            send(answer.probe, on: homeserver, retry: retry + 1, whenOffline: .failImmediately, after: Self.retryDelay(after: retry))
+        case .offline:
+            send(answer.probe, on: homeserver, retry: retry + 1, whenOffline: .waitForPath, after: nil)
         }
     }
 
-    /// How long a reset probe may go unanswered before it counts as a timeout.
+    /// Fetches the picture of the identity providers whose icon is `icon` (owner decision 16, answer 1), bounded to
+    /// 5 s; a failure, a timeout or bytes that are no image leave the name alone. The result is kept for the server
+    /// while the sheet is open.
+    private func fetchPicture(_ icon: MxcUri, on homeserver: HomeserverURL) {
+        let round = probeRound
+        let backend = backend
+        let clock = clock
+        let activity = activity
+        pictureFetches.spawn(tracked: activity, "signIn.providerPicture") { [weak self] in
+            let fetched = await Self.bounded(within: Self.probeLimit, clock: clock, activity: activity, timeout: .unavailable) {
+                await backend.identityProviderIcon(icon, on: homeserver)
+            }
+            let picture = await Self.decode(fetched)
+            self?.pictured(picture, of: icon, on: homeserver, round: round)
+        }
+    }
+
+    /// Applies a fetched picture to the methods page it belongs to and keeps it for the server.
+    private func pictured(_ picture: DecodedImage?, of icon: MxcUri, on homeserver: HomeserverURL, round: Int) {
+        guard round == probeRound, let current = methods, current.homeserver == homeserver else {
+            discardedResults += 1
+            return
+        }
+        pictureResults[homeserver, default: [:]][icon] = .some(picture)
+        methods = current.applying(picture: picture, of: icon)
+        show(state)
+    }
+
+    /// The image of a fetched picture at the button's size (16 pt, 32 pixels on a Retina display), `nil` when nothing
+    /// was fetched or the bytes are no image.
+    @concurrent
+    nonisolated private static func decode(_ fetched: IdentityProviderIconFetch) async -> DecodedImage? {
+        guard case .fetched(let bytes) = fetched, let target = try? TargetPixels(Self.pictureSide) else {
+            return nil
+        }
+        do throws(MediaFailure) {
+            switch try await ImageDecoder.decode(.data(Data(bytes)), target: target) {
+            case .still(let image): return image
+            case .animated(let frames): return frames.first
+            }
+        } catch {
+            return nil
+        }
+    }
+
+    /// The side, in pixels, a picture is decoded at.
+    nonisolated private static let pictureSide = 32
+    /// How long a probe or a picture fetch may go unanswered before it counts as a timeout.
     private static let probeLimit = Duration.seconds(5)
     /// How many times a probe with temporary answers is sent again before the link waits for the next look-up.
     private static let probeRetries = 3
@@ -405,23 +548,22 @@ package final class SignInModel: StateModel<SignInState> {
         }
     }
 
-    /// The reset probe through `backend`, counted as a temporary answer when `limit` passes on `clock` first; the
-    /// probe and its limit are tracked children of `activity`.
-    nonisolated private static func probe(
-        _ backend: any SignInBackend, on homeserver: HomeserverURL, whenOffline: OfflineBehavior, within limit: Duration?,
-        clock: OpenedClock, activity: Activity
-    ) async -> ResetProbeAnswer {
+    /// `operation`'s answer, or `timeout` when `limit` passes on `clock` first; both are tracked children of
+    /// `activity`. Without a limit the operation is awaited however long it takes.
+    nonisolated private static func bounded<Answer: Sendable>(
+        within limit: Duration?, clock: OpenedClock, activity: Activity, timeout: Answer, _ operation: @escaping @Sendable () async -> Answer
+    ) async -> Answer {
         guard let limit else {
-            return await backend.probePasswordReset(on: homeserver, whenOffline: whenOffline)
+            return await operation()
         }
-        return await withTrackedTaskGroup(in: activity, of: ResetProbeAnswer?.self) { group in
-            group.addTask("signIn.resetProbe") {
-                await backend.probePasswordReset(on: homeserver, whenOffline: whenOffline)
+        return await withTrackedTaskGroup(in: activity, of: Answer?.self) { group in
+            group.addTask("signIn.bounded") {
+                await operation()
             }
-            group.addTask("signIn.resetProbe.limit") {
+            group.addTask("signIn.bounded.limit") {
                 do {
                     try await clock.sleep(for: limit)
-                    return .temporary(.unavailable)
+                    return timeout
                 } catch {
                     return nil
                 }
@@ -432,7 +574,18 @@ package final class SignInModel: StateModel<SignInState> {
                     return answer
                 }
             }
-            return .temporary(.unavailable)
+            return timeout
+        }
+    }
+
+    /// The server name the user-name hint completes a Matrix ID with: the name typed, the server of a typed Matrix
+    /// ID, or the host (and port) of a typed address.
+    private static func serverName(of input: DiscoveryInput) -> String? {
+        switch input {
+        case .serverName(let name): name.rawValue
+        case .userId(let user): user.server.rawValue
+        case .url(let homeserver):
+            homeserver.url.host(percentEncoded: false).map { host in homeserver.url.port.map { "\(host):\($0)" } ?? host }
         }
     }
 
@@ -552,6 +705,63 @@ extension SignInState {
         case .showingDeviceGrant(_, let prompt): .showingDeviceGrant(options, prompt)
         case .registrationRequested: .registrationRequested(options)
         case .askingServer, .discovering, .confirmingServer, .signedIn: self
+        }
+    }
+}
+
+/// One of the methods page's probes (DESIGN 3.22.5), which share the probe rule: the reset probe of Forgot Password?
+/// and the registration probe of Create Account….
+nonisolated private enum PageProbe: Sendable, Hashable {
+    /// `POST /account/password` with a random `new_password` (`SignInBackend.probePasswordReset`).
+    case reset
+    /// `POST /register` with `{}` (`SignInBackend.probeRegistration`).
+    case registration
+
+    /// Sends the probe through `backend`.
+    func ask(_ backend: any SignInBackend, on homeserver: HomeserverURL, whenOffline: OfflineBehavior) async -> PageProbeAnswer {
+        switch self {
+        case .reset: .reset(await backend.probePasswordReset(on: homeserver, whenOffline: whenOffline))
+        case .registration: .registration(await backend.probeRegistration(on: homeserver, whenOffline: whenOffline))
+        }
+    }
+
+    /// What a probe with no answer within 5 s counts as: a temporary answer.
+    var timeout: PageProbeAnswer {
+        switch self {
+        case .reset: .reset(.temporary(.unavailable))
+        case .registration: .registration(.temporary(.unavailable))
+        }
+    }
+
+    /// The tracked task label of the look-up's own probe.
+    var label: String {
+        switch self {
+        case .reset: "signIn.resetProbe"
+        case .registration: "signIn.registrationProbe"
+        }
+    }
+
+    /// The tracked task label of a retry.
+    var retryLabel: String {
+        switch self {
+        case .reset: "signIn.resetProbeRetry"
+        case .registration: "signIn.registrationProbeRetry"
+        }
+    }
+}
+
+/// The answer of one of the methods page's probes.
+nonisolated private enum PageProbeAnswer: Sendable {
+    /// The reset probe's.
+    case reset(ResetProbeAnswer)
+    /// The registration probe's.
+    case registration(RegistrationProbeAnswer)
+
+    /// The probe that answered.
+    var probe: PageProbe {
+        switch self {
+        case .reset: .reset
+        case .registration: .registration
         }
     }
 }
