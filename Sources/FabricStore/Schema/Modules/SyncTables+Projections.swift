@@ -105,6 +105,7 @@ extension SyncTables {
           CHECK ((latest_kind = 3) = (latest_txn IS NOT NULL))
         ) STRICT
         """,
+        "CREATE INDEX room_summary_successor ON room_summary (successor_nid) WHERE successor_nid IS NOT NULL",
         """
         CREATE TABLE member_display (
           room_nid  INTEGER NOT NULL,

@@ -59,7 +59,7 @@ package final class ProfileSettings {
     /// account's reads, staging folder and stored facts.
     package static func composed(
         owner: OwnerAccess, readers: ReaderPool, feed: ChangeFeed, sender: any RequestSender, account: AccountKey, access: AccountAccess, user: UserId,
-        homeserver: HomeserverURL, staging: URL, zone: @escaping @Sendable () -> TimeZone, opener: any BrowserPageOpener
+        homeserver: HomeserverURL, staging: AccountFolder, zone: @escaping @Sendable () -> TimeZone, opener: any BrowserPageOpener
     ) -> ProfileSettings {
         let facts = StoredPolicyFacts(readers: readers, access: access)
         return ProfileSettings(

@@ -105,9 +105,12 @@ struct SendHarness {
         let decryption = DecryptionService(device: own, creator: IntentCreator(kinds: kinds), sources: .detached)
         var sharing = kinds
         try sharing.register(
-            ShareHistoryKind(device: own, sender: server, facts: facts, staging: staging, readers: readers, decryption: decryption, creator: IntentCreator(kinds: kinds)))
+            ShareHistoryKind(
+                device: own, sender: server, facts: facts, staging: schema.store.paths.stagingFolder, readers: readers, decryption: decryption,
+                creator: IntentCreator(kinds: kinds)))
         let history = ShareHistoryKind(
-            device: own, sender: server, facts: facts, staging: staging, readers: readers, decryption: decryption, creator: IntentCreator(kinds: sharing))
+            device: own, sender: server, facts: facts, staging: schema.store.paths.stagingFolder, readers: readers, decryption: decryption,
+            creator: IntentCreator(kinds: sharing))
         try kinds.register(history)
         let context = SendContext(
             device: own, sender: server, transfers: server, facts: facts, encryption: encryption, verification: verification, custody: OpenSendCustody(),

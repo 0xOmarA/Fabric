@@ -3,7 +3,7 @@ package import FabricCore
 package import FabricJSON
 package import FabricStore
 package import FabricWork
-package import Foundation
+internal import Foundation
 internal import os
 
 /// `edge.profilePhoto` (ES 3.2, EI 1.34; `profile.yaml`, `content-repo.yaml`): sets the user's own profile photo as
@@ -390,13 +390,18 @@ package enum PhotoUploadState: Sendable, Equatable, JSONCodable {
 /// The account's `staging/profile-photo/` folder: the pictures of profile photo intents, each named by its intent's
 /// ID, written before the intent and deleted when the intent ends. The folder sits apart from the staged message media,
 /// whose sweep (DC 12.5) reads only the files directly under `staging/`.
+///
+/// Settings stages a picture outside the owner, after reads it awaits, so a logout's wipe can retire the account
+/// directory first (EI 1.11): the folder is created when missing but never with the account directory
+/// (`AccountFolder`), and a picture staged after the wipe is not written, instead of bringing the directory back with
+/// the user's picture in it while the other process's journal waits on its wipe lease (backbone 3.1, CR-W13-71).
 package struct ProfilePhotoStaging: Sendable {
     /// The folder.
-    package let folder: URL
+    package let folder: AccountFolder
 
     /// The folder under the account's staging folder `staging`.
-    package init(staging: URL) {
-        folder = staging.appending(path: "profile-photo", directoryHint: .isDirectory)
+    package init(staging: AccountFolder) {
+        folder = staging.appending("profile-photo")
     }
 
     /// The upload body of `photo`.
@@ -408,7 +413,7 @@ package struct ProfilePhotoStaging: Sendable {
     /// that names it can be committed next.
     package func stage(_ bytes: [UInt8], named name: String, contentType: String) throws(PhotoStagingFailure) -> StagedPhoto {
         do {
-            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+            try folder.create(.userOnly)
             let url = url(of: name)
             try Data(bytes).write(to: url, options: [.atomic])
             let handle = try FileHandle(forUpdating: url)
@@ -428,12 +433,12 @@ package struct ProfilePhotoStaging: Sendable {
 
     /// The staged names in the folder.
     package func names() -> [String] {
-        ((try? FileManager.default.contentsOfDirectory(atPath: folder.path(percentEncoded: false))) ?? []).sorted()
+        ((try? FileManager.default.contentsOfDirectory(atPath: folder.url.path(percentEncoded: false))) ?? []).sorted()
     }
 
     /// The file of `name`.
     private func url(of name: String) -> URL {
-        folder.appending(path: name, directoryHint: .notDirectory)
+        folder.url.appending(path: name, directoryHint: .notDirectory)
     }
 }
 

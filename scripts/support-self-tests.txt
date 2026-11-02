@@ -12,7 +12,7 @@ FabricTestScratch -> Tests/FabricTestScratchTests/  # the scratch facility's own
 FabricTestScratchTesting -> Tests/FabricTestScratchTests/  # its testing trait is tested with the facility
 FabricTestTime -> Tests/FabricCoreTests/ManualTimeSourceTests.swift Tests/FabricCoreTests/TestWaitersTests.swift  # the manual clock and time source, and the count waiters and latches
 FabricTestStore -> Tests/FabricStoreTests/StoreTemplateEquivalenceTests.swift Tests/FabricStoreTests/CrashMatrixTests.swift Tests/FabricStoreTests/CrashWorldTests.swift Tests/FabricStoreTests/TestVFSTests.swift Tests/FabricStoreTests/CommitWaitIdleTests.swift Tests/FabricStoreTests/WorkScalingTests.swift  # store templates, the crash matrix and worlds, TestVFS, CommitWait and WorkScaling
-FabricTestServer -> Tests/FabricAPITests/MemoryHomeserverTests.swift  # MemoryHomeserver's routes, held requests and log
+FabricTestServer -> Tests/FabricAPITests/MemoryHomeserverTests.swift Tests/FabricAPITests/TestServer/ Tests/FabricInteropTests/FakeServerModelInteropTests.swift  # MemoryHomeserver's held requests and log, the server model, the in-process peer and the guest oracle, and the model's rules checked against tuwunel
 FabricTestHarness -> Tests/FabricIntegrationTests/Harness/  # the harness area of the integration tests
 FabricTestDoubles -> Tests/FabricIntegrationTests/Doubles/  # the doubles area of the integration tests
 FabricTestDriver -> Tests/FabricTestDriverTests/  # the platform suite's interface driver, tested by its own target

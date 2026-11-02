@@ -281,6 +281,20 @@ struct CompactionStore: Sendable {
         }
     }
 
+    /// Applies the account's own `m.read` receipt at `event` with `thread_id` set to `thread` (`main` or a thread root's
+    /// ID) through `ReceiptIngest`, as a sync batch's receipts arrive.
+    func read(upTo event: EventId, in room: RoomId, threadID thread: String) async throws {
+        let json = #"{"\#(event.rawValue)":{"m.read":{"\#(Self.me.rawValue)":{"ts":1700000000000,"thread_id":"\#(thread)"}}}}"#
+        let entries = ReceiptEntry.entries(of: try EventContentView(try JSONDocument.parse(Array(json.utf8)).root)).compactMap {
+            decoded -> ReceiptEntry? in
+            guard case .valid(let entry, _) = decoded else {
+                return nil
+            }
+            return entry
+        }
+        try await write { txn throws(StoreFailure) in try ReceiptIngest(account: Self.me).apply(entries, room: room, in: &txn) }
+    }
+
     /// Records the unthreaded `m.read` receipts of `count` members (`@r<k>:example.org`) at `event` in one transaction,
     /// as a large room's receipts arrive.
     func receipts(ofMembers count: Int, at event: EventId, in room: RoomId) async throws {
@@ -919,6 +933,10 @@ enum KeptNamingRow: CaseIterable, Sendable {
     /// The rows that can name an evicted event: eviction never evicts a thread's replies or summarised roots (they are
     /// held in place), so a thread summary names only events that stay.
     static let outsideThreads: [KeptNamingRow] = allCases.filter { $0 != .threadSummaryLatest }
+
+    /// The rows an eviction keeps: a thread unread scope is not among them, because the eviction places no event, so the
+    /// unread recount of its transaction (DC 11.4) finds no thread at the scope's root and drops the scope.
+    static let keptThroughAnEviction: [KeptNamingRow] = outsideThreads.filter { $0 != .unreadRoot }
 
     /// The rows a forgotten room keeps once its history is gone: a thread unread scope is not among them, because the
     /// unread recount of the emptied timeline finds no thread and drops the scope.

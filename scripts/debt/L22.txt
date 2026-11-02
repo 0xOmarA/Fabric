@@ -1,4 +1,3 @@
 # Migration debt of lint L22 (task-group loops that never drain; docs/TESTING.md section 3), seeded by run-17 L-RULES-MEASURE
 # from the findings on develop. One `path:symbol  # OWNER: why` per line; the owning package converts or deletes
 # the code and deletes the entry. `scripts/lint.sh --gate` refuses an entry develop does not have.
-Tests/FabricUITests/Budget/ComposerBudgetSupport.swift:around  # P-LATENCY-UI: plain task group loop

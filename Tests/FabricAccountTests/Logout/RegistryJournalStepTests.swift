@@ -99,6 +99,33 @@ struct RegistryJournalStepTests {
         #expect(try await scene.stage() == .active)
     }
 
+    /// Another process's journal retires the directory after this journal found it present and before this journal's
+    /// lease: the lease reports `alreadyWiped`, and the journal, instead of waiting for a lease it can never get, reads
+    /// its step again and finishes as for a directory already gone. The notifications are removed with no lease out and
+    /// no directory, the tombstone and the sealing-key item are deleted, the registry row is removed and the stored
+    /// token is logged out once (C66).
+    @Test func aWipeLeaseThatFindsTheDirectoryAlreadyRetiredFinishesTheJournal() async throws {
+        // Arrange
+        let fixture = try await JournalFixture.make()
+        let journal = fixture.journal()
+        _ = try await journal.beginLogout(fixture.account, consent: fixture.consent)
+        let directory = fixture.directory
+        let tombstone = LocalWipe(paths: fixture.custody.paths).tombstone(of: fixture.account)
+        fixture.leases.findWiped { try FileManager.default.moveItem(at: directory, to: tombstone) }
+
+        // Act
+        let progress = await journal.resume(fixture.account)
+
+        // Assert
+        #expect(progress == .completed(.sessionEnded))
+        #expect(fixture.events.recorded == [.leaseRefused, .notificationsRemoved(.free, .gone)])
+        #expect(!FileManager.default.fileExists(atPath: directory.path(percentEncoded: false)))
+        #expect(!FileManager.default.fileExists(atPath: tombstone.path(percentEncoded: false)))
+        #expect(fixture.keychain.value(of: fixture.custody.item) == nil)
+        #expect(try await fixture.registry.account(fixture.account) == .confirmedAbsent)
+        #expect(fixture.sender.requests(.logout).count == 1)
+    }
+
     /// A keychain that cannot answer when the wipe deletes the sealing key (`-25244` in the agent) leaves the step at
     /// `wipingLocal` with the directory already gone; the next pass, with the keychain answering, deletes the key
     /// without taking the lease again (no store is left to own) and finishes the journal.

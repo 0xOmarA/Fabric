@@ -5,7 +5,7 @@ internal import FabricJSON
 internal import FabricProtocol
 package import FabricStore
 package import FabricWork
-package import Foundation
+internal import Foundation
 internal import os
 
 /// `e2ee.shareHistory` (EI 1.30, 1.34; spec "Construction and sharing of the key bundle"): shares a room's
@@ -40,7 +40,7 @@ internal import os
 ///
 /// ```swift
 /// try kinds.register(
-///     ShareHistoryKind(device: own, sender: coordinator, facts: dc, staging: paths.staging, readers: readers,
+///     ShareHistoryKind(device: own, sender: coordinator, facts: dc, staging: paths.stagingFolder, readers: readers,
 ///                      decryption: ingest.decryption, creator: creator))
 /// let share = try HistorySharing(creator: creator).share(room, with: bob, in: &txn)
 /// ```
@@ -66,8 +66,8 @@ package struct ShareHistoryKind: IntentKind {
     private let sender: any RequestSender
     /// DC's room facts.
     private let facts: any RoomFactsSource
-    /// The folder the ciphertext is staged in for its upload.
-    private let staging: URL
+    /// The folder the ciphertext is staged in for its upload, created when missing but never with the account directory.
+    private let staging: AccountFolder
     /// The room's restore: its fetch, decryption and merges.
     private let restore: ShareHistoryRestore
     /// How many copies one merge step of the restore merges: the full restore's limits by default (EI 1.27). Read
@@ -82,7 +82,7 @@ package struct ShareHistoryKind: IntentKind {
     /// for the device-list loop continues as a copy of itself), `QueryKeysKind`, `ClaimKeysKind` and
     /// `SendToDeviceKind`.
     package init(
-        device: OwnDevice, sender: any RequestSender, facts: any RoomFactsSource, staging: URL, readers: ReaderPool,
+        device: OwnDevice, sender: any RequestSender, facts: any RoomFactsSource, staging: AccountFolder, readers: ReaderPool,
         decryption: DecryptionService, creator: IntentCreator, restoreLimits: BackupRestoreLimits = .standard
     ) {
         self.device = device
@@ -266,10 +266,10 @@ package struct ShareHistoryKind: IntentKind {
 
     /// Writes the ciphertext to a staging file and uploads it.
     private func upload(_ built: BuiltBundle, trace: TraceID, options: SendOptions) async throws(RemoteFailure) -> MxcUri {
-        let file = staging.appending(path: "history-bundle-\(trace.description).bin", directoryHint: .notDirectory)
+        let file = staging.url.appending(path: "history-bundle-\(trace.description).bin", directoryHint: .notDirectory)
         defer { try? FileManager.default.removeItem(at: file) }
         do {
-            try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
+            try staging.create(.standard)
             try Data(built.ciphertext).write(to: file)
         } catch {
             throw .classified(.storageTransient)

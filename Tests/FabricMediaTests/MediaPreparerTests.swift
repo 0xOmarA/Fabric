@@ -25,7 +25,8 @@ import Testing
         try Data(String(repeating: marker + "\n", count: 500).utf8).write(to: document)
         let photo = scratch.appending(path: "photo.jpg")
         try ImageFixtures.jpeg(width: 1_600, height: 1_200, location: .at(latitude: 51.5, longitude: 0.12), comment: marker).write(to: photo)
-        let staging = scratch.appending(path: "accounts/k/staging")
+        let staging = AccountFolder(["staging"], in: scratch.appending(path: "accounts/k"))
+        try FileManager.default.createDirectory(at: staging.accountDirectory, withIntermediateDirectories: true)
         let area = TemporaryPlaintextArea(root: scratch.appending(path: "tmp"), processID: 9)
         let preparer = MediaPreparer(staging: staging, temporary: area, mediaConfig: .unknown(.notYetLoaded))
 
@@ -33,8 +34,8 @@ import Testing
         let first = try await preparer.prepare(document, name: "notes.txt")
         let second = try await preparer.prepare(document, name: "notes.txt")
         let image = try await preparer.prepare(photo, name: "photo.jpg")
-        let names = try FileManager.default.contentsOfDirectory(atPath: staging.path(percentEncoded: false)).sorted()
-        let staged = try names.map { try Data(contentsOf: staging.appending(path: $0)) }
+        let names = try FileManager.default.contentsOfDirectory(atPath: staging.url.path(percentEncoded: false)).sorted()
+        let staged = try names.map { try Data(contentsOf: staging.url.appending(path: $0)) }
         let opened = try decrypt(first.content)
         let openedImage = try decrypt(image.content)
 
@@ -67,7 +68,7 @@ import Testing
         let photo = scratch.appending(path: "portrait.jpg")
         try ImageFixtures.jpeg(width: 2_000, height: 1_000, orientation: 6).write(to: photo)
         let preparer = MediaPreparer(
-            staging: scratch.appending(path: "staging"), temporary: TemporaryPlaintextArea(root: scratch, processID: 3),
+            staging: AccountFolder(["staging"], in: scratch), temporary: TemporaryPlaintextArea(root: scratch, processID: 3),
             mediaConfig: .known(MediaConfig(uploadSize: 50 << 20)))
 
         // Act
@@ -95,7 +96,7 @@ import Testing
         let source = scratch.appending(path: "loop.gif")
         try gif.write(to: source)
         let preparer = MediaPreparer(
-            staging: scratch.appending(path: "staging"), temporary: TemporaryPlaintextArea(root: scratch, processID: 3),
+            staging: AccountFolder(["staging"], in: scratch), temporary: TemporaryPlaintextArea(root: scratch, processID: 3),
             mediaConfig: .unknown(.notYetLoaded))
 
         // Act
@@ -113,7 +114,7 @@ import Testing
         let scratch = try TestScratch.newFolder(named: "media")
         let source = scratch.appending(path: "big.bin")
         try Data(count: 2_048).write(to: source)
-        let staging = scratch.appending(path: "staging")
+        let staging = AccountFolder(["staging"], in: scratch)
         let preparer = MediaPreparer(
             staging: staging, temporary: TemporaryPlaintextArea(root: scratch, processID: 3),
             mediaConfig: .known(MediaConfig(uploadSize: 1_024)))
@@ -123,7 +124,7 @@ import Testing
 
         // Assert
         #expect(throws: MediaPreparationFailure.tooLarge(limit: 1_024)) { try result.get() }
-        #expect(!FileManager.default.fileExists(atPath: staging.path(percentEncoded: false)))
+        #expect(!FileManager.default.fileExists(atPath: staging.url.path(percentEncoded: false)))
     }
 
     /// A photo within the upload limit whose GPS-free rewrite (which adds an XMP packet) exceeds it is refused,
@@ -134,7 +135,7 @@ import Testing
         let photo = scratch.appending(path: "photo.jpg")
         try ImageFixtures.jpeg(width: 1_600, height: 1_200, location: .at(latitude: 51.5, longitude: 0.12)).write(to: photo)
         let limit = Int64(try Data(contentsOf: photo).count)
-        let staging = scratch.appending(path: "staging")
+        let staging = AccountFolder(["staging"], in: scratch)
         let area = TemporaryPlaintextArea(root: scratch.appending(path: "tmp"), processID: 3)
         let preparer = MediaPreparer(staging: staging, temporary: area, mediaConfig: .known(MediaConfig(uploadSize: limit)))
 
@@ -143,8 +144,30 @@ import Testing
 
         // Assert
         #expect(throws: MediaPreparationFailure.tooLarge(limit: limit)) { try result.get() }
-        #expect((try? FileManager.default.contentsOfDirectory(atPath: staging.path(percentEncoded: false))) ?? [] == [])
+        #expect((try? FileManager.default.contentsOfDirectory(atPath: staging.url.path(percentEncoded: false))) ?? [] == [])
         #expect((try? FileManager.default.contentsOfDirectory(atPath: area.directory.path(percentEncoded: false))) ?? [] == [])
+    }
+
+    /// A preparation for an account whose directory is gone (the logout journal's wipe retired it while the user chose
+    /// the file) fails as a storage failure and creates neither the account directory nor `staging/` (EI 1.11).
+    @Test func preparationForARetiredAccountDirectoryFailsAndCreatesNothing() async throws {
+        // Arrange
+        let scratch = try TestScratch.newFolder(named: "media")
+        let source = scratch.appending(path: "notes.txt")
+        try Data(String(repeating: "notes\n", count: 50).utf8).write(to: source)
+        let accounts = scratch.appending(path: "accounts", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: accounts, withIntermediateDirectories: false)
+        let directory = accounts.appending(path: "k", directoryHint: .isDirectory)
+        let preparer = MediaPreparer(
+            staging: AccountFolder(["staging"], in: directory), temporary: TemporaryPlaintextArea(root: scratch.appending(path: "tmp"), processID: 3),
+            mediaConfig: .unknown(.notYetLoaded))
+
+        // Act
+        let result = await Result { () async throws(MediaPreparationFailure) in try await preparer.prepare(source, name: "notes.txt") }
+
+        // Assert
+        #expect(throws: MediaPreparationFailure.storage(.io)) { try result.get() }
+        #expect(!FileManager.default.fileExists(atPath: directory.path(percentEncoded: false)))
     }
 
     /// A duration AVFoundation could not load is no duration, never a measured zero declared as

@@ -85,7 +85,6 @@
         "Accessibility": ["FabricUI/Accessibility"],
         "Attention": ["FabricUI/Attention"],
         "Auth": ["FabricUI/Auth", "FabricAccount"],
-        "Budget": ["FabricUI/Composer", "FabricUI/Timeline"],
         "Calls": ["FabricUI/Calls", "FabricVoIP"],
         "Composer": ["FabricUI/Composer", "FabricPresentation/Composer", "FabricRichText"],
         "Design": ["FabricUI/Design"],

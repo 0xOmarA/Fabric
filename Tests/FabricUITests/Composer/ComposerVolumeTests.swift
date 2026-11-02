@@ -26,6 +26,7 @@ struct ComposerVolumeTests {
         // Arrange
         let folder = try TestScratch.newFolder(named: "sends")
         let paths = FabricPaths(root: folder)
+        try FileManager.default.createDirectory(at: paths.account(ComposerFixture.account).directory, withIntermediateDirectories: true)
         let inbox = try await InboxWriter.open(paths.account(ComposerFixture.account), profile: .app, sealing: ComposerBenchKey(), modules: try .inbox)
         let submitter = InboxCommandSubmitter(
             inbox: inbox, account: ComposerFixture.account, role: .app, signals: ComposerSilentSignals(), localImports: ImportTrigger())

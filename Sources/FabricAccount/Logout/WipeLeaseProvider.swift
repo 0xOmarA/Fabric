@@ -34,10 +34,14 @@ package protocol WipeLease: Sendable {
 }
 
 /// Why the lease could not be obtained now; the step stays where it is and the journal tries again on its next
-/// pass.
+/// pass, except after `alreadyWiped`, which leaves nothing to lease.
 package enum WipeLeaseFailure: Error, Sendable, Equatable {
     /// The calling task was cancelled while waiting for the lock.
     case cancelled
+    /// The account directory is no longer at its path: another process's journal moved it to its tombstone, before
+    /// the lock was opened or while this process waited for it. Nothing was created or held, and no owner of the
+    /// account can exist any more.
+    case alreadyWiped
     /// The lock file or the store could not be opened or locked.
     case store(StoreFailure)
 }
