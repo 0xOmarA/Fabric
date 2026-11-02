@@ -79,31 +79,33 @@ extension MainWindowController {
     }
 }
 
-/// Waits for a quit sheet's decision through Observation.
+/// Waits for a quit sheet's decision through Observation. The decision is the user's (a button of the sheet), so the
+/// wait is an external wait on `app.quitDecision` (backbone 3.7): a manual clock's `settle` does not wait for it, and a
+/// test that decides for the user awaits the decision itself.
 @MainActor
 private enum QuitDecisionWait {
     /// The decision `model` reaches.
     static func decision(of model: QuitSheetModel) async -> QuitDecision {
-        await withCheckedContinuation { continuation in
-            watch(model, continuation: continuation)
+        await ExternalWait.wait(on: "app.quitDecision") { (resumer: TrackedResumer<QuitDecision, Never>) in
+            watch(model, resumer: resumer)
         }
     }
 
-    /// Resumes `continuation` once `model` decided, watching its state until then.
-    private static func watch(_ model: QuitSheetModel, continuation: CheckedContinuation<QuitDecision, Never>) {
+    /// Resumes `resumer` once `model` decided, watching its state until then.
+    private static func watch(_ model: QuitSheetModel, resumer: TrackedResumer<QuitDecision, Never>) {
         let state = withObservationTracking {
             model.state
         } onChange: {
             MainActor.assumeIsolated {
                 DispatchQueue.main.async {
                     MainActor.assumeIsolated {
-                        watch(model, continuation: continuation)
+                        watch(model, resumer: resumer)
                     }
                 }
             }
         }
         if case .decided(let decision) = state {
-            continuation.resume(returning: decision)
+            _ = resumer.resume(returning: decision)
         }
     }
 }

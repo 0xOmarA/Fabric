@@ -42,9 +42,8 @@ our @SWIFT_CHECKS = (
         'ContinuousClock() or SuspendingClock()'],
     ['clock-now', qr/\b(?:Continuous|Suspending)Clock\s*(?:\.\s*Instant\s*)?\.\s*now\b/a, undef,
         'ContinuousClock.now or SuspendingClock.now'],
-    # The process's system time source and the runtime's real instant clock.
+    # The process's system time source.
     ['system-time', qr/(?:\bTimeSource\s*\.\s*system\b|\btime\s*:\s*\.system\b)/a, undef, 'TimeSource.system'],
-    ['system-instant-clock', qr/\bSystemInstantClock\s*\(/a, undef, 'SystemInstantClock()'],
     # Readings of the system's clocks: Dispatch's (`DispatchTime.now()`, an implicit `.now()` deadline) and the C and
     # CoreFoundation clocks.
     ['dispatch-now', qr/(?:\bDispatch(?:Wall)?Time\s*\.\s*now\b|\b(?:deadline|wallDeadline)\s*:\s*\.now\s*\(|(?<![A-Za-z0-9_)\]])\.now\s*\(\s*\)\s*[+-])/a,

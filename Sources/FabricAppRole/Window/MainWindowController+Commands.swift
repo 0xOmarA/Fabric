@@ -359,7 +359,7 @@ extension MainWindowController: MenuCommandHandling {
             let form: RoomInfoSettings =
                 switch reading {
                 case .settings(let settings):
-                    .form(RoomSettingsModel(room: room, settings: settings, editor: forms.settings, capabilities: session.capabilities, time: .system))
+                    .form(RoomSettingsModel(room: room, settings: settings, editor: forms.settings, capabilities: session.capabilities, time: parts.time))
                 case .unavailable: .unavailable
                 }
             let actions = RoomInfoActions(
@@ -403,7 +403,7 @@ extension MainWindowController: MenuCommandHandling {
         guard let session, offered(.createRoom, in: session) else {
             return
         }
-        let model = CreateRoomModel(creator: session.surface.forms.creator, time: .system)
+        let model = CreateRoomModel(creator: session.surface.forms.creator, time: parts.time)
         present(.createRoom(model), controller: FormHosting.createRoom(model))
         follow(model, of: session)
     }
@@ -413,7 +413,7 @@ extension MainWindowController: MenuCommandHandling {
         guard let session else {
             return
         }
-        let model = DirectoryModel(directory: session.surface.forms.rooms(access: session.capabilities.current.tokenAccess), capabilities: session.capabilities, time: .system)
+        let model = DirectoryModel(directory: session.surface.forms.rooms(access: session.capabilities.current.tokenAccess), capabilities: session.capabilities, time: parts.time)
         present(.directory(model), controller: FormHosting.directory(model))
     }
 
