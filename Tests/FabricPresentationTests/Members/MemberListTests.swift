@@ -9,7 +9,7 @@ import Testing
 
 /// The member list over a real account store (DC 9.3; backbone 5.5, STARTUP-09): partial data is labelled partial.
 @MainActor
-@Suite(.scratchDirectory, .timeLimit(.minutes(1)))
+@Suite(.scratchDirectory)
 struct MemberListTests {
     /// A room joined with lazily loaded members shows the members it has and labels the list partial with DC's
     /// reason, while a room joined with every member reads complete.

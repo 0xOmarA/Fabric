@@ -14465,7 +14465,7 @@ The system draws the sheet's glass and the window's dim.
   window that asked.
 - Retired or revoked device (MAP §22): the sheet explains that old messages stay readable, with Sign In Again (the
   primary) and Remove from This Mac… (destructive consent), and the keys-at-risk line where 3.30 gives it. Check:
-  `dismissingDeviceRevokedSheetDeletesNothing` (ES C59).
+  `dismissingTheRevokedDeviceSheetOnManualCustodyDeletesNothing` (ES C59).
 
 #### 3.22.11 Guests
 
