@@ -125,13 +125,14 @@ package struct AccountDeparture: Sendable {
 
     /// Whether the request of a run that ended with `end` may have taken effect on the server. A request sent after
     /// one that took effect carries a dead token, which ends the session (a `signedOut` park), never the server's
-    /// refusal; and a challenge answers a request that did nothing, also when no answer to it could be finished.
+    /// refusal; a challenge answers a request that did nothing, also when no answer to it could be finished; and a
+    /// request the server's facts withheld (`notPermittedByServer`) was never sent.
     private static func reach(of end: OwnerOperationEnd) -> RequestReach {
         switch end {
         case .ended(.succeeded):
             .recorded
-        case .ended(.cancelled), .ended(.failed(.rejected)), .ended(.failed(.cancelled)), .ended(.parked(.interactiveAuthRequired)),
-            .ended(.authenticationUnavailable), .interrupted(.held), .notOwned:
+        case .ended(.cancelled), .ended(.failed(.rejected)), .ended(.failed(.cancelled)), .ended(.failed(.notPermittedByServer)),
+            .ended(.parked(.interactiveAuthRequired)), .ended(.authenticationUnavailable), .interrupted(.held), .notOwned:
             .none
         case .ended(.failed), .ended(.parked), .interrupted(.mayHaveLeft), .storeUnreadable:
             .possible

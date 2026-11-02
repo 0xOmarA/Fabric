@@ -5,8 +5,8 @@ import FabricStore
 import FabricSync
 import Foundation
 
-/// A fresh account store with DC's modules, its writer and readers, and the room-state entry points for one
-/// account, `@me:example.org`.
+/// A fresh account store with DC's modules, cloned from the process's template, its writer and one reader pool every
+/// read shares, and the room-state entry points for one account, `@me:example.org`.
 struct RoomStateHarness {
     /// The account whose own membership the tests drive.
     static let account = try! UserId("@me:example.org")
@@ -14,6 +14,8 @@ struct RoomStateHarness {
     let fixture: SchemaFixture
     /// The fenced writer.
     let writer: FencedWriter
+    /// The one reader pool of every read.
+    let readers: ReaderPool
     /// The state ingest for `account`.
     let ingest: RoomStateIngest
     /// The room facts for `account`.
@@ -21,9 +23,10 @@ struct RoomStateHarness {
 
     /// A new store.
     static func make() async throws -> RoomStateHarness {
-        let fixture = try SchemaFixture.fresh()
+        let fixture = try await SchemaFixture.templated()
         return RoomStateHarness(
-            fixture: fixture, writer: try await fixture.writer(), ingest: RoomStateIngest(account: account), facts: RoomFacts(account: account))
+            fixture: fixture, writer: try await fixture.writer(), readers: try fixture.readers(), ingest: RoomStateIngest(account: account),
+            facts: RoomFacts(account: account))
     }
 
     /// Applies `delta` in one commit, inside the room's savepoint as the batch applier does.
@@ -58,9 +61,9 @@ struct RoomStateHarness {
         try await SchemaFixture.write(writer, body)
     }
 
-    /// Runs `body` on a reader snapshot.
+    /// Runs `body` on a snapshot of the harness's reader pool.
     func read<Value: Sendable>(_ body: @Sendable (borrowing ReadTransaction) throws(StoreFailure) -> Value) async throws -> Value {
-        try await fixture.readers().read(body).value
+        try await readers.read(body).value
     }
 
     /// The room's state rows as `type|state_key -> event_id validity source`, ordered by key.

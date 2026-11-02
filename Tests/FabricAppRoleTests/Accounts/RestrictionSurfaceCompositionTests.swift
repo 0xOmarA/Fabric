@@ -169,6 +169,7 @@ struct RestrictionSurfaceCompositionTests {
         let open = try await OpenWindow.launch(rooms: 1)
         await open.waitUntilOwned()
         open.scene.transport.answer(.post, Self.deleteDevicesPath, status: 403, body: AccountRestrictionCompositionTests.suspendedBody)
+        open.scene.transport.answer(.get, SettingsCompositionTests.authMetadataPath, status: 404, body: SettingsCompositionTests.noOAuth)
         let sessions = try Self.deviceSessions(open)
 
         // Act
@@ -188,6 +189,7 @@ struct RestrictionSurfaceCompositionTests {
         await open.waitUntilOwned()
         let transport = open.scene.transport
         transport.answer(.post, Self.deleteDevicesPath, status: 403, body: AccountRestrictionCompositionTests.suspendedBody)
+        transport.answer(.get, SettingsCompositionTests.authMetadataPath, status: 404, body: SettingsCompositionTests.noOAuth)
         transport.answer(.put, "/_matrix/client/v3/devices/\(Self.oldDevice.rawValue)", status: 200, body: "{}")
         let sessions = try Self.deviceSessions(open)
         let refused = await sessions.signOut([Self.oldDevice], responder: LateSheet())

@@ -29,9 +29,9 @@ package struct KnockRoom: SpecEndpoint, Equatable {
     /// The room identifier or alias to knock upon.
     package let roomIdOrAlias: RoomOrAlias
 
-    /// The servers to attempt to knock on the room through. One of the servers must be participating in the
-    /// room.
-    package let via: [ServerName]?
+    /// The servers to attempt the request through, one of which must be participating in the room, under the
+    /// one parameter name the server reads (JoinRouting).
+    package let servers: JoinRouting?
 
     /// The JSON request body.
     package let request: KnockRoomRequest
@@ -39,11 +39,11 @@ package struct KnockRoom: SpecEndpoint, Equatable {
     /// Creates the request; a missing required parameter does not compile.
     package init(
         roomIdOrAlias: RoomOrAlias,
-        via: [ServerName]? = nil,
+        servers: JoinRouting? = nil,
         request: KnockRoomRequest = KnockRoomRequest()
     ) {
         self.roomIdOrAlias = roomIdOrAlias
-        self.via = via
+        self.servers = servers
         self.request = request
     }
 
@@ -55,7 +55,7 @@ package struct KnockRoom: SpecEndpoint, Equatable {
     /// The query items, formatted without a locale.
     package var query: [QueryItem] {
         [QueryItem]() +
-            (via ?? []).map { QueryItem(name: "via", value: $0.rawValue) }
+            (servers?.queryItems ?? [])
     }
 
     /// The request body.

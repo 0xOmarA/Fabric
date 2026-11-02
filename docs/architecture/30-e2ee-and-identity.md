@@ -1735,7 +1735,7 @@ A7).
 | `deviceKeysPublished` | `device_keys_state = published` and own `/keys/query` lists identical keys | `e2ee.uploadKeys` (with initial one-time and fallback keys) |
 | `identityGateConfirmed` | `gate = confirmed` | `e2ee.confirmIdentity` |
 | `crossSigningReady` | own identity is `verified`, or `noIdentity` was bootstrapped silently (1.28), or the user deferred verification | `e2ee.identityOperation(.bootstrapCrossSigning)` or the verification prompt |
-| `backupDecided` | backup trusted and enabled, or declined by the user, honouring `m.key_backup` (S8) | none until the user acts, unless `m.key_backup.enabled` is true and the key is obtainable |
+| `backupDecided` | backup trusted and enabled (a known version whose trust allows uploads, `m.key_backup` not false), or declined by the user, honouring `m.key_backup` (S8): a preference that is `disabled`, set on this device or another, settles the item. The driver is FabricRuntime's `BackupDecidedDriver`, composed in member owners only (CR-W8-14); the acquisition evaluates it before the version read it asks for has answered, so `BackupDecisionLoop` (member owners, both roles) evaluates it again after each commit that changes the backup state or trust, while it is pending and can move | none until the user acts, unless `m.key_backup.enabled` is true and the key is obtainable: when the held backup key opens the known version and the stored trust does not reflect it yet (the key arrived after the read, through secret sharing), the driver evaluates the version's trust again with that key, after which the restore and upload jobs run by themselves |
 | `retiredSessionsOffered` | no retired store of the user on this Mac has a device other than this one, or the user answered the offer of those old devices: removed them (`account.deleteDevices` with UIA; deleting a device the server no longer lists succeeds, as `device_management.yaml` lists only 200 and 401 and tuwunel removes an unknown device without error, T9; a server that answers 404 counts as removed) or declined it. The driver is `RetiredSessionsDriver` over `RetiredStores.devices(except:)`, read from the registry before the transaction (1.11) and composed in member owners by W12.5 (production composed only the gate, device-key and cross-signing drivers, OwnerParts.swift:152-155). With devices to offer it waits for the user (`awaitingUser`): Settings › Accounts lists them among the account's sessions as old sessions of this Mac (`DeviceSessions`), and the answer goes through `edge.deviceManagement`'s `answerOldSessions` action (`removed` after the deletion succeeded, or `declined`; the pane's `SessionsModel` sends `removed` once a sign-out that included an offered old session succeeded and left none the server still lists, since one it no longer lists counts as removed already, so the user may remove them one by one, and `declined` for Not Now), whose import records the item through `DeviceBootstrap.record`, its first production caller | `account.deleteDevices` when the user removes them |
 | `heldVerificationsSigned` | every `verified` pin of another user (`verifiedThenChanged` pins excluded: a changed key is never signed) has a master key whose stored cross-signing data carries a valid signature by the account's current user-signing key, read back from `/keys/query`. Evaluated only once `crossSigningReady` is done or declined; while this device does not hold the current user-signing key the item waits (`awaitingUser`, with no prompt of its own: the key arrives with the verification of this device or the recovery key, which `crossSigningReady`'s prompt already asks for). A pin the server refused to sign counts as handled: when the pin's upload ends `signatureRejected` (the response's `failures` names it, or a definitive rejection) or `signatureNotVisible` (three read-backs without it), the recording transaction writes `held_signature_refusal` with the pin's master key and our user-signing key, and the condition skips a pin with a refusal for its current master key under the current user-signing key. So a refusal is attempted once per pair of keys: a new master key of the person, or a new user-signing key of ours (an identity reset), meets no refusal and gets one new attempt, and the kind's own retries cover transient failures (`mustSucceed`). Seeded in every store: production's `DeviceBootstrap.evaluate` inserts a missing item as pending, so a store from before this release gets it at its next acquisition. Unlike the other items it is re-checked after it is done (below) | `e2ee.uploadSignatures` per pin (1.24 step 1), with a held-pin payload (the pin's user and master key instead of a flow) |
 | `agentRegistered`, `notificationPermission` | reported by PN | PN's intents |
@@ -2726,7 +2726,12 @@ After the MACs (or the QR check) pass:
 2. Self-verification of this new device: `secret_request` rows are upserted
    by secret name (`m.cross_signing.master`, `.self_signing`,
    `.user_signing`, `m.megolm_backup.v1`) and sent to the verified device.
-   A persisting failure of one request can never roll back the verification
+   The backup key is asked for whenever a backup may exist: when the store
+   read a version (the flow waits for it), and while it has not read one
+   yet (asked for but not waited for, so a server without backup never ends
+   the flow `verifiedWithoutSecrets`; the answer is held until the read
+   judges it, 1.27, CR-W8-14). A store that read that the server has no
+   backup does not ask for it. A persisting failure of one request can never roll back the verification
    result, because the request and the flow are separate rows written in
    separate statements (matrix-rust-sdk#6518). Received secrets are accepted
    only from that device over Olm, validated (a cross-signing private key
@@ -2847,10 +2852,24 @@ action come from this verdict; after a repair the same function runs again.
 | `backupKeyMissingFromSecretStorage` | backup enabled, `m.megolm_backup.v1` absent | write the held backup key under the default key |
 | `backupKeyMismatchesBackupVersion` | held backup key does not derive the version's public key | adopt the key from secret storage, or `resetBackup` with consent (1.27) |
 | `publicKeysNotPublished` | held private keys are not the published ones because publication never completed | resume the identity operation that generated them |
-| `privateKeysMismatchPublished(usages)` | held private keys differ from published ones (reset elsewhere) | drop the stale private keys (they are useless) and re-verify this device |
+| `privateKeysMismatchPublished(usages)` | held private keys differ from published ones (reset elsewhere) | drop the stale private keys (they are useless) and re-verify this device (the verification's secret sharing replaces them; no action drops them on its own) |
 | `secretAlsoEncryptedUnderOtherKeys(secret, keyIds)` | a secret's `encrypted` map holds entries under key IDs other than the default (left by an interrupted reset elsewhere, a compensated concurrent reset, or another client's multi-key setup); anyone holding such a key can read those copies | "Remove the other copies": `removeEncryption(keyIds)` after the user confirms (no key needed) |
 | `backupUntrusted` | the server's backup is neither signed by a trusted key nor matched by a held key | enter the recovery key (key match) or `resetBackup` with consent |
 | `backupDisabledByPreference` | `m.key_backup.enabled` is false | none until the user enables it |
+
+The security overview reads this verdict: `SecurityModel` puts it in `SecurityOverview.keyStorage`, read from the same
+snapshot as the identity state, and recovery reads as fully set up only for `consistent` and
+`backupDisabledByPreference` (`isRecoveryFullySetUp`); a default-key pointer whose key holds none of the secrets is
+configured secret storage that needs a repair, never "set up". `SecurityOverview.recovery` keeps saying only whether
+secret storage exists (the identity state's input and the pane's set-up or change buttons). Every repair is reachable
+as a security action that `SecurityGateway` runs, mapped by one exhaustive switch (FabricUI's `SecurityRepairOffer`):
+`setupRecovery` as Set Up Recovery; `storeHeldSecrets` as `SecurityAction.storeHeldSecrets(entry)`, whose entry must
+unlock the default key and which runs `changeRecoveryKey(.currentDefault)`; `reencryptUnderDefault` as
+`SecurityAction.reencryptUnderDefault(defaultKey:otherKey:)`, which first runs `adoptIdentity` with the other key when
+one is given; the two backup repairs as entering the recovery key (or the backup key, 1.27) or `resetBackup` with
+consent; `removeOtherCopies` as `SecurityAction.removeOtherCopies`, whose consent (`DestructiveSubject.secretStorageCopies`)
+names who loses access; `dropStaleKeysAndReverify` as verifying this device. `resumeOperation` has no action yet: its
+journal resumes by itself at the next acquisition (CR-W10-15).
 
 Invariants enforced by the writers, not by the verdict: the default key is
 never changed before every held secret is re-encrypted under the new key;
@@ -2879,18 +2898,18 @@ package enum BackupTrust: Sendable, Equatable {
 
 | Operation | Mechanism |
 |-----------|-----------|
-| Reading the version | `e2ee.readBackupVersion` (`GET /room_keys/version`, lane `.independent`, idempotency key `readBackupVersion`, never behind a parked intent) at acquisition (requested in the owner's first fenced transaction, in either role, CR-W8-11), on `M_WRONG_ROOM_KEYS_VERSION`, and when `m.key_backup` changes. A new version changes `backup_state` atomically and bumps `generation` (C73, matrix-js-sdk#4534). |
+| Reading the version | `e2ee.readBackupVersion` (`GET /room_keys/version`, lane `.independent`, idempotency key `readBackupVersion`, never behind a parked intent) at acquisition (requested in the owner's first fenced transaction, in either role, CR-W8-11), on `M_WRONG_ROOM_KEYS_VERSION`, and when `m.key_backup` changes (`BackupPreferences`, called by the account-data step, CR-W8-14). A new version changes `backup_state` atomically and bumps `generation` (C73, matrix-js-sdk#4534). `adoptIdentity` never decides from a store that has not read a version: its unlock check reads `GET /room_keys/version` with the secrets, before the own keys, and records the answer in its decision transaction: when the backup key in secret storage under the entered key derives the version's public key, the key is held, the version is recorded as the one uploads go to (`keyMatchesTrustedKey`) and its restore starts; otherwise the read is recorded with the trust evaluated then (CR-W8-14). A new device verified before its acquisition read answered asks the verified device for `m.megolm_backup.v1` with the cross-signing keys without waiting for it (1.24 step 2). Its answer (`m.secret.send`) cannot be checked yet and the sender will not send it again, so it is held (source `secretShare`) until the read judges it: a key that derives the version's public key makes it `keyMatchesTrustedKey`; one that does not opens nothing and the verdict reports the mismatch (1.26). Once a version is known or known absent, a shared key is checked at once (CR-W8-14). |
 | What needs upload | `inbound_megolm.backed_up_gen IS NULL OR backed_up_gen < generation` (index `inbound_megolm_by_backup`). A version change is the O(1) `generation + 1`; there is no per-session flag to rewrite (C72, element-web#26892). Every stored session is eligible, whatever path delivered it, including sessions received by the agent (backup report mode 7). |
 | Upload | Deferred job `e2ee.backupUpload` (`anyOwner`, profile `maintenance`, triggered by newly stored sessions and version changes, never by a timer): take up to 100 eligible sessions from a reader snapshot, encrypt `session_data` in a `@concurrent` function, `PUT /room_keys/keys?version=v` (with `first_message_index`, `forwarded_count`, `is_verified` true only for direct sessions from devices of verified users), then a chunk transaction under 50 ms sets `backed_up_gen = generation` for the sessions whose `row_version` did not change. Logs carry counts only. The job yields to sync and sends (backbone 6.6). |
 | Upload rejected with `M_WRONG_ROOM_KEYS_VERSION` | Re-read the version; uploads pause until trust is evaluated for the new version. Fabric never creates a version in response (C73). |
-| Full restore | Deferred job `e2ee.backupRestore` (`appOnly`, profile `maintenance`), started by every path that yields a trusted backup key (recovery key, secret storage unlock, secret sharing after verification): `restore_progress` rows for every room the store knows, newest activity first; per room `GET /room_keys/keys/{roomId}`; each session decrypted and validated independently with a per-session outcome (`imported`, `skippedWorseCopy`, `failed(BackupImportFailure)`) and merged through 1.21; counts per reason persisted and shown; a killed restore resumes at the first room not `done` (backup report mode 4). |
+| Full restore | Deferred job `e2ee.backupRestore` (`appOnly`, profile `maintenance`), started by every path that yields a trusted backup key (recovery key, secret storage unlock, secret sharing after verification, the backup key itself typed where the recovery key goes: `EnteredBackupKey` adopts it with source `userEntry` when it derives the current version's public key, restarts that version's restore, and never writes it to secret storage, CR-W8-15): `restore_progress` rows for every room the store knows, newest activity first; per room `GET /room_keys/keys/{roomId}`; each session decrypted and validated independently with a per-session outcome (`imported`, `skippedWorseCopy`, `failed(BackupImportFailure)`) and merged through 1.21; counts per reason persisted and shown; a killed restore resumes at the first room not `done` (backup report mode 4). |
 | On-demand fetch | `e2ee.backupFetch(session)` (`anyOwner`, profile `userVisible`) for UTDs in the focused room and for notify candidates, so the agent can show a notification's content: `GET /room_keys/keys/{roomId}/{sessionId}`. It preempts the restore job, including when the held copy is ratcheted past the needed index (matrix-rust-sdk#3446). |
 | Import strictness | Lenient for `sender_claimed_keys` (optional) and a string-encoded forwarding chain; strict for MAC, padding and key lengths exactly as vodozemac `PkDecryption` decides (element-meta#2338). A failed session is surfaced on its events as `backupCopyUnusable`. |
 | Creating a version | Only inside `setupRecovery`, `enableBackup` or `resetBackup` identity operations started by the user, never from login or verification (element-web#26814). The operation reads the current version, posts the new one with `auth_data` signed by the master key and this device, reads the current version again, and if a concurrent device's version won it deletes its own still-empty version and adopts the winner (needs that version's key from secret storage). The winner stores its key in `m.megolm_backup.v1` only after its own read-back, so the loser may read the document before the key is there: a read that finds no copy under the entered default key that derives the winner's public key pauses and reads again (`WinnerKeyWait`: up to 2 s a pause, ended early when sync stores a changed `m.megolm_backup.v1` and never by a commit that leaves it as it was, such as other account data or the same content stored again, 15 reads in all, the count kept in the payload so a restart does not reset it), and only after the last read does the operation end `backupKeyUnavailable`. A version found before the create (another device's create landed first) is adopted the same way: nothing is created, so there is no read-back after a create, and its key is read and awaited as a winner's is. A version that won its read-back can still lose late: a device that read no version before ours existed creates a later one, which becomes current. So the winner reads the current version again before it adopts its own (another version current: it deletes its own and yields to that one as a loser does, writing no key), and once more after its key write, together with `m.megolm_backup.v1`: another version current means it lost late and yields the same way; its own version current but the copy under the default key not opening it (a late loser wrote its key over ours) means the key is stored again, at most five rounds, then `concurrentEditing`. A late loser whose key write lands after the winner's last read leaves secret storage opening no current version; the window is the loser's two requests (fetch, put) between its read before adoption and its write, and the configuration verdict then reports `backupKeyMismatchesBackupVersion` with its repairs. Both devices thus end on the one version. Exactly one version remains (C73 test). |
-| Trust by key match | When the held key matches and the master key is held, Fabric adds its master-key signature to `auth_data` (`PUT /room_keys/version/{v}`) so other devices trust the version. The step reads the version's latest `auth_data` immediately before the PUT, adds only its own signature (every other signature kept), reads back, and resumes after any failure by re-reading (`.rebaseFrom` its read step), the same shape as DC 13.2, so a concurrent device's signature is never overwritten. |
+| Trust by key match | When the held key matches and the master key is held, Fabric adds its master-key signature to `auth_data` (`PUT /room_keys/version/{v}`) so other devices trust the version. The step reads the version's latest `auth_data` immediately before the PUT, adds only its own signature (every other signature kept), reads back, and resumes after any failure by re-reading (`.rebaseFrom` its read step), the same shape as DC 13.2, so a concurrent device's signature is never overwritten. A read-back that misses the signature reads, signs and writes again, at most three writes in all (`OperationRecording.missLimit`, the count carried through each write); after the last miss the operation moves on and trust is re-added later, so a server that drops the signature never holds the account-security lane (CR-W8-14). |
 | Replacing a usable backup (`resetBackup`) | Only after the full restore of the old version completed, or with consent that names the server's `count` of keys at risk (C73). The steps keep one rule: the key in `m.megolm_backup.v1` always opens a version that holds every key, so no device's history depends on this Mac's store at any instant (attack R3-NOTIFICATIONS-06). (1) Full restore of the old version V (`e2ee.backupRestore`, which needs the app) or the consent. The restore is made for this reset: `restore_progress` rows of an earlier restore of V, finished or not, are replaced by fresh pending ones, because keys other devices uploaded after that restore are in V and not in the store (C73). When no held key opens V, or the store does not know V as the current version, nothing can be restored and nothing is waited for. Then a check (still before anything is created): count the stored sessions known to be in V (`backed_up_gen` equal to V's generation: uploaded to V, or stored by a restore from V), frozen before the read, then read V's `count`. If V is no longer current, the operation ends `backupVersionChanged`. If the server holds more keys than that count (copies the restore could not store because no sender is known for them or the copy is unusable, rooms the store does not know, keys uploaded after the restore), replacing V would lose them: without consent, and with a consent `acceptedLoss(keysAtRisk:)` that names fewer keys than the server's `count`, the operation ends `consentRequired` and the journal row keeps that `count` (`identity_operation.keys_at_risk`), the number a later consent must name; nothing is created, written or deleted. Freezing the local count before the read means an upload in flight can only add to the keys at risk, never hide one. (2) Create the new version V' with a new key, signed by the master key and this device (the create rules above). (3) Upload every held session to V' (`generation + 1` makes all eligible; `e2ee.backupUpload` drains). (4) Only when nothing remains eligible: re-read `m.megolm_backup.v1` and freeze its key IDs other than the default as the stale set (a check step), then `addEncryption(default)` with the new key, which overwrites only the default key's entry, plus `removeEncryption(stale set)` in one patch, read back, resuming from the check step after any failure (`.rebaseFrom`). (5) Delete V. Until step 4, secret storage still opens V, which still holds every key it ever held; a device that signs in meanwhile restores from V. Between steps 2 and 4 another device sees the newest version V' without its key in secret storage (`backupKeyMismatchesBackupVersion` for the length of the upload drain); its repairs are "adopt the key from secret storage", which succeeds once step 4 lands, or a `resetBackup` that itself needs consent, so nothing destructive follows from the transient verdict. |
 | Identity reset | `resetIdentity` does not replace the backup: it carries the existing version forward under the new secret-storage key and signs it with the new master key (1.28 step 12). Nothing is restored, uploaded or deleted, so the reset needs no consent about keys at risk and no step waits for the app. Replacing the backup key as well is the separate `resetBackup` above, offered on the reset's completion sheet. |
-| `m.key_backup` | Written `{enabled: true}` or `{enabled: false}` whenever the user toggles backup (S8); at login, `enabled: true` with an obtainable key enables backup in the bootstrap checklist, `enabled: false` keeps it off until the user acts. |
+| `m.key_backup` | Written `{enabled: true}` by `enableBackup` (step 10) and `{enabled: false}` by `disableBackup` whenever the user toggles backup (S8). `disableBackup` writes only the flag: no backup version is created, changed or deleted and `m.megolm_backup.v1` is untouched (C73); turning backup on again is `enableBackup`, which adopts the version it finds. The flag a user's operation confirmed on the server (its read-back) is `backup_state.preference` in that step's transaction, so uploads stop or resume at once, not only at the echo. From sync, the account-data step hands the batch's last `m.key_backup` to `CryptoIngest.applyAccountData` in the batch transaction that stores it (member owners only; a guest has no backup, PN 1.3.7): a boolean `enabled` that differs from the stored preference is recorded and asks for the version read; content whose `enabled` is missing or not a boolean MUST be ignored (spec), so the preference becomes `unset`, as the configuration verdict reads the same document. At login, `enabled: true` with an obtainable key enables backup in the bootstrap checklist, `enabled: false` keeps it off until the user acts (1.12, CR-W8-14). |
 
 ### 1.28 Identity operations journal
 
@@ -2919,12 +2938,20 @@ package enum IdentityOperationKind: Sendable, Equatable {
     case adoptIdentity
     /// Create a backup version (user action).
     case enableBackup
+    /// Turn key backup off (user action): only `m.key_backup` becomes `{enabled: false}`.
+    case disableBackup
     /// Replace the backup version (user action, consent rules of 1.27).
     case resetBackup
     /// Replace the whole identity (user action, UIA).
     case resetIdentity
 }
 ```
+
+`disableBackup` (persisted code 9, after `removeOtherCopies` 8) is one patch phase and the end: step 1
+`m.key_backup`: `{enabled: false}` (the `disableBackupPreference` patch group, resuming by fetching the document again,
+no precondition that can fail), step 2 finish. It reads, creates, signs and deletes no backup version and never touches
+`m.megolm_backup.v1` (1.27, C73). `adoptIdentity`'s unlock check reads the backup version with the secrets (1.27
+"Reading the version"), so step 3's signature names the version that check adopted (CR-W8-14).
 
 `resetIdentity` steps. Nothing is destroyed before its replacement is
 generated, stored locally, published and confirmed by read-back; the new keys
@@ -3219,6 +3246,91 @@ Commands (backbone 10.4, added): `startVerification`, `acceptVerification`,
 `signOut`, `removeRetiredSessionData`, `deleteDevices`, `renameDevice`,
 `changePassword`, `deactivateAccount`, `logoutAll`.
 
+Account management policy (owner decision 15, CR-W5-12). Every account
+operation asks, before each request it sends, what the account's server
+allows: `AccountManagementPolicy` (FabricAccount, `AccountManagement/Policy/`)
+is a pure value over the stored server facts (ES 1.2.5: `/versions`,
+`/capabilities`, `/auth_metadata`) and `ServerAccountPermissions` is the
+capability reader of S6 over them (`StoredServerFactsSource`, implemented in
+FabricRuntime by `StoredPolicyFacts` over the account's readers); facts the
+store never recorded are read from the server once before the request, never
+guessed, and a read that fails fails the step as the request would have. The
+policy answers each account action as `native`, `unavailable(reason)`,
+`accountManagement(URL)` or `unknown`. A server whose `/auth_metadata` is known
+uses the OAuth 2.0 API, so account management goes to its page: the password
+and the contacts open `org.matrix.profile`, deactivation
+`org.matrix.account_deactivate`, another device's sign-out
+`org.matrix.device_delete` with `device_id`, sign out everywhere
+`org.matrix.devices_list` (an action the server does not list opens the page
+itself, parameters percent-encoded); without a usable `account_management_uri`
+none of them is offered, never the native one. On a legacy server
+`m.change_password` and `m.3pid_changes` decide the password and the contacts
+(absent means allowed; `enabled: false` is said to the user). Profile fields
+follow `m.profile_fields` when listed (`enabled`, then `allowed`, then
+`disallowed`), otherwise `m.set_displayname` and `m.set_avatar_url` for those
+two fields (absent means editable) and v1.16 for every other field; removal
+needs v1.16. `m.account_moderation` grants lock and suspension separately and
+absence grants neither. Each `AccountOperation` states its `permission(under:)`;
+`AccountOperationKind`'s `send` step never sends a withheld request and fails
+the intent with `TerminalReason.notPermittedByServer`, which the departure counts
+as nothing sent. Identity-server binding and device renaming are not decided by
+the policy. The window reads the same policy through
+`AccountSettings.serverPermissions` to offer only what the server supports,
+and `AccountCapabilities` (FabricPresentation, ES 1.4.7) maps it onto the
+account actions the views offer. A guest's token cannot read `/capabilities`
+(`guest_access.md` does not list it, and ES's facts loop reads none for a
+guest), so `StoredPolicyFacts` for a guest answers them as absent
+(`AccountManagementPolicy.readByGuest()`): the specification's defaults apply,
+the typed guest name is queued at creation and sent, and no request outside
+the module's list goes out (CR-W5-18).
+
+Own profile and server administration (CR-W5-18). `edge.profilePhoto`
+(FabricAccount `ProfilePhotoKind`, `.serial(.accountSecurity)`, so it stays
+ordered with `edge.profileEdit`) sets the user's photo as one durable intent:
+the picture, rendered by FabricMedia's `ProfilePhotoRenderer` to at most 512
+px and below the stored `m.upload.size`, is copied into the account's
+`staging/profile-photo/` folder (named by the intent ID, outside the staged
+message media the DC 12.5 sweep reads) before the intent is written; `prepare`
+asks the policy for `avatar_url` (a withheld change ends
+`notPermittedByServer`) and compares the size with the stored `m.upload.size`
+(a larger file ends `rejected(M_TOO_LARGE)`, nothing sent), then
+`POST /media/v1/create` (`M_UNRECOGNIZED` falls back to a plain upload);
+`upload` sends the bytes unencrypted (a profile photo is public), to the
+created URI so a resend reuses it; `setAvatar` reaches crash point
+`profilePhoto.afterUpload` and writes `avatar_url`; the staged copy is deleted
+when the intent ends, and never before: a `setPhoto` run that ends while its
+intent stays in the owner (its task cancelled while the intent is queued or in
+flight, or a park other than `accountRestricted`) leaves the picture for the
+intent's upload. Removing the photo is `edge.profileEdit`'s removal of
+`avatar_url`. FabricAppRole's `ProfileSettings` (`AccountSettings.profile`,
+for W14.9's Accounts form, no views) reads the own profile with
+`GET /profile/{userId}` after every change and when a commit changes the name
+the user's own member events state (its follower subscribes, notes the stored
+name, then reads the profile, so a rename committed in between is not missed),
+exposes the policy's `FieldEditability`
+for `displayname`, `avatar_url` and `m.tz`, and runs `setDisplayName` (an
+empty name removes it where removal is offered), `removeDisplayName`,
+`setPhoto`, `removePhoto` and "Share my time zone" (owner decision 7: off by
+default, offered only where the policy lets the user set `m.tz`; on writes the
+Mac's time zone, which is kept current when the Mac's zone changes or differs
+at a refresh; the zone and the center `NSSystemTimeZoneDidChange` is posted to
+come from the composition, `InterfaceParts.timeZone` through
+`SettingsContext.timeZone` (`SystemTimeZone.system` in the running app, a zone
+and private center a composition test sets); off removes the field; whether it is on is what the server's
+profile holds, so every Mac of the user agrees) through `OwnerOperations`, each
+ending in a typed `ProfileEditOutcome` (`done`, `notPermittedByServer`,
+`tooLarge`, `unreadableImage`, `needsFullAccount`, `failed(ConnectionNotice)`);
+a guest is offered neither the photo nor the time zone (`guest_access.md` lists
+only `displayname`), and asking sends nothing. Another person's shared `m.tz`
+is read through `AccountSession.sharedTimeZone(of:)` only when the account's
+server advertises v1.16, which defines it (DESIGN [S13]'s decided exception). FabricAppRole's
+`AdminModeration` (`AccountSettings.moderation`, for W14.8's person panel)
+offers lock and suspend each only where `m.account_moderation` grants it and
+only for users of the account's own server, reads their state and whois
+through `AccountReads`, and runs `edge.adminModeration` through
+`OwnerOperations`, with typed failures (`notAnAdministrator` for
+`M_FORBIDDEN`, `notSupportedByServer` for `M_UNRECOGNIZED`).
+
 Account departure (CR-W5-7). `account.deactivate` and `account.logoutAll`
 end this device's session on the server, so the settings flow runs them
 through `AccountDeparture` (FabricAccount): the confirmation dialog builds one
@@ -3456,6 +3568,7 @@ profile changes is which work is composed:
 | `e2ee.requestKey` | registered, never created: the guest profile's key-request policy is `none`, because a guest has no device to ask (1.22) |
 | `e2ee.answerRequests` | composed: it closes incoming requests without sending, since every requester is another user (1.22) |
 | `CrossSigningDriver`, `CrossSigningReadinessLoop` | not composed: a guest has no cross-signing identity and no secret storage |
+| `BackupDecidedDriver`, `BackupDecisionLoop`, the `m.key_backup` hand-over to the backup state (`KeyBackupPreferenceIngest.ignored`) | not composed: a guest has no backup, so `backupDecided` stays pending and `m.key_backup` is only stored (CR-W8-14) |
 | Verification (the flow machine, `VerificationRoomSends`, the deadlines hook) | composed: SAS with other people's devices, accepted by either transport and started in a joined direct chat or else by to-device messages, ending in pins on this Mac (1.24) |
 | `e2ee.identityOperation`, `e2ee.uploadSignatures` | registered, never started: no identity operation is offered, and a guest's verification holds no key to sign with (1.24) |
 | `e2ee.confirmIdentity` | registered, never created: the gate is confirmed from local evidence (1.7) |
@@ -3943,7 +4056,7 @@ operation through `RequestSender` (endpoint definitions are ES's, backbone
 | `account_deactivation.yaml` | `deactivateAccount` | EI: `AccountManagement`; followed by the logout journal (`AccountDeparture`, 1.34) |
 | `password_management.yaml` | `changePassword`, `requestTokenToResetPasswordEmail`, `requestTokenToResetPasswordMSISDN` | EI: `AccountManagement` (UIA); `logout_devices` false by default |
 | `administrative_contact.yaml` | `getAccount3PIDs`, `post3PIDs` (deprecated, not called), `add3PID`, `bind3PID`, `delete3pidFromAccount`, `unbind3pidFromAccount`, `requestTokenTo3PIDEmail`, `requestTokenTo3PIDMSISDN` | EI: `AccountManagement` (UIA where required); `bind3PID` takes `id_server` and `id_access_token` from the identity session (1.37) |
-| `capabilities.yaml` | `getCapabilities` | uses (ES): `m.change_password`, `m.3pid_changes`, `m.get_login_token`, `m.account_moderation` gate EI's account actions |
+| `capabilities.yaml` | `getCapabilities` | uses (ES's stored facts): `m.change_password`, `m.3pid_changes`, `m.profile_fields`, `m.set_displayname`, `m.set_avatar_url` and `m.account_moderation` gate EI's account actions through `AccountManagementPolicy` (1.34); `m.get_login_token` is decoded into the facts but not read as built |
 | `account-data.yaml` | `setAccountData`, `getAccountData` (global) | uses (DC's shared-document editor): `m.secret_storage.*`, `m.cross_signing.*`, `m.megolm_backup.v1`, `m.key_backup`, `app.fabric.rollback_marker.<device_id>` |
 | `sync.yaml` | `sync` | uses (DC): `to_device`, `device_lists`, `device_one_time_keys_count`, `device_unused_fallback_key_types` feed `CryptoIngest` |
 | `room_send.yaml`, `room_state.yaml` | `sendMessage`, `getRoomStateWithKey` | uses (DC): encrypted sends from `EncryptionService`; `m.room.encryption` fetch for `awaitState` |
@@ -4144,7 +4257,7 @@ From ES:
 | S3 | `WebAuthenticator` for OAuth, SSO, UIA fallback pages and account-management URLs | 1.9 |
 | S4 | UI: SAS emoji with the generated descriptions, decimal, QR display and camera scanning (camera availability reported so EI advertises `m.qr_code.scan.v1` only when possible); recovery entry; verdict banners with their single repair; UTD "why" panel; authenticity decorations and room shields; keys-at-risk and other consent dialogs that construct `DestructiveConsent`; blocked-send actions; sessions list | 1.20 to 1.28 |
 | S5 | FabricMedia decrypts through `AttachmentDecryptor` and exposes plaintext only after `.hashMatches` | 1.29 |
-| S6 | Capability reader (`m.change_password`, `m.3pid_changes`, `m.get_login_token`, `m.account_moderation`) | `AccountManagement` |
+| S6 | Capability reader (`m.change_password`, `m.3pid_changes`, `m.profile_fields` with `m.set_displayname` and `m.set_avatar_url`, `m.account_moderation`, OAuth metadata): built as `AccountManagementPolicy` and `ServerAccountPermissions` in FabricAccount over ES's stored facts (`StoredPolicyFacts`, CR-W5-12; a guest reads the capabilities as absent, CR-W5-18) | `AccountManagement` (1.34) |
 | S7 | `GuestAdmission` with the version that added each entry, and the coordinator's guest rule for requests carrying a guest token (ES 1.2.7, 1.3.7); `TokenAccess` and `CredentialRead.token` with it (FabricAPI); `RegisterRequest.guestAccessToken`; no URL preview for a guest (ES 1.5.8); the sign-in model's guest entry (`SignInOptions.guest`, `SignInModel.continueAsGuest(name:)`, ES 1.4.3); the guest pages, the upgrade sheet, the removal's "Leave conversations" and `AccountCapabilities` (ES 1.4.7) | 1.36 |
 
 ---

@@ -507,8 +507,11 @@ struct ParkedAuthenticationCompositionTests {
 
     /// The window's Settings › Accounts sessions of the shown account, listed with this device and `OLDLAPTOP`; from the
     /// first sign-out request on, the server lists this device alone, so a sign-out's read-back finds `OLDLAPTOP` gone.
+    /// The server is a legacy one (no `/auth_metadata`), so the account policy lets a sign-out go out natively (owner
+    /// decision 15).
     static func sessions(of open: OpenWindow) async throws -> SessionsModel {
         let devicesPath = "/_matrix/client/v3/devices"
+        open.scene.transport.answer(.get, SettingsCompositionTests.authMetadataPath, status: 404, body: SettingsCompositionTests.noOAuth)
         open.scene.transport.answer(.get, devicesPath, status: 200, body: SettingsCompositionTests.devices(["APPROLEDEV", "OLDLAPTOP"]))
         open.scene.transport.answer(
             .get, devicesPath, status: 200, body: SettingsCompositionTests.devices(["APPROLEDEV"]), onceStarted: .post, deleteDevicesPath)

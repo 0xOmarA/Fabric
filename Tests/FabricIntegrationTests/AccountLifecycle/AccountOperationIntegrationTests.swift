@@ -135,14 +135,16 @@ struct AccountOperationIntegrationTests {
     /// (on after the lock or suspension, off after it is lifted); the whois read answers for bob with his
     /// session's connection (tuwunel 1.9.3 keys every session of the answer by the empty text instead of the
     /// device ID, so the session is unattributed). Bob, who is no administrator, gets the typed `M_FORBIDDEN` from the reads and from
-    /// the operation's request.
+    /// the operation's request, which his facts claim `m.account_moderation` grants so that it reaches tuwunel (the
+    /// operator's operations read tuwunel's own capabilities, which grant it both actions).
     @Test(.reservedServerSlots(1))
     func adminBehavesAgainstTuwunel() async throws {
         try await AccountOperationHarness.with(owner: .serverOperator) { harness in
             // Arrange
             let bob = try await harness.instance.registerUser(prefix: "bob")
             let reads = AccountReads(context: harness.context)
-            let bobContext = try harness.context(of: bob, key: try AccountKey("11bb22cc33dd44ee55ff667788990011"))
+            let bobContext = try harness.context(
+                of: bob, key: try AccountKey("11bb22cc33dd44ee55ff667788990011"), facts: FixedPolicyFacts(.moderating))
             let trace = TraceID.random()
 
             // Act
@@ -212,11 +214,18 @@ struct AccountOperationIntegrationTests {
     /// contacts is empty; tuwunel has no mail or SMS sender, so the email token request is the typed
     /// `M_THREEPID_DENIED` and the phone one `M_THREEPID_MEDIUM_NOT_SUPPORTED`; an add through
     /// `edge.threePid` ends with tuwunel's `M_THREEPID_DENIED`, and once the user dismissed it a removal succeeds
-    /// with the address in its body.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(2)))
+    /// with the address in its body. tuwunel itself lists `m.3pid_changes: false`, which withholds both operations
+    /// before they are sent (EI 1.34), so the proxy answers `/capabilities` as a server that allows contact changes
+    /// for the operations to reach tuwunel's endpoints.
+    @Test(.reservedServerSlots(1))
     func contactsListTokenRequestsAddAndDeleteAgainstTuwunel() async throws {
         try await AccountOperationHarness.with { harness in
             // Arrange
+            let listed = try await harness.raw(.get, "/_matrix/client/v3/capabilities", as: harness.alice).requiring(status: 200..<300, path: "capabilities")
+            let tuwunelAllows = try listed.document().root.member("capabilities").member("m.3pid_changes").decode(Bool.self, at: "enabled")
+            _ = try await harness.proxy.addRule(
+                .exactPath("/_matrix/client/v3/capabilities", method: .get),
+                .replace(ReplacementResponse(status: 200, body: .json(["capabilities": ["m.3pid_changes": ["enabled": true]]])), forward: .never))
             let reads = AccountReads(context: harness.context)
             let tokens = ValidationTokens(sender: harness.sender)
             let homeserver = harness.context.homeserver
@@ -225,7 +234,7 @@ struct AccountOperationIntegrationTests {
             let number = try PhoneNumber(country: "GB", number: "07700900000")
 
             // Act
-            let listed = try await reads.contacts(trace: TraceID.random())
+            let contacts = try await reads.contacts(trace: TraceID.random())
             let email = await netOutcome { () async throws(NetworkFailure) in
                 try await tokens.contactEmail("alice@example.org", at: homeserver, trace: TraceID.random())
             }
@@ -239,7 +248,8 @@ struct AccountOperationIntegrationTests {
 
             // Assert
             let emailBody = try JSONDocument.parse(harness.sender.requests(.requestTokenTo3PIDEmail).first?.body ?? []).root
-            #expect(listed.isEmpty)
+            #expect(tuwunelAllows == false)
+            #expect(contacts.isEmpty)
             #expect(email.networkFailure == .rejected(.threepidDenied, status: 403))
             #expect(phone.networkFailure == .rejected(.threepidMediumNotSupported, status: 400))
             #expect(try emailBody.decode(String.self, at: "email") == "alice@example.org")

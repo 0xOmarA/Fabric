@@ -134,10 +134,13 @@ nonisolated private struct NoAuthentication: UIAResponder {
 
 /// The pane's notice of a failed account operation.
 nonisolated extension ConnectionNotice {
-    /// What a failed intent's terminal reason tells the user: the server's refusal keeps its code.
+    /// What a failed intent's terminal reason tells the user: the server's refusal keeps its code, and a request the
+    /// server's facts withheld before it was sent reads as the refusal the server would have given (`M_FORBIDDEN`); the
+    /// panes read `AccountManagementPolicy` so they do not offer it.
     package init(_ reason: TerminalReason) {
         switch reason {
         case .rejected(let code): self = .refused(MatrixErrorKind.payloadFree(code: code.rawValue) ?? .unrecognizedCode(code))
+        case .notPermittedByServer: self = .refused(.forbidden)
         case .gaveUp: self = .noAnswer
         case .cancelled: self = .cancelled
         case .localFault, .concurrentEditing, .preconditionFailed: self = .internalFault

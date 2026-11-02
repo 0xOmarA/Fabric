@@ -127,14 +127,14 @@ struct AccountOperationHarness: Sendable {
     }
 
     /// The operations' context of another user signed in on tuwunel, through a coordinator of its own behind the
-    /// same proxy.
-    func context(of account: TestAccount, key: AccountKey) throws -> OperationContext {
+    /// same proxy, whose stored server facts are `facts` (by default none, so they are read from tuwunel).
+    func context(of account: TestAccount, key: AccountKey, facts: any StoredServerFactsSource = UnrecordedServerFacts()) throws -> OperationContext {
         let homeserver = try HomeserverURL(validating: proxy.url.absoluteString)
         let coordinator = RequestCoordinator(
             configuration: CoordinatorConfiguration(
                 accounts: SingleAccount(account: key, homeserver: homeserver), credentials: StaticToken(token: AccessToken(account.accessToken)),
                 transport: URLSessionTransport(appVersion: "test"), time: .system, spill: .memoryOnly))
-        return OperationContext(sender: coordinator, account: key, user: account.userID, homeserver: homeserver)
+        return OperationContext(sender: coordinator, account: key, user: account.userID, homeserver: homeserver, facts: facts)
     }
 
     /// The UIA progress of a parked intent of `Operation`.
@@ -181,7 +181,7 @@ struct AccountOperationHarness: Sendable {
         let sender = HoldingSender(upstream: coordinator)
         let store = try await E2EEStore.create(account: account)
         let context = OperationContext(
-            sender: sender, account: account, user: alice.userID, homeserver: homeserver,
+            sender: sender, account: account, user: alice.userID, homeserver: homeserver, facts: UnrecordedServerFacts(),
             identity: .session(try FixedIdentityAccess(server: "https://example.org", token: "abc123_OpaqueString")))
         var kinds = IntentKindRegistry()
         try AccountManagement.register(into: &kinds, context: context)
@@ -265,6 +265,11 @@ struct CrossSigningResetOperation: AccountOperation {
     static func master(of user: UserId, key: String) throws -> CrossSigningKeyObject {
         let json: JSONValue = ["user_id": .string(user.rawValue), "usage": ["master"], "keys": [JSONKey("ed25519:" + key): .string(key)]]
         return try CrossSigningKeyObject(json: try JSONDocument.parse(json.encoded()).root)
+    }
+
+    /// Uploading cross-signing keys is not account management: nothing withholds it.
+    func permission(under policy: AccountManagementPolicy) -> OperationPermission {
+        .permitted
     }
 
     /// `POST /keys/device_signing/upload`.

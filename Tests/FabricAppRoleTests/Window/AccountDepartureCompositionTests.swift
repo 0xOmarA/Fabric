@@ -27,6 +27,7 @@ struct AccountDepartureCompositionTests {
         let parts = try DepartureParts(open)
         let path = "/_matrix/client/v3/account/deactivate"
         open.scene.transport.answer(.post, path, status: 401, body: SettingsCompositionTests.passwordChallenge)
+        open.scene.transport.answer(.get, SettingsCompositionTests.authMetadataPath, status: 404, body: SettingsCompositionTests.noOAuth)
         let sheet = LateSheet()
 
         // Act
@@ -56,6 +57,7 @@ struct AccountDepartureCompositionTests {
         let transport = open.scene.transport
         transport.answer(.post, "/_matrix/client/v3/delete_devices", status: 401, body: SettingsCompositionTests.passwordChallenge)
         transport.answer(.post, "/_matrix/client/v3/logout/all", status: 200, body: "{}")
+        transport.answer(.get, SettingsCompositionTests.authMetadataPath, status: 404, body: SettingsCompositionTests.noOAuth)
         let headSheet = LateSheet()
         let operations = parts.operations
         let surface = open.session.surface
