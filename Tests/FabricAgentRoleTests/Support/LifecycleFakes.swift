@@ -186,22 +186,25 @@ final class PlanLog: Sendable {
     }
 }
 
-/// A runtime whose `run()` returns once `stop()` was called.
+/// A runtime whose `run()` returns once `stop()` was called. Its run parks on a tracked stream, so the lifecycle's
+/// tracked episode child reaches a wait and a test's manual clock can settle while it runs.
 final class StoppableRuntime: AgentRuntimeHandle {
     /// The factory's log.
     private let log: EventLog
     /// The factory's plans.
     private let plans: PlanLog
     /// Ends when stopped.
-    private let stopped: AsyncStream<Void>
+    private let stopped: TrackedStream<Void>
     /// Ends `stopped`.
-    private let stopper: AsyncStream<Void>.Continuation
+    private let stopper: TrackedStream<Void>.Continuation
 
     /// A runtime appending to `log` and `plans`.
     init(log: EventLog, plans: PlanLog) {
         self.log = log
         self.plans = plans
-        (stopped, stopper) = AsyncStream.makeStream(of: Void.self)
+        let pair = TrackedStream<Void>.makeStream()
+        stopped = pair.stream
+        stopper = pair.continuation
     }
 
     /// Records the plan.
