@@ -72,36 +72,33 @@ struct UnreadApplyWorkTests {
         #expect(steps[11_000] == steps[1_100], "\(steps)")
         #expect(sizes.allSatisfy { counts[$0]?.map(\.unread.value) == [1_000] })
         #expect(sizes.allSatisfy { counts[$0]?.allSatisfy(\.unread.namesAGap) == true })
-        #expect(sizes.allSatisfy { audits[$0] == [true, true] }, "\(audits)")
+        #expect(sizes.allSatisfy { audits[$0] == [true] }, "\(audits)")
     }
 
     /// An own receipt counts the scope again from its new position, and that costs exactly the same steps in a room of
-    /// 1,100 and of 11,000 messages: once at the sixth message, where the walk stops at the cap, and once 49 messages
-    /// before the newest. Nothing else of the recount reads the room's history: the own-join term, whose join no
-    /// unsigned field classifies here, reads only the user's own member events (`event_member_key`).
-    @Test func ownReceiptRecountCostsTheSameStepsAtElevenHundredAndElevenThousandMessages() async throws {
+    /// 1,100 and of 11,000 messages, whether the walk stops at the cap (a receipt at the sixth message) or at the
+    /// position (49 messages before the newest). Nothing else of the recount reads the room's history: the own-join
+    /// term, whose join no unsigned field classifies here, reads only the user's own member events (`event_member_key`).
+    @Test(arguments: [OwnReceiptPlace.sixthMessage, .fortyNineBeforeTheNewest])
+    func ownReceiptRecountCostsTheSameStepsAtElevenHundredAndElevenThousandMessages(place: OwnReceiptPlace) async throws {
         // Arrange
         let sizes = [1_100, 11_000]
-        var steps: [Int: [Int64]] = [:]
-        var counts: [Int: [UnreadCount]] = [:]
+        var steps: [Int: Int64] = [:]
+        var counts: [Int: UnreadCount] = [:]
         var audits: [Int: Bool] = [:]
 
         // Act
         for size in sizes {
             let store = try await UnreadWorkStore.seed(rooms: 1, unreadPerRoom: size)
-            let atCap = try await store.ownReceiptSteps(atCopy: 5)
-            let capped = try await store.mainCounts()
-            let near = try await store.ownReceiptSteps(atCopy: size - 50)
-            let exact = try await store.mainCounts()
-            steps[size] = [atCap, near]
-            counts[size] = (capped + exact).map(\.unread)
+            steps[size] = try await store.ownReceiptSteps(atCopy: place.copy(of: size))
+            counts[size] = try await store.mainCounts().first?.unread
             audits[size] = try await store.fixture.auditMatches(try UnreadWorkStore.room(0))
         }
 
         // Assert
         #expect(steps[11_000] == steps[1_100], "\(steps)")
-        #expect(sizes.allSatisfy { counts[$0]?.map(\.value) == [1_000, 49] }, "\(counts)")
-        #expect(sizes.allSatisfy { counts[$0]?.last == .exact(49) }, "\(counts)")
+        #expect(sizes.allSatisfy { counts[$0]?.value == place.unread && counts[$0]?.namesAGap == false }, "\(counts)")
+        #expect(place == .sixthMessage || sizes.allSatisfy { counts[$0] == .exact(49) }, "\(counts)")
         #expect(audits[1_100] == true && audits[11_000] == true, "\(audits)")
     }
 
@@ -119,6 +116,38 @@ struct UnreadApplyWorkTests {
         // Assert
         #expect(steps == 0)
         #expect(stored.map(\.event) == ["$w39-01099"])
+    }
+}
+
+/// Where `ownReceiptRecountCostsTheSameStepsAtElevenHundredAndElevenThousandMessages` puts the own receipt.
+enum OwnReceiptPlace: Sendable, Equatable, CustomTestStringConvertible {
+    /// At the sixth message: more than the cap stay unread, so the walk stops at the cap.
+    case sixthMessage
+    /// 49 messages before the newest: the walk stops at the position.
+    case fortyNineBeforeTheNewest
+
+    /// The copy of the first message the receipt names in a room of `size` messages (`UnreadWorkStore.copy`).
+    func copy(of size: Int) -> Int {
+        switch self {
+        case .sixthMessage: 5
+        case .fortyNineBeforeTheNewest: size - 50
+        }
+    }
+
+    /// The unread number after the receipt.
+    var unread: Int {
+        switch self {
+        case .sixthMessage: 1_000
+        case .fortyNineBeforeTheNewest: 49
+        }
+    }
+
+    /// The case's name.
+    var testDescription: String {
+        switch self {
+        case .sixthMessage: "sixth message"
+        case .fortyNineBeforeTheNewest: "49 before the newest"
+        }
     }
 }
 
@@ -289,9 +318,13 @@ private struct UnreadWorkStore {
         return counts
     }
 
-    /// Whether the first and the last room's rows equal a rebuild.
+    /// Whether the first and the last room's rows equal a rebuild (one entry when they are the same room).
     func audits() async throws -> [Bool] {
-        [try await fixture.auditMatches(try Self.room(0)), try await fixture.auditMatches(try Self.room(rooms - 1))]
+        var audits: [Bool] = []
+        for index in Set([0, rooms - 1]).sorted() {
+            audits.append(try await fixture.auditMatches(try Self.room(index)))
+        }
+        return audits
     }
 
     /// The `m.read` receipts of `users` at `event`, as an `m.receipt` content carries them.
