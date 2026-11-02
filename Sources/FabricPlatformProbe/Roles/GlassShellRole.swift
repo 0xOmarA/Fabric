@@ -352,8 +352,10 @@ final class GlassShell: NSObject, NSToolbarDelegate {
         case .cardCorner:
             card.placement = CardPlacement(layout: .edgeToEdge)
         case .lights:
+            // The rail starts 40 pt under the window's top edge; the tile moves 30 pt above the rail's top, so it
+            // spans 10 to 46 pt from the top, across the traffic lights' row at 20 pt.
             if let tile = rail.subviews.first {
-                tile.frame.origin.y = rail.frame.height - tile.frame.height
+                tile.frame.origin.y = rail.frame.height - tile.frame.height + 30
             }
         case .corners:
             let replacement = CornerProbeGlass(frame: cornerProbe.frame, radii: [4, 4, 4, 4])
@@ -370,7 +372,9 @@ final class GlassShell: NSObject, NSToolbarDelegate {
             let band = field.painter.colour(at: CGPoint(x: window.frame.width / 2, y: 20)).color
             search.searchField.placeholderAttributedString = NSAttributedString(string: "Search example.org", attributes: [.foregroundColor: band])
         case .sendTint:
-            send.bezelColor = .white
+            // A white bezel only makes the system draw the glyph dark, which still reads; with no glyph at all
+            // nothing on the platter reaches 3:1.
+            send.image = NSImage(size: CGSize(width: 15, height: 15))
         }
     }
 
@@ -556,7 +560,7 @@ enum ShellBreakage: String {
     case seam
     /// The card takes the edge-to-edge placement's square corners (item 3: R1).
     case cardCorner
-    /// The account tile moves under the traffic lights (item 8: R5).
+    /// The account tile moves up across the traffic lights' row (item 8: R5).
     case lights
     /// R2's glass is configured with four 4 pt corners while the facts report 20, 4, 4 and 12 (R2).
     case corners
@@ -570,7 +574,7 @@ enum ShellBreakage: String {
     case grouping
     /// The search field's placeholder takes the band's own colour (item 1: R7).
     case placeholder
-    /// Send's bezel turns white, the colour of its glyph (item 9: R11).
+    /// Send loses its glyph, so nothing on its tinted platter stands out (item 9: R11).
     case sendTint
 }
 

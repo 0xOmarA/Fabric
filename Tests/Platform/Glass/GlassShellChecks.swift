@@ -117,7 +117,7 @@ extension PlatformChecks {
         /// The broken runs of the items that answer R1, R3, R5, R6, R7, R10 and R11, in dark at the clear end: with the
         /// wash moved off the pane's edge item 2 fails, with square card corners item 3, with the account tile under
         /// the traffic lights item 8, with the header's capsules merged item 5, with the placeholder in the band's
-        /// colour item 1, and with Send's bezel white item 9.
+        /// colour item 1, and with Send's glyph taken away item 9.
         @Test func glassItemsFailOnABrokenShell() async throws {
             // Arrange
             var run = try await GlassRun.open("broken-items")
