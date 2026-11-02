@@ -15,8 +15,8 @@ enum AccessibilityTrustCheck {
         AXIsProcessTrustedWithOptions([promptOption: false] as CFDictionary) ? .granted : .notGranted
     }
 
-    /// Asks macOS to list the driver under Privacy & Security > Accessibility and to show its prompt; used only for the
-    /// owner's one-time grant.
+    /// Asks macOS to list the driver under Privacy & Security > Device Control and Data Access (macOS 27's Accessibility
+    /// page) and to show its prompt; used only for the owner's one-time grant.
     static func requestListing() -> AccessibilityTrust {
         AXIsProcessTrustedWithOptions([promptOption: true] as CFDictionary) ? .granted : .notGranted
     }
