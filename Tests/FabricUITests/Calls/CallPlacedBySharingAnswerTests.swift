@@ -1,5 +1,6 @@
 import FabricCore
 import FabricProtocol
+import FabricTestTime
 import FabricUI
 import FabricVoIP
 import Testing
@@ -23,7 +24,8 @@ import Testing
         // Arrange
         let engine = ScriptedEngine()
         let registry = CallSessionRegistry(
-            ownUser: CallIDs.user("me"), engine: engine, sender: SilentSender(), iceServers: NoIceServers(), time: .system)
+            ownUser: CallIDs.user("me"), engine: engine, sender: SilentSender(), iceServers: NoIceServers(),
+            time: ManualTimeSource().timeSource)
         let devices = CallDeviceChoice(camera: Self.pinned)
         let room = CallIDs.room("shared")
         await registry.receive(
