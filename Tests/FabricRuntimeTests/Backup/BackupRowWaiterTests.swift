@@ -21,9 +21,13 @@ struct BackupRowWaiterTests {
         let feed = ChangeFeed()
         let bound = try await CryptoStore.bound(feed: feed)
         let time = ManualTimeSource()
+        let record = BackupKeyPauseRecord()
         let waiter = BackupRowWaiter(readers: try bound.fixture.readers(), feed: feed, time: time.timeSource)
         try await CryptoStore.write(bound.writer) { txn throws(StoreFailure) in try SyncedAccountData.store("m.megolm_backup.v1", #"{"encrypted":{}}"#, in: &txn) }
-        let pause = time.activity.root("test.pause") { await waiter.awaitSyncedBackupKeyChange(within: .seconds(2)) }
+        let pause = time.activity.root("test.pause") {
+            await waiter.awaitSyncedBackupKeyChange(within: .seconds(2))
+            record.add(.ended)
+        }
         await time.settle()
 
         // Act
@@ -31,13 +35,13 @@ struct BackupRowWaiterTests {
             try SyncedAccountData.store("m.megolm_backup.v1", #"{"encrypted":{"K":{"iv":"a","ciphertext":"b","mac":"c"}}}"#, in: &txn)
         }
         await time.settle()
-        let sleepersAfterTheChange = time.sleeperCount
+        let afterTheChange = BackupKeyPauseSnapshot(events: record.events, sleepers: time.sleeperCount)
         pause.cancel()
         await pause.value
 
         // Assert
+        #expect(afterTheChange == BackupKeyPauseSnapshot(events: [.ended], sleepers: 0))
         #expect(time.continuous.now.offset == .zero)
-        #expect(sleepersAfterTheChange == 0)
     }
 
     /// No commit changes the document: the pause ends once its bound passed on the continuous clock.
@@ -47,18 +51,24 @@ struct BackupRowWaiterTests {
         let feed = ChangeFeed()
         let bound = try await CryptoStore.bound(feed: feed)
         let time = ManualTimeSource()
+        let record = BackupKeyPauseRecord()
         let waiter = BackupRowWaiter(readers: try bound.fixture.readers(), feed: feed, time: time.timeSource)
-        let pause = time.activity.root("test.pause") { await waiter.awaitSyncedBackupKeyChange(within: .seconds(2)) }
+        let pause = time.activity.root("test.pause") {
+            await waiter.awaitSyncedBackupKeyChange(within: .seconds(2))
+            record.add(.ended)
+        }
         await time.settle()
+        let beforeTheBound = BackupKeyPauseSnapshot(events: record.events, sleepers: time.sleeperCount)
 
         // Act
         await time.advance(by: .seconds(2))
-        let sleepersAtTheBound = time.sleeperCount
+        let atTheBound = BackupKeyPauseSnapshot(events: record.events, sleepers: time.sleeperCount)
         pause.cancel()
         await pause.value
 
         // Assert
-        #expect(sleepersAtTheBound == 0)
+        #expect(beforeTheBound == BackupKeyPauseSnapshot(events: [], sleepers: 1))
+        #expect(atTheBound == BackupKeyPauseSnapshot(events: [.ended], sleepers: 0))
     }
 
     /// Sync stores `m.direct` twice while the pause runs: each commit is weighed, neither ends the pause, and it ends
