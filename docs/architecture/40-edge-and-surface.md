@@ -4774,7 +4774,9 @@ request deadline and no retries (a refused connection raises, a 429 is
 returned as the error), a store whose SQLite commits do not flush (the store
 is scratch), and a background sync (`start_sync`) that fails is reported as a
 `sync_failed` event, after which the loop rests until the next command for
-that peer (any but `status`) starts the next sync.
+that peer (any but `status`) starts the next sync. A sync meant to return at
+once asks the server for 1 ms: nio sends no `timeout` at all for 0, and tuwunel
+then holds the sync for its 30 s default whenever nothing is new (CR-W13-78).
 
 | Peer | Process | Built from | Commands (ES-owned modules; other owners add `ext_<owner>_*.py`) |
 |------|---------|-----------|------------------------------------------------------------------|

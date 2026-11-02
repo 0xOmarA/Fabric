@@ -273,7 +273,9 @@ class Peer:
         return {"event_id": response.event_id}
 
     async def _sync_and_keys(self, timeout_ms, full_state):
-        response = self.require(await self.client.sync(timeout=timeout_ms, full_state=full_state))
+        # nio sends no `timeout` at all for 0 (`timeout or None`), and the server then long-polls for its own default
+        # (30 s on tuwunel) whenever nothing is new: a sync meant to return at once asks for 1 ms instead.
+        response = self.require(await self.client.sync(timeout=max(timeout_ms, 1), full_state=full_state))
         if self.client.should_upload_keys:
             self.require(await self.client.keys_upload())
         if self.client.should_query_keys:
