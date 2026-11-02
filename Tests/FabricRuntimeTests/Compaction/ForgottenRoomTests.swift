@@ -149,11 +149,11 @@ struct ForgottenRoomTests {
         await store.release()
     }
 
-    /// Law 11, DC 17 "Job chunk transaction", under chunks of at most 50 rows: two forgotten rooms of 120 messages
-    /// each, one with 2 members and one with 600 more member events it keeps as state (12 times a chunk's rows), each in
-    /// a store of its own. Every chunk of the forgotten-rooms phase reads at most 50 of the room's rows, so the
+    /// Law 11, DC 17 "Job chunk transaction", under chunks of at most 10 rows: two forgotten rooms of 24 messages
+    /// each, one with 2 members and one with 120 more member events it keeps as state (12 times a chunk's rows), each
+    /// in a store of its own. Every chunk of the forgotten-rooms phase reads at most 10 of the room's rows, so the
     /// costliest chunk of the large room runs no more virtual-machine steps than the costliest chunk of the small one
-    /// (counted, not timed; a read of the kept state would add hundreds), while both rooms lose all 120 messages and
+    /// (counted, not timed; a read of the kept state would add hundreds), while both rooms lose all 24 messages and
     /// keep all their state.
     @Test func forgottenRoomChunkCostDoesNotGrowWithTheStateItKeeps() async throws {
         // Arrange
@@ -161,13 +161,13 @@ struct ForgottenRoomTests {
         let large = try await CompactionStore.make(named: "large")
         let room = try RoomId("!gone:example.org")
         try await small.join(room)
-        try await large.join(room, extraMembers: 600)
-        try await small.history(120, prefix: "x", in: room)
-        try await large.history(120, prefix: "x", in: room)
+        try await large.join(room, extraMembers: 120)
+        try await small.history(24, prefix: "x", in: room)
+        try await large.history(24, prefix: "x", in: room)
         let largeStateBefore = try await large.count(.stateEvents, in: room)
         try await small.forget(room)
         try await large.forget(room)
-        let policy = CompactionStore.policy(budget: 1 << 40)
+        let policy = CompactionStore.policy(budget: 1 << 40, rowsPerChunk: 10)
 
         // Act
         let smallChunks = try await small.drainMeasuring(small.job(policy: policy)).filter { $0.forgotten == .roomWaiting }
@@ -177,10 +177,10 @@ struct ForgottenRoomTests {
 
         // Assert
         #expect(largeCostliest <= smallCostliest, "large \(largeCostliest) steps, small \(smallCostliest) steps")
-        #expect(smallChunks.map(\.processedRows).prefix(3).reduce(0, +) == 120)
+        #expect(smallChunks.map(\.processedRows).prefix(3).reduce(0, +) == 24)
         #expect(try await small.count(.messages, in: room) == 0)
         #expect(try await large.count(.messages, in: room) == 0)
-        #expect(largeStateBefore == 603)
+        #expect(largeStateBefore == 123)
         #expect(try await large.count(.stateEvents, in: room) == largeStateBefore)
         await small.release()
         await large.release()
@@ -339,12 +339,13 @@ struct ForgottenRoomTests {
         await store.release()
     }
 
-    /// Law 11, DC 17 "Job chunk transaction", under chunks of at most 50 rows: two forgotten rooms of 120 messages
-    /// each, each in a store of its own; in the small one Alice and one more member hold a receipt at the 60th message,
-    /// in the large one Alice and 600 more members (12 times a chunk's rows); the notification candidates were pruned, so only the receipts keep a deleted message's integer. Whether a kept receipt names a deleted event is a seek of that event, never a read of every receipt of the
-    /// room, so the costliest chunk of the large room runs no more virtual-machine steps than the costliest chunk of
-    /// the small one (counted, not timed), and in both the receipt keeps the named event's `event_ref` row while every
-    /// message goes.
+    /// Law 11, DC 17 "Job chunk transaction", under chunks of at most 10 rows: two forgotten rooms of 24 messages
+    /// each, each in a store of its own; in the small one Alice and one more member hold a receipt at the 12th message,
+    /// in the large one Alice and 120 more members (12 times a chunk's rows); the notification candidates were pruned,
+    /// so only the receipts keep a deleted message's integer. Whether a kept receipt names a deleted event is a seek of
+    /// that event, never a read of every receipt of the room, so the costliest chunk of the large room runs no more
+    /// virtual-machine steps than the costliest chunk of the small one (counted, not timed), and in both the receipt
+    /// keeps the named event's `event_ref` row while every message goes.
     @Test func forgottenRoomChunkCostDoesNotGrowWithTheReceiptsOfItsMembers() async throws {
         // Arrange
         let small = try await CompactionStore.make(named: "small")
@@ -352,17 +353,17 @@ struct ForgottenRoomTests {
         let room = try RoomId("!gone:example.org")
         try await small.join(room)
         try await large.join(room)
-        let smallMessages = try await small.history(120, prefix: "x", in: room)
-        let largeMessages = try await large.history(120, prefix: "x", in: room)
-        try await small.receipt(of: CompactionStore.alice, at: smallMessages[59], in: room)
-        try await large.receipt(of: CompactionStore.alice, at: largeMessages[59], in: room)
-        try await small.receipts(ofMembers: 1, at: smallMessages[59], in: room)
-        try await large.receipts(ofMembers: 600, at: largeMessages[59], in: room)
+        let smallMessages = try await small.history(24, prefix: "x", in: room)
+        let largeMessages = try await large.history(24, prefix: "x", in: room)
+        try await small.receipt(of: CompactionStore.alice, at: smallMessages[11], in: room)
+        try await large.receipt(of: CompactionStore.alice, at: largeMessages[11], in: room)
+        try await small.receipts(ofMembers: 1, at: smallMessages[11], in: room)
+        try await large.receipts(ofMembers: 120, at: largeMessages[11], in: room)
         try await small.pruneCandidates()
         try await large.pruneCandidates()
         try await small.forget(room)
         try await large.forget(room)
-        let policy = CompactionStore.policy(budget: 1 << 40)
+        let policy = CompactionStore.policy(budget: 1 << 40, rowsPerChunk: 10)
 
         // Act
         let smallChunks = try await small.drainMeasuring(small.job(policy: policy)).filter { $0.forgotten == .roomWaiting }
@@ -374,9 +375,9 @@ struct ForgottenRoomTests {
         #expect(largeCostliest <= smallCostliest, "large \(largeCostliest) steps, small \(smallCostliest) steps")
         #expect(try await small.count(.messages, in: room) == 0)
         #expect(try await large.count(.messages, in: room) == 0)
-        #expect(try await small.isInterned(smallMessages[59]))
-        #expect(try await large.isInterned(largeMessages[59]))
-        #expect(!(try await large.isInterned(largeMessages[58])))
+        #expect(try await small.isInterned(smallMessages[11]))
+        #expect(try await large.isInterned(largeMessages[11]))
+        #expect(!(try await large.isInterned(largeMessages[10])))
         await small.release()
         await large.release()
     }
