@@ -4,6 +4,7 @@ package import FabricAPI
 internal import FabricCore
 package import FabricStore
 package import FabricWork
+internal import Synchronization
 internal import os
 
 /// Runs one user-started intent in the account's owner to its end (EI 1.34, ES 1.8.11): the intent is inserted by the
@@ -31,7 +32,7 @@ internal import os
 /// let end = await OwnerOperations(owner: surface.owner, readers: surface.readers, feed: surface.feed, context: uia, opener: browser)
 ///     .run(DeleteDevicesOperation(devices: [old]), responder: sheet)
 /// ```
-package struct OwnerOperations: AccountOperationRunner {
+package struct OwnerOperations: DepartureRunner {
     /// The account's owner.
     private let owner: OwnerAccess
     /// The account's UI reader pool.
@@ -55,7 +56,48 @@ package struct OwnerOperations: AccountOperationRunner {
 
     /// Runs the account operation `operation` to its end, answering its authentication through `responder`.
     package func run<Operation: AccountOperation>(_ operation: Operation, responder: any UIAResponder) async -> OwnerOperationEnd {
-        let id = IntentID.random()
+        await run(operation, ticket: OperationTicket.random(), responder: responder, progress: { _ in }).end
+    }
+
+    /// Runs `operation` as the intent `ticket` names (EI 1.34 "Account departure"), telling `progress` every change of
+    /// where its row stands, to its end, with the receipt its answer left in the owner when it succeeded.
+    package func run<Operation: AccountOperation>(
+        _ operation: Operation, ticket: OperationTicket, responder: any UIAResponder, progress: @escaping @Sendable (OperationProgress) -> Void
+    ) async -> TicketedRun {
+        let end = await follow(operation, ticket: ticket, responder: responder, progress: progress)
+        guard case .ended(.succeeded) = end, let runtime = await owner.runtime() else {
+            return TicketedRun(end: end, receipt: nil)
+        }
+        return TicketedRun(end: end, receipt: runtime.receipts.take(for: ticket.trace))
+    }
+
+    /// Cancels the intent `ticket` names in the owner, as the sheet's Cancel at a stage does (IntentControl's cancel): it
+    /// is removed while nothing it sent can have taken effect, and left as it is otherwise.
+    package func withdraw(_ ticket: OperationTicket) async -> OperationWithdrawal {
+        guard let runtime = await owner.runtime() else {
+            return .notOwned
+        }
+        let control = IntentControl(kinds: runtime.kinds)
+        do throws(OwnerWriteFailure) {
+            let outcome = try await owner.write { txn throws(StoreFailure) in try control.cancel(ticket.id, in: &txn) }
+            switch outcome {
+            case .cancelled: return .removed
+            case .bytesFrozen, .alreadySettled, .notThisBuild: return .tooLate
+            case .noRow: return .noIntent
+            }
+        } catch {
+            switch error {
+            case .notOwned: return .notOwned
+            case .store(let failure): return .failed(failure)
+            }
+        }
+    }
+
+    /// Inserts `operation`'s intent under `ticket` and follows it to its end.
+    private func follow<Operation: AccountOperation>(
+        _ operation: Operation, ticket: OperationTicket, responder: any UIAResponder, progress: @escaping @Sendable (OperationProgress) -> Void
+    ) async -> OwnerOperationEnd {
+        let id = ticket.id
         guard let runtime = await owner.runtime() else {
             return .notOwned
         }
@@ -65,7 +107,7 @@ package struct OwnerOperations: AccountOperationRunner {
         let creator = IntentCreator(kinds: runtime.kinds)
         let intent = NewIntent<AccountOperationKind<Operation>>(
             id: id, payload: AccountOperationPayload(operation), key: IdempotencyKey(kind: Operation.kindID, natural: id.bytes),
-            source: .command(.ui), dependencies: [], trace: TraceID.random())
+            source: .command(.ui), dependencies: [], trace: ticket.trace)
         do throws(OwnerWriteFailure) {
             try await owner.write { txn throws(StoreFailure) in
                 _ = try creator.insert(intent, in: &txn)
@@ -74,7 +116,7 @@ package struct OwnerOperations: AccountOperationRunner {
             return Self.end(of: error)
         }
         let control = IntentControl(kinds: runtime.kinds)
-        let end = await follow(id, responder: responder) { snapshot throws(StoreFailure) -> UIAChallenge? in
+        let end = await follow(id, responder: responder, progress: ProgressReport(progress)) { snapshot throws(StoreFailure) -> UIAChallenge? in
             guard case .found(let payload) = try IntentRecords.payload(of: id, as: AccountOperationKind<Operation>.self, in: snapshot),
                 case .awaitingUser(let challenge) = payload.authentication
             else {
@@ -171,6 +213,15 @@ package struct OwnerOperations: AccountOperationRunner {
         _ id: IntentID, responder: any UIAResponder, challenge: @escaping @Sendable (borrowing ReadTransaction) throws(StoreFailure) -> UIAChallenge?,
         answer: @escaping @Sendable (InteractiveAuthReply) async throws(OwnerWriteFailure) -> Void
     ) async -> OwnerOperationEnd {
+        await follow(id, responder: responder, progress: ProgressReport { _ in }, challenge: challenge, answer: answer)
+    }
+
+    /// `follow(_:responder:challenge:answer:)`, telling `progress` where the intent stands after every commit read.
+    private func follow(
+        _ id: IntentID, responder: any UIAResponder, progress: ProgressReport,
+        challenge: @escaping @Sendable (borrowing ReadTransaction) throws(StoreFailure) -> UIAChallenge?,
+        answer: @escaping @Sendable (InteractiveAuthReply) async throws(OwnerWriteFailure) -> Void
+    ) async -> OwnerOperationEnd {
         var cancelled: UIAChallenge?
         var replied = InteractiveAuthReplyRecord.none
         var finishedInBrowser: BrowserStage?
@@ -179,9 +230,16 @@ package struct OwnerOperations: AccountOperationRunner {
             let reading = await CommitWait.until(feed: feed) { () async -> IntentReading? in
                 let reading = await read(id, challenge: challenge)
                 switch reading {
-                case .running: return nil
-                case .waitingForUser(let parked) where parked == skipped: return nil
-                case .waitingForUser, .ended, .unreadable: return reading
+                case .running(let place):
+                    progress.tell(place)
+                    return nil
+                case .waitingForUser(let parked) where parked == skipped:
+                    return nil
+                case .waitingForUser:
+                    progress.tell(.awaitingUser)
+                    return reading
+                case .ended, .unreadable:
+                    return reading
                 }
             }
             switch reading {
@@ -335,7 +393,10 @@ package struct OwnerOperations: AccountOperationRunner {
                     return .ended(end)
                 }
                 guard case .parked = header.state, case .known(.interactiveAuthRequired) = header.parkReason, let parked = try challenge(snapshot) else {
-                    return .running
+                    switch try IntentRecords.lanePlace(of: header, in: snapshot) {
+                    case .queued: return .running(.queued)
+                    case .head: return .running(.inFlight)
+                    }
                 }
                 return .waitingForUser(parked)
             }.value
@@ -374,8 +435,8 @@ private enum PromptAnswer: Sendable {
 
 /// Where a followed intent stands.
 private enum IntentReading: Sendable, Equatable {
-    /// It runs.
-    case running
+    /// It runs: queued behind its lane, or heading it.
+    case running(OperationProgress)
     /// It waits for the user's answer to this challenge.
     case waitingForUser(UIAChallenge)
     /// It ended.
@@ -389,5 +450,32 @@ private struct NoUserAnswers: UIAResponder {
     /// Cancels.
     func respond(to request: UIAStageRequest) async -> UIAAnswer {
         .cancel
+    }
+}
+
+/// Tells a run's progress to its listener, each change once.
+private final class ProgressReport: Sendable {
+    /// The listener.
+    private let listener: @Sendable (OperationProgress) -> Void
+    /// The progress told last.
+    private let told = Mutex<OperationProgress?>(nil)
+
+    /// A report to `listener`.
+    init(_ listener: @escaping @Sendable (OperationProgress) -> Void) {
+        self.listener = listener
+    }
+
+    /// Tells `progress` unless it was the last told.
+    func tell(_ progress: OperationProgress) {
+        let changed = told.withLock { told -> Bool in
+            guard told != progress else {
+                return false
+            }
+            told = progress
+            return true
+        }
+        if changed {
+            listener(progress)
+        }
     }
 }

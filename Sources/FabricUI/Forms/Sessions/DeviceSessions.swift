@@ -11,9 +11,14 @@ internal import Foundation
 /// through the request coordinator, with the devices of the user's retired stores on this Mac marked as old sessions
 /// while `retiredSessionsOffered` waits for the user (a revoked device the server no longer lists is added as one); a
 /// rename and a sign-out are EI's `account.renameDevice` and `account.deleteDevices` intents, run in the account's
-/// owner, a sign-out's interactive authentication asked through the sheet the sessions pane passes in; and the answer to
-/// the old-sessions offer is `edge.deviceManagement`'s `answerOldSessions` command in the account's inbox, whose import
-/// records the item.
+/// owner, a sign-out's interactive authentication asked through the sheet the sessions pane passes in; a rename is read
+/// back with `GET /devices/{deviceId}` (`AccountReads.device`, CR-W5-7); and the answer to the old-sessions offer is
+/// `edge.deviceManagement`'s `answerOldSessions` command in the account's inbox, whose import records the item.
+///
+/// What the server allows is the account's `AccountManagementPolicy` (owner decision 15): a sign-out is never started
+/// unless the policy says it is native, so an OAuth server (whose page the pane links instead), or one whose kind is not
+/// known yet, is never sent `DELETE /devices/{deviceId}` or `POST /delete_devices` from here (`device_management.yaml`),
+/// and the old-sessions removal goes through the same check. The operation itself checks again in the owner.
 ///
 /// It lives in FabricUI, beside the model it serves, so the test host's `sessions` lines drive the same component the
 /// window does (PLAN section 0: capability tests through the production composition).
@@ -21,8 +26,9 @@ internal import Foundation
 /// ```swift
 /// let sessions = SessionsModel(
 ///     manager: DeviceSessions(
-///         device: own, sender: sender, operations: operations, offer: offer, commands: surface.commands, restrictions: surface.owner),
-///     stages: UIAStageModel())
+///         device: own, sender: sender, operations: operations, offer: offer, commands: surface.commands, restrictions: surface.owner,
+///         permissions: permissions, reads: reads),
+///     stages: UIAStageModel(), time: time)
 /// ```
 nonisolated package struct DeviceSessions: DeviceManaging {
     /// This device.
@@ -37,12 +43,17 @@ nonisolated package struct DeviceSessions: DeviceManaging {
     private let commands: any CommandSubmitter
     /// Which restriction refused an operation, from the account's owner.
     private let restrictions: any RestrictionReading
+    /// What the account's server allows.
+    private let permissions: ServerAccountPermissions
+    /// The account's reads (the rename's read-back).
+    private let reads: AccountReads
 
     /// The sessions of `device`'s account, listed through `sender` with `offer`'s old sessions, changed through
-    /// `operations`, answered through `commands`, a restriction that refuses an operation named by `restrictions`.
+    /// `operations` where `permissions` allow it, read back through `reads`, answered through `commands`, a restriction
+    /// that refuses an operation named by `restrictions`.
     package init(
         device: OwnDevice, sender: any RequestSender, operations: any AccountOperationRunner, offer: OldSessionsOffer, commands: any CommandSubmitter,
-        restrictions: any RestrictionReading
+        restrictions: any RestrictionReading, permissions: ServerAccountPermissions, reads: AccountReads
     ) {
         self.device = device
         self.sender = sender
@@ -50,6 +61,13 @@ nonisolated package struct DeviceSessions: DeviceManaging {
         self.offer = offer
         self.commands = commands
         self.restrictions = restrictions
+        self.permissions = permissions
+        self.reads = reads
+    }
+
+    /// The account's policy over its stored server facts, a fact the store lacks read from the server once.
+    package func policy() async -> AccountManagementPolicy {
+        await permissions.policy(trace: TraceID.random())
     }
 
     /// The account's sessions, this device first, then the most recently seen, with the old sessions of this Mac marked.
@@ -92,10 +110,25 @@ nonisolated package struct DeviceSessions: DeviceManaging {
         await outcome(of: await operations.run(RenameDeviceOperation(device: device, name: name), responder: NoAuthentication()))
     }
 
-    /// Signs `devices` out (`account.deleteDevices`), answering its authentication through `responder`; a device the
-    /// server already removed counts as removed (EI 1.12, T9).
+    /// `device` as the server holds it now (`GET /devices/{deviceId}`); unread when the read fails.
+    package func readBack(_ device: DeviceId) async -> DeviceReading {
+        do throws(NetworkFailure) {
+            let read = try await reads.device(device, trace: TraceID.random())
+            return .read(
+                name: read.displayName.map(UserText.init), lastSeen: read.lastSeenTs.map { Date(timeIntervalSince1970: TimeInterval($0) / 1_000) })
+        } catch {
+            return .unread
+        }
+    }
+
+    /// Signs `devices` out (`account.deleteDevices`), answering its authentication through `responder`, when the server
+    /// lets Fabric sign each of them out natively; a device the server already removed counts as removed (EI 1.12, T9).
     package func signOut(_ devices: [DeviceId], responder: any UIAResponder) async -> DeviceManagementOutcome {
-        await outcome(of: await operations.run(DeleteDevicesOperation(devices: devices), responder: responder))
+        let policy = await policy()
+        if let withheld = devices.lazy.map(policy.deviceSignOut(of:)).first(where: { $0 != .native }) {
+            return .notOffered(withheld)
+        }
+        return await outcome(of: await operations.run(DeleteDevicesOperation(devices: devices), responder: responder))
     }
 
     /// Writes `edge.deviceManagement`'s `answerOldSessions` to the account's inbox; its import records the item.

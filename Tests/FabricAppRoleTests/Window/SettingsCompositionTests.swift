@@ -69,26 +69,6 @@ struct SettingsCompositionTests {
         #expect(listed.first?.isCurrent == true)
     }
 
-    /// On a homeserver that delegates to OAuth, the sessions pane gets the account-management links the discovery finds.
-    @Test func sessionsPaneOfAnOAuthAccountGetsTheAccountManagementLinks() async throws {
-        // Arrange
-        let open = try await OpenWindow.launch(rooms: 1)
-        let transport = open.scene.transport
-        transport.answer(.get, "/_matrix/client/versions", status: 200, body: #"{"versions":["v1.11","v1.12"]}"#)
-        transport.answer(.get, "/_matrix/client/v3/login", status: 200, body: #"{"flows":[{"type":"m.login.password"}]}"#)
-        transport.answer(.get, "/_matrix/client/v1/auth_metadata", status: 200, body: Self.managedMetadata)
-
-        // Act
-        open.window.openSettings(.accounts)
-        let settings = open.session.settings
-        await open.scene.settle { settings.links != nil }
-        let links = settings.links
-        await open.close()
-
-        // Assert
-        #expect(links?.supports(.devicesList) == true)
-    }
-
     /// A push-rule setting of the notification pane (calls off) is recorded as a shared-document edit of the push rules.
     @Test func turningCallNotificationsOffRecordsThePushRuleEdit() async throws {
         // Arrange

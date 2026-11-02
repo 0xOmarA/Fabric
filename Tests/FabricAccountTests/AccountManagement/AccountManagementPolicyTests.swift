@@ -149,10 +149,10 @@ struct AccountManagementPolicyTests {
         #expect(routes == [.unavailable(.capability(.threePidChanges)), .native])
     }
 
-    /// An OAuth server sends deactivation to its page's `org.matrix.account_deactivate`, keeping the page's own query;
-    /// the password and contacts open its profile, and signing out everywhere its device list, whatever the legacy
-    /// capabilities say.
-    @Test func oauthServerRoutesDeactivationToTheAccountDeactivateLink() throws {
+    /// An OAuth server links deactivation to its page's `org.matrix.account_deactivate` when it lists it, keeping the
+    /// page's own query; the password and contacts open its profile; signing out everywhere is withheld, the device list
+    /// it lists notwithstanding (CR-W14-25), whatever the legacy capabilities say.
+    @Test func oauthServerLinksListedDeactivationAndNeverOffersSignOutEverywhere() throws {
         // Arrange
         let metadata = try ServerFactsExamples.oauth(
             page: "https://account.example.org/manage?client=fabric", actions: [.accountDeactivate, .profile, .devicesList, .deviceDelete])
@@ -168,7 +168,7 @@ struct AccountManagementPolicyTests {
                 .accountManagement(try #require(URL(string: page + "org.matrix.account_deactivate"))),
                 .accountManagement(try #require(URL(string: page + "org.matrix.profile"))),
                 .accountManagement(try #require(URL(string: page + "org.matrix.profile"))),
-                .accountManagement(try #require(URL(string: page + "org.matrix.devices_list"))),
+                .unavailable(.accountManagementPage),
             ])
     }
 
@@ -208,18 +208,60 @@ struct AccountManagementPolicyTests {
         #expect(name == .editable(.offered))
     }
 
-    /// An action the server does not list opens the page itself, without `action` or `device_id`.
-    @Test func unsupportedActionOpensTheBasePage() throws {
+    /// A profile action the server does not list opens the page itself, without `action`; deactivation and a device's
+    /// sign-out it does not list are withheld instead (DESIGN 3.24.3, 3.30.5: Manage Account… is that page), so neither
+    /// is offered as a second link to the same page.
+    @Test func unlistedProfileActionOpensThePageWhileUnlistedDeviceAndDeactivationActionsAreWithheld() throws {
         // Arrange
-        let metadata = try ServerFactsExamples.oauth(page: "https://account.example.org/manage", actions: [.profile])
+        let metadata = try ServerFactsExamples.oauth(page: "https://account.example.org/manage", actions: [.crossSigningReset])
         let policy = ServerFactsExamples.policy(metadata: metadata)
         let base = try #require(URL(string: "https://account.example.org/manage"))
+        let device = try DeviceId("OLDLAPTOP")
 
         // Act
-        let routes = [policy.deactivation, policy.signOut(otherDevice: try DeviceId("OLDLAPTOP"))]
+        let password = policy.passwordChange
+        let withheld = [policy.deactivation, policy.signOut(otherDevice: device)]
+        let deviceRoute = policy.deviceSignOut(of: device)
 
         // Assert
-        #expect(routes == [.accountManagement(base), .accountManagement(base)])
+        #expect(password == .accountManagement(base))
+        #expect(withheld == [.unavailable(.accountManagementPage), .unavailable(.accountManagementPage)])
+        #expect(deviceRoute == .unavailable(.accountManagementPage))
+    }
+
+    /// A device's link on an OAuth server is the first listed of `org.matrix.device_delete`, `org.matrix.device_view`
+    /// (both with `device_id`) and `org.matrix.devices_list`, whatever order the server lists them in; with none listed,
+    /// or no list at all, there is no link; a legacy server signs out natively.
+    @Test(arguments: DeviceLinkCase.table)
+    func deviceLinkUsesTheFirstListedDeviceAction(_ example: DeviceLinkCase) throws {
+        // Arrange
+        let metadata: Knowledge<AuthServerMetadata> =
+            switch example.server {
+            case .legacy: .confirmedAbsent
+            case .oauth(let actions): try ServerFactsExamples.oauth(page: "https://account.example.org/manage", actions: actions)
+            }
+        let policy = ServerFactsExamples.policy(metadata: metadata)
+
+        // Act
+        let route = policy.deviceSignOut(of: try DeviceId("ABC"))
+
+        // Assert
+        #expect(route == example.expected)
+    }
+
+    /// `erase` is offered only by a server that advertises v1.10 or later (`account_deactivation.yaml`), and is
+    /// unknown until the versions were read.
+    @Test func contentErasureIsOfferedFromV110() {
+        // Arrange
+        let modern = ServerFactsExamples.policy(versions: ["v1.9", "v1.10"])
+        let older = ServerFactsExamples.policy(versions: ["r0.6.1", "v1.9"])
+        let unread = AccountManagementPolicy(versions: .unknown(.notYetLoaded), capabilities: .known(ServerCapabilities()), authMetadata: .confirmedAbsent)
+
+        // Act
+        let offers = [modern.deactivationErasure, older.deactivationErasure, unread.deactivationErasure]
+
+        // Assert
+        #expect(offers == [.offered, .notOffered(.specVersion(MatrixVersion(major: 1, minor: 10))), .unknown])
     }
 
     /// Facts never read answer `unknown`, never a guess: everything on a store without facts; on a legacy server whose
@@ -372,4 +414,47 @@ struct PermissionAnswers: Sendable, Equatable {
             threePids: threePids ?? self.threePids, password: password ?? self.password, name: name ?? self.name, avatar: avatar ?? self.avatar,
             lock: lock ?? self.lock, suspend: suspend ?? self.suspend)
     }
+}
+
+/// One server of `deviceLinkUsesTheFirstListedDeviceAction`: what it is and the route it gives device `ABC`.
+struct DeviceLinkCase: Sendable, CustomTestStringConvertible {
+    /// A legacy server, or an OAuth one whose page at `https://account.example.org/manage` lists these actions (none:
+    /// no `account_management_actions_supported`).
+    enum Server: Sendable {
+        /// No `/auth_metadata`.
+        case legacy
+        /// `/auth_metadata` with the account page listing these actions.
+        case oauth([AccountManagementAction]?)
+    }
+
+    /// The case's name.
+    let name: String
+    /// The server.
+    let server: Server
+    /// The route for device `ABC`.
+    let expected: DeviceSignOutRoute
+
+    /// The name.
+    var testDescription: String { name }
+
+    /// The page's link with `query`.
+    private static func link(_ action: DevicePageAction, _ query: String) -> DeviceSignOutRoute {
+        guard let url = URL(string: "https://account.example.org/manage?" + query) else {
+            return .unknown
+        }
+        return .accountPage(DevicePageLink(action: action, url: url))
+    }
+
+    /// Every case.
+    static let table: [DeviceLinkCase] = [
+        DeviceLinkCase(name: "legacy", server: .legacy, expected: .native),
+        DeviceLinkCase(
+            name: "all three, listed last first", server: .oauth([.devicesList, .deviceView, .deviceDelete]),
+            expected: link(.signOut, "action=org.matrix.device_delete&device_id=ABC")),
+        DeviceLinkCase(
+            name: "view and list", server: .oauth([.devicesList, .deviceView]), expected: link(.showDevice, "action=org.matrix.device_view&device_id=ABC")),
+        DeviceLinkCase(name: "list only", server: .oauth([.profile, .devicesList]), expected: link(.showDevices, "action=org.matrix.devices_list")),
+        DeviceLinkCase(name: "none listed", server: .oauth([.profile, .accountDeactivate]), expected: .unavailable(.accountManagementPage)),
+        DeviceLinkCase(name: "no list", server: .oauth(nil), expected: .unavailable(.accountManagementPage)),
+    ]
 }

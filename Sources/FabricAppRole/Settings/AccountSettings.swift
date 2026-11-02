@@ -21,7 +21,7 @@ internal import os
 ///
 /// ```swift
 /// let settings = AccountSettings(surface: surface, context: context, capabilities: capabilities, verify: { target in await verifications.request(target) })
-/// FormHosting.sessions(settings.sessions, links: settings.links, open: open)
+/// FormHosting.sessions(settings.sessions, open: open)
 /// ```
 package final class AccountSettings {
     /// The account's surface.
@@ -50,12 +50,6 @@ package final class AccountSettings {
     private var securityActionsModel: SecurityActionModel?
     /// "Sign in another device", once shown.
     private var loginTokenModel: LoginTokenModel?
-    /// The account-management links of an OAuth account, once discovered.
-    package private(set) var links: AccountManagementLinks? {
-        didSet { linksChanged() }
-    }
-    /// Called when `links` changed (the sessions pane shows them).
-    package var linksChanged: () -> Void = {}
     /// Whether the authentication sheet is shown.
     private var stageShown = false
     /// The panes' background work.
@@ -98,6 +92,14 @@ package final class AccountSettings {
     /// they offer only what the server supports, and send OAuth accounts to the account-management page.
     package var serverPermissions: ServerAccountPermissions {
         ServerAccountPermissions(stored: StoredPolicyFacts(readers: surface.readers, access: surface.account.access), sender: context.environment.network.sender, scope: .account(surface.key))
+    }
+
+    /// The account's plain reads (`GET /devices/{deviceId}`, `GET /account/3pid`) under its token.
+    private var reads: AccountReads {
+        AccountReads(
+            context: OperationContext(
+                sender: context.environment.network.sender, account: surface.key, user: surface.account.userId, homeserver: surface.account.homeserver,
+                facts: StoredPolicyFacts(readers: surface.readers, access: surface.account.access)))
     }
 
     /// Server administration of other users (`admin.yaml`), for W14.8's person panel and member rows: offered only where
@@ -155,11 +157,10 @@ package final class AccountSettings {
         let model = SessionsModel(
             manager: DeviceSessions(
                 device: device, sender: context.environment.network.sender, operations: operations, offer: offer, commands: surface.commands,
-                restrictions: surface.owner),
+                restrictions: surface.owner, permissions: serverPermissions, reads: reads),
             stages: stages, capabilities: capabilities, time: context.environment.time)
         sessionsModel = model
         model.load()
-        discoverLinks()
         return model
     }
 
@@ -274,20 +275,6 @@ package final class AccountSettings {
                 case (.unreadable(let failure), .notStarted), (.unreadable(let failure), .loading), (.unreadable(let failure), .unreadable):
                     self.notifications = .unreadable(StoreUnavailability(failure))
                 }
-            }
-        }
-    }
-
-    /// Discovers the homeserver's sign-in methods once, for the account-management links of an OAuth account.
-    private func discoverLinks() {
-        let discovery = context.discovery
-        let homeserver = surface.account.homeserver
-        tasks.spawn { [weak self] in
-            guard case .ready(let profile) = await discovery.discover(.url(homeserver)) else {
-                return
-            }
-            if case .oauth(let metadata, _) = profile.auth {
-                self?.links = AccountManagementLinks(metadata)
             }
         }
     }

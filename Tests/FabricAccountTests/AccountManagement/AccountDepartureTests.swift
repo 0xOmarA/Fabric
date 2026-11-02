@@ -30,7 +30,7 @@ struct AccountDepartureTests {
         let outcome = await departure.depart(DeactivateAccountOperation(erasure: .eraseContent), consent: consent, responder: CancellingResponder())
 
         // Assert
-        #expect(outcome == .journalEntered(.loggingOut(.stoppingOwners)))
+        #expect(outcome == .journalEntered(.loggingOut(.stoppingOwners), .notReported))
         #expect(runner.ran == [DeactivateAccountOperation.kindID])
         #expect(journal.entries == [JournalEntryRecord(account: account, consent: consent)])
     }
@@ -123,7 +123,7 @@ final class LoopbackTestSignals: ProcessSignals {
 
 /// A runner whose intent's success is never recorded: it waits like a follower on an unfinished intent until its task
 /// is cancelled, then answers as `OwnerOperations.run` does then, with how far the request got.
-final class StrandedRunner: AccountOperationRunner {
+final class StrandedRunner: TicketlessRunner {
     /// How far the request got, answered on cancellation.
     private let interruption: OperationDelivery
     /// Yields once when the operation started.
@@ -203,7 +203,7 @@ final class HeldBackSessionWatch: SessionWatch {
 }
 
 /// A runner that does `act` (what the coordinator does while the intent's request is out) and then ends as scripted.
-struct ActingRunner: AccountOperationRunner {
+struct ActingRunner: TicketlessRunner {
     /// The end.
     let end: OwnerOperationEnd
     /// What happens while the request is out.
@@ -247,7 +247,7 @@ final class StandingSession: SessionWatch {
 }
 
 /// A runner that ends every operation as scripted and records which ran.
-final class ScriptedRunner: AccountOperationRunner {
+final class ScriptedRunner: TicketlessRunner {
     /// The end of every operation.
     private let end: OwnerOperationEnd
     /// The kinds run.
@@ -312,5 +312,23 @@ struct CancellingResponder: UIAResponder {
     /// Cancels.
     func respond(to request: UIAStageRequest) async -> UIAAnswer {
         .cancel
+    }
+}
+
+/// A runner of these tests, which keeps no ticket: it runs the operation as `run(_:responder:)` does, tells no progress
+/// and leaves no receipt, and has no intent to withdraw.
+protocol TicketlessRunner: DepartureRunner {}
+
+extension TicketlessRunner {
+    /// `run(_:responder:)`, without a receipt.
+    func run<Operation: AccountOperation>(
+        _ operation: Operation, ticket: OperationTicket, responder: any UIAResponder, progress: @escaping @Sendable (OperationProgress) -> Void
+    ) async -> TicketedRun {
+        TicketedRun(end: await run(operation, responder: responder), receipt: nil)
+    }
+
+    /// No intent was written.
+    func withdraw(_ ticket: OperationTicket) async -> OperationWithdrawal {
+        .noIntent
     }
 }

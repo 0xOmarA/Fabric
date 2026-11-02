@@ -133,25 +133,13 @@ package final class SettingsPanes {
         }
     }
 
-    /// The sessions pane: the account's sessions at once, shown again with the account-management links once the
-    /// homeserver's discovery found an OAuth account (the model, and so the list, is the same).
+    /// The sessions pane: the account's sessions, each other device's sign-out as the account's server allows it (the
+    /// model reads the server's policy with every list).
     private func sessionsSlot(of account: AccountSettings) -> NSViewController {
         let slot = PaneSlotController(text: "")
         let opener = window.openURL
-        let show: (PaneSlotController) -> Void = { [weak account] slot in
-            guard let account else {
-                return
-            }
-            slot.show(form: FormHosting.sessions(account.sessions, links: account.links, open: { url in opener(url) }))
-        }
-        account.linksChanged = { [weak slot] in
-            guard let slot else {
-                return
-            }
-            show(slot)
-        }
         _ = slot.view
-        show(slot)
+        slot.show(form: FormHosting.sessions(account.sessions, open: { url in opener(url) }))
         return slot
     }
 

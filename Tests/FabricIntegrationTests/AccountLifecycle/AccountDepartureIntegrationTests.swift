@@ -28,6 +28,7 @@ struct AccountDepartureIntegrationTests {
             let departure = AccountDeparture(
                 account: device.account, runner: runner, journal: scenario.journal(), session: RegistrySessionWatch(registry: scenario.registry, signals: scenario.signals))
             let acceptedBefore = try await scenario.tokenAccepted(device)
+            let unbind = DepartureReceipt.identityServerUnbind(.success)
 
             // Act
             let outcome = await departure.depart(
@@ -43,7 +44,7 @@ struct AccountDepartureIntegrationTests {
                 return
             }
             #expect(acceptedBefore)
-            #expect(outcome == .journalEntered(.loggingOut(.stoppingOwners)))
+            #expect(outcome == .journalEntered(.loggingOut(.stoppingOwners), unbind))
             #expect(row.stage == .loggingOut(.stoppingOwners))
             #expect(proxied.map(\.status) == [401, 200])
             #expect(try bodies.map { try $0.decode(Bool.self, at: "erase") } == [true, true])
@@ -76,7 +77,7 @@ struct AccountDepartureIntegrationTests {
 
             // Assert
             #expect(acceptedBefore == [true, true])
-            #expect(outcome == .journalEntered(.loggingOut(.stoppingOwners)))
+            #expect(outcome == .journalEntered(.loggingOut(.stoppingOwners), .notReported))
             #expect(sender.requests(.logoutAll).count == 1)
             #expect(acceptedAfter == [false, false])
             #expect(progress == .completed(.sessionEnded))

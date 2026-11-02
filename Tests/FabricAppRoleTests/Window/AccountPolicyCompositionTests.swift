@@ -18,10 +18,10 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct AccountPolicyCompositionTests {
-    /// The settings' account-management policy reads the shown account's server: an OAuth server's account actions go
-    /// to its page, signing out everywhere on the device list it lists and deactivation on the page itself, which does
-    /// not list that action; a legacy server's answer would have made them native.
-    @Test func settingsPolicyOfAnOAuthAccountRoutesAccountActionsToItsPage() async throws {
+    /// The settings' account-management policy reads the shown account's server: on an OAuth server the password opens
+    /// its page, which does not list `org.matrix.profile`, while deactivation, which it does not list either, and signing
+    /// out everywhere are withheld (CR-W14-25); a legacy server's answer would have made them native.
+    @Test func settingsPolicyOfAnOAuthAccountLinksItsPageAndWithholdsWhatItDoesNotList() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         open.scene.transport.answer(.get, SettingsCompositionTests.authMetadataPath, status: 200, body: SettingsCompositionTests.managedMetadata)
@@ -32,8 +32,8 @@ struct AccountPolicyCompositionTests {
         await open.close()
 
         // Assert
-        #expect(policy.signOutEverywhere == .accountManagement(try #require(URL(string: "https://offline.invalid/manage?action=org.matrix.devices_list"))))
-        #expect(policy.deactivation == .accountManagement(try #require(URL(string: "https://offline.invalid/manage"))))
+        #expect(policy.signOutEverywhere == .unavailable(.accountManagementPage))
+        #expect(policy.deactivation == .unavailable(.accountManagementPage))
         #expect(policy.passwordChange == .accountManagement(try #require(URL(string: "https://offline.invalid/manage"))))
     }
 
