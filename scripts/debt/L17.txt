@@ -171,7 +171,6 @@ Tests/FabricIntegrationTests/SyncEngine/SyncEngineDecryptionPathTests.swift:syst
 Tests/FabricIntegrationTests/SyncEngine/SyncEngineDecryptionPathTests.swift:system-time#2  # I-SYNC-ENGINE: TimeSource.system
 Tests/FabricIntegrationTests/SyncEngine/SyncEngineDecryptionPathTests.swift:system-time#3  # I-SYNC-ENGINE: TimeSource.system
 Tests/FabricIntegrationTests/SyncEngine/SyncEngineIslandTests.swift:system-time#1  # I-SYNC-ENGINE: TimeSource.system
-Tests/FabricIntegrationTests/SyncEngine/SyncEngineRecoveryTests.swift:system-time#1  # I-SYNC-ENGINE: TimeSource.system
 Tests/FabricIntegrationTests/SyncEngine/SyncEngineYieldTests.swift:clock-now#1  # I-SYNC-ENGINE: real clock read
 Tests/FabricIntegrationTests/SyncEngine/SyncEngineYieldTests.swift:clock-now#2  # I-SYNC-ENGINE: real clock read
 Tests/FabricIntegrationTests/ViewModels/CatchUpPresentationBudgetTests.swift:system-time#1  # I-QUIRKS: TimeSource.system

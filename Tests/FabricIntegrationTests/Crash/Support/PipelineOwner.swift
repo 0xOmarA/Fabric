@@ -1,4 +1,5 @@
 import FabricAPI
+import FabricAccount
 import FabricCore
 import FabricE2EE
 import FabricNotify
@@ -61,9 +62,10 @@ struct PipelineOwner: Sendable {
     /// Every clock of the incarnation.
     let time: ManualTimeSource
 
-    /// The account store's modules.
+    /// The account store's modules; FabricAccount's holds the identity binding an Olm account's custody watermark
+    /// advances in.
     static func modules() throws -> SchemaModuleSet {
-        try SchemaModuleSet.accountStore(AccountSchema.dataCoreModules + [E2EEModule.self, VoIPModule.self, NotifyModule.self])
+        try SchemaModuleSet.accountStore(AccountSchema.dataCoreModules + [AccountModule.self, E2EEModule.self, VoIPModule.self, NotifyModule.self])
     }
 
     /// Creates the account store under `root`, from the process's template.
@@ -86,11 +88,25 @@ struct PipelineOwner: Sendable {
     /// releases the owner (an incarnation's end action). The reconciler is prepared before anything else runs, as the
     /// runtime prepares it before its first batch.
     static func open(_ root: URL, answering: Set<SyncScript.Token>) async throws -> PipelineOwner {
+        try await open(root, route: SyncScript.route(answering: answering), device: try DeviceId("PIPELINE"), budget: pipelineBudget)
+    }
+
+    /// PN-S4's budget: two rooms and 100 events per segment, so response A takes two segments.
+    static var pipelineBudget: SegmentBudget {
+        get throws {
+            try SegmentBudget(toDeviceEvents: 100, rooms: 2, events: 100, bytes: 128 * 1_024, partEvents: 500, partBytes: 512 * 1_024, receiptGroup: 500)
+        }
+    }
+
+    /// Acquires the store under `root` and builds the owner of the account's device `device`, its engine's parts
+    /// segmenting by `budget` and its poster; `route` answers the engine's `/sync` requests (and parks what it does not
+    /// answer). The caller releases the owner. The reconciler is prepared before anything else runs.
+    static func open(_ root: URL, route: MemoryRoute, device: DeviceId, budget: SegmentBudget) async throws -> PipelineOwner {
         let store = location(root)
         let modules = try modules()
         let time = ManualTimeSource()
         let server = MemoryHomeserver(time: ManualTimeSource())
-        server.addRoute(SyncScript.route(answering: answering))
+        server.addRoute(route)
         let sender = server.sender(time: time.timeSource)
         let lease = try await FileLeaseAcquirer(modules: modules).acquire(store, as: .app, wait: .immediate)
         let words = ProjectionVocabulary(spoiler: "spoiler", hiddenSpoiler: "spoiler, hidden", quote: "quote", codeBlock: "code block", listItem: "list item")
@@ -108,7 +124,7 @@ struct PipelineOwner: Sendable {
         let feed = ChangeFeed()
         let writer = try FencedWriter(store: store, lease: lease, registry: try ProjectionRegistry(projections), sealing: keys, feed: feed)
         let readers = try ReaderPool(store: store, connections: ReaderCount(2), profile: .host, sealing: keys)
-        let own = OwnDevice(user: me, device: try DeviceId("PIPELINE"), account: account)
+        let own = OwnDevice(user: me, device: device, account: account)
         let kinds = try registeredKinds(sender: sender, readers: readers, store: store, projections: projections, own: own)
         let sources = DecryptionSources(
             events: StoredEncryptedEvents(), membership: VisibleMembershipAtEvent(), relevance: NotifyingRelevance(), backup: NoKeyBackup())
@@ -126,7 +142,7 @@ struct PipelineOwner: Sendable {
                         time: time.timeSource),
                     kinds: kinds)),
             kinds: kinds, user: me, role: .app, time: time.timeSource, observer: SilentSyncObserver(), jitter: .none, machine: machine,
-            budget: try SegmentBudget(toDeviceEvents: 100, rooms: 2, events: 100, bytes: 128 * 1_024, partEvents: 500, partBytes: 512 * 1_024, receiptGroup: 500))
+            budget: budget)
         let center = center(in: root)
         let presenter = RecordingPresenter(center: center, build: BuildStamp(bytes: [1]), label: "owner")
         let authorization = AuthorizationMonitor(presenter: presenter, role: .headless, presence: PosterIdle(), time: time.timeSource, sink: nil)
@@ -180,8 +196,14 @@ struct PipelineOwner: Sendable {
     /// Runs the engine from the stored position until its request from `token` arrives (every response before it is
     /// applied, the request parked), then stops it as a terminating process would.
     func sync(until token: SyncScript.Token) async throws {
+        try await sync(untilSince: token.since)
+    }
+
+    /// Runs the engine from the stored position until its request with `since` arrives (`nil`: the initial sync),
+    /// then stops it as a terminating process would.
+    func sync(untilSince since: String?) async throws {
         let engine = startEngine()
-        try await engine.arrival(from: token)
+        try await engine.arrival(since: since)
         try await engine.stop()
     }
 
@@ -208,10 +230,10 @@ struct PipelineEngine: Sendable {
     /// The script's server it requests from.
     let server: MemoryHomeserver
 
-    /// Returns once the engine's request from `token` arrived at the server: the `count`-th `/sync` for growing
-    /// counts until one carries `since=token`. Each arrival resumes the wait; nothing polls. Throws `cancelled` when
-    /// the incarnation was killed meanwhile.
-    func arrival(from token: SyncScript.Token) async throws {
+    /// Returns once the engine's request with `since` (`nil`: none) arrived at the server: the `count`-th `/sync` for
+    /// growing counts until one carries that `since`. Each arrival resumes the wait; nothing polls. Throws `cancelled`
+    /// when the incarnation was killed meanwhile.
+    func arrival(since: String?) async throws {
         var count = 1
         while true {
             let wait = await withTaskCancellationHandler {
@@ -222,7 +244,7 @@ struct PipelineEngine: Sendable {
             guard case .arrived(let exchange) = wait else {
                 throw PipelineFailure.cancelled
             }
-            if exchange.request.queryValue("since") == token.since {
+            if exchange.request.queryValue("since") == since {
                 return
             }
             count += 1
