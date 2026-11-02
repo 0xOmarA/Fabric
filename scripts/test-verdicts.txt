@@ -235,7 +235,7 @@ FabricRuntimeTests.AccountSearchDamageTests/damageReportedWhileNotOwnedHereWrite
 FabricRuntimeTests.AccountSearchDamageTests/damageReportedWhileOwnedRequestsTheRebuildOfThatFamily | wall-clock-wait | e15803ce | pending U-RT-UNIT
 FabricRuntimeTests.AgentRuntimeHooksTests/agentRunsARegisteredDataMigrationInBoundedChunksToTheEnd | wall-clock-wait | e15803ce | pending U-RT-UNIT
 FabricRuntimeTests.AgentRuntimeHooksTests/ownedAccountsReconcilerPassesHoldTheEnvironmentsAssertions | wall-clock-wait | e15803ce | pending U-RT-UNIT
-FabricRuntimeTests.BackupVersionAcquisitionTests/ownerReadsTheBackupVersionAtAcquisition | wall-clock-wait | e15803ce | pending U-RT-STORE
+FabricRuntimeTests.BackupVersionAcquisitionTests/ownerReadsTheBackupVersionAtAcquisition | wall-clock-wait | e15803ce | replaced-by FabricRuntimeTests.BackupVersionAcquisitionTests/ownerReadsTheBackupVersionAtAcquisitionOnManualRuntime
 FabricRuntimeTests.CreationRecoveryTests/aFailedCreationIsUndoneAloneAndTheEarlierRowWaitsForTheLaunch | wall-clock-wait | e15803ce | pending U-RT-UNIT
 FabricRuntimeTests.GuestRemovalDuringCompletionTests/removalIsUnavailableWhileAReplacingGuestSignInIsHeldAfterItsBinding | scheduler-race | e15803ce | pending U-RT-UNIT
 FabricRuntimeTests.HealthNoticeTests/agentProcessRuntimeShowsTheNoticeOfADegradedAccount | wall-clock-wait | e15803ce | pending U-RT-UNIT
@@ -282,7 +282,8 @@ FabricRuntimeTests.RetiredAccountHealthTests/registryReadsFailingWhileTheProcess
 FabricRuntimeTests.RetiredAccountHealthTests/retirementDisplayKeepsItsRetirementsAcrossAFailedRead | wall-clock-wait | e15803ce | pending U-RT-UNIT
 FabricRuntimeTests.ServerFactsOwnerTests/agentOwnerRefreshesTheFactsOnceAndKeepsNoTimer | wall-clock-wait | e15803ce | pending U-RT-UNIT
 FabricRuntimeTests.ServerFactsOwnerTests/appOwnerRefreshesTheFactsAgainAfterSixHoursOfAwakeTime | wall-clock-wait | e15803ce | pending U-RT-UNIT
-FabricRuntimeTests.SimulatedYearLongTests/simulatedYearStaysUnderTheStoreLimitAtLargerVolumes | redundant-long | e15803ce | pending U-RT-STORE
+FabricRuntimeTests.SimulatedYearLongTests/simulatedYearStaysUnderTheStoreLimitAtLargerVolumes | redundant-long | e15803ce | replaced-by FabricRuntimeTests.StoreGrowthTests/storeGrowthPerDayIsZeroOnceEvictionSettles
+FabricRuntimeTests.SimulatedYearTests/simulatedYearStaysUnderTheStoreLimit | wall-clock-wait | e15803ce | replaced-by FabricRuntimeTests.StoreGrowthTests/storeGrowthPerDayIsZeroOnceEvictionSettles
 FabricRuntimeTests.YieldOrderTests/yieldStopsTheJobDrainBeforeTheReconcilersLastPass | wall-clock-wait | e15803ce | pending U-RT-UNIT
 FabricSearchTests.IndexIntegrityTests/killDuringIndexingAndFlippedShadowByteRebuildToIdenticalResults | real-kill-loop | e15803ce | pending CR-JOBS
 FabricSearchTests.SearchBudgetTests/accountWideFirstPageOnAMillionEventsWithin100ms | stopwatch-budget | e15803ce | replaced-by FabricSearchTests.FirstPageWorkTests/firstPageStepsAreEqualAtTenAndHundredThousandDocuments
@@ -388,7 +389,7 @@ FabricSystemTests.CatchUpSystemTests/acquisitionAfterUnobservedNightClassifiesBy
 FabricSystemTests.CatchUpSystemTests/blackholedNetworkWhileAwakeNotifiesEveryEventOnceUnderThe120sRule | wall-clock-wait | e15803ce | pending S-CATCHUP
 FabricSystemTests.CommandDurabilitySystemTests/commandsSurviveKillBeforeImport | real-kill-loop | e15803ce | replaced-by FabricIntegrationTests.RealKillParityTests/inboxRealKillMatchesTheInProcessHalt
 FabricSystemTests.CommandDurabilitySystemTests/reimportAfterSucceededIntentCreatesNothing | wall-clock-wait | e15803ce | replaced-by FabricWorkTests.CommandImportTests/reimportAfterSucceededIntentCreatesNothing
-FabricSystemTests.CompactionTriggerSystemTests/overLimitCompactionDoesNotRetrigger | wall-clock-wait | e15803ce | pending U-RT-STORE
+FabricSystemTests.CompactionTriggerSystemTests/overLimitCompactionDoesNotRetrigger | wall-clock-wait | e15803ce | replaced-by FabricRuntimeTests.CompactionConstantsTests/fourGigabyteLimitStartsARunPastItAndAgainOnlyFivePercentPastWhereARunStopped
 FabricSystemTests.CrashAtomicityLongTests/cryptoEffectsAndPositionAtomicAtEveryKillPoint | redundant-long | e15803ce | pending CR-CRYPTO
 FabricSystemTests.CrashAtomicityLongTests/syncBatchIsAtomicAtEveryCrashPoint | redundant-long | e15803ce | pending CR-SYNC-BATCH
 FabricSystemTests.CrashAtomicitySystemTests/cryptoEffectsAndPositionAtomicAtEveryKillPoint | real-kill-loop | e15803ce | pending CR-CRYPTO
