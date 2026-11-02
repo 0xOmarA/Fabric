@@ -1,6 +1,8 @@
 package import FabricCore
 package import FabricSQLite
 
+/// The census's side of FabricSQLite's counting hook: FabricSQLite sits below FabricCore, so FabricStore, which opens
+/// every store connection, makes the census counters into the counts a connection reports to.
 extension ResourceCensus {
     /// The census's counting for SQLite connections (backbone 6.4, CR-W13-70): open connections in `sqlite.connections`,
     /// statements prepared and not yet finalised in `sqlite.statements`. Every connection FabricStore opens through a

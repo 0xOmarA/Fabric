@@ -2,14 +2,13 @@ import FabricCore
 import FabricTestTime
 import Testing
 
-/// The FabricCore choke points of the resource census (backbone 6.4, CR-W13-70): a counted clock's sleepers and system
-/// timers, a table-sized counter and a value owner's held amount each return to their baseline once the object or the
-/// wait ends. Every check reads counts after `settle()` or after the work returned: no test waits on real time.
+/// The FabricCore choke points of the resource census (backbone 6.4, CR-W13-70): a counted clock's sleepers, a
+/// table-sized counter and a value owner's held amount each return to their baseline once the object or the wait ends
+/// (the system clock's counted timers are covered by `SystemSleepTests` in FabricNetTests, the file allowed to arm
+/// real timers). Every check reads counts after `settle()` or after the work returned: no test waits on real time.
 struct CensusChokePointTests {
     /// The name of the clock-sleeper counter.
     private static let sleepers = CensusMeasure.live(CensusName("timers.clockSleepers"))
-    /// The name of the system-timer counter.
-    private static let timers = CensusMeasure.live(CensusName("timers.systemSleep"))
 
     /// A task asleep on a counted manual clock is one clock sleeper until the advance that wakes it, and the census is
     /// back where it started once the task ended.
@@ -51,29 +50,6 @@ struct CensusChokePointTests {
 
         // Assert
         #expect(asleep == 1)
-        #expect(try census.snapshot().difference(from: before).isEmpty)
-    }
-
-    /// A system sleep counted in a census arms one timer there until its task is cancelled, which releases the timer at
-    /// once (CR-W13-3); the sleep is an external wait, so the test learns it is armed from quiescence, not from time.
-    @Test func aCancelledSystemSleepReleasesItsCountedTimer() async throws {
-        // Arrange
-        let activity = Activity.tracked()
-        let census = ResourceCensus(activity: activity)
-        let counter = census.counter(CensusName("timers.systemSleep"))
-        let before = census.snapshot()
-        let sleeper = activity.root("system sleeper") {
-            try? await SystemSleep.sleep(until: ContinuousClock.now.advanced(by: .seconds(3_600)), countingIn: counter)
-        }
-        await activity.quiescent()
-        let armed = census.snapshot()[Self.timers]
-
-        // Act
-        sleeper.cancel()
-        await sleeper.value
-
-        // Assert
-        #expect(armed == 1)
         #expect(try census.snapshot().difference(from: before).isEmpty)
     }
 

@@ -61,12 +61,11 @@ package actor RequestCoordinator {
     /// A coordinator over `configuration`.
     package init(configuration: CoordinatorConfiguration) {
         self.configuration = configuration
-        let census = configuration.census
-        clock = OpenedClock.continuous(of: configuration.time).counted(in: census)
-        inFlight = InFlightTable(census: census)
-        negativeCache = NegativeCache(census: census)
-        admissionWaiters = census.counter(CensusName("net.admissionWaiters"))
-        deadlineWatches = census.counter(CensusName("net.deadlineWatches"))
+        clock = OpenedClock.continuous(of: configuration.time).counted(in: configuration.census)
+        inFlight = InFlightTable(census: configuration.census)
+        negativeCache = NegativeCache(census: configuration.census)
+        admissionWaiters = configuration.census.counter(CensusName("net.admissionWaiters"))
+        deadlineWatches = configuration.census.counter(CensusName("net.deadlineWatches"))
         breakers = RemoteServerBreakers(clock: clock)
         progress = TransferProgressBoard(clock: clock)
     }

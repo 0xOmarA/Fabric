@@ -70,7 +70,6 @@ Sources/FabricHost/Environment/HostClock.swift:task-group#1  # H-CLOCK: raw task
 Sources/FabricHost/Environment/HostHolderProbe.swift:async-stream#1  # H-CLOCK: plain AsyncStream
 Sources/FabricHost/Environment/HostSignals.swift:callback#1  # H-CLOCK: system callback outside ExternalWait
 Sources/FabricHost/Launch/HostProcess.swift:task-group#1  # H-CLOCK: raw task group
-Sources/FabricHost/Launch/HostProcess.swift:task-group#2  # H-CLOCK: raw task group
 Sources/FabricHost/Launch/HostProcess.swift:async-stream#1  # H-CLOCK: plain AsyncStream
 Sources/FabricHost/Launch/HostProcess.swift:callback#1  # H-CLOCK: system callback outside ExternalWait
 Sources/FabricHost/Launch/HostStanding.swift:task-group#1  # H-CLOCK: raw task group
