@@ -87,7 +87,7 @@ struct CallSession: Sendable {
                 case (.interrupted(let since), .available): since.advanced(by: Self.disconnectGrace)
                 case (.interrupted(let since), .spent): since.advanced(by: Self.recoveryTimeout)
                 }
-            case .renegotiating(_, let negotiation): negotiation.started.advanced(by: Self.recoveryTimeout)
+            case .renegotiating(_, let negotiation): negotiation.deadline
             case .ended: nil
             }
         return [phaseDeadline, signalling.deadline, batcher.deadline].compactMap(\.self).min()
@@ -98,24 +98,29 @@ struct CallSession: Sendable {
         switch input {
         case .user(let action): user(action, at: now, &out)
         case .invite(let invite): glare(invite, at: now, &out)
-        case .remote(let signal): remote(signal, at: now, &out)
+        case .remote(let signal, let arrival): remote(signal, arrival, at: now, &out)
         case .memberLeft(let user): memberLeft(user, &out)
         case .engine(let result): engine(result, at: now, &out)
         case .media(let session, let event): media(event, from: session, at: now, &out)
         case .shareScreen(let selection, let ticket): shareScreen(selection, ticket, &out)
+        case .change(let change, let ticket): self.change(change, ticket, at: now, &out)
         case .signalling(let ticket, let progress): signalling(ticket, progress, at: now, &out)
         case .networkChanged: networkChanged(at: now, &out)
         case .timersDue: timersDue(at: now, &out)
         }
     }
 
-    /// After the end only a media session created late needs anything: it is released at once.
+    /// After the end only a media session created late needs anything: it is released at once; a change asked for
+    /// meanwhile learns that the call ended.
     private func releaseLate(_ input: CallSessionInput, _ out: inout EffectList) {
         switch input {
         case .engine(.prepared(let session)):
             out.append(.endMedia(session))
-        case .engine(.offerMade), .engine(.answerMade), .engine(.accepted), .engine(.screenShared), .engine(.failed), .user,
-            .invite, .remote, .memberLeft, .media, .shareScreen, .signalling, .networkChanged, .timersDue:
+        case .change(_, let ticket):
+            out.append(.report(ticket, .failed(.callEnded)))
+        case .engine(.offerMade), .engine(.answerMade), .engine(.accepted), .engine(.screenShared), .engine(.videoAdded),
+            .engine(.videoRefused), .engine(.failed), .user, .invite, .remote, .memberLeft, .media, .shareScreen, .signalling,
+            .networkChanged, .timersDue:
             return
         }
     }
@@ -164,6 +169,9 @@ struct CallSession: Sendable {
     /// releases the media session the phase held.
     mutating func end(_ reason: CallEndReason, hangingUp hangup: CallHangupReason?, _ out: inout EffectList) {
         let media = phase.mediaSession
+        if case .renegotiating(_, let negotiation) = phase, let waiter = negotiation.waiter {
+            out.append(.report(waiter, .failed(.callEnded)))
+        }
         if let hangup {
             sendUntracked(.hangup(hangup), for: call, &out)
         }

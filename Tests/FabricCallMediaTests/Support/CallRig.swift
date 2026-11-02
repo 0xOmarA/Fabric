@@ -102,7 +102,7 @@ struct CallRig {
                 guard case .signal(let signal) = CallSignal.decode(type: type, content: content, sender: peerID) else {
                     throw RigFailure.malformed("peer signal \(type)")
                 }
-                await registry.receive(signal, in: room, age: .unknown(.notReportedByServer))
+                await registry.receive(signal, in: room, age: .unknown(.notReportedByServer), sinceReceipt: .zero, joinRule: .notPublic)
             }
         }
     }
