@@ -156,7 +156,7 @@ struct DesignTokenTests {
         #expect(TextRole.allCases.filter { $0.style.slant == .italic }.map(\.rawValue).sorted() == ["decryptionPlaceholder", "messageEmote"])
     }
 
-    /// Every system symbol of 2.8 exists on this Mac, and the three custom symbols load from FabricUI's
+    /// Every system symbol of 2.8 exists on this Mac, and the four custom symbols load from FabricUI's
     /// `Symbols.xcassets` and are not system symbols.
     @Test @MainActor func everySymbolResolvesAndTheCustomSymbolsLoadFromTheCatalogue() {
         // Arrange
@@ -165,12 +165,14 @@ struct DesignTokenTests {
         // Act
         let missing = names.filter { FabricSymbol.image(SymbolUse($0, 17)) == nil }
         let customFromSystem = names.filter(\.isCustom).filter { NSImage(systemSymbolName: $0.rawValue, accessibilityDescription: nil) != nil }
-        let customFromCatalogue = names.filter(\.isCustom).filter { NSImage(symbolName: $0.rawValue, bundle: FabricSymbol.symbolBundle, variableValue: 1) != nil }
+        let customFromCatalogue = names.filter(\.isCustom).filter { name in
+            SymbolCatalogue.bundle.flatMap { NSImage(symbolName: name.rawValue, bundle: $0, variableValue: 1) } != nil
+        }
 
         // Assert
         #expect(missing.isEmpty, "\(missing)")
         #expect(customFromSystem.isEmpty, "\(customFromSystem)")
-        #expect(customFromCatalogue.map(\.rawValue).sorted() == ["fabric.face.smiling.badge.plus", "fabric.shield.dotted", "fabric.slash.square"])
+        #expect(customFromCatalogue.map(\.rawValue).sorted() == ["fabric.face.smiling", "fabric.face.smiling.badge.plus", "fabric.shield.dotted", "fabric.slash.square"])
     }
 }
 

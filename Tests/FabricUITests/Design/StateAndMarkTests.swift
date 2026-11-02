@@ -214,30 +214,59 @@ struct StateAndMarkTests {
         #expect(store.views.compactMap(\.bezel).first?.hasPrefix("primaryGreen ") == true, "\(store.views.compactMap(\.bezel))")
     }
 
-    /// 2.8: `fabric.face.smiling.badge.plus` is built from the filled `face.smiling.inverse`, so the face's middle row
-    /// is mostly ink; `fabric.shield.dotted` keeps `shield`'s outline: wider at the shoulders than low on the sides,
-    /// and narrowing to a point, where an oval of dots is as wide a quarter from the top as a
-    /// quarter from the bottom and still half its width near the bottom.
+    /// 2.8: the Emoji face `fabric.face.smiling` and `fabric.face.smiling.badge.plus` are the outline face in every
+    /// appearance: in light and in dark the face's middle row is mostly empty inside the rim, and each draws the same
+    /// pixels in both (on macOS 27 the system's `face.smiling` and `face.smiling.inverse` swap their outline and solid
+    /// forms between light and dark, CR-W14-55); `fabric.shield.dotted` keeps `shield`'s outline: wider at the
+    /// shoulders than low on the sides, and narrowing to a point, where an oval of dots is as wide a quarter from the
+    /// top as a quarter from the bottom and still half its width near the bottom.
     @Test func customSymbolsKeepTheirSourcesShapes() throws {
         // Arrange
-        let face = try #require(FabricSymbol.image(SymbolUse(.fabricFaceSmilingBadgePlus, 48)))
+        let faces = try [SymbolName.fabricFaceSmiling, .fabricFaceSmilingBadgePlus].map { try #require(FabricSymbol.image(SymbolUse($0, 48))) }
         let dotted = try #require(FabricSymbol.image(SymbolUse(.fabricShieldDotted, 48)))
 
         // Act
-        let faceGrid = try PixelGrid(drawing: face, width: Int(face.size.width * 2), height: Int(face.size.height * 2))
-        let faceInk = Self.inkRows(faceGrid)
+        let light = try faces.map { try Self.grid(of: $0, in: .aqua) }
+        let dark = try faces.map { try Self.grid(of: $0, in: .darkAqua) }
+        let middles = (light + dark).map(Self.middleRowInkFraction)
         let dottedInk = Self.inkRows(try PixelGrid(drawing: dotted, width: Int(dotted.size.width * 2), height: Int(dotted.size.height * 2)))
         let dottedWidths = [0.25, 0.75, 0.93].map { Self.extent(of: dottedInk, from: $0 - 0.04, to: $0 + 0.04) }
         let widest = Double(dottedInk.map { $0.upperBound - $0.lowerBound }.max() ?? 1)
 
         // Assert
-        let firstInkRow = (0..<faceGrid.height).first { y in (0..<faceGrid.width).contains { faceGrid[x: $0, y: y].alpha > 0.5 } } ?? 0
-        let middleRow = firstInkRow + faceInk.count * 11 / 20
-        let middle = faceInk[faceInk.count * 11 / 20]
-        let inked = (middle.lowerBound...middle.upperBound).filter { faceGrid[x: $0, y: middleRow].alpha > 0.5 }.count
-        #expect(Double(inked) > 0.6 * Double(middle.count), "face middle row: \(inked) of \(middle.count) pixels inked")
+        #expect(middles.allSatisfy { $0 < 0.35 }, "face middle rows inked: \(middles)")
+        #expect(light.map(Self.inkMask) == dark.map(Self.inkMask), "a face draws another shape in dark")
         #expect(Double(dottedWidths[0]) >= 1.1 * Double(dottedWidths[1]), "dotted \(dottedWidths)")
         #expect(Double(dottedWidths[2]) <= 0.35 * widest, "dotted \(dottedWidths) of \(widest)")
+    }
+
+    /// `image` drawn at twice its size with `appearance` as the drawing appearance, as a view in that appearance draws it.
+    static func grid(of image: NSImage, in appearance: NSAppearance.Name) throws -> PixelGrid {
+        var grid: Result<PixelGrid, PixelGridError> = .failure(.unreadable)
+        NSAppearance(named: appearance)?.performAsCurrentDrawingAppearance {
+            grid = Result { () throws(PixelGridError) in try PixelGrid(drawing: image, width: Int(image.size.width * 2), height: Int(image.size.height * 2)) }
+        }
+        return try grid.get()
+    }
+
+    /// Which pixels are inked (alpha over a half), row by row: the shape, whatever colour draws it.
+    static func inkMask(_ grid: PixelGrid) -> [Bool] {
+        (0..<grid.height).flatMap { y in (0..<grid.width).map { grid[x: $0, y: y].alpha > 0.5 } }
+    }
+
+    /// The share of inked pixels between the first and last inked pixel of the row 11/20 down the ink: about a fifth
+    /// for the outline face (rim, eyes), most of the row for the solid disc.
+    static func middleRowInkFraction(_ grid: PixelGrid) -> Double {
+        let rows = (0..<grid.height).filter { y in (0..<grid.width).contains { grid[x: $0, y: y].alpha > 0.5 } }
+        guard let first = rows.first, let last = rows.last else {
+            return 1
+        }
+        let y = first + (last - first) * 11 / 20
+        let inked = (0..<grid.width).filter { grid[x: $0, y: y].alpha > 0.5 }
+        guard let left = inked.first, let right = inked.last else {
+            return 1
+        }
+        return Double(inked.count) / Double(right - left + 1)
     }
 
     /// `text` without the isolation marks the strings put around their arguments.

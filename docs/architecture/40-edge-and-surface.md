@@ -4315,7 +4315,17 @@ permission.
    only `CFBundleIconFile`; `CFBundleIconName` and `CFBundleIconFile` are
    both `AppIcon`, taken from actool's partial `Info.plist` (E15,
    CR-W14-32). An actool error or warning fails the step. The same icon
-   labels the app, its notifications and its Login Items entry.
+   labels the app, its notifications and its Login Items entry. The same
+   actool run also compiles `Packaging/Assets.xcassets` (`AccentColor`, the
+   four `accent` values of DESIGN.md 2.6.7, with `--accent-color
+   AccentColor`, so `Info.plist` gains `NSAccentColorName`) and FabricUI's
+   `Sources/FabricUI/Design/Symbols.xcassets` (2.8's custom symbols) into the
+   same `Assets.car`; the step fails when the catalogue lacks the accent or a
+   custom symbol. SwiftPM's resource bundle `Fabric_FabricUI.bundle` is not
+   copied: FabricUI's `SymbolCatalogue` finds the symbols in the main bundle
+   of the app and in that resource bundle only beside a runner in the build
+   products folder, and answers nil, never a trap, when neither holds them
+   (CR-W14-55).
 5. Layout (backbone 1.4, PN 1.2.1): `Contents/MacOS/Fabric`,
    `Contents/Frameworks/WebRTC.framework` (ES, from the build products),
    `Contents/Resources/Assets.car` and `Contents/Resources/AppIcon.icns`,
