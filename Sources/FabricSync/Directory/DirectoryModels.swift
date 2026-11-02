@@ -17,14 +17,35 @@ package struct PublicRoomsQuery: Sendable, Hashable {
     package let limit: Int64
     /// The token of the page after the one that ended there; absent asks for the first page.
     package let since: String?
+    /// Which networks' rooms are listed: Matrix rooms only, every bridged network too, or one bridged network's
+    /// (`list_public_rooms.yaml` `include_all_networks`, `third_party_instance_id`).
+    package let network: DirectoryNetwork
 
     /// A query from its parts.
-    package init(search: String?, server: ServerName?, limit: Int64, since: String?) {
+    package init(search: String?, server: ServerName?, limit: Int64, since: String?, network: DirectoryNetwork = .matrixOnly) {
         self.search = search
         self.server = server
         self.limit = limit
         self.since = since
+        self.network = network
     }
+
+    /// The query of the page after `page`, which this query answered: the same search, server and network with the
+    /// page's `next_batch`, since a token is only valid for the listing it came from; nil on the last page.
+    package func next(after page: PublicRoomsPage) -> PublicRoomsQuery? {
+        page.next.map { PublicRoomsQuery(search: search, server: server, limit: limit, since: $0, network: network) }
+    }
+}
+
+/// Which networks a public room listing covers (`third_party_networks.md`; `protocol.yaml`'s `instance_id` "is the
+/// identifier to use as the `third_party_instance_id` in a request to POST /_matrix/client/v3/publicRooms").
+package enum DirectoryNetwork: Sendable, Hashable {
+    /// The server's own Matrix rooms (the server's default).
+    case matrixOnly
+    /// Every network the server's application services bridge, Matrix included (`include_all_networks: true`).
+    case allNetworks
+    /// One bridged network instance, by its `instance_id`.
+    case instance(String)
 }
 
 /// One page of a public room directory.

@@ -3375,6 +3375,19 @@ forms built entirely from standard controls, hosted in `NSHostingController`.
 | OAuth and SSO | `ASWebAuthenticationSession` | System browser; no embedded web view. |
 | Notifications | UserNotifications through PN's poster | System notification centre. |
 
+Form rules of the room forms (CR-W12-89). A topic the user enters is limited to 1,000 characters, counted as
+grapheme clusters (`RoomTopicLimit`, FabricSync; `m.room.topic.yaml`: clients "SHOULD limit the length of topics
+during both entry and display"), on every entry path: Room Settings' topic (`RoomSettingsModel` refuses the change
+with `topicTooLong` before the editor and the backend refuses it again), New Room (`CreateRoomProblem.topicTooLong`,
+and the creator refuses a spec over it) and `/topic` (`RoomSlashCommands.setTopic` ends `refused(.topicTooLong)`,
+which the window words in a sheet). A longer text, typed or pasted, is refused whole and never cut; a received topic
+is shown whatever its length, capped by line limits. The join-rule picker lists only the rules the room's version
+has (`RoomSettingsModel.joinRules`, `pickableJoinRules(current:)`), shows a rule in effect that the list lacks as it
+is, and never collapses `restricted`, `knock_restricted` or a rule Fabric does not know into another (`RoomJoinRule`
+holds each, with the allow list). New Room offers a room for a space's members and co-creators only when the server
+lists a room version with `restricted` (version 8 on) or `additional_creators` (version 12 on)
+(`AccountSession.creationOffer`, owner decisions 3 and 15).
+
 #### 1.8.2 Windows and navigation
 
 ```
