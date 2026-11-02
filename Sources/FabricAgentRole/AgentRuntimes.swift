@@ -16,6 +16,7 @@ internal import FabricSync
 ///
 /// | Part | Value |
 /// |---|---|
+/// | Clocks | `AgentLaunchOptions.time`, for every part (coordinator, custodian, permission monitor, attention, safety pass) |
 /// | Keychain | `SystemKeychain` under the channel's namespace (or a test run's, `AgentLaunchOptions`) |
 /// | Signals | `LoopbackSignals` over `DistributedProcessSignals` |
 /// | Presenter | `UserNotificationPresenter` |
@@ -78,13 +79,13 @@ package struct AgentRuntimes: AgentRuntimeFactory {
         let coordinator = RequestCoordinator(
             configuration: CoordinatorConfiguration(
                 accounts: RegistryEndpoints(registry: parts.registry), credentials: credentials,
-                transport: systemTransport(appVersion: parts.appVersion, census: census), time: .system, receipts: time,
+                transport: systemTransport(appVersion: parts.appVersion, census: census), time: time, receipts: time,
                 spill: .accounts(parts.paths), census: census))
         let board = HealthBoard()
         let idle = SystemInputIdle()
         return RuntimeEnvironment(
             role: .agent, paths: parts.paths, network: RuntimeNetwork(coordinator: coordinator), registry: parts.registry,
-            credentials: credentials, custodian: KeyCustodian(backend: SystemKeychain(), namespace: parts.options.namespace, time: .system),
+            credentials: credentials, custodian: KeyCustodian(backend: SystemKeychain(), namespace: parts.options.namespace, time: time),
             host: HostIdentity(), bindings: StoreBindingReader(profile: .agent), signals: parts.signals, systemEvents: parts.systemEvents,
             presenter: parts.presenter,
             authorization: AuthorizationMonitor(presenter: parts.presenter, role: .headless, presence: idle, time: time, sink: board),

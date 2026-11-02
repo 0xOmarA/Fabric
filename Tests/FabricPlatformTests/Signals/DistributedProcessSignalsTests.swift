@@ -38,13 +38,16 @@ struct DistributedProcessSignalsTests {
 
     /// A process standing in for the agent role (a second OS process subscribing through the same adapter the agent
     /// role uses) receives every signal the parent posts, with its account, in order, and its answer
-    /// `agentStatusChanged` reaches the parent. The launchd-spawned variant is the platform suite's PN-P4.
+    /// `agentStatusChanged` reaches the parent. Each side confirms its observers with the notification daemon before
+    /// the other relies on them (`SignalEcho.confirmObserving`), so the parent hears the child's confirmation round and
+    /// then its answer. The launchd-spawned variant is the platform suite's PN-P4.
     @Test func processSignalsReachAgentRole() async throws {
         // Arrange
         let namespace = "app.fabric.test.signals." + UUID().uuidString
         let folder = try TestScratch.newFolder(named: "agent")
         let parent = DistributedProcessSignals(namespace: namespace)
         let answers = parent.incoming()
+        let parentConfirmation = try await SignalEcho.confirmObserving(answers, namespace: namespace)
         let child = try PlatformChild.start(.signalEcho, folder: folder, namespace: namespace)
         _ = try await child.marker(SignalEcho.readyMarker)
         let signals = try SignalSamples.all()
@@ -53,13 +56,14 @@ struct DistributedProcessSignalsTests {
         for signal in signals {
             parent.post(signal)
         }
-        let answer = await StreamCollection.collect(1, from: answers, within: .seconds(60))
+        let fromChild = await StreamCollection.collect(signals.count + 1, from: answers)
         let written = try await child.marker(SignalEcho.receivedMarker)
         await child.finish()
 
         // Assert
+        #expect(parentConfirmation == signals)
         #expect(SignalEcho.decode(written) == signals)
-        #expect(answer == [.agentStatusChanged])
+        #expect(fromChild == signals + [.agentStatusChanged])
     }
 }
 
@@ -82,6 +86,20 @@ enum SignalEcho {
             let wire = format.encode(signal, from: sender)
             return wire.name + " " + wire.object
         }.joined(separator: "\n")
+    }
+
+    /// Waits until every observer behind `incoming` is registered with the notification daemon, and returns what the
+    /// confirmation delivered: a second instance in this process posts each sample once, and the stream receives all
+    /// of them. An observer's registration travels this process's one connection to the daemon ahead of these posts,
+    /// so once they arrive no post of another process can miss an observer; without this, a post that the daemon
+    /// handles before a registration still in flight is lost to that observer.
+    static func confirmObserving(_ incoming: TrackedStream<ProcessSignal>, namespace: String) async throws -> [ProcessSignal] {
+        let probe = DistributedProcessSignals(namespace: namespace)
+        let samples = try SignalSamples.all()
+        for sample in samples {
+            probe.post(sample)
+        }
+        return await StreamCollection.collect(samples.count, from: incoming)
     }
 
     /// The signals of a record.
