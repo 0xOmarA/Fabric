@@ -17,6 +17,13 @@ internal import FabricStore
 ///   decrypt it), or an event of a thread, whose order and counts live outside the main sequence;
 /// - a gap or boundary in its middle: a range is a run of events.
 ///
+/// Eviction always makes progress (DC 16, bounded growth): held items stay, but they never stop the walk. One chunk
+/// reads a bounded window of the sequence (`walkLimit` items, more only while a single page fills the whole window);
+/// when the window holds no admissible range, the chunk ends with a cursor at the last item no range may start with,
+/// and the run's next chunk in this room reads on from there. After an eviction the cursor stays right before the
+/// range, so the next range starts after the held items that ended this one, however many of them the oldest end
+/// holds. The cursor lives in the run's memory only: a new run starts again at the oldest end.
+///
 /// The participants may refuse a range (PN refuses one beside a gap with open notification gap work, PN 1.7.3); the
 /// walk then starts again after it. What the range held: its items and page boundaries go, its events go through
 /// `EventPurge`, the room's notification horizon moves to the first kept item (PN's participant), and the gap takes
@@ -33,31 +40,47 @@ struct RoomEviction {
     /// The targets whose rows follow.
     let participants: [any EvictionParticipant]
 
-    /// The most items one walk reads.
+    /// The most items one window of the walk reads, unless a single page fills it.
     private var walkLimit: Int {
-        policy.eventsPerChunk.multipliedReportingOverflow(by: 4).partialValue + 64
+        policy.eventsPerChunk.multipliedReportingOverflow(by: 4).partialValue.addingReportingOverflow(64).partialValue
     }
 
-    /// Evicts the oldest admissible range of the room, if it has one.
-    func run(in txn: inout WriteTransaction) throws(StoreFailure) -> RoomEvictionOutcome {
+    /// Evicts the oldest admissible range of the room at or after `cursor` (from the oldest end when absent), if the
+    /// chunk's window holds one; else says where the next chunk reads on, or that nothing more can go in this run.
+    func run(resuming cursor: EvictionCursor?, in txn: inout WriteTransaction) throws(StoreFailure) -> RoomEvictionOutcome {
         guard let main = try txn.query(MainSequenceQuery.ofRoom, room.nid).first?.sequence,
             let limit = try evictableLimit(main: main, in: txn)
         else {
             return .nothingEvictable
         }
-        let items = try txn.query(EvictionWalkQuery.fromStart, Parameters(main, Int64(walkLimit)))
-        let held = try heldInPlace(items, in: txn)
-        var start = 0
-        var older: EvictionWalkItem?
-        while let range = Self.select(items, from: start, after: older, limit: limit, held: held, cap: policy.eventsPerChunk) {
-            let candidate = EvictionCandidate(room: room.id, roomNid: room.nid, olderNeighbour: range.older?.gap.map(EvictionNeighbour.gap) ?? .noGap)
-            if try admitted(candidate, in: txn) {
-                return .evicted(try evict(range, items: items, in: main, &txn))
+        var requested = walkLimit
+        while true {
+            let window = try EvictionWindow.read(main, from: cursor, items: requested, in: txn)
+            let held = try heldInPlace(window.items, in: txn)
+            var walk = Self.select(window, from: window.firstCandidate, after: window.neighbour, limit: limit, held: held, cap: policy.eventsPerChunk)
+            while case .range(let range) = walk {
+                let candidate = EvictionCandidate(
+                    room: room.id, roomNid: room.nid, olderNeighbour: range.older?.gap.map(EvictionNeighbour.gap) ?? .noGap)
+                if try admitted(candidate, in: txn) {
+                    let summary = try evict(range, items: window.items, in: main, &txn)
+                    return .evicted(summary, resumeAt: range.older.map { EvictionCursor(neighbour: $0.key) })
+                }
+                walk = Self.select(
+                    window, from: range.end, after: window.items[range.end - 1], limit: limit, held: held, cap: policy.eventsPerChunk)
             }
-            start = range.end
-            older = items[range.end - 1]
+            switch walk {
+            case .range, .exhausted:
+                return .nothingEvictable
+            case .windowEnded(let neighbourIndex):
+                return .walked(resumeAt: EvictionCursor(neighbour: window.items[neighbourIndex].key))
+            case .windowFilled:
+                let (doubled, overflow) = requested.multipliedReportingOverflow(by: 2)
+                guard !overflow else {
+                    return .nothingEvictable
+                }
+                requested = doubled
+            }
         }
-        return .nothingEvictable
     }
 
     /// The newest key a range may reach: the older of the `keptNewestEvents`-th newest event and the read position's
@@ -127,24 +150,35 @@ struct RoomEviction {
         return EvictedSummary(events: evicted.count, deleted: report.deleted.count, released: report.releasedIntegers)
     }
 
-    /// The oldest range in `items` from `start` on (DC 16), gathering consecutive pages up to `cap` events.
+    /// The oldest range in `window` from `start` on (DC 16), gathering consecutive pages up to `cap` events; or that
+    /// none can come (the limit or the sequence's end was reached), or that the window ended first: with the index of
+    /// the item right before the run of events still open there (the walk's next window reads on from it), or, when
+    /// that run opened at the window's first candidate, that only a wider window can make progress.
     ///
-    /// A range is a run of events that ends right before an event with a boundary token; it starts after the last
-    /// gap, boundary or held event before it, or at the boundary event that ended the previous candidate. Every key in
-    /// it is at most `limit`.
+    /// A range is a run of events that ends right before an item with a boundary token, which may be a held event
+    /// (it stays, and its token still paginates the range again); it starts after the last gap, boundary or held event
+    /// before it, or at the boundary event that ended the previous candidate. Every key in it is at most `limit`.
     static func select(
-        _ items: [EvictionWalkItem], from start: Int, after older: EvictionWalkItem?, limit: OrderKey, held: Set<EventNid>, cap: Int
-    ) -> SelectedRange? {
+        _ window: EvictionWindow, from start: Int, after older: EvictionWalkItem?, limit: OrderKey, held: Set<EventNid>, cap: Int
+    ) -> WindowWalk {
+        let items = window.items
         var best: SelectedRange?
         var segment: Int?
         var neighbour = older
-        var neighbourIndex = start - 1
+        var neighbourIndex: Int? = start > 0 ? start - 1 : nil
         var index = start
-        while index < items.count, items[index].key <= limit {
+        while index < items.count {
             let item = items[index]
+            guard item.key <= limit else {
+                return best.map(WindowWalk.range) ?? .exhausted
+            }
             guard let event = item.event, !held.contains(event) else {
-                if best != nil {
-                    break
+                if item.token != nil, let first = segment, index > first {
+                    return .range(
+                        SelectedRange(start: first, end: index, older: neighbour, olderIsFirst: window.isFirstItem(neighbourIndex)))
+                }
+                if let best {
+                    return .range(best)
                 }
                 segment = nil
                 neighbour = item
@@ -153,9 +187,10 @@ struct RoomEviction {
                 continue
             }
             if item.token != nil, let first = segment, index > first {
-                best = SelectedRange(start: first, end: index, older: neighbour, olderIsFirst: neighbourIndex == 0)
+                let range = SelectedRange(start: first, end: index, older: neighbour, olderIsFirst: window.isFirstItem(neighbourIndex))
+                best = range
                 if index - first >= cap {
-                    break
+                    return .range(range)
                 }
             }
             if segment == nil {
@@ -163,8 +198,78 @@ struct RoomEviction {
             }
             index += 1
         }
-        return best
+        if let best {
+            return .range(best)
+        }
+        if window.reachesEnd {
+            return .exhausted
+        }
+        guard let neighbourIndex, neighbourIndex >= window.firstCandidate else {
+            return .windowFilled
+        }
+        return .windowEnded(neighbourIndex: neighbourIndex)
     }
+}
+
+/// Where a room's walk reads on in the next chunk of the same compaction run: the key of an item no range starts
+/// with (a gap, a boundary, a held event, or the last event of a refused range), which the next window reads first
+/// as the neighbour of whatever follows it.
+struct EvictionCursor: Sendable, Equatable {
+    /// The neighbour's key.
+    let neighbour: OrderKey
+}
+
+/// One bounded read of a main sequence for the walk.
+struct EvictionWindow: Sendable, Equatable {
+    /// The items, oldest first; when the walk resumes at a cursor, the first is the cursor's neighbour.
+    let items: [EvictionWalkItem]
+    /// The index of the first item a range may start with: 0 from the oldest end, 1 after a cursor's neighbour.
+    let firstCandidate: Int
+    /// The index of the sequence's first item, when the window holds it.
+    let firstItem: Int?
+    /// Whether the window reaches the sequence's newest item.
+    let reachesEnd: Bool
+
+    /// The item before the first candidate, when there is one.
+    var neighbour: EvictionWalkItem? {
+        firstCandidate > 0 ? items.first : nil
+    }
+
+    /// Whether the item at `index` (absent: none, before the window's oldest item) is the sequence's first item, so a
+    /// boundary there that opened the sequence goes with the range after it.
+    func isFirstItem(_ index: Int?) -> Bool {
+        guard let index, let firstItem else {
+            return false
+        }
+        return index == firstItem
+    }
+
+    /// Reads up to `count` items of `main` from the oldest end, or from `cursor`'s item on.
+    static func read(_ main: SequenceID, from cursor: EvictionCursor?, items count: Int, in txn: borrowing WriteTransaction)
+        throws(StoreFailure) -> EvictionWindow
+    {
+        guard let cursor else {
+            let items = try txn.query(EvictionWalkQuery.fromStart, Parameters(main, Int64(count)))
+            return EvictionWindow(items: items, firstCandidate: 0, firstItem: 0, reachesEnd: items.count < count)
+        }
+        let items = try txn.query(EvictionResumeQuery.fromKey, Parameters(main, cursor.neighbour, Int64(count)))
+        let opensSequence = try txn.query(EarlierItemQuery.before, Parameters(main, cursor.neighbour)).isEmpty
+        return EvictionWindow(items: items, firstCandidate: 1, firstItem: opensSequence ? 0 : nil, reachesEnd: items.count < count)
+    }
+}
+
+/// How the walk of one window ended.
+enum WindowWalk: Sendable, Equatable {
+    /// The oldest range it found.
+    case range(SelectedRange)
+    /// No range can come in this run: the limit or the sequence's end was reached.
+    case exhausted
+    /// The window ended first; the item at `neighbourIndex`, at or after the window's first candidate, is the last one
+    /// no range starts with, and the next chunk's window reads on from it.
+    case windowEnded(neighbourIndex: Int)
+    /// The window ended inside a run of events that opened at its first candidate: no item of it ends a run, so
+    /// reading on from it gains nothing and only a wider window can make progress.
+    case windowFilled
 }
 
 /// The room one eviction chunk works in.
@@ -177,8 +282,10 @@ struct EvictionRoom: Sendable, Equatable {
 
 /// What one eviction chunk did in a room.
 enum RoomEvictionOutcome: Sendable, Equatable {
-    /// A range left the room.
-    case evicted(EvictedSummary)
+    /// A range left the room; the room's next chunk reads on from the cursor (from the oldest end when absent).
+    case evicted(EvictedSummary, resumeAt: EvictionCursor?)
+    /// The chunk's window held no admissible range; the room's next chunk reads on from the cursor.
+    case walked(resumeAt: EvictionCursor)
     /// Nothing more of the room can go in this run.
     case nothingEvictable
 }
@@ -264,6 +371,47 @@ enum EvictionWalkQuery: StoreQuery {
         LEFT JOIN timeline_page_boundary AS b ON b.sequence_id = i.sequence_id AND b.order_key = i.order_key
         WHERE i.sequence_id = ?1 ORDER BY i.order_key LIMIT ?2
         """
+    }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+}
+
+/// Walks a main sequence on from a cursor's item, with each item's boundary token.
+enum EvictionResumeQuery: StoreQuery {
+    /// From the item at a key (or the next one, when it went) on.
+    case fromKey
+
+    /// The sequence, the key and the most items.
+    typealias Bindings = Parameters<SequenceID, OrderKey, Int64>
+    /// One item.
+    typealias Row = EvictionWalkItem
+
+    /// The SQL.
+    var sql: StaticString {
+        """
+        SELECT i.order_key, i.kind, i.event_nid, i.gap_id, b.token
+        FROM timeline_item AS i
+        LEFT JOIN timeline_page_boundary AS b ON b.sequence_id = i.sequence_id AND b.order_key = i.order_key
+        WHERE i.sequence_id = ?1 AND i.order_key >= ?2 ORDER BY i.order_key LIMIT ?3
+        """
+    }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+}
+
+/// Whether a main sequence holds an item before a key: a cursor's neighbour that has none opens the sequence.
+enum EarlierItemQuery: StoreQuery {
+    /// Before a key.
+    case before
+
+    /// The sequence and the key.
+    typealias Bindings = Parameters<SequenceID, OrderKey>
+    /// A hit.
+    typealias Row = Int64
+
+    /// The SQL.
+    var sql: StaticString {
+        "SELECT 1 FROM timeline_item WHERE sequence_id = ?1 AND order_key < ?2 LIMIT 1"
     }
     /// `sync`.
     var module: SchemaModuleID { .sync }

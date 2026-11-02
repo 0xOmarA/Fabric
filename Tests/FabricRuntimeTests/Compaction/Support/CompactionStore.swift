@@ -51,10 +51,24 @@ struct CompactionStore: Sendable {
     /// A new store under a scratch folder, cloned from the template of the production composition's modules, whose
     /// sync batches record a page boundary at most every `spacing` items.
     static func make(named name: String = "compaction", spacing: PageBoundarySpacing = .standard) async throws -> CompactionStore {
-        let root = try TestScratch.newFolder(named: name)
+        try await create(at: try TestScratch.newFolder(named: name), spacing: spacing)
+    }
+
+    /// A new store in the empty folder `root` (a crash matrix's seed), cloned from the template as `make` does.
+    static func create(at root: URL, spacing: PageBoundarySpacing = .standard) async throws -> CompactionStore {
+        let store = StoreLocation(root: FabricPaths(root: root), account: account)
+        _ = try await StoreTemplates.createAccountStore(store, modules: try AccountComposition.accountModules(), creator: .app)
+        return try await open(at: root, spacing: spacing)
+    }
+
+    /// The store in `root`, owned again with a new lease, writer and readers, as the next process to open it does.
+    /// `checkpoints` is the writer's background checkpointing (a crash world passes `.manual`, so nothing writes the
+    /// files between its boundaries).
+    static func open(
+        at root: URL, spacing: PageBoundarySpacing = .standard, checkpoints: CheckpointPolicy = .standard
+    ) async throws -> CompactionStore {
         let store = StoreLocation(root: FabricPaths(root: root), account: account)
         let modules = try AccountComposition.accountModules()
-        _ = try await StoreTemplates.createAccountStore(store, modules: modules, creator: .app)
         let keys = FixtureSealingKey()
         let plaintext = DecryptedRelationPlaintext()
         let words = ProjectionVocabulary(spoiler: "spoiler", hiddenSpoiler: "hidden", quote: "quote", codeBlock: "code", listItem: "item")
@@ -69,7 +83,7 @@ struct CompactionStore: Sendable {
             SearchIndex(ownUser: me, plaintext: DecryptedPayloadSearchSource(), clock: FixedSearchReceiveClock(ServerInstant(milliseconds: 1_800_000_000_000))),
         ])
         let lease = try await FileLeaseAcquirer(modules: modules).acquire(store, as: .app, wait: .immediate)
-        let writer = try FencedWriter(store: store, lease: lease, registry: registry, sealing: keys, feed: ChangeFeed())
+        let writer = try FencedWriter(store: store, lease: lease, registry: registry, sealing: keys, feed: ChangeFeed(), checkpoints: checkpoints)
         let readers = try ReaderPool(store: store, connections: ReaderCount(2), profile: .host, sealing: keys)
         let own = OwnDevice(user: me, device: try DeviceId("COMPACT"), account: account)
         let crypto = CryptoIngest(
@@ -140,13 +154,24 @@ struct CompactionStore: Sendable {
         return try messages.map { try EventId($0.id) }
     }
 
-    /// Places `count` messages from Alice encrypted by `session` (continuing its indexes) at the live end, delivers the
-    /// session's inbound copy at index 0 the first time (`deliverFrom`), and decrypts them with `CryptoIngest`;
-    /// returns the event IDs oldest first.
+    /// Places `count` messages from Alice encrypted by `session` (continuing its indexes) at the live end in sync
+    /// batches of `batch` events (the store's spacing unless given), delivers the session's inbound copy at index 0 the
+    /// first time (`deliverFrom`), and decrypts them with `CryptoIngest`; returns the event IDs oldest first.
     @discardableResult
     func encryptedHistory(
-        _ count: Int, prefix: String, in room: RoomId, session: inout MegolmOutboundState, deliverFrom initial: MegolmOutboundState?
+        _ count: Int, prefix: String, in room: RoomId, session: inout MegolmOutboundState, deliverFrom initial: MegolmOutboundState?,
+        batch: Int? = nil
     ) async throws -> [EventId] {
+        let events = try Self.encryptedMessages(count, prefix: prefix, in: room, session: &session)
+        try await syncBatches(events, prefix: prefix, in: room, batch: batch)
+        try await decrypt(events, in: room, deliverFrom: initial)
+        return try events.map { try EventId($0.id) }
+    }
+
+    /// `count` messages from Alice encrypted by `session` (continuing its indexes), `$<prefix><k>` sent at
+    /// 1_700_000_300_000 + k ms, for a test that places them with other events in the same sync batches before
+    /// `decrypt` runs over them.
+    static func encryptedMessages(_ count: Int, prefix: String, in room: RoomId, session: inout MegolmOutboundState) throws -> [TestEvent] {
         let sessionId = try FabricCore.MegolmSessionId(session.sessionId.value)
         var events: [TestEvent] = []
         for index in 0..<count {
@@ -161,7 +186,13 @@ struct CompactionStore: Sendable {
                     id: "$\(prefix)\(index)", sender: Self.alice, type: "m.room.encrypted", content: String(decoding: content.jsonValue().encoded(), as: UTF8.self),
                     timestamp: 1_700_000_300_000 + Int64(index)))
         }
-        try await syncBatches(events, prefix: prefix, in: room)
+        return events
+    }
+
+    /// Delivers the inbound copy of `initial` at index 0 when given, then decrypts the stored encrypted `events` with
+    /// `CryptoIngest` in one more transaction, as the sync that placed them would: what no held session opens is
+    /// recorded undecryptable.
+    func decrypt(_ events: [TestEvent], in room: RoomId, deliverFrom initial: MegolmOutboundState?) async throws {
         let decryption = crypto.decryption
         if let initial {
             let state = try Megolm.inbound(importing: try Megolm.export(Megolm.inbound(fromOutbound: initial), at: MessageIndex(0)))
@@ -187,7 +218,6 @@ struct CompactionStore: Sendable {
             }
             _ = try crypto.decryptRoomEvents(refs, room: room, prepared: .none, in: &txn)
         }
-        return ids
     }
 
     /// Places `events` at the live end in sync batches of `batch` events (the store's spacing unless given) with
@@ -375,6 +405,19 @@ struct CompactionStore: Sendable {
         }
     }
 
+    /// Commits the next chunk of `job`, as the drain does; false when the job is drained and nothing was committed.
+    func step(_ job: CompactionJob) async throws -> Bool {
+        let planning = try await read { snapshot throws(StoreFailure) in try job.prepareChunk(snapshot) }
+        guard case .chunk(let plan) = planning else {
+            return false
+        }
+        let output = try await job.compute(plan)
+        _ = try await writer.write(.job(CompactionJob.name, TraceID.random()), context: Self.context) { txn throws(StoreFailure) in
+            try job.commit(output, in: &txn)
+        }
+        return true
+    }
+
     /// Commits `chunks` chunks of `job`, fewer when it drains first.
     func commit(_ chunks: Int, chunksOf job: CompactionJob) async throws {
         for _ in 0..<chunks {
@@ -512,6 +555,14 @@ struct TestEvent: Sendable {
             id: id, sender: CompactionStore.carol, type: "m.room.member",
             content: #"{"membership":"join","third_party_invite":{"display_name":"c…","signed":{"mxid":"\#(CompactionStore.carol.rawValue)","token":"\#(token)","signatures":{}}}}"#,
             timestamp: timestamp, stateKey: CompactionStore.carol.rawValue)
+    }
+
+    /// A text message from Alice in the thread of `root` (`rel_type` `m.thread`), which the main sequence holds and
+    /// eviction keeps in place.
+    static func threadReply(_ id: String, root: String, body: String, at timestamp: Int64) -> TestEvent {
+        TestEvent(
+            id: id, sender: CompactionStore.alice, type: "m.room.message",
+            content: #"{"msgtype":"m.text","body":"\#(body)","m.relates_to":{"rel_type":"m.thread","event_id":"\#(root)"}}"#, timestamp: timestamp)
     }
 
     /// A reaction from Alice to `target`.

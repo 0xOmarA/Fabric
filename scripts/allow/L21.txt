@@ -6,11 +6,7 @@ Tests/FabricIntegrationTests/Crash/Support/ParityChild.swift:childRunsItsWorkloa
 Tests/FabricPlatformTests/Support/PlatformChildProcess.swift:childEchoesTheSignalsItReceives  # child-process entry: runs only inside the child its parent test starts
 Tests/FabricPlatformTests/Support/PlatformChildProcess.swift:childLogsAndExportsItsOwnEntries  # child-process entry: runs only inside the child its parent test starts
 Tests/FabricRuntimeTests/CryptoState/EISchemaFixtureTests.swift:missingEIFixturesAreGeneratedOnRequest  # generator the owner runs by hand to write missing fixtures; no gating test
-Tests/FabricSearchTests/Support/SearchChild.swift:childDrainsUntilItsCrashPointKillsIt  # child-process entry: runs only inside the child its parent test starts
 Tests/FabricSyncTests/FixtureMigrationTests.swift:missingFixturesAreGeneratedOnRequest  # generator the owner runs by hand to write missing fixtures; no gating test
-Tests/FabricSyncTests/MigrationResumeTests.swift:killMidMigrationResumes  # parent of a child-process test: skipped only inside its own child
-Tests/FabricSyncTests/MigrationResumeTests.swift:largestDataMigrationKilledAt10PointsEqualsUninterrupted  # parent of a child-process test: skipped only inside its own child
-Tests/FabricSyncTests/Support/SyncChild.swift:childMigratesUntilItsCrashPointKillsIt  # child-process entry: runs only inside the child its parent test starts
 Tests/FabricSyncTests/Timeline/MergePropertyTests.swift:mergeSweepNamesFailingSeedsAndPrintsACoveringCorpus  # tool the owner or a builder runs by hand (FABRIC_MERGE_SWEEP=1) to sweep 3,000 seeds and choose the merge corpora; no gating test
 Tests/FabricSystemTests/AgentRole/AgentBundleGuiTests.swift:AgentBundleGuiTests  # opt-in gui suite (scripts/test.sh gui)
 Tests/FabricSystemTests/AgentRole/AgentSoakGuiTests.swift:AgentSoakGuiTests  # opt-in gui suite (scripts/test.sh gui)
