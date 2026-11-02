@@ -1796,9 +1796,13 @@ rules make fractions rare:
 | Prepend at the top of a sequence | majors below the first item |
 | Insertion next to a known event with no free major | fractions (7.3 rule "place next to known neighbour") |
 
-`OrderKeyTests` property-test strict order, count, termination of `between`
-for 10^5 random insertions, and key length staying under 32 bytes for 10^5
-adversarial insertions at one spot.
+`OrderKeyTests` property-test strict order, count and termination of `between`
+for each key of a 90-key boundary catalogue (smallest and largest majors,
+adjacent majors, fractions of one to eight bytes) against the next two keys in
+key order and against open sides, with every returned fraction at most four
+bytes longer than the longer bound's; and the length bound of repeated
+insertion at one spot by the exact keys the first and the 100,000th insertion
+get, both still three-byte fractions (20.4, CR-W13-58).
 
 ### 7.2 Sequences, items, boundaries
 
@@ -4113,7 +4117,7 @@ names state scenario and outcome; assertions check returned data.
 | `capabilities` (power levels) | tuwunel's authorization: nio attempts each action as users of each level; allowed or `M_FORBIDDEN` must equal Fabric's prediction | Per action and version | third-party |
 | Sync engine, state model | tuwunel `GET /state` and `/joined_members` after every scenario | State hash and member set equality | third-party |
 | Timeline order and gaps | tuwunel `/messages` full history (paginated to the start) and nio's send order | After filling all gaps, Fabric's `main` order equals the server's, every event once | third-party |
-| Merge algorithm | Reference model (a list-of-lists simulator) in property tests | Order, uniqueness, closure rules over 10^5 random interleavings | weaker oracle (model written by Fabric's authors), labelled; complemented by the integration oracle above |
+| Merge algorithm | Reference model (a list-of-lists simulator) in property tests | Order, uniqueness, closure rules over checked-in seed corpora (11 mixed, 10 island-heavy scenarios) asserted to reach every merge feature the opt-in 3,000-scenario `MergeSweepTool` sweep reaches (20.4) | weaker oracle (model written by Fabric's authors), labelled; complemented by the integration oracle above |
 | Order keys | Property tests | Strict order, termination, length bound | weaker oracle, labelled |
 | Send pipeline | nio receives and decrypts (vodozemac) | Exactly once, in queue order, identical txn IDs on retry (proxy log) | third-party |
 | Shared documents | nio edits concurrently; tuwunel's final document | Every patch present, malformed entries preserved | third-party |
