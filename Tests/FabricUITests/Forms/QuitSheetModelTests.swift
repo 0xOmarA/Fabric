@@ -56,7 +56,7 @@ struct QuitSheetModelTests {
     ]
 
     /// Accounts that are fine or switched off by the user never produce a sheet.
-    @Test(.timeLimit(.minutes(1))) func fineAndSwitchedOffAccountsProduceNoSheet() async {
+    @Test func fineAndSwitchedOffAccountsProduceNoSheet() async {
         // Arrange
         let suppression = RecordingSuppression()
 
@@ -68,7 +68,7 @@ struct QuitSheetModelTests {
     }
 
     /// Reasons are grouped across accounts and listed most important first.
-    @Test(.timeLimit(.minutes(1))) func reasonsAreGroupedAcrossAccountsAndRankedByImportance() async throws {
+    @Test func reasonsAreGroupedAcrossAccountsAndRankedByImportance() async throws {
         // Arrange
         let suppression = RecordingSuppression()
 
@@ -86,7 +86,7 @@ struct QuitSheetModelTests {
     }
 
     /// A reason the user silenced is left out, and a sheet of only silenced reasons is not shown.
-    @Test(.timeLimit(.minutes(1))) func silencedReasonsAreLeftOut() async throws {
+    @Test func silencedReasonsAreLeftOut() async throws {
         // Arrange
         let some = RecordingSuppression(silenced: ["agentNotRunning.noLiveAgent"])
         let all = RecordingSuppression(silenced: ["agentNotRunning.noLiveAgent", "sessionEnded"])
@@ -101,7 +101,7 @@ struct QuitSheetModelTests {
     }
 
     /// Fix cancels the quit and names the fix of the most important reason.
-    @Test(.timeLimit(.minutes(1))) func fixNamesTheFixOfTheMostImportantReason() async throws {
+    @Test func fixNamesTheFixOfTheMostImportantReason() async throws {
         // Arrange
         let approval = QuitConcern(
             account: try AccountKey("00000000000000000000000000000006"), name: "@fay:example.org",
@@ -116,7 +116,7 @@ struct QuitSheetModelTests {
     }
 
     /// Quit Anyway remembers exactly the reasons the user ticked, then quits.
-    @Test(.timeLimit(.minutes(1))) func quitAnywayRemembersTheTickedReasonsAndQuits() async throws {
+    @Test func quitAnywayRemembersTheTickedReasonsAndQuits() async throws {
         // Arrange
         let suppression = RecordingSuppression()
         let sheet = try #require(await QuitSheetModel.prepare(concerns: [Self.first, Self.second], suppression: suppression))
@@ -124,7 +124,8 @@ struct QuitSheetModelTests {
 
         // Act
         sheet.quitAnyway()
-        let decided = await awaitState(of: sheet) { if case .decided = $0 { true } else { false } }
+        await sheet.settled()
+        let decided = sheet.state
 
         // Assert
         #expect(decided == .decided(.quit))
@@ -132,7 +133,7 @@ struct QuitSheetModelTests {
     }
 
     /// Ticking a reason twice unticks it, and Quit Anyway with nothing ticked remembers nothing.
-    @Test(.timeLimit(.minutes(1))) func tickingTwiceUnticksAndNothingTickedRemembersNothing() async throws {
+    @Test func tickingTwiceUnticksAndNothingTickedRemembersNothing() async throws {
         // Arrange
         let suppression = RecordingSuppression()
         let sheet = try #require(await QuitSheetModel.prepare(concerns: [Self.first], suppression: suppression))
@@ -141,7 +142,7 @@ struct QuitSheetModelTests {
 
         // Act
         sheet.quitAnyway()
-        _ = await awaitState(of: sheet) { if case .decided = $0 { true } else { false } }
+        await sheet.settled()
 
         // Assert
         #expect(suppression.suppressCalls == [[]])

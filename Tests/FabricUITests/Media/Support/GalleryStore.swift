@@ -10,6 +10,8 @@ import FabricSearch
 import FabricStore
 import FabricSync
 import FabricTestScratch
+import FabricTestStore
+import FabricTestTime
 import Foundation
 
 /// One owned account store with the production modules and DC's projections, written only through DC's
@@ -20,6 +22,10 @@ import Foundation
 /// Views under test read it through its reader pool and listen to its writer's change feed, as they read an
 /// owner's store in the app. Weaker oracle for what DC computes: the projections and the redaction cascade are
 /// DC's own, checked against tuwunel by DC's suites; these tests check what the gallery makes of them.
+///
+/// The store is cloned from the process's account-store template (`StoreTemplates`), every function that touches it
+/// runs on the global executor (`@concurrent`) and not on the main actor the UI tests share, and commits are stamped
+/// with the manual time source's reading, never the real clock.
 struct GalleryStore: Sendable {
     /// The account's user.
     static let me = GalleryIDs.user("me")
@@ -38,13 +44,16 @@ struct GalleryStore: Sendable {
     let feed: ChangeFeed
     /// Reader connections.
     let readers: ReaderPool
+    /// The time whose continuous reading stamps every commit.
+    let time: ManualTimeSource
 
-    /// A new store under a scratch folder.
-    static func make() async throws -> GalleryStore {
+    /// A new store under a scratch folder whose commits are stamped by `time`.
+    @concurrent
+    static func make(time: ManualTimeSource = ManualTimeSource()) async throws -> GalleryStore {
         let root = try TestScratch.newFolder(named: "gallery")
         let store = StoreLocation(root: FabricPaths(root: root), account: account)
         let modules = try AccountComposition.accountModules()
-        _ = try AccountStoreFile.create(store, modules: modules, creator: .app)
+        _ = try await StoreTemplates.createAccountStore(store, modules: modules, creator: .app)
         let keys = GalleryKeys()
         let plaintext = GalleryNoPlaintext()
         let words = ProjectionVocabulary(spoiler: "spoiler", hiddenSpoiler: "hidden", quote: "quote", codeBlock: "code", listItem: "item")
@@ -57,10 +66,11 @@ struct GalleryStore: Sendable {
         let feed = ChangeFeed()
         let writer = try FencedWriter(store: store, lease: lease, registry: registry, sealing: keys, feed: feed)
         let readers = try ReaderPool(store: store, connections: ReaderCount(2), profile: .host, sealing: keys)
-        return GalleryStore(store: store, writer: writer, feed: feed, readers: readers)
+        return GalleryStore(store: store, writer: writer, feed: feed, readers: readers, time: time)
     }
 
     /// Joins `room` with the account and Alice.
+    @concurrent
     func join(_ room: RoomId) async throws {
         let local = String(room.rawValue.dropFirst().prefix { $0 != ":" })
         var state = [
@@ -78,7 +88,7 @@ struct GalleryStore: Sendable {
             timeline: TimelineBatch(events: [], limited: .notLimited, prevBatch: nil, requestedLimit: try TimelineLimit(20)), receipts: [],
             accountData: [], hints: .none)
         let ingest = RoomStateIngest(account: Self.me)
-        _ = try await writer.write(.commandImport(TraceID.random()), context: Self.context) { txn throws(StoreFailure) in
+        _ = try await writer.write(.commandImport(TraceID.random()), context: context) { txn throws(StoreFailure) in
             try txn.isolated(.room(room)) { txn throws(StoreFailure) in
                 try ingest.apply(delta, from: .stream(.incremental(.unobserved)), in: &txn)
             }
@@ -86,6 +96,7 @@ struct GalleryStore: Sendable {
     }
 
     /// Places `events` at the live end of `room` as one continuous live sync commit.
+    @concurrent
     func sync(_ events: [GalleryEvent], in room: RoomId) async throws {
         try await merge(events, in: room, at: .liveEnd, edges: .sync(Self.edges), arrival: .liveSync) { txn throws(StoreFailure) in
             ContinuityEvidence.ofSync(Self.edges, eventCount: events.count, liveEnd: try TimelineMerge.liveEnd(of: room, in: txn))
@@ -94,6 +105,7 @@ struct GalleryStore: Sendable {
 
     /// Places `events` at the live end as a limited sync timeline whose `prev_batch` is `prevBatch`, so the merge
     /// leaves a gap before them.
+    @concurrent
     func syncLimited(_ events: [GalleryEvent], in room: RoomId, prevBatch: String) async throws {
         let edges = SyncTimelineEdges(
             limited: .limited, prevBatch: try PaginationToken(prevBatch), requestedLimit: try TimelineLimit(events.count), since: nil, epoch: 1)
@@ -104,6 +116,7 @@ struct GalleryStore: Sendable {
 
     /// Merges `events` (oldest first) into `gap` as a backward `/messages` page; `end` is the token of the next
     /// older page, absent when the page reached the room's start.
+    @concurrent
     func fill(_ gap: GapID, with events: [GalleryEvent], in room: RoomId, end: String?) async throws {
         let token = try end.map { try PaginationToken($0) }
         try await merge(events, in: room, at: .gap(gap, .backward), edges: .page, arrival: .pagination) { _ throws(StoreFailure) in
@@ -112,6 +125,7 @@ struct GalleryStore: Sendable {
     }
 
     /// Merges one batch of `room` and settles its redactions in the same transaction.
+    @concurrent
     private func merge(
         _ events: [GalleryEvent], in room: RoomId, at site: MergeSite, edges: BatchEdges, arrival: Arrival,
         evidence: @escaping @Sendable (borrowing WriteTransaction) throws(StoreFailure) -> ContinuityEvidence
@@ -119,7 +133,7 @@ struct GalleryStore: Sendable {
         let batch = try ServerOrderedBatch(room: room, events: try events.map { try $0.batchEvent(in: room) }, arrival: arrival, edges: edges)
         let origin = CommitOrigin.syncBatch(
             TraceID.random(), .incremental(.unobserved), .final(index: 0), position: try SyncPositionDigest(bytes: Array(repeating: 7, count: 32)))
-        _ = try await writer.write(origin, context: Self.context) { txn throws(StoreFailure) in
+        _ = try await writer.write(origin, context: context) { txn throws(StoreFailure) in
             try txn.isolated(.room(room)) { txn throws(StoreFailure) in
                 let proof = try evidence(txn)
                 switch try TimelineMerge.apply(batch, at: site, evidence: proof, in: &txn) {
@@ -133,6 +147,7 @@ struct GalleryStore: Sendable {
     }
 
     /// Releases the writer.
+    @concurrent
     func release() async {
         await writer.release()
     }
@@ -142,9 +157,9 @@ struct GalleryStore: Sendable {
         SyncTimelineEdges(limited: .notLimited, prevBatch: nil, requestedLimit: GalleryIDs.generousLimit, since: GalleryIDs.syncToken, epoch: 1)
     }
 
-    /// A commit context.
-    static var context: CommitContext {
-        let now = ContinuousClock.now
+    /// A commit context stamped with the time source's continuous reading.
+    var context: CommitContext {
+        let now = time.timeSource.continuousNow
         return CommitContext(attention: .none, now: now, receivedAt: now)
     }
 

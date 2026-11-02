@@ -6,11 +6,13 @@ import FabricStore
 import FabricSync
 import FabricTestScratch
 import FabricUI
+import FabricTestTime
 import Foundation
 import Synchronization
 
 /// A frame scheduler the test drives by hand: clients ask for frames, `tick()` runs one frame for every client
 /// that asked, and `nextRequest()` suspends until some client asks, so tests count frames instead of timing them.
+/// `GalleryDriver` runs frames until a condition holds and fails once the gallery's work has stopped without it.
 @MainActor
 final class GalleryFrames: FrameScheduling {
     /// The clients that asked for the next frame, in order.
@@ -42,16 +44,14 @@ final class GalleryFrames: FrameScheduling {
         }
     }
 
-    /// Runs frames as clients ask for them until `done` holds after a frame, or the test is cancelled.
-    func run(until done: () -> Bool) async {
-        while !done(), !Task.isCancelled {
-            await nextRequest()
-            tick()
-        }
+    /// Whether some client asked for a frame that has not run yet.
+    var hasRequests: Bool {
+        !pending.isEmpty
     }
 
-    /// Suspends until some client asks for a frame (at once when one already has) or the test is cancelled.
-    private func nextRequest() async {
+    /// Suspends until some client asks for a frame (at once when one already has) or the test is cancelled. Only a
+    /// caller that knows a request is coming waits here (`GalleryDriver`): nothing else ends the wait.
+    func nextRequest() async {
         guard pending.isEmpty, !Task.isCancelled else {
             return
         }
@@ -178,8 +178,10 @@ struct NoStagedUploads: OutgoingMediaReader {
 }
 
 /// A media repository over a scratch cache and `EchoingTransfers`, with its `run()` loop running for the duration
-/// of a test body.
+/// of a test body, on a manual time source: no timer of the repository fires unless the test moves `time`.
 struct GalleryMediaHarness: Sendable {
+    /// The time the repository runs on.
+    let time: ManualTimeSource
     /// The scripted downloads.
     let transfers: EchoingTransfers
     /// The disk cache.
@@ -190,6 +192,7 @@ struct GalleryMediaHarness: Sendable {
     /// Runs `body` against a fresh repository whose loop runs until the body returns.
     static func with<Result: Sendable>(_ body: @MainActor @Sendable (GalleryMediaHarness) async throws -> Result) async throws -> Result {
         try await withScratchDirectory(named: "gallery-media") { root in
+            let time = ManualTimeSource()
             let transfers = EchoingTransfers()
             let cache = DiskMediaCache(directory: root.appending(path: "cache/media", directoryHint: .isDirectory))
             let repository = MediaRepository(
@@ -198,8 +201,8 @@ struct GalleryMediaHarness: Sendable {
                     transfers: transfers, cache: cache, decoded: DecodedImageCache(caps: DecodedCacheCaps(content: 64 << 20, avatars: 8 << 20)),
                     gate: DecodeGate(), outgoing: NoStagedUploads(),
                     temporary: TemporaryPlaintextArea(root: root.appending(path: "tmp", directoryHint: .isDirectory), processID: 1),
-                    time: .system))
-            let harness = GalleryMediaHarness(transfers: transfers, cache: cache, repository: repository)
+                    time: time.timeSource))
+            let harness = GalleryMediaHarness(time: time, transfers: transfers, cache: cache, repository: repository)
             return try await withThrowingTaskGroup(of: Void.self) { group in
                 group.addTask { await repository.run(memoryPressure: MemoryPressureFeed.none()) }
                 do {

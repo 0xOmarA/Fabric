@@ -142,7 +142,8 @@ import Testing
         }
     }
 
-    /// Without an ICE connection the call hangs up with `ice_timeout` after 30 s in `connecting`.
+    /// Without an ICE connection the call hangs up with `ice_failed` after 30 s in `connecting`: no media connection
+    /// was established (spec `m.call.hangup`).
     @Test func connectingWithoutIceHangsUpAfterThirtySeconds() async throws {
         // Arrange
         let harness = SessionHarness()
@@ -158,13 +159,13 @@ import Testing
 
         // Assert
         #expect(before.isConnecting)
-        #expect(outcome == .iceTimeout)
-        #expect(harness.sender.last("m.call.hangup").signal.kind == .hangup(.iceTimeout))
+        #expect(outcome == .iceFailed)
+        #expect(harness.sender.last("m.call.hangup").signal.kind == .hangup(.iceFailed))
         #expect(harness.engine.live.isEmpty)
     }
 
     /// A disconnection of 5 s restarts ICE once through `m.call.negotiate`; when the restart does not recover
-    /// within 15 s the call hangs up with `ice_failed`.
+    /// within 15 s the call hangs up with `ice_timeout`, since media had been exchanged (spec `m.call.hangup`).
     @Test func disconnectionRestartsIceOnceAndThenFails() async throws {
         // Arrange
         let harness = SessionHarness()
@@ -190,8 +191,8 @@ import Testing
         #expect(negotiation.progress == .awaitingAnswer)
         #expect(harness.engine.operations.contains(.makeOffer(media, .restart)))
         #expect(harness.sender.types.filter { $0 == "m.call.negotiate" }.count == 1)
-        #expect(outcome == .iceFailed)
-        #expect(harness.sender.last("m.call.hangup").signal.kind == .hangup(.iceFailed))
+        #expect(outcome == .iceTimeout)
+        #expect(harness.sender.last("m.call.hangup").signal.kind == .hangup(.iceTimeout))
     }
 
     /// Declining a version 0 invite sends a hangup, since version 0 has no reject; a version 1 invite gets
@@ -214,8 +215,9 @@ import Testing
         #expect(harness.engine.requests.isEmpty)
     }
 
-    /// An invite whose reported age exceeds its lifetime is not presented, and a re-delivered invite of a
-    /// declined call does not ring again.
+    /// An invite with less ring time left than the system ring's 10 s minimum is not presented (an age of 61 s is
+    /// clamped to 10 s, leaving 50 s of a 60 s lifetime, so only a lifetime of 19 s or less is refused), and a
+    /// re-delivered invite of a declined call does not ring again.
     @Test func expiredAndAlreadyFinishedInvitesAreNotPresented() async throws {
         // Arrange
         let harness = SessionHarness()
@@ -226,7 +228,7 @@ import Testing
         // Act
         await harness.remote("m.call.invite", CallContent.invite("c1", party: "BOBPARTY"), in: room)
         await harness.remote(
-            "m.call.invite", CallContent.invite("old", party: "BOBPARTY", lifetime: 60_000), in: stale,
+            "m.call.invite", CallContent.invite("old", party: "BOBPARTY", lifetime: 19_000), in: stale,
             age: EventAge.atReceipt(reportedMilliseconds: 61_000, window: .unobserved))
         let sessions = await harness.registry.sessions()
 
