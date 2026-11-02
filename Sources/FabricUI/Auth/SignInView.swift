@@ -159,7 +159,7 @@ struct SignInView: View {
     private static func progress(of work: SignInWork) -> String {
         switch work {
         case .creatingAccount: AuthCopy.creatingAccount
-        case .password, .singleSignOn, .oauth, .deviceGrant, .guest: AuthCopy.signingIn
+        case .password, .singleSignOn, .signInCode, .oauth, .deviceGrant, .guest: AuthCopy.signingIn
         }
     }
 }

@@ -86,7 +86,7 @@ struct RegistrationTermsCompositionTests {
         let form = try #require(signIn.registration)
 
         // Act
-        form.register(username: "me", password: "secret", confirmation: "secret")
+        form.register(username: "me", password: "Correct-Horse-9", confirmation: "Correct-Horse-9")
         await scene.settle { Self.hasFailed(form.state) || form.stages.state != .idle }
         let ended = form.state
         let stagesShown = form.stages.state
@@ -128,7 +128,7 @@ struct RegistrationTermsCompositionTests {
         signIn.model.requestRegistration()
         await scene.settle { signIn.registration != nil }
         let form = try #require(signIn.registration)
-        form.register(username: "me", password: "secret", confirmation: "secret")
+        form.register(username: "me", password: "Correct-Horse-9", confirmation: "Correct-Horse-9")
         await scene.settle { isAcceptingTerms(form.stages.state) || (form.state != .checkingName && form.state != .registering) }
         return form.stages
     }
@@ -165,7 +165,7 @@ struct RegistrationTermsCompositionTests {
         let form = try await Self.registrationForm(of: signIn, in: scene)
 
         // Act
-        form.register(username: "me", password: "secret", confirmation: "secret")
+        form.register(username: "me", password: "Correct-Horse-9", confirmation: "Correct-Horse-9")
         await scene.settle { composition.window?.session != nil || form.stages.state != .idle || Self.hasFailed(form.state) }
         let sheet = form.stages.state
         let shown = composition.window?.session?.surface.account
@@ -195,7 +195,7 @@ struct RegistrationTermsCompositionTests {
         let form = try await Self.registrationForm(of: signIn, in: scene)
 
         // Act
-        form.register(username: "me", password: "secret", confirmation: "secret")
+        form.register(username: "me", password: "Correct-Horse-9", confirmation: "Correct-Horse-9")
         await scene.settle { Self.hasFailed(form.state) || form.stages.state != .idle }
         let ended = form.state
         let stagesShown = form.stages.state

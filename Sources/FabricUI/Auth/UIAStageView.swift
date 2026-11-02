@@ -20,8 +20,8 @@ struct UIAStageView: View {
     @State private var entry = ""
     /// The country code of the phone stage.
     @State private var country = ""
-    /// Why the typed phone number could not be sent, until the next attempt.
-    @State private var phoneProblem: PhoneNumberError?
+    /// Why the typed phone number or code could not be sent, until the next attempt.
+    @State private var entryProblem: PhoneEntryProblem?
 
     /// The stage, or nothing while no stage waits.
     var body: some View {
@@ -44,8 +44,10 @@ struct UIAStageView: View {
             if let rejection = AuthCopy.stageRejection(request) {
                 NoticeRow(text: rejection)
             }
-            if let phoneProblem {
-                NoticeRow(text: AuthCopy.phoneNumberProblem(phoneProblem))
+            switch entryProblem {
+            case .number(let problem): NoticeRow(text: AuthCopy.phoneNumberProblem(problem))
+            case .code(let problem): NoticeRow(text: AuthCopy.validationCodeProblem(problem))
+            case nil: EmptyView()
             }
             input(for: request.step)
             HStack {
@@ -150,10 +152,11 @@ struct UIAStageView: View {
         }
     }
 
-    /// Answers `request` with the entry and clears it; a phone number that cannot be sent stays, with its problem. A
+    /// Answers `request` with the entry and clears it; a phone number or code that cannot be sent stays, with its
+    /// problem. A
     /// browser step opens its page, or once it is open reports the user done.
     private func submit(_ request: UIAStageRequest) {
-        phoneProblem = nil
+        entryProblem = nil
         switch request.step {
         case .collectPassword: model.submitPassword(entry)
         case .collectRegistrationToken: model.submitRegistrationToken(entry)
@@ -162,12 +165,18 @@ struct UIAStageView: View {
             do throws(PhoneNumberError) {
                 try model.submitPhoneNumber(country: country, number: entry)
             } catch {
-                phoneProblem = error
+                entryProblem = .number(error)
                 return
             }
         case .awaitPhoneValidation(let pending):
             switch pending.code {
-            case .submitURL: model.submitPhoneCode(entry)
+            case .submitURL:
+                do throws(ValidationCodeError) {
+                    try model.submitPhoneCode(entry)
+                } catch {
+                    entryProblem = .code(error)
+                    return
+                }
             case .serverValidates: model.confirmPhone()
             }
         case .acceptTerms: model.acceptTerms()
@@ -181,4 +190,12 @@ struct UIAStageView: View {
         }
         entry = ""
     }
+}
+
+/// Why what the user typed on the phone stage was not sent: the number, or the code of its text message.
+private enum PhoneEntryProblem: Equatable {
+    /// The number cannot be sent (no two-letter country, nothing typed).
+    case number(PhoneNumberError)
+    /// The code is empty or longer than the 255 code points a validation code may have.
+    case code(ValidationCodeError)
 }

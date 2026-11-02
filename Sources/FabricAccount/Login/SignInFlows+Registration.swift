@@ -3,21 +3,24 @@ package import FabricCore
 
 /// Legacy registration and login-token generation through the UIA engine (EI 1.9).
 extension SignInFlows {
-    /// Registers `username` with `password` through `POST /register`, answering its UIA flows with the
-    /// planner (registration token, terms, email, phone, dummy, and the fallback page for any other stage, or
-    /// for a phone stage whose medium the server refuses (`M_THREEPID_MEDIUM_NOT_SUPPORTED`) or whose
-    /// `submit_url` Fabric does not send a code to; a number in use or denied is asked for again with the
-    /// refusal shown). The new device asks for a refresh token, like a password sign-in (owner decision 11).
+    /// Registers `username` with `password` through `POST /register` on the homeserver of `hosts`, answering its
+    /// UIA flows with the planner (registration token, terms, email, phone, dummy, and the fallback page for any other
+    /// stage, or for a phone stage whose medium the server refuses (`M_THREEPID_MEDIUM_NOT_SUPPORTED`) or whose
+    /// `submit_url` is malformed or on a host `hosts` does not admit; a number in use or denied is asked for again with
+    /// the refusal shown). The phone code goes only to a host `hosts` admits, checked again when it is sent. The new
+    /// device asks for a refresh token, like a password sign-in (owner decision 11). The password is a
+    /// `StrongPassword`, so a weak one never reaches the server; a server whose own policy still refuses it answers
+    /// `M_WEAK_PASSWORD`, which ends as `SignInFailure.weakPassword`.
     package func register(
-        username: String, password: Passphrase, on homeserver: HomeserverURL, deviceName: String? = nil,
-        responder: any UIAResponder
+        username: String, password: StrongPassword, on hosts: ValidationHosts, deviceName: String? = nil, responder: any UIAResponder
     ) async throws(SignInFailure) -> SignedInSession {
         let sender = sender
         let options = options()
+        let homeserver = hosts.homeserver
         let driver = UIADriver(
             authenticator: authenticator, responder: responder,
             emailTokens: RegistrationEmailTokens(sender: sender, homeserver: homeserver, options: options),
-            phone: .native(RegistrationPhoneTokens(sender: sender, homeserver: homeserver, options: options)))
+            phone: .native(RegistrationPhoneTokens(sender: sender, hosts: hosts, options: options)))
         let received: Received<RegisterResponse>
         do throws(UIAFailure) {
             received = try await driver.run(context: UIAContext(homeserver: homeserver, user: .user(username))) {
@@ -25,7 +28,7 @@ extension SignInFlows {
                 try await sender.send(
                     Register(
                         request: RegisterRequest(
-                            auth: auth, username: username, password: password, initialDeviceDisplayName: deviceName,
+                            auth: auth, username: username, password: password.passphrase, initialDeviceDisplayName: deviceName,
                             inhibitLogin: false, refreshToken: true)),
                     scope: .anonymous(homeserver), options: options)
             }
@@ -86,22 +89,24 @@ private struct RegistrationEmailTokens: UIAEmailTokens {
     /// The registration's request options.
     let options: SendOptions
 
-    /// Requests the validation mail and returns its session ID.
-    func requestToken(address: String, clientSecret: String) async throws(NetworkFailure) -> String {
-        try await sender.send(
+    /// Requests the validation mail and returns the session it opened, `submit_url` included.
+    func requestToken(address: String, clientSecret: String) async throws(NetworkFailure) -> ThreePidValidation {
+        let answer = try await sender.send(
             RequestTokenToRegisterEmail(
                 request: RequestEmailValidation(clientSecret: clientSecret, email: address, sendAttempt: 1)),
             scope: .anonymous(homeserver), options: options
-        ).value.sid
+        ).value
+        return try ThreePidValidation(clientSecret: clientSecret, answer: answer)
     }
 }
 
-/// `POST /register/msisdn/requestToken` for the phone stage of registration, and the code's `submit_url`.
-private struct RegistrationPhoneTokens: UIAPhoneTokens {
+/// `POST /register/msisdn/requestToken` for the phone stage of registration, and the code's submission to the
+/// answer's `submit_url` through `ValidationTokens`, on the hosts the registration's server admits.
+struct RegistrationPhoneTokens: UIAPhoneTokens {
     /// The coordinator.
     let sender: any RequestSender
-    /// The homeserver being registered with.
-    let homeserver: HomeserverURL
+    /// The homeserver being registered with and the hosts its codes may go to.
+    let hosts: ValidationHosts
     /// The registration's request options.
     let options: SendOptions
 
@@ -113,20 +118,21 @@ private struct RegistrationPhoneTokens: UIAPhoneTokens {
             RequestTokenToRegisterMSISDN(
                 request: RequestMsisdnValidation(
                     clientSecret: clientSecret, country: number.country, phoneNumber: number.number, sendAttempt: sendAttempt)),
-            scope: .anonymous(homeserver), options: options
+            scope: .anonymous(hosts.homeserver), options: options
         ).value
     }
 
-    /// Posts the code at its `submit_url`, without an access token.
-    func submitCode(_ submission: SubmitValidationToken) async throws(NetworkFailure) -> Bool {
-        try await sender.send(submission, scope: .anonymous(homeserver), options: options).value.success
+    /// Submits the code at its `submit_url`, without an access token, once `hosts` admitted it.
+    func submitCode(_ code: ValidationCode, for validation: ThreePidValidation) async throws(NetworkFailure) -> TokenSubmission {
+        try await ValidationTokens(sender: sender, whenOffline: options.whenOffline)
+            .submit(token: code, for: validation, hosts: hosts, trace: options.trace)
     }
 }
 
 /// The email source of an operation whose flows have no email stage Fabric answers.
 private struct NoEmailStage: UIAEmailTokens {
     /// Refuses: the operation cannot validate an address.
-    func requestToken(address: String, clientSecret: String) async throws(NetworkFailure) -> String {
+    func requestToken(address: String, clientSecret: String) async throws(NetworkFailure) -> ThreePidValidation {
         throw .rejected(.threepidMediumNotSupported, status: 400)
     }
 }
