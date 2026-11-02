@@ -1,4 +1,4 @@
-internal import FabricCore
+package import FabricCore
 internal import Synchronization
 
 /// Runs work that may not react to cancellation (a `flock` wait on a dedicated thread, a startup step blocked on a
@@ -26,11 +26,21 @@ internal import Synchronization
 package enum AbandonableWork {
     /// Runs `work` as the tracked root `label` of the caller's activity and returns its value, or `.abandoned` as soon as
     /// the calling task is cancelled; a value the work returns after that goes to `disposeLate`.
+    ///
+    /// The work's root counts in `census`'s `tasks.abandoned` (backbone 6.4) from its start until it returns, whether
+    /// its value was taken or disposed of: a blocking call that never returns shows as one live root per abandoned wait.
     package static func run<Value: Sendable>(
-        _ label: String, _ work: @escaping @Sendable () async -> Value, disposingLate disposeLate: @escaping @Sendable (Value) -> Void
+        _ label: String, _ work: @escaping @Sendable () async -> Value, disposingLate disposeLate: @escaping @Sendable (Value) -> Void,
+        census: ResourceCensus = .standalone()
     ) async -> AbandonableOutcome<Value> {
         let handoff = AbandonableHandoff(disposeLate: disposeLate)
-        let task = Activity.current.root(label) { handoff.deliver(await work()) }
+        let roots = census.counter(CensusName("tasks.abandoned"))
+        roots.opened()
+        let task = Activity.current.root(label) {
+            let value = await work()
+            roots.closed()
+            handoff.deliver(value)
+        }
         return await withTaskCancellationHandler {
             await TrackedContinuation.wait { (resumer: TrackedResumer<AbandonableOutcome<Value>, Never>) in
                 handoff.park(resumer)

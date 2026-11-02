@@ -1,4 +1,4 @@
-internal import FabricCore
+package import FabricCore
 internal import FabricSQLite
 
 /// The checkpoint policy of an account store (backbone 5.2, DC 2.1, 16; attack R1-IC-13).
@@ -13,9 +13,13 @@ package struct WALCheckpointer: Sendable {
     private let store: StoreLocation
     /// The process's connection sizes.
     private let profile: ConnectionProfile
+    /// Where the checkpoint's connection counts (backbone 6.4).
+    private let census: ResourceCensus
 
-    /// A checkpointer for `store`.
-    package init(store: StoreLocation, profile: ConnectionProfile) {
+    /// A checkpointer for `store` whose connection counts in `census`: a composition passes its own, the default is a
+    /// census nobody reads.
+    package init(store: StoreLocation, profile: ConnectionProfile, census: ResourceCensus = .standalone()) {
+        self.census = census
         self.store = store
         self.profile = profile
     }
@@ -24,17 +28,18 @@ package struct WALCheckpointer: Sendable {
     package func truncate() async throws(StoreFailure) -> CheckpointOutcome {
         let store = store
         let profile = profile
+        let census = census
         let result = await DedicatedThread.run {
-            Result { () throws(StoreFailure) in try Self.truncateBlocking(store, profile: profile) }
+            Result { () throws(StoreFailure) in try Self.truncateBlocking(store, profile: profile, census: census) }
         }
         return try result.get()
     }
 
-    /// The blocking checkpoint.
-    private static func truncateBlocking(_ store: StoreLocation, profile: ConnectionProfile) throws(StoreFailure)
+    /// The blocking checkpoint, on a connection counted in `census`.
+    private static func truncateBlocking(_ store: StoreLocation, profile: ConnectionProfile, census: ResourceCensus) throws(StoreFailure)
         -> CheckpointOutcome
     {
-        let connection = try ConnectionOpener(kind: .accountStore, profile: profile)
+        let connection = try ConnectionOpener(kind: .accountStore, profile: profile, census: census)
             .open(store.paths.store, as: .checkpoint, mode: .existingOnly)
         defer { connection.close() }
         let rows: [CheckpointRow]

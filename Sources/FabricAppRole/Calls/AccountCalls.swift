@@ -64,7 +64,7 @@ package final class AccountCalls {
     /// Where call phase changes are reported.
     private let recording: any LaunchRecording
     /// Follows the registry.
-    private let tasks = ModelTasks()
+    private let tasks: ModelTasks
 
     /// The calls of `surface`'s account over `media`, showing their surfaces as `display` says, reporting phases to
     /// `recording`, taking call events from `start` on (`CallIntake.start(of:)`), placing calls only while
@@ -73,6 +73,7 @@ package final class AccountCalls {
         surface: AccountSurface, media: CallMediaParts, display: SurfaceDisplay, time: TimeSource, sender: any RequestSender,
         recording: any LaunchRecording, start: CallIntakeStart, capabilities: LiveCapabilities
     ) {
+        tasks = ModelTasks(census: surface.feed.census)
         user = surface.account.userId
         self.capabilities = capabilities
         screens = media.screens

@@ -34,6 +34,8 @@ final class ScriptedSyncServer: RequestSender {
     private let chunks = Mutex<[String: String]>([:])
     /// The chunk room of a room without its own answer.
     private let chunkFallback = Mutex<(@Sendable (String) -> String?)?>(nil)
+    /// The to-device events every bootstrap chunk response carries (none unless a test adds them).
+    private let chunkToDevice = Mutex<[String]>([])
     /// The bootstrap chunk requests received, in order.
     private let chunkRequests = Mutex<[ScriptedChunkRequest]>([])
     /// The `GET /joined_rooms` body, or none while that endpoint fails as a local fault.
@@ -126,6 +128,12 @@ final class ScriptedSyncServer: RequestSender {
     /// Answers rooms without their own chunk answer with `fallback`'s member.
     func answerOtherChunks(with fallback: @escaping @Sendable (String) -> String?) {
         chunkFallback.withLock { $0 = fallback }
+    }
+
+    /// Puts `events` (to-device events, each a JSON object) into every later bootstrap chunk response, as a server
+    /// that fills a chunk's to-device section would.
+    func answerChunks(withToDevice events: [String]) {
+        chunkToDevice.withLock { $0 = events }
     }
 
     /// Answers `GET /joined_rooms` with `rooms`.
@@ -246,7 +254,7 @@ final class ScriptedSyncServer: RequestSender {
         let own = chunks.withLock { $0 }
         let fallback = chunkFallback.withLock { $0 }
         let members = rooms.compactMap { room in own[room.rawValue] ?? fallback?(room.rawValue) }
-        return SyntheticSync.response(nextBatch: "chunk", joined: members)
+        return SyntheticSync.response(nextBatch: "chunk", joined: members, toDevice: chunkToDevice.withLock { $0 })
     }
 }
 

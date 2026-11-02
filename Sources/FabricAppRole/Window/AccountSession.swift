@@ -92,7 +92,7 @@ package final class AccountSession {
     /// Watches the timeline for an event a navigation asked for.
     private var eventWatch: EventShownWatch?
     /// Draft restores and selection writes.
-    private let tasks = ModelTasks()
+    private let tasks: ModelTasks
     /// Whether `startWatching()` ran.
     private var watching = false
 
@@ -100,6 +100,7 @@ package final class AccountSession {
     /// and health banner over the process's `context`. `capabilities` start from the surface's registry row and server
     /// facts, and are shared with `calls`, so the session keeps both on the row and the stored facts.
     package init(surface: AccountSurface, services: SessionServices, calls: AccountCalls, capabilities: LiveCapabilities, context: SessionContext) {
+        tasks = ModelTasks(census: surface.feed.census)
         self.surface = surface
         self.services = services
         self.calls = calls

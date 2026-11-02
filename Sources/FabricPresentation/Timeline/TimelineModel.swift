@@ -65,7 +65,7 @@ package final class TimelineModel: Observable {
     /// Observation bookkeeping.
     private let registrar = ObservationRegistrar()
     /// The listener, echo and pagination tasks.
-    private let tasks = ModelTasks()
+    private let tasks: ModelTasks
     /// What the window shows.
     private var storedContent = TimelineContent.loading
     /// The echo rows.
@@ -98,6 +98,7 @@ package final class TimelineModel: Observable {
 
     /// The timeline of `room` in `context`'s account, starting at `anchor`.
     package init(context: TimelineContext, room: RoomId, thread: ThreadSelection, anchor: TimelineAnchor = .liveEnd) {
+        tasks = ModelTasks(census: context.feed.census)
         account = context.account
         self.room = room
         self.thread = thread

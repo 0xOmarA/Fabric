@@ -31,7 +31,7 @@ package final class RoomListModel: Observable {
     /// Observation bookkeeping.
     private let registrar = ObservationRegistrar()
     /// The freshness listener.
-    private let tasks = ModelTasks()
+    private let tasks: ModelTasks
     /// What is shown.
     private var storedContent = RoomListContent.loading
     /// The freshness shown beside the list.
@@ -42,6 +42,7 @@ package final class RoomListModel: Observable {
         own: OwnDevice, reader: any SnapshotReading, feed: ChangeFeed, scheduler: any FrameScheduling, freshness board: FreshnessBoard,
         locale: Locale = .autoupdatingCurrent
     ) {
+        tasks = ModelTasks(census: feed.census)
         let account = own.account
         self.account = account
         self.board = board

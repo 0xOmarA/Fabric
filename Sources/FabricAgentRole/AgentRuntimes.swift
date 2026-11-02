@@ -75,10 +75,12 @@ package struct AgentRuntimes: AgentRuntimeFactory {
     package static func environment(of parts: AgentEpisodeParts, safetyPasses: any SafetyPassObserver) throws(AgentStartFailure) -> RuntimeEnvironment {
         let time = parts.options.time
         let credentials = CredentialStore(registry: parts.registry)
+        let census = ResourceCensus(activity: time.activity)
         let coordinator = RequestCoordinator(
             configuration: CoordinatorConfiguration(
                 accounts: RegistryEndpoints(registry: parts.registry), credentials: credentials,
-                transport: systemTransport(appVersion: parts.appVersion), time: time, receipts: time, spill: .accounts(parts.paths)))
+                transport: systemTransport(appVersion: parts.appVersion, census: census), time: time, receipts: time,
+                spill: .accounts(parts.paths), census: census))
         let board = HealthBoard()
         let idle = SystemInputIdle()
         return RuntimeEnvironment(
@@ -89,7 +91,7 @@ package struct AgentRuntimes: AgentRuntimeFactory {
             authorization: AuthorizationMonitor(presenter: parts.presenter, role: .headless, presence: idle, time: time, sink: board),
             board: board, attention: AttentionSource(idle: idle, time: time), time: time, build: parts.build,
             renderer: NotificationTextRenderer(resolver: .main), vocabulary: Self.vocabulary, temporary: .current,
-            deliveredList: .shared, probe: NoHolderProbe(), resources: ResourceCensus(activity: time.activity),
+            deliveredList: .shared, probe: NoHolderProbe(), resources: census,
             activity: ProcessActivityAssertions(),
             safetyPasses: safetyPasses, migrations: try migrations(for: parts.options.dataJob))
     }
