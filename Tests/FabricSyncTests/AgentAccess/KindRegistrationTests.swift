@@ -43,8 +43,9 @@ struct KindRegistrationTests {
 
     /// Every value has a preview naming the conversation or the person; each targeted membership value names its person
     /// and carries Fabric's line, own values carry none; a moderation state change carries a line; every kind is
-    /// registered once and each of its waits names what ends it.
-    @Test func everyRegisteredValueHasStatusSuccessAndPreview() throws {
+    /// registered once and each of its waits names what ends it. (Each value's status and success:
+    /// `AgentOperationStatusTests.everyRegisteredValueHasStatusSuccessAndPreview`.)
+    @Test func everyRegisteredValueHasItsPreviewWaitsAndReasons() throws {
         // Arrange
         let room = try RoomId("!room:fabric.test")
         let person = try UserId("@bob:fabric.test")
@@ -78,11 +79,11 @@ struct KindRegistrationTests {
         #expect(SendRoomEventCommand.cancelRule == .command(CancelOutgoingCommand.kind))
     }
 
-    /// Once an agent command's intent is gone (or its kind made none), every registered value reads its kind's success
-    /// from the kept payload: every `MembershipCommand` value (the engine deletes the intent only after observing the
-    /// membership), every state change, a read marker and a send's cancel; a new direct chat (its kind keeps its rows), a
-    /// send whose event the store does not hold and a withdrawal name nothing and read `unknown`.
-    @Test func everyRegisteredValueReadsItsSuccessOnceItsIntentIsGone() async throws {
+    /// A kept agent command with no intent of its ID ever deleted reads a success only for the kinds whose import is
+    /// their effect (a read marker with nothing to publish, a send's cancel); every membership value and every state
+    /// change always makes an intent of the command's ID, so with none they name nothing, as do a new direct chat (its kind
+    /// keeps its rows), a send whose event the store does not hold and a withdrawal.
+    @Test func keptPayloadWithNoIntentReadsASuccessOnlyWhereTheImportIsTheEffect() async throws {
         // Arrange
         let fixture = try SchemaFixture.fresh()
         let writer = try await fixture.writer()
@@ -116,14 +117,10 @@ struct KindRegistrationTests {
         }.value
 
         // Assert
-        let memberships = actions.map { action in
-            OperationLookup.found(.succeeded(RegisteredSuccess(kind: MembershipCommand.kind, success: MembershipSuccess(room: room, change: action))))
-        }
         #expect(
             statuses
-                == memberships + [
-                    .found(.succeeded(RegisteredSuccess(kind: SetStateCommand.kind, success: StateSuccess(room: room, eventType: topic.eventType, stateKey: topic.stateKey)))),
-                    .found(.succeeded(RegisteredSuccess(kind: MarkReadCommand.kind, success: RoomEventSuccess(room: room, event: event)))),
+                == Array(repeating: OperationLookup.unknown, count: actions.count) + [
+                    .unknown, .found(.succeeded(RegisteredSuccess(kind: MarkReadCommand.kind, success: RoomEventSuccess(room: room, event: event)))),
                     .found(.succeeded(RegisteredSuccess(kind: CancelOutgoingCommand.kind, success: RoomSuccess(room: room)))), .unknown, .unknown, .unknown,
                 ])
     }

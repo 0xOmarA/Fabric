@@ -12,7 +12,7 @@ import Testing
 /// kind's registered reading), and a withdrawal that drops its target before import whatever page either row is on.
 @Suite(.scratchDirectory) struct OperationStatusTests {
     /// A command in the inbox is `queued`; imported it is `running`; parked on user-interactive auth it needs the user
-    /// in the park's sheet; parked signed out it waits for sign-in; failed it carries the terminal reason; succeeded
+    /// in the park's sheet; parked signed out it waits for sign-in; failed with 403 it carries the kind's own reason for it; succeeded
     /// with its row kept it carries the kind's own success value; succeeded with its row deleted the kind's data still
     /// says so; a command nothing names is `unknown`.
     @Test func statusFollowsTheInboxTheIntentAndTheKind() async throws {
@@ -54,7 +54,7 @@ import Testing
                             wait: .forYouInFabric, sentence: "Fabric needs your password to finish this.", destination: .parkedIntent(commands[1].id),
                             answer: .parkSheet(.interactiveAuthRequired)))))
         #expect(statuses[1] == .found(.waiting(.forSignIn)))
-        #expect(statuses[2] == .found(.failed(.terminal(.rejected(forbidden)))))
+        #expect(statuses[2] == .found(.failed(.registered(SendCommand.failureReasons[0]))))
         #expect(statuses[3] == .found(.succeeded(RegisteredSuccess(kind: SendCommand.kind, success: ProbeSent(room: room)))))
         #expect(statuses[4] == .found(.succeeded(RegisteredSuccess(kind: SendCommand.kind, success: ProbeSent(room: room)))))
         #expect(unknown == .unknown)
@@ -86,6 +86,44 @@ import Testing
         #expect(
             statuses == [
                 .found(.succeeded(RegisteredSuccess(kind: SendCommand.kind, success: ProbeSent(room: room)))), .found(.running(.unmeasured)), .unknown,
+            ])
+    }
+
+    /// An agent command whose intent row the engine deletes without a success keeps its outcome: a pending one
+    /// cancelled reads `cancelled`, a failed one dismissed keeps its failure (the kind's own reason for a 403, the shared
+    /// reason otherwise), and a user's command cancelled the same way keeps nothing and reads `unknown`.
+    @Test func deletedCancelOrDismissalKeepsTheOutcome() async throws {
+        // Arrange
+        let rig = try await StatusRig.make()
+        let room = try TestRooms.r()
+        let origin = try StatusRig.agentOrigin()
+        let pending = try Command(SendCommand(room: room, body: "pending", txnId: .generate()), lane: .independent, origin: origin)
+        let refused = try Command(SendCommand(room: room, body: "refused", txnId: .generate()), lane: .independent, origin: origin)
+        let gaveUp = try Command(SendCommand(room: room, body: "gave up", txnId: .generate()), lane: .independent, origin: origin)
+        let users = try Command(SendCommand(room: room, body: "users", txnId: .generate()), lane: .independent, origin: .ui)
+        for command in [pending, refused, gaveUp, users] {
+            _ = try await rig.submitter.submit(command)
+        }
+        _ = try await rig.importer.importPending()
+        let forbidden = try ErrorCode("M_FORBIDDEN")
+        try await rig.change(refused.id) { header, txn throws(StoreFailure) in
+            try IntentWrites.fail(header, reason: .rejected(forbidden), kinds: rig.kinds, in: &txn)
+        }
+        try await rig.change(gaveUp.id) { header, txn throws(StoreFailure) in try IntentWrites.fail(header, reason: .gaveUp, kinds: rig.kinds, in: &txn) }
+        let control = IntentControl(kinds: rig.kinds)
+
+        // Act
+        for command in [pending, refused, gaveUp, users] {
+            try await rig.change(command.id) { header, txn throws(StoreFailure) in _ = try control.cancel(header.id, in: &txn) }
+        }
+        let statuses = try await [pending, refused, gaveUp, users].asyncMap { try await rig.status(of: $0.id) }
+        let rows = try await rig.owner.allIntents()
+
+        // Assert
+        #expect(rows.isEmpty)
+        #expect(
+            statuses == [
+                .found(.cancelled), .found(.failed(.registered(SendCommand.failureReasons[0]))), .found(.failed(.terminal(.gaveUp))), .unknown,
             ])
     }
 
@@ -320,12 +358,20 @@ extension SendCommand: RegisteredCommandPayload {
     static let submission = SubmissionRule.anyContext
     /// The agent submits it.
     static let consent = ConsentRule.agentSubmits
-    /// No reasons of its own.
-    static let failureReasons: [KindFailureReason] = []
+    /// The server's refusal.
+    static let failureReasons = [KindFailureReason(code: "not_permitted", retry: .final, sentence: "The server did not let you send this message.")]
     /// It waits for the network.
     static let waits = [RegisteredWait(reason: .forNetwork, bound: "the send's retry policy")]
     /// Before import only.
     static let cancelRule = CancelRule.beforeImportOnly
+
+    /// The server's 403 is `not_permitted`; any other reason is the shared one.
+    static func failure(of reason: TerminalReason, payload: SendCommand, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> FailureMeaning {
+        guard case .rejected(let code) = reason, code.rawValue == "M_FORBIDDEN" else {
+            return .shared
+        }
+        return .registered(failureReasons[0])
+    }
 
     /// A succeeded row's room, from its payload.
     static func reading(of intent: IntentHeader, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> KindReading<ProbeSent> {
@@ -344,8 +390,8 @@ extension SendCommand: RegisteredCommandPayload {
     }
 
     /// A delivered command whose row is gone succeeded in its payload's room.
-    static func reading(afterIntentOf command: CommandID, payload: SendCommand, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
-        -> FinishedReading<ProbeSent>
+    static func reading(afterIntentOf command: CommandID, payload: SendCommand, after: AfterIntent, in snapshot: borrowing ReadTransaction)
+        throws(StoreFailure) -> FinishedReading<ProbeSent>
     {
         guard ProbeSends.delivered.withLock({ $0.contains(command) }) else {
             return .notYetVisible

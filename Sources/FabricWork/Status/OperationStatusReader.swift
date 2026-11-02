@@ -11,7 +11,9 @@ internal import os
 /// |-------|--------|
 /// | an intent row | the kind's reading combined with the intent's state (below) |
 /// | a withdrawal marker | `cancelled` (withdrawn before import, `work.withdrawCommand`) |
-/// | the kind's own data for the payload `AgentCommands` kept, its intent gone | `succeeded`, or `running` while the effect is not visible yet |
+/// | the payload `AgentCommands` kept, its intent deleted after a cancel | `cancelled` |
+/// | the payload kept, its intent deleted after it failed (dismissed, discarded or superseded) | `failed` with the kind's meaning of the reason |
+/// | the payload kept, its intent deleted at success or never made | the kind's own data: `succeeded`, or `running` while the effect is not visible yet |
 /// | the inbox row | `queued` |
 /// | none of them | `unknown` (never submitted here, or long gone) |
 ///
@@ -122,24 +124,34 @@ package struct RegisteredKinds: Sendable {
         if try WithdrawnCommands.isWithdrawn(id, in: snapshot) {
             return .found(.cancelled)
         }
-        switch try finished(id, kind: kind, in: snapshot) {
+        guard let registration = byCommandKind[kind], case .found(let kept) = try AgentCommands.payload(of: id, in: snapshot), kept.kind == kind else {
+            return .unknown
+        }
+        let after: AfterIntent
+        switch kept.end {
+        case .cancelled: return .found(.cancelled)
+        case .failed(let reason): return .found(.failed(try registration.failure(of: reason, payload: kept.payload.root, in: snapshot)))
+        case .succeeded(let final): after = .succeeded(final)
+        case .noneRecorded: after = .noIntent
+        }
+        switch try registration.reading(afterIntentOf: id, payload: kept.payload.root, after: after, in: snapshot) {
         case .succeeded(let success): return .found(.succeeded(success.success))
         case .notYetVisible: return .found(.running(.unmeasured))
         case .unknown: return .unknown
         }
     }
 
-    /// The kind's reading of command `id` from its own data, over the payload `AgentCommands` kept at import; `unknown`
-    /// when no payload of `kind` was kept or the kind is not registered.
+    /// The kind's reading of command `id`, whose succeeded intent row is kept for display, from its own data over the
+    /// kept payload and the row's state; `unknown` when no payload of `kind` was kept or the kind is not registered.
     private func finished(_ id: CommandID, kind: CommandKindID, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
         -> FinishedReading<RegisteredSuccessValue>
     {
-        guard let registration = byCommandKind[kind], case .found(let stored, let payload) = try AgentCommands.payload(of: id, in: snapshot),
-            stored == kind
+        guard let registration = byCommandKind[kind], case .found(let kept) = try AgentCommands.payload(of: id, in: snapshot), kept.kind == kind,
+            let loaded = try IntentRecords.load(IntentID(id), in: snapshot), let final = try? FinalIntentState(loaded)
         else {
             return .unknown
         }
-        return try registration.reading(afterIntentOf: id, payload: payload.root, in: snapshot)
+        return try registration.reading(afterIntentOf: id, payload: kept.payload.root, after: .succeeded(final), in: snapshot)
     }
 
     /// The status of an imported command's intent.
@@ -152,10 +164,17 @@ package struct RegisteredKinds: Sendable {
             if case .failed(let reason) = reading {
                 return .failed(.registered(reason))
             }
-            switch header.terminalReason {
-            case .known(let reason): return .failed(.terminal(reason))
-            case .absent, .unreadable: return .failed(.terminal(.localFault))
+            let reason: TerminalReason =
+                switch header.terminalReason {
+                case .known(let reason): reason
+                case .absent, .unreadable: .localFault
+                }
+            guard let registration = byIntentKind[header.kind], case .found(let kept) = try AgentCommands.payload(of: command, in: snapshot),
+                kept.kind == registration.commandKind
+            else {
+                return .failed(.terminal(reason))
             }
+            return .failed(try registration.failure(of: reason, payload: kept.payload.root, in: snapshot))
         case .succeeded:
             if case .succeeded(let success) = reading {
                 return .succeeded(success.success)
@@ -234,8 +253,11 @@ protocol ErasedKindRegistration: Sendable {
     func reading(of intent: IntentHeader, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> KindReading<RegisteredSuccessValue>
     /// The kind's reading of command `payload` with no live intent row, its success erased; a payload that does not
     /// decode as the kind's reads `unknown`.
-    func reading(afterIntentOf command: CommandID, payload: JSONView, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
+    func reading(afterIntentOf command: CommandID, payload: JSONView, after: AfterIntent, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
         -> FinishedReading<RegisteredSuccessValue>
+    /// What a failed intent's terminal reason means for command `payload`; a payload that does not decode as the
+    /// kind's keeps the shared reason.
+    func failure(of reason: TerminalReason, payload: JSONView, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> KindFailure
     /// The preview of an imported command, read from its intent.
     func preview(of intent: IntentHeader, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> PreviewLookup
 }
@@ -283,19 +305,30 @@ struct TypedKindRegistration<Payload: RegisteredCommandPayload>: ErasedKindRegis
         }
     }
 
+    /// The kind's own reason for `reason`, else the shared one.
+    func failure(of reason: TerminalReason, payload: JSONView, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> KindFailure {
+        guard let decoded = try? Payload(json: payload) else {
+            return .terminal(reason)
+        }
+        switch try Payload.failure(of: reason, payload: decoded, in: snapshot) {
+        case .registered(let registered): return .registered(registered)
+        case .shared: return .terminal(reason)
+        }
+    }
+
     /// The payload's preview of its intent.
     func preview(of intent: IntentHeader, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> PreviewLookup {
         try Payload.preview(of: intent, in: snapshot)
     }
 
     /// The payload's reading after its intent, with its success registered.
-    func reading(afterIntentOf command: CommandID, payload: JSONView, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
+    func reading(afterIntentOf command: CommandID, payload: JSONView, after: AfterIntent, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
         -> FinishedReading<RegisteredSuccessValue>
     {
         guard let decoded = try? Payload(json: payload) else {
             return .unknown
         }
-        switch try Payload.reading(afterIntentOf: command, payload: decoded, in: snapshot) {
+        switch try Payload.reading(afterIntentOf: command, payload: decoded, after: after, in: snapshot) {
         case .succeeded(let success): return .succeeded(RegisteredSuccessValue(RegisteredSuccess(kind: Payload.kind, success: success)))
         case .notYetVisible: return .notYetVisible
         case .unknown: return .unknown

@@ -27,11 +27,18 @@ package protocol RegisteredCommandPayload: CommandPayload {
     static var cancelRule: CancelRule { get }
     /// The kind's reading of an imported command whose intent row exists, from committed data.
     static func reading(of intent: IntentHeader, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> KindReading<Success>
-    /// The kind's reading of an imported command `payload` with no live intent row (a success the engine deleted, DC
-    /// 5.1, or a kind whose import is its effect): the kind's own committed data for that payload says whether it
-    /// succeeded. `OperationStatusReader` passes the payload `AgentCommands` kept at import.
-    static func reading(afterIntentOf command: CommandID, payload: Self, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
-        -> FinishedReading<Success>
+    /// The kind's reading of an imported command `payload` with no live intent row, `after` a success the engine
+    /// deleted (DC 5.1) or with no intent of the command's ID ever deleted (a kind whose import is its effect): the
+    /// kind's own committed data for that payload says whether it succeeded. `OperationStatusReader` passes the payload
+    /// `AgentCommands` kept at import; a cancelled or failed intent's deletion is read from the kept end and never
+    /// reaches the kind.
+    static func reading(afterIntentOf command: CommandID, payload: Self, after: AfterIntent, in snapshot: borrowing ReadTransaction)
+        throws(StoreFailure) -> FinishedReading<Success>
+    /// What a failed intent's shared terminal reason means for command `payload`: one of the kind's `failureReasons`
+    /// (the server's 403 is `not_permitted`), read against committed data where the kind needs it, or the shared reason
+    /// itself. The reader asks it for a live failed row and for one deleted after it failed alike, so a dismissal keeps
+    /// the failure's meaning.
+    static func failure(of reason: TerminalReason, payload: Self, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> FailureMeaning
     /// The preview of an imported command, read back from its intent (the park and record sheets' "Requested by" block,
     /// agent access 4.7).
     static func preview(of intent: IntentHeader, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> PreviewLookup
@@ -43,6 +50,22 @@ package enum PreviewLookup: Sendable, Hashable {
     case preview(CommandPreview)
     /// The intent's payload does not carry what the preview shows (a kind whose intent rewrote it).
     case unavailable
+}
+
+/// Why an imported command has no live intent row of its ID.
+package enum AfterIntent: Sendable {
+    /// Its intent succeeded (and the engine deleted it, or kept it for display); its last state.
+    case succeeded(FinalIntentState)
+    /// No intent of its ID was deleted: the kind's import was its effect, or it made none.
+    case noIntent
+}
+
+/// What a terminal reason means for a kind.
+package enum FailureMeaning: Sendable, Hashable {
+    /// One of the kind's registered reasons.
+    case registered(KindFailureReason)
+    /// The shared reason, as it is.
+    case shared
 }
 
 /// What a kind's own data says about an imported command whose intent row is gone.

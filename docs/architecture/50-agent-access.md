@@ -2891,11 +2891,11 @@ kind's package:
 |------|---------------|-----------|
 | `sync.sendRoomEvent` | `OutgoingRows.record(of:)` reaches `sent(EventId)`; cancels with `sync.cancelOutgoing` while queued or waiting | `{room, event}` |
 | `sync.membership`, own values (`.join`, `.leave`, `.knock`, `.forget`) | `RoomFacts.ownMembership` reaches `joined`, `left`, `knocked`, or the room is forgotten | `{room, person: the user, membership}` |
-| `sync.membership`, values that target another person (`.invite`, `.kick`, `.ban`, `.unban`) | that person's `m.room.member` in the room's state reaches `invite`, `leave` (kicked by the user), `ban` or `leave` (unbanned); failure reasons `not_permitted` (the server's 403) and `person_not_in_conversation`; preview "Person" and "Change" rows | `{room, person, membership}` |
-| `sync.setState` | the event is in the room's state | `{room, key, event}` |
+| `sync.membership`, values that target another person (`.invite`, `.kick`, `.ban`, `.unban`) | that person's `m.room.member` in the room's state reaches `invite`, `leave` (kicked by the user), `ban` or `leave` (unbanned); failure reasons `not_permitted` (the server's 403) and `person_not_in_conversation` (a 403 kick of someone the store does not show joined, invited or knocking: the spec gives both the same code); preview "Person" and "Change" rows | `{room, person, membership}` |
+| `sync.setState` | the room's state at the key holds the event the server returned; once the engine deleted the succeeded intent, the event its last state recorded (CR-W12-93) | `{room, type, key, event}` |
 | `sync.openDM` (version 2) | `RoomCreations.room(of:)` names the room, then the first message, if any, is sent | `{room, event?}` |
 | the display-name profile edit | the intent succeeds | `{display_name}` |
-| `sync.markRead` | the marker is stored (and sent, for a member) | `{room, event}` |
+| `sync.markRead` | the marker is stored and, for a member, its publishing intent (which takes the command's ID) succeeded; with no publishing intent of its own (nothing to publish, or one already live for the marker) stored is enough | `{room, event}` |
 | `sync.fillHistory` | the fill's pages are placed | `{room}` |
 | `sync.dismissInvite` | the invitation is dropped from the user's list | `{room}` |
 
