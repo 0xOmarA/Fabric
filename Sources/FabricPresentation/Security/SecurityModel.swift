@@ -7,12 +7,15 @@ internal import FabricSync
 internal import Observation
 
 /// The security pane and the identity banner (ES 1.8.11; EI 5.2 "UI models"): this device's identity state as EI's
-/// trust graph evaluates it, whether recovery is set up, and the open verification flows, read in one snapshot and
-/// rebuilt on trust, backup and account-data commits.
+/// trust graph evaluates it, whether secret storage exists, the account's key storage as the configuration verdict judges
+/// it, and the open verification flows, read in one snapshot and rebuilt on trust, backup and account-data commits.
 ///
-/// Nothing here decides trust: `TrustReader` and `VerificationFlowReader` answer, and the model only shows their
-/// answers. Secret storage counts as configured when the default-key pointer names a key whose description is
-/// stored; before the first sync batch it is `notLoaded`, so no prompt appears while data is missing (EI 1.28).
+/// Nothing here decides trust: `TrustReader`, `CryptoConfigurationVerdict` and `VerificationFlowReader` answer, and the
+/// model only shows their answers. Secret storage counts as configured when the default-key pointer names a key whose
+/// description is stored; before the first sync batch it is `notLoaded`, so no prompt appears while data is missing
+/// (EI 1.28). Whether recovery is fully set up is the verdict's to say (EI 1.26: "the UI's key storage state and every
+/// repair action come from this verdict"): a pointer whose key holds neither the cross-signing keys nor the backup key
+/// is configured secret storage that needs a repair, never "set up".
 ///
 /// ```swift
 /// let security = SecurityModel(device: own, reader: pool, feed: feed, scheduler: scheduler)
@@ -81,12 +84,18 @@ nonisolated package struct SecurityDefinition: LiveQueryDefinition {
         ChangeMatch.touches(changes, kinds: interest)
     }
 
-    /// The identity state, the recovery state and the flows, in one snapshot.
+    /// The identity state, the recovery state, the key-storage verdict and the flows, in one snapshot.
     package func read(_ parameters: SecurityParameters, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> SecurityOverview {
         let recovery = try Self.secretStorage(in: snapshot)
+        let load: SecretStorageLoad =
+            switch recovery {
+            case .notLoaded: .notLoaded
+            case .loaded: .loaded
+            }
+        let configuration = try AccountCryptoConfiguration.read(for: device, secretStorage: load, in: snapshot)
         return SecurityOverview(
             identity: try TrustReader(device: device).ownIdentity(secretStorage: recovery, in: snapshot), recovery: recovery,
-            flows: try VerificationFlowReader(device: device).flows(in: snapshot))
+            keyStorage: CryptoConfigurationVerdict.judge(configuration), flows: try VerificationFlowReader(device: device).flows(in: snapshot))
     }
 
     /// The overview as read; there is nothing to diff.
@@ -120,10 +129,34 @@ nonisolated package struct SecurityParameters: Sendable, Equatable {
 nonisolated package struct SecurityOverview: Sendable, Equatable {
     /// This device's identity state (EI 1.23).
     package let identity: OwnIdentityState
-    /// Whether recovery is set up.
+    /// Whether secret storage exists: the default key names a stored description (the input of the identity state and of
+    /// the pane's set-up or change buttons). It says nothing about what the storage holds; `keyStorage` does.
     package let recovery: SecretStorageState
+    /// The account's key storage as the configuration verdict judges it (EI 1.26), with its one repair (`repair`), which
+    /// the pane offers as a security action (`SecurityRepairOffer`).
+    package let keyStorage: CryptoConfigurationVerdict
     /// The open and recent verification flows.
     package let flows: [FlowSummary]
+
+    /// An overview from its parts.
+    package init(identity: OwnIdentityState, recovery: SecretStorageState, keyStorage: CryptoConfigurationVerdict, flows: [FlowSummary]) {
+        self.identity = identity
+        self.recovery = recovery
+        self.keyStorage = keyStorage
+        self.flows = flows
+    }
+
+    /// Whether recovery is fully set up: the verdict finds nothing to repair (`consistent`, or backup turned off by the
+    /// user). Only then may the pane say so.
+    package var isRecoveryFullySetUp: Bool {
+        switch keyStorage {
+        case .consistent, .backupDisabledByPreference: true
+        case .loading, .noSecretStorage, .secretEncryptedWithNonDefaultKey, .crossSigningMissingFromSecretStorage, .backupKeyMissingFromSecretStorage,
+            .backupKeyMismatchesBackupVersion, .publicKeysNotPublished, .privateKeysMismatchPublished, .secretAlsoEncryptedUnderOtherKeys,
+            .backupUntrusted:
+            false
+        }
+    }
 }
 
 /// What the security pane shows.

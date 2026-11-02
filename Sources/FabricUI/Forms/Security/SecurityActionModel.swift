@@ -105,8 +105,9 @@ package final class SecurityActionModel: StateModel<SecurityActionState> {
         }
         switch action {
         case .resetBackup: run(action, consent: DestructiveConsent(confirming: .keyBackup(account)))
-        case .setUpRecovery, .changeRecoveryKey, .enterRecovery, .bootstrapCrossSigning, .resetIdentity, .enableBackup, .exportKeys, .importKeys,
-            .startVerification, .withdrawVerification, .acknowledgeIdentityChange:
+        case .removeOtherCopies: run(action, consent: DestructiveConsent(confirming: .secretStorageCopies(account)))
+        case .setUpRecovery, .changeRecoveryKey, .enterRecovery, .bootstrapCrossSigning, .resetIdentity, .enableBackup, .disableBackup, .exportKeys,
+            .importKeys, .startVerification, .withdrawVerification, .acknowledgeIdentityChange, .storeHeldSecrets, .reencryptUnderDefault:
             run(action, consent: nil)
         }
     }
