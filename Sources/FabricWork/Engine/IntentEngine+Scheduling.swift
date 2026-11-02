@@ -31,7 +31,7 @@ extension IntentEngine {
         let touched = EngineSnapshotReader.touched(snapshot.watches, by: pendingChanges)
         pendingChanges = DirtySet()
         let schedule = LaneSchedule(snapshot)
-        var slots = SlotUsage(tracking.values)
+        var slots = SlotUsage(tracking.values, counting: &statistics)
         for header in snapshot.headers {
             guard case .known(let registered, let placement) = kinds.compatibility(of: header) else {
                 continue
@@ -67,11 +67,13 @@ extension IntentEngine {
             }
         }
         seen.formUnion(live)
+        statistics.visited(trackingEntries: tracking.count)
         let busy = checking.union(controlled).union(
             tracking.compactMap { id, entry in
                 guard case .running = entry.activity else { return nil }
                 return id
             })
+        statistics.visited(trackingEntries: tracking.count)
         for id in tracking.keys.filter({ !live.contains($0) && !busy.contains($0) }) {
             tracking[id] = nil
         }

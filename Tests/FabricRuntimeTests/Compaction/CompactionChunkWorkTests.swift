@@ -16,24 +16,30 @@ struct CompactionChunkWorkTests {
     static let eventsPerChunk = 4
     /// Rows deleted or rewritten per chunk at most.
     static let rowsPerChunk = 8
+    /// The newest events the eviction keeps.
+    static let kept = 4
 
-    /// A room of 34 read messages evicted down to its newest 10 beside a forgotten room of 12 messages, with a 1-byte
+    /// A room of 16 read messages evicted down to its newest 4 beside a forgotten room of 12 messages, with a 1-byte
     /// budget and chunks of at most 4 events and 8 rows (production's 200 and 500 scaled down, so the run of the
     /// bench's 5,600-message room becomes one of a few dozen rows): the run takes at least 8 chunk transactions, no
-    /// chunk reports more than 8 rows, the room keeps its newest 10 messages and the forgotten room none.
+    /// chunk reports more than 8 rows, the room keeps its newest 4 messages and the forgotten room none. The 12 older
+    /// messages arrive in pages of 4, so the eviction takes a page per chunk (3 chunks) and the forgotten room's rows
+    /// take several chunks of their own; the newest 4 and the forgotten room's messages arrive in one batch each, so the
+    /// store takes 10 commits before the run.
     @Test func everyCompactionChunkHandlesAtMostThePolicysRows() async throws {
         // Arrange
-        let store = try await CompactionStore.make(spacing: CompactionStore.spacing(2))
+        let store = try await CompactionStore.make(spacing: CompactionStore.spacing(Int64(Self.eventsPerChunk)))
         let history = try RoomId("!history:example.org")
         let forgotten = try RoomId("!history-gone:example.org")
         try await store.join(history)
         try await store.join(forgotten)
-        let events = try await store.history(34, prefix: "h", in: history)
-        try await store.history(12, prefix: "g", in: forgotten)
-        try await store.read(upTo: events[33], in: history)
+        try await store.history(12, prefix: "h", in: history)
+        let newest = try await store.history(Self.kept, prefix: "k", in: history, batch: Self.kept)
+        try await store.history(12, prefix: "g", in: forgotten, batch: 12)
+        try await store.read(upTo: newest[Self.kept - 1], in: history)
         try await store.endGapWork()
         try await store.forget(forgotten)
-        let job = store.job(policy: CompactionStore.policy(kept: 10, eventsPerChunk: Self.eventsPerChunk, rowsPerChunk: Self.rowsPerChunk))
+        let job = store.job(policy: CompactionStore.policy(kept: Self.kept, eventsPerChunk: Self.eventsPerChunk, rowsPerChunk: Self.rowsPerChunk))
 
         // Act
         let chunks = try await store.drainMeasuring(job)
@@ -45,7 +51,7 @@ struct CompactionChunkWorkTests {
         #expect(chunks.count >= 8, "\(reported)")
         #expect(reported.allSatisfy { $0 <= Self.rowsPerChunk }, "\(reported)")
         #expect(chunks.contains { $0.forgotten == .roomWaiting && $0.processedRows > 0 }, "\(chunks)")
-        #expect(kept == 10)
+        #expect(kept == Int64(Self.kept))
         #expect(left == 0)
         await store.release()
     }

@@ -105,13 +105,18 @@ struct SlotUsage: Sendable, Equatable {
     /// Slots held in every pool together.
     private(set) var total = 0
 
-    /// The slots the running plans in `tracking` hold.
-    init<Entries: Sequence<IntentTracking>>(_ tracking: Entries) {
+    /// The slots the running plans in `tracking` hold, counting the entries it visited in `statistics`: the only way
+    /// to count the slots in use is a counted pass, so a reconcile that recounted them for each due intent shows as
+    /// visits quadratic in the queue (backbone 9.1).
+    init<Entries: Sequence<IntentTracking>>(_ tracking: Entries, counting statistics: inout EngineLoopStatistics) {
+        var visited = 0
         for entry in tracking {
+            visited &+= 1
             if case .running(.remote(let pool)) = entry.activity {
                 claim(pool)
             }
         }
+        statistics.visited(trackingEntries: visited)
     }
 
     /// Slots held in `pool`.
@@ -158,6 +163,12 @@ package struct EngineLoopStatistics: Sendable, Equatable {
     package private(set) var snapshotSteps: Int64 = 0
     /// Plans started in child tasks: steps, read-backs and observation deadlines (observation checks excluded).
     package private(set) var plansStarted = 0
+    /// Entries of the in-memory tracking table the reconciles' passes visited, summed: the busy scan and the
+    /// forgetting of rows no longer live (`absorbSnapshot`) and the count of the slots in use (`SlotUsage`). With
+    /// `rowsRead`, the in-memory work of admission, which SQLite steps do not see: each pass visits each entry once
+    /// per reconcile, so the visits stay within a small multiple of the rows read (backbone 9.1; docs/TESTING.md
+    /// rule 4). It decides nothing.
+    package private(set) var trackingVisits = 0
 
     /// Nothing done yet.
     init() {}
@@ -182,6 +193,11 @@ package struct EngineLoopStatistics: Sendable, Equatable {
     /// Counts one plan started.
     mutating func started() {
         plansStarted += 1
+    }
+
+    /// Counts `count` entries of the tracking table one pass visited.
+    mutating func visited(trackingEntries count: Int) {
+        trackingVisits &+= count
     }
 }
 

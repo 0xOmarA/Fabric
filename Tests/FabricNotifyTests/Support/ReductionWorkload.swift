@@ -31,12 +31,12 @@ enum ReductionWorkload {
     }
 
     /// One segment that marks every room's trust (a device-list change of a member every room shares) and moves the
-    /// user's read receipt in the first room to its `covered`-th message; returns the SQLite steps of its projections
-    /// and the open-candidate rows the ledger's per-room steps read in it.
+    /// user's read receipt in the first room to its `covered`-th message; returns the SQLite steps and statement runs of
+    /// its projections and the open-candidate rows the ledger's per-room steps read in it.
     static func markEveryRoom(_ roomIds: [RoomId], coveringInFirstRoom covered: Int, in fixture: LedgerFixture) async throws -> ReductionWork {
         let receiptAt = try EventId(eventId(roomIds[0], covered - 1))
         let readsBefore = fixture.ledger.memory.candidateRowsRead
-        let steps = try await fixture.write(LedgerOrigins.live(since: "s2")) { txn throws(StoreFailure) in
+        let work = try await fixture.write(LedgerOrigins.live(since: "s2")) { txn throws(StoreFailure) in
             for room in roomIds {
                 let nid = try txn.intern(room)
                 try txn.execute(TestMemberCountWrite.present, Parameters(nid, Int64(3)), effect: .changes([.trust: [.room(room)]]))
@@ -47,10 +47,13 @@ enum ReductionWorkload {
                 throw .constraint(ConstraintName(kind: .storeInvariant, detail: "receipt at an unplaced event"))
             }
             try txn.execute(TestReceiptWrite.unthreaded, Parameters(first, user, reference.nid, key), effect: .changes([.receipts: [.room(roomIds[0])]]))
+            let statementsBefore = txn.connectionExecutedStatements
             try txn.runProjections(Set(ProjectionStage.allCases), restrictedTo: .everything)
-            return txn.projectionSteps
+            return ProjectionWork(steps: txn.projectionSteps, statements: txn.connectionExecutedStatements - statementsBefore)
         }
-        return ReductionWork(projectionSteps: steps, candidateRowsRead: fixture.ledger.memory.candidateRowsRead - readsBefore)
+        return ReductionWork(
+            projectionSteps: work.steps, projectionStatements: work.statements,
+            candidateRowsRead: fixture.ledger.memory.candidateRowsRead - readsBefore)
     }
 
     /// How the candidates of every room stand.
@@ -75,10 +78,21 @@ enum ReductionWorkload {
     }
 }
 
+/// What the projection pass of the marking segment ran, read inside its transaction.
+private struct ProjectionWork: Sendable {
+    /// The SQLite steps of the projections' statements (`WriteTransaction.projectionSteps`).
+    let steps: Int64
+    /// The statement runs the writer connection started during the pass (`WriteTransaction.connectionExecutedStatements`).
+    let statements: Int64
+}
+
 /// What the marking segment cost.
 struct ReductionWork: Sendable, Equatable {
     /// The SQLite steps of its projections.
     let projectionSteps: Int64
+    /// The statement runs of its projection pass: every room's reductions run a fixed set of statements for the
+    /// room, so a statement per candidate (a second read of each candidate's stored event) adds one per candidate.
+    let projectionStatements: Int64
     /// The open-candidate rows the ledger's per-room steps read (`LedgerMemory.candidateRowsRead`).
     let candidateRowsRead: Int64
 }
