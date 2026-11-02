@@ -59,7 +59,7 @@ package enum GalleryRenderer {
     /// `sheet` laid out and drawn in `appearance`, in memory: its sidecar and its bitmap, nothing encoded or written.
     package static func draw(_ sheet: GallerySheet, appearance: DesignAppearance) throws(GalleryRenderError) -> GalleryDrawing {
         try withSheet(sheet, appearance: appearance) { placed throws(GalleryRenderError) in
-            GalleryDrawing(sheet: sheet, appearance: appearance, sidecar: placed.sidecar, bitmap: try bitmap(of: placed.view))
+            GalleryDrawing(sheet: sheet, appearance: appearance, sidecar: placed.sidecar, bitmap: try bitmap(of: placed.view), bezels: placed.bezels)
         }
     }
 
@@ -108,9 +108,11 @@ package enum GalleryRenderer {
         return GalleryBandDrawing(sheet: sheet, appearance: appearance, sidecar: placed.sidecar, band: band, region: region, bitmap: try bitmap(of: placed.view, in: region))
     }
 
-    /// Encodes `drawing` as a PNG and writes it with its sidecar under `folder/gallery/`.
+    /// Encodes `drawing`'s critic pass (its plain pass with the tinted push buttons painted, `OffscreenTints`) as a PNG
+    /// and writes it with its sidecar under `folder/gallery/`.
     package static func write(_ drawing: GalleryDrawing, into folder: URL) throws(GalleryRenderError) -> GalleryRender {
-        guard let data = drawing.bitmap.representation(using: .png, properties: [:]) else {
+        let critic = try OffscreenTints.criticPass(of: drawing.bitmap, painting: drawing.bezels)
+        guard let data = critic.representation(using: .png, properties: [:]) else {
             throw .bitmap
         }
         let directory = folder.appending(path: "gallery", directoryHint: .isDirectory)
@@ -125,7 +127,7 @@ package enum GalleryRenderer {
         } catch {
             throw .write(png.path(percentEncoded: false), String(describing: error))
         }
-        return GalleryRender(sheet: drawing.sheet, appearance: drawing.appearance, png: png, sidecarURL: sidecarURL, sidecar: drawing.sidecar, bitmap: drawing.bitmap)
+        return GalleryRender(sheet: drawing.sheet, appearance: drawing.appearance, png: png, sidecarURL: sidecarURL, sidecar: drawing.sidecar, bitmap: critic)
     }
 
     /// Lays `sheet` out in `appearance` in a borderless window that is never ordered in, made ready for caching
@@ -184,7 +186,7 @@ package enum GalleryRenderer {
             size: GallerySidecar.Size(layout.size), cells: zip(cells, layout.cellFrames).map { cell, frame in
                 GallerySidecar.Cell(state: cell.state, frame: GallerySidecar.Frame(frame), views: GallerySidecar.views(in: cell.view, root: sheetView, appearance: appearance))
             })
-        return try body(PlacedSheet(view: sheetView, sidecar: sidecar))
+        return try body(PlacedSheet(view: sheetView, sidecar: sidecar, bezels: OffscreenTints.bezels(in: sheetView)))
     }
 
     /// `view` drawn into a new bitmap of `scale` pixels per point in sRGB, starting transparent, with AppKit's labels
@@ -239,6 +241,8 @@ private struct PlacedSheet {
     let view: NSView
     /// What the sheet holds, as a render records it.
     let sidecar: GallerySidecar
+    /// The tinted push buttons the critic pass paints.
+    let bezels: [TintedBezel]
 }
 
 /// One sheet drawn in memory: what `GalleryRenderer.write(_:into:)` encodes, and what render tests read without
@@ -251,8 +255,10 @@ package struct GalleryDrawing {
     package let appearance: DesignAppearance
     /// The sheet's sidecar.
     package let sidecar: GallerySidecar
-    /// The drawn sRGB bitmap, `GalleryRenderer.scale` pixels per point.
+    /// The plain pass: what AppKit drew, in sRGB, `GalleryRenderer.scale` pixels per point.
     package let bitmap: NSBitmapImageRep
+    /// The tinted push buttons the critic pass paints over the plain pass when the drawing is written.
+    package let bezels: [TintedBezel]
 
     /// The file name both files share, without extension: `<sheet>.<light|dark>.<standard|high>.<width>x<height>`.
     package var fileName: String {
@@ -353,7 +359,7 @@ package struct GalleryRender {
     package let sidecarURL: URL
     /// The sidecar's content.
     package let sidecar: GallerySidecar
-    /// The rendered sRGB bitmap.
+    /// The written sRGB bitmap: the critic pass.
     package let bitmap: NSBitmapImageRep
 }
 

@@ -2814,7 +2814,7 @@ server composites appears in them (API §5).
 | Cards, rims, edges, rows, all content | exact; nothing Fabric draws is vibrant. Card layer shadows do not draw (R9): an artefact of every render, and the sidecar records the separation | the shadow |
 | Fabric's `NSGlassEffectView`s | the system's opaque fallback (near-white in light, near-black in dark, with a hairline). Shape, radius, frame and content are right; `OffscreenGlass` draws label roles at full opacity | translucency, refraction, the light and dark flip, merging, the interactive response, clear glass, the glass setting |
 | Glass `NSButton`s and toolbar items | the symbol only; renders paint the platters by 5.4's two-pass emulation | the real platters |
-| Tints (Send, the bars, the in-call item, End) | not visible on the control; the sidecar records `tintProminence` and the bezel colour's role | the real tint and the contrast of glyphs and titles on it, `GlassScreenCheck` item 9 |
+| Tints (Send, the bars, the in-call item, End; push buttons tinted through `bezelColor`, such as the full page's `primaryGreen` button) | not visible on the control (an offscreen window is never key, so a tinted push button draws grey); the sidecar records `tintProminence` and the bezel colour's role, and the critic pass paints the tint (5.4, CR-W14-54) | the real tint and the contrast of glyphs and titles on it, `GlassScreenCheck` item 9 |
 | Soft and automatic scroll edges | blank the whole pane; renders force `.hard` and hide the `NSScrollPocket` decoration | the real edge |
 | The system sidebar material | hidden by the wash in both | the seam check, `GlassScreenCheck` item 2 |
 | Menus, popovers, menu-style panels | menus cannot render and are checked by reading the `NSMenu`; popover and panel content views render alone | the real presentation |
@@ -3283,8 +3283,10 @@ label colours only (2.9.7 rule 7).
   at 60 percent under Reduce Motion (2.10).
 - Inactive window: marks stay as they are (3.0); on the selected row they follow `listSelectedInactiveText`.
 - Accessibility: marks are not elements. Their meaning is in the label of the row [C34] or tile [C31].
-- API: `CountPillView` (`count`, `isMention`, `style`: `.list`, `.listSelected`, `.rail`, `.iconOnly`),
-  `UnreadDotView` (`.filled`, `.hollow`, `.invitation`), `PresenceMarkView` (`.online`, `.away`; it asks its
+- API: `CountPillView` (`count`, `isMention`, `style`: `.list(row)`, `.rail`, `.iconOnly(row)`), `UnreadDotView`
+  (`.list(dot, on: row)` for the unread, hollow, invitation and icon-only dots, `.rail`, `.tab`), where the row
+  (`MarkRow`: unselected, selected, selected in a window that is not key) picks the selected pair and a dot keeps its
+  shape and size on every row (CR-W14-54), `PresenceMarkView` (`.online`, `.away`; it asks its
   `AvatarView` for the cut-out), `TypingDotsView`, `CountFormat`.
 - Checks: `countFormatCapsAt99` (en_US, de_DE, ar_EG: 1, 9, 10, 99, 100, 5,000); `countPillShowsHighlightsWithAt`
   (3.4.4's rule over notification and highlight counts and marked unread); `markGeometryMatchesSpec` (pills with
@@ -19079,7 +19081,9 @@ Known render artefacts. The critic is given this list and never fails a render f
   own rect only, then tinted, rimmed and shadowed) and its content drawn again on top. Toolbar platters are painted
   with the dark look in both modes and their glyphs recoloured to the dark look's label role. A tinted control (Send,
   a bar's forward action, the in-call item, End) is painted with its bezel colour's role at the primary prominence
-  from the sidecar. The emulation is for the critic only; the critic never judges translucency, refraction, tint
+  from the sidecar. A push button tinted through `bezelColor` (the full page's `primaryGreen` button, [D44]) draws
+  grey offscreen, since the window is never key; the critic pass paints its bezel (a capsule at its alignment
+  rectangle) in the role's colour with the title in `onPrimary` (`OffscreenTints`, CR-W14-54). The emulation is for the critic only; the critic never judges translucency, refraction, tint
   strength or vibrancy from it.
 - No vibrancy on glass: label roles on glass resolve at their alpha. `OffscreenGlass` makes every label role inside an
   `NSGlassEffectView` opaque just before caching.

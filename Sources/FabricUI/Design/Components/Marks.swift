@@ -1,19 +1,39 @@
 package import AppKit
 internal import FabricPresentation
 
+/// The row a list mark is drawn on (C29): marks keep their list colours on the pane and the hover pill; on the
+/// selected row every mark in a list colour takes the selected pair, and while the window is not key the receded
+/// pair (`listSelectedInactiveText`).
+nonisolated package enum MarkRow: Sendable, Hashable, CaseIterable {
+    /// The pane or the hover pill: the mark's own list roles.
+    case unselected
+    /// The selected row of the key window.
+    case selected
+    /// The selected row of a window that is not key.
+    case selectedInactive
+}
+
 /// Where a count pill sits, which picks its roles and size (DESIGN.md C29).
 nonisolated package enum CountPillStyle: Sendable, Hashable, CaseIterable {
-    /// A list row's count slot: `listCountPill` with `listCountText`.
-    case list
-    /// On the selected row: inverted, the fill `listSelectedText` and the digits `listSelected`.
-    case listSelected
-    /// On the selected row while the window is not key: the fill `listSelectedInactiveText` and the digits the
-    /// pane's opaque wash, so the pill stays legible on the receded pill (C29).
-    case listSelectedInactive
+    /// A list row's count slot: `listCountPill` with `listCountText`; on the selected row inverted, the fill
+    /// `listSelectedText` and the digits `listSelected`; on the selected row of a window that is not key, the fill
+    /// `listSelectedInactiveText` and the digits the pane's opaque wash, so the pill stays legible on the receded pill.
+    case list(MarkRow)
     /// A rail tile's top trailing corner: `railBadge` with `railBadgeText`, 17 pt.
     case rail
-    /// An icon-only row: a 14 pt pill holding `at` 9 pt Bold.
-    case iconOnly
+    /// An icon-only row: a 14 pt pill holding `at` 9 pt Bold, in the list pill's roles for its row.
+    case iconOnly(MarkRow)
+
+    /// Every style, each list style on each row.
+    package static let allCases: [CountPillStyle] = MarkRow.allCases.map(CountPillStyle.list) + [.rail] + MarkRow.allCases.map(CountPillStyle.iconOnly)
+
+    /// Whether the pill is an icon-only row's mark.
+    package var isIconOnly: Bool {
+        if case .iconOnly = self {
+            return true
+        }
+        return false
+    }
 }
 
 /// A count or mention pill (C29): a capsule at least as wide as it is tall, the count in tabular Bold digits, a mention
@@ -62,7 +82,7 @@ package final class CountPillView: NSView {
     /// The pill's height (2.5: 18 pt list at medium, 17 pt rail, 14 pt icon-only).
     package var height: CGFloat {
         switch style {
-        case .list, .listSelected, .listSelectedInactive: FabricMetric.listCountPillHeight(listSize)
+        case .list: FabricMetric.listCountPillHeight(listSize)
         case .rail: MetricToken.railBadge.numbers[0]
         case .iconOnly: 14
         }
@@ -71,7 +91,7 @@ package final class CountPillView: NSView {
     /// The side padding (2.5: 5.5 pt list, 5 pt rail).
     package var padding: CGFloat {
         switch style {
-        case .list, .listSelected, .listSelectedInactive: FabricMetric.listCountPillPadding
+        case .list: FabricMetric.listCountPillPadding
         case .rail: MetricToken.railBadge.numbers[2]
         case .iconOnly: 2.5
         }
@@ -80,7 +100,7 @@ package final class CountPillView: NSView {
     /// The digits' font.
     private var font: NSFont {
         switch style {
-        case .list, .listSelected, .listSelectedInactive: FabricFont.font(.listCount, list: listSize)
+        case .list: FabricFont.font(.listCount, list: listSize)
         case .rail: FabricFont.font(.railBadge)
         case .iconOnly: FabricFont.font(size: 9, weight: .bold, design: .monospacedDigits)
         }
@@ -88,7 +108,7 @@ package final class CountPillView: NSView {
 
     /// The `at` symbol's use (2.8: 10 bold in count pills, 9 bold in icon-only marks).
     private var atSymbol: SymbolUse {
-        SymbolUse(.at, style == .iconOnly ? 9 : 10, .bold)
+        SymbolUse(.at, style.isIconOnly ? 9 : 10, .bold)
     }
 
     /// The gap between `at` and the count.
@@ -99,7 +119,7 @@ package final class CountPillView: NSView {
         self.count = count
         self.isMention = isMention
         label.font = font
-        label.stringValue = style == .iconOnly ? "" : (CountFormat.badge(count, locale: locale) ?? "")
+        label.stringValue = style.isIconOnly ? "" : (CountFormat.badge(count, locale: locale) ?? "")
         label.isHidden = label.stringValue.isEmpty
         at.image = isMention ? FabricSymbol.image(atSymbol) : nil
         at.isHidden = !isMention
@@ -111,7 +131,7 @@ package final class CountPillView: NSView {
     /// The pill's natural size: at least as wide as it is tall, a circle for one digit alone, otherwise the side
     /// padding, the `at` glyph's ink, the 1.5 pt gap and the digits' ink, then the side padding again.
     override package var fittingSize: NSSize {
-        if style == .iconOnly || (!isMention && label.stringValue.count <= 1) {
+        if style.isIconOnly || (!isMention && label.stringValue.count <= 1) {
             return NSSize(width: height, height: height)
         }
         return NSSize(width: max(height, (contentWidth + 2 * padding).rounded(.up)), height: height)
@@ -178,9 +198,9 @@ package final class CountPillView: NSView {
     /// The fill and ink roles of the style.
     package var roles: PillRoles {
         switch style {
-        case .list, .iconOnly: PillRoles(fill: .listCountPill, ink: .listCountText)
-        case .listSelected: PillRoles(fill: .listSelectedText, ink: .listSelected)
-        case .listSelectedInactive: PillRoles(fill: .listSelectedInactiveText, ink: .listWashOpaque)
+        case .list(.unselected), .iconOnly(.unselected): PillRoles(fill: .listCountPill, ink: .listCountText)
+        case .list(.selected), .iconOnly(.selected): PillRoles(fill: .listSelectedText, ink: .listSelected)
+        case .list(.selectedInactive), .iconOnly(.selectedInactive): PillRoles(fill: .listSelectedInactiveText, ink: .listWashOpaque)
         case .rail: PillRoles(fill: .railBadge, ink: .railBadgeText)
         }
     }
@@ -204,43 +224,69 @@ nonisolated package struct PillRoles: Sendable, Hashable {
     package let ink: ThemeColourRole
 }
 
-/// The dots of C29: the unread dot (Differentiate Without Color), the hollow dot (unread with alerts hidden), the
-/// invitation dot, the rail dot and the Threads tab's dot.
-nonisolated package enum DotKind: Sendable, Hashable, CaseIterable {
-    /// 6 pt filled, `listTextUnread`.
+/// The list dots of C29, by shape: each keeps its shape and size on every row, so Differentiate Without Color still
+/// tells them apart on the selected row, where only their colour changes.
+nonisolated package enum ListDot: Sendable, Hashable, CaseIterable {
+    /// 6 pt filled, `listTextUnread`: unread, with Differentiate Without Color and no count.
     case unread
-    /// 6 pt ring, 1.5 pt stroke (2 pt under Increase Contrast), `listMeta`.
+    /// 6 pt ring, 1.5 pt stroke (2 pt under Increase Contrast), `listMeta`: unread with alerts hidden.
     case hollow
-    /// 8 pt filled, `listCountPill`.
+    /// 8 pt filled, `listCountPill`: a pending invitation.
     case invitation
+    /// 8 pt filled, `listCountPill`, at an icon-only row's avatar corner: any unread that is not a highlight.
+    case iconOnly
+}
+
+/// The dots of C29: the list dots on their row, the rail dot and the Threads tab's dot.
+nonisolated package enum DotKind: Sendable, Hashable, CaseIterable {
+    /// A list dot on a row; its colour follows the row (the selected pair on the selected row).
+    case list(ListDot, on: MarkRow)
     /// 10 pt filled, `railDot`.
     case rail
     /// 6 pt filled, `accent`.
     case tab
-    /// Any dot on the selected row: `listSelectedText`.
-    case onSelected
-    /// Any dot on the selected row while the window is not key: `listSelectedInactiveText` (C29, inactive window).
-    case onSelectedInactive
+
+    /// Every dot: each list dot on each row, then the rail and tab dots.
+    package static let allCases: [DotKind] = ListDot.allCases.flatMap { dot in MarkRow.allCases.map { DotKind.list(dot, on: $0) } } + [.rail, .tab]
 
     /// The diameter.
     package var diameter: CGFloat {
         switch self {
-        case .unread, .hollow, .tab, .onSelected, .onSelectedInactive: MetricToken.unreadDot.numbers[0]
-        case .invitation: MetricToken.invitationDot.numbers[0]
+        case .list(.unread, _), .list(.hollow, _), .tab: MetricToken.unreadDot.numbers[0]
+        case .list(.invitation, _), .list(.iconOnly, _): MetricToken.invitationDot.numbers[0]
         case .rail: MetricToken.railDot.numbers[0]
         }
+    }
+
+    /// Whether the dot is a ring rather than a disc.
+    package var isHollow: Bool {
+        if case .list(.hollow, _) = self {
+            return true
+        }
+        return false
     }
 
     /// The role.
     package var role: PaintRole {
         switch self {
-        case .unread: .theme(.listTextUnread)
-        case .hollow: .theme(.listMeta)
-        case .invitation: .theme(.listCountPill)
+        case .list(.unread, .unselected): .theme(.listTextUnread)
+        case .list(.hollow, .unselected): .theme(.listMeta)
+        case .list(.invitation, .unselected), .list(.iconOnly, .unselected): .theme(.listCountPill)
+        case .list(_, .selected): .theme(.listSelectedText)
+        case .list(_, .selectedInactive): .theme(.listSelectedInactiveText)
         case .rail: .theme(.railDot)
         case .tab: .fixed(.accent)
-        case .onSelected: .theme(.listSelectedText)
-        case .onSelectedInactive: .theme(.listSelectedInactiveText)
+        }
+    }
+
+    /// A name for gallery states and test reports ("hollow-selected", "rail").
+    package var name: String {
+        switch self {
+        case .list(let dot, .unselected): "\(dot)"
+        case .list(let dot, .selected): "\(dot)-selected"
+        case .list(let dot, .selectedInactive): "\(dot)-selected-inactive"
+        case .rail: "rail"
+        case .tab: "tab"
         }
     }
 }
@@ -285,7 +331,7 @@ package final class UnreadDotView: NSView {
     private func applyLook() {
         let colour = FabricColor.resolved(kind.role, in: DesignAppearance(effectiveAppearance, contrast: contrast)).color.cgColor
         shape.frame = bounds
-        if kind == .hollow {
+        if kind.isHollow {
             shape.path = Shapes.ellipse(bounds.insetBy(dx: strokeWidth / 2, dy: strokeWidth / 2))
             shape.fillColor = nil
             shape.strokeColor = colour

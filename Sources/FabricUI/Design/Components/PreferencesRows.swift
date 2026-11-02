@@ -84,8 +84,27 @@ package struct PrefsText: View {
     }
 }
 
+/// Where a checkbox row sits (C69): at the top level of its section, or nested under a parent checkbox, as Slack's
+/// nested options are (`preferences/045`).
+nonisolated package enum PrefsCheckboxPlacement: Sendable, Hashable {
+    /// A row of its own.
+    case topLevel
+    /// A row indented 20 pt under its parent, disabled while the parent is off.
+    case dependent(parent: PrefsParentState)
+}
+
+/// A parent checkbox's state, which enables or disables its dependent rows.
+nonisolated package enum PrefsParentState: Sendable, Hashable {
+    /// The parent is on: its dependent rows can be changed.
+    case on
+    /// The parent is off: its dependent rows are disabled and keep their value.
+    case off
+}
+
 /// A checkbox row (C69): a regular checkbox, its title in 14/20 `prefsBody`, help 2 pt under it in 12.5/17
-/// `metaText` indented to the title; a dependent row is indented 20 pt and disabled while its parent is off.
+/// `metaText` indented to the title; a dependent row is indented 20 pt and disabled while its parent is off, its
+/// title and help then in the system's disabled ink, as an `NSButton` checkbox draws its own disabled title (the
+/// title here is Fabric's text, which the system would not dim).
 package struct PrefsCheckboxRow: View {
     /// The title.
     let title: String
@@ -93,30 +112,56 @@ package struct PrefsCheckboxRow: View {
     let help: String?
     /// The value.
     @Binding var isOn: Bool
-    /// Whether the row depends on a parent row.
-    let dependsOnParent: Bool
-    /// Whether the parent is on (a dependent row is disabled while it is off).
-    let parentIsOn: Bool
+    /// Where the row sits.
+    let placement: PrefsCheckboxPlacement
+    /// Whether an enclosing view disabled the row.
+    @Environment(\.isEnabled) private var environmentEnabled
 
     /// A checkbox row.
-    package init(_ title: String, help: String? = nil, isOn: Binding<Bool>, dependsOnParent: Bool = false, parentIsOn: Bool = true) {
+    package init(_ title: String, help: String? = nil, isOn: Binding<Bool>, placement: PrefsCheckboxPlacement = .topLevel) {
         self.title = title
         self.help = help
         _isOn = isOn
-        self.dependsOnParent = dependsOnParent
-        self.parentIsOn = parentIsOn
+        self.placement = placement
     }
+
+    /// The leading indent: 20 pt for a dependent row.
+    package var indent: CGFloat {
+        switch placement {
+        case .topLevel: 0
+        case .dependent: Self.dependentIndent
+        }
+    }
+
+    /// Whether the placement allows changes: not while a dependent row's parent is off.
+    package var placementAllowsChanges: Bool {
+        placement != .dependent(parent: .off)
+    }
+
+    /// The title's colour role when the row is `enabled`.
+    package static func titleColour(enabled: Bool) -> PaintRole {
+        enabled ? .fixed(.bodyText) : .fixed(.disabledGlyph)
+    }
+
+    /// The help line's colour role when the row is `enabled`.
+    package static func helpColour(enabled: Bool) -> PaintRole {
+        enabled ? .fixed(.metaText) : .fixed(.disabledGlyph)
+    }
+
+    /// A dependent row's indent under its parent (C69).
+    package static let dependentIndent: CGFloat = 20
 
     /// The row.
     package var body: some View {
+        let enabled = environmentEnabled && placementAllowsChanges
         VStack(alignment: .leading, spacing: 2) {
-            Toggle(isOn: $isOn) { PrefsText(title, role: .prefsBody, colour: .fixed(.bodyText)) }.toggleStyle(.checkbox)
+            Toggle(isOn: $isOn) { PrefsText(title, role: .prefsBody, colour: Self.titleColour(enabled: enabled)) }.toggleStyle(.checkbox)
             if let help {
-                PrefsText(help, role: .prefsHelp, colour: .fixed(.metaText)).padding(.leading, 20)
+                PrefsText(help, role: .prefsHelp, colour: Self.helpColour(enabled: enabled)).padding(.leading, 20)
             }
         }
-        .padding(.leading, dependsOnParent ? 20 : 0)
-        .disabled(dependsOnParent && !parentIsOn)
+        .padding(.leading, indent)
+        .disabled(!placementAllowsChanges)
         .padding(.bottom, 10)
     }
 }
@@ -273,31 +318,86 @@ package struct PrefsButton {
     }
 }
 
+/// A list card's remove buttons (C69): each row ends with an always-visible `xmark` at 13 pt in `metaText` on a 24 pt
+/// target, its tooltip and label naming the action for that row ("Unblock Ben Ortiz").
+package struct PrefsRowRemoval {
+    /// The tooltip and accessibility label for a row's remove button.
+    let label: (String) -> String
+    /// Removes the row.
+    let action: (String) -> Void
+
+    /// Remove buttons labelled by `label`, doing `action`.
+    package init(label: @escaping (String) -> String, action: @escaping (String) -> Void) {
+        self.label = label
+        self.action = action
+    }
+}
+
 /// A list card (C69): a bordered list as wide as the measure on `cardBackground`, a 1 pt `hairline` edge, radius 12,
-/// rows separated by hairlines; empty, one centred line in `prefsDescription`, 64 pt tall.
+/// rows separated by hairlines; a row may end with an always-visible remove button, and the add button sits 8 pt
+/// under the card at the leading edge; empty, one centred line in `prefsDescription`, 64 pt tall.
 package struct PrefsListCard<Row: View>: View {
     /// The rows' titles, in order.
     let rows: [String]
     /// The empty line.
     let empty: String
+    /// The rows' remove buttons, when rows can be removed.
+    let removal: PrefsRowRemoval?
+    /// The add button under the card, when rows can be added.
+    let add: PrefsButton?
     /// One row's view.
     let row: (String) -> Row
 
     /// A list card.
-    package init(rows: [String], empty: String, @ViewBuilder row: @escaping (String) -> Row) {
+    package init(rows: [String], empty: String, removal: PrefsRowRemoval? = nil, add: PrefsButton? = nil, @ViewBuilder row: @escaping (String) -> Row) {
         self.rows = rows
         self.empty = empty
+        self.removal = removal
+        self.add = add
         self.row = row
     }
 
-    /// The card.
+    /// The remove button's target side (C69).
+    package static var removeTarget: CGFloat {
+        24
+    }
+
+    /// The gap between the card and the add button (C69).
+    package static var addGap: CGFloat {
+        8
+    }
+
+    /// The remove glyph (C69: `xmark` at 13 pt).
+    package static var removeSymbol: SymbolUse {
+        SymbolUse(.xmark, 13)
+    }
+
+    /// The card, then the add button.
     package var body: some View {
+        VStack(alignment: .leading, spacing: Self.addGap) {
+            card
+            if let add {
+                Button(add.title, action: add.action).controlSize(.large).accessibilityLabel(add.title)
+            }
+        }
+        .frame(maxWidth: PreferencesRows.measure, alignment: .leading)
+    }
+
+    /// The bordered list.
+    private var card: some View {
         VStack(spacing: 0) {
             if rows.isEmpty {
                 PrefsText(empty, role: .prefsDescription, colour: .fixed(.metaText)).frame(maxWidth: .infinity, minHeight: 64)
             } else {
                 ForEach(Array(rows.enumerated()), id: \.offset) { index, title in
-                    row(title).padding(.horizontal, 12).frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
+                    HStack(spacing: 8) {
+                        row(title).frame(maxWidth: .infinity, alignment: .leading)
+                        if let removal {
+                            removeButton(for: title, removal: removal)
+                        }
+                    }
+                    .padding(.leading, 12).padding(.trailing, removal == nil ? 12 : 6)
+                    .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
                     if index < rows.count - 1 {
                         Rectangle().fill(Color(nsColor: FabricColor.color(.hairline))).frame(height: 1).padding(.leading, 12)
                     }
@@ -308,6 +408,17 @@ package struct PrefsListCard<Row: View>: View {
         .background(Color(nsColor: FabricColor.color(.cardBackground)))
         .clipShape(RoundedRectangle(cornerRadius: FabricMetric[.bannerRadius], style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: FabricMetric[.bannerRadius], style: .continuous).strokeBorder(Color(nsColor: FabricColor.color(.hairline)), lineWidth: 1))
+    }
+
+    /// A row's remove button: the glyph centred on its 24 pt target, always visible.
+    private func removeButton(for title: String, removal: PrefsRowRemoval) -> some View {
+        let label = removal.label(title)
+        return Button { removal.action(title) } label: {
+            Image(nsImage: FabricSymbol.image(Self.removeSymbol) ?? NSImage()).renderingMode(.template)
+                .foregroundStyle(Color(nsColor: FabricColor.color(.metaText)))
+                .frame(width: Self.removeTarget, height: Self.removeTarget).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).help(label).accessibilityLabel(label)
     }
 }
 

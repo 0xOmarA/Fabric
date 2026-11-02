@@ -94,51 +94,57 @@ package enum GallerySamples {
         ]
     }
 
-    /// The mark sheet's states: every mark on the surface it belongs to, and the list marks again on `listHover`, the
-    /// selected pill and the selected pill of a window that is not key (C29's gallery list).
+    /// The mark sheet's states: every mark on the surface it belongs to, every list dot on the plain, selected and
+    /// receded selected row, and the list marks again on `listHover` and both selected pills (C29's gallery list), so
+    /// the selected-pair rule shows for every list mark: pills, the icon-only `@`, each dot and the typing dots.
     package static var markStates: [String] {
         ["pill-1", "pill-12", "pill-99+", "mention-3", "selected-pill-4", "rail-badge-7", "icon-only-mention"]
-            + DotKind.allCases.map { "dot-\($0)" } + ["typing", "typing-reduce-motion", "hollow-increase-contrast", "selected-inactive-pill"]
-            + ["hover-pill-12", "hover-mention-3", "hover-icon-only-mention", "hover-dot-unread", "hover-dot-hollow", "hover-dot-invitation", "hover-typing"]
-            + ["selected-mention-3", "selected-typing", "selected-inactive-mention-3", "selected-inactive-typing"]
+            + DotKind.allCases.map { "dot-\($0.name)" } + ["typing", "typing-reduce-motion", "hollow-increase-contrast", "selected-inactive-pill"]
+            + ["hover-pill-12", "hover-mention-3", "hover-icon-only-mention"] + ListDot.allCases.map { "hover-dot-\($0)" } + ["hover-typing"]
+            + ["selected-mention-3", "selected-icon-only-mention", "selected-typing"]
+            + ["selected-inactive-mention-3", "selected-inactive-icon-only-mention", "selected-inactive-typing"]
     }
 
     /// The mark cells.
     package static func markCells(options: DisplayOptions) -> [GalleryCell] {
         var cells: [GalleryCell] = [
-            cell("pill-1", CountPillView(style: .list, count: 1), .listPane),
-            cell("pill-12", CountPillView(style: .list, count: 12), .listPane),
-            cell("pill-99+", CountPillView(style: .list, count: 140), .listPane),
-            cell("mention-3", CountPillView(style: .list, count: 3, isMention: true), .listPane),
-            cell("selected-pill-4", CountPillView(style: .listSelected, count: 4), .listSelected),
+            cell("pill-1", CountPillView(style: .list(.unselected), count: 1), .listPane),
+            cell("pill-12", CountPillView(style: .list(.unselected), count: 12), .listPane),
+            cell("pill-99+", CountPillView(style: .list(.unselected), count: 140), .listPane),
+            cell("mention-3", CountPillView(style: .list(.unselected), count: 3, isMention: true), .listPane),
+            cell("selected-pill-4", CountPillView(style: .list(.selected), count: 4), .listSelected),
             cell("rail-badge-7", CountPillView(style: .rail, count: 7), .field),
-            cell("icon-only-mention", CountPillView(style: .iconOnly, count: 1, isMention: true), .listPane),
+            cell("icon-only-mention", CountPillView(style: .iconOnly(.unselected), count: 1, isMention: true), .listPane),
         ]
         for kind in DotKind.allCases {
             let background: GalleryBackground = switch kind {
             case .rail: .field
             case .tab: .card
-            case .onSelected: .listSelected
-            case .onSelectedInactive: .listSelectedInactive
-            case .unread, .hollow, .invitation: .listPane
+            case .list(_, .unselected): .listPane
+            case .list(_, .selected): .listSelected
+            case .list(_, .selectedInactive): .listSelectedInactive
             }
-            cells.append(cell("dot-\(kind)", UnreadDotView(kind: kind, contrast: options.contrast), background))
+            cells.append(cell("dot-\(kind.name)", UnreadDotView(kind: kind, contrast: options.contrast), background))
         }
         cells.append(cell("typing", TypingDotsView(motion: .standard), .listPane))
         cells.append(cell("typing-reduce-motion", TypingDotsView(motion: .reduced), .listPane))
-        cells.append(cell("hollow-increase-contrast", UnreadDotView(kind: .hollow, contrast: .increased), .listPane))
-        cells.append(cell("selected-inactive-pill", CountPillView(style: .listSelectedInactive, count: 4), .listSelectedInactive))
+        cells.append(cell("hollow-increase-contrast", UnreadDotView(kind: .list(.hollow, on: .unselected), contrast: .increased), .listPane))
+        cells.append(cell("selected-inactive-pill", CountPillView(style: .list(.selectedInactive), count: 4), .listSelectedInactive))
         cells += [
-            cell("hover-pill-12", CountPillView(style: .list, count: 12), .listHover),
-            cell("hover-mention-3", CountPillView(style: .list, count: 3, isMention: true), .listHover),
-            cell("hover-icon-only-mention", CountPillView(style: .iconOnly, count: 1, isMention: true), .listHover),
-            cell("hover-dot-unread", UnreadDotView(kind: .unread, contrast: options.contrast), .listHover),
-            cell("hover-dot-hollow", UnreadDotView(kind: .hollow, contrast: options.contrast), .listHover),
-            cell("hover-dot-invitation", UnreadDotView(kind: .invitation, contrast: options.contrast), .listHover),
+            cell("hover-pill-12", CountPillView(style: .list(.unselected), count: 12), .listHover),
+            cell("hover-mention-3", CountPillView(style: .list(.unselected), count: 3, isMention: true), .listHover),
+            cell("hover-icon-only-mention", CountPillView(style: .iconOnly(.unselected), count: 1, isMention: true), .listHover),
+        ]
+        cells += ListDot.allCases.map { dot in
+            cell("hover-dot-\(dot)", UnreadDotView(kind: .list(dot, on: .unselected), contrast: options.contrast), .listHover)
+        }
+        cells += [
             cell("hover-typing", TypingDotsView(motion: .standard), .listHover),
-            cell("selected-mention-3", CountPillView(style: .listSelected, count: 3, isMention: true), .listSelected),
+            cell("selected-mention-3", CountPillView(style: .list(.selected), count: 3, isMention: true), .listSelected),
+            cell("selected-icon-only-mention", CountPillView(style: .iconOnly(.selected), count: 1, isMention: true), .listSelected),
             cell("selected-typing", TypingDotsView(role: .theme(.listSelectedText), motion: .standard), .listSelected),
-            cell("selected-inactive-mention-3", CountPillView(style: .listSelectedInactive, count: 3, isMention: true), .listSelectedInactive),
+            cell("selected-inactive-mention-3", CountPillView(style: .list(.selectedInactive), count: 3, isMention: true), .listSelectedInactive),
+            cell("selected-inactive-icon-only-mention", CountPillView(style: .iconOnly(.selectedInactive), count: 1, isMention: true), .listSelectedInactive),
             cell("selected-inactive-typing", TypingDotsView(role: .theme(.listSelectedInactiveText), motion: .standard), .listSelectedInactive),
         ]
         return cells
@@ -264,8 +270,8 @@ package enum GallerySamples {
             cell("full-locked-support", sized(FullPageStateView.lockedAccount(server: "example.org", userID: "@noor:example.org", reason: "Too many failed sign-ins.", contactSupport: {}, appearance: appearance), page), .card),
             cell("full-store", sized(FullPageStateView.storeCannotOpen(sentence: BannerCopy.text(of: damaged.banner), actions: damagedActions, appearance: appearance), page), .card),
             cell("skeleton-card", SkeletonView(shapes: SkeletonView.rows(count: 3, block: 36, width: 300), surface: .card, label: "Loading", frame: CGRect(x: 0, y: 0, width: 300, height: 170)), .card),
-            cell("skeleton-list", SkeletonView(shapes: SkeletonView.rows(count: 4, block: 20, width: 240, leading: 16), surface: .listPane, label: "Loading", frame: CGRect(x: 0, y: 0, width: 240, height: 160)), .listPane),
-            cell("skeleton-rail", SkeletonView(shapes: (0..<3).map { .block(origin: CGPoint(x: 0, y: CGFloat($0) * 48), side: 36) }, surface: .field, label: "Loading", frame: CGRect(x: 0, y: 0, width: 36, height: 132)), .field),
+            cell("skeleton-list", SkeletonView(shapes: SkeletonView.listRows(paneWidth: list.width), surface: .listPane, label: "Loading", frame: CGRect(x: 0, y: 0, width: list.width, height: FabricMetric.listRowPitch(.medium) * 8)), .listPane),
+            cell("skeleton-rail", SkeletonView(shapes: SkeletonView.railTiles, surface: .field, label: "Loading", frame: CGRect(x: 0, y: 0, width: MetricToken.railTile.numbers[0], height: MetricToken.railSpacePitch.numbers[0] + MetricToken.railTile.numbers[0])), .field),
         ]
     }
 
@@ -324,7 +330,7 @@ package enum GallerySamples {
     }
 
     /// The Preferences rows sheet's states.
-    package static let preferencesStates = ["section", "checkbox", "checkbox-dependent", "pop-up", "value", "status-line", "list-card-empty", "list-card", "quiet-link", "key-cap"]
+    package static let preferencesStates = ["section", "checkbox", "checkbox-dependent-off", "checkbox-dependent-on", "pop-up", "value", "status-line", "list-card-empty", "list-card", "quiet-link", "key-cap"]
 
     /// The Preferences rows, hosted.
     package static func preferencesCells() -> [GalleryCell] {
@@ -336,15 +342,30 @@ package enum GallerySamples {
         return [
             hosted("section", PrefsSection("Notifications", description: "Choose what Fabric tells you about.") { PrefsValueRow("Account", value: "@noor:example.org") }),
             hosted("checkbox", PrefsCheckboxRow("Show a preview of the message", help: "Shown in banners and Notification Center.", isOn: .constant(true))),
-            hosted("checkbox-dependent", PrefsCheckboxRow("Include the sender's name", isOn: .constant(false), dependsOnParent: true, parentIsOn: false)),
+            hosted("checkbox-dependent-off", dependentPair(parent: .off)),
+            hosted("checkbox-dependent-on", dependentPair(parent: .on)),
             hosted("pop-up", PrefsPopUpRow("Text size", items: ["Small", "Default", "Large"], selection: .constant(1), help: "Applies to messages and the composer.")),
             hosted("value", PrefsValueRow("Homeserver", value: "example.org")),
             hosted("status-line", PrefsStatusLine("Key backup is on.", button: PrefsButton("Manage…") {})),
             hosted("list-card-empty", PrefsListCard(rows: [], empty: "You haven't blocked anyone.") { Text($0) }),
-            hosted("list-card", PrefsListCard(rows: ["Mallory Quinn", "Sam Taylor"], empty: "") { PrefsText($0, role: .prefsBody, colour: .fixed(.bodyText)) }),
+            hosted(
+                "list-card",
+                PrefsListCard(
+                    rows: ["Ben Ortiz", "Sam Taylor"], empty: "", removal: PrefsRowRemoval(label: { "Unblock \($0)" }, action: { _ in }),
+                    add: PrefsButton("Block Someone…") {}
+                ) { PrefsText($0, role: .prefsBody, colour: .fixed(.bodyText)) }),
             hosted("quiet-link", PrefsQuietLink("Edit") {}),
             hosted("key-cap", HStack { PrefsText("Press", role: .prefsHelp, colour: .fixed(.metaText)); PrefsKeyCap("⌘K") }),
         ]
+    }
+
+    /// A parent checkbox row with its dependent row under it, the parent `parent`: off, the dependent row is disabled
+    /// with its title in the disabled ink; on, it can be changed. Both show the dependent row's 20 pt indent (C69).
+    private static func dependentPair(parent: PrefsParentState) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            PrefsCheckboxRow("Show a preview of the message", isOn: .constant(parent == .on))
+            PrefsCheckboxRow("Include the sender's name", isOn: .constant(parent == .on), placement: .dependent(parent: parent))
+        }
     }
 
     /// The toast sheet's states.
@@ -382,9 +403,17 @@ package enum GallerySamples {
         return [line("alone", retry: false, width: 360), line("retry-beside", retry: true, width: frameWidth), line("retry-under", retry: true, width: 240)]
     }
 
-    /// Every text role, in its colour, on the surface it sits on.
+    /// The typography sheet's states: every text role, then the search field's typed query (13.5 Medium, the role's
+    /// second weight) and C28's monogram initials at two initials (36 pt tile) and one (24 pt tile), which 2.2 lists
+    /// as rows with no role of their own.
+    package static var typographyStates: [String] {
+        TextRole.allCases.map(\.rawValue) + ["searchField-query", "monogram-two-initials", "monogram-one-initial"]
+    }
+
+    /// Every text role, in its colour, on the surface it sits on; the search field's roles on the toolbar glass's
+    /// stand-in over the band, and the monogram's initials on a hue tile.
     package static func typographyCells(appearance: DesignAppearance) -> [GalleryCell] {
-        TextRole.allCases.map { role in
+        let roles = TextRole.allCases.map { role in
             let label = NSTextField(labelWithString: role.rawValue)
             var attributes = FabricFont.attributes(role)
             let background: GalleryBackground
@@ -395,6 +424,9 @@ package enum GallerySamples {
             case .role(.fixed(let fixed)):
                 background = fixed == .monogramText ? .field : .card
                 attributes[.foregroundColor] = FabricColor.resolved(fixed, in: appearance).color
+            case .glass where role == .searchField:
+                background = .field
+                attributes[.foregroundColor] = ToolbarStandIn.placeholder(in: appearance).color
             case .glass, .system, .inherent:
                 background = .card
                 attributes[.foregroundColor] = FabricColor.resolved(.bodyText, in: appearance).color
@@ -406,6 +438,29 @@ package enum GallerySamples {
             }
             return cell(role.rawValue, fill.holder(for: label, appearance: appearance), background)
         }
+        return roles + [searchQueryCell(appearance: appearance)] + MonogramInitialCount.allCases.reversed().map { monogramCell($0, appearance: appearance) }
+    }
+
+    /// The search field's typed query: 13.5 Medium in `toolbarGlassInk`'s stand-in on the toolbar glass's stand-in.
+    private static func searchQueryCell(appearance: DesignAppearance) -> GalleryCell {
+        let label = NSTextField(labelWithString: "")
+        let font = FabricFont.font(size: TextRole.searchField.style.pointSize, weight: .medium, design: .standard)
+        label.attributedStringValue = NSAttributedString(string: "searchField-query", attributes: [.font: font, .foregroundColor: ToolbarStandIn.ink(in: appearance).color])
+        label.sizeToFit()
+        return cell("searchField-query", SpecimenFill.toolbarGlass.holder(for: label, appearance: appearance), .field)
+    }
+
+    /// C28's monogram initials for `initials` on a tile of the side that shows them (two from 28 pt, so 36; one on 24),
+    /// in `monogramText` on the first hue's lower stop, Semibold at the share 2.2 gives.
+    private static func monogramCell(_ initials: MonogramInitialCount, appearance: DesignAppearance) -> GalleryCell {
+        let side: CGFloat = initials == .two ? 36 : 24
+        let label = NSTextField(labelWithString: "")
+        let text = initials == .two ? "NH" : "N"
+        label.attributedStringValue = NSAttributedString(
+            string: text, attributes: [.font: FabricFont.monogram(side: side, initials: initials), .foregroundColor: FabricColor.resolved(.monogramText, in: appearance).color])
+        label.sizeToFit()
+        let state = initials == .two ? "monogram-two-initials" : "monogram-one-initial"
+        return cell(state, SpecimenFill.monogramTile(side: side).holder(for: label, appearance: appearance), .card)
     }
 
     /// Every colour role as a 64 x 28 swatch over its surface.
@@ -458,9 +513,35 @@ package enum GallerySamples {
     }
 }
 
-/// The fill a type specimen sits on when its role's colour is drawn only inside a pill or tile (2.6.3, 2.6.5): the
-/// count pill's digits, the rail badge's digits and the account tile's letter are dark on light fills, so on the bare
-/// pane or field they would show nothing a reader could judge.
+/// The review stand-ins of the toolbar's glass and of the roles the system draws on it (2.6.4, 2.6.12): the band's
+/// glass is white 24 percent over the field, the search field's text `toolbarGlassInk` (#FFFFFF light, #FBEFFF dark)
+/// and its placeholder `toolbarPlaceholder` (the same at 78 percent). Fabric sets no colour on the system's toolbar
+/// items, so these exist only for the gallery's specimens; `GlassScreenCheck` item 1 measures the real ones on screen.
+/// Each is given composited over what it sits on, so the specimen draws opaque colours (as 2.6.12 quotes the glass's
+/// rendered value) and a render composites nothing translucent twice.
+@MainActor
+private enum ToolbarStandIn {
+    /// The glass, white 24 percent, over the field of `appearance`.
+    static func glass(in appearance: DesignAppearance) -> SRGBValue {
+        SRGBValue(red: 1, green: 1, blue: 1, alpha: 0.24).over(GalleryBackground.field.colour(in: appearance))
+    }
+
+    /// `toolbarGlassInk`'s stand-in.
+    static func ink(in appearance: DesignAppearance) -> SRGBValue {
+        appearance.isDark ? SRGBValue(hex: 0xFBEFFF) : SRGBValue(hex: 0xFFFFFF)
+    }
+
+    /// `toolbarPlaceholder`'s stand-in, the ink at 78 percent, over the glass.
+    static func placeholder(in appearance: DesignAppearance) -> SRGBValue {
+        let ink = ink(in: appearance)
+        return SRGBValue(red: ink.red, green: ink.green, blue: ink.blue, alpha: 0.78).over(glass(in: appearance))
+    }
+}
+
+/// The fill a type specimen sits on when its role's colour is read only inside a pill, a tile or on glass (2.6.3,
+/// 2.6.4, 2.6.5): the count pill's digits, the rail badge's digits and the account tile's letter are dark on light
+/// fills, the search field's text sits on the toolbar's glass, and monogram initials on their hue, so on the bare
+/// pane, field or card they would show nothing a reader could judge.
 nonisolated private enum SpecimenFill {
     /// `listCount` on `listCountPill`.
     case listCountPill
@@ -468,6 +549,10 @@ nonisolated private enum SpecimenFill {
     case railBadge
     /// `accountTileInitial` on the account tile.
     case accountTile
+    /// `searchField` on the toolbar glass's stand-in: the 28 pt capsule of 3.3.2.
+    case toolbarGlass
+    /// Monogram initials on a hue tile of `side` at C28's radius.
+    case monogramTile(side: CGFloat)
 
     /// The fill `role`'s specimen needs, or `nil` when the role is read on the cell's own surface.
     init?(role: TextRole) {
@@ -475,30 +560,41 @@ nonisolated private enum SpecimenFill {
         case .listCount: self = .listCountPill
         case .railBadge: self = .railBadge
         case .accountTileInitial: self = .accountTile
+        case .searchField: self = .toolbarGlass
         default: return nil
         }
     }
 
-    /// The theme role that fills the shape.
-    var colour: ThemeColourRole {
+    /// The shape's fill in `appearance`.
+    @MainActor
+    func fill(in appearance: DesignAppearance) -> SRGBValue {
         switch self {
-        case .listCountPill: .listCountPill
-        case .railBadge: .railBadge
-        case .accountTile: .accountTile
+        case .listCountPill: FabricColor.resolved(ThemeColourRole.listCountPill, in: appearance)
+        case .railBadge: FabricColor.resolved(ThemeColourRole.railBadge, in: appearance)
+        case .accountTile: FabricColor.resolved(ThemeColourRole.accountTile, in: appearance)
+        case .toolbarGlass: ToolbarStandIn.glass(in: appearance)
+        case .monogramTile: MonogramPalette.hues[0].bottom
         }
     }
 
-    /// The shape's height: the pill's and badge's heights of 2.5 and the rail tile's side.
+    /// The shape's height: the pill's and badge's heights of 2.5, the rail tile's side, the search field's 28 pt
+    /// capsule and the monogram tile's side.
     var height: CGFloat {
         switch self {
         case .listCountPill: FabricMetric.listCountPillHeight(.medium)
         case .railBadge: MetricToken.railBadge.numbers[0]
         case .accountTile: MetricToken.railTile.numbers[0]
+        case .toolbarGlass: Self.searchFieldHeight
+        case .monogramTile(let side): side
         }
     }
 
-    /// The label inside a filled shape: pills round to half their height with side padding, the tile keeps the rail
-    /// tile's corner radius and the label's own width when that is wider than the tile.
+    /// The toolbar search field's height (3.3.2: a 28 pt capsule).
+    static let searchFieldHeight: CGFloat = 28
+
+    /// The label inside a filled shape: pills and the search capsule round to half their height with side padding,
+    /// the tiles keep their corner radius, the account tile the label's own width when that is wider than the tile,
+    /// and the monogram tile stays square.
     @MainActor
     func holder(for label: NSTextField, appearance: DesignAppearance) -> NSView {
         let padding: CGFloat
@@ -513,11 +609,22 @@ nonisolated private enum SpecimenFill {
         case .accountTile:
             padding = 6
             radius = MetricToken.railTileRadius.numbers[0]
+        case .toolbarGlass:
+            padding = 10
+            radius = height / 2
+        case .monogramTile(let side):
+            padding = 0
+            radius = FabricMetric.avatarRadius(side: side)
         }
-        let width = max(height, label.frame.width + padding * 2)
+        let width: CGFloat
+        if case .monogramTile(let side) = self {
+            width = side
+        } else {
+            width = max(height, label.frame.width + padding * 2)
+        }
         let holder = NSView(frame: CGRect(x: 0, y: 0, width: width, height: max(height, label.frame.height)))
         holder.wantsLayer = true
-        holder.layer?.backgroundColor = FabricColor.resolved(colour, in: appearance).color.cgColor
+        holder.layer?.backgroundColor = fill(in: appearance).color.cgColor
         holder.layer?.cornerRadius = radius
         label.setFrameOrigin(CGPoint(x: ((width - label.frame.width) / 2).rounded(), y: ((holder.frame.height - label.frame.height) / 2).rounded()))
         holder.addSubview(label)

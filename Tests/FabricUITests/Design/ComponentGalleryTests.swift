@@ -236,7 +236,7 @@ struct GalleryRenderCase: Sendable, CustomTestStringConvertible {
     static func bands(of sheet: GallerySheet) -> Int {
         switch sheet {
         case .avatars: 4
-        case .marks: 2
+        case .marks: 3
         case .avatarGroups, .localNotices, .toasts, .inlineErrorLine: 1
         case .fieldAndCards: 3
         case .banners: 2

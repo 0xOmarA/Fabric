@@ -13,8 +13,8 @@ struct StateAndMarkTests {
     /// 30 pt wide; the icon-only mark is a 14 pt pill holding `at` alone, centred.
     @Test func mentionPillsHoldAtThenTheCount() throws {
         // Arrange
-        let mention = CountPillView(style: .list, count: 3, isMention: true)
-        let iconOnly = CountPillView(style: .iconOnly, count: 1, isMention: true)
+        let mention = CountPillView(style: .list(.unselected), count: 3, isMention: true)
+        let iconOnly = CountPillView(style: .iconOnly(.unselected), count: 1, isMention: true)
 
         // Act
         mention.layoutSubtreeIfNeeded()
@@ -42,13 +42,13 @@ struct StateAndMarkTests {
 
         // Act
         let presence = FabricColor.resolved(AvatarSurface.listSelectedInactive.presenceRole, in: appearance).over(pill)
-        let dot = FabricColor.resolved(DotKind.onSelectedInactive.role, in: appearance).over(pill)
+        let dot = FabricColor.resolved(DotKind.list(.unread, on: .selectedInactive).role, in: appearance).over(pill)
 
         // Assert
         #expect(GalleryBackground.listSelectedInactive.avatarSurface == .listSelectedInactive)
         #expect(presence.contrast(with: pill) >= 3, "presence \(presence.contrast(with: pill)):1")
         #expect(dot.contrast(with: pill) >= 3, "dot \(dot.contrast(with: pill)):1")
-        #expect(DotKind.onSelectedInactive.role == .theme(.listSelectedInactiveText))
+        #expect(DotKind.list(.unread, on: .selectedInactive).role == .theme(.listSelectedInactiveText))
     }
 
     /// C38 and C32's tone rule: the list state's buttons take the appearance whose text matches the pane's tone, Dark

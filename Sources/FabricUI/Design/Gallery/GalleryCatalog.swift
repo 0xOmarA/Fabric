@@ -133,7 +133,7 @@ package enum ComponentGallery {
         case .preferencesRows: GallerySamples.preferencesStates
         case .toasts: GallerySamples.toastStates
         case .inlineErrorLine: ["alone", "retry-beside", "retry-under"]
-        case .typography: TextRole.allCases.map(\.rawValue)
+        case .typography: GallerySamples.typographyStates
         case .colours: ColourRole.allCases.map(\.rawValue) + ThemeColourRole.allCases.map(\.rawValue)
         case .symbols: SymbolName.allCases.map(\.rawValue)
         }

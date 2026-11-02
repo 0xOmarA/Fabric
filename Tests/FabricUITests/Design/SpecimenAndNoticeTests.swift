@@ -33,7 +33,7 @@ struct SpecimenAndNoticeTests {
         // Assert
         let illegible = ratios.filter { $0.value < 3 }.mapValues { ($0 * 100).rounded() / 100 }
         #expect(illegible.isEmpty, "\(illegible)")
-        #expect(ratios.count == TextRole.allCases.count)
+        #expect(ratios.count == GallerySamples.typographyStates.count)
     }
 
     /// 3.14.7: a verification request's band reads "Verification request · 9:41 AM" in tabular figures with no `eye`,

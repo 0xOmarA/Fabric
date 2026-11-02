@@ -76,7 +76,7 @@ struct ComponentTests {
     /// badge 17 pt, each dot its size, and the presence dot's centre 0.3 of its diameter inside the corner.
     @Test func markGeometryMatchesSpec() {
         // Arrange
-        let pills = [1, 12, 140].map { CountPillView(style: .list, count: $0) }
+        let pills = [1, 12, 140].map { CountPillView(style: .list(.unselected), count: $0) }
 
         // Act
         let heights = pills.map(\.frame.height)
@@ -90,22 +90,30 @@ struct ComponentTests {
         #expect(heights == [18, 18, 18])
         #expect(widths[0] == 18 && widths[1] > 18 && widths[2] > widths[1], "\(widths)")
         #expect(rail.frame.height == 17 && rail.frame.width >= 17)
-        #expect(dots == [6, 6, 8, 10, 6, 6, 6])
+        #expect(dots == [6, 6, 6, 6, 6, 6, 8, 8, 8, 8, 8, 8, 10, 6])
         #expect(abs(presence.midX - (36 - 0.3 * 12)) < 0.01 && abs(presence.midY - 0.3 * 12) < 0.01 && presence.width == 12)
     }
 
-    /// On the selected row the pill inverts: its fill is `listSelectedText` and its digits `listSelected`; any dot takes
-    /// `listSelectedText`, and so does the not-delivered glyph's dark value.
+    /// On the selected row the pill inverts: its fill is `listSelectedText` and its digits `listSelected`, the icon-only
+    /// `@` mark as well; every list dot takes `listSelectedText` (the receded pair while the window is not key) and
+    /// keeps its own shape and size, so the hollow dot stays a ring; the not-delivered glyph's dark value matches.
     @Test func selectedRowMarksTakeTheSelectedPair() {
         // Arrange
-        let pill = CountPillView(style: .listSelected, count: 4)
+        let pills = [CountPillStyle.list(.selected), .iconOnly(.selected), .list(.selectedInactive), .iconOnly(.selectedInactive)]
 
         // Act
-        let roles = pill.roles
+        let roles = pills.map { CountPillView(style: $0, count: 4, isMention: true).roles }
+        let selected = ListDot.allCases.map { DotKind.list($0, on: .selected) }
+        let receded = ListDot.allCases.map { DotKind.list($0, on: .selectedInactive) }
+        let plain = ListDot.allCases.map { DotKind.list($0, on: .unselected) }
 
         // Assert
-        #expect(roles.fill == .listSelectedText && roles.ink == .listSelected)
-        #expect(DotKind.onSelected.role == .theme(.listSelectedText))
+        #expect(roles.map(\.fill) == [.listSelectedText, .listSelectedText, .listSelectedInactiveText, .listSelectedInactiveText])
+        #expect(roles.map(\.ink) == [.listSelected, .listSelected, .listWashOpaque, .listWashOpaque])
+        #expect(selected.allSatisfy { $0.role == .theme(.listSelectedText) })
+        #expect(receded.allSatisfy { $0.role == .theme(.listSelectedInactiveText) })
+        #expect(selected.map(\.diameter) == plain.map(\.diameter) && receded.map(\.diameter) == plain.map(\.diameter))
+        #expect(selected.map(\.isHollow) == [false, true, false, false] && receded.map(\.isHollow) == [false, true, false, false])
         #expect(FabricTheme.aubergine.colours.listFailureOnSelected.dark == FabricTheme.aubergine.colours.listSelectedText.dark)
     }
 
