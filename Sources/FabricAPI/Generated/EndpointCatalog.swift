@@ -415,6 +415,7 @@ package enum EndpointCatalog {
         case .oauthToken: ExampleCodec(request: nil, response: nil)
         case .oauthRevoke: ExampleCodec(request: nil, response: nil)
         case .oauthDeviceAuthorization: ExampleCodec(request: nil, response: nil)
+        case .submitValidationToken: ExampleCodec(request: nil, response: nil)
         }
     }
 
@@ -616,6 +617,7 @@ package enum EndpointCatalog {
         case .oauthToken: .form
         case .oauthRevoke: .form
         case .oauthDeviceAuthorization: .form
+        case .submitValidationToken: .json
         }
     }
 }
