@@ -82,9 +82,8 @@ enum HardeningProbe {
     }
 
     /// ES-S5's voice call from `bundle` to the aiortc peer, waiting on events only: the account is signed in through an
-    /// app-role host that then quits; the peer creates an unencrypted room inviting the account, the account joins it
-    /// at the server and the peer starts syncing; the bundle, started with `FABRIC_SUITE_CALL`, syncs the join itself
-    /// and calls the peer once the room is one-to-one in its store (`AppComposition.placeSuiteCall`), and the peer
+    /// app-role host; the peer creates an unencrypted room inviting the account, the account joins it at the server
+    /// and the peer starts syncing; the host is then quit and its exit awaited (`quitAwaitingExit`); the bundle, started with `FABRIC_SUITE_CALL`, syncs the join itself and calls the peer once the room is one-to-one in its store (`AppComposition.placeSuiteCall`), and the peer
     /// answers by itself. The test waits for the app's report line of the connected call (the report file's writes wake
     /// it) and for the peer's `audio_heard` event, then quits the app and waits for its exit (KVO); none of them has a
     /// deadline, so a call that never connects is left to the runner's watchdog, and an app that ends first fails.
@@ -97,7 +96,7 @@ enum HardeningProbe {
             let room = try await callee.createRoom(inviting: account.user.userID)
             try await scenario.join(room, as: account)
             try await callee.startSync()
-            try await host.quit()
+            try await quitAwaitingExit(host)
             let root = try await AgentRoot.prepare(scenario.root, for: bundle)
             defer { root.cleanUp() }
             let app = try await AppBundleRig.open(
@@ -109,6 +108,19 @@ enum HardeningProbe {
             await callee.stop()
             return HardenedCall(audioFrames: frames, phases: report.lines().compactMap { try? $0.decode(String.self, at: "phase") })
         }
+    }
+
+    /// Asks `host` to quit and waits for its process to end, on the exit itself (ProcessController's termination
+    /// handler) with no deadline, as `AppBundleRig.quitAwaitingExit` waits for the app; `SystemHost.quit` bounds the
+    /// same wait with a deadline, which this test may not have. The host may end before it writes the answer to
+    /// `quit`, so an answer cut off by the exit is no failure; any other failure of the command is.
+    static func quitAwaitingExit(_ host: SystemHost) async throws {
+        do throws(HarnessFailure) {
+            _ = try await host.channel.send("quit")
+        } catch .processExited {
+            // The host ended before it answered; its exit is awaited below either way.
+        }
+        _ = try await host.controller.process.waitForExit()
     }
 }
 

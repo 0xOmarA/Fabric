@@ -65,15 +65,19 @@ enum SelfTest: Sendable {
         return EXIT_SUCCESS
     }
 
-    /// Runs the media self-test on `sound`, the bundle's ring sound; returns the process's exit status.
-    static func media(recording: any LaunchRecording, sound: URL?) async -> Int32 {
+    /// Runs the media self-test on `sound`, the bundle's ring sound, decoding it and then playing it with `player`;
+    /// returns the process's exit status. `player` is `MediaPlaybackCheck.startPlaying` in the app; a test passes its
+    /// own, so a sound that decodes but that the player refuses can be shown to fail the self-test without a bundle.
+    static func media(
+        recording: any LaunchRecording, sound: URL?, player: @Sendable (URL) async -> MediaPlaybackStart = MediaPlaybackCheck.startPlaying
+    ) async -> Int32 {
         guard let sound else {
             return failed("the media self-test failed", "the bundle has no Sounds/fabric-ring.caf", recording: recording)
         }
         if case .failed(let failure) = await MediaPlaybackCheck.decode(sound) {
             return failed("the media self-test could not decode the ring sound", String(describing: failure), recording: recording)
         }
-        if case .refused(let reason) = await MediaPlaybackCheck.startPlaying(sound) {
+        if case .refused(let reason) = await player(sound) {
             return failed("the media self-test could not start the ring sound", reason, recording: recording)
         }
         recording.record(.selfTest(.passed))

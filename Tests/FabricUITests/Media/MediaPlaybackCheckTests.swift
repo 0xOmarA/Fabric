@@ -1,3 +1,4 @@
+import AVFoundation
 import FabricTestScratch
 import FabricTestScratchTesting
 import FabricUI
@@ -7,7 +8,8 @@ import Testing
 /// The suite's media playback check (`Fabric --self-test media`, CR-W12-88): the checked-in ring sound decodes through
 /// AVFoundation's asset reader to every one of its frames and plays in an `AVPlayer`, and a file that is no media, or
 /// none at all, is refused by both halves. Under the hardened runtime the check runs in
-/// `bundledAppIsHardenedAndCallsStillWork`.
+/// `bundledAppIsHardenedAndCallsStillWork`. The rule that decides when a player plays (`MediaPlaybackCheck.standing`) is
+/// checked on its statuses alone: only a ready item in a player whose time control reads playing counts.
 @Suite(.scratchDirectory)
 struct MediaPlaybackCheckTests {
     /// The ring sound the bundle carries in `Contents/Resources/Sounds`.
@@ -84,5 +86,56 @@ struct MediaPlaybackCheckTests {
             Issue.record("a missing file played: \(start)")
             return
         }
+    }
+
+    /// A ready item whose player still waits to play at the rate is waiting, not playing: `play()` sets the rate at
+    /// once, and only the time control's playing shows the audio output took the item.
+    @Test func readyItemWaitingToPlayAtTheRateIsStillWaiting() {
+        // Arrange
+        let timeControl = AVPlayer.TimeControlStatus.waitingToPlayAtSpecifiedRate
+
+        // Act
+        let standing = MediaPlaybackCheck.standing(item: .readyToPlay, player: .readyToPlay, timeControl: timeControl)
+
+        // Assert
+        #expect(standing == .waiting)
+    }
+
+    /// An item that is not ready yet is waiting, although the player's time control already reads playing.
+    @Test func itemNotReadyIsStillWaitingWhileTheTimeControlPlays() {
+        // Arrange
+        let item = AVPlayerItem.Status.unknown
+
+        // Act
+        let standing = MediaPlaybackCheck.standing(item: item, player: .readyToPlay, timeControl: .playing)
+
+        // Assert
+        #expect(standing == .waiting)
+    }
+
+    /// A ready item in a player whose time control reads playing is playing.
+    @Test func readyItemWhoseTimeControlPlaysIsPlaying() {
+        // Arrange
+        let timeControl = AVPlayer.TimeControlStatus.playing
+
+        // Act
+        let standing = MediaPlaybackCheck.standing(item: .readyToPlay, player: .readyToPlay, timeControl: timeControl)
+
+        // Assert
+        #expect(standing == .playing)
+    }
+
+    /// A failed item or player settles the wait as that failure, whatever the time control reads.
+    @Test func failedItemOrPlayerSettlesAsItsFailure() {
+        // Arrange
+        let timeControl = AVPlayer.TimeControlStatus.playing
+
+        // Act
+        let failedItem = MediaPlaybackCheck.standing(item: .failed, player: .readyToPlay, timeControl: timeControl)
+        let failedPlayer = MediaPlaybackCheck.standing(item: .readyToPlay, player: .failed, timeControl: timeControl)
+
+        // Assert
+        #expect(failedItem == .itemFailed)
+        #expect(failedPlayer == .playerFailed)
     }
 }

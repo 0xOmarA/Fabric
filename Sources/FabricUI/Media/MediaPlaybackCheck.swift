@@ -1,5 +1,5 @@
+package import AVKit
 package import Foundation
-internal import AVKit
 internal import FabricCore
 
 /// The suite's media playback check (`Fabric --self-test media`, CR-W12-88): one local audio file decoded through
@@ -70,18 +70,31 @@ nonisolated package enum MediaPlaybackCheck {
         return .refused("the wait for the player was cancelled")
     }
 
-    /// Where `player`, playing `item`, stands: failed, playing, or not there yet.
+    /// Where `player`, playing `item`, stands: failed with the item's or the player's error, playing, or not there yet.
     private static func reading(of player: AVPlayer, playing item: AVPlayerItem) -> PlayerReading {
-        if item.status == .failed {
-            return .settled(.refused(item.error.map { String(describing: $0) } ?? "the item failed"))
+        switch standing(item: item.status, player: player.status, timeControl: player.timeControlStatus) {
+        case .waiting: .waiting
+        case .playing: .settled(.playing)
+        case .itemFailed: .settled(.refused(item.error.map { String(describing: $0) } ?? "the item failed"))
+        case .playerFailed: .settled(.refused(player.error.map { String(describing: $0) } ?? "the player failed"))
         }
-        if player.status == .failed {
-            return .settled(.refused(player.error.map { String(describing: $0) } ?? "the player failed"))
+    }
+
+    /// Where a player stands, decided from its three statuses alone, so the rule that makes the self-test's proof (an
+    /// item ready to play in a player whose time control reads playing; CR-W12-88) is tested without a player: a failed
+    /// item or player settles it at once, and anything short of both conditions, a ready item whose player still waits
+    /// to play at the rate included, is still waiting.
+    package static func standing(item: AVPlayerItem.Status, player: AVPlayer.Status, timeControl: AVPlayer.TimeControlStatus) -> PlayerStanding {
+        if item == .failed {
+            return .itemFailed
         }
-        guard item.status == .readyToPlay, player.timeControlStatus == .playing else {
+        if player == .failed {
+            return .playerFailed
+        }
+        guard item == .readyToPlay, timeControl == .playing else {
             return .waiting
         }
-        return .settled(.playing)
+        return .playing
     }
 
     /// Reads `track` of `asset` to its end as linear PCM.
@@ -145,6 +158,18 @@ nonisolated package enum MediaPlaybackStart: Sendable, Equatable {
     case playing
     /// The item or the player failed, for this reason, or the wait was cancelled.
     case refused(String)
+}
+
+/// Where a player stands by its statuses (`MediaPlaybackCheck.standing`), before the item's or player's error is read.
+nonisolated package enum PlayerStanding: Sendable, Equatable {
+    /// Neither failed nor playing yet.
+    case waiting
+    /// The item is ready to play and the player's time control reads playing.
+    case playing
+    /// The item failed.
+    case itemFailed
+    /// The player failed.
+    case playerFailed
 }
 
 /// One reading of a player while `MediaPlaybackCheck.startPlaying` waits for it.
