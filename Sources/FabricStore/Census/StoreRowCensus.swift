@@ -93,7 +93,7 @@ package struct StoreRowDifference: Sendable, Equatable, CustomStringConvertible 
     /// The moves left once the allowed append-only tables are taken out: a table is taken out only when it moved by
     /// exactly its allowed delta, so an allowed table that grew more (or shrank) is still reported.
     package func excluding(_ allowed: [String: Int]) -> [TableRowMove] {
-        moves.filter { move in allowed[move.table] != move.after - move.before }
+        moves.filter { move in allowed[move.table] != move.after &- move.before }
     }
 
     /// One `table before -> after` per move, for a failing expectation's message.

@@ -345,7 +345,7 @@ package struct FinalSegmentRanker: Sendable {
             }
         }
         rooms.append(RankedRoom(room: best.room, best: best, eligible: eligible))
-        viewCount += 1 + eligible.count
+        viewCount &+= 1 &+ eligible.count
         views.holds(viewCount)
         return summarised
     }

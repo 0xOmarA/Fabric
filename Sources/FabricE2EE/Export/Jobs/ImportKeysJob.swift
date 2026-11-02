@@ -385,8 +385,8 @@ private struct ImportHolding: Sendable, Equatable {
 
     /// What `current` holds: its decryptor's buffers, its carried sessions and its pending batch.
     init(_ current: ActiveImport) {
-        let pending = current.pending.map { $0.batch.copies.count + $0.batch.undecodable } ?? 0
-        self.init(readerBytes: current.pass.bufferedBytes, sessions: current.carried.count + pending)
+        let pending = current.pending.map { $0.batch.copies.count &+ $0.batch.undecodable } ?? 0
+        self.init(readerBytes: current.pass.bufferedBytes, sessions: current.carried.count &+ pending)
     }
 }
 

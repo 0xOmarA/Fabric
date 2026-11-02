@@ -1,9 +1,10 @@
 import FabricAPI
 import FabricCore
-import FabricMedia
+@testable import FabricMedia
 import FabricTestScratch
 import FabricTestScratchTesting
 import Foundation
+import Synchronization
 import Testing
 
 /// FabricMedia's census choke points (backbone 6.4, CR-W13-70): the decoded-image cache's entries and bytes, the disk
@@ -71,6 +72,36 @@ import Testing
         // Assert
         #expect(indexed == 2)
         #expect(try census.snapshot().difference(from: before).isEmpty)
+    }
+
+    /// A commit whose row count cannot be read still succeeds with its file and its row in place, and the census keeps
+    /// the rows it counted last: counting never changes what the operation it follows did (CR-W13-70).
+    @Test func commitWhoseCountCannotBeReadSucceedsAndKeepsTheLastCount() async throws {
+        // Arrange
+        let scratch = try TestScratch.newFolder(named: "media")
+        let census = ResourceCensus.standalone()
+        let counts = CountReads()
+        let cache = DiskMediaCache(directory: scratch.appending(path: "media"), budgets: CacheBudgets(), census: census) {
+            (index: MediaIndex) throws(MediaStorageFailure) -> Int in try counts.read(index)
+        }
+        let keys = try (0..<2).map { try MediaResourceKey(source: .plain(try RepositoryHarness.uri("u\($0)")), variant: .original) }
+        try await cache.prepareDirectory()
+        try Data(count: 64).write(to: cache.file(for: keys[0].digest))
+        _ = try await cache.commit(keys[0].digest, pool: .originals, content: .plainBytes)
+        let counted = census.snapshot()[Self.diskEntries]
+        counts.failFromNowOn()
+        try Data(count: 64).write(to: cache.file(for: keys[1].digest))
+
+        // Act
+        let committed = try await cache.commit(keys[1].digest, pool: .originals, content: .plainBytes)
+
+        // Assert
+        #expect(counted == 1)
+        #expect(counts.failures == 1)
+        #expect(committed == CachedFile(url: cache.file(for: keys[1].digest), bytes: 64, content: .plainBytes))
+        #expect(try await cache.lookup(keys[1].digest) == committed)
+        #expect(try await cache.bytes(in: .originals) == 128)
+        #expect(census.snapshot()[Self.diskEntries] == 1)
     }
 
     /// Preparing a file stages it through the cipher: its chunks and the staging file were held while it ran, and once
@@ -154,4 +185,45 @@ import Testing
             #expect(try after.difference(from: before).isEmpty)
         }
     }
+}
+
+/// The disk cache's row count, read from its index until the test makes every later read fail.
+private final class CountReads: Sendable {
+    /// Whether reads fail now, and how many failed.
+    private let state = Mutex(CountReadState())
+
+    /// Reads that succeed.
+    init() {}
+
+    /// The reads that failed.
+    var failures: Int {
+        state.withLock(\.failures)
+    }
+
+    /// Every later read fails.
+    func failFromNowOn() {
+        state.withLock { $0.failing = true }
+    }
+
+    /// The rows of `index`, or an I/O failure once reads fail.
+    func read(_ index: MediaIndex) throws(MediaStorageFailure) -> Int {
+        let failing = state.withLock { state -> Bool in
+            if state.failing {
+                state.failures += 1
+            }
+            return state.failing
+        }
+        guard !failing else {
+            throw .io
+        }
+        return try index.entryCount()
+    }
+}
+
+/// Whether a `CountReads` fails, and its failures.
+private struct CountReadState {
+    /// Reads fail.
+    var failing = false
+    /// Reads that failed.
+    var failures = 0
 }

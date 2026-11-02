@@ -5,14 +5,15 @@ import FabricStore
 import Testing
 
 /// The ranker's census meter (backbone 6.4, CR-W13-70): the views it keeps (each room's best candidate and the ones that
-/// may take an individual slot) count in `notify.rankerViews` while it ranks, at most rooms × (1 + individual slots)
-/// whatever each room holds, and none once the ranker is gone.
+/// may take an individual slot) count in `notify.rankerViews` while it ranks, exactly rooms × (1 + individual slots)
+/// when every room has young candidates enough to fill its slots, whatever else each room holds, and none once the
+/// ranker is gone.
 struct FinalSegmentRankerCensusTests {
     /// The ranker's meter.
     private static let views = CensusName("notify.rankerViews")
 
-    /// Fifty rooms of 4 candidates and fifty rooms of 40 keep the same views, bounded by the rooms and the per-room
-    /// slots, and the meter is back at zero once each ranker is gone.
+    /// Fifty rooms of 4 young candidates and fifty rooms of 40 keep the same views, exactly each room's best and one per
+    /// individual slot of the standard policy (50 × (1 + 3) = 200), and the meter is back at zero once each ranker is gone.
     @Test func keptViewsDoNotGrowWithTheCandidatesOfARoomAndAreReleasedWithTheRanker() throws {
         // Arrange
         let few = ResourceCensus.standalone()
@@ -23,11 +24,11 @@ struct FinalSegmentRankerCensusTests {
         let manyHeld = try Self.rank(rooms: 50, candidatesPerRoom: 40, census: many)
 
         // Assert
-        let bound = 50 * (1 + CatchUpPolicy.standard.individualPerRoom)
-        #expect(fewHeld == manyHeld)
-        #expect(manyHeld <= bound)
-        #expect(few.heldBytes(Self.views).reading == HeldReading(current: 0, peak: fewHeld, imbalances: 0))
-        #expect(many.heldBytes(Self.views).reading == HeldReading(current: 0, peak: manyHeld, imbalances: 0))
+        let kept = 50 * (1 + CatchUpPolicy.standard.individualPerRoom)
+        #expect(fewHeld == kept)
+        #expect(manyHeld == kept)
+        #expect(few.heldBytes(Self.views).reading == HeldReading(current: 0, peak: kept, imbalances: 0))
+        #expect(many.heldBytes(Self.views).reading == HeldReading(current: 0, peak: kept, imbalances: 0))
     }
 
     /// Ranks `rooms` rooms of `candidatesPerRoom` young highlights each and returns the views held before the ranker

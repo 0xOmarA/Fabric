@@ -33,7 +33,7 @@ package struct KeyExportVerifier {
     /// The file bytes the verifier holds between calls, in its armour reader and its payload splitter (backbone 6.4):
     /// at most one piece of text and the 32-byte trailer, whatever the file's size.
     package var bufferedBytes: Int {
-        armor.bufferedBytes + payload.bufferedBytes
+        armor.bufferedBytes &+ payload.bufferedBytes
     }
 
     /// Reads the next chunk of the file's text.
@@ -115,7 +115,7 @@ package struct KeyExportDecryptor {
     /// array element (backbone 6.4): at most one piece of text, the 32-byte trailer and one session, whatever the file's
     /// size. `ImportKeysJob` meters it as `e2ee.keyExportReader`.
     package var bufferedBytes: Int {
-        armor.bufferedBytes + payload.bufferedBytes + splitter.bufferedBytes
+        armor.bufferedBytes &+ payload.bufferedBytes &+ splitter.bufferedBytes
     }
 
     /// Decrypts the next chunk of the file's text and returns the sessions it completed.
@@ -210,7 +210,7 @@ private struct KeyExportPayload {
     }
 
     /// The header and trailer bytes held between calls.
-    var bufferedBytes: Int { header.count + tail.count }
+    var bufferedBytes: Int { header.count &+ tail.count }
 
     /// Takes payload bytes and releases what is certain.
     mutating func split(_ bytes: [UInt8]) -> Pieces {

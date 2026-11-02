@@ -44,11 +44,11 @@ final class ResponseCollector: Sendable {
             heldBytes.hold(arriving)
             let value = change(&state)
             let after = CollectorHolding(state)
-            let start = before.bytes + arriving
+            let start = before.bytes &+ arriving
             if after.bytes > start {
-                heldBytes.hold(after.bytes - start)
+                heldBytes.hold(after.bytes &- start)
             } else if after.bytes < start {
-                heldBytes.release(start - after.bytes)
+                heldBytes.release(start &- after.bytes)
             }
             switch (before.file, after.file) {
             case (false, true): openFiles.opened()

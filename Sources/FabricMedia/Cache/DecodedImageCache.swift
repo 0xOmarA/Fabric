@@ -85,9 +85,9 @@ package actor DecodedImageCache {
         let after = PoolHolding(pools)
         entries.moved(from: before.entries, to: after.entries)
         if after.bytes > before.bytes {
-            bytes.hold(after.bytes - before.bytes)
+            bytes.hold(after.bytes &- before.bytes)
         } else if after.bytes < before.bytes {
-            bytes.release(before.bytes - after.bytes)
+            bytes.release(before.bytes &- after.bytes)
         }
     }
 
@@ -173,8 +173,8 @@ private struct PoolHolding {
 
     /// What `pools` hold together.
     init(_ pools: [DecodedPool: PoolEntries]) {
-        entries = pools.values.reduce(0) { $0 + $1.count }
-        bytes = pools.values.reduce(0) { $0 + $1.total }
+        entries = pools.values.reduce(0) { $0 &+ $1.count }
+        bytes = pools.values.reduce(0) { $0 &+ $1.total }
     }
 }
 

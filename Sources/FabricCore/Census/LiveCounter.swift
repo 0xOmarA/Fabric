@@ -4,8 +4,9 @@ internal import Synchronization
 /// open files, subscribers, timers, cache entries. A leak check reads it before and after N operations and asserts an
 /// exact delta, so one object left behind per operation shows as N instead of hiding in a footprint reading.
 ///
-/// It costs one relaxed atomic per open and two atomics per close (the second reads whether a wait is parked), so it
-/// ships in release builds and capability tests count the production composition. A counter belongs to the census that
+/// It costs one relaxed atomic per open; a close is a relaxed load, a sequentially consistent compare-exchange of the
+/// count and a sequentially consistent read of whether a wait is parked, taking a lock only when one is, so it ships
+/// in release builds and capability tests count the production composition. A counter belongs to the census that
 /// made it (`ResourceCensus.counter(_:)`); two censuses never share one, so parallel tests never see each other's objects.
 ///
 /// An object whose end comes after its owner went away (a model's task unwinding after its model was released) is

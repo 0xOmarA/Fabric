@@ -32,23 +32,34 @@ struct ControlLoopCensusTests {
         #expect(try census.snapshot().difference(from: before).isEmpty)
     }
 
-    /// Two hundred answered lines, empty lines among them, leave no line counted and no line closed twice.
-    @Test func answeredLinesLeaveTheCensusAtItsBaseline() async throws {
+    /// Two hundred lines, every tenth one empty, count exactly their 180 non-empty lines while every handler is held; once
+    /// the handlers answered, no line is counted and no line was closed twice.
+    @Test func heldLinesCountOnceEachAndAnsweredLinesLeaveTheCensusAtItsBaseline() async throws {
         // Arrange
         let census = ResourceCensus.standalone()
+        let gate = ClockFreeLatch()
         let answered = CountWaiters()
         let (input, feed) = AsyncStream<String>.makeStream()
         let before = census.snapshot()
-        let loop = Task { await ControlLoop.run(lines: input, census: census) { _ in answered.increment() } }
-
-        // Act
+        let loop = Task {
+            await ControlLoop.run(lines: input, census: census) { _ in
+                await gate.pass()
+                answered.increment()
+            }
+        }
         for index in 0..<200 {
             feed.yield(index.isMultiple(of: 10) ? "" : "line \(index)")
         }
+        await gate.untilHeld(atLeast: 180)
+        let whileHeld = census.snapshot()[Self.lines]
+
+        // Act
+        gate.open()
         feed.finish()
         await loop.value
 
         // Assert
+        #expect(whileHeld == 180)
         #expect(answered.count == 180)
         #expect(try census.snapshot().difference(from: before).isEmpty)
     }
