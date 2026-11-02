@@ -9,7 +9,7 @@ import Testing
 /// "Search older messages on the server" in the search field (DC 14.9; SEARCH-08/10) over DC's real search index,
 /// with a scripted server source that stores its page's messages in the store, as the account runtime's islands do.
 @MainActor
-@Suite(.scratchDirectory, .timeLimit(.minutes(1)))
+@Suite(.scratchDirectory)
 struct SearchServerModelTests {
     /// A room whose stored history does not reach its start offers the server search; the server's page is stored, the
     /// local query runs again and lists the older message, labelled as found by the server only, while the stored

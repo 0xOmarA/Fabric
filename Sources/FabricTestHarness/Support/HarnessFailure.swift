@@ -26,6 +26,9 @@ package enum HarnessFailure: Error, Sendable, Equatable {
     /// A wait that has no deadline ended because its task was cancelled (the test's time limit or the run's
     /// watchdog); `what` names what it waited for.
     case cancelled(what: String)
+    /// A command or wait reached a peer of a `PeerHost` after the test closed that peer (`JSONLinePeer.stop()`); the
+    /// host itself still runs. `name` is the peer's name on its host.
+    case peerClosed(name: String)
     /// A request could not be sent or its response not read.
     case transport(reason: String)
     /// A server answered with a status the harness did not expect.
