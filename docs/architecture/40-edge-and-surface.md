@@ -4528,7 +4528,11 @@ version 12, `transaction_id` to every device of the sender, a room joined
 since the last `/sync` given only the events since, every `/sync` window
 at most a room's last ten events, `limited` with the state a skipped gap
 changed, state reads by others
-404, guests not restricted, a guest upgrade ignored as T7 says); the strict
+404, an invite's stripped state tuwunel's list (create, join rules, canonical
+alias, name, avatar, the inviter's membership, encryption and topic, as far as
+the room has them, and the invite), a join of a room the server does not hold
+500 `M_UNKNOWN` as tuwunel answers when it has no server to join through,
+guests not restricted, a guest upgrade ignored as T7 says); the strict
 guest list
 (`GuestAccessOracle`, read from the spec copy's `guest_access.md`) and the
 upgrading server are opt-in emulations ported from the proxy's
