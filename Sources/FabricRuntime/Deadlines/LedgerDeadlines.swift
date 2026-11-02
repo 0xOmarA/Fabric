@@ -53,13 +53,9 @@ package actor LedgerDeadlines {
     private let continuous: OpenedClock
     /// The process's clocks: the `now` of the timer's transactions (backbone 3.7).
     private let time: TimeSource
-    /// Every deadline known in this lease and where it stands; `entries` follows its size.
-    private var schedule: [LedgerDeadline: DeadlineStanding] = [:] {
-        didSet { entries.moved(from: oldValue.count, to: schedule.count) }
-    }
-    /// The deadlines in the schedule, in the composition's census (`deadlines.ledger`, backbone 6.4): a deadline that
-    /// fired or whose candidate was decided leaves at the next refresh, and none outlive the lease's timer.
-    private let entries: LiveCounter
+    /// Every deadline known in this lease and where it stands, counted in the composition's census (`deadlines.ledger`,
+    /// backbone 6.4): a deadline whose candidate was decided leaves at the next refresh, and none outlive the timer.
+    private let schedule: CountedEntries<LedgerDeadline, DeadlineStanding>
     /// Whether the lease's first committed final segment was seen (rings and alerts wait for it).
     private var phase = LeasePhase.awaitingFirstSegment
     /// Woken by commits.
@@ -78,12 +74,7 @@ package actor LedgerDeadlines {
         awake = OpenedClock.suspending(of: time).counted(in: census)
         continuous = OpenedClock.continuous(of: time).counted(in: census)
         self.time = time
-        entries = census.counter(CensusName("deadlines.ledger"))
-    }
-
-    /// The timer is gone with its schedule.
-    deinit {
-        entries.moved(from: schedule.count, to: 0)
+        schedule = CountedEntries(counting: census.counter(CensusName("deadlines.ledger")))
     }
 
     /// Runs until the calling task is cancelled (the lease ends); throws when the store fails, `fenced` included.
@@ -109,7 +100,7 @@ package actor LedgerDeadlines {
 
     /// The deadlines currently scheduled, by kind (diagnostics and tests).
     package var scheduled: [LedgerDeadline] {
-        schedule.compactMap { deadline, standing in
+        schedule.entries.compactMap { deadline, standing in
             switch standing {
             case .due: deadline
             case .fired, .awaitingHomeserverTime: nil
@@ -252,7 +243,7 @@ package actor LedgerDeadlines {
     private func dueNow() -> [LedgerDeadline] {
         let awakeNow = awake.elapsed()
         let continuousNow = continuous.elapsed()
-        return schedule.compactMap { deadline, standing in
+        return schedule.entries.compactMap { deadline, standing in
             guard case .due(let due) = standing else {
                 return nil
             }
@@ -265,7 +256,7 @@ package actor LedgerDeadlines {
 
     /// Waits for a commit after `generation`, or the earliest due reading on either clock.
     private func wait(since generation: Int) async {
-        let dues = schedule.values.compactMap { standing -> DueReading? in
+        let dues = schedule.entries.values.compactMap { standing -> DueReading? in
             if case .due(let due) = standing { due } else { nil }
         }
         let nextAwake = dues.filter { $0.clock == .awake }.map(\.reading).min()

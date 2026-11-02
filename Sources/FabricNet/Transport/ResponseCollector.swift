@@ -34,16 +34,21 @@ final class ResponseCollector: Sendable {
         openFiles = census.counter(CensusName("files.open"))
     }
 
-    /// Runs `change` on the state and moves the census with what it did to the held bytes and the open file.
-    private func changeState<Value>(_ change: (inout CollectorState) -> Value) -> Value {
+    /// Runs `change` on the state and moves the census with what it did to the held bytes and the open file. A
+    /// delivery of `arriving` bytes is held for the length of the change on top of what the state held, since the body
+    /// held so far and the delivery are both in memory while the delivery is appended or written (a spill writes the
+    /// held body and the delivery that passed the threshold together).
+    private func changeState<Value>(arriving: Int = 0, _ change: (inout CollectorState) -> Value) -> Value {
         state.withLock { state in
             let before = CollectorHolding(state)
+            heldBytes.hold(arriving)
             let value = change(&state)
             let after = CollectorHolding(state)
-            if after.bytes > before.bytes {
-                heldBytes.hold(after.bytes - before.bytes)
-            } else if after.bytes < before.bytes {
-                heldBytes.release(before.bytes - after.bytes)
+            let start = before.bytes + arriving
+            if after.bytes > start {
+                heldBytes.hold(after.bytes - start)
+            } else if after.bytes < start {
+                heldBytes.release(start - after.bytes)
             }
             switch (before.file, after.file) {
             case (false, true): openFiles.opened()
@@ -83,7 +88,7 @@ final class ResponseCollector: Sendable {
     /// is, so a discontiguous delivery (URLSession's `NSData` over its network buffers) is never joined into one
     /// block first; a `Data` is one region.
     func received<Delivery: DataProtocol>(data delivery: Delivery) where Delivery.Regions.Element == Data {
-        changeState { state in
+        changeState(arriving: delivery.count) { state in
             for region in delivery.regions {
                 Self.append(region, to: &state, destination: destination)
             }

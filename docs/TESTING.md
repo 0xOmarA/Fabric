@@ -48,7 +48,7 @@ Owner decision 18 (2026-10-27) sets these rules. Lint L17-L28 and the runner enf
 ### Counters
 
 - `ResourceCensus` (FabricCore, instance-scoped), `HeldBytes`, `WorkReading`, `ReadTransaction.statementSteps`, `SQLiteConnection` statement counters, the TestVFS sync ledger, `LayoutWorkMeter`. FabricHost exposes the census through the `census` control line.
-- Assert exact deltas between snapshots. Allowlist only append-only tables, each with an exact expected delta.
+- Assert exact deltas between snapshots. Rows per table come from `StoreRowCensus` (FabricStore, every table of `sqlite_schema` in one snapshot); allowlist only append-only tables, each with an exact expected delta (`StoreRowDifference.excluding(_:)`). The counter and meter names and the objects that count in them are listed in BB 6.4 (CR-W13-70).
 - For scale invariance use `WorkScaling.expectIndependent(sizes: [n, 10 * n], tolerance: k)` or `expectAtMostLinear` (FabricTestStore) and assert `verdict.violations == []`. A `WorkReading`'s `pageRequests` is the pager's hits plus misses: the same at a cold and a warm cache. Its `commits` counts only on a connection whose WAL hook is observed (writers).
 
 ### Stores

@@ -34,7 +34,11 @@ package final class LeaseCensus: Sendable {
 
     /// Starts watching the owner components of `runtime`'s lease; drops ended leases whose components are all gone.
     func enroll(_ runtime: AccountRuntime) {
-        let lease = CensusLease(account: runtime.account, generation: runtime.generation, components: runtime.censusComponents)
+        enroll(CensusLease(account: runtime.account, generation: runtime.generation, components: runtime.censusComponents))
+    }
+
+    /// Starts watching `lease`; drops ended leases whose components are all gone.
+    func enroll(_ lease: CensusLease) {
         changeLeases { leases in
             leases.removeAll { $0.phase != .current && $0.alive.isEmpty }
             leases.append(lease)
