@@ -1,0 +1,154 @@
+internal import CoreGraphics
+internal import CoreText
+
+/// The typesetter's entry point for the builder: a `data-mx-maths` source in, a typeset formula out, or the parse
+/// error that makes the formula show the sender's fallback (owner decision 16, answer 9; CR-W12-46).
+///
+/// An inline formula (`span`) is set in text style, a block (`div`) in display style, both in the size and colour of
+/// the text around them. A formula wider than its column is set again at a smaller size, down to half, so it fits
+/// where it can; whether a formula is typeset depends on its source alone, never on the width, so the spoiler and
+/// `details` counters agree with the writer whatever the column.
+enum MathsFormula {
+    /// The smallest scale a formula is shrunk to so it fits its column.
+    static let minimumScale = 0.5
+
+    /// The typeset formula of `source`, or the reason it cannot be typeset.
+    static func typeset(
+        _ source: String, mode: MathsMode, size: Double, color: TextColor, metrics: StyleMetrics, availableWidth: Double
+    ) throws(MathsParseError) -> TypesetFormula {
+        let list = try MathsParser.parse(source)
+        let style: MathsStyle =
+            switch mode {
+            case .inline: .text
+            case .display: .display
+            }
+        let box = MathsTypesetter(baseSize: size, color: color, metrics: metrics).box(of: list, in: style)
+        guard box.width > availableWidth, box.width > 0 else {
+            return TypesetFormula(box: box, color: color)
+        }
+        let scale = max(availableWidth / box.width, minimumScale)
+        let shrunk = MathsTypesetter(baseSize: size * scale, color: color, metrics: metrics).box(of: list, in: style)
+        return TypesetFormula(box: shrunk, color: color)
+    }
+
+    /// Whether `source` is typeset rather than shown as its fallback: the one decision the writer and the counters of
+    /// unwritten content share.
+    static func typesets(_ source: String) -> Bool {
+        do {
+            _ = try MathsParser.parse(source)
+            return true
+        } catch {
+            return false
+        }
+    }
+}
+
+/// Whether a formula is inline or a block.
+enum MathsMode: Hashable {
+    /// `span data-mx-maths`: text style, on the line.
+    case inline
+    /// `div data-mx-maths`: display style, its own paragraph.
+    case display
+}
+
+/// A typeset formula: the box the builder reserves in the text and the items `PlacedFormula` draws.
+struct TypesetFormula {
+    /// The formula's box.
+    let box: MathsBox
+    /// The colour of the text around it, which its glyphs carry and its rules and strokes are filled with.
+    let color: TextColor
+
+    /// The space the formula's object character reserves.
+    var extent: FormulaExtent {
+        FormulaExtent(width: box.width, ascent: box.height, descent: box.depth)
+    }
+}
+
+/// The space an inline object reserves around the baseline: a formula's width, height and depth.
+struct FormulaExtent: Hashable {
+    /// The advance width.
+    let width: Double
+    /// The extent above the baseline.
+    let ascent: Double
+    /// The extent below the baseline.
+    let descent: Double
+}
+
+/// A formula moved to where Core Text placed its object character, ready to draw in the text's flipped coordinates.
+struct PlacedFormula {
+    /// The formula's drawing items, in its own coordinates.
+    let items: [MathsItem]
+    /// The formula's left edge and baseline in the text's flipped coordinate space.
+    let origin: LayoutPoint
+    /// The colour of its rules and strokes; its glyphs carry theirs in their attributes.
+    let ink: MathsInk
+
+    /// Draws the formula into `context`, whose user space is the text's flipped space (y grows downwards).
+    func draw(in context: CGContext) {
+        context.saveGState()
+        defer { context.restoreGState() }
+        if case .explicit(let color) = ink {
+            context.setFillColor(color)
+        }
+        for item in items {
+            switch item {
+            case .glyphs(let glyphs):
+                context.saveGState()
+                context.translateBy(x: origin.x + glyphs.x, y: origin.y - glyphs.y)
+                context.scaleBy(x: glyphs.scaleX, y: glyphs.scaleY)
+                context.textMatrix = CGAffineTransform(scaleX: 1, y: -1)
+                context.textPosition = .zero
+                CTLineDraw(glyphs.line, context)
+                context.restoreGState()
+            case .rule(let rule):
+                context.fill(CGRect(x: origin.x + rule.x, y: origin.y - rule.top, width: rule.width, height: rule.height))
+            case .polygon(let points):
+                guard let first = points.first else {
+                    continue
+                }
+                context.beginPath()
+                context.move(to: CGPoint(x: origin.x + first.x, y: origin.y - first.y))
+                for point in points.dropFirst() {
+                    context.addLine(to: CGPoint(x: origin.x + point.x, y: origin.y - point.y))
+                }
+                context.closePath()
+                context.fillPath()
+            }
+        }
+    }
+
+    /// The rectangles the formula's ink covers, in the text's flipped space: for tests and the source view.
+    var inkRects: [LayoutRect] {
+        items.map { item in
+            switch item {
+            case .glyphs(let glyphs):
+                let bounds = CTLineGetBoundsWithOptions(glyphs.line, .useGlyphPathBounds)
+                guard !bounds.isNull, !bounds.isEmpty else {
+                    return LayoutRect(x: origin.x + glyphs.x, y: origin.y - glyphs.y, width: 0, height: 0)
+                }
+                return LayoutRect(
+                    x: origin.x + glyphs.x + Double(bounds.minX) * glyphs.scaleX,
+                    y: origin.y - glyphs.y - Double(bounds.maxY) * glyphs.scaleY,
+                    width: Double(bounds.width) * glyphs.scaleX, height: Double(bounds.height) * glyphs.scaleY)
+            case .rule(let rule):
+                return LayoutRect(x: origin.x + rule.x, y: origin.y - rule.top, width: rule.width, height: rule.height)
+            case .polygon(let points):
+                let xs = points.map(\.x)
+                let ys = points.map(\.y)
+                let minX = xs.min() ?? 0
+                let maxY = ys.max() ?? 0
+                return LayoutRect(
+                    x: origin.x + minX, y: origin.y - maxY, width: (xs.max() ?? 0) - minX, height: maxY - (ys.min() ?? 0))
+            }
+        }
+    }
+}
+
+/// The colour a formula's rules and strokes are filled with.
+enum MathsInk {
+    /// The drawing context's fill colour, like the text's `.context` colour, so a selected row draws them in the
+    /// colour of its state without a new layout.
+    case context
+    /// A fixed colour: the link colour or a sender's `data-mx-color`.
+    case explicit(CGColor)
+}

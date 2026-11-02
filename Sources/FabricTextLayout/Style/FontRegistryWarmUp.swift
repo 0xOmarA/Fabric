@@ -1,4 +1,5 @@
 internal import CoreText
+internal import Foundation
 
 /// The one serial font creation a process makes before any layout, so the process's first font requests are
 /// never made by many threads at once.
@@ -17,11 +18,29 @@ internal import CoreText
 /// Core Text call; the `@concurrent` entry points reach it first through `FontRegistryGate`, so concurrent async
 /// callers suspend instead of occupying pool threads while it runs. The created font is dropped; what persists
 /// is Core Text's own per-process state.
+///
+/// Formulas (W12.6) reach fonts the body text never does: the maths alphanumerics, operators, arrows and delimiters
+/// come from Core Text's cascade (STIX Two Math and its siblings), and a parallel batch of formulas would make those
+/// first fallback requests from every thread at once, the pattern above. So the warm-up also typesets one line of
+/// maths characters, which makes each of those fallback fonts serially, before any formula is laid out.
 enum FontRegistryWarmUp {
-    /// Reached once the warm-up font has been created; reading it is free after the first time.
+    /// Reached once the warm-up font and the maths fallback fonts have been created; reading it is free after the
+    /// first time.
     static let ready: Void = {
-        _ = CTFontCreateUIFontForLanguage(.system, 13, nil)
+        guard let font = CTFontCreateUIFontForLanguage(.system, 13, nil) else {
+            return
+        }
+        let string = NSMutableAttributedString(string: mathsSample)
+        CFAttributedStringSetAttribute(
+            string as CFMutableAttributedString, CFRange(location: 0, length: string.length), kCTFontAttributeName, font)
+        _ = CTLineGetGlyphCount(CTLineCreateWithAttributedString(string))
     }()
+
+    /// One character of each maths repertoire the typesetter draws: italic, bold, double-struck, script and fraktur
+    /// letters, italic Greek, large operators, integrals, relations, arrows, delimiters, primes and accents.
+    private static let mathsSample =
+        "\u{1D465}\u{1D6FC}\u{1D400}\u{1D538}\u{211D}\u{1D49C}\u{1D504}\u{2211}\u{220F}\u{222B}\u{222C}\u{222E}\u{2A01}"
+        + "\u{2264}\u{2260}\u{2192}\u{27F9}\u{27E8}\u{27E9}\u{2016}\u{230A}\u{221A}\u{221E}\u{2032}\u{02C6}\u{2212}"
 }
 
 /// Serialises the first font request of the `@concurrent` entry points (`FontRegistryWarmUp`) without blocking.
