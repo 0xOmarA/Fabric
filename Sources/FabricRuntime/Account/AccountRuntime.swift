@@ -266,7 +266,8 @@ package actor AccountRuntime {
         let workStop = WakeSignal()
         let othersStop = WakeSignal()
         let teardownSignal = teardownRequested
-        let supervisor = LoopSupervisor(account: account, board: environment.board, time: environment.time)
+        let jitter = environment.syncJitter
+        let supervisor = LoopSupervisor(account: account, board: environment.board, time: environment.time, jitter: SupervisorJitter { jitter.next() })
         let fence = FenceFlag()
         let activity = environment.time.activity
         return await withTrackedTaskGroup(in: activity, of: LoopEnd.self) { group in

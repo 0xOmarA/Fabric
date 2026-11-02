@@ -141,6 +141,11 @@ package final class SQLiteTestWorld: Sendable {
     /// Runs one counted call of a file of this world: numbers it, applies the world's faults, and performs it with
     /// `perform` (which forwards it to the unix VFS and returns its code and the change it made) when it may
     /// reach the file. Returns the code SQLite sees.
+    ///
+    /// A refused or dropped call also sets the calling thread's `errno` as the failed system call would have
+    /// (`ENOSPC` for a full disk, `EIO` for an I/O error): SQLite reads `errno` through `xGetLastError` for an
+    /// `SQLITE_IOERR`, and FabricStore classifies an I/O error whose system error is `ENOSPC` as `diskFull`, so a stale
+    /// `errno` left on the thread by an earlier call would otherwise decide the class of an injected fault (CR-W13-74).
     func count(
         _ operation: SQLiteIOOperation, file: WorldFile, perform: () -> ForwardedCall
     ) -> Int32 {
@@ -156,10 +161,12 @@ package final class SQLiteTestWorld: Sendable {
                 state.onKill(SQLiteWorldInstant(root: rootPrefix, unsynced: state.unsynced, tracking: tracking))
                 state.events.append(SQLiteIOEvent(
                     ordinal: ordinal, file: file.relativePath, role: file.role, operation: operation, outcome: .dropped))
+                errno = EIO
                 return operation.ioErrorCode
             case .refuse(let code, let outcome):
                 state.events.append(SQLiteIOEvent(
                     ordinal: ordinal, file: file.relativePath, role: file.role, operation: operation, outcome: outcome))
+                errno = code == SQLITE_FULL ? ENOSPC : EIO
                 return code
             case .perform:
                 break
