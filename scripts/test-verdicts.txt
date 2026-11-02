@@ -468,6 +468,7 @@ FabricSystemTests.SyncExclusivitySystemTests/nonOwnerProcessIssuesNoSyncRequests
 FabricSystemTests.SyncExclusivitySystemTests/onlyOneSyncRequestInFlightAcrossHandovers | wall-clock-wait | e15803ce | pending S-HANDOVER
 FabricSystemTests.TokenRefreshSystemTests/proactiveRefreshFiresInAgentAfterHandoverAtHalfLife | wall-clock-wait | e15803ce | pending S-PORT-PN
 FabricSystemTests.WakeToLiveSystemTests/wakeToLiveLargeAccount | stopwatch-budget | e15803ce | reported-by FabricSystemTests.WakeToLiveReportTests/wakeToLiveLargeAccountReport
+FabricTestScratchTests.ScratchProcessTests/firstUseOfTheFacilitySweepsWhatADeadProcessLeft | flaky | 9127b09c | pending U-TOOLING
 FabricToolingTests.BenchScriptTests/benchCompareAcceptsExactlyTheTolerance | retired-gate | 04c01a07 | replaced-by FabricToolingTests.BenchScriptTests/benchReportMarksAWorkItemOnlyAboveTenPercentWorse
 FabricToolingTests.BenchScriptTests/benchCompareFailsAGatingScenarioOverItsLimitWithinTenPercentOfTheBaseline | retired-gate | 04c01a07 | replaced-by FabricToolingTests.BenchScriptTests/benchReportExitsZeroOnASlowerMachineAndMarksWorkItems
 FabricToolingTests.BenchScriptTests/benchCompareFailsForAScenarioWithoutABaseline | retired-gate | 04c01a07 | retired
