@@ -333,9 +333,13 @@ final class RecordingComposerHost: ComposerHost {
         requests.append("needsFullAccount")
     }
 
-    /// Records the attachments sent.
-    func composer(_ composer: ComposerController, sendAttachments attachments: [ComposerAttachment]) {
+    /// The placement of each attachment send, in order.
+    private(set) var attachmentPlacements: [MessagePlacement] = []
+
+    /// Records the attachments sent and where they go.
+    func composer(_ composer: ComposerController, sendAttachments attachments: [ComposerAttachment], placement: MessagePlacement) {
         sentAttachments.append(attachments)
+        attachmentPlacements.append(placement)
     }
 }
 
@@ -436,10 +440,26 @@ final class RecordingSignalSink: ComposingSignalSink {
     /// The signals heard, in order, with their room.
     private(set) var delivered: [RoomSignal] = []
 
+    /// The idle deadlines heard, in order, with their room.
+    private(set) var deadlines: [RoomDeadline] = []
+
     /// Keeps `signal`.
     func deliver(_ signal: ComposingSignal, in room: RoomId) {
         delivered.append(RoomSignal(room: room, signal: signal))
     }
+
+    /// Keeps the deadline.
+    func typed(in room: RoomId, by composer: any TypingComposer, stopsAt deadline: TypingStopDeadline) {
+        deadlines.append(RoomDeadline(room: room, deadline: deadline))
+    }
+}
+
+/// One idle deadline a composer reported and its room.
+struct RoomDeadline: Equatable {
+    /// The room.
+    let room: RoomId
+    /// When the room's idle stop falls due.
+    let deadline: TypingStopDeadline
 }
 
 /// One composing signal and its room.
