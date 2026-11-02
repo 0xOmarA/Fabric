@@ -83,7 +83,7 @@ extension InboxWriter: InboxPresence {
 /// the test host. A kind not registered here reads `unknown` for its live intents' kind status and `running` otherwise.
 package struct RegisteredKinds: Sendable {
     /// The registrations by intent kind.
-    private let byIntentKind: [IntentKindID: any ErasedKindRegistration]
+    let byIntentKind: [IntentKindID: any ErasedKindRegistration]
     /// The registrations by command kind.
     private let byCommandKind: [CommandKindID: any ErasedKindRegistration]
 
@@ -128,7 +128,7 @@ package struct RegisteredKinds: Sendable {
     }
 
     /// The status of an imported command's intent.
-    private func status(of header: IntentHeader, command: CommandID, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> KindStatus {
+    func status(of header: IntentHeader, command: CommandID, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> KindStatus {
         let reading = try byIntentKind[header.kind]?.reading(of: header, in: snapshot) ?? .followIntent
         switch header.state {
         case .cancelled:
@@ -215,6 +215,8 @@ protocol ErasedKindRegistration: Sendable {
     func reading(of intent: IntentHeader, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> KindReading<RegisteredSuccessValue>
     /// The kind's reading of a command whose intent row is gone, its success erased.
     func reading(afterIntentOf command: CommandID, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> FinishedReading<RegisteredSuccessValue>
+    /// The preview of an imported command, read from its intent.
+    func preview(of intent: IntentHeader, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> PreviewLookup
 }
 
 /// A registered success as an erased reading carries it.
@@ -258,6 +260,11 @@ struct TypedKindRegistration<Payload: RegisteredCommandPayload>: ErasedKindRegis
         case .succeeded(let success): .succeeded(RegisteredSuccessValue(RegisteredSuccess(kind: Payload.kind, success: success)))
         case .failed(let reason): .failed(reason)
         }
+    }
+
+    /// The payload's preview of its intent.
+    func preview(of intent: IntentHeader, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> PreviewLookup {
+        try Payload.preview(of: intent, in: snapshot)
     }
 
     /// The payload's reading after its intent, with its success registered.

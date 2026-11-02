@@ -183,6 +183,15 @@ extension SendRoomEventCommand: RegisteredCommandPayload {
     package static func reading(afterIntentOf command: CommandID, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> FinishedReading<RoomEventSuccess> {
         .unknown
     }
+
+    /// The conversation and the message, from the intent.
+    package static func preview(of intent: IntentHeader, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> PreviewLookup {
+        guard case .found(let payload) = try IntentRecords.payload(of: intent.id, as: SendRoomEventKind.self, in: snapshot) else {
+            return .unavailable
+        }
+        return .preview(
+            CommandPreview(rows: [PreviewRow(label: "Conversation", value: .conversation(payload.room)), PreviewRow(label: "Message", value: .messageContent)], stepLine: .none))
+    }
 }
 
 extension MembershipCommand: RegisteredCommandPayload {
@@ -250,6 +259,14 @@ extension MembershipCommand: RegisteredCommandPayload {
     package static func reading(afterIntentOf command: CommandID, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> FinishedReading<MembershipSuccess> {
         .unknown
     }
+
+    /// The command's own preview: the intent keeps the command.
+    package static func preview(of intent: IntentHeader, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> PreviewLookup {
+        guard case .found(let payload) = try IntentRecords.payload(of: intent.id, as: MembershipKind.self, in: snapshot) else {
+            return .unavailable
+        }
+        return .preview(payload.preview)
+    }
 }
 
 extension SetStateCommand: RegisteredCommandPayload {
@@ -296,6 +313,14 @@ extension SetStateCommand: RegisteredCommandPayload {
     package static func reading(afterIntentOf command: CommandID, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> FinishedReading<StateSuccess> {
         .unknown
     }
+
+    /// The command's own preview: the intent keeps the command.
+    package static func preview(of intent: IntentHeader, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> PreviewLookup {
+        guard case .found(let payload) = try IntentRecords.payload(of: intent.id, as: SetStateKind.self, in: snapshot) else {
+            return .unavailable
+        }
+        return .preview(payload.command.preview)
+    }
 }
 
 extension MarkReadCommand: RegisteredCommandPayload {
@@ -331,6 +356,11 @@ extension MarkReadCommand: RegisteredCommandPayload {
     /// The marker is stored once imported; the command names no marker row.
     package static func reading(afterIntentOf command: CommandID, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> FinishedReading<RoomEventSuccess> {
         .unknown
+    }
+
+    /// Its marker intents do not keep the command.
+    package static func preview(of intent: IntentHeader, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> PreviewLookup {
+        .unavailable
     }
 }
 
@@ -368,6 +398,11 @@ extension OpenDMCommand: RegisteredCommandPayload {
     package static func reading(afterIntentOf command: CommandID, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> FinishedReading<RoomSuccess> {
         .unknown
     }
+
+    /// The room creation's intent does not keep the command's shape.
+    package static func preview(of intent: IntentHeader, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> PreviewLookup {
+        .unavailable
+    }
 }
 
 extension CancelOutgoingCommand: RegisteredCommandPayload {
@@ -403,5 +438,10 @@ extension CancelOutgoingCommand: RegisteredCommandPayload {
     /// Its effect is the send's deletion, which the send's status shows.
     package static func reading(afterIntentOf command: CommandID, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> FinishedReading<RoomSuccess> {
         .unknown
+    }
+
+    /// It creates no intent.
+    package static func preview(of intent: IntentHeader, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> PreviewLookup {
+        .unavailable
     }
 }

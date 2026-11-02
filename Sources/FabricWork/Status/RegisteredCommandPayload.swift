@@ -30,6 +30,17 @@ package protocol RegisteredCommandPayload: CommandPayload {
     /// The kind's reading of an imported command whose intent row is gone (a success the engine deletes, DC 5.1): the
     /// kind's own committed data says whether it succeeded.
     static func reading(afterIntentOf command: CommandID, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> FinishedReading<Success>
+    /// The preview of an imported command, read back from its intent (the park and record sheets' "Requested by" block,
+    /// agent access 4.7).
+    static func preview(of intent: IntentHeader, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> PreviewLookup
+}
+
+/// A preview read back from an intent.
+package enum PreviewLookup: Sendable, Hashable {
+    /// The command's preview.
+    case preview(CommandPreview)
+    /// The intent's payload does not carry what the preview shows (a kind whose intent rewrote it).
+    case unavailable
 }
 
 /// What a kind's own data says about a command whose intent row is gone.

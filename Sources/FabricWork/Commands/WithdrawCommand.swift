@@ -162,6 +162,11 @@ extension WithdrawCommand: RegisteredCommandPayload {
         .followIntent
     }
 
+    /// It never becomes an intent.
+    package static func preview(of intent: IntentHeader, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> PreviewLookup {
+        .unavailable
+    }
+
     /// Its own data names nothing.
     package static func reading(afterIntentOf command: CommandID, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> FinishedReading<Success> {
         .unknown

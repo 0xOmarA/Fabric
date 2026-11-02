@@ -125,6 +125,43 @@ import Testing
     }
 }
 
+extension OperationStatusTests {
+    /// `agentOperations` lists only live intents of agent-access origin, oldest first, each with its status and origin,
+    /// and reads each one's preview back from its intent: a UI send and a finished agent send are left out.
+    @Test func agentOperationsListOnlyLiveAgentAccessIntents() async throws {
+        // Arrange
+        let rig = try await StatusRig.make()
+        let room = try TestRooms.r()
+        let origin = AgentAccessOrigin(
+            client: try ClientKey(bytes: Array(repeating: 3, count: 16)), tool: try CommandTag("send_message"), arguments: try ArgumentDigest(bytes: Array(repeating: 4, count: 32)))
+        let parked = try Command(SendCommand(room: room, body: "parked", txnId: .generate()), lane: .independent, origin: .agentAccess(origin))
+        let user = try Command(SendCommand(room: room, body: "user", txnId: .generate()), lane: .independent, origin: .ui)
+        let finished = try Command(SendCommand(room: room, body: "finished", txnId: .generate()), lane: .independent, origin: .agentAccess(origin))
+        for command in [parked, user, finished] {
+            _ = try await rig.submitter.submit(command)
+        }
+        _ = try await rig.importer.importPending()
+        try await rig.change(parked.id) { header, txn throws(StoreFailure) in try IntentWrites.park(header, reason: .blockedByPolicy, in: &txn) }
+        try await rig.change(finished.id) { header, txn throws(StoreFailure) in try IntentWrites.succeed(header, retention: .keepForDisplay, in: &txn) }
+        let kinds = rig.registered
+
+        // Act
+        let operations = try await rig.owner.readers.read { snapshot throws(StoreFailure) in try kinds.agentOperations(in: snapshot) }.value
+        let preview = try await rig.owner.readers.read { snapshot throws(StoreFailure) in try kinds.preview(of: parked.id, in: snapshot) }.value
+
+        // Assert
+        #expect(operations.map(\.command) == [parked.id])
+        #expect(operations.first?.origin == origin)
+        #expect(operations.first?.status.isTerminal == false)
+        if case .needsUser(let reason) = operations.first?.status {
+            #expect(reason.destination == .parkedIntent(parked.id))
+        } else {
+            Issue.record("the parked operation does not need the user")
+        }
+        #expect(preview == .preview(CommandPreview(rows: [PreviewRow(label: "Conversation", value: .conversation(room))], stepLine: .none)))
+    }
+}
+
 /// A store, an inbox, an importer and a status reader over the test send kind registered as `ProbeSends`.
 struct StatusRig {
     /// The owner.
@@ -139,6 +176,8 @@ struct StatusRig {
     let kinds: IntentKindRegistry
     /// Reads statuses.
     let reader: OperationStatusReader
+    /// The registered kinds the reader reads.
+    let registered: RegisteredKinds
 
     /// A rig over a fresh store, importing `pageSize` rows per page.
     static func make(pageSize: Int = 256) async throws -> StatusRig {
@@ -150,7 +189,7 @@ struct StatusRig {
         let importer = CommandImporter(
             inbox: inbox, writer: owner.writer, handlers: try TestRegistry.handlers(kinds: kinds), time: .system, pageSize: try ImportPageSize(pageSize))
         let registered = try RegisteredKinds([KindRegistration(SendCommand.self, intentKinds: [SendKind.id]), KindRegistration(WithdrawCommand.self, intentKinds: [])])
-        return StatusRig(owner: owner, inbox: inbox, submitter: submitter, importer: importer, kinds: kinds, reader: OperationStatusReader(kinds: registered))
+        return StatusRig(owner: owner, inbox: inbox, submitter: submitter, importer: importer, kinds: kinds, reader: OperationStatusReader(kinds: registered), registered: registered)
     }
 
     /// The status of `id`, read as any process reads it.
@@ -228,6 +267,14 @@ extension SendCommand: RegisteredCommandPayload {
             return .followIntent
         }
         return .succeeded(ProbeSent(room: payload.room))
+    }
+
+    /// The conversation, from the intent.
+    static func preview(of intent: IntentHeader, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> PreviewLookup {
+        guard case .found(let payload) = try IntentRecords.payload(of: intent.id, as: SendKind.self, in: snapshot) else {
+            return .unavailable
+        }
+        return .preview(CommandPreview(rows: [PreviewRow(label: "Conversation", value: .conversation(payload.room))], stepLine: .none))
     }
 
     /// A delivered command whose row is gone succeeded in room R.
