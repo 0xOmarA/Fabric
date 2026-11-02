@@ -190,7 +190,7 @@ struct LoadMembersTests {
         try await local.apply(through: token)
         let server = MembersServer(room: room, users: [me, bob] + (2..<max(members, 2)).map { "@m\($0):example.org" }, extra: extra)
         var kinds = local.kinds
-        try kinds.register(LoadMembersKind(sender: server, account: local.fixture.store.account, paths: local.fixture.store.paths))
+        try kinds.register(LoadMembersKind(sender: server, account: local.fixture.store.account, paths: local.fixture.store.paths, parts: local.partsWait))
         return SyncedRoom(local: local, server: server, kinds: kinds)
     }
 }
@@ -214,7 +214,7 @@ struct SyncedRoom: Sendable {
 
     /// A kind over the server with the part bounds `limits`.
     func kind(limits: SnapshotChunkLimits) -> LoadMembersKind {
-        LoadMembersKind(sender: server, account: local.fixture.store.account, paths: local.fixture.store.paths, limits: limits)
+        LoadMembersKind(sender: server, account: local.fixture.store.account, paths: local.fixture.store.paths, parts: local.partsWait, limits: limits)
     }
 
     /// Runs `step` of `kind` in one test transaction.

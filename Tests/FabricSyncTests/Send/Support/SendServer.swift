@@ -680,6 +680,11 @@ struct SyncRoomFacts: RoomFactsSource {
         try facts.historyVisibility(of: room, in: txn)
     }
 
+    /// The refresh the room waits for.
+    func pendingStateRefresh(of room: RoomId, in txn: borrowing WriteTransaction) throws(StoreFailure) -> IntentID? {
+        try facts.pendingStateRefresh(of: room, in: txn)
+    }
+
     /// The account's membership.
     func ownMembership(of room: RoomId, in txn: borrowing WriteTransaction) throws(StoreFailure) -> Knowledge<OwnRoomMembership> {
         try facts.ownMembership(of: room, in: txn).map { fact in

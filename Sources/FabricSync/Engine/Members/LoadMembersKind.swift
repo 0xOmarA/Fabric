@@ -10,13 +10,18 @@ package import FabricWork
 ///
 /// `plan` reads the room's member coverage and ends at once for a complete list (or a room the store never applied);
 /// otherwise it records the stored position token as `at`, the pending commit and the room's epochs
-/// (`MemberFetchPlan`, as `sync.resolveSenders` does). `fetchMembers` sends `GET /rooms/{roomId}/members?at=<token>`
-/// with no size ceiling and spills the answer to the intent's spill file. `applyMembers` then writes the member
+/// (`MemberFetchPlan`, as `sync.resolveSenders` does). While a stream delta of the room is being applied in state parts
+/// it plans nothing, since the answer at the position before the delta would be older than what the earlier parts
+/// wrote: `awaitParts` waits for the commit that ends the parts (`StatePartsWait`, as a send's `awaitPrerequisites`
+/// does) and plans then, so the list a user opened during the parts still completes after them (the model asks only
+/// once). `fetchMembers` sends `GET /rooms/{roomId}/members?at=<token>` with no size ceiling and spills the answer
+/// to the intent's spill file. `applyMembers` then writes the member
 /// events in bounded parts, each its own transaction of at most `SnapshotChunkLimits.standard` (2,000 events or 2 MiB
 /// of their bytes, read 25 at a time: the state parts of backbone 2.1 and the snapshot chunks of DC 6.9, counted, never
 /// timed), with the stream-wins rule (a key the stream wrote after
 /// the plan keeps the stream's value). Every part first checks the room's `room_epoch` and `live_gap_seq` against the
-/// plan: a reset or a non-contiguous batch in between plans again. Only the last part marks the list complete and
+/// plan, and that its member coverage was last written before the plan (`MemberCapture.admits`): a reset, a
+/// non-contiguous batch, another read that completed the list or a delta that showed it stale in between plans again. Only the last part marks the list complete and
 /// settles the room's pending sender lookups, so no reader takes a half-written list as complete; `discardSpill`
 /// deletes the file after it committed. A spill file that is gone (an ownership change empties `staging/spill/`)
 /// plans again, and a plan that finds the list complete in the meantime deletes a file an earlier read left.
@@ -26,7 +31,8 @@ package import FabricWork
 /// partial again) starts a new one.
 ///
 /// ```swift
-/// try kinds.register(LoadMembersKind(sender: coordinator, account: key, paths: store.paths))
+/// let parts = StatePartsWait(readers: readers, feed: feed, time: time)
+/// try kinds.register(LoadMembersKind(sender: coordinator, account: key, paths: store.paths, parts: parts))
 /// _ = try LoadMembersKind.enqueue(room, source: .internalWork, trace: trace, creator: creator, in: &txn)
 /// ```
 package struct LoadMembersKind: IntentKind {
@@ -52,17 +58,21 @@ package struct LoadMembersKind: IntentKind {
     /// The bounds of one part: the snapshot chunks of DC 6.9, so a member list and a state snapshot are written in the
     /// same bounded transactions.
     private let limits: SnapshotChunkLimits
+    /// The wait of `awaitParts`.
+    private let parts: StatePartsWait
 
-    /// A kind reading through `sender` for `account`, spilling under `paths`, in parts of the standard bounds.
-    package init(sender: any RequestSender, account: AccountKey, paths: AccountPaths) {
-        self.init(sender: sender, account: account, paths: paths, limits: .standard)
+    /// A kind reading through `sender` for `account`, spilling under `paths`, waiting through `parts`, in parts of the
+    /// standard bounds.
+    package init(sender: any RequestSender, account: AccountKey, paths: AccountPaths, parts: StatePartsWait) {
+        self.init(sender: sender, account: account, paths: paths, parts: parts, limits: .standard)
     }
 
     /// A kind with explicit part bounds (tests exercise several parts with few members).
-    package init(sender: any RequestSender, account: AccountKey, paths: AccountPaths, limits: SnapshotChunkLimits) {
+    package init(sender: any RequestSender, account: AccountKey, paths: AccountPaths, parts: StatePartsWait, limits: SnapshotChunkLimits) {
         self.sender = sender
         scope = .account(account)
         self.paths = paths
+        self.parts = parts
         self.limits = limits
     }
 
@@ -85,10 +95,12 @@ package struct LoadMembersKind: IntentKind {
         IdempotencyKey(kind: id, naturalText: "members:\(room.rawValue)")
     }
 
-    /// The read is remote; planning and the parts are local.
+    /// The read is remote; planning and the parts are local. `awaitParts` is a wait that resolves without the user, so
+    /// the engine runs its readiness wait first (`awaitReadiness`), and the read it plans goes out at once.
     package func placement(of step: LoadMembersStep) -> StepPlacement {
         switch step {
         case .fetchMembers: .remote(.idempotent, .response)
+        case .awaitParts: .local(.freezesRequest)
         case .plan, .applyMembers, .discardSpill: .local(.ordinary)
         }
     }
@@ -98,19 +110,13 @@ package struct LoadMembersKind: IntentKind {
         .independent
     }
 
-    /// `plan`, one part of `applyMembers`, and `discardSpill`.
+    /// `plan` and `awaitParts`, one part of `applyMembers`, and `discardSpill`.
     package func runLocal(_ step: LoadMembersStep, _ payload: LoadMembersPayload, in txn: inout WriteTransaction)
         throws(StoreFailure) -> StepResult<LoadMembersStep, LoadMembersPayload>
     {
         switch (step, payload.progress) {
-        case (.plan, _):
-            guard case .interned(let nid) = try txn.lookup(payload.room), try Self.isPartial(nid, in: txn),
-                let plan = try MemberFetchPlan.planned(nid, in: txn)
-            else {
-                StateSnapshotSpill(paths: paths, intent: payload.intent).delete()
-                return .succeeded
-            }
-            return .next(.fetchMembers, payload.at(.fetching(plan)))
+        case (.plan, _), (.awaitParts, _):
+            return try plan(payload, in: &txn)
         case (.applyMembers, .applying(let plan, let offset)):
             return try applyPart(plan, from: offset, payload, in: &txn)
         case (.discardSpill, _):
@@ -159,7 +165,7 @@ package struct LoadMembersKind: IntentKind {
             return .next(.applyMembers, payload.at(.applying(plan, offset: 0)))
         case (.fetchMembers, .rejected(let code), .fetching):
             return .failed(.rejected(code))
-        case (.fetchMembers, _, _), (.plan, _, _), (.applyMembers, _, _), (.discardSpill, _, _):
+        case (.fetchMembers, _, _), (.plan, _, _), (.awaitParts, _, _), (.applyMembers, _, _), (.discardSpill, _, _):
             return .failed(.localFault)
         }
     }
@@ -186,13 +192,40 @@ package struct LoadMembersKind: IntentKind {
         .resendCommittedBytes
     }
 
+    /// `awaitParts` waits until a commit ends the state parts of the room's stream delta, or the bound.
+    package func awaitReadiness(for step: LoadMembersStep, _ payload: LoadMembersPayload) async {
+        guard case .awaitParts = step else {
+            return
+        }
+        await parts.awaitEnd(of: payload.room)
+    }
+
+    /// Ends for a complete list (deleting a file an earlier read left), waits while a stream delta of the room is being
+    /// applied in state parts, and otherwise plans the read.
+    private func plan(_ payload: LoadMembersPayload, in txn: inout WriteTransaction) throws(StoreFailure)
+        -> StepResult<LoadMembersStep, LoadMembersPayload>
+    {
+        guard case .interned(let nid) = try txn.lookup(payload.room), try Self.isPartial(nid, in: txn) else {
+            StateSnapshotSpill(paths: paths, intent: payload.intent).delete()
+            return .succeeded
+        }
+        if try PartsCoverageStore.holds(nid: nid, in: txn) {
+            return .next(.awaitParts, payload.at(.planning))
+        }
+        guard let plan = try MemberFetchPlan.planned(nid, in: txn) else {
+            StateSnapshotSpill(paths: paths, intent: payload.intent).delete()
+            return .succeeded
+        }
+        return .next(.fetchMembers, payload.at(.fetching(plan)))
+    }
+
     /// Writes the part of the spilled answer that starts at byte `offset`: plans again when the room moved on or the file
     /// is gone, completes the list with the last part, and otherwise continues at the next part.
     private func applyPart(_ plan: MemberFetchPlan, from offset: UInt64, _ payload: LoadMembersPayload, in txn: inout WriteTransaction)
         throws(StoreFailure) -> StepResult<LoadMembersStep, LoadMembersPayload>
     {
         let nid = try txn.intern(payload.room)
-        guard try MemberCapture.read(nid, in: txn) == plan.capture else {
+        guard try MemberCapture.admits(plan.capture, issuedAt: plan.issuedAt, room: nid, in: txn) else {
             return .next(.plan, payload.at(.planning))
         }
         let reader: SpillReader
@@ -258,6 +291,8 @@ package struct LoadMembersKind: IntentKind {
 package enum LoadMembersStep: String, IntentStep {
     /// Reads the coverage and plans the read, or ends.
     case plan
+    /// Waits for the end of the state parts of the room's stream delta, then plans as `plan` does.
+    case awaitParts
     /// `GET /rooms/{roomId}/members?at=` into the spill file.
     case fetchMembers
     /// One bounded part of the answer, repeated.

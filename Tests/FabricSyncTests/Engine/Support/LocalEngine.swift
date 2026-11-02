@@ -165,6 +165,11 @@ struct LocalEngine: Sendable {
     func read<Value: Sendable>(_ body: @Sendable (borrowing ReadTransaction) throws(StoreFailure) -> Value) async throws -> Value {
         try await readers.read(body).value
     }
+
+    /// The wait for the end of a room's state parts over this store, bounded on the store's clocks.
+    var partsWait: StatePartsWait {
+        StatePartsWait(readers: readers, feed: feed, time: time.timeSource)
+    }
 }
 
 /// One engine running over a `LocalEngine`'s store (`LocalEngine.start`), stopped where the script ends.

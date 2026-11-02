@@ -94,7 +94,6 @@ Tests/FabricIntegrationTests/Encryption/SharingWaitsIntegrationTests.swift:tenMe
 Tests/FabricIntegrationTests/Guests/GuestRemovalIntegrationTests.swift:GuestRemovalIntegrationTests  # I-GUEST: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/Guests/GuestSignInIntegrationTests.swift:GuestSignInIntegrationTests  # I-GUEST: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/Guests/GuestStrictHarnessTests.swift:GuestStrictHarnessTests  # I-GUEST: per-test time limit; the watchdog is the hang guard
-Tests/FabricIntegrationTests/Guests/GuestSyncOracleIntegrationTests.swift:GuestSyncOracleIntegrationTests  # I-GUEST: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/Guests/GuestTombstoneIntegrationTests.swift:GuestTombstoneIntegrationTests  # I-GUEST: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/Guests/GuestUpgradeElsewhereIntegrationTests.swift:GuestUpgradeElsewhereIntegrationTests  # I-GUEST: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/Guests/GuestUpgradeIntegrationTests.swift:GuestUpgradeIntegrationTests  # I-GUEST: per-test time limit; the watchdog is the hang guard
@@ -168,7 +167,6 @@ Tests/FabricIntegrationTests/Net/RateLimitIntegrationTests.swift:joinRateLimitDo
 Tests/FabricIntegrationTests/Net/RateLimitIntegrationTests.swift:rateLimitPausesOperationAndHonoursRetryAfter  # I-QUIRKS: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/Net/SyncFaultIntegrationTests.swift:errorSequence503HtmlRateLimitMalformedJsonKeepsSyncing  # I-QUIRKS: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/Notify/Alerts/ReplyAlertIntegrationTests.swift:notificationReplyThatParksRaisesOneNotSentAlert  # I-QUIRKS: per-test time limit; the watchdog is the hang guard
-Tests/FabricIntegrationTests/Notify/Alerts/VerificationAlertIntegrationTests.swift:verificationFlowLeavingRequestedWithdrawsItsAlert  # I-QUIRKS: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/Notify/LedgerQuarantineIntegrationTests.swift:coalescingWhileGapFillQueuedOrInFlightKeepsOneFill  # I-QUIRKS: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/Notify/LedgerQuarantineIntegrationTests.swift:quarantineGapFillBeforeNextBatchPlacesEveryEvent  # I-QUIRKS: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/Notify/LedgerQuarantineIntegrationTests.swift:readElsewhereInsideQuarantinedDeltaNotNotified  # I-QUIRKS: per-test time limit; the watchdog is the hang guard
@@ -243,7 +241,6 @@ Tests/FabricIntegrationTests/SyncEngine/SyncEngineYieldTests.swift:yieldBeforeFi
 Tests/FabricIntegrationTests/SyncEngine/SyncEngineYieldTests.swift:yieldBeforeFirstByteIgnoresPreviousEngineLongPollArrivingLate  # I-SYNC-ENGINE: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/SyncEngine/ThreadFillIntegrationTests.swift:threadGapIsFilledWithEveryReplyNioSentInOrder  # I-SYNC-ENGINE: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/TimelineUI/TimelineCatchUpUITests.swift:catchUpOf500MessagesShowsLatestWithGapThenFillsInOrder  # I-QUIRKS: per-test time limit; the watchdog is the hang guard
-Tests/FabricIntegrationTests/Verification/NioSasIntegrationTests.swift:nioSasAsInitiatorAndResponderWithDuplicatedEvents  # I-VERIFICATION: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/ViewModels/CatchUpPresentationBudgetTests.swift:catchUpKeepsEveryMainActorIntervalUnderFiftyMilliseconds  # I-QUIRKS: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/ViewModels/PacedFramesTests.swift:PacedFramesTests  # I-QUIRKS: per-test time limit; the watchdog is the hang guard
 Tests/FabricInteropTests/Encryption/EncryptionServiceInteropTests.swift:deferredRecipientIsSharedFromItsIndexWhenItsListArrives  # I-SEND-DOCS: per-test time limit; the watchdog is the hang guard

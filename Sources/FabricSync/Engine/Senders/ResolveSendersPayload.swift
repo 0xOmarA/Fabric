@@ -81,9 +81,14 @@ package struct MemberFetchPlan: Sendable, Hashable, JSONCodable {
 
     /// The plan of a whole member list read of `room` now (DC 9.3, D12): the stored position token as `at` (none while
     /// the stream awaits its skeleton), the pending commit as the stream-wins bound, and the room's epochs; `nil` for a
-    /// room without metadata. `sync.resolveSenders` and `sync.loadMembers` plan their reads with it.
+    /// room without metadata, and while a stream delta of the room is being applied in state parts
+    /// (`PartsCoverageStore.holds`): the position is still the one before the delta, so the answer would be older than
+    /// the member keys the delta's earlier parts wrote, which a read planned after them does not keep (the stream-wins
+    /// rule keeps only keys written after the plan). `sync.resolveSenders` and `sync.loadMembers` plan their reads with
+    /// it: the first then reads its sender alone, the second waits for the commit that ends the parts
+    /// (`StatePartsWait`) and plans then.
     static func planned(_ room: RoomNid, in txn: borrowing WriteTransaction) throws(StoreFailure) -> MemberFetchPlan? {
-        guard let capture = try MemberCapture.read(room, in: txn) else {
+        guard let capture = try MemberCapture.read(room, in: txn), try !PartsCoverageStore.holds(nid: room, in: txn) else {
             return nil
         }
         let at: SyncToken? =
@@ -160,6 +165,47 @@ package struct MemberCapture: Sendable, Hashable {
     static func read(_ room: RoomNid, in txn: borrowing WriteTransaction) throws(StoreFailure) -> MemberCapture? {
         try txn.query(MemberCaptureQuery.ofRoom, room).first
     }
+
+    /// Whether the answer of a whole member list read of `room` planned at `issuedAt` with `capture` may still be written
+    /// and complete the list (DC 6.7): the room's epochs are the captured ones, and its member coverage was last written
+    /// before the plan. A coverage written since says the store learned more about the list than the answer can hold:
+    /// another read completed it, a stream delta marked it partial because its `state_after` lacked a member event of its
+    /// own timeline (DC 6.10), or a delta began or finished its state parts (`RoomStateIngest`, `RoomIngest`). The answer
+    /// is taken at the position stored when the read was planned, before that delta, so the read plans again. No read is
+    /// planned while a delta's parts are applied (`MemberFetchPlan.planned`, `SendGate`).
+    static func admits(_ capture: MemberCapture, issuedAt: CommitSeq, room: RoomNid, in txn: borrowing WriteTransaction) throws(StoreFailure) -> Bool {
+        guard let current = try txn.query(MemberReadFenceQuery.ofRoom, room).first else {
+            return false
+        }
+        return current.capture == capture && current.coverageCommit <= issuedAt.value
+    }
+
+    /// Whether the room's member list was marked partial after `issuedAt`: a snapshot fetched then cannot prove it
+    /// complete (DC 6.7), since the stream showed after the fetch that the list misses a member event (DC 6.10), or applied
+    /// a delta's state parts. A list marked complete since says nothing against the snapshot.
+    static func markedPartial(after issuedAt: CommitSeq, room: RoomNid, in txn: borrowing WriteTransaction) throws(StoreFailure) -> Bool {
+        guard let current = try txn.query(MemberReadFenceQuery.ofRoom, room).first else {
+            return false
+        }
+        return current.partial && current.coverageCommit > issuedAt.value
+    }
+}
+
+/// A room's capture with its member coverage.
+private struct MemberReadFence: SQLRowDecodable {
+    /// `room_epoch` and `live_gap_seq`.
+    let capture: MemberCapture
+    /// Whether `member_coverage` is partial.
+    let partial: Bool
+    /// `member_coverage_commit`.
+    let coverageCommit: Int64
+
+    /// Decodes `room_epoch, live_gap_seq, member_coverage, member_coverage_commit`.
+    init(row: borrowing RowCursor) throws(StoreFailure) {
+        capture = MemberCapture(roomEpoch: try row.int64(0), liveGapSeq: try row.int64(1))
+        partial = try row.code(MemberCoverage.self, 2) == .partial
+        coverageCommit = try row.int64(3)
+    }
 }
 
 /// Decodes the two columns.
@@ -181,6 +227,22 @@ private enum CommitText {
             throw TaggedJSON.violation("senderCommit")
         }
     }
+}
+
+/// Reads a room's capture with its member coverage.
+private enum MemberReadFenceQuery: StoreQuery {
+    /// One room.
+    case ofRoom
+
+    /// The room.
+    typealias Bindings = RoomNid
+    /// The capture and the coverage.
+    typealias Row = MemberReadFence
+
+    /// The SQL.
+    var sql: StaticString { "SELECT room_epoch, live_gap_seq, member_coverage, member_coverage_commit FROM room_meta WHERE room_nid = ?1" }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
 }
 
 /// Reads a room's capture.

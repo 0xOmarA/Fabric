@@ -19,6 +19,11 @@ internal import os
 /// owner's writer, readers and change feed, the verification service, and the continuous clock its homeserver
 /// clock measures elapsed time on, runs `run()` for the lease and cancels it when the lease ends.
 ///
+/// Right before each park the timer tells its `DeadlineObservation` what it parks for (`DeadlinePark`): the account
+/// runtime observes nothing, and a test on the manual clock reads after `settle()` whether the timer waits for the
+/// homeserver's time, for any flow change, or until a deadline, so it acts at a known point of the loop instead of
+/// racing it.
+///
 /// ```swift
 /// let deadlines = VerificationDeadlines(service: service, writer: writer, readers: readers, feed: feed, time: time)
 /// group.addTask { try await deadlines.run() }   // cancelled with the lease
@@ -45,10 +50,21 @@ package actor VerificationDeadlines {
     private let signal = WakeSignal()
     /// Whether the last pass knew the homeserver's time.
     private var homeserverTime = HomeserverTimeState.unknown
+    /// Who is told where the timer parks.
+    private let observation: DeadlineObservation
 
     /// A timer over `service`'s flows, committing through `writer`, reading through `readers`, woken by `feed`
-    /// and sleeping on `time.continuous`.
+    /// and sleeping on `time.continuous`, that tells nobody where it parks (the account runtime's).
     package init(service: VerificationService, writer: FencedWriter, readers: ReaderPool, feed: ChangeFeed, time: TimeSource) {
+        self.init(service: service, writer: writer, readers: readers, feed: feed, time: time, observation: .unobserved)
+    }
+
+    /// A timer as `init(service:writer:readers:feed:time:)` builds it that tells `observation` where it parks before
+    /// each park (tests).
+    package init(
+        service: VerificationService, writer: FencedWriter, readers: ReaderPool, feed: ChangeFeed, time: TimeSource,
+        observation: DeadlineObservation
+    ) {
         self.service = service
         self.writer = writer
         self.readers = readers
@@ -56,6 +72,7 @@ package actor VerificationDeadlines {
         clock = .continuous(of: time)
         instants = ContinuousReading(time.continuous)
         activity = time.activity
+        self.observation = observation
     }
 
     /// Runs until the calling task is cancelled (the lease ends); throws when the store fails, `fenced` included,
@@ -114,7 +131,7 @@ package actor VerificationDeadlines {
     private func pass() async throws(StoreFailure) -> DeadlineWait {
         guard case .known(let now) = service.clock.now() else {
             homeserverTime = .unknown
-            return .forChange
+            return .homeserverTime
         }
         homeserverTime = .known
         let plan = try await readers.read { snapshot throws(StoreFailure) in
@@ -129,7 +146,7 @@ package actor VerificationDeadlines {
                 txn throws(StoreFailure) in try service.expireDue(now: now, in: &txn)
             }
         }
-        return plan.next.map(DeadlineWait.until) ?? .forChange
+        return plan.next.map(DeadlineWait.until) ?? .flowChange
     }
 
     /// Waits for a change after `generation` and, for a deadline, at most until the homeserver clock reaches it. The
@@ -137,13 +154,18 @@ package actor VerificationDeadlines {
     /// the wait starts, only makes the wake earlier, never later; an unknown homeserver time ends the wait at once.
     private func wait(_ wait: DeadlineWait, since generation: Int) async {
         switch wait {
-        case .forChange:
+        case .homeserverTime:
+            observation.report(.homeserverTimeUnknown)
+            await signal.wait(since: generation)
+        case .flowChange:
+            observation.report(.noDeadline)
             await signal.wait(since: generation)
         case .until(let deadline):
             let start = clock.now
             guard case .known(let now) = service.clock.now() else {
                 return
             }
+            observation.report(.until(deadline))
             _ = await clock.wait(until: start.advanced(by: now.duration(to: deadline)), or: signal, since: generation)
         }
     }
@@ -151,10 +173,44 @@ package actor VerificationDeadlines {
 
 /// What the timer waits for after a pass.
 private enum DeadlineWait: Sendable {
-    /// A flow change or the homeserver's time becoming known.
-    case forChange
+    /// The homeserver's time is unknown: a flow change or the time becoming known.
+    case homeserverTime
+    /// No open flow has a deadline after now: a flow change.
+    case flowChange
     /// A flow change, or the homeserver clock reaching this deadline.
     case until(ServerInstant)
+}
+
+/// What the owner's deadline timer parks for after a pass, as it tells its observer right before it parks.
+package enum DeadlinePark: Sendable, Equatable {
+    /// No response has carried the homeserver's time yet: it waits for a flow change or for the time to become known.
+    case homeserverTimeUnknown
+    /// No open flow has a deadline after now: it waits for a flow change.
+    case noDeadline
+    /// It waits for a flow change, or for the homeserver clock to reach this deadline, the earliest after now.
+    case until(ServerInstant)
+}
+
+/// Told where the owner's deadline timer parks, right before each park, so a test acts at a known point of its loop.
+package protocol DeadlinesObserver: Sendable {
+    /// The timer is about to park for `park`; called on the timer's task, so it must not block.
+    func timerParks(_ park: DeadlinePark)
+}
+
+/// Whether anybody is told where the deadline timer parks.
+package enum DeadlineObservation: Sendable {
+    /// Nobody: the account runtime's timer.
+    case unobserved
+    /// This observer, before each park.
+    case observed(any DeadlinesObserver)
+
+    /// Tells the observer, if there is one, that the timer parks for `park`.
+    func report(_ park: DeadlinePark) {
+        switch self {
+        case .unobserved: break
+        case .observed(let observer): observer.timerParks(park)
+        }
+    }
 }
 
 /// What one pass read from a snapshot.
