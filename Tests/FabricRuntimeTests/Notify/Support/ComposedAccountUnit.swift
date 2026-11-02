@@ -151,15 +151,18 @@ struct ComposedAccountUnit {
         }
     }
 
-    /// Places a text message `body` from `sender`, encrypted with `session`, at the live end of `room` in one live sync
-    /// commit that also decrypts it.
-    func placeEncrypted(_ id: String, body: String, from sender: UserId, in room: RoomId, session: inout MegolmOutboundState) async throws {
+    /// Places a text message `body` from `sender`, encrypted with `session`, at the live end of `room` in one sync
+    /// commit of an unobserved window that also decrypts it; `age` (its `unsigned.age` in milliseconds) above two
+    /// minutes makes it a catch-up candidate (PN 1.3.4).
+    func placeEncrypted(
+        _ id: String, body: String, from sender: UserId, in room: RoomId, session: inout MegolmOutboundState, age: Int = 1_000
+    ) async throws {
         let payload: JSONValue = ["type": "m.room.message", "content": ["msgtype": "m.text", "body": .string(body)], "room_id": room.jsonValue()]
         let encryption = try Megolm.encrypt(session, payload.encoded())
         session = encryption.successor
         let sessionId = try FabricCore.MegolmSessionId(session.sessionId.value)
         let json =
-            #"{"event_id":"\#(id)","type":"m.room.encrypted","sender":"\#(sender.rawValue)","origin_server_ts":1700000100000,"unsigned":{"age":1000},"content":{"algorithm":"m.megolm.v1.aes-sha2","ciphertext":"\#(encryption.message.base64)","session_id":"\#(sessionId.rawValue)"}}"#
+            #"{"event_id":"\#(id)","type":"m.room.encrypted","sender":"\#(sender.rawValue)","origin_server_ts":1700000100000,"unsigned":{"age":\#(age)},"content":{"algorithm":"m.megolm.v1.aes-sha2","ciphertext":"\#(encryption.message.base64)","session_id":"\#(sessionId.rawValue)"}}"#
         guard case .valid(let event, let raw) = TimelineEvent.decode(try JSONDocument.parse(Array(json.utf8)).root, room: .container(room)) else {
             throw ComposedUnitError.undecodable(id)
         }

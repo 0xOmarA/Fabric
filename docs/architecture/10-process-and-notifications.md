@@ -1636,9 +1636,13 @@ one transaction and took 1.8 s to rank (backbone 9.1, BB-A22).
   changes the slots and budget the ranking grants. If it is granted an
   individual present while its sender's list waits for a query, the present
   waits in `awaitingContext` with the grant (a summarised one waits for
-  nothing: a summary carries no authenticity). The held grant counts against
-  its room's allowance of 3 per episode as a posted one does, so a later page
-  or late highlight of the same episode never gives that room a fourth. Its
+  nothing: a summary carries no authenticity). The list is read only for the
+  individual grants, as they are written, never for the thousands of
+  candidates a response may summarise, and the list's state is read before
+  the message's authenticity, so a settled sender costs one row. The held
+  grant counts against its room's allowance of 3 per episode as a posted one
+  does, so a later page or late highlight of the same episode never gives that
+  room a fourth. Its
   view keeps its sound in the ranking, and when the ranking gives it the
   episode's one sound, the owner's `LedgerMemory` remembers that and the held
   present takes the sound when it is posted (unless another present of that

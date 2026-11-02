@@ -50,12 +50,14 @@ package struct StoredMessageAuthenticity: MessageAuthenticitySource {
         return try TrustGraph.authenticity(of: decrypted, sentBy: sender, own: device, in: txn)
     }
 
-    /// Whether the stored decryption reads as `notCrossSigned` while the sender's list waits for a query.
+    /// Whether the stored decryption reads as `notCrossSigned` while the sender's list waits for a query. The list's
+    /// state is read first: it is one row, and settled for almost every sender, so the authenticity (the payload, the
+    /// device and identity rows, a signature check) is evaluated only for a sender whose list waits.
     package func awaitsSenderDevices(of event: EventNid, sentBy sender: UserId, in txn: borrowing WriteTransaction) throws(StoreFailure) -> Bool {
-        guard try authenticity(of: event, sentBy: sender, in: txn) == .notCrossSigned else {
+        guard try TrustGraph.isListAwaitingQuery(of: sender, in: txn) else {
             return false
         }
-        return try TrustGraph.isListAwaitingQuery(of: sender, in: txn)
+        return try authenticity(of: event, sentBy: sender, in: txn) == .notCrossSigned
     }
 }
 

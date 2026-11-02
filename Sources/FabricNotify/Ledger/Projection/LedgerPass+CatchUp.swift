@@ -126,7 +126,8 @@ extension LedgerPass {
     ///
     /// A decrypted message whose sender's device list waits for a query (PN 1.7.6) is ranked like any other, with its
     /// sound, so the ranking is the one it would be without the wait; if it is granted an individual present, `apply`
-    /// holds that present, and the episode's sound when granted, for the list.
+    /// holds that present, and the episode's sound when granted, for the list. The list is read there, for the few
+    /// individual grants only, never for a candidate the ranking summarises.
     private mutating func rankable(_ key: CandidateKey, in txn: inout WriteTransaction) throws(StoreFailure) -> RankedRow? {
         guard let current = try txn.query(CandidateQuery.bySubject, Parameters(key.room.value, key.subject)).first, current.state == .pendingCatchUp,
             case .interned(let roomId) = try txn.identifier(of: current.room), let event = current.event, let stored = try EventReads.event(event, in: txn),
@@ -164,13 +165,11 @@ extension LedgerPass {
             try settle(current.with(state: .suppressed(.deviceDeliveryOff)), roomId: roomId, in: &txn)
             return nil
         }
-        let held = try awaitsSenderDevices(event, sender: sender, evaluation: evaluation, in: txn)
         let view = CatchUpCandidate(
             room: current.room, subject: current.subject, order: current.order, highlight: presentation.highlight, sound: presentation.sound,
             roomSize: facts.roomSize, age: current.age)
         return RankedRow(
-            row: current, roomId: roomId, event: stored, sender: sender, evaluation: evaluation, presentation: presentation, view: view, facts: facts,
-            held: held)
+            row: current, roomId: roomId, event: stored, sender: sender, evaluation: evaluation, presentation: presentation, view: view, facts: facts)
     }
 
     /// The individual slot of a catch-up highlight that decrypted after its response's ranking (PN 1.7.6: "a
@@ -245,7 +244,7 @@ extension LedgerPass {
                 guard let ranked = try rankable(key, in: &txn) else {
                     continue
                 }
-                if ranked.held {
+                if try awaitsSenderDevices(ranked.event.nid, sender: ranked.sender, evaluation: ranked.evaluation, in: txn) {
                     memory.holdGrant(key, sounds: grant.sound == .sounds)
                     try settle(ranked.row.with(state: .awaitingContext), roomId: ranked.roomId, in: &txn)
                     continue
@@ -300,6 +299,4 @@ private struct RankedRow {
     let view: CatchUpCandidate
     /// The room's push facts.
     let facts: RoomPushFacts
-    /// Whether its sender's device list waits for a query, so an individual grant's present waits for it (PN 1.7.6).
-    let held: Bool
 }
