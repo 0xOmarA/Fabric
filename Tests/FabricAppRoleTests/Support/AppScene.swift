@@ -40,6 +40,8 @@ final class AppScene {
     /// The access token the signed-in account's credentials hold, so a test can tell the account's requests from
     /// unauthenticated ones.
     nonisolated static let accessToken = AccessToken("app-role-token")
+    /// The zone the scene's Mac starts in.
+    nonisolated static let berlin = TimeZone(identifier: "Europe/Berlin")!
 
     /// The data root.
     let paths: FabricPaths
@@ -71,6 +73,8 @@ final class AppScene {
     let callMedia = ScriptedCallMedia()
     /// The System Settings panes the window asked for.
     let systemSettings = RecordedSettingsPanes()
+    /// The Mac's time zone as the scene sets it (Berlin until a test moves it) and the center its changes are posted to.
+    let macZone = HandTimeZone(AppScene.berlin)
     /// The operating-system parts.
     let system: AppSystem
     /// The AppKit parts.
@@ -80,10 +84,12 @@ final class AppScene {
     /// on the clocks of `time` with the backoff jitter `syncJitter` of its sync and intent engines (the system's clocks
     /// and random jitter unless a test drives a delay, such as sync's backoff or a send's retries, on a test clock, where
     /// fixed jitter makes the delay exact), observing the operating system's events from `systemEvents` (none unless a
-    /// test changes the network path).
+    /// test changes the network path), reading positions for location messages from `location` (none unless a test sends
+    /// one).
     init(
         migrations: DataMigrationSet = .current, presenter: any NotificationPresenter = QuietPresenter(), time: TimeSource = .system,
-        syncJitter: SyncJitter = .random, systemEvents: any SystemEvents = NoSystemEvents()
+        syncJitter: SyncJitter = .random, systemEvents: any SystemEvents = NoSystemEvents(),
+        location: any LocationSource = FixedLocationSource(.refused(.restricted))
     ) throws {
         let root = try TestScratch.newFolder(named: "app-root")
         paths = FabricPaths(root: root, cachesRoot: root.appending(path: "Caches", directoryHint: .isDirectory))
@@ -93,11 +99,12 @@ final class AppScene {
         system = AppSystem(
             paths: paths, namespace: namespace, keychain: keychain, transport: transport, presenter: presenter, platformSignals: LocalOnlySignals(),
             systemEvents: systemEvents, inputIdle: RecentInput(), host: FixedHost(), build: BuildStamp(bytes: [1, 2, 1]), probe: NoHolderProbe(),
-            registration: .skipped, migrations: migrations, time: time, syncJitter: syncJitter)
+            registration: .skipped, migrations: migrations, time: time, syncJitter: syncJitter, location: location)
         parts = InterfaceParts(
             frames: frames, presentation: .offscreen(SurfaceRecorder()), exporter: exports, chooser: ChosenFile(url: exportFile), activator: activations,
             recording: milestones, clock: SystemInstantClock(), locale: Locale(identifier: "en_US_POSIX"), webSessions: browser,
-            prompts: prompts, preferences: preferences, calls: callMedia, systemSettings: systemSettings)
+            prompts: prompts, preferences: preferences, calls: callMedia, systemSettings: systemSettings,
+            timeZone: macZone.parts)
     }
 
     /// A composition of the scene, starting `signIn` by itself when no account exists.
@@ -110,7 +117,8 @@ final class AppScene {
         let parts = InterfaceParts(
             frames: frames, presentation: .offscreen(SurfaceRecorder()), exporter: exports, chooser: ChosenFile(url: exportFile), activator: activations,
             recording: recording, clock: SystemInstantClock(), locale: Locale(identifier: "en_US_POSIX"), webSessions: browser,
-            prompts: prompts, preferences: preferences, calls: callMedia, systemSettings: systemSettings)
+            prompts: prompts, preferences: preferences, calls: callMedia, systemSettings: systemSettings,
+            timeZone: macZone.parts)
         return AppComposition(parts: parts, interval: Signposts.begin(.launchFirstFrame), signIn: signIn)
     }
 
@@ -121,7 +129,8 @@ final class AppScene {
         let parts = InterfaceParts(
             frames: meter, presentation: .offscreen(SurfaceRecorder()), exporter: exports, chooser: ChosenFile(url: exportFile), activator: activations,
             recording: milestones, clock: SystemInstantClock(), locale: Locale(identifier: "en_US_POSIX"), webSessions: browser,
-            prompts: prompts, preferences: preferences, calls: callMedia, systemSettings: systemSettings)
+            prompts: prompts, preferences: preferences, calls: callMedia, systemSettings: systemSettings,
+            timeZone: macZone.parts)
         let recording = PerfScenarioRecording(base: milestones, name: scenario.rawValue, root: root) {}
         let composition = AppComposition(
             parts: parts, interval: Signposts.begin(.launchFirstFrame), signIn: .none,
@@ -366,6 +375,20 @@ final class AppScene {
         await writer.release()
     }
 
+    /// Records the server facts an earlier owner's refresh would have recorded: the server advertises `versions` and
+    /// answered `/capabilities` with the JSON text `capabilities` (nil: never read); the media configuration and the
+    /// authorisation metadata are not known. A later refresh the scene's wire does not answer keeps them (STARTUP-10).
+    func recordFacts(versions: [String], capabilities: String? = nil, of account: AccountKey) async throws {
+        let read: Knowledge<ServerCapabilities> =
+            try capabilities.map { .known(try ServerCapabilities(json: try JSONDocument.parse(Array($0.utf8)).root)) } ?? .unknown(.notYetLoaded)
+        let facts = ServerFacts(
+            versions: .known(SupportedVersions(versions: versions)), capabilities: read, mediaConfig: .unknown(.notYetLoaded),
+            authMetadata: .unknown(.notYetLoaded), refreshedAt: try CommitSeq(1))
+        try await writeAsOwner(of: account, projections: false) { txn throws(StoreFailure) in
+            try ServerFactsRecord.record(facts, in: &txn)
+        }
+    }
+
     /// Reads `account`'s store as any process may.
     func read<Value: Sendable>(_ account: AccountKey, _ body: @escaping @Sendable (borrowing ReadTransaction) throws(StoreFailure) -> Value) async throws -> Value {
         let pool = try ReaderPool(
@@ -476,7 +499,7 @@ final class AppScene {
         for (index, extra) in room.state.enumerated() {
             state.append(
                 try event(
-                    #"{"event_id":"$\#(local)-state\#(index)","type":"\#(extra.type)","state_key":"","sender":"@alice:fabric.test","origin_server_ts":1700000000000,"content":\#(extra.content)}"#,
+                    #"{"event_id":"$\#(local)-state\#(index)","type":"\#(extra.type)","state_key":"","sender":"\#(extra.sender.rawValue)","origin_server_ts":1700000000000,"content":\#(extra.content)}"#,
                     in: room.room))
         }
         for (index, user) in ([me, alice] + room.others).enumerated() {
@@ -595,6 +618,8 @@ struct SceneState: Sendable {
     let type: String
     /// Its content as JSON text.
     let content: String
+    /// Its sender: Alice unless a test names another (an upgrade's tombstone or create event from another server).
+    var sender: UserId = AppScene.alice
 }
 
 /// One message a scene places.

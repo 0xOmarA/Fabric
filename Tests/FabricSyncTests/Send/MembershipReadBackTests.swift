@@ -62,7 +62,7 @@ struct MembershipReadBackTests {
         // Arrange
         let server = AdminServer()
         server.script(GetRoomStateWithKey.self, always: row.answer)
-        let kind = MembershipKind(device: try Self.device(), sender: server, kinds: IntentKindRegistry())
+        let kind = MembershipKind(device: try Self.device(), sender: server, kinds: IntentKindRegistry(), route: .member, versions: AdvertisedVersions.unknown)
 
         // Act
         let outcome = await kind.verify(.request, MembershipCommand(room: SendHarness.room, action: row.action), trace: TraceID.random())
@@ -85,7 +85,7 @@ struct MembershipReadBackTests {
         server.script(Unban.self, always: refusal)
         server.script(LeaveRoom.self, always: refusal)
         server.script(GetRoomStateWithKey.self, always: row.answer)
-        let kind = MembershipKind(device: try Self.device(), sender: server, kinds: IntentKindRegistry())
+        let kind = MembershipKind(device: try Self.device(), sender: server, kinds: IntentKindRegistry(), route: .member, versions: AdvertisedVersions.unknown)
 
         // Act
         let verdict: ReadBackVerdict
@@ -111,7 +111,7 @@ struct MembershipReadBackTests {
         let carol = try RoomEvents.state(
             "m.room.member", Self.carol.rawValue, #"{"membership":"\#(stored)"}"#, id: "$carol-\(stored)", in: room)
         try await harness.join(room, state: try UnreadFixture.baseState(of: room) + [carol])
-        let kind = MembershipKind(device: try Self.device(), sender: AdminServer(), kinds: IntentKindRegistry())
+        let kind = MembershipKind(device: try Self.device(), sender: AdminServer(), kinds: IntentKindRegistry(), route: .member, versions: AdvertisedVersions.unknown)
         let payload = MembershipCommand(room: room, action: .invite(Self.carol))
 
         // Act

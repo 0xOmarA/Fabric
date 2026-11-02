@@ -158,6 +158,25 @@ struct FixedUploadLimit: UploadLimitSource {
     }
 }
 
+/// The versions the test's server advertises, asked of the server at each join or knock (`GET /versions`), as the
+/// owner's stored facts would hold them after a refresh: tuwunel's own list decides the parameter name of a join's
+/// servers (`JoinRouting`); a failed read knows nothing.
+struct ServerAskedVersions: SupportedVersionsReading {
+    /// The coordinator.
+    let sender: any RequestSender
+    /// The account the read is made for.
+    let scope: RequestScope
+
+    /// The server's answer, or unknown when it could not be read.
+    func supportedVersions() async -> Knowledge<SupportedVersions> {
+        do {
+            return .known(try await sender.read(GetVersions(), scope: scope, options: ReadOptions(base: SendOptions(trace: TraceID.random()))).value)
+        } catch {
+            return .unknown(.notYetLoaded)
+        }
+    }
+}
+
 /// The homeserver's clock read from this Mac's clock, which is tuwunel's (the harness runs it locally).
 struct LocalHomeserverClock: HomeserverClock {
     /// Now on the shared clock.

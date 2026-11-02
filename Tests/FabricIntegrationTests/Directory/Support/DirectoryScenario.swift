@@ -69,7 +69,7 @@ struct DirectoryScenario: Sendable {
 
     /// Makes `account` join `room`.
     func join(_ room: RoomId, as account: TestAccount) async throws {
-        _ = try await executor.expect(JoinRoom(roomIdOrAlias: .room(room), via: nil, request: JoinRoomRequest(reason: nil)), as: account)
+        _ = try await executor.expect(JoinRoom(roomIdOrAlias: .room(room), request: JoinRoomRequest(reason: nil)), as: account)
     }
 
     /// The failure `operation` ends with, `nil` when it succeeds.

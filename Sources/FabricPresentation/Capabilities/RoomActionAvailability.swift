@@ -50,11 +50,12 @@ nonisolated package enum RoomActionAvailability: Sendable, Equatable {
     /// taken at once is drawn disabled.
     case notYetKnown
 
-    /// The room's answer of an account-wide one.
+    /// The room's answer of an account-wide one. The account-management policy decides no room action, so a server's
+    /// refusal never reaches a room; were one to, the action is not offered, as for a guest.
     init(_ availability: ActionAvailability) {
         switch availability {
         case .offered: self = .offered
-        case .needsFullAccount: self = .needsFullAccount
+        case .needsFullAccount, .notOfferedByServer: self = .needsFullAccount
         }
     }
 }
