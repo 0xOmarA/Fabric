@@ -26,12 +26,12 @@ final class ResponseCollector: Sendable {
     /// closed.
     private let openFiles: LiveCounter
 
-    /// A collector reporting to `observer`, counting in `census`.
-    init(observer: any TransportObserver, destination: BodyDestination, census: ResourceCensus = .standalone()) {
+    /// A collector reporting to `observer`, counting in `meters` (its transport's, taken from the census once).
+    init(observer: any TransportObserver, destination: BodyDestination, meters: CollectorMeters = CollectorMeters(in: .standalone())) {
         self.observer = observer
         self.destination = destination
-        heldBytes = census.heldBytes(CensusName("net.responseBody"))
-        openFiles = census.counter(CensusName("files.open"))
+        heldBytes = meters.heldBytes
+        openFiles = meters.openFiles
     }
 
     /// Runs `change` on the state and moves the census with what it did to the held bytes and the open file. A
@@ -317,6 +317,23 @@ private struct CollectorState {
     var start: RequestStart = .notStarted
     /// Whether a redirect removed `Authorization`.
     var credentials: CredentialDelivery = .asSent
+}
+
+/// The census meters every response collector of one transport moves (backbone 6.4): the body bytes held in memory
+/// (`net.responseBody`) and the body files open (`files.open`). A transport takes them from its census once, when it is
+/// built, so a composition root's census lists both at zero before its first request runs, and every collector it
+/// makes counts in the same two meters.
+struct CollectorMeters: Sendable {
+    /// The body bytes held in memory now and at most.
+    let heldBytes: HeldBytes
+    /// The spill and download files open now.
+    let openFiles: LiveCounter
+
+    /// The two meters of `census`, made there now when no site made them yet.
+    init(in census: ResourceCensus) {
+        heldBytes = census.heldBytes(CensusName("net.responseBody"))
+        openFiles = census.counter(CensusName("files.open"))
+    }
 }
 
 /// What a collector's state holds, as the census counts it.

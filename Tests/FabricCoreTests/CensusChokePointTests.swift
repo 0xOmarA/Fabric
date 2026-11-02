@@ -5,7 +5,8 @@ import Testing
 /// The FabricCore choke points of the resource census (backbone 6.4, CR-W13-70): a counted clock's sleepers, a
 /// table-sized counter and a value owner's held amount each return to their baseline once the object or the wait ends
 /// (the system clock's counted timers are covered by `SystemSleepTests` in FabricNetTests, the file allowed to arm
-/// real timers). Every check reads counts after `settle()` or after the work returned: no test waits on real time.
+/// real timers), and a counter's wait for its count to fall ends at the close that makes it. Every check reads counts
+/// after `settle()` or after the work returned: no test waits on real time.
 struct CensusChokePointTests {
     /// The name of the clock-sleeper counter.
     private static let sleepers = CensusMeasure.live(CensusName("timers.clockSleepers"))
@@ -72,6 +73,52 @@ struct CensusChokePointTests {
         #expect(shrunk == 2)
         #expect(entries.current == 0)
         #expect(entries.imbalances == 0)
+    }
+
+    /// A wait for a counter of two objects to fall to none stays parked after the first close, which leaves one live,
+    /// and ends `reached` at the second; a wait whose limit already holds ends at once.
+    @Test func aWaitForTheCountToFallEndsAtTheCloseThatMakesIt() async {
+        // Arrange
+        let time = ManualTimeSource()
+        let counter = ResourceCensus(activity: time.activity).counter(CensusName("test.objects"))
+        counter.opened()
+        counter.opened()
+        let waiter = time.activity.root("waiter") { await counter.untilLive(atMost: 0) }
+        await time.settle()
+
+        // Act
+        counter.closed()
+        await time.settle()
+        let parkedAfterFirst = time.activity.snapshot?.parked ?? []
+        counter.closed()
+        let end = await waiter.value
+        let atOnce = await counter.untilLive(atMost: 0)
+
+        // Assert
+        #expect(parkedAfterFirst == ["waiter"])
+        #expect(end == .reached)
+        #expect(atOnce == .reached)
+        #expect(counter.imbalances == 0)
+    }
+
+    /// A parked wait whose task is cancelled ends `cancelled` without a close, and a later close finds no wait left.
+    @Test func aCancelledWaitForTheCountEndsCancelled() async {
+        // Arrange
+        let time = ManualTimeSource()
+        let counter = ResourceCensus(activity: time.activity).counter(CensusName("test.objects"))
+        counter.opened()
+        let waiter = time.activity.root("waiter") { await counter.untilLive(atMost: 0) }
+        await time.settle()
+
+        // Act
+        waiter.cancel()
+        let end = await waiter.value
+        counter.closed()
+
+        // Assert
+        #expect(end == .cancelled)
+        #expect(counter.current == 0)
+        #expect(time.activity.snapshot?.parked == [])
     }
 
     /// A held amount replaces what it held before, keeps the meter's peak, and gives everything back when its owner

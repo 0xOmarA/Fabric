@@ -2,16 +2,17 @@ import FabricAccount
 import FabricCore
 @testable import FabricRuntime
 import FabricStore
+import FabricSync
 import FabricTestScratchTesting
 import FabricTestTime
 import Testing
 
 /// The production process runtime counts what its owner holds in the environment's census, the one the composition
 /// root built (`RuntimeEnvironment.resources`, backbone 6.4, CR-W13-70): the owner's connections, feed subscriptions
-/// and lease while it owns, the ledger timer's schedule and clocks, the reconciler's scan, a sync response's to-device
-/// portion and the ledger's catch-up ranking; and once the process quit and the lease census audited, every count is
-/// back where it was before the process started. The homeserver answers `/sync` only when the test releases it, on a
-/// manual clock nothing advances.
+/// and lease while it owns, the ledger timer's schedule and clocks, the reconciler's scan, the key import job's meters,
+/// the send context, a sync response's to-device portion and the ledger's catch-up ranking; and once the process quit
+/// and the lease census audited, every count is back where it was before the process started. The homeserver answers
+/// `/sync` only when the test releases it, on a manual clock nothing advances.
 @Suite(.scratchDirectory)
 struct CompositionCensusTests {
     /// While it owns its account, the app process counts the owner's writer and its four readers in
@@ -57,6 +58,30 @@ struct CompositionCensusTests {
         ]))
         #expect(owning[.live(CensusName("deadlines.ledger"))] == 0)
         #expect(owning[.heldBytes(CensusName("notify.liveScanRows"))] == 0)
+        #expect(try after.difference(from: before).isEmpty)
+    }
+
+    /// The owner's key import job makes its two meters, the export reader's bytes and the sessions held, in the
+    /// environment's census when the lease's jobs are registered, and the owner's send context, where decrypt-for-upload
+    /// counts its chunks and its open file, is built over that census: a job or a context given another census would leave
+    /// the meters out or count its decryptions where nobody reads them. Nothing is held while the process owns, and
+    /// nothing is left after it quit.
+    @Test func ownersKeyImportAndSendContextCountInTheEnvironmentCensus() async throws {
+        // Arrange
+        let launch = try await CensusLaunch.prepared()
+        let before = launch.census.snapshot()
+
+        // Act
+        let running = await launch.startOwning()
+        let owning = launch.census.snapshot()
+        let sendCensus = await launch.runtime.coordinator.runtime(of: launch.account.key)?.owner.assembly.send.census
+        await launch.quit(running)
+        let after = launch.census.snapshot()
+
+        // Assert
+        #expect(owning.counts[.heldBytes(CensusName("e2ee.keyExportReader"))] == 0)
+        #expect(owning.counts[.heldBytes(CensusName("e2ee.importSessions"))] == 0)
+        #expect(sendCensus === launch.census)
         #expect(try after.difference(from: before).isEmpty)
     }
 

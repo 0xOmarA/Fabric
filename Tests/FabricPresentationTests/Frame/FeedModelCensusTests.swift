@@ -6,7 +6,9 @@ import Foundation
 import Testing
 
 /// A model built over an account's change feed counts its tasks in the feed's census, its composition's (backbone 6.4,
-/// CR-W13-70): the window's models receive no census of their own, so the feed carries it to them.
+/// CR-W13-70): the window's models receive no census of their own, so the feed carries it to them. A model's own task
+/// root counts there besides its live queries', and once the model is gone its tasks return and the count falls back,
+/// which the tests await on the counter itself (`LiveCounter.untilLive(atMost:)`), never by yielding.
 @MainActor
 @Suite(.scratchDirectory)
 struct FeedModelCensusTests {
@@ -35,6 +37,60 @@ struct FeedModelCensusTests {
         #expect(running[.live(CensusName("tasks.modelTasks"))] == 1)
         #expect(running[.live(CensusName("feed.subscribers"))] == 1)
         #expect(gone[.live(CensusName("feed.subscribers"))] == 0)
+        await store.release()
+    }
+
+    /// A room list over a feed counted in a census counts two model tasks there once its first page is shown: its rows
+    /// query's listener and its own freshness listener. Once the model is gone, both tasks return and the count is back
+    /// at zero.
+    @Test func roomListModelCountsItsOwnTaskBesidesItsQuerysInTheFeedCensus() async throws {
+        // Arrange
+        let store = try await PresentationStore.make()
+        let census = ResourceCensus.standalone()
+        let tasks = census.counter(CensusName("tasks.modelTasks"))
+        let frames = TestFrames()
+        var list: RoomListModel? = RoomListModel(
+            own: PresentationStore.own, reader: store.readers, feed: ChangeFeed(census: census), scheduler: frames, freshness: FreshnessBoard(),
+            locale: Locale(identifier: "en_US_POSIX"))
+
+        // Act
+        await frames.run { list?.statistics.applications == 1 }
+        let running = tasks.current
+        list = nil
+        let end = await tasks.untilLive(atMost: 0)
+
+        // Assert
+        #expect(running == 2)
+        #expect(end == .reached)
+        #expect(tasks.current == 0)
+        await store.release()
+    }
+
+    /// A timeline over a feed counted in a census counts four model tasks there once its rows and its room capabilities
+    /// are shown: its own echo and freshness listeners, its rows query's listener and its capabilities query's. Once the
+    /// model is gone, every one returns and the count is back at zero.
+    @Test func timelineModelCountsItsOwnTasksBesidesItsQueriesInTheFeedCensus() async throws {
+        // Arrange
+        let store = try await PresentationStore.make()
+        let room = try RoomId("!census:example.org")
+        try await store.joinAll([room], members: [PresentationStore.alice])
+        try await store.sync([TestMessage("$census", in: room, body: "counted")])
+        let census = ResourceCensus.standalone()
+        let tasks = census.counter(CensusName("tasks.modelTasks"))
+        let frames = TestFrames()
+        var model: TimelineModel? = TimelineModel(
+            context: store.timelineContext(frames: frames, feed: ChangeFeed(census: census)), room: room, thread: .main)
+
+        // Act
+        await frames.run { model?.statistics.applications == 1 && model?.roomCapabilities.statistics.applications == 1 }
+        let running = tasks.current
+        model = nil
+        let end = await tasks.untilLive(atMost: 0)
+
+        // Assert
+        #expect(running == 4)
+        #expect(end == .reached)
+        #expect(tasks.current == 0)
         await store.release()
     }
 }

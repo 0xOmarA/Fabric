@@ -7,7 +7,8 @@ import Testing
 
 /// `ResponseCollector`'s census meters (backbone 6.4, CR-W13-70): the body bytes it holds in memory
 /// (`net.responseBody`) and the body file it has open (`files.open`) count while the body arrives and are back at zero
-/// once the task finished, whether the body finished in memory, in its spill file or with an error.
+/// once the task finished, whether the body finished in memory, in its spill file or with an error. The transport takes
+/// both meters from its census when it is built, so they show before any request.
 @Suite(.scratchDirectory)
 struct ResponseCollectorCensusTests {
     /// The collector's held bytes.
@@ -19,7 +20,8 @@ struct ResponseCollectorCensusTests {
     @Test func memoryBodyIsHeldUntilItFinishes() throws {
         // Arrange
         let census = ResourceCensus.standalone()
-        let collector = ResponseCollector(observer: RecordingObserver(), destination: .spill(try Self.plan(threshold: 4_096)), census: census)
+        let collector = ResponseCollector(
+            observer: RecordingObserver(), destination: .spill(try Self.plan(threshold: 4_096)), meters: CollectorMeters(in: census))
         collector.received(head: try CollectorWorkload.response(fields: [:]))
         Self.chunks(count: 3, size: 500).forEach { collector.received(data: $0) }
         let arriving = census.snapshot()[.heldBytes(Self.held)]
@@ -38,7 +40,8 @@ struct ResponseCollectorCensusTests {
     @Test func spilledBodyHoldsAtMostOneThresholdAndClosesItsFile() throws {
         // Arrange
         let census = ResourceCensus.standalone()
-        let collector = ResponseCollector(observer: RecordingObserver(), destination: .spill(try Self.plan(threshold: 1_024)), census: census)
+        let collector = ResponseCollector(
+            observer: RecordingObserver(), destination: .spill(try Self.plan(threshold: 1_024)), meters: CollectorMeters(in: census))
         collector.received(head: try CollectorWorkload.response(fields: [:]))
         Self.chunks(count: 10, size: 300).forEach { collector.received(data: $0) }
         let spilling = census.snapshot()
@@ -57,7 +60,8 @@ struct ResponseCollectorCensusTests {
     @Test func failedSpillClosesItsFile() throws {
         // Arrange
         let census = ResourceCensus.standalone()
-        let collector = ResponseCollector(observer: RecordingObserver(), destination: .spill(try Self.plan(threshold: 1_024)), census: census)
+        let collector = ResponseCollector(
+            observer: RecordingObserver(), destination: .spill(try Self.plan(threshold: 1_024)), meters: CollectorMeters(in: census))
         collector.received(head: try CollectorWorkload.response(fields: ["Content-Length": "4096"]))
         collector.received(data: Self.chunks(count: 1, size: 512)[0])
         let open = census.snapshot()[Self.files]
@@ -70,6 +74,22 @@ struct ResponseCollectorCensusTests {
         #expect(census.snapshot()[Self.files] == 0)
         #expect(census.snapshot()[.heldBytes(Self.held)] == 0)
         #expect(census.snapshot()[.liveImbalances(CensusName("files.open"))] == 0)
+    }
+
+    /// A transport just built, before any request, lists both of its collectors' meters at zero in the census it was
+    /// given: a composition root's census shows them before the runtime runs.
+    @Test func newTransportRegistersItsCollectorMetersAtZero() {
+        // Arrange
+        let census = ResourceCensus.standalone()
+
+        // Act
+        let transport = URLSessionTransport(appVersion: "census", census: census)
+        let snapshot = census.snapshot()
+
+        // Assert
+        #expect(snapshot.counts[.heldBytes(Self.held)] == 0)
+        #expect(snapshot.counts[Self.files] == 0)
+        withExtendedLifetime(transport) {}
     }
 
     /// A spill plan in a fresh scratch folder.
