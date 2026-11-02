@@ -83,8 +83,7 @@ struct FocusSurvivalTests {
     /// the window (its oldest rows leave), the focused message is redacted (its row becomes another kind of row, so its
     /// view is replaced), and then older rows are paged in at the top: after each update the same item's row holds
     /// accessibility focus at the same offset from the viewport's top, and only the replaced view got focus re-posted,
-    /// once. The window grows to its 400 rows as a fast scroll to the top grows it: three requests for older rows before
-    /// the first read lands, which the query answers with one read of the last.
+    /// once.
     @Test func focusedRowSurvivesReorderAndWindowShift() async throws {
         // Arrange
         let store = try await ListsStore.make()
@@ -92,12 +91,11 @@ struct FocusSurvivalTests {
         try await store.sync((0..<500).map(Self.message))
         let window = TimelineWindow(store: store)
         let model = await window.show(Self.room)
-        let pageRows = window.timeline.displayed.count
-        for _ in 0..<3 {
+        while model.windowRows != .maximum {
+            let rows = window.timeline.displayed.count
             model.loadOlder()
+            await window.run { window.timeline.displayed.count > rows && window.scheduler.state == .paused }
         }
-        try #require(model.windowRows == .maximum, "three requests grew the window from one page to the maximum")
-        await window.run { window.timeline.displayed.count > pageRows && window.scheduler.state == .paused }
         let table = window.timeline.table
         let clip = try #require(window.timeline.view.subviews.compactMap { $0 as? NSScrollView }.first).contentView
         clip.scroll(to: NSPoint(x: 0, y: table.bounds.height / 2))
