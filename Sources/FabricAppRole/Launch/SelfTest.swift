@@ -12,12 +12,12 @@ internal import os
 /// (`CaptureAccessPolicy.neverRequest`), so it shows no permission prompt.
 ///
 /// ```swift
-/// if case .webrtc = options.selfTest { exit(await SelfTest.webrtc(recording: recording)) }
+/// if case .webrtc = options.selfTest { exit(await SelfTest.webrtc(recording: recording, time: time)) }
 /// ```
 enum SelfTest {
-    /// Runs the WebRTC self-test; returns the process's exit status.
-    static func webrtc(recording: any LaunchRecording) async -> Int32 {
-        let engine = WebRTCCallEngine(configuration: CallMediaConfiguration(captureAccess: .neverRequest), time: .system)
+    /// Runs the WebRTC self-test on the role's clocks `time`; returns the process's exit status.
+    static func webrtc(recording: any LaunchRecording, time: TimeSource) async -> Int32 {
+        let engine = WebRTCCallEngine(configuration: CallMediaConfiguration(captureAccess: .neverRequest), time: time)
         do {
             let session = try await engine.prepare(MediaSessionRequest(iceServers: [], capture: CapturePlan(audio: .receiveOnly, video: .none)))
             _ = try await engine.makeOffer(session, .none)

@@ -3,6 +3,7 @@ import FabricCore
 import FabricE2EE
 import FabricProtocol
 import FabricStore
+import FabricTestTime
 import FabricUI
 import Synchronization
 import Testing
@@ -118,7 +119,8 @@ private final class QueueRig {
     /// Verifications whose window records what it is asked to do.
     init(request: FlowSummary) throws {
         self.request = request
-        verifications = AccountVerifications(source: NoFlowSource(), feed: ChangeFeed(), commands: RecordedCommands(), languages: ["en"])
+        verifications = AccountVerifications(
+            source: NoFlowSource(), feed: ChangeFeed(), commands: RecordedCommands(), time: ManualTimeSource().timeSource, languages: ["en"])
         verifications.present = { [unowned self] in presented.append($0) }
         verifications.dismiss = { [unowned self] in dismissed.append($0) }
     }

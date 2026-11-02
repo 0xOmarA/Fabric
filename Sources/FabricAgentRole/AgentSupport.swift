@@ -60,11 +60,14 @@ package struct BundleBuilds: AgentBuildSource {
     private let reader: BundleBuildReader
     /// The build loaded at launch.
     package let running: BuildStamp
+    /// The role's clocks, which the watch looks for a missing `Info.plist` on.
+    private let time: TimeSource
 
-    /// The builds of the bundle `reader` reads; fails when the running bundle has no `FabricBuildID` (a process outside
-    /// an assembled bundle, which never runs the agent role).
-    package init(reader: BundleBuildReader) throws(BuildReadError) {
+    /// The builds of the bundle `reader` reads, its watch retrying on `time`; fails when the running bundle has no
+    /// `FabricBuildID` (a process outside an assembled bundle, which never runs the agent role).
+    package init(reader: BundleBuildReader, time: TimeSource) throws(BuildReadError) {
         self.reader = reader
+        self.time = time
         running = try reader.runningBuild()
     }
 
@@ -77,8 +80,8 @@ package struct BundleBuilds: AgentBuildSource {
         }
     }
 
-    /// Every change of the bundle's `Info.plist` on disk.
-    package func changes() -> AsyncStream<DiskBuildChange> {
-        reader.diskChanges()
+    /// Every change of the bundle's `Info.plist` on disk; a missing file is looked for on the role's clocks.
+    package func changes() -> TrackedStream<DiskBuildChange> {
+        reader.diskChanges(time: time)
     }
 }

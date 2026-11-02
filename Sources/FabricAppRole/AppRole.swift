@@ -38,13 +38,15 @@ package enum AppRole {
     @MainActor
     package static func run() -> Never {
         let interval = Signposts.begin(.launchFirstFrame)
+        let time = TimeSource.system
+        let bound = SemaphoreLaunchBound()
         let application = NSApplication.shared
         _ = application.setActivationPolicy(.accessory)
         let arguments = CommandLine.arguments
         let options = AppLaunchOptions.read(bundle: .main, arguments: arguments, environment: ProcessInfo.processInfo.environment)
         let recording = recording(of: options)
         if case .webrtc = options.selfTest {
-            exit(BlockingWait.value(within: .seconds(30), orElse: EXIT_FAILURE) { await SelfTest.webrtc(recording: recording) })
+            exit(BlockingWait.value(within: .seconds(30), on: bound, orElse: EXIT_FAILURE) { await SelfTest.webrtc(recording: recording, time: time) })
         }
         let paths: FabricPaths
         do {
@@ -53,11 +55,11 @@ package enum AppRole {
             Log.launch.fault("the app role found no data root: \(String(describing: error), privacy: .public)")
             exit(EX_CONFIG)
         }
-        let attempt = BlockingWait.value(within: lockWait, orElse: RoleLockAttempt.failed(errno: ETIMEDOUT)) {
-            await RoleLockTaker().takeAppLock(paths)
+        let attempt = BlockingWait.value(within: lockWait, on: bound, orElse: RoleLockAttempt.failed(errno: ETIMEDOUT)) {
+            await RoleLockTaker(time: time).takeAppLock(paths)
         }
         let start = InstanceStartup.start(
-            InstanceGate.standing(of: attempt), policy: application, yielder: ApplicationLauncher(), signals: DistributedProcessSignals(),
+            InstanceGate.standing(of: attempt), policy: application, yielder: ApplicationLauncher(time: time), signals: DistributedProcessSignals(),
             recording: recording
         ) { lock in
             InterfaceLaunch(lock: lock)
@@ -68,15 +70,18 @@ package enum AppRole {
         case .lockUnavailable:
             exit(EX_CANTCREAT)
         case .interface(let launch):
-            runInterface(application: application, options: options, arguments: arguments, recording: recording, interval: interval, lock: launch.lock)
+            runInterface(
+                application: application, options: options, arguments: arguments, recording: recording, interval: interval, lock: launch.lock,
+                time: time, bound: bound)
         }
     }
 
-    /// Runs the UI of the process that holds `lock`.
+    /// Runs the UI of the process that holds `lock`, on the role's clocks `time`, bounding the delegate's installation with
+    /// `bound`.
     @MainActor
     private static func runInterface(
         application: NSApplication, options: AppLaunchOptions, arguments: [String], recording: any LaunchRecording, interval: ActiveSignpost,
-        lock: HeldRoleLock
+        lock: HeldRoleLock, time: TimeSource, bound: any LaunchBound
     ) -> Never {
         logActivation(in: arguments)
         let presenter: UserNotificationPresenter
@@ -89,23 +94,23 @@ package enum AppRole {
         let scenario = scenarioRun(of: recording)
         let frames: any FrameSourceMaking =
             switch scenario {
-            case .drive(_, _, let meter, _): meter
+            case .drive(_, _, let meter, _, _): meter
             case .none: DisplayLinkFrames()
             }
         let composition = AppComposition(
-            parts: .production(recording: recording, frames: frames), interval: interval, signIn: options.signIn, call: options.call,
+            parts: .production(recording: recording, frames: frames, time: time), interval: interval, signIn: options.signIn, call: options.call,
             scenario: scenario)
         let events = AppEvents()
         let delegate = AppDelegate(composition: composition, events: events)
         application.delegate = delegate
         let responses = NotificationResponseDelegate(router: composition.router)
-        BlockingWait.value(within: delegateWait, orElse: ()) {
+        BlockingWait.value(within: delegateWait, on: bound, orElse: ()) {
             await presenter.registerCategories(vocabulary: .base)
             await presenter.install(responses)
         }
         let system: AppSystem
         do {
-            system = try AppSystem.production(options: options, bundle: .main, presenter: presenter)
+            system = try AppSystem.production(options: options, bundle: .main, presenter: presenter, time: time)
         } catch {
             composition.failBeforeComposing(error)
             Task { await composition.deferred.fail() }
@@ -150,7 +155,8 @@ package enum AppRole {
         guard let scenario = recording as? PerfScenarioRecording, let name = scenario.scenario, name != .coldLaunch else {
             return .none
         }
-        return .drive(name, recording: scenario, meter: FrameMeter(base: DisplayLinkFrames(), pace: .displayLink), pacing: .bench)
+        return .drive(
+            name, recording: scenario, meter: FrameMeter(base: DisplayLinkFrames(), pace: .displayLink), pacing: .bench, readings: SystemPerfReadings())
     }
 
     /// Logs which activation request a launch by the relay names (PN 1.8.7 step 2); a malformed argument is a fault and
@@ -178,9 +184,9 @@ enum AppMain {
     /// Runs the composition and handles the delegate's events.
     @MainActor
     static func run(composition: AppComposition, system: AppSystem, events: AppEvents, application: NSApplication) async {
-        await withTaskGroup(of: Void.self) { group in
-            group.addTask { await runComposition(composition, system: system, application: application) }
-            group.addTask { await handleEvents(events, composition: composition, application: application) }
+        await withTrackedTaskGroup(in: system.time.activity, of: Void.self) { group in
+            group.addTask("app.composition") { await runComposition(composition, system: system, application: application) }
+            group.addTask("app.events") { await handleEvents(events, composition: composition, application: application) }
             await group.waitForAll()
         }
     }
@@ -225,12 +231,16 @@ enum AppMain {
 }
 
 /// The waits that must finish before `finishLaunching`, while the main thread has no run loop yet: the work runs on a
-/// detached task (it never needs the main actor) and the main thread waits for it, up to `within`; a wait that runs
-/// out ends with `orElse`, a value naming that outcome, never with a guess.
+/// detached task (it never needs the main actor) and the main thread waits for it, up to `within` as `bound` measures
+/// it; a wait that runs out ends with `orElse`, a value naming that outcome, never with a guess. The bound is the
+/// system's real-time semaphore wait in the running app (`SemaphoreLaunchBound`) and one the test decides in tests, so
+/// both outcomes are checked without waiting on real time.
 enum BlockingWait {
-    /// The value of `work`, or `fallback` when it did not finish within `limit`.
+    /// The value of `work`, or `fallback` when `bound` says it did not finish within `limit`.
     @discardableResult
-    static func value<Value: Sendable>(within limit: Duration, orElse fallback: Value, _ work: @escaping @Sendable () async -> Value) -> Value {
+    static func value<Value: Sendable>(
+        within limit: Duration, on bound: any LaunchBound, orElse fallback: Value, _ work: @escaping @Sendable () async -> Value
+    ) -> Value {
         let box = Mutex<Value?>(nil)
         let done = DispatchSemaphore(value: 0)
         Task.detached {
@@ -238,8 +248,7 @@ enum BlockingWait {
             box.withLock { $0 = value }
             done.signal()
         }
-        let milliseconds = Int(limit.components.seconds) * 1_000 + Int(limit.components.attoseconds / 1_000_000_000_000_000)
-        guard done.wait(timeout: .now() + .milliseconds(milliseconds)) == .success, let value = box.withLock({ $0 }) else {
+        guard case .finished = bound.wait(on: done, within: limit), let value = box.withLock({ $0 }) else {
             Log.launch.error("a launch step did not finish within its bound")
             return fallback
         }
