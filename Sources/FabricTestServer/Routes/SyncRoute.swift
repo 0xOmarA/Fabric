@@ -14,11 +14,14 @@ import FabricJSON
 /// - `rooms.invite`: a room the user was invited to since, with the stripped state tuwunel gives (those of `create`,
 ///   `join_rules`, `canonical_alias`, `name`, `avatar`, the inviter's membership, `encryption` and `topic` the room
 ///   has) and the invite;
-/// - `rooms.leave`: a room the user left since, with the events up to the leave (an initial sync lists none);
+/// - `rooms.leave`: a room the user left since (`ModelState.leftPosition(of:in:)`: a leave or ban event, or a leave
+///   that wrote none), once, with the room's events after `since` up to the leave; a room the server does not hold
+///   with no events and the stand-in leave in `state`, as tuwunel gives it; an initial sync lists none;
 /// - `account_data` and each joined room's `account_data`: the latest write of each type;
 /// - `to_device`: the device's queued messages (`content`, `sender`, `type`); a `/sync` from a position acknowledges and
 ///   drops the messages up to it, so repeating a `since` delivers its messages again, as tuwunel does;
-/// - `device_lists.changed`: users whose keys changed and who share a joined room with the user (incremental only);
+/// - `device_lists.changed`: the user and the users who share a joined room with the user, whose keys changed after
+///   `since`, or at any position for an initial sync, as tuwunel lists the uploader and room mates there too;
 /// - `device_one_time_keys_count` and `device_unused_fallback_key_types`, always.
 ///
 /// An incremental answer with no rooms, account data, to-device messages or device-list changes is not given: the
@@ -38,9 +41,8 @@ extension ModelState {
         let rooms = roomSections(for: user, since: since)
         let accountData = latestAccountData(of: user, room: nil, after: from)
         let toDevice = devices[index].toDevice.filter { $0.position > from }
-        let changed =
-            since == nil
-            ? [] : Set(deviceListChanges.filter { $0.position > from && sharesRoom(user, with: $0.user) }.map(\.user)).sorted()
+        let changed = Set(deviceListChanges.filter { $0.position > from && sharesRoom(user, with: $0.user) }.map(\.user))
+            .sorted()
         let empty = rooms.isEmpty && accountData.isEmpty && toDevice.isEmpty && changed.isEmpty
         if since != nil, empty {
             return nil
@@ -76,11 +78,11 @@ extension ModelState {
         var invited: [ModelMember] = []
         var left: [ModelMember] = []
         for id in roomOrder {
-            guard let room = rooms[id], let now = room.membership(of: user) else {
+            guard let room = rooms[id] else {
                 continue
             }
             let before = since.flatMap { room.membership(of: user, atPosition: $0) }
-            switch now {
+            switch room.membership(of: user) {
             case "join":
                 let window: TimelineWindow =
                     since.map { before == "join" ? .joinedAt($0) : .joinedSince($0) } ?? .initial
@@ -89,12 +91,22 @@ extension ModelState {
                 }
             case "invite" where before != "invite":
                 invited.append(ModelMember(id, invitedSection(room, user: user)))
-            case "leave", "ban":
-                if let since, ["join", "invite"].contains(before) {
-                    left.append(ModelMember(id, leftSection(room, user: user, since: since)))
-                }
-            default:
+            case "invite":
                 continue
+            default:
+                if let since, let leftAt = leftPosition(of: user, in: id), leftAt > since {
+                    left.append(ModelMember(id, leftSection(room, user: user, since: since, through: leftAt)))
+                }
+            }
+        }
+        if let since {
+            var latest: [String: LocalLeave] = [:]
+            for leave in localLeaves where leave.user == user && rooms[leave.room] == nil {
+                latest[leave.room] = leave
+            }
+            for leave in latest.values.sorted(by: { $0.marker.position < $1.marker.position })
+            where leave.marker.position > since {
+                left.append(ModelMember(leave.room, unheldLeftSection(leave)))
             }
         }
         var sections: [ModelMember] = []
@@ -188,16 +200,29 @@ extension ModelState {
         return .members([ModelMember("invite_state", .members([ModelMember("events", .array(events))]))])
     }
 
-    /// A left room's section: the events after `since` up to and including the user's latest membership change.
-    private func leftSection(_ room: RoomRecord, user: String, since: Int) -> JSONValue {
-        let end = room.state[StateKey(type: "m.room.member", key: user)] ?? (room.events.count &- 1)
-        let events = room.events[...end].filter { $0.position > since }
+    /// A left room's section: the events after `since` up to and including position `leftAt`, the user's leave.
+    private func leftSection(_ room: RoomRecord, user: String, since: Int, through leftAt: Int) -> JSONValue {
+        let events = room.events.filter { $0.position > since && $0.position <= leftAt }
         return .members([
             ModelMember(
                 "timeline",
                 .members([
                     ModelMember("events", .array(events.map { $0.clientEvent(for: user) })), ModelMember("limited", false),
                 ]))
+        ])
+    }
+
+    /// The section of a room the server does not hold that `leave` marked left: tuwunel has no event of the room to
+    /// give, so it gives an empty timeline and a stand-in leave of the user in `state`.
+    private func unheldLeftSection(_ leave: LocalLeave) -> JSONValue {
+        .members([
+            ModelMember("state", .members([ModelMember("events", .array([leave.marker.clientEvent(for: leave.user)]))])),
+            ModelMember(
+                "timeline",
+                .members([
+                    ModelMember("events", .array([])), ModelMember("limited", false),
+                    ModelMember("prev_batch", .string("m\(leave.marker.position)")),
+                ])),
         ])
     }
 

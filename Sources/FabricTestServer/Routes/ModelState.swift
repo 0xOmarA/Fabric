@@ -238,6 +238,21 @@ struct AccountDataEntry {
     let position: Int
 }
 
+/// A leave tuwunel answers without writing a leave event (its `clear_local_leave`): a leave by a user with no
+/// membership in the room, of a room the server does not hold, or of a room the user already left or is banned from.
+/// It marks the room left for the user at a new stream position, so the next incremental `/sync` lists the room under
+/// `rooms.leave` once, as tuwunel does.
+struct LocalLeave {
+    /// The leaving user's ID text.
+    let user: String
+    /// The room ID text, of a room the model may not hold.
+    let room: String
+    /// The leave at the position it marks: `{"membership": "leave"}` by the user about the user. Only the `/sync`
+    /// section of a room the model does not hold shows it, in `state`, as tuwunel shows a stand-in leave there; a held
+    /// room's section shows the room's own events up to the position.
+    let marker: EventRecord
+}
+
 /// A device-list change: `user`'s device keys changed at `position`.
 struct DeviceListChange {
     /// The user ID text.
@@ -278,6 +293,8 @@ struct ModelState {
     var accountData: [AccountDataEntry] = []
     /// Device-list changes in order.
     var deviceListChanges: [DeviceListChange] = []
+    /// Leaves that wrote no leave event, in order.
+    var localLeaves: [LocalLeave] = []
     /// Open user-interactive authentication sessions by ID.
     var uiaSessions: Set<String> = []
     /// What guests may call.
@@ -459,6 +476,23 @@ struct ModelState {
     func memberContent(_ membership: String, of user: String) -> JSONValue {
         let localpart = String(user.dropFirst().prefix { $0 != ":" })
         return .members([ModelMember("displayname", .string(localpart)), ModelMember("membership", .string(membership))])
+    }
+
+    /// The stream position at which `user` last left `room`, or `nil` while the user is joined or invited or never
+    /// left: the user's own leave or ban event, or a later leave that wrote none (`LocalLeave`), as tuwunel keeps one
+    /// left position per user and room that a join or an invite clears.
+    func leftPosition(of user: String, in room: String) -> Int? {
+        let local = localLeaves.last { $0.user == user && $0.room == room }?.marker.position
+        guard let record = rooms[room], let index = record.state[StateKey(type: "m.room.member", key: user)] else {
+            return local
+        }
+        let membership = record.events[index]
+        switch membership.content.field("membership")?.textValue {
+        case "leave", "ban":
+            return max(membership.position, local ?? membership.position)
+        default:
+            return nil
+        }
     }
 
     /// Whether `user` shares a room with `other` where both are joined, or is `other`.

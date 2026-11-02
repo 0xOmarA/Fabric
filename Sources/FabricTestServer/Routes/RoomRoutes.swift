@@ -10,8 +10,16 @@ import FabricJSON
 ///   `initial_state`, the name, the topic and the invites.
 /// - A join needs an invite or the `public` join rule, and a guest needs `can_join` guest access even when invited;
 ///   joining again changes nothing; joining a room the server does not hold is 500 `M_UNKNOWN`, tuwunel's answer when
-///   it has no server to join through. A leave needs a join or an invite (rejecting it). Only a joined user sends, invites or writes state, and only a user who is not joined or banned is
-///   invited. Only a joined user reads state; anyone else, invited or not, gets 404 `M_NOT_FOUND`, as from tuwunel.
+///   it has no server to join through.
+/// - A leave is answered 200 whatever the caller's membership, as tuwunel answers it. Only a leave from a join or an
+///   invite (rejecting it) writes a leave event; any other (no membership, a room the server does not hold, a room
+///   already left, a ban) writes none but marks the room left at a new stream position (`LocalLeave`, tuwunel's
+///   `clear_local_leave`), so the next incremental `/sync` lists the room under `rooms.leave` once.
+/// - Only a joined user sends, invites or writes state, and only a user who is not joined or banned is invited. A send
+///   or a state write for a room the server does not hold is 500 `M_UNKNOWN` (tuwunel cannot build the event); an
+///   invite into it is 403 `M_FORBIDDEN` like any invite by a user who is not joined.
+/// - Only a joined user reads state, also of a room the server does not hold: anyone else, invited or not, gets 404
+///   `M_NOT_FOUND` for a piece of state and 403 `M_FORBIDDEN` for the whole state, as from tuwunel.
 /// - `PUT /send/{type}/{txnId}` is idempotent per device: the same transaction ID from the same device answers the
 ///   event it made; another device of the same user makes a new event.
 extension ModelState {
@@ -98,14 +106,20 @@ extension ModelState {
         return answer
     }
 
-    /// `POST /rooms/{roomId}/leave`.
-    mutating func leave(_ room: String, by device: DeviceRef, now: ServerInstant) throws(ModelRefusal) -> ServerResponse
-    {
+    /// `POST /rooms/{roomId}/leave`: a leave event from a join or an invite, else a `LocalLeave`; 200 either way.
+    mutating func leave(_ room: String, by device: DeviceRef, now: ServerInstant) -> ServerResponse {
         let user = device.user
-        guard let record = rooms[room], ["join", "invite"].contains(record.membership(of: user)) else {
-            throw .forbidden("M_FORBIDDEN: You are not a member of this room.")
+        if let record = rooms[room], ["join", "invite"].contains(record.membership(of: user)) {
+            append(
+                to: room, sender: user, type: "m.room.member", stateKey: user, content: memberContent("leave", of: user),
+                now: now)
+        } else {
+            let marker = EventRecord(
+                eventId: newEventId(), position: nextPosition(), sender: user, type: "m.room.member", stateKey: user,
+                content: .members([ModelMember("membership", "leave")]), originServerTs: now.milliseconds,
+                transaction: nil)
+            localLeaves.append(LocalLeave(user: user, room: room, marker: marker))
         }
-        append(to: room, sender: user, type: "m.room.member", stateKey: user, content: memberContent("leave", of: user), now: now)
         return .ok(.members([]))
     }
 
@@ -117,7 +131,7 @@ extension ModelState {
             throw .badJSON("user_id is missing")
         }
         guard let record = rooms[room], record.membership(of: device.user) == "join" else {
-            throw .forbidden("Auth check failed: sender's membership is not `join`")
+            throw .forbidden("You must be joined in the room you are trying to invite from.")
         }
         guard !["join", "ban"].contains(record.membership(of: invitee)) else {
             throw .forbidden("Auth check failed: cannot invite user that is joined or banned")
@@ -138,7 +152,10 @@ extension ModelState {
             return .ok(.members([ModelMember("event_id", .string(sent))]))
         }
         let content = try request.requireJSON()
-        guard let record = rooms[room], record.membership(of: device.user) == "join" else {
+        guard let record = rooms[room] else {
+            throw .roomNotHeld
+        }
+        guard record.membership(of: device.user) == "join" else {
             throw .forbidden("Auth check failed: sender's membership is not `join`")
         }
         let eventId = append(
@@ -152,7 +169,10 @@ extension ModelState {
         _ room: String, type: String, stateKey: String, _ request: ModelRequest, by device: DeviceRef, now: ServerInstant
     ) throws(ModelRefusal) -> ServerResponse {
         let content = try request.requireJSON()
-        guard let record = rooms[room], record.membership(of: device.user) == "join" else {
+        guard let record = rooms[room] else {
+            throw .roomNotHeld
+        }
+        guard record.membership(of: device.user) == "join" else {
             throw .forbidden("Auth check failed: sender's membership is not `join`")
         }
         let eventId = append(to: record.id, sender: device.user, type: type, stateKey: stateKey, content: content, now: now)
@@ -164,6 +184,9 @@ extension ModelState {
         -> ServerResponse
     {
         guard let record = rooms[room], record.membership(of: device.user) == "join" else {
+            guard type != nil else {
+                throw .forbidden("You don't have permission to view the room state.")
+            }
             throw .notFound("M_NOT_FOUND: You don't have permission to view this room.")
         }
         guard let type else {

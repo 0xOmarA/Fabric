@@ -98,6 +98,9 @@ enum ModelRefusal: Error, Equatable {
     /// 500 `M_UNKNOWN`: a join of a room the server does not hold, which tuwunel answers so because it has no other
     /// server to join through (none is named, and the room's own server, if its ID names one, is itself).
     case noServerToJoinThrough
+    /// 500 `M_UNKNOWN`: an event (a send or a state write) for a room the server does not hold, which tuwunel answers
+    /// so because it cannot build the event: it knows no forward extremity and no room version for the room.
+    case roomNotHeld
 
     /// The answer a homeserver gives.
     var response: ServerResponse {
@@ -124,6 +127,10 @@ enum ModelRefusal: Error, Equatable {
             .matrixError(status: 400, errcode: "M_UNKNOWN", message: reason)
         case .noServerToJoinThrough:
             .matrixError(status: 500, errcode: "M_UNKNOWN", message: "No server available to assist in joining.")
+        case .roomNotHeld:
+            .matrixError(
+                status: 500, errcode: "M_UNKNOWN",
+                message: "cannot create a non-create event in a room with no forward extremities")
         }
     }
 }

@@ -59,9 +59,11 @@ struct FakeServerModelInteropTests {
 
     /// Membership: a non-member's send and an uninvited join of an invite-only room are refused, a public room is
     /// joined, an invite shows the invitee the room's stripped state (also the avatar, canonical alias, encryption,
-    /// name and topic of a room that has them), a joined user cannot be invited, joining again changes nothing, joins
-    /// and leaves move the room between the sync sections with the user's own membership event, and a rejected invite
-    /// moves its room from the invite section to the leave section with the invitee's own leave.
+    /// name and topic of a room that has them), a joined user cannot be invited, a user who is not joined cannot
+    /// invite, a pending invite is in the first `/sync` after it only, joining again changes nothing, joins and leaves
+    /// move the room between the sync sections with the user's own membership event, a left room is in the first
+    /// `/sync` after the leave only, and a rejected invite moves its room from the invite section to the leave section
+    /// with the invitee's own leave.
     @Test func membershipFollowsTheJoinRulesAndMovesBetweenSyncSections() async throws {
         // Arrange
         let tuwunel = try await TuwunelRuleServer.make(guests: false)
@@ -76,9 +78,10 @@ struct FakeServerModelInteropTests {
             "invite: 200", "invite state: m.room.create -,m.room.join_rules -,m.room.member invitee,m.room.member inviter",
             "invite state of a described room: m.room.avatar -,m.room.canonical_alias -,m.room.create -,m.room.encryption -,"
                 + "m.room.join_rules -,m.room.member invitee,m.room.member inviter,m.room.name -,m.room.topic -",
-            "invite a joined user: 403 M_FORBIDDEN", "join: 200", "join again: 200",
+            "invite a joined user: 403 M_FORBIDDEN", "invite by a non-member: 403 M_FORBIDDEN",
+            "next sync while invited: invites listed again false", "join: 200", "join again: 200",
             "after join: joined true, invited false, own joins 1",
-            "leave: 200", "after leave: left true, last event own leave",
+            "leave: 200", "after leave: left true, last event own leave", "next sync after the leave: listed again false",
             "reject: 200", "after reject: left true, invited false, last event own leave",
         ]
         #expect(model == expected)
@@ -99,6 +102,51 @@ struct FakeServerModelInteropTests {
         let expected = [
             "rooms/{id}/join, own server: 500 M_UNKNOWN", "rooms/{id}/join, version 12: 500 M_UNKNOWN",
             "join/{id}, own server: 500 M_UNKNOWN", "join/{id}, version 12: 500 M_UNKNOWN",
+        ]
+        #expect(model == expected)
+        #expect(real == expected)
+    }
+
+    /// A send, an invite, a state write and state reads naming a room the server does not hold, by an ID naming the
+    /// server itself or a room-version-12 ID naming none: a send or a state write is 500 `M_UNKNOWN` (the server cannot
+    /// build an event for the room), an invite 403 `M_FORBIDDEN` (the inviter is not joined), a read of a piece of
+    /// state 404 `M_NOT_FOUND` and of the whole state 403 `M_FORBIDDEN` (the reader may not see the room's state).
+    @Test func requestsNamingAnUnknownRoomGetTheServersAnswers() async throws {
+        // Arrange
+        let tuwunel = try await TuwunelRuleServer.make(guests: false)
+
+        // Act
+        let model = try await Self.unknownRoomRequestFacts(on: ModelRuleServer())
+        let real = try await Self.unknownRoomRequestFacts(on: tuwunel)
+
+        // Assert
+        let expected = ["own server", "version 12"].flatMap { label in
+            [
+                "send, \(label): 500 M_UNKNOWN", "invite, \(label): 403 M_FORBIDDEN", "state write, \(label): 500 M_UNKNOWN",
+                "state read, \(label): 404 M_NOT_FOUND", "whole state read, \(label): 403 M_FORBIDDEN",
+            ]
+        }
+        #expect(model == expected)
+        #expect(real == expected)
+    }
+
+    /// A leave is answered 200 whatever the caller's membership: by a user with no membership in the room, of a room
+    /// the server does not hold, and a second time after a leave. None of them writes a leave event, yet each marks
+    /// the room left, so the leaver's next incremental `/sync` lists it under `rooms.leave` and a later one does not.
+    @Test func leaveWithoutAMembershipIsAnsweredAndListsTheRoomOnce() async throws {
+        // Arrange
+        let tuwunel = try await TuwunelRuleServer.make(guests: false)
+
+        // Act
+        let model = try await Self.leaveFacts(on: ModelRuleServer())
+        let real = try await Self.leaveFacts(on: tuwunel)
+
+        // Assert
+        let expected = [
+            "first leave: 200", "leave without a membership: 200", "leave of a room the server does not hold: 200",
+            "second leave: 200",
+            "next sync lists under leave: room without a membership true, room not held true, room left twice true",
+            "membership events the leaves wrote: 0", "later sync lists under leave: none",
         ]
         #expect(model == expected)
         #expect(real == expected)
@@ -151,7 +199,8 @@ struct FakeServerModelInteropTests {
     }
 
     /// A key upload is a device-list change for the uploader, also one in no room, and for the users who share a room
-    /// with the uploader, and for no one else.
+    /// with the uploader, and for no one else: in an incremental `/sync` from before the upload and in an initial
+    /// `/sync` after it alike.
     @Test func keyUploadChangesTheDeviceListOfTheUploaderAndRoomMatesOnly() async throws {
         // Arrange
         let tuwunel = try await TuwunelRuleServer.make(guests: false)
@@ -161,7 +210,10 @@ struct FakeServerModelInteropTests {
         let real = try await Self.deviceListFacts(on: tuwunel)
 
         // Assert
-        let expected = ["alice sees: alice,bob", "carol sees: carol"]
+        let expected = [
+            "alice sees: alice,bob", "carol sees: carol", "alice's initial sync: alice,bob", "bob's initial sync: alice,bob",
+            "carol's initial sync: carol",
+        ]
         #expect(model == expected)
         #expect(real == expected)
     }
@@ -299,7 +351,8 @@ struct FakeServerModelInteropTests {
 
     /// State: a joined member writes state under a type and a state key and reads back the latest content; a type
     /// never written, or written only under another key, is 404 `M_NOT_FOUND`; an invited user who has not joined may
-    /// not write it (403 `M_FORBIDDEN`), and reading it is 404 `M_NOT_FOUND` for the invitee and a stranger alike.
+    /// not write it (403 `M_FORBIDDEN`), and reading it is 404 `M_NOT_FOUND` for the invitee and a stranger alike,
+    /// while a stranger's read of the whole state is 403 `M_FORBIDDEN`.
     @Test func stateIsWrittenByJoinedMembersAndNotFoundForOthers() async throws {
         // Arrange
         let tuwunel = try await TuwunelRuleServer.make(guests: false)
@@ -312,7 +365,7 @@ struct FakeServerModelInteropTests {
         let expected = [
             "write: 200,200", #"read: {"topic":"second"}"#, "keyed write: 200", #"keyed read: {"v":1}"#,
             "other key: 404 M_NOT_FOUND", "never written: 404 M_NOT_FOUND", "invitee write: 403 M_FORBIDDEN",
-            "invitee read: 404 M_NOT_FOUND", "stranger read: 404 M_NOT_FOUND",
+            "invitee read: 404 M_NOT_FOUND", "stranger read: 404 M_NOT_FOUND", "stranger reads the whole state: 403 M_FORBIDDEN",
         ]
         #expect(model == expected)
         #expect(real == expected)
@@ -436,7 +489,8 @@ struct FakeServerModelInteropTests {
     }
 
     /// Walks Bob through a refused send and join, an invite, a join and a leave, and an invite to a room with a name,
-    /// topic, avatar, canonical alias and encryption that he rejects.
+    /// topic, avatar, canonical alias and encryption that he rejects; Carol, who is not in Bob's room, tries to invite
+    /// him into it; Bob's account-data writes make the `/sync`s after the invites and after the leave non-empty.
     static func membershipFacts(on server: some RuleServer) async throws -> [String] {
         let alice = try await server.user("alice")
         let bob = try await server.user("bob")
@@ -479,9 +533,16 @@ struct FakeServerModelInteropTests {
         facts.append(
             "invite a joined user: "
                 + (try await server.call(.post, "\(roomPath)/invite", body: ["user_id": .string(alice.userId)], as: alice)).outcome)
+        facts.append(
+            "invite by a non-member: "
+                + (try await server.call(.post, "\(roomPath)/invite", body: ["user_id": .string(bob.userId)], as: carol)).outcome)
+        try await server.wake(bob, step: "invited")
+        let stillInvited = try await server.sync(bob, since: invited.json.field("next_batch")?.textValue)
+        let invites = stillInvited.json.field("rooms")?.field("invite")
+        facts.append("next sync while invited: invites listed again \(invites?.field(room) != nil || invites?.field(described) != nil)")
         facts.append("join: " + (try await server.call(.post, "\(roomPath)/join", body: [:], as: bob)).outcome)
         facts.append("join again: " + (try await server.call(.post, "\(roomPath)/join", body: [:], as: bob)).outcome)
-        let joined = try await server.sync(bob, since: invited.json.field("next_batch")?.textValue)
+        let joined = try await server.sync(bob, since: stillInvited.json.field("next_batch")?.textValue)
         let ownJoins = Self.timeline(joined, room: room, section: "join").filter {
             $0.field("type")?.textValue == "m.room.member" && $0.field("state_key")?.textValue == bob.userId
                 && $0.field("content")?.field("membership")?.textValue == "join"
@@ -497,8 +558,11 @@ struct FakeServerModelInteropTests {
         facts.append(
             "after leave: left \(left.json.field("rooms")?.field("leave")?.field(room) != nil), "
                 + "last event \(ownLeave ? "own leave" : "other")")
+        try await server.wake(bob, step: "left")
+        let stillLeft = try await server.sync(bob, since: left.json.field("next_batch")?.textValue)
+        facts.append("next sync after the leave: listed again \(stillLeft.json.field("rooms")?.field("leave")?.field(room) != nil)")
         facts.append("reject: " + (try await server.call(.post, "rooms/\(RulePath.segment(described))/leave", body: [:], as: bob)).outcome)
-        let rejected = try await server.sync(bob, since: left.json.field("next_batch")?.textValue)
+        let rejected = try await server.sync(bob, since: stillLeft.json.field("next_batch")?.textValue)
         let rejection = Self.timeline(rejected, room: described, section: "leave").last
         let ownRejection =
             rejection?.field("state_key")?.textValue == bob.userId
@@ -523,6 +587,81 @@ struct FakeServerModelInteropTests {
                 facts.append("\(path), \(label): " + (try await server.call(.post, endpoint, body: [:], as: bob)).outcome)
             }
         }
+        return facts
+    }
+
+    /// Sends, invites, writes and reads state in a room the server does not hold, under an ID naming the server's own
+    /// name made unique for the test and a version-12 ID naming none.
+    static func unknownRoomRequestFacts(on server: some RuleServer) async throws -> [String] {
+        let alice = try await server.user("alice")
+        let bob = try await server.user("bob")
+        let serverName = String(alice.userId.drop(while: { $0 != ":" }).dropFirst())
+        let rooms = [
+            ("own server", "!\(server.unique("nosuchroom")):\(serverName)"), ("version 12", "!" + String(repeating: "A", count: 43)),
+        ]
+        var facts: [String] = []
+        for (label, room) in rooms {
+            let path = "rooms/\(RulePath.segment(room))"
+            let send = try await server.call(.put, "\(path)/send/m.room.message/u\(facts.count)", body: ["body": "x"], as: alice)
+            facts.append("send, \(label): \(send.outcome)")
+            let invite = try await server.call(.post, "\(path)/invite", body: ["user_id": .string(bob.userId)], as: alice)
+            facts.append("invite, \(label): \(invite.outcome)")
+            let write = try await server.call(.put, "\(path)/state/m.room.topic/", body: ["topic": "t"], as: alice)
+            facts.append("state write, \(label): \(write.outcome)")
+            facts.append("state read, \(label): " + (try await server.call(.get, "\(path)/state/m.room.topic/", as: alice)).outcome)
+            facts.append("whole state read, \(label): " + (try await server.call(.get, "\(path)/state", as: alice)).outcome)
+        }
+        return facts
+    }
+
+    /// Bob joins and leaves a room of Alice's; then Carol, who has no membership in another room of Alice's, leaves
+    /// it, Carol leaves a room the server does not hold (an ID naming the server, made unique for the test), and Bob
+    /// leaves his left room again. Account-data writes make each `/sync` after the leaves non-empty.
+    static func leaveFacts(on server: some RuleServer) async throws -> [String] {
+        let alice = try await server.user("alice")
+        let bob = try await server.user("bob")
+        let carol = try await server.user("carol")
+        let serverName = String(alice.userId.drop(while: { $0 != ":" }).dropFirst())
+        let room = try await server.createRoom(alice)
+        let gone = try await server.createRoom(alice, ["invite": [.string(bob.userId)]])
+        let unheld = "!\(server.unique("nosuchleave")):\(serverName)"
+        func leave(_ id: String, as account: RuleAccount) async throws -> String {
+            (try await server.call(.post, "rooms/\(RulePath.segment(id))/leave", body: [:], as: account)).outcome
+        }
+        _ = try await server.call(.post, "rooms/\(RulePath.segment(gone))/join", body: [:], as: bob)
+        var facts = ["first leave: " + (try await leave(gone, as: bob))]
+        let aliceSince = try await server.since(alice)
+        let bobSince = try await server.since(bob)
+        let carolSince = try await server.since(carol)
+        facts.append("leave without a membership: " + (try await leave(room, as: carol)))
+        facts.append("leave of a room the server does not hold: " + (try await leave(unheld, as: carol)))
+        facts.append("second leave: " + (try await leave(gone, as: bob)))
+        for account in [alice, bob, carol] {
+            try await server.wake(account, step: "left")
+        }
+        let carolNext = try await server.sync(carol, since: carolSince)
+        let bobNext = try await server.sync(bob, since: bobSince)
+        let aliceNext = try await server.sync(alice, since: aliceSince)
+        func listed(_ sync: RuleAnswer, _ id: String) -> Bool {
+            sync.json.field("rooms")?.field("leave")?.field(id) != nil
+        }
+        facts.append(
+            "next sync lists under leave: room without a membership \(listed(carolNext, room)), "
+                + "room not held \(listed(carolNext, unheld)), room left twice \(listed(bobNext, gone))")
+        let written = [room, gone].flatMap { Self.timeline(aliceNext, room: $0, section: "join") }.filter {
+            $0.field("type")?.textValue == "m.room.member" && [bob.userId, carol.userId].contains($0.field("state_key")?.textValue ?? "")
+        }
+        facts.append("membership events the leaves wrote: \(written.count)")
+        for account in [bob, carol] {
+            try await server.wake(account, step: "later")
+        }
+        let carolLater = try await server.sync(carol, since: carolNext.json.field("next_batch")?.textValue)
+        let bobLater = try await server.sync(bob, since: bobNext.json.field("next_batch")?.textValue)
+        let labels = [room: "room without a membership", unheld: "room not held", gone: "room left twice"]
+        let relisted = [carolLater, bobLater].flatMap { sync in
+            (sync.json.field("rooms")?.field("leave")?.objectMembers ?? []).map { labels[$0.key.rawValue] ?? "another room" }
+        }
+        facts.append("later sync lists under leave: " + (relisted.isEmpty ? "none" : relisted.sorted().joined(separator: ",")))
         return facts
     }
 
@@ -633,8 +772,8 @@ struct FakeServerModelInteropTests {
         return facts
     }
 
-    /// Bob shares a room with Alice, Carol is in no room; all three upload device keys, and Alice's and Carol's next
-    /// `/sync` each name whose device list changed.
+    /// Bob shares a room with Alice, Carol is in no room; all three upload device keys, then Alice's and Carol's next
+    /// `/sync` and the initial `/sync` of each of the three name whose device list changed.
     static func deviceListFacts(on server: some RuleServer) async throws -> [String] {
         let alice = try await server.user("alice")
         let bob = try await server.user("bob")
@@ -654,11 +793,15 @@ struct FakeServerModelInteropTests {
         }
         let names = [alice.userId: "alice", bob.userId: "bob", carol.userId: "carol"]
         var facts: [String] = []
+        func changed(_ sync: RuleAnswer) -> String {
+            let users = sync.json.field("device_lists")?.field("changed")?.arrayElements?.compactMap(\.textValue) ?? []
+            return users.map { names[$0] ?? "someone else" }.sorted().joined(separator: ",")
+        }
         for (name, viewer, since) in [("alice", alice, aliceSince), ("carol", carol, carolSince)] {
-            let sync = try await server.sync(viewer, since: since)
-            let changed = sync.json.field("device_lists")?.field("changed")?.arrayElements?.compactMap(\.textValue) ?? []
-            let labels = changed.map { names[$0] ?? "someone else" }
-            facts.append("\(name) sees: " + labels.sorted().joined(separator: ","))
+            facts.append("\(name) sees: " + changed(try await server.sync(viewer, since: since)))
+        }
+        for (name, viewer) in [("alice", alice), ("bob", bob), ("carol", carol)] {
+            facts.append("\(name)'s initial sync: " + changed(try await server.sync(viewer, since: nil)))
         }
         return facts
     }
@@ -820,6 +963,7 @@ struct FakeServerModelInteropTests {
             "invitee write: " + (try await server.call(.put, "\(state)/m.room.topic/", body: ["topic": "b"], as: bob)).outcome,
             "invitee read: " + (try await server.call(.get, "\(state)/m.room.topic/", as: bob)).outcome,
             "stranger read: " + (try await server.call(.get, "\(state)/m.room.topic/", as: carol)).outcome,
+            "stranger reads the whole state: " + (try await server.call(.get, state, as: carol)).outcome,
         ]
     }
 

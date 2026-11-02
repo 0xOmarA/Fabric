@@ -56,6 +56,15 @@ extension RuleServer {
         return try await call(.get, "sync", query: query, body: nil, as: account)
     }
 
+    /// Writes global account data `org.fabric.wake` of `account` with `step` as its content: a write that makes the
+    /// account's next incremental `/sync` non-empty, so a scenario's `/sync` never rests on a long poll and an
+    /// absent section is absent from an answer that was given.
+    func wake(_ account: RuleAccount, step: String) async throws {
+        _ = try await call(
+            .put, "user/\(RulePath.segment(account.userId))/account_data/org.fabric.wake", body: ["step": .string(step)],
+            as: account)
+    }
+
     /// A room `account` creates with `body`; its ID.
     func createRoom(_ account: RuleAccount, _ body: JSONValue = [:]) async throws -> String {
         try await call(.post, "createRoom", body: body, as: account).json.field("room_id")?.textValue ?? ""

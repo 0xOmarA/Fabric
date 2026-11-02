@@ -226,7 +226,7 @@ package final class ServerModel: Sendable {
             route("model.rooms", .post, prefix: client + "rooms/") { state, request, device, now throws(ModelRefusal) in
                 switch (request.segments.count, request.segments.last) {
                 case (3, "join"): .answer(.response(try state.join(request.segments[1], by: try device(), now: now)))
-                case (3, "leave"): .answer(.response(try state.leave(request.segments[1], by: try device(), now: now)))
+                case (3, "leave"): .answer(.response(state.leave(request.segments[1], by: try device(), now: now)))
                 case (3, "invite"):
                     .answer(.response(try state.invite(request.segments[1], request, by: try device(), now: now)))
                 default: .pass
