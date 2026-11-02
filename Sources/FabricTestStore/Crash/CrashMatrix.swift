@@ -1,6 +1,8 @@
 package import FabricCore
 package import FabricTestScratch
 package import Foundation
+internal import FabricSQLite
+internal import Synchronization
 
 /// An operation a crash matrix kills at every boundary, and how its successor recovers (docs/TESTING.md "Crash
 /// injection", CR-W13-32).
@@ -27,6 +29,31 @@ package protocol CrashScenario: Sendable {
 
     /// What the next process does after a kill: recovers to quiescence and reports what the oracle judges.
     func recover(_ process: CrashProcess) async throws(Failure) -> Observation
+
+    /// Where the state that outlives an incarnation lies, which decides how the matrix reaches each kill (defaults to
+    /// `outsideTheRoot`, which is always sound).
+    var survivingState: CrashSurvivingState { get }
+}
+
+extension CrashScenario {
+    /// Every kill re-runs the operation to its boundary unless the scenario says all it keeps lies under the root.
+    package var survivingState: CrashSurvivingState { .outsideTheRoot }
+}
+
+/// Where a crash scenario keeps what outlives an incarnation (CR-W13-65).
+///
+/// A kill leaves the clone of the root plus whatever doubles outside it (a `MemoryKeychain`, a `MemoryHomeserver`
+/// that every incarnation shares) hold at that instant. When nothing lies outside the root, a copy of the root taken
+/// at a boundary of a run that goes on is exactly what a kill there leaves, so the matrix needs one run of the
+/// operation for all its kills instead of one per kill.
+package enum CrashSurvivingState: Sendable, Hashable {
+    /// Some of it lies in doubles shared by incarnations, outside the root: each kill re-runs the operation, killed
+    /// at its boundary, so those doubles hold what they held at that instant.
+    case outsideTheRoot
+    /// All of it lies in files under the root (every double is the incarnation's own, or keeps its state in a file
+    /// under the root): one run of the operation images the root at every boundary, and each successor starts from
+    /// the image of its boundary.
+    case underTheRoot
 }
 
 /// Kills an operation at every boundary it reaches, once and twice, and judges what each successor recovers (DC 20.3,
@@ -39,10 +66,17 @@ package protocol CrashScenario: Sendable {
 /// successor itself halted at its first boundary of the same name and a third incarnation recovering (a crash during
 /// recovery). Every case runs at the same absolute root path, so store boundaries name the same files in every run.
 ///
+/// A scenario whose surviving state lies under the root (`CrashSurvivingState.underTheRoot`) gets the same cases from
+/// fewer runs: its second dry run images the root at every boundary (an `observe` rule copying it as a `halt` would,
+/// while the run goes on), each successor starts from its boundary's image and images itself at its first boundary of
+/// the same name, and the third incarnation starts from that image. The operation then runs twice in all, not twice
+/// per boundary, and no recovery runs only to be killed (CR-W13-65).
+///
 /// The report's findings are empty when the matrix holds. It finds: dry runs that differ (the boundary list is not
 /// deterministic, so the kills would not mean anything); a declared named point missing from the list (the scope did
-/// not reach the task that reaches it); a kill that did not fire at exactly its boundary; an out-of-scope fault of
-/// any incarnation; a dry run or recovery that failed; and every violation the oracle names.
+/// not reach the task that reaches it); a kill that did not fire at exactly its boundary, or an image that was not
+/// taken there; an out-of-scope fault of any incarnation; a dry run or recovery that failed; and every violation the
+/// oracle names.
 ///
 /// ```swift
 /// let report = try await CrashMatrix.run(scenario: ThreeWrites()) { _, labels in
@@ -66,13 +100,27 @@ package enum CrashMatrix {
             cases.append(.uninterrupted)
             findings += oracle(.uninterrupted, observation).map { .oracleViolated(.uninterrupted, $0) }
         }
-        let second = try await dryRun(scenario, step: .dryRun(2), in: matrix, findings: &findings)
+        let reached = Set(first.map(\.point.name))
+        let images: ImageShelf?
+        let second: [CrashBoundary]
+        switch scenario.survivingState {
+        case .outsideTheRoot:
+            images = nil
+            second = try await dryRun(scenario, step: .dryRun(2), in: matrix, findings: &findings)
+        case .underTheRoot:
+            let shelf = ImageShelf(folder: matrix.images)
+            images = shelf
+            second = try await dryRun(scenario, step: .dryRun(2), in: matrix, imaging: reached, on: shelf, findings: &findings)
+        }
         guard first == second else {
             findings.append(.dryRunsDiffer(first: first.map(\.text), second: second.map(\.text)))
             return CrashMatrixReport(boundaries: first, cases: cases, findings: findings)
         }
-        let reached = Set(first.map(\.point.name))
         findings += scenario.namedPoints.filter { !reached.contains($0) }.map(CrashMatrixFinding.namedPointNotReached)
+        if let images {
+            cases += try await imagedCases(scenario, at: first, from: images, in: matrix, oracle: oracle, findings: &findings)
+            return CrashMatrixReport(boundaries: first, cases: cases, findings: findings)
+        }
 
         for boundary in first {
             let once = CrashMatrixCase.killed(boundary)
@@ -104,16 +152,71 @@ package enum CrashMatrix {
     }
 
     /// A dry run of the operation on a fresh clone of the seed: its boundaries, with its failure and faults recorded.
+    /// With a shelf, every reach of a point named in `imaging` copies the root onto it as a kill there would leave it.
     private static func dryRun<Scenario: CrashScenario>(
-        _ scenario: Scenario, step: CrashMatrixStep, in matrix: MatrixFolders<Scenario.Failure>, findings: inout [CrashMatrixFinding]
+        _ scenario: Scenario, step: CrashMatrixStep, in matrix: MatrixFolders<Scenario.Failure>, imaging: Set<String> = [], on shelf: ImageShelf? = nil,
+        findings: inout [CrashMatrixFinding]
     ) async throws(CrashMatrixFailure<Scenario.Failure>) -> [CrashBoundary] {
         let world = try matrix.freshWorld()
-        let run = try await Self.run(world) { process throws(Scenario.Failure) in try await scenario.operate(process) }
+        let run = try await Self.run(world) { process throws(Scenario.Failure) in
+            shelf?.arm(imaging, match: .every, in: process)
+            try await scenario.operate(process)
+        }
         findings += run.faults.map { .outOfScopeFault(step, $0) }
         if case .failure(let failure) = run.outcome {
             findings.append(.stepFailed(step, String(describing: failure)))
         }
         return run.boundaries
+    }
+
+    /// The cases of every boundary from the images of one run (`CrashSurvivingState.underTheRoot`). Boundaries with
+    /// no write between them leave equal images, and equal images give equal successors, so consecutive boundaries
+    /// with equal images share one successor: it starts from the image and images itself at its first boundary of
+    /// each name among them (their killed-once cases are its observation), and each distinct image it takes is
+    /// recovered by one third incarnation (the killed-twice cases of the boundaries whose name led there). Cases are
+    /// listed per boundary, once then twice, as the killing matrix lists them.
+    private static func imagedCases<Scenario: CrashScenario>(
+        _ scenario: Scenario, at boundaries: [CrashBoundary], from images: ImageShelf, in matrix: MatrixFolders<Scenario.Failure>,
+        oracle: @Sendable (CrashMatrixCase, Scenario.Observation) -> [String], findings: inout [CrashMatrixFinding]
+    ) async throws(CrashMatrixFailure<Scenario.Failure>) -> [CrashMatrixCase] {
+        var cases: [CrashMatrixCase] = []
+        for group in try matrix.groups(boundaries, on: images, findings: &findings) {
+            let once = CrashMatrixCase.killed(group.boundaries[0])
+            try matrix.restore(group.image)
+            let again = ImageShelf(folder: matrix.images)
+            let world = try matrix.currentWorld()
+            let run = try await Self.run(world) { process throws(Scenario.Failure) in
+                again.arm(Set(group.boundaries.map(\.point.name)), match: .occurrence(1), in: process)
+                return try await scenario.recover(process)
+            }
+            findings += run.faults.map { .outOfScopeFault(.recovery(once), $0) }
+            if case .failure(let failure) = run.outcome {
+                findings.append(.stepFailed(.recovery(once), String(describing: failure)))
+            }
+            var thirds: [String: ThirdIncarnation<Scenario.Observation>] = [:]
+            for second in try matrix.groups(again.taken.map(\.boundary), on: again, findings: &findings) {
+                let leading = group.boundaries.first { $0.point.name == second.boundaries[0].point.name } ?? group.boundaries[0]
+                let twice = CrashMatrixCase.killedTwice(leading, then: second.boundaries[0])
+                try matrix.restore(second.image)
+                let end = try await recovery(scenario, after: twice, rules: [], in: matrix, findings: &findings)
+                for boundary in second.boundaries {
+                    thirds[boundary.point.name] = ThirdIncarnation(boundary: boundary, end: end)
+                }
+            }
+            for boundary in group.boundaries {
+                if case .success(let observation) = run.outcome {
+                    let killed = CrashMatrixCase.killed(boundary)
+                    cases.append(killed)
+                    findings += oracle(killed, observation).map { .oracleViolated(killed, $0) }
+                }
+                if let third = thirds[boundary.point.name], case .observed(let observation) = third.end {
+                    let twice = CrashMatrixCase.killedTwice(boundary, then: third.boundary)
+                    cases.append(twice)
+                    findings += oracle(twice, observation).map { .oracleViolated(twice, $0) }
+                }
+            }
+        }
+        return cases
     }
 
     /// The operation on a fresh clone of the seed, killed at `boundary`; false (with a finding) when it did not die
@@ -228,6 +331,8 @@ package enum CrashMatrixFinding: Sendable, Hashable, CustomStringConvertible {
     case namedPointNotReached(String)
     /// The kill aimed at the boundary did not fire there exactly once: the run survived or died elsewhere.
     case killMissed(CrashBoundary, CrashRunEnd)
+    /// The image a case starts from was not taken (described: the run never imaged its boundary, or the copy failed).
+    case imageMissed(CrashMatrixCase, String)
     /// An incarnation recorded an out-of-scope reach of a store boundary under the root.
     case outOfScopeFault(CrashMatrixStep, CrashScopeFault)
     /// A dry run or a recovery threw (described).
@@ -241,6 +346,7 @@ package enum CrashMatrixFinding: Sendable, Hashable, CustomStringConvertible {
         case .dryRunsDiffer(let first, let second): "dry runs differ: \(first) vs \(second)"
         case .namedPointNotReached(let name): "declared point \(name) was not reached in the scope"
         case .killMissed(let boundary, let end): "kill at \(boundary.text) did not fire exactly there: \(end)"
+        case .imageMissed(let step, let reason): "no image for the case \(step): \(reason)"
         case .outOfScopeFault(let step, let fault): "\(step): out-of-scope fault \(fault)"
         case .stepFailed(let step, let failure): "\(step) failed: \(failure)"
         case .oracleViolated(let step, let violation): "\(step): \(violation)"
@@ -276,6 +382,8 @@ private struct MatrixFolders<Failure: Error> {
     let seed: URL
     /// The path every case's world runs on.
     let world: URL
+    /// Where imaging runs put the roots they copy, each in a folder of its own.
+    let images: URL
 
     /// Seeds `scenario` at the world path, so whatever the seed stores about its own location names the path every
     /// case runs on, then moves it aside as the seed.
@@ -290,8 +398,12 @@ private struct MatrixFolders<Failure: Error> {
         }
         let folders = MatrixFolders(
             seed: folder.appending(path: "seed", directoryHint: .isDirectory),
-            world: folder.appending(path: "world", directoryHint: .isDirectory))
-        try folders.fileSystem { try FileManager.default.createDirectory(at: folders.world, withIntermediateDirectories: false) }
+            world: folder.appending(path: "world", directoryHint: .isDirectory),
+            images: folder.appending(path: "images", directoryHint: .isDirectory))
+        try folders.fileSystem {
+            try FileManager.default.createDirectory(at: folders.world, withIntermediateDirectories: false)
+            try FileManager.default.createDirectory(at: folders.images, withIntermediateDirectories: false)
+        }
         do {
             try await scenario.seed(folders.world)
         } catch {
@@ -320,6 +432,89 @@ private struct MatrixFolders<Failure: Error> {
         return try currentWorld()
     }
 
+    /// The images of `boundaries` on `shelf`, in order, with consecutive equal images merged into one group (the
+    /// duplicates deleted): equal roots give equal successors. A boundary without an image is a finding and starts
+    /// no group.
+    func groups(
+        _ boundaries: [CrashBoundary], on shelf: ImageShelf, findings: inout [CrashMatrixFinding]
+    ) throws(CrashMatrixFailure<Failure>) -> [ImageGroup] {
+        var groups: [ImageGroup] = []
+        var previous: ImageGroup?
+        for boundary in boundaries {
+            switch shelf.image(at: boundary) {
+            case .failure(let miss):
+                findings.append(.imageMissed(.killed(boundary), miss.description))
+                if let previous {
+                    groups.append(previous)
+                }
+                previous = nil
+            case .success(let image):
+                if let group = previous, try sameFiles(group.image, image) {
+                    try fileSystem { try FileManager.default.removeItem(at: image) }
+                    previous = ImageGroup(image: group.image, boundaries: group.boundaries + [boundary])
+                } else {
+                    if let previous {
+                        groups.append(previous)
+                    }
+                    previous = ImageGroup(image: image, boundaries: [boundary])
+                }
+            }
+        }
+        if let previous {
+            groups.append(previous)
+        }
+        return groups
+    }
+
+    /// Moves `image` into the world path, replacing what the last run left. Each image starts one successor, so it is
+    /// moved, not copied.
+    func restore(_ image: URL) throws(CrashMatrixFailure<Failure>) {
+        let manager = FileManager.default
+        try fileSystem {
+            if manager.fileExists(atPath: world.path(percentEncoded: false)) {
+                try manager.removeItem(at: world)
+            }
+            try manager.moveItem(at: image, to: world)
+        }
+    }
+
+    /// Whether the folders `first` and `second` hold the same files (relative paths, kinds and bytes).
+    private func sameFiles(_ first: URL, _ second: URL) throws(CrashMatrixFailure<Failure>) -> Bool {
+        var same = false
+        try fileSystem {
+            let firstFiles = try Self.files(under: first)
+            let secondFiles = try Self.files(under: second)
+            guard firstFiles == secondFiles else {
+                return
+            }
+            for (path, entry) in firstFiles where entry != .folder {
+                let left = try Data(contentsOf: first.appending(path: path), options: .alwaysMapped)
+                let right = try Data(contentsOf: second.appending(path: path), options: .alwaysMapped)
+                guard left == right else {
+                    return
+                }
+            }
+            same = true
+        }
+        return same
+    }
+
+    /// Every entry under `folder` by relative path.
+    private static func files(under folder: URL) throws -> [String: ImageEntry] {
+        let manager = FileManager.default
+        let base = folder.standardizedFileURL.path(percentEncoded: false)
+        var files: [String: ImageEntry] = [:]
+        guard let walker = manager.enumerator(at: folder, includingPropertiesForKeys: [.isRegularFileKey, .fileSizeKey]) else {
+            return files
+        }
+        for case let entry as URL in walker {
+            let path = String(entry.standardizedFileURL.path(percentEncoded: false).dropFirst(base.count))
+            let values = try entry.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
+            files[path] = values.isRegularFile == true ? .file(bytes: values.fileSize ?? 0) : .folder
+        }
+        return files
+    }
+
     /// A world over the world path as the last run left it.
     func currentWorld() throws(CrashMatrixFailure<Failure>) -> CrashWorld {
         do {
@@ -337,4 +532,110 @@ private struct MatrixFolders<Failure: Error> {
             throw .fileSystem(path: world.deletingLastPathComponent().path(percentEncoded: false), reason: String(describing: error))
         }
     }
+}
+
+/// The roots an imaging run copied, by boundary (CR-W13-65): the matrix arms an `observe` rule for the names it images,
+/// and each matching reach copies the root, on the reaching thread, into a new numbered folder.
+private final class ImageShelf: Sendable {
+    /// Where the copies go.
+    private let folder: URL
+    /// The copies taken so far, in reach order, and the next folder number.
+    private let state = Mutex(ImageShelfState())
+
+    /// A shelf putting its copies under `folder`.
+    init(folder: URL) {
+        self.folder = folder
+    }
+
+    /// Arms, in the incarnation of `process`, an `observe` rule per name in `names` that images the root at each reach
+    /// `match` selects. The rule holds the incarnation's storage world, not the process, so the scope that holds the
+    /// rule never holds itself.
+    func arm(_ names: Set<String>, match: CrashScopeMatch, in process: CrashProcess) {
+        let storage = process.storage
+        for name in names.sorted() {
+            process.arm(CrashScopeRule(name: name, match: match, action: .observe { [self] boundary in take(boundary, of: storage) }))
+        }
+    }
+
+    /// The images taken, in reach order.
+    var taken: [ShelvedImage] {
+        state.withLock { $0.taken }
+    }
+
+    /// The image taken at `boundary`, or why there is none.
+    func image(at boundary: CrashBoundary) -> Result<URL, ImageMiss> {
+        state.withLock { state in
+            state.taken.first { $0.boundary == boundary }?.image ?? .failure(.notTaken)
+        }
+    }
+
+    /// Copies the root of `storage` as a kill at `boundary` would leave it.
+    private func take(_ boundary: CrashBoundary, of storage: SQLiteTestWorld) {
+        let number = state.withLock { state in
+            state.next += 1
+            return state.next
+        }
+        let destination = folder.appending(path: String(number), directoryHint: .isDirectory)
+        let image = Result { () throws(CrashWorldFailure) -> URL in
+            try RootImage.take(of: storage, into: destination)
+            return destination
+        }.mapError(ImageMiss.copyFailed)
+        state.withLock { $0.taken.append(ShelvedImage(boundary: boundary, image: image)) }
+    }
+}
+
+/// The mutable part of an image shelf.
+private struct ImageShelfState: Sendable {
+    /// The images taken, in reach order.
+    var taken: [ShelvedImage] = []
+    /// The number of the last folder handed out.
+    var next = 0
+}
+
+/// One image on a shelf.
+private struct ShelvedImage: Sendable {
+    /// Where it was taken.
+    let boundary: CrashBoundary
+    /// Its folder, or why the copy failed.
+    let image: Result<URL, ImageMiss>
+}
+
+/// Why a case has no image to start from.
+private enum ImageMiss: Error, Sendable, CustomStringConvertible {
+    /// The imaging run never reached the boundary with its rule armed.
+    case notTaken
+    /// Copying the root failed.
+    case copyFailed(CrashWorldFailure)
+
+    /// The reason as a finding names it.
+    var description: String {
+        switch self {
+        case .notTaken: "the run never imaged its boundary"
+        case .copyFailed(let failure): "copying the root failed: \(failure)"
+        }
+    }
+}
+
+/// Consecutive boundaries whose images are equal, and the one image they share.
+private struct ImageGroup {
+    /// The shared image's folder.
+    let image: URL
+    /// The boundaries, in reach order; never empty.
+    let boundaries: [CrashBoundary]
+}
+
+/// How the third incarnation after a boundary's second image went, with the boundary that image was taken at.
+private struct ThirdIncarnation<Observation: Sendable> {
+    /// Where the successor was imaged.
+    let boundary: CrashBoundary
+    /// What the third incarnation observed, or that it failed.
+    let end: RecoveryEnd<Observation>
+}
+
+/// One entry of an image folder, as two images are compared.
+private enum ImageEntry: Hashable {
+    /// A folder.
+    case folder
+    /// A regular file of this size.
+    case file(bytes: Int)
 }

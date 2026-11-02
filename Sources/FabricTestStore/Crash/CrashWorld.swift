@@ -193,6 +193,11 @@ package struct CrashIncarnation: Sendable {
     package var isAlive: Bool {
         scope.life == .alive
     }
+
+    /// Arms `rule` in the incarnation's scope from now on, last.
+    func arm(_ rule: CrashScopeRule) {
+        scope.arm(rule)
+    }
 }
 
 /// What the body of an incarnation gets: its incarnation, its storage world, and the tasks and end actions that make
@@ -226,6 +231,28 @@ package final class CrashProcess: Sendable {
     /// here so the files are free and their descriptors closed, as a dying process's are.
     package func onEnd(_ action: @escaping @Sendable () async -> Void) {
         life.onEnd(action)
+    }
+
+    /// Arms `rule` in the incarnation's scope from now on: a rule whose action needs the incarnation's storage (a
+    /// crash matrix's imaging `observe`), which `CrashWorld.run(rules:_:)` cannot be handed before the run starts.
+    package func arm(_ rule: CrashScopeRule) {
+        incarnation.arm(rule)
+    }
+}
+
+/// The root of an incarnation copied as a kill at this instant would leave it, while the incarnation lives on
+/// (CR-W13-65): what a crash matrix takes at every boundary of one run instead of killing a run per boundary.
+enum RootImage {
+    /// Copies the root of `storage` into `destination` (which must not exist) under the TestVFS world lock, as
+    /// `halt` clones it (no `-shm` files, no `.lock` files), without killing the world. Call it on the thread that
+    /// reached the boundary, from an `observe` action, so the copy holds exactly the files between two I/O calls.
+    static func take(of storage: SQLiteTestWorld, into destination: URL) throws(CrashWorldFailure) {
+        do throws(PowerLossFailure) {
+            try storage.snapshot { instant throws(PowerLossFailure) in try instant.clone(into: destination) }
+        } catch {
+            throw .clone(error)
+        }
+        try RootClone.removeLockFiles(under: destination)
     }
 }
 

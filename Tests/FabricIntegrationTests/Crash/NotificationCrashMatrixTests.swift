@@ -18,8 +18,11 @@ struct NotificationCrashMatrixTests {
     /// called directly. Killed at every sync point, every store commit, every `notify.*` point of the passes
     /// (`afterDecisionBeforeAdd`, `afterRemoveBeforePassEnd`, `afterAddBeforeRecord(k)`, `midLastPass`) and after
     /// every add the center recorded (`center.afterAdd`), and again at the successor's first boundary of the same name,
-    /// the last successor leaves each of the twenty messages with one candidate and one add, delivered, and the
-    /// earlier notification removed and never added again.
+    /// the last successor leaves each of the twenty messages with one candidate and one add, delivered, its presented
+    /// row recorded at its revision (a row a killed owner added unrecorded is recorded without a second add), no row
+    /// pending, and the earlier notification removed, its row withdrawn and never added again. Everything the owner
+    /// leaves lies under the root, so the matrix images the root at every boundary of one run instead of killing one
+    /// run per boundary (CR-W13-65).
     @Test func notificationMatrixPresentsEachMessageOnceAtEveryBoundary() async throws {
         // Arrange
         let scenario = PipelineScenario()
@@ -48,6 +51,10 @@ struct NotificationCrashMatrixTests {
 /// PN-S4's operation and recovery over `PipelineOwner`; the seed holds the four rooms and the earlier message,
 /// delivered.
 struct PipelineScenario: CrashScenario {
+    /// Everything an owner leaves for the next lies under the root: the store and the center's journal; each
+    /// incarnation builds its own server, clocks and keys.
+    var survivingState: CrashSurvivingState { .underTheRoot }
+
     /// The points the operation must reach in its scope.
     var namedPoints: [String] {
         [
@@ -101,17 +108,21 @@ struct PipelineScenario: CrashScenario {
     }
 }
 
-/// What a successor left: the center's journal and the ledger's candidates of the script's messages.
+/// What a successor left: the center's journal, the ledger's candidates of the script's messages and every presented
+/// row.
 struct PipelineObservation: Sendable {
     /// The center's state.
     let center: CenterState
     /// The candidates' states of each presented message's event, by body.
     let candidates: [String: [CandidateState]]
+    /// Every presented row, by identifier.
+    let rows: [NotificationIdentifier: PresentedRow]
 
     /// Reads the observation through `owner`.
     static func read(_ owner: PipelineOwner) async throws -> PipelineObservation {
         let center = try owner.center.state()
         let rooms = try SyncScript.rooms.map { try RoomId($0) }
+        let rows = try await owner.readers.read { snapshot throws(StoreFailure) in try LedgerInspection.presented(in: snapshot) }.value
         let candidates = try await owner.readers.read { snapshot throws(StoreFailure) -> [String: [CandidateState]] in
             var all: [LedgerCandidate] = []
             for room in rooms {
@@ -124,11 +135,14 @@ struct PipelineObservation: Sendable {
             }
             return states
         }.value
-        return PipelineObservation(center: center, candidates: candidates)
+        return PipelineObservation(center: center, candidates: candidates, rows: Dictionary(uniqueKeysWithValues: rows.map { ($0.identifier, $0) }))
     }
 
     /// Every way the state breaks PN-S4: a message without exactly one notification identifier, one candidate and one
-    /// add, delivered; the earlier notification delivered or added again; any add beyond those.
+    /// add, delivered, whose presented row is not recorded as delivered at the revision it was decided at (the rows a
+    /// killed owner added before it could record them are recorded by a successor without a second add); the earlier
+    /// notification delivered, added again or its row not withdrawn; a presented row still pending; any add beyond
+    /// those.
     var violations: [String] {
         var found: [String] = []
         let adds = center.adds
@@ -144,6 +158,14 @@ struct PipelineObservation: Sendable {
                 }
                 if !center.isDelivered(identifier) {
                     found.append("\(body): not delivered")
+                }
+                switch rows[identifier] {
+                case .none:
+                    found.append("\(body): no presented row")
+                case .some(let row) where row.state != .delivered || row.added?.revision != row.revision:
+                    found.append("\(body): row \(row.state) at revision \(row.revision), recorded add \(row.added.map { String($0.revision) } ?? "none")")
+                case .some:
+                    break
                 }
             }
             if candidates[body]?.count != 1 {
@@ -161,6 +183,13 @@ struct PipelineObservation: Sendable {
             if center.isDelivered(identifier) {
                 found.append("early: still delivered after the receipt")
             }
+            if rows[identifier]?.state != .withdrawn {
+                found.append("early: row \(rows[identifier].map { String(describing: $0.state) } ?? "missing"), not withdrawn")
+            }
+        }
+        let pending = rows.values.filter { $0.state == .pending }.map(\.identifier.rawValue).sorted()
+        if !pending.isEmpty {
+            found.append("rows still pending: \(pending)")
         }
         if adds.count != SyncScript.presented.count + 1 {
             found.append("\(adds.count) adds in all")
