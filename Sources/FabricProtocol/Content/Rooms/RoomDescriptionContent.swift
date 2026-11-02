@@ -300,21 +300,44 @@ package struct ServerACLContent: JSONCodable, Sendable, Hashable {
         self.extensions = extensions
     }
 
-    /// Decodes a server ACL; a mistyped member is left in the extensions and counts as absent.
+    /// Decodes a server ACL leniently (`m.room.server_acl.yaml` gives every member a default, so no member can make the
+    /// event unreadable): a mistyped member is left in the extensions verbatim and counts as absent, which
+    /// `ServerACLDisplay` reads as the schema's default (`allow_ip_literals` true, `allow` and `deny` empty). A list
+    /// with entries that are not strings keeps its string entries, and the list as written stays in the extensions, so
+    /// one bad entry never erases the list and encoding writes the original back once.
     package init(json: JSONView) throws(JSONDecodingError) {
         var fields = try ContentFields(json)
         allowIPLiterals = fields.lenient("allow_ip_literals", as: Bool.self)
         allow = fields.lenient("allow", as: [String].self)
         deny = fields.lenient("deny", as: [String].self)
         extensions = try fields.extensions()
+        allow = allow ?? Self.strings(of: extensions["allow"])
+        deny = deny ?? Self.strings(of: extensions["deny"])
     }
 
-    /// Encodes the server ACL.
+    /// The string entries of a list kept verbatim; nil for a member that is absent or not a list.
+    private static func strings(of value: JSONValue?) -> [String]? {
+        guard case .array(let entries)? = value else {
+            return nil
+        }
+        return entries.compactMap { entry in
+            guard case .string(let text) = entry else {
+                return nil
+            }
+            return text
+        }
+    }
+
+    /// Encodes the server ACL; a list kept verbatim in the extensions is written from there, never twice.
     package func jsonValue() -> JSONValue {
         var writer = ContentWriter()
         writer.writeIfPresent("allow_ip_literals", allowIPLiterals)
-        writer.writeIfPresent("allow", allow)
-        writer.writeIfPresent("deny", deny)
+        if extensions["allow"] == nil {
+            writer.writeIfPresent("allow", allow)
+        }
+        if extensions["deny"] == nil {
+            writer.writeIfPresent("deny", deny)
+        }
         return writer.finish(extensions: extensions)
     }
 }

@@ -211,6 +211,8 @@ package enum DocumentValueKind: String, Sendable, Hashable {
     case secretPatch
     /// `SpaceChildFields.via`.
     case spaceChildVia
+    /// `SpaceParentFields.via`.
+    case spaceParentVia
     /// `MarkerWatermark`.
     case markerWatermark
 }
