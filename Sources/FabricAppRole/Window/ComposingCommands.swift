@@ -14,7 +14,8 @@ internal import os
 /// most one stop), so one command per notification is cheap; the owner coalesces whatever queues up per room. The
 /// account's `TypingLedger` stands between the composers and the commands: it stops a room the user paused in (5 s
 /// after the last keystroke, on the account's clock), a room left for another (`release`, called when the window shows
-/// another room), and every room when the window closes or the app quits (`releaseAll`). "Started composing" signals
+/// another room), and every room when the window closes (`releaseAll`) or the app quits (`stopAll`, which returns once
+/// the stops are in the inbox, so they outlive the process and the owner still sends them). "Started composing" signals
 /// are dropped here: EI has no pre-share entry point yet (EI 1.17 shares keys when a message is sent).
 ///
 /// ```swift
@@ -23,8 +24,8 @@ internal import os
 /// composing.release(previousRoom)
 /// ```
 package final class ComposingCommands: ComposingSignalSink {
-    /// The typing commands waiting to be submitted, in order.
-    private let queue: AsyncStream<SetTypingCommand>.Continuation
+    /// The typing commands waiting to be submitted, in order, with the waits for them to be recorded.
+    private let queue: AsyncStream<TypingQueueEntry>.Continuation
     /// The one task that submits them.
     private let tasks = ModelTasks()
     /// The account's announced rooms and its idle timer.
@@ -36,17 +37,22 @@ package final class ComposingCommands: ComposingSignalSink {
     /// A sink submitting through `commands` for an account of `capabilities`, timing pauses on `time`.
     package init(commands: any CommandSubmitter, capabilities: LiveCapabilities, time: TimeSource) {
         self.capabilities = capabilities
-        let (stream, queue) = AsyncStream.makeStream(of: SetTypingCommand.self)
+        let (stream, queue) = AsyncStream.makeStream(of: TypingQueueEntry.self)
         self.queue = queue
         ledger = TypingLedger(time: time) { room, state in
-            queue.yield(SetTypingCommand(room: room, typing: Self.typing(state)))
+            queue.yield(.command(SetTypingCommand(room: room, typing: Self.typing(state))))
         }
         tasks.spawn {
-            for await typing in stream {
-                do {
-                    _ = try await commands.submit(try Command(typing, lane: .independent, origin: .ui))
-                } catch {
-                    Log.ui.notice("a typing notification was not recorded: \(String(describing: error), privacy: .public)")
+            for await entry in stream {
+                switch entry {
+                case .command(let typing):
+                    do {
+                        _ = try await commands.submit(try Command(typing, lane: .independent, origin: .ui))
+                    } catch {
+                        Log.ui.notice("a typing notification was not recorded: \(String(describing: error), privacy: .public)")
+                    }
+                case .recorded(let waiting):
+                    waiting.resume()
                 }
             }
         }
@@ -81,9 +87,27 @@ package final class ComposingCommands: ComposingSignalSink {
         ledger.release(room)
     }
 
-    /// Every composer of the account went away (the window closed, the app quits): every announced room is stopped.
+    /// Every composer of the account went away (the window closed): every announced room is stopped; the stops are
+    /// recorded in order, after this returns.
     package func releaseAll() {
         ledger.releaseAll()
+    }
+
+    /// Quit: stops every announced room and returns once the stops went to the inbox (`recorded()`), so the process may
+    /// end without losing them.
+    package func stopAll() async {
+        ledger.releaseAll()
+        await recorded()
+    }
+
+    /// Returns once every typing command queued so far went to the inbox, recorded or refused: the commands are handed
+    /// over in order, so this waits behind them on the same queue.
+    package func recorded() async {
+        await withCheckedContinuation { (waiting: CheckedContinuation<Void, Never>) in
+            if case .terminated = queue.yield(.recorded(waiting)) {
+                waiting.resume()
+            }
+        }
     }
 
     /// The command's typing state of a policy's.
@@ -98,4 +122,12 @@ package final class ComposingCommands: ComposingSignalSink {
     isolated deinit {
         queue.finish()
     }
+}
+
+/// One entry of the typing queue.
+private enum TypingQueueEntry: Sendable {
+    /// A typing command to submit.
+    case command(SetTypingCommand)
+    /// A wait to end once every entry before it was handled.
+    case recorded(CheckedContinuation<Void, Never>)
 }

@@ -67,4 +67,47 @@ struct TypingStopCompositionTests {
         #expect(stopped == .stopped)
         #expect(open.session.composing.announcedRooms.isEmpty)
     }
+
+    /// Text typed and left in the field: closing the window records the room's typing as stopped.
+    @Test func typingStopsWhenTheWindowCloses() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        let room = open.rooms[0]
+        open.session.open(room, origin: .keyboard)
+        let composer = try #require(open.window.pane.composer)
+        composer.textView.insertText("on my way", replacementRange: NSRange(location: NSNotFound, length: 0))
+        let typing = try await open.scene.waitForTypingState(.typing, of: room, account: open.account.key, feed: open.session.surface.feed)
+        let session = open.session
+
+        // Act
+        open.window.window?.close()
+        await session.composing.recorded()
+        let stopped = try await open.scene.recordedTypingState(of: room, account: open.account.key)
+        await open.close()
+
+        // Assert
+        #expect(typing == .typing)
+        #expect(stopped == .stopped)
+        #expect(session.composing.announcedRooms.isEmpty)
+    }
+
+    /// Text typed and left in the field: quitting records the room's stop in the account's inbox before the run ends, so
+    /// whichever process owns the account next sends it.
+    @Test func typingStopIsRecordedBeforeQuitEnds() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        let room = open.rooms[0]
+        open.session.open(room, origin: .keyboard)
+        let composer = try #require(open.window.pane.composer)
+        composer.textView.insertText("on my way", replacementRange: NSRange(location: NSNotFound, length: 0))
+        let typing = try await open.scene.waitForTypingState(.typing, of: room, account: open.account.key, feed: open.session.surface.feed)
+
+        // Act
+        await open.close()
+        let afterQuit = try await open.scene.recordedTypingState(of: room, account: open.account.key)
+
+        // Assert
+        #expect(typing == .typing)
+        #expect(afterQuit == .stopped)
+    }
 }

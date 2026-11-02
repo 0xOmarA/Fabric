@@ -3472,7 +3472,7 @@ single source of truth (DESKTOP-06). Rules, each a unit test driven through
     it hands each typing notification to the ledger, which submits it as DC's
     `SetTypingCommand` on the independent lane, in the order the composer
     produced them (DC 12.1 `sync.typing`); `AccountSession.show` releases the
-    previous room, the window's close and `AppComposition.quit` release all. The "started composing" signal has no receiver yet, since
+    previous room, the window's close releases all, and `AppComposition.quit` awaits `stopAll()`, which releases all and returns once the stops are in the inbox, so a quit never loses them (the next owner sends them). The "started composing" signal has no receiver yet, since
     EI offers no pre-share entry point (EI 1.17 shares at send time; CR-W6-10).
 
 ```swift
