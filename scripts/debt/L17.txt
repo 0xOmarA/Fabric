@@ -256,26 +256,18 @@ Tests/FabricRuntimeTests/Runtime/Support/RuntimeUnit.swift:system-time#2  # C-RT
 Tests/FabricRuntimeTests/Runtime/Support/SilentHomeserver.swift:clock-now#1  # C-RT-B: real clock read
 Tests/FabricRuntimeTests/Runtime/Support/SilentHomeserver.swift:clock-now#2  # C-RT-B: real clock read
 Tests/FabricRuntimeTests/Runtime/WatchdogTests.swift:clock-construction#1  # U-RT-UNIT: real clock constructed
-Tests/FabricSearchTests/Support/SearchChild.swift:clock-now#1  # U-SEARCH-STORE: real clock read
-Tests/FabricSearchTests/Support/SearchChild.swift:clock-now#2  # U-SEARCH-STORE: real clock read
-Tests/FabricSearchTests/Support/SearchChild.swift:task-sleep#1  # U-SEARCH-STORE: Task.sleep
 Tests/FabricSearchTests/Support/SearchStore.swift:clock-now#1  # U-SEARCH-STORE: real clock read
 Tests/FabricStoreTests/ChangeFeedTests.swift:system-time#1  # U-SEARCH-STORE: TimeSource.system
 Tests/FabricStoreTests/Support/StoreFixture.swift:clock-now#1  # U-SEARCH-STORE: real clock read
 Tests/FabricStoreTests/WriteTransactionBudgetTests.swift:clock-construction#1  # U-SEARCH-STORE: real clock constructed
 Tests/FabricStoreTests/WriteTransactionBudgetTests.swift:clock-construction#2  # U-SEARCH-STORE: real clock constructed
 Tests/FabricStoreTests/WriteTransactionBudgetTests.swift:clock-construction#3  # U-SEARCH-STORE: real clock constructed
-Tests/FabricSyncTests/MigrationResumeTests.swift:system-time#1  # CR-JOBS: TimeSource.system
 Tests/FabricSyncTests/Pagination/Support/ScriptedHomeserver.swift:clock-now#1  # U-SYNC-ENGINE: real clock read
 Tests/FabricSyncTests/RoomListRekeyMigrationTests.swift:system-time#1  # P-STORE-COUNTS: TimeSource.system
 Tests/FabricSyncTests/RoomListVolumeTests.swift:clock-construction#1  # P-STORE-COUNTS: real clock constructed
 Tests/FabricSyncTests/Summaries/SummaryBudgetTests.swift:clock-construction#1  # U-SYNC-MODEL: real clock constructed
 Tests/FabricSyncTests/Summaries/Support/SummaryFixture.swift:system-time#1  # U-SYNC-MODEL: TimeSource.system
 Tests/FabricSyncTests/Support/SchemaFixture.swift:clock-now#1  # P-STORE-COUNTS: real clock read
-Tests/FabricSyncTests/Support/SyncChild.swift:clock-now#1  # CR-JOBS: real clock read
-Tests/FabricSyncTests/Support/SyncChild.swift:clock-now#2  # CR-JOBS: real clock read
-Tests/FabricSyncTests/Support/SyncChild.swift:system-time#1  # CR-JOBS: TimeSource.system
-Tests/FabricSyncTests/Support/SyncChild.swift:task-sleep#1  # CR-JOBS: Task.sleep
 Tests/FabricSystemTests/AgentRole/AgentBundleGuiTests.swift:clock-construction#1  # S-REAL-PROCESS: real clock constructed
 Tests/FabricSystemTests/AgentRole/AgentBundleGuiTests.swift:clock-now#1  # S-REAL-PROCESS: real clock read
 Tests/FabricSystemTests/AgentRole/AgentBundleGuiTests.swift:clock-now#2  # S-REAL-PROCESS: real clock read

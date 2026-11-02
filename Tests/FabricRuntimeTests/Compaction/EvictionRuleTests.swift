@@ -46,6 +46,41 @@ struct EvictionRuleTests {
         await store.release()
     }
 
+    /// DC 16, bounded growth: eviction always makes progress. An encrypted room holds 70 messages of a session the
+    /// account never received, one readable page of 5, 70 more undecryptable messages, then two readable pages, read to
+    /// the newest; eviction keeps the newest 5 in chunks of one event, whose walk reads 68 items at a time. Each block of
+    /// held messages is longer than one walk, and the first readable page ends right before a held message: both
+    /// readable pages behind the blocks leave, while every undecryptable message stays placed and the newest page stays
+    /// whole.
+    @Test func heldEventsBeyondOneWalkNeverStopTheEvictionOfTheEventsAfterThem() async throws {
+        // Arrange
+        let store = try await CompactionStore.make(spacing: CompactionStore.spacing(5))
+        let room = try RoomId("!walk:example.org")
+        try await store.join(room)
+        try await store.markEncrypted(room)
+        var missing = try Megolm.newOutbound()
+        let initial = try Megolm.newOutbound()
+        var held = initial
+        let oldestHeld = try await store.encryptedHistory(70, prefix: "u", in: room, session: &missing, deliverFrom: nil, batch: 70)
+        let between = try await store.encryptedHistory(5, prefix: "a", in: room, session: &held, deliverFrom: initial)
+        let newerHeld = try await store.encryptedHistory(70, prefix: "v", in: room, session: &missing, deliverFrom: nil, batch: 70)
+        let newest = try await store.encryptedHistory(10, prefix: "d", in: room, session: &held, deliverFrom: nil)
+        try await store.read(upTo: newest[9], in: room)
+        try await store.endGapWork()
+
+        // Act
+        try await store.drain(store.job(policy: CompactionStore.policy(kept: 5, eventsPerChunk: 1)))
+        let placed = Set(try await store.main(of: room).compactMap(\.event))
+
+        // Assert
+        #expect((oldestHeld + newerHeld).filter { !placed.contains($0.rawValue) }.isEmpty)
+        #expect(try await store.undecryptable(in: room) == 140)
+        #expect(between.filter { placed.contains($0.rawValue) }.isEmpty)
+        #expect(newest[0..<5].filter { placed.contains($0.rawValue) }.isEmpty)
+        #expect(newest[5..<10].filter { !placed.contains($0.rawValue) }.isEmpty)
+        await store.release()
+    }
+
     /// DC 16 "Keep all encrypted history on this Mac": an encrypted room and an unencrypted one hold 30 messages
     /// each, read to the newest, the newest 5 kept. With the setting on, the run evicts the unencrypted room's two
     /// oldest pages and leaves every encrypted message in place; with encrypted history evictable, the encrypted

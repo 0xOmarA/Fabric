@@ -2,88 +2,190 @@ import FabricCore
 import FabricRuntime
 import FabricStore
 import FabricSync
+import FabricTestScratch
 import FabricTestScratchTesting
+import FabricTestStore
 import FabricWork
+import Foundation
 import Testing
 
 /// DC 16 and backbone 2.2 for the compaction job: every chunk is one transaction, so a crash at any point of a run
 /// leaves the whole chunk or none of it, and the next owner's run finishes the work to the same store.
 @Suite(.scratchDirectory)
 struct CompactionCrashTests {
-    /// The run's rules: the newest 100 kept, every room evictable, a 1-byte budget, 120 rows per chunk, negative fetch
-    /// records pruned after 10 commits.
+    /// The run's rules: the newest 5 kept, every room evictable, a 1-byte budget, chunks of at most 5 events and 30
+    /// rows, negative fetch records pruned after 10 commits.
     static let policy = CompactionPolicy(
-        keptNewestEvents: 100, evictableRooms: .every, budget: .fixed(try! StoreBytes(1)), periodCommits: 20_000, eventsPerChunk: 200,
-        rowsPerChunk: 120, negativeFetchCommits: 10)
+        keptNewestEvents: 5, evictableRooms: .every, budget: .fixed(try! StoreBytes(1)), periodCommits: 20_000, eventsPerChunk: 5,
+        rowsPerChunk: 30, negativeFetchCommits: 10)
 
-    /// A store with a room of 700 read messages (three eviction chunks), a forgotten room of 300 messages (three
-    /// deletion chunks and two of structure) and stale negative fetch records is compacted once without a crash: the
-    /// reference. Then, for every chunk k of that run, a copy of the store crashes in chunk k (its writes are made and the
-    /// transaction never commits, as when the process dies before `COMMIT`; the job's memory goes with the process):
-    /// right after the crash no kept event, state event or record is missing, and a new job's run then leaves exactly the
-    /// reference's store.
-    @Test func crashAtEveryCompactionChunkLosesNothing() async throws {
+    /// The seeded store and its uninterrupted run, built once per test process and cloned by every case.
+    static let seeded = ProcessOnce { try await CompactionSeed.build(policy: policy) }
+
+    /// One case of the crash matrix over a store with a room of 20 read messages in pages of 5 (three eviction
+    /// chunks), a forgotten room of 6 messages (its rows in chunks of 30, then its structure) and stale negative fetch
+    /// records, seeded once per process; its uninterrupted run, one chunk at a time, is the reference. A crash world over
+    /// a clone of the seed runs the compaction job and kills its owner in chunk `k` before its commit
+    /// (`compaction.chunk(k)`) or right after chunk `k`'s commit (`store.afterCommit`, the run's memory gone with the
+    /// process while the chunk is in the store); the cases cover both for every chunk of the run. The next owner finds
+    /// exactly the reference's store before chunk `k`, or after it, and its new run leaves exactly the reference's
+    /// final store.
+    @Test(arguments: CompactionCrash.all)
+    func crashAtEveryCompactionChunkLosesNothing(_ crash: CompactionCrash) async throws {
         // Arrange
-        let reference = try await Self.seeded()
-        let referenceOutcomes = try await reference.store.drain(reference.store.job(policy: Self.policy))
-        let expected = try await Fingerprint.of(reference)
-        await reference.store.release()
-        let chunkCount = referenceOutcomes.count
+        let seed = try await Self.seeded.value()
+        let world = try CrashWorld(root: try seed.clone(into: TestScratch.newFolder(named: "world")))
 
         // Act
-        var afterCrash: [CrashCheck] = []
-        var resumed: [Fingerprint] = []
-        for crashing in 0..<chunkCount {
-            let seeded = try await Self.seeded()
-            let job = seeded.store.job(policy: Self.policy)
-            try await seeded.store.commit(crashing, chunksOf: job)
-            let crashed = try await seeded.store.failNextChunk(of: job)
-            afterCrash.append(try await CrashCheck.of(seeded, crashed: crashed, expected: expected))
-            try await seeded.store.drain(seeded.store.job(policy: Self.policy))
-            resumed.append(try await Fingerprint.of(seeded))
-            await seeded.store.release()
+        let killed = try await world.run(rules: [crash.rule]) { process async throws in
+            let store = try await CompactionStore.open(at: process.incarnation.root, checkpoints: .manual)
+            process.onEnd { await store.release() }
+            try await store.drain(store.job(policy: Self.policy))
         }
-        let everyChunkCrashed = afterCrash.allSatisfy { $0.crashed }
-        let nothingLost = afterCrash.allSatisfy { $0.nothingLost }
-        let everyResumeMatches = resumed.allSatisfy { $0 == expected }
+        let recovered = try await world.run { process async throws -> CompactionRecovery in
+            let store = try await CompactionStore.open(at: process.incarnation.root, checkpoints: .manual)
+            process.onEnd { await store.release() }
+            let left = try await Fingerprint.of(store)
+            try await store.drain(store.job(policy: Self.policy))
+            return CompactionRecovery(left: left, resumed: try await Fingerprint.of(store))
+        }
 
         // Assert
-        #expect(chunkCount >= 8)
-        #expect(everyChunkCrashed)
-        #expect(nothingLost, "\(afterCrash)")
-        #expect(everyResumeMatches, "\(resumed)")
+        let recovery = try recovered.outcome.get()
+        #expect(seed.stages.count == CompactionCrash.chunks + 1)
+        #expect(seed.stages.allSatisfy { $0.orphans == 0 })
+        #expect(killed.end.text == crash.boundary)
+        #expect(recovered.end == .survived)
+        #expect(recovery.left == seed.stages[crash.committedBeforeDeath])
+        #expect(recovery.resumed == seed.stages.last)
+    }
+}
+
+/// Where one case kills the owner.
+struct CompactionCrash: Sendable, CustomTestStringConvertible {
+    /// The chunks of the reference run.
+    static let chunks = 14
+
+    /// Both deaths at every chunk of the reference run.
+    static let all = (0..<chunks).flatMap { [CompactionCrash(chunk: $0, death: .beforeCommit), CompactionCrash(chunk: $0, death: .afterCommit)] }
+
+    /// The chunk, counting from 0.
+    let chunk: Int
+    /// Before or after its commit.
+    let death: CommitDeath
+
+    /// The scope rule that kills there: the job's own point for the chunk, or the chunk's commit, the run's
+    /// `chunk + 1`-th.
+    var rule: CrashScopeRule {
+        switch death {
+        case .beforeCommit: CrashScopeRule(name: "compaction.chunk", match: .index(chunk), action: .halt)
+        case .afterCommit: CrashScopeRule(name: "store.afterCommit", match: .occurrence(chunk + 1), action: .halt)
+        }
     }
 
-    /// A seeded store with its rooms.
-    struct Seeded: Sendable {
-        /// The store.
-        let store: CompactionStore
-        /// The room whose history is evicted.
-        let history: RoomId
-        /// The forgotten room.
-        let forgotten: RoomId
+    /// The boundary the owner dies at, as a crash world names it.
+    var boundary: String {
+        switch death {
+        case .beforeCommit: "compaction.chunk(\(chunk))#\(chunk + 1)"
+        case .afterCommit: "store.afterCommit#\(chunk + 1)"
+        }
     }
 
-    /// Seeds a fresh store.
-    static func seeded() async throws -> Seeded {
-        let store = try await CompactionStore.make()
-        let history = try RoomId("!history:example.org")
-        let forgotten = try RoomId("!forgotten:example.org")
+    /// The chunks in the store when the owner died.
+    var committedBeforeDeath: Int {
+        switch death {
+        case .beforeCommit: chunk
+        case .afterCommit: chunk + 1
+        }
+    }
+
+    /// The case as the test run names it.
+    var testDescription: String {
+        "chunk \(chunk) \(death)"
+    }
+}
+
+/// Whether an owner dies before or after a chunk's commit.
+enum CommitDeath: Sendable, CustomStringConvertible {
+    /// Inside the chunk's transaction, before `COMMIT`.
+    case beforeCommit
+    /// Right after `COMMIT`, before the job's memory moves on.
+    case afterCommit
+
+    /// The death as a case names it.
+    var description: String {
+        switch self {
+        case .beforeCommit: "before its commit"
+        case .afterCommit: "after its commit"
+        }
+    }
+}
+
+/// The seeded store of the crash matrix and its uninterrupted run.
+struct CompactionSeed: Sendable {
+    /// The room whose history is evicted.
+    static let history = try! RoomId("!history:example.org")
+    /// The forgotten room.
+    static let forgotten = try! RoomId("!forgotten:example.org")
+
+    /// The closed seeded store's folder, in the process's scratch folder; never opened after seeding.
+    let folder: URL
+    /// The store as the uninterrupted run leaves it after each of its chunks, the seeded store first.
+    let stages: [Fingerprint]
+
+    /// A clone of the seeded store in `folder`, which the world then owns.
+    func clone(into folder: URL) throws -> URL {
+        let root = folder.appending(path: "store", directoryHint: .isDirectory)
+        try FileManager.default.copyItem(at: self.folder, to: root)
+        return root
+    }
+
+    /// Seeds the store in a folder of the process's scratch folder, then runs the job under `policy` on a clone of it
+    /// one chunk at a time, fingerprinting the store after each.
+    static func build(policy: CompactionPolicy) async throws -> CompactionSeed {
+        let folder = try TestScratch.processFolder().appending(path: "compaction-crash-\(UUID().uuidString)", directoryHint: .isDirectory)
+        let seed = folder.appending(path: "seed", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: seed, withIntermediateDirectories: true)
+        try await seedStore(at: seed)
+        let reference = folder.appending(path: "reference", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: reference, withIntermediateDirectories: false)
+        let store = try await CompactionStore.open(at: try CompactionSeed(folder: seed, stages: []).clone(into: reference))
+        let job = store.job(policy: policy)
+        var stages = [try await Fingerprint.of(store)]
+        while try await store.step(job) {
+            stages.append(try await Fingerprint.of(store))
+        }
+        await store.release()
+        return CompactionSeed(folder: seed, stages: stages)
+    }
+
+    /// Joins both rooms, places 20 messages in pages of 5 in the history room read to the newest and 6 in the
+    /// forgotten one, records two negative fetches, ends the gap work and forgets the second room.
+    static func seedStore(at root: URL) async throws {
+        let store = try await CompactionStore.create(at: root, spacing: CompactionStore.spacing(5))
         try await store.join(history)
         try await store.join(forgotten)
-        let events = try await store.history(700, prefix: "c", in: history)
-        try await store.history(300, prefix: "f", in: forgotten)
-        try await store.read(upTo: events[699], in: history)
-        for index in 0..<5 {
+        let events = try await store.history(20, prefix: "c", in: history)
+        try await store.history(6, prefix: "f", in: forgotten)
+        try await store.read(upTo: events[19], in: history)
+        for index in 0..<2 {
             try await store.recordFetch(of: try EventId("$missing\(index)"), in: history, outcome: .notFound, atCommit: 1)
         }
         try await store.endGapWork()
         try await store.forget(forgotten)
-        return Seeded(store: store, history: history, forgotten: forgotten)
+        await store.release()
     }
 }
 
-/// What the compacted store holds.
+/// What the next owner found and made of the store.
+struct CompactionRecovery: Sendable {
+    /// The store as the dead owner left it.
+    let left: Fingerprint
+    /// The store after the next owner's run.
+    let resumed: Fingerprint
+}
+
+/// What the store holds.
 struct Fingerprint: Sendable, Equatable, CustomStringConvertible {
     /// The history room's main sequence: its event IDs, and `gap` for each gap.
     let main: [String]
@@ -94,18 +196,18 @@ struct Fingerprint: Sendable, Equatable, CustomStringConvertible {
     /// Rows left without their event.
     let orphans: Int64
 
-    /// The fingerprint of `seeded`'s store.
-    static func of(_ seeded: CompactionCrashTests.Seeded) async throws -> Fingerprint {
-        let store = seeded.store
+    /// The fingerprint of `store`.
+    static func of(_ store: CompactionStore) async throws -> Fingerprint {
         var counts: [Int64] = []
         for probe in [CountProbe.events, .eventReferences, .searchRows, .relations, .boundaries, .fetchRecords] {
             counts.append(try await store.count(probe))
         }
+        let forgotten = CompactionSeed.forgotten
         return Fingerprint(
-            main: try await store.main(of: seeded.history).map { $0.event ?? "gap" },
+            main: try await store.main(of: CompactionSeed.history).map { $0.event ?? "gap" },
             forgotten: [
-                try await store.count(.messages, in: seeded.forgotten), try await store.count(.stateEvents, in: seeded.forgotten),
-                try await store.count(.items, in: seeded.forgotten),
+                try await store.count(.messages, in: forgotten), try await store.count(.stateEvents, in: forgotten),
+                try await store.count(.items, in: forgotten),
             ],
             counts: counts, orphans: try await store.count(.orphanSearchRows) + store.count(.orphanDerivedRows))
     }
@@ -116,28 +218,12 @@ struct Fingerprint: Sendable, Equatable, CustomStringConvertible {
     }
 }
 
-/// The store right after a crash.
-struct CrashCheck: Sendable, CustomStringConvertible {
-    /// Whether a chunk was running when the process died.
-    let crashed: Bool
-    /// Whether every event the reference keeps is still in the history room, the forgotten room still has its state,
-    /// and no row lost its event.
-    let nothingLost: Bool
-    /// What was found.
-    let found: String
-
-    /// The check of `seeded`'s store against `expected`.
-    static func of(_ seeded: CompactionCrashTests.Seeded, crashed: Bool, expected: Fingerprint) async throws -> CrashCheck {
-        let store = seeded.store
-        let main = Set(try await store.main(of: seeded.history).compactMap(\.event))
-        let keptByReference = Set(expected.main.filter { $0 != "gap" })
-        let state = try await store.count(.stateEvents, in: seeded.forgotten)
-        let orphans = try await store.count(.orphanSearchRows) + store.count(.orphanDerivedRows)
-        return CrashCheck(
-            crashed: crashed, nothingLost: keptByReference.isSubset(of: main) && state == expected.forgotten[1] && orphans == 0,
-            found: "main \(main.count) state \(state) orphans \(orphans)")
+extension CrashRunEnd {
+    /// The boundary a killed incarnation died at (`name#k`), or `survived`.
+    var text: String {
+        switch self {
+        case .survived: "survived"
+        case .killed(let boundary): boundary.text
+        }
     }
-
-    /// The finding.
-    var description: String { found }
 }

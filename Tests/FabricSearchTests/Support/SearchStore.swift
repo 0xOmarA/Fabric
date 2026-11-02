@@ -54,8 +54,11 @@ struct SearchStore {
         return try await open(root: root)
     }
 
-    /// The store in `root`, opened again with a new writer and readers (a relaunch).
-    static func open(root: URL, plaintext: TestPlaintext = TestPlaintext()) async throws -> SearchStore {
+    /// The store in `root`, opened again with a new writer and readers (a relaunch); `checkpoints` is the writer's
+    /// background checkpointing (a crash world passes `.manual`, so nothing writes the files between its boundaries).
+    static func open(
+        root: URL, plaintext: TestPlaintext = TestPlaintext(), checkpoints: CheckpointPolicy = .standard
+    ) async throws -> SearchStore {
         let location = StoreLocation(root: FabricPaths(root: root), account: try AccountKey("0123456789abcdef0123456789abcdef"))
         let keys = FixedKeys()
         let registry = try ProjectionRegistry([
@@ -63,7 +66,7 @@ struct SearchStore {
         ])
         let lease = try await FileLeaseAcquirer(modules: try modules(), build: BuildIdentity.buildNumber)
             .acquire(location, as: .app, wait: .immediate)
-        let writer = try FencedWriter(store: location, lease: lease, registry: registry, sealing: keys, feed: ChangeFeed())
+        let writer = try FencedWriter(store: location, lease: lease, registry: registry, sealing: keys, feed: ChangeFeed(), checkpoints: checkpoints)
         let readers = try ReaderPool(store: location, connections: ReaderCount(2), profile: .host, sealing: keys)
         return SearchStore(root: root, location: location, writer: writer, readers: readers, registry: registry, plaintext: plaintext)
     }
