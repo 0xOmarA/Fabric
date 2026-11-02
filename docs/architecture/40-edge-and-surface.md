@@ -5121,7 +5121,9 @@ once against a `ServerFarm` tenant in plain HTTP. The counterpart device is
 `InProcessPeer`, on FabricCrypto: it uploads signed keys, shares one Megolm
 session per room (rotated on demand) over Olm with every joined device whose
 keys are self-signed, decrypts with exact counts and runs through the model
-or, in that interop suite, through tuwunel.
+or, in that interop suite, through tuwunel; a fork of it (`fork(over:)`, its
+state copied, its counts at zero) talks to another connection, so a crash
+matrix judges every case with the peer its seed made (CR-W13-80).
 
 #### 1.13.6 The runner
 

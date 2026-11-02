@@ -18,7 +18,9 @@ import Foundation
 /// One owner of the notification pipeline of PN-S4 in one crash-world incarnation: the account store with DC's,
 /// EI's, ES's and PN's modules, a `SyncEngine` over a `MemoryHomeserver`, DC's projections with the notification
 /// ledger, and the poster (`PresentationReconciler` over a `RecordingPresenter` of the shared notification center in
-/// the world's root), every clock the incarnation's own `ManualTimeSource` (docs/TESTING.md "Crash injection").
+/// the world's root), every clock the incarnation's own `ManualTimeSource` (docs/TESTING.md "Crash injection"). Its
+/// `PipelineWiring` decides which intent kinds it registers besides DC's applier's: C10's owner adds EI's outbound
+/// kinds and the send pipeline, and runs them (`EffectsOwner`).
 ///
 /// Each incarnation is a process: it acquires the store, prepares its reconciler before its first batch (PN 1.8.3, the
 /// inherited set), runs its engine from the stored position and its passes, and releases the writer when it ends.
