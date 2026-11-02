@@ -2859,7 +2859,9 @@ W0.7's driver). It never uses Instruments. It measures:
    its border under Increase Contrast, on the toolbar, the header capsules and
    the composer.
 7. Inactive window: the glass recedes; Send is untinted.
-8. Traffic lights centred 20 pt from the top at x 20, 40 and 60 within 1 pt,
+8. Traffic lights centred 20 pt from the top at x 19, 42 and 65 within 1 pt
+   (where macOS 27 puts them beside the compact toolbar, measured by W14.16's
+   probe shell; CR-W14-56),
    clear of the account tile.
 9. Tinted glass controls (Send in S1, the join bar, the edit Save): glyph at
    3:1 or more and title at 4.5:1 or more against the captured platter, in
@@ -7368,7 +7370,7 @@ References: `shell/003`, `shell/020`, `shell/040`, `shell/041`, `shell/063`,
   `toolbarItemsAreInOrder` (identifiers in order, the centred item, the
   in-call item absent with no call).
 - Geometry (`api.md` 2.4; probe in 3.3.8). Traffic lights centred 20 pt below
-  the window top at x 20, 40 and 60. Show Sidebar is a 28 pt glass circle
+  the window top at x 19, 42 and 65 (macOS 27's places, CR-W14-56). Show Sidebar is a 28 pt glass circle
   whose leading edge is at x 84. Back and Forward share one 66 x 28 pt glass
   capsule (`NSToolbarItemGroup`) that ends 8 pt before the search field.
   The search field [C63] (`NSSearchToolbarItem`,
@@ -7378,8 +7380,8 @@ References: `shell/003`, `shell/020`, `shell/040`, `shell/041`, `shell/063`,
   1680 and wider (3.6.1 uses the same rule). The trailing side is empty
   except for the in-call item. Check: `toolbarGeometryMatchesSpec` (frames at
   760, 1100, 1440 and 1680 pt, read on screen, since toolbar items do not lay
-  out offscreen); `GlassScreenCheck` item 8 (traffic lights at x 20, 40 and
-  60 within 1 pt, clear of the account tile).
+  out offscreen); `GlassScreenCheck` item 8 (traffic lights at x 19, 42 and
+  65 within 1 pt, clear of the account tile).
 - Toolbar glass sits on the band, so it takes its dark look in both modes:
   glyphs in `toolbarGlassInk`, the search placeholder in `toolbarPlaceholder`.
   The theme colour never appears on a glyph. Forward draws at 42 percent while
@@ -19148,7 +19150,7 @@ pass or a fail with its numbers to the run's verdict file, and the captures go t
 | `themeIsDataOnly` | S1 and S2 in light and dark with `FabricTheme.aubergine` and with a test theme: identical sidecar frames, every changed pixel maps to a theme role, no pixel of another role changes | `design` |
 | `noThemeChoiceExists` | no item, control or accessibility label in Settings, the menu bar, any menu or any sheet chooses a theme | `design`, menu test |
 | `fieldIsStatic`, `listWashMatchesTheField`, `displayOptionsAndKeyStateRedrawOnce`, `fieldShowsOnlyInItsRegions` | 2.9.4, 2.9.5 and 2.9.9 | W14.1 unit tests; `design` |
-| Geometry check (`GeometryAudit`) | from the sidecar, against `FabricMetric` (never a second copy of a token), within 0.5 pt unless 2.5 states another tolerance: the 40 pt band and 28 pt toolbar items; the search field's width rule, centred; the traffic lights centred 20 pt from the top at x 20, 40 and 60; the 72 pt rail, its 36 pt tiles at radius 10, its tab and space-tile pitches; the list pane's width and its 0 pt join with the rail; the list header; rows on the list size's pitch with the 8 pt selection inset and radius 6; section headers; 8 pt gutters above 980 pt and none below, 12 pt card corners and 2.9.12's corners in each layout; 78 pt headers with the hairline at their bottom, and the hairlines of side-by-side cards at one y; the 36 pt message avatar at 20 pt and the text column at 68 pt; text frames ending within the readable measure; the hover bar's height, cells, rise and trailing inset; reaction pills and gaps; the replies bar; the date divider and New line bands; the composer's insets, row heights and Send; the typing strip; the right card's and the results card's widths | every render |
+| Geometry check (`GeometryAudit`) | from the sidecar, against `FabricMetric` (never a second copy of a token), within 0.5 pt unless 2.5 states another tolerance: the 40 pt band and 28 pt toolbar items; the search field's width rule, centred; the traffic lights centred 20 pt from the top at x 19, 42 and 65; the 72 pt rail, its 36 pt tiles at radius 10, its tab and space-tile pitches; the list pane's width and its 0 pt join with the rail; the list header; rows on the list size's pitch with the 8 pt selection inset and radius 6; section headers; 8 pt gutters above 980 pt and none below, 12 pt card corners and 2.9.12's corners in each layout; 78 pt headers with the hairline at their bottom, and the hairlines of side-by-side cards at one y; the 36 pt message avatar at 20 pt and the text column at 68 pt; text frames ending within the readable measure; the hover bar's height, cells, rise and trailing inset; reaction pills and gaps; the replies bar; the date divider and New line bands; the composer's insets, row heights and Send; the typing strip; the right card's and the results card's widths | every render |
 | `GlassAudit` | 2.9.13's rules: every glass view or bezel is an element of 2.9.2 inside its allowed host; none descends from another glass view's `contentView`, a table row other than the edited row, a card's document view or a never-glass element of 2.9.3; neighbouring glass shares a container; only `contentView`s hold subviews; every glass shape holds an enabled control. Hosts and content are named by design region (below). The inventory rule (glass only on 2.9.2's elements) is the `glassOnlyOnListedSurfaces` that 1.1 cites. Includes `mainWindowGlassInventory` (2.9.13, 3.3.7): S1 shows exactly six glass shapes and one tint, Send | every render |
 | `GlassTintAudit` | `tintColor` is nil on every `NSGlassEffectView`; tint prominence other than `.none`, and the toolbar's `.prominent` style, appear only on 2.9.2's tint column, at most one per area (the per-area rule is the `oneTintedGlassControlPerArea` that 1.1 cites); Send, Save and the bars' forward action are untinted when the window is not key | every render |
 | `MaterialAudit` | every `NSVisualEffectView` in the tree is AppKit's own and fully covered by the wash; no view under the list pane returns `allowsVibrancy = true`; no shadow, border, `backgroundFilters` or `compositingFilter` on glass or between it and its container; no translucent full-area layer except `mediaDim`. This audit and `GlassTintAudit`'s nil `tintColor` rule together are `noFabricBlurOrTintOnGlass` | every render |
