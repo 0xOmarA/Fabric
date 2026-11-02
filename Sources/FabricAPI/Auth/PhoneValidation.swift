@@ -94,8 +94,9 @@ package struct PhoneValidation: Sendable, Hashable {
 
 /// How the `m.login.msisdn` stage of an operation is completed.
 package enum PhoneStage: Sendable, Hashable {
-    /// In the spec fallback page: the operation cannot request a phone token (only registration can), or the
-    /// server refused the number or the medium, or named a `submit_url` Fabric does not send a code to.
+    /// In the spec fallback page: the operation cannot request a phone token (only registration can), the server
+    /// refused the medium (`M_THREEPID_MEDIUM_NOT_SUPPORTED`), or it named a `submit_url` Fabric does not send a
+    /// code to. A number in use or denied does not come here; it is asked for again (`native`).
     case fallbackPage
     /// Natively: ask for a number, request a token for it, then take the code.
     case native

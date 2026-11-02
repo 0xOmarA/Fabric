@@ -5,8 +5,9 @@ package import FabricCore
 extension SignInFlows {
     /// Registers `username` with `password` through `POST /register`, answering its UIA flows with the
     /// planner (registration token, terms, email, phone, dummy, and the fallback page for any other stage, or
-    /// for a phone stage whose number or medium the server refuses). The new device asks for a refresh token,
-    /// like a password sign-in (owner decision 11).
+    /// for a phone stage whose medium the server refuses (`M_THREEPID_MEDIUM_NOT_SUPPORTED`) or whose
+    /// `submit_url` Fabric does not send a code to; a number in use or denied is asked for again with the
+    /// refusal shown). The new device asks for a refresh token, like a password sign-in (owner decision 11).
     package func register(
         username: String, password: Passphrase, on homeserver: HomeserverURL, deviceName: String? = nil,
         responder: any UIAResponder
