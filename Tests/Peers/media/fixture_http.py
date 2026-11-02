@@ -9,6 +9,12 @@ closes (the harness's lifeline), so a crashed test leaves no server behind.
 
 Every GET is also reported on standard output as one line ``{"request": "<path with query>", "authorization":
 "<Authorization header or null>"}`` before it is answered, so a test can check what the server forwarded.
+
+Only the test's own requests are served and reported: those whose ``Host`` is the server's own address,
+``127.0.0.1:<port>`` (the one tuwunel and the test are given), and that carry no Fetch-metadata header
+(``Sec-Fetch-*``), which every Fetch implementation sends and no client of a test does. Any local process can reach a
+loopback port, and some probe new ones (Node's ``fetch`` of ``GET /`` for ``localhost:<port>``); such a stray is
+answered 421 without serving a file and reported apart, as ``{"stray": "<path with query>"}``.
 """
 
 import functools
@@ -21,12 +27,27 @@ _REPORT_LOCK = threading.Lock()
 
 
 class ReportingHandler(http.server.SimpleHTTPRequestHandler):
-    """Serves files and reports each GET with its query and authorization."""
+    """Serves files and reports each GET with its query and authorization; answers a stray GET 421."""
 
     def do_GET(self):
+        if not self.own():
+            with _REPORT_LOCK:
+                print(json.dumps({"stray": self.path}), flush=True)
+            self.close_connection = True
+            self.send_response(421)
+            self.send_header("Connection", "close")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
         with _REPORT_LOCK:
             print(json.dumps({"request": self.path, "authorization": self.headers.get("Authorization")}), flush=True)
         super().do_GET()
+
+    def own(self):
+        """Whether the request is the test's own: for this server's address and without Fetch-metadata headers."""
+        if self.headers.get("Host") != "127.0.0.1:%d" % self.server.server_address[1]:
+            return False
+        return not any(name.lower().startswith("sec-fetch-") for name in self.headers.keys())
 
 
 def main():

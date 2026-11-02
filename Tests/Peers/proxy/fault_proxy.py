@@ -28,10 +28,13 @@ until the test moves the clock or releases something (the settle condition of Pr
 carrying an access token another tenant claimed (``claim_tokens``, or learned from a login, registration or refresh
 answer through that tenant's listener), so a test that leaks another test's credentials fails itself.
 
-**Misdirected requests.** A listener serves only requests whose ``Host`` is its own address, ``127.0.0.1:<port>``.
-Any local process can reach a loopback port, and some probe new ones (``GET /`` for ``localhost:<port>``); the
-listener answers such a request 421 at once, without logging, counting, matching, parking or forwarding it, so a
-stray never shows in what a test asserts.
+**Stray requests.** A listener serves only the test's own requests: those whose ``Host`` is its own address,
+``127.0.0.1:<port>``, and that carry no Fetch-metadata header (``Sec-Fetch-*``). Any local process can reach a loopback
+port, and some probe new ones (Node's ``fetch`` of ``GET /`` for ``localhost:<port>``). Every Fetch implementation
+(browsers, Electron, Node, Deno) sends ``Sec-Fetch-Mode`` on each request whatever address it names, and no client of a
+test is one (URLSession, aiohttp, tuwunel's reqwest, Python's ``http.client``). The listener answers a stray 421 at
+once, without logging, counting, matching, parking or forwarding it, and counts it apart (``strays`` in ``counters``,
+per ``METHOD path``), so a stray never shows in what a test asserts.
 
 **Stopping.** Closing a listener, or the process, cancels every request it still handles (black holes, holds and
 sleeps included) and closes their connections at once: nothing waits for a shutdown grace.
@@ -68,8 +71,10 @@ THROTTLE_STEP_SECONDS = 0.1
 TOKEN_ISSUING_PATH = re.compile(r"^/_matrix/client/(r0|v3)/(login|register|refresh)$")
 FOREIGN_TOKEN = {"errcode": "M_UNKNOWN", "error": "fault proxy: the access token belongs to another tenant"}
 PENDING_MEASURES = ("holds", "waiting", "black_holes", "open", "parked", "finishing")
-# A request for another authority than the listener's own address is answered 421 and its connection closed.
+# A stray request (not the test's own) is answered 421 and its connection closed.
 MISDIRECTED_HEADERS = {"Connection": "close"}
+# The prefix of the Fetch-metadata headers every Fetch implementation sends and no client of a test does.
+FETCH_METADATA_PREFIX = "sec-fetch-"
 
 
 class ListenerClosed(Exception):
@@ -171,6 +176,8 @@ class Listener:
         # proxy waits for it, which proves the command waits instead of answering with the entry in flight.
         self.finishing = 0
         self.foreign_token = 0
+        # Stray requests answered 421 per ``METHOD path``; kept apart from the counters, which a test may reset.
+        self.strays = {}
         self.previous = {}
         # The handler tasks of the requests this listener handles now, cancelled when it closes.
         self.tasks = set()
@@ -324,11 +331,15 @@ class Listener:
         return []
 
     def addressed(self, request):
-        """Whether ``request`` names this listener's own address, ``127.0.0.1:<port>``: the only one its clients are
-        given (``FaultProxy.url``) and the authority every HTTP/1.1 client sends for it. Any local process can reach a
-        loopback port, and some probe each new one (one asked ``GET /`` for ``localhost:<port>``); such a request is
-        not the test's and must not show in its log, counters, rules or open and parked counts."""
-        return request.headers.get("Host") == f"127.0.0.1:{self.port}"
+        """Whether ``request`` is the test's own: it names this listener's own address, ``127.0.0.1:<port>`` (the only
+        one its clients are given, ``FaultProxy.url``, and the authority every HTTP/1.1 client sends for it), and it
+        carries no Fetch-metadata header, which only a Fetch implementation sends. Any local process can reach a
+        loopback port, and some probe each new one (one asked ``GET /`` for ``localhost:<port>`` with Node's
+        ``fetch``); such a request is not the test's and must not show in its log, counters, rules or open and parked
+        counts."""
+        if request.headers.get("Host") != f"127.0.0.1:{self.port}":
+            return False
+        return not any(name.lower().startswith(FETCH_METADATA_PREFIX) for name in request.headers)
 
     async def handle(self, request):
         if self.closed:
@@ -336,6 +347,8 @@ class Listener:
             return web.Response(status=503)
         if not self.addressed(request):
             # Answered before anything counts, logs, matches a rule or parks it, and never forwarded.
+            stray = f"{request.method} {request.rel_url.raw_path}"
+            self.strays[stray] = self.strays.get(stray, 0) + 1
             return web.Response(status=421, text="fault proxy: not addressed to this listener", headers=MISDIRECTED_HEADERS)
         task = asyncio.current_task()
         self.tasks.add(task)
@@ -786,6 +799,7 @@ class ControlLoop:
         snapshot = listener.counters.snapshot()
         snapshot["guest_forbidden"] = listener.guests.forbidden
         snapshot["foreign_token"] = listener.foreign_token
+        snapshot["strays"] = dict(listener.strays)
         return snapshot
 
     async def cmd_guest_strict(self, listener, args):

@@ -281,6 +281,56 @@ struct ProxyListenerTests {
         #expect(logged.map(\.path) == [ListenerFixture.versionsPath])
     }
 
+    /// A probe from a Fetch implementation (Node's `fetch`, as one reached a test's listener: `User-Agent: node`,
+    /// `Sec-Fetch-Mode: cors`) is a stray even when it names the listener's own address: it is answered 421 and counted
+    /// apart, while the listener's counters, log and open count and the upstream's log show only the test's request.
+    /// The probe asks for a path of its own, so a real probe of `GET /` arriving meanwhile cannot change its count.
+    @Test func listenerAnswersAFetchProbeOfItsOwnAddressWithoutCountingLoggingOrForwardingIt() async throws {
+        try await ListenerFixture.with(clock: .virtual) { fixture in
+            // Arrange
+            let port = try #require(fixture.proxy.url.port)
+
+            // Act
+            let stray = await StrayRequest.send(
+                path: ListenerFixture.probePath, authority: "127.0.0.1:\(port)", headers: StrayRequest.nodeFetch, to: fixture.proxy.url)
+            let own = try await fixture.client.send(ListenerFixture.versions)
+            let settled = try await fixture.proxy.awaitParked(.everyOpenRequest)
+            let counters = try await fixture.proxy.counters()
+            let log = try await fixture.proxy.log()
+
+            // Assert
+            #expect(stray == .answered(status: 421))
+            #expect(own.status == 200)
+            #expect(settled.inFlight == 0)
+            #expect(counters.requests == ["GET \(ListenerFixture.versionsPath)": 1])
+            #expect(counters.strays["GET \(ListenerFixture.probePath)"] == 1)
+            #expect(log.map(\.path) == [ListenerFixture.versionsPath])
+            #expect(fixture.upstream.requests.map(\.path) == [ListenerFixture.versionsPath])
+        }
+    }
+
+    /// The canned upstream answers a Fetch implementation's probe of its own address 421 and lists it apart, without
+    /// logging or routing it.
+    @Test func cannedUpstreamAnswersAFetchProbeOfItsOwnAddressWithoutLoggingIt() async throws {
+        // Arrange
+        let upstream = try await CannedUpstream.start(routes: [ListenerFixture.versionsRoute])
+        let port = try #require(upstream.url.port)
+
+        // Act
+        let stray = await StrayRequest.send(
+            path: ListenerFixture.probePath, authority: "127.0.0.1:\(port)", headers: StrayRequest.nodeFetch, to: upstream.url)
+        let own = try await HarnessHTTP(baseURL: upstream.url).send(ListenerFixture.versions)
+        let logged = upstream.requests
+        let strays = upstream.strays
+        upstream.stop()
+
+        // Assert
+        #expect(stray == .answered(status: 421))
+        #expect(own.status == 200)
+        #expect(logged.map(\.path) == [ListenerFixture.versionsPath])
+        #expect(strays.filter { $0.hasSuffix(ListenerFixture.probePath) } == ["GET \(ListenerFixture.probePath)"])
+    }
+
     /// Two tenants of one farm server each open their listener before registering a user: each registration is
     /// claimed for its tenant, so the first tenant's listener refuses the second tenant's user and forwards its own.
     @Test func tenantListenerRefusesTheUserAnotherTenantRegisteredAfterItOpened() async throws {
@@ -412,6 +462,8 @@ struct ListenerFixture: Sendable {
     static let versionsRoute = CannedRoute(method: .get, path: versionsPath, response: .json(["versions": ["v1.11"]]))
     /// The request for it.
     static let versions = RawAdminRequest(method: .get, path: versionsPath)
+    /// The path the stray probes of the self-tests ask for, which no real probe does.
+    static let probePath = "/fetch-probe-of-a-self-test"
 
     /// The upstream.
     let upstream: CannedUpstream

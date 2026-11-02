@@ -4,8 +4,11 @@ Usage: python fake_tuwunel.py --versions-status <status> -c <configuration>
 
 Binds an ephemeral port on 127.0.0.1, logs tuwunel's listening line ``Listening on ["tcp:127.0.0.1:PORT"]`` once the
 socket listens, and answers every request with ``versions-status`` and an empty JSON object. Each request is logged
-as ``REQUEST <method> <path>`` before it is answered, so a test counts exactly what the harness asked. The
-configuration is ignored. It runs until a signal ends it, as tuwunel does under its lifeline.
+as ``REQUEST <method> <path>`` before it is answered, so a test counts exactly what the harness asked. Only the
+harness's requests count: one whose ``Host`` is not ``127.0.0.1:PORT`` or that carries a Fetch-metadata header
+(``Sec-Fetch-*``, which every Fetch implementation sends and no harness client does) is a stray from another local
+process probing new loopback ports, logged as ``STRAY <method> <path>`` and answered 421. The configuration is
+ignored. It runs until a signal ends it, as tuwunel does under its lifeline.
 """
 
 import argparse
@@ -14,16 +17,19 @@ import sys
 
 
 def handler_for(status):
-    """A request handler class that logs each request and answers ``status``."""
+    """A request handler class that logs each request and answers ``status`` (a stray 421)."""
 
     class Handler(http.server.BaseHTTPRequestHandler):
         """Logs and answers every GET."""
 
         def do_GET(self):
-            sys.stderr.write("REQUEST GET %s\n" % self.path)
+            own = self.headers.get("Host") == "127.0.0.1:%d" % self.server.server_address[1] and not any(
+                name.lower().startswith("sec-fetch-") for name in self.headers.keys()
+            )
+            sys.stderr.write("%s GET %s\n" % ("REQUEST" if own else "STRAY", self.path))
             sys.stderr.flush()
             body = b"{}"
-            self.send_response(status)
+            self.send_response(status if own else 421)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()

@@ -172,6 +172,29 @@ import Testing
         #expect(running.baseURL.port.map { $0 > 0 } == true)
     }
 
+    /// A probe of the stand-in's port from a Fetch implementation (Node's `fetch`, as local processes send each new
+    /// loopback port) is answered 421 and logged as a stray, never as a request the harness made.
+    @Test func standInAnswersAFetchProbeApartFromTheHarnessRequests() async throws {
+        // Arrange
+        let folder = try TestScratch.newFolder(named: "stray")
+        let standIn = try StandInServer.write(named: "fake-probed", in: folder, script: StandInServer.answering(status: 200))
+        let launcher = StandInServer.launcher(executable: standIn)
+        let running = try await launcher.start(
+            configuration: ServerConfiguration(), directory: folder.appending(path: "server"), registrationToken: "t")
+        let port = try #require(running.baseURL.port)
+
+        // Act
+        let stray = await StrayRequest.send(
+            path: "/fetch-probe", authority: "127.0.0.1:\(port)", headers: StrayRequest.nodeFetch, to: running.baseURL)
+        await TuwunelLauncher.terminate(running.process)
+        let lines = running.process.logTail(lines: 50).split(separator: "\n")
+
+        // Assert
+        #expect(stray == .answered(status: 421))
+        #expect(lines.filter { $0.hasPrefix("REQUEST ") } == ["REQUEST GET /_matrix/client/versions"])
+        #expect(lines.filter { $0.hasSuffix("/fetch-probe") } == ["STRAY GET /fetch-probe"])
+    }
+
     /// A `/versions` answer other than 200 after the listening line fails the start at once, after that one request:
     /// readiness is never retried.
     @Test func versionsAnswerOtherThanOkFailsTheStartAfterOneRequest() async throws {

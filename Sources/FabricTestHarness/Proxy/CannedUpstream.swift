@@ -10,8 +10,10 @@ internal import Synchronization
 /// front of no real server: no server start, no registration, no pool slot. Its log is the server's view of what the
 /// proxy forwarded, so "the server never saw it" and "the server got it once" are exact counts. Every answer carries a
 /// fixed `Date` (`CannedResponse.fixedDate`) and closes its connection, and a request no route matches is answered
-/// 404 `M_UNRECOGNIZED`. Only requests for its own address count: any local process can reach a loopback port, and
-/// some probe each new one, so a request whose `Host` is not `127.0.0.1:<port>` is answered 421 and never logged.
+/// 404 `M_UNRECOGNIZED`. Only the test's own requests count: any local process can reach a loopback port, and some
+/// probe each new one (Node's `fetch`), so a request whose `Host` is not `127.0.0.1:<port>` or that carries a
+/// Fetch-metadata header (`Sec-Fetch-*`, which every Fetch implementation sends and no client of a test does) is a
+/// stray: answered 421, never logged or routed, and listed apart in `strays`.
 ///
 /// ```swift
 /// let upstream = try await CannedUpstream.start(routes: [
@@ -93,6 +95,11 @@ package final class CannedUpstream: Sendable {
         ledger.requests
     }
 
+    /// The stray requests answered 421 so far, as `METHOD path`, in arrival order.
+    package var strays: [String] {
+        ledger.strays
+    }
+
     /// Stops listening and closes every open connection.
     package func stop() {
         listener.cancel()
@@ -150,7 +157,7 @@ package struct CannedResponse: Sendable, Equatable {
         CannedResponse(status: status, headers: ["Content-Type": "application/json"], body: document.encoded())
     }
 
-    /// What a request for another authority than the upstream's own address gets.
+    /// What a stray request (another authority than the upstream's own address, or a Fetch-metadata header) gets.
     static let misdirected = CannedResponse(status: 421, body: Array("not addressed to this upstream".utf8))
 
     /// What a request no route matches gets.
@@ -228,17 +235,25 @@ private final class CannedLedger: Sendable {
         state.withLock { $0.log }
     }
 
+    /// The stray requests, as `METHOD path`.
+    var strays: [String] {
+        state.withLock { $0.strays }
+    }
+
     /// Sets the authority requests must name, once the port is bound; until then every request is misdirected,
     /// since no client of the test knows the port yet.
     func serve(authority: String) {
         state.withLock { $0.authority = authority }
     }
 
-    /// Logs `request` and returns the answer of the first route that answers it, or answers a request for another
-    /// authority without logging it.
+    /// Logs `request` and returns the answer of the first route that answers it, or answers a stray request (for
+    /// another authority, or carrying a Fetch-metadata header) without logging it.
     func answer(_ request: CannedRequest) -> CannedResponse {
         state.withLock { state in
-            guard let authority = state.authority, request.headers["host"] == authority else {
+            guard let authority = state.authority, request.headers["host"] == authority,
+                !request.headers.keys.contains(where: { $0.hasPrefix("sec-fetch-") })
+            else {
+                state.strays.append("\(request.method) \(request.path)")
                 return .misdirected
             }
             state.log.append(request)
@@ -278,8 +293,10 @@ private final class CannedLedger: Sendable {
     private struct State {
         /// The routes, in order.
         var routes: [CannedRoute]
-        /// The requests received for the upstream's own address.
+        /// The test's own requests.
         var log: [CannedRequest] = []
+        /// The stray requests, as `METHOD path`.
+        var strays: [String] = []
         /// The `Host` a request must carry to be logged and routed, `127.0.0.1:<port>`; `nil` until the port is bound.
         var authority: String?
         /// The open connections.
@@ -426,18 +443,23 @@ private enum CannedParser {
 }
 
 /// A request as a local process outside the test sends it to a loopback port: raw HTTP/1.1 naming the `Host` its
-/// sender picks. Some local processes probe every new loopback port (`GET /` for `localhost:<port>`); the proxy's
-/// self-tests send this to prove that the listener and `CannedUpstream` keep such a request out of what a test
-/// counts, which URLSession cannot show because it always names the URL's own host.
+/// sender picks, with the headers it adds. Some local processes probe every new loopback port (Node's `fetch` of
+/// `GET /` for `localhost:<port>`, with `Sec-Fetch-Mode: cors`); the harness's self-tests send this to prove that
+/// their listeners keep such a request out of what a test counts, which URLSession cannot show because it always
+/// names the URL's own host.
 package enum StrayRequest {
-    /// Sends `GET path` with `Host: authority` to the loopback port of `url` on a connection of its own, and returns
-    /// once the other side closed it.
-    package static func send(path: String, authority: String, to url: URL) async -> StrayOutcome {
+    /// The headers Node's `fetch` adds to a probe, as one reached a test's listener.
+    package static let nodeFetch = ["User-Agent": "node", "Sec-Fetch-Mode": "cors", "Accept": "*/*", "Accept-Language": "*"]
+
+    /// Sends `GET path` with `Host: authority` and `headers` to the loopback port of `url` on a connection of its own,
+    /// and returns once the other side closed it.
+    package static func send(path: String, authority: String, headers: [String: String] = [:], to url: URL) async -> StrayOutcome {
         guard let port = url.port.flatMap({ UInt16(exactly: $0) }).flatMap({ NWEndpoint.Port(rawValue: $0) }) else {
             return .noAnswer
         }
         let connection = NWConnection(host: "127.0.0.1", port: port, using: .tcp)
-        let head = "GET \(path) HTTP/1.1\r\nHost: \(authority)\r\nConnection: close\r\n\r\n"
+        let fields = headers.sorted { $0.key < $1.key }.map { "\($0.key): \($0.value)\r\n" }.joined()
+        let head = "GET \(path) HTTP/1.1\r\nHost: \(authority)\r\n\(fields)Connection: close\r\n\r\n"
         let queue = DispatchQueue(label: "fabric.stray-request")
         return await withCheckedContinuation { (continuation: CheckedContinuation<StrayOutcome, Never>) in
             let exchange = StrayExchange(connection: connection, continuation: continuation)
