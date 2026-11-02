@@ -154,8 +154,8 @@ package final class AccountSession {
             return
         }
         access = row.access
-        let versions = capabilities.current.versions
-        capabilities.update(AccountCapabilities(access: row.access, versions: versions))
+        let current = capabilities.current
+        capabilities.update(AccountCapabilities(access: row.access, versions: current.versions, policy: current.policy))
     }
 
     /// The profile a profile view shows: the server's lookup, and for a guest whose lookup did not name the user (a
@@ -183,8 +183,19 @@ package final class AccountSession {
         }
     }
 
+    /// The time zone `user` shares in their profile (`m.tz`, owner decision 7), for their details' local time: read
+    /// only when the account's server advertises v1.16, the first version that defines `m.tz` (DESIGN [S13]'s decided
+    /// exception to owner decision 15: before it a value under that key comes from an unstable implementation).
+    package func sharedTimeZone(of user: UserId) async -> TimeZoneLookup {
+        guard case .known(let versions) = capabilities.current.versions, versions.advertises(atLeast: AccountManagementPolicy.profileFieldsVersion) else {
+            return .beforeProfileFields
+        }
+        return await surface.admin.profiles.sharedTimeZone(of: user)
+    }
+
     /// Keeps the capabilities on the stored server facts: the versions decide a guest's version-gated actions (removing
-    /// the display name from v1.16, redaction from v1.18). It subscribes before its first read, so a change recorded
+    /// the display name from v1.16, redaction from v1.18), and the account-management policy what the server lets any
+    /// account do with its own account (owner decision 15). It subscribes before its first read, so a change recorded
     /// between the surface's read and this one is never missed.
     private func followServerFacts() {
         let subscription = surface.feed.subscribe([.serverFacts])
@@ -198,11 +209,11 @@ package final class AccountSession {
         }
     }
 
-    /// Reads the stored server facts once and takes their versions; a failed read keeps the current ones.
+    /// Reads the stored server facts once and takes their versions and policy; a failed read keeps the current ones.
     private func readServerFacts(_ readers: ReaderPool) async {
         do {
             let stored = try await readers.read { snapshot throws(StoreFailure) in try ServerFactsRecord.read(in: snapshot) }.value
-            capabilities.update(AccountCapabilities(access: access, versions: stored.values.versions))
+            capabilities.update(AccountCapabilities(access: access, versions: stored.values.versions, policy: AccountManagementPolicy(stored)))
         } catch {
             Log.ui.error("stored server facts unreadable for capabilities: \(String(describing: error), privacy: .public)")
         }

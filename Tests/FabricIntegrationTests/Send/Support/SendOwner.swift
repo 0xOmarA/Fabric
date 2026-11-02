@@ -97,7 +97,8 @@ struct SendOwner: Sendable {
             SendContext(
                 device: own, sender: sender, transfers: net.coordinator, facts: DCRoomFacts(account: me), encryption: encryption,
                 verification: verification, custody: custody, readers: readers, feed: feed, staging: staging, temporary: setup.temporary,
-                uploadLimit: FixedUploadLimit(limit: setup.uploadLimit), homeserverClock: LocalHomeserverClock(), time: .system)
+                uploadLimit: FixedUploadLimit(limit: setup.uploadLimit), versions: ServerAskedVersions(sender: sender, scope: own.scope),
+                homeserverClock: LocalHomeserverClock(), time: .system)
         }
         var complete = kinds
         try SendPipeline(context: context(Self.unwired(own, kinds: kinds, encryption: encryptionContext))).register(into: &complete)
