@@ -18,7 +18,7 @@ struct GuestJoinAnswerTests {
         // Arrange
         let server = AdminServer()
         server.script(JoinRoomById.self, always: .failure(.serverUnavailable(status: 502)))
-        let kind = MembershipKind(device: try Self.device(), sender: server, kinds: IntentKindRegistry(), route: .guest)
+        let kind = MembershipKind(device: try Self.device(), sender: server, kinds: IntentKindRegistry(), route: .guest, versions: AdvertisedVersions.unknown)
 
         // Act
         let failure = await Self.failure(of: kind)
@@ -33,7 +33,7 @@ struct GuestJoinAnswerTests {
         // Arrange
         let server = AdminServer()
         server.script(JoinRoom.self, always: .failure(.serverUnavailable(status: 502)))
-        let kind = MembershipKind(device: try Self.device(), sender: server, kinds: IntentKindRegistry(), route: .member)
+        let kind = MembershipKind(device: try Self.device(), sender: server, kinds: IntentKindRegistry(), route: .member, versions: AdvertisedVersions.unknown)
         let unavailable = try #require(NetworkFailure.serverUnavailable(status: 502).failureClass)
 
         // Act
