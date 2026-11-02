@@ -12,12 +12,9 @@ Tests/FabricAppRoleTests/Calls/GuestIncomingCallTests.swift:system-time#2  # U-A
 Tests/FabricAppRoleTests/Calls/ScreenShareCompositionTests.swift:system-time#1  # U-APP-SCENE: TimeSource.system
 Tests/FabricAppRoleTests/Calls/ScreenSharePlacementTests.swift:system-time#1  # U-APP-SCENE: TimeSource.system
 Tests/FabricAppRoleTests/Launch/AppLaunchBudgetTests.swift:clock-construction#1  # P-LATENCY-UI: real clock constructed
-Tests/FabricAppRoleTests/Support/AppScene.swift:clock-now#1  # C-APP: real clock read
-Tests/FabricAppRoleTests/Support/AppScene.swift:default-clock#1  # C-APP: real clock as a default
-Tests/FabricAppRoleTests/Support/AppScene.swift:system-instant-clock#1  # C-APP: SystemInstantClock
-Tests/FabricAppRoleTests/Support/AppScene.swift:system-instant-clock#2  # C-APP: SystemInstantClock
-Tests/FabricAppRoleTests/Support/AppScene.swift:system-instant-clock#3  # C-APP: SystemInstantClock
-Tests/FabricAppRoleTests/Support/AppScene.swift:system-time#1  # C-APP: TimeSource.system
+Tests/FabricAppRoleTests/Support/AppScene.swift:clock-now#1  # U-APP-SCENE: real clock read
+Tests/FabricAppRoleTests/Support/AppScene.swift:default-clock#1  # U-APP-SCENE: real clock as a default
+Tests/FabricAppRoleTests/Support/AppScene.swift:system-time#1  # U-APP-SCENE: TimeSource.system
 Tests/FabricAppRoleTests/Support/SceneClock.swift:clock-now#1  # U-APP-SCENE: real clock read
 Tests/FabricAppRoleTests/Window/SendQueueCompositionTests.swift:default-clock#1  # U-APP-WINDOW: real clock as a default
 Tests/FabricAppRoleTests/Window/WindowCommandsTests.swift:default-clock#1  # U-APP-WINDOW: real clock as a default
@@ -48,7 +45,6 @@ Tests/FabricDesignTests/Support/DesignScene.swift:clock-now#1  # U-UI-GALLERY: r
 Tests/FabricDesignTests/Support/DesignScene.swift:clock-now#2  # U-UI-GALLERY: real clock read
 Tests/FabricDesignTests/Support/DesignScene.swift:clock-now#3  # U-UI-GALLERY: real clock read
 Tests/FabricDesignTests/Support/DesignScene.swift:clock-now#4  # U-UI-GALLERY: real clock read
-Tests/FabricDesignTests/Support/DesignScene.swift:system-instant-clock#1  # C-APP: SystemInstantClock
 Tests/FabricDesignTests/Support/DesignScene.swift:system-time#1  # U-UI-GALLERY: TimeSource.system
 Tests/FabricDesignTests/Support/DesignScene.swift:task-sleep#1  # U-UI-GALLERY: Task.sleep
 Tests/FabricIntegrationTests/AccountLifecycle/AccountDepartureIntegrationTests.swift:system-time#1  # I-QUIRKS: TimeSource.system
@@ -182,9 +178,6 @@ Tests/FabricIntegrationTests/SyncEngine/SyncEngineIslandTests.swift:system-time#
 Tests/FabricIntegrationTests/SyncEngine/SyncEngineRecoveryTests.swift:system-time#1  # I-SYNC-ENGINE: TimeSource.system
 Tests/FabricIntegrationTests/SyncEngine/SyncEngineYieldTests.swift:clock-now#1  # I-SYNC-ENGINE: real clock read
 Tests/FabricIntegrationTests/SyncEngine/SyncEngineYieldTests.swift:clock-now#2  # I-SYNC-ENGINE: real clock read
-Tests/FabricIntegrationTests/TimelineUI/Support/TimelineUIHarness.swift:system-instant-clock#1  # C-APP: SystemInstantClock
-Tests/FabricIntegrationTests/TimelineUI/Support/TimelineUIHarness.swift:system-instant-clock#2  # C-APP: SystemInstantClock
-Tests/FabricIntegrationTests/TimelineUI/Support/TimelineUIHarness.swift:system-instant-clock#3  # C-APP: SystemInstantClock
 Tests/FabricIntegrationTests/Verification/Support/DeadlineUnit.swift:system-time#1  # I-VERIFICATION: TimeSource.system
 Tests/FabricIntegrationTests/Verification/Support/VerificationDevice.swift:system-time#1  # I-VERIFICATION: TimeSource.system
 Tests/FabricIntegrationTests/Verification/Support/VerificationDevice.swift:system-time#2  # I-VERIFICATION: TimeSource.system

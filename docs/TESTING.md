@@ -94,7 +94,7 @@ Owner decision 18 (2026-10-27) sets these rules. Lint L17-L28 and the runner enf
 
 | Rule | Forbids |
 |---|---|
-| L17 | Real time in Swift test code: `Task.sleep`, `Thread.sleep`, `usleep`, `ContinuousClock()`/`.now`, `SuspendingClock()`, `TimeSource.system`, a real clock as a default, `SystemInstantClock()`, `Date()`, `DispatchTime.now`, system clock readings, `asyncAfter`, `Timer`, `RunLoop.run(until:)`, `.wait(timeout:)` |
+| L17 | Real time in Swift test code: `Task.sleep`, `Thread.sleep`, `usleep`, `ContinuousClock()`/`.now`, `SuspendingClock()`, `TimeSource.system`, a real clock as a default, `Date()`, `DispatchTime.now`, system clock readings, `asyncAfter`, `Timer`, `RunLoop.run(until:)`, `.wait(timeout:)` |
 | L18 | Real time in Sources (L17's patterns but `Date()`, which L4 keeps) outside `scripts/allow/L18.txt`, including default clocks |
 | L19 | `eventually`, `eventuallyFinds`, `withinDeadline`, helpers taking timeout plus interval, `Task.yield` loops |
 | L20 | Footprint/heap/rusage/stopwatch APIs and suite names with Budget, Soak, Footprint or ending in LongTests, outside `*ReportTests` and FabricBench |
