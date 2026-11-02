@@ -11,16 +11,22 @@ struct RunnerTemporaryFolderTests {
     /// Every tool the run starts (in `all`: lint without L6, the build, the bin-path query, lint's L6 on the build's
     /// symbol graphs and the nine `swift test` calls)
     /// sees the same existing run folder inside the throwaway repository and inherits the run folder's lock, and the
-    /// folder is gone once the run ended.
+    /// folder is gone once the run ended. The selection arguments of each `swift test` call are exactly the ones
+    /// `--print-calls` prints for the run, so the selection tests that read the printed calls read what runs.
     @Test func runnerGivesEveryToolATemporaryFolderOfItsRunInsideTheRepositoryAndDeletesIt() async throws {
         // Arrange
         let repository = try await RunnerStandIns.make()
         let testTmp = Self.testTmp(of: repository)
+        let printed = try await RunnerCalls.printed("all", runner: repository.runner)
 
         // Act
         let result = try await Tooling.run(repository.runner, arguments: ["all"], environment: repository.environment)
         let calls = try repository.lines(of: repository.environmentLog).map { $0.split(separator: "\t").map(String.init) }
         let left = (try? FileManager.default.contentsOfDirectory(atPath: testTmp.path(percentEncoded: false))) ?? []
+        let selections = try repository.lines(of: repository.swiftLog).filter { $0.hasPrefix("test ") }.map { line in
+            let words = line.split(separator: " ").map(String.init)
+            return Array(words.drop { $0 != "--xunit-output" }.dropFirst(2))
+        }
 
         // Assert
         #expect(result.status == 0)
@@ -32,6 +38,8 @@ struct RunnerTemporaryFolderTests {
         #expect(runFolder.hasPrefix(testTmp.path(percentEncoded: false) + "run-"))
         #expect(calls.allSatisfy { $0.count == 5 && $0[1] == runFolder + "tmp" && $0[2] == runFolder + "test-scratch" })
         #expect(left == [".runs.lock"])
+        #expect(selections == printed.map(\.arguments))
+        #expect(printed.count == 9)
     }
 
     /// A runner killed with `SIGKILL` leaves its tools running with their temporary files in its folder, so the

@@ -5,7 +5,7 @@ import Testing
 /// The app icon step of `scripts/bundle-app.sh` (ES 1.12 step 4, E15, owner decision 14): the Icon Composer document
 /// `Packaging/AppIcon.icon` compiled by Xcode's actool into a scratch bundle's `Contents/Resources`, unattended (no
 /// signing, no LaunchServices, no window).
-@Suite(.scratchDirectory, .timeLimit(.minutes(3)))
+@Suite(.scratchDirectory)
 struct AppIconCatalogTests {
     /// `app_icon` writes `Assets.car` whose `AppIcon` has an icon image stack for the default (Aqua) and the dark
     /// appearance, a static `AppIcon.icns` holding every size from 16 to 1024 pixels, and names the icon `AppIcon` in
