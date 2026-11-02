@@ -28,13 +28,12 @@ struct BackupVersionAcquisitionTests {
     func ownerReadsTheBackupVersionAtAcquisitionOnManualRuntime(role: RuntimeRole) async throws {
         // Arrange
         let time = ManualTimeSource()
-        let unit = try await RuntimeUnit.make(
-            role: role, suspending: time.suspending, continuous: time.continuous)
+        let unit = try await RuntimeUnit.make(role: role, time: time.timeSource)
         let account = try await unit.signIn()
         try await unit.writeAsOwner(of: account.key) { txn throws(StoreFailure) in try txn.setLifecycle(.initialized) }
         let runtime = try unit.processRuntime()
         let recorder = OwnershipRecorder(runtime.coordinator, account: account.key)
-        let running = Task { await runtime.run() }
+        let running = time.activity.root("test.runtime") { await runtime.run() }
 
         // Act
         await recorder.waitForOwning()

@@ -143,17 +143,19 @@ final class SilentSignals: ProcessSignals {
 /// System events that never come.
 final class QuietSystemEvents: SystemEvents {
     /// The stream `events` returns, open until the source is released.
-    private let stream: AsyncStream<SystemEvent>
+    private let stream: TrackedStream<SystemEvent>
     /// Keeps `stream` open.
-    private let continuation: AsyncStream<SystemEvent>.Continuation
+    private let continuation: TrackedStream<SystemEvent>.Continuation
 
     /// A source with no events.
     init() {
-        (stream, continuation) = AsyncStream.makeStream(of: SystemEvent.self)
+        let pair = TrackedStream<SystemEvent>.makeStream()
+        stream = pair.stream
+        continuation = pair.continuation
     }
 
     /// No event ever arrives.
-    func events() -> AsyncStream<SystemEvent> {
+    func events() -> TrackedStream<SystemEvent> {
         stream
     }
 }

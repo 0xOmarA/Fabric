@@ -99,7 +99,7 @@ package actor AccountFeedRelay {
     }
 
     /// Republishes the owner's records until this process stops owning.
-    private func relayOwner(_ owner: OwnerFeed, until changes: AsyncStream<OwnershipChange>) async {
+    private func relayOwner(_ owner: OwnerFeed, until changes: TrackedStream<OwnershipChange>) async {
         let subscription = owner.feed.subscribeToEveryCommit()
         await catchUp()
         let account = account
@@ -128,7 +128,7 @@ package actor AccountFeedRelay {
     /// The watcher's signal subscription is taken first, then the store is read for the catch-up, and the watcher
     /// starts from the position the feed then carries, so a commit made by the new owner at any point of the switch
     /// is published.
-    private func watch(until changes: AsyncStream<OwnershipChange>) async {
+    private func watch(until changes: TrackedStream<OwnershipChange>) async {
         let wakeups = PresubscribedSignals(signals)
         await catchUp()
         guard case .seen(let baseline) = position else {
@@ -153,7 +153,7 @@ package actor AccountFeedRelay {
     }
 
     /// Returns when this process owns the account.
-    private func waitForOwnership(_ changes: AsyncStream<OwnershipChange>) async {
+    private func waitForOwnership(_ changes: TrackedStream<OwnershipChange>) async {
         if case .owning = await ownership.ownerFeed(of: account) {
             return
         }
@@ -240,7 +240,7 @@ nonisolated package enum FeedPosition: Sendable, Equatable {
 /// owner's writer feed. `OwnershipCoordinator` is the production source; tests script handovers.
 nonisolated package protocol OwnerFeedSource: Sendable {
     /// A fresh subscription to every account's ownership changes.
-    func stateChanges() -> AsyncStream<OwnershipChange>
+    func stateChanges() -> TrackedStream<OwnershipChange>
     /// `account`'s owner feed while this process owns it.
     func ownerFeed(of account: AccountKey) async -> OwnerFeedLookup
 }

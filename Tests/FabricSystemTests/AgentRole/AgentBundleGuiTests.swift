@@ -56,14 +56,16 @@ struct AgentBundleGuiTests {
     /// of nio traffic, the agent stays within the 40 MB budget, its heap holds no WebRTC, AVFoundation, AVKit,
     /// QuickLookUI, SwiftUI hosting, window or view object and no thread carries a WebRTC, media or Core Animation render
     /// name; the bundle's executable started with a malformed role argument exits with `EX_USAGE`, logs one fault and
-    /// shows no window.
+    /// shows no window. The bundle is signed `--debuggable` (CR-W12-88): `heap` reads only the readonly memory of a
+    /// hardened process without `get-task-allow`, and `AppOnlyState` fails a report that read nothing of the agent, so
+    /// an empty answer means the agent holds no such object.
     @Test func agentRoleOfTheSharedBinaryCreatesNoAppOnlyState() async throws {
         // Arrange
         let megabyte: Int64 = 1_024 * 1_024
         let malformed = ["--role agent", "--fabric-role agent", "--fabric-role=Agent"]
 
         // Act
-        let observed = try await BundledAgentScenario.with { context in
+        let observed = try await BundledAgentScenario.with(signing: .debuggable) { context in
             let peer = try await context.scenario.peer("traffic")
             let room = try await context.scenario.sharedRoom(context.account, with: peer, encryption: .encrypted)
             let pid = try await context.root.waitForPhase(.running, build: context.bundle.build)
@@ -143,7 +145,7 @@ struct AgentBundleGuiTests {
                 registration: launchd, preferences: try await DevicePreferences.open(paths, profile: .host, signals: LocalOnlySignals()),
                 accounts: try await AccountRegistry.open(paths, writer: .app, profile: .host, signals: LocalOnlySignals(), modules: try .registryWithDevicePreference),
                 agentStatus: try await AgentStatusStore.open(paths, profile: .host), probe: BundleProbe(app: newer.app),
-                own: RegistrationStamp(build: newer.build, path: BundlePath(newer.app)), awake: SuspendingClock())
+                own: RegistrationStamp(build: newer.build, path: BundlePath(newer.app)), time: TimeSource(continuous: ContinuousClock(), suspending: SuspendingClock()))
             let state = try await registrar.reconcile()
             let oldAliveAfterReplacement = kill(oldPid, 0) == 0
             appLock.release()

@@ -149,7 +149,7 @@ final class OwnershipLog: Sendable {
     private let reader: Task<Void, Never>
 
     /// A log reading `changes`.
-    init(_ changes: AsyncStream<OwnershipChange>) {
+    init(_ changes: TrackedStream<OwnershipChange>) {
         let entries = entries
         reader = Task {
             for await change in changes {

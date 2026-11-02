@@ -48,7 +48,7 @@ package actor HealthNoticer {
     /// Whether a pass runs.
     private var passing = PassTurn.idle
     /// Passes waiting for the running one, oldest first.
-    private var passWaiters: [CheckedContinuation<Void, Never>] = []
+    private var passWaiters: [TrackedResumer<Void, Never>] = []
 
     /// A noticer reconciling through `notices` from `inputs`.
     package init(notices: HealthNotices, inputs: HealthNoticerInputs) {
@@ -63,21 +63,21 @@ package actor HealthNoticer {
 
     /// Reconciles until the calling task is cancelled, re-running on every trigger; `ownership` is the coordinator's
     /// state changes.
-    package func run(ownership: AsyncStream<OwnershipChange>) async {
+    package func run(ownership: TrackedStream<OwnershipChange>) async {
         let triggers = triggers
         let healthChanges = inputs.board.changes()
-        await withTaskGroup(of: Void.self) { group in
-            group.addTask {
+        await withTrackedTaskGroup(in: inputs.time.activity, of: Void.self) { group in
+            group.addTask("healthNoticer.health") {
                 for await _ in healthChanges {
                     triggers.notify()
                 }
             }
-            group.addTask {
+            group.addTask("healthNoticer.ownership") {
                 for await _ in ownership {
                     triggers.notify()
                 }
             }
-            group.addTask { [self] in await self.watchApp() }
+            group.addTask("healthNoticer.app") { [self] in await self.watchApp() }
             await reconcileUntilCancelled()
             group.cancelAll()
         }
@@ -126,7 +126,7 @@ package actor HealthNoticer {
             passing = .running
             return
         }
-        await withCheckedContinuation { passWaiters.append($0) }
+        await TrackedContinuation.wait { (resumer: TrackedResumer<Void, Never>) in passWaiters.append(resumer) }
     }
 
     /// Hands the turn to the next waiting pass, or ends it.
@@ -135,7 +135,7 @@ package actor HealthNoticer {
             passing = .idle
             return
         }
-        passWaiters.removeFirst().resume()
+        passWaiters.removeFirst().resume(returning: ())
     }
 
     /// Runs a pass per trigger until cancelled; after a pass that could not finish, also retries after
@@ -145,14 +145,10 @@ package actor HealthNoticer {
         let triggers = triggers
         while !Task.isCancelled {
             let generation = triggers.generation
-            let complete = await pass().isComplete
-            await withTaskGroup(of: Void.self) { group in
-                group.addTask { await triggers.wait(since: generation) }
-                if !complete {
-                    group.addTask { try? await awake.sleep(for: Self.retryAfter) }
-                }
-                await group.next()
-                group.cancelAll()
+            if await pass().isComplete {
+                await triggers.wait(since: generation)
+            } else {
+                _ = await awake.wait(for: Self.retryAfter, or: triggers, since: generation)
             }
         }
     }
@@ -165,7 +161,7 @@ package actor HealthNoticer {
         while !Task.isCancelled {
             let generation = appSeen.generation
             if case .running = RoleLock.isAppRunning(paths) {
-                switch await AbandonableWork.run({ await RoleLock.waitForAppToQuit(paths) }, disposingLate: { _ in }) {
+                switch await AbandonableWork.run("healthNoticer.appQuit", { await RoleLock.waitForAppToQuit(paths) }, disposingLate: { _ in }) {
                 case .finished: triggers.notify()
                 case .abandoned: return
                 }

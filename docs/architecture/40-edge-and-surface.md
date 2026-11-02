@@ -2429,9 +2429,11 @@ section advises.
   (E1). The loader maps the framework in both roles of the executable; only
   the UI role's composition root ever constructs a factory (1.1).
 - `scripts/bundle.sh` copies `WebRTC.framework` into `Contents/Frameworks` and
-  signs it before the app (1.12). No hardened runtime, so library validation
-  does not reject the re-signed framework and no entitlement is needed for the
-  camera and microphone; the `Info.plist` usage strings are required (1.12).
+  signs it before the app (1.12) with the app's identity. The app runs with the
+  hardened runtime (backbone 1.4, CR-W12-88): library validation admits the
+  re-signed framework because it carries the app's Team ID (AA-P5), and the
+  camera, microphone and location need the entitlements of
+  `Packaging/Fabric.entitlements` besides the `Info.plist` usage strings (1.12).
 
 #### 1.6.3 Call state projection (both roles)
 
@@ -4295,7 +4297,8 @@ permission.
    check (lint L15) and the agent-role closure check (backbone G3) have already
    run in the build.
 7. Sign inside out: `WebRTC.framework`, then the app (`codesign --force --sign
-   <sha1 from Identity.plist> --identifier <bundle id> --timestamp=none`), no hardened runtime (backbone 1.4). The
+   <sha1 from Identity.plist> --identifier <bundle id> --timestamp=none`), the app with `--options runtime
+   --entitlements Packaging/Fabric.entitlements` (backbone 1.4, CR-W12-88). The
    identity is the owner's Apple Development certificate (Personal Team,
    issued through Xcode, private key in the login keychain), named by its SHA-1
    in `Packaging/Identity.plist` and checked against `security find-identity
@@ -4307,7 +4310,12 @@ permission.
 8. ES: check `codesign --verify --deep --strict`; `codesign -dr -` must contain
    `identifier "<bundle id>"` and `anchor apple generic` and no `cdhash`
    (the stable designated requirement every Keychain ACL and the notification
-   permission depend on, EI K11), otherwise the script fails; the production
+   permission depend on, EI K11), otherwise the script fails; an identity-signed
+   app carries the `runtime` flag and exactly the entitlements of
+   `Packaging/Fabric.entitlements` (plus `get-task-allow` for a `gui`-suite
+   bundle built `--debuggable` for BB-A28, the only bundle that may carry it),
+   and an ad-hoc unit-test bundle's app carries no `runtime` flag (CR-W12-88);
+   the production
    `Info.plist` contains no `OSLogPreferences`; `--audit` builds a separate
    `build/FabricAudit.app` with `OSLogPreferences` (debug and private data
    persisted) for the secrets audit only. The audit bundle has its own bundle
@@ -4658,7 +4666,7 @@ that peer (any but `status`) starts the next sync.
 | Peer | Process | Built from | Commands (ES-owned modules; other owners add `ext_<owner>_*.py`) |
 |------|---------|-----------|------------------------------------------------------------------|
 | nio | `Tests/Peers/nio/peer.py`, hosted by `Tests/Peers/nio/peer_host.py` | matrix-nio 0.26 (vodozemac crypto) | login (users registered by the harness with raw UIA, because nio's `register_with_token` fails on tuwunel), `sync_once` followed by key upload, query and claim (nio's plain sync does none of them), create and join rooms, send text, HTML, encrypted and plain media (with info fields, including the malformed corpus of C93), reactions, edits, redactions, replies with and without legacy fallbacks, display-name changes, `m.call.*` events with arbitrary content (version variants), raw events from a corpus file |
-| aiortc call peer | `Tests/Peers/calls/call_peer.py` | aiortc 1.15 + matrix-nio | a complete independent 1:1 caller and callee: signalling through nio (`m.call.invite`, `answer`, `candidates`, `select_answer`, `reject`, `hangup`, `negotiate`), media through aiortc (440 Hz tone, video frames carrying a frame counter), `expect_video_frames(n)` decoding the counter, `stats`, `glare_invite(at:)`; renegotiation (CR-W14-50): received negotiate offers answered unless expired, `negotiate` sending its own offer (hold `direction`, `add_video`, ICE restart) only in calls it placed (aiortc's later offers keep its own first offer's RTP header extension IDs, so in a call it answered they would reassign Fabric's, which WebRTC refuses), `state` reporting `negotiations_answered` and `remote_directions`, and `configure(describe_streams:)` adding `sdp_stream_metadata` for its `a=msid` streams |
+| aiortc call peer | `Tests/Peers/calls/call_peer.py` | aiortc 1.15 + matrix-nio | a complete independent 1:1 caller and callee: signalling through nio (`m.call.invite`, `answer`, `candidates`, `select_answer`, `reject`, `hangup`, `negotiate`), media through aiortc (440 Hz tone, video frames carrying a frame counter), `expect_video_frames(n)` decoding the counter, `stats`, `glare_invite(at:)`; renegotiation (CR-W14-50): received negotiate offers answered unless expired, `negotiate` sending its own offer (hold `direction`, `add_video`, ICE restart) only in calls it placed (aiortc's later offers keep its own first offer's RTP header extension IDs, so in a call it answered they would reassign Fabric's, which WebRTC refuses), `state` reporting `negotiations_answered` and `remote_directions`, and `configure(describe_streams:)` adding `sdp_stream_metadata` for its `a=msid` streams; an `audio_heard` event once a call received 50 audio frames (CR-W12-88) |
 | vodozemac oracle | `Tests/Peers/vodozemac/oracle.py` | vodozemac 0.10, pycryptodome | EI-owned; ES uses `attachment_encrypt` and `attachment_decrypt` (AES-CTR plus SHA-256 per spec) for the encrypted-media checks |
 
 #### 1.13.3 Fault proxy
@@ -5463,8 +5471,9 @@ from the specification (weaker oracle).
 | ES-S3 | `Info.plist` keys of 1.12 present; no `OSLogPreferences` in the production bundle; icon present; `codesign --verify --deep --strict` passes; the designated requirement contains `anchor apple generic` and the bundle identifier and no `cdhash`; no nested bundle exists |
 | ES-S4 | `app.*` benchmarks (ES-B1 to ES-B6, ES-B11, ES-B13, ES-B14) within budget |
 | ES-S5 | `calls-mic`: a voice call to the aiortc peer with the microphone granted delivers audio energy to aiortc |
-| ES-S6 | PN-P7 `headlessRoleFootprintStaysSmall` and BB-A28 run on the `gui` bundle: `Contents/MacOS/Fabric` with the agent-role argument (started by `launchctl` on a scratch label, as the real job does) against tuwunel stays under 25 MB idle and 40 MB after a 10,000-event catch-up, the dirty memory attributed to WebRTC and the UI frameworks stays under 3 MB (1.1, 1.12.1); ES adds that `NSApp.windows` is empty and the activation policy reads `.prohibited` |
+| ES-S6 | PN-P7 `headlessRoleFootprintStaysSmall` and BB-A28 run on the `gui` bundle: `Contents/MacOS/Fabric` with the agent-role argument (started by `launchctl` on a scratch label, as the real job does) against tuwunel stays under 25 MB idle and 40 MB after a 10,000-event catch-up, the dirty memory attributed to WebRTC and the UI frameworks stays under 3 MB (1.1, 1.12.1); ES adds that `NSApp.windows` is empty and the activation policy reads `.prohibited`. PN-P7 runs on the production signature (`footprint` reads a hardened process); BB-A28 runs on a `gui` bundle signed `bundle.sh --debuggable`, the hardened runtime plus `get-task-allow`, because `heap` reads only the readonly memory of a hardened process without it, and its `heap` and `sample` readings fail unless the tool read the agent (CR-W12-88) |
 | ES-S7 | Optional `gui-automation`: the UI-test bundle drives the real app: sign-in sheet, a mouse-selected room whose list keeps reordering (`mouseSelectedRoomKeepsListUnfrozenAndReorders` end to end), verification sheet, health banners, and `swiftUIFormsPassAccessibilityAudit` (1.10.1) over every SwiftUI form, the forms wave 14 redesigned included (DESIGN.md 5.4 and 5.5: their accessibility tree is empty in process, so the `design` suite's audits cannot reach them; CR-W14-14) |
+| ES-S8 | `bundledAppIsHardenedAndCallsStillWork` (PLAN W12.9, CR-W12-88): the bundle's executable carries the hardened runtime and exactly the entitlements of `Packaging/Fabric.entitlements`; `Fabric --self-test webrtc` passes with `DYLD_INSERT_LIBRARIES` set and the library never loads; `Fabric --self-test media` decodes the bundled ring sound and plays it in a player until the item is ready and the player's time control reads playing; the voice call of ES-S5 connects and the peer hears Fabric's audio |
 
 ### 4.4 Fault-injection tests
 
