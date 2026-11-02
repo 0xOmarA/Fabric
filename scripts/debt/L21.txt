@@ -234,7 +234,6 @@ Tests/FabricIntegrationTests/SyncEngine/SyncEngineIslandTests.swift:heldSyncPerm
 Tests/FabricIntegrationTests/SyncEngine/SyncEngineKeyDeliveryTests.swift:fourHundredEventsUnlockedByOneResponseDecryptAtMostTwoHundredInline  # I-SYNC-ENGINE: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/SyncEngine/SyncEngineKeyDeliveryTests.swift:lateKeyReordersAndHighlightsWithoutAnotherMessage  # I-SYNC-ENGINE: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/SyncEngine/SyncEngineKeyDeliveryTests.swift:roomsBeforeHeadBodyAppliesHeadFirst  # I-SYNC-ENGINE: per-test time limit; the watchdog is the hang guard
-Tests/FabricIntegrationTests/SyncEngine/SyncEngineRecoveryTests.swift:spillDirectoryHoldsOneFilePerReaderAcrossFiftyEngineCrashes  # I-SYNC-ENGINE: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/SyncEngine/SyncEngineStreamTests.swift:fiftyRestartsAlwaysCarrySince  # I-SYNC-ENGINE: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/SyncEngine/SyncEngineStreamTests.swift:skeletonInitializesAndIncrementalsFollowServerOrder  # I-SYNC-ENGINE: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/SyncEngine/SyncEngineThreadTests.swift:fortyInterleavedRepliesOnceInOrder  # I-SYNC-ENGINE: per-test time limit; the watchdog is the hang guard

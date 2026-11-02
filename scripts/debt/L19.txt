@@ -157,7 +157,6 @@ Tests/FabricIntegrationTests/SyncEngine/SyncEngineIntegrityTests.swift:eventuall
 Tests/FabricIntegrationTests/SyncEngine/SyncEngineIslandTests.swift:eventually#1  # I-SYNC-ENGINE: eventually poll
 Tests/FabricIntegrationTests/SyncEngine/SyncEngineIslandTests.swift:eventually#2  # I-SYNC-ENGINE: eventually poll
 Tests/FabricIntegrationTests/SyncEngine/SyncEngineKeyDeliveryTests.swift:eventually#1  # I-SYNC-ENGINE: eventually poll
-Tests/FabricIntegrationTests/SyncEngine/SyncEngineRecoveryTests.swift:eventually#1  # I-SYNC-ENGINE: eventually poll
 Tests/FabricIntegrationTests/SyncEngine/SyncEngineYieldTests.swift:eventually#1  # I-SYNC-ENGINE: eventually poll
 Tests/FabricIntegrationTests/SyncEngine/SyncEngineYieldTests.swift:eventually#2  # I-SYNC-ENGINE: eventually poll
 Tests/FabricIntegrationTests/SyncEngine/SyncEngineYieldTests.swift:eventually#3  # I-SYNC-ENGINE: eventually poll
