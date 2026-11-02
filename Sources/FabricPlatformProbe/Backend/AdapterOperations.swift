@@ -34,7 +34,7 @@ struct AdapterOperations: ProbeOperations {
         presenter = try UserNotificationPresenter()
         registration = ServiceManagementRegistration(bundleIdentifier: bundleIdentifier)
         processes = RunningProcessProbe()
-        launcher = ApplicationLauncher()
+        launcher = ApplicationLauncher(time: .system)
         signals = DistributedProcessSignals(namespace: bundleIdentifier)
     }
 

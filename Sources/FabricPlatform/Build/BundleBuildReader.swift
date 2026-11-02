@@ -1,3 +1,4 @@
+package import FabricCore
 package import FabricNotify
 package import Foundation
 
@@ -7,7 +8,7 @@ package import Foundation
 ///
 /// The running build comes from the bundle's loaded info dictionary (`object(forInfoDictionaryKey:)`), which keeps
 /// the values of the launch; the disk build decodes `Contents/Info.plist` from disk with `PropertyListDecoder` at each
-/// call, so an update installed in place since the launch reads as a different build. `diskChanges()` watches that
+/// call, so an update installed in place since the launch reads as a different build. `diskChanges(time:)` watches that
 /// file, so the old agent notices an update without waiting for its safety pass (PN 1.4).
 ///
 /// ```swift
@@ -59,9 +60,9 @@ package struct BundleBuildReader: Sendable {
     }
 
     /// A stream that yields each time the bundle's `Info.plist` on disk changes, is replaced or reappears, until
-    /// the stream ends (`InfoPlistWatch`).
-    package func diskChanges() -> AsyncStream<DiskBuildChange> {
-        InfoPlistWatch.stream(file: infoPlist)
+    /// the stream ends (`InfoPlistWatch`); a missing file is looked for on the continuous clock of `time`.
+    package func diskChanges(time: TimeSource) -> TrackedStream<DiskBuildChange> {
+        InfoPlistWatch.stream(file: infoPlist, time: time)
     }
 
     /// `Contents/Info.plist` of the bundle.

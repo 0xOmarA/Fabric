@@ -13,7 +13,7 @@ internal import FabricStrings
 /// exactly one announcement and no announcement follows another within the limit.
 ///
 /// ```swift
-/// let announcer = NewMessageAnnouncer(clock: SystemInstantClock(), screenReader: SystemScreenReaderStatus(), poster: poster)
+/// let announcer = NewMessageAnnouncer(clock: TimeSourceInstantClock(time), screenReader: SystemScreenReaderStatus(), poster: poster)
 /// announcer.messagesArrived([NewMessage(sender: .named(alice))], from: tableView)
 /// ```
 package final class NewMessageAnnouncer {

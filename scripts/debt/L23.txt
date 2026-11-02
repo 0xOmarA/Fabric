@@ -4,35 +4,6 @@
 # it external (ExternalWait), or moves it to scripts/allow/L23.txt with a reason. `scripts/lint.sh --debt-owner
 # <OWNER>` lists a package's entries; `scripts/lint.sh --gate` refuses any entry develop does not have, so the list
 # only shrinks. Converting a site leaves the highest number of its kind in that file stale: delete that line.
-Sources/FabricAppRole/Accounts/AccountFeedRelay.swift:task-group#1  # C-APP: raw task group
-Sources/FabricAppRole/Accounts/AccountFeedRelay.swift:task-group#2  # C-APP: raw task group
-Sources/FabricAppRole/Accounts/AccountFeedRelay.swift:task-group#3  # C-APP: raw task group
-Sources/FabricAppRole/Accounts/AccountMedia.swift:task-group#1  # C-APP: raw task group
-Sources/FabricAppRole/Accounts/DeferredAccounts.swift:continuation#1  # C-APP: raw continuation
-Sources/FabricAppRole/AppDelegate.swift:async-stream#1  # C-APP: plain AsyncStream
-Sources/FabricAppRole/AppDelegate.swift:async-stream#2  # C-APP: plain AsyncStream
-Sources/FabricAppRole/AppRole.swift:task-group#1  # C-APP: raw task group
-Sources/FabricAppRole/Calls/AccountCalls.swift:task-group#1  # C-APP: raw task group
-Sources/FabricAppRole/Calls/RoomCallSignals.swift:async-stream#1  # C-APP: plain AsyncStream
-Sources/FabricAppRole/Calls/RoomCallSignals.swift:async-stream#2  # C-APP: plain AsyncStream
-Sources/FabricAppRole/Calls/RoomCallSignals.swift:task-group#1  # C-APP: raw task group
-Sources/FabricAppRole/Calls/RoomCallSignals.swift:async-stream#3  # C-APP: plain AsyncStream
-Sources/FabricAppRole/Composition/AppComposition.swift:async-stream#1  # C-APP: plain AsyncStream
-Sources/FabricAppRole/Composition/AppComposition.swift:async-stream#2  # C-APP: plain AsyncStream
-Sources/FabricAppRole/Composition/AppComposition.swift:continuation#1  # C-APP: raw continuation
-Sources/FabricAppRole/Composition/AppComposition.swift:task-group#1  # C-APP: raw task group
-Sources/FabricAppRole/Composition/AppComposition.swift:task-group#2  # C-APP: raw task group
-Sources/FabricAppRole/Composition/QuitConfirmation.swift:continuation#1  # C-APP: raw continuation
-Sources/FabricAppRole/Launch/PerfScenarioDriver.swift:task-group#1  # C-APP: raw task group
-Sources/FabricAppRole/Launch/PerfScenarioDriver.swift:continuation#1  # C-APP: raw continuation
-Sources/FabricAppRole/Launch/PerfScenarioDriver.swift:continuation#2  # C-APP: raw continuation
-Sources/FabricAppRole/Launch/PerfScenarioDriver.swift:continuation#3  # C-APP: raw continuation
-Sources/FabricAppRole/Settings/AccountSettings.swift:async-stream#1  # C-APP: plain AsyncStream
-Sources/FabricAppRole/Settings/AccountSettings.swift:async-stream#2  # C-APP: plain AsyncStream
-Sources/FabricAppRole/Settings/AgentStatusBoard.swift:async-stream#1  # C-APP: plain AsyncStream
-Sources/FabricAppRole/Settings/AgentStatusBoard.swift:async-stream#2  # C-APP: plain AsyncStream
-Sources/FabricAppRole/Window/ComposingCommands.swift:async-stream#1  # C-APP: plain AsyncStream
-Sources/FabricAppRole/Window/Forms/RoomFormBackends.swift:task-group#1  # C-APP: raw task group
 Sources/FabricHost/AgentAccess/Listener/HostAccessListener.swift:async-stream#1  # H-CLOCK: plain AsyncStream
 Sources/FabricHost/AgentAccess/Listener/HostAccessListener.swift:async-stream#2  # H-CLOCK: plain AsyncStream
 Sources/FabricHost/AgentAccess/Listener/HostAccessListener.swift:async-stream#3  # H-CLOCK: plain AsyncStream
@@ -63,37 +34,3 @@ Sources/FabricHost/Launch/HostProcess.swift:task-group#2  # H-CLOCK: raw task gr
 Sources/FabricHost/Launch/HostProcess.swift:async-stream#1  # H-CLOCK: plain AsyncStream
 Sources/FabricHost/Launch/HostProcess.swift:callback#1  # H-CLOCK: system callback outside ExternalWait
 Sources/FabricHost/Launch/HostStanding.swift:task-group#1  # H-CLOCK: raw task group
-Sources/FabricPlatform/AgentAccess/XPCAccessListener.swift:async-stream#1  # C-APP: plain AsyncStream
-Sources/FabricPlatform/AgentAccess/XPCAccessListener.swift:async-stream#2  # C-APP: plain AsyncStream
-Sources/FabricPlatform/AgentAccess/XPCAccessListener.swift:async-stream#3  # C-APP: plain AsyncStream
-Sources/FabricPlatform/AgentAccess/XPCAccessListener.swift:async-stream#4  # C-APP: plain AsyncStream
-Sources/FabricPlatform/AgentAccess/XPCAccessListener.swift:async-stream#5  # C-APP: plain AsyncStream
-Sources/FabricPlatform/AgentAccess/XPCAccessListener.swift:callback#1  # C-APP: system callback outside ExternalWait
-Sources/FabricPlatform/Build/BundleBuildReader.swift:async-stream#1  # C-APP: plain AsyncStream
-Sources/FabricPlatform/Build/InfoPlistWatch.swift:async-stream#1  # C-APP: plain AsyncStream
-Sources/FabricPlatform/Build/InfoPlistWatch.swift:async-stream#2  # C-APP: plain AsyncStream
-Sources/FabricPlatform/Build/InfoPlistWatch.swift:callback#1  # C-APP: system callback outside ExternalWait
-Sources/FabricPlatform/Build/InfoPlistWatch.swift:callback#2  # C-APP: system callback outside ExternalWait
-Sources/FabricPlatform/Build/InfoPlistWatch.swift:callback#3  # C-APP: system callback outside ExternalWait
-Sources/FabricPlatform/Events/WorkspaceSystemEvents.swift:callback#1  # C-APP: system callback outside ExternalWait
-Sources/FabricPlatform/Events/WorkspaceSystemEvents.swift:callback#2  # C-APP: system callback outside ExternalWait
-Sources/FabricPlatform/Launch/ApplicationLauncher.swift:callback#1  # C-APP: system callback outside ExternalWait
-Sources/FabricPlatform/Launch/ApplicationLauncher.swift:callback#2  # C-APP: system callback outside ExternalWait
-Sources/FabricPlatform/Launch/ApplicationLauncher.swift:callback#3  # C-APP: system callback outside ExternalWait
-Sources/FabricPlatform/Signals/DistributedProcessSignals.swift:callback#1  # C-APP: system callback outside ExternalWait
-Sources/FabricPlatformProbe/Backend/PlatformCallOperations.swift:continuation#1  # C-APP: raw continuation
-Sources/FabricPlatformProbe/Backend/PlatformCallOperations.swift:continuation#2  # C-APP: raw continuation
-Sources/FabricPlatformProbe/Backend/PlatformCallOperations.swift:continuation#3  # C-APP: raw continuation
-Sources/FabricPlatformProbe/Backend/PlatformCallOperations.swift:continuation#4  # C-APP: raw continuation
-Sources/FabricPlatformProbe/Backend/PlatformCallOperations.swift:continuation#5  # C-APP: raw continuation
-Sources/FabricPlatformProbe/Backend/PlatformCallOperations.swift:continuation#6  # C-APP: raw continuation
-Sources/FabricPlatformProbe/Backend/PlatformCallOperations.swift:async-stream#1  # C-APP: plain AsyncStream
-Sources/FabricPlatformProbe/Commands/ProbeChannel.swift:callback#1  # C-APP: system callback outside ExternalWait
-Sources/FabricPlatformProbe/Launch/ProbeProcess.swift:task-group#1  # C-APP: raw task group
-Sources/FabricPlatformProbe/Probes/ActivationProbe.swift:callback#1  # C-APP: system callback outside ExternalWait
-Sources/FabricPlatformProbe/Probes/ActivationProbe.swift:callback#2  # C-APP: system callback outside ExternalWait
-Sources/FabricPlatformProbe/Probes/ActivationProbe.swift:callback#3  # C-APP: system callback outside ExternalWait
-Sources/FabricPlatformProbe/Roles/ProbeRunLoop.swift:async-stream#1  # C-APP: plain AsyncStream
-Sources/FabricPlatformProbe/Roles/ProbeRunLoop.swift:async-stream#2  # C-APP: plain AsyncStream
-Sources/FabricPlatformProbe/Roles/ProbeRunLoop.swift:task-group#1  # C-APP: raw task group
-Sources/FabricPlatformProbe/Roles/ProbeRunLoop.swift:task-group#2  # C-APP: raw task group

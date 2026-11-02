@@ -76,7 +76,7 @@ enum AgentMain {
             Log.launch.fault("the headless role could not be composed: \(String(describing: error), privacy: .public)")
             return EX_CONFIG
         }
-        let relay = ActivationRelay(store: process.agentStore, signals: process.signals, launcher: ApplicationLauncher(), awake: options.time.suspending)
+        let relay = ActivationRelay(store: process.agentStore, signals: process.signals, launcher: ApplicationLauncher(time: options.time), awake: options.time.suspending)
         let router = NotificationResponseRouter(
             routing: .headless(relay), resolver: StoreDestinationResolver(readers: runtimes.accounts), submitters: runtimes.accounts)
         await process.presenter.registerCategories(vocabulary: .base)
@@ -87,7 +87,7 @@ enum AgentMain {
             group.addTask("agent.activations") { await forwardActivations(activations, to: relay); return nil }
             group.addTask("agent.platformSignals") { await forwardSignals(process.platformSignals.incoming(), to: events); return nil }
             group.addTask("agent.signals") { await forwardSignals(process.signals.incoming(), to: events); return nil }
-            group.addTask("agent.diskWatch") { await process.builds.forwardChanges(to: events); return nil }
+            group.addTask("agent.diskWatch") { await forwardDiskChanges(process.builds.changes(), to: events); return nil }
             group.addTask("agent.lifecycle") { await lifecycle.run(events.events) }
             while let finished = await group.next() {
                 if let exit = finished {
@@ -111,6 +111,13 @@ enum AgentMain {
                 .logExportRequested:
                 break
             }
+        }
+    }
+
+    /// Checks the disk build on every change of the bundle's `Info.plist`.
+    private static func forwardDiskChanges(_ changes: TrackedStream<DiskBuildChange>, to events: AgentEventFeed) async {
+        for await _ in changes {
+            events.send(.diskChanged)
         }
     }
 

@@ -47,7 +47,7 @@ package struct AgentProcess: Sendable {
     package static func compose(options: AgentLaunchOptions, bundle: Bundle) async throws(AgentCompositionFailure) -> AgentProcess {
         let builds: BundleBuilds
         do {
-            builds = try BundleBuilds(reader: BundleBuildReader(bundle: bundle))
+            builds = try BundleBuilds(reader: BundleBuildReader(bundle: bundle), time: options.time)
         } catch {
             throw .notAnAssembledBundle(error)
         }

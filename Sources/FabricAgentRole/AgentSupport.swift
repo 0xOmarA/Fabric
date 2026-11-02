@@ -60,11 +60,14 @@ package struct BundleBuilds: AgentBuildSource {
     private let reader: BundleBuildReader
     /// The build loaded at launch.
     package let running: BuildStamp
+    /// The role's clocks, which the watch looks for a missing `Info.plist` on.
+    private let time: TimeSource
 
-    /// The builds of the bundle `reader` reads; fails when the running bundle has no `FabricBuildID` (a process outside
-    /// an assembled bundle, which never runs the agent role).
-    package init(reader: BundleBuildReader) throws(BuildReadError) {
+    /// The builds of the bundle `reader` reads, its watch retrying on `time`; fails when the running bundle has no
+    /// `FabricBuildID` (a process outside an assembled bundle, which never runs the agent role).
+    package init(reader: BundleBuildReader, time: TimeSource) throws(BuildReadError) {
         self.reader = reader
+        self.time = time
         running = try reader.runningBuild()
     }
 
@@ -77,15 +80,8 @@ package struct BundleBuilds: AgentBuildSource {
         }
     }
 
-    /// Sends `diskChanged` to `events` on every change of the bundle's `Info.plist` on disk, until the watch ends.
-    ///
-    /// The platform's vnode watch (FabricPlatform's `BundleBuildReader`) delivers a plain stream, so this is the one
-    /// untracked wait of the role (lint L23, allowlisted): it runs only as a child of the bundled role's main task
-    /// (`AgentMain`) on the system clocks, never under a manual clock, and it only feeds the tracked event feed.
-    package func forwardChanges(to events: AgentEventFeed) async {
-        let changes: AsyncStream<DiskBuildChange> = reader.diskChanges()
-        for await _ in changes {
-            events.send(.diskChanged)
-        }
+    /// Every change of the bundle's `Info.plist` on disk; a missing file is looked for on the role's clocks.
+    package func changes() -> TrackedStream<DiskBuildChange> {
+        reader.diskChanges(time: time)
     }
 }
