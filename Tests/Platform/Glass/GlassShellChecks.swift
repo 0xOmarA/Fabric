@@ -343,10 +343,13 @@ struct GlassProbeShell {
     func record(_ what: String, matching predicate: @escaping (ProbeRecord) -> Bool) async throws(PlatformCheckError) -> ProbeRecord {
         let bundle = self.bundle
         let found = try await SignalWait.until(bundle.results, orExitOf: pid) { () throws(PlatformCheckError) in
-            try bundle.records().first(where: predicate)
+            try bundle.records().first { predicate($0) || $0.kind == .glassShellLocked }
         }
         guard let found else {
             throw .processFailed("the glass shell (pid \(pid)) exited before \(what)")
+        }
+        guard found.kind != .glassShellLocked else {
+            throw .driverFailed("screen locked while waiting for \(what): the glass check stops; unlock the Mac and run it again")
         }
         return found
     }

@@ -38,9 +38,25 @@ struct GlassShellRole {
         shell.onFirstVisible = { values in
             recorder.record(.glassShellShown, values: values)
         }
+        let locks = DistributedListener(name: Notification.Name("com.apple.screenIsLocked")) { _ in
+            recorder.record(.glassShellLocked)
+        }
+        if ShellScreen.isLocked {
+            recorder.record(.glassShellLocked)
+        }
         shell.show()
         application.activate()
-        await ProbeRunLoop.run(application, performing: ProbeJobs(), keepingAlive: [shell, commands])
+        await ProbeRunLoop.run(application, performing: ProbeJobs(), keepingAlive: [shell, commands, locks])
+    }
+}
+
+/// Whether the login session's screen is locked now, from the window server's session dictionary (as the test
+/// driver's `ScreenLockCheck` reads it).
+enum ShellScreen {
+    /// True while `CGSSessionScreenIsLocked` is set.
+    static var isLocked: Bool {
+        let session = CGSessionCopyCurrentDictionary() as? [String: Any]
+        return (session?["CGSSessionScreenIsLocked"] as? Bool) == true || (session?["CGSSessionScreenIsLocked"] as? Int) == 1
     }
 }
 

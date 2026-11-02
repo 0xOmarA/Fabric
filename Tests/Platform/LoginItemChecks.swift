@@ -144,7 +144,7 @@ enum FinderOpen: String, Encodable {
         case .reopened: .reopenedHeadless
         case .launched: .startedInterface
         case nil, .commandResult, .commandRefused, .notificationResponse, .activatorYielded, .activated, .oneShotResult, .signalReceived,
-            .glassShellShown, .glassShellChanged:
+            .glassShellShown, .glassShellChanged, .glassShellLocked:
             .nothingReached
         }
     }

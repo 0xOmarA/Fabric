@@ -81,6 +81,9 @@ enum ProbeRecordKind: String, Codable, Equatable {
     case glassShellShown
     /// The glass probe shell performed a command; the facts after it.
     case glassShellChanged
+    /// The glass probe shell saw the screen locked (at its start, or `com.apple.screenIsLocked` later): its window
+    /// cannot show, so the check stops at once instead of waiting for a record that cannot come (W14.16).
+    case glassShellLocked
 }
 
 /// The role a probe process plays.
