@@ -33,7 +33,7 @@ struct CrashMatrixTests {
 
     /// With its state under the root, the same scenario gets the same boundaries and the same cases, killed once and
     /// twice, from two runs of the operation: the second images the root at every boundary instead of a run killed at
-    /// each, and boundaries with equal images (no write between them) share one successor. Nine recoveries: the
+    /// each, and boundaries with nothing written between them share one image and one successor. Nine recoveries: the
     /// uninterrupted one; one per distinct image (the bump, before the first commit, after it until the second, after
     /// the second); and one per distinct image those successors took at their first boundary of the same names (the
     /// bump, before the first commit, before and after the one commit the successor of the first commit makes). The

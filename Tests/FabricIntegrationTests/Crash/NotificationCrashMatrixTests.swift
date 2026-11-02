@@ -13,32 +13,34 @@ import Testing
 /// each message exactly once.
 @Suite(.scratchDirectory)
 struct NotificationCrashMatrixTests {
-    /// An owner applies response A (ten messages in four rooms and the account's receipt at an earlier, delivered
-    /// message) in two segments, runs a regular pass, applies response B (ten more) and yields with its last pass,
-    /// called directly. Killed at every sync point, every store commit, every `notify.*` point of the passes
-    /// (`afterDecisionBeforeAdd`, `afterRemoveBeforePassEnd`, `afterAddBeforeRecord(k)`, `midLastPass`) and after
-    /// every add the center recorded (`center.afterAdd`), and again at the successor's first boundary of the same name,
-    /// the last successor leaves each of the twenty messages with one candidate and one add, delivered, its presented
-    /// row recorded at its revision (a row a killed owner added unrecorded is recorded without a second add), no row
-    /// pending, and the earlier notification removed, its row withdrawn and never added again. Everything the owner
-    /// leaves lies under the root, so the matrix images the root at every boundary of one run instead of killing one
-    /// run per boundary (CR-W13-65).
-    @Test func notificationMatrixPresentsEachMessageOnceAtEveryBoundary() async throws {
+    /// Response A (ten messages in four rooms and the account's receipt at an earlier, delivered message) arrives in
+    /// two segments and a regular pass presents it; response B (ten more) arrives and the yielding owner's last pass,
+    /// called directly, presents it. Each phase is one owner's operation, the second's owner taking over from the
+    /// first's: killed at every sync point, every store commit, every `notify.*` point of its pass
+    /// (`afterDecisionBeforeAdd`, `afterRemoveBeforePassEnd`, `afterAddBeforeRecord(k)`, and `midLastPass` in the last
+    /// pass) and after every add the center recorded (`center.afterAdd`), and again at the successor's first boundary
+    /// of the same name, the last successor leaves each of the twenty messages with one candidate and one add,
+    /// delivered, its presented row recorded at its revision (a row a killed owner added unrecorded is recorded
+    /// without a second add), no row pending, and the earlier notification removed, its row withdrawn and never added
+    /// again. Everything an owner leaves lies under the root, so each phase's matrix images the root at every boundary
+    /// of one run instead of killing one run per boundary (CR-W13-65).
+    @Test(arguments: PipelinePhase.allCases)
+    func notificationMatrixPresentsEachMessageOnceAtEveryBoundary(of phase: PipelinePhase) async throws {
         // Arrange
-        let scenario = PipelineScenario()
+        let scenario = PipelineScenario(phase: phase)
 
         // Act
         let report = try await CrashMatrix.run(scenario: scenario) { _, observation in observation.violations }
 
         // Assert
         #expect(report.findings.map(\.description) == [])
-        #expect(Self.reaches(of: "notify.afterAddBeforeRecord", in: report) == 20)
-        #expect(Self.reaches(of: "center.afterAdd", in: report) == 20)
-        #expect(Self.reaches(of: "notify.afterDecisionBeforeAdd", in: report) == 2)
-        #expect(Self.reaches(of: "notify.afterRemoveBeforePassEnd", in: report) == 2)
-        #expect(Self.reaches(of: "notify.midLastPass", in: report) == 1)
-        #expect(Self.reaches(of: "sync.afterCommitBeforePublish", in: report) == 2)
-        #expect(Self.reaches(of: "sync.afterSegment", in: report) == 3)
+        #expect(Self.reaches(of: "notify.afterAddBeforeRecord", in: report) == 10)
+        #expect(Self.reaches(of: "center.afterAdd", in: report) == 10)
+        #expect(Self.reaches(of: "notify.afterDecisionBeforeAdd", in: report) == 1)
+        #expect(Self.reaches(of: "notify.afterRemoveBeforePassEnd", in: report) == 1)
+        #expect(Self.reaches(of: "notify.midLastPass", in: report) == phase.lastPassMiddles)
+        #expect(Self.reaches(of: "sync.afterCommitBeforePublish", in: report) == 1)
+        #expect(Self.reaches(of: "sync.afterSegment", in: report) == phase.segments)
         #expect(report.cases.count > report.boundaries.count)
     }
 
@@ -48,47 +50,89 @@ struct NotificationCrashMatrixTests {
     }
 }
 
-/// PN-S4's operation and recovery over `PipelineOwner`; the seed holds the four rooms and the earlier message,
-/// delivered.
+/// The part of PN-S4's history one matrix kills; the other part is its seed or its recovery.
+enum PipelinePhase: String, Sendable, CaseIterable, CustomTestStringConvertible {
+    /// Response A in two segments and the regular pass that presents it and withdraws the earlier message.
+    case firstResponse
+    /// Response B in one segment and the yielding owner's last pass, by an owner that took over after the first.
+    case secondResponse
+
+    /// The name in test results.
+    var testDescription: String {
+        rawValue
+    }
+
+    /// The segments the phase's response is applied in, under the owner's budget of two rooms per segment.
+    var segments: Int {
+        switch self {
+        case .firstResponse: 2
+        case .secondResponse: 1
+        }
+    }
+
+    /// How often the phase reaches the middle of a last pass.
+    var lastPassMiddles: Int {
+        switch self {
+        case .firstResponse: 0
+        case .secondResponse: 1
+        }
+    }
+}
+
+/// PN-S4's operation and recovery over `PipelineOwner` for one phase. The seed holds the four rooms and the earlier
+/// message, delivered, and, before the second phase, response A presented.
 struct PipelineScenario: CrashScenario {
+    /// The phase the matrix kills.
+    let phase: PipelinePhase
+
     /// Everything an owner leaves for the next lies under the root: the store and the center's journal; each
     /// incarnation builds its own server, clocks and keys.
     var survivingState: CrashSurvivingState { .underTheRoot }
 
     /// The points the operation must reach in its scope.
     var namedPoints: [String] {
-        [
+        let shared = [
             "sync.afterParse", "sync.beforeCommit", "sync.afterSegment", "sync.afterCommitBeforePublish", "notify.afterDecisionBeforeAdd",
-            "notify.afterRemoveBeforePassEnd", "notify.afterAddBeforeRecord", "notify.midLastPass", "center.afterAdd",
+            "notify.afterRemoveBeforePassEnd", "notify.afterAddBeforeRecord", "center.afterAdd",
         ]
+        switch phase {
+        case .firstResponse: return shared
+        case .secondResponse: return shared + ["notify.midLastPass"]
+        }
     }
 
-    /// The store, the rooms' initial sync, `early` and the pass that delivers it.
+    /// The store, the rooms' initial sync, `early` and the pass that delivers it; before the second phase, response A
+    /// and the pass that presents it.
     func seed(_ root: URL) async throws {
         try await PipelineOwner.createStore(at: root)
         let owner = try await PipelineOwner.open(root, answering: [.initial, .s0])
         try await owner.sync(until: .s1)
         try await owner.passesUntilQuiet()
         await owner.release()
+        if case .secondResponse = phase {
+            let first = try await PipelineOwner.open(root, answering: [.s1])
+            try await first.sync(until: .s2)
+            try await first.passesUntilQuiet()
+            await first.release()
+        }
     }
 
-    /// Response A, a regular pass, response B (answered only after the pass, so every run reaches the same points in
-    /// the same order) and the yielding owner's last pass.
+    /// The first phase: response A and a regular pass. The second: response B and the yielding owner's last pass.
     func operate(_ process: CrashProcess) async throws {
-        let owner = try await PipelineOwner.open(process.incarnation.root, answering: [.s1])
-        process.onEnd { await owner.release() }
-        let engine = owner.startEngine()
-        try await engine.arrival(from: .s2)
-        try alive(process)
-        try await owner.reconciler.pass()
-        try alive(process)
-        if let response = SyncScript.response(after: .s2) {
-            owner.server.answer(.sync, with: response)
+        switch phase {
+        case .firstResponse:
+            let owner = try await PipelineOwner.open(process.incarnation.root, answering: [.s1])
+            process.onEnd { await owner.release() }
+            try await owner.sync(until: .s2)
+            try alive(process)
+            try await owner.reconciler.pass()
+        case .secondResponse:
+            let owner = try await PipelineOwner.open(process.incarnation.root, answering: [.s2])
+            process.onEnd { await owner.release() }
+            try await owner.sync(until: .s3)
+            try alive(process)
+            await owner.reconciler.finalPass()
         }
-        try await engine.arrival(from: .s3)
-        try await engine.stop()
-        try alive(process)
-        await owner.reconciler.finalPass()
     }
 
     /// The next owner: the engine from the stored position to the end of the script, then passes until quiet.

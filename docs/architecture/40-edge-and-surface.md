@@ -4529,8 +4529,8 @@ everything it does afterwards; the successor opens the clone on the same path.
 recovery, and judges each recovered state with the scenario's oracle; a scenario
 whose surviving state all lies under the root is imaged instead (an `observe`
 rule copies the root at each boundary of one run as a `halt` would, and
-boundaries with equal images share one successor; CR-W13-65), so its operation
-runs twice in all.
+boundaries with nothing written between them share one image and one successor;
+CR-W13-65), so its operation runs twice in all.
 `PowerCutMatrix` (CR-W13-44) cuts the power at every durable instant of an
 operation instead: one run lists its calls, a second images the world before and
 after each sync, truncate and delete, between steps and after the last call

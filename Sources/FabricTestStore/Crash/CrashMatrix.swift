@@ -170,8 +170,8 @@ package enum CrashMatrix {
     }
 
     /// The cases of every boundary from the images of one run (`CrashSurvivingState.underTheRoot`). Boundaries with
-    /// no write between them leave equal images, and equal images give equal successors, so consecutive boundaries
-    /// with equal images share one successor: it starts from the image and images itself at its first boundary of
+    /// no write between them share one image, and equal images give equal successors, so consecutive boundaries
+    /// sharing an image share one successor: it starts from the image and images itself at its first boundary of
     /// each name among them (their killed-once cases are its observation), and each distinct image it takes is
     /// recovered by one third incarnation (the killed-twice cases of the boundaries whose name led there). Cases are
     /// listed per boundary, once then twice, as the killing matrix lists them.
@@ -180,7 +180,7 @@ package enum CrashMatrix {
         oracle: @Sendable (CrashMatrixCase, Scenario.Observation) -> [String], findings: inout [CrashMatrixFinding]
     ) async throws(CrashMatrixFailure<Scenario.Failure>) -> [CrashMatrixCase] {
         var cases: [CrashMatrixCase] = []
-        for group in try matrix.groups(boundaries, on: images, findings: &findings) {
+        for group in matrix.groups(boundaries, on: images, findings: &findings) {
             let once = CrashMatrixCase.killed(group.boundaries[0])
             try matrix.restore(group.image)
             let again = ImageShelf(folder: matrix.images)
@@ -194,7 +194,7 @@ package enum CrashMatrix {
                 findings.append(.stepFailed(.recovery(once), String(describing: failure)))
             }
             var thirds: [String: ThirdIncarnation<Scenario.Observation>] = [:]
-            for second in try matrix.groups(again.taken.map(\.boundary), on: again, findings: &findings) {
+            for second in matrix.groups(again.taken.map(\.boundary), on: again, findings: &findings) {
                 let leading = group.boundaries.first { $0.point.name == second.boundaries[0].point.name } ?? group.boundaries[0]
                 let twice = CrashMatrixCase.killedTwice(leading, then: second.boundaries[0])
                 try matrix.restore(second.image)
@@ -432,12 +432,12 @@ private struct MatrixFolders<Failure: Error> {
         return try currentWorld()
     }
 
-    /// The images of `boundaries` on `shelf`, in order, with consecutive equal images merged into one group (the
-    /// duplicates deleted): equal roots give equal successors. A boundary without an image is a finding and starts
-    /// no group.
+    /// The images of `boundaries` on `shelf`, in order, with consecutive boundaries that share an image (nothing was
+    /// written between them) in one group: equal roots give equal successors. A boundary without an image is a
+    /// finding and starts no group.
     func groups(
         _ boundaries: [CrashBoundary], on shelf: ImageShelf, findings: inout [CrashMatrixFinding]
-    ) throws(CrashMatrixFailure<Failure>) -> [ImageGroup] {
+    ) -> [ImageGroup] {
         var groups: [ImageGroup] = []
         var previous: ImageGroup?
         for boundary in boundaries {
@@ -449,9 +449,8 @@ private struct MatrixFolders<Failure: Error> {
                 }
                 previous = nil
             case .success(let image):
-                if let group = previous, try sameFiles(group.image, image) {
-                    try fileSystem { try FileManager.default.removeItem(at: image) }
-                    previous = ImageGroup(image: group.image, boundaries: group.boundaries + [boundary])
+                if let group = previous, group.image == image {
+                    previous = ImageGroup(image: image, boundaries: group.boundaries + [boundary])
                 } else {
                     if let previous {
                         groups.append(previous)
@@ -478,43 +477,6 @@ private struct MatrixFolders<Failure: Error> {
         }
     }
 
-    /// Whether the folders `first` and `second` hold the same files (relative paths, kinds and bytes).
-    private func sameFiles(_ first: URL, _ second: URL) throws(CrashMatrixFailure<Failure>) -> Bool {
-        var same = false
-        try fileSystem {
-            let firstFiles = try Self.files(under: first)
-            let secondFiles = try Self.files(under: second)
-            guard firstFiles == secondFiles else {
-                return
-            }
-            for (path, entry) in firstFiles where entry != .folder {
-                let left = try Data(contentsOf: first.appending(path: path), options: .alwaysMapped)
-                let right = try Data(contentsOf: second.appending(path: path), options: .alwaysMapped)
-                guard left == right else {
-                    return
-                }
-            }
-            same = true
-        }
-        return same
-    }
-
-    /// Every entry under `folder` by relative path.
-    private static func files(under folder: URL) throws -> [String: ImageEntry] {
-        let manager = FileManager.default
-        let base = folder.standardizedFileURL.path(percentEncoded: false)
-        var files: [String: ImageEntry] = [:]
-        guard let walker = manager.enumerator(at: folder, includingPropertiesForKeys: [.isRegularFileKey, .fileSizeKey]) else {
-            return files
-        }
-        for case let entry as URL in walker {
-            let path = String(entry.standardizedFileURL.path(percentEncoded: false).dropFirst(base.count))
-            let values = try entry.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
-            files[path] = values.isRegularFile == true ? .file(bytes: values.fileSize ?? 0) : .folder
-        }
-        return files
-    }
-
     /// A world over the world path as the last run left it.
     func currentWorld() throws(CrashMatrixFailure<Failure>) -> CrashWorld {
         do {
@@ -535,7 +497,8 @@ private struct MatrixFolders<Failure: Error> {
 }
 
 /// The roots an imaging run copied, by boundary (CR-W13-65): the matrix arms an `observe` rule for the names it images,
-/// and each matching reach copies the root, on the reaching thread, into a new numbered folder.
+/// and each matching reach images the root on the reaching thread, sharing the last image when nothing was written
+/// since, otherwise copying the root into a new numbered folder.
 private final class ImageShelf: Sendable {
     /// Where the copies go.
     private let folder: URL
@@ -552,8 +515,9 @@ private final class ImageShelf: Sendable {
     /// rule never holds itself.
     func arm(_ names: Set<String>, match: CrashScopeMatch, in process: CrashProcess) {
         let storage = process.storage
+        let root = process.incarnation.root
         for name in names.sorted() {
-            process.arm(CrashScopeRule(name: name, match: match, action: .observe { [self] boundary in take(boundary, of: storage) }))
+            process.arm(CrashScopeRule(name: name, match: match, action: .observe { [self] boundary in take(boundary, of: storage, root: root) }))
         }
     }
 
@@ -569,16 +533,17 @@ private final class ImageShelf: Sendable {
         }
     }
 
-    /// Copies the root of `storage` as a kill at `boundary` would leave it.
-    private func take(_ boundary: CrashBoundary, of storage: SQLiteTestWorld) {
+    /// Images the root of `storage` as a kill at `boundary` would leave it: the last image when nothing was written
+    /// since it was taken, otherwise a copy in a new numbered folder.
+    private func take(_ boundary: CrashBoundary, of storage: SQLiteTestWorld, root: URL) {
+        let previous = state.withLock { $0.taken.last.flatMap { try? $0.image.get() } }
         let number = state.withLock { state in
             state.next += 1
             return state.next
         }
         let destination = folder.appending(path: String(number), directoryHint: .isDirectory)
         let image = Result { () throws(CrashWorldFailure) -> URL in
-            try RootImage.take(of: storage, into: destination)
-            return destination
+            try RootImage.take(of: storage, root: root, into: destination, unlessEqualTo: previous)
         }.mapError(ImageMiss.copyFailed)
         state.withLock { $0.taken.append(ShelvedImage(boundary: boundary, image: image)) }
     }
@@ -616,7 +581,7 @@ private enum ImageMiss: Error, Sendable, CustomStringConvertible {
     }
 }
 
-/// Consecutive boundaries whose images are equal, and the one image they share.
+/// Consecutive boundaries that share one image (nothing was written between them), and that image.
 private struct ImageGroup {
     /// The shared image's folder.
     let image: URL
@@ -630,12 +595,4 @@ private struct ThirdIncarnation<Observation: Sendable> {
     let boundary: CrashBoundary
     /// What the third incarnation observed, or that it failed.
     let end: RecoveryEnd<Observation>
-}
-
-/// One entry of an image folder, as two images are compared.
-private enum ImageEntry: Hashable {
-    /// A folder.
-    case folder
-    /// A regular file of this size.
-    case file(bytes: Int)
 }

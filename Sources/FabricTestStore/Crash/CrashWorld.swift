@@ -243,17 +243,76 @@ package final class CrashProcess: Sendable {
 /// The root of an incarnation copied as a kill at this instant would leave it, while the incarnation lives on
 /// (CR-W13-65): what a crash matrix takes at every boundary of one run instead of killing a run per boundary.
 enum RootImage {
-    /// Copies the root of `storage` into `destination` (which must not exist) under the TestVFS world lock, as
-    /// `halt` clones it (no `-shm` files, no `.lock` files), without killing the world. Call it on the thread that
-    /// reached the boundary, from an `observe` action, so the copy holds exactly the files between two I/O calls.
-    static func take(of storage: SQLiteTestWorld, into destination: URL) throws(CrashWorldFailure) {
+    /// The image of `root` (the root of `storage`) at this instant, under the TestVFS world lock, without killing the
+    /// world: `previous` when the root holds exactly its files (nothing was written since it was taken), otherwise a
+    /// copy in `destination` (which must not exist) as `halt` clones it, without `-shm` and `.lock` files. Call it on
+    /// the thread that reached the boundary, from an `observe` action, so the image holds exactly the files between
+    /// two I/O calls.
+    static func take(of storage: SQLiteTestWorld, root: URL, into destination: URL, unlessEqualTo previous: URL?) throws(CrashWorldFailure) -> URL {
+        let taken: URL
         do throws(PowerLossFailure) {
-            try storage.snapshot { instant throws(PowerLossFailure) in try instant.clone(into: destination) }
+            taken = try storage.snapshot { instant throws(PowerLossFailure) -> URL in
+                if let previous, try ImageFiles.same(root, previous) {
+                    return previous
+                }
+                try instant.clone(into: destination)
+                return destination
+            }
         } catch {
             throw .clone(error)
         }
-        try RootClone.removeLockFiles(under: destination)
+        if taken == destination {
+            try RootClone.removeLockFiles(under: destination)
+        }
+        return taken
     }
+}
+
+/// Compares a root with an image of it, file by file.
+private enum ImageFiles {
+    /// Whether `root` holds the files of the image `image` (relative paths, kinds and bytes), leaving out the root's
+    /// `-shm` and `.lock` files, which no image holds.
+    static func same(_ root: URL, _ image: URL) throws(PowerLossFailure) -> Bool {
+        do {
+            let rootEntries = try entries(under: root)
+            guard rootEntries == (try entries(under: image)) else {
+                return false
+            }
+            for (path, entry) in rootEntries where entry != .folder {
+                let left = try Data(contentsOf: root.appending(path: path), options: .alwaysMapped)
+                let right = try Data(contentsOf: image.appending(path: path), options: .alwaysMapped)
+                guard left == right else {
+                    return false
+                }
+            }
+            return true
+        } catch {
+            throw .fileSystem(path: image.path(percentEncoded: false), reason: String(describing: error))
+        }
+    }
+
+    /// Every entry under `folder` by relative path, without `-shm` and `.lock` files.
+    private static func entries(under folder: URL) throws -> [String: ImageEntry] {
+        let base = folder.standardizedFileURL.path(percentEncoded: false)
+        var found: [String: ImageEntry] = [:]
+        guard let walker = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: [.isRegularFileKey, .fileSizeKey]) else {
+            return found
+        }
+        for case let entry as URL in walker where entry.pathExtension != "lock" && !entry.lastPathComponent.hasSuffix("-shm") {
+            let path = String(entry.standardizedFileURL.path(percentEncoded: false).dropFirst(base.count))
+            let values = try entry.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
+            found[path] = values.isRegularFile == true ? .file(bytes: values.fileSize ?? 0) : .folder
+        }
+        return found
+    }
+}
+
+/// One entry of a root or an image, as the two are compared.
+private enum ImageEntry: Hashable {
+    /// A folder.
+    case folder
+    /// A regular file of this size.
+    case file(bytes: Int)
 }
 
 /// How one incarnation of a crash world went.
