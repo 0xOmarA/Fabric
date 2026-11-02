@@ -208,6 +208,28 @@ struct RoomRecord {
         membership(of: user, in: state(after: events.prefix { $0.position <= position }.count))
     }
 
+    /// Whether `user` may read the room's state, as tuwunel decides: a joined user always; anyone else by the room's
+    /// history visibility, `world_readable` anyone, `invited` a user invited now, `shared` (also when none is set) a
+    /// user who was ever joined, any other nobody. So a former member of a `shared` room reads its current state.
+    func maySeeState(_ user: String) -> Bool {
+        let membership = membership(of: user)
+        guard membership != "join" else {
+            return true
+        }
+        switch content("m.room.history_visibility")?.field("history_visibility")?.textValue ?? "shared" {
+        case "world_readable":
+            return true
+        case "invited":
+            return membership == "invite"
+        case "shared":
+            return events.contains {
+                $0.type == "m.room.member" && $0.stateKey == user && $0.content.field("membership")?.textValue == "join"
+            }
+        default:
+            return false
+        }
+    }
+
     /// The content of the current state piece `type`/`key`.
     func content(_ type: String, _ key: String = "") -> JSONValue? {
         state[StateKey(type: type, key: key)].map { events[$0].content }

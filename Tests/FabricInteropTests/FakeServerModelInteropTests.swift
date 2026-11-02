@@ -352,7 +352,8 @@ struct FakeServerModelInteropTests {
     /// State: a joined member writes state under a type and a state key and reads back the latest content; a type
     /// never written, or written only under another key, is 404 `M_NOT_FOUND`; an invited user who has not joined may
     /// not write it (403 `M_FORBIDDEN`), and reading it is 404 `M_NOT_FOUND` for the invitee and a stranger alike,
-    /// while a stranger's read of the whole state is 403 `M_FORBIDDEN`.
+    /// while a stranger's read of the whole state is 403 `M_FORBIDDEN`; a former member of the room, whose history
+    /// visibility is the default `shared`, reads its current state, a piece of it and the whole.
     @Test func stateIsWrittenByJoinedMembersAndNotFoundForOthers() async throws {
         // Arrange
         let tuwunel = try await TuwunelRuleServer.make(guests: false)
@@ -366,6 +367,7 @@ struct FakeServerModelInteropTests {
             "write: 200,200", #"read: {"topic":"second"}"#, "keyed write: 200", #"keyed read: {"v":1}"#,
             "other key: 404 M_NOT_FOUND", "never written: 404 M_NOT_FOUND", "invitee write: 403 M_FORBIDDEN",
             "invitee read: 404 M_NOT_FOUND", "stranger read: 404 M_NOT_FOUND", "stranger reads the whole state: 403 M_FORBIDDEN",
+            "former member leaves: 200,200", #"former member read: {"topic":"second"}"#, "former member reads the whole state: 200",
         ]
         #expect(model == expected)
         #expect(real == expected)
@@ -943,12 +945,13 @@ struct FakeServerModelInteropTests {
         ]
     }
 
-    /// Writes and reads state as a member and as an invitee.
+    /// Writes and reads state as a member, as an invitee, as a stranger and as a former member.
     static func stateFacts(on server: some RuleServer) async throws -> [String] {
         let alice = try await server.user("alice")
         let bob = try await server.user("bob")
         let carol = try await server.user("carol")
-        let room = try await server.createRoom(alice, ["invite": [.string(bob.userId)]])
+        let dave = try await server.user("dave")
+        let room = try await server.createRoom(alice, ["invite": [.string(bob.userId), .string(dave.userId)]])
         let state = "rooms/\(RulePath.segment(room))/state"
         let first = try await server.call(.put, "\(state)/m.room.topic/", body: ["topic": "first"], as: alice)
         let second = try await server.call(.put, "\(state)/m.room.topic/", body: ["topic": "second"], as: alice)
@@ -964,6 +967,10 @@ struct FakeServerModelInteropTests {
             "invitee read: " + (try await server.call(.get, "\(state)/m.room.topic/", as: bob)).outcome,
             "stranger read: " + (try await server.call(.get, "\(state)/m.room.topic/", as: carol)).outcome,
             "stranger reads the whole state: " + (try await server.call(.get, state, as: carol)).outcome,
+            "former member leaves: " + (try await server.call(.post, "rooms/\(RulePath.segment(room))/join", body: [:], as: dave)).outcome
+                + "," + (try await server.call(.post, "rooms/\(RulePath.segment(room))/leave", body: [:], as: dave)).outcome,
+            "former member read: " + Self.canonical(try await server.call(.get, "\(state)/m.room.topic/", as: dave).json),
+            "former member reads the whole state: " + (try await server.call(.get, state, as: dave)).outcome,
         ]
     }
 

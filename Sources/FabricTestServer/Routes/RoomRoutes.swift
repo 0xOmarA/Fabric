@@ -18,8 +18,10 @@ import FabricJSON
 /// - Only a joined user sends, invites or writes state, and only a user who is not joined or banned is invited. A send
 ///   or a state write for a room the server does not hold is 500 `M_UNKNOWN` (tuwunel cannot build the event); an
 ///   invite into it is 403 `M_FORBIDDEN` like any invite by a user who is not joined.
-/// - Only a joined user reads state, also of a room the server does not hold: anyone else, invited or not, gets 404
-///   `M_NOT_FOUND` for a piece of state and 403 `M_FORBIDDEN` for the whole state, as from tuwunel.
+/// - A joined user reads state, and anyone else whom the room's history visibility lets see it
+///   (`RoomRecord.maySeeState(_:)`: in a `shared` room, the default, a former member); anyone else, invited or not,
+///   also for a room the server does not hold, gets 404 `M_NOT_FOUND` for a piece of state and 403 `M_FORBIDDEN` for
+///   the whole state, as from tuwunel.
 /// - `PUT /send/{type}/{txnId}` is idempotent per device: the same transaction ID from the same device answers the
 ///   event it made; another device of the same user makes a new event.
 extension ModelState {
@@ -183,7 +185,7 @@ extension ModelState {
     func getState(_ room: String, type: String?, stateKey: String, by device: DeviceRef) throws(ModelRefusal)
         -> ServerResponse
     {
-        guard let record = rooms[room], record.membership(of: device.user) == "join" else {
+        guard let record = rooms[room], record.maySeeState(device.user) else {
             guard type != nil else {
                 throw .forbidden("You don't have permission to view the room state.")
             }
