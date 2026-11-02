@@ -26,7 +26,8 @@ struct ProcessAccessTests {
             Issue.record("the test could not take app.lock as the app")
             return
         }
-        let spare = try unit.processRuntime()
+        let spareServer = unit.spareServer()
+        let spare = try unit.spareRuntime(spareServer: spareServer)
         let episode = try unit.processRuntime()
         let access = ProcessAccess(initial: spare)
         let recorder = OwnershipRecorder(episode.coordinator, account: account.key)
@@ -54,11 +55,12 @@ struct ProcessAccessTests {
         #expect(history == [.observing(.blocked(.outOfScope)), .observing(.lowerPriority)])
         #expect(!history.contains { $0.isOwning || $0 == .acquiring })
         #expect(owned == nil)
-        guard case .sender(let sender) = vended, let silent = sender as? SilentHomeserver, let expected = episode.environment.network.sender as? SilentHomeserver else {
-            Issue.record("the episode's sender was not vended")
+        guard case .sender(let sender) = vended, let silent = sender as? SilentHomeserver else {
+            Issue.record("no homeserver sender was vended")
             return
         }
-        #expect(silent === expected)
+        #expect(silent === unit.server)
+        #expect(silent !== spareServer)
     }
 
     /// The rest of what agent access 2.6 lists beside the sender: ownership reads `notOwned` while idle, `owned` once the
@@ -122,33 +124,45 @@ struct ProcessAccessTests {
         #expect(carried.contains { $0.changes.kinds.contains(.serverFacts) })
     }
 
-    /// With no episode a sender wait parks; switching an episode in hands it that episode's sender; after the episode
-    /// ends a new wait parks again, and cancelling it answers `cancelled`.
-    @Test func senderWaitsForAnEpisodeAndEndsWithIt() async throws {
+    /// While no episode runs, a sender wait parks on `ProcessAccess`'s switch signal with no time wait and gives no
+    /// answer (the never-run runtime's sender is never vended); switching an episode in hands the waiter that episode's
+    /// sender, not the stand-in's; after the episode ends a new wait parks again with no answer, and cancelling it
+    /// answers `cancelled`. Each park is shown by the tracked activity reaching quiescence with the waiter parked.
+    @Test func idleSenderWaitParksUntilAnEpisodeAndAgainAfterIt() async throws {
         // Arrange
         let unit = try await RuntimeUnit.make(role: .agent)
-        let spare = try unit.processRuntime()
+        let spareServer = unit.spareServer()
+        let spare = try unit.spareRuntime(spareServer: spareServer)
         let episode = try unit.processRuntime()
         let access = ProcessAccess(initial: spare)
         let account = try AccountKey("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
-        let idleBefore = await access.episodeRunning
-        let waiting = Task { await access.requestSender(for: account) }
+        let activity = Activity.tracked()
+        let waiting = activity.root("test.senderWait") { await access.requestSender(for: account) }
+        await activity.quiescent()
+        let parkedWhileIdle = activity.snapshot
 
         // Act
         await access.switchTo(ProcessAccess.Episode(runtime: episode))
         let vended = await waiting.value
         await access.episodeEnded()
-        let afterEnd = Task { await access.requestSender(for: account) }
+        let afterEnd = activity.root("test.senderWaitAfterEnd") { await access.requestSender(for: account) }
+        await activity.quiescent()
+        let parkedAfterEnd = activity.snapshot
         afterEnd.cancel()
         let cancelled = await afterEnd.value
 
         // Assert
-        #expect(!idleBefore)
-        guard case .sender(let sender) = vended, let silent = sender as? SilentHomeserver, let expected = episode.environment.network.sender as? SilentHomeserver else {
-            Issue.record("the episode's sender was not vended")
+        #expect(parkedWhileIdle?.live == 1)
+        #expect(parkedWhileIdle?.parked == ["test.senderWait"])
+        #expect(parkedWhileIdle?.external == [])
+        guard case .sender(let sender) = vended, let silent = sender as? SilentHomeserver else {
+            Issue.record("no homeserver sender was vended")
             return
         }
-        #expect(silent === expected)
+        #expect(silent === unit.server)
+        #expect(silent !== spareServer)
+        #expect(parkedAfterEnd?.live == 1)
+        #expect(parkedAfterEnd?.parked == ["test.senderWaitAfterEnd"])
         guard case .cancelled = cancelled else {
             Issue.record("a cancelled wait did not answer cancelled")
             return
