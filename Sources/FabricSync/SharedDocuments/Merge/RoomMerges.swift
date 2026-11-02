@@ -147,49 +147,74 @@ extension PinnedPatch: DocumentRule {
 }
 
 /// `m.room.server_acl`: lists de-duplicated by exact string (DC 13.3). A room without an ACL allows every
-/// server (spec), so the first edit starts from `allow: ["*"]` rather than from a list that denies everyone.
-extension ServerACLPatch: DocumentRule {
-    /// Added: the list holds the pattern. Removed: it does not.
+/// server (spec), so the first edit starts from `allow: ["*"]` rather than from a list that denies everyone. An edit
+/// whose result would not permit the guarded server (the account's own) fails its precondition, so a narrowing that
+/// another admin made meanwhile never combines with this edit into one that shuts the account out.
+struct ServerACLRule: DocumentRule {
+    /// The patch.
+    let patch: ServerACLPatch
+    /// The server the result must permit.
+    let guarding: ServerACLGuard
+
+    /// Added: the list holds the pattern. Removed: it does not. The flag: `allow_ip_literals` is that boolean.
     func isApplied(in document: LatestDocument) -> Bool {
-        let entries: [JSONValue]
-        switch Self.base(of: document).arrayMember(JSONKey(list.rawValue)) {
-        case .present(let values): entries = values
-        case .absent: entries = []
-        case .undecodable: return false
-        }
-        switch self {
-        case .add(_, let pattern): return entries.containsString(pattern.rawValue)
-        case .remove(_, let pattern): return !entries.containsString(pattern.rawValue)
+        let base = Self.base(of: document)
+        switch patch {
+        case .setAllowIPLiterals(let flag):
+            return base["allow_ip_literals"] == .bool(flag)
+        case .add(let list, let pattern), .remove(let list, let pattern):
+            let entries: [JSONValue]
+            switch base.arrayMember(JSONKey(list.rawValue)) {
+            case .present(let values): entries = values
+            case .absent: entries = []
+            case .undecodable: return false
+            }
+            if case .add = patch {
+                return entries.containsString(pattern.rawValue)
+            }
+            return !entries.containsString(pattern.rawValue)
         }
     }
 
-    /// Adds or removes the pattern and de-duplicates the touched list.
+    /// Adds or removes the pattern and de-duplicates the touched list, or sets the flag; fails when the result would
+    /// not permit the guarded server.
     func apply(to document: LatestDocument, policy: UndecodableEntryPolicy) -> ContentChange {
         let object = Self.base(of: document)
-        let key = JSONKey(list.rawValue)
-        let entries: [JSONValue]
-        switch (object.arrayMember(key), policy) {
-        case (.present(let values), _): entries = values
-        case (.absent, _), (.undecodable, .replace): entries = []
-        case (.undecodable, .waitForUser): return .entryUndecodable
-        }
-        let edited: [JSONValue] =
-            switch self {
-            case .add(_, let pattern): entries + [pattern.jsonValue()]
-            case .remove(_, let pattern): entries.removingString(pattern.rawValue)
+        let edited: JSONObject
+        switch patch {
+        case .setAllowIPLiterals(let flag):
+            edited = object.setting("allow_ip_literals", .bool(flag))
+        case .add(let list, let pattern), .remove(let list, let pattern):
+            let key = JSONKey(list.rawValue)
+            let entries: [JSONValue]
+            switch (object.arrayMember(key), policy) {
+            case (.present(let values), _): entries = values
+            case (.absent, _), (.undecodable, .replace): entries = []
+            case (.undecodable, .waitForUser): return .entryUndecodable
             }
-        return .changed(object.setting(key, .array(Self.deduplicated(edited))))
+            let changed: [JSONValue] =
+                switch patch {
+                case .add: entries + [pattern.jsonValue()]
+                case .remove, .setAllowIPLiterals: entries.removingString(pattern.rawValue)
+                }
+            edited = object.setting(key, .array(Self.deduplicated(changed)))
+        }
+        guard Self.permits(guarding.server, edited) else {
+            return .preconditionFailed
+        }
+        return .changed(edited)
     }
 
-    /// The list the patch edits.
-    private var list: ACLList {
-        switch self {
-        case .add(let list, _), .remove(let list, _): list
+    /// Whether the ACL `object` states permits `server`, read with the schema's defaults (`ServerACLDisplay`).
+    static func permits(_ server: ServerName, _ object: JSONObject) -> Bool {
+        guard let view = try? JSONDocument.parse(JSONValue.object(object).encoded()).root, let content = try? ServerACLContent(json: view) else {
+            return false
         }
+        return ServerACLDisplay(content).permits(server)
     }
 
     /// The object to edit: the document's, or the open ACL a room without one has.
-    private static func base(of document: LatestDocument) -> JSONObject {
+    static func base(of document: LatestDocument) -> JSONObject {
         switch document {
         case .absent:
             JSONObject(members: [
@@ -209,6 +234,59 @@ extension ServerACLPatch: DocumentRule {
             return values.firstIndex(of: value) == offset
         }.map(\.element)
     }
+}
+
+/// `m.room.canonical_alias`: the main address and the alternatives; unknown keys and the order of untouched
+/// alternatives kept; one alias never both main and alternative (DC 13.3).
+extension CanonicalAliasPatch: DocumentRule {
+    /// Set main: `alias` is the main address and no alternative. Cleared: no `alias`. Added: an alternative (or, for the
+    /// main address, nothing to add). Removed: no alternative names it.
+    func isApplied(in document: LatestDocument) -> Bool {
+        let object = document.object
+        let alternatives: [JSONValue]
+        switch object.arrayMember(Self.alternativesKey) {
+        case .present(let values): alternatives = values
+        case .absent: alternatives = []
+        case .undecodable: return false
+        }
+        switch self {
+        case .setMain(let alias): return object[Self.mainKey] == .string(alias.rawValue) && !alternatives.containsString(alias.rawValue)
+        case .clearMain: return object[Self.mainKey] == nil
+        case .addAlternative(let alias): return alternatives.containsString(alias.rawValue) || object[Self.mainKey] == .string(alias.rawValue)
+        case .removeAlternative(let alias): return !alternatives.containsString(alias.rawValue)
+        }
+    }
+
+    /// Writes the main address or the alternatives.
+    func apply(to document: LatestDocument, policy: UndecodableEntryPolicy) -> ContentChange {
+        let object = document.object
+        let alternatives: [JSONValue]?
+        switch (object.arrayMember(Self.alternativesKey), policy) {
+        case (.present(let values), _): alternatives = values
+        case (.absent, _): alternatives = nil
+        case (.undecodable, .replace): alternatives = []
+        case (.undecodable, .waitForUser): return .entryUndecodable
+        }
+        switch self {
+        case .setMain(let alias):
+            let kept = alternatives.map { JSONValue.array($0.removingString(alias.rawValue)) }
+            return .changed(object.setting(Self.mainKey, .string(alias.rawValue)).setting(Self.alternativesKey, kept))
+        case .clearMain:
+            return .changed(object.setting(Self.mainKey, nil))
+        case .addAlternative(let alias):
+            guard object[Self.mainKey] != .string(alias.rawValue) else {
+                return .unchanged
+            }
+            return .changed(object.setting(Self.alternativesKey, .array((alternatives ?? []) + [alias.jsonValue()])))
+        case .removeAlternative(let alias):
+            return .changed(object.setting(Self.alternativesKey, alternatives.map { .array($0.removingString(alias.rawValue)) }))
+        }
+    }
+
+    /// `alias`.
+    private static let mainKey: JSONKey = "alias"
+    /// `alt_aliases`.
+    private static let alternativesKey: JSONKey = "alt_aliases"
 }
 
 /// `m.space.child`: one document per child state key; removal writes empty content (DC 13.3).
@@ -239,6 +317,33 @@ extension SpaceChildPatch: DocumentRule {
             return .changed(
                 document.object.setting("via", .array(fields.via.map { $0.jsonValue() })).setting("order", fields.order.map { JSONValue.string($0.rawValue) })
                     .setting("suggested", suggested))
+        case .remove:
+            return .changed(JSONObject())
+        }
+    }
+}
+
+/// `m.space.parent`: one document per parent state key in the child room; unknown keys kept; removal writes empty
+/// content (DC 13.3).
+extension SpaceParentPatch: DocumentRule {
+    /// Set: `via` is as given and `canonical` is true exactly when asked. Removed: the content has no `via`.
+    func isApplied(in document: LatestDocument) -> Bool {
+        let object = document.object
+        switch self {
+        case .set(let fields):
+            let canonical = object["canonical"] == .bool(true)
+            return object["via"] == .array(fields.via.map { $0.jsonValue() }) && canonical == (fields.canonical == .canonical)
+        case .remove:
+            return !object.contains("via")
+        }
+    }
+
+    /// Writes `via` and `canonical` (removing a `canonical` that is no longer true), or `{}`.
+    func apply(to document: LatestDocument, policy: UndecodableEntryPolicy) -> ContentChange {
+        switch self {
+        case .set(let fields):
+            let canonical: JSONValue? = fields.canonical == .canonical ? .bool(true) : nil
+            return .changed(document.object.setting("via", .array(fields.via.map { $0.jsonValue() })).setting("canonical", canonical))
         case .remove:
             return .changed(JSONObject())
         }

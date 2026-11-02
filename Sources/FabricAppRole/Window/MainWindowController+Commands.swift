@@ -352,6 +352,7 @@ extension MainWindowController: MenuCommandHandling {
         let admin = session.surface.admin
         tasks.spawn { [weak self, weak session] in
             let reading = await forms.currentSettings(of: room)
+            let joinRules = await forms.joinRules(of: room)
             let isSpace = await admin.isSpace(room)
             guard let self, let session, session.shownRoom == room else {
                 return
@@ -359,7 +360,9 @@ extension MainWindowController: MenuCommandHandling {
             let form: RoomInfoSettings =
                 switch reading {
                 case .settings(let settings):
-                    .form(RoomSettingsModel(room: room, settings: settings, editor: forms.settings, capabilities: session.capabilities, time: parts.time))
+                    .form(
+                        RoomSettingsModel(
+                            room: room, settings: settings, joinRules: joinRules, editor: forms.settings, capabilities: session.capabilities, time: parts.time))
                 case .unavailable: .unavailable
                 }
             let actions = RoomInfoActions(
@@ -398,12 +401,13 @@ extension MainWindowController: MenuCommandHandling {
 
     // MARK: Forms
 
-    /// File › New Room: the create-room form in its own window; a created room closes it and is shown.
+    /// File › New Room: the create-room form in its own window, offering what the server's room versions allow (owner
+    /// decision 3); a created room closes it and is shown.
     private func presentCreateRoom() {
         guard let session, offered(.createRoom, in: session) else {
             return
         }
-        let model = CreateRoomModel(creator: session.surface.forms.creator, time: parts.time)
+        let model = CreateRoomModel(creator: session.surface.forms.creator, offer: session.creationOffer, time: parts.time)
         present(.createRoom(model), controller: FormHosting.createRoom(model))
         follow(model, of: session)
     }

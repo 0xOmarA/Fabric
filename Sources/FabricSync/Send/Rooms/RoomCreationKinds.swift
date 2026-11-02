@@ -23,8 +23,9 @@ package struct CreateRoomKind: IntentKind {
     package static let userParking = UserParking.never
     /// Independent.
     package static let permittedLanes: Set<LaneKind> = [.independent]
-    /// One payload encoding so far.
-    package static let payloadVersions = DeclaredPayloadVersions.firstOnly
+    /// Version 2 adds the purpose `inSpace` (CR-W12-98); version 1 payloads read unchanged, and a build that knows only
+    /// version 1 never runs a creation inside a space without placing the room there (backbone 4.2).
+    package static let payloadVersions = DeclaredPayloadVersions(oldestReadable: 1, current: 2)
     /// Kept so the created room can be read.
     package static let succeededRetention = SucceededRetention.keepForDisplay
 
@@ -173,7 +174,7 @@ package struct OpenDMKind: IntentKind {
         throws(StoreFailure) -> FailureHandling
     {
         switch payload.purpose {
-        case .room, .direct:
+        case .room, .roomInSpace, .direct:
             return .awaitsUser
         case .verificationRequest(let user, _):
             let chat: UnsentRequestChat =
@@ -207,7 +208,8 @@ package struct OpenDMKind: IntentKind {
     package func resumption(of step: RoomCreationStep) -> Resumption<RoomCreationStep> { .resendCommittedBytes }
 }
 
-/// Imports `CreateRoomCommand`: one independent intent whose request carries a fresh idempotency key.
+/// Imports `CreateRoomCommand`: one independent intent whose request carries a fresh idempotency key, and whose purpose
+/// names the space a room created inside one goes to.
 struct CreateRoomHandler: CommandHandler {
     /// The payload.
     typealias Payload = CreateRoomCommand
@@ -216,7 +218,12 @@ struct CreateRoomHandler: CommandHandler {
 
     /// Creates the intent.
     func handle(_ command: ImportedCommand<CreateRoomCommand>, in txn: inout WriteTransaction) throws(StoreFailure) {
-        let payload = RoomCreationPayload(request: command.payload.request, thirdParty: command.payload.thirdParty, purpose: .room)
+        let purpose: RoomCreationPurpose =
+            switch command.payload.place {
+            case .standalone: .room
+            case .inSpace(let space): .roomInSpace(space)
+            }
+        let payload = RoomCreationPayload(request: command.payload.request, thirdParty: command.payload.thirdParty, purpose: purpose)
         _ = try creator.insert(NewIntent<CreateRoomKind>(command: command.context, payload: payload), in: &txn)
     }
 }
