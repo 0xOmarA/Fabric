@@ -221,6 +221,7 @@ FabricNetTests.ResponseCollectorFootprintTests/twentyMebibyteBodyWithoutLengthSp
 FabricNetTests.SystemSleepTests/sleepReturnsAtItsDeadline | wall-clock-wait | ffd3a6b3 | retired
 FabricNotifyTests.FinalSegmentFootprintTests/finalSegmentRankingHoldsViewsNotEvaluatedEvents | footprint-reading | e15803ce | pending U-NOTIFY
 FabricNotifyTests.FinalSegmentFootprintTests/finalSegmentRankingKeepsOnlyCandidatesThatMayTakeASlot | footprint-reading | e15803ce | pending U-NOTIFY
+FabricNotifyTests.LedgerReductionBudgetTests/segmentMarkingEveryRoomReducesThirtyThousandCandidatesWithinBudget | stopwatch-budget | ae77ee06 | replaced-by FabricNotifyTests.LedgerReductionWorkTests/segmentMarkingEveryRoomReducesCandidatesInStepsLinearInTheRooms
 FabricNotifyTests.RingLedgerTests/lateKeyRingAfterItsPlaceholderEndsFromTheInvitesReceipt | wall-clock-wait | e15803ce | pending U-NOTIFY
 FabricPlatformTests.BundleBuildReaderTests/watchNoticesARemovedAndReplacedBundle | wall-clock-wait | e15803ce | pending C-APP
 FabricPlatformTests.LogExportTests/logExportStreamsBothProcessesAndScansSecrets | wall-clock-wait | e15803ce | pending U-MISC
@@ -237,6 +238,8 @@ FabricRuntimeTests.AccountSearchDamageTests/damageReportedWhileOwnedRequestsTheR
 FabricRuntimeTests.AgentRuntimeHooksTests/agentRunsARegisteredDataMigrationInBoundedChunksToTheEnd | wall-clock-wait | e15803ce | pending U-RT-UNIT
 FabricRuntimeTests.AgentRuntimeHooksTests/ownedAccountsReconcilerPassesHoldTheEnvironmentsAssertions | wall-clock-wait | e15803ce | pending U-RT-UNIT
 FabricRuntimeTests.BackupVersionAcquisitionTests/ownerReadsTheBackupVersionAtAcquisition | wall-clock-wait | e15803ce | replaced-by FabricRuntimeTests.BackupVersionAcquisitionTests/ownerReadsTheBackupVersionAtAcquisitionOnManualRuntime
+FabricRuntimeTests.BackupVersionChangeBudgetTests/backupVersionChangeIsConstantTime | stopwatch-budget | ae77ee06 | replaced-by FabricRuntimeTests.BackupVersionChangeWorkTests/versionChangesWriteOneRowInStepsEqualAtOneThousandAndFortyThousandSessions
+FabricRuntimeTests.CompactionChunkBudgetTests/everyCompactionChunkStaysWithinTheJobChunkBudget | stopwatch-budget | ae77ee06 | replaced-by FabricRuntimeTests.CompactionChunkWorkTests/everyCompactionChunkHandlesAtMostThePolicysRows
 FabricRuntimeTests.CreationRecoveryTests/aFailedCreationIsUndoneAloneAndTheEarlierRowWaitsForTheLaunch | wall-clock-wait | e15803ce | pending U-RT-UNIT
 FabricRuntimeTests.GuestRemovalDuringCompletionTests/removalIsUnavailableWhileAReplacingGuestSignInIsHeldAfterItsBinding | scheduler-race | e15803ce | pending U-RT-UNIT
 FabricRuntimeTests.HealthNoticeTests/agentProcessRuntimeShowsTheNoticeOfADegradedAccount | wall-clock-wait | e15803ce | pending U-RT-UNIT
