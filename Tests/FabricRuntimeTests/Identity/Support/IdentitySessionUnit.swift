@@ -131,7 +131,7 @@ struct IdentitySessionUnit {
             into: &kinds,
             context: OperationContext(
                 sender: server, account: Self.account, user: Self.me, homeserver: try HomeserverURL(validating: "https://matrix.fabric.test"),
-                identity: .session(session)))
+                facts: NoRecordedServerFacts(), identity: .session(session)))
         let id = IntentID.random()
         let intent = NewIntent<AccountOperationKind<AdministrativeContactOperation>>(
             id: id, payload: AccountOperationPayload(operation),

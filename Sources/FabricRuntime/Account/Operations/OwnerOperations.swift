@@ -3,7 +3,7 @@ package import FabricAccount
 package import FabricAPI
 internal import FabricCore
 package import FabricStore
-internal import FabricWork
+package import FabricWork
 internal import os
 
 /// Runs one user-started intent in the account's owner to its end (EI 1.34, ES 1.8.11): the intent is inserted by the
@@ -98,6 +98,40 @@ package struct OwnerOperations: AccountOperationRunner {
         switch end {
         case .ended(.failed), .ended(.parked(.accountRestricted)):
             await discard(id, control: control)
+        default:
+            break
+        }
+        return end
+    }
+
+    /// Runs an intent of `Kind`, which never asks the user, to its end: `payload` under the ID `id` the caller chose (the
+    /// profile photo names its staged picture by it), inserted by the owner's writer and followed through the feed as
+    /// `run(_:responder:)` follows an account operation, a failed or restricted one removed once its end was read.
+    /// Nothing is written to the owner after the insert, so `notOwned` means the intent was never written; an
+    /// `interrupted` end other than `.held(.notWritten)`, a park other than `accountRestricted` and an unreadable store
+    /// may leave it live in the owner, where it resumes with `payload` (the profile photo keeps its staged picture).
+    package func run<Kind: IntentKind>(_ kind: Kind.Type, id: IntentID, payload: Kind.Payload) async -> OwnerOperationEnd {
+        guard let runtime = await owner.runtime() else {
+            return .notOwned
+        }
+        guard !Task.isCancelled else {
+            return .interrupted(.held(.notWritten))
+        }
+        let creator = IntentCreator(kinds: runtime.kinds)
+        let intent = NewIntent<Kind>(
+            id: id, payload: payload, key: IdempotencyKey(kind: Kind.id, natural: id.bytes), source: .command(.ui), dependencies: [],
+            trace: TraceID.random())
+        do throws(OwnerWriteFailure) {
+            try await owner.write { txn throws(StoreFailure) in
+                _ = try creator.insert(intent, in: &txn)
+            }
+        } catch {
+            return Self.end(of: error)
+        }
+        let end = await follow(id, responder: NoUserAnswers()) { _ throws(StoreFailure) -> UIAChallenge? in nil } answer: { _ throws(OwnerWriteFailure) in }
+        switch end {
+        case .ended(.failed), .ended(.parked(.accountRestricted)):
+            await discard(id, control: IntentControl(kinds: runtime.kinds))
         default:
             break
         }
@@ -283,4 +317,12 @@ private enum IntentReading: Sendable, Equatable {
     case ended(OperationIntentEnd)
     /// The store could not be read.
     case unreadable(StoreFailure)
+}
+
+/// The responder of an intent that never parks for the user: a question it is asked anyway is cancelled.
+private struct NoUserAnswers: UIAResponder {
+    /// Cancels.
+    func respond(to request: UIAStageRequest) async -> UIAAnswer {
+        .cancel
+    }
 }

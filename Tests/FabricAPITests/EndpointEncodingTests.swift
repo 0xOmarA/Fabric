@@ -68,7 +68,7 @@ struct EndpointEncodingTests {
     @Test func arrayQueryParametersRepeatTheirName() throws {
         // Arrange
         let join = JoinRoom(
-            roomIdOrAlias: try RoomOrAlias("#room:example.org"), via: [try ServerName("a.example"), try ServerName("b.example:8448")])
+            roomIdOrAlias: try RoomOrAlias("#room:example.org"), servers: .via([try ServerName("a.example"), try ServerName("b.example:8448")]))
 
         // Act
         let target = join.target

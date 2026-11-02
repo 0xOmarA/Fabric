@@ -152,6 +152,31 @@ package struct RoomVersionsCapability: JSONCodable, Sendable, Equatable {
     }
 }
 
+/// The judgements `capabilities.yaml` and client-server `_index.md` "Room versions" ask of a client (the A31 repair):
+/// "Any version not explicitly labelled as `stable` in the `available` versions is to be treated as `unstable`", and a
+/// version the server lists, whatever its label, is one it can create, so an upgrade may target it. Versions compare by
+/// their exact text, as room versions are opaque.
+extension RoomVersionsCapability {
+    /// Whether `available` labels `version` `stable`; an unlisted version, an `unstable` one and a label this build does
+    /// not know all read as unstable.
+    package func labelsStable(_ version: String) -> Bool {
+        guard case .stable? = available.entries[JSONKey(version)] else {
+            return false
+        }
+        return true
+    }
+
+    /// Whether `available` lists `version`, whatever its label.
+    package func lists(_ version: String) -> Bool {
+        available.entries[JSONKey(version)] != nil
+    }
+
+    /// The listed versions, in the byte order of their text, so every reader shows them in one order.
+    package var listedVersions: [String] {
+        available.entries.keys.sorted().map(\.rawValue)
+    }
+}
+
 /// Whether the server recommends a room version.
 package enum RoomVersionStability: OpenStringEnum {
     /// `stable`.

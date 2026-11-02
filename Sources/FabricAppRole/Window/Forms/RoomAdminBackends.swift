@@ -12,9 +12,10 @@ internal import os
 
 /// The room forms of ES 1.8.1 beyond New Room, Join Room and Room Info, as FabricUI's protocols ask for them: Invite
 /// (`sync.membership` invites on the room's lane, DC 12.1, with DC 14.6's people search suggesting whom), the profile
-/// lookup of a user's profile, Report (`POST …/report` as a `sync.roomAdmin` intent, DC 12.1) and the space explorer
-/// (DC 9.6's `/hierarchy` cache in the owner, and joins on each room's lane). Invite and Report follow their intents
-/// through the account's change feed and answer only once the server did (`IntentFollower`).
+/// lookup of a user's profile, Report (`POST …/report` as a `sync.roomAdmin` intent, DC 12.1), the room upgrade
+/// (`RoomUpgrader`) and the space explorer (DC 9.6's `/hierarchy` cache in the owner, and joins on each room's lane).
+/// Invite, Report and the upgrade follow their intents through the account's change feed and answer only once the
+/// server did (`IntentFollower`).
 ///
 /// ```swift
 /// let invite = InviteModel(room: room, inviter: admin.inviter, people: admin.people(for: capabilities.current), time: time)
@@ -70,7 +71,7 @@ nonisolated package struct RoomAdminBackends: Sendable {
     package func people(for capabilities: AccountCapabilities) -> any PeopleFinding {
         switch capabilities.availability(of: .searchUsers) {
         case .offered: searches.people
-        case .needsFullAccount: PeopleSearch(directory: searches.directory, server: ProfilesOnly(profiles: searches.profiles))
+        case .needsFullAccount, .notOfferedByServer: PeopleSearch(directory: searches.directory, server: ProfilesOnly(profiles: searches.profiles))
         }
     }
 
@@ -88,6 +89,11 @@ nonisolated package struct RoomAdminBackends: Sendable {
     /// Report.
     package var reporter: any Reporting {
         CommandReporter(commands: commands, follower: IntentFollower(readers: readers, feed: feed))
+    }
+
+    /// Room Settings' upgrade: the room's plan and its submission (DC 9.8, the A31 repair).
+    package var upgrader: RoomUpgrader {
+        RoomUpgrader(user: user, readers: readers, feed: feed, commands: commands)
     }
 
     /// The space explorer.

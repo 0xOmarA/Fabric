@@ -4,16 +4,22 @@ package import FabricCore
 /// What one account may do (ES 1.4.7): derived from its registry row's access and the server's facts. Every view model
 /// that offers an action asks it, so a guest is never offered an action whose request `guest_access.md` does not list.
 ///
-/// A member's capabilities offer every action; a guest's follow ES 1.4.7's table, with the entries the module added in a
+/// A member's capabilities offer everything the server's facts allow (ES 1.4.7, owner decision 15): the account actions
+/// the account-management policy decides (the display name and its removal, the profile photo, the password, contact
+/// addresses, signing out everywhere, deactivation) follow `AccountManagementPolicy`, and every other action is offered.
+/// A guest's follow ES 1.4.7's table, with the entries the module added in a
 /// later version offered only on a server that advertises them: every state write (`PUT /rooms/{roomId}/state`, so
 /// invites, removals, bans, unbans, every room setting and a name in one room) and every send of an event type other than `m.room.message`
 /// (reactions, polls, stickers, calls, and any send in an encrypted room, `m.room.encrypted`) from v1.2
 /// (`guest_access.md`: "Guests can now send *any* event type"), removing the display name from v1.16 and redaction
-/// through `PUT /send` from v1.18 (EI S13). Text, replies, edits and location in an unencrypted room are
-/// `m.room.message` and are offered on every version; `availability(of:in:)` answers for one room's encryption.
+/// through `PUT /send` from v1.18 (EI S13), and what the table offers a guest is then checked against the same policy, so
+/// a guest whose server manages `displayname` is not offered the name either. Text, replies, edits and location in an
+/// unencrypted room are `m.room.message` and are offered on every version; `availability(of:in:)` answers for one room's
+/// encryption. While the facts are not read (`AccountManagementPolicy.unknown`) the policy withholds nothing: the
+/// operations ask it again before any request.
 ///
 /// ```swift
-/// let capabilities = AccountCapabilities(access: row.access, versions: facts.versions)
+/// let capabilities = AccountCapabilities(access: row.access, versions: facts.versions, policy: AccountManagementPolicy(facts))
 /// if capabilities.availability(of: .sendAttachment) == .needsFullAccount { showExplanationSheet() }
 /// ```
 nonisolated package struct AccountCapabilities: Sendable, Equatable {
@@ -21,11 +27,22 @@ nonisolated package struct AccountCapabilities: Sendable, Equatable {
     private let access: AccountAccess
     /// The versions the server advertises, as the stored facts know them.
     package let versions: Knowledge<SupportedVersions>
+    /// What the server lets the user do with their own account, from the same stored facts.
+    package let policy: AccountManagementPolicy
 
-    /// The capabilities of an account of `access` on a server advertising `versions`.
-    package init(access: AccountAccess, versions: Knowledge<SupportedVersions>) {
+    /// The capabilities of an account of `access` on a server advertising `versions`, whose account actions follow
+    /// `policy`.
+    /// `policy`.
+    package init(access: AccountAccess, versions: Knowledge<SupportedVersions>, policy: AccountManagementPolicy) {
         self.access = access
         self.versions = versions
+        self.policy = policy
+    }
+
+    /// The capabilities of an account of `access` on a server advertising `versions` whose account-management facts
+    /// were not read: the policy withholds nothing until they are (the views of a single fact, and their tests).
+    package init(access: AccountAccess, versions: Knowledge<SupportedVersions>) {
+        self.init(access: access, versions: versions, policy: .unknown)
     }
 
     /// The capabilities of a full account whose server's versions are not known yet: everything is offered, as for
@@ -37,11 +54,57 @@ nonisolated package struct AccountCapabilities: Sendable, Equatable {
         access.tokenAccess
     }
 
-    /// Whether `action` is offered, or why not.
+    /// Whether `action` is offered, or why not: a guest's table first, then what the server allows.
     package func availability(of action: AccountAction) -> ActionAvailability {
         switch access {
-        case .member: return .offered
-        case .guest, .unknown: return guestAvailability(of: action)
+        case .member:
+            return serverAvailability(of: action)
+        case .guest, .unknown:
+            guard case .offered = guestAvailability(of: action) else {
+                return .needsFullAccount
+            }
+            return serverAvailability(of: action)
+        }
+    }
+
+    /// What the account-management policy says of `action`; an action it does not decide is offered.
+    private func serverAvailability(of action: AccountAction) -> ActionAvailability {
+        switch action {
+        case .setDisplayName: Self.edit(policy.profileField(ProfileKey.displayName))
+        case .removeDisplayName: Self.removal(policy.profileField(ProfileKey.displayName))
+        case .setProfilePhoto: Self.edit(policy.profileField(ProfileKey.avatarURL))
+        case .changePassword: Self.route(policy.passwordChange)
+        case .editContactAddresses: Self.route(policy.contactChanges)
+        case .signOutEverywhere: Self.route(policy.signOutEverywhere)
+        case .deactivate: Self.route(policy.deactivation)
+        default: .offered
+        }
+    }
+
+    /// Setting a field: offered unless the server manages it.
+    private static func edit(_ field: FieldEditability) -> ActionAvailability {
+        switch field {
+        case .editable, .unknown: .offered
+        case .managedByServer(let refusal): .notOfferedByServer(refusal)
+        }
+    }
+
+    /// Removing a field: offered only where the field is editable and the server has removal (v1.16).
+    private static func removal(_ field: FieldEditability) -> ActionAvailability {
+        switch field {
+        case .editable(.offered), .unknown: .offered
+        case .editable(.notOffered): .notOfferedByServer(.specVersion(AccountManagementPolicy.profileFieldsVersion))
+        case .managedByServer(let refusal): .notOfferedByServer(refusal)
+        }
+    }
+
+    /// A native account action: offered when the server lets Fabric send it; an OAuth server's page or a capability the
+    /// server withholds leaves the native control out.
+    private static func route(_ route: AccountActionRoute) -> ActionAvailability {
+        switch route {
+        case .native, .unknown: .offered
+        case .unavailable(let refusal): .notOfferedByServer(refusal)
+        case .accountManagement: .notOfferedByServer(.accountManagementPage)
         }
     }
 
@@ -65,6 +128,9 @@ nonisolated package enum ActionAvailability: Sendable, Equatable {
     case offered
     /// Offered only to a full account; the surface explains it and offers "Create Account…".
     case needsFullAccount
+    /// The account's server does not let Fabric do it (owner decision 15): it manages the field, withholds the
+    /// capability, or the action belongs on its account-management page. The control is not shown.
+    case notOfferedByServer(ServerRefusal)
 }
 
 /// Every action a view model offers, one case per entry of ES 1.4.7's table.

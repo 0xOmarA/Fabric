@@ -24,7 +24,8 @@ struct UnknownErrorDeviceDeletionTests {
         wire.answerAlways(deletion, status: 404, errcode: "M_UNKNOWN")
         let store = try await E2EEStore.create(account: account)
         let context = OperationContext(
-            sender: wire.coordinator, account: account, user: try UserId("@me:example.org"), homeserver: try HomeserverURL(validating: "https://example.org"))
+            sender: wire.coordinator, account: account, user: try UserId("@me:example.org"), homeserver: try HomeserverURL(validating: "https://example.org"),
+            facts: FixedPolicyFacts(.legacy))
         var kinds = IntentKindRegistry()
         try AccountManagement.register(into: &kinds, context: context)
         var handlers = CommandHandlerRegistry()
