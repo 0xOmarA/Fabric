@@ -157,7 +157,8 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
         onActivate(target)
     }
 
-    /// Draws the selection, the decorations behind the text, the lines, and the decorations over them.
+    /// Draws the selection, the decorations behind the text, the lines, the typeset formulas (W12.6), and the
+    /// decorations over them, so a spoiler still covers a formula inside it.
     package override func draw(_ dirtyRect: NSRect) {
         guard let prepared, let context = NSGraphicsContext.current?.cgContext else {
             return
@@ -178,6 +179,7 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
             CTLineDraw(line.line, context)
         }
         context.restoreGState()
+        prepared.drawMaths(in: context)
         for decoration in prepared.decorations where !TextDecorationStyle.isBehindText(decoration.kind) {
             draw(decoration)
         }
