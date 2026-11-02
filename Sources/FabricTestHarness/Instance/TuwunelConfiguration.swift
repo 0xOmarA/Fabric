@@ -14,7 +14,7 @@ internal import Foundation
 /// is written explicitly (never tuwunel's 15 s, which a slow run could cross). Configuration fields add keys after
 /// the base ones; tables (`[global.well_known]`, `[[global.identity_provider]]`) come last because TOML scalars
 /// cannot follow a table header.
-struct TuwunelConfiguration: Sendable, Equatable {
+package struct TuwunelConfiguration: Sendable, Equatable {
     /// The configuration being rendered.
     let configuration: ServerConfiguration
     /// The instance folder; the database lives in `<directory>/db`.
@@ -95,13 +95,17 @@ struct TuwunelConfiguration: Sendable, Equatable {
             "presence_offline_timeout_s = \(Self.beyondAnyProcess)",
             "typing_client_timeout_min_s = \(Self.beyondAnyProcess)",
             "typing_client_timeout_max_s = \(Self.beyondAnyProcess)",
-            "login_token_ttl = \(Self.beyondAnyProcess * 1000)",
+            "login_token_ttl = \(Self.loginTokenLifetimeMs)",
             "openid_token_ttl = \(Self.beyondAnyProcess)",
         ]
     }
 
     /// A lifetime in seconds that no test process reaches: one year.
     static let beyondAnyProcess = 31_536_000
+
+    /// tuwunel's `login_token_ttl` (milliseconds), the lifetime of a token `POST /login/get_token` issues: one year, so
+    /// no test reaches a real expiry.
+    package static let loginTokenLifetimeMs = Int64(beyondAnyProcess) * 1000
 
     /// A per-second refill and burst so large that the tenants of one process, all on one IP, never drain it.
     static let unreachableRate = 1_000_000
