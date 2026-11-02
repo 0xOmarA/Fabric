@@ -137,10 +137,10 @@ struct RoomIngest {
     /// carries the room whole; it is dropped unused when the delta changed the own membership or carried a complete
     /// snapshot, which write coverage of their own.
     ///
-    /// The coverage is written at this commit, a complete list as complete as of now: a member read planned while the
-    /// parts were applied is answered at the position stored before the response, and the earlier parts' member keys are
-    /// newer than that answer, while its plan is newer than their commits, so the stream-wins rule keeps none of them.
-    /// Its plan now precedes the room's member coverage commit, and it plans again (`MemberCapture.admits`).
+    /// The coverage is written at this commit, a complete list as complete as of now, so the room's member coverage
+    /// commit is never older than the parts' own marks: a member read planned before this commit is answered at the
+    /// position stored before the response, older than the member keys the earlier parts wrote, and plans again
+    /// (`MemberCapture.admits`). None is planned while the parts are applied (`PartsCoverageStore.holds`).
     private func restoreCoverageBeforeParts(_ state: RoomStateOutcome, delta: RoomDelta, delivery: ApplyDelivery, in txn: inout WriteTransaction)
         throws(StoreFailure)
     {

@@ -98,6 +98,8 @@ struct StateSections {
     /// else (an invite, a kick, a ban of a user who sent nothing) is missing by request, not lagging, and is not listed.
     /// Such a block leaves the member list partial anyway, and a member read planned before it never completes the list
     /// (`MemberCapture.admits`), so nothing is lost; a member event of a sender (a join is sent by the joiner) still is.
+    /// A delta Fabric asked for whole that a server lazy-loaded anyway cannot be told from one that lags, so its missing
+    /// member events are still listed: the room is refreshed, which costs a request and never shares a key.
     ///
     /// A `state_after` block is the state at the end of the timeline, so it holds each key's last timeline event. A
     /// server can take it from the room's state before the timeline's last event: tuwunel wakes a long poll and
