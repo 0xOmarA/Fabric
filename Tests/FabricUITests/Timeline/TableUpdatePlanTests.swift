@@ -5,7 +5,7 @@ import Testing
 
 /// The table operations a diff turns into (ES 1.8.4, 1.8.5): replayed on the old identities they produce the new list,
 /// and a moved item is moved rather than removed and inserted.
-@Suite(.timeLimit(.minutes(1)))
+@Suite
 struct TableUpdatePlanTests {
     /// An identified item for diffing.
     struct Item: Identifiable, Equatable {

@@ -55,7 +55,8 @@ struct SecurityRepairActionTests {
                 let model = Self.model(ScriptedSecurityGateway(returning: result))
                 model.begin(action)
                 model.confirm()
-                ended.append(await awaitState(of: model) { if case .finished = $0 { true } else { false } })
+                await model.settled()
+                ended.append(model.state)
                 expected.append(.finished(action, result.normalised))
             }
         }
@@ -80,7 +81,7 @@ struct SecurityRepairActionTests {
             model.begin(action)
             asked.append(model.state)
             model.confirm()
-            _ = await awaitState(of: model) { if case .finished = $0 { true } else { false } }
+            await model.settled()
         }
 
         // Assert

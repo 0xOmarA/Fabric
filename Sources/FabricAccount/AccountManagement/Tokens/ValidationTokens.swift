@@ -83,17 +83,3 @@ package struct ValidationTokens: Sendable {
         SendOptions(priority: .userInitiated, trace: trace)
     }
 }
-
-/// A phone number as the user typed it, with the country it is to be read in.
-package struct PhoneNumber: Sendable, Equatable {
-    /// The two-letter ISO-3166-1 alpha-2 country code that `number` is parsed as if dialled from.
-    package let country: String
-    /// The number.
-    package let number: String
-
-    /// A number read in `country`.
-    package init(country: String, number: String) {
-        self.country = country
-        self.number = number
-    }
-}

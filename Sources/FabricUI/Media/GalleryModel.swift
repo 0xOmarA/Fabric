@@ -130,6 +130,19 @@ package final class GalleryModel {
         tasks.count + query.runningTasks
     }
 
+    /// The tasks the model's query owns: its listener and any running read (tests). A running read asks for a frame
+    /// when it ends, so a test driving frames by hand knows one is coming while this exceeds the listener alone.
+    package var queryTasks: Int {
+        query.runningTasks
+    }
+
+    /// Returns once the model's own history requests and evictions have ended, the ones they start included, at once
+    /// when none runs (tests). None of them waits for a frame, so a test that runs no frames meanwhile still sees them
+    /// end; with nothing else pending, the model has then reached its last state.
+    package func settled() async {
+        await tasks.settled()
+    }
+
     /// Lists another set of kinds.
     package func setFilter(_ filter: GalleryFilter) {
         query.update(query.parameters.filtered(by: filter))

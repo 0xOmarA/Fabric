@@ -62,7 +62,8 @@ struct RoomSettingsVersionGateTests {
         let availability = model.changeAvailability
         model.save(Self.renamed)
         let started = model.state
-        let saved = started == .saving(done: [], remaining: 1) ? await awaitState(of: model) { if case .saved = $0 { true } else { false } } : started
+        await model.settled()
+        let saved = model.state
 
         // Assert
         #expect(availability == .offered)
