@@ -39,9 +39,11 @@ final class AppSurfaceScenario {
     private let relaying: Task<Void, Never>
 
     /// Runs `body` with `user` of a fresh server of `variant` signed in to the production app composition, and tears
-    /// everything down. A timed test without `reservedServerSlots` fails at once (ES 1.13.1).
+    /// everything down. `rules` go on the proxy before the sign-in, so the app sees the server through them from its
+    /// first request (a `/versions` answer the sign-in records). A timed test without `reservedServerSlots` fails at
+    /// once (ES 1.13.1).
     static func with<Result: Sendable>(
-        _ variant: InstanceVariant, user prefix: String, _ body: @MainActor (AppSurfaceScenario) async throws -> Result
+        _ variant: InstanceVariant, user prefix: String, rules: [ScenarioProxyRule] = [], _ body: @MainActor (AppSurfaceScenario) async throws -> Result
     ) async throws -> Result {
         try ReservedServerSlots.requireReservationWhenTimed()
         let instance = try await TuwunelInstance.start(variant)
@@ -54,6 +56,9 @@ final class AppSurfaceScenario {
         }
         let result: Swift.Result<Result, any Error>
         do {
+            for rule in rules {
+                _ = try await proxy.addRule(rule.match, rule.fault)
+            }
             let scenario = try await make(instance: instance, proxy: proxy, user: prefix)
             let outcome: Swift.Result<Result, any Error>
             do {
@@ -174,6 +179,14 @@ final class AppSurfaceScenario {
         await process.runtime.quit(.terminating)
         await running.value
     }
+}
+
+/// A proxy rule a scenario installs before its sign-in.
+struct ScenarioProxyRule: Sendable {
+    /// The requests it applies to.
+    let match: ProxyMatch
+    /// What it does to them.
+    let fault: ProxyFault
 }
 
 /// Why the scenario could not be set up.

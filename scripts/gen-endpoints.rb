@@ -215,6 +215,13 @@ OAUTH_OPERATIONS = [
     effect: 'nonIdempotentWrite', body: 'form' }
 ].freeze
 
+# Operations whose resident servers travel as `via` from v1.12 and as `server_name` before it (CR-W14-24, N05):
+# joining.yaml and knocking.yaml add `via` in v1.12, the v1.12 changelog deprecates `server_name` (MSC4156) and the
+# v1.14 changelog removes it (MSC4213), so the v1.19 files name only `via`, yet a server advertising nothing from
+# v1.12 knows only `server_name`. The spec's `via` parameter becomes one stored `servers: JoinRouting?`, a
+# hand-written FabricAPI type that renders exactly one of the two names, so a request can never carry both.
+JOIN_ROUTING = { 'joinRoom' => 'via', 'knockRoom' => 'via' }.freeze
+
 # Query parameter names whose integer value is a server-side wait in milliseconds, modelled as `Duration`.
 DURATION_QUERY = { 'timeout' => 'serverTimeout', 'timeout_ms' => 'serverTimeout' }.freeze
 
@@ -815,11 +822,23 @@ class Planner
   end
 
   def stored_of(op, param)
+    return routing_of(param) if JOIN_ROUTING[op.id] == param.name && param.location == 'query'
+
     kind = param.location == 'path' ? :path : :query
     type, name = parameter_type(op, param)
     Stored.new(
       name: name, json_key: param.name, kind: kind, type: type, required: kind == :path || param.required,
       doc: param.description || "The `#{param.name}` #{kind} parameter."
+    )
+  end
+
+  # The `servers` property that replaces the spec's `via` parameter of a JOIN_ROUTING operation.
+  def routing_of(param)
+    Stored.new(
+      name: 'servers', json_key: param.name, kind: :query, type: SwiftType.new(kind: :routing, spelling: 'JoinRouting'),
+      required: false,
+      doc: 'The servers to attempt the request through, one of which must be participating in the room, under the ' \
+           'one parameter name the server reads (JoinRouting).'
     )
   end
 
@@ -1198,8 +1217,8 @@ class SwiftEmitter
     if query.empty?
       out << '        []'
     else
-      scalars = query.reject { |s| %i[array map].include?(s.type.kind) }
-      lists = query.select { |s| %i[array map].include?(s.type.kind) }
+      scalars = query.reject { |s| %i[array map routing].include?(s.type.kind) }
+      lists = query.select { |s| %i[array map routing].include?(s.type.kind) }
       out << "        #{scalar_items(scalars, lists.empty? ? '' : ' +')}"
       lists.each_with_index { |s, i| out << list_items(s, i == lists.length - 1) }
     end
@@ -1228,6 +1247,8 @@ class SwiftEmitter
     key = swift_string(stored.json_key)
     name = esc(stored.name)
     trailing = last ? '' : ' +'
+    return "            (#{name}?.queryItems ?? [])#{trailing}" if stored.type.kind == :routing
+
     if stored.type.kind == :map
       source = stored.required ? "#{name}.entries" : "(#{name}?.entries ?? [:])"
       text = text_expression(stored.type.elem, '$0.value')

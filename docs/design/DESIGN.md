@@ -12212,10 +12212,9 @@ on room links (the A98 repair, R111, still parses it there). `action=chat` is 3.
 Servers: the link's `via` servers go with the join and the knock. `joining.yaml` and `knocking.yaml` add the `via`
 query parameter in v1.12 (`x-addedInMatrixVersion`). Before it the parameter was `server_name`, which the v1.12
 changelog deprecates (MSC4156) and the v1.14 changelog removes (MSC4213), so a server that advertises nothing from
-v1.12 needs `server_name`. FabricAPI's `JoinRoom` and its knock counterpart send only `via` today. Choosing the name
-from the advertised versions is an engine change this surface needs and W14.3 does not own (CR-W14-24 records it for
-the plan); until it lands, such a server ignores the servers and joins only rooms it can reach without them. This
-surface only passes the servers.
+v1.12 needs `server_name`. The shared membership path chooses the name from the account's advertised versions
+(`JoinRouting`, DC 12.1, CR-W14-43): `via` from v1.12, `server_name` before it and while the versions are not known,
+never both. This surface only passes the servers.
 
 Gating facts (owner decision 15): the account's own membership; the room's join rule read with its room version under
 the version-features rule, or alone when the version could not be read; whether the account has joined a room the

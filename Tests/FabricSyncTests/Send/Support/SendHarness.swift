@@ -60,10 +60,11 @@ struct SendHarness {
     let time: ManualTimeSource
 
     /// A harness whose room is joined, its writer maintaining `projections`, its pipeline composed for `profile`, reading
-    /// the homeserver's time from `homeserverClock` and the server's upload limit from `uploadLimit`.
+    /// the homeserver's time from `homeserverClock`, the server's upload limit from `uploadLimit` and its advertised
+    /// versions from `versions`.
     static func make(
         projections: SendProjections = .relations, profile: DataCoreProfile = .member, homeserverClock: any HomeserverClock = FixedHomeserverClock(),
-        uploadLimit: any UploadLimitSource = UnknownUploadLimit()
+        uploadLimit: any UploadLimitSource = UnknownUploadLimit(), versions: any SupportedVersionsReading = AdvertisedVersions.unknown
     ) async throws -> SendHarness {
         let modules = try SchemaModuleSet.accountStore(AccountSchema.dataCoreModules + [E2EEModule.self])
         let schema = try SchemaFixture(rootURL: try TestScratch.newFolder(named: "send"), modules: modules, creation: .useExisting)
@@ -108,7 +109,7 @@ struct SendHarness {
             device: own, sender: server, transfers: server, facts: facts, encryption: encryption, verification: verification, custody: OpenSendCustody(),
             readers: readers, feed: feed,
             staging: staging, temporary: TemporaryPlaintextRoot(url: try TestScratch.newFolder(named: "plain")), uploadLimit: uploadLimit,
-            homeserverClock: homeserverClock, time: time.timeSource)
+            versions: versions, homeserverClock: homeserverClock, time: time.timeSource)
         let pipeline = SendPipeline(context: context, profile: profile)
         try pipeline.register(into: &kinds)
         var handlers = CommandHandlerRegistry()
