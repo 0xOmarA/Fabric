@@ -86,7 +86,9 @@ struct OwnerParts: Sendable {
         let readers: ReaderPool
         do {
             _ = try await writer.runPendingMigrations(composition.modules, trace: TraceID.random(), context: Self.plainContext(environment.time))
-            readers = try ReaderPool(store: context.store, connections: role.readerCount, profile: role.connectionProfile, sealing: context.sealing)
+            readers = try ReaderPool(
+                store: context.store, connections: role.readerCount, profile: role.connectionProfile, sealing: context.sealing,
+                census: environment.resources)
         } catch {
             throw .store(error)
         }
@@ -104,7 +106,7 @@ struct OwnerParts: Sendable {
                     salvage: RuntimeSalvageSources(retired: retired, environment: environment),
                     held: RuntimeHeldSources(retired: retired, environment: environment),
                     commitContext: { [attention = environment.attention, time = environment.time] in attention.context(receivedAt: time.continuousNow) },
-                    languages: Self.preferredLanguages()))
+                    languages: Self.preferredLanguages(), census: environment.resources))
         } catch {
             throw .composition(error)
         }
@@ -115,7 +117,7 @@ struct OwnerParts: Sendable {
                 account: context.key, presenter: environment.presenter, authorization: environment.authorization, ledger: composition.ledger,
                 writer: writer, readers: readers, feed: feed, renderer: environment.renderer, build: environment.build, list: environment.deliveredList,
                 health: environment.board, activity: environment.activity),
-            time: environment.time)
+            time: environment.time, census: environment.resources)
         let inbox: InboxWriter
         do {
             try await reconciler.prepare()
@@ -152,7 +154,7 @@ struct OwnerParts: Sendable {
             reconciler: reconciler,
             ledgerDeadlines: LedgerDeadlines(
                 ledger: composition.ledger, writer: writer, readers: readers, feed: feed, homeserver: LedgerHomeserverClock(clock: context.homeserverClock),
-                time: environment.time),
+                time: environment.time, census: environment.resources),
             verificationDeadlines: VerificationDeadlines(
                 service: assembly.services.verification, writer: writer, readers: readers, feed: feed, time: environment.time),
             refresher: refresher,
@@ -279,7 +281,7 @@ struct OwnerParts: Sendable {
             observer: SyncWatch(watchdog: watchdog, liveness: liveness), contexts: environment.attention.syncContexts,
             ephemeral: ephemeral, jitter: environment.syncJitter, activity: environment.activity, machine: environment.machine,
             absentRooms: context.access.dataCore.absentRooms,
-            directAcceptance: context.access.dataCore.directAcceptance)
+            directAcceptance: context.access.dataCore.directAcceptance, census: environment.resources)
     }
 
     /// The owner's background work: the intent engine, the deferred-job drain, the cross-signing readiness and the backup

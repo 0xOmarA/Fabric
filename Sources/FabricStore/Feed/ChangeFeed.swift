@@ -21,9 +21,14 @@ internal import Synchronization
 package final class ChangeFeed: Sendable {
     /// Live mailboxes by subscription number.
     private let mailboxes = Mutex<FeedMailboxes>(FeedMailboxes())
+    /// Live subscriptions in the composition's census (`feed.subscribers`, backbone 6.4): a listener a view model or a
+    /// loop forgets to cancel shows as one more per room opened or per restart.
+    private let subscribers: LiveCounter
 
-    /// An empty feed.
-    package init() {}
+    /// An empty feed whose subscriptions count in `census`.
+    package init(census: ResourceCensus = .standalone()) {
+        subscribers = census.counter(CensusName("feed.subscribers"))
+    }
 
     /// Publishes one record to every subscriber interested in a kind it changed.
     package func publish(_ record: CommitRecord) {
@@ -85,6 +90,7 @@ package final class ChangeFeed: Sendable {
         let (number, satisfied) = mailboxes.withLock { state in
             state.next += 1
             state.byNumber[state.next] = mailbox
+            subscribers.opened()
             return (state.next, state.takeSatisfiedWaiters())
         }
         satisfied.forEach { $0.resume(returning: .reached) }
@@ -93,7 +99,11 @@ package final class ChangeFeed: Sendable {
 
     /// Removes a subscription's mailbox.
     fileprivate func unsubscribe(_ number: Int) {
-        _ = mailboxes.withLock { $0.byNumber.removeValue(forKey: number) }
+        mailboxes.withLock { state in
+            if state.byNumber.removeValue(forKey: number) != nil {
+                subscribers.closed()
+            }
+        }
     }
 }
 

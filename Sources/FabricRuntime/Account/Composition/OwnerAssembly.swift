@@ -258,7 +258,7 @@ package struct OwnerAssembly: Sendable {
                     device: context.own, media: bundleMedia(context: context, lease: lease), decryption: services.decryption,
                     facts: services.facts, creator: creator, clock: context.homeserverClock))
             try jobs.register(ExportKeysJob(exports: context.exports))
-            try jobs.register(ImportKeysJob(imports: context.imports, decryption: services.decryption))
+            try jobs.register(ImportKeysJob(imports: context.imports, decryption: services.decryption, census: lease.census))
             try jobs.register(AnswerRequestsJob(device: context.own, creator: creator))
             switch context.access {
             case .member:
@@ -323,13 +323,17 @@ package struct LeaseParts: Sendable {
     /// The user's preferred languages, most preferred first (an identity server's terms are shown in the first it
     /// offers).
     package let languages: [String]
+    /// The process's census, where the lease's jobs meter what they hold (backbone 6.4).
+    package let census: ResourceCensus
 
     /// Parts from their values.
     package init(
         writer: FencedWriter, readers: ReaderPool, feed: ChangeFeed, projections: [any Projection], registryOfProjections: ProjectionRegistry,
         custody: GateCustody, registry: AccountRegistry, inputIdle: any InputIdleSource, time: TimeSource, salvage: any RetiredSalvageSources,
-        held: any HeldValueSources, commitContext: @escaping @Sendable () -> CommitContext, languages: [String]
+        held: any HeldValueSources, commitContext: @escaping @Sendable () -> CommitContext, languages: [String],
+        census: ResourceCensus = .standalone()
     ) {
+        self.census = census
         self.writer = writer
         self.readers = readers
         self.feed = feed

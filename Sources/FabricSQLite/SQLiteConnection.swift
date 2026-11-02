@@ -26,18 +26,24 @@ internal import SQLite3
     private let ledger = SQLiteWorkLedger()
     /// The observer `sqlite3_wal_hook` calls, kept alive for as long as SQLite may call it.
     private var walObserver: WALCommitObserver?
+    /// Where this connection and its statements are counted (backbone 6.4).
+    private let counting: SQLiteCounting
 
-    /// Opens the database file at `path` on the process's default VFS.
-    package convenience init(path: String, mode: SQLiteOpenMode) throws(SQLiteFailure) {
-        try self.init(path: path, mode: mode, fileSystem: .processDefault)
+    /// Opens the database file at `path` on the process's default VFS, counted in `counting`.
+    package convenience init(path: String, mode: SQLiteOpenMode, counting: SQLiteCounting = .uncounted) throws(SQLiteFailure) {
+        try self.init(path: path, mode: mode, fileSystem: .processDefault, counting: counting)
     }
 
     /// Opens the database file at `path` on `fileSystem`.
     ///
     /// In a debug build of a process that runs tests, the test VFS is installed as the default before the first
     /// connection opens (`SQLiteTestVFS.installInTestProcess`), so every store a test creates skips real flushes
-    /// and reports its syncs to the sync ledger.
-    package init(path: String, mode: SQLiteOpenMode, fileSystem: SQLiteFileSystem) throws(SQLiteFailure) {
+    /// and reports its syncs to the sync ledger. The connection counts itself in `counting` once it is open, until
+    /// `close()` or its deinit, and every statement from its prepare until its finalisation.
+    package init(
+        path: String, mode: SQLiteOpenMode, fileSystem: SQLiteFileSystem, counting: SQLiteCounting = .uncounted
+    ) throws(SQLiteFailure) {
+        self.counting = counting
         #if DEBUG
             SQLiteTestVFS.installInTestProcess()
         #endif
@@ -59,6 +65,7 @@ internal import SQLite3
         }
         unsafe sqlite3_extended_result_codes(handle, 1)
         unsafe lifecycle = .open(handle)
+        counting.connectionOpened()
     }
 
     /// The work this connection has done since it opened; subtract two readings for the work in between.
@@ -146,7 +153,7 @@ internal import SQLite3
             }
             if let compiled = unsafe prepared {
                 ledger.preparedStatements &+= 1
-                let statement = unsafe SQLiteStatement(handle: compiled, connection: handle, ledger: ledger)
+                let statement = unsafe SQLiteStatement(handle: compiled, connection: handle, ledger: ledger, counting: counting)
                 defer { statement.finalize() }
                 do {
                     while try statement.step() == .row {}
@@ -195,7 +202,7 @@ internal import SQLite3
                 extendedCode: SQLITE_MISUSE, systemError: .none, message: "the SQL text holds no statement")
         }
         ledger.preparedStatements &+= 1
-        return unsafe SQLiteStatement(handle: statement, connection: handle, ledger: ledger)
+        return unsafe SQLiteStatement(handle: statement, connection: handle, ledger: ledger, counting: counting)
     }
 
     /// Calls `observer` after every commit that wrote frames to the write-ahead log, on the committing thread,
@@ -285,6 +292,7 @@ internal import SQLite3
         unsafe lifecycle = .closed(finalPageRequests: unsafe SQLiteConnection.pageRequests(of: handle))
         unsafe sqlite3_close_v2(handle)
         walObserver = nil
+        counting.connectionClosed()
     }
 
     /// Closes the handle if `close()` did not run.

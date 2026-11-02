@@ -90,8 +90,8 @@ nonisolated package struct AppProcess: Sendable {
         }
         return AppProcess(
             system: system, signals: signals, registry: registry, preferences: preferences, logouts: logouts, agentStore: agentStore,
-            uiState: uiState, sealing: sealing, environment: environment, runtime: runtime, media: SharedMedia(), restrictions: restrictions,
-            restrictionSignals: restrictionSignals)
+            uiState: uiState, sealing: sealing, environment: environment, runtime: runtime, media: SharedMedia(census: environment.resources),
+            restrictions: restrictions, restrictionSignals: restrictionSignals)
     }
 
     /// Hands the runtime's restriction reports to the board until the calling task is cancelled.
@@ -130,7 +130,7 @@ nonisolated package struct AppProcess: Sendable {
         let coordinator = RequestCoordinator(
             configuration: CoordinatorConfiguration(
                 accounts: RegistryHomeservers(registry: registry), credentials: credentials, transport: system.transport, time: system.time,
-                spill: .accounts(system.paths)))
+                spill: .accounts(system.paths), census: system.census))
         let board = HealthBoard()
         return RuntimeEnvironment(
             role: .app, paths: system.paths, network: RuntimeNetwork(coordinator: coordinator), registry: registry, credentials: credentials,
@@ -139,7 +139,7 @@ nonisolated package struct AppProcess: Sendable {
             authorization: AuthorizationMonitor(presenter: system.presenter, role: .interface, presence: system.inputIdle, time: system.time, sink: board),
             board: board, attention: AttentionSource(idle: system.inputIdle, time: system.time), time: system.time, build: system.build,
             renderer: NotificationTextRenderer(resolver: .main), vocabulary: vocabulary, temporary: .current,
-            deliveredList: .shared, probe: system.probe, resources: ResourceCensus(activity: system.time.activity),
+            deliveredList: .shared, probe: system.probe, resources: system.census,
             migrations: system.migrations, syncJitter: system.syncJitter)
     }
 

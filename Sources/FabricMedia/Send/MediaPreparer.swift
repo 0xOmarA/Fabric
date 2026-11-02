@@ -26,12 +26,18 @@ package struct MediaPreparer: Sendable {
     package let temporary: TemporaryPlaintextArea
     /// The server's media configuration (`m.upload.size`).
     package let mediaConfig: Knowledge<MediaConfig>
+    /// Where staging counts its cipher chunks and open files, and the preparer the GPS-free copy of an image it holds
+    /// in memory (`media.preparedImage`, backbone 6.4).
+    private let census: ResourceCensus
 
-    /// A preparer staging into `staging`.
-    package init(staging: URL, temporary: TemporaryPlaintextArea, mediaConfig: Knowledge<MediaConfig>) {
+    /// A preparer staging into `staging`, counting in `census`.
+    package init(
+        staging: URL, temporary: TemporaryPlaintextArea, mediaConfig: Knowledge<MediaConfig>, census: ResourceCensus = .standalone()
+    ) {
         self.staging = staging
         self.temporary = temporary
         self.mediaConfig = mediaConfig
+        self.census = census
     }
 
     /// The plan of sending the file at `source`, named `name` by the user's system (an untrusted leaf name).
@@ -48,10 +54,13 @@ package struct MediaPreparer: Sendable {
         case .image(let image):
             let plaintext = try plaintext(of: source, image: image, size: originalSize)
             defer { plaintext.close() }
+            let copy = census.heldBytes(CensusName("media.preparedImage"))
+            copy.hold(plaintext.bytesInMemory)
+            defer { copy.release(plaintext.bytesInMemory) }
             let size = try Self.byteCount(UInt64(clamping: plaintext.source.byteCount))
             try checkLimit(size.value)
             let rendered = ImageRewriter.thumbnail(ofImage: plaintext.input, originalBytes: size.value)
-            let content = try StagingWriter.stage(plaintext.source, in: staging)
+            let content = try StagingWriter.stage(plaintext.source, in: staging, census: census)
             return try Self.completing(content) { () throws(MediaPreparationFailure) in
                 MediaPlan(
                     content: content, kind: .image, mimeType: mimeType, size: size, geometry: image.geometry, duration: .none,
@@ -121,14 +130,14 @@ package struct MediaPreparer: Sendable {
 
     /// Stages the file at `source` as it is.
     private func stageFile(_ source: URL) throws(MediaPreparationFailure) -> StagedCiphertext {
-        try StagingWriter.stage(try Self.fileSource(source), in: staging)
+        try StagingWriter.stage(try Self.fileSource(source), in: staging, census: census)
     }
 
     /// Stages a rendered thumbnail with its own key and IV.
     private func stage(_ rendered: RenderedThumbnail) throws(MediaPreparationFailure) -> PreparedThumbnail {
         switch rendered {
         case .rendered(let data, let size):
-            return .staged(try StagingWriter.stage(MemoryByteSource(data: data), in: staging), size)
+            return .staged(try StagingWriter.stage(MemoryByteSource(data: data), in: staging, census: census), size)
         case .unavailable(let reason):
             return .unavailable(reason)
         }
@@ -197,6 +206,14 @@ private enum StagingPlaintext {
         case .original(_, let url): .file(url)
         case .memory(let data): .data(data)
         case .temporary(_, let file): .file(file.url)
+        }
+    }
+
+    /// The bytes this plaintext holds in memory: the copy's size for a copy in memory, none for a file.
+    var bytesInMemory: Int {
+        switch self {
+        case .original, .temporary: 0
+        case .memory(let data): data.count
         }
     }
 

@@ -53,25 +53,37 @@ package actor LedgerDeadlines {
     private let continuous: OpenedClock
     /// The process's clocks: the `now` of the timer's transactions (backbone 3.7).
     private let time: TimeSource
-    /// Every deadline known in this lease and where it stands.
-    private var schedule: [LedgerDeadline: DeadlineStanding] = [:]
+    /// Every deadline known in this lease and where it stands; `entries` follows its size.
+    private var schedule: [LedgerDeadline: DeadlineStanding] = [:] {
+        didSet { entries.moved(from: oldValue.count, to: schedule.count) }
+    }
+    /// The deadlines in the schedule, in the composition's census (`deadlines.ledger`, backbone 6.4): a deadline that
+    /// fired or whose candidate was decided leaves at the next refresh, and none outlive the lease's timer.
+    private let entries: LiveCounter
     /// Whether the lease's first committed final segment was seen (rings and alerts wait for it).
     private var phase = LeasePhase.awaitingFirstSegment
     /// Woken by commits.
     private let committed = WakeSignal()
 
-    /// A timer over `ledger` committing through `writer`.
+    /// A timer over `ledger` committing through `writer`, counting its deadlines and its clocks' sleepers in `census`.
     package init(
-        ledger: NotificationLedger, writer: FencedWriter, readers: ReaderPool, feed: ChangeFeed, homeserver: any HomeserverClock, time: TimeSource
+        ledger: NotificationLedger, writer: FencedWriter, readers: ReaderPool, feed: ChangeFeed, homeserver: any HomeserverClock, time: TimeSource,
+        census: ResourceCensus = .standalone()
     ) {
         self.ledger = ledger
         self.writer = writer
         self.readers = readers
         self.feed = feed
         self.homeserver = homeserver
-        awake = OpenedClock.suspending(of: time)
-        continuous = OpenedClock.continuous(of: time)
+        awake = OpenedClock.suspending(of: time).counted(in: census)
+        continuous = OpenedClock.continuous(of: time).counted(in: census)
         self.time = time
+        entries = census.counter(CensusName("deadlines.ledger"))
+    }
+
+    /// The timer is gone with its schedule.
+    deinit {
+        entries.moved(from: schedule.count, to: 0)
     }
 
     /// Runs until the calling task is cancelled (the lease ends); throws when the store fails, `fenced` included.

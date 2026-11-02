@@ -48,7 +48,7 @@ extension OwnershipCoordinator {
         let acquirer = FileLeaseAcquirer(modules: modules)
         let role = environment.role.processRole
         let holder: LeaseHolder
-        switch await Self.acquireUntilReleased(acquirer: acquirer, store: store, role: role) {
+        switch await Self.acquireUntilReleased(acquirer: acquirer, store: store, role: role, census: environment.resources) {
         case .acquired(let acquired):
             holder = acquired
         case .failed(.heldBy), .failed(.schemaTooNew), .failed(.storeNotInitialized):
@@ -71,8 +71,11 @@ extension OwnershipCoordinator {
         let acquirer = FileLeaseAcquirer(modules: modules)
         let role = environment.role.processRole
         let store = context.store
+        let census = environment.resources
         let result = await withTrackedTaskGroup(in: environment.time.activity, of: BlockingAcquisition.self) { group in
-            group.addTask("ownership.lease.blocking") { await Self.acquireUntilReleased(acquirer: acquirer, store: store, role: role) }
+            group.addTask("ownership.lease.blocking") {
+                await Self.acquireUntilReleased(acquirer: acquirer, store: store, role: role, census: census)
+            }
             group.addTask("ownership.lease.quit") {
                 await quit.wait(since: 0)
                 return .cancelled
@@ -106,8 +109,9 @@ extension OwnershipCoordinator {
         let acquirer = FileLeaseAcquirer(modules: modules)
         let role = environment.role.processRole
         let store = context.store
+        let census = environment.resources
         let result = await withTrackedTaskGroup(in: environment.time.activity, of: BlockingAcquisition.self) { group in
-            group.addTask("ownership.yield.lock") { await Self.acquireUntilReleased(acquirer: acquirer, store: store, role: role) }
+            group.addTask("ownership.yield.lock") { await Self.acquireUntilReleased(acquirer: acquirer, store: store, role: role, census: census) }
             group.addTask("ownership.yield.escalation") {
                 await Self.escalate(account: account, holder: holder, awake: awake, liveness: liveness, readers: readers, probe: probe)
                 return .cancelled
@@ -129,8 +133,11 @@ extension OwnershipCoordinator {
 
     /// Waits for the lock as a child of a race: the blocking acquisition runs as abandonable work, so cancelling the
     /// child (the race was won by a quit) returns at once instead of waiting for the holder to let go, and a lease
-    /// the thread obtains after that is released at once.
-    static func acquireUntilReleased(acquirer: FileLeaseAcquirer, store: StoreLocation, role: ProcessRole) async -> BlockingAcquisition {
+    /// the thread obtains after that is released at once. The abandonable thread counts in `census`'s `tasks.abandoned`
+    /// until it returns.
+    static func acquireUntilReleased(
+        acquirer: FileLeaseAcquirer, store: StoreLocation, role: ProcessRole, census: ResourceCensus
+    ) async -> BlockingAcquisition {
         let outcome = await AbandonableWork.run(
             "ownership.lease.untilReleased",
             { () async -> BlockingAcquisition in
@@ -144,7 +151,7 @@ extension OwnershipCoordinator {
                 if case .acquired(let holder) = late {
                     holder.release()
                 }
-            })
+            }, census: census)
         switch outcome {
         case .finished(let acquisition): return acquisition
         case .abandoned: return .cancelled

@@ -1,5 +1,5 @@
 import FabricAPI
-import FabricCore
+package import FabricCore
 package import Foundation
 internal import Synchronization
 
@@ -21,9 +21,12 @@ package final class URLSessionTransport: HTTPTransport {
     private let transfer = Mutex<SessionPair?>(nil)
     /// The `User-Agent` both sessions send.
     private let userAgent: String
+    /// Where each response collector counts the body bytes it holds and the body files it has open (backbone 6.4).
+    private let census: ResourceCensus
 
-    /// A transport whose sessions identify as `Fabric/<version> (macOS <version>)`.
-    package init(appVersion: String) {
+    /// A transport whose sessions identify as `Fabric/<version> (macOS <version>)`, counting in `census`.
+    package init(appVersion: String, census: ResourceCensus = .standalone()) {
+        self.census = census
         let system = ProcessInfo.processInfo.operatingSystemVersion
         userAgent = "Fabric/\(appVersion) (macOS \(system.majorVersion).\(system.minorVersion).\(system.patchVersion))"
         api = SessionPair(configuration: Self.configuration(maximumConnections: 6, userAgent: userAgent))
@@ -57,7 +60,7 @@ package final class URLSessionTransport: HTTPTransport {
             urlRequest.setValue(String(file.byteCount), forHTTPHeaderField: "Content-Length")
             task = pair.session.uploadTask(with: urlRequest, fromFile: file.url)
         }
-        pair.delegate.register(ResponseCollector(observer: observer, destination: request.destination), for: task)
+        pair.delegate.register(ResponseCollector(observer: observer, destination: request.destination, census: census), for: task)
         task.resume()
         return URLTaskHandle(task: task)
     }

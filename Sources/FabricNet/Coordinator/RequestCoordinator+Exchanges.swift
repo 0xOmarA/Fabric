@@ -86,8 +86,13 @@ extension RequestCoordinator {
     /// task (backbone 3.7); the outcome cancels the watch, and the scope ends once the watch has.
     private func outcome(of attachment: ExchangeAttachment) async -> CallerOutcome {
         let exchange = attachment.exchange
+        let watches = deadlineWatches
         return await withTrackedTaskGroup(in: configuration.time.activity, of: Void.self) { group in
-            group.addTask("net.exchange.deadlines") { await exchange.watchDeadlines() }
+            group.addTask("net.exchange.deadlines") {
+                watches.opened()
+                await exchange.watchDeadlines()
+                watches.closed()
+            }
             let outcome = await exchange.outcome(for: attachment.ticket)
             group.cancelAll()
             return outcome

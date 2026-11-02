@@ -55,6 +55,19 @@ package final class LiveCounter: Sendable {
         faults.wrappingAdd(1, ordering: .relaxed)
     }
 
+    /// A table the site owns went from `before` to `after` entries: one `opened()` per entry added or one `closed()`
+    /// per entry removed (CR-W13-70). For a site whose objects are entries of its own table (a cache, a schedule), so
+    /// one call after each change keeps the count equal to the table's size, whatever the change did.
+    package func moved(from before: Int, to after: Int) {
+        if after > before {
+            count.wrappingAdd(after &- before, ordering: .relaxed)
+        } else {
+            for _ in after..<before {
+                closed()
+            }
+        }
+    }
+
     /// A token that keeps one object counted for as long as it lives: for a site that has an owner object.
     package func token() -> LiveToken {
         LiveToken(counting: self)

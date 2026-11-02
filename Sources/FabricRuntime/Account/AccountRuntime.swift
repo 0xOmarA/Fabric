@@ -74,12 +74,12 @@ package actor AccountRuntime {
             throw .composition(error)
         }
         let generation = lease.generation
-        let feed = ChangeFeed()
+        let feed = ChangeFeed(census: environment.resources)
         let writer: FencedWriter
         do {
             writer = try FencedWriter(
                 store: context.store, lease: lease, profile: context.role.connectionProfile, registry: composition.registry, sealing: context.sealing,
-                feed: feed)
+                feed: feed, census: environment.resources)
         } catch {
             throw .store(error)
         }

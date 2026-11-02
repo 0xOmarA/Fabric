@@ -1,4 +1,4 @@
-internal import FabricCore
+package import FabricCore
 package import FabricCrypto
 package import FabricStore
 package import FabricWork
@@ -45,14 +45,16 @@ package struct ImportKeysJob: DeferredJob {
     private let work: ImportWork
 
     /// A job working through `imports`, merging through `decryption`, in chunks of `limits` (production uses the
-    /// standard limits; tests lower them so a few sessions span several chunks and pieces).
+    /// standard limits; tests lower them so a few sessions span several chunks and pieces). The file bytes its readers
+    /// hold count in `census`'s `e2ee.keyExportReader` and the sessions it holds in `e2ee.importSessions` (backbone 6.4).
     package init(
-        imports: KeyTransfers<KeyImportRequest, KeyImportOutcome>, decryption: DecryptionService, limits: KeyImportLimits = .standard
+        imports: KeyTransfers<KeyImportRequest, KeyImportOutcome>, decryption: DecryptionService, limits: KeyImportLimits = .standard,
+        census: ResourceCensus = .standalone()
     ) {
         self.imports = imports
         self.decryption = decryption
         self.limits = limits
-        work = ImportWork(pieceBytes: limits.pieceBytes)
+        work = ImportWork(pieceBytes: limits.pieceBytes, meters: ImportMeters(census: census))
     }
 
     /// The oldest waiting import, if any.
@@ -202,10 +204,13 @@ private final class ImportWork: Sendable {
     private let active = Mutex<ActiveImport?>(nil)
     /// The bytes one read of the file takes.
     private let pieceBytes: Int
+    /// What the import holds, as the census meters it.
+    private let meters: ImportMeters
 
-    /// No import yet; the file is read `pieceBytes` at a time.
-    init(pieceBytes: Int) {
+    /// No import yet; the file is read `pieceBytes` at a time and what is held is metered in `meters`.
+    init(pieceBytes: Int, meters: ImportMeters) {
         self.pieceBytes = pieceBytes
+        self.meters = meters
     }
 
     /// The next batch of `entry`'s import: the batch whose transaction failed, or a newly decoded one.
@@ -215,7 +220,7 @@ private final class ImportWork: Sendable {
             return pending.batch
         }
         if case .verifying = current.pass {
-            current.pass = .decrypting(try Self.verify(current.reader, passphrase: entry.request.passphrase))
+            current.pass = .decrypting(try Self.verify(current.reader, passphrase: entry.request.passphrase, meters: meters))
         }
         var elements = current.carried
         while elements.count < limit, case .decrypting(var decryptor) = current.pass {
@@ -229,8 +234,10 @@ private final class ImportWork: Sendable {
                     current.pass = .decrypting(decryptor)
                 }
             } catch {
+                meters.report(ImportHolding(current))
                 throw error == .changedSinceVerification ? .fileChanged : .notAnIntactExport(error)
             }
+            meters.report(ImportHolding(readerBytes: current.pass.bufferedBytes, sessions: elements.count))
         }
         current.carried = Array(elements.dropFirst(limit))
         let position: BatchPosition =
@@ -241,6 +248,7 @@ private final class ImportWork: Sendable {
         let batch = Self.decode(Array(elements.prefix(limit)), ticket: entry.ticket, position: position)
         current.pending = PendingBatch(batch: batch, merged: nil)
         active.withLock { [current] held in held = current }
+        meters.report(ImportHolding(current))
         return batch
     }
 
@@ -259,15 +267,20 @@ private final class ImportWork: Sendable {
     /// Records that the transaction merging `batch` committed: the batch is no longer pending and its counts join
     /// the totals, which this returns; nil when no transaction of `batch` ran in this import.
     func applied(_ batch: KeyImportBatch) -> KeyImportCounts? {
-        active.withLock { held -> KeyImportCounts? in
+        let applied = active.withLock { held -> ActiveImport? in
             guard var current = held, current.ticket == batch.ticket, let counts = current.pending?.merged else {
                 return nil
             }
             current.pending = nil
             current.totals = current.totals + counts
             held = current
-            return current.totals
+            return current
         }
+        guard let applied else {
+            return nil
+        }
+        meters.report(ImportHolding(applied))
+        return applied.totals
     }
 
     /// Closes the file of the finished import.
@@ -276,16 +289,19 @@ private final class ImportWork: Sendable {
             held?.reader.close()
             held = nil
         }
+        meters.report(.nothing)
     }
 
     /// Forgets the active import; returns what it had merged.
     func reset() -> KeyImportCounts {
-        active.withLock { held in
+        let totals = active.withLock { held in
             let totals = held?.totals ?? KeyImportCounts()
             held?.reader.close()
             held = nil
             return totals
         }
+        meters.report(.nothing)
+        return totals
     }
 
     /// The active import of `entry`, opened when this is its first chunk.
@@ -301,11 +317,15 @@ private final class ImportWork: Sendable {
     }
 
     /// The first pass: the HMAC over the whole file, then back to its start.
-    private static func verify(_ reader: KeyFileReader, passphrase: Passphrase) throws(KeyImportFailure) -> KeyExportDecryptor {
+    private static func verify(_ reader: KeyFileReader, passphrase: Passphrase, meters: ImportMeters) throws(KeyImportFailure)
+        -> KeyExportDecryptor
+    {
         var verifier = KeyExportVerifier(passphrase: passphrase)
+        defer { meters.report(.nothing) }
         do {
             while case let piece = try read(reader), !piece.isEmpty {
                 try verifier.consume(piece)
+                meters.report(ImportHolding(readerBytes: verifier.bufferedBytes, sessions: 0))
             }
             let verified = try verifier.finish()
             do {
@@ -347,6 +367,51 @@ private final class ImportWork: Sendable {
     }
 }
 
+/// What an import holds, as the census meters it (backbone 6.4).
+private struct ImportHolding: Sendable, Equatable {
+    /// The file bytes held by the verifier or the decryptor.
+    let readerBytes: Int
+    /// The sessions decrypted and not yet merged by a committed transaction.
+    let sessions: Int
+
+    /// Nothing held: no import, or between the passes.
+    static let nothing = ImportHolding(readerBytes: 0, sessions: 0)
+
+    /// These amounts.
+    init(readerBytes: Int, sessions: Int) {
+        self.readerBytes = readerBytes
+        self.sessions = sessions
+    }
+
+    /// What `current` holds: its decryptor's buffers, its carried sessions and its pending batch.
+    init(_ current: ActiveImport) {
+        let pending = current.pending.map { $0.batch.copies.count + $0.batch.undecodable } ?? 0
+        self.init(readerBytes: current.pass.bufferedBytes, sessions: current.carried.count + pending)
+    }
+}
+
+/// The census meters of an import (backbone 6.4): `e2ee.keyExportReader` for the file bytes the readers hold and
+/// `e2ee.importSessions` for the sessions held (a count of sessions in a held-amount meter, so its peak is read like a
+/// byte meter's). Two sizes of file give the same peaks when the import streams.
+final class ImportMeters: Sendable {
+    /// The readers' bytes.
+    private let readerBytes: HeldAmount
+    /// The sessions held.
+    private let sessions: HeldAmount
+
+    /// Meters in `census`.
+    init(census: ResourceCensus) {
+        readerBytes = HeldAmount(in: census.heldBytes(CensusName("e2ee.keyExportReader")))
+        sessions = HeldAmount(in: census.heldBytes(CensusName("e2ee.importSessions")))
+    }
+
+    /// The import now holds `holding`.
+    fileprivate func report(_ holding: ImportHolding) {
+        readerBytes.holds(holding.readerBytes)
+        sessions.holds(holding.sessions)
+    }
+}
+
 /// The state of the import being read.
 private struct ActiveImport: Sendable {
     /// Its request.
@@ -380,6 +445,14 @@ private enum ImportPass: Sendable {
     case decrypting(KeyExportDecryptor)
     /// The verified file was read to its end and its HMAC checked again; only the carried sessions remain.
     case read
+
+    /// The file bytes the pass's reader holds.
+    var bufferedBytes: Int {
+        switch self {
+        case .verifying, .read: 0
+        case .decrypting(let decryptor): decryptor.bufferedBytes
+        }
+    }
 }
 
 /// How much one chunk of `e2ee.importKeys` reads and merges (EI 1.31, 1.33): the sessions merged in one transaction and

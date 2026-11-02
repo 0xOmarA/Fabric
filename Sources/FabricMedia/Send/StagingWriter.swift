@@ -1,4 +1,5 @@
 internal import FabricAPI
+internal import FabricCore
 internal import FabricCrypto
 internal import FabricJSON
 import Foundation
@@ -11,8 +12,10 @@ enum StagingWriter {
     /// The `Content-Type` staged ciphertext is uploaded with.
     static let contentType = "application/octet-stream"
 
-    /// Encrypts `source` into a new staged file under `staging`.
-    static func stage(_ source: some JSONByteSource, in staging: URL) throws(MediaPreparationFailure) -> StagedCiphertext {
+    /// Encrypts `source` into a new staged file under `staging`; the cipher's chunks and the open file count in `census`.
+    static func stage(_ source: some JSONByteSource, in staging: URL, census: ResourceCensus) throws(MediaPreparationFailure)
+        -> StagedCiphertext
+    {
         let name = RandomName.make()
         let partial = staging.appending(path: ".\(name).partial", directoryHint: .notDirectory)
         let final = staging.appending(path: name, directoryHint: .notDirectory)
@@ -23,13 +26,13 @@ enum StagingWriter {
         }
         var sink: FileAttachmentSink
         do {
-            sink = try FileAttachmentSink.create(at: partial)
+            sink = try FileAttachmentSink.create(at: partial, census: census)
         } catch {
             throw .storage(error)
         }
         let encryption: AttachmentEncryption
         do {
-            encryption = try AttachmentCipher.encrypt(source: source, into: &sink)
+            encryption = try AttachmentCipher.encrypt(source: source, into: &sink, census: census)
             try sink.finish()
             try FileManager.default.moveItem(at: partial, to: final)
         } catch let failure as AttachmentStreamError<MediaStorageFailure> {

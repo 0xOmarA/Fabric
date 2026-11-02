@@ -181,7 +181,8 @@ extension MediaRepository {
         }
         defer { gate.leave() }
         do {
-            let plaintext = try await AttachmentReader.plaintext(of: order.media, use: .decodeImage, area: dependencies.temporary)
+            let plaintext = try await AttachmentReader.plaintext(
+                of: order.media, use: .decodeImage, area: dependencies.temporary, census: dependencies.census)
             defer { plaintext.close() }
             let result = try await Self.decoded(plaintext, target: order.target)
             await decoded.insert(result.reference, cost: result.cost, for: entry)

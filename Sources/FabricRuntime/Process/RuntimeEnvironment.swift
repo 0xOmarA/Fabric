@@ -78,8 +78,8 @@ package struct RuntimeEnvironment: Sendable {
     /// composition root, `never` only in the test host that ignores yields (PN 4.4).
     package let boundaryYield: BoundaryYield
     /// Watches each lease's owner components through weak references (PN 1.15, MP14): one census per environment, so
-    /// every copy of the environment shares it.
-    package let census = LeaseCensus()
+    /// every copy of the environment shares it; it counts its leases in `resources` (`leases.tracked`).
+    package let census: LeaseCensus
     /// The process's resource census (backbone 6.4, CR-W13-27): live tasks, live counters and held-byte meters, read by
     /// leak and growth checks as exact differences. The composition root builds it over `time.activity` and gives the
     /// same instance to everything it builds, so every copy of the environment shares it and two compositions in one
@@ -143,6 +143,7 @@ package struct RuntimeEnvironment: Sendable {
         self.deliveredList = deliveredList
         self.probe = probe
         self.resources = resources
+        census = LeaseCensus(resources: resources)
         self.registrations = registrations
         self.activity = activity
         self.safetyPasses = safetyPasses

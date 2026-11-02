@@ -141,7 +141,8 @@ package actor SharedDatabase {
             if !exists {
                 try StatementRunner.script("PRAGMA auto_vacuum = INCREMENTAL; VACUUM", on: connection)
             }
-            let checkpointer = try BackgroundCheckpointer.attached(to: connection, file: url, kind: kind, profile: profile, policy: .standard)
+            let checkpointer = try BackgroundCheckpointer.attached(
+                to: connection, file: url, kind: kind, profile: profile, policy: .standard, census: opener.census)
             try applyPending(verdict.pending, on: connection, kind: kind, file: url)
             return PreparedDatabase(access: .writable, connection: connection, checkpointer: checkpointer, recovery: recovery)
         }
