@@ -119,9 +119,9 @@ struct TermsParametersTests {
         let withSwiss = try TermsPolicy(id: "tos", version: "1", translations: [english, german, swiss])
         let noEnglish = try TermsPolicy(id: "tos", version: "1", translations: [spanish, german])
         let frenchFirst = try TermsPolicy(id: "tos", version: "1", translations: [english, french])
-        let frenchAndAmerican = try TermsPolicy(id: "tos", version: "1", translations: [french, american])
+        let germanAndAmerican = try TermsPolicy(id: "tos", version: "1", translations: [german, american])
         let americanAndEnglish = try TermsPolicy(id: "tos", version: "1", translations: [american, english])
-        let twoRegions = try TermsPolicy(id: "tos", version: "1", translations: [american, australian, french])
+        let twoRegions = try TermsPolicy(id: "tos", version: "1", translations: [american, australian, german])
 
         // Act
         let swissReader = germanAndEnglish.translation(preferring: ["de-CH"])
@@ -130,7 +130,7 @@ struct TermsParametersTests {
         let noEnglishReader = noEnglish.translation(preferring: ["fr"])
         let secondChoice = frenchFirst.translation(preferring: ["ja", "fr-CA", "en"])
         let nobody = noEnglish.translation(preferring: [])
-        let britishReader = frenchAndAmerican.translation(preferring: ["en-GB"])
+        let britishReader = germanAndAmerican.translation(preferring: ["en-GB"])
         let britishWithBareEnglish = americanAndEnglish.translation(preferring: ["en-GB"])
         let britishAmongRegions = twoRegions.translation(preferring: ["en-GB"])
         let japaneseAmongRegions = twoRegions.translation(preferring: ["ja"])
