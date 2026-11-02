@@ -61,6 +61,8 @@ enum PatchPlanner {
             return storeBackupPatch(for: payload, material: material)
         case .enableBackupPreference:
             return .patches([.keyBackup(.enabled)])
+        case .disableBackupPreference:
+            return .patches([.keyBackup(.disabled)])
         }
     }
 
@@ -74,7 +76,7 @@ enum PatchPlanner {
         case .resetIdentity: return .patches([.defaultKey(.unconditional(to: target))])
         case .setupRecovery: return .patches([.defaultKey(.compareAndSet(expected: .none, to: target))])
         case .changeRecoveryKey: return .patches([.defaultKey(.compareAndSet(expected: seen, to: target))])
-        case .bootstrapCrossSigning, .adoptIdentity, .enableBackup, .resetBackup, .removeOtherCopies: return .fault
+        case .bootstrapCrossSigning, .adoptIdentity, .enableBackup, .disableBackup, .resetBackup, .removeOtherCopies: return .fault
         }
     }
 
