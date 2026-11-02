@@ -1,3 +1,4 @@
+package import FabricCore
 import FabricJSON
 package import FabricMCP
 import CryptoKit
@@ -110,9 +111,9 @@ package struct ProtocolOnlyHandler: MCPHandler {
         throw MCPFault(code: .invalidParams, message: "Unknown prompt.")
     }
 
-    /// Nothing ever changes.
-    package func changes(for peer: PeerContext, interest: ChangeInterest) async -> AsyncStream<ServerChange> {
-        AsyncStream { _ in }
+    /// Nothing ever changes: a stream that never yields and ends only when its reader is cancelled.
+    package func changes(for peer: PeerContext, interest: ChangeInterest) async -> TrackedStream<ServerChange> {
+        TrackedStream<ServerChange>.makeStream().stream
     }
 
     /// A 1-pixel transparent PNG.

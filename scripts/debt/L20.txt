@@ -89,9 +89,6 @@ Tests/FabricSystemTests/AgentRole/AgentBundleGuiTests.swift:AgentFootprint  # S-
 Tests/FabricSystemTests/AgentRole/AgentBundleGuiTests.swift:FootprintRun  # S-REAL-PROCESS: footprint, heap or rusage reading
 Tests/FabricSystemTests/AgentRole/AgentBundleGuiTests.swift:agentRunsDataJobWithinFootprint  # S-REAL-PROCESS: footprint, heap or rusage reading
 Tests/FabricSystemTests/AgentRole/AgentBundleGuiTests.swift:headlessRoleFootprintStaysSmall  # S-REAL-PROCESS: footprint, heap or rusage reading
-Tests/FabricSystemTests/AgentRole/AgentSoakGuiTests.swift:AgentFootprint  # C-AGENT: footprint, heap or rusage reading
-Tests/FabricSystemTests/AgentRole/AgentSoakGuiTests.swift:AgentSoakGuiTests  # C-AGENT: measurement suite name
-Tests/FabricSystemTests/AgentRole/AgentSoakGuiTests.swift:FootprintSample  # C-AGENT: footprint, heap or rusage reading
 Tests/FabricSystemTests/AgentRole/Support/AgentBundleProbes.swift:/usr/bin/heap  # S-REAL-PROCESS: footprint, heap or rusage reading
 Tests/FabricSystemTests/AgentRole/Support/AgentBundleRig.swift:/usr/bin/footprint  # S-REAL-PROCESS: footprint, heap or rusage reading
 Tests/FabricSystemTests/AgentRole/Support/AgentBundleRig.swift:AgentFootprint  # S-REAL-PROCESS: footprint, heap or rusage reading

@@ -8,8 +8,9 @@
 #         1. the ledger and reconciler benches: the Budget suites whose names contain Ledger or Reconciler
 #            (none today: their budgets are counted work in `unit` and `integration`), in a release build with
 #            testing enabled, as `scripts/test.sh bench` builds them; the trace attaches to the test process;
-#         2. PN-S28b `agentIdleSoakHasNoTimeDrivenGrowth`: the bundled agent role started by launchd in the gui suite
-#            (`scripts/test.sh gui --opt-in`, the owner at the Mac); the trace attaches to the agent process.
+#         2. PN-S28b's idle soak `bundledAgentIdleFootprintOverTwoHoursReport`: the bundled agent role started by launchd
+#            in the gui report suite (`FABRIC_REPORT=1 scripts/test.sh gui --opt-in`, the owner at the Mac); the trace
+#            attaches to the agent process.
 #       Each trace is exported and the run fails when a leak is attributed to a Fabric image (the Fabric executable
 #       of a bundle, FabricBench, the package's test bundle, or any image under this repository).
 #   scripts/profile.sh <scenario> [--template NAME] [--dry-run] [--scratch-path DIR]
@@ -164,10 +165,10 @@ LEAKS="$(fabric_leaks benches)"
 
 # 2. PN-S28b: the bundled agent role's idle soak in the gui suite, attached through the agent process.
 if [[ $DRY_RUN -eq 1 ]]; then
-    run "$SCRIPT_DIR/test.sh" gui --opt-in -- --filter agentIdleSoakHasNoTimeDrivenGrowth
+    run env FABRIC_REPORT=1 "$SCRIPT_DIR/test.sh" gui --opt-in -- --filter bundledAgentIdleFootprintOverTwoHoursReport
     attach_leaks agent-soak "<agent process>"
 else
-    ("$SCRIPT_DIR/test.sh" gui --opt-in -- --filter agentIdleSoakHasNoTimeDrivenGrowth > "$RUN/agent-soak.log" 2>&1) &
+    (FABRIC_REPORT=1 "$SCRIPT_DIR/test.sh" gui --opt-in -- --filter bundledAgentIdleFootprintOverTwoHoursReport > "$RUN/agent-soak.log" 2>&1) &
     SOAK=$!
     if PID="$(wait_for_process "Fabric\\.app/Contents/MacOS/Fabric --fabric-role=agent" 1800)"; then
         attach_leaks agent-soak "$PID" || STATUS=1

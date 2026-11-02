@@ -9,14 +9,15 @@ import os
 /// for its scenario, and does nothing in an ordinary run.
 @Suite(.serialized)
 struct PlatformChildProcess {
-    /// The signal echo: observes the parent's namespace, reports readiness, collects every signal up to the
-    /// terminator, writes them down and answers with `agentStatusChanged`.
+    /// The signal echo: observes the parent's namespace, confirms its observers with the notification daemon, reports
+    /// readiness, collects every signal up to the terminator, writes them down and answers with `agentStatusChanged`.
     @Test(.enabled(if: PlatformChildScenario.current == .signalEcho))
     func childEchoesTheSignalsItReceives() async throws {
         // Arrange
         let environment = try PlatformChildEnvironment.current()
         let signals = DistributedProcessSignals(namespace: environment.namespace)
         let incoming = signals.incoming()
+        _ = try await SignalEcho.confirmObserving(incoming, namespace: environment.namespace)
         try environment.write("ready", to: SignalEcho.readyMarker)
 
         // Act
@@ -35,12 +36,13 @@ struct PlatformChildProcess {
     }
 
     /// The log export child: logs its markers and secret-shaped strings under the parent's subsystem, exports its own
-    /// process store and reports its pid.
+    /// process store and reports its pid. The export starts at the distant past: the store of this fresh process holds
+    /// only its own entries, so no clock reading bounds it.
     @Test(.enabled(if: PlatformChildScenario.current == .logExport))
     func childLogsAndExportsItsOwnEntries() async throws {
         // Arrange
         let environment = try PlatformChildEnvironment.current()
-        let start = Date().addingTimeInterval(-60)
+        let start = Date.distantPast
         let logger = Logger(subsystem: environment.namespace, category: "platform")
         let pid = ProcessInfo.processInfo.processIdentifier
         for index in 0..<LogExportSamples.linesPerProcess {

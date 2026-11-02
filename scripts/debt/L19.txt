@@ -169,8 +169,6 @@ Tests/FabricMCPTests/ListenStreamTests.swift:yield-loop#1  # U-MISC: Task.yield 
 Tests/FabricSystemTests/AgentRole/Support/AgentBundleRig.swift:eventually-finds#1  # S-REAL-PROCESS: eventuallyFinds poll
 Tests/FabricSystemTests/AgentRole/Support/AgentSoak.swift:eventually#1  # S-REAL-PROCESS: eventually poll
 Tests/FabricSystemTests/AgentRole/Support/AgentSoak.swift:eventually#2  # S-REAL-PROCESS: eventually poll
-Tests/FabricSystemTests/AgentRole/Support/BundledAgentScenario.swift:eventually#1  # C-AGENT: eventually poll
-Tests/FabricSystemTests/AgentRole/Support/BundledAgentScenario.swift:eventually#2  # C-AGENT: eventually poll
 Tests/FabricSystemTests/AppRole/AppRoleGuiTests.swift:eventually#1  # I-QUIRKS: eventually poll
 Tests/FabricSystemTests/AppRole/AppRoleGuiTests.swift:eventually-finds#1  # I-QUIRKS: eventuallyFinds poll
 Tests/FabricSystemTests/AppRole/Support/AppBundleRig.swift:eventually#1  # I-QUIRKS: eventually poll
