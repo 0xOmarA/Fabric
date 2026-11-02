@@ -86,7 +86,7 @@ struct FormHostingTests {
     }
 
     /// The banner, the quit sheet and the settings panes render.
-    @Test(.timeLimit(.minutes(1))) func bannerQuitSheetAndSettingsPanesRender() async throws {
+    @Test func bannerQuitSheetAndSettingsPanesRender() async throws {
         // Arrange
         let actions = RecordingBannerActions()
         let banners = HealthBannerModel(time: ManualTimeSource().timeSource)

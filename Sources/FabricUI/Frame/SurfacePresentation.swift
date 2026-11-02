@@ -51,6 +51,8 @@ nonisolated package enum SurfaceEvent: Sendable, Equatable {
     case sheetBegan(PresentedSurface)
     /// The test answered the surface's sheet with the response.
     case sheetAnswered(PresentedSurface, NSApplication.ModalResponse)
+    /// This page would have opened in the default browser (an account-management link, a browser step's page).
+    case openedInBrowser(URL)
 }
 
 /// How `SurfaceRecorder.answerSheet(with:)` ended.
@@ -62,7 +64,8 @@ nonisolated package enum SheetAnswer: Sendable, Equatable {
 }
 
 /// What the panels and sheets of an off-screen presentation did (ES 1.13): which surfaces show, every show, hide and
-/// sheet in order, and the sheets still waiting for an answer, which a test gives in place of the user.
+/// sheet in order, the pages that would have opened in the default browser, and the sheets still waiting for an
+/// answer, which a test gives in place of the user.
 ///
 /// A test asserts `isVisible(_:)` instead of a panel's `isVisible` and never reads `NSApp.windows`, which another
 /// concurrently running test's panels would change.
@@ -110,6 +113,21 @@ package final class SurfaceRecorder {
     func recordHidden(_ surface: PresentedSurface) {
         visible.remove(surface)
         events.append(.hidden(surface))
+    }
+
+    /// Records that `url` would have opened in the default browser.
+    package func recordOpenedInBrowser(_ url: URL) {
+        events.append(.openedInBrowser(url))
+    }
+
+    /// The pages that would have opened in the default browser, oldest first.
+    package var openedInBrowser: [URL] {
+        events.compactMap { event in
+            if case .openedInBrowser(let url) = event {
+                return url
+            }
+            return nil
+        }
     }
 
     /// Records a sheet of `surface` showing `alert`; `completion` runs when the test answers it.

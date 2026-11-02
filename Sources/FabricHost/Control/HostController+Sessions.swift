@@ -15,7 +15,7 @@ internal import Foundation
 /// | Command | Arguments | Effect |
 /// |---|---|---|
 /// | `sessions` | `account` | `{"sessions": [{"device", "current", "old", "serverListsIt"}]}`: the list the pane shows |
-/// | `signOutSessions` | `account`, `devices`, `password` | the pane's sign-out of `devices`, its password stage answered with `password` |
+/// | `signOutSessions` | `account`, `devices`, `password` | the pane's sign-out of `devices`, its password stage answered with `password` once; a password the server refuses ends it cancelled |
 /// | `answerOldSessions` | `account`, `answer` (`removed`, `declined`) | the answer to the old-sessions offer (`edge.deviceManagement`) |
 /// | `renameSession` | `account`, `device`, `name` | the pane's rename of `device` (`account.renameDevice`), answered with its outcome |
 extension HostController {
@@ -52,7 +52,7 @@ extension HostController {
         let password = try arguments.required(String.self, "password", of: "signOutSessions")
         let devices = try arguments.required([DeviceId].self, "devices", of: "signOutSessions")
         let sessions = try await deviceSessions(of: account, password: password)
-        let outcome = await sessions.signOut(devices, responder: PasswordResponder(password: Passphrase(password)))
+        let outcome = await sessions.signOut(devices, responder: SignOutPasswordResponder(password: Passphrase(password)))
         return ["outcome": .string(String(describing: outcome))]
     }
 
@@ -97,23 +97,34 @@ extension HostController {
         let owner = OwnerAccess(account: account, coordinator: runtime.coordinator, attention: environment.attention, time: environment.time, feed: owned.feed)
         let operations = OwnerOperations(
             owner: owner, readers: owned.readers, feed: owned.feed,
-            context: UIAContext(homeserver: registered.homeserver, user: .user(registered.userId.rawValue)))
+            context: UIAContext(homeserver: registered.homeserver, user: .user(registered.userId.rawValue)), opener: NoBrowser())
         let offer = OldSessionsOffer(own: own, registry: environment.registry, paths: environment.paths, homeserver: registered.homeserver, readers: owned.readers)
         return DeviceSessions(
             device: own, sender: environment.network.sender, operations: operations, offer: offer, commands: owned.submitter, restrictions: owner)
     }
 }
 
-/// The user's answers to a sign-out's interactive authentication: the password, every time it is asked.
-private struct PasswordResponder: UIAResponder {
+/// The user's answers to a sign-out's interactive authentication: the line's password for a password stage the server
+/// has not refused. The line has one password and no user to type another, so a password stage asked again after the
+/// server rejected the attempt (`previousAttempt`, a wrong password's `M_FORBIDDEN`) is cancelled: answering it with
+/// the same password would only be rejected again, and `OwnerOperations` asks every challenge the intent parks with,
+/// so the sign-out would resubmit without end.
+struct SignOutPasswordResponder: UIAResponder {
     /// The password.
     let password: Passphrase
 
-    /// The password for a password stage; anything else is cancelled.
+    /// The password for a password stage not yet refused; a refused one and anything else are cancelled.
     func respond(to request: UIAStageRequest) async -> UIAAnswer {
-        switch request.step {
-        case .collectPassword: .password(password)
-        default: .cancel
+        guard case .collectPassword = request.step, case .none = request.previousAttempt else {
+            return .cancel
         }
+        return .password(password)
     }
+}
+
+/// The host's browser: a headless process opens no page, and its responder cancels a browser step before one would
+/// open.
+nonisolated private struct NoBrowser: BrowserPageOpener {
+    /// Opens nothing.
+    func open(_ url: URL) async {}
 }

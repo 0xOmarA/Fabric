@@ -35,14 +35,15 @@ extension SignInFlows {
     }
 
     /// The upgrade's registration: `POST /register` with `guest_access_token`, the guest's localpart as `username`, the
-    /// password and the guest's device, answering the UIA stages through `responder` (EI 1.36 step 2).
+    /// password and the guest's device, answering the UIA stages through `responder` (EI 1.36 step 2). Like its email
+    /// stage, its phone stage requests no token of its own: it completes in the stage's fallback page.
     package func upgradeGuest(
         token: AccessToken, user: UserId, device: DeviceId, password: Passphrase, on homeserver: HomeserverURL,
         responder: any UIAResponder
     ) async -> GuestRegisterAnswer {
         let sender = sender
         let options = options()
-        let driver = UIADriver(authenticator: authenticator, responder: responder, emailTokens: UpgradeEmailTokens())
+        let driver = UIADriver(authenticator: authenticator, responder: responder, emailTokens: UpgradeEmailTokens(), phone: .fallbackPage)
         let stages = StageCounter()
         let username = GuestLocalpart.of(user)
         let received: Received<RegisterResponse>

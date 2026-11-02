@@ -1259,7 +1259,7 @@ errors per stage.
 | Password | `POST /login` with `m.login.password`, `refresh_token: true`, no `device_id` (the server allocates a fresh one; C9). Every legacy login asks for a refresh token (owner decision 11, CR-W4-14): the password and login-token sign-ins, SSO's login token, registration and both same-device re-logins of 1.11. A server that issues one (tuwunel then applies `access_token_ttl`, T3, ES E12) gets a pair the owner's `TokenRefresher` renews silently through `POST /refresh` like an OAuth pair (1.10); a lost refresh answer is replayed inside the reuse grace (`refresh_state = inFlight`, attack R1-P12). A server that issues none gives a token that ends with `soft_logout` and the same-device re-login of 1.11. The guest sign-in and the guest upgrade's requests (1.36) still ask for none. | `M_FORBIDDEN` wrong password; `M_USER_DEACTIVATED`; `M_USER_LOCKED`; transport failures never touch any existing account. |
 | Legacy SSO | `GET /login/sso/redirect[/{idpId}]` through `WebAuthenticator` with the bundle-identifier callback `<bundle id>:/sso/callback?attempt=<id>` (the one scheme of OAuth and SSO, ES 1.4.3), where `<id>` is a fresh single-use identifier of the attempt (`sso_login.md` security considerations 1 and 2), then `POST /login` with `m.login.token`. | One exchange per attempt, only for a callback on the SSO path that carries the attempt's identifier once and one non-empty `loginToken`; any other callback (unsolicited, another attempt's, a replay after the exchange) is ignored and the sheet opens again, at most three times, then `callbackInvalid` (CR-W4-11). |
 | OAuth 2.0 | `GET /auth_metadata` (persisted with the session for offline refresh, C58); dynamic client registration at the start of every authorisation flow (code grant, `prompt=create`, same-device re-authentication, device grant; the spec's "Clients MUST perform a new client registration at the start of each authorisation flow", so no `client_id` is cached across flows and the one of the flow is kept in the session's `OAuthSession`, CR-W4-11) with `response_types: ["code"]`, `grant_types: ["authorization_code", "refresh_token"]` and the custom-scheme redirect; authorisation code with PKCE S256, `state` single use, `response_mode=query`; scope `urn:matrix:client:api:* urn:matrix:client:device:<fresh 10-char ID>`; token exchange; `GET /account/whoami` for the user ID (when it fails, or names a device other than the scope's, the new tokens are revoked at the revocation endpoint before the failure is reported, as every discarded session is ended, 1.11). The device authorisation grant is used when no browser session can be presented. `prompt=create` for sign-up. | No `openid` scope and no local-clock token validation (auth report A6); typed `OAuthFailure` per stage. |
-| Registration (legacy) | `POST /register` UIA flows: `m.login.registration_token` (with `GET .../validity`), `m.login.terms`, `m.login.email.identity` (`/register/email/requestToken`), `m.login.dummy`, unknown stages through the fallback page; `GET /register/available`. | Each stage is a `UIAStage` case; unknown stages use fallback, never a dead end. |
+| Registration (legacy) | `POST /register` UIA flows: `m.login.registration_token` (with `GET .../validity`), `m.login.terms`, `m.login.email.identity` (`/register/email/requestToken`), `m.login.msisdn` (the number and its country, `/register/msisdn/requestToken` with a fresh `client_secret` and `send_attempt` 1, Resend Code with the same secret and the next attempt; the code the user types is posted as `{sid, client_secret, token}` to the answer's `submit_url`, or without one the user confirms they followed the text; then `threepid_creds` `{sid, client_secret}`), `m.login.dummy`, unknown stages through the fallback page; `GET /register/available`. | Each stage is a `UIAStage` case; unknown stages use fallback, never a dead end. A wrong code (`success: false`, `M_TOKEN_INCORRECT` or another 4xx of the `submit_url`) asks again with the refusal shown. A number the server refuses (`M_THREEPID_IN_USE`, `M_THREEPID_DENIED`) asks for a number again with the refusal shown (DESIGN 3.22.12). A phone token refused with `M_THREEPID_MEDIUM_NOT_SUPPORTED`, a `submit_url` that is not `https` (or `http` to a local host), and every operation without a phone token request of its own (login-token generation, parked account operations) complete `m.login.msisdn` in its fallback page (`UIAContext.phone`, CR-W4-13). |
 | QR and login tokens | `POST /login/get_token` (UIA) to sign in another device; `m.login.token` accepted on this device. | Capability `m.get_login_token` gates the UI, which is not built yet (ES 4.1 `login_token.yaml`); the executor is. |
 | Guest | `POST /register?kind=guest` with only `initial_device_display_name` and no UIA (`SignInFlows.signInAsGuest`, CR-W12-16); offered only where the legacy registration API may be used (S14) and the server advertises v1.2 or later, the version whose list the guest profile follows and whose `whoami` reports `is_guest` (S12). The result is stored as a guest account (1.36). | `M_GUEST_ACCESS_FORBIDDEN` and `M_FORBIDDEN` end as `SignInFailure.methodNotOffered`. |
 | Guest upgrade | `POST /register` with `guest_access_token`, `username` = the guest's localpart, the password and `device_id` = the guest's device, through the UIA engine below, as the upgrade journal of 1.36. | `M_USER_IN_USE`, `M_GUEST_ACCESS_FORBIDDEN` or `M_FORBIDDEN` before any UIA stage end as `GuestUpgradeOutcome.notOffered` with nothing changed (tuwunel, T7). |
@@ -1278,16 +1278,38 @@ package enum UIAState: Sendable, Equatable {
     case submitting(UIAStageKind)
     /// The server accepted; the protected request completes with this result.
     case completed
-    /// The user cancelled or the session expired; the protected operation returns to its consistent state.
+    /// The user cancelled, the session expired, no flow can be completed or the server's stage parameters are
+    /// invalid; the protected operation returns to its consistent state.
     case abandoned(UIAAbandonment)
 }
 ```
 
-`m.oauth` stages open the account-management URL with action
+Invalid `m.login.terms` parameters (ES 1.2.3, CR-W2-13) end the exchange as
+`abandoned(.invalidParameters(.terms(problem)))` without asking or submitting
+anything: registration fails with
+`SignInFailure.interactiveAuthentication(.invalidParameters(_))`, which the
+sheet names, and a parked operation ends without asking,
+`OperationIntentEnd.authenticationUnavailable(.invalidParameters(_))`
+(CR-W12-87). An empty `policies` object is valid: the stage is submitted once
+without a page (`UIANextStep.submitTerms`, CR-W2-16).
+
+In sign-in flows `m.oauth` stages open the account-management URL with action
 `org.matrix.cross_signing_reset` (or `org.matrix.device_delete`,
 `org.matrix.account_deactivate`) through `WebAuthenticator`, then retry with
-the same UIA session. A wrong password re-prompts in `awaitingStage`; it never
-abandons a journaled operation (C67).
+the same UIA session. A parked operation's sheet (ES 1.4.5) opens the
+`m.oauth` URL, an SSO, reCAPTCHA or unknown stage's fallback page, or the
+phone stage's, in the default browser on Continue in Browser and retries with
+`auth: {session}` on Done; it plans with
+`SupportedAuthStages.parkedOperation` (no email stage, which needs a token
+request only registration has), and a challenge it can never finish ends the
+operation typed (`UIAImpasse`) instead of asking again (CR-W12-87). The
+automatic stages (`m.login.dummy`, `m.login.terms` with an empty `policies`
+object) never reach the sheet: an account operation answers them in
+`InteractiveAuthProgress.receiving`, and an identity operation (1.28 step 2)
+in `IdentityAuthentication.receiving` (`UIAPlanner.automaticAnswer`), each
+once, so a repeat the server did not complete ends `noProgress`. A wrong
+password re-prompts in `awaitingStage`; it never abandons a journaled
+operation (C67).
 
 Creation after a token arrives, in the order production writes it
 (`AccountCreation`, `AppStoreCreation`; checked against the code):
@@ -4025,7 +4047,7 @@ operation through `RequestSender` (endpoint definitions are ES's, backbone
 | `login_token.yaml` | `generateLoginToken` | EI: `LoginFlows` (UIA, gated by `m.get_login_token`) |
 | `logout.yaml` | `logout`, `logout_all` | EI: logout journal (1.11); `logout_all` offered in account settings with consent (`account.logoutAll` through `AccountDeparture`, 1.34); never for a guest, whose journal sends no `/logout` and at most leaves its rooms (1.11, 1.36) |
 | `refresh.yaml` | `refresh` | EI: `TokenRefresher` (1.10) |
-| `registration.yaml` | `register`, `requestTokenToRegisterEmail`, `requestTokenToRegisterMSISDN`, `checkUsernameAvailability` | EI: `LoginFlows` registration (MSISDN typed as unsupported by the server when it answers so); guest registration (`kind=guest`) and the guest upgrade (`guest_access_token`, `GuestUpgrade`, 1.36) |
+| `registration.yaml` | `register`, `requestTokenToRegisterEmail`, `requestTokenToRegisterMSISDN`, `checkUsernameAvailability` | EI: `LoginFlows` registration (`m.login.msisdn` natively through `requestTokenToRegisterMSISDN` and the `submit_url`; its fallback page when the server refuses the medium or the `submit_url` is unusable; a number in use or denied asks for a number again, 1.9); guest registration (`kind=guest`) and the guest upgrade (`guest_access_token`, `GuestUpgrade`, 1.36) |
 | `registration_tokens.yaml` | `registrationTokenValidity` | EI: `LoginFlows` |
 | `whoami.yaml` | `getTokenOwner` | EI: OAuth user ID, definitive-logout confirmation (1.10); `is_guest` before a guest upgrade (only `true` lets it start), after it and in its recovery, where a missing field means a full account as the schema says (1.36) |
 | `oauth_server_metadata.yaml` | `getAuthMetadata` | EI: `LoginFlows` OAuth (persisted) |
