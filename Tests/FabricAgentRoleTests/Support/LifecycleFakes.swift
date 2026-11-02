@@ -247,11 +247,16 @@ struct LifecycleRig {
     /// The parts.
     let parts: AgentLifecycleParts
 
-    /// A rig whose standing answers `script`, timing startup and the standing's linger on `clock`.
+    /// A rig whose standing answers `script`, timing startup on the continuous clock.
     init(
         _ script: [StandingRead], lock: InstanceLockOutcome = .acquired, runtimes: CountingRuntimes = CountingRuntimes(),
-        disk: DiskBuildReading = .read(Self.running), clock: any Clock<Duration> = ContinuousClock()
+        disk: DiskBuildReading = .read(Self.running)
     ) {
+        self.init(script, lock: lock, runtimes: runtimes, disk: disk, clock: ContinuousClock())
+    }
+
+    /// A rig whose standing answers `script`, timing startup and the standing's linger on `clock`.
+    init(_ script: [StandingRead], lock: InstanceLockOutcome = .acquired, runtimes: CountingRuntimes = CountingRuntimes(), disk: DiskBuildReading = .read(Self.running), clock: any Clock<Duration>) {
         self.runtimes = runtimes
         standing = ScriptedStanding(script)
         parts = AgentLifecycleParts(

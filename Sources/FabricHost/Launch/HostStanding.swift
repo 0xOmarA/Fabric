@@ -85,15 +85,15 @@ struct HostStanding: Sendable {
     func followWhileRunning(_ signals: TrackedStream<ProcessSignal>, runtime: ProcessRuntime) async -> RunningStanding {
         let wake = WakeSignal()
         let ended = WakeSignal()
-        return await withTaskGroup(of: Void.self) { group in
-            group.addTask {
+        return await withTrackedTaskGroup(in: Activity.current, of: Void.self) { group in
+            group.addTask("host.standing.signals") {
                 for await signal in signals where Self.mayChangeStanding(signal) {
                     wake.notify()
                 }
                 ended.notify()
                 wake.notify()
             }
-            group.addTask {
+            group.addTask("host.standing.demand") {
                 await demand.changes(waking: wake)
             }
             defer { group.cancelAll() }

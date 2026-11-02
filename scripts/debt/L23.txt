@@ -15,13 +15,6 @@ Sources/FabricAgentRole/AgentLifecycle.swift:task-group#1  # C-AGENT: raw task g
 Sources/FabricAgentRole/AgentRole.swift:task-group#1  # C-AGENT: raw task group
 Sources/FabricAgentRole/AgentRole.swift:async-stream#1  # C-AGENT: plain AsyncStream
 Sources/FabricAgentRole/AgentSupport.swift:async-stream#1  # C-AGENT: plain AsyncStream
-Sources/FabricAppRole/Accounts/AccountFeedRelay.swift:task-group#1  # C-APP: raw task group
-Sources/FabricAppRole/Accounts/AccountFeedRelay.swift:async-stream#1  # C-APP: plain AsyncStream
-Sources/FabricAppRole/Accounts/AccountFeedRelay.swift:task-group#2  # C-APP: raw task group
-Sources/FabricAppRole/Accounts/AccountFeedRelay.swift:async-stream#2  # C-APP: plain AsyncStream
-Sources/FabricAppRole/Accounts/AccountFeedRelay.swift:task-group#3  # C-APP: raw task group
-Sources/FabricAppRole/Accounts/AccountFeedRelay.swift:async-stream#3  # C-APP: plain AsyncStream
-Sources/FabricAppRole/Accounts/AccountFeedRelay.swift:async-stream#4  # C-APP: plain AsyncStream
 Sources/FabricAppRole/Accounts/AccountMedia.swift:task-group#1  # C-APP: raw task group
 Sources/FabricAppRole/Accounts/DeferredAccounts.swift:continuation#1  # C-APP: raw continuation
 Sources/FabricAppRole/AppDelegate.swift:async-stream#1  # C-APP: plain AsyncStream
@@ -165,6 +158,13 @@ Sources/FabricRuntime/Deadlines/LedgerDeadlines.swift:task-group#2  # C-RT-B: ra
 Sources/FabricRuntime/Events/SystemEvents.swift:async-stream#1  # C-RT-B: plain AsyncStream
 Sources/FabricRuntime/Events/SystemEvents.swift:async-stream#2  # C-RT-B: plain AsyncStream
 Sources/FabricRuntime/Events/SystemEvents.swift:async-stream#3  # C-RT-B: plain AsyncStream
+Sources/FabricRuntime/Feeds/AccountFeedRelay.swift:task-group#1  # C-APP: raw task group
+Sources/FabricRuntime/Feeds/AccountFeedRelay.swift:async-stream#1  # C-APP: plain AsyncStream
+Sources/FabricRuntime/Feeds/AccountFeedRelay.swift:task-group#2  # C-APP: raw task group
+Sources/FabricRuntime/Feeds/AccountFeedRelay.swift:async-stream#2  # C-APP: plain AsyncStream
+Sources/FabricRuntime/Feeds/AccountFeedRelay.swift:task-group#3  # C-APP: raw task group
+Sources/FabricRuntime/Feeds/AccountFeedRelay.swift:async-stream#3  # C-APP: plain AsyncStream
+Sources/FabricRuntime/Feeds/AccountFeedRelay.swift:async-stream#4  # C-APP: plain AsyncStream
 Sources/FabricRuntime/Health/HealthBoard.swift:async-stream#1  # C-RT-B: plain AsyncStream
 Sources/FabricRuntime/Health/HealthBoard.swift:async-stream#2  # C-RT-B: plain AsyncStream
 Sources/FabricRuntime/Health/HealthNoticer.swift:async-stream#1  # C-RT-B: plain AsyncStream

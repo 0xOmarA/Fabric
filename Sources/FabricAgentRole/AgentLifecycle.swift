@@ -68,7 +68,9 @@ package actor AgentLifecycle {
         if case .exitDuplicate = await machine.runAgent(startup) {
             return .duplicateInstance
         }
-        let (inbox, sink) = AsyncStream<LifecycleInput>.makeStream()
+        let pair = TrackedStream<LifecycleInput>.makeStream()
+        let inbox = pair.stream
+        let sink = pair.continuation
         return await withTaskGroup(of: LifecycleChild.self) { group in
             group.addTask {
                 for await event in events {
@@ -170,7 +172,7 @@ package actor AgentLifecycle {
 
     /// Arms the linger timer for the standing's next release, replacing an armed timer whose deadline differs.
     private func arm(
-        _ timer: LingerTimer, sink: AsyncStream<LifecycleInput>.Continuation, in group: inout TaskGroup<LifecycleChild>
+        _ timer: LingerTimer, sink: TrackedStream<LifecycleInput>.Continuation, in group: inout TaskGroup<LifecycleChild>
     ) async -> LingerTimer {
         guard case .at(let deadline) = await serving.releaseDeadline else {
             return .none
