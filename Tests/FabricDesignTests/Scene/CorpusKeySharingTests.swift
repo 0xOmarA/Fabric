@@ -1,3 +1,4 @@
+import FabricAppRole
 import FabricE2EE
 import FabricStore
 import FabricTestHarness
@@ -24,8 +25,8 @@ struct CorpusKeySharingTests {
         let run = try await DesignScene.run { scene in
             _ = try await scene.signIn()
             _ = try await scene.seedCorpus([])
-            let account = try #require(scene.account)
-            return try await scene.read(account) { snapshot throws(StoreFailure) in try SharingPolicyStore.account(in: snapshot) }
+            let session = try #require(scene.shownSession())
+            return try await session.surface.readers.read { snapshot throws(StoreFailure) in try SharingPolicyStore.account(in: snapshot) }.value
         }
 
         // Assert
