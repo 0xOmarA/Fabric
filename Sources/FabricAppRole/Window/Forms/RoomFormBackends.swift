@@ -1,4 +1,5 @@
 package import FabricAPI
+package import FabricAccount
 package import FabricPresentation
 package import FabricCore
 internal import FabricE2EE
@@ -73,6 +74,7 @@ nonisolated package struct RoomFormBackends: Sendable {
         switch capabilities.availability(of: .thirdPartyLookup) {
         case .offered: .available(BridgedNetworksModel(directory: directory))
         case .needsFullAccount: .needsFullAccount
+        case .notOfferedByServer(let refusal): .notOfferedByServer(refusal)
         }
     }
 
@@ -163,6 +165,8 @@ nonisolated package enum BridgedNetworksAccess: Sendable {
     case available(BridgedNetworksModel)
     /// A guest is not offered them (ES 1.4.7).
     case needsFullAccount
+    /// The server's policy does not offer them.
+    case notOfferedByServer(ServerRefusal)
 }
 
 /// What reading a room's settings found.

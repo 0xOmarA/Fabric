@@ -42,7 +42,7 @@ nonisolated package struct RoomSettingsAdmin: Sendable {
     // MARK: Permissions
 
     /// The room's permissions as the account reads them (`RoomPermissions`); unavailable when the store cannot be read.
-    package func permissions(of room: RoomId) async -> AdminReading<RoomPermissions> {
+    package func permissions(of room: RoomId) async -> AdminStoreReading<RoomPermissions> {
         let user = user
         return await read { snapshot throws(StoreFailure) in try RoomPermissions.read(of: room, for: user, in: snapshot) }
     }
@@ -64,7 +64,7 @@ nonisolated package struct RoomSettingsAdmin: Sendable {
     // MARK: Addresses
 
     /// The room's main and alternative addresses from its state.
-    package func addresses(of room: RoomId) async -> AdminReading<RoomAddresses> {
+    package func addresses(of room: RoomId) async -> AdminStoreReading<RoomAddresses> {
         let user = user
         return await read { snapshot throws(StoreFailure) in try RoomAddresses.read(of: room, for: user, in: snapshot) }
     }
@@ -140,7 +140,7 @@ nonisolated package struct RoomSettingsAdmin: Sendable {
     // MARK: Server ACL
 
     /// The room's server ACL as Moderation shows it to everyone (read-only for an account that may not change it).
-    package func serverACL(of room: RoomId) async -> AdminReading<ServerACLDisplay> {
+    package func serverACL(of room: RoomId) async -> AdminStoreReading<ServerACLDisplay> {
         await read { snapshot throws(StoreFailure) in try ServerACLDisplay.read(of: room, in: snapshot) }
     }
 
@@ -227,7 +227,7 @@ nonisolated package struct RoomSettingsAdmin: Sendable {
 
     /// Reads `body` in one snapshot.
     private func read<Value: Sendable>(_ body: @escaping @Sendable (borrowing ReadTransaction) throws(StoreFailure) -> Knowledge<Value>) async
-        -> AdminReading<Value>
+        -> AdminStoreReading<Value>
     {
         do {
             return .read(try await readers.read(body).value)
@@ -260,7 +260,7 @@ nonisolated package struct RoomSettingsAdmin: Sendable {
 }
 
 /// What reading a room setting from the account's store found.
-nonisolated package enum AdminReading<Value: Sendable>: Sendable {
+nonisolated package enum AdminStoreReading<Value: Sendable>: Sendable {
     /// What the store knows.
     case read(Knowledge<Value>)
     /// The store could not be read now.
