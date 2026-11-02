@@ -4503,6 +4503,13 @@ acts on a model awaits its settle hook (`StateModel.settled()`,
 `untilRunning(atMost:)`, the composer's `sendsSettled()` and
 `autocompleteSettled()`) before it asserts; a waiter started as a tracked task
 of the source is read after `settle()`, which returns only once it has run.
+A scripted call the test holds at a `Gate` is awaited on the gate's own arrival
+count, raced against the model's `settled()` (`awaitHeld(at:)`, `awaitAsking(_:)`
+for the stage sheet, CR-W13-64): a model that settles without making the call
+fails the test at once, so no wait ends at a time limit and no UI test has one.
+Store fixtures (`ListsStore`, `GalleryStore`, `UIStateFiles`) clone the account
+store template and run on the global executor, never on the main actor that
+every UI test shares.
 
 The memory homeserver (`MemoryHomeserver` in FabricTestServer, docs/TESTING.md
 2 "Servers", CR-W13-43) is the in-process server: it runs on a manual clock of
