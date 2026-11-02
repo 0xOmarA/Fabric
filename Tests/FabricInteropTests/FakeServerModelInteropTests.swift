@@ -111,7 +111,7 @@ struct FakeServerModelInteropTests {
     /// server itself or a room-version-12 ID naming none: a send or a state write is 500 `M_UNKNOWN` (the server cannot
     /// build an event for the room), an invite 403 `M_FORBIDDEN` (the inviter is not joined), a read of a piece of
     /// state 404 `M_NOT_FOUND` and of the whole state 403 `M_FORBIDDEN` (the reader may not see the room's state).
-    @Test func requestsNamingAnUnknownRoomGetTheServersAnswers() async throws {
+    @Test func unknownRoomSendAndStateWriteFailWhileInvitesAndReadsAreRefused() async throws {
         // Arrange
         let tuwunel = try await TuwunelRuleServer.make(guests: false)
 
