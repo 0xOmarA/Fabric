@@ -24,11 +24,14 @@ package struct MediaPreparer: Sendable {
     package let staging: AccountFolder
     /// The server's media configuration (`m.upload.size`).
     package let mediaConfig: Knowledge<MediaConfig>
+    /// Where staging counts its cipher chunks and open files (backbone 6.4).
+    private let census: ResourceCensus
 
-    /// A preparer staging into `staging`.
-    package init(staging: AccountFolder, mediaConfig: Knowledge<MediaConfig>) {
+    /// A preparer staging into `staging`, counting its staging's cipher chunks and open files in `census`.
+    package init(staging: AccountFolder, mediaConfig: Knowledge<MediaConfig>, census: ResourceCensus = .standalone()) {
         self.staging = staging
         self.mediaConfig = mediaConfig
+        self.census = census
     }
 
     /// The plan of sending the video or audio file at `source`, named `name` by the user's system (an untrusted leaf
@@ -98,7 +101,7 @@ package struct MediaPreparer: Sendable {
             throw .unreadable
         }
         do {
-            return try StagingWriter.stage(bytes, in: staging)
+            return try StagingWriter.stage(bytes, in: staging, census: census)
         } catch {
             throw MediaPreparationFailure(error)
         }
@@ -109,7 +112,7 @@ package struct MediaPreparer: Sendable {
         switch rendered {
         case .rendered(let data, let size):
             do {
-                return .staged(try StagingWriter.stage(MemoryByteSource(data: data), in: staging), size)
+                return .staged(try StagingWriter.stage(MemoryByteSource(data: data), in: staging, census: census), size)
             } catch {
                 throw MediaPreparationFailure(error)
             }

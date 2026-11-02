@@ -170,12 +170,15 @@ package actor HealthNoticer {
     /// Triggers a pass whenever the app quits after a pass found it running; at most one lock wait at a time.
     private func watchApp() async {
         let paths = inputs.paths
+        let census = inputs.census
         let appSeen = appSeen
         let triggers = triggers
         while !Task.isCancelled {
             let generation = appSeen.generation
             if case .running = RoleLock.isAppRunning(paths) {
-                switch await AbandonableWork.run("healthNoticer.appQuit", { await RoleLock.waitForAppToQuit(paths) }, disposingLate: { _ in }) {
+                let quit = await AbandonableWork.run(
+                    "healthNoticer.appQuit", { await RoleLock.waitForAppToQuit(paths) }, disposingLate: { _ in }, census: census)
+                switch quit {
                 case .finished: triggers.notify()
                 case .abandoned: return
                 }
@@ -242,18 +245,23 @@ package struct HealthNoticerInputs: Sendable {
     package let paths: FabricPaths
     /// The clocks.
     package let time: TimeSource
+    /// Where the noticer's abandonable `app.lock` wait counts (`tasks.abandoned`, backbone 6.4).
+    package let census: ResourceCensus
 
     /// Inputs from their parts.
-    package init(board: HealthBoard, registry: AccountRegistry, paths: FabricPaths, time: TimeSource) {
+    package init(board: HealthBoard, registry: AccountRegistry, paths: FabricPaths, time: TimeSource, census: ResourceCensus = .standalone()) {
         self.board = board
         self.registry = registry
         self.paths = paths
         self.time = time
+        self.census = census
     }
 
     /// The inputs of a process over `environment`.
     package init(environment: RuntimeEnvironment) {
-        self.init(board: environment.board, registry: environment.registry, paths: environment.paths, time: environment.time)
+        self.init(
+            board: environment.board, registry: environment.registry, paths: environment.paths, time: environment.time,
+            census: environment.resources)
     }
 }
 

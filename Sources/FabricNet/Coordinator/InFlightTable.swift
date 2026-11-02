@@ -1,5 +1,6 @@
 import CryptoKit
 import FabricAPI
+internal import FabricCore
 import Foundation
 internal import Synchronization
 
@@ -11,9 +12,16 @@ internal import Synchronization
 final class InFlightTable: Sendable {
     /// The table.
     private let state = Mutex(TableState())
+    /// Exchanges in the table (`net.inFlight`, backbone 6.4).
+    private let exchanges: LiveCounter
+    /// Shareable exchanges listed by key (`net.singleFlight`, backbone 6.4).
+    private let shared: LiveCounter
 
-    /// An empty table.
-    init() {}
+    /// An empty table counting its entries in `census`.
+    init(census: ResourceCensus = .standalone()) {
+        exchanges = census.counter(CensusName("net.inFlight"))
+        shared = census.counter(CensusName("net.singleFlight"))
+    }
 
     /// Joins the shareable exchange of `key`, if one is in flight and still takes callers; `nil` sends the
     /// caller to start its own exchange. An exchange whose cancellation is decided stays listed until the
@@ -29,22 +37,32 @@ final class InFlightTable: Sendable {
     /// Adds an exchange, shareable under `key` when given.
     func insert(_ exchange: Exchange, sharedAs key: SingleFlightKey?) {
         state.withLock { state in
+            let counts = state.counts
             state.exchanges[exchange.id] = exchange
             if let key {
                 state.byKey[key] = exchange.id
                 state.keyOf[exchange.id] = key
             }
+            follow(from: counts, to: state.counts)
         }
     }
 
     /// Removes a completed exchange.
     func remove(_ exchange: Exchange) {
         state.withLock { state in
+            let counts = state.counts
             state.exchanges[exchange.id] = nil
             if let key = state.keyOf.removeValue(forKey: exchange.id), state.byKey[key] == exchange.id {
                 state.byKey[key] = nil
             }
+            follow(from: counts, to: state.counts)
         }
+    }
+
+    /// Moves the census counters with the table's sizes.
+    private func follow(from before: TableCounts, to after: TableCounts) {
+        exchanges.moved(from: before.exchanges, to: after.exchanges)
+        shared.moved(from: before.shared, to: after.shared)
     }
 
     /// Every exchange in flight.
@@ -107,4 +125,17 @@ private struct TableState {
     var keyOf: [Int: SingleFlightKey] = [:]
     /// The last identity issued.
     var lastID = 0
+
+    /// The sizes the census follows.
+    var counts: TableCounts {
+        TableCounts(exchanges: exchanges.count, shared: byKey.count)
+    }
+}
+
+/// The sizes of the table the census counts.
+private struct TableCounts {
+    /// Exchanges in flight.
+    let exchanges: Int
+    /// Shareable exchanges by key.
+    let shared: Int
 }

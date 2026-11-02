@@ -66,11 +66,11 @@ struct SendHarness {
 
     /// A harness whose room is joined, its writer maintaining `projections`, its pipeline composed for `profile`, reading
     /// the homeserver's time from `homeserverClock`, the server's upload limit from `uploadLimit` and its advertised
-    /// versions from `versions`, its store bound to `me` when `binding` says so.
+    /// versions from `versions`, its store bound to `me` when `binding` says so, its send context counting in `census`.
     static func make(
         projections: SendProjections = .relations, profile: DataCoreProfile = .member, homeserverClock: any HomeserverClock = FixedHomeserverClock(),
         uploadLimit: any UploadLimitSource = UnknownUploadLimit(), versions: any SupportedVersionsReading = AdvertisedVersions.unknown,
-        binding: HarnessBinding = .unbound
+        binding: HarnessBinding = .unbound, census: ResourceCensus = .standalone()
     ) async throws -> SendHarness {
         let bindingModules: [any SchemaModule.Type] =
             switch binding {
@@ -123,7 +123,7 @@ struct SendHarness {
             device: own, sender: server, transfers: server, facts: facts, encryption: encryption, verification: verification, custody: OpenSendCustody(),
             readers: readers, feed: feed,
             staging: staging, temporary: TemporaryPlaintextRoot(url: try TestScratch.newFolder(named: "plain")), uploadLimit: uploadLimit,
-            versions: versions, homeserverClock: homeserverClock, time: time.timeSource)
+            versions: versions, homeserverClock: homeserverClock, time: time.timeSource, census: census)
         let pipeline = SendPipeline(context: context, profile: profile)
         try pipeline.register(into: &kinds)
         let settlement = FetchedEventSettlement(account: me, payloads: NoStoredPayloads())

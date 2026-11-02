@@ -137,15 +137,21 @@ package struct LedgerConfiguration: Sendable {
     /// placements at or above the horizon, the gaps placed there with the journal's own gap work, the settle rows of
     /// late decryptions, and the highlight decisions it makes late.
     package let arrivals: ArrivalJournal
+    /// The census of the composition that registers the ledger (backbone 6.4), where a catch-up ranking meters the views
+    /// it keeps (`notify.rankerViews`).
+    package let census: ResourceCensus
 
     /// A configuration from its parts; a full account's unless `profile` and `incomingCalls` say otherwise, recording no
-    /// arrival unless `arrivals` does.
+    /// arrival unless `arrivals` does. A composition passes its own `census`; the default is a census nobody reads, for a
+    /// ledger built outside one.
     package init(
         account: UserId, accountKey: AccountKey, plaintext: any RelationPlaintextSource, authenticity: any MessageAuthenticitySource,
         homeserverClock: any HomeserverClock, vocabulary: ProjectionVocabulary, policy: CatchUpPolicy = .standard, profile: DataCoreProfile = .member,
-        incomingCalls: any IncomingCallOffer = AnswerableCalls(), posting: PostingProfile = .standard, arrivals: ArrivalJournal = .notRecording()
+        incomingCalls: any IncomingCallOffer = AnswerableCalls(), posting: PostingProfile = .standard, arrivals: ArrivalJournal = .notRecording(),
+        census: ResourceCensus = .standalone()
     ) {
         self.arrivals = arrivals
+        self.census = census
         self.account = account
         self.accountKey = accountKey
         self.plaintext = plaintext

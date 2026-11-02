@@ -183,7 +183,7 @@ import Testing
         let staging = AccountFolder(["staging"], in: scratch)
         let marker = "FABRIC-COMMENT-1c9e"
         let photo = PhotoFixtures.jpeg(width: 1_600, height: 1_200, location: .at(latitude: 51.5, longitude: 0.12), comment: marker)
-        let original = try StagingWriter.stage(MemoryByteSource(data: photo), in: staging)
+        let original = try StagingWriter.stage(MemoryByteSource(data: photo), in: staging, census: .standalone())
         let preparer = AttachmentPreparer(staging: staging, mediaConfig: .unknown(.notYetLoaded))
 
         // Act
@@ -218,7 +218,7 @@ import Testing
         // Arrange
         let scratch = try TestScratch.newFolder(named: "media")
         let staging = AccountFolder(["staging"], in: scratch)
-        let staged = try StagingWriter.stage(MemoryByteSource(data: Data(sample.bytes)), in: staging)
+        let staged = try StagingWriter.stage(MemoryByteSource(data: Data(sample.bytes)), in: staging, census: .standalone())
         let preparer = AttachmentPreparer(staging: staging, mediaConfig: .unknown(.notYetLoaded))
 
         // Act
@@ -247,8 +247,8 @@ import Testing
         let scratch = try TestScratch.newFolder(named: "media")
         let staging = AccountFolder(["staging"], in: scratch)
         let photo = format.photo(width: 4_000, height: 3_000)
-        let agentSource = try StagingWriter.stage(MemoryByteSource(data: photo), in: staging)
-        let interfaceSource = try StagingWriter.stage(MemoryByteSource(data: photo), in: staging)
+        let agentSource = try StagingWriter.stage(MemoryByteSource(data: photo), in: staging, census: .standalone())
+        let interfaceSource = try StagingWriter.stage(MemoryByteSource(data: photo), in: staging, census: .standalone())
         let agentDecodes = RecordedThumbnailDecodes()
         let interfaceDecodes = RecordedThumbnailDecodes()
         let agent = AttachmentPreparer(staging: staging, mediaConfig: .unknown(.notYetLoaded), decodes: agentDecodes)

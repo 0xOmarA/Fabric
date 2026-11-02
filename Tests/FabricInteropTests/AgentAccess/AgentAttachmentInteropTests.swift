@@ -79,7 +79,7 @@ import Testing
             try FileManager.default.createDirectory(at: account, withIntermediateDirectories: true)
             let staging = AccountFolder(["staging"], in: account)
             let photo = try #require(GeotaggedPhoto.jpeg(width: 1_200, height: 900, latitude: 51.5, longitude: 0.12))
-            let original = try StagingWriter.stage(MemoryByteSource(data: photo), in: staging)
+            let original = try StagingWriter.stage(MemoryByteSource(data: photo), in: staging, census: .standalone())
             let preparer = AttachmentPreparer(staging: staging, mediaConfig: .unknown(.notYetLoaded))
 
             // Act

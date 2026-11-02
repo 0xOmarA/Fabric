@@ -1,4 +1,4 @@
-internal import FabricCore
+package import FabricCore
 internal import FabricSQLite
 internal import Synchronization
 
@@ -18,11 +18,12 @@ package struct ReaderPool: Sendable {
     /// Chooses the next reader.
     private let rotation = ReaderRotation()
 
-    /// Opens `connections` readers on the store.
+    /// Opens `connections` readers on the store, counted in `census` until the pool's last copy goes (backbone 6.4).
     package init(
-        store: StoreLocation, connections: ReaderCount, profile: ConnectionProfile, sealing: any SealingKeyProvider
+        store: StoreLocation, connections: ReaderCount, profile: ConnectionProfile, sealing: any SealingKeyProvider,
+        census: ResourceCensus = .standalone()
     ) throws(StoreFailure) {
-        let opener = ConnectionOpener(kind: .accountStore, profile: profile)
+        let opener = ConnectionOpener(kind: .accountStore, profile: profile, census: census)
         var readers: [StoreReader] = []
         for _ in 0..<connections.value {
             let connection = try opener.open(store.paths.store, as: .reader, mode: .existingOnly)

@@ -56,7 +56,7 @@ package struct AppStoreCreation: AccountStoreCreating {
             throw .store(.constraint(ConstraintName(kind: .storeInvariant, detail: "account modules: \(error)")))
         }
         do throws(StoreFailure) {
-            try AccountStoreFile.create(store, identity: request.storeID, modules: modules, creator: .app)
+            try AccountStoreFile.create(store, identity: request.storeID, modules: modules, creator: .app, census: environment.resources)
         } catch {
             throw .store(error)
         }
@@ -65,9 +65,10 @@ package struct AppStoreCreation: AccountStoreCreating {
         let keys = try keyMaintenance(of: request)
         let writer: FencedWriter
         do {
-            let lease = try await FileLeaseAcquirer(modules: modules).acquire(store, as: .app, wait: .immediate)
+            let lease = try await FileLeaseAcquirer(modules: modules, census: environment.resources).acquire(store, as: .app, wait: .immediate)
             writer = try FencedWriter(
-                store: store, lease: lease, registry: .empty, sealing: environment.custodian.sealingKey(for: request.account), feed: ChangeFeed())
+                store: store, lease: lease, registry: .empty, sealing: environment.custodian.sealingKey(for: request.account),
+                feed: ChangeFeed(census: environment.resources), census: environment.resources)
         } catch {
             throw .store(.constraint(ConstraintName(kind: .storeInvariant, detail: "the new store could not be acquired: \(error)")))
         }

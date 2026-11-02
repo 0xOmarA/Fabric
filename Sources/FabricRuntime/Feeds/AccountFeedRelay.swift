@@ -137,7 +137,7 @@ package actor AccountFeedRelay {
             await waitForOwnership(changes)
             return
         }
-        let watched = ChangeFeed()
+        let watched = ChangeFeed(census: feed.census)
         let subscription = watched.subscribeToEveryCommit()
         let watcher = CrossProcessCommitWatcher(readers: readers, feed: watched, signals: wakeups, account: account, time: time, baseline: baseline)
         watchersStarted += 1

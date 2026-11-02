@@ -77,12 +77,25 @@ package struct AttachmentDecryptor<Sink: AttachmentSink> {
     private var offset: UInt64 = 0
     /// Where the plaintext goes.
     private var sink: Sink
+    /// Where each plaintext chunk is metered until the sink took it (backbone 6.4).
+    private let held: ChunkMetering
 
     /// A decryptor for a received or staged file.
     package init(encryption: AttachmentEncryption, sink: Sink) {
+        self.init(encryption: encryption, sink: sink, metering: .unmetered)
+    }
+
+    /// A decryptor whose plaintext chunks are held in `held` until the sink took them: `AttachmentCipher.decrypt`'s.
+    init(encryption: AttachmentEncryption, sink: Sink, held: HeldBytes) {
+        self.init(encryption: encryption, sink: sink, metering: .metered(held))
+    }
+
+    /// A decryptor metering its plaintext as `metering` says.
+    private init(encryption: AttachmentEncryption, sink: Sink, metering: ChunkMetering) {
         keystream = AttachmentKeystream(key: encryption.key, iv: encryption.iv)
         expectedSHA256 = encryption.ciphertextSHA256
         self.sink = sink
+        held = metering
     }
 
     /// Decrypts the next ciphertext chunk into the sink.
@@ -95,6 +108,8 @@ package struct AttachmentDecryptor<Sink: AttachmentSink> {
         } catch {
             throw .cipher(error)
         }
+        held.hold(plaintext.count)
+        defer { held.release(plaintext.count) }
         do {
             try sink.write(plaintext)
         } catch {
@@ -114,6 +129,28 @@ package struct AttachmentDecryptor<Sink: AttachmentSink> {
             return .hashMismatch
         }
         return .hashMatches(sink)
+    }
+}
+
+/// Where a decryptor meters the plaintext chunk it holds (backbone 6.4).
+private enum ChunkMetering: Sendable {
+    /// Nowhere: a decryptor driven chunk by chunk by its caller, which meters its own buffers.
+    case unmetered
+    /// In this meter.
+    case metered(HeldBytes)
+
+    /// `bytes` are held.
+    func hold(_ bytes: Int) {
+        if case .metered(let meter) = self {
+            meter.hold(bytes)
+        }
+    }
+
+    /// `bytes` are no longer held.
+    func release(_ bytes: Int) {
+        if case .metered(let meter) = self {
+            meter.release(bytes)
+        }
     }
 }
 

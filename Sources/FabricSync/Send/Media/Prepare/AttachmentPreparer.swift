@@ -34,12 +34,20 @@ package struct AttachmentPreparer: Sendable {
     package let mediaConfig: Knowledge<MediaConfig>
     /// Told of every thumbnail decode before ImageIO runs it (AA 7.7's footprint bound is a property of these).
     package let decodes: any ThumbnailDecodeObserver
+    /// Where staging counts its cipher chunks and open files (backbone 6.4): a still image's rewrite streams into the
+    /// staged file, so no in-memory copy of it is held to count.
+    private let census: ResourceCensus
 
-    /// A preparer staging into `staging`, reporting its thumbnail decodes to `decodes`.
-    package init(staging: AccountFolder, mediaConfig: Knowledge<MediaConfig>, decodes: any ThumbnailDecodeObserver = LoggedThumbnailDecodes()) {
+    /// A preparer staging into `staging`, reporting its thumbnail decodes to `decodes` and counting its staging in
+    /// `census`.
+    package init(
+        staging: AccountFolder, mediaConfig: Knowledge<MediaConfig>, decodes: any ThumbnailDecodeObserver = LoggedThumbnailDecodes(),
+        census: ResourceCensus = .standalone()
+    ) {
         self.staging = staging
         self.mediaConfig = mediaConfig
         self.decodes = decodes
+        self.census = census
     }
 
     /// The prepared image of `source`, named `name` by its sender (an untrusted leaf name), or `.notAnImage`.
@@ -87,7 +95,7 @@ package struct AttachmentPreparer: Sendable {
         switch source {
         case .file(let url):
             type = FileType(uniformType: UTType(filenameExtension: url.pathExtension))
-            content = try Self.staging(try Self.fileSource(url), in: staging)
+            content = try ciphertext(of: try Self.fileSource(url))
         case .staged(let staged):
             let opened = try OpenedSource(source)
             type = FileType(signature: ByteSignatures.mimeText(of: try opened.prefix(ByteSignatures.prefixLength)))
@@ -117,13 +125,13 @@ package struct AttachmentPreparer: Sendable {
     private func stage(_ image: SniffedImage, of opened: OpenedSource, budget: PreparationBudget) throws(AttachmentPreparationFailure) -> StagedCiphertext {
         switch (image.frames, opened.source) {
         case (.animated, .file(let url)):
-            return try Self.staging(try Self.fileSource(url), in: staging)
+            return try ciphertext(of: try Self.fileSource(url))
         case (.animated, .staged(let staged)):
             return staged
         case (.still, _):
             let stream: StagingStream
             do {
-                stream = try StagingStream(in: staging)
+                stream = try StagingStream(in: staging, census: census)
             } catch {
                 throw AttachmentPreparationFailure(error)
             }
@@ -148,7 +156,7 @@ package struct AttachmentPreparer: Sendable {
     private func stage(_ rendered: RenderedThumbnail) throws(AttachmentPreparationFailure) -> PreparedAttachmentThumbnail {
         switch rendered {
         case .rendered(let data, let size):
-            let staged = try Self.staging(MemoryByteSource(data: data), in: staging)
+            let staged = try ciphertext(of: MemoryByteSource(data: data))
             do throws(AttachmentPreparationFailure) {
                 return .staged(try Self.upload(staged, mimeType: try FileType(uniformType: .jpeg).mimeType), size)
             } catch {
@@ -168,10 +176,10 @@ package struct AttachmentPreparer: Sendable {
         throw .tooLarge(limit: limit)
     }
 
-    /// `source` staged through FabricAPI's writer.
-    private static func staging(_ source: some JSONByteSource, in staging: AccountFolder) throws(AttachmentPreparationFailure) -> StagedCiphertext {
+    /// `source` staged through FabricAPI's writer, counted in the preparer's census.
+    private func ciphertext(of source: some JSONByteSource) throws(AttachmentPreparationFailure) -> StagedCiphertext {
         do {
-            return try StagingWriter.stage(source, in: staging)
+            return try StagingWriter.stage(source, in: staging, census: census)
         } catch {
             throw AttachmentPreparationFailure(error)
         }

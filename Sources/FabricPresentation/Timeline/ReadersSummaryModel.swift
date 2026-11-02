@@ -21,7 +21,7 @@ package final class ReadersSummaryModel: Observable {
     /// Observation bookkeeping.
     private let registrar = ObservationRegistrar()
     /// The model's listener.
-    private let tasks = ModelTasks()
+    private let tasks: ModelTasks
     /// The summary shown now.
     private var stored = ReadersSummary.noOwnMessage
     /// How many reads the model has applied.
@@ -32,6 +32,7 @@ package final class ReadersSummaryModel: Observable {
     /// The readers of the newest own message of `room`'s `thread` for `account`, read through `readers` and woken by
     /// `feed`.
     package init(room: RoomId, thread: ThreadSelection, account: UserId, readers: ReaderPool, feed: ChangeFeed) {
+        tasks = ModelTasks(census: feed.census)
         let subscription = feed.subscribe([.othersReceipts, .timeline, .membership, .summary])
         let reading = ReadersRead(room: room, thread: thread, account: account, readers: readers)
         tasks.spawn { [weak self] in

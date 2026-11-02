@@ -47,6 +47,8 @@ nonisolated package struct AccountMedia: Sendable {
     package let user: UserId
     /// Reads a thread's latest message, which a file sent into the thread falls back to (R021, R086).
     package let threadFallback: StoredThreadFallback
+    /// The process's census, where the cache, the repository's decryption and each preparer count (backbone 6.4).
+    private let census: ResourceCensus
 
     /// The media of `account` over `environment`, reading the account's staged uploads through `readers`, starting with
     /// the endpoint generation of `facts` (the stored server facts the surface read) and following `feed` for later ones,
@@ -57,7 +59,8 @@ nonisolated package struct AccountMedia: Sendable {
     ) {
         let paths = environment.paths.account(account.key)
         let temporary = TemporaryPlaintextArea(root: environment.temporary.url, processID: ProcessInfo.processInfo.processIdentifier)
-        let cache = DiskMediaCache(directory: paths.mediaCache)
+        let cache = DiskMediaCache(directory: paths.mediaCache, census: environment.resources)
+        census = environment.resources
         self.cache = cache
         self.temporary = temporary
         staging = paths.stagingFolder
@@ -69,7 +72,7 @@ nonisolated package struct AccountMedia: Sendable {
                 scope: .account(account.key), homeserver: account.userId.server, generation: facts.mediaEndpointGeneration(for: account.access),
                 transfers: environment.network.transfers, cache: cache, decoded: shared.decoded, gate: shared.gate,
                 outgoing: StagedUploads(records: OutgoingMediaRecords(readers: readers, staging: paths.staging), staging: paths.staging),
-                temporary: temporary, time: environment.time))
+                temporary: temporary, time: environment.time, census: environment.resources))
         self.repository = repository
         follower = ServerFactsFollower(readers: readers, feed: feed, repository: repository, access: account.access)
     }
@@ -88,7 +91,8 @@ nonisolated package struct AccountMedia: Sendable {
             mediaConfig = .unknown(.notYetLoaded)
         }
         return MediaPreparers(
-            attachments: AttachmentPreparer(staging: staging, mediaConfig: mediaConfig), media: MediaPreparer(staging: staging, mediaConfig: mediaConfig))
+            attachments: AttachmentPreparer(staging: staging, mediaConfig: mediaConfig, census: census),
+            media: MediaPreparer(staging: staging, mediaConfig: mediaConfig, census: census))
     }
 
     /// Runs the repository's fetches, decodes and cache upkeep, purging decoded images on `memoryPressure`, and follows
@@ -155,9 +159,9 @@ nonisolated package struct SharedMedia: Sendable {
     /// At most four decodes at once.
     package let gate: DecodeGate
 
-    /// A new cache and gate.
-    package init() {
-        decoded = DecodedImageCache()
+    /// A new cache, counted in `census`, and gate.
+    package init(census: ResourceCensus = .standalone()) {
+        decoded = DecodedImageCache(census: census)
         gate = DecodeGate()
     }
 }

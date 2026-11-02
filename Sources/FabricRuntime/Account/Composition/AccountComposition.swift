@@ -32,19 +32,21 @@ package struct AccountComposition: Sendable {
     /// The notification ledger as registered.
     package let ledger: NotificationLedger
 
-    /// The composition of `context`'s account.
-    package init(context: AccountContext) throws(CompositionFailure) {
+    /// The composition of `context`'s account, whose ledger meters its rankings in `census`: the process's
+    /// (`RuntimeEnvironment.resources`) when a runtime builds it.
+    package init(context: AccountContext, census: ResourceCensus = .standalone()) throws(CompositionFailure) {
         try self.init(
             device: context.own, homeserverClock: context.homeserverClock, vocabulary: context.vocabulary, access: context.access,
-            posting: context.posting, arrivals: context.arrivals)
+            posting: context.posting, arrivals: context.arrivals, census: census)
     }
 
     /// The composition of `device`'s account from the parts the projections read: the homeserver's clock, the words of
     /// previews, the posting profile (agent access 2.4), the account's access profile (its Data Core variant and whether calls are offered) and its arrival journal (agent access 8.2). `init(context:)` passes its context's parts, so a test that builds
-    /// these parts registers exactly the projections a running account registers.
+    /// these parts registers exactly the projections a running account registers. The ledger meters its rankings in
+    /// `census`.
     package init(
         device: OwnDevice, homeserverClock: ObservedHomeserverClock, vocabulary: ProjectionVocabulary, access: AccessProfile,
-        posting: PostingProfile = .standard, arrivals: ArrivalJournal = .notRecording()
+        posting: PostingProfile = .standard, arrivals: ArrivalJournal = .notRecording(), census: ResourceCensus = .standalone()
     ) throws(CompositionFailure) {
         do {
             modules = try Self.accountModules()
@@ -56,7 +58,7 @@ package struct AccountComposition: Sendable {
             configuration: LedgerConfiguration(
                 account: device.user, accountKey: device.account, plaintext: plaintext, authenticity: StoredMessageAuthenticity(device: device),
                 homeserverClock: LedgerHomeserverClock(clock: homeserverClock), vocabulary: vocabulary, profile: access.dataCore,
-                incomingCalls: access.incomingCalls, posting: posting, arrivals: arrivals))
+                incomingCalls: access.incomingCalls, posting: posting, arrivals: arrivals, census: census))
         self.ledger = ledger
         projections = [
             RelationsIndex(ownUser: device.user, plaintext: plaintext),
