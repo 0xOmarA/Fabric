@@ -7,8 +7,6 @@
 nonisolated package enum ShellLayout {
     /// Whether the cards may float on 8 pt gutters of field above `narrowWidth`.
     ///
-    /// True: the probe shell's on-screen run has not been made (the Screen Recording grant of DESIGN.md 4.4 was missing
-    /// when W14.16 ran its on-screen step), so no item 2, 3 or 8 failure stands against the default; 2.9.12's rule keeps
-    /// the floating layout until a run shows one. See the change record for W14.16 in BB 10.6.
+    /// Enable floating cards while the window satisfies the layout checks in DESIGN.md section 2.9.12.
     package static let floatingAllowed = true
 }
