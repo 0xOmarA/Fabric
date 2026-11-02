@@ -335,7 +335,8 @@ package enum AfterSignatures: Sendable, Equatable {
 package struct PendingSecrets: Sendable, Equatable {
     /// What was verified.
     package let subjects: VerifiedSubjects
-    /// The secrets asked for.
+    /// The secrets asked for that the flow waits for (a backup key asked for while no backup version was read is not
+    /// among them: it may not exist).
     package let requested: [SecretName]
     /// The secrets received, validated and stored.
     package let received: [SecretName]

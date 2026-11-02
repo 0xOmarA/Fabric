@@ -51,6 +51,9 @@ package struct SecretReceipt: Sendable {
         } catch {
             return .refused(.malformed)
         }
+        if usage == .backupDecryption, case .neverRead = try BackupStateStore.current(in: txn).version {
+            return try holdUntilVersionRead(material, request: request, answeredBy: answerer, in: &txn)
+        }
         guard let publicKey = try SecretValidation.publicKey(of: material, for: usage, owner: device.user, in: txn) else {
             Log.verification.notice("a received secret does not derive the published key; refused")
             return .refused(.doesNotMatchPublishedKey)
@@ -58,6 +61,27 @@ package struct SecretReceipt: Sendable {
         try PrivateKeyStore.store(material, as: usage, publicKey: publicKey, source: .secretShare, in: &txn)
         try requests.fulfilled(request, answeredBy: answerer, in: &txn)
         Log.verification.info("secret received and stored: \(request.name.wireValue, privacy: .public)")
+        return .stored(request.name)
+    }
+}
+
+extension SecretReceipt {
+    /// The backup key, shared before this store ever read the server's backup version (a new device verified before the
+    /// acquisition's `e2ee.readBackupVersion` answered, EI 1.27): it cannot be checked against a version yet, and the
+    /// device that sent it will not send it again, so it is held as this device's backup key with source `secretShare`.
+    /// The version read judges it when it lands: a key that derives the version's public key makes the version
+    /// `keyMatchesTrustedKey`, and the restore and uploads start; a key that does not opens nothing and the configuration
+    /// verdict reports the mismatch with its repair (EI 1.26). Once a version is known or known to be absent, the key is
+    /// checked at once as before.
+    private func holdUntilVersionRead(
+        _ material: PrivateKeyMaterial, request: OutstandingSecretRequest, answeredBy answerer: DeviceId, in txn: inout WriteTransaction
+    ) throws(StoreFailure) -> SecretReceiptOutcome {
+        guard let derived = try? Curve25519PrivateKey(secret: material.secret).publicKey else {
+            return .refused(.malformed)
+        }
+        try PrivateKeyStore.store(material, as: .backupDecryption, publicKey: derived.bytes, source: .secretShare, in: &txn)
+        try requests.fulfilled(request, answeredBy: answerer, in: &txn)
+        Log.verification.info("backup key received before the backup version was read; held until the read judges it")
         return .stored(request.name)
     }
 }

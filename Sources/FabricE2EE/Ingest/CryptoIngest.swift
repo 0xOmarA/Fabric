@@ -19,6 +19,7 @@ internal import os
 /// let ingest = CryptoIngest(device: own, creator: IntentCreator(kinds: registry), sources: sources)
 /// let summary = try ingest.applyToDevice(head.toDevice, context: context, in: &txn)   // step 2
 /// try ingest.applyKeyMetadata(head.keyMetadata, context: context, in: &txn)          // step 3
+/// try ingest.applyAccountData(head.accountData, in: &txn)                             // step 4, m.key_backup
 /// try ingest.applyMembershipChanges(changes, room: room, in: &txn)                   // step 5, per room
 /// let decrypted = try ingest.decryptRoomEvents(refs, room: room, prepared: prepared, in: &txn)
 /// ```
@@ -40,12 +41,25 @@ package struct CryptoIngest: Sendable {
     /// and eviction chunk call it directly (`preDecrypt`, `eventRedacted`, `eventsEvicted`).
     package let decryption: DecryptionService
 
+    /// Whether `m.key_backup` sets the backup preference (`applyAccountData`).
+    let keyBackup: KeyBackupPreferenceIngest
+
     /// Ingest for `device`, creating intents through `creator` (whose registry also holds `RequestKeyKind`),
     /// reading other subsystems through `sources`, and handing the event types of `consumers` to them (the first
-    /// consumer of a type wins).
+    /// consumer of a type wins). `m.key_backup` is only stored: a composition without the backup jobs (a guest's, or a
+    /// harness of one subsystem) passes nothing to apply it to.
     package init(
         device: OwnDevice, creator: IntentCreator, sources: DecryptionSources, consumers: [any ToDeviceConsumer] = []
     ) {
+        self.init(device: device, creator: creator, sources: sources, consumers: consumers, keyBackup: .ignored)
+    }
+
+    /// Ingest as above that applies `m.key_backup` as `keyBackup` says (a member owner's composition).
+    package init(
+        device: OwnDevice, creator: IntentCreator, sources: DecryptionSources, consumers: [any ToDeviceConsumer],
+        keyBackup: KeyBackupPreferenceIngest
+    ) {
+        self.keyBackup = keyBackup
         self.device = device
         tracker = DeviceTracker(creator: creator)
         keys = KeyMaintenance(creator: creator)
