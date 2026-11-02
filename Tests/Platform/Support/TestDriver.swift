@@ -80,7 +80,7 @@ struct TestDriver {
     }
 
     /// Every decodable response line of `file`; a missing file has none.
-    private static func responses(in file: URL) throws(PlatformCheckError) -> [DriverResponse] {
+    static func responses(in file: URL) throws(PlatformCheckError) -> [DriverResponse] {
         guard FileManager.default.fileExists(atPath: file.path(percentEncoded: false)) else {
             return []
         }
