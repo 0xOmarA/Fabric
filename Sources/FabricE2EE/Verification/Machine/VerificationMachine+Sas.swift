@@ -68,9 +68,9 @@ extension VerificationMachine {
         context.peer.devices[device] == nil && context.peer.listing == .queryDue
     }
 
-    /// A query of the peer user's list was answered: a held accept or start goes out now if the answer lists the
-    /// device, fails the flow as an unknown device when the list is the server's answer without it, and stays held
-    /// while another query is due (the list changed again while the answered one was in flight).
+    /// A query of the peer user's list was answered: a held accept, start, scan or reciprocate goes on now if the answer
+    /// lists the device, fails the flow as an unknown device when the list is the server's answer without it, and stays
+    /// held while another query is due (the list changed again while the answered one was in flight).
     static func deviceListAnswered(in phase: VerificationPhase, context: VerificationContext) -> VerificationTransition {
         switch phase {
         case .sasNegotiating(.acceptHeld(let start)):
@@ -83,6 +83,16 @@ extension VerificationMachine {
                 return .ignoring(phase, .notApplicable)
             }
             return sendingStart(to: device, in: phase, context: context)
+        case .qrHeld(.scan(let code)):
+            guard let device = context.flow.peerDevice, !awaitsKeys(of: device, context: context) else {
+                return .ignoring(phase, .notApplicable)
+            }
+            return checkingScan(code, device: device, in: phase, context: context)
+        case .qrHeld(.reciprocate(let exchange)):
+            guard let device = context.flow.peerDevice, !awaitsKeys(of: device, context: context) else {
+                return .ignoring(phase, .notApplicable)
+            }
+            return exchanging(exchange, device: device, in: phase, context: context)
         case .requested, .ready, .sasNegotiating, .sasComparing, .sasConfirmed, .qrExchanging, .confirmingSignatures, .awaitingSecrets:
             return .ignoring(phase, .notApplicable)
         case .done:

@@ -11,11 +11,12 @@ import Testing
 
 /// Fixing the keys of a device this device has not listed yet (EI 1.24, C70): the keys being verified are the ones
 /// `/keys/query` lists, and Bob's request or request-less start itself asks for his list, so the user's Accept of a
-/// request-less start, Bob's start in a ready flow, or the user's own SAS start can come before that answer. The accept or
-/// start is held until the answer is recorded, then goes out, or fails the flow as an unknown device when the answer does
-/// not list the device; after the answer they go out or fail at once. Through EI's service over one store, the answers
-/// recorded by `e2ee.queryKeys`'s own recording step, which tells the service which users each answer covered. Weaker
-/// oracle: Bob's events and the server's answers are written from the spec, and what Fabric sends is read from its queued
+/// request-less start, Bob's start in a ready flow, or the user's own SAS start can come before that answer, as can an
+/// accept after a known contact's new device started and so made his answered list due again. The accept or start is
+/// held until the answer is recorded, then goes out, or fails the flow as an unknown device when the answer does not list
+/// the device or the user's server cannot answer; after the answer they go out or fail at once. Through EI's service over
+/// one store, the answers recorded by `e2ee.queryKeys`'s own recording step, which tells the service which users each
+/// answer covered. Weaker oracle: Bob's events and the server's answers are written from the spec, and what Fabric sends is read from its queued
 /// intents; each accept's commitment is checked against the key Fabric sends next and Bob's start as he sent it.
 @Suite(.scratchDirectory)
 struct VerificationHeldAcceptTests {
@@ -221,9 +222,7 @@ struct VerificationHeldAcceptTests {
     @Test func anAcceptOfAStartFromAListedDeviceGoesOutAtOnceThoughTheStartAskedForItsListAgain() async throws {
         // Arrange
         let bench = try await VerificationBench.make()
-        try await bench.write { _, txn throws(StoreFailure) in
-            _ = try TrackedUserStore.track(VerificationBench.bob, nid: try txn.intern(VerificationBench.bob), in: &txn)
-        }
+        try await bench.track([VerificationBench.bob])
         try await Self.recordAnswer(on: bench, listing: [VerificationBench.bobDevice])
         try await bench.receive(.start, VerificationBench.legacyStart("t1"))
         let due = try await bench.write { _, txn throws(StoreFailure) in
@@ -266,9 +265,74 @@ struct VerificationHeldAcceptTests {
         #expect(sent.map(\.device) == [VerificationBench.bobDevice])
     }
 
-    /// Records a `/keys/query` answer listing `devices` of Bob, each with keys of its own signed by it, through
-    /// `e2ee.queryKeys`'s recording step for `batch` (the users whose lists are due now unless given), with the bench's
-    /// service as the kind's `DeviceListAnswers`, as the account's composition registers it.
+    /// Bob is a contact whose list was answered with his phone, and he starts from his new laptop: the start marks his
+    /// list dirty, a change the next query answers, and the user accepts before that answer. The accept is held and
+    /// nothing is sent; once the answer listing the laptop is recorded, one accept goes to the laptop, committing to the
+    /// key Fabric sends after Bob's and Bob's start as he sent it.
+    @Test func anAcceptOfANewDevicesStartWaitsForTheQueryItsChangedListIsDueFor() async throws {
+        // Arrange
+        let bench = try await VerificationBench.make()
+        try await bench.track([VerificationBench.bob])
+        try await Self.recordAnswer(on: bench, listing: [VerificationBench.bobPhone])
+        let answeredBefore = try await bench.listState(of: VerificationBench.bob)
+        let start = VerificationBench.legacyStart("t1")
+        try await bench.receive(.start, start)
+        let flow = try FlowID("t1")
+
+        // Act
+        let changed = try await bench.listState(of: VerificationBench.bob)
+        try await bench.write { service, txn throws(StoreFailure) in try service.perform(.accept, on: flow, in: &txn) }
+        let held = try await bench.phase("t1")
+        let sentWhileHeld = try await bench.toDeviceSends()
+        try await Self.recordAnswer(on: bench, listing: [VerificationBench.bobPhone, VerificationBench.bobDevice])
+        let answered = try await bench.phase("t1")
+        let fabricKey = try await Self.exchangeKeys(on: bench, flow: "t1")
+        let sent = try await bench.toDeviceSends()
+
+        // Assert
+        guard case .fresh? = answeredBefore else {
+            Issue.record("Bob's list must be answered before his laptop starts, not \(String(describing: answeredBefore))")
+            return
+        }
+        #expect(changed == .dirty)
+        #expect(Self.isHeld(held))
+        #expect(sentWhileHeld.isEmpty)
+        #expect(Self.isAcceptSent(answered))
+        #expect(sent.map(\.type) == ["m.key.verification.accept", "m.key.verification.key"])
+        #expect(sent.map(\.device) == [VerificationBench.bobDevice, VerificationBench.bobDevice])
+        #expect(try Self.commits(sent.first, to: fabricKey, over: start))
+    }
+
+    /// The user accepts Bob's start while his list is due, and the query's answer names Bob's server among its
+    /// `failures`: his list is now `failing` and no query of it is due, so nothing will list the starting device. The
+    /// held accept fails at once as an unknown device, telling the starting device `m.key_mismatch`, instead of waiting
+    /// for the flow's deadline.
+    @Test func aHeldAcceptFailsAtOnceWhenTheStartersServerCannotAnswer() async throws {
+        // Arrange
+        let bench = try await VerificationBench.make()
+        try await bench.receive(.start, VerificationBench.legacyStart("t1"))
+        let flow = try FlowID("t1")
+        try await bench.write { service, txn throws(StoreFailure) in try service.perform(.accept, on: flow, in: &txn) }
+        let held = try await bench.phase("t1")
+
+        // Act
+        try await bench.recordQueryAnswer(["failures": ["example.org": ["errcode": "M_UNKNOWN", "error": "unreachable"]]])
+        let list = try await bench.listState(of: VerificationBench.bob)
+        let phase = try await bench.phase("t1")
+        let sent = try await bench.toDeviceSends()
+
+        // Assert
+        #expect(Self.isHeld(held))
+        #expect(list == .failing(consecutiveFailures: 1))
+        #expect(phase == .done(.failed(.peerDeviceUnknown)))
+        #expect(sent.map(\.type) == ["m.key.verification.cancel"])
+        #expect(sent.map(\.code) == ["m.key_mismatch"])
+        #expect(sent.map(\.device) == [VerificationBench.bobDevice])
+        #expect(sent.map(\.transaction) == ["t1"])
+    }
+
+    /// Records a `/keys/query` answer listing `devices` of Bob, each with keys of its own signed by it, through the
+    /// bench's `e2ee.queryKeys`, which tells the service, for `batch` (the users whose lists are due now unless given).
     private static func recordAnswer(on bench: VerificationBench, listing devices: [DeviceId], to batch: [PendingQuery]? = nil) async throws {
         var listed: [JSONObject.Member] = []
         for device in devices {
@@ -278,17 +342,7 @@ struct VerificationHeldAcceptTests {
         let body: JSONValue = [
             "device_keys": .object(JSONObject(members: [JSONObject.Member(key: JSONKey(VerificationBench.bob.rawValue), value: .object(JSONObject(members: listed)))]))
         ]
-        let result = try DeviceKeysQueryResult(json: try JSONDocument.parse(body.encoded()).root)
-        let kind = QueryKeysKind(device: bench.own, sender: bench.harness.server, changes: .serverChanges, answers: bench.service)
-        try await bench.write { _, txn throws(StoreFailure) in
-            let covered: [PendingQuery]
-            if let batch {
-                covered = batch
-            } else {
-                covered = try TrackedUserStore.pendingQueries(limit: QueryKeysKind.batchLimit, in: txn)
-            }
-            _ = try kind.record(.query, .devices(result, .never), QueryKeysPayload(phase: .querying(covered)), in: &txn)
-        }
+        try await bench.recordQueryAnswer(body, to: batch)
     }
 
     /// Bob's laptop sends its `m.key.verification.key` in flow `id`, a fresh ephemeral key; returns the key Fabric sends

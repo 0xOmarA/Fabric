@@ -60,6 +60,10 @@ enum PhaseCoding {
             return ["phase": "confirmed", "agreement": encode(confirmation.agreement), "theirKey": .string(confirmation.theirKey.base64)]
         case .qrExchanging(let exchange):
             return ["phase": "qrExchanging", "qr": .string(Base64.encode(exchange.shownCode.encoded))]
+        case .qrHeld(.scan(let code)):
+            return ["phase": "scanHeld", "qr": .string(Base64.encode(code.encoded))]
+        case .qrHeld(.reciprocate(let exchange)):
+            return ["phase": "reciprocateHeld", "qr": .string(Base64.encode(exchange.shownCode.encoded))]
         case .confirmingSignatures(let pending):
             return [
                 "phase": "confirmingSignatures", "subjects": encode(pending.subjects),
@@ -125,6 +129,10 @@ enum PhaseCoding {
                     theirKey: try curveKey(try json.decode(String.self, at: "theirKey"))))
         case "qrExchanging":
             return .qrExchanging(QRExchange(shownCode: try qrCode(try json.decode(String.self, at: "qr"))))
+        case "scanHeld":
+            return .qrHeld(.scan(try qrCode(try json.decode(String.self, at: "qr"))))
+        case "reciprocateHeld":
+            return .qrHeld(.reciprocate(QRExchange(shownCode: try qrCode(try json.decode(String.self, at: "qr")))))
         case "confirmingSignatures":
             let next: AfterSignatures =
                 switch try json.decode(String.self, at: "next") {
