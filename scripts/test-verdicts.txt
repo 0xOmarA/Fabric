@@ -156,7 +156,7 @@ FabricIntegrationTests.GuestGateIntegrationTests/guestGateConfirmsLocallyAndTheM
 FabricIntegrationTests.GuestReadPositionIntegrationTests/guestReadPositionsStayLocalAndArePublishedAtUpgrade | wall-clock-wait | e15803ce | pending I-GUEST
 FabricIntegrationTests.GuestRefusedActionsIntegrationTests/everyActionAGuestIsNotOfferedEndsTypedWithoutARequest | wall-clock-wait | e15803ce | pending I-GUEST
 FabricIntegrationTests.GuestReplacedBySignInIntegrationTests/signingInAsAnUnfinishedGuestsUserReplacesTheGuest | wall-clock-wait | e15803ce | pending I-GUEST
-FabricIntegrationTests.GuestSyncOracleIntegrationTests/markTakenJustAfterALongPollBeganStillSeesTheGuestSyncing | wall-clock-wait | f1f88d1c | pending fix-guest-sync-oracle
+FabricIntegrationTests.GuestSyncOracleIntegrationTests/markTakenJustAfterALongPollBeganStillSeesTheGuestSyncing | wall-clock-wait | f1f88d1c | replaced-by FabricIntegrationTests.GuestSyncOracleIntegrationTests/markTakenWhileALongPollIsHeldStillSeesTheGuestSyncing
 FabricIntegrationTests.GuestThreadGapIntegrationTests/guestThreadGapsCloseFromStoredRowsOrFillThroughMessages | wall-clock-wait | e15803ce | pending I-GUEST
 FabricIntegrationTests.GuestUpgradeIntegrationTests/upgradeOnTuwunelIsNotOfferedAndChangesNothing | wall-clock-wait | e15803ce | pending I-GUEST
 FabricIntegrationTests.GuestUpgradeIntegrationTests/upgradeOutcomesThatChangeNothingEndTyped | wall-clock-wait | e15803ce | pending I-GUEST
