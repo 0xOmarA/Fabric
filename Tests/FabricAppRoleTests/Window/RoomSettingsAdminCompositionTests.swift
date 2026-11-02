@@ -188,14 +188,15 @@ struct RoomSettingsAdminCompositionTests {
 
         // Act
         let set = await open.session.surface.admin.roomSettings.setPolicyServer(offer, in: guarded)
+        guard case .queued = set else {
+            Issue.record("naming the policy server was \(set)")
+            await open.close()
+            return
+        }
         let commands = try await open.payloads(of: SetStateKind.self, count: 1).map(\.command)
         await open.close()
 
         // Assert
-        guard case .queued = set else {
-            Issue.record("naming the policy server was \(set)")
-            return
-        }
         #expect(commands.map(\.room) == [guarded])
         #expect(commands.map(\.eventType.rawValue) == ["m.room.policy"])
         #expect(commands.map(\.stateKey.rawValue) == [""])

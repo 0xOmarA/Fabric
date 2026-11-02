@@ -92,11 +92,15 @@ struct RoomCreationCompositionTests {
 
         // Act
         let answers = [try await Self.submit(room, through: open), try await Self.submit(space, through: open)]
+        guard answers == [.queued, .queued] else {
+            Issue.record("the creations were answered \(answers)")
+            await open.close()
+            return
+        }
         let requests = try await open.payloads(of: CreateRoomKind.self, count: 2).map(\.request)
         await open.close()
 
         // Assert
-        #expect(answers == [.queued, .queued])
         #expect(requests.map(\.visibility) == [.private, .public])
         #expect(requests.map(\.preset) == [.privateChat, .publicChat])
         #expect(requests.map(\.roomAliasName) == [nil, "guild"])
@@ -120,11 +124,15 @@ struct RoomCreationCompositionTests {
 
         // Act
         let answer = try await Self.submit(spec, through: open)
+        guard answer == .queued else {
+            Issue.record("the creation was answered \(answer)")
+            await open.close()
+            return
+        }
         let payloads = try await open.payloads(of: CreateRoomKind.self, count: 1)
         await open.close()
 
         // Assert
-        #expect(answer == .queued)
         #expect(payloads.map(\.purpose) == [.roomInSpace(Self.team)])
         #expect(payloads.map(\.request.roomVersion) == ["12"])
         #expect(payloads.map { $0.request.initialState?.map(\.type) } == [["m.room.join_rules", "m.space.parent"]])

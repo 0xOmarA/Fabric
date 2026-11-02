@@ -269,6 +269,11 @@ struct RoomAdminCompositionTests {
         for change in changes {
             outcomes.append(await forms.settings.apply(change, in: room))
         }
+        guard outcomes == [.applied] else {
+            Issue.record("saving the name was \(outcomes)")
+            await open.close()
+            return
+        }
         let commands = try await open.payloads(of: SetStateKind.self, count: 1).map(\.command)
         await open.close()
 
@@ -276,7 +281,6 @@ struct RoomAdminCompositionTests {
         #expect(settings.topic == long)
         #expect(settings.topic.count == 4_000)
         #expect(changes == [.name("Renamed")])
-        #expect(outcomes == [.applied])
         #expect(commands.map(\.eventType.rawValue) == ["m.room.name"])
     }
 }
