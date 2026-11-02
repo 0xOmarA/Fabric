@@ -11,11 +11,14 @@ order they were set.
   items spliced into timelines.
 * ``skewed-age``: ``unsigned.age`` and ``origin_server_ts`` shifted, and optionally the ``Date`` header, the
   way clock skew between federated servers shows up on tuwunel.
+
+A listener that answers server time from its virtual clock (``set_server_time``) rewrites ``unsigned.age`` with
+``virtual_ages`` and takes the ``Date`` from its clock before any profile applies, so ``skewed-age`` shifts and
+``spec-minimum`` omits on top of the virtual values.
 """
 
 import copy
 import email.utils
-import time
 
 import spec_minimum
 
@@ -79,15 +82,32 @@ def rewrite_document(profiles, context, document):
     return document
 
 
-def rewrite_date_header(profiles, upstream_date):
-    """The ``Date`` header value after ``skewed-age`` profiles with a date shift; ``None`` when unchanged."""
+def rewrite_date_header(profiles, date):
+    """The ``Date`` header value ``date`` (the server's, or the listener clock's when the server sent none or the
+    listener answers server time from its clock) after ``skewed-age`` profiles with a date shift; ``None`` when they
+    leave it unchanged."""
     shift = sum(
         profile.get("date_shift_seconds") or 0 for profile in profiles if profile["name"] == "skewed-age"
     )
     if not shift:
         return None
-    parsed = email.utils.parsedate_to_datetime(upstream_date).timestamp() if upstream_date else time.time()
-    return email.utils.formatdate(parsed + shift, usegmt=True)
+    return email.utils.formatdate(email.utils.parsedate_to_datetime(date).timestamp() + shift, usegmt=True)
+
+
+def virtual_ages(document, clock):
+    """``document`` with every ``unsigned.age`` of an event that carries ``origin_server_ts`` replaced by the virtual
+    time since the event was sent (``VirtualClock.age_milliseconds``); an event without an age keeps having none."""
+    if isinstance(document, dict):
+        unsigned = document.get("unsigned")
+        timestamp = document.get("origin_server_ts")
+        if isinstance(unsigned, dict) and _is_number(unsigned.get("age")) and _is_number(timestamp):
+            unsigned["age"] = clock.age_milliseconds(timestamp)
+        for value in document.values():
+            virtual_ages(value, clock)
+    elif isinstance(document, list):
+        for item in document:
+            virtual_ages(item, clock)
+    return document
 
 
 def _sections(document):
