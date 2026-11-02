@@ -45,16 +45,14 @@ struct SpaceGraphClosureTests {
         #expect(audit.isEmpty, "\(audit)")
     }
 
-    /// Below the top of a chain of 20 joined spaces, the walk reads the edges of exactly the first 16 spaces, one
-    /// read per level, and records the 16 spaces below the top at depths 1 to 16; the stored closure of the top holds
-    /// the same 16 spaces.
+    /// Below the top of a chain of 20 joined spaces, joined in one sync commit, the walk reads the edges of exactly
+    /// the first 16 spaces, one read per level, and records the 16 spaces below the top at depths 1 to 16; the stored
+    /// closure of the top holds the same 16 spaces.
     @Test func spaceChainOfTwentyIsWalkedSixteenLevelsWithOneEdgeReadPerLevel() async throws {
         // Arrange
         let fixture = try await SpaceTestRooms.make()
         let chain = (0..<20).map { RoomID.make("chain\($0)") }
-        for (parent, child) in zip(chain, chain.dropFirst()).reversed() {
-            try await fixture.joinSpace(parent, children: [child])
-        }
+        try await fixture.store.join(try zip(chain, chain.dropFirst()).map { parent, child in try SpaceTestRooms.space(parent, children: [child]) })
 
         // Act
         let walk = try await fixture.countedWalk(from: chain[0])
@@ -145,10 +143,16 @@ private struct SpaceTestRooms {
 
     /// Joins `space` as a space whose `m.space.child` events list `children`.
     func joinSpace(_ space: RoomId, children: [RoomId]) async throws {
+        let join = try Self.space(space, children: children)
+        try await store.join(join.room, state: join.state)
+    }
+
+    /// The join of `space` as a space whose `m.space.child` events list `children`.
+    static func space(_ space: RoomId, children: [RoomId]) throws -> RoomJoin {
         let events = try children.map { child in
             try SummaryState.event("m.space.child", child.rawValue, #"{"via":["example.org"]}"#, in: space)
         }
-        try await store.join(space, state: try SummaryState.room(space, type: "m.space", extra: events))
+        return RoomJoin(room: space, state: try SummaryState.room(space, type: "m.space", extra: events))
     }
 
     /// The closure walk below `space` on a snapshot, with every node whose edges it read, in read order.

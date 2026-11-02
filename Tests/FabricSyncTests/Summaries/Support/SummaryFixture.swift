@@ -68,6 +68,20 @@ struct SummaryFixture {
         try await apply(try RoomEvents.join(RoomEvents.fullSnapshot(state), in: room))
     }
 
+    /// Joins every room of `joins` with its state as a complete snapshot, all in one commit (one sync response's
+    /// `rooms.join` section naming them all), each room in its own savepoint as the batch applier does.
+    func join(_ joins: [RoomJoin]) async throws {
+        let deltas = try joins.map { join in try RoomEvents.join(RoomEvents.fullSnapshot(join.state), in: join.room) }
+        let ingest = RoomStateIngest(account: Self.me)
+        _ = try await writer.write(.commandImport(TraceID.random()), context: SchemaFixture.context) { txn throws(StoreFailure) in
+            for delta in deltas {
+                _ = try txn.isolated(.room(delta.room)) { txn throws(StoreFailure) in
+                    try ingest.apply(delta, from: .stream(.incremental(.unobserved)), readBack: nil, in: &txn)
+                }
+            }
+        }
+    }
+
     /// Applies `events` to `room` as a `state_after` delta of a joined room.
     func state(_ room: RoomId, _ events: [Decoded<TimelineEvent>]) async throws {
         try await apply(try RoomEvents.join(RoomEvents.after(events), in: room))
@@ -337,6 +351,14 @@ struct TestDecryption: Sendable {
     var payload: DecryptedRelationContent {
         DecryptedRelationContent(type: type, content: RawJSON(bytes: content.encoded()), version: [1])
     }
+}
+
+/// One room of a multi-room join: the room and its complete state.
+struct RoomJoin: Sendable {
+    /// The room.
+    let room: RoomId
+    /// Its state events.
+    let state: [Decoded<TimelineEvent>]
 }
 
 /// One room's events of a delivered segment.
