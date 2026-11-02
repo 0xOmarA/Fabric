@@ -19,8 +19,8 @@ internal import Synchronization
 /// Nothing polls (ES 1.13.2): the peer watches its process's output, parses each line as it arrives and resumes the
 /// caller waiting for that answer id or event name. When the output ends (the counterpart died), every waiting
 /// caller fails with the process's exit and log tail. There is no per-wait deadline; a counterpart that never
-/// answers is a hang the test's guard reports, and cancelling the waiting task ends the wait with
-/// `HarnessFailure.cancelled`.
+/// answers is a hang the runner's no-progress watchdog reports, naming the command or event from the pending-wait
+/// registry (`PendingWaits`), and cancelling the waiting task ends the wait with `HarnessFailure.cancelled`.
 ///
 /// A counterpart is either a process of its own or one peer of a `PeerHost`, the one Python process that hosts the
 /// nio peers of a test process. A hosted peer names itself in every line it sends (`"peer"`), receives only the
@@ -72,13 +72,29 @@ package final class JSONLinePeer: Sendable {
         } catch {
             throw await writeFailure(error)
         }
-        switch await inbox.answer(to: identifier) {
+        let answer = await PendingWaits.shared.awaiting("\(counterpartName) to answer \(command) (command \(identifier))") {
+            await inbox.answer(to: identifier)
+        }
+        switch answer {
         case .arrived(let answer):
             return try answer.result()
         case .ended:
             throw await exitFailure()
         case .cancelled:
-            throw .cancelled(what: "\(process.name) to answer \(command)")
+            throw .cancelled(what: "\(counterpartName) to answer \(command)")
+        }
+    }
+
+    /// The counterpart's name in its pending waits and cancellations: the process's for a peer with a process of its
+    /// own, the channel's for a hosted peer ("1:@alice:fabric.test"). Every peer of a `PeerHost` shares the host's
+    /// process, and command ids count per peer, so naming a hosted peer's wait after the process would give alice's
+    /// and bob's waits the same words and leave a hang report unable to say which peer hung.
+    private var counterpartName: String {
+        switch placement {
+        case .ownProcess:
+            process.name
+        case .hosted(let channel):
+            channel.name
         }
     }
 
@@ -102,7 +118,10 @@ package final class JSONLinePeer: Sendable {
     ) async throws(HarnessFailure) -> PeerEvent {
         var position = 0
         while true {
-            switch await inbox.event(named: name, from: position) {
+            let arrival = await PendingWaits.shared.awaiting("\(counterpartName) event \(name) (from event \(position))") {
+                await inbox.event(named: name, from: position)
+            }
+            switch arrival {
             case .arrived(let event, let index):
                 if predicate(event.data) {
                     return event
@@ -111,7 +130,7 @@ package final class JSONLinePeer: Sendable {
             case .ended:
                 throw await exitFailure()
             case .cancelled:
-                throw .cancelled(what: "\(process.name) event \(name)")
+                throw .cancelled(what: "\(counterpartName) event \(name)")
             }
         }
     }

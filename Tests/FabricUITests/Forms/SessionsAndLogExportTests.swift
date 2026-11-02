@@ -19,16 +19,25 @@ final class ScriptedDeviceManager: DeviceManaging, Sendable {
     private let renameAnswer: @Sendable () async -> DeviceManagementOutcome
     /// What an answer to the old-sessions offer answers.
     private let offerAnswer: @Sendable () async -> DeviceManagementOutcome
+    /// What the server allows.
+    private let management: AccountManagementPolicy
+    /// What a rename's read-back answers.
+    private let reading: DeviceReading
     /// What was asked, as text, in order.
     private let log = Mutex<[String]>([])
+
+    /// A legacy server's policy: every device is signed out natively.
+    static let legacy = AccountManagementPolicy(
+        versions: .known(SupportedVersions(versions: ["v1.16"])), capabilities: .known(ServerCapabilities()), authMetadata: .confirmedAbsent)
 
     /// A manager answering as scripted, every list with `listing`.
     convenience init(
         listing: DeviceListing, rename: @escaping @Sendable () async -> DeviceManagementOutcome = { .done },
         signOut: @escaping @Sendable (any UIAResponder) async -> DeviceManagementOutcome = { _ in .done },
-        answer: @escaping @Sendable () async -> DeviceManagementOutcome = { .done }
+        answer: @escaping @Sendable () async -> DeviceManagementOutcome = { .done }, management: AccountManagementPolicy = legacy,
+        reading: DeviceReading = .unread
     ) {
-        self.init(listings: [listing], rename: rename, signOut: signOut, answer: answer)
+        self.init(listings: [listing], rename: rename, signOut: signOut, answer: answer, management: management, reading: reading)
     }
 
     /// A manager answering as scripted, the lists with `listings` in order (the last one repeats), as a server whose
@@ -36,12 +45,26 @@ final class ScriptedDeviceManager: DeviceManaging, Sendable {
     init(
         listings: [DeviceListing], rename: @escaping @Sendable () async -> DeviceManagementOutcome = { .done },
         signOut: @escaping @Sendable (any UIAResponder) async -> DeviceManagementOutcome = { _ in .done },
-        answer: @escaping @Sendable () async -> DeviceManagementOutcome = { .done }
+        answer: @escaping @Sendable () async -> DeviceManagementOutcome = { .done }, management: AccountManagementPolicy = legacy,
+        reading: DeviceReading = .unread
     ) {
         self.listings = Mutex(listings)
         renameAnswer = rename
         signOutAnswer = signOut
         offerAnswer = answer
+        self.management = management
+        self.reading = reading
+    }
+
+    /// What the server allows.
+    func policy() async -> AccountManagementPolicy {
+        management
+    }
+
+    /// Reads a device back.
+    func readBack(_ device: DeviceId) async -> DeviceReading {
+        log.withLock { $0.append("readBack \(device.rawValue)") }
+        return reading
     }
 
     /// What was asked so far.
@@ -176,7 +199,8 @@ struct SessionsAndLogExportTests {
         // Assert
         #expect(done.notice == .renamed)
         #expect(failed.notice == .failed(.refused(.forbidden)))
-        #expect(ok.asked == ["rename OTHERPHONE Phone"])
+        #expect(ok.asked == ["rename OTHERPHONE Phone", "readBack OTHERPHONE"])
+        #expect(refused.asked == ["rename OTHERPHONE Phone"])
     }
 
     /// Signing out asks first and never offers the current session; confirming signs out and reloads.
@@ -269,47 +293,133 @@ struct SessionsAndLogExportTests {
         #expect(state.notice == .timedOut)
         #expect(state.activity == .idle)
         #expect(model.state == state)
-        #expect(manager.asked == ["rename OTHERPHONE Phone"])
+        #expect(manager.asked == ["rename OTHERPHONE Phone", "readBack OTHERPHONE"])
         #expect(time.sleeperCount == 0)
     }
 
-    /// The links carry the action and the device, only for actions the server lists, and fall back to the page itself.
-    @Test func linksCarryTheActionAndDeviceOnlyForListedActions() throws {
-        // Arrange
+    /// An OAuth server's account page listing `actions` at `https://auth.example.org/account`, or none (`page` false).
+    nonisolated private static func oauth(_ actions: [AccountManagementAction], page: Bool = true) throws -> AccountManagementPolicy {
         let metadata = AuthServerMetadata(
             issuer: "https://auth.example.org/", authorizationEndpoint: try EndpointURL("https://auth.example.org/authorize"),
-            tokenEndpoint: try EndpointURL("https://auth.example.org/token"), accountManagementURI: "https://auth.example.org/account?lang=en",
-            accountManagementActionsSupported: [.devicesList, .deviceDelete])
-        let links = try #require(AccountManagementLinks(metadata))
-        let device = try DeviceId("OTHERPHONE")
-
-        // Act
-        let list = links.url(for: .devicesList)
-        let delete = links.url(for: .deviceDelete, device: device)
-        let unlisted = links.url(for: .profile)
-
-        // Assert
-        #expect(list.absoluteString == "https://auth.example.org/account?lang=en&action=org.matrix.devices_list")
-        #expect(delete.absoluteString == "https://auth.example.org/account?lang=en&action=org.matrix.device_delete&device_id=OTHERPHONE")
-        #expect(unlisted.absoluteString == "https://auth.example.org/account?lang=en")
+            tokenEndpoint: try EndpointURL("https://auth.example.org/token"), accountManagementURI: page ? "https://auth.example.org/account" : nil,
+            accountManagementActionsSupported: actions)
+        return AccountManagementPolicy(versions: .known(SupportedVersions(versions: ["v1.16"])), capabilities: .known(ServerCapabilities()), authMetadata: .known(metadata))
     }
 
-    /// A server that publishes no usable account page has no links.
-    @Test func serverWithoutAnAccountPageHasNoLinks() throws {
+    /// On an OAuth server another device's sign-out is the account page's `org.matrix.device_delete` link with its ID,
+    /// and asking the pane to sign it out anyway asks nothing and signs nothing out (`device_management.yaml`).
+    @Test func oauthAccountNeverDeletesDevicesNatively() async throws {
         // Arrange
-        func metadata(_ uri: String?) throws -> AuthServerMetadata {
-            AuthServerMetadata(
-                issuer: "https://auth.example.org/", authorizationEndpoint: try EndpointURL("https://auth.example.org/authorize"),
-                tokenEndpoint: try EndpointURL("https://auth.example.org/token"), accountManagementURI: uri)
-        }
+        let manager = ScriptedDeviceManager(listing: .listed(Self.sessions), management: try Self.oauth([.devicesList, .deviceDelete]))
+        let model = Self.model(manager)
+        model.load()
+        await model.settled()
+        let other = Self.sessions[1].id
 
         // Act
-        let none = AccountManagementLinks(try metadata(nil))
-        let script = AccountManagementLinks(try metadata("javascript:alert(1)"))
+        let route = model.signOutRoute(for: other)
+        model.requestSignOut(of: [other])
+        let state = model.state
 
         // Assert
-        #expect(none == nil)
-        #expect(script == nil)
+        let link = DevicePageLink(
+            action: .signOut, url: try #require(URL(string: "https://auth.example.org/account?action=org.matrix.device_delete&device_id=OTHERPHONE")))
+        #expect(route == .accountPage(link))
+        #expect(state.activity == .idle)
+        #expect(state.notice == .signOutNotOffered(.accountPage(link)))
+        #expect(manager.asked == ["list"])
+    }
+
+    /// An OAuth server without an account page offers no sign-out of another device, and asking for one signs nothing out.
+    @Test func oauthAccountWithoutAccountPageWithholdsSignOut() async throws {
+        // Arrange
+        let manager = ScriptedDeviceManager(listing: .listed(Self.sessions), management: try Self.oauth([.deviceDelete], page: false))
+        let model = Self.model(manager)
+        model.load()
+        await model.settled()
+        let other = Self.sessions[1].id
+
+        // Act
+        let route = model.signOutRoute(for: other)
+        model.requestSignOut(of: [other])
+        let notice = model.state.notice
+
+        // Assert
+        #expect(route == .unavailable(.noAccountManagementPage))
+        #expect(notice == .signOutNotOffered(.unavailable(.noAccountManagementPage)))
+        #expect(manager.asked == ["list"])
+    }
+
+    /// While the server's kind is not known (its `/auth_metadata` could not be read), signing another device out is held:
+    /// nothing is asked or sent.
+    @Test func signOutIsHeldWhileTheServerKindIsUnknown() async {
+        // Arrange
+        let manager = ScriptedDeviceManager(listing: .listed(Self.sessions), management: .unknown)
+        let model = Self.model(manager)
+        model.load()
+        await model.settled()
+        let other = Self.sessions[1].id
+
+        // Act
+        let route = model.signOutRoute(for: other)
+        model.requestSignOut(of: [other])
+        let state = model.state
+
+        // Assert
+        #expect(route == .unknown)
+        #expect(state.activity == .idle)
+        #expect(state.notice == .signOutNotOffered(.unknown))
+        #expect(manager.asked == ["list"])
+    }
+
+    /// On an OAuth server the list and rename stay native (`device_management.md`): both sessions are listed and a rename
+    /// goes to the manager, read back and noticed as renamed.
+    @Test func oauthAccountKeepsTheListAndRename() async throws {
+        // Arrange
+        let manager = ScriptedDeviceManager(listing: .listed(Self.sessions), management: try Self.oauth([.deviceDelete]))
+        let model = Self.model(manager)
+        model.load()
+        await model.settled()
+
+        // Act
+        model.rename(Self.sessions[1].id, to: "Phone")
+        await model.settled()
+        let state = model.state
+
+        // Assert
+        #expect(state.listing == .listed(Self.sessions))
+        #expect(state.notice == .renamed)
+        #expect(manager.asked == ["list", "rename OTHERPHONE Phone", "readBack OTHERPHONE"])
+    }
+
+    /// After a rename the row shows the name the server reads back (it may normalise the name), not the typed one; a
+    /// read-back that fails keeps the row as the list showed it.
+    @Test func renameShowsTheNameTheServerReadsBack() async throws {
+        // Arrange
+        let read = ScriptedDeviceManager(listing: .listed(Self.sessions), reading: .read(name: UserText("Ada's Phone"), lastSeen: nil))
+        let unread = ScriptedDeviceManager(listing: .listed(Self.sessions), reading: .unread)
+        let readModel = Self.model(read)
+        let unreadModel = Self.model(unread)
+        readModel.load()
+        unreadModel.load()
+        await readModel.settled()
+        await unreadModel.settled()
+
+        // Act
+        readModel.rename(Self.sessions[1].id, to: "Phone")
+        unreadModel.rename(Self.sessions[1].id, to: "Phone")
+        await readModel.settled()
+        await unreadModel.settled()
+
+        // Assert
+        guard case .listed(let shown) = readModel.state.listing, case .listed(let kept) = unreadModel.state.listing else {
+            Issue.record("the lists were not shown")
+            return
+        }
+        #expect(shown[1].name == UserText("Ada's Phone"))
+        #expect(kept[1].name == nil)
+        #expect(readModel.state.notice == .renamed)
+        #expect(unreadModel.state.notice == .renamed)
     }
 
     /// The list offers an old session of this Mac the server no longer lists, beside an ordinary one. Signing the old one out

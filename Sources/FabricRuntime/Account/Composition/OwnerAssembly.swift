@@ -148,7 +148,8 @@ package struct OwnerAssembly: Sendable {
                 into: &kinds,
                 context: OperationContext(
                     sender: sender, account: context.key, user: me, homeserver: context.account.homeserver,
-                    facts: StoredPolicyFacts(readers: lease.readers, access: context.account.access), identity: .session(identity)))
+                    facts: StoredPolicyFacts(readers: lease.readers, access: context.account.access), identity: .session(identity),
+                    receipts: context.receipts))
             try kinds.register(
                 ProfilePhotoKind(
                     context: ProfilePhotoContext(

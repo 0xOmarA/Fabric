@@ -307,7 +307,7 @@ package final class AppComposition {
         sessionParts = SessionParts(
             settings: SettingsContext(
                 environment: environment, preferences: process.preferences, agent: agent, scheduler: window.scheduler, discovery: flows,
-                timeZone: parts.timeZone),
+                timeZone: parts.timeZone, journal: process.runtime.journal),
             health: HealthInputs(
                 board: environment.board, registry: process.registry, credentials: environment.credentials, signals: process.signals,
                 restrictions: process.restrictions, journal: process.runtime.journal, preferences: process.preferences, agent: agent,
