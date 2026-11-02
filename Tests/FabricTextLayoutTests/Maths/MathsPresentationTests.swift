@@ -116,7 +116,7 @@ struct MathsPresentationTests {
         let box = try #require(region.rects.first)
         #expect(linesOnly.darkPixels(in: box) == 0)
         #expect(withMaths.darkPixels(in: box) > 40)
-        #expect(formula.inkRects.count == formula.items.count)
+        #expect(formula.inkRects.count == formula.drawables.count)
         for ink in formula.inkRects where ink.width >= 1 && ink.height >= 0.5 {
             #expect(withMaths.darkPixels(in: ink) > 0, "\(ink)")
         }

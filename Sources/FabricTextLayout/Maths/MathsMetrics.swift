@@ -78,9 +78,6 @@ struct MathsMetrics {
 
 /// The x-height and axis of the body font at one size, measured once per thread and size.
 private struct MathsFontMeasure {
-    /// The thread-dictionary key of the cache.
-    private static let key = "app.fabric.textlayout.maths.fonts"
-
     /// The x-height.
     let xHeight: Double
     /// The middle of the minus sign's ink above the baseline.
@@ -88,46 +85,86 @@ private struct MathsFontMeasure {
 
     /// The measure at `size`, from this thread's cache when it has it.
     static func measure(size: Double, metrics: StyleMetrics) -> MathsFontMeasure {
-        let cache = MathsFontCache.current(key: key)
+        let cache = MathsThreadCache.current
         if let cached = cache.measures[size] {
-            return cached
+            return MathsFontMeasure(xHeight: cached.xHeight, axisHeight: cached.axisHeight)
         }
         let fontKey = FontKey(family: .text, weight: .regular, slant: .upright, size: size)
         let font = LayoutResources.font(for: fontKey)
-        let attributes = LayoutResources.attributes(for: .plain(fontKey), metrics: metrics)
-        let minus = MathsGlyphRun(text: "\u{2212}", attributes: attributes)
+        let minus = MathsGlyphRun(text: "\u{2212}", attributes: LayoutResources.attributes(for: .plain(fontKey), metrics: metrics))
         let xHeight = Double(CTFontGetXHeight(font))
         let axis = minus.inkTop > 0 ? (minus.inkTop - minus.inkBottom) / 2 : xHeight / 2
-        let measured = MathsFontMeasure(xHeight: xHeight, axisHeight: axis)
-        cache.remember(measured, for: size)
-        return measured
+        cache.remember(MathsFontSizeMeasure(xHeight: xHeight, axisHeight: axis), for: size)
+        return MathsFontMeasure(xHeight: xHeight, axisHeight: axis)
     }
 }
 
-/// One thread's measured font sizes, kept in the thread's dictionary like `LayoutResources`' tables.
-private final class MathsFontCache {
-    /// The most sizes kept before the cache is emptied; a sheet derives a handful.
-    private static let limit = 64
+/// A font size's measured x-height and axis, as the thread cache keeps it.
+struct MathsFontSizeMeasure {
+    /// The x-height.
+    let xHeight: Double
+    /// The axis height.
+    let axisHeight: Double
+}
 
-    /// Measures by size.
-    private(set) var measures: [Double: MathsFontMeasure] = [:]
+/// One thread's maths measurements, kept in the thread's dictionary like `LayoutResources`' tables: the font sizes'
+/// x-heights and axes, and the measured glyph runs, so a symbol met again (the same `+`, the same `𝑥`) is not typeset
+/// again. Both tables are emptied when they reach their limits, which bounds a thread's memory whatever the formulas.
+final class MathsThreadCache {
+    /// The thread-dictionary key of the cache.
+    private static let key = "app.fabric.textlayout.maths"
+    /// The most font sizes kept; a sheet derives a handful.
+    private static let sizeLimit = 64
+    /// The most glyph runs kept.
+    private static let runLimit = 2_048
+
+    /// Measures by font size.
+    private(set) var measures: [Double: MathsFontSizeMeasure] = [:]
+    /// Glyph runs by text, font and colour.
+    private(set) var runs: [MathsGlyphKey: MathsGlyphRun] = [:]
+    /// How many glyph runs this thread has made: the typesetter's unit of Core Text work, which tests count.
+    private(set) var runsMade = 0
 
     /// The calling thread's cache.
-    static func current(key: String) -> MathsFontCache {
+    static var current: MathsThreadCache {
         let dictionary = Thread.current.threadDictionary
-        if let cache = dictionary[key] as? MathsFontCache {
+        if let cache = dictionary[key] as? MathsThreadCache {
             return cache
         }
-        let cache = MathsFontCache()
+        let cache = MathsThreadCache()
         dictionary[key] = cache
         return cache
     }
 
-    /// Keeps a measure.
-    func remember(_ measure: MathsFontMeasure, for size: Double) {
-        if measures.count >= Self.limit {
+    /// Keeps a size's measure.
+    func remember(_ measure: MathsFontSizeMeasure, for size: Double) {
+        if measures.count >= Self.sizeLimit {
             measures.removeAll(keepingCapacity: true)
         }
         measures[size] = measure
     }
+
+    /// The run of `key`, made with `make` the first time.
+    func run(for key: MathsGlyphKey, make: () -> MathsGlyphRun) -> MathsGlyphRun {
+        if let cached = runs[key] {
+            return cached
+        }
+        if runs.count >= Self.runLimit {
+            runs.removeAll(keepingCapacity: true)
+        }
+        let made = make()
+        runsMade += 1
+        runs[key] = made
+        return made
+    }
+}
+
+/// What a measured glyph run depends on.
+struct MathsGlyphKey: Hashable {
+    /// The code points and face.
+    let text: MathsGlyphText
+    /// The run's attributes: font, size and colour.
+    let attributes: TextAttributes
+    /// The appearance, which decides the link colour.
+    let appearance: Appearance
 }

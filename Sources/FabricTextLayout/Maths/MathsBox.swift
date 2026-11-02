@@ -61,7 +61,9 @@ enum MathsItem {
     func shifted(by x: Double, _ y: Double) -> MathsItem {
         switch self {
         case .glyphs(let glyphs):
-            .glyphs(MathsGlyphs(text: glyphs.text, size: glyphs.size, line: glyphs.line, x: glyphs.x + x, y: glyphs.y + y, scaleX: glyphs.scaleX, scaleY: glyphs.scaleY))
+            .glyphs(MathsGlyphs(
+                text: glyphs.text, size: glyphs.size, attributes: glyphs.attributes, x: glyphs.x + x, y: glyphs.y + y, scaleX: glyphs.scaleX,
+                scaleY: glyphs.scaleY))
         case .rule(let rule):
             .rule(MathsRule(x: rule.x + x, y: rule.y + y, width: rule.width, height: rule.height))
         case .polygon(let points):
@@ -70,15 +72,18 @@ enum MathsItem {
     }
 }
 
-/// A Core Text line of maths glyphs at a baseline origin, scaled about that origin (a delimiter grows taller by
-/// `scaleY`).
+/// A run of maths glyphs at a baseline origin, scaled about that origin (a delimiter grows taller by `scaleY`).
+///
+/// It holds what its Core Text line is made from rather than the line: measuring needs only the cached extents
+/// (`MathsGlyphRun`), and `PlacedFormula` makes the lines for drawing, so no Core Text layout object is shared between
+/// layouts or threads (Core Text's layout objects belong to one thread at a time).
 struct MathsGlyphs {
-    /// The code points, for the source view of goldens and tests.
+    /// The code points.
     let text: String
-    /// The font size the line was made at.
+    /// The font size.
     let size: Double
-    /// The line, with the formula's colour in its attributes.
-    let line: CTLine
+    /// The run's attributes: font and colour.
+    let attributes: TextAttributes
     /// The origin's x.
     let x: Double
     /// The baseline's y.
@@ -112,10 +117,8 @@ struct MathsPoint: Hashable {
     let y: Double
 }
 
-/// The measured glyphs of one run of maths text: its line, advance and ink extent.
+/// The measured extent of one run of maths text: its advance and ink.
 struct MathsGlyphRun {
-    /// The line.
-    let line: CTLine
     /// The advance width.
     let width: Double
     /// How far the ink rises above the baseline (zero for text without ink).
@@ -127,14 +130,10 @@ struct MathsGlyphRun {
     /// The ink's width.
     let inkWidth: Double
 
-    /// Makes and measures the line of `text` with the Core Text `attributes`: its typographic advance and the
-    /// bounds of its glyph paths.
+    /// Measures the line of `text` with the Core Text `attributes`: its typographic advance and the bounds of its
+    /// glyph paths.
     init(text: String, attributes: NSDictionary) {
-        let string = NSMutableAttributedString(string: text)
-        CFAttributedStringSetAttributes(
-            string as CFMutableAttributedString, CFRange(location: 0, length: string.length), attributes as CFDictionary, true)
-        let line = CTLineCreateWithAttributedString(string)
-        self.line = line
+        let line = Self.line(text, attributes: attributes)
         width = CoreTextBridge.metrics(of: line).width
         let ink = CTLineGetBoundsWithOptions(line, .useGlyphPathBounds)
         if ink.isNull || ink.isInfinite || ink.isEmpty {
@@ -148,5 +147,13 @@ struct MathsGlyphRun {
             inkLeft = Double(ink.minX)
             inkWidth = Double(ink.width)
         }
+    }
+
+    /// The Core Text line of `text` with `attributes`.
+    static func line(_ text: String, attributes: NSDictionary) -> CTLine {
+        let string = NSMutableAttributedString(string: text)
+        CFAttributedStringSetAttributes(
+            string as CFMutableAttributedString, CFRange(location: 0, length: string.length), attributes as CFDictionary, true)
+        return CTLineCreateWithAttributedString(string)
     }
 }

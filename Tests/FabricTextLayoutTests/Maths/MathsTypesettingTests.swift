@@ -204,6 +204,32 @@ struct MathsTypesettingTests {
         return Gaps(up: up, down: down)
     }
 
+    /// Glyph runs are measured once per thread and reused: a formula of ten terms makes at most one run per distinct
+    /// symbol, the same formula with a hundred terms makes none more (the same count at n and 10n), and typesetting it
+    /// again makes none.
+    @Test func glyphRunsAreMeasuredOncePerThread() throws {
+        // Arrange
+        let cache = MathsThreadCache.current
+        let ten = Array(repeating: "x+y", count: 10).joined(separator: "+")
+        let hundred = Array(repeating: "x+y", count: 100).joined(separator: "+")
+
+        // Act
+        let before = cache.runsMade
+        let shortBox = try MathsProbe.box(ten)
+        let afterTen = cache.runsMade
+        let longBox = try MathsProbe.box(hundred)
+        let afterHundred = cache.runsMade
+        _ = try MathsProbe.box(ten)
+        let again = cache.runsMade
+
+        // Assert
+        #expect(afterTen - before <= 3)
+        #expect(afterHundred == afterTen)
+        #expect(again == afterTen)
+        #expect(MathsProbe.glyphs(MathsProbe.italic("x"), in: shortBox).count == 10)
+        #expect(MathsProbe.glyphs(MathsProbe.italic("x"), in: longBox).count == 100)
+    }
+
     /// The space before and after the only glyph item showing `symbol`: from the end of the item before it to its
     /// start, and from its end to the start of the item after it.
     private static func gapsAround(_ symbol: String, in box: MathsBox) throws -> Gaps {

@@ -58,15 +58,20 @@ enum MathsProbe {
 
     /// The advance of a glyph item, scaled.
     static func advance(of glyphs: MathsGlyphs) -> Double {
-        CoreTextBridge.metrics(of: glyphs.line).width * glyphs.scaleX
+        CoreTextBridge.metrics(of: line(of: glyphs)).width * glyphs.scaleX
     }
 
     /// The ink of a glyph item in the box's coordinates.
     static func ink(of glyphs: MathsGlyphs) -> Ink {
-        let bounds = CTLineGetBoundsWithOptions(glyphs.line, .useGlyphPathBounds)
+        let bounds = CTLineGetBoundsWithOptions(line(of: glyphs), .useGlyphPathBounds)
         return Ink(
             left: glyphs.x + Double(bounds.minX) * glyphs.scaleX, right: glyphs.x + Double(bounds.maxX) * glyphs.scaleX,
             bottom: glyphs.y + Double(bounds.minY) * glyphs.scaleY, top: glyphs.y + Double(bounds.maxY) * glyphs.scaleY)
+    }
+
+    /// The Core Text line a glyph item draws, made from its text and attributes in the standard sheet.
+    static func line(of glyphs: MathsGlyphs) -> CTLine {
+        MathsGlyphRun.line(glyphs.text, attributes: LayoutResources.attributes(for: glyphs.attributes, metrics: StyleMetrics(sheet: .standard)))
     }
 
     /// The maths axis of the system font at `size`, measured independently of the typesetter: the middle of the ink of

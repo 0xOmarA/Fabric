@@ -39,12 +39,20 @@ struct MathsTypesetter {
         baseSize * style.scale
     }
 
-    /// Measures `text` in the body font at `size`, in the formula's colour.
-    func glyphs(_ text: MathsGlyphText, size: Double) -> MathsGlyphRun {
-        let attributes = TextAttributes(
+    /// The attributes of `text` in the body font at `size`, in the formula's colour.
+    func attributes(_ text: MathsGlyphText, size: Double) -> TextAttributes {
+        TextAttributes(
             font: FontKey(family: .text, weight: text.weight, slant: text.slant, size: size), color: color, underline: .none,
             baseline: .none, content: .glyphs)
-        return MathsGlyphRun(text: text.text, attributes: LayoutResources.attributes(for: attributes, metrics: metrics))
+    }
+
+    /// Measures `text` in the body font at `size`, in the formula's colour, once per thread (`MathsThreadCache`).
+    func glyphs(_ text: MathsGlyphText, size: Double) -> MathsGlyphRun {
+        let attributes = attributes(text, size: size)
+        let key = MathsGlyphKey(text: text, attributes: attributes, appearance: metrics.sheet.appearance)
+        return MathsThreadCache.current.run(for: key) {
+            MathsGlyphRun(text: text.text, attributes: LayoutResources.attributes(for: attributes, metrics: metrics))
+        }
     }
 
     /// The box of a glyph run on the baseline, as tall and deep as its ink.
@@ -52,7 +60,7 @@ struct MathsTypesetter {
         let run = glyphs(text, size: size)
         return MathsBox(
             width: run.width, height: run.inkTop, depth: run.inkBottom,
-            items: [.glyphs(MathsGlyphs(text: text.text, size: size, line: run.line, x: 0, y: 0, scaleX: 1, scaleY: 1))])
+            items: [.glyphs(MathsGlyphs(text: text.text, size: size, attributes: attributes(text, size: size), x: 0, y: 0, scaleX: 1, scaleY: 1))])
     }
 
     // MARK: - Atoms

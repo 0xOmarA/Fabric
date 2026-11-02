@@ -16,9 +16,7 @@ enum SpanGeometry {
             case .typeset(let formula):
                 presentation = .typeset
                 if let piece = glyphs.pieces(covering: range).first {
-                    formulas.append(PlacedFormula(
-                        items: formula.box.items, origin: LayoutPoint(x: piece.x, y: piece.line.origin.y),
-                        ink: LayoutResources.ink(of: formula.color, metrics: metrics)))
+                    formulas.append(PlacedFormula(formula, at: LayoutPoint(x: piece.x, y: piece.line.origin.y), metrics: metrics))
                 }
             case .fallback:
                 presentation = .fallback

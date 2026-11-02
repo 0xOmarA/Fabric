@@ -75,13 +75,32 @@ struct FormulaExtent: Hashable {
 }
 
 /// A formula moved to where Core Text placed its object character, ready to draw in the text's flipped coordinates.
+///
+/// Its glyph lines are made here, on the thread that prepares the text, and travel with the `PreparedText` to the main
+/// actor, which only draws them.
 struct PlacedFormula {
-    /// The formula's drawing items, in its own coordinates.
-    let items: [MathsItem]
+    /// What draws the formula, in its own coordinates.
+    let drawables: [MathsDrawable]
     /// The formula's left edge and baseline in the text's flipped coordinate space.
     let origin: LayoutPoint
     /// The colour of its rules and strokes; its glyphs carry theirs in their attributes.
     let ink: MathsInk
+
+    /// `formula` placed with its left edge and baseline at `origin`, its glyph lines made in `metrics`' appearance.
+    init(_ formula: TypesetFormula, at origin: LayoutPoint, metrics: StyleMetrics) {
+        drawables = formula.box.items.map { item in
+            switch item {
+            case .glyphs(let glyphs):
+                .glyphs(glyphs, MathsGlyphRun.line(glyphs.text, attributes: LayoutResources.attributes(for: glyphs.attributes, metrics: metrics)))
+            case .rule(let rule):
+                .rule(rule)
+            case .polygon(let points):
+                .polygon(points)
+            }
+        }
+        self.origin = origin
+        ink = LayoutResources.ink(of: formula.color, metrics: metrics)
+    }
 
     /// Draws the formula into `context`, whose user space is the text's flipped space (y grows downwards).
     func draw(in context: CGContext) {
@@ -90,15 +109,15 @@ struct PlacedFormula {
         if case .explicit(let color) = ink {
             context.setFillColor(color)
         }
-        for item in items {
-            switch item {
-            case .glyphs(let glyphs):
+        for drawable in drawables {
+            switch drawable {
+            case .glyphs(let glyphs, let line):
                 context.saveGState()
                 context.translateBy(x: origin.x + glyphs.x, y: origin.y - glyphs.y)
                 context.scaleBy(x: glyphs.scaleX, y: glyphs.scaleY)
                 context.textMatrix = CGAffineTransform(scaleX: 1, y: -1)
                 context.textPosition = .zero
-                CTLineDraw(glyphs.line, context)
+                CTLineDraw(line, context)
                 context.restoreGState()
             case .rule(let rule):
                 context.fill(CGRect(x: origin.x + rule.x, y: origin.y - rule.top, width: rule.width, height: rule.height))
@@ -117,12 +136,12 @@ struct PlacedFormula {
         }
     }
 
-    /// The rectangles the formula's ink covers, in the text's flipped space: for tests and the source view.
+    /// The rectangle each drawable inks, in the text's flipped space: for tests and the source view.
     var inkRects: [LayoutRect] {
-        items.map { item in
-            switch item {
-            case .glyphs(let glyphs):
-                let bounds = CTLineGetBoundsWithOptions(glyphs.line, .useGlyphPathBounds)
+        drawables.map { drawable in
+            switch drawable {
+            case .glyphs(let glyphs, let line):
+                let bounds = CTLineGetBoundsWithOptions(line, .useGlyphPathBounds)
                 guard !bounds.isNull, !bounds.isEmpty else {
                     return LayoutRect(x: origin.x + glyphs.x, y: origin.y - glyphs.y, width: 0, height: 0)
                 }
@@ -142,6 +161,16 @@ struct PlacedFormula {
             }
         }
     }
+}
+
+/// One drawing instruction of a placed formula.
+enum MathsDrawable {
+    /// Glyphs and the Core Text line that draws them.
+    case glyphs(MathsGlyphs, CTLine)
+    /// A filled rectangle.
+    case rule(MathsRule)
+    /// A filled polygon.
+    case polygon([MathsPoint])
 }
 
 /// The colour a formula's rules and strokes are filled with.
