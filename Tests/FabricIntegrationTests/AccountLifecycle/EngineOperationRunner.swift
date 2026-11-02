@@ -12,7 +12,7 @@ import Testing
 /// inserted by the store's writer, the engine drives it, and each time it parks for user-interactive
 /// authentication the sheet (`responder`) is asked and its answer amends the parked payload and reopens the intent,
 /// as `account.provideInteractiveAuth` does. A fresh engine runs for each operation and stops at its end.
-struct EngineOperationRunner: AccountOperationRunner {
+struct EngineOperationRunner: DepartureRunner {
     /// The account's store.
     let store: E2EEStore
     /// The account-management kinds registered over `context`.
@@ -31,26 +31,47 @@ struct EngineOperationRunner: AccountOperationRunner {
 
     /// Inserts the operation's intent and follows it to its end.
     func run<Operation: AccountOperation>(_ operation: Operation, responder: any UIAResponder) async -> OwnerOperationEnd {
+        await run(operation, ticket: OperationTicket.random(), responder: responder, progress: { _ in }).end
+    }
+
+    /// Inserts the operation's intent under `ticket` and follows it to its end, with the receipt its answer left.
+    func run<Operation: AccountOperation>(
+        _ operation: Operation, ticket: OperationTicket, responder: any UIAResponder, progress: @escaping @Sendable (OperationProgress) -> Void
+    ) async -> TicketedRun {
         let engine = IntentEngine(writer: store.writer, readers: store.readers, feed: store.feed, kinds: kinds, conditions: AlwaysOnline(), time: .system, jitter: .none)
         let task = Task { try await engine.run() }
         defer { task.cancel() }
         do {
-            return try await follow(try await insert(operation), as: Operation.self, responder: responder)
+            let end = try await follow(try await insert(operation, ticket: ticket), as: Operation.self, responder: responder)
+            return TicketedRun(end: end, receipt: end == .ended(.succeeded) ? context.receipts.take(for: ticket.trace) : nil)
         } catch {
             Issue.record("the operation could not be followed: \(error)")
-            return .ended(.failed(.localFault))
+            return TicketedRun(end: .ended(.failed(.localFault)), receipt: nil)
         }
     }
 
-    /// Inserts the intent of `operation`.
-    private func insert<Operation: AccountOperation>(_ operation: Operation) async throws -> IntentID {
-        let id = IntentID.random()
+    /// Cancels the intent of `ticket` in the store.
+    func withdraw(_ ticket: OperationTicket) async -> OperationWithdrawal {
+        let control = IntentControl(kinds: kinds)
+        do {
+            switch try await store.write({ txn throws(StoreFailure) in try control.withdraw(ticket.id, in: &txn) }) {
+            case .cancelled: return .removed
+            case .bytesFrozen, .alreadySettled, .notThisBuild: return .tooLate
+            case .noRow: return .noIntent
+            }
+        } catch {
+            return .notOwned
+        }
+    }
+
+    /// Inserts the intent of `operation` under `ticket`.
+    private func insert<Operation: AccountOperation>(_ operation: Operation, ticket: OperationTicket) async throws -> IntentID {
         let creator = IntentCreator(kinds: kinds)
         let intent = NewIntent<AccountOperationKind<Operation>>(
-            id: id, payload: AccountOperationPayload(operation), key: IdempotencyKey(kind: Operation.kindID, natural: id.bytes),
-            source: .command(.ui), dependencies: [], trace: TraceID.random())
+            id: ticket.id, payload: AccountOperationPayload(operation), key: IdempotencyKey(kind: Operation.kindID, natural: ticket.id.bytes),
+            source: .command(.ui), dependencies: [], trace: ticket.trace)
         try await store.write { txn throws(StoreFailure) in _ = try creator.insert(intent, in: &txn) }
-        return id
+        return ticket.id
     }
 
     /// Follows intent `id` until it ends, answering each authentication it parks for.

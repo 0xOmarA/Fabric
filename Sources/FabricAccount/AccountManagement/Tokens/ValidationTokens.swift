@@ -65,6 +65,47 @@ package struct ValidationTokens: Sendable {
         return try ThreePidValidation(clientSecret: secret, answer: answer.value)
     }
 
+    /// Asks the account's `homeserver` to validate `address` for adding it to the account: a mail to an email address,
+    /// a text to a phone number, in a new session (a fresh client secret, `send_attempt` 1).
+    package func requestContactValidation(_ address: ContactAddress, at homeserver: HomeserverURL, trace: TraceID) async throws(NetworkFailure)
+        -> ContactValidation
+    {
+        try await contactValidation(address, secret: ClientSecret.random(), attempt: 1, at: homeserver, trace: trace)
+    }
+
+    /// The sheet's Resend: asks `homeserver` again for `validation`'s address with the same client secret and a
+    /// `send_attempt` one higher (`request_email_validation`, `request_msisdn_validation`: the server sends one new
+    /// message and keeps the session).
+    package func resend(_ validation: ContactValidation, at homeserver: HomeserverURL, trace: TraceID) async throws(NetworkFailure)
+        -> ContactValidation
+    {
+        let next = validation.sendAttempt.addingReportingOverflow(1)
+        return try await contactValidation(
+            validation.address, secret: validation.session.clientSecret, attempt: next.overflow ? validation.sendAttempt : next.partialValue,
+            at: homeserver, trace: trace)
+    }
+
+    /// One `requestToken` for `address` with `secret` and `attempt`.
+    private func contactValidation(_ address: ContactAddress, secret: String, attempt: Int64, at homeserver: HomeserverURL, trace: TraceID)
+        async throws(NetworkFailure) -> ContactValidation
+    {
+        let answer: RequestTokenResponse
+        switch address {
+        case .email(let email):
+            answer = try await sender.send(
+                RequestTokenTo3PIDEmail(request: RequestEmailValidation(clientSecret: secret, email: email, sendAttempt: attempt)),
+                scope: .anonymous(homeserver), options: options(trace)
+            ).value
+        case .phone(let number):
+            answer = try await sender.send(
+                RequestTokenTo3PIDMSISDN(
+                    request: RequestMsisdnValidation(clientSecret: secret, country: number.country, phoneNumber: number.number, sendAttempt: attempt)),
+                scope: .anonymous(homeserver), options: options(trace)
+            ).value
+        }
+        return ContactValidation(address: address, session: try ThreePidValidation(clientSecret: secret, answer: answer), sendAttempt: attempt)
+    }
+
     /// "Forgot password" (`PasswordReset`): asks `homeserver` to mail a reset link or code to `address`
     /// (`POST /account/password/email/requestToken`, without a token since the user cannot sign in). An address
     /// no account holds is `M_THREEPID_NOT_FOUND`; a server that sends no mail answers with its code.
@@ -123,5 +164,31 @@ package struct ValidationTokens: Sendable {
     /// User-initiated requests.
     private func options(_ trace: TraceID) -> SendOptions {
         SendOptions(priority: .userInitiated, whenOffline: whenOffline, trace: trace)
+    }
+}
+
+/// An email address or phone number the user adds to the account.
+package enum ContactAddress: Sendable, Equatable {
+    /// An email address, as typed.
+    case email(String)
+    /// A phone number.
+    case phone(PhoneNumber)
+}
+
+/// The homeserver's validation of an address being added, as the settings sheet holds it until the address is added
+/// or the user cancels: the address, the session the token request opened, and the `send_attempt` it was asked with.
+package struct ContactValidation: Sendable, Equatable {
+    /// The address.
+    package let address: ContactAddress
+    /// The validation session (its `submit_url` decides whether the user types a code or follows a link).
+    package let session: ThreePidValidation
+    /// The `send_attempt` of its latest token request.
+    package let sendAttempt: Int64
+
+    /// A validation of `address` in `session`, last asked with `sendAttempt`.
+    package init(address: ContactAddress, session: ThreePidValidation, sendAttempt: Int64) {
+        self.address = address
+        self.session = session
+        self.sendAttempt = sendAttempt
     }
 }

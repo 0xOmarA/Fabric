@@ -52,6 +52,27 @@ struct AccountPolicyRun: Sendable {
             homeserver: scenario.homeserver, staging: scenario.paths.account(account).stagingFolder, zone: zone, opener: UnopenedPages())
     }
 
+    /// The password and account-ending backend `AccountSettings.accountSecurity` builds, its authentication asked through
+    /// `stages`.
+    @MainActor
+    func accountSecurity(stages: any UIAResponder) -> AccountSecuritySettings {
+        AccountSecuritySettings.composed(
+            owner: access, readers: owner.readers, feed: owner.feed, sender: scenario.coordinator, account: account, access: .member, user: user.userID,
+            homeserver: scenario.homeserver, registry: scenario.registry, signals: scenario.environment.signals, journal: journal,
+            identity: AccountIdentity(owner: access, commands: owner.submitter), stages: stages, opener: UnopenedPages(), open: { _ in })
+    }
+
+    /// The email and phone backend `AccountSettings.contacts` builds, its authentication asked through `stages` and its
+    /// codes sent only to the homeserver.
+    @MainActor
+    func contacts(stages: any UIAResponder) -> ContactSettings {
+        let homeserver = scenario.homeserver
+        return ContactSettings.composed(
+            owner: access, readers: owner.readers, feed: owner.feed, sender: scenario.coordinator, account: account, access: .member, user: user.userID,
+            homeserver: homeserver, identity: AccountIdentity(owner: access, commands: owner.submitter), stages: stages, opener: UnopenedPages(),
+            hosts: { ValidationHosts(homeserver: homeserver, identityServer: nil, issuer: nil) }, open: { _ in })
+    }
+
     /// The people directory the window's profile views read.
     var people: ServerPeopleDirectory {
         ServerPeopleDirectory(account: account, user: user.userID, sender: scenario.coordinator)
@@ -65,6 +86,8 @@ struct AccountPolicyRun: Sendable {
 
     /// The runtime's ownership coordinator.
     let runtimeCoordinator: OwnershipCoordinator
+    /// The runtime's logout journal.
+    let journal: RegistryJournalRunner
 
     /// Runs `body` with `signedIn` signed in and `/capabilities` answered with `capabilities` when given.
     static func with(
@@ -99,7 +122,7 @@ struct AccountPolicyRun: Sendable {
                 try await body(
                     AccountPolicyRun(
                         scenario: scenario, user: user, administrator: administrator, account: account, owner: owner,
-                        runtimeCoordinator: runtime.coordinator))
+                        runtimeCoordinator: runtime.coordinator, journal: runtime.journal))
                 result = .success(())
             } catch {
                 result = .failure(error)

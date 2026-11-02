@@ -1293,10 +1293,13 @@ sheet names, and a parked operation ends without asking,
 (CR-W12-87). An empty `policies` object is valid: the stage is submitted once
 without a page (`UIANextStep.submitTerms`, CR-W2-16).
 
-In sign-in flows `m.oauth` stages open the account-management URL with action
-`org.matrix.cross_signing_reset` (or `org.matrix.device_delete`,
-`org.matrix.account_deactivate`) through `WebAuthenticator`, then retry with
-the same UIA session. A parked operation's sheet (ES 1.4.5) opens the
+`m.oauth` is valid only on `/keys/device_signing/upload` (client-server
+`_index.md`), so its one action is `org.matrix.cross_signing_reset`: the stage
+opens the account-management URL with that action through `WebAuthenticator`,
+then retries with the same UIA session. Device deletion and deactivation on a
+server that supports the OAuth 2.0 API are never UIA: the client MUST NOT send
+`deleteDevice`, `deleteDevices` or `deactivateAccount` there and refers the user
+to the account page instead (`AccountManagementPolicy`, 1.34; CR-W11-28). A parked operation's sheet (ES 1.4.5) opens the
 `m.oauth` URL, an SSO, reCAPTCHA or unknown stage's fallback page, or the
 phone stage's, in the default browser on Continue in Browser and retries with
 `auth: {session}` on Done; it plans with
@@ -1489,7 +1492,10 @@ Refresh sequence (single flight per account inside the owner):
    first request, before sync or any intent, so a kill, yield or `SIGTERM`
    between the server's rotation and Fabric's commit is repaired within
    seconds, inside the grace window (attack R1-P12). A yield waits up to 5 s for
-   an in-flight refresh to commit before closing the writer (backbone 3.3).
+   an in-flight refresh to commit before closing the writer (backbone 3.3):
+   a refresh this owner is running (`finishInFlight(within:)`), never a stored
+   `inFlight` marker with no refresh running (a transient failure, a session
+   the server ended, a predecessor's kill), which is left for the next owner.
    The only remaining revocation is a lost response followed by a path outage
    longer than 15 s; it is reported as `deviceRevoked` with the store kept and
    salvaged on the next sign-in (1.11), never as data loss.
@@ -3397,7 +3403,60 @@ failed, cancelled or otherwise parked operation while the session exists
 changes nothing local (`stayed`). Known limit: the window's authentication
 sheet (`UIAStageModel`) answers only when the user does, so a departure whose
 device is removed while the sheet asks settles once the user answers or
-closes it (the answer is then not applied). The journal accepts a retired account and its server logout finds the token
+closes it (the answer is then not applied).
+
+Departure progress and the user's Cancel (CR-W11-27, CR-W14-25). A departure
+runs its intent under an `OperationTicket` it chooses (the intent's ID and
+trace) through a `DepartureRunner` (`OwnerOperations`), so it can follow and
+withdraw that intent: the runner tells `OperationProgress` after every commit
+that touches the row (`notWritten`; `awaitingUser`, parked
+`interactiveAuthRequired` with the server's challenge; `queued`, a live row of
+`.serial(.accountSecurity)` ahead of it; `inFlight`, heading its lane with no
+challenge stored), which `AccountDeparture.progress` and the `depart` callback
+publish. `AccountDeparture.cancel()` withdraws the intent in the owner first
+(`DepartureRunner.withdraw`, `IntentControl.withdraw`: a parked authentication
+step or a row queued behind its lane, which the engine never started, is
+removed, CR-W5-21; an intent whose request may have left is left as it is,
+`DepartureCancellation.tooLate`) and only then cancels the run. A row the
+cancel removed reads as `stayed(.ended(.cancelled))`, never as the success a
+vanished row otherwise means, so a departure cancelled while queued never sends
+later; a run that already ended queued or parked is withdrawn by the same
+`cancel()` (the outcome sheet's Cancel Request), and a run the cancel raced
+with its insert is withdrawn again once it answered. One departure runs per
+`AccountDeparture` at a time (`refused(.anotherDepartureRunning)`). A
+recorded success carries what the server said of the identity server's unbind
+(`DepartureReceipt`): `account.deactivate` hands the answer's
+`id_server_unbind_result` to the run through `OperationReceipts` (the owner's
+memory, keyed by the intent's trace, at most 16 held; never stored), and a run
+in another process reports `notReported`. `account.deactivate` sends `erase`
+only when the user asked to erase, and only to a server that advertises v1.10
+(`AccountManagementPolicy.deactivationErasure`; an older server is withheld),
+and names the account's chosen identity server as `id_server`
+(`UnbindTarget`), otherwise none, so the homeserver unbinds each address from
+the server it was bound with.
+
+Settings composition (R093, R018, R165, R095; CR-W11-28). FabricAppRole's
+`AccountSettings` builds, besides the sessions, profile and security panes:
+`accountSecurity` (`AccountSecuritySettings`: Change Password… with the
+specification's SHOULD complexity checked before any intent and the current
+password answering the server's `m.login.password` stage once; Sign Out of All
+Devices… and Deactivate Account… through one `AccountDeparture` over
+`OwnerOperations`, `RegistrySessionWatch` and the process's logout journal,
+with its progress and `cancelDeparture()`), `contacts` (`ContactSettings`:
+`GET /account/3pid`, adding by code or link with Resend in the same session,
+finishing through `account.administrativeContact` add with the panes' sheet,
+`notValidatedYet` for `M_THREEPID_AUTH_FAILED`, removing with `id_server` and the
+unbind result, and "Let people find me" binding and unbinding at the chosen
+identity server) and `presence` (`PresenceSetting`: the stored
+`presence_outbox` choice, `sync.setPresence` with `online` or `offline`).
+Every action asks `AccountManagementPolicy` first: on a server that supports
+the OAuth 2.0 API the password and contacts open the account page
+(`org.matrix.profile`, or the page itself), deactivation is a link only when
+the page lists `org.matrix.account_deactivate`, signing out everywhere is never
+offered, and another device's sign-out deep-links the first listed of
+`org.matrix.device_delete`, `org.matrix.device_view` (both with `device_id`)
+and `org.matrix.devices_list`; nothing is sent natively there. A guest is
+offered none of these but the presence choice. The journal accepts a retired account and its server logout finds the token
 ended (a 401 completes the step). `administrative_contact.yaml`'s binding and
 unbinding are `account.administrativeContact` actions too (`bind`, `unbind`);
 a bind takes its identity server and token from the identity session (1.37).
@@ -4095,10 +4154,10 @@ operation through `RequestSender` (endpoint definitions are ES's, backbone
 | `cross_signing.yaml` | `uploadCrossSigningKeys`, `uploadCrossSigningSignatures` | EI: `IdentityOperations` (1.28), `VerificationMachine` (1.24) |
 | `key_backup.yaml` | `postRoomKeysVersion`, `getRoomKeysVersionCurrent`, `getRoomKeysVersion`, `putRoomKeysVersion`, `deleteRoomKeysVersion`, `putRoomKeyBySessionId`, `getRoomKeyBySessionId`, `deleteRoomKeyBySessionId`, `putRoomKeysByRoomId`, `getRoomKeysByRoomId`, `deleteRoomKeysByRoomId`, `putRoomKeys`, `getRoomKeys`, `deleteRoomKeys` | EI: `KeyBackup` (1.27). Single-session and per-room GET for fetch and restore; bulk `putRoomKeys` for upload; `getRoomKeysVersionCurrent` for version reads and the version create, update and delete for the identity operations (1.28). No production path sends `getRoomKeysVersion`, `getRoomKeys` or the per-session, per-room and bulk DELETE and per-session and per-room PUT variants (the repairs of `backupKeyMismatchesBackupVersion` are adopting the key or `resetBackup`, which deletes whole versions): their typed endpoints are exercised against tuwunel by `keyBackupBehavesAgainstTuwunel` (ES 4.1). |
 | `to_device.yaml` | `sendToDevice` | EI: `e2ee.sendToDevice` (1.15) |
-| `device_management.yaml` | `getDevices`, `getDevice`, `updateDevice`, `deleteDevice`, `deleteDevices` | EI: `AccountManagement` (UIA for deletion) |
+| `device_management.yaml` | `getDevices`, `getDevice`, `updateDevice`, `deleteDevice`, `deleteDevices` | EI: `AccountManagement` (UIA for deletion); a rename is read back with `getDevice` (`DeviceSessions.readBack`); on a server that supports the OAuth 2.0 API list and rename stay native, deletion is never sent and another device's sign-out deep-links the first listed of `org.matrix.device_delete`, `org.matrix.device_view` and `org.matrix.devices_list` (`AccountManagementPolicy.deviceSignOut`, CR-W11-28) |
 | `login.yaml` | `getLoginFlows`, `login` | EI: `LoginFlows` (password, `m.login.token`, soft-logout re-login) |
 | `login_token.yaml` | `generateLoginToken` | EI: `LoginFlows` (UIA, gated by `m.get_login_token`) |
-| `logout.yaml` | `logout`, `logout_all` | EI: logout journal (1.11); `logout_all` offered in account settings with consent (`account.logoutAll` through `AccountDeparture`, 1.34); never for a guest, whose journal sends no `/logout` and at most leaves its rooms (1.11, 1.36) |
+| `logout.yaml` | `logout`, `logout_all` | EI: logout journal (1.11); `logout_all` offered in account settings with consent (`account.logoutAll` through `AccountDeparture`, composed by FabricAppRole's `AccountSecuritySettings`, 1.34), never on a server that supports the OAuth 2.0 API (CR-W14-25); never for a guest, whose journal sends no `/logout` and at most leaves its rooms (1.11, 1.36) |
 | `refresh.yaml` | `refresh` | EI: `TokenRefresher` (1.10) |
 | `registration.yaml` | `register`, `requestTokenToRegisterEmail`, `requestTokenToRegisterMSISDN`, `checkUsernameAvailability` | EI: `LoginFlows` registration (`m.login.msisdn` natively through `requestTokenToRegisterMSISDN` and the `submit_url`; its fallback page when the server refuses the medium or the `submit_url` is malformed or names a host outside the homeserver, its declared identity server and its issuer, `http` only to the local insecure homeserver itself (`ValidationHosts`); a number in use or denied asks for a number again, 1.9); guest registration (`kind=guest`) and the guest upgrade (`guest_access_token`, `GuestUpgrade`, 1.36) |
 | `registration_tokens.yaml` | `registrationTokenValidity` | EI: `LoginFlows` |
@@ -4106,9 +4165,9 @@ operation through `RequestSender` (endpoint definitions are ES's, backbone
 | `oauth_server_metadata.yaml` | `getAuthMetadata` | EI: `LoginFlows` OAuth (persisted) |
 | `sso_login_redirect.yaml` | `redirectToSSO`, `redirectToIdP` | EI: `LoginFlows` legacy SSO via `WebAuthenticator` |
 | `wellknown.yaml`, `versions.yaml` | `getWellknown`, `getVersions` | EI: discovery at login. Runtime capability refresh is ES's. |
-| `account_deactivation.yaml` | `deactivateAccount` | EI: `AccountManagement`; followed by the logout journal (`AccountDeparture`, 1.34) |
-| `password_management.yaml` | `changePassword`, `requestTokenToResetPasswordEmail`, `requestTokenToResetPasswordMSISDN` | EI: `AccountManagement` (UIA); `logout_devices` false by default |
-| `administrative_contact.yaml` | `getAccount3PIDs`, `post3PIDs` (deprecated, not called), `add3PID`, `bind3PID`, `delete3pidFromAccount`, `unbind3pidFromAccount`, `requestTokenTo3PIDEmail`, `requestTokenTo3PIDMSISDN` | EI: `AccountManagement` (UIA where required); `bind3PID` takes `id_server` and `id_access_token` from the identity session (1.37) |
+| `account_deactivation.yaml` | `deactivateAccount` | EI: `AccountManagement`; followed by the logout journal (`AccountDeparture`, composed by FabricAppRole's `AccountSecuritySettings`, 1.34); `erase` only from v1.10; `id_server_unbind_result` reaches the outcome; on a server that supports the OAuth 2.0 API never sent: the account page's `org.matrix.account_deactivate` link when listed (CR-W11-28) |
+| `password_management.yaml` | `changePassword`, `requestTokenToResetPasswordEmail`, `requestTokenToResetPasswordMSISDN` | EI: `AccountManagement` (UIA); `logout_devices` false by default; composed by FabricAppRole's `AccountSecuritySettings` (complexity checked first, `m.change_password`, the OAuth account page, CR-W11-28) |
+| `administrative_contact.yaml` | `getAccount3PIDs`, `post3PIDs` (deprecated, not called), `add3PID`, `bind3PID`, `delete3pidFromAccount`, `unbind3pidFromAccount`, `requestTokenTo3PIDEmail`, `requestTokenTo3PIDMSISDN` | EI: `AccountManagement` (UIA where required); `bind3PID` takes `id_server` and `id_access_token` from the identity session (1.37); composed by FabricAppRole's `ContactSettings` (list, add by code or link, remove with `id_server` and its unbind result, find-me binding; `m.3pid_changes`, the OAuth account page, CR-W11-28) |
 | `capabilities.yaml` | `getCapabilities` | uses (ES's stored facts): `m.change_password`, `m.3pid_changes`, `m.profile_fields`, `m.set_displayname`, `m.set_avatar_url` and `m.account_moderation` gate EI's account actions through `AccountManagementPolicy` (1.34); `m.get_login_token` is decoded into the facts but not read as built |
 | `account-data.yaml` | `setAccountData`, `getAccountData` (global) | uses (DC's shared-document editor): `m.secret_storage.*`, `m.cross_signing.*`, `m.megolm_backup.v1`, `m.key_backup`, `app.fabric.rollback_marker.<device_id>` |
 | `sync.yaml` | `sync` | uses (DC): `to_device`, `device_lists`, `device_one_time_keys_count`, `device_unused_fallback_key_types` feed `CryptoIngest` |
