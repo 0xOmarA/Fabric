@@ -4,11 +4,12 @@ import Testing
 import FabricJSON
 import FabricTestHarness
 
-/// Tests of the proxy's request log while requests are in flight: an entry the proxy has not answered yet reads
-/// without a status, and `finishedLog` waits for the entries it picks.
+/// Tests of the proxy's request log while requests are in flight (ES 1.13.3), on a `CannedUpstream`: an entry the
+/// proxy has not answered yet reads without a status, and `finishedLog` waits for the entries it picks. Every wait is
+/// an answer of the proxy (`await_pending`, `await_finished`) or of the client.
 struct ProxyLogTests {
     /// The versions endpoint, which needs no account and answers a small JSON body.
-    private static let versions = RawAdminRequest(method: .get, path: "/_matrix/client/versions")
+    private static let versions = ProxyFixture.versions
 
     /// Once the log has dropped its oldest entries, the mark taken before a request selects that request alone. The
     /// number of entries the log holds stops at its limit while indices go on, so a mark taken from that count (what
@@ -40,7 +41,7 @@ struct ProxyLogTests {
             // Arrange
             try await fixture.proxy.addRule(.exactPath(Self.versions.path), .hold(name: "log", until: .release), times: 1)
             async let response = fixture.viaProxy.send(Self.versions)
-            try await eventually("the response to be held") { try await fixture.proxy.pending().holds == ["log"] }
+            try await fixture.proxy.awaitPending(.holdsNamed("log"), .exactly(1))
 
             // Act
             let whileHeld = try await fixture.proxy.log()
@@ -58,18 +59,25 @@ struct ProxyLogTests {
     }
 
     /// A request whose answer the proxy dropped after forwarding is finished without a status. The request is a
-    /// `POST`, which URLSession never resends on its own after a lost connection.
+    /// `POST`, which URLSession never resends on its own after a lost connection: the upstream got it exactly once.
     @Test func droppedAnswerIsLoggedFinishedWithoutStatus() async throws {
-        try await ProxyFixture.with { fixture in
+        let loginPath = "/_matrix/client/v3/login"
+        let route = CannedRoute(method: .post, path: loginPath, response: .json(["errcode": "M_UNKNOWN", "error": "no"], status: 400))
+        try await ProxyFixture.with(routes: [route]) { fixture in
             // Arrange
-            let login = RawAdminRequest(method: .post, path: "/_matrix/client/v3/login", body: ["type": "m.login.dummy"])
+            let login = RawAdminRequest(method: .post, path: loginPath, body: ["type": "m.login.dummy"])
             try await fixture.proxy.addRule(.exactPath(login.path, method: .post), .dropAfterForward, times: 1)
-            _ = try? await fixture.viaProxy.send(login)
+            let failure = await #expect(throws: HarnessFailure.self) { try await fixture.viaProxy.send(login) }
 
             // Act
             let finished = try await fixture.proxy.finishedLog()
 
             // Assert
+            guard case .transport = failure else {
+                Issue.record("expected a transport failure, got \(String(describing: failure))")
+                return
+            }
+            #expect(fixture.upstreamRequests(for: loginPath).map(\.method) == ["POST"])
             #expect(finished.map(\.status) == [nil])
             #expect(finished.map(\.progress) == [.finished])
             #expect(finished.map(\.faults) == [["drop_after_forward"]])
@@ -84,7 +92,7 @@ struct ProxyLogTests {
             let swallowed = RawAdminRequest(method: .get, path: "/_matrix/client/v3/capabilities")
             try await fixture.proxy.addRule(.exactPath(swallowed.path), .blackHole)
             async let hole: Void = { _ = try? await fixture.viaProxy.send(swallowed) }()
-            try await eventually("the proxy to swallow the request") { try await fixture.proxy.pending().blackHoles == 1 }
+            try await fixture.proxy.awaitPending(.blackHoles, .exactly(1))
             let answered = try await fixture.viaProxy.send(Self.versions)
 
             // Act
@@ -103,13 +111,17 @@ struct ProxyLogTests {
 
     /// The log names the access token each request carried, from the `Authorization` header or from the
     /// `access_token` query parameter (which the logged query leaves out), and none for a request without one, so a
-    /// test can tell whose credentials reached the server.
+    /// test can tell whose credentials reached the server; the upstream received the token both ways, so the proxy
+    /// forwards what it leaves out of its log.
     @Test func logNamesTheAccessTokenEachRequestCarried() async throws {
-        try await ProxyFixture.with { fixture in
+        let whoamiPath = "/_matrix/client/v3/account/whoami"
+        let route = CannedRoute(method: .get, path: whoamiPath, response: .json(["user_id": "@alice:fabric.test"]))
+        try await ProxyFixture.with(routes: [route]) { fixture in
             // Arrange
-            let whoami = RawAdminRequest(method: .get, path: "/_matrix/client/v3/account/whoami")
-            let queried = RawAdminRequest(method: .get, path: whoami.path, query: ["access_token": fixture.alice.accessToken])
-            _ = try await fixture.viaProxy.send(whoami, bearer: fixture.alice.accessToken).requiring(status: 200..<300, path: "whoami")
+            let token = "syt_logged_token"
+            let whoami = RawAdminRequest(method: .get, path: whoamiPath)
+            let queried = RawAdminRequest(method: .get, path: whoami.path, query: ["access_token": token])
+            _ = try await fixture.viaProxy.send(whoami, bearer: token).requiring(status: 200..<300, path: "whoami")
             _ = try await fixture.viaProxy.send(queried).requiring(status: 200..<300, path: "whoami by query")
             _ = try await fixture.viaProxy.send(Self.versions)
 
@@ -117,8 +129,11 @@ struct ProxyLogTests {
             let finished = try await fixture.proxy.finishedLog()
 
             // Assert
-            #expect(finished.map(\.accessToken) == [fixture.alice.accessToken, fixture.alice.accessToken, nil])
+            let received = fixture.upstreamRequests(for: whoamiPath)
+            #expect(finished.map(\.accessToken) == [token, token, nil])
             #expect(finished.allSatisfy { $0.query["access_token"] == nil })
+            #expect(received.map { $0.headers["authorization"] } == ["Bearer \(token)", nil])
+            #expect(received.map { $0.query["access_token"] } == [nil, token])
         }
     }
 }

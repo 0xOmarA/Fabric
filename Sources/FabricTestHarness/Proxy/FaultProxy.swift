@@ -58,7 +58,7 @@ package struct FaultProxy: Sendable {
             let host = try await ProxyHost.launch()
             do throws(HarnessFailure) {
                 let opened = try await host.open(upstream: upstream, clock: clock, port: port, logLimit: logLimit)
-                return FaultProxy(url: opened.url, clock: clock, host: host, listener: opened.listener, hosting: .own)
+                return FaultProxy(url: opened.url, clock: opened.clock, host: host, listener: opened.listener, hosting: .own)
             } catch {
                 _ = try? await host.stop()
                 throw error
