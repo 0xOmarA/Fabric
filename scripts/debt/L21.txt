@@ -330,8 +330,6 @@ Tests/FabricSystemTests/Guests/GuestRemovalSystemTests.swift:aKillBetweenTheWipe
 Tests/FabricSystemTests/Guests/GuestUpgradeElsewhereSystemTests.swift:aNewDeviceReplacingARetiredGuestIsFinishedAtTheNextLaunch  # CR-LIFECYCLE: per-test time limit; the watchdog is the hang guard
 Tests/FabricSystemTests/Guests/GuestVerificationSystemTests.swift:upgradeKeepsTheUserIdDeviceRoomsAndHistory  # CR-LIFECYCLE: per-test time limit; the watchdog is the hang guard
 Tests/FabricSystemTests/Guests/GuestVerificationSystemTests.swift:upgradeOntoAnotherDeviceSignsTheGuestsVerifications  # CR-LIFECYCLE: per-test time limit; the watchdog is the hang guard
-Tests/FabricSystemTests/Hardening/StorageFailureSystemTests.swift:failedStoreOrKeyLeavesStoreAndKeyUnchanged  # CR-STORAGE: per-test time limit; the watchdog is the hang guard
-Tests/FabricSystemTests/Hardening/StorageFailureSystemTests.swift:storageFailuresNeverDeleteData  # CR-STORAGE: per-test time limit; the watchdog is the hang guard
 Tests/FabricSystemTests/PN/AlertSystemTests.swift:agentOnlyKeyVerificationAndReplyVisibleInAppWithoutRestart  # S-IDLE-RESIDUE: per-test time limit; the watchdog is the hang guard
 Tests/FabricSystemTests/PN/AlertSystemTests.swift:blockedNotificationReplyRaisesNotSentAlert  # S-IDLE-RESIDUE: per-test time limit; the watchdog is the hang guard
 Tests/FabricSystemTests/PN/AlertSystemTests.swift:verificationRequestWhileAppClosedIsNotified  # S-IDLE-RESIDUE: per-test time limit; the watchdog is the hang guard
