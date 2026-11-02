@@ -47,6 +47,8 @@ package actor PaginationController {
     /// Each thread gap's failed or non-progressing requests since its last placed page, in this process: the
     /// retry policy's attempt, so its waits grow.
     private var threadAttempts: [ThreadGapID: Int64] = [:]
+    /// Callers of `awaitWaitingDemands` and `awaitWaitingThreadDemands` waiting for demands to join a flight.
+    private var joinWatches: [FlightJoinWatch] = []
 
     /// The most requests one demand sends (DC 7.4 "up to 10 requests per demand").
     private static let requestBudget = 10
@@ -96,7 +98,10 @@ package actor PaginationController {
         }
         let key = PaginationKey(room: target.room, direction: target.plan.direction)
         guard case .leading = flights.lead(key) else {
-            return await TrackedContinuation.wait { flights.wait(for: key, $0) }
+            return await TrackedContinuation.wait { resumer in
+                flights.wait(for: key, resumer)
+                resumeJoinWatches()
+            }
         }
         states[key] = .loading(target.gap)
         let result = await run(demand, from: target, key: key)
@@ -203,6 +208,47 @@ package actor PaginationController {
         threadFlights.waiters(of: gap)
     }
 
+    /// Returns once at least `count` demands of `room` in `direction` wait for the load in flight (at once when they
+    /// already do), so a test acts on a joined demand without polling. The wait is a tracked wait, resumed by the
+    /// demand that makes the count when it joins; a count never reached leaves the caller parked for the test runner's
+    /// hang guard rather than reading a count early.
+    package func awaitWaitingDemands(of room: RoomId, _ direction: PaginationDirection, count: Int) async {
+        await awaitJoins(.room(PaginationKey(room: room, direction: direction)), count: count)
+    }
+
+    /// Returns once at least `count` demands of `gap` wait for the thread fill in flight, as `awaitWaitingDemands` does
+    /// for a room's load.
+    package func awaitWaitingThreadDemands(of gap: ThreadGapID, count: Int) async {
+        await awaitJoins(.thread(gap), count: count)
+    }
+
+    /// Parks the caller until `flight` has at least `count` waiting demands.
+    private func awaitJoins(_ flight: FlightJoinKey, count: Int) async {
+        guard joinedDemands(of: flight) < count else {
+            return
+        }
+        await TrackedContinuation.wait { (resumer: TrackedResumer<Void, Never>) in
+            joinWatches.append(FlightJoinWatch(flight: flight, count: count, resumer: resumer))
+        }
+    }
+
+    /// Resumes every join watch whose flight now has its count of waiting demands.
+    private func resumeJoinWatches() {
+        let reached = joinWatches.filter { joinedDemands(of: $0.flight) >= $0.count }
+        joinWatches.removeAll { joinedDemands(of: $0.flight) >= $0.count }
+        for watch in reached {
+            watch.resumer.resume(returning: ())
+        }
+    }
+
+    /// The demands waiting for `flight`.
+    private func joinedDemands(of flight: FlightJoinKey) -> Int {
+        switch flight {
+        case .room(let key): flights.waiters(of: key)
+        case .thread(let gap): threadFlights.waiters(of: gap)
+        }
+    }
+
     /// The user's retry of a gap shown as "history unavailable here": the gap is `idle` with no attempts again
     /// (DC 7.4), and its retry instant is forgotten.
     package func resetUnavailable(_ gap: GapID) async throws(StoreFailure) {
@@ -219,7 +265,10 @@ package actor PaginationController {
             return .threadFailing(gap, retry.failure)
         }
         guard case .leading = threadFlights.lead(gap) else {
-            return await TrackedContinuation.wait { threadFlights.wait(for: gap, $0) }
+            return await TrackedContinuation.wait { resumer in
+                threadFlights.wait(for: gap, resumer)
+                resumeJoinWatches()
+            }
         }
         let result = await runThread(gap, target: target)
         threadFlights.finish(gap, with: result)
@@ -415,6 +464,24 @@ struct PaginationKey: Hashable, Sendable {
     let room: RoomId
     /// The direction.
     let direction: PaginationDirection
+}
+
+/// A flight demands can join: a room's load in one direction or a thread gap's fill.
+private enum FlightJoinKey: Hashable, Sendable {
+    /// The load of a room in one direction.
+    case room(PaginationKey)
+    /// The fill of a thread gap.
+    case thread(ThreadGapID)
+}
+
+/// A caller waiting until a flight has `count` waiting demands.
+private struct FlightJoinWatch: Sendable {
+    /// The flight.
+    let flight: FlightJoinKey
+    /// The waiting demands that end the watch.
+    let count: Int
+    /// Resumes the caller.
+    let resumer: TrackedResumer<Void, Never>
 }
 
 /// When a failing gap may be requested again.

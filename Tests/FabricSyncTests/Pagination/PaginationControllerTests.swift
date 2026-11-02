@@ -113,21 +113,40 @@ struct PaginationControllerTests {
         #expect(shape.shape.main == [.gap(ShapeGap(backward: 21, forward: nil, cause: .limitedSync))] + (21...30).map(ShapeItem.event))
     }
 
-}
+    /// One request per room and direction: a second demand for a gap whose page request the server holds joins that
+    /// request instead of sending its own, and both see its result; every event is placed once. The test acts only
+    /// once the server holds the first request and once the controller counts the second demand as waiting for it.
+    @Test func twoDemandsJoinOneHeldPageRequest() async throws {
+        // Arrange
+        let fixture = try await PaginationFixture.make(try ServerRoom(tag: "sf", head: 61))
+        try await fixture.createRoom()
+        try await fixture.applySync(try fixture.room.sync(since: nil, limit: 10, epoch: 1))
+        let gap = try #require(try await fixture.shape().gaps.first?.id)
+        await fixture.server.hold(.messages)
+        let target = try VisibleItemTarget(10)
+        let controller = fixture.controller
+        let first = Task { await controller.paginate(.visibleGap(gap, targetVisibleItems: target)) }
+        await fixture.server.awaitHeld(.messages, count: 1)
+        let second = Task { await controller.paginate(.visibleGap(gap, targetVisibleItems: target)) }
+        await controller.awaitWaitingDemands(of: fixture.room.room, .backward, count: 1)
+        let requestsWhileHeld = await fixture.server.requests(.messages).count
 
-/// Polls `condition` until it holds, for at most ten seconds.
-func waitUntil(_ condition: @Sendable () async throws -> Bool) async throws {
-    let deadline = ContinuousClock.now + .seconds(10)
-    while try await !condition() {
-        guard ContinuousClock.now < deadline else {
-            throw WaitTimedOut()
-        }
-        try await Task.sleep(for: .milliseconds(5))
+        // Act
+        await fixture.server.release(.messages)
+        let results = [await first.value, await second.value]
+        let requests = await fixture.server.requests(.messages).count
+        let waitingAfter = await controller.waitingDemands(of: fixture.room.room, .backward)
+        let shape = try await fixture.shape()
+
+        // Assert
+        #expect(requestsWhileHeld == 1)
+        #expect(results[0] == results[1])
+        #expect(requests == 1)
+        #expect(waitingAfter == 0)
+        #expect(shape.shape.main == [.gap(ShapeGap(backward: 1, forward: nil, cause: .limitedSync))] + (1...60).map(ShapeItem.event))
     }
-}
 
-/// A condition that never held.
-struct WaitTimedOut: Error {}
+}
 
 /// A gap fill row built from its values, for comparisons.
 struct GapFillRowValue {
