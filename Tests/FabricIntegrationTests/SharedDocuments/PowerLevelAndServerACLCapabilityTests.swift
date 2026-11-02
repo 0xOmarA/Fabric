@@ -45,12 +45,14 @@ struct PowerLevelAndServerACLCapabilityTests {
     }
 
     /// R053: promoting Carol, a member, to moderator lands `users[carol]` 50 in the server's power levels; every other
-    /// entry (the creator's 100 in `users`, every action level) is as the server had it.
+    /// entry (the creator's 100 in `users`, every action level) is as the server had it. The room is version 11, whose
+    /// creator is listed in `users`: a version 12 room (tuwunel's default) lists no creator, so an edit that dropped the
+    /// other users would read back the same.
     @Test func promoteMemberToModeratorLandsInPowerLevels() async throws {
         try await AppSurfaceScenario.with(InstanceVariant(suite: "ag-power-promote"), user: "alice") { scenario in
             // Arrange
             let carol = try await scenario.instance.registerUser(prefix: "carol")
-            let room = try await RoomAdminSteps.roomHeld(["preset": "private_chat", "name": "Plans"], in: scenario)
+            let room = try await RoomAdminSteps.roomHeld(["preset": "private_chat", "name": "Plans", "room_version": "11"], in: scenario)
             try await Self.join(carol, to: room, invitedBy: scenario.user, in: scenario)
             let before = try await RoomAdminSteps.serverState("m.room.power_levels", of: room, readBy: scenario.user, in: scenario)
             var users = RoomAdminSteps.object("users", of: before)

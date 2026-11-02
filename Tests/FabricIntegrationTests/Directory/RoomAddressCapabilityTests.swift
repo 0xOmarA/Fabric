@@ -91,6 +91,10 @@ struct RoomAddressCapabilityTests {
     /// `m.room.canonical_alias` (the edit Room Settings queues before the removal and follows with it), so the room no
     /// longer names an address that resolves nowhere. The room is created with the address (`room_alias_name`), which
     /// the server publishes and names as the main address in the room's initial state, where the backend reads it.
+    ///
+    /// The weaker oracle: tuwunel 1.9.3 itself drops a deleted alias from `m.room.canonical_alias` (without Fabric's
+    /// clearing the read-back shows no main address either), so the read-back alone cannot fail without the clearing;
+    /// the proxy's log shows Fabric's own write of the cleared event.
     @Test func removingTheMainAddressClearsTheCanonicalAlias() async throws {
         try await AppSurfaceScenario.with(InstanceVariant(suite: "ag-address-remove-main"), user: "alice") { scenario in
             // Arrange
@@ -104,13 +108,17 @@ struct RoomAddressCapabilityTests {
                 return true
             }
 
+            let mark = try await scenario.proxy.logMark()
+
             // Act
             let removed = await RoomAdminSteps.end(of: await scenario.surface.admin.roomSettings.removeAlias(main, from: room), in: scenario)
             let canonical = try await RoomAdminSteps.serverState("m.room.canonical_alias", of: room, readBy: scenario.user, in: scenario)
             let resolved = try await Self.resolution(of: main, in: scenario)
+            let clearings = try await scenario.proxy.log(since: mark).filter { $0.method == "PUT" && $0.path.hasSuffix("/state/m.room.canonical_alias/") }
 
             // Assert
             #expect(removed == .accepted)
+            #expect(clearings.count == 1)
             #expect(canonical != nil)
             #expect(canonical?["alias"] == nil)
             #expect(resolved.status == 404)
