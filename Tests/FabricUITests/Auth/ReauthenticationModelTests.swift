@@ -45,14 +45,15 @@ struct ReauthenticationModelTests {
     nonisolated private static let generation = try! CredentialGeneration(1)
 
     /// A password re-authentication that passes the continuity check resumes the session.
-    @Test(.timeLimit(.minutes(1))) func passwordReauthenticationThatPassesContinuityResumesTheSession() async {
+    @Test func passwordReauthenticationThatPassesContinuityResumesTheSession() async {
         // Arrange
         let backend = ScriptedReauthBackend { .resumed(Self.generation) }
         let model = ReauthenticationModel(backend: backend, options: Self.options)
 
         // Act
         model.reauthenticate(password: "secret")
-        let state = await awaitState(of: model) { $0 != .choosing(nil) && $0 != .working }
+        await model.settled()
+        let state = model.state
 
         // Assert
         #expect(state == .resumed)
@@ -61,7 +62,7 @@ struct ReauthenticationModelTests {
 
     /// On a server whose `m.login.sso` prefers OAuth (matrix.org's answers) the sheet re-authenticates only through OAuth:
     /// the password and single sign-on entry points send nothing and leave the methods shown, and OAuth runs (ES 1.4.5).
-    @Test(.timeLimit(.minutes(1))) func serverThatPrefersOAuthReauthenticatesOnlyThroughOAuth() async throws {
+    @Test func serverThatPrefersOAuthReauthenticatesOnlyThroughOAuth() async throws {
         // Arrange
         let profile = try AuthFixtures.matrixOrgProfile()
         let options = SignInOptions(profile)
@@ -74,7 +75,8 @@ struct ReauthenticationModelTests {
         let afterLegacy = model.state
         let legacyMethods = backend.methods
         model.reauthenticateWithOAuth()
-        let state = await awaitState(of: model) { $0 != .choosing(nil) && $0 != .working }
+        await model.settled()
+        let state = model.state
 
         // Assert
         #expect(afterLegacy == .choosing(nil))
@@ -84,14 +86,15 @@ struct ReauthenticationModelTests {
     }
 
     /// A device the server dropped ends as replaced, with the old store kept.
-    @Test(.timeLimit(.minutes(1))) func droppedDeviceEndsAsReplaced() async {
+    @Test func droppedDeviceEndsAsReplaced() async {
         // Arrange
         let backend = ScriptedReauthBackend { .deviceReplaced }
         let model = ReauthenticationModel(backend: backend, options: Self.options)
 
         // Act
         model.reauthenticate(singleSignOn: .provider(id: "github", name: UserText("GitHub")))
-        let state = await awaitState(of: model) { $0 != .choosing(nil) && $0 != .working }
+        await model.settled()
+        let state = model.state
 
         // Assert
         #expect(state == .deviceReplaced)
@@ -99,7 +102,7 @@ struct ReauthenticationModelTests {
     }
 
     /// Each failure returns to the methods with its own notice, and nothing is left running.
-    @Test(.timeLimit(.minutes(1))) func everyFailureReturnsToTheMethodsWithItsNotice() async throws {
+    @Test func everyFailureReturnsToTheMethodsWithItsNotice() async throws {
         // Arrange
         let other = try UserId("@bob:example.org")
         let failures: [ReauthFailure] = [
@@ -113,7 +116,7 @@ struct ReauthenticationModelTests {
             let backend = ScriptedReauthBackend { () async throws(ReauthFailure) -> ReauthOutcome in throw failure }
             let model = ReauthenticationModel(backend: backend, options: Self.options)
             model.reauthenticate(password: "pw")
-            await yieldUntil { model.runningTasks == 0 }
+            await model.settled()
             ended.append(model.state)
         }
 
@@ -126,21 +129,22 @@ struct ReauthenticationModelTests {
     }
 
     /// An account that is no longer soft logged out needs nothing from the sheet.
-    @Test(.timeLimit(.minutes(1))) func accountThatIsNoLongerSoftLoggedOutNeedsNothing() async {
+    @Test func accountThatIsNoLongerSoftLoggedOutNeedsNothing() async {
         // Arrange
         let backend = ScriptedReauthBackend { () async throws(ReauthFailure) -> ReauthOutcome in throw .notSoftLoggedOut(.active) }
         let model = ReauthenticationModel(backend: backend, options: Self.options)
 
         // Act
         model.reauthenticate(password: "pw")
-        let state = await awaitState(of: model) { $0 != .choosing(nil) && $0 != .working }
+        await model.settled()
+        let state = model.state
 
         // Assert
         #expect(state == .notNeeded)
     }
 
     /// Cancelling returns to the methods, and the late answer of the cancelled attempt is discarded.
-    @Test(.timeLimit(.minutes(1))) func lateAnswerOfACancelledAttemptIsDiscarded() async {
+    @Test func lateAnswerOfACancelledAttemptIsDiscarded() async {
         // Arrange
         let release = Gate()
         let backend = ScriptedReauthBackend {
@@ -149,15 +153,19 @@ struct ReauthenticationModelTests {
         }
         let model = ReauthenticationModel(backend: backend, options: Self.options)
         model.reauthenticate(password: "pw")
-        _ = await awaitState(of: model) { $0 == .working }
+        await model.awaitHeld(at: release)
+        let working = model.state
 
         // Act
         model.cancel()
-        await release.open()
-        await yieldUntil { model.discardedResults >= 1 }
+        release.open()
+        await model.settled()
 
         // Assert
+        #expect(working == .working)
         #expect(model.state == .choosing(nil))
+        #expect(model.discardedResults == 1)
+        #expect(model.runningTasks == 0)
     }
 
     /// OAuth cannot be started on a server that offers none.
