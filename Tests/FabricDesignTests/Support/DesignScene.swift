@@ -312,7 +312,7 @@ final class DesignScene {
             throw .fabric("the app has no process or window to sign in another account")
         }
         let created = CreatedAccountsBox()
-        let surface = SignInSurface(process: process, sessions: browser, scheduler: window.scheduler) { key in
+        let surface = SignInSurface(process: process, sessions: browser, scheduler: window.scheduler, locale: parts.locale) { key in
             created.keys.append(key)
         }
         extraSignIns.append(surface)
