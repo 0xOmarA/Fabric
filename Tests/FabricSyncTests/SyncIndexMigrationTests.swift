@@ -12,16 +12,16 @@ import Testing
 /// it is migrated, not only once it is recreated.
 @Suite(.scratchDirectory)
 struct SyncIndexMigrationTests {
-    /// The version-5 fixture has none of the three indexes; its pending steps are the step from 5, which builds the
-    /// successor and gap indexes, and the step from 6, which builds the own member index alone (the version-6 fixture
-    /// holds the first two and not it). Afterwards the store is at the current version and holds all three, with the
-    /// definitions a new store creates.
+    /// The version-5 fixture has none of the three indexes; its pending steps are the step from 5 and the step from 6,
+    /// and afterwards the store is at the current version and holds all three, with the definitions a new store
+    /// creates. Each step's statements, applied alone to another copy, build exactly their own indexes: the step from 5
+    /// the successor and gap indexes and not the own member one, the step from 6 the own member index alone, so the one
+    /// unit of the upgrade that reads every event (DC 17) carries nothing else and nothing else carries it. The
+    /// version-6 fixture holds the first two and not the third.
     @Test func versionFiveStoreGainsTheSuccessorGapAndOwnMemberIndexes() async throws {
         // Arrange
-        let target = try SchemaFixture(
-            rootURL: try TestScratch.newFolder(named: "sync"), modules: try AccountSchema.dataCoreModuleSet(), creation: .useExisting)
-        try FileManager.default.createDirectory(at: target.store.paths.spill, withIntermediateDirectories: true)
-        try FileManager.default.copyItem(at: FixtureContent.url(SyncModule.id, .fifth), to: target.store.paths.store)
+        let target = try Self.versionFiveCopy()
+        let stepwise = try Self.versionFiveCopy()
         let indexes = """
             SELECT count(*) FROM sqlite_schema
             WHERE type = 'index' AND name IN ('room_summary_successor', 'timeline_gap_sequence', 'event_member_key')
@@ -30,17 +30,23 @@ struct SyncIndexMigrationTests {
         let sixCopy = try TestScratch.newFolder(named: "sync").appending(path: "sync-v6.sqlite")
         try FileManager.default.copyItem(at: FixtureContent.url(SyncModule.id, .sixth), to: sixCopy)
         let versionSix = try SchemaObjects.read(sixCopy)
+        let built = Set(["room_summary_successor", "timeline_gap_sequence", "event_member_key"])
 
         // Act
         let writer = try await target.writer()
         let report = try await target.migrator().runPendingSteps(writer: writer, context: SchemaFixture.context, trace: TraceID.random())
         await writer.release()
         let after = try SchemaObjects.read(target.store.paths.store)
+        let fromFive = try Self.indexes(afterApplying: .fifth, to: stepwise).intersection(built)
+        let fromSix = try Self.indexes(afterApplying: .sixth, to: stepwise).intersection(built).subtracting(fromFive)
 
         // Assert
         #expect(before == 0)
         #expect(report.applied.map(\.module) == [SyncModule.id, SyncModule.id])
         #expect(report.applied.map(\.kind) == [.stepped(from: .fifth, .schemaOnly), .stepped(from: .sixth, .schemaOnly)])
+        #expect(fromFive == ["room_summary_successor", "timeline_gap_sequence"])
+        #expect(fromSix == ["event_member_key"])
+        #expect(SyncModule.steps.first { $0.from == .sixth }?.statements.count == 1)
         #expect(versionSix["room_summary_successor"] != nil && versionSix["timeline_gap_sequence"] != nil)
         #expect(versionSix["event_member_key"] == nil)
         #expect(try RawStore.integer("SELECT version FROM schema_module WHERE module = 'sync'", on: target.store) == SyncModule.currentVersion.value)
@@ -49,5 +55,23 @@ struct SyncIndexMigrationTests {
         #expect(
             after["event_member_key"]?.ddl
                 == DDLText.normalised("CREATE INDEX event_member_key ON event (room_nid, state_key) WHERE type = 'm.room.member'"))
+    }
+
+    /// A copy of the version-5 fixture in a store folder of its own.
+    private static func versionFiveCopy() throws -> SchemaFixture {
+        let fixture = try SchemaFixture(
+            rootURL: try TestScratch.newFolder(named: "sync"), modules: try AccountSchema.dataCoreModuleSet(), creation: .useExisting)
+        try FileManager.default.createDirectory(at: fixture.store.paths.spill, withIntermediateDirectories: true)
+        try FileManager.default.copyItem(at: FixtureContent.url(SyncModule.id, .fifth), to: fixture.store.paths.store)
+        return fixture
+    }
+
+    /// The index names of `fixture`'s store after running the statements of `SyncModule`'s step from `version` on it.
+    private static func indexes(afterApplying version: SchemaVersion, to fixture: SchemaFixture) throws -> Set<String> {
+        let step = try #require(SyncModule.steps.first { $0.from == version })
+        for statement in step.statements {
+            try RawStore.execute(statement.description, on: fixture.store)
+        }
+        return Set(try SchemaObjects.read(fixture.store.paths.store).filter { $0.value.type == "index" }.keys)
     }
 }
