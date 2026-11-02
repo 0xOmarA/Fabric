@@ -2,15 +2,19 @@ internal import FabricCore
 internal import FabricJSON
 package import Foundation
 
-/// Template databases built once per run and cloned for every server.
+/// Template databases built once per machine and tuwunel binary, and cloned for every server.
 ///
 /// A fresh tuwunel database takes about a second to create (RocksDB setup, admin room); an APFS clone of a
-/// finished one takes milliseconds, so the first server of a (server name, admin room) pair builds the template and
-/// every later one, concurrent or not, waits for it or reuses it (ES 1.13.1). Within a process the store's actor lets
-/// one caller build per key; across the processes that share a run folder (a runner's `FABRIC_RUN_DIR`, an exit-test
-/// child) an exclusive `flock` on `templates/<key>.lock` does, and a template counts as built only once its operator
-/// manifest is written, so the second process reuses the first one's template and a folder a killed builder left
-/// half done is built again.
+/// finished one takes milliseconds, so the first server of a (server name, admin room) pair on this machine builds the
+/// template and every later one, concurrent or not, in this run or a later one, waits for it or reuses it (ES 1.13.1).
+/// Templates live in the machine's cache (`HarnessEnvironment.cacheDirectory`, `server-templates/<key>-<digest>`),
+/// where the digest names the tuwunel binary and the template's recipe (`folder(for:environment:)`): a new binary or a
+/// changed base configuration builds new templates, and no run pays a build twice. Within a process the store's actor
+/// lets one caller build per key; across the processes that share the cache (every run of every checkout, an
+/// exit-test child) an exclusive `flock` on `server-templates/<key>-<digest>.lock` does, and a template counts as built
+/// only once its operator manifest is written, so the second process reuses the first one's template and a folder a
+/// killed builder left half done is built again. A finished template is never written again, so cloning it needs no
+/// lock.
 package actor TemplateStore {
     /// The store of this process.
     package static let shared = TemplateStore()
@@ -29,17 +33,16 @@ package actor TemplateStore {
     /// An empty store.
     package init() {}
 
-    /// The template of `configuration` in the run folder of `environment`, built now under the run folder's lock when
+    /// The template of `configuration` in the machine's cache of `environment`, built now under the cache's lock when
     /// no process has built it yet.
     package func template(
         for configuration: ServerConfiguration, environment: HarnessEnvironment
     ) async throws(HarnessFailure) -> Template {
-        let templates = try HarnessPool.createDirectory(
-            try environment.runDirectory().appending(path: "templates", directoryHint: .isDirectory))
-        let folder = templates.appending(path: configuration.templateKey, directoryHint: .isDirectory)
+        let folder = try Self.folder(for: configuration, environment: environment)
+        let templates = try HarnessPool.createDirectory(folder.deletingLastPathComponent())
         let builder = TemplateBuilder(environment: environment, launcher: TuwunelLauncher(environment: environment))
         let ready = try await template(key: folder.path(percentEncoded: false)) { () async throws(HarnessFailure) -> URL in
-            let lock = try await RunFolderLock.acquire(templates.appending(path: "\(configuration.templateKey).lock"))
+            let lock = try await RunFolderLock.acquire(templates.appending(path: "\(folder.lastPathComponent).lock"))
             defer { lock.release() }
             if TemplateManifest.exists(in: folder) {
                 return folder
@@ -49,6 +52,16 @@ package actor TemplateStore {
             return folder
         }
         return try TemplateManifest.read(from: ready)
+    }
+
+    /// The cache folder of the template of `configuration`: `server-templates/<template key>-<digest>`, the digest of
+    /// the tuwunel binary's identity (`MachineCache.identity`) and the template's recipe (`TemplateBuilder.recipe`).
+    /// A missing tuwunel fails here as it would at a start.
+    static func folder(for configuration: ServerConfiguration, environment: HarnessEnvironment) throws(HarnessFailure) -> URL {
+        let binary = try MachineCache.identity(of: environment.tuwunel, name: "tuwunel")
+        let digest = MachineCache.digest(of: [binary] + (try TemplateBuilder.recipe(for: configuration)))
+        return environment.cacheDirectory.appending(
+            path: "server-templates/\(configuration.templateKey)-\(digest)", directoryHint: .isDirectory)
     }
 
     /// The folder of template `key`, built by `build` when no caller has built it yet.
@@ -100,17 +113,35 @@ package actor TemplateStore {
 
 /// A finished template: the database to clone and the operator account registered in it.
 package struct Template: Sendable, Equatable {
-    /// The RocksDB folder (`templates/<key>/db`).
+    /// The RocksDB folder (`server-templates/<key>-<digest>/db`).
     package let database: URL
     /// The account the template registered first, so `grant_admin_to_first_user` made it the server's admin and, where
     /// the admin room exists, a member of it; its token stays valid in every clone.
     package let operatorAccount: TestAccount
 }
 
-/// The operator manifest beside a template database (`templates/<key>/operator.json`).
+/// The operator manifest beside a template database (`server-templates/<key>-<digest>/operator.json`).
 ///
 /// It is written last, atomically, so its presence is what marks a template as finished.
 enum TemplateManifest {
+    /// The members of the manifest; their names are part of a template's recipe, so a cached manifest of another
+    /// layout is never read.
+    enum Field: String, CaseIterable {
+        /// The operator's user ID.
+        case userID = "user_id"
+        /// The device of the operator's login.
+        case deviceID = "device_id"
+        /// The operator's access token, valid in every clone.
+        case accessToken = "access_token"
+        /// The operator's password.
+        case password
+
+        /// The member's key in the document.
+        var key: JSONKey {
+            JSONKey(rawValue)
+        }
+    }
+
     /// The manifest's file in template folder `folder`.
     static func file(in folder: URL) -> URL {
         folder.appending(path: "operator.json", directoryHint: .notDirectory)
@@ -124,8 +155,8 @@ enum TemplateManifest {
     /// Writes the manifest naming `account` into `folder`.
     static func write(_ account: TestAccount, into folder: URL) throws(HarnessFailure) {
         let document: JSONValue = [
-            "user_id": .string(account.userID.rawValue), "device_id": .string(account.deviceID.rawValue),
-            "access_token": .string(account.accessToken), "password": .string(account.password),
+            Field.userID.key: .string(account.userID.rawValue), Field.deviceID.key: .string(account.deviceID.rawValue),
+            Field.accessToken.key: .string(account.accessToken), Field.password.key: .string(account.password),
         ]
         let target = file(in: folder)
         do {
@@ -149,8 +180,8 @@ enum TemplateManifest {
         do {
             let root = try JSONDocument.parse(Array(bytes)).root
             let account = TestAccount(
-                userID: try root.decode(UserId.self, at: "user_id"), deviceID: try root.decode(DeviceId.self, at: "device_id"),
-                accessToken: try root.decode(String.self, at: "access_token"), password: try root.decode(String.self, at: "password"))
+                userID: try root.decode(UserId.self, at: Field.userID.key), deviceID: try root.decode(DeviceId.self, at: Field.deviceID.key),
+                accessToken: try root.decode(String.self, at: Field.accessToken.key), password: try root.decode(String.self, at: Field.password.key))
             return Template(database: folder.appending(path: "db", directoryHint: .isDirectory), operatorAccount: account)
         } catch {
             /* JSONDecodingError or the parser's error: the file is not the manifest this type writes. */
@@ -159,7 +190,7 @@ enum TemplateManifest {
     }
 }
 
-/// An exclusive `flock(2)` on a lock file of the run folder, held while a template is checked and built.
+/// An exclusive `flock(2)` on a lock file beside the cached templates, held while a template is checked and built.
 ///
 /// The file is created with an exclusive create and never replaced, so every process locks the same file; the lock
 /// is released by `release` or by the death of the process. The blocking `flock` runs on a thread of its own, and the

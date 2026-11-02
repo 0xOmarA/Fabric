@@ -1,12 +1,18 @@
-"""Unit checks of the virtual clock's server time: the checkpoint table behind virtual ages and the virtual ``Date``.
+"""Unit checks of the proxy's clocks: the virtual clock's checkpoint table behind virtual ages and the virtual ``Date``,
+and the real clock's waits.
 
 Run by FabricToolingTests (``ProxyUnitCheckTests``) with the shared venv's Python: ``python -I -m unittest discover``.
-The wall clock is a scripted one, so nothing here reads or waits on real time (lint L28).
+The wall clock is a scripted one, and the real clock's monotonic clock and sleep are replaced inside ``clock`` by
+scripted ones that record what the clock asked for, so nothing here reads or waits on real time (lint L28).
 """
 
+import asyncio
+import types
 import unittest
+from unittest import mock
 
-from clock import VirtualClock
+import clock as clock_module
+from clock import RealClock, VirtualClock
 
 
 class ScriptedWall:
@@ -107,6 +113,81 @@ class VirtualDateTests(unittest.TestCase):
         # Assert
         self.assertEqual(start, "Thu, 01 Jan 2026 00:00:00 GMT")
         self.assertEqual(clock.http_date(), "Thu, 01 Jan 2026 00:00:20 GMT")
+
+
+class ScriptedMonotonic:
+    """A monotonic clock that answers the scripted readings in order, then stays at the last one."""
+
+    def __init__(self, *readings):
+        self.readings = list(readings)
+
+    def monotonic(self):
+        if len(self.readings) > 1:
+            return self.readings.pop(0)
+        return self.readings[0]
+
+
+class RecordedSleeps:
+    """A sleep that returns at once and records each duration it was asked for."""
+
+    def __init__(self):
+        self.durations = []
+
+    async def sleep(self, seconds):
+        self.durations.append(seconds)
+
+
+def real_clock_waits(monotonic, wait):
+    """The durations the real clock slept for while ``wait`` ran on it, with ``monotonic`` as its clock."""
+    sleeps = RecordedSleeps()
+    with mock.patch.object(clock_module, "time", types.SimpleNamespace(monotonic=monotonic.monotonic)), \
+            mock.patch.object(clock_module, "asyncio", types.SimpleNamespace(sleep=sleeps.sleep)):
+        asyncio.run(wait(RealClock()))
+    return sleeps.durations
+
+
+class RealClockTests(unittest.TestCase):
+    def test_sleep_waits_exactly_the_duration_it_was_given(self):
+        # Arrange
+        monotonic = ScriptedMonotonic(1_000.0)
+
+        # Act
+        durations = real_clock_waits(monotonic, lambda clock: clock.sleep(0.375))
+
+        # Assert
+        self.assertEqual(durations, [0.375])
+
+    def test_sleep_waits_only_what_is_left_when_time_passed_before_the_wait(self):
+        # Arrange
+        monotonic = ScriptedMonotonic(10.0, 10.25)
+
+        # Act
+        durations = real_clock_waits(monotonic, lambda clock: clock.sleep(1.0))
+
+        # Assert
+        self.assertEqual(durations, [0.75])
+
+    def test_sleep_of_zero_or_less_returns_without_waiting(self):
+        # Arrange
+        monotonic = ScriptedMonotonic(50.0)
+
+        # Act
+        zero = real_clock_waits(monotonic, lambda clock: clock.sleep(0))
+        negative = real_clock_waits(monotonic, lambda clock: clock.sleep(-2.5))
+
+        # Assert
+        self.assertEqual(zero, [])
+        self.assertEqual(negative, [])
+
+    def test_deadline_already_passed_returns_without_waiting(self):
+        # Arrange
+        monotonic = ScriptedMonotonic(80.0)
+
+        # Act
+        durations = real_clock_waits(monotonic, lambda clock: clock.sleep_until(79.5))
+
+        # Assert
+        self.assertEqual(durations, [])
 
 
 if __name__ == "__main__":
