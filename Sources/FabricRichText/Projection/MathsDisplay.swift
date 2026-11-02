@@ -1,10 +1,10 @@
 package import FabricCore
 
-/// What the timeline shows for a maths element (`data-mx-maths`, ES 1.7.2): the sender's HTML fallback, or the LaTeX
-/// source when the fallback shows nothing.
+/// What the timeline shows for a maths element (`data-mx-maths`, ES 1.7.2) that the maths typesetter cannot set: the
+/// sender's HTML fallback, or the LaTeX source when the fallback shows nothing.
 ///
-/// Fabric renders no LaTeX, so every maths element is syntax it cannot render, and `instant_messaging.md` says a
-/// client SHOULD then present the fallback representation. A fallback with nothing to show (`<div data-mx-maths="x">
+/// FabricTextLayout typesets the formulas it can parse (W12.6, CR-W12-46); for any other, `instant_messaging.md` says
+/// a client SHOULD present the fallback representation. A fallback with nothing to show (`<div data-mx-maths="\foo">
 /// </div>`) would leave the message blank, so the source is shown instead, in monospace. The text layout, the table
 /// cell flattening, the spoiler and `details` counters and the timeline's one-line text all decide through this one
 /// rule, so what is counted and announced is what is drawn. The composer and the send-time check (ES 1.7.6) keep
