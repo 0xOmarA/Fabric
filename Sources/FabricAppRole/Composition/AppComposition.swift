@@ -242,7 +242,7 @@ package final class AppComposition {
 
     /// Shows the sign-in in place of an account (no account is signed in on this Mac).
     private func presentSignIn(_ process: AppProcess, in window: MainWindowController) {
-        let surface = SignInSurface(process: process, sessions: parts.webSessions, scheduler: window.scheduler) { [weak self] account in
+        let surface = SignInSurface(process: process, sessions: parts.webSessions, scheduler: window.scheduler, locale: parts.locale) { [weak self] account in
             await self?.signedIn(account)
         }
         signIn = surface

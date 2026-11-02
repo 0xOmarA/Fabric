@@ -50,6 +50,14 @@ nonisolated package protocol SignInBackend: Sendable {
     /// which media. Never throws: a failure is a definitive or temporary answer.
     func probePasswordReset(on homeserver: HomeserverURL, whenOffline: OfflineBehavior) async -> ResetProbeAnswer
 
+    /// The registration probe of the methods page (DESIGN 3.22.5, route 3): whether `homeserver` accepts new accounts
+    /// through the legacy form, and with which flows. Never throws: a failure is a definitive or temporary answer.
+    func probeRegistration(on homeserver: HomeserverURL, whenOffline: OfflineBehavior) async -> RegistrationProbeAnswer
+
+    /// The picture of an identity provider button (owner decision 16, answer 1): the `icon` of an `m.login.sso`
+    /// provider, read from `homeserver` without an access token. Never throws: a failure draws the name alone.
+    func identityProviderIcon(_ icon: MxcUri, on homeserver: HomeserverURL) async -> IdentityProviderIconFetch
+
     /// "Forgot Password?": asks the homeserver of `hosts` to send a reset link or code to `contact`.
     func requestPasswordReset(_ contact: ResetContact, hosts: ValidationHosts) async throws(NetworkFailure) -> PasswordResetRequest
 

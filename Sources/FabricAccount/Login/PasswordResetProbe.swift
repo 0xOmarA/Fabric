@@ -52,21 +52,20 @@ package enum ResetProbeAnswer: Sendable, Equatable {
     /// 400 that refuses the probe's own body, which is logged as a fault): no link.
     case notOffered
     /// No definitive answer yet; the link waits, disabled, while the probe is retried.
-    case temporary(ResetProbeDelay)
+    case temporary(ProbeDelay)
 
     /// The answer a failed probe stands for. A 400 refusing the body (`M_BAD_JSON`, `M_NOT_JSON`,
     /// `M_MISSING_PARAM`, `M_WEAK_PASSWORD`) means the probe, not the server, is wrong: it draws no link and is
-    /// logged as a fault.
+    /// logged as a fault. Which answers are temporary is the probe rule's (`ProbeDelay`), shared with the
+    /// registration probe.
     init(_ failure: NetworkFailure) {
+        if let delay = ProbeDelay(failure) {
+            self = .temporary(delay)
+            return
+        }
         switch failure {
         case .interactiveAuthRequired(let challenge):
             self = ResetMedia(challenge).map(Self.offered) ?? .notOffered
-        case .rateLimited(let retryAfter):
-            self = .temporary(.rateLimited(retryAfter: retryAfter))
-        case .connectivity(.noPath):
-            self = .temporary(.offline)
-        case .connectivity, .outcomeUnknown, .serverUnavailable, .cancelled:
-            self = .temporary(.unavailable)
         case .rejected(let kind, let status):
             switch kind {
             case .badJson, .notJson, .missingParam, .weakPassword:
@@ -76,23 +75,40 @@ package enum ResetProbeAnswer: Sendable, Equatable {
                 break
             }
             self = .notOffered
-        case .authentication, .protocolViolation:
-            self = .notOffered
         case .localFault(let fault):
             Log.identity.fault("reset probe not sent: \(String(describing: fault), privacy: .public)")
+            self = .notOffered
+        case .authentication, .protocolViolation, .rateLimited, .connectivity, .outcomeUnknown, .serverUnavailable, .cancelled:
             self = .notOffered
         }
     }
 }
 
-/// Why a reset probe has no definitive answer yet, which decides when it is sent again.
-package enum ResetProbeDelay: Sendable, Equatable {
+/// Why a probe of the sign-in page (the reset probe, the registration probe) has no definitive answer yet, which
+/// decides when it is sent again: DESIGN 3.22's one probe rule, which both probes follow.
+package enum ProbeDelay: Sendable, Equatable {
     /// 429 or `M_LIMIT_EXCEEDED`: again after the server's delay, or 5 s when it gave none.
     case rateLimited(retryAfter: Duration?)
     /// 5xx, a lost connection, or no answer within the probe's 5 s: again after 5, 15 and 45 s.
     case unavailable
     /// The Mac has no network path: again when the network returns.
     case offline
+
+    /// The delay `failure` stands for when it is a temporary answer (a rate limit, a 5xx, a lost connection, an
+    /// outcome the transport cannot know, a cancelled request or no network path); `nil` for a definitive one, which
+    /// each probe reads in its own way.
+    init?(_ failure: NetworkFailure) {
+        switch failure {
+        case .rateLimited(let retryAfter):
+            self = .rateLimited(retryAfter: retryAfter)
+        case .connectivity(.noPath):
+            self = .offline
+        case .connectivity, .outcomeUnknown, .serverUnavailable, .cancelled:
+            self = .unavailable
+        case .interactiveAuthRequired, .rejected, .authentication, .protocolViolation, .localFault:
+            return nil
+        }
+    }
 }
 
 /// The `new_password` of a reset probe: `password_management.yaml` requires the member, so the probe's body is
