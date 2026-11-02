@@ -54,6 +54,27 @@ struct RunnerPreflightTests {
         #expect(try repository.lines(of: repository.benchLog).isEmpty)
     }
 
+    /// An L6 finding fails the run like any other lint finding: when only the second lint (`--rules L6` on the graphs
+    /// of the build) fails, the run ends with `lint failed (L6)` before any suite's `swift test` starts.
+    @Test func allRunFailsBeforeAnySuiteWhenOnlyTheL6LintAfterTheBuildFails() throws {
+        // Arrange
+        let repository = try RunnerStandIns.make()
+        defer { try? FileManager.default.removeItem(at: repository.scratch) }
+        let environment = repository.environment.merging(["FAKE_LINT_L6_STATUS": "1"]) { _, new in new }
+
+        // Act
+        let result = try Tooling.run(repository.runner, arguments: ["all"], environment: environment)
+        let lintCalls = try repository.lines(of: repository.lintLog)
+        let tests = try repository.lines(of: repository.swiftLog).filter { $0.hasPrefix("test ") }
+
+        // Assert
+        #expect(result.status == 1)
+        #expect(result.standardError.contains("test.sh: lint failed (L6)\n"))
+        #expect(lintCalls.count == 2)
+        #expect(lintCalls.last?.contains("\t--rules L6 --symbol-graphs ") == true)
+        #expect(tests.isEmpty)
+    }
+
     /// `lint` runs the lint script alone, in the run's temporary folder with the run's build folder, hands it the
     /// arguments after `--`, and builds nothing.
     @Test func lintRunLintsWithTheRunsBuildFolderAndArgumentsAndBuildsNothing() throws {

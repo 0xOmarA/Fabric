@@ -376,6 +376,61 @@ struct LintRobustnessTests {
         #expect(calls.first?.contains("--scratch-path") == false)
     }
 
+    /// A queue lint job checks the repository the script belongs to with `FABRIC_SCRATCH_PATH` set to the group's
+    /// build, so L6's own build goes to that folder: built in the root's `.build` instead, every standalone lint would
+    /// compile a second full debug build beside it.
+    @Test func lintBuildsInTheScratchPathWhenItChecksItsOwnRepository() throws {
+        // Arrange
+        let repository = try Tooling.copyToScratch(Tooling.lintFixtures.appending(path: "L6/bad", directoryHint: .isDirectory))
+        _ = try LintFixture.inputArguments(root: repository)
+        let scripts = repository.appending(path: "scripts", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: scripts.appending(path: "lib"), withIntermediateDirectories: true)
+        try FileManager.default.copyItem(at: Tooling.script("lint.sh"), to: scripts.appending(path: "lint.sh"))
+        try FileManager.default.copyItem(at: Tooling.script("lint"), to: scripts.appending(path: "lint"))
+        try FileManager.default.copyItem(
+            at: Tooling.script("lib/swift-flags.sh"), to: scripts.appending(path: "lib/swift-flags.sh"))
+        let log = try Tooling.makeScratchDirectory().appending(path: "swift.log").path(percentEncoded: false)
+        let path = try swiftStandIn("""
+            echo "$*" >> '\(log)'
+            mkdir -p "$3/.build/symbolgraphs" && cp "$3/symbolgraphs/Lib.symbols.json" "$3/.build/symbolgraphs/"
+            """)
+        let cache = try Tooling.makeScratchDirectory().path(percentEncoded: false)
+        let scratchPath = try Tooling.makeScratchDirectory().path(percentEncoded: false)
+
+        // Act
+        let result = try Tooling.run(
+            scripts.appending(path: "lint.sh"), arguments: ["--rules", "L6"],
+            environment: ["PATH": path, "FABRIC_SWIFTPM_CACHE": cache, "FABRIC_SCRATCH_PATH": scratchPath])
+        let calls = try String(contentsOfFile: log, encoding: .utf8).split(separator: "\n").map(String.init)
+
+        // Assert
+        #expect(result.status == 1, "\(result.standardError)")
+        #expect(result.standardOutput == "L6 Sources/Lib/Lib.swift:5: Documented.y has no doc comment\n")
+        #expect(calls.count == 1)
+        #expect(calls.first?.hasPrefix("build --package-path \(resolvedPath(repository)) --cache-path \(cache)") == true)
+        #expect(calls.first?.hasSuffix(" --scratch-path \(scratchPath)") == true)
+    }
+
+    /// Graphs that lost the `location` key (renamed here, as a changed graph format would) place no symbol at all, so
+    /// every symbol would drop out and the run would read clean; the guard counts every symbol a target's graphs
+    /// hold, located or not, and fails the run.
+    @Test func lintFailsWhenTheSymbolGraphsLostTheLocationKey() throws {
+        // Arrange
+        let fixture = try fixtureWithInputs("L6/bad")
+        let graph = fixture.root.appending(path: "symbolgraphs/Lib.symbols.json")
+        let text = try String(contentsOf: graph, encoding: .utf8)
+        try text.replacingOccurrences(of: "\"location\"", with: "\"loc\"").write(to: graph, atomically: true, encoding: .utf8)
+
+        // Act
+        let result = try lint(fixture.root, ["--rules", "L6"] + fixture.inputs)
+
+        // Assert
+        #expect(result.status == 70)
+        #expect(result.standardOutput.isEmpty)
+        #expect(result.standardError.contains(
+            "lint: internal error: the symbol graphs of Lib hold no symbol in Sources/Lib/; the location format may have changed\n"))
+    }
+
     /// swift-format checks the files on every core and prints them in whatever order they finish, so L10 puts its
     /// lines in path, line and column order (numbers as numbers), and it runs with the pretty-printer off.
     @Test func lintPrintsSwiftFormatFindingsInPathLineAndColumnOrder() throws {

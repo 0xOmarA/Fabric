@@ -5,8 +5,9 @@
 # that incremental build itself first (--graph-build). Nothing is extracted after the build.
 #
 # Guards (internal errors, never a clean run): a Sources target without `<T>.symbols.json` in the folder, and a
-# target whose graphs place symbols but none in its own sources folder. The second catches a silent change in the
-# location format, which would otherwise make every symbol look foreign.
+# target whose graphs hold symbols but none located in its own sources folder. The second catches a silent change in
+# the location format, which would otherwise make every symbol look foreign or unplaced: it counts every symbol, not
+# only those with a `location`, so graphs that lost or renamed that key fail it too.
 package Lint::Rule::L6;
 
 use strict;
@@ -17,13 +18,13 @@ use File::Glob ();
 my $SHARDS = 8;
 
 # jq program over the graphs of some targets. For each graph it prints a header `#<TAB><graph file><TAB><symbols in
-# the target's own folder><TAB><symbols with a location>`, then the symbols of Sources without a doc comment as
-# `file<TAB>line<TAB>path<TAB>kind`. An init at the location of its own type is the synthesised memberwise one.
+# the target's own folder><TAB><all its symbols, with a location or without>`, then the symbols of Sources without a
+# doc comment as `file<TAB>line<TAB>path<TAB>kind`. An init at the location of its own type is the synthesised memberwise one.
 my $JQ = 'def key($path; $uri; $pos): ($path | join(".")) + "|" + $uri + "|" + ($pos.line | tostring) + ":" + ($pos.character | tostring);
 (input_filename | split("/") | last) as $graph
 | ($prefix + ($graph | rtrimstr(".symbols.json") | split("@") | first) + "/") as $own
 | .symbols as $all
-| "#\t\($graph)\t\([$all[] | select(.location != null and (.location.uri | startswith($own)))] | length)\t\([$all[] | select(.location != null)] | length)",
+| "#\t\($graph)\t\([$all[] | select(.location != null and (.location.uri | startswith($own)))] | length)\t\($all | length)",
   ( ($all | map(select(.location != null) | {key: key(.pathComponents; .location.uri; .location.position), value: true}) | from_entries) as $at
   | $all[]
   | select(.location != null and (.location.uri | startswith($prefix)) and .docComment == null)
@@ -137,7 +138,7 @@ return {
         return [] unless $run->{stage} eq 'symbols';
         # Each graph's header and hits, in graph file order, so the output never depends on how the targets were
         # shared out among the jq calls.
-        my (%hits, %own, %located);
+        my (%hits, %own, %held);
         for my $output (@{ $run->{outputs} }) {
             my $graph;
             for my $line (split /\n/, $output) {
@@ -147,7 +148,7 @@ return {
                     my ($target) = $graph =~ /\A([^@]*?)(?:@.*)?\.symbols\.json\z/;
                     next unless defined $target;
                     $own{$target} += $count;
-                    $located{$target} += $all;
+                    $held{$target} += $all;
                     $hits{$graph} //= [];
                     next;
                 }
@@ -155,9 +156,9 @@ return {
             }
         }
         # A target whose sources declare nothing (the dispatching executable's top-level code) has an empty graph;
-        # one whose graphs place symbols, none of them in its own folder, is read wrong.
+        # one whose graphs hold symbols, none of them located in its own folder, is read wrong.
         for my $target (targets($context->{files})) {
-            next if $own{$target} || !$located{$target};
+            next if $own{$target} || !$held{$target};
             $context->{error}->("the symbol graphs of $target hold no symbol in Sources/$target/; the location format may have changed");
         }
         my @findings;
