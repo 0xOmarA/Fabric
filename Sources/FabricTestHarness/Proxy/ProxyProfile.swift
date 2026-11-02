@@ -61,3 +61,25 @@ package enum ProfileClients: Sendable, Equatable {
     /// Only requests whose `User-Agent` starts with the prefix (Fabric's transport sends `Fabric/<version> ...`).
     case userAgentPrefix(String)
 }
+
+/// Where a listener takes a time its answers carry from (`FaultProxy.setServerTime(age:date:)`, ES 1.13.3).
+///
+/// tuwunel stamps `unsigned.age` and the `Date` header from the real clock, so a test that held an answer for 90
+/// virtual seconds would see an age of a few milliseconds and a `Date` that moved with the machine. From the virtual
+/// clock both are exact: an event's age is the virtual time since it was sent (real time between advances counts as
+/// zero), the `Date` the second the listener opened at plus the virtual seconds since. Profiles apply on top: `skewedAge`
+/// shifts the virtual values, `specMinimum` omits the age.
+package enum ServerTimeSource: Sendable, Equatable {
+    /// As the server answered.
+    case asServed
+    /// From the listener's virtual clock; a listener on the real clock refuses it.
+    case fromVirtualClock
+
+    /// The wire value.
+    var wire: String {
+        switch self {
+        case .asServed: "server"
+        case .fromVirtualClock: "virtual_clock"
+        }
+    }
+}
