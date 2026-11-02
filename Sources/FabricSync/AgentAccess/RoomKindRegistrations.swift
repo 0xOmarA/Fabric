@@ -596,7 +596,7 @@ extension OpenDMCommand: RegisteredCommandPayload {
         }
         switch payload.purpose {
         case .direct(let user): return .preview(OpenDMCommand(user: user).preview)
-        case .room, .verificationRequest: return .unavailable
+        case .room, .roomInSpace, .verificationRequest: return .unavailable
         }
     }
 }
