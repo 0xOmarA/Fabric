@@ -332,6 +332,67 @@ struct ProxyListenerTests {
             #expect(fixture.upstream.requests.count == 1)
         }
     }
+
+    /// `finishedLog` called while the entry it picks is held waits for that entry to finish: the hold is released
+    /// only once the proxy counts the call's `await_finished` as waiting, and the call then answers the entry finished
+    /// with the upstream's status and every byte of its body. A `finishedLog` that answered at once, or a proxy that
+    /// did not wait, would answer before the release, with the entry still in flight.
+    @Test func finishedLogCalledWhileItsEntryIsHeldAnswersOnlyOnceTheEntryFinished() async throws {
+        try await ListenerFixture.with(clock: .virtual) { fixture in
+            // Arrange
+            let body = Array(repeating: UInt8(ascii: "x"), count: 64)
+            fixture.upstream.add(CannedRoute(method: .get, path: "/media", response: CannedResponse(status: 200, body: body)))
+            try await fixture.proxy.addRule(.exactPath("/media"), .hold(name: "held", until: .release))
+            async let answer = fixture.client.send(RawAdminRequest(method: .get, path: "/media"))
+            _ = try await fixture.proxy.awaitPending(.holdsNamed("held"), .atLeast(1))
+
+            // Act
+            let race = try await withThrowingTaskGroup(of: FinishedLogRace.self) { group in
+                group.addTask { .answered(try await fixture.proxy.finishedLog()) }
+                group.addTask {
+                    _ = try await fixture.proxy.awaitPending(.finishing, .exactly(1))
+                    return .proxyWaiting
+                }
+                let first = try await group.next()
+                try await fixture.proxy.release(name: "held")
+                switch first {
+                case .proxyWaiting:
+                    return FinishedLogOrder.answeredAfterTheProxyWaited(try await group.next())
+                case .answered, nil:
+                    group.cancelAll()
+                    return FinishedLogOrder.answeredBeforeTheProxyWaited(first)
+                }
+            }
+            let response = try await answer
+            let settled = try await fixture.proxy.awaitParked(.everyOpenRequest)
+
+            // Assert
+            let entries: [ProxyLogEntry]? =
+                if case .answeredAfterTheProxyWaited(.answered(let entries)) = race { entries } else { nil }
+            #expect(entries?.map(\.status) == [200])
+            #expect(entries?.map(\.progress) == [.finished])
+            #expect(entries?.map(\.bytesOut) == [body.count])
+            #expect(response.status == 200)
+            #expect(settled.finishing == 0)
+            #expect(settled.inFlight == 0)
+        }
+    }
+}
+
+/// What finished first while a `finishedLog` call and a wait for the proxy's `finishing` count ran together.
+enum FinishedLogRace: Sendable {
+    /// The `finishedLog` call answered these entries.
+    case answered([ProxyLogEntry])
+    /// The proxy counted the call's `await_finished` as waiting.
+    case proxyWaiting
+}
+
+/// Whether `finishedLog` answered before or after the proxy counted its wait, with the answer (or what came first).
+enum FinishedLogOrder: Sendable {
+    /// The proxy counted the wait first; this is what came next.
+    case answeredAfterTheProxyWaited(FinishedLogRace?)
+    /// `finishedLog` answered (or nothing did) before the proxy counted any wait.
+    case answeredBeforeTheProxyWaited(FinishedLogRace?)
 }
 
 /// How a client's request through a listener ended.

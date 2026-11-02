@@ -67,7 +67,7 @@ DELIVERY_GRACE_SECONDS = 0.3
 THROTTLE_STEP_SECONDS = 0.1
 TOKEN_ISSUING_PATH = re.compile(r"^/_matrix/client/(r0|v3)/(login|register|refresh)$")
 FOREIGN_TOKEN = {"errcode": "M_UNKNOWN", "error": "fault proxy: the access token belongs to another tenant"}
-PENDING_MEASURES = ("holds", "waiting", "black_holes", "open", "parked")
+PENDING_MEASURES = ("holds", "waiting", "black_holes", "open", "parked", "finishing")
 # A request for another authority than the listener's own address is answered 421 and its connection closed.
 MISDIRECTED_HEADERS = {"Connection": "close"}
 
@@ -167,6 +167,9 @@ class Listener:
         self.open = 0
         # The parks other than clock sleeps, each with the test that tells whether it still holds its request.
         self._parks = {}
+        # ``await_finished`` commands waiting for entries still in flight: a test makes an entry finish only once the
+        # proxy waits for it, which proves the command waits instead of answering with the entry in flight.
+        self.finishing = 0
         self.foreign_token = 0
         self.previous = {}
         # The handler tasks of the requests this listener handles now, cancelled when it closes.
@@ -288,6 +291,8 @@ class Listener:
             return self.open
         if measure == "parked":
             return self.parked
+        if measure == "finishing":
+            return self.finishing
         raise RuleError(f"unknown pending measure {measure!r}; known: {', '.join(PENDING_MEASURES)}")
 
     def pending(self):
@@ -299,6 +304,7 @@ class Listener:
             "parked": self.parked,
             "next_deadline_milliseconds": self.clock.next_deadline(),
             "frozen": self.frozen is not None,
+            "finishing": self.finishing,
         }
 
     async def wait_until(self, predicate):
@@ -810,7 +816,7 @@ class ControlLoop:
 
     async def cmd_await_pending(self, listener, args):
         """Answers the pending state once ``measure`` (holds, optionally of one ``name``; waiting; black_holes; open;
-        parked) is ``at_least`` or ``equals`` a count."""
+        parked; finishing) is ``at_least`` or ``equals`` a count."""
         measure = args.get("measure")
         name = args.get("name")
         listener.measure(measure, name)
@@ -837,9 +843,17 @@ class ControlLoop:
         return listener.pending()
 
     async def cmd_await_finished(self, listener, args):
-        """Answers the log entries of ``indices`` once the listener finished every one of them."""
+        """Answers the log entries of ``indices`` once the listener finished every one of them; while some are still in
+        flight the command counts as ``finishing`` in the pending state."""
         indices = args.get("indices", [])
-        await listener.wait_until(lambda: not listener.counters.unfinished(indices))
+        if listener.counters.unfinished(indices):
+            listener.finishing += 1
+            listener.changes.notify()
+            try:
+                await listener.wait_until(lambda: not listener.counters.unfinished(indices))
+            finally:
+                listener.finishing -= 1
+                listener.changes.notify()
         return {"entries": listener.counters.entries_at(indices)}
 
     async def cmd_release(self, listener, args):

@@ -4478,10 +4478,11 @@ right after an advance or a release the requests it woke count as open and not
 parked. `pending()` reports both with the virtual clock's next deadline, and
 the test waits on the proxy's own answers, never by polling:
 `awaitPending(measure, count)` (holds, holds of a name, sleepers, black holes,
-open, parked; at least or exactly n), `awaitParked` (every open request parked,
-optionally exactly n of them: the proxy's half of ProcessRig's settle,
-docs/TESTING.md 2) and `finishedLog` (`await_finished` on the picked entries'
-indices). Closing a listener, or the process, cancels every request it still
+open, parked, finishing; at least or exactly n), `awaitParked` (every open
+request parked, optionally exactly n of them: the proxy's half of ProcessRig's
+settle, docs/TESTING.md 2) and `finishedLog` (`await_finished` on the picked
+entries' indices; while it waits for entries in flight it counts as finishing,
+so a test lets an entry finish only once that wait is registered). Closing a listener, or the process, cancels every request it still
 handles and closes its connection without an answer, and reports how many
 (`close()`, `ProxyHost.stop()`); nothing waits for a shutdown grace.
 A listener serves only requests whose `Host` is its own address,

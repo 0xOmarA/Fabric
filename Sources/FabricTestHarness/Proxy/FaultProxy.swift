@@ -296,7 +296,8 @@ package struct FaultProxy: Sendable {
                 inFlight: try result.decode(Int.self, at: "open"),
                 parked: try result.decode(Int.self, at: "parked"),
                 nextDeadline: try nullable(Int.self, at: "next_deadline_milliseconds", in: result).map { .milliseconds($0) },
-                frozen: try result.decode(Bool.self, at: "frozen") ? .frozen : .serving)
+                frozen: try result.decode(Bool.self, at: "frozen") ? .frozen : .serving,
+                finishing: try result.decode(Int.self, at: "finishing"))
         }
     }
 
@@ -360,6 +361,8 @@ package enum PendingMeasure: Sendable, Equatable {
     case open
     /// Open requests parked on what only the test ends.
     case parked
+    /// `finishedLog` calls the proxy holds until entries they picked finish.
+    case finishing
 
     /// The command's arguments naming the measure.
     var json: JSONObject {
@@ -370,6 +373,7 @@ package enum PendingMeasure: Sendable, Equatable {
         case .blackHoles: ["measure": "black_holes"]
         case .open: ["measure": "open"]
         case .parked: ["measure": "parked"]
+        case .finishing: ["measure": "finishing"]
         }
     }
 }

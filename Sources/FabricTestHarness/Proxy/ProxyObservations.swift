@@ -135,6 +135,9 @@ package struct ProxyPending: Sendable, Equatable {
     package let nextDeadline: Duration?
     /// Whether the listener is frozen.
     package let frozen: ListenerFreeze
+    /// `finishedLog` calls the proxy holds until entries they picked finish (its `await_finished` commands still
+    /// waiting), so a test can let an entry finish only once the wait for it is registered.
+    package let finishing: Int
 }
 
 /// Whether a listener is frozen (`FaultProxy.freeze()`).
