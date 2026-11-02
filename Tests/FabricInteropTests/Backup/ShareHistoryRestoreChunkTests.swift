@@ -94,7 +94,7 @@ private struct ShareRestoreRig {
         let version = try BackupVersion("1")
         try await RestoreFixture.prepare(core, room: room, version: version, key: key)
         let server = CannedBackupServer(sessions: made.sessions)
-        let staging = try TestScratch.newFolder(named: "share-staging")
+        let staging = AccountFolder(["staging"], in: try TestScratch.newFolder(named: "share-account"))
         return ShareRestoreRig(
             core: core, server: server, room: room, version: version, ids: made.ids,
             kind: {

@@ -166,6 +166,29 @@ struct ProfilePhotoKindTests {
         // Assert
         #expect(decoded == payloads)
     }
+
+    /// Settings stages a picture outside the owner, after reads it awaits, so a logout's wipe can retire the account
+    /// directory first (EI 1.11): the picture is not written, and neither the account directory nor its staging folders
+    /// come back, so no copy of the user's picture outlives the logout and the other process's wipe lease never meets a
+    /// directory without its store (backbone 3.1, CR-W13-71).
+    @Test func stagingAfterTheWipeRetiredTheAccountDirectoryWritesNothing() throws {
+        // Arrange
+        let root = FabricPaths(root: try TestScratch.newFolder(named: "photo"))
+        let account = try AccountKey("0123456789abcdef0123456789abcdef")
+        let paths = root.account(account)
+        try FileManager.default.createDirectory(at: paths.spill, withIntermediateDirectories: true)
+        let tombstone = root.accounts.appending(path: ".wipe-" + account.rawValue, directoryHint: .isDirectory)
+        try FileManager.default.moveItem(at: paths.directory, to: tombstone)
+        let staging = ProfilePhotoStaging(staging: paths.stagingFolder)
+
+        // Act
+        let result = Result { () throws(PhotoStagingFailure) in try staging.stage(Self.picture, named: "0011", contentType: "image/jpeg") }
+
+        // Assert
+        #expect(throws: PhotoStagingFailure.notWritten) { try result.get() }
+        #expect(!FileManager.default.fileExists(atPath: paths.directory.path(percentEncoded: false)))
+        #expect(try FileManager.default.contentsOfDirectory(atPath: tombstone.appending(path: "staging").path(percentEncoded: false)) == ["spill"])
+    }
 }
 
 /// One account's store, the intent engine on a manual clock, a scripted server and recorded uploads, for the photo
@@ -204,7 +227,7 @@ struct PhotoFixture {
         let readers = try ReaderPool(store: store, connections: ReaderCount(2), profile: .host, sealing: FixedKey())
         let sender = ScriptedSender()
         let transfers = RecordingTransfers()
-        let staging = ProfilePhotoStaging(staging: paths.account(account).staging)
+        let staging = ProfilePhotoStaging(staging: paths.account(account).stagingFolder)
         var kinds = IntentKindRegistry()
         try kinds.register(
             ProfilePhotoKind(

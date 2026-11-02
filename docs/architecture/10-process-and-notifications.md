@@ -500,7 +500,12 @@ otherwise it acquires `owner.lock` itself, first posting `yieldRequested` (a
 holder that has not yet read the `loggingOut` stage yields with
 `YieldReason.loggingOut`, backbone 3.3), and hands that lock over. A caller
 that is cancelled while it waits for another holder gets
-`WipeLeaseFailure.cancelled` at once (CR-W9-4). The stage
+`WipeLeaseFailure.cancelled` at once (CR-W9-4). When the account
+directory is no longer at its path (another process's journal retired it
+before this lease opened `owner.lock`, or while this lease waited for that
+journal's lock), `acquireForWipe` fails `WipeLeaseFailure.alreadyWiped`: the
+acquisition never creates the directory (backbone 3.2 step 1), and the journal
+goes on as for a directory already gone (EI 1.11, CR-W13-71). The stage
 re-check above does not refuse this path, because the journal's stage is
 `loggingOut(.wipingLocal)` by construction. Holding the lock proves that no
 owner, and so no reconciler of the account, remains (round 2:
@@ -2308,7 +2313,11 @@ or readers whenever the key is not available: the check only reads, publishes
 the key on a match and writes nothing; its verdict (health, retirement) stays
 the ownership loop's to act on. Without the key the command could not be
 sealed, the router would open the UI instead, and the reply would never reach
-the owner (PN-S57; CR-W9-7).
+the owner (PN-S57; CR-W9-7). An account whose directory the logout journal's
+wipe already retired has no inbox: opening it never creates
+`accounts/<AccountKey>/` (backbone 3.1), so a response still in flight when the
+wipe ran finds the submitter unavailable and is dropped, and the retired
+directory does not come back (CR-W13-71).
 
 `ActivationRelay` (headless role only) has one sequence for both paths, so it
 never depends on how LaunchServices picks among processes that share a bundle

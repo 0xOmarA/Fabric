@@ -40,6 +40,8 @@ enum LockAttemptOutcome: Equatable {
     case locked
     /// Another open file description holds the lock.
     case held(HolderRecord)
+    /// The file's folder is not there.
+    case folderMissing
     /// The file could not be opened or locked.
     case failed(StoreFailure)
 
@@ -48,6 +50,7 @@ enum LockAttemptOutcome: Equatable {
         switch attempt {
         case .locked: self = .locked
         case .held(let record): self = .held(record)
+        case .folderMissing: self = .folderMissing
         case .failed(let failure): self = .failed(failure)
         }
     }
@@ -58,7 +61,7 @@ extension LockAttempt {
     var lockedHandle: FileHandle? {
         switch self {
         case .locked(let handle): handle
-        case .held, .failed: nil
+        case .held, .folderMissing, .failed: nil
         }
     }
 }

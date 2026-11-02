@@ -171,6 +171,28 @@ struct InboxTests {
         #expect(try await inbox.database.read { txn throws(StoreFailure) in try txn.query(InboxCount.rows, NoBindings()) } == [0])
     }
 
+    /// Opening the inbox of an account whose directory the logout journal's wipe retired, as a process does that submits
+    /// a command after the wipe (a notification response in flight, EI 1.11), fails as a file that cannot be opened and
+    /// creates neither the account directory nor the inbox: only the store's creation makes the directory (backbone
+    /// 3.1), and a directory brought back would hold the wipe's `owner.lock` acquisition on a store that is not there.
+    @Test(arguments: [ProcessRole.app, .agent])
+    func openingTheInboxOfARetiredAccountDirectoryFailsAndCreatesNothing(role: ProcessRole) async throws {
+        // Arrange
+        let fixture = try StoreFixture.fresh()
+        let tombstone = fixture.root.accounts.appending(path: ".wipe-" + fixture.account.rawValue, directoryHint: .isDirectory)
+        try FileManager.default.moveItem(at: fixture.store.paths.directory, to: tombstone)
+
+        // Act
+        let failure = await #expect(throws: StoreFailure.self) {
+            _ = try await InboxWriter.open(fixture.store.paths, profile: ConnectionProfile(role), sealing: fixture.keys, modules: .inbox)
+        }
+
+        // Assert
+        #expect(failure == .io(code: 14))
+        #expect(FilePresence.of(fixture.store.paths.directory) == .absent)
+        #expect(FilePresence.of(tombstone.appending(path: "inbox.sqlite")) == .absent)
+    }
+
     /// The position of an entry, readable or not.
     private static func sequence(_ entry: InboxEntry) -> InboxSequence {
         switch entry {

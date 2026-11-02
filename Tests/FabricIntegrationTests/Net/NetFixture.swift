@@ -48,6 +48,12 @@ struct NetFixture: Sendable {
     private static func run<Result: Sendable>(
         variant: InstanceVariant, proxyClock: ProxyClock, spill: SpillLocation, body: @Sendable (NetFixture) async throws -> Result
     ) async throws -> Result {
+        let account = try AccountKey("00112233445566778899aabbccddeeff")
+        if case .accounts(let paths) = spill {
+            // The account directory with its `staging/spill/`, as the store's creation makes them (backbone 3.1): a
+            // spill never creates the account directory.
+            try FileManager.default.createDirectory(at: paths.account(account).spill, withIntermediateDirectories: true)
+        }
         let instance = try await TuwunelInstance.start(variant)
         let proxy: FaultProxy
         let alice: TestAccount
@@ -59,7 +65,6 @@ struct NetFixture: Sendable {
             throw error
         }
         let clocks = TestTimeSource()
-        let account = try AccountKey("00112233445566778899aabbccddeeff")
         let homeserver = try HomeserverURL(validating: proxy.url.absoluteString)
         let coordinator = RequestCoordinator(
             configuration: CoordinatorConfiguration(

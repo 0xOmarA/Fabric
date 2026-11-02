@@ -133,7 +133,7 @@ package struct OwnerAssembly: Sendable {
             try kinds.register(BackupFetchKind(device: own, sender: sender, decryption: services.decryption))
             try kinds.register(
                 ShareHistoryKind(
-                    device: own, sender: sender, facts: services.facts, staging: context.store.paths.staging, readers: lease.readers,
+                    device: own, sender: sender, facts: services.facts, staging: context.store.paths.stagingFolder, readers: lease.readers,
                     decryption: services.decryption, creator: creator))
             try kinds.register(
                 IdentityOperationsKind(
@@ -150,7 +150,7 @@ package struct OwnerAssembly: Sendable {
                 ProfilePhotoKind(
                     context: ProfilePhotoContext(
                         sender: sender, transfers: context.transfers, account: context.key, user: me,
-                        staging: ProfilePhotoStaging(staging: context.store.paths.staging), facts: StoredPolicyFacts(readers: lease.readers, access: context.account.access),
+                        staging: ProfilePhotoStaging(staging: context.store.paths.stagingFolder), facts: StoredPolicyFacts(readers: lease.readers, access: context.account.access),
                         limit: StoredPolicyFacts(readers: lease.readers, access: context.account.access))))
             try SendPipeline(context: sendContext(context: context, lease: lease, services: services, identity: identity), profile: context.access.dataCore)
                 .register(into: &kinds)
@@ -287,7 +287,7 @@ package struct OwnerAssembly: Sendable {
     private static func bundleMedia(context: AccountContext, lease: LeaseParts) -> LocatorBundleMedia {
         let readers = lease.readers
         let access = context.account.access
-        return LocatorBundleMedia(transfers: context.transfers, scope: .account(context.key), staging: context.store.paths.staging) {
+        return LocatorBundleMedia(transfers: context.transfers, scope: .account(context.key), staging: context.store.paths.stagingFolder) {
             let stored = try? await readers.read { snapshot throws(StoreFailure) in try ServerFactsRecord.read(in: snapshot) }.value
             return stored?.mediaEndpointGeneration(for: access) ?? .unknown
         }

@@ -52,7 +52,7 @@ struct BatchLimitTests {
         // Act
         let restore = BackupRestoreJob(device: parts.device, sender: RefusingSender(), decryption: parts.decryption, creator: parts.creator)
         let share = ShareHistoryKind(
-            device: parts.device, sender: RefusingSender(), facts: NoRoomFacts(), staging: try TestScratch.newFolder(named: "staging"),
+            device: parts.device, sender: RefusingSender(), facts: NoRoomFacts(), staging: AccountFolder(["staging"], in: try TestScratch.newFolder(named: "account")),
             readers: readers, decryption: parts.decryption, creator: parts.creator)
 
         // Assert

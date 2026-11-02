@@ -469,3 +469,25 @@ struct RoomSignal: Equatable {
     /// The signal.
     let signal: ComposingSignal
 }
+
+/// A process-signal sink that drops everything (the composer tests over a real inbox have no owner to wake).
+struct ComposerSilentSignals: ProcessSignals {
+    /// Drops the signal.
+    func post(_ signal: ProcessSignal) {}
+
+    /// No signals ever arrive.
+    func incoming() -> TrackedStream<ProcessSignal> {
+        .ended()
+    }
+}
+
+/// A sealing key that is always available.
+struct ComposerBenchKey: SealingKeyProvider {
+    /// The key: 32 fixed bytes.
+    private let key = try! SealingKey(SecretBytes(Array(repeating: 9, count: 32)))
+
+    /// The key.
+    func currentSealingKey() -> SealingKeyRead {
+        .available(key)
+    }
+}
