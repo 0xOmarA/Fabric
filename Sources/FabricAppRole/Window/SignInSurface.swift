@@ -92,7 +92,7 @@ package final class SignInSurface: FrameClient {
                 return
             }
             let form = RegistrationModel(
-                backend: backend, accounts: accounts, homeserver: options.homeserver, stages: UIAStageModel(), deviceName: Self.deviceName)
+                backend: backend, accounts: accounts, hosts: options.validationHosts, stages: UIAStageModel(), deviceName: Self.deviceName)
             registration = form
             controller.show(FormHosting.registration(form)) { [weak self] in
                 self?.leaveRegistration()

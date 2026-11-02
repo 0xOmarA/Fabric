@@ -52,6 +52,9 @@ package actor AccountFeedRelay {
     package private(set) var catchUps = 0
     /// Cross-process watchers started (tests and diagnostics).
     package private(set) var watchersStarted = 0
+    /// Notified each time a cross-process watcher starts, after `watchersStarted` counted it: a test waits on it
+    /// (`watcherStarts.wait(since: 0)`) instead of polling the count.
+    package nonisolated let watcherStarts = WakeSignal()
 
     /// A relay of `account` into `feed`, whose models have read the store at `position`.
     package init(
@@ -72,8 +75,8 @@ package actor AccountFeedRelay {
     package func run() async {
         let keys = sealing.availabilityChanges()
         await withTrackedTaskGroup(in: time.activity, of: Void.self) { group in
-            group.addTask("feed.relay.ownership") { await self.followOwnership() }
-            group.addTask("feed.relay.sealing") {
+            group.addTask("feedRelay.ownership") { await self.followOwnership() }
+            group.addTask("feedRelay.sealingKey") {
                 for await change in keys {
                     if case .available = change {
                         await self.refreshAll()
@@ -104,12 +107,12 @@ package actor AccountFeedRelay {
         let account = account
         let generation = owner.generation
         await withTrackedTaskGroup(in: time.activity, of: Void.self) { group in
-            group.addTask("feed.relay.owner") {
+            group.addTask("feedRelay.owner") {
                 for await _ in subscription.wakeups {
                     await self.republish(subscription.drain())
                 }
             }
-            group.addTask("feed.relay.handover") {
+            group.addTask("feedRelay.ownerChanges") {
                 for await change in changes where change.account == account {
                     if case .owning(let current) = change.state, current == generation {
                         continue
@@ -138,14 +141,15 @@ package actor AccountFeedRelay {
         let subscription = watched.subscribeToEveryCommit()
         let watcher = CrossProcessCommitWatcher(readers: readers, feed: watched, signals: wakeups, account: account, time: time, baseline: baseline)
         watchersStarted += 1
+        watcherStarts.notify()
         await withTrackedTaskGroup(in: time.activity, of: Void.self) { group in
-            group.addTask("feed.relay.watcher") { await watcher.run() }
-            group.addTask("feed.relay.watched") {
+            group.addTask("feedRelay.watcher") { await watcher.run() }
+            group.addTask("feedRelay.watched") {
                 for await _ in subscription.wakeups {
                     await self.republish(subscription.drain())
                 }
             }
-            group.addTask("feed.relay.ownership") { await self.waitForOwnership(changes) }
+            group.addTask("feedRelay.untilOwned") { await self.waitForOwnership(changes) }
             await group.next()
             group.cancelAll()
         }
