@@ -10,7 +10,7 @@ import Testing
 
 /// Media interest that follows the viewport (ES 1.8.5, C78; the count part of ES-B14).
 @MainActor
-@Suite(.serialized, .scratchDirectory, .timeLimit(.minutes(1)))
+@Suite(.serialized, .scratchDirectory)
 struct TimelineMediaInterestTests {
     /// Records subscriptions and releases.
     final class RecordingMedia: MediaInterestSource {

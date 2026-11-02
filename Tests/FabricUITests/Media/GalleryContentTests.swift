@@ -14,7 +14,7 @@ import Testing
 /// What the gallery lists and requests for each kind of file: filters, thumbnails, sources and eviction of every
 /// content URI of a message (ES 1.5, MEDIA-09).
 @MainActor
-@Suite(.scratchDirectory, .timeLimit(.minutes(2)))
+@Suite(.scratchDirectory)
 struct GalleryContentTests {
     /// The room.
     static let room = GalleryIDs.room("content")

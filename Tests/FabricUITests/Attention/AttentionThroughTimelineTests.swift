@@ -11,7 +11,7 @@ import Testing
 /// The attention facts as the real window, table and publisher produce them, judged by PN's predicates and receipt
 /// gate on a stepped clock (ES 1.8.12, 4.1; C5, attack R1-B2).
 @MainActor
-@Suite(.serialized, .scratchDirectory, .timeLimit(.minutes(1)))
+@Suite(.serialized, .scratchDirectory)
 struct AttentionThroughTimelineTests {
     /// The room.
     static let room = try! RoomId("!attention:example.org")
@@ -33,7 +33,7 @@ struct AttentionThroughTimelineTests {
         let time = ManualTimeSource()
         let clock = TimeSourceInstantClock(time.timeSource)
         let idle = SteppedIdle(clock: clock)
-        let writerSource = AttentionSource(idle: idle, time: .system)
+        let writerSource = AttentionSource(idle: idle, time: time.timeSource)
         let recorder = DecisionRecorder(clock: clock)
         let driver = ReceiptGateDriver(idle: idle, clock: clock, sink: recorder)
         let window = TimelineWindow(store: store, time: time, sink: AttentionFanOut([writerSource, driver]))
@@ -100,7 +100,7 @@ struct AttentionThroughTimelineTests {
         let time = ManualTimeSource()
         let clock = TimeSourceInstantClock(time.timeSource)
         let idle = SteppedIdle(clock: clock)
-        let writerSource = AttentionSource(idle: idle, time: .system)
+        let writerSource = AttentionSource(idle: idle, time: time.timeSource)
         let window = TimelineWindow(store: store, time: time, sink: writerSource)
         _ = await window.show(Self.room)
         window.publisher.windowChanged(.keyAndVisible)

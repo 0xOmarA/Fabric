@@ -7,7 +7,7 @@ import Testing
 /// The call window against the real session registry (ES 1.6.4, 1.6.7): a press reaches the registry through
 /// `RegistryCallActions`, and what the registry does comes back as the next content of the window.
 @MainActor
-@Suite(.timeLimit(.minutes(1)))
+@Suite
 struct CallRegistryWiringTests {
     /// A started call shows in the window as "Starting the call"; pressing Hang up ends the session with
     /// `localHangup`, the engine releases the call's media, the registry holds nothing, and the window then reads

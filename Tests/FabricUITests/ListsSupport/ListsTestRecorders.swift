@@ -15,6 +15,11 @@ final class RecordingPoster: AccessibilityPosting {
     private(set) var posts: [PostedNotification] = []
     /// Each announcement's text, in order.
     private(set) var announcements: [String] = []
+    /// The reading of `stamp` at each announcement, in order; empty while no stamp is set.
+    private(set) var announcedAt: [ContinuousClock.Instant] = []
+    /// Reads the test's clock when an announcement is made, so a test sees when the announcer spoke rather than when
+    /// the test next looked.
+    var stamp: (@MainActor () -> ContinuousClock.Instant)?
     /// Tests waiting for a number of announcements.
     private var waiters: [AnnouncementWaiter] = []
 
@@ -37,6 +42,9 @@ final class RecordingPoster: AccessibilityPosting {
     /// Records an announcement and wakes tests waiting for it.
     func announce(_ text: String, from element: any NSAccessibilityElementProtocol) {
         announcements.append(text)
+        if let stamp {
+            announcedAt.append(stamp())
+        }
         let due = waiters.filter { $0.count <= announcements.count }
         waiters.removeAll { $0.count <= announcements.count }
         for waiter in due {

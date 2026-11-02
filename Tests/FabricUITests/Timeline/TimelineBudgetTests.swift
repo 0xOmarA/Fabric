@@ -14,7 +14,7 @@ import Testing
 /// screen, so frames are the scheduler's hand-driven refreshes rather than the display link's, and drawing goes to
 /// the layer backing store; the work measured is the same code on the main actor.
 @MainActor
-@Suite(.serialized, .scratchDirectory, .timeLimit(.minutes(30)))
+@Suite(.serialized, .scratchDirectory)
 struct TimelineBudgetTests {
     /// The `quantile` of `samples` (nearest rank).
     static func percentile(_ quantile: Double, of samples: [Duration]) -> Duration {

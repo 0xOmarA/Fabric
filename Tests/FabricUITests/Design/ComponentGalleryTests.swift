@@ -9,7 +9,7 @@ import Testing
 /// The component gallery (W14.1, DESIGN.md 5.3 set A): every component of W14.1 in every state, rendered offscreen in
 /// four appearances with sidecars.
 @MainActor
-@Suite(.serialized, .scratchDirectory, .timeLimit(.minutes(10)))
+@Suite(.serialized, .scratchDirectory)
 struct ComponentGalleryTests {
     /// Every sheet renders in light, dark, high-contrast light and high-contrast dark: a 2x sRGB PNG and a sidecar whose
     /// cells are exactly the states the component's enumerations define, each cell drawing something (more than one

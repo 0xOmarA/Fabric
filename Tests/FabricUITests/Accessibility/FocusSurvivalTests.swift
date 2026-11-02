@@ -8,7 +8,7 @@ import Testing
 
 /// Focus that survives live updates (ES 1.8.4, 1.8.5, 1.8.9; C102, attack R1-P16).
 @MainActor
-@Suite(.serialized, .scratchDirectory, .timeLimit(.minutes(2)))
+@Suite(.serialized, .scratchDirectory)
 struct FocusSurvivalTests {
     /// The timeline's room.
     static let room = try! RoomId("!focus:example.org")

@@ -6,6 +6,7 @@ import FabricStore
 import FabricSync
 import FabricTestScratch
 import FabricUI
+import FabricTestTime
 import Foundation
 import Synchronization
 
@@ -178,8 +179,10 @@ struct NoStagedUploads: OutgoingMediaReader {
 }
 
 /// A media repository over a scratch cache and `EchoingTransfers`, with its `run()` loop running for the duration
-/// of a test body.
+/// of a test body, on a manual time source: no timer of the repository fires unless the test moves `time`.
 struct GalleryMediaHarness: Sendable {
+    /// The time the repository runs on.
+    let time: ManualTimeSource
     /// The scripted downloads.
     let transfers: EchoingTransfers
     /// The disk cache.
@@ -190,6 +193,7 @@ struct GalleryMediaHarness: Sendable {
     /// Runs `body` against a fresh repository whose loop runs until the body returns.
     static func with<Result: Sendable>(_ body: @MainActor @Sendable (GalleryMediaHarness) async throws -> Result) async throws -> Result {
         try await withScratchDirectory(named: "gallery-media") { root in
+            let time = ManualTimeSource()
             let transfers = EchoingTransfers()
             let cache = DiskMediaCache(directory: root.appending(path: "cache/media", directoryHint: .isDirectory))
             let repository = MediaRepository(
@@ -198,8 +202,8 @@ struct GalleryMediaHarness: Sendable {
                     transfers: transfers, cache: cache, decoded: DecodedImageCache(caps: DecodedCacheCaps(content: 64 << 20, avatars: 8 << 20)),
                     gate: DecodeGate(), outgoing: NoStagedUploads(),
                     temporary: TemporaryPlaintextArea(root: root.appending(path: "tmp", directoryHint: .isDirectory), processID: 1),
-                    time: .system))
-            let harness = GalleryMediaHarness(transfers: transfers, cache: cache, repository: repository)
+                    time: time.timeSource))
+            let harness = GalleryMediaHarness(time: time, transfers: transfers, cache: cache, repository: repository)
             return try await withThrowingTaskGroup(of: Void.self) { group in
                 group.addTask { await repository.run(memoryPressure: MemoryPressureFeed.none()) }
                 do {

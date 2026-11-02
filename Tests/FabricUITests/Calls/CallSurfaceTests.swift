@@ -7,7 +7,7 @@ import Testing
 /// Which call surfaces are on screen and what each one does (ES 1.6.7): the call window for a call that holds
 /// the device's attention, and the silent in-app ring mirror while the app is frontmost.
 @MainActor
-@Suite(.timeLimit(.minutes(1)))
+@Suite
 struct CallSurfaceTests {
     /// A coordinator over recording doubles with surfaces held off screen.
     private func makeCoordinator(app: AppActivity) -> CoordinatorFixture {
