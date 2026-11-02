@@ -32,6 +32,14 @@ package enum SharedDocumentPending {
         try txn.execute(PendingDelete.ofIntent, intent.bytes, effect: Self.effect(of: key))
     }
 
+    /// Whether the echo of `intent` is still stored. The kind deletes it only when it settles the intent, in the same
+    /// transaction; a cancel or a dismissal deletes the intent alone. So an intent that is gone while its echo stays was
+    /// withdrawn, and one gone with its echo was settled by its kind (a failure it settles keeps the failed row), which
+    /// the window's follower reads as a success whose effect sync brings later (DC 13.2).
+    package static func holdsEcho(of intent: IntentID, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Bool {
+        try !snapshot.query(PendingOfIntentQuery.byIntent, intent.bytes).isEmpty
+    }
+
     /// The edits of `key`'s live intents, in lane order (the order the server will receive them).
     package static func edits<Store: SharedDocumentReading & ~Copyable>(for key: SharedDocumentKey, in store: borrowing Store)
         throws(StoreFailure) -> [SharedDocumentEdit]
@@ -129,6 +137,22 @@ private enum PendingSettledDelete: StoreStatement {
           SELECT 1 FROM intent WHERE intent.intent_id = shared_document_pending.intent_id AND intent.state IN (1, 2, 3))
         """
     }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+}
+
+/// Whether one intent's echo row exists.
+private enum PendingOfIntentQuery: StoreQuery {
+    /// By intent.
+    case byIntent
+
+    /// The intent ID.
+    typealias Bindings = [UInt8]
+    /// A constant per row.
+    typealias Row = Int64
+
+    /// The SQL.
+    var sql: StaticString { "SELECT 1 FROM shared_document_pending WHERE intent_id = ?1" }
     /// `sync`.
     var module: SchemaModuleID { .sync }
 }

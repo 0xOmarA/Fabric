@@ -82,7 +82,7 @@ struct RoomSettingsView: View {
             TextField(RoomCopy.topicField, text: $topic)
                 .accessibilityLabel(RoomCopy.topicField)
             Picker(selection: $joinRule) {
-                ForEach([RoomJoinRule.invite, .publicRoom, .knock], id: \.self) { rule in
+                ForEach(model.pickableJoinRules(current: current.joinRule), id: \.self) { rule in
                     Text(RoomCopy.joinRule(rule)).tag(rule)
                 }
             } label: {

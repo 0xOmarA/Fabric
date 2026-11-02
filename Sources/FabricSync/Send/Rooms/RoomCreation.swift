@@ -12,9 +12,11 @@ internal import os
 /// `create` posts the request, whose `creation_content` carries `app.fabric.idempotency_key` (16 random bytes,
 /// base64). `POST /createRoom` is not idempotent, so after an unknown outcome the engine reads back first: a
 /// joined room whose `m.room.create` carries the key is the room the lost response named, and no second room is
-/// created (BB-A19). `settle` queues, for a direct chat, the `m.direct` edit that lists it (DC 9.5, 13), and for a
+/// created (BB-A19). `settle` queues, for a direct chat, the `m.direct` edit that lists it (DC 9.5, 13), for a
 /// direct chat created to verify its user, this device's verification request on the room's verification lane
-/// (EI 1.24), then waits until sync placed the user's join in the store (DC 9.4: the creation's observation step).
+/// (EI 1.24), and for a room created inside a space, the space's `m.space.child` edit that lists it (DC 9.6, 13;
+/// CR-W12-98), each in the transaction that records the room, so none is lost to a quit or a form that stopped
+/// waiting; then it waits until sync placed the user's join in the store (DC 9.4: the creation's observation step).
 /// The request's send waits for the same join and for the room's encryption and members before it leaves
 /// (DC 12.4), so it is sent only into a direct chat confirmed in room state (element-web#23819). The join of a room
 /// Fabric created carries the room's `m.room.create`, so it is a complete snapshot (D24): once the handle resolves,
@@ -56,6 +58,10 @@ struct RoomCreationSteps: Sendable {
         switch payload.purpose {
         case .room:
             break
+        case .roomInSpace(let space):
+            guard try placeChild(room, in: space, in: &txn) else {
+                return .failed(.localFault)
+            }
         case .direct(let user):
             guard try listDirect(user, room: room, in: &txn) else {
                 return .failed(.localFault)
@@ -75,6 +81,21 @@ struct RoomCreationSteps: Sendable {
         let edit: KeyedDocumentEdit
         do {
             edit = try KeyedDocumentEdit(.direct(.add(user, room)))
+        } catch {
+            return false
+        }
+        _ = try documents.enqueue(edit, intent: NewEditIntent(id: IntentID.random(), source: .internalWork, trace: TraceID.random()), in: &txn)
+        return true
+    }
+
+    /// Queues the edit of `space`'s `m.space.child` that lists `room` through the account's own server, the only server
+    /// in a room just created (`SpacePlacement`'s `via` rule), on the space's document lane; false when the edit cannot
+    /// be built.
+    private func placeChild(_ room: RoomId, in space: RoomId, in txn: inout WriteTransaction) throws(StoreFailure) -> Bool {
+        let edit: KeyedDocumentEdit
+        do {
+            let fields = try SpaceChildFields(via: [device.user.server], order: nil, suggestion: .notSuggested)
+            edit = try KeyedDocumentEdit(.spaceChild(space: space, child: room, .set(fields)))
         } catch {
             return false
         }
@@ -180,16 +201,18 @@ struct RoomCreationSteps: Sendable {
 package enum RoomCreationStep: String, IntentStep {
     /// `POST /createRoom`.
     case create
-    /// The join and, for a direct chat, the `m.direct` edit.
+    /// The join and, for a direct chat, the `m.direct` edit; for a room inside a space, the space's child edit.
     case settle
 }
 
 /// What a room creation is for.
 ///
-/// JSON form `"room"`, `{"direct": user}`, or `{"direct": user, "verificationRequest": content}`.
+/// JSON form `"room"`, `{"inSpace": space}`, `{"direct": user}`, or `{"direct": user, "verificationRequest": content}`.
 package enum RoomCreationPurpose: Sendable, Hashable, JSONCodable {
     /// A room the user composed.
     case room
+    /// A room the user composed inside this space, which lists it as a child once it exists (CR-W12-98).
+    case roomInSpace(RoomId)
     /// A direct chat with this user.
     case direct(UserId)
     /// A direct chat with this user, created to send this device's in-room verification request (EI 1.24) with
@@ -205,6 +228,10 @@ package enum RoomCreationPurpose: Sendable, Hashable, JSONCodable {
             }
             self = .room
         default:
+            if json["inSpace"] != nil {
+                self = .roomInSpace(try json.decode(RoomId.self, at: "inSpace"))
+                return
+            }
             let user = try json.decode(UserId.self, at: "direct")
             guard let request = json["verificationRequest"] else {
                 self = .direct(user)
@@ -221,6 +248,7 @@ package enum RoomCreationPurpose: Sendable, Hashable, JSONCodable {
     package func jsonValue() -> JSONValue {
         switch self {
         case .room: "room"
+        case .roomInSpace(let space): ["inSpace": space.jsonValue()]
         case .direct(let user): ["direct": user.jsonValue()]
         case .verificationRequest(let user, let content): ["direct": user.jsonValue(), "verificationRequest": .object(content)]
         }

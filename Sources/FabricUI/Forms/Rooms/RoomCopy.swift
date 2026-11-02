@@ -2,6 +2,7 @@ internal import FabricPresentation
 internal import FabricCore
 internal import FabricMedia
 package import FabricSearch
+package import FabricSync
 internal import Foundation
 
 /// The sentences of the room forms: create room, invite, room settings, directory, space explorer and report
@@ -60,6 +61,24 @@ nonisolated package enum RoomCopy {
         case .addressMissing: "A public room needs an address."
         case .addressInvalid: "The address cannot contain spaces, # or :."
         case .inviteeInvalid(let entry): "\"\(entry)\" is not a Matrix ID."
+        case .topicTooLong(let maximum): "A topic can have at most \(maximum) characters."
+        case .restrictionNotOffered: "This server cannot create a room limited to a space's members."
+        case .coCreatorsNotOffered: "This server cannot create rooms with co-creators."
+        case .coCreatorInvalid(let entry): "\"\(entry)\" is not a Matrix ID."
+        case .refused(.versionNotOffered): "This server offers no room version for these choices."
+        case .refused(.topicTooLong(let maximum)): "A topic can have at most \(maximum) characters."
+        case .refused(.placement(let refusal)): placement(refusal)
+        }
+    }
+
+    /// Why a room cannot be added to a space, as New Room and the space's room list say it.
+    package static func placement(_ refusal: SpacePlacementRefusal) -> String {
+        switch refusal {
+        case .spaceInItself: "A space cannot contain itself."
+        case .wouldLoop: "That space is already inside this one."
+        case .notASpace: "That is not a space."
+        case .belowChildLevel: "You don't have permission to add rooms to this space."
+        case .noServer: "Fabric could not name a server for this room."
         }
     }
 
@@ -152,6 +171,9 @@ nonisolated package enum RoomCopy {
         case .invite: "Invited people only"
         case .publicRoom: "Anyone"
         case .knock: "Anyone who asks and is let in"
+        case .restricted: "Members of chosen spaces or rooms"
+        case .knockRestricted: "Members of chosen spaces or rooms, or anyone who asks"
+        case .unrecognised(let name): "Other (\(name))"
         }
     }
 
@@ -189,8 +211,8 @@ nonisolated package enum RoomCopy {
         }
     }
 
-    /// What a refused change says.
-    private static func refusal(_ refusal: RoomSettingRefusal) -> String {
+    /// What a refused change says; `/topic` says it in a sheet too.
+    package static func refusal(_ refusal: RoomSettingRefusal) -> String {
         switch refusal {
         case .needsFullAccount(let action): GuestCopy.needsFullAccount(action)
         case .notPermitted: "You don't have permission to change this in this room."
@@ -198,6 +220,8 @@ nonisolated package enum RoomCopy {
         case .photoNotPrepared(.preparation(.tooLarge(limit: let limit))): "This photo is larger than the server allows (\(Self.bytes(limit)))."
         case .photoNotPrepared(.preparation(.unreadable)): "Fabric could not read this photo."
         case .photoNotPrepared(.preparation(.storage)), .photoNotPrepared(.preparation(.cipher)): "Fabric could not save this on your Mac."
+        case .joinRuleNotSupported: "This room's version does not support that choice."
+        case .topicTooLong(let maximum): "A topic can have at most \(maximum) characters."
         }
     }
 
