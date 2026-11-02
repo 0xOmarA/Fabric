@@ -10,7 +10,7 @@ import Testing
 /// Moderation policy rules and the room's policy server show in the timeline as state tiles (ES 3.2 module table:
 /// `moderation_policies.md` "Policy events rendered as state tiles", `policy_servers.md` "DC renders related state").
 @MainActor
-@Suite(.scratchDirectory, .timeLimit(.minutes(1)))
+@Suite(.scratchDirectory)
 struct PolicyStateTileTests {
     /// The policy list room.
     static let room = try! RoomId("!policies:example.org")

@@ -3,8 +3,8 @@ import FabricUI
 import Foundation
 import Testing
 
-/// The colour roles of DESIGN.md 2.6 and 2.7.
-@MainActor
+/// The colour roles of DESIGN.md 2.6 and 2.7. The value and contrast rules run off the main actor; only the tests that
+/// resolve AppKit colours in an appearance or build a layer take it.
 @Suite
 struct ColourRoleTests {
     /// Every role's `NSColor` resolves, drawn in Aqua and in Dark Aqua, to the role's value there; an appearance the
@@ -12,7 +12,7 @@ struct ColourRoleTests {
     /// high-contrast values; roles whose definition differs between appearances resolve differently. Weaker oracle: no
     /// high-contrast `NSAppearance` exists offscreen (`NSAppearance(named:)` answers with the standard one), so the
     /// high-contrast branch is checked through the name `bestMatch` would give.
-    @Test func colourRolesResolveInFourAppearances() throws {
+    @Test @MainActor func colourRolesResolveInFourAppearances() throws {
         // Arrange
         let dark = try #require(NSAppearance(named: .darkAqua))
         let light = try #require(NSAppearance(named: .aqua))
@@ -116,7 +116,7 @@ struct ColourRoleTests {
     /// transcript are #3A9BFF, #329AFF and #1C96FF, the bottom reaches 0.6 of the way; in light the span is the whole
     /// height, top #5AC8FA to `systemBlue`; positions outside the visible rect clamp; the plain kind takes the green stops;
     /// and a bubble layer takes the stops of its frame.
-    @Test func sentFillFollowsTheSpanModel() {
+    @Test @MainActor func sentFillFollowsTheSpanModel() {
         // Arrange
         let height: CGFloat = 1_084
         let bubble = BubbleLayer()
