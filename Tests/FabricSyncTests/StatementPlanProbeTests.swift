@@ -1,6 +1,8 @@
+import FabricSQLite
 import FabricStore
 import FabricTestScratch
 import FabricTestScratchTesting
+import FabricTestStore
 import Foundation
 import Testing
 
@@ -41,6 +43,33 @@ struct StatementPlanProbeTests {
         // Assert
         #expect(doubleQuoted != .prepared)
         #expect(singleQuoted == .prepared)
+    }
+
+    /// Building a probe commits its schema once, however many statements it holds: a probe over forty tables and
+    /// forty indexes syncs its log exactly as often as a probe over one table (once when the power-safe connection
+    /// opens, once for the schema), and every table and index exists afterwards.
+    @Test func schemaOfEightyStatementsSyncsTheLogAsOftenAsOneStatement() throws {
+        // Arrange
+        let manyFolder = try TestScratch.newFolder(named: "many")
+        let oneFolder = try TestScratch.newFolder(named: "one")
+        let manyWorld = try TestStorage.world(at: manyFolder)
+        let oneWorld = try TestStorage.world(at: oneFolder)
+        let many = (0..<40).flatMap { index in
+            ["CREATE TABLE t\(index) (id INTEGER PRIMARY KEY, payload ANY) STRICT", "CREATE INDEX t\(index)_payload ON t\(index) (payload)"]
+        }
+
+        // Act
+        let manyProbe = try StatementPlanProbe(at: manyFolder.appending(path: "probe.sqlite"), creating: many)
+        defer { manyProbe.close() }
+        let oneProbe = try StatementPlanProbe(at: oneFolder.appending(path: "probe.sqlite"), creating: [many[0]])
+        defer { oneProbe.close() }
+        let lastIndexUse = try manyProbe.plan("SELECT id FROM t39 WHERE payload = ?")
+
+        // Assert
+        #expect(manyWorld.ledger.syncs(of: .wal) == 2)
+        #expect(manyWorld.ledger.syncs(of: .wal, strength: .full) == 2)
+        #expect(oneWorld.ledger.syncs(of: .wal) == 2)
+        #expect(lastIndexUse.details.contains { $0.contains("USING COVERING INDEX t39_payload") }, "\(lastIndexUse.details)")
     }
 
     /// A probe over two small tables.
