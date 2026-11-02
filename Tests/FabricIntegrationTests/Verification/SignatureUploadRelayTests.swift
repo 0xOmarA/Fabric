@@ -18,9 +18,10 @@ import Testing
 @Suite(.scratchDirectory)
 struct SignatureUploadRelayTests {
     /// The relay stores the first signature upload and its answer is lost: the flow is not verified yet; once the
-    /// retry's backoff passes on the clock the upload is sent again with the same bytes, then the read-back (the one
-    /// `/keys/query` after the uploads) finds the signature, and only then does the flow end verified, the relay holding
-    /// a self-signing signature on the new device that vodozemac accepts.
+    /// retry's backoff passes on the clock the upload is sent again with the same bytes, then the read-back (the first
+    /// `/keys/query` after the uploads) finds the signature, and only then does the flow end verified, refreshing alice's
+    /// device list (the second query), the relay holding a self-signing signature on the new device that vodozemac
+    /// accepts.
     @Test func lostSignatureUploadAnswerIsUploadedAgainAndVerifiedOnlyAfterTheReadBack() async throws {
         try await RelayScenario.with { scenario in
             // Arrange
@@ -44,6 +45,7 @@ struct SignatureUploadRelayTests {
             #expect(
                 keyRequests == [
                     ToDeviceRelay.client + "keys/signatures/upload", ToDeviceRelay.client + "keys/signatures/upload", ToDeviceRelay.client + "keys/query",
+                    ToDeviceRelay.client + "keys/query",
                 ])
             #expect(uploads.count == 2)
             #expect(uploads.first?.body == uploads.last?.body)
