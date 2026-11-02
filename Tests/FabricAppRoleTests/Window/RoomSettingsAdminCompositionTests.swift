@@ -174,4 +174,54 @@ struct RoomSettingsAdminCompositionTests {
         #expect(commands.map(\.eventType.rawValue) == ["m.room.policy"])
         #expect(commands.map(\.content) == [JSONObject()])
     }
+
+    /// Naming a policy server one of whose users has joined the room queues `m.room.policy` on the room's lane with the
+    /// server as `via` and the key it published as `public_keys.ed25519` (`m.room.policy.yaml`, owner decision 2).
+    @Test func setPolicyServerWithAJoinedUserQueuesThePolicyEventWithItsViaAndKey() async throws {
+        // Arrange
+        let guarded = try RoomId("!guarded:fabric.test")
+        let open = try await OpenWindow.launch(rooms: 1) { scene, account in
+            try await scene.join(
+                [SceneRoom(room: guarded, name: "Guarded", others: [try UserId("@bot:policy.example")], state: [Self.ownPower])], in: account.key)
+        }
+        let offer = PolicyServerOffer(server: try ServerName("policy.example"), ed25519Key: "KEY")
+
+        // Act
+        let set = await open.session.surface.admin.roomSettings.setPolicyServer(offer, in: guarded)
+        let commands = try await open.payloads(of: SetStateKind.self, count: 1).map(\.command)
+        await open.close()
+
+        // Assert
+        guard case .queued = set else {
+            Issue.record("naming the policy server was \(set)")
+            return
+        }
+        #expect(commands.map(\.room) == [guarded])
+        #expect(commands.map(\.eventType.rawValue) == ["m.room.policy"])
+        #expect(commands.map(\.stateKey.rawValue) == [""])
+        #expect(commands.map(\.content) == [["via": "policy.example", "public_keys": ["ed25519": "KEY"]]])
+    }
+
+    /// A member below the `m.room.canonical_alias` level is refused a main address before anything is resolved or
+    /// queued, though the address points at the room.
+    @Test func mainAddressBelowTheCanonicalAliasLevelIsRefusedBeforeQueueing() async throws {
+        // Arrange
+        let member = SceneState(type: "m.room.power_levels", content: #"{"users":{"@alice:fabric.test":100}}"#)
+        let open = try await OpenWindow.launch(rooms: 1, state: [0: [member]])
+        open.scene.transport.answer(.get, "/_matrix/client/v3/directory/room/#plans:fabric.test", status: 200, body: #"{"room_id":"!room0:fabric.test","servers":["fabric.test"]}"#)
+        let settings = open.session.surface.admin.roomSettings
+
+        // Act
+        let outcome = await settings.editAddresses(.setMain(Self.alias), in: open.rooms[0])
+        let kinds = try await open.scene.intentKinds(of: open.account.key)
+        await open.close()
+
+        // Assert
+        guard case .refused(.addresses(.denied(.belowLevel(let required)))) = outcome else {
+            Issue.record("the member's address edit was \(outcome)")
+            return
+        }
+        #expect(required.level == 50)
+        #expect(!kinds.contains(SharedDocumentEditKind<UserDocuments>.id.rawValue))
+    }
 }

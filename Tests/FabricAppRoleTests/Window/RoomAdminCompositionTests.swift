@@ -12,6 +12,7 @@ import FabricTestScratchTesting
 import FabricUI
 import FabricWork
 import Foundation
+import Synchronization
 import Testing
 
 /// Room administration through the production composition (W12.1, W12.2, W14.10; R022, R023, R052, R058, R060): Room
@@ -188,5 +189,118 @@ struct RoomAdminCompositionTests {
                 .spaceChild(space: team, child: open.rooms[0], .set(try SpaceChildFields(via: [server], order: nil, suggestion: .notSuggested))),
                 .spaceParent(child: open.rooms[0], parent: team, .set(try SpaceParentFields(via: [server], canonical: .canonical))),
             ])
+    }
+
+    /// Add to Space records each of its edits on its own document's lane (DC 13.2): the space's child event on the lane
+    /// of the space's `m.space.child` for the room, the room's parent event on the lane of its `m.space.parent` for the
+    /// space, so each merges in order with other edits of the same document and never waits behind another.
+    @Test func addToSpaceRecordsEachEditOnItsDocumentsLane() async throws {
+        // Arrange
+        let team = try RoomId("!team:fabric.test")
+        let open = try await OpenWindow.launch(rooms: 1, state: [0: [Self.ownPower]]) { scene, account in
+            try await scene.join([SceneRoom(room: team, name: "Team Two", children: [try RoomId("!room0:fabric.test")], state: [Self.ownPower])], in: account.key)
+        }
+        let surface = open.session.surface
+        let recorder = RecordingSubmitter(surface.commands)
+        let placing = SpacePlacing(user: surface.account.userId, commands: recorder, readers: surface.readers)
+
+        // Act
+        let placed = await placing.place(open.rooms[0], in: team)
+        let lanes = recorder.commands.map(\.lane)
+        await open.close()
+
+        // Assert
+        #expect(placed == .queued(.written(.canonical)))
+        #expect(
+            lanes == [
+                .serial(.sharedDocument(.state(team, try EventType("m.space.child"), StateKey(open.rooms[0].rawValue)))),
+                .serial(.sharedDocument(.state(open.rooms[0], try EventType("m.space.parent"), StateKey(team.rawValue)))),
+            ])
+    }
+
+    /// A guest is not offered the directory's bridged networks (`thirdPartyLookup` is not on `guest_access.md`'s list,
+    /// ES 1.4.7), while the account's own full-account capabilities are.
+    @Test func bridgedNetworksAreOfferedToAFullAccountOnly() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        let forms = open.session.surface.forms
+        let member = open.session.capabilities.current
+        let guest = AccountCapabilities(access: .guest, versions: member.versions)
+
+        // Act
+        let offered = forms.bridgedNetworks(for: member)
+        let guests = forms.bridgedNetworks(for: guest)
+        await open.close()
+
+        // Assert
+        guard case .available = offered else {
+            Issue.record("the full account was answered \(offered)")
+            return
+        }
+        guard case .needsFullAccount = guests else {
+            Issue.record("the guest was answered \(guests)")
+            return
+        }
+    }
+
+    /// A topic another client wrote far over the entry limit is read whole into Room Settings (the limit is about entry;
+    /// the display caps it by lines, ES 1.8.1), and saving another setting of that room records that setting alone, never
+    /// refused over the topic it did not touch.
+    @Test func receivedLongTopicIsStillShownCapped() async throws {
+        // Arrange
+        let long = String(repeating: "word ", count: 800)
+        let topic = SceneState(type: "m.room.topic", content: #"{"topic":"\#(long)"}"#)
+        let open = try await OpenWindow.launch(rooms: 1, state: [0: [Self.ownPower, topic]])
+        let forms = open.session.surface.forms
+        let room = open.rooms[0]
+
+        // Act
+        let reading = await forms.currentSettings(of: room)
+        guard case .settings(let settings) = reading else {
+            Issue.record("the settings were not read: \(reading)")
+            await open.close()
+            return
+        }
+        let draft = RoomSettings(
+            name: "Renamed", topic: settings.topic, joinRule: settings.joinRule, history: settings.history, encrypted: settings.encrypted,
+            guests: settings.guests)
+        let changes = RoomSettingsModel.changes(from: settings, to: draft)
+        var outcomes: [RoomSettingOutcome] = []
+        for change in changes {
+            outcomes.append(await forms.settings.apply(change, in: room))
+        }
+        let commands = try await open.payloads(of: SetStateKind.self, count: 1).map(\.command)
+        await open.close()
+
+        // Assert
+        #expect(settings.topic == long)
+        #expect(settings.topic.count == 4_000)
+        #expect(changes == [.name("Renamed")])
+        #expect(outcomes == [.applied])
+        #expect(commands.map(\.eventType.rawValue) == ["m.room.name"])
+    }
+}
+
+/// Records every command it submits through the account's own submitter, so a test reads the lane each was given.
+final class RecordingSubmitter: CommandSubmitter, Sendable {
+    /// The account's submitter.
+    private let inner: any CommandSubmitter
+    /// The commands submitted, in order.
+    private let recorded = Mutex<[Command]>([])
+
+    /// A recorder in front of `inner`.
+    init(_ inner: any CommandSubmitter) {
+        self.inner = inner
+    }
+
+    /// The commands submitted so far.
+    var commands: [Command] {
+        recorded.withLock { $0 }
+    }
+
+    /// Records `command` and submits it.
+    func submit(_ command: Command) async throws(CommandSubmitFailure) -> CommandReceipt {
+        recorded.withLock { $0.append(command) }
+        return try await inner.submit(command)
     }
 }

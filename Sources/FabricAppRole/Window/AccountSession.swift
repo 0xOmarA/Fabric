@@ -32,8 +32,9 @@ package final class AccountSession {
     /// the session builds that offers an action reads it.
     package let capabilities: LiveCapabilities
     /// What New Room may offer beyond a plain room, from the stored server facts' room versions (owner decisions 3 and
-    /// 15): nothing beyond a plain room until the facts are read.
-    package private(set) var creationOffer = RoomCreationOffer.plainRoomsOnly
+    /// 15): first from the facts the surface read when it opened, then from every change the store records; nothing
+    /// beyond a plain room while the server's capabilities are not known.
+    package private(set) var creationOffer: RoomCreationOffer
     /// The access of the account's registry row, which the window re-reads at every `accountsChanged`.
     private var access: AccountAccess
     /// The window's shared parts.
@@ -104,6 +105,7 @@ package final class AccountSession {
         self.calls = calls
         access = surface.account.access
         self.capabilities = capabilities
+        creationOffer = RoomCreationOffer(RoomCreationVersions(capabilities: surface.serverFacts.values.capabilities))
         listModel = RoomListModel(
             own: OwnDevice(user: surface.account.userId, device: surface.account.deviceId, account: surface.key), reader: surface.readers, feed: surface.feed,
             scheduler: services.scheduler, freshness: services.freshness,

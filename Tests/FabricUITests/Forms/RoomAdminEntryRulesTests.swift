@@ -1,5 +1,6 @@
 import FabricAPI
 import FabricCore
+import FabricJSON
 import FabricSync
 import FabricTestTime
 import Testing
@@ -146,5 +147,49 @@ struct RoomAdminEntryRulesTests {
         #expect(listed.children.map(\.id) == [repeated, other])
         #expect(joined.notice == .joinedAll(JoinAllReport(joined: 0, queued: 2, failed: [], unfinished: 0)))
         #expect(gateways.asked.filter { $0.hasPrefix("join") } == ["join !repeated:example.org", "join !other:example.org"])
+    }
+
+    /// What New Room offers follows the room versions the server lists as stable: a server with version 9 but not 12
+    /// offers a space-members room and no co-creators, one with version 12 offers both, one creating in version 6 only
+    /// offers neither, and one whose capabilities are not read offers nothing beyond a plain room.
+    @Test func creationOfferFollowsTheServersRoomVersions() throws {
+        // Arrange
+        let versions = { (json: String) throws -> RoomCreationVersions in
+            RoomCreationVersions(capabilities: .known(try ServerCapabilities(json: try JSONDocument.parse(Array(json.utf8)).root)))
+        }
+        let restricted = try versions(#"{"capabilities":{"m.room_versions":{"default":"6","available":{"6":"stable","9":"stable","12":"unstable"}}}}"#)
+        let current = try versions(#"{"capabilities":{"m.room_versions":{"default":"11","available":{"11":"stable","12":"stable"}}}}"#)
+        let old = try versions(#"{"capabilities":{"m.room_versions":{"default":"6","available":{"6":"stable"}}}}"#)
+
+        // Act
+        let offers = [
+            RoomCreationOffer(restricted), RoomCreationOffer(current), RoomCreationOffer(old),
+            RoomCreationOffer(RoomCreationVersions(capabilities: .unknown(.notYetLoaded))),
+        ]
+
+        // Assert
+        #expect(
+            offers == [
+                RoomCreationOffer(spaceMembers: .offered, coCreators: .notOffered), RoomCreationOffer(spaceMembers: .offered, coCreators: .offered),
+                .plainRoomsOnly, .plainRoomsOnly,
+            ])
+    }
+
+    /// In a room whose received topic is four times the entry limit, saving a new name asks the editor for the name
+    /// alone and saves it: the limit never refuses a topic the user did not touch.
+    @Test func unrelatedSaveInARoomWithALongReceivedTopicSendsOnlyThatChange() async {
+        // Arrange
+        let gateways = ScriptedRoomGateways()
+        let received = String(repeating: "word ", count: 800)
+        let settings = RoomSettings(name: "Plans", topic: received, joinRule: .invite, history: .shared, encrypted: false, guests: .notAllowed)
+        let model = RoomSettingsModel(room: Self.room, settings: settings, editor: gateways, time: ManualTimeSource().timeSource)
+
+        // Act
+        model.save(RoomSettings(name: "Renamed", topic: received, joinRule: .invite, history: .shared, encrypted: false, guests: .notAllowed))
+        let saved = await awaitState(of: model) { if case .saved = $0 { true } else { false } }
+
+        // Assert
+        #expect(saved == .saved([RoomSettingResult(change: .name("Renamed"), outcome: .applied)]))
+        #expect(gateways.asked == ["apply \(RoomSettingChange.name("Renamed"))"])
     }
 }

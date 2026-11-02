@@ -62,15 +62,6 @@ nonisolated package enum CreationJoining: Sendable, Equatable {
     case spaceMembers(RoomId)
 }
 
-/// Where a new room is placed.
-nonisolated package enum CreationPlace: Sendable, Equatable {
-    /// On its own.
-    case standalone
-    /// Inside this space: once the room exists the space lists it as a child and, where the user may, the room names
-    /// the space as its parent.
-    case inSpace(RoomId)
-}
-
 /// What New Room may offer beyond a plain room on the account's server (owner decisions 3 and 15): each option needs a
 /// room version the server lists, and is not shown when it has none.
 nonisolated package struct RoomCreationOffer: Sendable, Equatable {

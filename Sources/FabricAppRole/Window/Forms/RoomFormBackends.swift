@@ -182,8 +182,9 @@ nonisolated package enum RoomSettingsReading: Sendable, Equatable {
 /// The request follows the server (owner decisions 3 and 15): a room opened to a space's members or naming co-creators
 /// is created in a room version the server lists with those features (`RoomCreationVersions`), and refused before
 /// queueing when it lists none. A room created inside a space names the space as its canonical parent in its initial
-/// state, and once it exists the space lists it as a child (`SpacePlacement`), refused before queueing when the account
-/// may not add rooms to the space.
+/// state, and the command carries the space, so the creation intent itself queues the space's `m.space.child` once the
+/// room exists (CR-W12-98), whether or not the form still waits; it is refused before queueing when the account may not
+/// add rooms to the space (`SpacePlacement`).
 nonisolated private struct CommandRoomCreator: RoomCreating {
     /// The account's user, whose server leads every `via`.
     let user: UserId
@@ -209,20 +210,13 @@ nonisolated private struct CommandRoomCreator: RoomCreating {
         let receipt: CommandReceipt
         do {
             let request = RoomCreationRequests.request(for: spec, version: version, server: user.server)
-            receipt = try await commands.submit(try RoomCommands.command(CreateRoomCommand(request: request), lane: .independent))
+            receipt = try await commands.submit(try RoomCommands.command(CreateRoomCommand(request: request, place: spec.place), lane: .independent))
         } catch {
             Log.ui.error("a room creation could not be recorded: \(String(describing: error), privacy: .public)")
             return .failed(.storage)
         }
         switch await follower.createdRoom(of: IntentID(receipt.id)) {
         case .created(let room):
-            if case .inSpace(let space) = spec.place {
-                switch await SpacePlacing(user: user, commands: commands, readers: readers).place(room, in: space) {
-                case .queued: break
-                case .refused(let refusal): Log.ui.error("a new room was refused a place in its space: \(String(describing: refusal), privacy: .public)")
-                case .failed: Log.ui.error("a new room's place in its space could not be recorded")
-                }
-            }
             return .created(room)
         case .ended(let failure):
             return .failed(failure)

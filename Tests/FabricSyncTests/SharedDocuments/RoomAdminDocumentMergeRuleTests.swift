@@ -149,4 +149,21 @@ struct RoomAdminDocumentMergeRuleTests {
         #expect(rebased == .write(.content(["alias": "#main:example.org", "alt_aliases": ["#theirs:example.org", "#mine:example.org"]])))
         #expect(decoded == edits)
     }
+
+    /// Each room-settings edit writes its own state event under the empty key: an address edit `m.room.canonical_alias`
+    /// (never `m.room.aliases`), an ACL edit `m.room.server_acl`, and each keeps the room it names.
+    @Test func addressAndACLEditsWriteTheirOwnStateEvents() throws {
+        // Arrange
+        let address = SharedDocumentEdit.canonicalAlias(Self.room, .setMain(try RoomAlias("#m:example.org")))
+        let acl = SharedDocumentEdit.serverACL(Self.room, .setAllowIPLiterals(false), ServerACLGuard(keeping: Self.own))
+
+        // Act
+        let keys = [try address.documentKey(), try acl.documentKey()]
+
+        // Assert
+        #expect(
+            keys == [
+                .state(Self.room, try EventType("m.room.canonical_alias"), StateKey("")), .state(Self.room, try EventType("m.room.server_acl"), StateKey("")),
+            ])
+    }
 }

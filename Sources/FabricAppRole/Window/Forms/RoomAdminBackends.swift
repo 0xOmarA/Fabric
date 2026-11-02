@@ -232,6 +232,14 @@ nonisolated package struct SpacePlacing: Sendable {
     /// The account's reader pool.
     let readers: ReaderPool
 
+    /// Placing as `user`, recording through `commands` and reading through `readers`; a test hands in a submitter that
+    /// records the commands' lanes.
+    package init(user: UserId, commands: any CommandSubmitter, readers: ReaderPool) {
+        self.user = user
+        self.commands = commands
+        self.readers = readers
+    }
+
     /// Places `room` in `space`.
     package func place(_ room: RoomId, in space: RoomId) async -> SpacePlacementOutcome {
         let placement = SpacePlacement(user: user)

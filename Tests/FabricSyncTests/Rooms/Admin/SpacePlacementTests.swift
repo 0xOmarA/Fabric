@@ -173,4 +173,25 @@ struct SpacePlacementTests {
             withoutParent
                 == .plan(SpacePlacementPlan(edits: [.spaceChild(space: Self.space, child: AdminHarness.other, .remove)], parent: .notWritten(.noneStored))))
     }
+
+    /// An account below the space's `m.space.child` level is refused taking a room out, though it may change the room's
+    /// own parent event: nothing is planned.
+    @Test func removingBelowTheSpacesChildLevelIsRefusedBeforeQueueing() async throws {
+        // Arrange
+        let harness = try await AdminHarness.make()
+        let listed = try AdminRooms.state("m.space.child", Self.room.rawValue, #"{"via":["example.org"]}"#, in: Self.space)
+        let claim = try AdminRooms.state("m.space.parent", Self.space.rawValue, #"{"via":["example.org"],"canonical":true}"#, in: Self.room)
+        try await AdminRooms.join(harness, Self.space, type: "m.space", extra: [listed])
+        try await AdminRooms.join(harness, Self.room, power: AdminRooms.bothAdmin, extra: [claim])
+
+        // Act
+        let decision = try await Self.remove(Self.room, from: Self.space, harness)
+
+        // Assert
+        guard case .refused(.belowChildLevel(.belowLevel(let required))) = decision else {
+            Issue.record("the removal below the level was \(decision)")
+            return
+        }
+        #expect(required.level == 50)
+    }
 }
