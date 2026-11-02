@@ -16,90 +16,123 @@ struct UIAStageModelTests {
     private static let rejectedPasswordStage = UIAStageRequest(
         session: nil, step: .collectPassword(.user("ada")), previousAttempt: .rejected(.forbidden))
 
-    /// Runs the exchange side: asks `model` and returns the answer.
-    private static func ask(_ model: UIAStageModel, _ request: UIAStageRequest) async -> UIAAnswer {
-        await model.respond(to: request)
+    /// Starts the exchange side as a tracked task of `activity`: it asks `model` and keeps the answer. The exchange waits
+    /// for the user as an external wait, so `activity.quiescent()` returns once the sheet asks or the exchange ended, and
+    /// a sheet that does not ask, or an answer that does not end the exchange, fails the assertions at once.
+    private static func ask(_ model: UIAStageModel, _ request: UIAStageRequest, in activity: Activity) -> UIAExchange {
+        let exchange = UIAExchange()
+        let asking: @MainActor () async -> Void = {
+            exchange.answer = await model.respond(to: request)
+        }
+        activity.root("test.uiaExchange", operation: asking)
+        return exchange
     }
 
     /// The password the user types resumes the suspended exchange and clears the sheet.
-    @Test(.timeLimit(.minutes(1))) func typedPasswordAnswersTheSuspendedExchange() async {
+    @Test func typedPasswordAnswersTheSuspendedExchange() async {
         // Arrange
+        let activity = Activity.tracked()
         let model = UIAStageModel()
-        async let answer = Self.ask(model, Self.passwordStage)
-        let asking = await awaitState(of: model) { $0 != .idle }
+        let answer = Self.ask(model, Self.passwordStage, in: activity)
+        await activity.quiescent()
+        let asking = model.state
 
         // Act
         model.submitPassword("correct horse")
 
         // Assert
         #expect(asking == .asking(Self.passwordStage))
-        #expect(await answer == .password(Passphrase("correct horse")))
+        await activity.quiescent()
+        #expect(answer.answer == .password(Passphrase("correct horse")))
         #expect(model.state == .idle)
     }
 
     /// A rejected stage is shown again with the rejection attached, and the exchange stays open until cancelled.
-    @Test(.timeLimit(.minutes(1))) func rejectedStageIsShownWithItsRejectionAndCancelEndsTheExchange() async {
+    @Test func rejectedStageIsShownWithItsRejectionAndCancelEndsTheExchange() async {
         // Arrange
+        let activity = Activity.tracked()
         let model = UIAStageModel()
-        async let answer = Self.ask(model, Self.rejectedPasswordStage)
-        let asking = await awaitState(of: model) { $0 != .idle }
+        let answer = Self.ask(model, Self.rejectedPasswordStage, in: activity)
+        await activity.quiescent()
+        let asking = model.state
 
         // Act
         model.cancel()
 
         // Assert
         #expect(asking == .asking(Self.rejectedPasswordStage))
-        #expect(await answer == .cancel)
+        await activity.quiescent()
+        #expect(answer.answer == .cancel)
         #expect(model.state == .idle)
     }
 
     /// A second stage while one waits cancels the first, so no exchange stays suspended without a sheet.
-    @Test(.timeLimit(.minutes(1))) func secondStageCancelsTheFirstAndShowsItself() async {
+    @Test func secondStageCancelsTheFirstAndShowsItself() async {
         // Arrange
+        let activity = Activity.tracked()
         let model = UIAStageModel()
-        async let first = Self.ask(model, Self.passwordStage)
-        _ = await awaitState(of: model) { $0 == .asking(Self.passwordStage) }
+        let token = UIAStageRequest(session: nil, step: .collectRegistrationToken, previousAttempt: .none)
+        let first = Self.ask(model, Self.passwordStage, in: activity)
+        await activity.quiescent()
+        let firstShown = model.state
 
         // Act
-        async let second = Self.ask(model, UIAStageRequest(session: nil, step: .collectRegistrationToken, previousAttempt: .none))
-        let firstAnswer = await first
-        let shown = await awaitState(of: model) { $0 != .asking(Self.passwordStage) && $0 != .idle }
+        let second = Self.ask(model, token, in: activity)
+        await activity.quiescent()
+        let firstAnswer = first.answer
+        let shown = model.state
         model.submitRegistrationToken(" token-1 ")
+        await activity.quiescent()
 
         // Assert
+        #expect(firstShown == .asking(Self.passwordStage))
         #expect(firstAnswer == .cancel)
-        #expect(shown == .asking(UIAStageRequest(session: nil, step: .collectRegistrationToken, previousAttempt: .none)))
-        #expect(await second == .registrationToken("token-1"))
+        #expect(shown == .asking(token))
+        #expect(second.answer == .registrationToken("token-1"))
     }
 
     /// Terms, an email address and its confirmation are answered with what the user did.
     @Test func termsEmailAndConfirmationAreAnsweredAsTheUserDidThem() async throws {
         // Arrange
+        let activity = Activity.tracked()
         let model = UIAStageModel()
         let policies = try AuthFixtures.termsPolicies()
         let terms = UIAStageRequest(session: nil, step: .acceptTerms(policies), previousAttempt: .none)
         let email = UIAStageRequest(session: nil, step: .collectEmailAddress, previousAttempt: .none)
         let validation = UIAStageRequest(
             session: nil, step: .awaitEmailValidation(ThreePidValidation(sid: "sid", clientSecret: "secret")), previousAttempt: .none)
+        var shown: [UIAStageState] = []
 
         // Act
-        async let termsAnswer = Self.ask(model, terms)
-        _ = await awaitState(of: model) { $0 != .idle }
+        let termsAnswer = Self.ask(model, terms, in: activity)
+        await activity.quiescent()
+        let termsShown = model.state
         for policy in policies {
             model.setAccepted(policy.id, true)
         }
         model.acceptTerms()
-        let accepted = await termsAnswer
-        async let emailAnswer = Self.ask(model, email)
-        _ = await awaitState(of: model) { $0 == .asking(email) }
+        await activity.quiescent()
+        let accepted = termsAnswer.answer
+        let emailAnswer = Self.ask(model, email, in: activity)
+        await activity.quiescent()
+        shown.append(model.state)
         model.submitEmailAddress("  ada@example.org ")
-        let address = await emailAnswer
-        async let validationAnswer = Self.ask(model, validation)
-        _ = await awaitState(of: model) { $0 == .asking(validation) }
+        await activity.quiescent()
+        let address = emailAnswer.answer
+        let validationAnswer = Self.ask(model, validation, in: activity)
+        await activity.quiescent()
+        shown.append(model.state)
         model.confirmEmail()
-        let confirmed = await validationAnswer
+        await activity.quiescent()
+        let confirmed = validationAnswer.answer
 
         // Assert
+        guard case .acceptingTerms(let shownTerms) = termsShown else {
+            Issue.record("the terms stage was not shown with its policies: \(termsShown)")
+            return
+        }
+        #expect(shownTerms.request == terms)
+        #expect(shown == [.asking(email), .asking(validation)])
         #expect(accepted == .acceptedTerms)
         #expect(address == .emailAddress("ada@example.org"))
         #expect(confirmed == .emailConfirmed)
@@ -109,11 +142,12 @@ struct UIAStageModelTests {
     /// once both are ticked the acceptance answers it. Unticking takes a policy back out.
     @Test func termsAreAnsweredOnlyOnceEveryPolicyIsTicked() async throws {
         // Arrange
+        let activity = Activity.tracked()
         let model = UIAStageModel()
         let policies = try AuthFixtures.termsPolicies()
         let terms = UIAStageRequest(session: nil, step: .acceptTerms(policies), previousAttempt: .none)
-        async let answer = Self.ask(model, terms)
-        _ = await awaitState(of: model) { $0 != .idle }
+        let answer = Self.ask(model, terms, in: activity)
+        await activity.quiescent()
 
         // Act
         let before = model.canAcceptTerms
@@ -126,6 +160,7 @@ struct UIAStageModelTests {
         model.setAccepted("terms_of_service", true)
         let ready = model.canAcceptTerms
         model.acceptTerms()
+        await activity.quiescent()
 
         // Assert
         #expect(!before)
@@ -137,76 +172,88 @@ struct UIAStageModelTests {
         #expect(afterOne.ticked == ["privacy_policy"])
         #expect(!afterOne.ready)
         #expect(ready)
-        #expect(await answer == .acceptedTerms)
+        #expect(answer.answer == .acceptedTerms)
         #expect(model.state == .idle)
     }
 
     /// Ticks belong to one request: the server asking the terms again (a rejection attached) shows them unticked.
     @Test func termsTicksResetForEachRequest() async throws {
         // Arrange
+        let activity = Activity.tracked()
         let model = UIAStageModel()
         let policies = try AuthFixtures.termsPolicies()
         let first = UIAStageRequest(session: nil, step: .acceptTerms(policies), previousAttempt: .none)
         let again = UIAStageRequest(session: nil, step: .acceptTerms(policies), previousAttempt: .rejected(.forbidden))
-        async let firstAnswer = Self.ask(model, first)
-        _ = await awaitState(of: model) { $0 != .idle }
+        let firstAnswer = Self.ask(model, first, in: activity)
+        await activity.quiescent()
         for policy in policies {
             model.setAccepted(policy.id, true)
         }
 
         // Act
-        async let secondAnswer = Self.ask(model, again)
-        let cancelled = await firstAnswer
-        let shown = await awaitState(of: model) { state in
-            if case .acceptingTerms(let terms) = state { terms.request == again } else { false }
-        }
+        let secondAnswer = Self.ask(model, again, in: activity)
+        await activity.quiescent()
+        let cancelled = firstAnswer.answer
+        let shown = model.state
         let ticked = model.acceptedPolicies
         model.acceptTerms()
         let unanswered = model.state
         model.cancel()
+        await activity.quiescent()
 
         // Assert
         #expect(cancelled == .cancel)
-        guard case .acceptingTerms(let terms) = shown else {
+        guard case .acceptingTerms(let terms) = shown, terms.request == again else {
             Issue.record("the re-asked terms were not shown: \(shown)")
             return
         }
         #expect(terms.accepted.isEmpty)
         #expect(ticked.isEmpty)
         #expect(unanswered == shown)
-        #expect(await secondAnswer == .cancel)
+        #expect(secondAnswer.answer == .cancel)
     }
 
     /// The phone stage is answered with the typed number (country upper-cased, spaces trimmed), the code of the text
     /// message, the confirmation that the user followed it, or Resend Code.
     @Test func phoneNumberCodeConfirmationAndResendAreAnsweredAsTheUserDidThem() async throws {
         // Arrange
+        let activity = Activity.tracked()
         let model = UIAStageModel()
         let number = UIAStageRequest(session: nil, step: .collectPhoneNumber, previousAttempt: .none)
         let pending = PhoneValidation(
             number: try PhoneNumber(country: "GB", number: "07700900123"), session: ThreePidValidation(sid: "sid", clientSecret: "secret"),
             sendAttempt: 1, code: .submitURL(try EndpointURL("https://example.org/submit")))
         let code = UIAStageRequest(session: nil, step: .awaitPhoneValidation(pending), previousAttempt: .none)
+        var shown: [UIAStageState] = []
 
         // Act
-        async let numberAnswer = Self.ask(model, number)
-        _ = await awaitState(of: model) { $0 == .asking(number) }
+        let numberAnswer = Self.ask(model, number, in: activity)
+        await activity.quiescent()
+        shown.append(model.state)
         try model.submitPhoneNumber(country: " gb", number: " 07700900123 ")
-        let typedNumber = await numberAnswer
-        async let codeAnswer = Self.ask(model, code)
-        _ = await awaitState(of: model) { $0 == .asking(code) }
+        await activity.quiescent()
+        let typedNumber = numberAnswer.answer
+        let codeAnswer = Self.ask(model, code, in: activity)
+        await activity.quiescent()
+        shown.append(model.state)
         model.submitPhoneCode(" 123456\n")
-        let typedCode = await codeAnswer
-        async let resendAnswer = Self.ask(model, code)
-        _ = await awaitState(of: model) { $0 == .asking(code) }
+        await activity.quiescent()
+        let typedCode = codeAnswer.answer
+        let resendAnswer = Self.ask(model, code, in: activity)
+        await activity.quiescent()
+        shown.append(model.state)
         model.resendPhoneCode()
-        let resend = await resendAnswer
-        async let confirmAnswer = Self.ask(model, code)
-        _ = await awaitState(of: model) { $0 == .asking(code) }
+        await activity.quiescent()
+        let resend = resendAnswer.answer
+        let confirmAnswer = Self.ask(model, code, in: activity)
+        await activity.quiescent()
+        shown.append(model.state)
         model.confirmPhone()
-        let confirmed = await confirmAnswer
+        await activity.quiescent()
+        let confirmed = confirmAnswer.answer
 
         // Assert
+        #expect(shown == [.asking(number), .asking(code), .asking(code), .asking(code)])
         #expect(typedNumber == .phoneNumber(try PhoneNumber(country: "GB", number: "07700900123")))
         #expect(typedCode == .phoneCode("123456"))
         #expect(resend == .resendPhoneCode)
@@ -217,40 +264,50 @@ struct UIAStageModelTests {
     /// same stage.
     @Test func phoneNumberWithoutACountryKeepsTheStageWaiting() async throws {
         // Arrange
+        let activity = Activity.tracked()
         let model = UIAStageModel()
         let number = UIAStageRequest(session: nil, step: .collectPhoneNumber, previousAttempt: .none)
-        async let answer = Self.ask(model, number)
-        _ = await awaitState(of: model) { $0 == .asking(number) }
+        let answer = Self.ask(model, number, in: activity)
+        await activity.quiescent()
 
         // Act
         let refused = Result { () throws(PhoneNumberError) in try model.submitPhoneNumber(country: "United Kingdom", number: "07700900123") }
+        await activity.quiescent()
         let stillAsking = model.state
+        let unanswered = answer.answer
         model.cancel()
+        await activity.quiescent()
 
         // Assert
         #expect(refused.failure == .countryNotTwoLetters)
         #expect(stillAsking == .asking(number))
-        #expect(await answer == .cancel)
+        #expect(unanswered == nil)
+        #expect(answer.answer == .cancel)
     }
 
     /// A browser step is shown as asked; Continue in Browser answers it with the request to open its page, and once
     /// the page is open Done answers that the user finished there.
     @Test func browserStepAnswersContinueInBrowserThenDone() async throws {
         // Arrange
+        let activity = Activity.tracked()
         let model = UIAStageModel()
         let page = try #require(URL(string: "https://example.org/_matrix/client/v3/auth/m.login.sso/fallback/web?session=s"))
         let toOpen = UIAStageRequest(session: try UIASessionID("s"), step: .completeInBrowser(page, .fallback(.sso)), previousAttempt: .none)
         let opened = toOpen.with(browser: .opened)
 
         // Act
-        async let openAnswer = Self.ask(model, toOpen)
-        let shownToOpen = await awaitState(of: model) { $0 != .idle }
+        let openAnswer = Self.ask(model, toOpen, in: activity)
+        await activity.quiescent()
+        let shownToOpen = model.state
         model.openBrowserPage()
-        let continued = await openAnswer
-        async let doneAnswer = Self.ask(model, opened)
-        let shownOpened = await awaitState(of: model) { $0 != .idle }
+        await activity.quiescent()
+        let continued = openAnswer.answer
+        let doneAnswer = Self.ask(model, opened, in: activity)
+        await activity.quiescent()
+        let shownOpened = model.state
         model.finishBrowserStep()
-        let done = await doneAnswer
+        await activity.quiescent()
+        let done = doneAnswer.answer
 
         // Assert
         #expect(shownToOpen == .asking(toOpen))
@@ -301,4 +358,11 @@ extension Result {
         case .failure(let error): error
         }
     }
+}
+
+/// The exchange side of a stage: the answer the sheet gave it, once it gave one.
+@MainActor
+private final class UIAExchange {
+    /// The answer, absent while the exchange waits.
+    var answer: UIAAnswer?
 }

@@ -39,6 +39,9 @@ final class ScriptedRoomGateways: RoomCreating, RoomInviting, PeopleFinding, Roo
     private let script: Script
     /// What was asked, as text, in order.
     private let log = Mutex<[String]>([])
+    /// The answers given so far, counted as each scripted answer returns to the form: the form handles an answer in the
+    /// same main-actor job, so when a wait for the n-th answer returns the form shows it.
+    let answers = Arrivals()
 
     /// Gateways answering by `script`.
     init(_ script: Script = Script()) {
@@ -50,11 +53,6 @@ final class ScriptedRoomGateways: RoomCreating, RoomInviting, PeopleFinding, Roo
         log.withLock { $0 }
     }
 
-    /// Returns once `count` calls arrived.
-    func waitForCalls(_ count: Int) async {
-        await yieldUntil { asked.count >= count }
-    }
-
     /// Records the call.
     private func record(_ text: String) {
         log.withLock { $0.append(text) }
@@ -63,20 +61,26 @@ final class ScriptedRoomGateways: RoomCreating, RoomInviting, PeopleFinding, Roo
     /// Creates a room.
     func create(_ spec: CreateRoomSpec) async -> RoomCreationOutcome {
         record("create \(spec.name)")
-        return await script.create(spec)
+        let answer = await script.create(spec)
+        answers.record()
+        return answer
     }
 
     /// Invites a person.
     func invite(_ user: UserId, to room: RoomId) async -> InviteOutcome {
         record("invite \(user.rawValue)")
-        return await script.invite(user)
+        let answer = await script.invite(user)
+        answers.record()
+        return answer
     }
 
     /// Searches for people.
     func people(matching text: UserText) async throws(StoreFailure) -> PeopleSearchResult {
         let typed = text.revealForDisplay()
         record("people \(typed)")
-        guard let result = await script.people(typed) else {
+        let result = await script.people(typed)
+        answers.record()
+        guard let result else {
             throw .corruptProjection(.searchIndex)
         }
         return result
@@ -85,19 +89,25 @@ final class ScriptedRoomGateways: RoomCreating, RoomInviting, PeopleFinding, Roo
     /// Applies a setting.
     func apply(_ change: RoomSettingChange, in room: RoomId) async -> RoomSettingOutcome {
         record("apply \(change)")
-        return await script.setting(change)
+        let answer = await script.setting(change)
+        answers.record()
+        return answer
     }
 
     /// Searches the directory.
     func search(_ query: DirectoryQuery, since: String?) async -> DirectoryAnswer {
         record("search \(query.text) since \(since ?? "-")")
-        return await script.search(query, since)
+        let answer = await script.search(query, since)
+        answers.record()
+        return answer
     }
 
     /// Joins or knocks on a directory room as `action` says.
     func join(_ room: PublicRoomSummary, as action: DirectoryJoinAction, via server: ServerName?, reason: StatedReason) async -> DirectoryJoinAnswer {
         record("\(Self.word(action)) \(room.id.rawValue)\(Self.suffix(reason))")
-        return await script.enter(room.id, action)
+        let answer = await script.enter(room.id, action)
+        answers.record()
+        return answer
     }
 
     /// The word the log uses for a directory action.
@@ -120,18 +130,24 @@ final class ScriptedRoomGateways: RoomCreating, RoomInviting, PeopleFinding, Roo
     /// Loads children.
     func children(of space: RoomId, after: String?) async -> SpaceChildrenAnswer {
         record("children after \(after ?? "-")")
-        return await script.children(after)
+        let answer = await script.children(after)
+        answers.record()
+        return answer
     }
 
     /// Joins a space child.
     func join(_ child: SpaceChild) async -> JoinAnswer {
         record("join \(child.id.rawValue)")
-        return await script.join(child.id)
+        let answer = await script.join(child.id)
+        answers.record()
+        return answer
     }
 
     /// Sends a report.
     func report(_ target: ReportTarget, reason: String) async -> ReportOutcome {
         record("report \(reason)")
-        return await script.report(target, reason)
+        let answer = await script.report(target, reason)
+        answers.record()
+        return answer
     }
 }

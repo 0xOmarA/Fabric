@@ -304,15 +304,9 @@ Tests/FabricTestDriverTests/TreeWalkTests.swift:clock-now#1  # U-MISC: real cloc
 Tests/FabricTestDriverTests/TreeWalkTests.swift:clock-now#2  # U-MISC: real clock read
 Tests/FabricTestDriverTests/TreeWalkTests.swift:thread-sleep#1  # U-MISC: Thread.sleep
 Tests/FabricTestDriverTests/TreeWalkTests.swift:thread-sleep#2  # U-MISC: Thread.sleep
-Tests/FabricUITests/Attention/AttentionThroughTimelineTests.swift:system-time#1  # U-UI-WAITS: TimeSource.system
-Tests/FabricUITests/Attention/AttentionThroughTimelineTests.swift:system-time#2  # U-UI-WAITS: TimeSource.system
 Tests/FabricUITests/Budget/ComposerBudgetSupport.swift:clock-now#1  # P-LATENCY-UI: real clock read
 Tests/FabricUITests/Budget/ComposerBudgetTests.swift:clock-construction#1  # P-LATENCY-UI: real clock constructed
 Tests/FabricUITests/Budget/ComposerBudgetTests.swift:system-time#1  # P-LATENCY-UI: TimeSource.system
-Tests/FabricUITests/ListsSupport/ListsTestStore.swift:clock-now#1  # U-UI-WAITS: real clock read
-Tests/FabricUITests/Media/Support/GalleryDoubles.swift:system-time#1  # U-UI-WAITS: TimeSource.system
-Tests/FabricUITests/Media/Support/GalleryStore.swift:clock-now#1  # U-UI-WAITS: real clock read
-Tests/FabricUITests/RoomList/RoomListReorderPolicyTests.swift:clock-now#1  # U-UI-WAITS: real clock read
 Tests/FabricUITests/Timeline/TimelineBudgetTests.swift:clock-construction#1  # P-LATENCY-UI: real clock constructed
 Tests/FabricUITests/Timeline/TimelineBudgetTests.swift:clock-construction#2  # P-LATENCY-UI: real clock constructed
 Tests/FabricUITests/Timeline/TimelineBudgetTests.swift:clock-construction#3  # P-LATENCY-UI: real clock constructed

@@ -108,6 +108,14 @@ package final class LiveQuery<Definition: LiveQueryDefinition>: FrameClient {
         tasks.count
     }
 
+    /// Returns once the query owns at most `limit` tasks, re-checked as each task returns (at once when it already
+    /// does), or when the calling task is cancelled: a test that let held reads go on waits here for them to be handed
+    /// back, an event the query's own tasks report, instead of yielding until a count falls.
+    @discardableResult
+    package func untilRunning(atMost limit: Int) async -> TasksWaitEnd {
+        await tasks.untilRunning(atMost: limit)
+    }
+
     /// The store version the shown output was read at, so a caller can tell whether what is shown reflects a commit
     /// it knows of (a test waiting for the read a commit asked for, rather than for any application).
     package var shownVersion: ShownVersion {
