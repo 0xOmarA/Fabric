@@ -13,23 +13,17 @@ internal import FabricSync
 /// `pos(T)` counts the newest own event in T).
 ///
 /// ```swift
-/// let content = ReplyContent.text(reply, in: .main)        // {"msgtype": "m.text", "body": <text>}
+/// let content = ReplyContent.text(reply, in: .main)        // {"msgtype": "m.text", "body": <text>, "m.mentions": {}}
 /// ```
 package enum ReplyContent {
-    /// The `m.room.message` content of `text` sent into `thread`.
+    /// The `m.room.message` content of `text` sent into `thread`, with an empty `m.mentions`: a quick reply has no pills,
+    /// and the empty object tells receivers not to fall back to matching the body (`mentions.md` 51 to 54).
     package static func text(_ text: UserText, in thread: ReplyThread) -> JSONObject {
-        let message = [JSONObject.Member(key: "msgtype", value: "m.text"), JSONObject.Member(key: "body", value: .string(text.revealForDisplay()))]
-        switch thread {
-        case .main:
-            return JSONObject(members: message)
-        case .thread(let root, let notified):
-            let relation = JSONObject(members: [
-                JSONObject.Member(key: "rel_type", value: "m.thread"), JSONObject.Member(key: "event_id", value: .string(root.rawValue)),
-                JSONObject.Member(key: "is_falling_back", value: true),
-                JSONObject.Member(key: "m.in_reply_to", value: ["event_id": .string(notified.rawValue)]),
-            ])
-            return JSONObject(members: message + [JSONObject.Member(key: "m.relates_to", value: .object(relation))])
-        }
+        let message = JSONObject(members: [
+            JSONObject.Member(key: "msgtype", value: "m.text"), JSONObject.Member(key: "body", value: .string(text.revealForDisplay())),
+            JSONObject.Member(key: "m.mentions", value: .object(JSONObject())),
+        ])
+        return thread.relation.applied(to: message)
     }
 }
 
@@ -43,11 +37,17 @@ package enum ReplyThread: Sendable, Equatable {
     /// The thread of `root`, answering the notified event `notified`.
     case thread(root: EventId, notified: EventId)
 
+    /// The relation of the reply, from the builder composer messages use: none in the main timeline, the plain thread
+    /// form falling back to the notified event in a thread.
+    var relation: MessageRelation {
+        switch self {
+        case .main: .none
+        case .thread(let root, let notified): .thread(root: root, fallback: notified)
+        }
+    }
+
     /// The send command's timeline, where the echo renders (DC 12.2).
     var sendThread: SendThread {
-        switch self {
-        case .main: .main
-        case .thread(let root, _): .thread(root: root)
-        }
+        relation.sendThread
     }
 }
