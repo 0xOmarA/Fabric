@@ -284,4 +284,40 @@ import FabricTestScratchTesting
         #expect(try received.first?.data.decode(String.self, at: "room_id") == room.rawValue)
         #expect(try received.first?.data.decode(Bool.self, at: "decrypted") == true)
     }
+
+    /// The aiortc call peer's Matrix transport builds the nio base peer in its own process, outside the peer host,
+    /// launched as `MatrixCallPeer` launches it: `login` answers through the base peer, and the base peer's own
+    /// events leave on the call peer's output, so a background sync against an address nothing listens on comes
+    /// back as `sync_failed`.
+    @Test func callPeerOfTheMatrixTransportHostsTheNioPeerInItsOwnProcess() async throws {
+        // Arrange
+        let account = try Self.offlineAccount("caller")
+        let environment = HarnessEnvironment.current
+        let folder = try TestScratch.newFolder(named: "call-peer")
+        let script = environment.peersDirectory.appending(path: "calls/call_peer.py", directoryHint: .notDirectory)
+        let process = try ManagedProcess.launch(
+            ProcessSpec(
+                name: "call-peer", executable: environment.python,
+                arguments: [script.path(percentEncoded: false), "--transport", "matrix", "--user", account.userID.rawValue],
+                environment: ["PYTHONUNBUFFERED": "1", "PYTHONDONTWRITEBYTECODE": "1", "TMPDIR": folder.path(percentEncoded: false)],
+                logFile: folder.appending(path: "call-peer.log", directoryHint: .notDirectory), input: .commands, output: .lines))
+        let peer = JSONLinePeer(process: process)
+
+        // Act
+        let login = try await peer.send(
+            "login",
+            [
+                "homeserver": .string(Self.unroutable.absoluteString), "user_id": .string(account.userID.rawValue),
+                "device_id": .string(account.deviceID.rawValue), "access_token": .string(account.accessToken),
+            ])
+        _ = try await peer.send("start_sync", ["timeout_ms": 0])
+        let failed = try await peer.waitForEvent(named: "sync_failed")
+        _ = try await peer.send("stop_sync")
+        await peer.stop()
+
+        // Assert
+        #expect(try login.decode(String.self, at: "user_id") == account.userID.rawValue)
+        #expect(try failed.data.decode(Int.self, at: "attempt") == 1)
+        #expect(try failed.data.decode(String.self, at: "kind") == "ClientConnectorError")
+    }
 }
