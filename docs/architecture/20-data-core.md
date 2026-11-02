@@ -3460,16 +3460,20 @@ and a sync of an older value does not clobber the user's in-progress edit
 The kind deletes a succeeded row, as a cancel does, so a caller that follows
 an edit to its end cannot read the outcome from the row (CR-W12-100). The echo
 tells them apart: it is written with the intent at import and deleted only
-when the kind settles the intent, in the same transaction
-(`SharedDocumentPending.holdsEcho`), while a cancel or a dismissal deletes the
-intent alone. An edit whose row is gone with its echo still stored was
-withdrawn; one the follower saw and that is gone with its echo succeeded (a
-failure the kind settles keeps its failed row), without waiting for sync,
-which may bring the server's copy late or, from a server that computes
-`state_after` from a state older than its timeline, never. The synced copy
-showing the edit's effect (`SharedDocumentMerge.isEffectPresent`, the rule
-`verify` applies to the server's copy) also ends it, which is all that decides
-for an edit the follower never saw.
+when the kind settles the intent, in the transaction that records `verify`'s
+read-back of the effect (`SharedDocumentPending.holdsEcho`), while a cancel or
+a dismissal deletes the intent alone. An edit gone with its echo still stored
+was withdrawn; one known to have been imported (a read found it, its
+`imported_command` tombstone is stored, `IntentRecords.wasImported`, or a
+command recorded after it was imported) and gone with its echo succeeded, as a
+failure the kind settles keeps its failed row. An edit known to be imported by
+neither (its tombstone pruned by a later import pass before any read) ends
+once the server's echo arrives: the newest stored event of the document, newer
+than the one stored when the edit was recorded, shows its effect
+(`StateEchoes`, read from the stored events). The room's synced state is never
+read for this: before the edit runs it may already show the effect (an older
+copy lacking what the edit removes), and a server that computes `state_after`
+from a state older than its timeline may never take the echo into it.
 
 ### 13.3 Merge rules
 

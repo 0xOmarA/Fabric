@@ -11,12 +11,13 @@ internal import os
 /// reads the intent again, so the answer comes with the commit that made it, whichever process owns the store.
 ///
 /// A creation names the room it made (`createdRoom(of:)`). Any other command ends as the server answered it
-/// (`end(of:shownBy:)`): accepted once the store shows the command's effect or the intent is past its request
+/// (`end(of:shownBy:imports:)`): accepted once the store shows the command's effect or the intent is past its request
 /// (awaiting its observation, or kept as succeeded), failed with the server's refusal kept by its code, or withdrawn
-/// when the intent was cancelled or removed before either; an effect that sync brings after the succeeded row is gone
-/// (`CommandEffect.endWithoutRow(after:in:)`) is waited for. Neither returns while the intent waits or retries (offline,
-/// a lost answer, a parked session), so a form stays in its waiting state until the server answered and the form's own
-/// limit bounds the wait; both return when the calling task is cancelled, and the command then completes by itself.
+/// when the intent was cancelled or removed before either. A kind that deletes its succeeded row before sync brings
+/// the effect is read from what its settlement leaves (`CommandEffect.endWithoutRow(_:in:)`), once the intent is
+/// known to have been imported. Neither returns while the intent waits or retries (offline, a lost answer, a parked
+/// session), so a form stays in its waiting state until the server answered and the form's own limit bounds the wait;
+/// both return when the calling task is cancelled, and the command then completes by itself.
 ///
 /// ```swift
 /// switch await follower.end(of: IntentID(receipt.id), shownBy: OwnDeparture(room: room, user: me)) { ... }
@@ -54,11 +55,17 @@ nonisolated package struct IntentFollower: Sendable {
 
     /// How the command whose intent is `intent` ended, `effect` telling from the store that the server took it (a
     /// kind whose succeeded rows are deleted leaves no other trace); `stoppedWaiting` when the calling task is
-    /// cancelled first.
-    package func end(of intent: IntentID, shownBy effect: some CommandEffect) async -> CommandEnd {
+    /// cancelled first. `imports` says whether the caller already knows the command was imported (a command it
+    /// recorded later was), which an intent without a row otherwise shows only by a read that found it or by its
+    /// `imported_command` tombstone.
+    package func end(of intent: IntentID, shownBy effect: some CommandEffect, imports: ImportKnowledge = .read) async -> CommandEnd {
         let subscription = feed.subscribeToEveryCommit()
         var wakeups = subscription.wakeups.makeAsyncIterator()
-        var sighting = IntentSighting.notYetSeen
+        var sighting: IntentSighting =
+            switch imports {
+            case .read: .notYetSeen
+            case .known: .seen
+            }
         while !Task.isCancelled {
             switch await progress(of: intent, shownBy: effect, sighting: sighting) {
             case .ended(let end): return end
@@ -96,8 +103,8 @@ nonisolated package struct IntentFollower: Sendable {
         }
     }
 
-    /// Where the command stands in the store now; `sighting` says whether an earlier read found its intent, so an
-    /// intent gone without its effect reads as withdrawn rather than not yet imported.
+    /// Where the command stands in the store now; `sighting` says whether an earlier read found its intent (or the
+    /// caller knows it was imported), so an intent gone without its effect is told from one not yet imported.
     private func progress(of intent: IntentID, shownBy effect: some CommandEffect, sighting: IntentSighting) async -> CommandProgress {
         do {
             return try await readers.read { snapshot throws(StoreFailure) -> CommandProgress in
@@ -105,7 +112,12 @@ nonisolated package struct IntentFollower: Sendable {
                     return .ended(.accepted)
                 }
                 guard case .found(let header) = try IntentRecords.header(of: intent, in: snapshot) else {
-                    switch try effect.endWithoutRow(after: sighting, in: snapshot) {
+                    let reading: ImportReading =
+                        switch sighting {
+                        case .seen: .imported
+                        case .notYetSeen: try IntentRecords.wasImported(intent, in: snapshot) ? .imported : .notYetImported
+                        }
+                    switch try effect.endWithoutRow(reading, in: snapshot) {
                     case .settled: return .ended(.accepted)
                     case .withdrawn: return .ended(.withdrawn)
                     case .notEnded: return .running(sighting)
@@ -173,23 +185,39 @@ nonisolated package struct FailedIntentDismissal: Sendable {
 nonisolated package protocol CommandEffect: Sendable {
     /// Whether `snapshot` shows the effect.
     func holds(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Bool
-    /// What it means that `snapshot`, which does not show the effect, holds no row of the intent, after reads that
-    /// found it as `sighting` says: for an effect the kind writes in the transaction that settles the intent, a row
-    /// seen and gone was withdrawn and one never seen may still wait in the inbox; a kind that deletes its succeeded
-    /// row before sync brings the effect reads what its settlement leaves (`StateDocumentEditLanded`) or waits for the
-    /// effect (`StateWriteLanded`).
-    func endWithoutRow(after sighting: IntentSighting, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> RowlessEnd
+    /// What it means that `snapshot`, which does not show the effect, holds no row of the intent, which `reading`
+    /// says was imported or not yet: for an effect the kind writes in the transaction that settles the intent, an
+    /// imported intent gone without it was withdrawn, and one not yet imported still waits in the inbox; a kind that
+    /// deletes its succeeded row before sync brings the effect reads what its settlement leaves
+    /// (`StateDocumentEditLanded`, `StateWriteLanded`).
+    func endWithoutRow(_ reading: ImportReading, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> RowlessEnd
 }
 
 nonisolated extension CommandEffect {
-    /// Withdrawn once the row was seen: the effect is written with the settlement, so a settled intent without it was
-    /// cancelled or removed; not ended while it was never seen.
-    package func endWithoutRow(after sighting: IntentSighting, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> RowlessEnd {
-        switch sighting {
-        case .seen: .withdrawn
-        case .notYetSeen: .notEnded
+    /// Withdrawn once imported: the effect is written with the settlement, so a settled intent without it was
+    /// cancelled or removed; not ended while not yet imported.
+    package func endWithoutRow(_ reading: ImportReading, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> RowlessEnd {
+        switch reading {
+        case .imported: .withdrawn
+        case .notYetImported: .notEnded
         }
     }
+}
+
+/// Whether a command whose intent has no row was imported.
+nonisolated package enum ImportReading: Sendable, Equatable {
+    /// A read found its intent, its `imported_command` tombstone is stored, or the caller knows it was imported.
+    case imported
+    /// Nothing shows it: it may still wait in the inbox (or its tombstone was pruned by a later import pass).
+    case notYetImported
+}
+
+/// What the caller of `IntentFollower.end(of:shownBy:imports:)` knows of a command's import.
+nonisolated package enum ImportKnowledge: Sendable, Equatable {
+    /// Nothing: the store's reads tell.
+    case read
+    /// It was imported: the owner imports commands in the order they were recorded, and one recorded after it was.
+    case known
 }
 
 /// What a command whose intent has no row, and whose effect the store does not show, ended as.
@@ -198,7 +226,7 @@ nonisolated package enum RowlessEnd: Sendable, Equatable {
     case settled
     /// It was cancelled or removed before the server took it.
     case withdrawn
-    /// Not yet: the command may still wait in the inbox, or its kind settled it unseen and the effect is still to come.
+    /// Not yet: the command may still wait in the inbox.
     case notEnded
 }
 
@@ -305,14 +333,14 @@ nonisolated private enum CommandProgress: Sendable {
 }
 
 /// Whether a read found the command's intent.
-nonisolated package enum IntentSighting: Sendable {
+nonisolated private enum IntentSighting: Sendable {
     /// An earlier read found the intent row.
     case seen
     /// No read found it yet: the command may still wait in the inbox.
     case notYetSeen
 
     /// This sighting after a read that found `other`.
-    fileprivate func merged(with other: IntentSighting) -> IntentSighting {
+    func merged(with other: IntentSighting) -> IntentSighting {
         switch (self, other) {
         case (.seen, _), (_, .seen): .seen
         case (.notYetSeen, .notYetSeen): .notYetSeen

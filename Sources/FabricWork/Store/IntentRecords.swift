@@ -14,6 +14,13 @@ package enum IntentRecords {
         IntentLookup(try snapshot.query(IntentRecordQuery.byID, id.bytes).first?.header)
     }
 
+    /// Whether the command whose intent is `id` was imported, by its `imported_command` tombstone (backbone 4.2): the
+    /// evidence the engine's own waits read for an intent without a row, since a succeeded row may be deleted in its
+    /// recording transaction. The tombstone stays until the next import pass after the one that imported the command.
+    package static func wasImported(_ id: IntentID, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Bool {
+        try (snapshot.query(TombstonePresenceQuery.count, id.bytes).first ?? 0) > 0
+    }
+
     /// The source of an intent in a snapshot, readable whatever the row's payload version.
     package static func source(of id: IntentID, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
         -> IntentLookup<IntentSource>

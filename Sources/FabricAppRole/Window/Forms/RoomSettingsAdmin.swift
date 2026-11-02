@@ -14,9 +14,9 @@ internal import os
 /// in FabricSync whether the change is allowed, and records it as commands of the account on their lanes, so a change
 /// made offline is sent later (DC 12.1, 13). Nothing here waits for the server; `follow(_:)` answers once the server
 /// took or refused what was queued, a refusal keeping its code (`M_BAD_ALIAS` reads as `.connection(.refused(.badAlias))`).
-/// A shared-document edit and a `sync.setState` write delete their succeeded rows, so each is followed by what the store
-/// then shows (`StateDocumentEditLanded`, `StateWriteLanded`), never by the row alone, which would read a success as a
-/// withdrawal.
+/// A shared-document edit and a `sync.setState` write delete their succeeded rows, so each is followed by what its
+/// settlement leaves (`StateDocumentEditLanded`, `StateWriteLanded`), never by the row alone, which would read a success
+/// as a withdrawal.
 ///
 /// ```swift
 /// if case .queued(let change) = await admin.roomSettings.setLevel(.user(bob), to: try PowerLevel(50), in: room) {
@@ -37,24 +37,31 @@ nonisolated package struct RoomSettingsAdmin: Sendable {
     /// The request coordinator, which asks a policy server's well-known.
     let sender: any RequestSender
 
-    /// How the change queued as `change` ended: each of its commands followed in the order they were recorded, the
-    /// first that did not end accepted deciding; accepted once the server took every one.
+    /// How the change queued as `change` ended: accepted once the server took every one of its commands, otherwise the
+    /// end of the first, in the order they were recorded, that did not end accepted. The command recorded last is
+    /// followed first; once it ended it was imported, so every command recorded before it was too (the owner imports in
+    /// recording order), and an earlier command already gone from the store is read by what its settlement left even if
+    /// no read ever found it.
     package func follow(_ change: QueuedAdminChange) async -> CommandEnd {
-        for command in change.commands {
-            let end: CommandEnd
-            switch command.landing {
-            case .intentState:
-                end = await follower.end(of: command.intent, shownBy: IntentStateOnly())
-            case .stateDocument(let edit):
-                end = await follower.end(of: command.intent, shownBy: StateDocumentEditLanded(edit: edit, intent: command.intent, user: user))
-            case .stateWrite(let write):
-                end = await follower.end(of: command.intent, shownBy: StateWriteLanded(write: write, user: user))
-            }
-            guard end == .accepted else {
-                return end
-            }
+        let last = await end(of: change.last, imports: .read)
+        var ends: [CommandEnd] = []
+        for command in change.earlier {
+            ends.append(await end(of: command, imports: .known))
         }
-        return .accepted
+        return (ends + [last]).first { $0 != .accepted } ?? .accepted
+    }
+
+    /// How `command` ended, read as its landing says.
+    private func end(of command: QueuedAdminCommand, imports: ImportKnowledge) async -> CommandEnd {
+        switch command.landing {
+        case .intentState:
+            await follower.end(of: command.intent, shownBy: IntentStateOnly(), imports: imports)
+        case .stateDocument(let edit, let baseline):
+            await follower.end(
+                of: command.intent, shownBy: StateDocumentEditLanded(edit: edit, intent: command.intent, baseline: baseline), imports: imports)
+        case .stateWrite(let write, let baseline):
+            await follower.end(of: command.intent, shownBy: StateWriteLanded(write: write, baseline: baseline), imports: imports)
+        }
     }
 
     // MARK: Permissions
@@ -233,7 +240,7 @@ nonisolated package struct RoomSettingsAdmin: Sendable {
         }
         do {
             let designation = try PolicyServerDiscovery.designation(of: offer, in: room)
-            return await submit(designation, lane: .serial(.room(room)), landing: .stateWrite(designation))
+            return await submit(designation, lane: .serial(.room(room)), landing: .stateWrite(designation, baseline: await baseline(of: designation)))
         } catch {
             return .failed(.storage)
         }
@@ -244,7 +251,7 @@ nonisolated package struct RoomSettingsAdmin: Sendable {
     package func removePolicyServer(in room: RoomId) async -> AdminEditOutcome {
         do {
             let command = SetStateCommand(room: room, eventType: try EventType("m.room.policy"), stateKey: StateKey(""), content: JSONObject())
-            return await submit(command, lane: .serial(.room(room)), landing: .stateWrite(command))
+            return await submit(command, lane: .serial(.room(room)), landing: .stateWrite(command, baseline: await baseline(of: command)))
         } catch {
             return .failed(.storage)
         }
@@ -268,9 +275,35 @@ nonisolated package struct RoomSettingsAdmin: Sendable {
     private func submit(_ edit: SharedDocumentEdit) async -> AdminEditOutcome {
         do {
             let keyed = try KeyedDocumentEdit(edit)
-            return await submit(EditSharedDocumentCommand(keyed), lane: keyed.lane, landing: .stateDocument(keyed))
+            return await submit(EditSharedDocumentCommand(keyed), lane: keyed.lane, landing: .stateDocument(keyed, baseline: await baseline(of: keyed)))
         } catch {
             return .failed(.storage)
+        }
+    }
+
+    /// The newest stored event of `edit`'s state document before the edit is recorded, which its echo must be newer than;
+    /// nil when the store holds none, or for a document that is not room state.
+    private func baseline(of edit: KeyedDocumentEdit) async -> Int64? {
+        guard case .state(let room, let type, let stateKey) = edit.key else {
+            return nil
+        }
+        return await newestEvent(type.rawValue, stateKey: stateKey.rawValue, of: room)
+    }
+
+    /// The newest stored event of `write`'s state key before the write is recorded, which its echo must be newer than.
+    private func baseline(of write: SetStateCommand) async -> Int64? {
+        await newestEvent(write.eventType.rawValue, stateKey: write.stateKey.rawValue, of: write.room)
+    }
+
+    /// The newest stored event of `type` and `stateKey` in `room`; nil when there is none or the store cannot be read,
+    /// in which case any later event counts as the echo.
+    private func newestEvent(_ type: String, stateKey: String, of room: RoomId) async -> Int64? {
+        do {
+            return try await readers.read { snapshot throws(StoreFailure) in try StateEchoes.newest(type, stateKey: stateKey, of: room, in: snapshot)?.event }
+                .value
+        } catch {
+            Log.ui.error("a room setting's stored state could not be read: \(String(describing: error), privacy: .public)")
+            return nil
         }
     }
 
@@ -375,10 +408,20 @@ nonisolated package struct QueuedAdminChange: Sendable, Equatable {
         [first] + rest
     }
 
+    /// The command recorded last.
+    var last: QueuedAdminCommand {
+        rest.last ?? first
+    }
+
+    /// The commands recorded before the last, in order.
+    var earlier: [QueuedAdminCommand] {
+        Array(commands.dropLast())
+    }
+
     /// The intent of the command recorded last, the one a caller names the change by: the owner imports commands in
     /// the order they were recorded, so once it is in the store every earlier command of the change is too.
     package var intent: IntentID {
-        (rest.last ?? first).intent
+        last.intent
     }
 
     /// This change followed by `next`'s commands.
@@ -399,85 +442,84 @@ nonisolated struct QueuedAdminCommand: Sendable, Equatable {
 nonisolated enum CommandLanding: Sendable, Equatable {
     /// The intent itself: `sync.roomAdmin` keeps its succeeded rows.
     case intentState
-    /// The edit's effect in the synced copy of its state document (`sync.editSharedDocument` deletes its succeeded rows).
-    case stateDocument(KeyedDocumentEdit)
-    /// The written content at the write's state key (`sync.setState` deletes its succeeded rows).
-    case stateWrite(SetStateCommand)
+    /// A `sync.editSharedDocument` edit's settlement, which deletes its row with its echo, or its document's echo
+    /// newer than the stored event `baseline` (`StateDocumentEditLanded`).
+    case stateDocument(KeyedDocumentEdit, baseline: Int64?)
+    /// A `sync.setState` write's settlement, which deletes its row, or its key's echo newer than `baseline`
+    /// (`StateWriteLanded`).
+    case stateWrite(SetStateCommand, baseline: Int64?)
 }
 
-/// A shared-document edit of a room's state, as the store shows it once the server took it: the synced copy of its
-/// document has the edit's effect (`SharedDocumentMerge.isEffectPresent`, the rule the kind's own `verify` applies to
-/// the server's copy), or the kind settled it. The succeeded row is deleted in the transaction that settles it, with
-/// its echo and before sync brings the server's copy, so an intent a read found and that is gone with its echo
-/// (`SharedDocumentPending.holdsEcho`) succeeded, while one gone with its echo still stored was cancelled or removed. A
-/// cancelled edit whose echo a later edit of the same document already pruned reads as settled. Room Settings edits
-/// only state documents; any other document is never shown here.
+/// A shared-document edit as the store shows it once the server took it (DC 13.2). Its settlement: the kind deletes the
+/// succeeded row, and with it the edit's echo (`SharedDocumentPending.holdsEcho`), in the transaction that records the
+/// `verify` step's read-back of the effect from the server, while a cancel or a dismissal deletes the intent alone; so
+/// an edit known to have been imported and gone with its echo succeeded (a failure keeps its failed row), and one gone
+/// with its echo still stored was withdrawn. Or its document's echo: the newest stored event of the document, newer
+/// than the one stored before the edit was recorded (`baseline`), shows the edit's effect, read from the stored events
+/// (`StateEchoes`), never from the room's state, which may be older than the edit and already show a removal's effect,
+/// or never take the echo from a server that computes `state_after` from a state older than its timeline. The echo
+/// decides for an edit no read found and whose import left no tombstone. A cancelled edit whose echo a later edit of
+/// the same document already pruned reads as settled. Room Settings edits only state documents; any other document has
+/// no echo here.
 nonisolated struct StateDocumentEditLanded: CommandEffect {
     /// The edit.
     let edit: KeyedDocumentEdit
-    /// Its intent, whose echo tells a settlement from a withdrawal.
+    /// Its intent, whose echo row tells a settlement from a withdrawal.
     let intent: IntentID
-    /// The account's user, whose store is read.
-    let user: UserId
+    /// The newest stored event of the document when the edit was recorded; nil when there was none.
+    let baseline: Int64?
 
-    /// Whether the synced copy of the edit's state document shows its effect.
+    /// Whether a stored event of the document newer than `baseline` shows the edit's effect.
     func holds(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Bool {
-        guard case .state(let room, let type, let stateKey) = edit.key else {
+        guard case .state(let room, let type, let stateKey) = edit.key,
+            let echo = try StateEchoes.newest(type.rawValue, stateKey: stateKey.rawValue, of: room, in: snapshot), echo.event > (baseline ?? 0)
+        else {
             return false
         }
-        let latest: LatestDocument
-        switch try RoomFacts(account: user).state(type.rawValue, stateKey: stateKey.rawValue, of: room, in: snapshot) {
-        case .content(let view):
-            guard let object = try? JSONObject(json: view) else {
-                return false
-            }
-            latest = .present(object)
-        case .absent(.confirmed):
-            latest = .absent
-        case .absent(.unknown):
-            return false
-        }
-        return SharedDocumentMerge.isEffectPresent(edit, in: latest)
+        return SharedDocumentMerge.isEffectPresent(edit, in: .present(echo.content))
     }
 
-    /// Withdrawn while the edit's echo is still stored (written with the intent at its import, so this holds whether
-    /// or not a read found the row). Gone with its echo after a read found the row, the kind settled it, and only a
-    /// success leaves no failed row: settled, without waiting for sync's echo, which a server can deliver late or, in
-    /// a `state_after` it computed from a state older than its timeline, never. Never found and gone with its echo, it
-    /// may still wait in the inbox: not ended, and the synced effect decides.
-    func endWithoutRow(after sighting: IntentSighting, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> RowlessEnd {
+    /// Withdrawn while the edit's echo row is still stored (written with the intent at its import, so this holds however
+    /// its import is known); settled once imported and gone with its echo row; not ended while not known to be imported.
+    func endWithoutRow(_ reading: ImportReading, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> RowlessEnd {
         if try SharedDocumentPending.holdsEcho(of: intent, in: snapshot) {
             return .withdrawn
         }
-        switch sighting {
-        case .seen: return .settled
-        case .notYetSeen: return .notEnded
+        switch reading {
+        case .imported: return .settled
+        case .notYetImported: return .notEnded
         }
     }
 }
 
-/// A `sync.setState` write as the store shows it once the server took it: the write's state key holds the written
-/// content, member for member in any order. The kind deletes its succeeded row, also after a read-back that confirmed
-/// the write before sync brought it, so a gone intent awaits the effect; a write cancelled before it was sent waits
-/// until the caller stops.
+/// A `sync.setState` write as the store shows it once the server took it: the row stays awaiting its observation once
+/// the server took the `PUT` (which the follower reads as accepted), and the kind deletes it once the store or a
+/// read-back shows the event, so an imported write gone from the store succeeded (Room Settings offers no cancel of a
+/// policy-server write, and a write is cancellable only before its request leaves). Or its echo: the newest stored
+/// event of its key, newer than the one stored before the write was recorded (`baseline`), holds the written content,
+/// member for member in any order, read from the stored events as `StateDocumentEditLanded` reads its document's.
 nonisolated struct StateWriteLanded: CommandEffect {
     /// The write.
     let write: SetStateCommand
-    /// The account's user, whose store is read.
-    let user: UserId
+    /// The newest stored event of the write's key when it was recorded; nil when there was none.
+    let baseline: Int64?
 
-    /// Whether the write's state key holds its content.
+    /// Whether a stored event of the write's key newer than `baseline` holds its content.
     func holds(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Bool {
-        let reading = try RoomFacts(account: user).state(write.eventType.rawValue, stateKey: write.stateKey.rawValue, of: write.room, in: snapshot)
-        guard case .content(let view) = reading, let stored = try? JSONObject(json: view) else {
+        guard let echo = try StateEchoes.newest(write.eventType.rawValue, stateKey: write.stateKey.rawValue, of: write.room, in: snapshot),
+            echo.event > (baseline ?? 0)
+        else {
             return false
         }
-        return Self.same(.object(stored), .object(write.content))
+        return Self.same(.object(echo.content), .object(write.content))
     }
 
-    /// Not ended: no store trace tells a settled write from a cancelled one, so the effect is waited for.
-    func endWithoutRow(after sighting: IntentSighting, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> RowlessEnd {
-        .notEnded
+    /// Settled once imported, not ended before.
+    func endWithoutRow(_ reading: ImportReading, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> RowlessEnd {
+        switch reading {
+        case .imported: .settled
+        case .notYetImported: .notEnded
+        }
     }
 
     /// Whether `left` and `right` are the same JSON, object members compared by key whatever their order.
