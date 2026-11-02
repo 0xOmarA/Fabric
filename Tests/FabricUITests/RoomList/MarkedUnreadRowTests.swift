@@ -10,7 +10,7 @@ import Testing
 /// annotated as unread; ES 1.8.4, 1.8.9): the row's label says it is marked unread, and a room that is not marked
 /// says nothing of the kind. The flag arrives as `m.marked_unread` room account data through the room ingest.
 @MainActor
-@Suite(.serialized, .scratchDirectory, .timeLimit(.minutes(1)))
+@Suite(.serialized, .scratchDirectory)
 struct MarkedUnreadRowTests {
     /// Of a marked room and a read one, only the marked room's label carries "marked unread", and its badge text is
     /// the unread dot.

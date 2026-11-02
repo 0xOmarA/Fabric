@@ -40,15 +40,18 @@ nonisolated package struct AdminModeration: Sendable {
         self.operations = operations
     }
 
-    /// The adapter of one account: its owner's operations, and reads and policy over its stored server facts.
+    /// The adapter of one account: its owner's operations, which open a browser step's page through `opener`, and reads
+    /// and policy over its stored server facts.
     package static func composed(
-        owner: OwnerAccess, readers: ReaderPool, feed: ChangeFeed, sender: any RequestSender, account: AccountKey, access: AccountAccess, user: UserId, homeserver: HomeserverURL
+        owner: OwnerAccess, readers: ReaderPool, feed: ChangeFeed, sender: any RequestSender, account: AccountKey, access: AccountAccess, user: UserId, homeserver: HomeserverURL,
+        opener: any BrowserPageOpener
     ) -> AdminModeration {
         let facts = StoredPolicyFacts(readers: readers, access: access)
         return AdminModeration(
             user: user, permissions: ServerAccountPermissions(stored: facts, sender: sender, scope: .account(account)),
             reads: AccountReads(context: OperationContext(sender: sender, account: account, user: user, homeserver: homeserver, facts: facts)),
-            operations: OwnerOperations(owner: owner, readers: readers, feed: feed, context: UIAContext(homeserver: homeserver, user: .user(user.rawValue))))
+            operations: OwnerOperations(
+                owner: owner, readers: readers, feed: feed, context: UIAContext(homeserver: homeserver, user: .user(user.rawValue)), opener: opener))
     }
 
     /// Which administration actions are offered for `target`, or why none is.
@@ -223,6 +226,7 @@ nonisolated package enum AdminActionOutcome: Sendable, Equatable {
         case .ended(.failed(.notPermittedByServer)): self = .notPermittedByServer
         case .ended(.failed(let reason)): self = .failed(AdminFailure(reason))
         case .ended(.cancelled), .interrupted: self = .failed(.connection(.cancelled))
+        case .ended(.authenticationUnavailable(let impasse)): self = .failed(.connection(.authenticationUnavailable(impasse)))
         case .ended(.parked(.accountRestricted)): self = .failed(.connection(.accountRestricted(nil)))
         case .ended(.parked): self = .failed(.connection(.sessionNeedsAttention))
         case .notOwned, .storeUnreadable: self = .failed(.connection(.internalFault))

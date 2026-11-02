@@ -47,7 +47,8 @@ final class RuntimeUnit: Sendable {
     /// reads its account set as `accountSet` says, and whose
     /// homeserver answers the server facts reads as `serverFacts` says and a guest's upgrade as `upgrade` says; requests
     /// go to `sender` instead when one is given. Its data root and Keychain are new unless `root` and `keychain` name the
-    /// ones an earlier process of the same Mac left.
+    /// ones an earlier process of the same Mac left. The custodian's Keychain deadlines and the authorization monitor run
+    /// on the runtime's two clocks: manual clocks nothing advances make every Keychain answer beat its deadline.
     static func make(
         role: RuntimeRole = .app, presenting: UnitPresenter = .counting, time: TimeSource = ManualTimeSource().timeSource,
         activity: any ActivityAssertions = NoActivityAssertions(),
