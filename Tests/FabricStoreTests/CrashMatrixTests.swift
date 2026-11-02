@@ -28,16 +28,28 @@ struct CrashMatrixTests {
             "store.beforeCommit#1", "store.afterCommit#1", "probe.afterWrite(1)#1",
             "store.beforeCommit#2", "store.afterCommit#2", "probe.afterWrite(2)#2",
         ])
-        #expect(report.cases.map(\.description) == [
-            "uninterrupted",
-            "killed at lease.afterBump#1", "killed at lease.afterBump#1, then in recovery at lease.afterBump#1",
-            "killed at store.beforeCommit#1", "killed at store.beforeCommit#1, then in recovery at store.beforeCommit#1",
-            "killed at store.afterCommit#1", "killed at store.afterCommit#1, then in recovery at store.afterCommit#1",
-            "killed at probe.afterWrite(1)#1",
-            "killed at store.beforeCommit#2", "killed at store.beforeCommit#2, then in recovery at store.beforeCommit#1",
-            "killed at store.afterCommit#2",
-            "killed at probe.afterWrite(2)#2",
-        ])
+        #expect(report.cases.map(\.description) == Self.resumingCases)
+    }
+
+    /// With its state under the root, the same scenario gets the same boundaries and the same cases, killed once and
+    /// twice, from two runs of the operation: the second images the root at every boundary instead of a run killed at
+    /// each, and boundaries with nothing written between them share one image and one successor. Nine recoveries: the
+    /// uninterrupted one; one per distinct image (the bump, before the first commit, after it until the second, after
+    /// the second); and one per distinct image those successors took at their first boundary of the same names (the
+    /// bump, before the first commit, before and after the one commit the successor of the first commit makes). The
+    /// killing matrix needs twenty and fourteen killed operations.
+    @Test func imagedMatrixJudgesTheKillingMatrixsCasesFromTwoOperationRuns() async throws {
+        // Arrange
+        let scenario = ProbeWrites(labels: ["a", "b"], recovery: .writesWhatIsMissing, surviving: .underTheRoot)
+
+        // Act
+        let report = try await CrashMatrix.run(scenario: scenario) { _, labels in Self.exactlyOnce(["a", "b"], labels) }
+
+        // Assert
+        #expect(report.findings.map(\.description) == [])
+        #expect(report.cases.map(\.description) == Self.resumingCases)
+        #expect(scenario.operationRuns == 2)
+        #expect(scenario.recoveries == 9)
     }
 
     /// A recovery that writes every label again duplicates whatever the operation committed: the oracle's violation
@@ -56,14 +68,27 @@ struct CrashMatrixTests {
             }
             return step.description
         }
-        #expect(violated == [
-            "uninterrupted",
-            "killed at store.afterCommit#1", "killed at store.afterCommit#1, then in recovery at store.afterCommit#1",
-            "killed at probe.afterWrite(1)#1",
-            "killed at store.beforeCommit#2", "killed at store.beforeCommit#2, then in recovery at store.beforeCommit#1",
-            "killed at store.afterCommit#2", "killed at store.afterCommit#2, then in recovery at store.afterCommit#1",
-            "killed at probe.afterWrite(2)#2",
-        ])
+        #expect(violated == Self.repeatingViolations)
+        #expect(report.findings.count == violated.count)
+    }
+
+    /// The imaged matrix finds the same violations as the killing one: each image holds what a kill at its boundary
+    /// leaves, so the cases whose operation committed something before the boundary are exactly the violated ones.
+    @Test func imagedMatrixReportsTheViolationsOfTheCasesThatCommittedBeforeTheirBoundary() async throws {
+        // Arrange
+        let scenario = ProbeWrites(labels: ["a", "b"], recovery: .writesEverythingAgain, surviving: .underTheRoot)
+
+        // Act
+        let report = try await CrashMatrix.run(scenario: scenario) { _, labels in Self.exactlyOnce(["a", "b"], labels) }
+
+        // Assert
+        let violated = report.findings.compactMap { finding -> String? in
+            guard case .oracleViolated(let step, _) = finding else {
+                return nil
+            }
+            return step.description
+        }
+        #expect(violated == Self.repeatingViolations)
         #expect(report.findings.count == violated.count)
     }
 
@@ -140,6 +165,28 @@ struct CrashMatrixTests {
         #expect(report.findings.count == steps.count)
     }
 
+    /// The cases of two probe writes with a resuming recovery, in the order the matrix judges them.
+    private static let resumingCases = [
+        "uninterrupted",
+        "killed at lease.afterBump#1", "killed at lease.afterBump#1, then in recovery at lease.afterBump#1",
+        "killed at store.beforeCommit#1", "killed at store.beforeCommit#1, then in recovery at store.beforeCommit#1",
+        "killed at store.afterCommit#1", "killed at store.afterCommit#1, then in recovery at store.afterCommit#1",
+        "killed at probe.afterWrite(1)#1",
+        "killed at store.beforeCommit#2", "killed at store.beforeCommit#2, then in recovery at store.beforeCommit#1",
+        "killed at store.afterCommit#2",
+        "killed at probe.afterWrite(2)#2",
+    ]
+
+    /// The cases a recovery that writes every label again violates: every one whose operation committed a label.
+    private static let repeatingViolations = [
+        "uninterrupted",
+        "killed at store.afterCommit#1", "killed at store.afterCommit#1, then in recovery at store.afterCommit#1",
+        "killed at probe.afterWrite(1)#1",
+        "killed at store.beforeCommit#2", "killed at store.beforeCommit#2, then in recovery at store.beforeCommit#1",
+        "killed at store.afterCommit#2", "killed at store.afterCommit#2, then in recovery at store.afterCommit#1",
+        "killed at probe.afterWrite(2)#2",
+    ]
+
     /// The oracle of the probe scenarios: every expected label exactly once, nothing else.
     private static func exactlyOnce(_ expected: [String], _ labels: [String]) -> [String] {
         labels.sorted() == expected.sorted() ? [] : ["labels \(labels), expected each of \(expected) once"]
@@ -157,15 +204,33 @@ private struct ProbeWrites: CrashScenario {
     let extraLabelOnRun: Int?
     /// The last operation run that writes the last label; later runs leave it out. Every run by default.
     let lastLabelUntilRun: Int?
+    /// Where the scenario says its surviving state lies (the store alone, so `underTheRoot` is true of it).
+    let survivingState: CrashSurvivingState
     /// Operation runs so far.
     private let runs = RunCounter()
+    /// Recoveries so far.
+    private let recovered = RunCounter()
 
     /// A scenario writing `labels` and recovering by `recovery`.
-    init(labels: [String], recovery: ProbeRecovery, extraLabelOnRun: Int? = nil, lastLabelUntilRun: Int? = nil) {
+    init(
+        labels: [String], recovery: ProbeRecovery, extraLabelOnRun: Int? = nil, lastLabelUntilRun: Int? = nil,
+        surviving: CrashSurvivingState = .outsideTheRoot
+    ) {
         self.labels = labels
         self.recovery = recovery
         self.extraLabelOnRun = extraLabelOnRun
         self.lastLabelUntilRun = lastLabelUntilRun
+        survivingState = surviving
+    }
+
+    /// How many times the matrix ran the operation.
+    var operationRuns: Int {
+        runs.count
+    }
+
+    /// How many times the matrix ran the recovery.
+    var recoveries: Int {
+        recovered.count
     }
 
     /// The probe points are declared.
@@ -199,6 +264,7 @@ private struct ProbeWrites: CrashScenario {
 
     /// Writes the missing labels (or every label again) and reports the labels stored.
     func recover(_ process: CrashProcess) async throws -> [String] {
+        _ = recovered.next()
         let fixture = try StoreFixture(rootURL: process.incarnation.root, creation: .useExisting)
         let writer = try await fixture.writer(checkpoints: .manual)
         process.onEnd { await writer.release() }
@@ -210,14 +276,19 @@ private struct ProbeWrites: CrashScenario {
     }
 }
 
-/// Counts the operation runs of a scenario, which the matrix calls one after another.
+/// Counts the runs of one step of a scenario (its operation or its recovery), which the matrix calls one after another.
 private final class RunCounter: Sendable {
     /// Runs so far.
-    private let count = Mutex(0)
+    private let runs = Mutex(0)
+
+    /// The runs so far.
+    var count: Int {
+        runs.withLock { $0 }
+    }
 
     /// The number of the run starting now, counting from 1.
     func next() -> Int {
-        count.withLock { count in
+        runs.withLock { count in
             count += 1
             return count
         }
