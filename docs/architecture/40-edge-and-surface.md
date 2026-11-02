@@ -2779,7 +2779,12 @@ package enum CallMediaFailure: Error, Sendable, Equatable {
   `recvonly` into `inactive` through `TransceiverDirectionIsland.swift` (BB 1.6:
   `setDirection:error:` is the only setter and takes an out-pointer); resume
   restores both, so each track keeps its `isEnabled` (mute). A sender removed
-  while held is forgotten, so resume never sends a removed stream again.
+  while held (`MediaSession.removeSender`) has no track for WebRTC's
+  `removeTrack` to drop, which then changes nothing, so its held record is
+  rewritten instead: no track, the direction without sending (`sendrecv` to
+  `recvonly`), and the transceiver takes that direction's held form. Resume
+  never sends a removed stream again and leaves its section receive-only, as a
+  removal outside a hold does.
   `rollback` sets a rollback description while the session has a local offer.
 - Remote streams (A104, CR-W14-36): `RemoteRouting` decides from the
   applied remote description's sections (`RemoteSections`: each section's
@@ -4554,7 +4559,7 @@ that peer (any but `status`) starts the next sync.
 | Peer | Process | Built from | Commands (ES-owned modules; other owners add `ext_<owner>_*.py`) |
 |------|---------|-----------|------------------------------------------------------------------|
 | nio | `Tests/Peers/nio/peer.py`, hosted by `Tests/Peers/nio/peer_host.py` | matrix-nio 0.26 (vodozemac crypto) | login (users registered by the harness with raw UIA, because nio's `register_with_token` fails on tuwunel), `sync_once` followed by key upload, query and claim (nio's plain sync does none of them), create and join rooms, send text, HTML, encrypted and plain media (with info fields, including the malformed corpus of C93), reactions, edits, redactions, replies with and without legacy fallbacks, display-name changes, `m.call.*` events with arbitrary content (version variants), raw events from a corpus file |
-| aiortc call peer | `Tests/Peers/calls/call_peer.py` | aiortc 1.15 + matrix-nio | a complete independent 1:1 caller and callee: signalling through nio (`m.call.invite`, `answer`, `candidates`, `select_answer`, `reject`, `hangup`, `negotiate`), media through aiortc (440 Hz tone, video frames carrying a frame counter), `expect_video_frames(n)` decoding the counter, `stats`, `glare_invite(at:)` |
+| aiortc call peer | `Tests/Peers/calls/call_peer.py` | aiortc 1.15 + matrix-nio | a complete independent 1:1 caller and callee: signalling through nio (`m.call.invite`, `answer`, `candidates`, `select_answer`, `reject`, `hangup`, `negotiate`), media through aiortc (440 Hz tone, video frames carrying a frame counter), `expect_video_frames(n)` decoding the counter, `stats`, `glare_invite(at:)`; renegotiation (CR-W14-50): received negotiate offers answered unless expired, `negotiate` sending its own offer (hold `direction`, `add_video`, ICE restart) only in calls it placed (aiortc's later offers keep its own first offer's RTP header extension IDs, so in a call it answered they would reassign Fabric's, which WebRTC refuses), `state` reporting `negotiations_answered` and `remote_directions`, and `configure(describe_streams:)` adding `sdp_stream_metadata` for its `a=msid` streams |
 | vodozemac oracle | `Tests/Peers/vodozemac/oracle.py` | vodozemac 0.10, pycryptodome | EI-owned; ES uses `attachment_encrypt` and `attachment_decrypt` (AES-CTR plus SHA-256 per spec) for the encrypted-media checks |
 
 #### 1.13.3 Fault proxy
@@ -5202,7 +5207,7 @@ from the specification (weaker oracle).
 | Sign-in, refresh, soft logout, UIA | tuwunel (password, short-lived tokens, strict reuse grace, UIA stages, native OAuth, device grant, SSO through a second instance); nio | tuwunel accepts or rejects each step; nio confirms the device ID and identity keys are unchanged after re-authentication | integration, system |
 | Media fetch, cache, decoding | tuwunel (authenticated media only, thumbnails, previews with `FixtureHTTP`), nio (plain and encrypted attachments) | Authenticated endpoints only; thumbnails at bucket sizes; nio-encrypted attachments decrypt and hash-verify; ImageIO decodes generated corpora | integration, interop, unit |
 | Media sending | tuwunel, nio, vodozemac oracle | nio downloads, decrypts and hashes Fabric's encrypted uploads; vodozemac oracle `attachment_decrypt` cross-checks; exactly one event after kills | interop |
-| Call signalling | nio (raw `m.call.*`, version variants), aiortc call peer | Spec-conformant events accepted by an independent caller and callee; glare converges; rejects and hangups end the other side | interop, system |
+| Call signalling | nio (raw `m.call.*`, version variants), aiortc call peer | Spec-conformant events accepted by an independent caller and callee; glare converges; rejects and hangups end the other side; Fabric's hold, upgrade and share reach aiortc as the directions it applied and answered, aiortc's hold and upgrade are honoured and answered, and an expired negotiation is ignored and undone (`AiortcNegotiationCallsTests`, event-driven `NegotiationRig`, call timers on a manual clock) | interop, calls, system |
 | Call media | aiortc call peer | Two-way video with frame counters decoded on both sides, aiortc's tone received with audio level above zero, `recvOnly` answers (E7) | calls |
 | Ring decisions | tuwunel, nio, PN's `RecordingPresenter` | Rings, withdrawals and missed-call replacements exactly as committed state implies | system |
 | Rich text in | nio (sends the HTML corpus as real events) | Wire round trip; rendering goldens are spec-derived (weaker, 4.2) | integration, unit |
