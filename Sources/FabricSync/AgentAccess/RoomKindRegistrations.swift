@@ -1,4 +1,5 @@
 package import FabricCore
+internal import FabricE2EE
 package import FabricJSON
 package import FabricStore
 package import FabricWork
@@ -10,7 +11,7 @@ package import FabricWork
 /// | Kind | Classes | Succeeds when | Own failure reasons |
 /// |------|---------|---------------|---------------------|
 /// | `sync.sendRoomEvent` | `converse` | the outgoing row reaches `sent(event)`, or `event_txn` names the placed event; cancelled with `sync.cancelOutgoing` | `not_permitted` (403) |
-/// | `sync.membership` | own values `membership`; values that target another person `moderation` | the store shows the target's (or the user's own) membership the change leads to; the intent succeeds only once it does | `not_permitted` (403), `person_not_in_conversation` (a 403 kick of someone the store does not show in the room) |
+/// | `sync.membership` | own values `membership`; values that target another person `moderation` | the store shows the target's (or the user's own) membership the change leads to; the intent succeeds only once it does; its success names the room, the person (the user for an own value) and that membership, `leave` for `forget` | `not_permitted` (403), `person_not_in_conversation` (a 403 kick of someone the store does not show in the room) |
 /// | `sync.setState` | `m.room.name`, `m.room.topic`, `m.room.avatar` `roomSettings`; every other type `moderation` | the room's state at the key holds the event the server returned | `not_permitted` (403) |
 /// | `sync.markRead` | `converse` | the marker is stored and, for a member, its publishing intent (the command's ID) succeeded | none |
 /// | `sync.openDM` | `converse` | its kept intent names the created room (`RoomCreations`) | `not_permitted` (403) |
@@ -78,28 +79,37 @@ package struct RoomSuccess: KindSuccess {
     }
 }
 
-/// A membership change that holds: the room, whose membership changed, and to what.
+/// A membership change that holds (agent access 6.3): the room, whose membership changed, and the spec's
+/// `m.room.member` value it leads to. An own value names the account's own user, read from the store; a targeted value
+/// its target. `forget` leads to `leave`, the membership a forgotten room keeps.
 package struct MembershipSuccess: KindSuccess {
     /// The room.
     package let room: RoomId
-    /// The change that holds, naming the person for a targeted value.
-    package let change: MembershipAction
+    /// Whose membership changed: the account's own user for an own value, the target for a targeted one.
+    package let person: UserId
+    /// The membership the change leads to.
+    package let membership: ExpectedMembership
 
     /// A success from its parts.
-    package init(room: RoomId, change: MembershipAction) {
+    package init(room: RoomId, person: UserId, membership: ExpectedMembership) {
         self.room = room
-        self.change = change
+        self.person = person
+        self.membership = membership
     }
 
-    /// Decodes `{"room", "change"}`.
+    /// Decodes `{"room", "person", "membership"}`; a membership the spec does not define is refused.
     package init(json: JSONView) throws(JSONDecodingError) {
         room = try json.decode(RoomId.self, at: "room")
-        change = try json.decode(MembershipAction.self, at: "change")
+        person = try json.decode(UserId.self, at: "person")
+        guard let membership = ExpectedMembership(wire: try json.decode(String.self, at: "membership")) else {
+            throw JSONDecodingError(.constraint(JSONConstraintViolation(rule: "sync.membership.success.membership")))
+        }
+        self.membership = membership
     }
 
-    /// Encodes `{"room", "change"}`.
+    /// Encodes `{"room", "person", "membership"}`.
     package func jsonValue() -> JSONValue {
-        ["room": room.jsonValue(), "change": change.jsonValue()]
+        ["room": room.jsonValue(), "person": person.jsonValue(), "membership": .string(membership.wireValue)]
     }
 }
 
@@ -292,7 +302,7 @@ extension MembershipCommand: RegisteredCommandPayload {
         else {
             return .followIntent
         }
-        return .succeeded(MembershipSuccess(room: payload.room, change: payload.action))
+        return .succeeded(try payload.success(in: snapshot))
     }
 
     /// Its intent succeeds only once the store showed the change (the kind's observation), so a success the engine
@@ -302,7 +312,7 @@ extension MembershipCommand: RegisteredCommandPayload {
         throws(StoreFailure) -> FinishedReading<MembershipSuccess>
     {
         switch after {
-        case .succeeded: .succeeded(MembershipSuccess(room: payload.room, change: payload.action))
+        case .succeeded: .succeeded(try payload.success(in: snapshot))
         case .noIntent: .unknown
         }
     }
@@ -334,34 +344,52 @@ extension MembershipCommand: RegisteredCommandPayload {
 }
 
 extension MembershipCommand {
+    /// The membership the change leads to (agent access 6.3): `join`, `leave`, `knock` for the own values (`forget`
+    /// keeps `leave`), and the target's `invite`, `leave` (kicked), `ban`, `leave` (unbanned).
+    var leadsTo: ExpectedMembership {
+        switch action {
+        case .join: .join
+        case .knock: .knock
+        case .leave, .forget: .leave
+        case .invite: .invite
+        case .kick, .unban: .leave
+        case .ban: .ban
+        }
+    }
+
+    /// The success this change reports once it holds: its target, or for an own value the account's own user, which the
+    /// store's binding row names (a store is bound at creation, so an unbound one is a broken invariant).
+    func success(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> MembershipSuccess {
+        let person: UserId
+        switch action {
+        case .join, .leave, .knock, .forget:
+            guard case .bound(let own) = try IdentityBindingStore.user(in: snapshot) else {
+                throw .constraint(ConstraintName(kind: .storeInvariant, detail: "identity_binding has no row; an own membership change names no user"))
+            }
+            person = own
+        case .invite(let target), .kick(let target), .ban(let target), .unban(let target):
+            person = target
+        }
+        return MembershipSuccess(room: room, person: person, membership: leadsTo)
+    }
+
     /// Whether the store shows the membership this change leads to: the user's own room row for `join`, `leave` and
     /// `knock`, the target's member event for a targeted value; `forget` has no membership to show.
     func holds(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Bool {
         guard case .interned(let nid) = try snapshot.lookup(room) else {
             return false
         }
-        let target: UserId
-        let expected: ExpectedMembership
         switch action {
         case .join, .leave, .knock:
             guard case .known(let meta) = try RoomMetaStore.presence(of: nid, in: snapshot) else {
                 return false
             }
-            let own: ExpectedMembership =
-                switch action {
-                case .join: .join
-                case .knock: .knock
-                case .leave, .forget, .invite, .kick, .ban, .unban: .leave
-                }
-            return ExpectedMembership(own: meta.ownMembership) == own
+            return ExpectedMembership(own: meta.ownMembership) == leadsTo
         case .forget:
             return false
-        case .invite(let person): (target, expected) = (person, .invite)
-        case .kick(let person): (target, expected) = (person, .leave)
-        case .unban(let person): (target, expected) = (person, .leave)
-        case .ban(let person): (target, expected) = (person, .ban)
+        case .invite(let person), .kick(let person), .ban(let person), .unban(let person):
+            return try membership(of: person, in: snapshot) == leadsTo
         }
-        return try membership(of: target, in: snapshot) == expected
     }
 
     /// The membership the store shows for `person` in the command's room; nil when it shows none.
@@ -558,9 +586,16 @@ extension OpenDMCommand: RegisteredCommandPayload {
         RoomKindDefaults.refused(reason) ? .registered(failureReasons[0]) : .shared
     }
 
-    /// The room creation's intent does not keep the command's shape.
+    /// The person, from the creation intent's direct-chat purpose (the intent keeps the request it built, whose
+    /// purpose names the person).
     package static func preview(of intent: IntentHeader, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> PreviewLookup {
-        .unavailable
+        guard case .found(let payload) = try IntentRecords.payload(of: intent.id, as: OpenDMKind.self, in: snapshot) else {
+            return .unavailable
+        }
+        switch payload.purpose {
+        case .direct(let user): return .preview(OpenDMCommand(user: user).preview)
+        case .room, .verificationRequest: return .unavailable
+        }
     }
 }
 

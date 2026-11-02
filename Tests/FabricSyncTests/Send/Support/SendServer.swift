@@ -104,6 +104,11 @@ final class ScriptedSendServer: RequestSender, TransferSender {
         state.withLock { $0.refusals += Array(repeating: SendRefusal(kind: kind, status: status), count: count) }
     }
 
+    /// Answers every `POST /createRoom` with `room` as the created room's ID.
+    func createRooms(as room: RoomId) {
+        state.withLock { $0.creationAnswer = .created(room) }
+    }
+
     /// Refuses every `POST /createRoom` with `kind` and `status`.
     func refuseRoomCreations(with kind: MatrixErrorKind, status: Int) {
         state.withLock { $0.creationAnswer = .refused(SendRefusal(kind: kind, status: status)) }
@@ -284,8 +289,10 @@ final class ScriptedSendServer: RequestSender, TransferSender {
                 state.roomCreations += 1
                 return state.creationAnswer
             }
-            if case .refused(let refusal) = answer {
-                throw .rejected(refusal.kind, status: refusal.status)
+            switch answer {
+            case .scripted: break
+            case .created(let room): return try Self.answer(E.self, json: #"{"room_id":"\#(room.rawValue)"}"#, trace: options.trace)
+            case .refused(let refusal): throw .rejected(refusal.kind, status: refusal.status)
             }
         }
         guard let put = endpoint as? SendMessage else {
@@ -543,6 +550,8 @@ private struct MemberList: Sendable {
 private enum RoomCreationAnswer: Sendable {
     /// As every other request without a script of its own.
     case scripted
+    /// With this room as the created room.
+    case created(RoomId)
     /// With this refusal.
     case refused(SendRefusal)
 }

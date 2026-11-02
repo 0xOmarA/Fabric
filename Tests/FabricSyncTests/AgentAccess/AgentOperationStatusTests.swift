@@ -6,6 +6,7 @@ import FabricStore
 @testable import FabricSync
 import FabricTestScratchTesting
 import FabricTestTime
+import Foundation
 @testable import FabricWork
 import Testing
 
@@ -25,12 +26,14 @@ struct AgentOperationStatusTests {
     static let sendRefused = KindFailure.registered(SendRoomEventCommand.failureReasons[0])
     /// The membership kind's `not_permitted`.
     static let membershipRefused = KindFailure.registered(MembershipCommand.failureReasons[0])
+    /// The direct chat the server creates.
+    static let directChat = try! RoomId("!dm:example.org")
 
     /// An agent's send cancelled with `sync.cancelOutgoing` while still queued reads `cancelled`: the cancel deleted its
     /// intent and outgoing row, and the end kept beside its payload says how it ended.
     @Test func agentSendCancelledWhileQueuedReadsCancelled() async throws {
         // Arrange
-        let harness = try await SendHarness.make()
+        let harness = try await SendHarness.make(binding: .bound)
         let agent = try await AgentSide.open(harness)
         let send = try SendHarness.text("cancel me")
         let id = try await agent.submitSend(send, through: harness)
@@ -51,7 +54,7 @@ struct AgentOperationStatusTests {
     /// failed item's cancel deletes its intent and row) and it still reads `not_permitted`, never `unknown` or a success.
     @Test func dismissedFailedAgentSendKeepsItsFailure() async throws {
         // Arrange
-        let harness = try await SendHarness.make()
+        let harness = try await SendHarness.make(binding: .bound)
         let agent = try await AgentSide.open(harness)
         harness.server.refuse(1, with: .forbidden, status: 403)
         let send = try SendHarness.text("refused")
@@ -75,7 +78,7 @@ struct AgentOperationStatusTests {
     /// invite's success.
     @Test func supersededFailedAgentInviteKeepsItsFailure() async throws {
         // Arrange
-        let harness = try await SendHarness.make()
+        let harness = try await SendHarness.make(binding: .bound)
         let agent = try await AgentSide.open(harness)
         let invite = try await agent.submit(MembershipCommand(room: SendHarness.room, action: .invite(Self.carol)), lane: .serial(.room(SendHarness.room)), through: harness)
         _ = try await harness.importer.importPending()
@@ -98,7 +101,7 @@ struct AgentOperationStatusTests {
     @Test(arguments: NonOwnerCase.allCases)
     func operationStatusIsReadableFromANonOwner(_ row: NonOwnerCase) async throws {
         // Arrange
-        let harness = try await SendHarness.make()
+        let harness = try await SendHarness.make(binding: .bound)
         let agent = try await AgentSide.open(harness)
 
         // Act
@@ -109,14 +112,15 @@ struct AgentOperationStatusTests {
     }
 
     /// Every registered value reads back its preview from its intent once imported (none for a kind that makes no
-    /// intent), reads running or waiting until its success condition holds, and then its kind's success: every
-    /// `MembershipCommand` value once its intent succeeded (an own join at once, the room row already showing it), a
-    /// state change once the room's state holds the event the server returned, a send once it is sent, a send's cancel
-    /// once imported.
+    /// intent), reads running or waiting until its success condition holds, and then its kind's success, encoded as AA
+    /// 6.3 says (each compared with a literal JSON object): every `MembershipCommand` value once its intent succeeded
+    /// (an own join at once, the room row already showing it), naming the user or the target and the membership it
+    /// leads to; a state change once the room's state holds the event the server returned; a message and an attachment
+    /// once sent; a new direct chat once created and joined; a send's cancel and a withdrawal once imported.
     @Test(arguments: RegisteredValue.allCases)
     func everyRegisteredValueHasStatusSuccessAndPreview(_ value: RegisteredValue) async throws {
         // Arrange
-        let harness = try await SendHarness.make()
+        let harness = try await SendHarness.make(binding: .bound)
         let agent = try await AgentSide.open(harness)
         let id = try await value.submit(harness, agent)
         _ = try await harness.importer.importPending()
@@ -132,15 +136,17 @@ struct AgentOperationStatusTests {
         #expect(preview == value.preview)
         #expect(before == value.before)
         #expect(after == .found(.succeeded(value.success)))
+        #expect(value.success.value == value.successJSON)
     }
 
     /// A membership change that targets another person succeeds only once the store shows that person's membership the
-    /// change leads to (invite: `invite`; kick and unban: `leave`; ban: `ban`); before, and with another membership
-    /// stored, it is still running.
+    /// change leads to (invite: `invite`; kick and unban: `leave`; ban: `ban`), and its success names that person and
+    /// that membership (compared with a literal JSON object); before, and with another membership stored, it is still
+    /// running.
     @Test(arguments: TargetedCase.allCases)
     func targetedMembershipSucceedsOnceTheTargetHoldsItsMembership(_ row: TargetedCase) async throws {
         // Arrange
-        let harness = try await SendHarness.make()
+        let harness = try await SendHarness.make(binding: .bound)
         let agent = try await AgentSide.open(harness)
         let command = MembershipCommand(room: SendHarness.room, action: row.action)
         let id = try await agent.submit(command, lane: .serial(.room(SendHarness.room)), through: harness)
@@ -154,14 +160,14 @@ struct AgentOperationStatusTests {
 
         // Assert
         #expect(other == .found(.running(.unmeasured)))
-        #expect(held == .found(.succeeded(RegisteredSuccess(kind: MembershipCommand.kind, success: MembershipSuccess(room: SendHarness.room, change: row.action)))))
+        #expect(held == .found(.succeeded(RegisteredSuccess(kind: MembershipCommand.kind, success: LiteralSuccess(row.success)))))
     }
 
     /// An agent's attachment send reads its upload's progress while the outgoing row is uploading: `running` with the
     /// bytes done of the total, not an unmeasured run.
     @Test func attachmentSendReadsItsUploadProgress() async throws {
         // Arrange
-        let harness = try await SendHarness.make()
+        let harness = try await SendHarness.make(binding: .bound)
         let agent = try await AgentSide.open(harness)
         let send = try SendHarness.text("attachment")
         let id = try await agent.submitSend(send, through: harness)
@@ -304,8 +310,12 @@ enum NonOwnerCase: String, CaseIterable, Sendable, CustomTestStringConvertible {
     case kickRefused
     /// A membership change that gave up: the shared reason.
     case membershipGaveUp
+    /// A new direct chat the server creates, which the store then shows joined.
+    case openDMSucceeds
     /// A new direct chat refused with 403.
     case openDMRefused
+    /// A new direct chat whose creation gave up: the shared reason, not the kind's `not_permitted`.
+    case openDMGaveUp
     /// A send's cancel.
     case cancelOutgoing
 
@@ -326,12 +336,17 @@ enum NonOwnerCase: String, CaseIterable, Sendable, CustomTestStringConvertible {
             return [.found(.queued), .found(.running(.unmeasured)), .found(.running(.unmeasured)), .found(.succeeded(success)), .found(.succeeded(success))]
         case .setStateRefused: return [.found(.queued), .found(.running(.unmeasured)), .found(.failed(.registered(SetStateCommand.failureReasons[0])))]
         case .inviteSucceeds:
-            let success = RegisteredSuccess(kind: MembershipCommand.kind, success: MembershipSuccess(room: room, change: .invite(AgentOperationStatusTests.carol)))
+            let success = RegisteredSuccess(
+                kind: MembershipCommand.kind, success: LiteralSuccess(["room": "!send:example.org", "person": "@carol:example.org", "membership": "invite"]))
             return [.found(.queued), .found(.running(.unmeasured)), .found(.succeeded(success))]
+        case .openDMSucceeds:
+            let success = RegisteredSuccess(kind: OpenDMCommand.kind, success: RoomSuccess(room: AgentOperationStatusTests.directChat))
+            return [.found(.queued), .found(.running(.unmeasured)), .found(.running(.unmeasured)), .found(.succeeded(success))]
         case .inviteRefused, .kickRefused: return [.found(.queued), .found(.running(.unmeasured)), .found(.failed(AgentOperationStatusTests.membershipRefused))]
         case .kickOfANonMember: return [.found(.queued), .found(.running(.unmeasured)), .found(.failed(.registered(MembershipCommand.failureReasons[1])))]
         case .membershipGaveUp: return [.found(.queued), .found(.running(.unmeasured)), .found(.failed(.terminal(.gaveUp)))]
         case .openDMRefused: return [.found(.queued), .found(.running(.unmeasured)), .found(.failed(.registered(OpenDMCommand.failureReasons[0])))]
+        case .openDMGaveUp: return [.found(.queued), .found(.running(.unmeasured)), .found(.failed(.terminal(.gaveUp)))]
         case .cancelOutgoing: return [.found(.queued), .found(.succeeded(RegisteredSuccess(kind: CancelOutgoingCommand.kind, success: RoomSuccess(room: room))))]
         }
     }
@@ -348,7 +363,7 @@ enum NonOwnerCase: String, CaseIterable, Sendable, CustomTestStringConvertible {
             case .sendRefused: harness.server.refuse(1, with: .forbidden, status: 403)
             case .sendRefusedOtherwise: harness.server.refuse(1, with: .tooLarge, status: 413)
             case .sendSucceeds, .setStateSucceeds, .setStateRefused, .inviteSucceeds, .inviteRefused, .kickOfANonMember, .kickRefused, .membershipGaveUp,
-                .openDMRefused, .cancelOutgoing:
+                .openDMSucceeds, .openDMRefused, .openDMGaveUp, .cancelOutgoing:
                 break
             }
             let send = SendRoomEventCommand(room: room, transaction: try TransactionId("fixed"), eventType: try EventType("m.room.message"), content: SendHarness.content("hi"))
@@ -397,9 +412,24 @@ enum NonOwnerCase: String, CaseIterable, Sendable, CustomTestStringConvertible {
         case .membershipGaveUp:
             let id = try await agent.submit(MembershipCommand(room: room, action: .invite(carol)), lane: lane, through: harness)
             return try await failing(agent, id, MembershipCommand.kind, harness, reason: .gaveUp)
+        case .openDMSucceeds:
+            harness.server.createRooms(as: AgentOperationStatusTests.directChat)
+            let id = try await agent.submit(OpenDMCommand(user: carol), lane: .independent, through: harness)
+            return try await steps(agent, id, OpenDMCommand.kind, harness, count: 3) { step in
+                switch step {
+                case 0: _ = try await harness.importer.importPending()
+                case 1: _ = try await harness.settle(IntentID(id))
+                default:
+                    try await harness.join(AgentOperationStatusTests.directChat)
+                    _ = try await harness.settle(IntentID(id))
+                }
+            }
         case .openDMRefused:
             let id = try await agent.submit(OpenDMCommand(user: carol), lane: .independent, through: harness)
             return try await failing(agent, id, OpenDMCommand.kind, harness, reason: .rejected(forbidden))
+        case .openDMGaveUp:
+            let id = try await agent.submit(OpenDMCommand(user: carol), lane: .independent, through: harness)
+            return try await failing(agent, id, OpenDMCommand.kind, harness, reason: .gaveUp)
         case .cancelOutgoing:
             let id = try await agent.submit(CancelOutgoingCommand(room: room, item: .generate()), lane: lane, through: harness)
             return try await steps(agent, id, CancelOutgoingCommand.kind, harness, count: 1) { _ in _ = try await harness.importer.importPending() }
@@ -463,6 +493,11 @@ enum TargetedCase: String, CaseIterable, Sendable, CustomTestStringConvertible {
         }
     }
 
+    /// The success the change reports once it holds: carol and the membership it leads to.
+    var success: JSONValue {
+        ["room": "!send:example.org", "person": "@carol:example.org", "membership": .string(leadsTo)]
+    }
+
     /// A membership the change does not lead to (where it starts).
     var other: String {
         switch self {
@@ -473,7 +508,7 @@ enum TargetedCase: String, CaseIterable, Sendable, CustomTestStringConvertible {
     }
 }
 
-/// One value of each registered room kind, driven to its success.
+/// Every value of each registered kind, driven to its success.
 enum RegisteredValue: String, CaseIterable, Sendable, CustomTestStringConvertible {
     /// `MembershipCommand.join`.
     case join
@@ -497,8 +532,14 @@ enum RegisteredValue: String, CaseIterable, Sendable, CustomTestStringConvertibl
     case powerLevels
     /// A message.
     case send
+    /// An attachment: `sync.sendRoomEvent`'s media form over a staged encrypted file (DC 12.5).
+    case attachment
+    /// A new direct chat (`sync.openDM`).
+    case openDM
     /// A send's cancel.
     case cancelOutgoing
+    /// A withdrawal of a queued command (`work.withdrawCommand`).
+    case withdraw
 
     /// The case's name.
     var testDescription: String { rawValue }
@@ -517,7 +558,7 @@ enum RegisteredValue: String, CaseIterable, Sendable, CustomTestStringConvertibl
         case .kick: action = .kick(carol)
         case .ban: action = .ban(carol)
         case .unban: action = .unban(carol)
-        case .topic, .powerLevels, .send, .cancelOutgoing: return nil
+        case .topic, .powerLevels, .send, .attachment, .openDM, .cancelOutgoing, .withdraw: return nil
         }
         return MembershipCommand(room: SendHarness.room, action: action)
     }
@@ -528,7 +569,7 @@ enum RegisteredValue: String, CaseIterable, Sendable, CustomTestStringConvertibl
         case .topic: SetStateCommand(room: SendHarness.room, eventType: try! EventType("m.room.topic"), stateKey: StateKey(""), content: ["topic": "new"])
         case .powerLevels:
             SetStateCommand(room: SendHarness.room, eventType: try! EventType("m.room.power_levels"), stateKey: StateKey(""), content: ["users_default": 0])
-        case .join, .leave, .knock, .forget, .invite, .kick, .ban, .unban, .send, .cancelOutgoing: nil
+        case .join, .leave, .knock, .forget, .invite, .kick, .ban, .unban, .send, .attachment, .openDM, .cancelOutgoing, .withdraw: nil
         }
     }
 
@@ -539,6 +580,12 @@ enum RegisteredValue: String, CaseIterable, Sendable, CustomTestStringConvertibl
     /// The cancel, for its case.
     private static let cancel = CancelOutgoingCommand(room: SendHarness.room, item: try! TransactionId("absent"))
 
+    /// The direct chat, for its case.
+    private static let directChat = OpenDMCommand(user: AgentOperationStatusTests.carol)
+
+    /// The command the withdrawal case withdraws while it is queued.
+    private static let withdrawnTarget = try! CommandID(bytes: Array(repeating: 7, count: 16))
+
     /// The command kind.
     var kind: CommandKindID {
         if membership != nil {
@@ -547,10 +594,15 @@ enum RegisteredValue: String, CaseIterable, Sendable, CustomTestStringConvertibl
         if state != nil {
             return SetStateCommand.kind
         }
-        return self == .send ? SendRoomEventCommand.kind : CancelOutgoingCommand.kind
+        switch self {
+        case .send, .attachment: return SendRoomEventCommand.kind
+        case .openDM: return OpenDMCommand.kind
+        case .withdraw: return WithdrawCommand.kind
+        case .join, .leave, .knock, .forget, .invite, .kick, .ban, .unban, .topic, .powerLevels, .cancelOutgoing: return CancelOutgoingCommand.kind
+        }
     }
 
-    /// The preview read back from the intent.
+    /// The preview read back from the intent: none for the kinds that make no intent of the command.
     var preview: PreviewLookup {
         if let membership {
             return .preview(membership.preview)
@@ -558,35 +610,50 @@ enum RegisteredValue: String, CaseIterable, Sendable, CustomTestStringConvertibl
         if let state {
             return .preview(state.preview)
         }
-        return self == .send ? .preview(Self.message.preview) : .unavailable
+        switch self {
+        case .send, .attachment: return .preview(Self.message.preview)
+        case .openDM: return .preview(Self.directChat.preview)
+        case .join, .leave, .knock, .forget, .invite, .kick, .ban, .unban, .topic, .powerLevels, .cancelOutgoing, .withdraw: return .unavailable
+        }
     }
 
     /// The status once imported, before the success condition holds.
     var before: OperationLookup {
         switch self {
-        case .join: .found(.succeeded(success))
-        case .leave, .knock, .forget, .invite, .kick, .ban, .unban, .topic, .powerLevels: .found(.running(.unmeasured))
-        case .send: .found(.waiting(.forOwner))
-        case .cancelOutgoing: .found(.succeeded(success))
+        case .join, .cancelOutgoing, .withdraw: .found(.succeeded(success))
+        case .leave, .knock, .forget, .invite, .kick, .ban, .unban, .topic, .powerLevels, .openDM: .found(.running(.unmeasured))
+        case .send, .attachment: .found(.waiting(.forOwner))
         }
     }
 
-    /// The kind's success.
+    /// The kind's success as AA 6.3 encodes it, written out as the JSON object the agent reads.
+    var successJSON: JSONValue {
+        let room: JSONValue = "!send:example.org"
+        switch self {
+        case .join: return ["room": room, "person": "@me:example.org", "membership": "join"]
+        case .leave: return ["room": room, "person": "@me:example.org", "membership": "leave"]
+        case .knock: return ["room": room, "person": "@me:example.org", "membership": "knock"]
+        case .forget: return ["room": room, "person": "@me:example.org", "membership": "leave"]
+        case .invite: return ["room": room, "person": "@carol:example.org", "membership": "invite"]
+        case .kick: return ["room": room, "person": "@carol:example.org", "membership": "leave"]
+        case .ban: return ["room": room, "person": "@carol:example.org", "membership": "ban"]
+        case .unban: return ["room": room, "person": "@carol:example.org", "membership": "leave"]
+        case .topic: return ["room": room, "type": "m.room.topic", "key": "", "event": "$state-1"]
+        case .powerLevels: return ["room": room, "type": "m.room.power_levels", "key": "", "event": "$state-1"]
+        case .send: return ["room": room, "event": "$value"]
+        case .attachment: return ["room": room, "event": "$attachment"]
+        case .openDM: return ["room": "!dm:example.org"]
+        case .cancelOutgoing: return ["room": room]
+        case .withdraw: return ["target": "07070707070707070707070707070707"]
+        }
+    }
+
+    /// The kind's success, carrying `successJSON`.
     var success: RegisteredSuccess {
-        if let membership {
-            return RegisteredSuccess(kind: MembershipCommand.kind, success: MembershipSuccess(room: SendHarness.room, change: membership.action))
-        }
-        if let state {
-            return RegisteredSuccess(
-                kind: SetStateCommand.kind, success: StateSuccess(room: SendHarness.room, eventType: state.eventType, stateKey: state.stateKey, event: try! EventId("$state-1")))
-        }
-        if self == .send {
-            return RegisteredSuccess(kind: SendRoomEventCommand.kind, success: RoomEventSuccess(room: SendHarness.room, event: try! EventId("$value")))
-        }
-        return RegisteredSuccess(kind: CancelOutgoingCommand.kind, success: RoomSuccess(room: SendHarness.room))
+        RegisteredSuccess(kind: kind, success: LiteralSuccess(successJSON))
     }
 
-    /// Writes the value to the inbox as the agent's command.
+    /// Writes the value to the inbox as the agent's command (the withdrawal after the command it withdraws).
     func submit(_ harness: SendHarness, _ agent: AgentSide) async throws -> CommandID {
         let lane = Lane.serial(.room(SendHarness.room))
         if let membership {
@@ -595,15 +662,35 @@ enum RegisteredValue: String, CaseIterable, Sendable, CustomTestStringConvertibl
         if let state {
             return try await agent.submit(state, lane: lane, through: harness)
         }
-        if self == .send {
+        switch self {
+        case .send:
             return try await agent.submitSend(Self.message, through: harness)
+        case .attachment:
+            let file = try SendLimitFailureTests.stage(Data("a picture".utf8), into: harness.staging)
+            let send = SendRoomEventCommand(
+                room: SendHarness.room, transaction: try TransactionId("attachment"), eventType: try EventType("m.room.message"),
+                content: JSONObject(members: [JSONObject.Member(key: "msgtype", value: "m.image"), JSONObject.Member(key: "body", value: "p.png")]),
+                kind: .media, attachment: .media(MediaFiles(file: file, thumbnail: nil)))
+            return try await agent.submitSend(send, through: harness)
+        case .openDM:
+            harness.server.createRooms(as: AgentOperationStatusTests.directChat)
+            return try await agent.submit(Self.directChat, lane: .independent, through: harness)
+        case .withdraw:
+            let topic = SetStateCommand(room: SendHarness.room, eventType: try EventType("m.room.topic"), stateKey: StateKey(""), content: ["topic": "never"])
+            let target = Command(
+                id: Self.withdrawnTarget, kind: SetStateCommand.kind, payloadVersion: try PayloadVersionRange(SetStateCommand.payloadVersions).current, lane: lane,
+                origin: AgentSide.origin, payload: topic.jsonValue(), trace: TraceID.random())
+            _ = try await agent.submitter.submit(target)
+            return try await agent.submit(WithdrawCommand(target: Self.withdrawnTarget), lane: .independent, through: harness)
+        case .join, .leave, .knock, .forget, .invite, .kick, .ban, .unban, .topic, .powerLevels, .cancelOutgoing:
+            return try await agent.submit(Self.cancel, lane: lane, through: harness)
         }
-        return try await agent.submit(Self.cancel, lane: lane, through: harness)
     }
 
     /// Makes the value's success condition hold: a membership's intent succeeds (the engine deletes it after observing
-    /// the change), a state change is sent and the store then holds the returned event in the room's state, a send is
-    /// sent; a cancel is done at import.
+    /// the change), a state change is sent and the store then holds the returned event in the room's state, a message or
+    /// an attachment is sent, a direct chat is created and then shown joined; a cancel and a withdrawal are done at
+    /// import.
     func complete(_ id: CommandID, _ harness: SendHarness, _ agent: AgentSide) async throws {
         if membership != nil {
             try await harness.write { txn throws(StoreFailure) in
@@ -622,9 +709,37 @@ enum RegisteredValue: String, CaseIterable, Sendable, CustomTestStringConvertibl
             _ = try await harness.settle(IntentID(id))
             return
         }
-        if self == .send {
+        switch self {
+        case .send, .attachment:
             _ = try await harness.settle(IntentID(id))
+        case .openDM:
+            _ = try await harness.settle(IntentID(id))
+            try await harness.join(AgentOperationStatusTests.directChat)
+            _ = try await harness.settle(IntentID(id))
+        case .join, .leave, .knock, .forget, .invite, .kick, .ban, .unban, .topic, .powerLevels, .cancelOutgoing, .withdraw:
+            break
         }
+    }
+}
+
+/// A success written out as the JSON object a kind's `Success` must encode, so a test compares the encoding itself.
+struct LiteralSuccess: KindSuccess {
+    /// The JSON object.
+    let value: JSONValue
+
+    /// The success `value`.
+    init(_ value: JSONValue) {
+        self.value = value
+    }
+
+    /// Decodes any JSON value.
+    init(json: JSONView) throws(JSONDecodingError) {
+        value = try json.value()
+    }
+
+    /// The JSON object as written.
+    func jsonValue() -> JSONValue {
+        value
     }
 }
 

@@ -17,7 +17,8 @@ internal import os
 /// A `work.withdrawCommand` is applied before its target can be imported: the call first reads every withdrawal in the
 /// inbox, and the transaction of the page that holds a target's row tombstones the target, unless it was imported, and
 /// marks it withdrawn before the page's rows are imported, so the target is dropped unimported; the withdrawal's own row
-/// is tombstoned without a handler (agent access 7.3). A target whose row has left the inbox is never marked: it was
+/// is tombstoned without a handler, keeping an agent's payload as every imported agent command does, so it reads
+/// `succeeded` with its target (agent access 7.3). A target whose row has left the inbox is never marked: it was
 /// imported, and its intent, its kind's data or its pruned tombstone say what became of it, so a withdrawal that
 /// arrives after the command ran cannot make its status read `cancelled`.
 ///
@@ -233,6 +234,9 @@ package actor CommandImporter {
         }
         if row.kind.rawValue == WithdrawCommand.kind.rawValue {
             try txn.execute(TombstoneStatement.insert, row.id.bytes, effect: .bookkeeping)
+            if let envelope = try? CommandEnvelope.decode(row.envelope), case .agentAccess = envelope.origin {
+                try Self.keep(row, payload: envelope.payload, in: &txn)
+            }
             return .imported
         }
         guard let handler = handlers.handler(for: row.kind, version: row.payloadVersion) else {

@@ -117,13 +117,19 @@ enum WithdrawnQuery: StoreQuery {
 }
 
 /// The withdrawal's registration (agent access 6.3): a `.cancellation` value only the gateway's cancel route builds. It
-/// never becomes an intent, so its own status is unknown once imported; a caller reads its target's, which turns
-/// `cancelled` when the withdrawal dropped it.
+/// never becomes an intent: the importer applies it and keeps an agent's payload (`AgentCommands`), so it reads
+/// `succeeded` with its target once imported. What became of the target is the target's own status, `cancelled` when
+/// the withdrawal dropped it unimported.
 extension WithdrawCommand: RegisteredCommandPayload {
     /// What a withdrawal leaves: the target.
     package struct Success: KindSuccess {
         /// The withdrawn command.
         package let target: CommandID
+
+        /// The success of a withdrawal of `target`.
+        package init(target: CommandID) {
+            self.target = target
+        }
 
         /// Decodes `{"target"}`.
         package init(json: JSONView) throws(JSONDecodingError) {
@@ -167,11 +173,11 @@ extension WithdrawCommand: RegisteredCommandPayload {
         .unavailable
     }
 
-    /// Its own data names nothing: a caller reads its target's status.
+    /// Applied at import, which kept its payload: it succeeded, naming its target.
     package static func reading(afterIntentOf command: CommandID, payload: WithdrawCommand, after: AfterIntent, in snapshot: borrowing ReadTransaction)
         throws(StoreFailure) -> FinishedReading<Success>
     {
-        .unknown
+        .succeeded(Success(target: payload.target))
     }
 
     /// It never becomes an intent, so it never fails.

@@ -29,6 +29,19 @@ package enum IdentityBindingStore {
         return rows.first.map { .bound($0.binding) } ?? .unbound
     }
 
+    /// The account's own user, as the binding row names it through `user_ref` (EI 1.5): the store is bound to one
+    /// user for life, so a reader with no composition context (an agent's operation status, agent access 6.3) still
+    /// knows whose own membership an own change is.
+    ///
+    /// A row whose `user_nid` names no `user_ref` row is `corruptRow`.
+    package static func user(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> BoundUser {
+        let rows = try snapshot.query(BoundUserQuery.read, NoBindings())
+        guard rows.count <= 1 else {
+            throw .corruptRow(RowLocation(module: accountModule, column: "identity_binding.id", defect: .outOfRange))
+        }
+        return rows.first.map { .bound($0.user) } ?? .unbound
+    }
+
     /// Records a boot-session change at the owner's first acquisition of that boot session: the new boot
     /// session and a pending gate (EI 1.7). Outbound crypto waits on `trust` at `.account` until the gate is
     /// confirmed, so the write marks it.
@@ -101,6 +114,14 @@ package enum IdentityBindingRead: Sendable, Equatable {
     /// The row exists.
     case bound(CryptoBinding)
     /// No row: the store was never bound (an interrupted creation); nothing outbound may be recorded.
+    case unbound
+}
+
+/// Whose store this is, as its binding row names it.
+package enum BoundUser: Sendable, Hashable {
+    /// The row names this user.
+    case bound(UserId)
+    /// No row: the store was never bound (an interrupted creation).
     case unbound
 }
 
@@ -188,6 +209,43 @@ private enum BindingQuery: StoreQuery {
     /// The SQL.
     var sql: StaticString {
         "SELECT watermark, watermark_commit, boot_session, gate, gate_basis FROM identity_binding WHERE id = 1"
+    }
+
+    /// `account`, the owner of `identity_binding`.
+    var module: SchemaModuleID { IdentityBindingStore.accountModule }
+}
+
+/// The binding row's user, resolved through `user_ref`.
+private struct BoundUserRow: SQLRowDecodable, Sendable {
+    /// The user.
+    let user: UserId
+
+    /// Decodes `user_id`; a `NULL` (a `user_nid` naming no `user_ref` row) or an invalid ID is `corruptRow`.
+    init(row: borrowing RowCursor) throws(StoreFailure) {
+        guard let text = try row.optionalText(0), let user = try? UserId(text) else {
+            throw row.failure(0, .outOfRange)
+        }
+        self.user = user
+    }
+}
+
+/// Reads the binding row's user.
+private enum BoundUserQuery: StoreQuery {
+    /// The one row.
+    case read
+
+    /// No parameters.
+    typealias Bindings = NoBindings
+    /// The user.
+    typealias Row = BoundUserRow
+
+    /// The SQL; the left join keeps a dangling `user_nid` visible as a `NULL` user ID.
+    var sql: StaticString {
+        """
+        SELECT u.user_id FROM identity_binding AS b
+        LEFT JOIN user_ref AS u ON u.user_nid = b.user_nid
+        WHERE b.id = 1
+        """
     }
 
     /// `account`, the owner of `identity_binding`.

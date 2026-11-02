@@ -2892,14 +2892,15 @@ kind's package:
 | Kind | Succeeds when | `Success` |
 |------|---------------|-----------|
 | `sync.sendRoomEvent` | `OutgoingRows.record(of:)` reaches `sent(EventId)`; cancels with `sync.cancelOutgoing` while queued or waiting | `{room, event}` |
-| `sync.membership`, own values (`.join`, `.leave`, `.knock`, `.forget`) | `RoomFacts.ownMembership` reaches `joined`, `left`, `knocked`, or the room is forgotten | `{room, person: the user, membership}` |
-| `sync.membership`, values that target another person (`.invite`, `.kick`, `.ban`, `.unban`) | that person's `m.room.member` in the room's state reaches `invite`, `leave` (kicked by the user), `ban` or `leave` (unbanned); failure reasons `not_permitted` (the server's 403) and `person_not_in_conversation` (a 403 kick of someone the store does not show joined, invited or knocking: the spec gives both the same code); preview "Person" and "Change" rows | `{room, person, membership}` |
+| `sync.membership`, own values (`.join`, `.leave`, `.knock`, `.forget`) | `RoomFacts.ownMembership` reaches `joined`, `left`, `knocked`, or the room is forgotten; `person` is the account's own user, read from the store's binding row (`IdentityBindingStore.user(in:)`), and `membership` the spec's `m.room.member` value the change leads to: `join`, `leave`, `knock`, and `leave` for `.forget` (a forgotten room keeps the membership the user left it with) | `{room, person: the user, membership}` |
+| `sync.membership`, values that target another person (`.invite`, `.kick`, `.ban`, `.unban`) | that person's `m.room.member` in the room's state reaches `invite`, `leave` (kicked by the user), `ban` or `leave` (unbanned), which `membership` names, with the target as `person`; failure reasons `not_permitted` (the server's 403) and `person_not_in_conversation` (a 403 kick of someone the store does not show joined, invited or knocking: the spec gives both the same code); preview "Person" and "Change" rows | `{room, person, membership}` |
 | `sync.setState` | the room's state at the key holds the event the server returned; once the engine deleted the succeeded intent, the event its last state recorded (CR-W12-93) | `{room, type, key, event}` |
 | `sync.openDM` (version 2) | `RoomCreations.room(of:)` names the room, then the first message, if any, is sent | `{room, event?}` |
 | the display-name profile edit | the intent succeeds | `{display_name}` |
 | `sync.markRead` | the marker is stored and, for a member, its publishing intent (which takes the command's ID) succeeded; with no publishing intent of its own (nothing to publish, or one already live for the marker) stored is enough | `{room, event}` |
 | `sync.fillHistory` | the fill's pages are placed | `{room}` |
 | `sync.dismissInvite` | the invitation is dropped from the user's list | `{room}` |
+| `work.withdrawCommand` | it is imported: the importer applied it, so a target still in the inbox was dropped and reads `cancelled`, while one that had already run keeps its own status (CR-W12-93) | `{target}` |
 
 Every value of a registered kind has its status, success, failure reasons and preview from the start, so a later
 tool over a value no tool used yet (a kick tool over `sync.membership`) edits no registration: `fixture_moderate`

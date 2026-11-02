@@ -80,9 +80,9 @@ struct KindRegistrationTests {
     }
 
     /// A kept agent command with no intent of its ID ever deleted reads a success only for the kinds whose import is
-    /// their effect (a read marker with nothing to publish, a send's cancel); every membership value and every state
-    /// change always makes an intent of the command's ID, so with none they name nothing, as do a new direct chat (its kind
-    /// keeps its rows), a send whose event the store does not hold and a withdrawal.
+    /// their effect (a read marker with nothing to publish, a send's cancel, a withdrawal naming its target); every
+    /// membership value and every state change always makes an intent of the command's ID, so with none they name
+    /// nothing, as do a new direct chat (its kind keeps its rows) and a send whose event the store does not hold.
     @Test func keptPayloadWithNoIntentReadsASuccessOnlyWhereTheImportIsTheEffect() async throws {
         // Arrange
         let fixture = try SchemaFixture.fresh()
@@ -93,6 +93,7 @@ struct KindRegistrationTests {
         let person = try UserId("@bob:fabric.test")
         let via = [try ServerName("fabric.test")]
         let event = try EventId("$marked")
+        let withdrawn = CommandID.random()
         let actions: [MembershipAction] = [.join(via: via), .leave, .knock(via: via), .forget, .invite(person), .kick(person), .ban(person), .unban(person)]
         let topic = SetStateCommand(room: room, eventType: try EventType("m.room.topic"), stateKey: StateKey(""), content: JSONObject())
         let mark = MarkReadCommand(
@@ -102,7 +103,7 @@ struct KindRegistrationTests {
         kept += [
             KeptCommand(topic), KeptCommand(mark), KeptCommand(CancelOutgoingCommand(room: room, item: .generate())), KeptCommand(OpenDMCommand(user: person)),
             KeptCommand(SendRoomEventCommand(room: room, transaction: .generate(), eventType: try EventType("m.room.message"), content: JSONObject())),
-            KeptCommand(WithdrawCommand(target: CommandID.random())),
+            KeptCommand(WithdrawCommand(target: withdrawn)),
         ]
         let records = kept
         _ = try await SchemaFixture.write(writer) { txn throws(StoreFailure) in
@@ -121,7 +122,8 @@ struct KindRegistrationTests {
             statuses
                 == Array(repeating: OperationLookup.unknown, count: actions.count) + [
                     .unknown, .found(.succeeded(RegisteredSuccess(kind: MarkReadCommand.kind, success: RoomEventSuccess(room: room, event: event)))),
-                    .found(.succeeded(RegisteredSuccess(kind: CancelOutgoingCommand.kind, success: RoomSuccess(room: room)))), .unknown, .unknown, .unknown,
+                    .found(.succeeded(RegisteredSuccess(kind: CancelOutgoingCommand.kind, success: RoomSuccess(room: room)))), .unknown, .unknown,
+                    .found(.succeeded(RegisteredSuccess(kind: WithdrawCommand.kind, success: WithdrawCommand.Success(target: withdrawn)))),
                 ])
     }
 }

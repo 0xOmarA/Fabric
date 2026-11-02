@@ -61,12 +61,18 @@ struct SendHarness {
 
     /// A harness whose room is joined, its writer maintaining `projections`, its pipeline composed for `profile`, reading
     /// the homeserver's time from `homeserverClock`, the server's upload limit from `uploadLimit` and its advertised
-    /// versions from `versions`.
+    /// versions from `versions`, its store bound to `me` when `binding` says so.
     static func make(
         projections: SendProjections = .relations, profile: DataCoreProfile = .member, homeserverClock: any HomeserverClock = FixedHomeserverClock(),
-        uploadLimit: any UploadLimitSource = UnknownUploadLimit(), versions: any SupportedVersionsReading = AdvertisedVersions.unknown
+        uploadLimit: any UploadLimitSource = UnknownUploadLimit(), versions: any SupportedVersionsReading = AdvertisedVersions.unknown,
+        binding: HarnessBinding = .unbound
     ) async throws -> SendHarness {
-        let modules = try SchemaModuleSet.accountStore(AccountSchema.dataCoreModules + [E2EEModule.self])
+        let bindingModules: [any SchemaModule.Type] =
+            switch binding {
+            case .unbound: []
+            case .bound: [BindingFixtureModule.self]
+            }
+        let modules = try SchemaModuleSet.accountStore(AccountSchema.dataCoreModules + [E2EEModule.self] + bindingModules)
         let schema = try SchemaFixture(rootURL: try TestScratch.newFolder(named: "send"), modules: modules, creation: .useExisting)
         _ = try await StoreTemplates.createAccountStore(schema.store, modules: modules, creator: .app)
         let time = ManualTimeSource()
@@ -120,6 +126,11 @@ struct SendHarness {
             schema: schema, writer: writer, readers: readers, feed: feed, kinds: kinds, server: server, submitter: submitter,
             importer: CommandImporter(inbox: inbox, writer: writer, handlers: handlers, time: time.timeSource), inbox: inbox, submissions: OutgoingSubmissions(),
             staging: staging, time: time)
+        if case .bound = binding {
+            try await harness.write { txn throws(StoreFailure) in
+                try txn.execute(BindingFixtureStatement.insert, try txn.intern(me), effect: .bookkeeping)
+            }
+        }
         try await harness.join(room)
         return harness
     }
