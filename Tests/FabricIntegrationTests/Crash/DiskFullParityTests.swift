@@ -10,10 +10,12 @@ import FabricTestTime
 import Foundation
 import Testing
 
-/// The one real disk-full test (run-17 CR-STORAGE; docs/TESTING.md "Crash injection"): every other disk-full test
-/// fills the disk with the test VFS's `fullUntilReleased` fault, so this checks once that the fault stands for the real
-/// thing. APFS refusing a write with `ENOSPC`, SQLite turning it into `SQLITE_FULL` and FabricStore classifying it
-/// must end exactly as the modelled fault does.
+/// The one real disk-full test of a store (run-17 CR-STORAGE; docs/TESTING.md "Crash injection"): every other test of
+/// a store on a full disk fills it with the test VFS's `fullUntilReleased` fault, so this checks once that the fault
+/// stands for the real thing. APFS refusing a write with `ENOSPC`, SQLite turning it into `SQLITE_FULL` and FabricStore
+/// classifying it must end exactly as the modelled fault does. The other real full volume is the media cache's
+/// (`MediaIntegrationTests/mediaCacheOnFullDiskShowsPlaceholderAndLeavesStoreIntact`, 64 MB, C79): the cache writes
+/// plain files outside SQLite, which the test VFS cannot fault (ES 1.13.5, DC 20.3).
 @Suite(.scratchDirectory)
 struct DiskFullParityTests {
     /// The same workload runs on a store on a 16 MB APFS volume that is then filled to its last block, and on a store
