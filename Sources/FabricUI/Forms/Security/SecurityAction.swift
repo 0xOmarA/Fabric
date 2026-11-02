@@ -1,6 +1,7 @@
 package import FabricPresentation
 package import FabricCore
 package import FabricE2EE
+package import FabricProtocol
 package import Foundation
 
 /// How the user wants a new recovery key made.
@@ -34,6 +35,9 @@ nonisolated package enum SecurityAction: Sendable, Equatable {
     case resetIdentity
     /// Turns on the server-side key backup.
     case enableBackup
+    /// Turns off the server-side key backup: `m.key_backup` becomes `{enabled: false}` and nothing new is uploaded; the
+    /// backup and its key stay where they are, so turning it on again picks the same backup up (EI 1.27).
+    case disableBackup
     /// Replaces the server-side key backup by a new one: the old backup can no longer be used.
     case resetBackup
     /// Writes the room keys to a file protected by a passphrase.
@@ -46,6 +50,16 @@ nonisolated package enum SecurityAction: Sendable, Equatable {
     case withdrawVerification(UserId)
     /// Accepts the new identity of the own account after it changed elsewhere.
     case acknowledgeIdentityChange
+    /// Writes the private keys this device holds into secret storage under the default key the entry unlocks: the repair
+    /// of `crossSigningMissingFromSecretStorage` and `backupKeyMissingFromSecretStorage` (EI 1.26).
+    case storeHeldSecrets(RecoveryEntry)
+    /// Re-encrypts the held secrets under the default key `defaultKey` unlocks; a secret this device does not hold is first
+    /// obtained with `otherKey`, the key it is stored under (`adoptIdentity`): the repair of
+    /// `secretEncryptedWithNonDefaultKey` (EI 1.26).
+    case reencryptUnderDefault(defaultKey: RecoveryEntry, otherKey: RecoveryEntry?)
+    /// Removes a secret's copies under keys other than the default: anyone holding one of those keys can no longer read it
+    /// (EI 1.26 `secretAlsoEncryptedUnderOtherKeys`, after the user confirms).
+    case removeOtherCopies(SecretName, [SecretStorageKeyId])
 
     /// What the user loses when the action goes through; empty for actions that lose nothing.
     package var consequences: [SecurityConsequence] {
@@ -53,8 +67,9 @@ nonisolated package enum SecurityAction: Sendable, Equatable {
         case .resetIdentity: [.otherDevicesMustVerifyAgain, .recoveryKeyReplaced, .contactsSeeNewIdentity]
         case .resetBackup: [.oldBackupUnusable]
         case .withdrawVerification(let user): [.userBecomesUnverified(user)]
-        case .setUpRecovery, .changeRecoveryKey, .enterRecovery, .bootstrapCrossSigning, .enableBackup, .exportKeys, .importKeys,
-            .startVerification, .acknowledgeIdentityChange:
+        case .removeOtherCopies: [.otherKeysLoseAccess]
+        case .setUpRecovery, .changeRecoveryKey, .enterRecovery, .bootstrapCrossSigning, .enableBackup, .disableBackup, .exportKeys, .importKeys,
+            .startVerification, .acknowledgeIdentityChange, .storeHeldSecrets, .reencryptUnderDefault:
             []
         }
     }
@@ -68,7 +83,9 @@ nonisolated package enum SecurityAction: Sendable, Equatable {
     /// forever (EI E7). Time spent on an interactive-authentication prompt does not count.
     package var deadline: Duration {
         switch self {
-        case .setUpRecovery, .changeRecoveryKey, .bootstrapCrossSigning, .resetIdentity, .enableBackup, .resetBackup: .seconds(120)
+        case .setUpRecovery, .changeRecoveryKey, .bootstrapCrossSigning, .resetIdentity, .enableBackup, .disableBackup, .resetBackup,
+            .storeHeldSecrets, .reencryptUnderDefault, .removeOtherCopies:
+            .seconds(120)
         case .enterRecovery: .seconds(60)
         case .exportKeys, .importKeys: .seconds(600)
         case .startVerification, .withdrawVerification, .acknowledgeIdentityChange: .seconds(30)
@@ -88,6 +105,8 @@ nonisolated package enum SecurityConsequence: Sendable, Equatable {
     case oldBackupUnusable
     /// This user is no longer marked verified.
     case userBecomesUnverified(UserId)
+    /// Whoever holds one of the other keys can no longer read the secret.
+    case otherKeysLoseAccess
 }
 
 extension SecurityAction {
@@ -95,7 +114,9 @@ extension SecurityAction {
     /// cross-signing, recovery or key backup, and keeps key export, import and verifying other people's devices).
     package var accountAction: AccountAction {
         switch self {
-        case .setUpRecovery, .changeRecoveryKey, .enterRecovery, .enableBackup, .resetBackup: .recoveryAndBackup
+        case .setUpRecovery, .changeRecoveryKey, .enterRecovery, .enableBackup, .disableBackup, .resetBackup, .storeHeldSecrets,
+            .reencryptUnderDefault, .removeOtherCopies:
+            .recoveryAndBackup
         case .bootstrapCrossSigning, .resetIdentity: .crossSigning
         case .exportKeys: .exportKeys
         case .importKeys: .importKeys

@@ -26,6 +26,8 @@ package enum DestructiveSubject: Sendable, Equatable {
     case room(AccountKey, RoomId)
     /// One account's server-side key backup (reset backup, EI).
     case keyBackup(AccountKey)
+    /// One account's secret-storage copies under keys other than the default ("Remove the other copies", EI 1.26).
+    case secretStorageCopies(AccountKey)
     /// The whole media cache (Clear Media Cache, ES).
     case mediaCache
     /// The damaged UI state file kept aside (Remove damaged UI data, ES 1.8.14).

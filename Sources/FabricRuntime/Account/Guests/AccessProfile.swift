@@ -3,6 +3,7 @@ internal import FabricE2EE
 internal import FabricNet
 package import FabricNotify
 internal import FabricSync
+internal import FabricWork
 
 /// Which work an owner composes (PN 1.3.7), chosen from the account's access when the owner is built: the row is re-read
 /// under the lock (`AccountContext.access`), so a guest owner never contains work that would send an operation outside
@@ -63,6 +64,15 @@ package enum AccessProfile: Sendable, Equatable {
         switch self {
         case .member: KeyBackupStatus()
         case .guest: NoKeyBackup()
+        }
+    }
+
+    /// Whether `m.key_backup` from sync sets the backup preference (EI 1.27), with version reads created through
+    /// `creator`: a member's does; a guest has no backup (EI 1.36), so the document is only stored.
+    func keyBackupPreference(creator: IntentCreator) -> KeyBackupPreferenceIngest {
+        switch self {
+        case .member: .applied(BackupPreferences(creator: creator))
+        case .guest: .ignored
         }
     }
 

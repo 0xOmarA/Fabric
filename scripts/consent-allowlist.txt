@@ -6,7 +6,8 @@
 Sources/FabricAccount/Logout/RegistryJournalRunner.swift
 # FabricPresentation: confirmRemoval() is the one step that creates the consent for removing a retired session (W10.2).
 Sources/FabricPresentation/Session/RetiredSessionSheet.swift
-# FabricUI: resetBackup confirmation builds the consent for erasing the key backup (W11.4).
+# FabricUI: resetBackup confirmation builds the consent for erasing the key backup (W11.4); removeOtherCopies confirmation the one for
+# removing a secret's copies under other keys (EI 1.26, A51).
 Sources/FabricUI/Forms/Security/SecurityActionModel.swift
 # FabricUI: confirming removal builds the consent for deleting damaged interface state (W11.4).
 Sources/FabricUI/Forms/Storage/StorageSettingsModel.swift
