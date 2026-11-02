@@ -3256,13 +3256,18 @@ intent's upload. Removing the photo is `edge.profileEdit`'s removal of
 `avatar_url`. FabricAppRole's `ProfileSettings` (`AccountSettings.profile`,
 for W14.9's Accounts form, no views) reads the own profile with
 `GET /profile/{userId}` after every change and when a commit changes the name
-the user's own member events state, exposes the policy's `FieldEditability`
+the user's own member events state (its follower subscribes, notes the stored
+name, then reads the profile, so a rename committed in between is not missed),
+exposes the policy's `FieldEditability`
 for `displayname`, `avatar_url` and `m.tz`, and runs `setDisplayName` (an
 empty name removes it where removal is offered), `removeDisplayName`,
 `setPhoto`, `removePhoto` and "Share my time zone" (owner decision 7: off by
 default, offered only where the policy lets the user set `m.tz`; on writes the
 Mac's time zone, which is kept current when the Mac's zone changes or differs
-at a refresh; off removes the field; whether it is on is what the server's
+at a refresh; the zone and the center `NSSystemTimeZoneDidChange` is posted to
+come from the composition, `InterfaceParts.timeZone` through
+`SettingsContext.timeZone` (`SystemTimeZone.system` in the running app, a zone
+and private center a composition test sets); off removes the field; whether it is on is what the server's
 profile holds, so every Mac of the user agrees) through `OwnerOperations`, each
 ending in a typed `ProfileEditOutcome` (`done`, `notPermittedByServer`,
 `tooLarge`, `unreadableImage`, `needsFullAccount`, `failed(ConnectionNotice)`);
