@@ -212,20 +212,30 @@ struct IncreaseContrastAndPrefsRowTests {
     }
 
     /// C69's banner row: a C37 banner card as wide as the measure and as tall as its words need there, made in the
-    /// row's contrast, 12 pt above the section's next row, its title in `bodyText` of the appearance it draws in.
+    /// row's contrast, 12 pt above the section's next row. Made in a dark window and moved to a light one, as a live
+    /// appearance change moves it, its title takes `bodyText` of the appearance it now draws in.
     @Test func bannerRowIsABannerCardAsWideAsTheMeasure() throws {
         // Arrange
         let text = BannerText(title: "Your session ended", body: "Sign in again to change these settings.")
         let probe = BannerCardView(kind: .warning, text: text, actions: [StateAction(title: "Sign In Again") {}], close: nil, appearance: .light)
+        let made = Self.host(PrefsBannerRow(kind: .warning, text: text, action: StateAction(title: "Sign In Again") {}), in: .highContrastDark)
 
         // Act
-        let hosted = Self.host(PrefsBannerRow(kind: .warning, text: text, action: StateAction(title: "Sign In Again") {}), in: .highContrastLight)
-        let banner = try #require(Self.descendants(of: hosted.view).compactMap { $0 as? BannerCardView }.first)
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 600, height: 400), styleMask: [.borderless], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        window.appearance = DesignAppearance.highContrastLight.appearance
+        made.window.contentView = nil
+        window.contentView = made.view
+        window.layoutIfNeeded()
+        made.view.layoutSubtreeIfNeeded()
+        let banner = try #require(Self.descendants(of: made.view).compactMap { $0 as? BannerCardView }.first)
+        banner.layoutSubtreeIfNeeded()
         let size = banner.frame.size
-        let rowHeight = hosted.view.fittingSize.height
+        let rowHeight = made.view.fittingSize.height
         let title = try AttributedString(banner.titleLabel.attributedStringValue, including: \.appKit)
         let titleColour = title.runs.first?.appKit.foregroundColor
-        hosted.window.close()
+        made.window.close()
+        window.close()
 
         // Assert
         #expect(size.width == PreferencesRows.measure)
