@@ -16,34 +16,34 @@ import Testing
 /// commit f7e97de2, where each part's run compared the room's earlier marks with those each projection had consumed,
 /// makes the parts case quadratic and fails it.
 ///
-/// The steps may exceed the linear bound by one per room or part of the larger segment (`tolerance: 100`): the
-/// tables' B-trees gain a level as the store grows, which costs a step here and there and never one per row already
-/// stored. The visits are compared without tolerance.
+/// The steps may exceed the linear bound by one per room or part of the larger segment (`tolerance`: 60 rooms, 100
+/// parts): the tables' B-trees gain a level as the store grows, which costs a step here and there and never one per
+/// row already stored. The visits are compared without tolerance.
 @Suite(.scratchDirectory)
 struct SummarySegmentWorkTests {
     /// Messages each room receives in the measured segment: more than one, so the preview is the newest of several.
     static let messagesPerRoom = 4
 
-    /// Segments of 10 and 100 joined rooms, 4 messages each, cost projection steps and bookkeeping visits at most
+    /// Segments of 6 and 60 joined rooms, 4 messages each, cost projection steps and bookkeeping visits at most
     /// linear in the rooms, and after the larger one the last and the first room each preview their newest message.
     @Test func roomsOfASegmentCostWorkLinearInTheRooms() async throws {
         // Arrange
-        let fixtures = [10: try await Self.joined(rooms: 10), 100: try await Self.joined(rooms: 100)]
+        let fixtures = [6: try await Self.joined(rooms: 6), 60: try await Self.joined(rooms: 60)]
         var costs: [Int: SegmentCost] = [:]
 
         // Act
-        let steps = try await WorkScaling.expectAtMostLinear(sizes: [10, 100], tolerance: 100) { rooms in
+        let steps = try await WorkScaling.expectAtMostLinear(sizes: [6, 60], tolerance: 60) { rooms in
             let fixture = try #require(fixtures[rooms])
             let cost = try await fixture.deliverIsolated(segment: Self.segment(Self.rooms(rooms)))
             costs[rooms] = cost
             return cost.projectionSteps
         }
-        let visits = try await WorkScaling.expectAtMostLinear(sizes: [10, 100], tolerance: 0) { rooms in
+        let visits = try await WorkScaling.expectAtMostLinear(sizes: [6, 60], tolerance: 0) { rooms in
             try #require(costs[rooms]).bookkeepingVisits
         }
-        let large = try #require(fixtures[100])
-        let last = try await large.summary(Self.rooms(100)[99])
-        let first = try await large.summary(Self.rooms(100)[0])
+        let large = try #require(fixtures[60])
+        let last = try await large.summary(Self.rooms(60)[59])
+        let first = try await large.summary(Self.rooms(60)[0])
 
         // Assert
         #expect(steps.violations == [], "\(steps.samples)")
