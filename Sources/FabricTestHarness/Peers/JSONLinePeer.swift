@@ -65,7 +65,7 @@ package final class JSONLinePeer: Sendable {
     package func send(_ command: String, _ arguments: JSONValue = [:]) async throws(HarnessFailure) -> JSONView {
         let identifier = inbox.nextIdentifier()
         try process.send(line: line(identifier: identifier, command: command, arguments: arguments))
-        let answer = await PendingWaits.shared.awaiting("\(process.name) to answer \(command) (command \(identifier))") {
+        let answer = await PendingWaits.shared.awaiting("\(counterpartName) to answer \(command) (command \(identifier))") {
             await inbox.answer(to: identifier)
         }
         switch answer {
@@ -74,7 +74,20 @@ package final class JSONLinePeer: Sendable {
         case .ended:
             throw await exitFailure()
         case .cancelled:
-            throw .cancelled(what: "\(process.name) to answer \(command)")
+            throw .cancelled(what: "\(counterpartName) to answer \(command)")
+        }
+    }
+
+    /// The counterpart's name in its pending waits and cancellations: the process's for a peer with a process of its
+    /// own, the channel's for a hosted peer ("1:@alice:fabric.test"). Every peer of a `PeerHost` shares the host's
+    /// process, and command ids count per peer, so naming a hosted peer's wait after the process would give alice's
+    /// and bob's waits the same words and leave a hang report unable to say which peer hung.
+    private var counterpartName: String {
+        switch placement {
+        case .ownProcess:
+            process.name
+        case .hosted(let channel):
+            channel.name
         }
     }
 
@@ -98,7 +111,7 @@ package final class JSONLinePeer: Sendable {
     ) async throws(HarnessFailure) -> PeerEvent {
         var position = 0
         while true {
-            let arrival = await PendingWaits.shared.awaiting("\(process.name) event \(name) (from event \(position))") {
+            let arrival = await PendingWaits.shared.awaiting("\(counterpartName) event \(name) (from event \(position))") {
                 await inbox.event(named: name, from: position)
             }
             switch arrival {
@@ -110,7 +123,7 @@ package final class JSONLinePeer: Sendable {
             case .ended:
                 throw await exitFailure()
             case .cancelled:
-                throw .cancelled(what: "\(process.name) event \(name)")
+                throw .cancelled(what: "\(counterpartName) event \(name)")
             }
         }
     }
