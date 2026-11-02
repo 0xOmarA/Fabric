@@ -13,6 +13,18 @@ package protocol MessageAuthenticitySource: Sendable {
     /// The authenticity of `event`'s stored decryption as sent by `sender`, or `nil` when the event has no decrypted
     /// payload (not encrypted, not decrypted yet, or undecryptable).
     func authenticity(of event: EventNid, sentBy sender: UserId, in txn: borrowing WriteTransaction) throws(StoreFailure) -> MessageAuthenticity?
+
+    /// Whether `event`'s authenticity is `notCrossSigned` only for now, because `sender`'s device list is still being
+    /// fetched (EI 1.14): the ledger holds a live message for the list instead of posting the sentence for good
+    /// (PN 1.7.6, 1.7.10).
+    func awaitsSenderDevices(of event: EventNid, sentBy sender: UserId, in txn: borrowing WriteTransaction) throws(StoreFailure) -> Bool
+}
+
+extension MessageAuthenticitySource {
+    /// A source that follows no device lists (a store without EI's module) has none to wait for.
+    package func awaitsSenderDevices(of event: EventNid, sentBy sender: UserId, in txn: borrowing WriteTransaction) throws(StoreFailure) -> Bool {
+        false
+    }
 }
 
 /// The production source: EI's stored decryption result (`DecryptedPayloadReader`) evaluated by `TrustGraph` in the
@@ -36,6 +48,14 @@ package struct StoredMessageAuthenticity: MessageAuthenticitySource {
             return nil
         }
         return try TrustGraph.authenticity(of: decrypted, sentBy: sender, own: device, in: txn)
+    }
+
+    /// Whether the stored decryption reads as `notCrossSigned` while the sender's list waits for a query.
+    package func awaitsSenderDevices(of event: EventNid, sentBy sender: UserId, in txn: borrowing WriteTransaction) throws(StoreFailure) -> Bool {
+        guard try authenticity(of: event, sentBy: sender, in: txn) == .notCrossSigned else {
+            return false
+        }
+        return try TrustGraph.isListAwaitingQuery(of: sender, in: txn)
     }
 }
 
