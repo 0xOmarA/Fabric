@@ -20,8 +20,7 @@ extension PlatformChecks.AgentAccessProbes {
         // Arrange
         let facts = try FactRecord("AA-P5-main")
         let folder = try Repository.scratchFolder(named: "hardened-main")
-        let marker = folder.appending(path: "loaded")
-        let library = try MainExecutableProbe.insertLibrary(in: folder, marking: marker)
+        let library = try MainExecutableProbe.insertLibrary(in: folder)
         let identity = try ScratchIdentity.standard.signingIdentity()
         let variants = try MainExecutableProbe.Variant.allCases.map { variant in
             try MainExecutableProbe.assemble(variant, in: folder, identity: identity)
@@ -29,7 +28,8 @@ extension PlatformChecks.AgentAccessProbes {
         defer { variants.forEach { $0.remove() } }
 
         // Act
-        let runs = try variants.map { try $0.run(inserting: library, marker: marker) }
+        let outcomes = try Processes.runTogether(variants.map { $0.launch(inserting: library) })
+        let runs = zip(variants, outcomes).map { variant, outcome in variant.run(from: outcome) }
         for run in runs {
             try facts.note(run.variant.rawValue, run)
         }
@@ -71,13 +71,29 @@ enum MainExecutableProbe {
         /// The `.app` folder.
         let app: URL
 
-        /// Starts the bundle's `Fabric --self-test webrtc` with `library` inserted and reads what happened.
-        func run(inserting library: URL, marker: URL) throws(PlatformCheckError) -> Run {
-            try? FileManager.default.removeItem(at: marker)
-            let report = app.deletingLastPathComponent().appending(path: "\(variant.rawValue)-report.jsonl")
-            let outcome = try Processes.run(
-                app.appending(path: "Contents/MacOS/Fabric"), arguments: ["--self-test", "webrtc"],
-                environment: ["DYLD_INSERT_LIBRARIES": library.path(percentEncoded: false), "FABRIC_APP_REPORT": report.path(percentEncoded: false)])
+        /// The suite report the self-test writes.
+        private var report: URL {
+            app.deletingLastPathComponent().appending(path: "report.jsonl")
+        }
+
+        /// The file the inserted library creates when it loads.
+        private var marker: URL {
+            app.deletingLastPathComponent().appending(path: "loaded")
+        }
+
+        /// The bundle's `Fabric --self-test webrtc` with `library` inserted, its marker and its report in the bundle's
+        /// own folder, so the four variants run at once.
+        func launch(inserting library: URL) -> Processes.Launch {
+            Processes.Launch(
+                executable: app.appending(path: "Contents/MacOS/Fabric"), arguments: ["--self-test", "webrtc"],
+                environment: [
+                    "DYLD_INSERT_LIBRARIES": library.path(percentEncoded: false), "FABRIC_PROBE_MARKER": marker.path(percentEncoded: false),
+                    "FABRIC_APP_REPORT": report.path(percentEncoded: false),
+                ])
+        }
+
+        /// What the launch of `launch(inserting:)` did, read from its outcome, its report and its marker.
+        func run(from outcome: ProcessOutcome) -> Run {
             let lines = (try? String(contentsOf: report, encoding: .utf8)) ?? ""
             let passed = outcome.status == 0 && lines.contains(#""event":"selfTest""#) && lines.contains(#""outcome":"passed""#)
             return Run(
@@ -119,13 +135,22 @@ enum MainExecutableProbe {
     /// The entitlements the production app is signed with.
     private static let entitlements = Repository.root.appending(path: "Packaging/Fabric.entitlements")
 
-    /// A library whose constructor creates `marker`.
-    static func insertLibrary(in folder: URL, marking marker: URL) throws(PlatformCheckError) -> URL {
+    /// A library whose constructor creates the file `FABRIC_PROBE_MARKER` names.
+    static func insertLibrary(in folder: URL) throws(PlatformCheckError) -> URL {
         let source = folder.appending(path: "insert.c")
         let library = folder.appending(path: "insert.dylib")
+        let code = """
+            #include <stdio.h>
+            #include <stdlib.h>
+            __attribute__((constructor)) static void hit(void) {
+                const char *path = getenv("FABRIC_PROBE_MARKER");
+                FILE *file = path ? fopen(path, "w") : NULL;
+                if (file) fclose(file);
+            }
+
+            """
         do {
-            try "#include <stdio.h>\n__attribute__((constructor)) static void hit(void) { FILE *f = fopen(\"\(marker.path(percentEncoded: false))\", \"w\"); if (f) fclose(f); }\n"
-                .write(to: source, atomically: true, encoding: .utf8)
+            try code.write(to: source, atomically: true, encoding: .utf8)
         } catch {
             throw .fileFailed("cannot write \(source.path()): \(error)")
         }
