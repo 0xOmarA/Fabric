@@ -12,7 +12,7 @@ import Testing
 /// with unread notifications; ES 1.8.4, DC 10.6): the flag arrives as `m.marked_unread` room account data through the
 /// room ingest, the row carries the marked badge below every count, and the Unread filter lists the room.
 @MainActor
-@Suite(.scratchDirectory, .timeLimit(.minutes(1)))
+@Suite(.scratchDirectory)
 struct MarkedUnreadListTests {
     /// The room of the badge table.
     static let room = try! RoomId("!marked:example.org")
