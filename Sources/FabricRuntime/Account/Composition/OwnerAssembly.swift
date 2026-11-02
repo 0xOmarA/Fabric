@@ -77,7 +77,9 @@ package struct OwnerAssembly: Sendable {
         ]
         return CryptoServices(
             facts: facts, decryption: decryption, verification: verification,
-            ingest: CryptoIngest(device: context.own, creator: creator, sources: sources, consumers: consumers),
+            ingest: CryptoIngest(
+                device: context.own, creator: creator, sources: sources, consumers: consumers,
+                keyBackup: context.access.keyBackupPreference(creator: creator)),
             encryptionContext: encryptionContext, encryption: EncryptionService(context: encryptionContext, creator: creator), release: release,
             gate: IdentityGate(creator: creator), keys: KeyMaintenance(creator: creator))
     }
@@ -142,7 +144,14 @@ package struct OwnerAssembly: Sendable {
             try AccountManagement.register(
                 into: &kinds,
                 context: OperationContext(
-                    sender: sender, account: context.key, user: me, homeserver: context.account.homeserver, identity: .session(identity)))
+                    sender: sender, account: context.key, user: me, homeserver: context.account.homeserver,
+                    facts: StoredPolicyFacts(readers: lease.readers, access: context.account.access), identity: .session(identity)))
+            try kinds.register(
+                ProfilePhotoKind(
+                    context: ProfilePhotoContext(
+                        sender: sender, transfers: context.transfers, account: context.key, user: me,
+                        staging: ProfilePhotoStaging(staging: context.store.paths.staging), facts: StoredPolicyFacts(readers: lease.readers, access: context.account.access),
+                        limit: StoredPolicyFacts(readers: lease.readers, access: context.account.access))))
             try SendPipeline(context: sendContext(context: context, lease: lease, services: services, identity: identity), profile: context.access.dataCore)
                 .register(into: &kinds)
             try roomAdmin(context: context, lease: lease, identity: identity).register(into: &kinds)
@@ -169,7 +178,8 @@ package struct OwnerAssembly: Sendable {
         SendContext(
             device: context.own, sender: context.sender, transfers: context.transfers, facts: services.facts, encryption: services.encryption,
             verification: services.verification, custody: lease.custody, readers: lease.readers, feed: lease.feed, staging: context.store.paths.staging, temporary: context.temporary,
-            uploadLimit: context.uploadLimit, homeserverClock: context.homeserverClock, time: lease.time, identity: .session(identity))
+            uploadLimit: context.uploadLimit, versions: StoredServerVersions(readers: lease.readers), homeserverClock: context.homeserverClock,
+            time: lease.time, identity: .session(identity))
     }
 
     /// The room administration pipeline (`sync.roomAdmin`, `sync.migrateRoomSettings`) of the lease, whose third-party

@@ -22,7 +22,7 @@ struct OperationChecks {
         case .publication, .masterStillOurs: [.ownKeys]
         case .switchConfirmed: [.document(.defaultKey)] + SecretName.held.map { .document(.secret($0)) } + [.ownKeys]
         case .carryDecision, .backupBefore, .backupAfterCreate, .replacedKeysHeld: [.version]
-        case .unlockSecrets: SecretName.held.map { .document(.secret($0)) } + [.ownKeys]
+        case .unlockSecrets: SecretName.held.map { .document(.secret($0)) } + [.version, .ownKeys]
         case .winnerKey: [.document(.secret(.megolmBackupV1))]
         case .stillWinning: [.version]
         case .backupKeyStored: [.version, .document(.secret(.megolmBackupV1))]
@@ -171,7 +171,7 @@ struct OperationChecks {
                 return try flow.end(payload, .concurrentRecoveryKeyChange, in: &txn)
             }
         case (.setupRecovery, .none), (.changeRecoveryKey(.newKey), _), (.resetIdentity, _), (.bootstrapCrossSigning, _), (.adoptIdentity, _),
-            (.removeOtherCopies, _):
+            (.removeOtherCopies, _), (.disableBackup, _):
             break
         }
         return try flow.advance(payload.updatingFacts { $0.seenDefault = seen }, in: &txn)

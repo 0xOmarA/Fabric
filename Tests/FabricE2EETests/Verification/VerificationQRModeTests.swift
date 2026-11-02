@@ -66,6 +66,53 @@ struct VerificationQRModeTests {
         #expect(Self.subjects(confirmed.phase) == VerifiedSubjects(user: devices.new.user, device: nil, masterKey: master))
     }
 
+    /// The new device scans the trusted device's mode 0x01 code before it has read the server's backup version: it asks
+    /// for the backup key with the cross-signing keys, since the verified device answers only this flow, but waits only
+    /// for the cross-signing keys, since there may be no backup (EI 1.24 step 2, 1.27). Once those arrived and its own
+    /// signature is confirmed, the flow ends verified without the backup key.
+    @Test func newDeviceBeforeItsBackupVersionReadAsksForTheBackupKeyWithoutWaitingForIt() throws {
+        // Arrange
+        var generator = SplitMix(seed: 32)
+        let devices = try OwnDeviceFixtures.devices(using: &generator)
+        var pair = try OwnDeviceFixtures.readyPair(devices, newDeviceBackup: .notYetRead, using: &generator)
+        let code = try #require(Self.shownCode(pair.trusted))
+
+        // Act
+        let scanned = pair.new.apply(.action(.scanQR(code.encoded)))
+        let secrets: [SecretName] = [.crossSigningMaster, .crossSigningSelfSigning, .crossSigningUserSigning]
+        let stored = secrets.map { pair.new.apply(.secretStored($0)) }
+        let signed = pair.new.apply(.signaturesConfirmed([.ownDevice]))
+
+        // Assert
+        #expect(scanned.effects.contains(.requestSecrets(secrets + [.megolmBackupV1], from: devices.trusted.device)))
+        #expect(Self.awaited(scanned.phase) == secrets)
+        #expect(stored.last.flatMap { Self.awaited($0.phase) } == [])
+        #expect(signed.phase == .done(.verified(VerifiedSubjects(user: devices.new.user, device: nil, masterKey: devices.trusted.master.publicKey))))
+    }
+
+    /// A new device that read the server's version asks for the backup key and waits for it; one that read that the server
+    /// has no backup does not ask for it.
+    @Test func newDeviceAsksForTheBackupKeyOnlyWhenABackupMayExist() throws {
+        // Arrange
+        var generator = SplitMix(seed: 33)
+        let devices = try OwnDeviceFixtures.devices(using: &generator)
+        var known = try OwnDeviceFixtures.readyPair(devices, newDeviceBackup: .versionKnown, using: &generator)
+        var absent = try OwnDeviceFixtures.readyPair(devices, newDeviceBackup: .noVersion, using: &generator)
+        let knownCode = try #require(Self.shownCode(known.trusted))
+        let absentCode = try #require(Self.shownCode(absent.trusted))
+
+        // Act
+        let withVersion = known.new.apply(.action(.scanQR(knownCode.encoded)))
+        let withoutVersion = absent.new.apply(.action(.scanQR(absentCode.encoded)))
+
+        // Assert
+        let secrets: [SecretName] = [.crossSigningMaster, .crossSigningSelfSigning, .crossSigningUserSigning]
+        #expect(withVersion.effects.contains(.requestSecrets(secrets + [.megolmBackupV1], from: devices.trusted.device)))
+        #expect(Self.awaited(withVersion.phase) == secrets + [.megolmBackupV1])
+        #expect(withoutVersion.effects.contains(.requestSecrets(secrets, from: devices.trusted.device)))
+        #expect(Self.awaited(withoutVersion.phase) == secrets)
+    }
+
     /// The other side scanned our code but reciprocates with another secret: the flow ends as an attack attempt
     /// (`reciprocateSecretMismatch`), `m.key_mismatch` goes out, and nothing is verified or signed.
     @Test func reciprocateWithWrongSecretEndsAsAttackAttempted() throws {
@@ -140,6 +187,14 @@ struct VerificationQRModeTests {
             return nil
         }
         return ready.shownCode
+    }
+
+    /// The secrets a flow waiting for secrets still waits for, in the order asked.
+    private static func awaited(_ phase: VerificationPhase) -> [SecretName]? {
+        guard case .awaitingSecrets(let pending) = phase else {
+            return nil
+        }
+        return pending.requested.filter { !pending.received.contains($0) }
     }
 
     /// What a phase past the checks verified.

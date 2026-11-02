@@ -220,11 +220,13 @@ struct SettingsCompositionTests {
     /// An old session of this Mac the server no longer lists (a retired account of the same user on this Mac) is offered in
     /// the window's sessions pane; signing it out there (the server answers 200 for a device it already removed, T9)
     /// answers the offer `removed` through the account's inbox, so its owner records `retiredSessionsOffered` done, and the
-    /// list loaded after the sign-out no longer shows the old session.
+    /// list loaded after the sign-out no longer shows the old session. The server is a legacy one (no `/auth_metadata`),
+    /// so the account policy lets the sign-out go out natively (owner decision 15).
     @Test func signingTheOldSessionOutInThePaneRecordsTheOfferDone() async throws {
         // Arrange
         let open = try await Self.launchWithAnOldSession()
         let transport = open.scene.transport
+        transport.answer(.get, Self.authMetadataPath, status: 404, body: Self.noOAuth)
         transport.answer(.get, "/_matrix/client/v3/devices", status: 200, body: Self.devices(["APPROLEDEV"]))
         transport.answer(.post, "/_matrix/client/v3/delete_devices", status: 200, body: "{}")
         open.window.openSettings(.accounts)

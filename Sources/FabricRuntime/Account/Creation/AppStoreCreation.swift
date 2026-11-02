@@ -141,13 +141,17 @@ package struct AppStoreCreation: AccountStoreCreating {
     }
 
     /// The typed guest name's intent, created through a creator that registers `AccountOperationKind<ProfileEditOperation>`
-    /// (the kind the owner registers too, so it runs there); `nil` for every grant without a typed name.
+    /// (the kind the owner registers too, so it runs there); `nil` for every grant without a typed name. A guest's token
+    /// cannot read `/capabilities` (`guest_access.md` does not list it), so whether the server manages `displayname` is
+    /// unknowable here: the edit is queued, and the owner's send step decides it under the guest's policy
+    /// (`AccountManagementPolicy.readByGuest()`, the specification's defaults), where the server's own refusal ends it.
     private func nameEdit(of request: StoreCreationRequest) throws(StoreFailure) -> GuestNameIntent? {
         guard case .typed(let name) = request.grant.guestName else {
             return nil
         }
         let context = OperationContext(
-            sender: environment.network.sender, account: request.account, user: request.grant.userId, homeserver: request.grant.homeserver)
+            sender: environment.network.sender, account: request.account, user: request.grant.userId, homeserver: request.grant.homeserver,
+            facts: NoRecordedServerFacts())
         var kinds = IntentKindRegistry()
         do {
             try kinds.register(AccountOperationKind<ProfileEditOperation>(context: context))

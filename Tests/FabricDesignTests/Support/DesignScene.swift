@@ -108,7 +108,8 @@ final class DesignScene {
         parts = InterfaceParts(
             frames: frames, presentation: .offscreen(SurfaceRecorder()), exporter: RecordedExports(), chooser: ChosenFile(url: exportFile), activator: RecordedActivations(),
             recording: milestones, clock: SystemInstantClock(), locale: Locale(identifier: "en_US_POSIX"), webSessions: browser, prompts: prompts,
-            preferences: MemoryWindowPreferences(), calls: ScriptedCallMedia(), systemSettings: RecordedSettingsPanes())
+            preferences: MemoryWindowPreferences(), calls: ScriptedCallMedia(), systemSettings: RecordedSettingsPanes(),
+            timeZone: SystemTimeZone(center: NotificationCenter(), current: { .gmt }))
         composition = AppComposition(parts: parts, interval: Signposts.begin(.launchFirstFrame), signIn: .none)
     }
 
@@ -233,12 +234,21 @@ final class DesignScene {
     }
 
     /// Seeds `rows` of the design corpus (DESIGN.md 5.2) with Fabric acting through the shown account, and returns
-    /// the manifest; the corpus's peers are stopped with the scene.
+    /// the manifest; the corpus's peers are stopped with the scene. Before the first row the account chooses to share
+    /// room keys with people who do not cross-sign, as the corpus's nio peers never do
+    /// (`SceneFabric.shareKeysWithPeopleWithoutCrossSigning`).
     func seedCorpus(_ rows: [CorpusRow]) async throws -> CorpusManifest {
         guard let session = shownSession() else {
             throw DesignSceneFailure.notSignedIn
         }
-        let corpus = corpus ?? DesignCorpus(instance: instance, proxy: proxy, me: me, fabric: SceneFabric(scene: self, device: session.surface.account.deviceId))
+        let corpus: DesignCorpus
+        if let existing = self.corpus {
+            corpus = existing
+        } else {
+            let fabric = SceneFabric(scene: self, device: session.surface.account.deviceId)
+            try await fabric.shareKeysWithPeopleWithoutCrossSigning()
+            corpus = DesignCorpus(instance: instance, proxy: proxy, me: me, fabric: fabric)
+        }
         self.corpus = corpus
         let manifest: CorpusManifest
         do {
