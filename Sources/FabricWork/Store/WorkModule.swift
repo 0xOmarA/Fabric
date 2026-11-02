@@ -1,7 +1,7 @@
 package import FabricStore
 
 /// The account store's schema module `work` (backbone 4.2, DC 5.1): intents, their dependencies, the import
-/// tombstones, observation watches and deferred-job marks.
+/// tombstones, the withdrawal markers (agent access 7.3), observation watches and deferred-job marks.
 ///
 /// `AccountRuntime` registers it with the other account-store modules (backbone 10.3). The partial unique
 /// index `intent_live_key` makes the idempotency key unique only among rows that are not `failed` (5) or
@@ -9,8 +9,8 @@ package import FabricStore
 package enum WorkModule: SchemaModule {
     /// `work`.
     package static let id = SchemaModuleID("work")
-    /// Version 1.
-    package static let currentVersion = SchemaVersion.first
+    /// Version 2: version 1 plus `withdrawn_command` (agent access 7.3, CR-W12-50).
+    package static let currentVersion = SchemaVersion.second
     /// Every build reads version 1.
     package static let minReaderBuild = BuildFloor.anyBuild
     /// Every build writes version 1; rows a build cannot interpret are protected by `payload_version`, not by
@@ -76,9 +76,18 @@ package enum WorkModule: SchemaModule {
         ) STRICT, WITHOUT ROWID
         """,
         "CREATE INDEX job_mark_order ON job_mark (job, priority, item)",
+        withdrawnTable,
     ]
-    /// No steps yet.
-    package static let steps: [MigrationStep] = []
+    /// Version 1 to 2: the withdrawal markers' table, created empty.
+    package static let steps: [MigrationStep] = [MigrationStep(from: .first, statements: [withdrawnTable], followUp: .schemaOnly)]
+
+    /// `withdrawn_command`: commands `work.withdrawCommand` dropped unimported (agent access 7.3).
+    private static let withdrawnTable: StaticString = """
+        CREATE TABLE withdrawn_command (
+          command_id        BLOB    PRIMARY KEY,
+          withdrawn_commit  INTEGER NOT NULL
+        ) STRICT, WITHOUT ROWID
+        """
 
     /// The sealed `intent.payload` column; the row key is the intent ID.
     static let payloadColumn = SealedColumn(module: id, table: "intent", column: "payload")

@@ -208,6 +208,8 @@ package enum ReadReason: Sendable, Hashable, JSONCodable {
     case notificationAction
     /// "Mark room as read" in the room list.
     case markRoomRead
+    /// An approved agent-access client's `mark_as_read` (agent access 6.6); the client is the command's origin.
+    case agentAccess
 
     /// The reason of `evidence`.
     init(_ evidence: ReadEvidence) {
@@ -215,6 +217,7 @@ package enum ReadReason: Sendable, Hashable, JSONCodable {
         case .seen: self = .seen
         case .userAction(.notificationAction): self = .notificationAction
         case .userAction(.markRoomRead): self = .markRoomRead
+        case .userAction(.agentAccess): self = .agentAccess
         }
     }
 
@@ -224,6 +227,7 @@ package enum ReadReason: Sendable, Hashable, JSONCodable {
         case "seen": self = .seen
         case "notificationAction": self = .notificationAction
         case "markRoomRead": self = .markRoomRead
+        case "agentAccess": self = .agentAccess
         default: throw JSONDecodingError(.constraint(JSONConstraintViolation(rule: "sync.readReason.unknown")))
         }
     }
@@ -234,6 +238,7 @@ package enum ReadReason: Sendable, Hashable, JSONCodable {
         case .seen: "seen"
         case .notificationAction: "notificationAction"
         case .markRoomRead: "markRoomRead"
+        case .agentAccess: "agentAccess"
         }
     }
 }
