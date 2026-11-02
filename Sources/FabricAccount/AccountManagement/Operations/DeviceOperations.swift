@@ -32,6 +32,15 @@ package struct DeleteDevicesOperation: AccountOperation {
         self.devices = devices
     }
 
+    /// Every device's sign-out must be native: an OAuth server signs devices out on its account page.
+    package func permission(under policy: AccountManagementPolicy) -> OperationPermission {
+        let permissions = devices.map { OperationPermission(policy.signOut(otherDevice: $0)) }
+        if let withheld = permissions.first(where: { if case .withheld = $0 { true } else { false } }) {
+            return withheld
+        }
+        return permissions.contains(.undetermined) ? .undetermined : .permitted
+    }
+
     /// `POST /delete_devices`.
     package func send(auth: InteractiveAuthSubmission, in context: OperationContext, trace: TraceID) async throws(NetworkFailure) {
         _ = try await context.sender.send(
@@ -83,6 +92,11 @@ package struct RenameDeviceOperation: AccountOperation {
     package init(device: DeviceId, name: String) {
         self.device = device
         self.name = name
+    }
+
+    /// Renaming a device is not account management: no server fact withholds it.
+    package func permission(under policy: AccountManagementPolicy) -> OperationPermission {
+        .permitted
     }
 
     /// `PUT /devices/{deviceId}`.

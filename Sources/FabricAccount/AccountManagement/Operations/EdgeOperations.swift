@@ -8,7 +8,9 @@ package import FabricWork
 /// `PUT`/`DELETE /profile/{userId}/{keyName}`.
 ///
 /// Edits run in the account-security lane, so two quick edits of the same field reach the server in the order
-/// the user made them; a request is a value write, so a resend after a lost response is harmless.
+/// the user made them; a request is a value write, so a resend after a lost response is harmless. A field the server
+/// manages (`m.profile_fields`, or the deprecated `m.set_displayname` and `m.set_avatar_url`) is never sent, and a
+/// removal needs a server that advertises v1.16 (`AccountManagementPolicy.profileField(_:)`).
 ///
 /// ```swift
 /// let operation = ProfileEditOperation.set(field: "displayname", value: .string("Alice"))
@@ -25,6 +27,25 @@ package enum ProfileEditOperation: AccountOperation {
     case set(field: String, value: JSONValue)
     /// Removes `field`.
     case remove(field: String)
+
+    /// The field must be editable; a removal must also be offered.
+    package func permission(under policy: AccountManagementPolicy) -> OperationPermission {
+        switch self {
+        case .set(let field, _):
+            switch policy.profileField(field) {
+            case .editable: .permitted
+            case .managedByServer(let refusal): .withheld(refusal)
+            case .unknown: .undetermined
+            }
+        case .remove(let field):
+            switch policy.profileField(field) {
+            case .editable(.offered): .permitted
+            case .editable(.notOffered): .withheld(.specVersion(AccountManagementPolicy.profileFieldsVersion))
+            case .managedByServer(let refusal): .withheld(refusal)
+            case .unknown: .undetermined
+            }
+        }
+    }
 
     /// `PUT` or `DELETE /profile/{userId}/{keyName}` for the account's own user.
     package func send(auth: InteractiveAuthSubmission, in context: OperationContext, trace: TraceID) async throws(NetworkFailure) {
@@ -60,8 +81,10 @@ package enum ProfileEditOperation: AccountOperation {
 }
 
 /// `edge.adminModeration` (ES 3.x, backbone 4.7; `admin.yaml`): a server administrator locks or unlocks, suspends
-/// or unsuspends another user (`PUT /admin/lock/{userId}`, `PUT /admin/suspend/{userId}`), offered only when the
-/// server's `m.account_moderation` capability allows it. Each request sets a value, so a resend is harmless.
+/// or unsuspends another user (`PUT /admin/lock/{userId}`, `PUT /admin/suspend/{userId}`), sent only when the
+/// server's `m.account_moderation` capability grants that action (`lock` or `suspend`; absent means not granted,
+/// `AccountManagementPolicy.moderation(_:)`), which `AccountOperationKind` checks before every attempt. Each request
+/// sets a value, so a resend is harmless.
 ///
 /// ```swift
 /// let operation = AdminModerationOperation(user: spammer, action: .lock(.on))
@@ -81,6 +104,14 @@ package struct AdminModerationOperation: AccountOperation {
     package init(user: UserId, action: ModerationAction) {
         self.user = user
         self.action = action
+    }
+
+    /// `m.account_moderation` must grant the action, for applying and lifting alike.
+    package func permission(under policy: AccountManagementPolicy) -> OperationPermission {
+        switch action {
+        case .lock: OperationPermission(policy.moderation(.lock))
+        case .suspend: OperationPermission(policy.moderation(.suspend))
+        }
     }
 
     /// `PUT /admin/lock/{userId}` or `PUT /admin/suspend/{userId}`.

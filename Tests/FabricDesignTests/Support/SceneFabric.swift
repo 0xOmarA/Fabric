@@ -104,6 +104,24 @@ final class SceneFabric: CorpusFabric {
         try await edit(.imagePackRooms(.enable(room, StateKey(stateKey))), "image pack \(room.rawValue)")
     }
 
+    /// Chooses the key-sharing policy that also shares with every device of a person who publishes no cross-signing
+    /// identity (`crossSignedOrIdentityless`, EI 1.18) through `e2ee.sharingPolicy` on the account's inbox, the
+    /// setting's own command, and waits until the store holds the choice.
+    ///
+    /// The corpus's people are nio peers, which never cross-sign their devices. Under the account default
+    /// (`crossSignedOnly`, owner decision 15) Fabric withholds every room key from them with `m.unverified`, so no peer
+    /// could read Fabric's messages. The system suites' provisioned accounts and the runtime scenario's accounts make
+    /// the same choice for their nio peers.
+    func shareKeysWithPeopleWithoutCrossSigning() async throws(CorpusFailure) {
+        try await perform("the key-sharing policy") { session in
+            let change = SharingPolicyCommand(.account(.crossSignedOrIdentityless))
+            _ = try await session.surface.commands.submit(try Command(change, lane: .independent, origin: .ui))
+            try await self.scene.waitForStore("the key-sharing policy for people without cross-signing") { snapshot throws(StoreFailure) in
+                try SharingPolicyStore.account(in: snapshot) == .chosen(.crossSignedOrIdentityless)
+            }
+        }
+    }
+
     /// Signs in the second account through a production sign-in surface over the scene's process, with the account's
     /// password, and waits until the registry holds it.
     func signInSecondAccount(_ account: TestAccount, on server: String) async throws(CorpusFailure) {

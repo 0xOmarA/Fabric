@@ -227,8 +227,9 @@ enum BackupStep: Sendable, Equatable, JSONCodable {
     case deleting(BackupVersionID)
     /// The trust signature: read the latest auth data first (after this many read-backs that missed it).
     case signingRead(Int64)
-    /// The trust signature: `PUT` this auth data to the version.
-    case signingWrite(ServerBackupVersion)
+    /// The trust signature: `PUT` this auth data to the version (after this many read-backs that missed an earlier
+    /// write, so a server that keeps dropping the signature ends the attempts at `OperationRecording.missLimit`).
+    case signingWrite(ServerBackupVersion, attempts: Int64)
     /// The trust signature: read back and look for `signer` (after this many read-backs that missed it).
     case signingConfirm(BackupVersionID, signer: String, attempts: Int64)
 
@@ -239,7 +240,8 @@ enum BackupStep: Sendable, Equatable, JSONCodable {
         case ("creating", 2): self = .creating(try JSONObject(json: parts[1]))
         case ("deleting", 2): self = .deleting(try BackupVersionID(json: parts[1]))
         case ("signingRead", 2): self = .signingRead(try parts[1].int64())
-        case ("signingWrite", 2): self = .signingWrite(try ServerBackupVersion(json: parts[1]))
+        case ("signingWrite", 2): self = .signingWrite(try ServerBackupVersion(json: parts[1]), attempts: 0)
+        case ("signingWrite", 3): self = .signingWrite(try ServerBackupVersion(json: parts[1]), attempts: try parts[2].int64())
         case ("signingConfirm", 4):
             self = .signingConfirm(try BackupVersionID(json: parts[1]), signer: try parts[2].string(), attempts: try parts[3].int64())
         default: throw OperationJSON.violation("backupStep")
@@ -252,7 +254,7 @@ enum BackupStep: Sendable, Equatable, JSONCodable {
         case .creating(let authData): ["creating", .object(authData)]
         case .deleting(let version): ["deleting", version.jsonValue()]
         case .signingRead(let attempts): ["signingRead", .number(JSONNumber(attempts))]
-        case .signingWrite(let version): ["signingWrite", version.jsonValue()]
+        case .signingWrite(let version, let attempts): ["signingWrite", version.jsonValue(), .number(JSONNumber(attempts))]
         case .signingConfirm(let version, let signer, let attempts):
             ["signingConfirm", version.jsonValue(), .string(signer), .number(JSONNumber(attempts))]
         }
