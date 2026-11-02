@@ -2817,16 +2817,19 @@ loop fails silently (Law 15).
   (FabricCore) is one instance per composition, built by the composition root
   over its `TimeSource.activity` and carried as `RuntimeEnvironment.resources`;
   it is never a global, so parallel in-process tests count only their own
-  objects. It holds named `LiveCounter`s (one relaxed atomic per open and
-  close; a close with nothing open is an imbalance, never a negative count),
-  `LiveToken`s (counted from init to deinit, for sites with an owner object;
-  `untilLive(atMost:)` is the event wait a test uses for objects that end
-  after their owner went, ended by the close that makes the count)
-  and `HeldBytes` meters (`current`, `peak`, `resetPeak()`, at chunk
-  granularity; faulty amounts are imbalances). Sites naming the same
-  `CensusName` share one counter or meter. `snapshot()` reads the live tracked
-  tasks of the activity (`uncounted` when untracked, as in production), every
-  counter, every meter's bytes and imbalances, and the meters' peaks;
+  objects. It holds named `LiveCounter`s (one relaxed atomic per open; a
+  close is a sequentially consistent compare-exchange of the count followed
+  by a sequentially consistent read of whether a wait is parked, and takes a
+  lock only when one is (CR-W13-70); a close with nothing open is an
+  imbalance, never a negative count; `LiveCounter.untilLive(atMost:)` is the
+  event wait a test uses for objects that end after their owner went, ended
+  by the close that makes the count), `LiveToken`s (counted from init to
+  deinit, for sites with an owner object) and `HeldBytes` meters (`current`,
+  `peak`, `resetPeak()`, at chunk granularity; faulty amounts are
+  imbalances). Sites naming the same `CensusName` share one counter or
+  meter. `snapshot()` reads the live tracked tasks of the activity
+  (`uncounted` when untracked, as in production), every counter, every
+  meter's bytes and imbalances, and the meters' peaks;
   `difference(from:)` lists every measure that moved, ignores peaks, and
   refuses a snapshot of another census. It ships in release, so leak and
   growth checks assert exact differences after N operations or N simulated
