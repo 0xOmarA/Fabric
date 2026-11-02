@@ -63,7 +63,7 @@ extension WriteTransaction {
     ///
     /// The crash point `migration.inDataChunk(k)`, where `k` is the number of items processed before the
     /// chunk, is reached after the chunk's writes and before the commit, so a kill there rolls the chunk back
-    /// with its cursor (`largestDataMigrationKilledAt10PointsEqualsUninterrupted`).
+    /// with its cursor (`dataMigrationHaltedInAndAfterEveryChunkEqualsUninterrupted`).
     package mutating func runMigrationChunk(_ migration: some DataMigration, expecting expected: MigrationCursor)
         throws(StoreFailure) -> DataMigrationChunkOutcome
     {

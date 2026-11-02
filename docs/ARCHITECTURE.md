@@ -259,7 +259,7 @@ or acceptance tests named in that document, written with the document's prefix (
 | C81 Startup hangs | Typed startup phases, no network before the first frame, no memory fallback (PN 1.13; DC 2.7; ES 1.9) | DC `startupFaultMatrixReachesUiOrErrorWithin5s` |
 | C82 Huge non-resumable initial sync | Skeleton plus chunks, computed-request deadlines, byte liveness, segments (DC 6.3, 6.5; ES 1.2.1) | BB-A24, DC `bootstrapKilledAt20PointsResumesAndEqualsReference`, ES `throttledInitialSyncCompletesWithNoAbortedRequest` |
 | C83 Cold launch O(account) | First frame from one indexed query of summaries (BB 6.2; DC 2.7; ES 1.9) | ES-B1 `app.coldLaunch`, DC `firstFrameWith2000RoomsMakesNoRequestOrDecryption` |
-| C84 Blocking migrations | Data transforms as jobs after the first frame (DC 2.6) | DC `largestDataMigrationKilledAt10PointsEqualsUninterrupted`, ES `uiStaysInteractiveDuringDeferredMigrationJob` |
+| C84 Blocking migrations | Data transforms as jobs after the first frame (DC 2.6) | DC `dataMigrationHaltedInAndAfterEveryChunkEqualsUninterrupted`, ES `uiStaysInteractiveDuringDeferredMigrationJob` |
 | C85 Room state diverges | Snapshot replacement, coverage, chunked per-room repair (DC 6.6, 6.7, 6.9) | DC `kickReinviteRejoinMatchesJoinedMembersAndBobDecrypts` |
 | C86 Missing state sends plaintext | Sticky `RoomEncryption`; `unknown` fetches first; DM created encrypted (DC 9.4, 9.5; EI 1.17) | DC `strippedEncryptionStillSendsEncryptedAfterStateGet`, EI `strippedEncryptionStateNeverSendsPlaintext` |
 | C87 List misses triggers | Summary and list order as projections with declared inputs (DC 4.2, 10) | DC `lateKeyReordersAndHighlightsWithoutAnotherMessage` |
@@ -270,7 +270,7 @@ or acceptance tests named in that document, written with the document's prefix (
 | C92 Several media URL builders | `MediaLocator` only (lint L14) (ES 1.2.6) | ES `everyMediaSurfaceUsesAuthenticatedEndpoints` |
 | C93 Untrusted media metadata | `Declared*` types, clamped reservations (ES 1.5.5) | ES `malformedMediaInfoCorpusRendersWithoutCrashAndKeepsAnchor` |
 | C94 Media decides encryption separately | One decision for every content type (EI 1.17, 1.29) | ES `imageSentWhileEncryptionTurnsOnMidPreparationIsEncrypted` |
-| C95 Fragile separate search index | FTS5 projection in the account store, sampled verification, local rebuild (DC 14) | DC `killDuringIndexingAndFlippedShadowByteRebuildToIdenticalResults` |
+| C95 Fragile separate search index | FTS5 projection in the account store, sampled verification, local rebuild (DC 14) | DC `searchIndexingHaltedAtEveryChunkMatchesTheOracle`, `flippedStructureByteIsDetectedAndRebuiltToIdenticalResults` |
 | C96 Incomplete search coverage | Index on plaintext availability, coverage per room, resumable back-fill (DC 14.4, 14.7) | DC `thousandMessagesWithMalformedAndUtdsCoverageThenKeys`, EI `lateKeyMakesEventsSearchable` |
 | C97 Poison events crash rendering | Total rendering pipeline; unsupported rows (ES 1.7.9) | ES `fuzzCorpusOf10000EventsRendersEveryRow` |
 | C98 User text re-scanned | Single-pass formatter; visible Markdown shortcuts (ES 1.7.7, 1.8.13) | ES `adversarialComposerCorpusSendsVisibleText` |

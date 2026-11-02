@@ -218,7 +218,8 @@ package struct CompactionJob: DeferredJob {
     }
 
     /// One eviction chunk: the next room, oldest-touched first, that still has an admissible range, while the store
-    /// is over budget.
+    /// is over budget. A room whose bounded window held none (only held items, gaps or refused ranges) ends the chunk
+    /// with its walk's cursor kept, so the next chunk reads on past them instead of giving the room up.
     private func evictionChunk(progress: inout RunProgress, in txn: inout WriteTransaction) throws(StoreFailure) -> ChunkWork {
         let record = try CompactionRecord.read(in: txn)
         guard try StoreSpace.measure(in: txn).live > budget(of: record) else {
@@ -243,10 +244,15 @@ package struct CompactionJob: DeferredJob {
             }
             examined += 1
             let eviction = RoomEviction(room: room, account: account, policy: policy, participants: participants)
-            switch try eviction.run(in: &txn) {
-            case .evicted(let summary):
+            switch try eviction.run(resuming: progress.walks[room.nid], in: &txn) {
+            case .evicted(let summary, let cursor):
+                progress.walks[room.nid] = cursor
                 return .worked(max(summary.events, 1))
+            case .walked(let cursor):
+                progress.walks[room.nid] = cursor
+                return .scanned
             case .nothingEvictable:
+                progress.walks[room.nid] = nil
                 progress.exhausted.insert(room.nid)
             }
         }
@@ -313,6 +319,9 @@ enum CompactionPhase: Int, Sendable, Comparable, CaseIterable {
 struct RunProgress: Sendable, Equatable {
     /// Rooms with nothing more to evict in this run.
     var exhausted: Set<RoomNid> = []
+    /// Where each room's eviction walk reads on in its next chunk (DC 16: held items never stop the walk); a room
+    /// without an entry is walked from its oldest end.
+    var walks: [RoomNid: EvictionCursor] = [:]
     /// Where the deletion of the forgotten room being deleted stands; absent before its first chunk.
     var forgotten: ForgottenScan?
     /// Whether the maintenance step ran.
