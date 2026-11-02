@@ -141,6 +141,53 @@ struct AccountSecurityCompositionTests {
         #expect(sent == 0)
     }
 
+    /// On an OAuth server the password is changed on the account page: Change Password opens its
+    /// `org.matrix.profile` link through the window, answers that it did, and sends no `POST /account/password` even to
+    /// a server that would accept one, nor writes an intent.
+    @Test func oauthPasswordChangeOpensTheProfilePageAndSendsNothing() async throws {
+        // Arrange
+        let open = try await Self.launch(.oauth(Self.metadata(actions: ["org.matrix.profile"])))
+        await open.waitUntilOwned()
+        let transport = open.scene.transport
+        transport.answer(.post, "/_matrix/client/v3/account/password", status: 200, body: "{}")
+        let settings = open.session.settings
+        let opened = OpenedPages()
+        settings.openPage = { opened.record($0) }
+
+        // Act
+        let outcome = await settings.accountSecurity.changePassword(current: "Old-Passw0rd", new: "N3w-Passw0rd!", otherSessions: .keep)
+        let sent = transport.count(.post, "/_matrix/client/v3/account/password")
+        let intents = await AccountDepartureCompositionTests.liveIntents(of: ChangePasswordOperation.kindID, in: open.session.surface.readers)
+        await open.close()
+
+        // Assert
+        let link = try #require(URL(string: "https://offline.invalid/manage?action=org.matrix.profile"))
+        #expect(outcome == .openedAccountPage(link))
+        #expect(opened.pages == [link])
+        #expect(sent == 0)
+        #expect(intents == 0)
+    }
+
+    /// A new password that meets the specification's rule can still fail the server's own policy: its 400
+    /// `M_WEAK_PASSWORD` reads as refused as weak by the server, not as another failure, after the one request.
+    @Test func serverWeakPasswordRefusalReadsAsRefusedAsWeakByTheServer() async throws {
+        // Arrange
+        let open = try await Self.launch(.legacy(capabilities: "{}"))
+        await open.waitUntilOwned()
+        let transport = open.scene.transport
+        transport.answer(
+            .post, "/_matrix/client/v3/account/password", status: 400, body: #"{"errcode":"M_WEAK_PASSWORD","error":"Password too weak"}"#)
+
+        // Act
+        let outcome = await open.session.settings.accountSecurity.changePassword(current: nil, new: "N3w-Passw0rd!", otherSessions: .keep)
+        let sent = transport.count(.post, "/_matrix/client/v3/account/password")
+        await open.close()
+
+        // Assert
+        #expect(outcome == .refusedAsWeakByServer)
+        #expect(sent == 1)
+    }
+
     /// A new password that misses the spec's parts is refused with what it misses before any intent is written or any
     /// request leaves, although the server would accept it.
     @Test func weakPasswordIsRefusedBeforeAnyRequest() async throws {

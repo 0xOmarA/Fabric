@@ -2,6 +2,7 @@ import FabricAPI
 import FabricAccount
 import FabricCore
 import FabricJSON
+import FabricStore
 import FabricWork
 import Synchronization
 import Testing
@@ -84,6 +85,64 @@ struct DepartureCancelTests {
         #expect(runner.tickets.count == 1)
     }
 
+    /// A cancel that raced the intent's insert finds no row (`noIntent`), and the run, cancelled, ends with its intent
+    /// written and still queued or parked: the departure withdraws that intent again, so it never sends later, and the
+    /// departure reads as cancelled when the second withdrawal removed it or found no row.
+    @Test(arguments: [
+        RaceCase(hold: .queued, second: .removed),
+        RaceCase(hold: .awaitingUser, second: .removed),
+        RaceCase(hold: .queued, second: .noIntent),
+    ])
+    func aCancelThatRacedTheInsertWithdrawsTheWrittenIntentAgain(_ race: RaceCase) async throws {
+        // Arrange
+        let account = try AccountDepartureTests.account
+        let runner = WithdrawableRunner(withdrawals: [.noIntent, race.second], endOnceCancelled: .interrupted(.held(race.hold)))
+        let journal = RecordingJournal(stage: .loggingOut(.stoppingOwners))
+        let departure = AccountDeparture(account: account, runner: runner, journal: journal, session: StandingSession())
+        let consent = DestructiveConsent(confirming: .account(account))
+        async let outcome = departure.depart(LogoutAllOperation(), consent: consent, responder: CancellingResponder())
+        await runner.queued()
+
+        // Act
+        let cancelled = await departure.cancel()
+        let ended = await outcome
+
+        // Assert
+        #expect(cancelled == .nothingToCancel)
+        #expect(ended == .stayed(.ended(.cancelled)))
+        #expect(runner.withdrawn.count == 2)
+        #expect(runner.withdrawn == runner.tickets + runner.tickets)
+        #expect(journal.entries.isEmpty)
+    }
+
+    /// The second withdrawal of a raced cancel comes too late (the engine took the intent up between the run's end and
+    /// the withdrawal): its request may have left, so the departure answers `mayHaveLeft`, never cancelled; an owner that
+    /// could not withdraw it (`notOwned`, a failed transaction) leaves the run's own end, the intent still held.
+    @Test(arguments: [
+        LateCase(second: .tooLate, ended: .stayed(.interrupted(.mayHaveLeft))),
+        LateCase(second: .notOwned, ended: .stayed(.interrupted(.held(.queued)))),
+        LateCase(second: .failed(.busy), ended: .stayed(.interrupted(.held(.queued)))),
+    ])
+    func aSecondWithdrawalThatFailsToRemoveTheRacedIntentNeverReadsCancelled(_ late: LateCase) async throws {
+        // Arrange
+        let account = try AccountDepartureTests.account
+        let runner = WithdrawableRunner(withdrawals: [.noIntent, late.second], endOnceCancelled: .interrupted(.held(.queued)))
+        let journal = RecordingJournal(stage: .loggingOut(.stoppingOwners))
+        let departure = AccountDeparture(account: account, runner: runner, journal: journal, session: StandingSession())
+        let consent = DestructiveConsent(confirming: .account(account))
+        async let outcome = departure.depart(DeactivateAccountOperation(erasure: .keepContent), consent: consent, responder: CancellingResponder())
+        await runner.queued()
+
+        // Act
+        _ = await departure.cancel()
+        let ended = await outcome
+
+        // Assert
+        #expect(ended == late.ended)
+        #expect(runner.withdrawn.count == 2)
+        #expect(journal.entries.isEmpty)
+    }
+
     /// The receipts holder keeps at most `capacity` receipts, dropping the oldest, and a receipt is taken once.
     @Test func operationReceiptsKeepAtMostTheirCapacityAndAreTakenOnce() {
         // Arrange
@@ -130,10 +189,11 @@ struct DepartureCancelTests {
 }
 
 /// A runner whose run reports its intent queued, then waits until it is cancelled and answers `endOnceCancelled`; its
-/// withdrawals answer `withdrawal`. With `endsAtOnce` the run answers `endOnceCancelled` right after reporting.
+/// withdrawals answer `withdrawal`, or the scripted `withdrawals` in order (the last one again once they ran out). With
+/// `endsAtOnce` the run answers `endOnceCancelled` right after reporting.
 final class WithdrawableRunner: DepartureRunner {
-    /// What a withdrawal answers.
-    private let withdrawal: OperationWithdrawal
+    /// What the withdrawals answer, in order; the last one answers every later withdrawal too.
+    private let withdrawals: [OperationWithdrawal]
     /// What the run answers once cancelled (or at once).
     private let endOnceCancelled: OwnerOperationEnd
     /// Whether the run answers at once.
@@ -149,9 +209,14 @@ final class WithdrawableRunner: DepartureRunner {
     /// The tickets run and withdrawn.
     private let state = Mutex(TicketLog())
 
-    /// A runner answering withdrawals with `withdrawal` and its run with `endOnceCancelled`.
-    init(withdrawal: OperationWithdrawal, endOnceCancelled: OwnerOperationEnd, endsAtOnce: Bool = false) {
-        self.withdrawal = withdrawal
+    /// A runner answering every withdrawal with `withdrawal` and its run with `endOnceCancelled`.
+    convenience init(withdrawal: OperationWithdrawal, endOnceCancelled: OwnerOperationEnd, endsAtOnce: Bool = false) {
+        self.init(withdrawals: [withdrawal], endOnceCancelled: endOnceCancelled, endsAtOnce: endsAtOnce)
+    }
+
+    /// A runner answering its withdrawals with `withdrawals` in order and its run with `endOnceCancelled`.
+    init(withdrawals: [OperationWithdrawal], endOnceCancelled: OwnerOperationEnd, endsAtOnce: Bool = false) {
+        self.withdrawals = withdrawals
         self.endOnceCancelled = endOnceCancelled
         self.endsAtOnce = endsAtOnce
         (queuedSignals, queuedSignal) = AsyncStream.makeStream(of: Void.self, bufferingPolicy: .bufferingNewest(1))
@@ -193,10 +258,42 @@ final class WithdrawableRunner: DepartureRunner {
         return TicketedRun(end: endOnceCancelled, receipt: nil)
     }
 
-    /// Records the withdrawal and answers as scripted.
+    /// Records the withdrawal and answers the next scripted one (the last one once they ran out; `noIntent` with none).
     func withdraw(_ ticket: OperationTicket) async -> OperationWithdrawal {
-        state.withLock { $0.withdrawn.append(ticket) }
-        return withdrawal
+        let index = state.withLock { log -> Int in
+            log.withdrawn.append(ticket)
+            return log.withdrawn.count - 1
+        }
+        if withdrawals.indices.contains(index) {
+            return withdrawals[index]
+        }
+        return withdrawals.last ?? .noIntent
+    }
+}
+
+/// A raced cancel's case: where the cancelled run left its intent, and what the second withdrawal answers.
+struct RaceCase: Sendable, CustomTestStringConvertible {
+    /// Where the run's intent stood when the run ended.
+    let hold: OperationHold
+    /// What the second withdrawal answers.
+    let second: OperationWithdrawal
+
+    /// The case's name in the test report.
+    var testDescription: String {
+        "\(hold), then \(second)"
+    }
+}
+
+/// A raced cancel whose second withdrawal did not remove the intent, and what the departure answers then.
+struct LateCase: Sendable, CustomTestStringConvertible {
+    /// What the second withdrawal answers.
+    let second: OperationWithdrawal
+    /// What the departure answers.
+    let ended: DepartureOutcome
+
+    /// The case's name in the test report.
+    var testDescription: String {
+        "then \(second)"
     }
 }
 
