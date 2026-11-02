@@ -1,5 +1,4 @@
 @testable import FabricAppRole
-import FabricTestTime
 import Foundation
 import Synchronization
 import Testing
@@ -24,20 +23,14 @@ struct BlockingWaitTests {
         #expect(bound.limits == [.seconds(5)])
     }
 
-    /// A step still running when its bound gives up ends with the fallback, even though it finishes afterwards.
-    @Test func launchStepThatOutlastsItsBoundGivesTheFallback() async {
+    /// A bound that gives up decides the outcome even when the step's value arrived before its verdict: the wait ends
+    /// with the fallback, never with a value the bound did not accept.
+    @Test func launchStepWhoseBoundGaveUpGivesTheFallbackEvenWithItsValueIn() {
         // Arrange
-        let release = EventLatch()
-        let finished = EventLatch()
+        let bound = GivenUpBound()
 
         // Act
-        let value = BlockingWait.value(within: .seconds(5), on: GivenUpBound(), orElse: -1) {
-            _ = await release.wait()
-            finished.open()
-            return 7
-        }
-        release.open()
-        _ = await finished.wait()
+        let value = BlockingWait.value(within: .seconds(5), on: bound, orElse: -1) { 7 }
 
         // Assert
         #expect(value == -1)
@@ -65,10 +58,11 @@ private final class UntilSignalledBound: LaunchBound {
     }
 }
 
-/// A bound that has already run out when the wait starts.
+/// A bound that reports running out only after the step signalled: its verdict comes late but still decides.
 private struct GivenUpBound: LaunchBound {
-    /// Gives up at once.
+    /// Waits for the step, then gives up.
     func wait(on done: DispatchSemaphore, within limit: Duration) -> LaunchStepEnd {
-        .outOfTime
+        done.wait()
+        return .outOfTime
     }
 }
