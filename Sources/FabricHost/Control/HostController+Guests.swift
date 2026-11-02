@@ -82,7 +82,8 @@ extension HostController {
 enum HostGuestSignIn {
     /// Runs the guest sign-in through a fresh sheet of `environment`'s process.
     static func run(homeserver: String, name: String, environment: RuntimeEnvironment) async -> HostSignInOutcome {
-        let signIn = SignInComposition(environment: environment, authenticator: HostGuestBrowser(), deviceName: SignInComposition.deviceName, created: { _ in })
+        let signIn = SignInComposition(environment: environment, authenticator: HostGuestBrowser(), deviceName: SignInComposition.deviceName, locale: HostSignIn.locale,
+            created: { _ in })
         let model = signIn.model
         model.submitServer(homeserver)
         let methods = await settled(model)
