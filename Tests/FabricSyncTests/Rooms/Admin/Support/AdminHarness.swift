@@ -5,13 +5,18 @@ import FabricJSON
 import FabricProtocol
 import FabricStore
 import FabricSync
-import FabricTestScratch
+import FabricTestTime
 import FabricWork
 import Foundation
 
-/// The room-administration kinds over a fresh store and a scripted homeserver (DC 12.1): the shared-document edit
-/// kinds the migration queues its edits through, the room-administration pipeline with its handlers, the inbox
-/// with its submitter and importer, and an intent engine run on demand.
+/// The room-administration kinds over a templated store and a scripted homeserver (DC 12.1): the shared-document edit
+/// kinds the migration queues its edits through, the room-administration pipeline with its handlers, the inbox with its
+/// submitter and importer, and intent engines on one manual clock.
+///
+/// The store and its sync-side writes are a `SettingsStoreHarness`. Every clock of the pipeline, the importer and the
+/// engines is the one manual time source `time`, which only a test moves: `startEngine()` returns an engine once
+/// everything it set in motion waits (a request the server never answers, a retry timer, a wait for a join), so the
+/// rows and requests a test reads are final until the next stimulus, with no polling and no wall-clock deadline.
 struct AdminHarness {
     /// The account.
     static let me = UnreadFixture.me
@@ -22,14 +27,8 @@ struct AdminHarness {
     /// The room directories and previews describe.
     static let swiftRoom = try! RoomId("!swift:example.org")
 
-    /// The store.
-    let schema: SchemaFixture
-    /// The writer.
-    let writer: FencedWriter
-    /// Reader snapshots.
-    let readers: ReaderPool
-    /// The change feed.
-    let feed: ChangeFeed
+    /// The store and its sync-side writes.
+    let store: SettingsStoreHarness
     /// The registered kinds.
     let kinds: IntentKindRegistry
     /// The scripted homeserver.
@@ -40,15 +39,15 @@ struct AdminHarness {
     let importer: CommandImporter
     /// The inbox.
     let inbox: InboxWriter
+    /// The clocks of the pipeline, the importer and every engine.
+    let time: ManualTimeSource
 
-    /// A harness over an empty account store; the settings migration waits for a join as `successorWait` says.
-    static func make(successorWait: SuccessorWait = .standard) async throws -> AdminHarness {
-        let schema = try SchemaFixture.fresh()
-        let registry = try ProjectionRegistry([RelationsIndex(ownUser: me, plaintext: TestPlaintexts())])
-        let lease = try await FileLeaseAcquirer(modules: schema.modules, build: BuildIdentity.buildNumber).acquire(schema.store, as: .app, wait: .immediate)
-        let feed = ChangeFeed()
-        let writer = try FencedWriter(store: schema.store, lease: lease, registry: registry, sealing: schema.keys, feed: feed)
-        let readers = try schema.readers()
+    /// A harness over an empty account store; the settings migration waits for a join as `successorWait` says, and a
+    /// third-party invitation takes its identity server and token from `identity`, none composed unless a test gives one.
+    static func make(successorWait: SuccessorWait = .standard, identity: IdentityReach = .notComposed) async throws -> AdminHarness {
+        let store = try await SettingsStoreHarness.make()
+        let schema = store.schema
+        let time = ManualTimeSource()
         let server = AdminServer()
         let own = OwnDevice(user: me, device: try DeviceId("ADMINDEVICE"), account: schema.store.account)
         var kinds = IntentKindRegistry()
@@ -56,63 +55,36 @@ struct AdminHarness {
         try kinds.register(SharedDocumentEditKind<UserDocuments>(editor: editor))
         try kinds.register(SharedDocumentEditKind<IdentityDocuments>(editor: editor))
         let pipeline = RoomAdminPipeline(
-            context: RoomAdminContext(device: own, sender: server, readers: readers, feed: feed, time: .system), successorWait: successorWait)
+            context: RoomAdminContext(device: own, sender: server, readers: store.readers, feed: store.feed, time: time.timeSource, identity: identity),
+            successorWait: successorWait)
         try pipeline.register(into: &kinds)
         var handlers = CommandHandlerRegistry()
         try pipeline.register(into: &handlers, kinds: kinds)
         let inbox = try await InboxWriter.open(schema.store.paths, profile: ConnectionProfile(.app), sealing: schema.keys, modules: .inbox)
         let submitter = InboxCommandSubmitter(inbox: inbox, account: schema.store.account, role: .app, signals: NoSignals(), localImports: ImportTrigger())
         return AdminHarness(
-            schema: schema, writer: writer, readers: readers, feed: feed, kinds: kinds, server: server, submitter: submitter,
-            importer: CommandImporter(inbox: inbox, writer: writer, handlers: handlers, time: .system), inbox: inbox)
+            store: store, kinds: kinds, server: server, submitter: submitter,
+            importer: CommandImporter(inbox: inbox, writer: store.writer, handlers: handlers, time: time.timeSource), inbox: inbox, time: time)
     }
 
     /// Joins `room` from a complete snapshot of a two-member room, with `extra` state events added to it.
     func join(_ room: RoomId, extra: [Decoded<TimelineEvent>] = []) async throws {
-        let delta = try RoomEvents.join(RoomEvents.fullSnapshot(UnreadFixture.baseState(of: room) + extra), in: room)
-        try await write { txn throws(StoreFailure) in
-            try txn.isolated(.room(room)) { txn throws(StoreFailure) in
-                _ = try RoomStateIngest(account: Self.me).apply(delta, from: .stream(.incremental(.unobserved)), in: &txn)
-            }
-        }
-    }
-
-    /// Joins `room` from the skeleton an initial sync delivers: only the summary types are complete, and the member
-    /// list is partial.
-    func joinSkeleton(_ room: RoomId) async throws {
-        let types = try SummaryStateTypes.types.map { try EventType($0) }
-        let delta = try RoomEvents.join(
-            .after(
-                StateBlock(events: try UnreadFixture.baseState(of: room)),
-                scope: .complete(types: StateTypeSelection(types: .listed(types), members: .lazy))), in: room)
-        try await write { txn throws(StoreFailure) in
-            try txn.isolated(.room(room)) { txn throws(StoreFailure) in
-                _ = try RoomStateIngest(account: Self.me).apply(delta, from: .stream(.skeleton(.initialLogin)), in: &txn)
-            }
-        }
+        try await store.join(room, extra: extra)
     }
 
     /// Writes a room account-data document as the sync pipeline stores it.
     func setRoomAccountData(_ room: RoomId, type: String, content: String) async throws {
-        try await write { txn throws(StoreFailure) in
-            let nid = try txn.intern(room)
-            try txn.execute(
-                TestRoomAccountData.upsert, Parameters(nid.value, type, Array(content.utf8)), effect: .changes([.accountData: [.room(room)]]))
-        }
+        try await store.setRoomAccountData(room, type: type, content: content)
     }
 
     /// Writes a global account-data document as the sync pipeline stores it.
     func setGlobalAccountData(type: String, content: String) async throws {
-        try await write { txn throws(StoreFailure) in
-            try txn.execute(TestGlobalAccountData.upsert, Parameters(type, Array(content.utf8)), effect: .changes([.accountData: [.account]]))
-        }
+        try await store.setGlobalAccountData(type: type, content: content)
     }
 
     /// Writes one `m.direct` entry the way the sync pipeline stores it.
     func setDirectEntry(user: UserId, room: RoomId) async throws {
-        try await write { txn throws(StoreFailure) in
-            try txn.execute(AdminDirectEntry.insert, Parameters(user.rawValue, room.rawValue), effect: .bookkeeping)
-        }
+        try await store.setDirectEntry(user: user, room: room)
     }
 
     /// Submits a command on `lane` and imports it; returns its intent.
@@ -124,20 +96,19 @@ struct AdminHarness {
         return IntentID(command.id)
     }
 
-    /// Runs the intent engine until `condition` holds, then stops it.
-    func runEngine(until description: String, _ condition: @Sendable () async throws -> Bool) async throws {
-        let engine = IntentEngine(writer: writer, readers: readers, feed: feed, kinds: kinds, conditions: AlwaysOnline(), time: .system, jitter: .none)
-        let task = Task { try await engine.run() }
-        defer { task.cancel() }
-        let deadline = ContinuousClock.now + .seconds(30)
-        while try await !condition() {
-            guard ContinuousClock.now < deadline else {
-                throw AdminHarnessError.timedOut(description)
-            }
-            try await Task.sleep(for: .milliseconds(5))
-        }
-        task.cancel()
-        _ = await task.result
+    /// Starts an intent engine on the harness's clock and returns it once everything it set in motion waits; the
+    /// caller stops it.
+    func startEngine() async throws -> IntentEngine {
+        let engine = IntentEngine(
+            writer: store.writer, readers: store.readers, feed: store.feed, kinds: kinds, conditions: AlwaysOnline(), time: time.timeSource, jitter: .none)
+        _ = try await engine.runUntilQuiescent()
+        return engine
+    }
+
+    /// Runs an intent engine until everything it set in motion waits, then stops it.
+    func runEngine() async throws {
+        let engine = try await startEngine()
+        await engine.stop()
     }
 
     /// The header of an intent.
@@ -161,31 +132,11 @@ struct AdminHarness {
     /// Runs `body` in one commit.
     @discardableResult
     func write<Value: Sendable>(_ body: @Sendable (inout WriteTransaction) throws(StoreFailure) -> Value) async throws -> Value {
-        try await SchemaFixture.write(writer, body)
+        try await store.write(body)
     }
 
     /// Runs `body` on a snapshot.
     func read<Value: Sendable>(_ body: @Sendable (borrowing ReadTransaction) throws(StoreFailure) -> Value) async throws -> Value {
-        try await readers.read(body).value
+        try await store.read(body)
     }
-}
-
-/// Why the harness gave up.
-enum AdminHarnessError: Error {
-    /// A condition never held.
-    case timedOut(String)
-}
-
-/// Writes one `direct_entry` row.
-enum AdminDirectEntry: StoreStatement {
-    /// Inserts the entry as a valid one.
-    case insert
-
-    /// The user and the room.
-    typealias Bindings = Parameters<String, String>
-
-    /// The SQL.
-    var sql: StaticString { "INSERT INTO direct_entry (user_key, room_key, validity) VALUES (?1, ?2, 1)" }
-    /// `sync`.
-    var module: SchemaModuleID { SyncModule.id }
 }

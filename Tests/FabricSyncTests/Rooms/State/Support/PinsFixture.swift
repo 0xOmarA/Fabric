@@ -51,7 +51,7 @@ final class PinsFixture: Sendable {
 
     /// A fresh store.
     static func make() async throws -> PinsFixture {
-        let schema = try SchemaFixture.fresh()
+        let schema = try await SchemaFixture.templated()
         let plaintexts = TestPlaintexts()
         let registry = try ProjectionRegistry([RelationsIndex(ownUser: me, plaintext: plaintexts)])
         let lease = try await FileLeaseAcquirer(modules: schema.modules, build: BuildIdentity.buildNumber)
