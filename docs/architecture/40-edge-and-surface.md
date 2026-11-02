@@ -5310,6 +5310,23 @@ one fault-proxy profile.
    the final restore was complete into `<run>/platform-facts/summary.json`
    and copies it to `build/platform-facts-summary.json`.
 
+The platform suite's lock, LaunchServices sweep and driver exchange live in
+`scripts/lib/platform-driver.sh`, which the runner sources. Every wait on the
+driver is counted in ticks (`driver_tick`, a tenth of a second through
+`runner_sleep`, so a deadline of S seconds is S*10 ticks), and every process
+operation goes through a seam (`driver_launch`, `driver_alive`,
+`driver_processes`, `driver_signal`). The runner's own tests (FabricToolingTests,
+run-17 U-TOOLING, CR-W13-79) name a file in `FABRIC_DRIVER_TEST_OVERRIDES` that
+replaces those five functions with a scripted driver answering inside
+`driver_tick`, its state in files, so every platform run of theirs is
+synchronous and asserts the exact ticks each exchange took. Their stand-ins
+also replace every pause of the runner (`FABRIC_SLEEP`), the volume tools of
+the run-folder sweep (`FABRIC_MOUNT`, `FABRIC_HDIUTIL`) and `lsof`, so none
+waits on a clock, attaches a disk image or scans the Mac's open files.
+`--print-calls` prints a suite's `swift test` calls (label and selection
+arguments, tab-separated) and exits before anything is written, locked or
+started; the selection tests read it instead of running the runner.
+
 Conventions: no polling and no real time (`docs/TESTING.md` 2): tests wait
 on events and drive time through a `ManualTimeSource`; lint L17, L19 and L28
 (BB 1.7, CR-W13-36) refuse sleeps, real clocks, `eventually`,

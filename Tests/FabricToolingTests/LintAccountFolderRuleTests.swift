@@ -51,7 +51,7 @@ struct LintAccountFolderRuleTests {
 
     /// The same file in a production target, a test-support target, a test-code executable and a test target: only the
     /// production copy has findings, exactly one for each folder creation, each naming its function.
-    @Test func everyFolderCreationInProductionCodeIsAFindingOfItsFunction() throws {
+    @Test func everyFolderCreationInProductionCodeIsAFindingOfItsFunction() async throws {
         // Arrange
         let root = try LintRoot.make()
         try root.write("Sources/FabricMedia/Staging.swift", Self.folders)
@@ -60,7 +60,7 @@ struct LintAccountFolderRuleTests {
         try root.write("Tests/FabricMediaTests/StagingTests.swift", Self.folders)
 
         // Act
-        let result = try root.lint(["--rules", "L30"])
+        let result = try await root.lint(["--rules", "L30"])
 
         // Assert
         #expect(result.status == 1)
@@ -76,7 +76,7 @@ struct LintAccountFolderRuleTests {
 
     /// An allowlist entry lifts the findings of the function it names and no other, and an entry whose function creates
     /// no folder is itself a finding (stale).
-    @Test func anAllowlistEntryLiftsOnlyItsOwnFunction() throws {
+    @Test func anAllowlistEntryLiftsOnlyItsOwnFunction() async throws {
         // Arrange
         let root = try LintRoot.make()
         try root.write("Sources/FabricMedia/Staging.swift", Self.folders)
@@ -88,7 +88,7 @@ struct LintAccountFolderRuleTests {
                 + "Sources/FabricMedia/Staging.swift:describe  # creates nothing\n")
 
         // Act
-        let result = try root.lint(["--rules", "L30"])
+        let result = try await root.lint(["--rules", "L30"])
 
         // Assert
         #expect(result.status == 1)

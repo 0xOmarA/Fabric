@@ -10,12 +10,12 @@ import Testing
 struct ToolingSupportTests {
     /// A child that is not told a temporary folder gets one inside the test's scratch scope, where the scope
     /// deletes it when the test ends, and not the test process's own folder.
-    @Test func childTemporaryFolderIsInsideTheTestScratchScope() throws {
+    @Test func childTemporaryFolderIsInsideTheTestScratchScope() async throws {
         // Arrange
         let scope = try TestScratch.folder().path(percentEncoded: false)
 
         // Act
-        let result = try Tooling.run(URL(filePath: "/bin/sh"), arguments: ["-c", "printf %s \"$TMPDIR\""])
+        let result = try await Tooling.run(URL(filePath: "/bin/sh"), arguments: ["-c", "printf %s \"$TMPDIR\""])
         let folder = result.standardOutput.trimmingCharacters(in: .whitespacesAndNewlines)
         let isFolder = try URL(filePath: folder).resourceValues(forKeys: [.isDirectoryKey]).isDirectory
 
@@ -26,12 +26,12 @@ struct ToolingSupportTests {
     }
 
     /// A caller that names `TMPDIR` itself (a run of the runner script under test) keeps its own value.
-    @Test func callerChosenTemporaryFolderOverridesTheScopeFolder() throws {
+    @Test func callerChosenTemporaryFolderOverridesTheScopeFolder() async throws {
         // Arrange
         let chosen = try TestScratch.newFolder(named: "chosen").path(percentEncoded: false)
 
         // Act
-        let result = try Tooling.run(
+        let result = try await Tooling.run(
             URL(filePath: "/bin/sh"), arguments: ["-c", "printf %s \"$TMPDIR\""], environment: ["TMPDIR": chosen])
 
         // Assert
@@ -44,25 +44,25 @@ struct ToolingSupportTests {
     /// (`GIT_CONFIG_GLOBAL`, `HOME`, `XDG_CONFIG_HOME`), the system file, `GIT_CONFIG_COUNT` and `GIT_TEMPLATE_DIR`;
     /// and while the user's default ignore and attributes files ignore the committed file and give it an attribute.
     /// The same commit fails when that configuration reaches git, so the fixture is hostile.
-    @Test func scratchRepositoryReadsNoUserOrSystemGitConfiguration() throws {
+    @Test func scratchRepositoryReadsNoUserOrSystemGitConfiguration() async throws {
         // Arrange
         let machine = try HostileGitMachine.make()
         let root = try TestScratch.newFolder(named: "repository")
         let git = URL(filePath: "/usr/bin/git")
         let path = root.path(percentEncoded: false)
-        func inRoot(_ arguments: [String], environment: [String: String] = [:]) throws -> ProcessResult {
-            try Tooling.run(git, arguments: ["-C", path] + arguments, environment: environment, inheriting: machine.environment)
+        func inRoot(_ arguments: [String], environment: [String: String] = [:]) async throws -> ProcessResult {
+            try await Tooling.run(git, arguments: ["-C", path] + arguments, environment: environment, inheriting: machine.environment)
         }
-        #expect(try inRoot(["init", "-q", "-b", "develop"]).status == 0)
+        await #expect(try inRoot(["init", "-q", "-b", "develop"]).status == 0)
         try "base\n".write(to: root.appending(path: "file.txt"), atomically: true, encoding: .utf8)
 
         // Act
-        let added = try inRoot(["add", "file.txt"])
-        let attributes = try inRoot(["check-attr", "-a", "file.txt"])
-        let refused = try inRoot(["commit", "-q", "-m", "refused"], environment: ["GIT_CONFIG_GLOBAL": machine.globalConfig])
-        let committed = try inRoot(["commit", "-q", "-m", "base"])
-        let commit = try inRoot(["cat-file", "commit", "HEAD"])
-        let origins = try inRoot(["config", "--list", "--show-origin"])
+        let added = try await inRoot(["add", "file.txt"])
+        let attributes = try await inRoot(["check-attr", "-a", "file.txt"])
+        let refused = try await inRoot(["commit", "-q", "-m", "refused"], environment: ["GIT_CONFIG_GLOBAL": machine.globalConfig])
+        let committed = try await inRoot(["commit", "-q", "-m", "base"])
+        let commit = try await inRoot(["cat-file", "commit", "HEAD"])
+        let origins = try await inRoot(["config", "--list", "--show-origin"])
 
         // Assert
         #expect(added.status == 0, "\(added.standardError)")

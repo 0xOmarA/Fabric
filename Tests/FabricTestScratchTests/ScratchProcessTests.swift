@@ -4,11 +4,34 @@ import FabricTestScratchTesting
 import Foundation
 import Testing
 
-/// What a test process does with its own folder in the real root: it never lets a child inherit its lock, and
-/// deletes its folder when it exits normally. The children are exit-test processes, which start with no folder of
-/// their own and share this process's root.
+/// What a test process does with its own folder: its first use of the facility sweeps what dead processes left in its
+/// root, it never lets a child inherit its lock, and it deletes its folder when it exits normally. The children are
+/// exit-test processes, which start with no folder of their own and share this process's root.
 @Suite(.scratchDirectory)
 struct ScratchProcessTests {
+    /// A process's first use of the facility claims its own folder and sweeps the root: the folder and free lock a
+    /// dead process left are gone, and the new process folder and its lock are all that is left. The root is a
+    /// private folder of this test, which no other test or child process sweeps, so only this first use decides.
+    @Test func firstUseOfAPrivateRootClaimsItsFolderAndSweepsWhatADeadProcessLeft() throws {
+        // Arrange
+        let root = try TestScratch.newFolder(named: "root")
+        let leftover = "1-0000dead"
+        let deadFolder = root.appending(path: leftover, directoryHint: .isDirectory)
+        let deadLock = root.appending(path: "\(leftover).lock", directoryHint: .notDirectory)
+        try FileManager.default.createDirectory(at: deadFolder, withIntermediateDirectories: false)
+        try Data("abandoned".utf8).write(to: deadFolder.appending(path: "store.sqlite"))
+        try Data().write(to: deadLock)
+
+        // Act
+        let claimed = try ProcessScratch.firstUse(of: root)
+        defer { claimed.release() }
+        let left = try Scratch.names(in: root)
+
+        // Assert
+        #expect(left == [claimed.name, "\(claimed.name).lock"].sorted())
+        #expect(Scratch.exists(claimed.folder))
+    }
+
     /// The descriptor that holds a process folder's lock is close-on-exec, so a server, peer or exit-test child
     /// the process spawns never holds a copy that keeps the folder alive after the process died.
     @Test func lockOfAClaimedFolderIsNeverInheritedByChildren() throws {

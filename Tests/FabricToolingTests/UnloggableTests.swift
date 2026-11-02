@@ -12,7 +12,7 @@ struct UnloggableScriptTests {
     }
 
     /// Compiles the fixture `Wrap` module with one unloggable and one loggable type under a `-package-name`.
-    private func compileModule(packageName: String = "fixture") throws -> WrapperModule {
+    private func compileModule(packageName: String = "fixture") async throws -> WrapperModule {
         let scratch = try Tooling.makeScratchDirectory()
         let source = """
             package struct Safe: CustomReflectable {
@@ -23,7 +23,7 @@ struct UnloggableScriptTests {
             }
             """
         try source.write(to: scratch.appending(path: "Wrap.swift"), atomically: true, encoding: .utf8)
-        let build = try Tooling.run(
+        let build = try await Tooling.run(
             URL(filePath: "/usr/bin/env"),
             arguments: [
                 "swiftc", "-emit-module", "-module-name", "Wrap", "-package-name", packageName, "-swift-version", "6",
@@ -35,10 +35,10 @@ struct UnloggableScriptTests {
     }
 
     /// Runs the script over a table that names types of the fixture module.
-    private func check(_ module: WrapperModule, table: String) throws -> ProcessResult {
+    private func check(_ module: WrapperModule, table: String) async throws -> ProcessResult {
         let tableURL = module.scratch.appending(path: "table.txt")
         try table.write(to: tableURL, atomically: true, encoding: .utf8)
-        return try Tooling.run(
+        return try await Tooling.run(
             Tooling.script("check-unloggable.sh"),
             arguments: [
                 "--table", tableURL.path(), "--modules-dir", module.scratch.path(), "--package-name", "fixture",
@@ -47,13 +47,13 @@ struct UnloggableScriptTests {
 
     /// A wrapper without a string conversion is rejected by the compiler inside a logger interpolation, which
     /// is what the check requires.
-    @Test func checkPassesWhenTheWrapperFailsToCompileInALogger() throws {
+    @Test func checkPassesWhenTheWrapperFailsToCompileInALogger() async throws {
         // Arrange
-        let module = try compileModule()
+        let module = try await compileModule()
         defer { try? FileManager.default.removeItem(at: module.scratch) }
 
         // Act
-        let result = try check(module, table: "Wrap Safe\n")
+        let result = try await check(module, table: "Wrap Safe\n")
 
         // Assert
         #expect(result.status == 0)
@@ -61,13 +61,13 @@ struct UnloggableScriptTests {
     }
 
     /// A wrapper that gained `CustomStringConvertible` compiles inside a logger and must fail the check.
-    @Test func checkFailsWhenAWrapperCompilesInALogger() throws {
+    @Test func checkFailsWhenAWrapperCompilesInALogger() async throws {
         // Arrange
-        let module = try compileModule()
+        let module = try await compileModule()
         defer { try? FileManager.default.removeItem(at: module.scratch) }
 
         // Act
-        let result = try check(module, table: "Wrap Safe Leaky\n")
+        let result = try await check(module, table: "Wrap Safe Leaky\n")
 
         // Assert
         #expect(result.status == 1)
@@ -77,13 +77,13 @@ struct UnloggableScriptTests {
 
     /// A compile error for any other reason than the missing conformance proves nothing and must fail the
     /// check.
-    @Test func checkFailsWhenTheWrapperTypeDoesNotExist() throws {
+    @Test func checkFailsWhenTheWrapperTypeDoesNotExist() async throws {
         // Arrange
-        let module = try compileModule()
+        let module = try await compileModule()
         defer { try? FileManager.default.removeItem(at: module.scratch) }
 
         // Act
-        let result = try check(module, table: "Wrap Missing\n")
+        let result = try await check(module, table: "Wrap Missing\n")
 
         // Assert
         #expect(result.status == 1)
@@ -92,13 +92,13 @@ struct UnloggableScriptTests {
     }
 
     /// A table row naming a module that does not exist fails the check instead of counting as unloggable.
-    @Test func checkFailsWhenTheModuleCannotBeImported() throws {
+    @Test func checkFailsWhenTheModuleCannotBeImported() async throws {
         // Arrange
-        let module = try compileModule()
+        let module = try await compileModule()
         defer { try? FileManager.default.removeItem(at: module.scratch) }
 
         // Act
-        let result = try check(module, table: "NoSuchModule Safe\n")
+        let result = try await check(module, table: "NoSuchModule Safe\n")
 
         // Assert
         #expect(result.status == 1)
@@ -109,9 +109,9 @@ struct UnloggableScriptTests {
     ///
     /// SwiftPM turns every character outside `[a-z0-9_]` of the lower-cased folder name into `_`, and the script
     /// has to derive the same `-package-name` or `package` types stop being visible to its snippets.
-    @Test func checkDerivesTheSwiftPMPackageNameFromAFolderWithHyphensAndDots() throws {
+    @Test func checkDerivesTheSwiftPMPackageNameFromAFolderWithHyphensAndDots() async throws {
         // Arrange
-        let module = try compileModule(packageName: "verify_copy_v2")
+        let module = try await compileModule(packageName: "verify_copy_v2")
         defer { try? FileManager.default.removeItem(at: module.scratch) }
         let scripts = module.scratch.appending(path: "Verify-Copy.v2/scripts", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: scripts, withIntermediateDirectories: true)
@@ -121,7 +121,7 @@ struct UnloggableScriptTests {
         try "Wrap Safe\n".write(to: tableURL, atomically: true, encoding: .utf8)
 
         // Act
-        let result = try Tooling.run(
+        let result = try await Tooling.run(
             scripts.appending(path: "check-unloggable.sh"),
             arguments: ["--table", tableURL.path(), "--modules-dir", module.scratch.path()])
 
