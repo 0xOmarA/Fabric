@@ -36,13 +36,23 @@ package struct DirectoryReader: Sendable {
         self.versions = versions
     }
 
-    /// One page of a server's public room directory. A search text uses the filtered `POST`, a plain listing the
-    /// `GET`; a page of another server's directory is asked of that server through the user's homeserver.
+    /// One page of a server's public room directory. A search text or a bridged network uses the filtered `POST` (the
+    /// `GET` carries neither), a plain listing of Matrix rooms the `GET`; a page of another server's directory is asked
+    /// of that server through the user's homeserver.
     package func publicRooms(_ query: PublicRoomsQuery, trace: TraceID = .random()) async throws(NetworkFailure) -> PublicRoomsPage {
         let options = Self.options(trace: trace, remote: query.server, caching: query.server.map { .key(.publicRooms($0)) } ?? .off)
         let response: PublicRoomsResponse
-        if let search = query.search, !search.isEmpty {
-            let request = QueryPublicRoomsRequest(limit: query.limit, since: query.since, filter: QueryPublicRoomsRequestFilter(genericSearchTerm: search))
+        let search = query.search.flatMap { $0.isEmpty ? nil : $0 }
+        if search != nil || query.network != .matrixOnly {
+            let (all, instance): (Bool?, String?) =
+                switch query.network {
+                case .matrixOnly: (nil, nil)
+                case .allNetworks: (true, nil)
+                case .instance(let id): (nil, id)
+                }
+            let request = QueryPublicRoomsRequest(
+                limit: query.limit, since: query.since, filter: search.map { QueryPublicRoomsRequestFilter(genericSearchTerm: $0) }, includeAllNetworks: all,
+                thirdPartyInstanceId: instance)
             response = try await sender.read(QueryPublicRooms(server: query.server, request: request), scope: device.scope, options: options).value
         } else {
             response = try await sender.read(GetPublicRooms(limit: query.limit, since: query.since, server: query.server), scope: device.scope, options: options).value

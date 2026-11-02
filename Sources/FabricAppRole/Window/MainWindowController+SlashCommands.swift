@@ -36,10 +36,11 @@ extension MainWindowController {
             invite(user, to: room, through: surface.admin.inviter)
         case .topic(let topic):
             tasks.spawn { [weak self] in
-                guard case .failed(let failure) = await slash.setTopic(topic, in: room) else {
-                    return
+                switch await slash.setTopic(topic, in: room) {
+                case .applied: break
+                case .failed(let failure): self?.tell(RoomAdminCopy.failure(failure))
+                case .refused(let refusal): self?.tell(RoomCopy.refusal(refusal))
                 }
-                self?.tell(RoomAdminCopy.failure(failure))
             }
         case .roomNick(let name):
             tasks.spawn { [weak self] in

@@ -31,6 +31,10 @@ package final class AccountSession {
     /// What the account may do (ES 1.4.7), from its registry row's access and its stored server facts: every model
     /// the session builds that offers an action reads it.
     package let capabilities: LiveCapabilities
+    /// What New Room may offer beyond a plain room, from the stored server facts' room versions (owner decisions 3 and
+    /// 15): first from the facts the surface read when it opened, then from every change the store records; nothing
+    /// beyond a plain room while the server's capabilities are not known.
+    package private(set) var creationOffer: RoomCreationOffer
     /// The access of the account's registry row, which the window re-reads at every `accountsChanged`.
     private var access: AccountAccess
     /// The window's shared parts.
@@ -101,6 +105,7 @@ package final class AccountSession {
         self.calls = calls
         access = surface.account.access
         self.capabilities = capabilities
+        creationOffer = RoomCreationOffer(RoomCreationVersions(capabilities: surface.serverFacts.values.capabilities))
         listModel = RoomListModel(
             own: OwnDevice(user: surface.account.userId, device: surface.account.deviceId, account: surface.key), reader: surface.readers, feed: surface.feed,
             scheduler: services.scheduler, freshness: services.freshness,
@@ -209,11 +214,13 @@ package final class AccountSession {
         }
     }
 
-    /// Reads the stored server facts once and takes their versions and policy; a failed read keeps the current ones.
+    /// Reads the stored server facts once and takes their versions, policy and room versions; a failed read keeps the
+    /// current ones.
     private func readServerFacts(_ readers: ReaderPool) async {
         do {
             let stored = try await readers.read { snapshot throws(StoreFailure) in try ServerFactsRecord.read(in: snapshot) }.value
             capabilities.update(AccountCapabilities(access: access, versions: stored.values.versions, policy: AccountManagementPolicy(stored)))
+            creationOffer = RoomCreationOffer(RoomCreationVersions(capabilities: stored.values.capabilities))
         } catch {
             Log.ui.error("stored server facts unreadable for capabilities: \(String(describing: error), privacy: .public)")
         }
