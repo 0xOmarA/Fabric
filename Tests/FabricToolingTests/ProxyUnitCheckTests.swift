@@ -3,7 +3,7 @@ import Foundation
 import Testing
 
 /// The fault proxy's Python unit checks (`Tests/Peers/proxy/test_*.py`, ES 1.13.3): its virtual clock's checkpoint
-/// table and `Date`, what a sync answer counts as news, token expiry, the rate-limit bucket, virtual ages, a forwarded
+/// table and `Date`, how long its real clock sleeps, what a sync answer counts as news, token expiry, the rate-limit bucket, virtual ages, a forwarded
 /// answer's `Date` and the virtual long poll against a scripted server. Each module runs in the shared venv's Python
 /// (which has aiohttp), isolated and without writing bytecode into the repository, and must run exactly its number of
 /// checks, so a module whose checks stopped being discovered fails too.
@@ -31,7 +31,7 @@ struct ProxyUnitCheckTests {
 
 /// A module of the proxy's Python unit checks and how many checks it holds.
 enum ProxyCheckModule: String, CaseIterable, Sendable {
-    /// `test_clock.py`: the checkpoint table and the virtual `Date`.
+    /// `test_clock.py`: the checkpoint table, the virtual `Date` and the real clock's sleeps.
     case clock = "test_clock"
     /// `test_timers.py`: news in a sync answer, token expiry, the rate-limit bucket, virtual ages and a forwarded
     /// answer's `Date`.
@@ -42,7 +42,7 @@ enum ProxyCheckModule: String, CaseIterable, Sendable {
     /// The number of checks the module holds.
     var checks: Int {
         switch self {
-        case .clock: 6
+        case .clock: 10
         case .timers: 16
         case .virtualLongPoll: 6
         }

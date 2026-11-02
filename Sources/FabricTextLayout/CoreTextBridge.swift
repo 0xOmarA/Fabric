@@ -68,18 +68,24 @@ enum CoreTextBridge {
     }
 
     /// A run delegate that reserves `size` for an inline object (a custom emoji image) sitting on the baseline.
+    static func runDelegate(reserving size: LayoutSize) -> CTRunDelegate? {
+        runDelegate(width: size.width, ascent: size.height, descent: 0)
+    }
+
+    /// A run delegate that reserves `width` and `ascent` above and `descent` below the baseline for an inline
+    /// object: an image (no descent) or a typeset formula, whose depth goes below the baseline (W12.6).
     ///
     /// Core Text asks for the object's metrics through C callbacks that receive an opaque reference; the reference
     /// is a retained `ReservedExtent`, released by the delegate's own deallocation callback. `nil` only when Core
     /// Text refuses to create a delegate, in which case the object character is measured as an ordinary glyph.
-    static func runDelegate(reserving size: LayoutSize) -> CTRunDelegate? {
+    static func runDelegate(width: Double, ascent: Double, descent: Double) -> CTRunDelegate? {
         var callbacks = unsafe CTRunDelegateCallbacks(
             version: kCTRunDelegateVersion1,
             dealloc: { reference in unsafe Unmanaged<ReservedExtent>.fromOpaque(reference).release() },
-            getAscent: { reference in unsafe CGFloat(Unmanaged<ReservedExtent>.fromOpaque(reference).takeUnretainedValue().height) },
-            getDescent: { _ in CGFloat.zero },
+            getAscent: { reference in unsafe CGFloat(Unmanaged<ReservedExtent>.fromOpaque(reference).takeUnretainedValue().ascent) },
+            getDescent: { reference in unsafe CGFloat(Unmanaged<ReservedExtent>.fromOpaque(reference).takeUnretainedValue().descent) },
             getWidth: { reference in unsafe CGFloat(Unmanaged<ReservedExtent>.fromOpaque(reference).takeUnretainedValue().width) })
-        let reference = unsafe Unmanaged.passRetained(ReservedExtent(width: size.width, height: size.height)).toOpaque()
+        let reference = unsafe Unmanaged.passRetained(ReservedExtent(width: width, ascent: ascent, descent: descent)).toOpaque()
         guard let delegate = unsafe CTRunDelegateCreate(&callbacks, reference) else {
             unsafe Unmanaged<ReservedExtent>.fromOpaque(reference).release()
             return nil
@@ -93,11 +99,14 @@ private final class ReservedExtent {
     /// Width in points.
     let width: Double
     /// Height above the baseline in points.
-    let height: Double
+    let ascent: Double
+    /// Depth below the baseline in points.
+    let descent: Double
 
-    /// An extent of `width` by `height`.
-    init(width: Double, height: Double) {
+    /// An extent of `width`, `ascent` and `descent`.
+    init(width: Double, ascent: Double, descent: Double) {
         self.width = width
-        self.height = height
+        self.ascent = ascent
+        self.descent = descent
     }
 }

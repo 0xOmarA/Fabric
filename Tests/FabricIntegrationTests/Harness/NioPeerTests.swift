@@ -106,11 +106,11 @@ import FabricTestScratchTesting
     }
 
     /// Ten nio peers of one test process run in one Python interpreter, the shared host launched once, whose
-    /// bytecode cache is the run folder's; each peer still answers as its own user.
+    /// bytecode cache is the machine's (`HarnessEnvironment.cacheDirectory`); each peer still answers as its own user.
     @Test func tenNioPeersOfOneTestProcessRunInOneSharedInterpreter() async throws {
         // Arrange
         let accounts = try (1...10).map { try Self.offlineAccount("ten\($0)") }
-        let expectedCache = try await HarnessPool.shared.runDirectory().appending(path: "pycache", directoryHint: .isDirectory)
+        let expectedCache = HarnessEnvironment.current.cacheDirectory.appending(path: "pycache", directoryHint: .isDirectory)
 
         // Act
         var peers: [NioPeer] = []

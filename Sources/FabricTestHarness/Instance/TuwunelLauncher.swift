@@ -34,12 +34,12 @@ struct TuwunelLauncher: Sendable {
     /// SSO configuration brokers to `identityProvider`, and the server tells clients `advertised` as its address.
     func start(
         configuration: ServerConfiguration, directory: URL, registrationToken: String, identityProvider: IdentityProviderSettings? = nil,
-        advertised: AdvertisedAddress = .ownAddress
+        advertised: AdvertisedAddress = .ownAddress, phases: StartPhaseObserver = .unobserved
     ) async throws(HarnessFailure) -> Running {
         guard FileManager.default.isExecutableFile(atPath: environment.tuwunel.path()) else {
             throw .toolMissing(name: "tuwunel", path: environment.tuwunel.path())
         }
-        let settings = LaunchSettings(token: registrationToken, identityProvider: identityProvider, advertised: advertised)
+        let settings = LaunchSettings(token: registrationToken, identityProvider: identityProvider, advertised: advertised, phases: phases)
         switch configuration.listening {
         case .ephemeral:
             return try await attempt(configuration: configuration, directory: directory, port: nil, settings: settings)
@@ -91,7 +91,8 @@ struct TuwunelLauncher: Sendable {
                 logFile: directory.appending(path: "tuwunel.log", directoryHint: .notDirectory), input: .lifeline,
                 output: .watchedLog))
         do {
-            let baseURL = try await waitUntilReady(process: process, configuredPort: port)
+            try await settings.phases.report(.launched(process), starting: directory.lastPathComponent)
+            let baseURL = try await waitUntilReady(process: process, configuredPort: port, phases: settings.phases)
             return Running(process: process, configuration: configuration, baseURL: baseURL)
         } catch {
             /* Also the way out of a cancelled start: the half-started server stops before the slot goes back. */
@@ -101,7 +102,9 @@ struct TuwunelLauncher: Sendable {
     }
 
     /// Waits for the listening line, then sends one `/versions` request.
-    private func waitUntilReady(process: ManagedProcess, configuredPort: UInt16?) async throws(HarnessFailure) -> URL {
+    private func waitUntilReady(
+        process: ManagedProcess, configuredPort: UInt16?, phases: StartPhaseObserver
+    ) async throws(HarnessFailure) -> URL {
         let marker = Self.listeningMarker
         let port: UInt16
         switch await process.output.firstLine(where: { $0.contains(marker) }) {
@@ -119,6 +122,7 @@ struct TuwunelLauncher: Sendable {
         guard let baseURL = URL(string: "http://127.0.0.1:\(configuredPort ?? port)") else {
             throw .notReady(name: process.name, reason: "port \(port) does not form a URL", logTail: process.logTail(lines: 40))
         }
+        try await phases.report(.listening(process), starting: process.name)
         let path = "/_matrix/client/versions"
         let response: RawJSONResponse
         do {
@@ -161,4 +165,6 @@ private struct LaunchSettings: Sendable {
     let identityProvider: IdentityProviderSettings?
     /// The address the server tells clients to use.
     let advertised: AdvertisedAddress
+    /// Where the start reports its steps.
+    let phases: StartPhaseObserver
 }
