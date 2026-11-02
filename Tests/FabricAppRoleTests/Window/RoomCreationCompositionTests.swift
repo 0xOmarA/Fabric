@@ -12,6 +12,7 @@ import FabricTestScratchTesting
 import FabricUI
 import FabricWork
 import Foundation
+import Observation
 import Testing
 
 /// New Room through the production composition (W12.1, W12.2; R023, R052, R058, R060, owner decisions 3 and 15): the
@@ -196,6 +197,78 @@ struct RoomCreationCompositionTests {
         }
         #expect(offer == RoomCreationOffer(spaceMembers: .offered, coCreators: .offered))
         #expect(model.offer == offer)
+    }
+
+    /// Server facts the owning runtime records while the window is open move the session's offer with them: a server
+    /// that creates rooms in version 6 only starts listing version 12, so the session and the next File › New Room
+    /// form offer co-creators and a space-members rule without the window being opened again. The wait is woken by the
+    /// session's capabilities, which the same read of the stored facts updates just before the offer.
+    @Test func creationOfferFollowsServerFactsRecordedWhileTheWindowIsOpen() async throws {
+        // Arrange
+        let open = try await Self.launch(capabilities: Self.old)
+        await open.waitUntilOwned()
+        let owner = try #require(await open.composition.process?.runtime.coordinator.runtime(of: open.account.key))
+        let newer = try Self.facts(versions: ["v1.12", "v1.13"], capabilities: Self.modern)
+        let before = open.session.creationOffer
+
+        // Act
+        let changes = Self.changes(of: open.session.capabilities)
+        _ = try await owner.writer.write(.commandImport(TraceID.random()), context: AppScene.context) { txn throws(StoreFailure) in
+            try ServerFactsRecord.record(newer, in: &txn)
+        }
+        await Self.until(changes, of: open.session.capabilities) { $0.versions == newer.versions }
+        let after = open.session.creationOffer
+        open.window.perform(.newRoom)
+        let form = open.window.form?.kind
+        await open.close()
+
+        // Assert
+        #expect(before == .plainRoomsOnly)
+        #expect(after == RoomCreationOffer(spaceMembers: .offered, coCreators: .offered))
+        guard case .createRoom(let model) = form else {
+            Issue.record("New Room did not show its form")
+            return
+        }
+        #expect(model.offer == after)
+    }
+
+    /// Server facts whose server advertises `versions` and answered `/capabilities` with the JSON text `capabilities`.
+    static func facts(versions: [String], capabilities: String) throws -> ServerFacts {
+        ServerFacts(
+            versions: .known(SupportedVersions(versions: versions)),
+            capabilities: .known(try ServerCapabilities(json: try JSONDocument.parse(Array(capabilities.utf8)).root)),
+            mediaConfig: .unknown(.notYetLoaded), authMetadata: .unknown(.notYetLoaded), refreshedAt: try CommitSeq(2))
+    }
+
+    /// A stream that yields each time `capabilities` change, observed from the moment of the call, so a change made right
+    /// after it is never missed.
+    static func changes(of capabilities: LiveCapabilities) -> AsyncStream<Void> {
+        let (stream, continuation) = AsyncStream<Void>.makeStream()
+        observe(capabilities, into: continuation)
+        return stream
+    }
+
+    /// Yields to `continuation` at the next change of `capabilities` and observes them again.
+    static func observe(_ capabilities: LiveCapabilities, into continuation: AsyncStream<Void>.Continuation) {
+        withObservationTracking {
+            _ = capabilities.current
+        } onChange: {
+            Task { @MainActor in
+                _ = continuation.yield()
+                observe(capabilities, into: continuation)
+            }
+        }
+    }
+
+    /// Returns once `capabilities` satisfy `done`, woken only by `changes`; the session updates its creation offer in
+    /// the same main-actor turn as its capabilities, so the offer is current when this returns.
+    static func until(_ changes: AsyncStream<Void>, of capabilities: LiveCapabilities, _ done: (AccountCapabilities) -> Bool) async {
+        var wakeups = changes.makeAsyncIterator()
+        while !done(capabilities.current) {
+            guard await wakeups.next() != nil else {
+                return
+            }
+        }
     }
 }
 
