@@ -180,6 +180,39 @@ struct AgentOperationStatusTests {
         #expect(status == .found(.running(.measured(done: 4_096, total: 10_000))))
     }
 
+    /// An agent's read marker for a member reads running while its publishing intent (which takes the command's ID)
+    /// waits, and succeeded once the server took it; one whose publication the server refuses reads that failure.
+    @Test(arguments: [MarkerOutcome.published, .refused])
+    func markReadSucceedsOnceItsMarkerIsSent(_ outcome: MarkerOutcome) async throws {
+        // Arrange
+        let room = try RoomId("!markers:example.org")
+        let harness = try await MarkerHarness.make(room: room)
+        try await harness.fixture.sync(room, [.message("$m1"), .message("$m2")], edges: try UnreadEdges.first())
+        let agent = try await AgentSide.open(harness.fixture.schema)
+        let mark = MarkReadCommand(
+            room: room, event: try EventId("$m2"), thread: .unthreaded, receipt: .read,
+            evidence: ReadEvidence(userAction: .agentAccess(try ClientKey(bytes: Array(repeating: 1, count: 16)))))
+        let command = try Command(mark, lane: .independent, origin: AgentSide.origin)
+        _ = try await harness.submitter.submit(command)
+        _ = try await harness.importer.importPending()
+        let waiting = try await agent.status(of: command.id, MarkReadCommand.kind)
+        if case .refused = outcome {
+            harness.server.rejectNext(.forbidden, status: 403)
+        }
+
+        // Act
+        try await harness.publish()
+        let after = try await agent.status(of: command.id, MarkReadCommand.kind)
+
+        // Assert
+        #expect(waiting == .found(.running(.unmeasured)))
+        switch outcome {
+        case .published:
+            #expect(after == .found(.succeeded(RegisteredSuccess(kind: MarkReadCommand.kind, success: RoomEventSuccess(room: room, event: try EventId("$m2"))))))
+        case .refused: #expect(after == .found(.failed(.terminal(.rejected(Self.forbidden)))))
+        }
+    }
+
     /// `user`'s member event stating `membership`.
     static func member(_ user: UserId, _ membership: String) throws -> Decoded<TimelineEvent> {
         try RoomEvents.state("m.room.member", user.rawValue, #"{"membership":"\#(membership)"}"#, id: "$\(membership)-carol", in: SendHarness.room)
@@ -201,10 +234,18 @@ struct AgentSide {
 
     /// The agent's side of `harness`'s account.
     static func open(_ harness: SendHarness) async throws -> AgentSide {
-        let readers = try ReaderPool(store: harness.schema.store, connections: ReaderCount(1), profile: .agent, sealing: harness.schema.keys)
-        let inbox = try await InboxWriter.open(harness.schema.store.paths, profile: .agent, sealing: harness.schema.keys, modules: .inbox)
+        try await open(harness.schema, submitter: harness.submitter, submissions: harness.submissions)
+    }
+
+    /// The agent's side of `schema`'s account, writing through `submitter`.
+    static func open(
+        _ schema: SchemaFixture, submitter: InboxCommandSubmitter? = nil, submissions: OutgoingSubmissions = OutgoingSubmissions()
+    ) async throws -> AgentSide {
+        let readers = try ReaderPool(store: schema.store, connections: ReaderCount(1), profile: .agent, sealing: schema.keys)
+        let inbox = try await InboxWriter.open(schema.store.paths, profile: .agent, sealing: schema.keys, modules: .inbox)
         let kinds = try RegisteredKinds(RoomKindRegistrations.all + [KindRegistration(WithdrawCommand.self, intentKinds: [])])
-        return AgentSide(readers: readers, inbox: inbox, reader: OperationStatusReader(kinds: kinds), submitter: harness.submitter, submissions: harness.submissions)
+        let writes = submitter ?? InboxCommandSubmitter(inbox: inbox, account: schema.store.account, role: .agent, signals: NoSignals(), localImports: ImportTrigger())
+        return AgentSide(readers: readers, inbox: inbox, reader: OperationStatusReader(kinds: kinds), submitter: writes, submissions: submissions)
     }
 
     /// An agent-access origin.
@@ -585,4 +626,15 @@ enum RegisteredValue: String, CaseIterable, Sendable, CustomTestStringConvertibl
             _ = try await harness.settle(IntentID(id))
         }
     }
+}
+
+/// How the server answers a read marker's publication.
+enum MarkerOutcome: String, Sendable, CustomTestStringConvertible {
+    /// It takes it.
+    case published
+    /// It refuses it with 403.
+    case refused
+
+    /// The case's name.
+    var testDescription: String { rawValue }
 }
