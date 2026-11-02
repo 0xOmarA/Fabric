@@ -1,11 +1,12 @@
 package import FabricCore
 package import FabricStore
 
-/// The notification pipeline's debug crash points (PN 4.3; backbone 11): the places where `FabricHost`'s `crashAt`,
-/// or `FABRIC_CRASH_POINTS` in a spawned process, kills the owner so a crash test can check that the next owner
-/// presents each decision exactly once (PN-S4), finishes a notification gap (PN-S7), repeats a logout's removal
-/// (PN-S41) or stops retrying a catch-up that kills every process instance (PN-S59). Release builds never act on
-/// rules.
+/// The notification pipeline's debug crash points (PN 4.3; backbone 11): the places where a crash test kills the
+/// owner to check that the next owner presents each decision exactly once (PN-S4), finishes a notification gap
+/// (PN-S7), repeats a logout's removal (PN-S41) or stops retrying a catch-up that kills every process instance
+/// (PN-S59). In process a crash world's `halt` rule kills the owner's incarnation there (docs/TESTING.md rule 5,
+/// CR-W13-65); a spawned `FabricHost` is killed through `crashAt` or `FABRIC_CRASH_POINTS`. Release builds never
+/// act on rules.
 ///
 /// | Point | Reached |
 /// |-------|---------|
