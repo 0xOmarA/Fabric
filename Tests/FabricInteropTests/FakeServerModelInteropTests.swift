@@ -125,8 +125,8 @@ struct FakeServerModelInteropTests {
         #expect(real == expected)
     }
 
-    /// A key upload is a device-list change for the uploader and for the users who share a room with the uploader,
-    /// and for no one else.
+    /// A key upload is a device-list change for the uploader, also one in no room, and for the users who share a room
+    /// with the uploader, and for no one else.
     @Test func keyUploadChangesTheDeviceListOfTheUploaderAndRoomMatesOnly() async throws {
         // Arrange
         let tuwunel = try await TuwunelRuleServer.make(guests: false)
@@ -136,8 +136,9 @@ struct FakeServerModelInteropTests {
         let real = try await Self.deviceListFacts(on: tuwunel)
 
         // Assert
-        #expect(model == ["changed: room mate,self"])
-        #expect(real == ["changed: room mate,self"])
+        let expected = ["alice sees: alice,bob", "carol sees: carol"]
+        #expect(model == expected)
+        #expect(real == expected)
     }
 
     /// Account data is the caller's own: missing token 401, a type never written 404, another user's 403 both ways;
@@ -548,15 +549,16 @@ struct FakeServerModelInteropTests {
         return facts
     }
 
-    /// Bob shares a room with Alice, Carol does not; all three upload device keys, and Alice's `/sync` names whose
-    /// device list changed: her own (`self`), Bob's (`room mate`) and Carol's (`stranger`).
+    /// Bob shares a room with Alice, Carol is in no room; all three upload device keys, and Alice's and Carol's next
+    /// `/sync` each name whose device list changed.
     static func deviceListFacts(on server: some RuleServer) async throws -> [String] {
         let alice = try await server.user("alice")
         let bob = try await server.user("bob")
         let carol = try await server.user("carol")
         let room = try await server.createRoom(alice, ["invite": [.string(bob.userId)]])
         _ = try await server.call(.post, "rooms/\(RulePath.segment(room))/join", body: [:], as: bob)
-        let since = try await server.since(alice)
+        let aliceSince = try await server.since(alice)
+        let carolSince = try await server.since(carol)
         for account in [alice, bob, carol] {
             let keys: JSONValue = [
                 "device_keys": [
@@ -566,11 +568,15 @@ struct FakeServerModelInteropTests {
             ]
             _ = try await server.call(.post, "keys/upload", body: keys, as: account)
         }
-        let sync = try await server.sync(alice, since: since)
-        let changed = sync.json.field("device_lists")?.field("changed")?.arrayElements?.compactMap(\.textValue) ?? []
-        let names = [alice.userId: "self", bob.userId: "room mate", carol.userId: "stranger"]
-        let labels = changed.map { names[$0] ?? "someone else" }
-        return ["changed: " + labels.sorted().joined(separator: ",")]
+        let names = [alice.userId: "alice", bob.userId: "bob", carol.userId: "carol"]
+        var facts: [String] = []
+        for (name, viewer, since) in [("alice", alice, aliceSince), ("carol", carol, carolSince)] {
+            let sync = try await server.sync(viewer, since: since)
+            let changed = sync.json.field("device_lists")?.field("changed")?.arrayElements?.compactMap(\.textValue) ?? []
+            let labels = changed.map { names[$0] ?? "someone else" }
+            facts.append("\(name) sees: " + labels.sorted().joined(separator: ","))
+        }
+        return facts
     }
 
     /// Global and room account data, the caller's and another user's.
