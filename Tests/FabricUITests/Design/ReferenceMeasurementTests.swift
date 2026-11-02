@@ -246,26 +246,26 @@ struct DecodedCapture {
     let number: String
     /// The file's name.
     let name: String
-    /// The bitmap in sRGB.
-    let bitmap: NSBitmapImageRep
+    /// The pixels in sRGB.
+    let grid: PixelGrid
 
     /// Decodes `url`, its colour profile converted to sRGB.
     init(url: URL, number: String) throws {
-        guard let data = try? Data(contentsOf: url), let rep = NSBitmapImageRep(data: data), let srgb = rep.converting(to: .sRGB, renderingIntent: .default)
-        else {
+        guard let data = try? Data(contentsOf: url), let rep = NSBitmapImageRep(data: data), let grid = try? PixelGrid(rep) else {
             throw CaptureError.unreadable(url.lastPathComponent)
         }
-        bitmap = srgb
+        self.grid = grid
         self.number = number
         name = url.lastPathComponent
     }
 
     /// The colour at a pixel of the capture's grid (row 0 at the top).
     func colour(x: Int, y: Int) -> SRGBValue? {
-        guard x >= 0, y >= 0, x < bitmap.pixelsWide, y < bitmap.pixelsHigh, let colour = bitmap.colorAt(x: x, y: y) else {
+        guard x >= 0, y >= 0, x < grid.width, y < grid.height else {
             return nil
         }
-        return SRGBValue(red: colour.redComponent, green: colour.greenComponent, blue: colour.blueComponent)
+        let colour = grid[x: x, y: y]
+        return SRGBValue(red: colour.red, green: colour.green, blue: colour.blue)
     }
 }
 

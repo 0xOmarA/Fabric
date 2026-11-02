@@ -3,8 +3,8 @@ import FabricUI
 import Foundation
 import Testing
 
-/// The bubble of DESIGN.md C5: size, tail, width, mirroring and the frozen tail path.
-@MainActor
+/// The bubble of DESIGN.md C5: size, tail, width, mirroring and the frozen tail path. The geometry runs off the main
+/// actor; only the tests that build layers or draw take it.
 @Suite
 struct BubbleShapeTests {
     /// A one-line message measured by the production text engine at the default scale makes a 32 pt bubble
@@ -164,7 +164,7 @@ struct BubbleShapeTests {
 
     /// A bubble layer drawn offscreen fills its tail below the body (the fill reaches past the layer's bounds) in the
     /// body's colour, and a bubble without a tail leaves the same spot to the background.
-    @Test func bubbleLayerFillsTheTailBelowTheBody() throws {
+    @Test @MainActor func bubbleLayerFillsTheTailBelowTheBody() throws {
         // Arrange
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 200, height: 100), styleMask: [.borderless], backing: .buffered, defer: true)
         window.appearance = NSAppearance(named: .darkAqua)
@@ -181,74 +181,75 @@ struct BubbleShapeTests {
         // Act
         tailed.apply(BubbleStyle(side: .sent, tail: .curled, variant: .own(.sent, stops)), appearance: .dark, options: .standard)
         plain.apply(BubbleStyle(side: .sent, tail: .none, variant: .own(.sent, stops)), appearance: .dark, options: .standard)
-        let rep = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
-        host.cacheDisplay(in: host.bounds, to: rep)
-        let scale = CGFloat(rep.pixelsWide) / host.bounds.width
-        let tailPixel = try #require(rep.colorAt(x: Int((140 - 10) * scale), y: Int((42 + 2.5) * scale))?.usingColorSpace(.sRGB))
-        let plainPixel = try #require(rep.colorAt(x: Int((140 - 10) * scale), y: Int((82 + 2.5) * scale))?.usingColorSpace(.sRGB))
-        let bodyPixel = try #require(rep.colorAt(x: Int(80 * scale), y: Int(26 * scale))?.usingColorSpace(.sRGB))
+        let grid = try PixelGrid(GalleryRenderer.bitmap(of: host))
+        let scale = CGFloat(grid.width) / host.bounds.width
+        let tailPixel = grid[x: Int((140 - 10) * scale), y: Int((42 + 2.5) * scale)]
+        let plainPixel = grid[x: Int((140 - 10) * scale), y: Int((82 + 2.5) * scale)]
+        let bodyPixel = grid[x: Int(80 * scale), y: Int(26 * scale)]
 
         // Assert
-        let tailColour = SRGBValue(red: tailPixel.redComponent, green: tailPixel.greenComponent, blue: tailPixel.blueComponent)
-        let plainColour = SRGBValue(red: plainPixel.redComponent, green: plainPixel.greenComponent, blue: plainPixel.blueComponent)
-        let bodyColour = SRGBValue(red: bodyPixel.redComponent, green: bodyPixel.greenComponent, blue: bodyPixel.blueComponent)
+        let tailColour = SRGBValue(red: tailPixel.red, green: tailPixel.green, blue: tailPixel.blue)
+        let plainColour = SRGBValue(red: plainPixel.red, green: plainPixel.green, blue: plainPixel.blue)
+        let bodyColour = SRGBValue(red: bodyPixel.red, green: bodyPixel.green, blue: bodyPixel.blue)
+        #expect(bodyPixel.alpha == 1)
         #expect(tailColour.deltaE(to: bodyColour) < 5)
         #expect(plainColour.deltaE(to: bodyColour) > 30)
         #expect(!window.isVisible)
     }
 
     /// The fill's and the image's masks live in frames that reach past the body by the tail's room; carried into the
-    /// layer's coordinates they cover what the edge and the selection draw (the same bounding box, and the same answer
-    /// for every point of a grid around it), and that path's body sits on the layer's frame: the side away from the
+    /// layer's coordinates they cover what the edge and the selection draw (the same bounding box, and the same pixels
+    /// filled without antialiasing on a 1 pt grid around it, a quarter point off whole points), and that path's body
+    /// sits on the layer's frame: the side away from the
     /// tail on the frame's edge, the tail's side on the frame's other edge or the tail's lowest point beyond it. Both
-    /// sides, both tails, two scales and two sizes, under a flipped and an unflipped parent, so a mask left in the
-    /// layer's coordinates (riding the room above the frame) fails.
-    @Test func bubbleMasksCoverTheEdgesPathOnTheLayerFrame() throws {
+    /// sides, both tails, two scales and two sizes, under a flipped and (as a second case) an unflipped parent whose
+    /// bubbles' contents follow its flip, so a mask left in the layer's coordinates (riding the room above the frame)
+    /// fails.
+    @Test(arguments: [true, false])
+    @MainActor
+    func bubbleMasksCoverTheEdgesPathOnTheLayerFrame(flipped parentFlipped: Bool) throws {
         // Arrange
-        let parents = [true, false].map { flipped in
-            let parent = CALayer()
-            parent.isGeometryFlipped = flipped
-            return parent
-        }
+        let parent = CALayer()
+        parent.isGeometryFlipped = parentFlipped
         let sizes = [CGSize(width: 120, height: 32), CGSize(width: 240, height: 90)]
 
         // Act
         var misses: [String] = []
         var flips: Set<Bool> = []
-        for parent in parents {
-            for scale in [TranscriptScale.standard, .size26] {
-                for side in BubbleSide.allCases {
-                    for tail in BubbleTail.allCases {
-                        for size in sizes {
-                            let bubble = BubbleLayer()
-                            parent.addSublayer(bubble)
-                            bubble.frame = CGRect(origin: CGPoint(x: 20, y: 30), size: size)
-                            bubble.apply(BubbleStyle(side: side, tail: tail, variant: .media, selection: .selected, scale: scale), appearance: .dark, options: .standard)
-                            let flipped = bubble.contentsAreFlipped()
-                            flips.insert(flipped)
-                            let label = "flipped \(flipped) \(scale) \(side) \(tail) \(size)"
-                            let edge = try #require(bubble.edge.path, "\(label)")
-                            let box = edge.boundingBoxOfPath
-                            let samples = Self.samples(around: box)
-                            let inside = samples.map { edge.contains($0) }
-                            for (name, path) in [
-                                ("selection", bubble.selectionOverlay.path), ("fill mask", Self.maskPath(of: bubble.fill)),
-                                ("media mask", Self.maskPath(of: bubble.media)),
-                            ] {
-                                let other = try #require(path, "\(label) \(name)")
-                                let otherBox = other.boundingBoxOfPath
-                                let corners = [abs(otherBox.minX - box.minX), abs(otherBox.maxX - box.maxX), abs(otherBox.minY - box.minY), abs(otherBox.maxY - box.maxY)]
-                                let disagreeing = zip(samples, inside).filter { other.contains($0.0) != $0.1 }.count
-                                if corners.contains(where: { $0 > 0.001 }) || disagreeing > 0 {
-                                    misses.append("\(label): the \(name) covers \(otherBox), the edge \(box), \(disagreeing) points differ")
-                                }
+        for scale in [TranscriptScale.standard, .size26] {
+            for side in BubbleSide.allCases {
+                for tail in BubbleTail.allCases {
+                    for size in sizes {
+                        let bubble = BubbleLayer()
+                        parent.addSublayer(bubble)
+                        bubble.frame = CGRect(origin: CGPoint(x: 20, y: 30), size: size)
+                        bubble.apply(BubbleStyle(side: side, tail: tail, variant: .media, selection: .selected, scale: scale), appearance: .dark, options: .standard)
+                        let flipped = bubble.contentsAreFlipped()
+                        flips.insert(flipped)
+                        let label = "flipped \(flipped) \(scale) \(side) \(tail) \(size)"
+                        let edge = try #require(bubble.edge.path, "\(label)")
+                        let box = edge.boundingBoxOfPath
+                        let inside = try Self.coverage(of: edge, around: box)
+                        if inside[x: 0, y: 0].alpha != 0 || inside[x: inside.width / 2, y: inside.height / 2].alpha != 1 {
+                            misses.append("\(label): the edge's coverage does not show its body")
+                        }
+                        for (name, path) in [
+                            ("selection", bubble.selectionOverlay.path), ("fill mask", Self.maskPath(of: bubble.fill)),
+                            ("media mask", Self.maskPath(of: bubble.media)),
+                        ] {
+                            let other = try #require(path, "\(label) \(name)")
+                            let otherBox = other.boundingBoxOfPath
+                            let corners = [abs(otherBox.minX - box.minX), abs(otherBox.maxX - box.maxX), abs(otherBox.minY - box.minY), abs(otherBox.maxY - box.maxY)]
+                            let covered = try Self.coverage(of: other, around: box)
+                            if corners.contains(where: { $0 > 0.001 }) || covered != inside {
+                                misses.append("\(label): the \(name) covers \(otherBox), the edge \(box), or other points of the grid")
                             }
-                            let away = flipped ? box.minY : size.height - box.maxY
-                            let beyond = flipped ? box.maxY - size.height : -box.minY
-                            let drop = tail == .curled ? BubbleMeasure.tailLowestPoint(scale: scale.factor).y : 0
-                            if abs(box.minX) > 0.01 || abs(box.maxX - size.width) > 0.01 || abs(away) > 0.01 || abs(beyond - drop) > 0.05 {
-                                misses.append("\(label): the body is off the frame: \(box)")
-                            }
+                        }
+                        let away = flipped ? box.minY : size.height - box.maxY
+                        let beyond = flipped ? box.maxY - size.height : -box.minY
+                        let drop = tail == .curled ? BubbleMeasure.tailLowestPoint(scale: scale.factor).y : 0
+                        if abs(box.minX) > 0.01 || abs(box.maxX - size.width) > 0.01 || abs(away) > 0.01 || abs(beyond - drop) > 0.05 {
+                            misses.append("\(label): the body is off the frame: \(box)")
                         }
                     }
                 }
@@ -256,7 +257,7 @@ struct BubbleShapeTests {
         }
 
         // Assert
-        #expect(flips == [true, false])
+        #expect(flips == [parentFlipped])
         #expect(misses.isEmpty, "\(misses)")
     }
 
@@ -264,7 +265,7 @@ struct BubbleShapeTests {
     /// middle column from exactly the layer frame's top row to its bottom row (scanning 12 pt beyond each, more than
     /// the tail's room), for a plain bubble with the tail and a selected one without: a fill or selection overlay that
     /// rides above or below the frame moves the first or last row of the body's colour.
-    @Test func bubbleFillMeetsTheLayerFrameTopAndBottom() throws {
+    @Test @MainActor func bubbleFillMeetsTheLayerFrameTopAndBottom() throws {
         // Arrange
         let frames = [CGRect(x: 20, y: 20, width: 120, height: 32), CGRect(x: 20, y: 80, width: 160, height: 64)]
         let styles: [BubbleStyle] = [
@@ -290,17 +291,16 @@ struct BubbleShapeTests {
                 host.layer?.addSublayer(bubble)
                 bubble.apply(style, appearance: .dark, options: .standard)
             }
-            let rep = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
-            host.cacheDisplay(in: host.bounds, to: rep)
-            let scale = CGFloat(rep.pixelsWide) / host.bounds.width
+            let grid = try PixelGrid(GalleryRenderer.bitmap(of: host))
+            let scale = CGFloat(grid.width) / host.bounds.width
             for (frame, style) in zip(frames, styles) {
                 let label = "flipped \(host.isFlipped) \(style.selection)"
                 let top = host.isFlipped ? frame.minY : host.bounds.height - frame.maxY
                 let column = Int(frame.midX * scale)
-                let centre = try #require(Self.colour(in: rep, x: column, y: Int((top + frame.height / 2) * scale)))
-                let near = Int(max(0, (top - 12) * scale))..<Int(min(CGFloat(rep.pixelsHigh), (top + frame.height + 12) * scale))
+                let centre = try #require(Self.colour(in: grid, x: column, y: Int((top + frame.height / 2) * scale)))
+                let near = Int(max(0, (top - 12) * scale))..<Int(min(CGFloat(grid.height), (top + frame.height + 12) * scale))
                 let filled = near.filter { row in
-                    Self.colour(in: rep, x: column, y: row).map { $0.deltaE(to: centre) < 5 } ?? false
+                    Self.colour(in: grid, x: column, y: row).map { $0.deltaE(to: centre) < 5 } ?? false
                 }
                 rows[label] = [filled.first ?? -1, filled.last ?? -1]
                 expected[label] = [Int((top * scale).rounded()), Int(((top + frame.height) * scale).rounded()) - 1]
@@ -318,6 +318,7 @@ struct BubbleShapeTests {
 
     /// The path of `layer`'s shape mask carried into `layer`'s superlayer's coordinates (the mask's frame lies in the
     /// layer's, which lies in its superlayer's), so it compares with paths drawn by the bubble layer itself.
+    @MainActor
     static func maskPath(of layer: CALayer) -> CGPath? {
         guard let mask = layer.mask as? CAShapeLayer, let path = mask.path else {
             return nil
@@ -327,21 +328,21 @@ struct BubbleShapeTests {
         return moved
     }
 
-    /// Points a quarter point off a 1 pt grid over `box` and 2 pt around it, so none lies on a straight edge of a
-    /// body whose frame is in whole points, and a path shifted by a point or more contains a different set of them.
-    static func samples(around box: CGRect) -> [CGPoint] {
-        let columns = Int((box.width + 4).rounded(.up)), rows = Int((box.height + 4).rounded(.up))
-        return (0..<rows).flatMap { row in
-            (0..<columns).map { column in CGPoint(x: box.minX - 2 + CGFloat(column) + 0.25, y: box.minY - 2 + CGFloat(row) + 0.25) }
-        }
+    /// The pixels `path` covers on a 1 pt grid over `box` and 2 pt around it, filled without antialiasing, so each
+    /// pixel says whether the path holds its centre. The centres lie a quarter point off whole points, so none lies on a
+    /// straight edge of a body whose frame is in whole points, and a path shifted by a point or more covers others.
+    static func coverage(of path: CGPath, around box: CGRect) throws -> PixelGrid {
+        let width = Int((box.width + 4).rounded(.up)), height = Int((box.height + 4).rounded(.up))
+        return try PixelGrid(filling: path, width: width, height: height, offset: CGPoint(x: 2.25 - box.minX, y: 2.25 - box.minY))
     }
 
-    /// The sRGB colour of the pixel at (`x`, `y`) from the top of `rep`, when it is opaque enough to be drawn.
-    static func colour(in rep: NSBitmapImageRep, x: Int, y: Int) -> SRGBValue? {
-        guard let pixel = rep.colorAt(x: x, y: y)?.usingColorSpace(.sRGB), pixel.alphaComponent > 0.5 else {
+    /// The sRGB colour of the pixel at (`x`, `y`) from the top of `grid`, when it is opaque enough to be drawn.
+    static func colour(in grid: PixelGrid, x: Int, y: Int) -> SRGBValue? {
+        let pixel = grid[x: x, y: y]
+        guard pixel.alpha > 0.5 else {
             return nil
         }
-        return SRGBValue(red: pixel.redComponent, green: pixel.greenComponent, blue: pixel.blueComponent)
+        return SRGBValue(red: pixel.red, green: pixel.green, blue: pixel.blue)
     }
 
     /// The lowest of the outline's points.
