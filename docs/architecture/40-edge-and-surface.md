@@ -2327,6 +2327,19 @@ storage, and file names carry no content hash (attack R2-NOTIFICATIONS-17).
 The size is checked against `ServerFacts.mediaConfig` so the composer shows
 "too large" before any command exists.
 
+Split for agent access (CR-W12-60, as built in CR-W12-101): the image and
+file half above runs in FabricSync's `AttachmentPreparer` (below G3, shared
+with the agent's files-in mechanism, AA 7.7), which writes a still image's
+GPS-free rewrite straight into staged ciphertext through an encrypting
+`CGDataConsumer`, so no temporary plaintext copy is made for images any more;
+FabricMedia's `MediaPreparer` keeps video and audio (AVFoundation) and returns
+the `MediaPlan` below; both stage through FabricAPI's `StagingWriter`. The
+interface's `MediaSends` asks the core first, FabricMedia for video and audio,
+and the core's file branch for anything else, maps a `MediaPlan` into the core's
+`PreparedAttachment`, and builds every message with `AttachmentContent`. The
+shared values (`AttachmentKind`, `AttachmentGeometry`, `AttachmentDuration`,
+`ThumbnailUnavailable`, `SafeFileName`) live in FabricProtocol.
+
 The UI then submits DC's send command carrying the `MediaPlan` (sealed in the
 inbox, backbone 4.2). DC's intent steps (backbone 4.5, 4.7; 20-data-core
 12.5): decide encryption (local; an unknown encryption state waits), `create`

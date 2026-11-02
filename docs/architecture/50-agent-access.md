@@ -3294,6 +3294,15 @@ definition (19.5).
     measures 12-megapixel JPEG, HEIC and PNG uploads that carry GPS metadata, and W12.11's
     `attachmentPreparerRemovesLocationFromCiphertext` checks that nio receives no GPS dictionary and that no plaintext
     file appears.
+  - *As built (CR-W12-101).* FabricSync's frameworks gain UniformTypeIdentifiers beside ImageIO and CoreGraphics; the
+    decrypting provider and the encrypting consumer are BB 1.6's island `CipherDataIsland.swift`, reading through
+    FabricCrypto's `AttachmentRangeReader`, which checks the staged file's SHA-256 once before handing out any range;
+    the core answers `notAnImage` or `prepared(PreparedAttachment)` from `prepare(_:name:budget:)` and takes files through
+    `prepareFile(_:name:)`; the agent's budget picks the largest subsample factor (1, 2, 4 or 8) that keeps the
+    thumbnail's side and skips the thumbnail (`ThumbnailUnavailable.overBudget`) when the decode would still hold more
+    than 4,000,000 pixels. `attachmentPreparerDecodesWithinTheAgentsPixelLimit` (the name lint L20 and the runner
+    accept for `attachmentPreparerStaysWithinTheFootprint`) checks the decode plan and that only staged ciphertext ever
+    exists, never a footprint reading (TESTING rule 3).
   - *Video and audio from an agent.* AVFoundation stays out of the agent, so a source the core does not read as an
     image goes as `m.file` with the MIME type from the core's byte-signature table (common video and audio containers
     included, so a video goes as `m.file`, `video/mp4`); `m.video` and `m.audio` with duration and poster frame for

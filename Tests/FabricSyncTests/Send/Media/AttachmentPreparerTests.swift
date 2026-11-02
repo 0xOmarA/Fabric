@@ -237,7 +237,7 @@ import Testing
     /// one (staged, or left out only because it is not smaller than a well-compressed original), and no file other than staged ciphertext ever exists (the source is staged from memory, the rewrite and the
     /// thumbnail go straight into ciphertext). The interface's budget decodes the same image in full, as ES 1.5.7 does.
     @Test(arguments: [PhotoFormat.jpeg, .heic, .png])
-    func attachmentPreparerDecodesWithinTheAgentsPixelBudget(_ format: PhotoFormat) async throws {
+    func attachmentPreparerDecodesWithinTheAgentsPixelLimit(_ format: PhotoFormat) async throws {
         // Arrange
         let scratch = try TestScratch.newFolder(named: "media")
         let staging = AccountFolder(["staging"], in: scratch)
@@ -270,13 +270,13 @@ import Testing
     /// re-encode (the only way to remove some formats' location) is allowed up to 4 megapixels and refused above. The
     /// interface's budget allows everything, as ES 1.5.7 does.
     @Test(arguments: [
-        BudgetCase(width: 2_000, height: 2_000, decoding: .fullOnly, agent: .full, reencodes: true),
-        BudgetCase(width: 2_001, height: 2_000, decoding: .fullOnly, agent: .skipped, reencodes: false),
-        BudgetCase(width: 1_600, height: 1_200, decoding: .subsampling, agent: .subsampled(.two), reencodes: true),
-        BudgetCase(width: 12_000, height: 9_000, decoding: .subsampling, agent: .subsampled(.eight), reencodes: false),
-        BudgetCase(width: 20_000, height: 20_000, decoding: .subsampling, agent: .skipped, reencodes: false),
+        DecodePlanCase(width: 2_000, height: 2_000, decoding: .fullOnly, agent: .full, reencodes: true),
+        DecodePlanCase(width: 2_001, height: 2_000, decoding: .fullOnly, agent: .skipped, reencodes: false),
+        DecodePlanCase(width: 1_600, height: 1_200, decoding: .subsampling, agent: .subsampled(.two), reencodes: true),
+        DecodePlanCase(width: 12_000, height: 9_000, decoding: .subsampling, agent: .subsampled(.eight), reencodes: false),
+        DecodePlanCase(width: 20_000, height: 20_000, decoding: .subsampling, agent: .skipped, reencodes: false),
     ])
-    func agentBudgetBoundsEveryDecode(_ sample: BudgetCase) {
+    func agentPreparationBoundsEveryDecode(_ sample: DecodePlanCase) {
         // Arrange
         let facts = SniffedImageFacts(width: sample.width, height: sample.height, decoding: sample.decoding)
 
@@ -336,7 +336,7 @@ struct SignatureCase: Sendable, CustomTestStringConvertible {
 }
 
 /// One image's size and format class and what the agent's budget must plan for it.
-struct BudgetCase: Sendable, CustomTestStringConvertible {
+struct DecodePlanCase: Sendable, CustomTestStringConvertible {
     /// Width.
     let width: Int
     /// Height.
