@@ -173,8 +173,7 @@ struct ResponseCollectorTests {
         // Arrange
         let accounts = try TestScratch.newFolder(named: "accounts")
         let directory = accounts.appending(path: "0123456789abcdef0123456789abcdef", directoryHint: .isDirectory)
-        let spill = directory.appending(path: "staging/spill", directoryHint: .isDirectory)
-        let plan = SpillPlan(threshold: 1_024, partial: spill.appending(path: "sync.json.partial"), complete: spill.appending(path: "sync.json"))
+        let plan = SpillPlan(threshold: 1_024, folder: AccountFolder(["staging", "spill"], in: directory), name: .sync)
         let observer = RecordingObserver()
         let collector = ResponseCollector(observer: observer, destination: .spill(plan))
 
@@ -193,10 +192,10 @@ struct ResponseCollectorTests {
         #expect(try FileManager.default.contentsOfDirectory(atPath: accounts.path(percentEncoded: false)) == [])
     }
 
-    /// A spill plan in a fresh scratch folder.
+    /// A spill plan into `staging/spill/` of a fresh account directory that has no `staging/` yet, so every spill
+    /// also makes the plan's folder.
     private static func plan(threshold: Int) throws -> SpillPlan {
-        let folder = try TestScratch.newFolder(named: "spill")
-        return SpillPlan(threshold: threshold, partial: folder.appending(path: "sync.json.partial"), complete: folder.appending(path: "sync.json"))
+        SpillPlan(threshold: threshold, folder: AccountFolder(["staging", "spill"], in: try TestScratch.newFolder(named: "account")), name: .sync)
     }
 
     /// `count` chunks of `size` bytes, each filled with its own byte value.

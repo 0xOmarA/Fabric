@@ -104,7 +104,6 @@ Tests/FabricSystemTests/Backbone/HandoverBudgetTests.swift:HandoverBudgetTests  
 Tests/FabricSystemTests/Backbone/HostControlLoopSystemTests.swift:heapInUse  # S-IDLE-RESIDUE: footprint, heap or rusage reading
 Tests/FabricSystemTests/Backbone/Support/HostFootprint.swift:HostFootprintReading  # S-PORT-REST: footprint, heap or rusage reading
 Tests/FabricSystemTests/Backbone/Support/HostFootprint.swift:heapInUse  # S-PORT-REST: footprint, heap or rusage reading
-Tests/FabricUITests/Budget/ComposerBudgetTests.swift:ComposerBudgetTests  # P-LATENCY-UI: measurement suite name
 Tests/FabricUITests/ListsSupport/ListsTestFootprint.swift:/usr/bin/footprint  # P-BENCH-REPORT: footprint, heap or rusage reading
 Tests/FabricUITests/ListsSupport/ListsTestFootprint.swift:ListsFootprint  # P-BENCH-REPORT: footprint, heap or rusage reading
 Tests/FabricUITests/ListsSupport/ListsTestFootprint.swift:ListsFootprintError  # P-BENCH-REPORT: footprint, heap or rusage reading

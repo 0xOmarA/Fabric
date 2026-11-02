@@ -1,6 +1,8 @@
-# Allowlist of lint L30 (account directories; BB 3.1, 1.7): the functions that create folders with their missing parents
-# outside the account directories, and the store's creation, which makes the account directory. One `path:symbol  # reason`
-# per line; an entry that lifts no finding is itself a finding.
+# Allowlist of lint L30 (account directories; BB 3.1, 1.7): the functions that create folders. AccountFolder.create makes
+# the folders inside an account directory and never the directory itself, the store's creation makes the account
+# directory, and the others create folders outside the account directories. One `path:symbol  # reason` per line; an
+# entry that lifts no finding is itself a finding.
+Sources/FabricCore/Paths/AccountFolder.swift:create  # the folders inside an account directory, one level at a time and each without its parent, never the account directory itself (BB 3.1)
 Sources/FabricMedia/Attachments/TemporaryPlaintextArea.swift:create  # TMPDIR/Fabric-<pid>/: the process's temporary plaintext folder, outside the data root
 Sources/FabricMedia/Cache/DiskMediaCache.swift:makeDirectory  # <caches>/<AccountKey>/media/: the media cache under the cache root, never accounts/
 Sources/FabricMedia/Fetch/MediaRepository+Pipeline.swift:importOutgoing  # <caches>/<AccountKey>/media/tmp/: the media cache's import folder under the cache root, never accounts/

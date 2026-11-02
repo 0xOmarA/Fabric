@@ -95,7 +95,7 @@ package struct AccountPaths: Sendable, Equatable {
 
     /// The file a spill is written to before it is renamed complete (`<name>.partial`).
     package func partialSpillFile(_ name: SpillFileName) -> URL {
-        spill.appending(path: name.fileName + ".partial", directoryHint: .notDirectory)
+        spill.appending(path: name.partialFileName, directoryHint: .notDirectory)
     }
 }
 
@@ -116,6 +116,9 @@ package enum SpillFileName: Sendable, Hashable {
         case .intent(let idBytes): "intent-\(Hex.encode(idBytes)).json"
         }
     }
+
+    /// The name of the file written before it is renamed complete (`<name>.partial`).
+    package var partialFileName: String { fileName + ".partial" }
 }
 
 /// Why the standard paths could not be computed.

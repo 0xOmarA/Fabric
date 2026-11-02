@@ -4,20 +4,22 @@ internal import os
 /// A folder inside an account directory `accounts/<AccountKey>/` (backbone 3.1) that the code writing into it creates
 /// when it is missing: `staging/`, `staging/spill/`, `staging/profile-photo/`.
 ///
-/// Only the store's creation makes the account directory, and only the logout journal's wipe moves it away (EI 1.11),
-/// yet a writer can finish after the wipe: a picture Settings stages, a file the composer prepares, a response body.
-/// `create()` therefore makes the folder and the missing folders above it one level at a time, each without its
-/// parent, and never the account directory itself. Once the wipe moved the directory away, the next level fails with
-/// `ENOENT`, even when the move lands between two levels, so a late writer cannot bring a retired account directory
-/// back (CR-W13-71). Code that writes under `accounts/<AccountKey>/` creates its folders only through this type; lint
-/// L30 refuses folder creation with intermediate folders outside the places that create folders elsewhere.
+/// Only the store's creation makes the account directory. The logout journal's wipe moves it away (EI 1.11), and
+/// `CreationRecovery` removes the directory of a creation that never committed (EI 1.9). A writer can still finish
+/// after the wipe: a picture Settings stages, a file the composer prepares, a response body. `create()` therefore
+/// makes the folder and the missing folders above it one level at a time, each without its parent, and never the
+/// account directory itself. Once the wipe moved the directory away, the next level fails with `ENOENT`, even when
+/// the move lands between two levels, so a late writer cannot bring a retired account directory back (CR-W13-71).
+/// Code that writes under `accounts/<AccountKey>/` creates its folders only through this type (a `/sync` body through
+/// the `SpillPlan` that carries one); lint L30 refuses every other folder creation in the production targets outside
+/// the store's creation and the places that create folders elsewhere.
 ///
 /// ```swift
 /// let photos = paths.account(key).stagingFolder.appending("profile-photo")
 /// try photos.create(.userOnly)           // accountDirectoryMissing after the wipe, with nothing created
 /// try Data(bytes).write(to: photos.url.appending(path: name))
 /// ```
-package struct AccountFolder: Sendable, Equatable {
+package struct AccountFolder: Sendable, Hashable {
     /// The account directory, which `create(_:)` never makes.
     package let accountDirectory: URL
     /// The folder names from the account directory down to the folder, outermost first.
