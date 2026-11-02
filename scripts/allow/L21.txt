@@ -15,6 +15,7 @@ Tests/FabricSyncTests/Timeline/MergePropertyTests.swift:mergeSweepNamesFailingSe
 Tests/FabricSystemTests/AgentRole/AgentBundleGuiTests.swift:AgentBundleGuiTests  # opt-in gui suite (scripts/test.sh gui)
 Tests/FabricSystemTests/AgentRole/AgentSoakGuiTests.swift:AgentSoakGuiTests  # opt-in gui suite (scripts/test.sh gui)
 Tests/FabricSystemTests/AppRole/AppGuiReportTests.swift:AppGuiReportTests  # opt-in gui suite (scripts/test.sh gui)
+Tests/FabricSystemTests/AppRole/AppHardeningGuiTests.swift:AppHardeningGuiTests  # opt-in gui suite (scripts/test.sh gui)
 Tests/FabricSystemTests/AppRole/AppRoleGuiTests.swift:AppRoleGuiTests  # opt-in gui suite (scripts/test.sh gui)
 Tests/FabricToolingTests/AgentPlistEnvironmentTests.swift:MallocSpaceEfficient  # pins the production launch-agent plist's environment (BB 1.4), not an allocator mode of a test run
 Tests/FabricToolingTests/LintMeasurementRuleTests.swift:FABRIC_QUIET  # lint's own test of L21 names the marker in the finding it expects

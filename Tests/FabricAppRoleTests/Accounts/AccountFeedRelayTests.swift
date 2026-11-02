@@ -188,10 +188,10 @@ private final class ScriptedOwnership: OwnerFeedSource {
     }
 
     /// A fresh subscription to the changes.
-    func stateChanges() -> AsyncStream<OwnershipChange> {
-        let (stream, continuation) = AsyncStream.makeStream(of: OwnershipChange.self)
-        state.withLock { $0.subscribers.append(continuation) }
-        return stream
+    func stateChanges() -> TrackedStream<OwnershipChange> {
+        let pair = TrackedStream<OwnershipChange>.makeStream()
+        state.withLock { $0.subscribers.append(pair.continuation) }
+        return pair.stream
     }
 
     /// The owner feed while owning.
@@ -205,7 +205,7 @@ private struct ScriptedOwnershipState: Sendable {
     /// Whether this process owns.
     var owner = OwnerFeedLookup.notOwning
     /// The subscribers of changes.
-    var subscribers: [AsyncStream<OwnershipChange>.Continuation] = []
+    var subscribers: [TrackedStream<OwnershipChange>.Continuation] = []
 }
 
 /// Signals another process posts: delivered to the subscriptions that exist when posted, as the distributed center

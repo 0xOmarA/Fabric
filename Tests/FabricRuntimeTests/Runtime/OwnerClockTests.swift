@@ -1,6 +1,7 @@
 import FabricCore
 @testable import FabricRuntime
 import FabricStore
+import FabricTestTime
 import Testing
 
 /// The owner's own transactions, the acquisition's first transaction and the pending schema migrations, begin on the
@@ -10,12 +11,12 @@ import Testing
 struct OwnerClockTests {
     /// The plain context the owner commits its acquisition and migrations with, taken after the process clock moved an
     /// hour, begins and is received at the moved instant and carries no attention facts.
-    @Test func ownerPlainContextBeginsAtTheInjectedClocksInstant() {
+    @Test func ownerPlainContextBeginsAtTheInjectedClocksInstant() async {
         // Arrange
-        let clock = ManualClock()
-        let time = TimeSource(continuous: clock, suspending: clock)
+        let clock = ManualTimeSource()
+        let time = clock.timeSource
         let start = time.continuousNow
-        clock.advance(by: .seconds(3_600))
+        await clock.advance(by: .seconds(3_600))
 
         // Act
         let context = OwnerParts.plainContext(time)

@@ -46,8 +46,9 @@ struct InviteLaunch: Sendable {
     /// Starts a process runtime that owns a signed-in account joined to `room`, whose history visibility is
     /// `visibility`, and creates the room's outbound session.
     static func start(visibility: String) async throws -> InviteLaunch {
-        let server = MemoryHomeserver(time: ManualTimeSource())
-        let unit = try await RuntimeUnit.make(sender: server.sender(time: .system))
+        let time = ManualTimeSource()
+        let server = MemoryHomeserver(time: time)
+        let unit = try await RuntimeUnit.make(time: time.timeSource, sender: server.sender(time: time.timeSource))
         let account = try await unit.signIn()
         let launch = try await PolicyLaunch.start(unit, account: account)
         try await launch.seed(rooms: [room], peer: carol, device: carolPhone, visibility: visibility)

@@ -25,12 +25,13 @@ enum Processes {
     /// scripts and SwiftPM, which a child may start, put `mktemp` folders, lock files and `TemporaryDirectory.*`
     /// folders there, and the test process's own `TMPDIR` would keep them for good. With a `timeout`, a child still running at its end is terminated and the
     /// call throws `timedOut`, so a child blocked on a dialog nobody answers cannot stall an unattended run.
+    /// `environment` is added to the inherited one (AA-P5 sets `DYLD_INSERT_LIBRARIES` through it).
     static func run(
-        _ executable: URL, arguments: [String] = [], timeout: Duration? = nil
+        _ executable: URL, arguments: [String] = [], environment: [String: String] = [:], timeout: Duration? = nil
     ) throws(PlatformCheckError) -> ProcessOutcome {
         do throws(ScratchScopeFailure<PlatformCheckError>) {
             return try withScratchDirectory(named: "process-output") { (scratch: URL) throws(PlatformCheckError) in
-                try run(executable, arguments: arguments, timeout: timeout, outputIn: scratch)
+                try run(executable, arguments: arguments, environment: environment, timeout: timeout, outputIn: scratch)
             }
         } catch {
             throw error.folded { .fileFailed("cannot create a scratch folder for \(executable.lastPathComponent): \($0)") }
@@ -39,7 +40,7 @@ enum Processes {
 
     /// Runs `executable` with its output files in `scratch`, a folder of the caller's scope.
     private static func run(
-        _ executable: URL, arguments: [String], timeout: Duration?, outputIn scratch: URL
+        _ executable: URL, arguments: [String], environment: [String: String], timeout: Duration?, outputIn scratch: URL
     ) throws(PlatformCheckError) -> ProcessOutcome {
         let outputURL = scratch.appending(path: "stdout")
         let errorURL = scratch.appending(path: "stderr")
@@ -53,6 +54,7 @@ enum Processes {
             try FileManager.default.createDirectory(at: temporaryFolder, withIntermediateDirectories: true)
             process.environment = inheritedEnvironment
                 .merging(["TMPDIR": temporaryFolder.path(percentEncoded: false)]) { _, new in new }
+                .merging(environment) { _, new in new }
             let output = try FileHandle(forWritingTo: outputURL)
             let error = try FileHandle(forWritingTo: errorURL)
             process.standardOutput = output
@@ -81,6 +83,33 @@ enum Processes {
             throw failure
         } catch {
             throw .processFailed("\(executable.path()): \(error)")
+        }
+    }
+
+    /// One child of `runTogether(_:)`.
+    struct Launch {
+        /// The executable.
+        let executable: URL
+        /// Its arguments.
+        let arguments: [String]
+        /// Variables added to the inherited environment.
+        let environment: [String: String]
+    }
+
+    /// Starts every launch at once, then returns each outcome, in order, once all have exited, so independent
+    /// children that each take a second (AA-P5's main-executable leg) cost one second together. Like `run`, output goes
+    /// through files and each child gets a `TMPDIR` of the same scratch scope.
+    static func runTogether(_ launches: [Launch]) throws(PlatformCheckError) -> [ProcessOutcome] {
+        do throws(ScratchScopeFailure<PlatformCheckError>) {
+            return try withScratchDirectory(named: "process-output") { (scratch: URL) throws(PlatformCheckError) in
+                var started: [StartedChild] = []
+                for (index, launch) in launches.enumerated() {
+                    started.append(try StartedChild.start(launch, outputIn: scratch.appending(path: "\(index)", directoryHint: .isDirectory)))
+                }
+                return try started.map { child throws(PlatformCheckError) in try child.finish() }
+            }
+        } catch {
+            throw error.folded { .fileFailed("cannot create a scratch folder for \(launches.count) children: \($0)") }
         }
     }
 
@@ -126,6 +155,59 @@ enum Processes {
             try? await Task.sleep(for: .milliseconds(200))
         }
         return !isAlive(pid)
+    }
+}
+
+/// A child `Processes.runTogether` started, with the files its output goes to.
+private struct StartedChild {
+    /// The running process.
+    let process: Process
+    /// Its standard output file.
+    let outputURL: URL
+    /// Its standard error file.
+    let errorURL: URL
+    /// The open handles of both files, closed once it exits.
+    let handles: [FileHandle]
+
+    /// Starts `launch` with its output files and `TMPDIR` in `folder`.
+    static func start(_ launch: Processes.Launch, outputIn folder: URL) throws(PlatformCheckError) -> StartedChild {
+        let outputURL = folder.appending(path: "stdout")
+        let errorURL = folder.appending(path: "stderr")
+        let temporaryFolder = folder.appending(path: "tmp", directoryHint: .isDirectory)
+        do {
+            try FileManager.default.createDirectory(at: temporaryFolder, withIntermediateDirectories: true)
+            try Data().write(to: outputURL)
+            try Data().write(to: errorURL)
+            let output = try FileHandle(forWritingTo: outputURL)
+            let error = try FileHandle(forWritingTo: errorURL)
+            let process = Process()
+            process.executableURL = launch.executable
+            process.arguments = launch.arguments
+            process.environment = Processes.inheritedEnvironment
+                .merging(["TMPDIR": temporaryFolder.path(percentEncoded: false)]) { _, new in new }
+                .merging(launch.environment) { _, new in new }
+            process.standardOutput = output
+            process.standardError = error
+            process.standardInput = FileHandle.nullDevice
+            try process.run()
+            return StartedChild(process: process, outputURL: outputURL, errorURL: errorURL, handles: [output, error])
+        } catch {
+            throw .processFailed("\(launch.executable.path()): \(error)")
+        }
+    }
+
+    /// Waits for the child to exit and reads what it wrote.
+    func finish() throws(PlatformCheckError) -> ProcessOutcome {
+        process.waitUntilExit()
+        do {
+            try handles.forEach { try $0.close() }
+            return ProcessOutcome(
+                status: process.terminationStatus,
+                standardOutput: try String(contentsOf: outputURL, encoding: .utf8),
+                standardError: try String(contentsOf: errorURL, encoding: .utf8))
+        } catch {
+            throw .processFailed("\(outputURL.path()): \(error)")
+        }
     }
 }
 

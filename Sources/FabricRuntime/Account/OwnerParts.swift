@@ -50,11 +50,11 @@ struct OwnerParts: Sendable {
     /// This process's submissions, forwarded to the importer.
     let importTrigger: ImportTrigger
     /// The importer's wakeups.
-    let importWakeups: RuntimeBroadcast<Void>
+    let importWakeups: TrackedFanOut<Void>
     /// The drain's wakeups.
-    let drainWakeups: RuntimeBroadcast<Void>
+    let drainWakeups: TrackedFanOut<Void>
     /// The proactive refresh timer's moments.
-    let refreshMoments: RuntimeBroadcast<RefreshMoment>
+    let refreshMoments: TrackedFanOut<RefreshMoment>
     /// The intent engine's conditions.
     let conditions: AccountWorkConditions
     /// The process's path and wakes.
@@ -148,7 +148,7 @@ struct OwnerParts: Sendable {
         return OwnerParts(
             context: context, environment: environment, writer: writer, readers: readers, feed: feed, assembly: assembly, mirror: mirror,
             custody: custody, stop: SyncStopSwitch(), stops: SyncStops(),
-            watchdog: DeliveryWatchdog(account: context.key, board: environment.board, awake: environment.time.suspending),
+            watchdog: DeliveryWatchdog(account: context.key, board: environment.board, time: environment.time),
             reconciler: reconciler,
             ledgerDeadlines: LedgerDeadlines(
                 ledger: composition.ledger, writer: writer, readers: readers, feed: feed, homeserver: LedgerHomeserverClock(clock: context.homeserverClock),
@@ -160,8 +160,9 @@ struct OwnerParts: Sendable {
             importer: CommandImporter(
                 inbox: inbox, writer: writer, handlers: assembly.handlers, time: environment.time,
                 context: environment.attention.workContexts),
-            importTrigger: trigger, importWakeups: RuntimeBroadcast(buffer: 1), drainWakeups: RuntimeBroadcast(buffer: 1),
-            refreshMoments: RuntimeBroadcast(), conditions: AccountWorkConditions(process: conditions, generation: CredentialEpoch(0)),
+            importTrigger: trigger, importWakeups: TrackedFanOut(buffering: .bufferingNewest(1)),
+            drainWakeups: TrackedFanOut(buffering: .bufferingNewest(1)), refreshMoments: TrackedFanOut(buffering: .bufferingNewest(64)),
+            conditions: AccountWorkConditions(process: conditions, generation: CredentialEpoch(0)),
             processConditions: conditions, crashLoop: crashLoop, ephemeral: ephemeral, presenceReads: presenceReads)
     }
 
@@ -357,7 +358,7 @@ struct OwnerParts: Sendable {
             }
         return ServerFactsLoopParts(
             account: context.key, facts: ServerFactsJob(sender: context.sender, reads: context.access.factReads), writer: writer, readers: readers, role: role,
-            conditions: processConditions, awake: time.suspending, context: { Self.plainContext(time) })
+            conditions: processConditions, time: time, context: { Self.plainContext(time) })
     }
 
     /// The owner's other supervised loops (command import and the ledger's and verification's deadlines), each

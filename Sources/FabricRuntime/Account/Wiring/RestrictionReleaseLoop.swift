@@ -43,9 +43,9 @@ package struct RestrictionReleaseLoop: SupervisedLoop {
 
     /// Probes now, then reopens or probes at every cause until the lease ends.
     package func run(liveness: LivenessReporter) async throws(LoopExit) {
-        let clock = ProbeClock(time.continuous)
+        let clock = OpenedClock.continuous(of: time)
         var generation = watch.lifts.generation
-        var deadline = clock.elapsed() + interval
+        var deadline = clock.now.advanced(by: interval)
         try await probeOnce()
         liveness.progressed()
         while !Task.isCancelled {
@@ -58,7 +58,7 @@ package struct RestrictionReleaseLoop: SupervisedLoop {
             case .lifted:
                 try await releaseAll()
             case .probeDue:
-                deadline = clock.elapsed() + interval
+                deadline = clock.now.advanced(by: interval)
                 try await probeOnce()
             case .stopped:
                 return
@@ -96,58 +96,16 @@ package struct RestrictionReleaseLoop: SupervisedLoop {
     }
 
     /// Waits for a restriction lift after `generation` or the probe `deadline` of `clock`, whichever comes first; a deadline
-    /// already passed, even one the clock reached while this was starting to wait, is due at once.
-    private func nextCause(since generation: Int, until deadline: Duration, on clock: ProbeClock) async -> ReleaseCause {
-        let lifts = watch.lifts
-        return await withTaskGroup(of: ReleaseCause.self) { group in
-            group.addTask {
-                await lifts.wait(since: generation)
-                return Task.isCancelled ? .stopped : .lifted
-            }
-            group.addTask {
-                await clock.sleep(deadline)
-            }
-            let first = await group.next() ?? .stopped
-            group.cancelAll()
-            return first
+    /// already passed, even one the clock reached while this was starting to wait, is due at once. The deadline is the
+    /// clock's own reading and the wait sleeps until it, never for a distance computed from an earlier reading, so an
+    /// advance between computing a deadline and parking never pushes the wake later; both waits are tracked (backbone
+    /// 3.7).
+    private func nextCause(since generation: Int, until deadline: ClockReading, on clock: OpenedClock) async -> ReleaseCause {
+        switch await clock.wait(until: deadline, or: watch.lifts, since: generation) {
+        case .signalled: .lifted
+        case .deadline: .probeDue
+        case .cancelled: .stopped
         }
-    }
-}
-
-/// The continuous clock as the release loop reads it: instants are the time elapsed since the loop started, and a
-/// sleep waits until such an instant on the clock itself, so an advance between computing a deadline and parking
-/// never pushes the wake later (which a sleep for a distance computed from an earlier reading would).
-private struct ProbeClock: Sendable {
-    /// The time elapsed on the clock since this value was made.
-    let elapsed: @Sendable () -> Duration
-    /// Sleeps until the clock has run the given time since this value was made, returning `probeDue` (at once when it
-    /// has already run that long), or `stopped` when the sleeping task is cancelled.
-    let sleep: @Sendable (_ deadline: Duration) async -> ReleaseCause
-
-    /// Reads `clock`, anchored at its current instant.
-    init(_ clock: any Clock<Duration>) {
-        self = Self.anchored(clock)
-    }
-
-    /// The reading of a concrete clock, whose own instants the sleep waits for.
-    private static func anchored<Concrete: Clock<Duration>>(_ clock: Concrete) -> ProbeClock {
-        let origin = clock.now
-        return ProbeClock(
-            elapsed: { origin.duration(to: clock.now) },
-            sleep: { deadline in
-                do {
-                    try await clock.sleep(until: origin.advanced(by: deadline), tolerance: nil)
-                    return .probeDue
-                } catch {
-                    return .stopped
-                }
-            })
-    }
-
-    /// A clock of the two closures.
-    private init(elapsed: @escaping @Sendable () -> Duration, sleep: @escaping @Sendable (_ deadline: Duration) async -> ReleaseCause) {
-        self.elapsed = elapsed
-        self.sleep = sleep
     }
 }
 

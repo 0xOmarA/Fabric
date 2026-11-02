@@ -22,6 +22,8 @@ package struct LoopSupervisor: Sendable {
     private let board: HealthBoard
     /// The continuous clock of backoff delays.
     private let clock: OpenedClock
+    /// The activity each run races its restart trigger in (backbone 3.7).
+    private let activity: Activity
     /// Backoff jitter.
     private let jitter: SupervisorJitter
 
@@ -30,6 +32,7 @@ package struct LoopSupervisor: Sendable {
         self.account = account
         self.board = board
         clock = OpenedClock.continuous(of: time)
+        activity = time.activity
         self.jitter = jitter
     }
 
@@ -80,8 +83,9 @@ package struct LoopSupervisor: Sendable {
         let generation = restarts.generation
         let board = board
         let account = account
-        return await withTaskGroup(of: RunOutcome.self) { group in
-            group.addTask {
+        let label = Loop.name.rawValue
+        return await withTrackedTaskGroup(in: activity, of: RunOutcome.self) { group in
+            group.addTask("loop.\(label)") {
                 do throws(LoopExit) {
                     try await loop.run(liveness: liveness)
                     return Task.isCancelled ? .cancelled : .returned
@@ -89,12 +93,12 @@ package struct LoopSupervisor: Sendable {
                     return Task.isCancelled ? .cancelled : .exited(error)
                 }
             }
-            group.addTask {
+            group.addTask("loop.\(label).restarts") {
                 await restarts.restartRequested(since: generation)
                 return Task.isCancelled ? .cancelled : .restartRequested
             }
             if case .reported(let source) = problem {
-                group.addTask {
+                group.addTask("loop.\(label).progress") {
                     await liveness.waitForProgress(beyond: 0)
                     if !Task.isCancelled {
                         await board.report(.clear, from: source, account: account)
