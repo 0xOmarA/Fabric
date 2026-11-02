@@ -274,6 +274,30 @@ struct ComponentTests {
         #expect(glyph.map { FabricColor.components(of: $0, in: .light) } == meta)
     }
 
+    /// C62's floating jumps say where they go: the capsule's words, tooltip and VoiceOver label read "1 New Message"
+    /// for one and "12 New Messages" after an update to twelve, it widens to fit the longer words and stays a 28 pt
+    /// capsule, its button takes keyboard focus without a bezel; Go Up and the mention jump read "Go Up" and
+    /// "Jump to Mention".
+    @Test func floatingJumpsNameTheirTargetsAndTheCapsuleGrowsWithItsCount() {
+        // Arrange
+        let capsule = NewMessagesCapsule(count: 1)
+        let one = JumpReading(capsule)
+
+        // Act
+        capsule.update(count: 12)
+        let twelve = JumpReading(capsule)
+
+        // Assert
+        #expect(one == JumpReading(label: "1 New Message", title: "1 New Message", toolTip: "1 New Message", width: one.width))
+        #expect(twelve == JumpReading(label: "12 New Messages", title: "12 New Messages", toolTip: "12 New Messages", width: twelve.width))
+        #expect(twelve.width > one.width + 5, "\(one.width) to \(twelve.width)")
+        #expect(capsule.frame.height == FabricMetric[.jumpPill] && capsule.cornerRadius == capsule.frame.height / 2)
+        #expect(!capsule.button.isBordered && !capsule.button.refusesFirstResponder)
+        #expect(FloatingJump.goUp.label == "Go Up")
+        #expect(FloatingJump.mention.label == "Jump to Mention")
+        #expect(FloatingJump.newMessages(count: 3).label == "3 New Messages")
+    }
+
     /// The new-messages capsule holds its words and arrow inside the glass with the same padding on both sides, for one
     /// and for twelve messages and right to left: nothing reaches the rim.
     @Test func newMessagesCapsuleKeepsItsContentInsideEvenPadding() {
@@ -401,5 +425,31 @@ final class SurfaceHost: NSView {
     override func draw(_ dirtyRect: NSRect) {
         colour.color.setFill()
         bounds.fill()
+    }
+}
+
+/// What a new-messages capsule shows and says.
+struct JumpReading: Equatable {
+    /// The button's VoiceOver label.
+    let label: String?
+    /// The words drawn.
+    let title: String
+    /// The tooltip.
+    let toolTip: String?
+    /// The capsule's width.
+    let width: CGFloat
+
+    /// The reading of `capsule` now.
+    @MainActor
+    init(_ capsule: NewMessagesCapsule) {
+        self.init(label: capsule.button.accessibilityLabel(), title: capsule.title.stringValue, toolTip: capsule.button.toolTip, width: capsule.frame.width)
+    }
+
+    /// A reading of these values.
+    init(label: String?, title: String, toolTip: String?, width: CGFloat) {
+        self.label = label
+        self.title = title
+        self.toolTip = toolTip
+        self.width = width
     }
 }
