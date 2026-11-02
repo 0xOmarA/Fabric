@@ -33,12 +33,13 @@ struct GalleryTests {
             eviction: eviction, formatter: Self.formatter)
     }
 
-    /// A room of 460 text messages and 20 files, of which the newest 96 events arrive in the live sync with a gap
-    /// before them and the older 384 are served by the fake server in four pages, so a gallery read walks two 400-row
-    /// windows. The gallery opened from that state fills the gap page by page until the start of history and
-    /// lists exactly the 20 files, newest first, without creating a gap; the bytes of every file are then cached
-    /// through the opener. When five files are redacted the gallery lists exactly the other 15 in the same order,
-    /// evicts exactly the five files' cached bytes once, and keeps the cached bytes of the 15 that remain.
+    /// A room of 120 text messages and 6 files, of which the newest 30 events arrive in the live sync with a gap
+    /// before them and the older 96 are served by the fake server in four pages. The gallery opened from that state
+    /// fills the gap page by page until the start of history and lists exactly the 6 files, newest first, without
+    /// creating a gap; the bytes of every file are then cached through the opener. When two files are redacted the
+    /// gallery lists exactly the other 4 in the same order, evicts exactly the two files' cached bytes once, and keeps
+    /// the cached bytes of the 4 that remain. A read that walks more than one window of rows is
+    /// `galleryReadWalksStoredWindowsUntilTheFirstGap`'s subject.
     ///
     /// Weaker oracle: the homeserver is a fake that serves its pages through the production timeline merge and
     /// the downloads are scripted, and the files are clear; the redaction cascade, the timeline, the gap
@@ -48,7 +49,7 @@ struct GalleryTests {
         // Arrange
         let store = try await GalleryStore.make()
         try await store.join(Self.room)
-        let history = GalleryHistory(total: 480, liveCount: 96, pageSize: 96, fileEvery: 24, redactEvery: 4)
+        let history = GalleryHistory(total: 126, liveCount: 30, pageSize: 24, fileEvery: 21, redactEvery: 3)
         try await store.syncLimited(history.live, in: Self.room, prevBatch: "t0")
         let pagination = FillingPagination(store: store, room: Self.room, pages: history.olderPages)
         try await GalleryMediaHarness.with { media in
@@ -91,15 +92,15 @@ struct GalleryTests {
 
             // Assert
             #expect(listedBefore == history.files.reversed().map { GalleryIDs.event($0) })
-            #expect(cachedBefore == 20)
+            #expect(cachedBefore == 6)
             #expect(pagination.demands.count == 4)
             #expect(listedAfter == history.files.reversed().filter { !redacted.contains($0) }.map { GalleryIDs.event($0) })
-            #expect(redacted.count == 5)
-            #expect(listedAfter.count == 15)
+            #expect(redacted.count == 2)
+            #expect(listedAfter.count == 4)
             #expect(model.evictions.count == 1)
             #expect(Set(model.evictions.first?.evictedURIs ?? []) == Set(redacted.map(GalleryHistory.uri(of:))))
             #expect(cachedRedacted == 0)
-            #expect(cachedKept == 15)
+            #expect(cachedKept == 4)
             #expect(gaps == 0)
             if case .loaded(let output, _) = model.content {
                 #expect(output.older == .boundary(.roomStart))
@@ -108,6 +109,35 @@ struct GalleryTests {
             }
         }
         await store.release()
+    }
+
+    /// One gallery read walks the room's stored rows from the live end in windows of 400 rows, one window after
+    /// another in the same snapshot, until the first gap: with 450 stored events after a gap, a file in the newest
+    /// window and one in the window before it are both listed, the walk ends at the gap, and every stored row and the
+    /// gap row were scanned.
+    @Test func galleryReadWalksStoredWindowsUntilTheFirstGap() async throws {
+        // Arrange
+        let store = try await GalleryStore.make()
+        try await store.join(Self.room)
+        let history = GalleryHistory(total: 450, liveCount: 450, pageSize: 450, fileEvery: 225, redactEvery: 1)
+        try await store.syncLimited(history.live, in: Self.room, prevBatch: "t0")
+        let definition = GalleryDefinition(own: GalleryStore.own)
+        let parameters = GalleryParameters(room: Self.room, filter: .all, depth: .initial, formatter: Self.formatter)
+
+        // Act
+        let scan = try await store.readers.read { snapshot throws(StoreFailure) in
+            try definition.read(parameters, in: snapshot)
+        }
+        let walked = definition.build(scan.value, parameters: parameters, prior: .nothingShown)
+        let walkEndedAtTheGap = if case .gap = walked.older { true } else { false }
+        await store.release()
+
+        // Assert
+        #expect(history.files == ["file-0", "file-225"])
+        #expect(scan.value.pages.count == 2)
+        #expect(walked.entries.map(\.id) == ["file-225", "file-0"].map { GalleryIDs.event($0) })
+        #expect(walked.scannedRows == 451)
+        #expect(walkEndedAtTheGap, "the walk ended at \(walked.older)")
     }
 }
 

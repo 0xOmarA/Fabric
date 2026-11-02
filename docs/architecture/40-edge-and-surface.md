@@ -4535,10 +4535,13 @@ of the source is read after `settle()`, which returns only once it has run.
 A scripted call the test holds at a `Gate` is awaited on the gate's own arrival
 count, raced against the model's `settled()` (`awaitHeld(at:)`, `awaitAsking(_:)`
 for the stage sheet, CR-W13-64): a model that settles without making the call
-fails the test at once, so no wait ends at a time limit and no UI test has one.
-Store fixtures (`ListsStore`, `GalleryStore`, `UIStateFiles`) clone the account
-store template and run on the global executor, never on the main actor that
-every UI test shares.
+fails the test at once, so no wait ends at a time limit and no UI test has one
+but the timeline budget suite (`TimelineBudgetTests`, `.timeLimit(.minutes(30))`),
+which P-LATENCY-UI turns into work counts and which lint's L21 debt list names
+until then. The store fixtures `ListsStore` and `GalleryStore` clone the account
+store template and run on the global executor; `UIStateFiles` builds its raw
+SQLite files in one unsynced transaction on the global executor. None of them
+runs on the main actor that every UI test shares.
 
 The memory homeserver (`MemoryHomeserver` in FabricTestServer, docs/TESTING.md
 2 "Servers", CR-W13-43) is the in-process server: it runs on a manual clock of
