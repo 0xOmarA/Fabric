@@ -26,6 +26,7 @@ import Testing
         let photo = scratch.appending(path: "photo.jpg")
         try ImageFixtures.jpeg(width: 1_600, height: 1_200, location: .at(latitude: 51.5, longitude: 0.12), comment: marker).write(to: photo)
         let staging = scratch.appending(path: "accounts/k/staging")
+        try FileManager.default.createDirectory(at: staging.deletingLastPathComponent(), withIntermediateDirectories: true)
         let area = TemporaryPlaintextArea(root: scratch.appending(path: "tmp"), processID: 9)
         let preparer = MediaPreparer(staging: staging, temporary: area, mediaConfig: .unknown(.notYetLoaded))
 
@@ -145,6 +146,28 @@ import Testing
         #expect(throws: MediaPreparationFailure.tooLarge(limit: limit)) { try result.get() }
         #expect((try? FileManager.default.contentsOfDirectory(atPath: staging.path(percentEncoded: false))) ?? [] == [])
         #expect((try? FileManager.default.contentsOfDirectory(atPath: area.directory.path(percentEncoded: false))) ?? [] == [])
+    }
+
+    /// A preparation for an account whose directory is gone (the logout journal's wipe retired it while the user chose
+    /// the file) fails as a storage failure and creates neither the account directory nor `staging/` (EI 1.11).
+    @Test func preparationForARetiredAccountDirectoryFailsAndCreatesNothing() async throws {
+        // Arrange
+        let scratch = try TestScratch.newFolder(named: "media")
+        let source = scratch.appending(path: "notes.txt")
+        try Data(String(repeating: "notes\n", count: 50).utf8).write(to: source)
+        let accounts = scratch.appending(path: "accounts", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: accounts, withIntermediateDirectories: false)
+        let directory = accounts.appending(path: "k", directoryHint: .isDirectory)
+        let preparer = MediaPreparer(
+            staging: directory.appending(path: "staging"), temporary: TemporaryPlaintextArea(root: scratch.appending(path: "tmp"), processID: 3),
+            mediaConfig: .unknown(.notYetLoaded))
+
+        // Act
+        let result = await Result { () async throws(MediaPreparationFailure) in try await preparer.prepare(source, name: "notes.txt") }
+
+        // Assert
+        #expect(throws: MediaPreparationFailure.storage(.io)) { try result.get() }
+        #expect(!FileManager.default.fileExists(atPath: directory.path(percentEncoded: false)))
     }
 
     /// A duration AVFoundation could not load is no duration, never a measured zero declared as

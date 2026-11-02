@@ -2271,7 +2271,11 @@ or readers whenever the key is not available: the check only reads, publishes
 the key on a match and writes nothing; its verdict (health, retirement) stays
 the ownership loop's to act on. Without the key the command could not be
 sealed, the router would open the UI instead, and the reply would never reach
-the owner (PN-S57; CR-W9-7).
+the owner (PN-S57; CR-W9-7). An account whose directory the logout journal's
+wipe already retired has no inbox: opening it never creates
+`accounts/<AccountKey>/` (backbone 3.1), so a response still in flight when the
+wipe ran finds the submitter unavailable and is dropped, and the retired
+directory does not come back (CR-W13-71).
 
 `ActivationRelay` (headless role only) has one sequence for both paths, so it
 never depends on how LaunchServices picks among processes that share a bundle

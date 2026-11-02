@@ -12,12 +12,17 @@ enum StagingWriter {
     static let contentType = "application/octet-stream"
 
     /// Encrypts `source` into a new staged file under `staging`.
+    ///
+    /// `staging/` is created when missing, but never the account directory that holds it: that exists from the store's
+    /// creation until the logout journal's wipe retires it (backbone 3.1, EI 1.11), and a preparation that ends after
+    /// the wipe must not bring it back. A missing account directory fails the preparation with `storage(.io)`.
     static func stage(_ source: some JSONByteSource, in staging: URL) throws(MediaPreparationFailure) -> StagedCiphertext {
         let name = RandomName.make()
         let partial = staging.appending(path: ".\(name).partial", directoryHint: .notDirectory)
         let final = staging.appending(path: name, directoryHint: .notDirectory)
         do {
-            try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
+            try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: false)
+        } catch CocoaError.fileWriteFileExists {
         } catch {
             throw .storage(MediaStorageFailure(fileError: error))
         }
