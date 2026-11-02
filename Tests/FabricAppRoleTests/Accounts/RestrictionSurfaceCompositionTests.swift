@@ -247,9 +247,13 @@ struct RestrictionSurfaceCompositionTests {
             context: UIAContext(homeserver: surface.account.homeserver, user: .user(surface.account.userId.rawValue)), opener: RecordedPages())
         let offer = OldSessionsOffer(
             own: device, registry: process.registry, paths: process.system.paths, homeserver: surface.account.homeserver, readers: surface.readers)
+        let reads = AccountReads(
+            context: OperationContext(
+                sender: process.environment.network.sender, account: surface.key, user: surface.account.userId, homeserver: surface.account.homeserver,
+                facts: StoredPolicyFacts(readers: surface.readers, access: surface.account.access)))
         return DeviceSessions(
             device: device, sender: process.environment.network.sender, operations: operations, offer: offer, commands: surface.commands,
-            restrictions: surface.owner)
+            restrictions: surface.owner, permissions: open.session.settings.serverPermissions, reads: reads)
     }
 
     /// The spec's lock with `reason`.

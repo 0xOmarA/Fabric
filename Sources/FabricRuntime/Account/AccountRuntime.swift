@@ -150,6 +150,11 @@ package actor AccountRuntime {
         owner.assembly.kinds
     }
 
+    /// The receipts the account operations' answers leave, which `OwnerOperations` hands to the run that waits.
+    package nonisolated var receipts: OperationReceipts {
+        context.receipts
+    }
+
     /// The lease's one decryption service (EI 1.20), over the lease's own kinds and sources: what the deferred jobs
     /// and the fetch loaders of the lease decrypt and evict through, and what the test host's `evict` line hands the
     /// compaction job, so no second service with its own ratchet cache and meter stands beside it.

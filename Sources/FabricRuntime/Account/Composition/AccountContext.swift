@@ -53,6 +53,8 @@ package struct AccountContext: Sendable {
     package let exports: KeyTransfers<KeyExportRequest, KeyExportOutcome>
     /// Key imports the UI asked for.
     package let imports: KeyTransfers<KeyImportRequest, KeyImportOutcome>
+    /// What the account operations' answers leave for the settings' runs (an identity server's unbind result).
+    package let receipts: OperationReceipts
     /// Which release's kinds and handlers the owner registers (`current` outside `FabricHost`).
     package let registrations: RegistrationRelease
     /// The data migrations the owner registers as jobs (`current` outside suite bundles and tests).
@@ -81,6 +83,7 @@ package struct AccountContext: Sendable {
         uploadLimit = StoredUploadLimit()
         exports = KeyTransfers()
         imports = KeyTransfers()
+        receipts = OperationReceipts()
         registrations = environment.registrations
         migrations = environment.migrations
     }

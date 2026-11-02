@@ -105,7 +105,8 @@ package enum InteractiveAuthSubmission: Sendable, Equatable {
 
 /// What every operation of one account sends with: the coordinator, the account's scope, its user and
 /// homeserver (which pre-fill the password stage and name the fallback pages), the account's stored server facts, which
-/// decide whether the server allows the request at all, and the account's identity session where the owner composed one.
+/// decide whether the server allows the request at all, the account's identity session where the owner composed one, and
+/// the holder of the receipts its answers leave for the run that waits.
 package struct OperationContext: Sendable {
     /// The request coordinator.
     package let sender: any RequestSender
@@ -119,12 +120,14 @@ package struct OperationContext: Sendable {
     private let facts: any StoredServerFactsSource
     /// The account's identity session, which 3PID binding takes its identity server and token from.
     package let identity: IdentityReach
+    /// Where a request's answer leaves what the run shows beyond its success (`OperationReceipts`).
+    package let receipts: OperationReceipts
 
     /// A context of the given parts; `identity` is `.notComposed` where no owner composes an identity session (account
-    /// creation's guest name edit).
+    /// creation's guest name edit), and `receipts` a holder of the context's own where no run takes them.
     package init(
         sender: any RequestSender, account: AccountKey, user: UserId, homeserver: HomeserverURL, facts: any StoredServerFactsSource,
-        identity: IdentityReach = .notComposed
+        identity: IdentityReach = .notComposed, receipts: OperationReceipts = OperationReceipts()
     ) {
         self.sender = sender
         self.account = account
@@ -132,6 +135,7 @@ package struct OperationContext: Sendable {
         self.homeserver = homeserver
         self.facts = facts
         self.identity = identity
+        self.receipts = receipts
     }
 
     /// What the account's server allows, over its stored facts and through the account's coordinator.

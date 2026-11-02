@@ -69,13 +69,13 @@ struct RegistryScene {
     }
 
     /// The departure of the account through `runner`, with the production session watch and journal.
-    func departure(runner: any AccountOperationRunner) -> AccountDeparture {
+    func departure(runner: any DepartureRunner) -> AccountDeparture {
         departure(runner: runner, session: RegistrySessionWatch(registry: registry, signals: signals))
     }
 
     /// The departure of the account through `runner`, watching the session through `session`, with the production
     /// journal.
-    func departure(runner: any AccountOperationRunner, session: any SessionWatch) -> AccountDeparture {
+    func departure(runner: any DepartureRunner, session: any SessionWatch) -> AccountDeparture {
         AccountDeparture(account: account, runner: runner, journal: journal(), session: session)
     }
 
