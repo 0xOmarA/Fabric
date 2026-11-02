@@ -148,6 +148,9 @@ package enum SasNegotiation: Sendable, Equatable {
     case startSent(SentStart)
     /// This device accepted the peer's start and waits for the starter's key.
     case acceptSent(SasAgreement)
+    /// The user accepted the peer's request-less start before this device listed the starting device's keys, which a
+    /// `/keys/query` due for the peer user may list: the accept goes out once that query is answered (EI 1.24).
+    case acceptHeld(ReceivedStart)
     /// This device started, received the accept (holding its commitment) and sent its key; it waits for the
     /// accepter's key.
     case keySent(SasAgreement)

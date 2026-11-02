@@ -37,9 +37,34 @@ extension VerificationMachine {
                 return cancelling(.mismatchedCommitment, cause: .commitmentMismatch, in: phase, context: context)
             }
             return comparing(agreement: agreement, theirKey: theirKey, sending: [], in: phase, context: context)
-        case (.startSent, _), (.acceptSent, _), (.keySent, _):
+        case (.startSent, _), (.acceptSent, _), (.keySent, _), (.acceptHeld, _):
             return unexpected(in: phase, context: context)
         }
+    }
+
+    /// The user accepted a legacy request-less start. The keys being verified are the starting device's as stored from
+    /// `/keys/query` (C70), so the accept goes out at once when the store lists that device or holds the server's last
+    /// answer for its user. Otherwise a query of the starter's list is due (the start itself asked for one, and an
+    /// accept can come before its answer): the accept is held, as `acceptHeld`, until the query is answered
+    /// (`deviceListAnswered`), instead of failing the flow and telling the starter `m.key_mismatch`.
+    static func acceptLegacyStart(_ start: ReceivedStart, in phase: VerificationPhase, context: VerificationContext) -> VerificationTransition {
+        guard context.peer.devices[start.fromDevice] != nil || context.peer.listing == .answered else {
+            return .moving(to: .sasNegotiating(.acceptHeld(start)))
+        }
+        return acceptStart(offer: start.offer, canonicalContent: start.canonicalContent, device: start.fromDevice, in: phase, context: context)
+    }
+
+    /// A query of the peer user's list was answered: a held accept goes out now if the answer lists the starting
+    /// device, fails the flow as an unknown device when the list is the server's answer without it, and stays held
+    /// while another query is due (the list changed again while the answered one was in flight).
+    static func deviceListAnswered(in phase: VerificationPhase, context: VerificationContext) -> VerificationTransition {
+        guard case .sasNegotiating(.acceptHeld(let start)) = phase else {
+            return .ignoring(phase, phase.isOpen ? .notApplicable : .flowClosed)
+        }
+        guard context.peer.devices[start.fromDevice] != nil || context.peer.listing == .answered else {
+            return .ignoring(phase, .notApplicable)
+        }
+        return acceptStart(offer: start.offer, canonicalContent: start.canonicalContent, device: start.fromDevice, in: phase, context: context)
     }
 
     /// The user starts SAS in a ready flow: the start is sent and the keys being verified are fixed now.

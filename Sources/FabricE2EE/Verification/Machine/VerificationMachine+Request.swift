@@ -39,8 +39,9 @@ extension VerificationMachine {
     }
 
     /// The user accepts a requested flow: a received request is answered with `ready` advertising
-    /// `RequestInfo.readyMethods`; a legacy start is answered with `accept`. A request that shares no method
-    /// (`sharesAMethod`) is not answered: the user can only decline it.
+    /// `RequestInfo.readyMethods`; a legacy start is answered with `accept`, at once or once the starting device's keys
+    /// are listed (`acceptLegacyStart`). A request that shares no method (`sharesAMethod`) is not answered: the user can
+    /// only decline it.
     static func accept(_ request: RequestInfo, context: VerificationContext) -> VerificationTransition {
         let phase = VerificationPhase.requested(request)
         guard context.flow.role == .responder else {
@@ -61,8 +62,7 @@ extension VerificationMachine {
             let body = VerificationBody.ready(VerificationReady(fromDevice: context.own.device, methods: methods))
             return .moving(to: .ready(ready), [.send(body, to: .peer)])
         case .legacyStart(let start):
-            return acceptStart(
-                offer: start.offer, canonicalContent: start.canonicalContent, device: start.fromDevice, in: phase, context: context)
+            return acceptLegacyStart(start, in: phase, context: context)
         case .sentByUs, .awaitingOwnRequest:
             return .ignoring(phase, .notApplicable)
         }
