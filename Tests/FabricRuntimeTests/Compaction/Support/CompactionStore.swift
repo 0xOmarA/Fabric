@@ -162,6 +162,16 @@ struct CompactionStore: Sendable {
         _ count: Int, prefix: String, in room: RoomId, session: inout MegolmOutboundState, deliverFrom initial: MegolmOutboundState?,
         batch: Int? = nil
     ) async throws -> [EventId] {
+        let events = try Self.encryptedMessages(count, prefix: prefix, in: room, session: &session)
+        try await syncBatches(events, prefix: prefix, in: room, batch: batch)
+        try await decrypt(events, in: room, deliverFrom: initial)
+        return try events.map { try EventId($0.id) }
+    }
+
+    /// `count` messages from Alice encrypted by `session` (continuing its indexes), `$<prefix><k>` sent at
+    /// 1_700_000_300_000 + k ms, for a test that places them with other events in the same sync batches before
+    /// `decrypt` runs over them.
+    static func encryptedMessages(_ count: Int, prefix: String, in room: RoomId, session: inout MegolmOutboundState) throws -> [TestEvent] {
         let sessionId = try FabricCore.MegolmSessionId(session.sessionId.value)
         var events: [TestEvent] = []
         for index in 0..<count {
@@ -176,7 +186,13 @@ struct CompactionStore: Sendable {
                     id: "$\(prefix)\(index)", sender: Self.alice, type: "m.room.encrypted", content: String(decoding: content.jsonValue().encoded(), as: UTF8.self),
                     timestamp: 1_700_000_300_000 + Int64(index)))
         }
-        try await syncBatches(events, prefix: prefix, in: room, batch: batch)
+        return events
+    }
+
+    /// Delivers the inbound copy of `initial` at index 0 when given, then decrypts the stored encrypted `events` with
+    /// `CryptoIngest` in one more transaction, as the sync that placed them would: what no held session opens is
+    /// recorded undecryptable.
+    func decrypt(_ events: [TestEvent], in room: RoomId, deliverFrom initial: MegolmOutboundState?) async throws {
         let decryption = crypto.decryption
         if let initial {
             let state = try Megolm.inbound(importing: try Megolm.export(Megolm.inbound(fromOutbound: initial), at: MessageIndex(0)))
@@ -202,7 +218,6 @@ struct CompactionStore: Sendable {
             }
             _ = try crypto.decryptRoomEvents(refs, room: room, prepared: .none, in: &txn)
         }
-        return ids
     }
 
     /// Places `events` at the live end in sync batches of `batch` events (the store's spacing unless given) with
@@ -540,6 +555,14 @@ struct TestEvent: Sendable {
             id: id, sender: CompactionStore.carol, type: "m.room.member",
             content: #"{"membership":"join","third_party_invite":{"display_name":"c…","signed":{"mxid":"\#(CompactionStore.carol.rawValue)","token":"\#(token)","signatures":{}}}}"#,
             timestamp: timestamp, stateKey: CompactionStore.carol.rawValue)
+    }
+
+    /// A text message from Alice in the thread of `root` (`rel_type` `m.thread`), which the main sequence holds and
+    /// eviction keeps in place.
+    static func threadReply(_ id: String, root: String, body: String, at timestamp: Int64) -> TestEvent {
+        TestEvent(
+            id: id, sender: CompactionStore.alice, type: "m.room.message",
+            content: #"{"msgtype":"m.text","body":"\#(body)","m.relates_to":{"rel_type":"m.thread","event_id":"\#(root)"}}"#, timestamp: timestamp)
     }
 
     /// A reaction from Alice to `target`.
