@@ -10,7 +10,7 @@ import Testing
 /// The media repository's fetch state machine (ES 1.5.2) over a scripted transfer sender and a manual clock.
 struct MediaRepositoryTests {
     /// Two views of one resource share one fetch: one download, and both receive the same decoded image.
-    @Test(.timeLimit(.minutes(1)))
+    @Test
     func twoViewsOfOneResourceShareOneDownloadAndOneDecode() async throws {
         try await RepositoryHarness.with { harness in
             // Arrange
@@ -110,7 +110,7 @@ struct MediaRepositoryTests {
 
     /// An encrypted attachment whose served bytes differ from the event's hash fails as a hash mismatch, is
     /// not cached, and leaves no plaintext anywhere (C61).
-    @Test(.timeLimit(.minutes(1)))
+    @Test
     func corruptedEncryptedDownloadFailsAsHashMismatchWithoutCachingOrPlaintext() async throws {
         try await RepositoryHarness.with { harness in
             // Arrange
@@ -138,7 +138,7 @@ struct MediaRepositoryTests {
 
     /// An encrypted original above the automatic limit waits for the user without any request; asking for it
     /// downloads, verifies and decrypts it.
-    @Test(.timeLimit(.minutes(1)))
+    @Test
     func largeEncryptedOriginalWaitsForUserThenDownloadsOnRequest() async throws {
         try await RepositoryHarness.with { harness in
             // Arrange
@@ -174,7 +174,7 @@ struct MediaRepositoryTests {
 
     /// Media this device sent is imported from its staged ciphertext instead of being downloaded again: the
     /// cache holds the ciphertext for an encrypted reference, and DC is told the import happened (MEDIA-10).
-    @Test(.timeLimit(.minutes(1)))
+    @Test
     func sentImageIsImportedFromStagedCiphertextWithoutDownload() async throws {
         try await RepositoryHarness.with { harness in
             // Arrange
@@ -246,7 +246,7 @@ struct MediaRepositoryTests {
     /// With the server's endpoint family unknown (never fetched `versions`), a download the authenticated
     /// endpoint answers `M_UNRECOGNIZED` is fetched again from the legacy endpoint and cached, and the
     /// repository keeps the legacy family: the next resource goes straight to the legacy endpoint (ES 1.2.5).
-    @Test(.timeLimit(.minutes(1)))
+    @Test
     func unknownGenerationFallsBackToLegacyOnUnrecognizedAndCaches() async throws {
         try await RepositoryHarness.with(generation: .unknown) { harness in
             // Arrange
@@ -289,7 +289,7 @@ struct MediaRepositoryTests {
 
     /// A server known to serve authenticated media that answers `M_UNRECOGNIZED` fails the download as that
     /// rejection, waiting for the user, and never falls back to the legacy endpoint (C92).
-    @Test(.timeLimit(.minutes(1)))
+    @Test
     func authenticatedGenerationFailsOnUnrecognizedWithoutLegacyFallback() async throws {
         try await RepositoryHarness.with(generation: .authenticated) { harness in
             // Arrange
@@ -316,7 +316,7 @@ struct MediaRepositoryTests {
     /// A repository that started without known facts and is then told the stored facts name the authenticated family
     /// (a v1.11 server's `/versions` arrived) fails an unrecognised download as that rejection and never asks the legacy
     /// endpoint (C92, ES 1.2.5).
-    @Test(.timeLimit(.minutes(1)))
+    @Test
     func authenticatedFactsArrivingLaterStopTheLegacyFallback() async throws {
         try await RepositoryHarness.with(generation: .unknown) { harness in
             // Arrange
@@ -342,7 +342,7 @@ struct MediaRepositoryTests {
 
     /// Stored facts naming the legacy family (a server that advertises only versions before v1.11) send the first
     /// download straight to the legacy endpoint, without an authenticated request first (ES 1.2.5).
-    @Test(.timeLimit(.minutes(1)))
+    @Test
     func legacyFactsSendTheFirstDownloadToTheLegacyEndpoint() async throws {
         try await RepositoryHarness.with(generation: .unknown) { harness in
             // Arrange
@@ -369,7 +369,7 @@ struct MediaRepositoryTests {
 
     /// Facts that still say nothing about `/versions` keep the legacy family the server taught the repository through
     /// an unrecognised authenticated read, so the next download is not sent to the authenticated endpoint again.
-    @Test(.timeLimit(.minutes(1)))
+    @Test
     func unknownFactsKeepTheLegacyFamilyTheServerTaught() async throws {
         try await RepositoryHarness.with(generation: .unknown) { harness in
             // Arrange
@@ -393,7 +393,7 @@ struct MediaRepositoryTests {
 
     /// Bytes that are not an image fail the image view as an unsupported format named by sniffing, while a
     /// file view of the same resource gets the cached file.
-    @Test(.timeLimit(.minutes(1)))
+    @Test
     func bytesImageIOCannotDecodeFailImageViewButServeFileView() async throws {
         try await RepositoryHarness.with { harness in
             // Arrange
@@ -422,7 +422,7 @@ struct MediaRepositoryTests {
 
     /// A redaction evicts every cached representation of the event's media from disk; a view that still shows
     /// it fetches it again.
-    @Test(.timeLimit(.minutes(1)))
+    @Test
     func evictionRemovesCachedRepresentationsOfRedactedURIs() async throws {
         try await RepositoryHarness.with { harness in
             // Arrange

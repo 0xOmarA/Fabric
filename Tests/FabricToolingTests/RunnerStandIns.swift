@@ -36,6 +36,26 @@ import Foundation
 /// Support never touches the real one. The throwaway repository is a git repository of its own (the real `.gitignore`,
 /// everything else committed on `develop`), since the runner names the code under test by its tree hash and records
 /// the outcomes in the throwaway repository's `.tools/test-history/history.sqlite` (`history`).
+///
+/// With `FAKE_SWIFT_HANGS` set, `swift test` is a test process that never exits (run-17 package E-WATCHDOG): it records
+/// its pid in `hangLog`, copies the per-bundle streams of the folder `FAKE_SWIFT_HANG_STREAMS` into a
+/// `swiftpm-test-output-*` folder of its `TMPDIR` as SwiftPM's test processes write them, appends the journal lines
+/// of `FAKE_SWIFT_HANG_WAITS` to the runner's `FABRIC_PENDING_WAITS`, ignores `SIGTERM` when the value is
+/// `ignoring-term`, fires its parent watchdog with `SIGUSR1` (the alarm, so no test waits for a clock) and then blocks
+/// for good opening the FIFO `FAKE_SWIFT_HANG_BLOCK`, which nothing ever writes.
+///
+/// With `FAKE_SWIFT_TICKS` set to a count, `swift test` drives its watchdog's ticks (the watchdog's
+/// `FABRIC_WATCHDOG_TICKS` FIFO): it first appends to `TICK_MASK_LOG` one line naming which of SIGALRM, SIGUSR1,
+/// SIGTERM, SIGINT and SIGHUP it started with blocked (`ALRM`, `USR1`, ... separated by spaces; an empty line for
+/// none), the mask the watchdog handed on to it; before each tick it appends one event of the kind
+/// `FAKE_SWIFT_TICK_PROGRESS` to a per-bundle stream, sends its parent watchdog `SIGALRM`, reads the watchdog's
+/// acknowledgement line from the FIFO (opened once, after the first tick, as the watchdog opens its end at its first
+/// acknowledgement) and appends it to `TICK_LOG`, then carries on as an ordinary `swift test`. On the tick the
+/// watchdog fires on no line comes: the stand-in waits in that read (or in opening the FIFO, when the first tick
+/// fires) until the watchdog's SIGTERM ends it, so it writes nothing after the watchdog decided.
+/// `FAKE_SWIFT_TICK_STREAM` says where the events go: `own`, a `swiftpm-test-output-*` folder it makes;
+/// `unterminated`, the same without a line's newline; `earlier`, a folder the run's `swift build` made, so it existed
+/// before the watchdog started.
 struct RunnerStandIns {
     /// Scratch folder removed by the caller.
     let scratch: URL
@@ -59,6 +79,8 @@ struct RunnerStandIns {
     let bundleLog: URL
     /// One line per replacement driver the stand-in `swift test` started, holding its pid.
     let driverLog: URL
+    /// One line per hanging stand-in `swift test` (`FAKE_SWIFT_HANGS`), holding its pid.
+    let hangLog: URL
     /// One line per call of the stand-in `lsregister`, holding its arguments.
     let lsregisterLog: URL
     /// The stand-in LaunchServices registrations, one `identifier<TAB>path` line each.
@@ -144,6 +166,7 @@ struct RunnerStandIns {
         let benchLog = scratch.appending(path: "bench.log")
         let bundleLog = scratch.appending(path: "bundle.log")
         let driverLog = scratch.appending(path: "driver.log")
+        let hangLog = scratch.appending(path: "hang.log")
         let lsregisterLog = scratch.appending(path: "lsregister.log")
         let launchServicesDatabase = scratch.appending(path: "launch-services.tsv")
         try writeExecutable(
@@ -186,6 +209,37 @@ struct RunnerStandIns {
                 mkdir -p "$FABRIC_RUN_DIR/platform/FabricPlatformTest.app/Contents"
                 printf 'app.fabric.mac.platformtest\\t%s\\n' "$FABRIC_RUN_DIR/platform/FabricPlatformTest.app" \
                     >> "$LAUNCH_SERVICES_DATABASE"
+            fi
+            if [[ "$1" == build && "${FAKE_SWIFT_TICK_STREAM-}" == earlier ]]; then
+                mkdir -p "$TMPDIR/swiftpm-test-output-earlier"
+            fi
+            if [[ "$1" == test && -n "${FAKE_SWIFT_TICKS-}" ]]; then
+                perl -MPOSIX -e 'my $mask = POSIX::SigSet->new; POSIX::sigprocmask(POSIX::SIG_BLOCK(), undef, $mask) or exit 1; print join(" ", grep { $mask->ismember(POSIX->can("SIG$_")->()) } qw(ALRM USR1 TERM INT HUP)), "\\n"' \\
+                    >> "$TICK_MASK_LOG"
+                folder="$TMPDIR/swiftpm-test-output-.standin"
+                [[ "$FAKE_SWIFT_TICK_STREAM" == earlier ]] && folder="$TMPDIR/swiftpm-test-output-earlier"
+                mkdir -p "$folder"
+                end=$'\n'
+                [[ "$FAKE_SWIFT_TICK_STREAM" == unterminated ]] && end=""
+                for tick in $(seq 1 "$FAKE_SWIFT_TICKS"); do
+                    printf '{"kind":"event","payload":{"instant":{"absolute":%s},"kind":"%s","messages":[]},"version":"6.4.0"}%s' \
+                        "$tick" "$FAKE_SWIFT_TICK_PROGRESS" "$end" >> "$folder/event-stream-0-RecorderAlphaTests.jsonl"
+                    kill -ALRM "$PPID"
+                    [[ "$tick" == 1 ]] && exec 3< "$FABRIC_WATCHDOG_TICKS"
+                    read -r acknowledgement <&3
+                    echo "$acknowledgement" >> "$TICK_LOG"
+                done
+                exec 3<&-
+            fi
+            if [[ "$1" == test && -n "${FAKE_SWIFT_HANGS-}" ]]; then
+                echo "$$" >> "$HANG_LOG"
+                mkdir -p "$TMPDIR/swiftpm-test-output-.standin"
+                cp "$FAKE_SWIFT_HANG_STREAMS"/* "$TMPDIR/swiftpm-test-output-.standin/"
+                cat "$FAKE_SWIFT_HANG_WAITS" >> "$FABRIC_PENDING_WAITS"
+                [[ "$FAKE_SWIFT_HANGS" == ignoring-term ]] && trap '' TERM
+                kill -USR1 "$PPID"
+                read -r _ < "$FAKE_SWIFT_HANG_BLOCK"
+                exit 0
             fi
             if [[ "$1" == test ]]; then
                 echo "${SWT_EXPERIMENTAL_EVENT_STREAM_FIELDS_ENABLED-unset}" >> "$EVENT_FIELDS_LOG"
@@ -293,7 +347,7 @@ struct RunnerStandIns {
             scratch: scratch, runner: scripts.appending(path: "test.sh"), swiftLog: swiftLog,
             lintLog: lintLog,
             environmentLog: environmentLog, eventFieldsLog: eventFieldsLog, widthLog: widthLog, benchLog: benchLog,
-            bundleLog: bundleLog, driverLog: driverLog,
+            bundleLog: bundleLog, driverLog: driverLog, hangLog: hangLog,
             lsregisterLog: lsregisterLog, launchServicesDatabase: launchServicesDatabase, home: home, verdicts: verdicts,
             environment: [
                 "PATH": path, "SWIFT_LOG": swiftLog.path(),
@@ -302,7 +356,7 @@ struct RunnerStandIns {
                 "EVENT_FIELDS_LOG": eventFieldsLog.path(percentEncoded: false), "BENCH_LOG": benchLog.path(),
                 "WIDTH_LOG": widthLog.path(percentEncoded: false),
                 "BUNDLE_LOG": bundleLog.path(),
-                "DRIVER_LOG": driverLog.path(), "LSREGISTER_LOG": lsregisterLog.path(percentEncoded: false),
+                "DRIVER_LOG": driverLog.path(), "HANG_LOG": hangLog.path(percentEncoded: false), "LSREGISTER_LOG": lsregisterLog.path(percentEncoded: false),
                 "LAUNCH_SERVICES_DATABASE": launchServicesDatabase.path(percentEncoded: false),
                 "FABRIC_LSREGISTER": bin.appending(path: "lsregister").path(percentEncoded: false),
                 "HOME": home.path(percentEncoded: false).trimmingSuffix("/"), "FABRIC_TUWUNEL": bin.appending(path: "tuwunel").path(),

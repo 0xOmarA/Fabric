@@ -99,8 +99,13 @@ extension HostController {
             owner: owner, readers: owned.readers, feed: owned.feed,
             context: UIAContext(homeserver: registered.homeserver, user: .user(registered.userId.rawValue)), opener: NoBrowser())
         let offer = OldSessionsOffer(own: own, registry: environment.registry, paths: environment.paths, homeserver: registered.homeserver, readers: owned.readers)
+        let facts = StoredPolicyFacts(readers: owned.readers, access: registered.access)
+        let reads = AccountReads(
+            context: OperationContext(
+                sender: environment.network.sender, account: account, user: registered.userId, homeserver: registered.homeserver, facts: facts))
         return DeviceSessions(
-            device: own, sender: environment.network.sender, operations: operations, offer: offer, commands: owned.submitter, restrictions: owner)
+            device: own, sender: environment.network.sender, operations: operations, offer: offer, commands: owned.submitter, restrictions: owner,
+            permissions: ServerAccountPermissions(stored: facts, sender: environment.network.sender, scope: .account(account)), reads: reads)
     }
 }
 
