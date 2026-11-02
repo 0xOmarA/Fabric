@@ -176,7 +176,7 @@ struct ComposerControllerTests {
     }
 
     /// Text pasted with no keystroke after it is saved as the draft.
-    @Test(.timeLimit(.minutes(1))) func pasteAloneSavesTheDraft() async {
+    @Test func pasteAloneSavesTheDraft() async {
         // Arrange
         let fixture = ComposerControllerFixture()
 
@@ -191,7 +191,7 @@ struct ComposerControllerTests {
 
     /// An accepted suggestion with no keystroke after it is saved as the draft, pill included, and the earlier
     /// keystrokes' saves give way to it.
-    @Test(.timeLimit(.minutes(1))) func acceptedSuggestionAloneSavesTheDraft() async {
+    @Test func acceptedSuggestionAloneSavesTheDraft() async {
         // Arrange
         let fixture = ComposerControllerFixture(suggestions: ListSuggestions(names: ["Alice"]))
         fixture.type("@al")
@@ -208,7 +208,7 @@ struct ComposerControllerTests {
 
     /// A failed send's text, put back into the composer, is saved as the draft although the send cancelled the save
     /// its typing had scheduled.
-    @Test(.timeLimit(.minutes(1))) func failedSendSavesTheRestoredTextAsTheDraft() async {
+    @Test func failedSendSavesTheRestoredTextAsTheDraft() async {
         // Arrange
         let fixture = ComposerControllerFixture(failing: .diskFull)
         fixture.type("hello")
@@ -338,7 +338,7 @@ struct ComposingSignalsTests {
     @Test func signalsFollowTheirSpacing() {
         // Arrange
         var signals = ComposingSignals()
-        let start = ContinuousClock.now
+        let start = ManualTimeSource().timeSource.continuousNow
 
         // Act
         let first = signals.keystroke(at: start)

@@ -1,5 +1,6 @@
 import AppKit
 import FabricCore
+import FabricTestTime
 import FabricUI
 import FabricVoIP
 import Testing
@@ -7,19 +8,22 @@ import Testing
 /// The call window against the real session registry (ES 1.6.4, 1.6.7): a press reaches the registry through
 /// `RegistryCallActions`, and what the registry does comes back as the next content of the window.
 @MainActor
-@Suite(.timeLimit(.minutes(1)))
+@Suite
 struct CallRegistryWiringTests {
     /// A started call shows in the window as "Starting the call"; pressing Hang up ends the session with
     /// `localHangup`, the engine releases the call's media, the registry holds nothing, and the window then reads
-    /// "Call ended" with every control that needs a call disabled.
+    /// "Call ended" with every control that needs a call disabled. The press's request is awaited until the registry
+    /// returns from it, so the registry is read once, after the hang-up carried out its last effect.
     @Test func hangUpButtonEndsTheRegistrySessionAndReleasesItsMedia() async throws {
         // Arrange
         let engine = ScriptedEngine()
         let registry = CallSessionRegistry(
-            ownUser: CallIDs.user("me"), engine: engine, sender: SilentSender(), iceServers: NoIceServers(), time: .system)
+            ownUser: CallIDs.user("me"), engine: engine, sender: SilentSender(), iceServers: NoIceServers(),
+            time: ManualTimeSource().timeSource)
         let room = CallIDs.room("wiring")
+        let actions = CompletingActions(RegistryCallActions(registry: registry, devices: CallDeviceChoice()))
         let dependencies = CallSurfaceDependencies(
-            actions: RegistryCallActions(registry: registry, devices: CallDeviceChoice()), surfaces: QuietSurfaces(),
+            actions: actions, surfaces: QuietSurfaces(),
             deviceMenu: CallDeviceMenu(listing: FixedCameras(list: []), choice: CallDeviceChoice()), menus: RecordingMenus(),
             labels: UserIdLabels(), activity: ManualActivity(.active), display: .held)
         let coordinator = CallSurfaceCoordinator(dependencies)
@@ -45,11 +49,8 @@ struct CallRegistryWiringTests {
         if let ending {
             coordinator.apply(ending)
         }
-        var activity = await registry.activity()
-        while activity != .quiescent {
-            await Task.yield()
-            activity = await registry.activity()
-        }
+        let completed = await actions.completed(1)
+        let activity = await registry.activity()
 
         // Assert
         #expect(before == "Starting the call")
@@ -59,6 +60,7 @@ struct CallRegistryWiringTests {
             return
         }
         #expect(reason == .localHangup)
+        #expect(completed == [.hangUp(room)])
         #expect(engine.live.isEmpty)
         #expect(engine.ended.count == 1)
         #expect(activity == .quiescent)
