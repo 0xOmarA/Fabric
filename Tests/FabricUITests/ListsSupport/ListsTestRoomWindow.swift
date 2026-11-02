@@ -58,7 +58,7 @@ final class RoomListWindow {
         model = RoomListModel(
             own: ListsStore.own, reader: store.readers, feed: store.feed, scheduler: scheduler, freshness: board,
             locale: Locale(identifier: "en_US_POSIX"))
-        window = NSWindow(contentRect: NSRect(origin: .zero, size: Self.size), styleMask: [.titled, .resizable], backing: .buffered, defer: false)
+        window = NSWindow(contentRect: NSRect(origin: .zero, size: Self.size), styleMask: [.titled, .resizable], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
         window.contentViewController = list
         window.setContentSize(Self.size)

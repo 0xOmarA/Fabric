@@ -1,6 +1,7 @@
 package import FabricCore
 package import FabricPresentation
 package import FabricRichText
+package import FabricSync
 
 /// What a composer asks of the room view that hosts it: the parts of a key's effect that reach beyond the composer.
 package protocol ComposerHost: AnyObject {
@@ -16,9 +17,10 @@ package protocol ComposerHost: AnyObject {
     func composer(_ composer: ComposerController, sendAsFile text: String)
     /// The attachment chips changed.
     func composerAttachmentsChanged(_ composer: ComposerController)
-    /// The user sent the composer with these attachment chips: the host sends each as a file (ES 1.5.7); the chips are
-    /// already gone from the composer.
-    func composer(_ composer: ComposerController, sendAttachments attachments: [ComposerAttachment])
+    /// The user sent the composer with these attachment chips: the host sends each as a file (ES 1.5.7) placed as
+    /// `placement` says (the thread, or the reply being written), so a file relates as the text beside it would; the
+    /// chips are already gone from the composer.
+    func composer(_ composer: ComposerController, sendAttachments attachments: [ComposerAttachment], placement: MessagePlacement)
     /// The user reached for `action`, which the account is not offered (a guest pasting or dropping a file, ES 1.4.7):
     /// the host shows the explanation sheet.
     func composer(_ composer: ComposerController, needsFullAccountFor action: AccountAction)

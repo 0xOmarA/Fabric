@@ -23,7 +23,7 @@ package struct CallSurfaceDependencies {
     /// Dependencies from their parts.
     package init(
         actions: any CallActions, surfaces: any CallVideoSurfaces, deviceMenu: CallDeviceMenu, menus: any MenuPresenting,
-        labels: any CallLabels, activity: any AppActivitySource, display: SurfaceDisplay = .onScreen
+        labels: any CallLabels, activity: any AppActivitySource, display: SurfaceDisplay
     ) {
         self.actions = actions
         self.surfaces = surfaces

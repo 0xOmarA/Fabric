@@ -183,7 +183,8 @@ package final class AppComposition {
         phase = .failed
     }
 
-    /// The app is quitting (`applicationShouldTerminate`): every account yields and `run(_:)` returns once every lease
+    /// The app is quitting (`applicationShouldTerminate`): the shown account's typing stops and the stops are in its
+    /// inbox before anything else stops (ES 1.8.6 rule 11), every account yields and `run(_:)` returns once every lease
     /// ended. During the launch the runtime is never started and `run(_:)` returns once the first frame was drawn.
     /// Returns whether `run(_:)` is still to end (otherwise the app can terminate at once).
     package func quit() async -> QuitProgress {
@@ -193,6 +194,7 @@ package final class AppComposition {
             return .stopping
         case .running:
             phase = .quitting
+            await window?.session?.composing.stopAll()
             guard let process else {
                 return .nothingToStop
             }
@@ -300,7 +302,9 @@ package final class AppComposition {
             estimate: ServerClockEstimate(time: environment.time), time: environment.time)
         let reauthentication = ReauthenticationParts(flows: flows, authenticator: authenticator, registry: process.registry)
         sessionParts = SessionParts(
-            settings: SettingsContext(environment: environment, preferences: process.preferences, agent: agent, scheduler: window.scheduler, discovery: flows),
+            settings: SettingsContext(
+                environment: environment, preferences: process.preferences, agent: agent, scheduler: window.scheduler, discovery: flows,
+                timeZone: parts.timeZone),
             health: HealthInputs(
                 board: environment.board, registry: process.registry, credentials: environment.credentials, signals: process.signals,
                 restrictions: process.restrictions, journal: process.runtime.journal, preferences: process.preferences, agent: agent,
@@ -335,7 +339,9 @@ package final class AppComposition {
         if let open = sessions[account] {
             return open
         }
-        let capabilities = LiveCapabilities(AccountCapabilities(access: surface.account.access, versions: surface.serverFacts.values.versions))
+        let capabilities = LiveCapabilities(
+            AccountCapabilities(
+                access: surface.account.access, versions: surface.serverFacts.values.versions, policy: AccountManagementPolicy(surface.serverFacts)))
         let calls = AccountCalls(
             surface: surface, media: parts.calls.media(), display: parts.callDisplay, time: process.environment.time,
             sender: process.environment.network.sender, recording: parts.recording, start: start, capabilities: capabilities)

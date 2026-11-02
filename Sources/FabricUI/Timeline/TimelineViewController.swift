@@ -211,7 +211,8 @@ package final class TimelineViewController: NSViewController, FrameClient {
         let target = observedRows(of: model)
         let context = TimelineRowContext(
             backward: model.backward, gaps: gapRequests, freshness: model.freshness, names: environment.textLayout.mentionNames,
-            locale: environment.locale, capabilities: model.capabilities.current, room: .read(model.roomCapabilities.current))
+            locale: environment.locale, capabilities: model.capabilities.current, room: .read(model.roomCapabilities.current),
+            thread: model.key.thread)
         guard let width = layoutWidth else {
             return
         }

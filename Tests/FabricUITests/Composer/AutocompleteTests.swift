@@ -34,9 +34,9 @@ struct AutocompleteTests {
         TriggerCase(line: "@alice done", position: .first, query: nil),
     ]
 
-    /// Each line gives its query.
+    /// Each line gives its query. The trigger is a pure function, so the cases run off the main actor.
     @Test(arguments: triggers)
-    func triggerGivesItsQuery(_ trigger: TriggerCase) {
+    nonisolated func triggerGivesItsQuery(_ trigger: TriggerCase) {
         // Arrange
         let line = trigger.line
 
