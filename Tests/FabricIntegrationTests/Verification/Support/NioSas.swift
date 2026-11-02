@@ -18,10 +18,11 @@ extension VerifyDriver {
         ).decode(String.self, at: "txn")
     }
 
-    /// nio syncs (reacting as it does to what arrived) and sends what it queued; the types it sent.
+    /// nio syncs once with no long poll (what it reacts to is on the server already: Fabric settled its sends before)
+    /// and sends what it queued; the types it sent.
     @discardableResult
     func nioSasSync(duplicate: Bool) async throws -> [String] {
-        try await nio.peer.send("ext_ei_nio_sas_sync", ["duplicate": .bool(duplicate), "timeout_s": 1]).decode([String].self, at: "sent")
+        try await nio.peer.send("ext_ei_nio_sas_sync", ["duplicate": .bool(duplicate), "timeout_s": 0]).decode([String].self, at: "sent")
     }
 
     /// nio accepts the start of flow `txn`.

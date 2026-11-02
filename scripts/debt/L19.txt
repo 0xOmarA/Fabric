@@ -54,7 +54,6 @@ Tests/FabricIntegrationTests/E2EECore/Support/E2EEDevice.swift:within-deadline#1
 Tests/FabricIntegrationTests/Guests/GuestRemovalIntegrationTests.swift:eventually-finds#1  # I-GUEST: eventuallyFinds poll
 Tests/FabricIntegrationTests/Guests/GuestRemovalIntegrationTests.swift:eventually-finds#2  # I-GUEST: eventuallyFinds poll
 Tests/FabricIntegrationTests/Guests/GuestSignInIntegrationTests.swift:eventually-finds#1  # I-GUEST: eventuallyFinds poll
-Tests/FabricIntegrationTests/Guests/GuestSyncOracleIntegrationTests.swift:eventually-finds#1  # I-GUEST: eventuallyFinds poll
 Tests/FabricIntegrationTests/Guests/GuestTombstoneIntegrationTests.swift:eventually-finds#1  # I-GUEST: eventuallyFinds poll
 Tests/FabricIntegrationTests/Guests/GuestTombstoneIntegrationTests.swift:eventually-finds#2  # I-GUEST: eventuallyFinds poll
 Tests/FabricIntegrationTests/Guests/GuestUpgradeElsewhereIntegrationTests.swift:eventually-finds#1  # I-GUEST: eventuallyFinds poll

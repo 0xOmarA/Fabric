@@ -25,6 +25,11 @@ struct TestIdentity: Sendable {
         userSigning = try Ed25519PrivateKey.generate()
     }
 
+    /// The secret `m.secret.send` carries for `key`: its seed, unpadded Base64.
+    static func secret(of key: Ed25519PrivateKey) -> String {
+        key.seed.withSecretBytes { Base64.encode($0) }
+    }
+
     /// The key object of `usage` for `key`, signed by the master key unless it is the master key.
     func object(_ usage: String, _ key: Ed25519PrivateKey) throws -> JSONValue {
         let b64 = key.publicKey.base64

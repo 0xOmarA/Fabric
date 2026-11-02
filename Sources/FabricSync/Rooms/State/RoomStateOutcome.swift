@@ -23,11 +23,18 @@ package struct RoomStateOutcome: Sendable, Equatable {
     package let skipped: [StateSkipReason]
     /// Keys a snapshot left alone because the stream wrote them after its request (`streamWins` only).
     package let keptStreamKeys: Int
+    /// What a stream delta shows of the member list the store holds after it (DC 6.10); `consistent` for a snapshot
+    /// fetched outside the stream.
+    package let memberList: MemberListEvidence
+    /// Members a stream delta's timeline shows leaving, kicked or banned while its `state_after` lags and the member
+    /// index keeps them joined or invited (DC 6.10): no row changed, so they are not `memberChanges`, but EI retires the
+    /// room's outbound session for them as for a departure the block carries (`CryptoIngest.applyMembershipChanges`, S5).
+    package let laggingDepartures: [MemberChange]
 
     /// An outcome from its parts.
     package init(
         membership: OwnMembershipDecision, memberChanges: [MemberChange], encryption: EncryptionTrail, refresh: StateRefreshNeed,
-        skipped: [StateSkipReason], keptStreamKeys: Int
+        skipped: [StateSkipReason], keptStreamKeys: Int, memberList: MemberListEvidence, laggingDepartures: [MemberChange]
     ) {
         self.membership = membership
         self.memberChanges = memberChanges
@@ -35,6 +42,8 @@ package struct RoomStateOutcome: Sendable, Equatable {
         self.refresh = refresh
         self.skipped = skipped
         self.keptStreamKeys = keptStreamKeys
+        self.memberList = memberList
+        self.laggingDepartures = laggingDepartures
     }
 }
 
@@ -71,6 +80,17 @@ package struct EncryptionTrail: Sendable, Hashable {
         case (_, .unknown), (_, .unencrypted), (_, .encrypted(_, .none)): false
         }
     }
+}
+
+/// What a stream delta shows of the room's member list once its state is written (DC 6.10), whatever the list's
+/// coverage: a delta applied in state parts finds the list partial, which its first part marked, and the coverage
+/// kept from before that part comes back only when the delta shows nothing stale (DC 6.7).
+package enum MemberListEvidence: Sendable, Hashable {
+    /// Nothing in the delta says the list misses a member change.
+    case consistent
+    /// The list misses a member change: the delta's member counts exceed the list's, or its `state_after` lacks a
+    /// member event of its own timeline that the stored key does not hold either.
+    case stale
 }
 
 /// Whether a joined room's state must be fetched with `GET /state` (`sync.refreshRoomState`, DC 9.1).
