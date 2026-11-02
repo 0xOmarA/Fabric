@@ -9,7 +9,8 @@ package import FabricStore
 package enum CandidateState: Sendable, Equatable {
     /// Undecryptable live candidate within its decryption grace, or one whose envelope decision was silent.
     case awaitingDecryption
-    /// Evaluation was undetermined; a context fetch is enqueued.
+    /// Evaluation was undetermined, and a context fetch is enqueued; or a live decrypted message reads as
+    /// `notCrossSigned` while its sender's device list waits for a query (PN 1.7.6).
     case awaitingContext
     /// Catch-up candidate placed by a sync segment that does not advance the position; the position-advancing
     /// segment of a response from the same position decides it (PN 1.7.5).
