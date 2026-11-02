@@ -47,6 +47,20 @@ struct AppLaunchOptionsTests {
         #expect(options.call == .voice(room: try RoomId("!call:127.0.0.1")))
     }
 
+    /// A suite bundle reads `--self-test media` (CR-W12-88) as the media self-test, and a production bundle ignores it.
+    @Test func suiteBundleReadsTheMediaSelfTestAndProductionIgnoresIt() {
+        // Arrange
+        let arguments = ["Fabric", "--self-test", "media"]
+
+        // Act
+        let suite = AppLaunchOptions.suite(arguments: arguments, environment: [:], benchmarks: .excluded)
+        let production = AppLaunchOptions.read(bundle: Bundle(for: BundleMarker.self), arguments: arguments, environment: [:], benchmarks: .excluded)
+
+        // Assert
+        #expect(suite.selfTest == .media)
+        #expect(production.selfTest == .none)
+    }
+
     /// The benchmark scenario needs both arguments and a bench build; its seeded root becomes the data root.
     @Test(arguments: [BenchmarkSupport.included, .excluded])
     func perfScenarioNeedsABenchBuildAndUsesItsSeededRoot(benchmarks: BenchmarkSupport) {
