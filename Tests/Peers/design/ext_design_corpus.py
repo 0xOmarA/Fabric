@@ -13,18 +13,20 @@ ext_design_send_media   {"room": id, "kind": "image"|"file"|"audio"|"sticker", "
                         Returns ``{"event_id": e, "url": mxc}``.
 ext_design_upload_png   {"width": w, "height": h, "colour": [r, g, b]}
                         upload a plain PNG and return ``{"url": mxc}`` (avatars, image packs).
-ext_design_find         {"marker": m, "room": id, "timeout_ms": t}
+ext_design_find         {"marker": m, "room": id}
                         sync until an event of ``room`` whose content carries ``"app.fabric.corpus": m`` arrived,
-                        and return ``{"event_id": e, "type": t}``.
+                        and return ``{"event_id": e, "type": t}``. Each sync is a long poll the server answers when
+                        something arrives, so the wait is for events, never a deadline of its own.
 ext_design_write_png    {"path": p, "width": w, "height": h, "colour": [r, g, b]}
                         write a PNG file (the link preview fixture page's image).
-ext_design_now_ms       {}  this machine's wall clock in milliseconds since 1970 (a verification request's timestamp).
+ext_design_now_ms       {}  the server's clock in milliseconds since 1970, from the ``Date`` header of a ``/versions``
+                        answer (a verification request's timestamp, which Fabric judges against the server's time).
 """
 
 import asyncio
+import email.utils
 import math
 import struct
-import time
 import zlib
 from pathlib import Path
 
@@ -150,8 +152,7 @@ async def upload_png(peer, args):
 async def find(peer, args):
     marker = args["marker"]
     room = args["room"]
-    deadline = time.monotonic() + args.get("timeout_ms", 60000) / 1000
-    while time.monotonic() < deadline:
+    while True:
         response = await peer.client.room_messages(room, start=peer.client.next_batch or "", limit=100, direction=nio.MessageDirection.back)
         if isinstance(response, nio.RoomMessagesResponse):
             for event in response.chunk:
@@ -160,7 +161,7 @@ async def find(peer, args):
                 if isinstance(event, nio.MegolmEvent):
                     try:
                         decrypted = peer.client.decrypt_event(event)
-                    except Exception:  # a key nio lacks: this event cannot be the one sought
+                    except Exception:  # a key nio lacks: this event cannot be the one sought until the key arrives
                         continue
                     content = (getattr(decrypted, "source", {}) or {}).get("content", {}) or {}
                     if content.get("app.fabric.corpus") == marker:
@@ -168,12 +169,21 @@ async def find(peer, args):
                     continue
                 if content.get("app.fabric.corpus") == marker:
                     return {"event_id": getattr(event, "event_id", None) or source.get("event_id"), "type": source.get("type")}
-        await peer._sync_and_keys(1000, None)
-    raise RuntimeError(f"no event with marker {marker} in {room}")
+        # A long poll: the server answers as soon as an event or a key for this peer arrives.
+        await peer._sync_and_keys(LONG_POLL_MS, None)
+
+
+# How long the server may hold a sync of `find` open when nothing arrives; an arrival ends it at once.
+LONG_POLL_MS = 30000
 
 
 async def now_ms(peer, args):
-    return {"now_ms": int(time.time() * 1000)}
+    response = await peer.client.send("GET", "/_matrix/client/versions")
+    date = response.headers.get("Date")
+    await response.release()
+    if date is None:
+        raise RuntimeError("the server's /versions answer carries no Date header")
+    return {"now_ms": int(email.utils.parsedate_to_datetime(date).timestamp() * 1000)}
 
 
 async def write_png(peer, args):
