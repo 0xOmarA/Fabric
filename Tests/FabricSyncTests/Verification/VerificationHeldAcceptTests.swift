@@ -106,12 +106,19 @@ struct VerificationHeldAcceptTests {
         #expect(sent.map(\.device) == [VerificationBench.bobDevice])
     }
 
-    /// Bob's list is answered with the starting device before the user accepts: the accept goes out at once.
-    @Test func anAcceptAfterTheStartersKeysAreListedIsSentAtOnce() async throws {
+    /// Bob's laptop is listed before it starts, as a member of a room this account shares is: its start marks Bob's list
+    /// due for a query again, yet the keys it needs are stored, so the user's accept goes out at once.
+    @Test func anAcceptOfAStartFromAListedDeviceGoesOutAtOnceThoughTheStartAskedForItsListAgain() async throws {
         // Arrange
         let bench = try await VerificationBench.make()
-        try await bench.receive(.start, VerificationBench.legacyStart("t1"))
+        try await bench.write { _, txn throws(StoreFailure) in
+            _ = try TrackedUserStore.track(VerificationBench.bob, nid: try txn.intern(VerificationBench.bob), in: &txn)
+        }
         try await Self.recordAnswer(on: bench, listing: [VerificationBench.bobDevice])
+        try await bench.receive(.start, VerificationBench.legacyStart("t1"))
+        let due = try await bench.write { _, txn throws(StoreFailure) in
+            try TrackedUserStore.pendingQueries(limit: QueryKeysKind.batchLimit, in: txn)
+        }
         let flow = try FlowID("t1")
 
         // Act
@@ -120,6 +127,7 @@ struct VerificationHeldAcceptTests {
         let sent = try await bench.toDeviceSends()
 
         // Assert
+        #expect(due.map(\.user) == [VerificationBench.bob])
         #expect(accepted == .applied)
         #expect(Self.isAcceptSent(phase))
         #expect(sent.map(\.type) == ["m.key.verification.accept"])
