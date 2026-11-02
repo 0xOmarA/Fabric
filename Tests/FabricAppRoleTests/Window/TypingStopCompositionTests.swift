@@ -13,7 +13,9 @@ import Testing
 /// Typing stops when the user stops (`typing_notifications.md` 23 to 31; ES 1.8.6 rule 11; R087), through the production
 /// composition: a pause of `TypingPolicy.idleLimit` with text left in the field, measured on the scene's clock, and a
 /// switch to another room each record the room's typing state as stopped, which the owner sends; before, both waited for
-/// the server's 10 s timeout. The oracle is the room's desired typing state in the store (`typing_outbox`).
+/// the server's 10 s timeout; so do closing the window and quitting. The oracle is the room's typing state as the account
+/// recorded it: the owner's import in the store (`typing_outbox`), or the command still in the inbox once the typing queue
+/// handed it over (`ComposingCommands.recorded()`), which a room switch, a close and a quit are checked through.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct TypingStopCompositionTests {
@@ -47,7 +49,7 @@ struct TypingStopCompositionTests {
         #expect(composer.textView.string == "h")
     }
 
-    /// Text typed in one room and left there: showing another room stops the first room's typing at once.
+    /// Text typed in one room and left there: showing another room records the first room's typing as stopped at once.
     @Test func typingStopsAtOnceOnARoomSwitch() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 2)
@@ -59,7 +61,8 @@ struct TypingStopCompositionTests {
 
         // Act
         open.session.open(open.rooms[1], origin: .keyboard)
-        let stopped = try await open.scene.waitForTypingState(.stopped, of: first, account: open.account.key, feed: open.session.surface.feed)
+        await open.session.composing.recorded()
+        let stopped = try await open.scene.recordedTypingState(of: first, account: open.account.key)
         await open.close()
 
         // Assert
