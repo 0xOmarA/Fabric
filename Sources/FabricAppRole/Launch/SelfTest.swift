@@ -15,11 +15,12 @@ internal import os
 /// sound through AVFoundation and starts it in an `AVPlayer` at volume zero, which proves that media playback loads
 /// under the hardened runtime. AA-P5's main-executable leg and `bundledAppIsHardenedAndCallsStillWork` run both.
 ///
-/// The call engine is main-actor isolated, so a self-test runs on a thread of its own, bounded by `bound`, while the
-/// main thread serves the main queue; blocking the main thread for it, as the role once did, deadlocked every run.
+/// The call engine is main-actor isolated, so `AppRole` waits for a self-test on a thread of its own, bounded by
+/// `bound`, while the main thread serves the main queue; blocking the main thread for it, as the role once did,
+/// deadlocked every run.
 ///
 /// ```swift
-/// if let selfTest = SelfTest(options.selfTest) { selfTest.runAndExit(recording: recording) }
+/// let status = await SelfTest.media.run(recording: recording)
 /// ```
 enum SelfTest: Sendable {
     /// ES-S2.
@@ -37,16 +38,6 @@ enum SelfTest: Sendable {
         case .webrtc: self = .webrtc
         case .media: self = .media
         }
-    }
-
-    /// Runs the self-test on a thread of its own and serves the main queue until it exits the process with its
-    /// status.
-    func runAndExit(recording: any LaunchRecording) -> Never {
-        let test = self
-        Thread.detachNewThread {
-            exit(BlockingWait.value(within: Self.bound, orElse: EXIT_FAILURE) { await test.run(recording: recording) })
-        }
-        dispatchMain()
     }
 
     /// Runs the self-test; returns the process's exit status.

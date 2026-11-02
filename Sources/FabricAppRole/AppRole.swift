@@ -44,7 +44,7 @@ package enum AppRole {
         let options = AppLaunchOptions.read(bundle: .main, arguments: arguments, environment: ProcessInfo.processInfo.environment)
         let recording = recording(of: options)
         if let selfTest = SelfTest(options.selfTest) {
-            selfTest.runAndExit(recording: recording)
+            runAndExit(selfTest, recording: recording)
         }
         let paths: FabricPaths
         do {
@@ -70,6 +70,18 @@ package enum AppRole {
         case .interface(let launch):
             runInterface(application: application, options: options, arguments: arguments, recording: recording, interval: interval, lock: launch.lock)
         }
+    }
+
+    /// Runs `selfTest` and exits with its status. The wait, bounded by `SelfTest.bound`, runs on a thread of its own
+    /// while the main thread serves the main queue, because the call engine the self-tests drive is main-actor isolated
+    /// and blocking the main thread for it deadlocked; the exit itself runs on the main actor, where the process's
+    /// frameworks expect their teardown.
+    private static func runAndExit(_ selfTest: SelfTest, recording: any LaunchRecording) -> Never {
+        Thread.detachNewThread {
+            let status = BlockingWait.value(within: SelfTest.bound, orElse: EXIT_FAILURE) { await selfTest.run(recording: recording) }
+            Task { @MainActor in exit(status) }
+        }
+        dispatchMain()
     }
 
     /// Runs the UI of the process that holds `lock`.
@@ -226,8 +238,9 @@ enum AppMain {
 
 /// The waits that must finish before `finishLaunching`, while the main thread has no run loop yet: the work runs on a
 /// detached task (it never needs the main actor) and the main thread waits for it, up to `within`; a wait that runs
-/// out ends with `orElse`, a value naming that outcome, never with a guess.
-enum BlockingWait {
+/// out ends with `orElse`, a value naming that outcome, never with a guess. Nonisolated, because a self-test waits
+/// on a thread of its own while the main thread serves the main actor its work needs (`AppRole.runAndExit`).
+nonisolated enum BlockingWait {
     /// The value of `work`, or `fallback` when it did not finish within `limit`.
     @discardableResult
     static func value<Value: Sendable>(within limit: Duration, orElse fallback: Value, _ work: @escaping @Sendable () async -> Value) -> Value {
