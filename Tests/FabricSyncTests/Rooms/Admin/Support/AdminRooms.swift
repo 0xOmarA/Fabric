@@ -12,14 +12,16 @@ enum AdminRooms {
     /// Power levels where the account is admin too.
     static let bothAdmin = #"{"users":{"@alice:example.org":100,"@me:example.org":100}}"#
 
-    /// Joins `room`, created in `version` with `type` when given, with `power`, `extra` state and the joined `others`.
+    /// Joins `room`, created by `creator` in `version` with `type` and the `creation` members when given, with `power`,
+    /// `extra` state and the joined `others`.
     static func join(
-        _ harness: AdminHarness, _ room: RoomId, version: String = "11", type: String? = nil, power: String = aliceAdmin,
-        extra: [Decoded<TimelineEvent>] = [], others: [UserId] = []
+        _ harness: AdminHarness, _ room: RoomId, version: String = "11", type: String? = nil, creator: String = "@alice:example.org",
+        creation: String = "", power: String = aliceAdmin, extra: [Decoded<TimelineEvent>] = [], others: [UserId] = []
     ) async throws {
         let typed = type.map { #","type":"\#($0)""# } ?? ""
         var events = try [
-            RoomEvents.state("m.room.create", "", #"{"room_version":"\#(version)"\#(typed)}"#, id: "$create-\(room.rawValue)", in: room),
+            RoomEvents.state(
+                "m.room.create", "", #"{"room_version":"\#(version)"\#(typed)\#(creation)}"#, id: "$create-\(room.rawValue)", sender: creator, in: room),
             RoomEvents.state("m.room.power_levels", "", power, id: "$power-\(room.rawValue)", in: room),
             RoomEvents.state("m.room.member", "@alice:example.org", #"{"membership":"join"}"#, id: "$alice-\(room.rawValue)", in: room),
             RoomEvents.state(
