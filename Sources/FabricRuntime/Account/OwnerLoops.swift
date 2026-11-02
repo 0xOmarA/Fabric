@@ -106,10 +106,10 @@ package struct ImportLoop: SupervisedLoop {
     /// The importer.
     private let importer: CommandImporter
     /// The wakeups, one subscription per run.
-    private let wakeups: RuntimeBroadcast<Void>
+    private let wakeups: TrackedFanOut<Void>
 
     /// A loop over `importer`, whose clocks run its safety net.
-    package init(importer: CommandImporter, wakeups: RuntimeBroadcast<Void>) {
+    package init(importer: CommandImporter, wakeups: TrackedFanOut<Void>) {
         self.importer = importer
         self.wakeups = wakeups
     }
@@ -140,10 +140,10 @@ package struct DrainLoop: SupervisedLoop {
     /// Builds one run's drain.
     private let drain: @Sendable () -> JobDrain
     /// The wakeups, one subscription per run.
-    private let wakeups: RuntimeBroadcast<Void>
+    private let wakeups: TrackedFanOut<Void>
 
     /// A loop over drains made by `drain`.
-    package init(drain: @escaping @Sendable () -> JobDrain, wakeups: RuntimeBroadcast<Void>) {
+    package init(drain: @escaping @Sendable () -> JobDrain, wakeups: TrackedFanOut<Void>) {
         self.drain = drain
         self.wakeups = wakeups
     }

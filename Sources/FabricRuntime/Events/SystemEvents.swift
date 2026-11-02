@@ -1,4 +1,6 @@
+package import FabricCore
 package import FabricNet
+internal import FabricStore
 
 /// Operating-system events the runtime reacts to (PN 1.3.6): declared here, implemented by FabricPlatform's
 /// `WorkspaceSystemEvents` over `NSWorkspace` notifications and one `NWPathMonitor`, and by a test double in
@@ -11,7 +13,7 @@ package import FabricNet
 /// ```
 package protocol SystemEvents: Sendable {
     /// Sleep, wake, session and path changes in arrival order; the stream ends when the source stops.
-    func events() -> AsyncStream<SystemEvent>
+    func events() -> TrackedStream<SystemEvent>
 }
 
 /// One operating-system event (PN 1.3.6).
@@ -61,7 +63,7 @@ package struct NoSystemEvents: SystemEvents {
     package init() {}
 
     /// A stream that finishes at once.
-    package func events() -> AsyncStream<SystemEvent> {
-        AsyncStream { $0.finish() }
+    package func events() -> TrackedStream<SystemEvent> {
+        TrackedStream.ended()
     }
 }
