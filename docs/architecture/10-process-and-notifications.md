@@ -395,7 +395,9 @@ package enum DormantReason: Sendable, Equatable {
 - `SIGTERM`: a `DispatchSource` signal source on a dedicated queue moves to
   `stopping`: owner engines stop at the next commit boundary, writers close
   (releasing every `owner.lock`), and the process calls `_exit(0)` after at
-  most 5 s (backbone 3.3). A stopped (`SIGSTOP`) agent handles the signal only
+  most 5 s of awake time from the request (backbone 3.3). The stop bound
+  (`StopBound`) is armed before composition, so a `SIGTERM` or an AppKit quit
+  that arrives while the stores open counts from its arrival too. A stopped (`SIGSTOP`) agent handles the signal only
   when continued, so no timeout ever takes ownership from a live holder (C11).
 - App Nap: the agent holds no activity assertion while idle. Each sync batch and
   each reconciler pass runs between

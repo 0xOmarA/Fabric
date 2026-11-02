@@ -91,14 +91,18 @@ package final class ActivationFeed: Sendable {
 
 /// The 5-second bound of a stop (backbone 3.3, PN 1.2.4): once the first stop request arrives, whatever the stop is
 /// still doing 5 s of awake time later, the process ends, so launchd's escalation and the app's yield never wait
-/// longer. The bound runs on the role's clock (`AgentLaunchOptions.time`), so a test drives it with a manual clock and
-/// a recording exit; production ends the process with `_exit(0)` (`ImmediateProcessExit`). A stopped (`SIGSTOP`) agent
-/// handles the signal only when continued, and the suspending clock does not count machine sleep, so no timeout takes
-/// ownership from a live holder (C11).
+/// longer. The app sends no `SIGKILL` on this path (C11), so this bound alone ends a hung agent; the role therefore
+/// arms it before composition (`guarding(_:in:_:)`), and a request that arrives while the stores open counts from its
+/// arrival. The bound runs on the role's clock (`AgentLaunchOptions.time`), so a test drives it with a manual clock
+/// and a recording exit; production ends the process with `_exit(0)` (`ImmediateProcessExit`). A stopped (`SIGSTOP`)
+/// agent handles the signal only when continued, and the suspending clock does not count machine sleep, so no timeout
+/// takes ownership from a live holder (C11).
 ///
 /// ```swift
 /// let bound = StopBound(time: options.time, exit: ImmediateProcessExit())
-/// await bound.run(events.stopRequests)
+/// let status = await bound.guarding(events.stopRequests, in: options.time.activity) {
+///     await AgentMain.run(options: options, events: events, activations: activations)
+/// }
 /// ```
 package struct StopBound: Sendable {
     /// How long the stop may take before the process exits regardless.
@@ -129,6 +133,20 @@ package struct StopBound: Sendable {
         }
         Log.launch.error("the agent's stop after \(String(describing: request), privacy: .public) exceeded 5 s; exiting now")
         exit.exit()
+    }
+
+    /// Runs `work` (the role's composition and lifecycle) with the bound beside it from the first instant, so a stop
+    /// request that arrives during composition starts the count at once rather than when the lifecycle begins; returns
+    /// `work`'s exit status and cancels the bound, whose count then no longer matters.
+    package func guarding(_ requests: TrackedStream<StopRequest>, in activity: Activity, _ work: () async -> Int32) async
+        -> Int32
+    {
+        await withTrackedTaskGroup(in: activity, of: Void.self) { group in
+            group.addTask("agent.stopBound") { await run(requests) }
+            let status = await work()
+            group.cancelAll()
+            return status
+        }
     }
 }
 

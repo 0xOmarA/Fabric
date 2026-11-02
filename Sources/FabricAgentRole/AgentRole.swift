@@ -14,10 +14,11 @@ internal import os
 /// loop. Its one task root composes the process (stores, presenter, signals; nothing creates an account or logs in),
 /// installs the notification response router as the presenter's delegate (responses route through `ActivationRelay`),
 /// and runs the lifecycle with its event sources as children: the platform's and this process's signals
-/// (`accountsChanged`, `agentStatusChanged`), the bundle's `Info.plist` on disk, the relay, and the stop bound; each
-/// episode's runtime reports its safety passes to the same event feed, which reads the disk build again on that wakeup
-/// (PN 1.4). When the lifecycle ends (a stray second instance, `SIGTERM`, an update on disk) the process calls
-/// `_exit(0)`; launchd's `KeepAlive` restarts it when it should. A process outside an assembled bundle (no
+/// (`accountsChanged`, `agentStatusChanged`), the bundle's `Info.plist` on disk and the relay; each episode's runtime
+/// reports its safety passes to the same event feed, which reads the disk build again on that wakeup (PN 1.4). The stop
+/// bound (`StopBound.guarding`) runs beside all of it from before composition, so a `SIGTERM` or AppKit quit that
+/// arrives while the stores open still ends the process 5 s later. When the lifecycle ends (a stray second instance,
+/// `SIGTERM`, an update on disk) the process calls `_exit(0)`; launchd's `KeepAlive` restarts it when it should. A process outside an assembled bundle (no
 /// `FabricBuildID`) logs a fault and exits with `EX_CONFIG` before touching any data root.
 ///
 /// This is the role's composition root for time (docs/TESTING.md 2): it chooses `TimeSource.system` once, and every
@@ -47,8 +48,11 @@ package enum AgentRole {
         let delegate = AgentDelegate(events: events, activations: activations)
         application.delegate = delegate
         let options = AgentLaunchOptions.read(bundle: .main, environment: ProcessInfo.processInfo.environment, time: .system)
+        let bound = StopBound(time: options.time, exit: ImmediateProcessExit())
         Task {
-            let status = await AgentMain.run(options: options, events: events, activations: activations)
+            let status = await bound.guarding(events.stopRequests, in: options.time.activity) {
+                await AgentMain.run(options: options, events: events, activations: activations)
+            }
             withExtendedLifetime(termination) {}
             _exit(status)
         }
@@ -78,14 +82,12 @@ enum AgentMain {
         await process.presenter.registerCategories(vocabulary: .base)
         await process.presenter.install(NotificationResponseDelegate(router: router))
         let lifecycle = AgentLifecycle(parts: process.lifecycleParts(runtimes: runtimes))
-        let bound = StopBound(time: options.time, exit: ImmediateProcessExit())
         await withTrackedTaskGroup(in: options.time.activity, of: AgentExit?.self) { group in
             group.addTask("agent.relay") { await relay.run(); return nil }
             group.addTask("agent.activations") { await forwardActivations(activations, to: relay); return nil }
             group.addTask("agent.platformSignals") { await forwardSignals(process.platformSignals.incoming(), to: events); return nil }
             group.addTask("agent.signals") { await forwardSignals(process.signals.incoming(), to: events); return nil }
             group.addTask("agent.diskWatch") { await process.builds.forwardChanges(to: events); return nil }
-            group.addTask("agent.stopBound") { await bound.run(events.stopRequests); return nil }
             group.addTask("agent.lifecycle") { await lifecycle.run(events.events) }
             while let finished = await group.next() {
                 if let exit = finished {
