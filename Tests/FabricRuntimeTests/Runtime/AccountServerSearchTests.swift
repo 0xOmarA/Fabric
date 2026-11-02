@@ -6,6 +6,7 @@ import FabricSearch
 import FabricStore
 import FabricSync
 import FabricTestScratchTesting
+import FabricTestTime
 import Synchronization
 import Testing
 
@@ -24,8 +25,7 @@ struct AccountServerSearchTests {
         // Arrange
         let store = try await CompactionStore.make(named: "server-search")
         try await store.join(Self.room)
-        let clock = ManualClock()
-        let time = TimeSource(continuous: clock, suspending: clock)
+        let time = ManualTimeSource().timeSource
         let sender = AnsweringSearchSender(answer: .body(Self.answer), receivedAt: time.continuousNow)
         let islands = ServerSearchIslands(
             writer: store.writer, settlement: FetchedEventSettlement(account: CompactionStore.me, payloads: NoStoredPayloads()), time: time)
@@ -56,8 +56,7 @@ struct AccountServerSearchTests {
     func serverThatDoesNotSearchIsUnrecognizedAndOtherFailuresKeepTheirClass(_ rejection: RejectionCase) async throws {
         // Arrange
         let store = try await CompactionStore.make(named: "server-search")
-        let clock = ManualClock()
-        let time = TimeSource(continuous: clock, suspending: clock)
+        let time = ManualTimeSource().timeSource
         let islands = ServerSearchIslands(
             writer: store.writer, settlement: FetchedEventSettlement(account: CompactionStore.me, payloads: NoStoredPayloads()), time: time)
         let sender = AnsweringSearchSender(answer: .failure(rejection.failure), receivedAt: time.continuousNow)

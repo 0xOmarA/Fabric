@@ -73,7 +73,7 @@ package final class ProcessConditions: Sendable {
     /// The path now.
     private let state = Mutex(FabricWork.PathStatus.satisfied)
     /// Path changes and wakes.
-    private let changes = RuntimeBroadcast<WorkConditionEvent>()
+    private let changes = TrackedFanOut<WorkConditionEvent>(buffering: .bufferingNewest(64))
 
     /// Conditions on a satisfied path.
     package init() {}
@@ -98,7 +98,7 @@ package final class ProcessConditions: Sendable {
     }
 
     /// Every later change.
-    package func subscribe() -> AsyncStream<WorkConditionEvent> {
+    package func subscribe() -> TrackedStream<WorkConditionEvent> {
         changes.subscribe()
     }
 

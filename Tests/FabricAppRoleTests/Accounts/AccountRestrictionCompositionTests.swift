@@ -433,7 +433,7 @@ struct AccountRestrictionCompositionTests {
 
     /// The first signal of `signals` that `accept` takes; the runner's no-progress watchdog bounds the wait.
     static func first(
-        of signals: AsyncStream<AccountRestrictionSignal>, where accept: (AccountRestrictionSignal) -> Bool
+        of signals: TrackedStream<AccountRestrictionSignal>, where accept: (AccountRestrictionSignal) -> Bool
     ) async -> AccountRestrictionSignal? {
         for await signal in signals where accept(signal) {
             return signal
