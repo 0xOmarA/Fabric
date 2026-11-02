@@ -125,8 +125,9 @@ struct FakeServerModelInteropTests {
         #expect(real == expected)
     }
 
-    /// A key upload is a device-list change for the users who share a room with the uploader, and for no one else.
-    @Test func keyUploadChangesTheDeviceListOfRoomMatesOnly() async throws {
+    /// A key upload is a device-list change for the uploader and for the users who share a room with the uploader,
+    /// and for no one else.
+    @Test func keyUploadChangesTheDeviceListOfTheUploaderAndRoomMatesOnly() async throws {
         // Arrange
         let tuwunel = try await TuwunelRuleServer.make(guests: false)
 
@@ -135,8 +136,8 @@ struct FakeServerModelInteropTests {
         let real = try await Self.deviceListFacts(on: tuwunel)
 
         // Assert
-        #expect(model == ["changed: room mate"])
-        #expect(real == ["changed: room mate"])
+        #expect(model == ["changed: room mate,self"])
+        #expect(real == ["changed: room mate,self"])
     }
 
     /// Account data is the caller's own: missing token 401, a type never written 404, another user's 403 both ways;
@@ -547,7 +548,8 @@ struct FakeServerModelInteropTests {
         return facts
     }
 
-    /// Bob shares a room with Alice, Carol does not; both upload device keys.
+    /// Bob shares a room with Alice, Carol does not; all three upload device keys, and Alice's `/sync` names whose
+    /// device list changed: her own (`self`), Bob's (`room mate`) and Carol's (`stranger`).
     static func deviceListFacts(on server: some RuleServer) async throws -> [String] {
         let alice = try await server.user("alice")
         let bob = try await server.user("bob")
@@ -555,7 +557,7 @@ struct FakeServerModelInteropTests {
         let room = try await server.createRoom(alice, ["invite": [.string(bob.userId)]])
         _ = try await server.call(.post, "rooms/\(RulePath.segment(room))/join", body: [:], as: bob)
         let since = try await server.since(alice)
-        for account in [bob, carol] {
+        for account in [alice, bob, carol] {
             let keys: JSONValue = [
                 "device_keys": [
                     "user_id": .string(account.userId), "device_id": .string(account.deviceId),
@@ -566,7 +568,8 @@ struct FakeServerModelInteropTests {
         }
         let sync = try await server.sync(alice, since: since)
         let changed = sync.json.field("device_lists")?.field("changed")?.arrayElements?.compactMap(\.textValue) ?? []
-        let labels = changed.compactMap { $0 == bob.userId ? "room mate" : $0 == carol.userId ? "stranger" : nil }
+        let names = [alice.userId: "self", bob.userId: "room mate", carol.userId: "stranger"]
+        let labels = changed.map { names[$0] ?? "someone else" }
         return ["changed: " + labels.sorted().joined(separator: ",")]
     }
 
