@@ -50,14 +50,16 @@ struct LedgerFixture: Sendable {
     /// Whether the ledger's rings can be answered (a full account's unless a test says otherwise).
     let incomingCalls: any IncomingCallOffer
 
-    /// A fresh store; `incomingCalls` answers whether a ring can be answered.
-    static func make(policy: CatchUpPolicy = .standard, incomingCalls: any IncomingCallOffer = AnswerableCalls()) async throws -> LedgerFixture {
+    /// A fresh store; `incomingCalls` answers whether a ring can be answered, and the owner posts with `posting`.
+    static func make(
+        policy: CatchUpPolicy = .standard, incomingCalls: any IncomingCallOffer = AnswerableCalls(), posting: PostingProfile = .standard
+    ) async throws -> LedgerFixture {
         let root = try TestScratch.newFolder(named: "ledger")
         let store = StoreLocation(root: FabricPaths(root: root), account: account)
         _ = try AccountStoreFile.create(store, modules: try modules(), creator: .app)
         return try await open(
             store, plaintext: ControlledPlaintext(), authenticity: ControlledAuthenticity(), homeserver: ControlledHomeserverClock(), policy: policy,
-            incomingCalls: incomingCalls)
+            incomingCalls: incomingCalls, posting: posting)
     }
 
     /// A fresh store under `root`, for a test that hands the store to a child process.
@@ -90,7 +92,7 @@ struct LedgerFixture: Sendable {
     /// Acquires `store` and builds its writer, readers, projections and kinds.
     private static func open(
         _ store: StoreLocation, plaintext: ControlledPlaintext, authenticity: ControlledAuthenticity, homeserver: ControlledHomeserverClock,
-        policy: CatchUpPolicy, incomingCalls: any IncomingCallOffer
+        policy: CatchUpPolicy, incomingCalls: any IncomingCallOffer, posting: PostingProfile = .standard
     ) async throws -> LedgerFixture {
         let modules = try modules()
         let keys = FixtureKeys()
@@ -98,7 +100,7 @@ struct LedgerFixture: Sendable {
         let ledger = NotificationLedger(
             configuration: LedgerConfiguration(
                 account: me, accountKey: account, plaintext: plaintext, authenticity: authenticity, homeserverClock: homeserver, vocabulary: words,
-                policy: policy, incomingCalls: incomingCalls))
+                policy: policy, incomingCalls: incomingCalls, posting: posting))
         let projections: [any Projection] = [
             RelationsIndex(ownUser: me, plaintext: plaintext), RoomSummary(ownUser: me, plaintext: plaintext, previewWords: words),
             UnreadCounts(account: me, plaintext: plaintext), CallStateProjection(ownUser: me, plaintext: plaintext), ledger,
