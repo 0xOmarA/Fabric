@@ -87,8 +87,6 @@ Tests/FabricIntegrationTests/Harness/HarnessSupportTests.swift:eventually-finds#
 Tests/FabricIntegrationTests/Harness/HarnessSupportTests.swift:within-deadline#1  # I-HARNESS: withinDeadline
 Tests/FabricIntegrationTests/Harness/HarnessSupportTests.swift:within-deadline#2  # I-HARNESS: withinDeadline
 Tests/FabricIntegrationTests/Harness/HarnessSupportTests.swift:within-deadline#3  # I-HARNESS: withinDeadline
-Tests/FabricIntegrationTests/Harness/NioPeerTests.swift:eventually#1  # F-PEER-HOST: eventually poll
-Tests/FabricIntegrationTests/Harness/NioPeerTests.swift:eventually#2  # F-PEER-HOST: eventually poll
 Tests/FabricIntegrationTests/Harness/ProxyLogTests.swift:eventually#1  # I-HARNESS: eventually poll
 Tests/FabricIntegrationTests/Harness/ProxyLogTests.swift:eventually#2  # I-HARNESS: eventually poll
 Tests/FabricIntegrationTests/Harness/SlotReservationTests.swift:eventually#1  # I-HARNESS: eventually poll
@@ -175,7 +173,6 @@ Tests/FabricIntegrationTests/ViewModels/Support/CatchUpScenario.swift:eventually
 Tests/FabricIntegrationTests/ViewModels/Support/CatchUpScenario.swift:eventually#2  # I-QUIRKS: eventually poll
 Tests/FabricInteropTests/E2EECore/Support/CoreDevice.swift:within-deadline#1  # I-SEND-DOCS: withinDeadline
 Tests/FabricMCPTests/ListenStreamTests.swift:yield-loop#1  # U-MISC: Task.yield loop
-Tests/FabricPresentationTests/Support/Observing.swift:yield-loop#1  # U-PRES: Task.yield loop
 Tests/FabricSystemTests/AgentRole/Support/AgentBundleRig.swift:eventually-finds#1  # S-REAL-PROCESS: eventuallyFinds poll
 Tests/FabricSystemTests/AgentRole/Support/AgentSoak.swift:eventually#1  # S-REAL-PROCESS: eventually poll
 Tests/FabricSystemTests/AgentRole/Support/AgentSoak.swift:eventually#2  # S-REAL-PROCESS: eventually poll

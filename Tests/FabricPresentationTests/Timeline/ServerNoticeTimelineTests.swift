@@ -10,7 +10,7 @@ import Testing
 /// server-notice style only in the room tagged `m.server_notice`; anywhere else clients must ignore it, so the row
 /// is hidden and an edit into one is ignored; tagging an open room shows its notices.
 @MainActor
-@Suite(.scratchDirectory, .timeLimit(.minutes(1)))
+@Suite(.scratchDirectory)
 struct ServerNoticeTimelineTests {
     /// The room tagged `m.server_notice`.
     static let notices = try! RoomId("!notices:example.org")

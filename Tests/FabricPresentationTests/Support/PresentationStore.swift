@@ -9,6 +9,8 @@ import FabricSearch
 import FabricStore
 import FabricSync
 import FabricTestScratch
+import FabricTestStore
+import FabricTestTime
 import FabricWork
 import Foundation
 
@@ -19,6 +21,10 @@ import Foundation
 /// Views under test read it through its reader pool and listen to its writer's change feed, exactly as they read
 /// an owner's store in the app. Weaker oracle for what DC computes: the projections are DC's own, checked against
 /// tuwunel by DC's suites; these tests check what presentation makes of them.
+///
+/// The store is cloned from the process's template of the account modules (`StoreTemplates`), and `make` and
+/// `composed` are `@concurrent`: opening the lease, the writer and the readers blocks on SQLite, which must never hold
+/// the main actor every `@MainActor` test of the process queues on (docs/TESTING.md 2, Stores).
 struct PresentationStore: Sendable {
     /// The account's user.
     static let me = try! UserId("@me:example.org")
@@ -42,8 +48,8 @@ struct PresentationStore: Sendable {
     /// Reader connections.
     let readers: ReaderPool
 
-    /// A new store under a scratch folder.
-    static func make() async throws -> PresentationStore {
+    /// A new store under a scratch folder, made off the main actor.
+    @concurrent static func make() async throws -> PresentationStore {
         let plaintext = DecryptedRelationPlaintext()
         return try await make(
             projections: [
@@ -55,22 +61,30 @@ struct PresentationStore: Sendable {
     }
 
     /// A new store whose writer runs every projection a running account registers (`AccountComposition`), the
-    /// notification ledger included: for capability tests of what the ledger records and presentation reads.
-    static func composed() async throws -> PresentationStore {
+    /// notification ledger included: for capability tests of what the ledger records and presentation reads. Made off
+    /// the main actor.
+    @concurrent static func composed() async throws -> PresentationStore {
         let composition = try AccountComposition(
-            device: own, homeserverClock: ObservedHomeserverClock(continuous: PausesClock()), vocabulary: words, access: .member)
+            device: own, homeserverClock: ObservedHomeserverClock(continuous: ManualClock()), vocabulary: words, access: .member)
         return try await make(projections: composition.projections)
+    }
+
+    /// A new store whose writer runs only DC's relations index, made off the main actor: for timeline-window tests that
+    /// seed hundreds of events and read no other projection, so the seeding commit does not also index summaries,
+    /// counts, list order, the space graph and search for every event.
+    @concurrent static func relationsOnly() async throws -> PresentationStore {
+        try await make(projections: [RelationsIndex(ownUser: me, plaintext: DecryptedRelationPlaintext())])
     }
 
     /// The words previews insert.
     static let words = ProjectionVocabulary(spoiler: "spoiler", hiddenSpoiler: "hidden", quote: "quote", codeBlock: "code", listItem: "item")
 
-    /// A new store under a scratch folder whose writer runs `projections`.
-    private static func make(projections: [any Projection]) async throws -> PresentationStore {
+    /// A new store under a scratch folder whose writer runs `projections`, cloned from the process's template.
+    @concurrent private static func make(projections: [any Projection]) async throws -> PresentationStore {
         let root = try TestScratch.newFolder(named: "presentation")
         let store = StoreLocation(root: FabricPaths(root: root), account: account)
         let modules = try AccountComposition.accountModules()
-        _ = try AccountStoreFile.create(store, modules: modules, creator: .app)
+        _ = try await StoreTemplates.createAccountStore(store, modules: modules, creator: .app)
         let keys = PresentationKeys()
         let registry = try ProjectionRegistry(projections)
         let lease = try await FileLeaseAcquirer(modules: modules).acquire(store, as: .app, wait: .immediate)
@@ -234,9 +248,13 @@ struct PresentationStore: Sendable {
         SyncTimelineEdges(limited: .notLimited, prevBatch: nil, requestedLimit: try! TimelineLimit(1_000), since: try! SyncToken("s0"), epoch: 1)
     }
 
-    /// A commit context.
+    /// The clock commit contexts read: nothing advances it, so every fixture commit carries the same instant and no
+    /// outcome can depend on when a test runs.
+    static let clock = ManualClock()
+
+    /// A commit context at the fixture clock's instant.
     static var context: CommitContext {
-        let now = ContinuousClock.now
+        let now = clock.continuousInstant
         return CommitContext(attention: .none, now: now, receivedAt: now)
     }
 

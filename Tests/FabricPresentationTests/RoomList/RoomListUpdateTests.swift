@@ -10,7 +10,7 @@ import Testing
 /// The per-frame pipeline of a list view model over a real account store (ES 1.8.3; PERF-07, Law 19, Law 21):
 /// a burst of commits becomes one reader hop and one application, and a result of an older query is discarded.
 @MainActor
-@Suite(.scratchDirectory, .timeLimit(.minutes(1)))
+@Suite(.scratchDirectory)
 struct RoomListUpdateTests {
     /// The rooms of the store.
     static let rooms = (0..<20).map { try! RoomId("!room\($0):example.org") }
@@ -20,9 +20,7 @@ struct RoomListUpdateTests {
     @Test func viewModelUpdateUsesOneReaderTransaction() async throws {
         // Arrange
         let store = try await PresentationStore.make()
-        for (index, room) in Self.rooms.enumerated() {
-            try await store.join(room, name: "Room \(index)", members: [PresentationStore.alice])
-        }
+        try await store.joinAll(Self.rooms, members: [PresentationStore.alice])
         let reader = CountingReader(store.readers)
         let frames = TestFrames()
         let model = RoomListModel(
