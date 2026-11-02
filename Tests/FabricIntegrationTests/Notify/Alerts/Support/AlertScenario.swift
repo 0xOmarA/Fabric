@@ -1,85 +1,56 @@
-import FabricAPI
 import FabricCore
+import FabricE2EE
 import FabricJSON
-import FabricNet
-import FabricTestHarness
-import Foundation
+import FabricTestServer
+import FabricTestTime
 
-/// tuwunel and one Fabric device of alice with the ledger's alert sources (`AlertDevice`), talking to the server
-/// directly; the verification driver is another device of alice.
+/// One Fabric device of alice with the ledger's alert sources (`AlertDevice`) on the in-memory to-device relay, with
+/// alice's identity published and the vodozemac oracle for her other devices, all on one manual time source. The device
+/// has synced once, so the homeserver's time is known.
 struct AlertScenario: Sendable {
-    /// The server.
-    let instance: TuwunelInstance
-    /// Fabric's user.
-    let alice: TestAccount
+    /// The homeserver's time when every scenario starts.
+    static let start = ServerInstant(milliseconds: 1_800_000_000_000)
+
+    /// The clocks.
+    let time: ManualTimeSource
+    /// The relay.
+    let relay: ToDeviceRelay
+    /// The oracle.
+    let oracle: SasOracle
     /// Fabric's device.
     let device: AlertDevice
+    /// Alice's identity, published.
+    let identity: TestIdentity
 
-    /// Runs `body` against a fresh server, coordinator and device, and tears everything down; the body is one
-    /// scenario, so the device's store is audited when it ends (BB-A9, `ScenarioAudit`).
+    /// Fabric's user.
+    var alice: UserId { device.own.user }
+
+    /// Runs `body` against a fresh relay and device of `@alice:fabric.test` on `ALICEDEV` with alice's identity
+    /// published, then stops the device.
     static func with<Result: Sendable>(_ body: @Sendable (AlertScenario) async throws -> Result) async throws -> Result {
-        try await ScenarioAudit.scope {
-            try await run(body)
-        }
-    }
-
-    /// Starts the server, coordinator and device, runs `body` and tears everything down.
-    private static func run<Result: Sendable>(_ body: @Sendable (AlertScenario) async throws -> Result) async throws -> Result {
-        let instance = try await TuwunelInstance.start(InstanceVariant(suite: "pn-alerts"))
-        let alice: TestAccount
+        let time = ManualTimeSource()
+        let alice = try UserId("@alice:fabric.test")
+        let relay = ToDeviceRelay(time: time, start: start, account: alice)
+        let identity = try TestIdentity(user: alice)
+        try relay.publish(identity)
+        let device = try await AlertDevice.create(
+            user: alice, device: try DeviceId("ALICEDEV"), account: try AccountKey("0123456789abcdef0123456789abcdef"), sender: relay, time: time)
+        let result: Swift.Result<Result, any Error>
         do {
-            alice = try await instance.registerUser(prefix: "alice")
+            try await device.sync()
+            let scenario = AlertScenario(time: time, relay: relay, oracle: try await SasOracle.shared(), device: device, identity: identity)
+            result = .success(try await body(scenario))
         } catch {
-            await instance.stop(retaining: .keep)
-            throw error
+            result = .failure(error)
         }
-        let account = try AccountKey("0123456789abcdef0123456789abcdef")
-        let coordinator = RequestCoordinator(
-            configuration: CoordinatorConfiguration(
-                accounts: SingleAccount(account: account, homeserver: try HomeserverURL(validating: instance.baseURL.absoluteString)),
-                credentials: StaticToken(token: AccessToken(alice.accessToken)), transport: URLSessionTransport(appVersion: "test"), time: .system,
-                spill: .memoryOnly))
-        let (observations, network) = AsyncStream.makeStream(of: NetworkObservation.self)
-        let result: Swift.Result<Result, any Error> = await withTaskGroup(of: Void.self) { group in
-            group.addTask { await coordinator.follow(observations) }
-            let result: Swift.Result<Result, any Error>
-            do {
-                let device = try await AlertDevice.create(user: alice.userID, device: alice.deviceID, account: account, sender: coordinator)
-                try await device.sync()
-                result = .success(try await body(AlertScenario(instance: instance, alice: alice, device: device)))
-            } catch {
-                result = .failure(error)
-            }
-            network.finish()
-            await group.waitForAll()
-            return result
-        }
-        switch result {
-        case .success: await instance.stop()
-        case .failure: await instance.stop(retaining: .keep)
-        }
+        await device.stop()
         return try result.get()
     }
 
-    /// Starts the verification driver (a nio peer with the EI extensions) as a second device of alice.
-    func driverOnAnotherDevice() async throws -> VerifyDriver {
-        let response = try await instance.request(
-            RawAdminRequest(
-                method: .post, path: "/_matrix/client/v3/login",
-                body: [
-                    "type": "m.login.password", "identifier": ["type": "m.id.user", "user": .string(alice.userID.rawValue)],
-                    "password": .string(alice.password),
-                ]),
-            as: nil
-        ).requiring(status: 200..<300, path: "login")
-        let root = try response.document().root
-        let other = TestAccount(
-            userID: alice.userID, deviceID: try root.decode(DeviceId.self, at: "device_id"), accessToken: try root.decode(String.self, at: "access_token"),
-            password: alice.password)
-        let extensions = HarnessEnvironment.current.peersDirectory.appending(path: "EI", directoryHint: .isDirectory)
-        let nio = try await NioPeer.start(account: other, homeserver: instance.baseURL, extensions: [extensions])
-        try await nio.syncOnce()
-        _ = try await nio.peer.send("ext_ei_verify_drain")
-        return VerifyDriver(nio: nio)
+    /// A second device of alice signed by her identity, published on the relay.
+    func driverOnAnotherDevice() async throws -> RelayDriver {
+        let driver = try await RelayDriver.make(user: alice, device: try DeviceId("DRIVERDEV"), relay: relay, oracle: oracle)
+        try await driver.publish(signedBy: identity.selfSigning)
+        return driver
     }
 }

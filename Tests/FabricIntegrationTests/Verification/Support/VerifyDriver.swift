@@ -43,12 +43,10 @@ struct VerifyDriver: Sendable {
             "ext_ei_verify_send", ["type": .string(type), "user": .string(user.rawValue), "device": .string(device.rawValue), "content": content])
     }
 
-    /// The next to-device event of `type` (in flow `txn` when given), syncing until it arrives.
-    func await(_ type: String, flow txn: String? = nil, timeout: Duration = .seconds(30)) async throws -> JSONValue {
-        var arguments: [JSONObject.Member] = [
-            JSONObject.Member(key: "type", value: .string(type)),
-            JSONObject.Member(key: "timeout_s", value: .number(JSONNumber(timeout.wholeMilliseconds / 1000))),
-        ]
+    /// The next to-device event of `type` (in flow `txn` when given), long-polling until it arrives, with no deadline
+    /// (a missing event is a hang the runner's watchdog reports).
+    func await(_ type: String, flow txn: String? = nil) async throws -> JSONValue {
+        var arguments: [JSONObject.Member] = [JSONObject.Member(key: "type", value: .string(type))]
         if let txn {
             arguments.append(JSONObject.Member(key: "txn", value: .string(txn)))
         }
