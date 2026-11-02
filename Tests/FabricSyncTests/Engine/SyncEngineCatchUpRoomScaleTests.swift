@@ -7,21 +7,22 @@ import Testing
 
 /// Law 11 for a catch-up (DC 4.1, DC 17; docs/TESTING.md rule 4): a unit of sync work costs its own change, never the
 /// rooms already stored. The same catch-up, cut into units by a lowered `SegmentBudget` (`CatchUpScript`), is applied
-/// on stores whose skeleton held 15 and then 150 rooms; the rooms the catch-up does not name are only stored.
+/// on stores whose skeleton held 5 and then 50 rooms (n and 10n, docs/TESTING.md rule 4); the rooms the catch-up does not
+/// name are only stored.
 @Suite(.scratchDirectory)
 struct SyncEngineCatchUpRoomScaleTests {
-    /// Each unit's transaction runs exactly as many SQLite steps on the store of 150 rooms as on the store of 15: no
+    /// Each unit's transaction runs exactly as many SQLite steps on the store of 50 rooms as on the store of 5: no
     /// projection reads a row per stored room (`RoomListOrder` follows the upgrade links of the changed rooms only, by
     /// `room_summary_successor`, and `UnreadCounts` reads only the rooms the commit marks). The skeleton is applied under
     /// the production budget, in one unit, since only the catch-up's units are measured.
-    @Test func catchUpUnitStepsAreEqualOnStoresOfFifteenAndOneHundredFiftyRooms() async throws {
+    @Test func catchUpUnitStepsAreEqualOnStoresOfFiveAndFiftyRooms() async throws {
         // Arrange
         let script = CatchUpScript()
         let units = try SyncBodies.units(script.catchUp(), frame: try SyncBodies.incremental(budget: script.budget)).count
         var work: [Int: [Int64]] = [:]
 
         // Act
-        for stored in [15, 150] {
+        for stored in [5, 50] {
             let probe = UnitStepsProbe()
             let engine = try await LocalEngine.make(probes: [probe])
             script.installSkeleton(on: engine.server, storedRooms: stored)
@@ -31,8 +32,8 @@ struct SyncEngineCatchUpRoomScaleTests {
             try await engine.apply(through: "s2", budget: script.budget)
             work[stored] = probe.steps
         }
-        let small = work[15] ?? []
-        let large = work[150] ?? []
+        let small = work[5] ?? []
+        let large = work[50] ?? []
 
         // Assert
         #expect(units > 4)

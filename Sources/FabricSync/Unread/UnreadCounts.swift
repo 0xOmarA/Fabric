@@ -15,16 +15,18 @@ internal import FabricWork
 /// hold (`AddableRows`), and a gap appended with them flags every such row; so a new event costs the same whatever
 /// the room's unread count. A scope whose position may have moved (an own receipt, an own message, the own join),
 /// whose events changed (a late decryption, a redaction, a thread assignment that moved an event) or whose row
-/// cannot take a delta (its oldest gap closed, its bootstrap done, a floored main row) is counted again from its
-/// read position, bounded by the 1,000-event cap; events placed anywhere but the live end, and a write of the room's
+/// cannot take a delta (its oldest gap closed, its bootstrap done, a main row the server's counts may floor) is
+/// counted again from its read position, walking down to it or to the 1,000th counted event; events placed anywhere
+/// but the live end, and a write of the room's
 /// own member state key (where the own-join term starts), rebuild the room. A
 /// push-rule change recounts nothing in the delivering transaction: rooms with unread events get the
 /// `rulesChanged` flag and a `recount` job mark (DC 4.2, attack R1-P6). `rebuild` counts every scope from
 /// primary data with the same `RoomCounter`, so a rescanned scope equals a rebuilt one.
 ///
 /// `room_unread` keeps no read position, so a moved position is handled by counting the scope again rather
-/// than by subtracting the events it covers (the subtraction of DC 11.4 needs the old position); the cost
-/// stays bounded by the cap either way.
+/// than by subtracting the events it covers (the subtraction of DC 11.4 needs the old position). Apart from that
+/// walk a recount reads point lookups and, for an own join no unsigned field classifies, the user's own member events
+/// (`JoinTerm`), so its cost never grows with the rest of the room's history.
 ///
 /// ```swift
 /// let registry = try ProjectionRegistry([RelationsIndex(...), UnreadCounts(account: account, plaintext: payloads)])

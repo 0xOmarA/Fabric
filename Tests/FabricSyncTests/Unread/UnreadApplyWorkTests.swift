@@ -8,31 +8,35 @@ import Testing
 
 /// DC 17's `unread.apply40Rooms` as counted work (DC 11.4, attack R1-P5; docs/TESTING.md rule 4): a sync batch that
 /// places one new message in each of 40 rooms costs the counts the same SQLite steps whatever the rooms' unread runs
-/// hold, and other users' receipts cost them nothing.
+/// hold, an own receipt costs a recount bounded by the cap whatever the room's history holds, and other users'
+/// receipts cost them nothing.
 ///
 /// Each room is joined and takes one limited batch (a gap, then its first message, so the main row has the `gap` flag
-/// the rows of a catch-up have); copies of that message are then placed after it, one statement per table
-/// (`UnreadWorkStore`). The first room's counts are rebuilt from primary data and, the rooms being alike but for their
-/// gap, copied to the others with each room's own gap; the first and the last room are audited against a rebuild after
-/// the pass. A weaker oracle for the bytes of the events and the seeded rows, exact for the work of the pass, and it
-/// keeps the classification of 80,000 events out of a unit test. The measured pass runs as the batch applier runs it
-/// (DC 4.1): one transaction that merges each room's batch and runs the per-event and per-room projections inside the
-/// room's savepoint.
+/// the rows of a catch-up have); copies of that message are then placed after its newest event, one statement per table
+/// (`UnreadWorkStore`), first to the smaller size and, after its pass, to the larger. The first room's counts are rebuilt
+/// from primary data after each growth and, the rooms being alike but for their gap, copied to the others with each
+/// room's own gap; the first and the last room are audited against a rebuild after each pass. A weaker oracle for the bytes of the events and the seeded rows, exact for the work of the pass, and it
+/// keeps the classification of every seeded event out of a unit test. The measured pass runs as the batch applier runs
+/// it (DC 4.1): one transaction that merges each room's batch and runs the per-event and per-room projections inside
+/// the room's savepoint. The 40-room batch is measured at 110 and 1,100 unread per room (under the cap and over it), and
+/// one room at 1,100 and 11,000 (over the cap at n and 10n): a unit test does not seed 440,000 events, and the
+/// projection runs room by room, so the two together give DC 17's batch at every size.
 @Suite(.scratchDirectory)
 struct UnreadApplyWorkTests {
-    /// The new message's batch costs the projections exactly the same steps at 110, 1,100 and 11,000 unread messages
-    /// per room: each main row takes the message as a delta and nothing walks the unread run, under the cap or over it.
+    /// The new message's batch costs the projections exactly the same steps at 110 and 1,100 unread messages in each of
+    /// 40 rooms: each main row takes the message as a delta and nothing walks the unread run, under the cap or over it.
     /// The counts stay what a rebuild computes: one more under the cap, the cap's lower bound over it, the gap named.
-    @Test func newMessageInFortyRoomsCostsTheSameStepsAtAHundredTenElevenHundredAndElevenThousandUnread() async throws {
+    @Test func newMessageInFortyRoomsCostsTheSameStepsAtAHundredTenAndElevenHundredUnread() async throws {
         // Arrange
-        let sizes = [110, 1_100, 11_000]
+        let sizes = [110, 1_100]
         var steps: [Int: Int64] = [:]
         var counts: [Int: [ScopeCounts]] = [:]
         var audits: [Int: [Bool]] = [:]
 
         // Act
+        var store = try await UnreadWorkStore.seed(rooms: 40, unreadPerRoom: sizes[0])
         for size in sizes {
-            let store = try await UnreadWorkStore.seed(unreadPerRoom: size)
+            try await store.grow(to: size)
             steps[size] = try await store.newMessageSteps()
             counts[size] = try await store.mainCounts()
             audits[size] = try await store.audits()
@@ -40,12 +44,65 @@ struct UnreadApplyWorkTests {
 
         // Assert
         #expect(steps[1_100] == steps[110], "\(steps)")
-        #expect(steps[11_000] == steps[110], "\(steps)")
-        #expect(counts[110]?.map(\.unread.value) == Array(repeating: 111, count: UnreadWorkStore.rooms))
-        #expect(counts[1_100]?.map(\.unread.value) == Array(repeating: 1_000, count: UnreadWorkStore.rooms))
-        #expect(counts[11_000]?.map(\.unread.value) == Array(repeating: 1_000, count: UnreadWorkStore.rooms))
+        #expect(counts[110]?.map(\.unread.value) == Array(repeating: 111, count: 40))
+        #expect(counts[1_100]?.map(\.unread.value) == Array(repeating: 1_000, count: 40))
         #expect(sizes.allSatisfy { counts[$0]?.allSatisfy(\.unread.namesAGap) == true })
         #expect(sizes.allSatisfy { audits[$0] == [true, true] }, "\(audits)")
+    }
+
+    /// A new message costs the projections exactly the same steps in a room of 1,100 and of 11,000 unread messages,
+    /// both over the cap: the row takes it as a delta at the cap's lower bound.
+    @Test func newMessageCostsTheSameStepsAtElevenHundredAndElevenThousandUnread() async throws {
+        // Arrange
+        let sizes = [1_100, 11_000]
+        var steps: [Int: Int64] = [:]
+        var counts: [Int: [ScopeCounts]] = [:]
+        var audits: [Int: [Bool]] = [:]
+
+        // Act
+        var store = try await UnreadWorkStore.seed(rooms: 1, unreadPerRoom: sizes[0])
+        for size in sizes {
+            try await store.grow(to: size)
+            steps[size] = try await store.newMessageSteps()
+            counts[size] = try await store.mainCounts()
+            audits[size] = try await store.audits()
+        }
+
+        // Assert
+        #expect(steps[11_000] == steps[1_100], "\(steps)")
+        #expect(sizes.allSatisfy { counts[$0]?.map(\.unread.value) == [1_000] })
+        #expect(sizes.allSatisfy { counts[$0]?.allSatisfy(\.unread.namesAGap) == true })
+        #expect(sizes.allSatisfy { audits[$0] == [true, true] }, "\(audits)")
+    }
+
+    /// An own receipt counts the scope again from its new position, and that costs exactly the same steps in a room of
+    /// 1,100 and of 11,000 messages: once at the sixth message, where the walk stops at the cap, and once 49 messages
+    /// before the newest. Nothing else of the recount reads the room's history: the own-join term, whose join no
+    /// unsigned field classifies here, reads only the user's own member events (`event_member_key`).
+    @Test func ownReceiptRecountCostsTheSameStepsAtElevenHundredAndElevenThousandMessages() async throws {
+        // Arrange
+        let sizes = [1_100, 11_000]
+        var steps: [Int: [Int64]] = [:]
+        var counts: [Int: [UnreadCount]] = [:]
+        var audits: [Int: Bool] = [:]
+
+        // Act
+        for size in sizes {
+            let store = try await UnreadWorkStore.seed(rooms: 1, unreadPerRoom: size)
+            let atCap = try await store.ownReceiptSteps(atCopy: 5)
+            let capped = try await store.mainCounts()
+            let near = try await store.ownReceiptSteps(atCopy: size - 50)
+            let exact = try await store.mainCounts()
+            steps[size] = [atCap, near]
+            counts[size] = (capped + exact).map(\.unread)
+            audits[size] = try await store.fixture.auditMatches(try UnreadWorkStore.room(0))
+        }
+
+        // Assert
+        #expect(steps[11_000] == steps[1_100], "\(steps)")
+        #expect(sizes.allSatisfy { counts[$0]?.map(\.value) == [1_000, 49] }, "\(counts)")
+        #expect(sizes.allSatisfy { counts[$0]?.last == .exact(49) }, "\(counts)")
+        #expect(audits[1_100] == true && audits[11_000] == true, "\(audits)")
     }
 
     /// Five other users' receipts in each of the 40 rooms of 1,100 unread messages, stored in one transaction with the
@@ -53,11 +110,11 @@ struct UnreadApplyWorkTests {
     /// (`othersReceipts`, DC 11.4), whatever the rooms hold.
     @Test func otherUsersReceiptsInFortyRoomsRunNoProjectionStep() async throws {
         // Arrange
-        let store = try await UnreadWorkStore.seed(unreadPerRoom: 1_100)
+        let store = try await UnreadWorkStore.seed(rooms: 40, unreadPerRoom: 1_100)
 
         // Act
         let steps = try await store.foreignReceiptSteps(perRoom: 5)
-        let stored = try await store.fixture.receiptRow(try UnreadWorkStore.room(UnreadWorkStore.rooms - 1), user: try UnreadWorkStore.reader(4))
+        let stored = try await store.fixture.receiptRow(try UnreadWorkStore.room(39), user: try UnreadWorkStore.reader(4))
 
         // Assert
         #expect(steps == 0)
@@ -82,16 +139,17 @@ extension UnreadCount {
     }
 }
 
-/// An `UnreadFixture` store of 40 joined rooms, each with a gap after its read position and `unreadPerRoom` messages
-/// from Alice after the gap.
+/// An `UnreadFixture` store of joined rooms, each with a gap after its read position and `unreadPerRoom` messages from
+/// Alice after the gap.
 private struct UnreadWorkStore {
-    /// Rooms in the batch.
-    static let rooms = 40
-
     /// The store.
     let fixture: UnreadFixture
+    /// Rooms in the batch.
+    let rooms: Int
     /// Messages per room.
-    let unreadPerRoom: Int
+    private(set) var unreadPerRoom: Int
+    /// The number of the newest copy of each room's first message.
+    private(set) var lastCopy: Int
 
     /// Room `index`.
     static func room(_ index: Int) throws -> RoomId {
@@ -111,11 +169,10 @@ private struct UnreadWorkStore {
     }
 
     /// Seeds the rooms: each joined, its first message delivered by a limited batch and `unreadPerRoom - 1` copies placed
-    /// after it; the first room's counts are rebuilt and copied to the others. The joins and the batches each take one
-    /// commit, room by room in the room's savepoint.
-    static func seed(unreadPerRoom: Int) async throws -> UnreadWorkStore {
+    /// after it (`grow(to:)`). The joins and the batches each take one commit, room by room in the room's savepoint.
+    static func seed(rooms count: Int, unreadPerRoom: Int) async throws -> UnreadWorkStore {
         let fixture = try await UnreadFixture.make()
-        let rooms = try (0..<rooms).map(room)
+        let rooms = try (0..<count).map(room)
         let joins = try rooms.map { room in try RoomEvents.join(RoomEvents.fullSnapshot(UnreadFixture.baseState(of: room)), in: room) }
         try await fixture.write { txn throws(StoreFailure) in
             for delta in joins {
@@ -124,42 +181,58 @@ private struct UnreadWorkStore {
                 }
             }
         }
-        let firsts = try (0..<Self.rooms).map { try EventId("$w\($0)-0") }
-        try await fixture.sync(rooms, firsts: firsts)
-        let copies = Int64(unreadPerRoom - 1)
+        try await fixture.sync(rooms, firsts: try (0..<count).map { try EventId("$w\($0)-0") })
+        var store = UnreadWorkStore(fixture: fixture, rooms: count, unreadPerRoom: 1, lastCopy: 0)
+        try await store.grow(to: unreadPerRoom)
+        return store
+    }
+
+    /// Places copies of each room's first message after the room's newest event until it holds `total` messages from
+    /// Alice; the first room's counts are rebuilt and copied to the others. A room that holds them already is left as it is.
+    mutating func grow(to total: Int) async throws {
+        guard total > unreadPerRoom else {
+            return
+        }
+        let first = Int64(lastCopy + 1)
+        let last = Int64(lastCopy + total - unreadPerRoom)
+        let ids = try (0..<rooms).map(Self.room)
+        let firsts = try (0..<rooms).map { try EventId("$w\($0)-0") }
         try await fixture.write { txn throws(StoreFailure) in
-            for (index, first) in firsts.enumerated() {
-                guard case .interned(let reference) = try txn.lookup(first), let major = try txn.query(WorkKeyQuery.ofEvent, reference.nid).first?.major,
-                    (0..<(1 << 56)).contains(major)
+            for (index, room) in ids.enumerated() {
+                guard case .interned(let reference) = try txn.lookup(firsts[index]), case .interned(let nid) = try txn.lookup(room),
+                    let major = try txn.query(WorkNewestKeyQuery.ofRoom, nid).first?.major, (0..<(1 << 56)).contains(major)
                 else {
-                    throw StoreFailure.constraint(ConstraintName(kind: .storeInvariant, detail: "first message of room \(index) not placed at a whole major"))
+                    throw StoreFailure.constraint(ConstraintName(kind: .storeInvariant, detail: "room \(index) does not end at a whole major"))
                 }
-                let before = try txn.query(WorkLastEventQuery.nid, NoBindings()).first ?? 0
-                try txn.execute(WorkReferenceCopies.rows, Parameters(reference.nid, before, copies, "$w\(index)-"), effect: .bookkeeping)
-                try txn.execute(WorkEventCopies.rows, Parameters(reference.nid, before, copies), effect: .bookkeeping)
-                try txn.execute(WorkItemCopies.rows, Parameters(reference.nid, before, copies, major), effect: .bookkeeping)
+                let base = (try txn.query(WorkLastEventQuery.nid, NoBindings()).first ?? 0) - first + 1
+                try txn.execute(WorkReferenceCopies.rows, Parameters(reference.nid, base, first, last, "$w\(index)-"), effect: .bookkeeping)
+                try txn.execute(WorkEventCopies.rows, Parameters(reference.nid, base, first, last), effect: .bookkeeping)
+                try txn.execute(WorkItemCopies.rows, Parameters(reference.nid, base, first, last, major - first + 1), effect: .bookkeeping)
             }
         }
         let counts = fixture.counts
         try await fixture.write { txn throws(StoreFailure) in
-            try counts.rebuildRoom(rooms[0], in: &txn)
-            for room in rooms.dropFirst() {
-                guard case .interned(let template) = try txn.lookup(rooms[0]), case .interned(let nid) = try txn.lookup(room) else {
+            try counts.rebuildRoom(ids[0], in: &txn)
+            for room in ids.dropFirst() {
+                guard case .interned(let template) = try txn.lookup(ids[0]), case .interned(let nid) = try txn.lookup(room) else {
                     throw StoreFailure.constraint(ConstraintName(kind: .storeInvariant, detail: "room not interned"))
                 }
                 try txn.execute(WorkRowCopies.rows, Parameters(template, nid), effect: .bookkeeping)
             }
         }
-        return UnreadWorkStore(fixture: fixture, unreadPerRoom: unreadPerRoom)
+        lastCopy = Int(last)
+        unreadPerRoom = total
     }
 
     /// The projection steps of one sync batch placing one more message from Alice in every room.
-    func newMessageSteps() async throws -> Int64 {
+    mutating func newMessageSteps() async throws -> Int64 {
         let edges = try UnreadEdges.next(since: unreadPerRoom, limit: 20)
-        let batches = try (0..<Self.rooms).map { index in
+        let batches = try (0..<rooms).map { index in
             try ServerOrderedBatch(
-                room: try Self.room(index), events: [UnreadEvent.message("$w\(index)-new").batchEvent], arrival: .liveSync, edges: .sync(edges))
+                room: try Self.room(index), events: [UnreadEvent.message("$w\(index)-new\(unreadPerRoom)").batchEvent], arrival: .liveSync,
+                edges: .sync(edges))
         }
+        unreadPerRoom += 1
         return try await fixture.write { txn throws(StoreFailure) in
             for batch in batches {
                 try txn.isolated(.room(batch.room)) { txn throws(StoreFailure) in
@@ -176,8 +249,25 @@ private struct UnreadWorkStore {
     /// The projection steps of one transaction storing `perRoom` other users' `m.read` receipts at every room's newest
     /// message, room by room, as a sync batch's receipts are applied.
     func foreignReceiptSteps(perRoom: Int) async throws -> Int64 {
-        let receipts = try (0..<Self.rooms).map { index in
-            (try Self.room(index), try Self.receipts(at: Self.copy(unreadPerRoom - 1, of: index), readers: perRoom))
+        let receipts = try (0..<rooms).map { index in
+            (try Self.room(index), try Self.receipts(at: Self.copy(unreadPerRoom - 1, of: index), users: try (0..<perRoom).map(Self.reader)))
+        }
+        return try await fixture.write { txn throws(StoreFailure) in
+            for (room, entries) in receipts {
+                try txn.isolated(.room(room)) { txn throws(StoreFailure) in
+                    try ReceiptIngest(account: UnreadFixture.me).apply(entries, room: room, in: &txn)
+                    try txn.runProjections([.perEvent, .perRoom], restrictedTo: .room(room))
+                }
+            }
+            return txn.projectionSteps
+        }
+    }
+
+    /// The projection steps of one transaction storing the account's own `m.read` receipt at copy `copy` of every
+    /// room's first message, room by room, as a sync batch's receipts are applied.
+    func ownReceiptSteps(atCopy copy: Int) async throws -> Int64 {
+        let receipts = try (0..<rooms).map { index in
+            (try Self.room(index), try Self.receipts(at: Self.copy(copy, of: index), users: [UnreadFixture.me]))
         }
         return try await fixture.write { txn throws(StoreFailure) in
             for (room, entries) in receipts {
@@ -193,7 +283,7 @@ private struct UnreadWorkStore {
     /// Every room's main counts.
     func mainCounts() async throws -> [ScopeCounts] {
         var counts: [ScopeCounts] = []
-        for index in 0..<Self.rooms {
+        for index in 0..<rooms {
             counts.append(try await fixture.mainCounts(try Self.room(index)))
         }
         return counts
@@ -201,12 +291,12 @@ private struct UnreadWorkStore {
 
     /// Whether the first and the last room's rows equal a rebuild.
     func audits() async throws -> [Bool] {
-        [try await fixture.auditMatches(try Self.room(0)), try await fixture.auditMatches(try Self.room(Self.rooms - 1))]
+        [try await fixture.auditMatches(try Self.room(0)), try await fixture.auditMatches(try Self.room(rooms - 1))]
     }
 
-    /// The `m.read` receipts of `readers` readers at `event`, as an `m.receipt` content carries them.
-    private static func receipts(at event: String, readers: Int) throws -> [ReceiptEntry] {
-        let users = try (0..<readers).map { "\"\(try reader($0).rawValue)\":{\"ts\":1700000000000}" }.joined(separator: ",")
+    /// The `m.read` receipts of `users` at `event`, as an `m.receipt` content carries them.
+    private static func receipts(at event: String, users readers: [UserId]) throws -> [ReceiptEntry] {
+        let users = readers.map { "\"\($0.rawValue)\":{\"ts\":1700000000000}" }.joined(separator: ",")
         let json = "{\"\(event)\":{\"m.read\":{\(users)}}}"
         return ReceiptEntry.entries(of: try EventContentView(try JSONDocument.parse(Array(json.utf8)).root)).compactMap { decoded in
             guard case .valid(let entry, _) = decoded else {
@@ -237,18 +327,23 @@ extension UnreadFixture {
     }
 }
 
-/// The major of an event's main-sequence key.
-private enum WorkKeyQuery: StoreQuery {
-    /// By event.
-    case ofEvent
+/// The major of the newest key of a room's main sequence.
+private enum WorkNewestKeyQuery: StoreQuery {
+    /// By room.
+    case ofRoom
 
-    /// The event.
-    typealias Bindings = EventNid
+    /// The room.
+    typealias Bindings = RoomNid
     /// The key.
     typealias Row = WorkKeyRow
 
     /// The SQL.
-    var sql: StaticString { "SELECT order_key FROM timeline_item WHERE event_nid = ?1" }
+    var sql: StaticString {
+        """
+        SELECT ti.order_key FROM timeline_item AS ti JOIN timeline_sequence AS s ON s.sequence_id = ti.sequence_id
+        WHERE s.room_nid = ?1 AND s.role = 1 ORDER BY ti.order_key DESC LIMIT 1
+        """
+    }
     /// `sync`.
     var module: SchemaModuleID { SyncModule.id }
 }
@@ -284,39 +379,40 @@ private enum WorkLastEventQuery: StoreQuery {
     var module: SchemaModuleID { SyncModule.id }
 }
 
-/// The `event_ref` rows of a room's copies: copy `i` (1 to `?3`) is event `?2 + i`, named `?4` and `i` in five digits
+/// The `event_ref` rows of a room's copies: copy `i` (`?3` to `?4`) is event `?2 + i`, named `?5` and `i` in five digits
 /// (`UnreadWorkStore.copy`), in the first message's (`?1`) room.
 private enum WorkReferenceCopies: StoreStatement {
     /// The rows.
     case rows
 
-    /// The first message, the integer before the first copy's, the copies and the ID prefix.
-    typealias Bindings = Parameters<EventNid, Int64, Int64, String>
+    /// The first message, the integer before copy 1's, the first and the last copy and the ID prefix.
+    typealias Bindings = Parameters<EventNid, Int64, Int64, Int64, String>
 
     /// The SQL.
     var sql: StaticString {
         """
-        WITH RECURSIVE copy(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM copy WHERE i < ?3)
+        WITH RECURSIVE copy(i) AS (SELECT ?3 UNION ALL SELECT i + 1 FROM copy WHERE i < ?4)
         INSERT INTO event_ref (event_nid, event_id, room_nid)
-        SELECT ?2 + copy.i, ?4 || printf('%05d', copy.i), r.room_nid FROM copy, event_ref AS r WHERE r.event_nid = ?1
+        SELECT ?2 + copy.i, ?5 || printf('%05d', copy.i), r.room_nid FROM copy, event_ref AS r WHERE r.event_nid = ?1
         """
     }
     /// `sync`.
     var module: SchemaModuleID { SyncModule.id }
 }
 
-/// The `event` rows of a room's copies: copy `i` (1 to `?3`) is event `?2 + i` with the first message's (`?1`) columns.
+/// The `event` rows of a room's copies: copy `i` (`?3` to `?4`) is event `?2 + i` with the first message's (`?1`)
+/// columns.
 private enum WorkEventCopies: StoreStatement {
     /// The rows.
     case rows
 
-    /// The first message, the integer before the first copy's and the copies.
-    typealias Bindings = Parameters<EventNid, Int64, Int64>
+    /// The first message, the integer before copy 1's and the first and the last copy.
+    typealias Bindings = Parameters<EventNid, Int64, Int64, Int64>
 
     /// The SQL.
     var sql: StaticString {
         """
-        WITH RECURSIVE copy(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM copy WHERE i < ?3)
+        WITH RECURSIVE copy(i) AS (SELECT ?3 UNION ALL SELECT i + 1 FROM copy WHERE i < ?4)
         INSERT INTO event (event_nid, room_nid, sender_nid, type, state_key, origin_ts, decode, redaction, redacted_by, raw,
                            raw_size, first_arrival, first_commit, timeline_entry)
         SELECT ?2 + copy.i, e.room_nid, e.sender_nid, e.type, e.state_key, e.origin_ts, e.decode, e.redaction, e.redacted_by,
@@ -328,22 +424,22 @@ private enum WorkEventCopies: StoreStatement {
     var module: SchemaModuleID { SyncModule.id }
 }
 
-/// The main-sequence items of a room's copies: copy `i` (1 to `?3`) is event `?2 + i` at major `?4 + i`, after the first
-/// message (`?1`) in its sequence.
+/// The main-sequence items of a room's copies: copy `i` (`?3` to `?4`) is event `?2 + i` at major `?5 + i`, in the first
+/// message's (`?1`) sequence.
 private enum WorkItemCopies: StoreStatement {
     /// The rows.
     case rows
 
-    /// The first message, the integer before the first copy's, the copies and the first message's major.
-    typealias Bindings = Parameters<EventNid, Int64, Int64, Int64>
+    /// The first message, the integer before copy 1's, the first and the last copy and the major before copy 1's.
+    typealias Bindings = Parameters<EventNid, Int64, Int64, Int64, Int64>
 
     /// The SQL; a major from 0 to 2^56 is stored as `8` and fifteen hex digits once its sign bit is flipped
     /// (`OrderKey.bytes`).
     var sql: StaticString {
         """
-        WITH RECURSIVE copy(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM copy WHERE i < ?3)
+        WITH RECURSIVE copy(i) AS (SELECT ?3 UNION ALL SELECT i + 1 FROM copy WHERE i < ?4)
         INSERT INTO timeline_item (sequence_id, order_key, kind, event_nid, gap_id, boundary, inserted_commit)
-        SELECT t.sequence_id, unhex('8' || printf('%015X', ?4 + copy.i)), 1, ?2 + copy.i, NULL, NULL, t.inserted_commit
+        SELECT t.sequence_id, unhex('8' || printf('%015X', ?5 + copy.i)), 1, ?2 + copy.i, NULL, NULL, t.inserted_commit
         FROM copy, timeline_item AS t WHERE t.event_nid = ?1
         """
     }

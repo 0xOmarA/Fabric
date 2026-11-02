@@ -130,6 +130,31 @@ struct UnreadDeltaTests {
         #expect(try await fixture.auditMatches(Self.room))
     }
 
+    /// The floored main row of an unencrypted room is counted again when the batch that places the next message also
+    /// makes the room encrypted (a valid `m.room.encryption`) or of unknown encryption (an invalid one): that change
+    /// marks only the room's state, and the row was floored when it was stored, so adding the message to it would keep
+    /// the floor the room no longer has. notify is the two messages, not the floor plus one.
+    @Test(arguments: [#"{"algorithm":"m.megolm.v1.aes-sha2"}"#, #"{"algorithm":7}"#])
+    func flooredMainRowIsCountedAgainWhenTheBatchEndsTheRoomsUnencryptedState(encryption: String) async throws {
+        // Arrange
+        let fixture = try await UnreadFixture.make()
+        try await fixture.join(Self.room)
+        try await fixture.setBootstrap(.pending, notificationHint: 10, room: Self.room, recount: true)
+        try await fixture.sync(Self.room, [.message("$a")], edges: try UnreadEdges.first())
+        let before = try await fixture.mainCounts(Self.room)
+        let state = UnreadEvent(id: try EventId("$enc"), sender: UnreadFixture.alice, type: "m.room.encryption", stateKey: "", content: encryption)
+
+        // Act
+        try await fixture.sync(Self.room, state: state, then: [.message("$b")], edges: try UnreadEdges.next(since: 1, limit: 20))
+        let after = try await fixture.mainCounts(Self.room)
+
+        // Assert
+        #expect(before.notify == .atLeast(10, UnreadUncertainty(causes: [.ownReceiptUnknown])))
+        #expect(after.unread == .atLeast(2, UnreadUncertainty(causes: [.ownReceiptUnknown])))
+        #expect(after.notify == .atLeast(2, UnreadUncertainty(causes: [.ownReceiptUnknown])))
+        #expect(try await fixture.auditMatches(Self.room))
+    }
+
     /// A row whose own receipt was unknown while the bootstrap chunk was pending is counted again on the next message
     /// once the chunk is done, which no mark announces, so the `ownReceiptUnknown` cause goes and the count is exact.
     @Test func unknownReceiptRowIsCountedAgainOnceTheBootstrapIsDone() async throws {
@@ -169,6 +194,22 @@ extension UnreadFixture {
                 return nil
             }
             return try? GapID((certainty >> 32) & 0x7FFF_FFFF)
+        }
+    }
+
+    /// Merges one sync batch whose timeline is the state event `state` followed by `events`, applying `state` to the
+    /// room's state first in the same transaction, as the batch applier does with a batch's `state_after`.
+    fileprivate func sync(_ room: RoomId, state: UnreadEvent, then events: [UnreadEvent], edges: SyncTimelineEdges) async throws {
+        let raw = String(decoding: state.batchEvent.raw, as: UTF8.self)
+        let delta = try RoomEvents.join(RoomEvents.after([try RoomEvents.decode(raw, in: room)]), in: room)
+        let batch = try ServerOrderedBatch(room: room, events: ([state] + events).map(\.batchEvent), arrival: .liveSync, edges: .sync(edges))
+        try await write { txn throws(StoreFailure) in
+            try txn.isolated(.room(room)) { txn throws(StoreFailure) in
+                _ = try RoomStateIngest(account: Self.me).apply(delta, from: .stream(.incremental(.unobserved)), in: &txn)
+                let evidence = ContinuityEvidence.ofSync(edges, eventCount: batch.events.count, liveEnd: try TimelineMerge.liveEnd(of: room, in: txn))
+                let outcome = try TimelineMerge.apply(batch, at: .liveEnd, evidence: evidence, in: &txn)
+                try ReceiptResolution.resolve(after: outcome, room: room, account: Self.me, in: &txn)
+            }
         }
     }
 

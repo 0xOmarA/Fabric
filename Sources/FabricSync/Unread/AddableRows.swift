@@ -12,7 +12,9 @@ internal import FabricStore
 /// - `ownReceiptUnknown`: the flag holds while the room's bootstrap chunk is pending (an own receipt row arriving
 ///   marks `receipts`, which counts every row again). The main row of a confirmed unencrypted room the server sent
 ///   counts for is floored by them (U1), and a floored tally plus an event is not the floor of the tally plus the
-///   event, so that row is counted again.
+///   event, so the main row of a room with server counts is counted again whatever the room's encryption is now: the
+///   row may have been floored while the room was unencrypted, and a room the same transaction makes encrypted (or
+///   unknown, by an invalid `m.room.encryption`) marks only its state.
 enum AddableRows {
     /// The scopes of `rows` that take a live-end append as a delta.
     static func scopes(of rows: [TimelineScope: UnreadRow], room: RoomNid, in txn: borrowing WriteTransaction) throws(StoreFailure)
@@ -45,7 +47,7 @@ enum AddableRows {
                     facts = try UnknownReceiptFacts.read(room: room, in: txn)
                     receiptFacts = facts
                 }
-                guard facts.bootstrap == .pending, scope != .main || !facts.floored else {
+                guard facts.bootstrap == .pending, scope != .main || !facts.serverCounts else {
                     continue
                 }
             }
@@ -59,14 +61,17 @@ enum AddableRows {
 private struct UnknownReceiptFacts {
     /// The room's bootstrap state.
     let bootstrap: RoomBootstrap
-    /// Whether the server's counts floor the room's main scope.
-    let floored: Bool
+    /// Whether the server sent counts for the room, so its main row may be floored by them (`RoomCounter.floor`, U1).
+    /// Read whatever the room's encryption is now, since the row may have been stored while it was unencrypted; the
+    /// stored counts are never cleared once sent, so a room without them has never had a floored row.
+    let serverCounts: Bool
 
     /// Reads them for `room`.
     static func read(room: RoomNid, in txn: borrowing WriteTransaction) throws(StoreFailure) -> UnknownReceiptFacts {
-        UnknownReceiptFacts(
+        let hint = try txn.query(UnreadServerHintQuery.ofRoom, room).first
+        return UnknownReceiptFacts(
             bootstrap: try txn.query(UnreadRoomMetaQuery.ofRoom, room).first?.bootstrap ?? .notNeeded,
-            floored: try RoomCounter.floor(of: room, in: txn) != nil)
+            serverCounts: hint.map { $0.notifications != nil || $0.highlights != nil } ?? false)
     }
 }
 

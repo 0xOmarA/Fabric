@@ -1055,7 +1055,7 @@ registry.run(stages: [.crossRoom, .deferredMarks])  // ledger (PN), list order, 
 |------|-----------|
 | Bounded by dirty scopes | `apply` receives only scopes intersecting its inputs; a projection whose correct output for an account-scope change is O(account) (push rules changed, ignored users changed) writes work marks and sets the uncertainty flag on affected rows instead (4.2, account-scope changes). |
 | Stage discipline | A projection reads primary tables and outputs of earlier stages only; `StatementEffect` marks are checked against the registry and a mark into an earlier or same stage throws `projectionOrder` (backbone). |
-| Incremental apply, separate rebuild | `apply` is a delta over its dirty inputs, O(changed rows) (backbone 2.3, attack R1-P5): counts add events newly placed after the read position whatever the unread count, and a moved own read position recounts its scope, bounded by the cap (11.4); the summary keeps a maintained latest-event pointer (10.3); relations update only the targets of changed relation rows. `rebuild(.room(id))` recomputes from primary data and is used only by repair and the audit. Both are written against one set of per-key formula functions (`UnreadFormula.count(event:)`, `LatestEvent.candidate(_:)`, ...), and the property test `incrementalProjectionEqualsRebuild` drives random batches through both. |
+| Incremental apply, separate rebuild | `apply` is a delta over its dirty inputs, O(changed rows) (backbone 2.3, attack R1-P5): counts add events newly placed after the read position whatever the unread count, and a moved own read position recounts its scope, walking at most down to 1,000 counted events and never the rest of the room's history (11.4); the summary keeps a maintained latest-event pointer (10.3); relations update only the targets of changed relation rows. `rebuild(.room(id))` recomputes from primary data and is used only by repair and the audit. Both are written against one set of per-key formula functions (`UnreadFormula.count(event:)`, `LatestEvent.candidate(_:)`, ...), and the property test `incrementalProjectionEqualsRebuild` drives random batches through both. |
 | Production audit | `ProjectionAuditJob` (`appOnly`, runs only when the app has been idle for 5 minutes, one room per hour): computes `digest(.room(id), snapshot)` from primary data on a reader, off the writer, and compares it with the digest of the stored rows; only a mismatch writes: `fault` log, `rebuild` in chunks of at most 2,000 keys with a `room_epoch` check, and a `room_health` row (attack R1-P6). The agent never runs it. |
 
 ### 4.2 DC projections
@@ -3081,12 +3081,17 @@ loaded yet: such a row keeps its oldest gap after the position (`certainty` bits
 32-62), so one seek of that gap says the flag still holds, and a gap the same
 batch appends (a limited batch) lies after every position, so every row takes
 the flag. A row whose kept gap was closed, whose bootstrap chunk is done, or
-whose main counts the server's hint floors (U1) is recomputed instead, as is a
-scope whose position moved (an own receipt or marker, an own message, the own
-join) and one holding a redacted or decrypted event or one moved into a thread:
-the recount walks from the live end down to the position and stops after 1,000
-counted events, so its cost is bounded by the cap, since without the old
-position there is nothing to subtract from (`UnreadCounts`). Other users'
+that is the main row of a room the server sent counts for (the row may be
+floored by them, U1, whatever the room's encryption is now) is recomputed
+instead, as is a scope whose position moved (an own receipt or marker, an own
+message, the own join) and one holding a redacted or decrypted event or one
+moved into a thread, since without the old position there is nothing to
+subtract from (`UnreadCounts`). The recount walks from the live end down to the
+position and stops after 1,000 counted events (events that do not count, such
+as reactions, are passed on the way); the receipts and the own-join term it
+starts from are point lookups and, for a join no unsigned field classifies, the
+user's own member events (`event_member_key`), so its cost never grows with the
+room's history beyond that walk. Other users'
 receipts are not an input (`othersReceipts`, backbone 2.3), so a busy room's
 receipt traffic costs nothing here. A scope
 with more than 1,000 unread events reports `atLeast(1000, ...)` with the same
@@ -3103,8 +3108,11 @@ the join).
 `rebuild` (repair, audit) recomputes from primary data with the same
 per-event classification function. FabricBench seeds 40 rooms with 1,000+
 unread events each and receipt traffic (17); `UnreadApplyWorkTests` gates the
-same pass by its SQLite steps: equal at 110, 1,100 and 11,000 unread events per
-room with a gap after the position, and none for other users' receipts.
+same pass by its SQLite steps, with a gap after the position: a new message in
+each of 40 rooms costs the same at 110 and 1,100 unread events per room, and in
+one room at 1,100 and 11,000; an own receipt's recount costs the same at 1,100
+and 11,000 events, whether the walk stops at the cap or at the position; other
+users' receipts cost none.
 
 ### 11.5 Own receipts and markers
 
@@ -3821,8 +3829,8 @@ are DC's.
 |-----------|--------|----------|
 | Parse a 1 MB sync body | 5 ms (200 MB/s) | `sync.parse` |
 | Normalise plus prepare, 50 rooms, 200 events | 20 ms off the writer | `sync.normalize`, `sync.prepare` |
-| Sync segment transaction, 50 rooms changed | p95 under 200 ms (backbone 9.1), target p50 under 40 ms; also for every segment of a 1,500-room catch-up (BB-A22); gated as counted work: each unit of a catch-up runs the same SQLite steps on stores of 15 and 150 rooms (`SyncEngineCatchUpRoomScaleTests`, Law 11, CR-W13-75) | `sync.commit`, `sync.segment` |
-| `UnreadCounts` apply, 40 rooms with 1,000+ unread each, one new event and five foreign receipts per room per batch | under 2 ms per batch (receipts cost nothing, 11.4); gated as counted work (`UnreadApplyWorkTests`, CR-W13-75): the batch's projection steps are equal at 110, 1,100 and 11,000 unread per room, and five foreign receipts per room run none | `sync.commit` |
+| Sync segment transaction, 50 rooms changed | p95 under 200 ms (backbone 9.1), target p50 under 40 ms; also for every segment of a 1,500-room catch-up (BB-A22); gated as counted work: each unit of a catch-up runs the same SQLite steps on stores of 5 and 50 rooms (`SyncEngineCatchUpRoomScaleTests`, Law 11, CR-W13-75) | `sync.commit`, `sync.segment` |
+| `UnreadCounts` apply, 40 rooms with 1,000+ unread each, one new event and five foreign receipts per room per batch | under 2 ms per batch (receipts cost nothing, 11.4); gated as counted work (`UnreadApplyWorkTests`, CR-W13-75): the batch's projection steps are equal at 110 and 1,100 unread per room over 40 rooms and at 1,100 and 11,000 in one room, an own receipt's recount costs the same at 1,100 and 11,000 events, and five foreign receipts per room run none | `sync.commit` |
 | Single new message: response bytes to change-feed publish | p95 15 ms | `sync.request` end to `sync.commit` end |
 | Room list first page query, 2,000 rooms | 5 ms | `store.transaction` (reader) |
 | Room list update after a batch touching 500 rooms | 50 ms (R7) | `sync.commit` |

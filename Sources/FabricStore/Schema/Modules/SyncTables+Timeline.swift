@@ -29,6 +29,7 @@ extension SyncTables {
         ) STRICT
         """,
         "CREATE INDEX event_room_type ON event (room_nid, type)",
+        "CREATE INDEX event_member_key ON event (room_nid, state_key) WHERE type = 'm.room.member'",
         """
         CREATE TABLE event_txn (
           txn_id     TEXT    PRIMARY KEY,

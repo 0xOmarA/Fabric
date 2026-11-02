@@ -13,9 +13,10 @@
 package enum SyncModule: SchemaModule {
     /// `sync`.
     package static let id = SchemaModuleID.sync
-    /// Version 6: version 5 with the indexes `room_summary_successor` and `timeline_gap_sequence`, so the room list
-    /// finds the predecessors of a changed room and the unread counts the gaps of one sequence without reading a row
-    /// per stored room (Law 11, DC 4.1). Version 5 added the accepted third-party invitation tokens of each room
+    /// Version 6: version 5 with the indexes `room_summary_successor`, `timeline_gap_sequence` and `event_member_key`,
+    /// so the room list finds the predecessors of a changed room and the unread counts the gaps of one sequence without
+    /// reading a row per stored room, and the own-join term the user's own member events without reading the room's
+    /// timeline (Law 11, DC 4.1, 11.4). Version 5 added the accepted third-party invitation tokens of each room
     /// (`accepted_invite_token`, DC 9.9). Version 4 added the status message of the user's presence choice (`presence_outbox.status`, DC 12.1).
     /// Version 3 added the rooms held after a removal or a ban (`held_room`), the index of user tags (`room_user_tag`),
     /// and the room-list sort key that carries the tag's `order` after the section (DC 10.5), whose rewrite
@@ -42,8 +43,8 @@ package enum SyncModule: SchemaModule {
     /// `accepted_invite_token`, filled from the stored member events that name a third-party invitation (their
     /// content and `unsigned.prev_content`), so an invitation accepted before the upgrade is not listed as pending
     /// (DC 9.9); the byte search keeps the step to one pass over `event` that parses only those events. Version 5 to 6:
-    /// the two indexes, built from `room_summary` (one row per room) and `timeline_gap` (a few rows per room), whose
-    /// rows they only index (schema only).
+    /// the three indexes, built from `room_summary` (one row per room), `timeline_gap` (a few rows per room) and the
+    /// member events of `event` (one pass over its rows), whose rows they only index (schema only).
     package static let steps: [MigrationStep] = [
         MigrationStep(
             from: .first,
@@ -125,6 +126,7 @@ package enum SyncModule: SchemaModule {
             statements: [
                 "CREATE INDEX room_summary_successor ON room_summary (successor_nid) WHERE successor_nid IS NOT NULL",
                 "CREATE INDEX timeline_gap_sequence ON timeline_gap (sequence_id)",
+                "CREATE INDEX event_member_key ON event (room_nid, state_key) WHERE type = 'm.room.member'",
             ],
             followUp: .schemaOnly),
     ]
