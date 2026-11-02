@@ -32,6 +32,33 @@ struct LintFixture: Sendable, CustomTestStringConvertible {
         }
     }
 
+    /// The lint options that hand a copied fixture's checked-in SwiftPM output to the engine, so no fixture compiles
+    /// a manifest or builds a module: `package.json` (an excerpt of `swift package dump-package`: the package name,
+    /// tools version and each target's name, type and dependencies) goes to `--package-json` for L1, and the folder
+    /// `symbolgraphs` (the graphs `swiftc` wrote with the `-emit-symbol-graph` swift settings of Package.swift) to
+    /// `--symbol-graphs` for L6. A graph names its sources by absolute URI, so the checked-in copies hold `@ROOT@`
+    /// for the fixture root, which this replaces with the copy's resolved path.
+    static func inputArguments(root: URL) throws -> [String] {
+        let manager = FileManager.default
+        var rootPath = root.resolvingSymlinksInPath().path(percentEncoded: false)
+        if rootPath.hasSuffix("/") { rootPath.removeLast() }
+        var arguments: [String] = []
+        let description = root.appending(path: "package.json")
+        if manager.fileExists(atPath: description.path(percentEncoded: false)) {
+            arguments += ["--package-json", description.path(percentEncoded: false)]
+        }
+        let graphs = root.appending(path: "symbolgraphs", directoryHint: .isDirectory)
+        if let names = try? manager.contentsOfDirectory(atPath: graphs.path(percentEncoded: false)) {
+            for name in names where name.hasSuffix(".symbols.json") {
+                let graph = graphs.appending(path: name)
+                let text = try String(contentsOf: graph, encoding: .utf8)
+                try text.replacingOccurrences(of: "@ROOT@", with: rootPath).write(to: graph, atomically: true, encoding: .utf8)
+            }
+            arguments += ["--symbol-graphs", graphs.path(percentEncoded: false)]
+        }
+        return arguments
+    }
+
     /// Fixtures that violate their rule.
     static let violating: [LintFixture] = discover(prefix: "bad")
     /// Fixtures that satisfy their rule, including its edge cases.
@@ -48,9 +75,11 @@ struct LintFixtureTests {
         let root = try Tooling.copyToScratch(fixture.directory)
         defer { try? FileManager.default.removeItem(at: root.deletingLastPathComponent()) }
 
+        let inputs = try LintFixture.inputArguments(root: root)
+
         // Act
         let result = try Tooling.run(
-            Tooling.script("lint.sh"), arguments: ["--root", root.path(), "--rules", fixture.rule])
+            Tooling.script("lint.sh"), arguments: ["--root", root.path(), "--rules", fixture.rule] + inputs)
 
         // Assert
         #expect(result.status == 1)
@@ -66,9 +95,11 @@ struct LintFixtureTests {
         let root = try Tooling.copyToScratch(fixture.directory)
         defer { try? FileManager.default.removeItem(at: root.deletingLastPathComponent()) }
 
+        let inputs = try LintFixture.inputArguments(root: root)
+
         // Act
         let result = try Tooling.run(
-            Tooling.script("lint.sh"), arguments: ["--root", root.path(), "--rules", fixture.rule])
+            Tooling.script("lint.sh"), arguments: ["--root", root.path(), "--rules", fixture.rule] + inputs)
 
         // Assert
         #expect(result.status == 0)
@@ -128,6 +159,45 @@ struct LintFixtureTests {
         #expect(result.status == 64)
         #expect(result.standardOutput.isEmpty)
         #expect(result.standardError.contains("lint: unknown rule L404"))
+    }
+
+    /// `--skip-rules` takes rules out of the selection (scripts/test.sh lints every rule but L6 before its build), so
+    /// a skipped rule's violation is not reported while the rules left are still run.
+    @Test func lintLeavesOutTheRulesItIsToldToSkip() throws {
+        // Arrange
+        let fixture = Tooling.lintFixtures.appending(path: "L4/bad-print", directoryHint: .isDirectory)
+        let root = try Tooling.copyToScratch(fixture)
+        defer { try? FileManager.default.removeItem(at: root.deletingLastPathComponent()) }
+
+        // Act
+        let skipped = try Tooling.run(
+            Tooling.script("lint.sh"), arguments: ["--root", root.path(), "--rules", "L4,L5", "--skip-rules", "L4"])
+        let kept = try Tooling.run(
+            Tooling.script("lint.sh"), arguments: ["--root", root.path(), "--rules", "L4,L5", "--skip-rules", "L5"])
+
+        // Assert
+        #expect(skipped.status == 0)
+        #expect(skipped.standardOutput.isEmpty)
+        #expect(skipped.standardError.contains("lint: clean"))
+        #expect(kept.status == 1)
+        #expect(kept.standardOutput.hasPrefix("L4 "))
+    }
+
+    /// A misspelt rule to skip must fail with the usage status instead of skipping nothing.
+    @Test func lintRejectsAnUnknownRuleToSkip() throws {
+        // Arrange
+        let fixture = Tooling.lintFixtures.appending(path: "L4/bad-print", directoryHint: .isDirectory)
+        let root = try Tooling.copyToScratch(fixture)
+        defer { try? FileManager.default.removeItem(at: root.deletingLastPathComponent()) }
+
+        // Act
+        let result = try Tooling.run(
+            Tooling.script("lint.sh"), arguments: ["--root", root.path(), "--rules", "L4", "--skip-rules", "L6x"])
+
+        // Assert
+        #expect(result.status == 64)
+        #expect(result.standardOutput.isEmpty)
+        #expect(result.standardError.contains("lint: unknown rule L6x"))
     }
 
     /// A misspelt option must fail with the usage status instead of silently linting the whole repository.

@@ -32,7 +32,7 @@ my $WORKERS = 8;
 # The phase of the findings about a rule's allowlist and debt entries: after every finding of the rule itself.
 my $LIST_PHASE = 1_000_000;
 
-my %opt = (rules => 'all', base => 'develop', rule_dirs => []);
+my %opt = (rules => 'all', base => 'develop', rule_dirs => [], skip_rules => '', build_args => []);
 my $parent = $$;
 my @errors;
 
@@ -56,6 +56,11 @@ while (@ARGV) {
     elsif ($arg eq '--gate') { $opt{gate} = 1 }
     elsif ($arg eq '--list-rules') { $opt{list_rules} = 1 }
     elsif ($arg eq '--debt-owner') { $opt{debt_owner} = shift @ARGV }
+    elsif ($arg eq '--skip-rules') { $opt{skip_rules} = shift @ARGV }
+    elsif ($arg eq '--package-json') { $opt{package_json} = shift @ARGV }
+    elsif ($arg eq '--symbol-graphs') { $opt{symbol_graphs} = shift @ARGV }
+    elsif ($arg eq '--graph-build') { $opt{graph_build} = shift @ARGV }
+    elsif ($arg eq '--build-arg') { push @{ $opt{build_args} }, shift @ARGV }
     else { usage_error("unknown argument $arg") }
 }
 
@@ -197,6 +202,47 @@ sub run {
     return { ok => 1, status => $status, out => $out, err => $err };
 }
 
+# run_parallel(\@argvs, okmax => N): runs every command at once and waits for all of them; the results, in the order
+# of the commands, are those of run(). A job uses it for independent commands of one stage (L6's jq calls).
+sub run_parallel {
+    my ($self, $argvs, %options) = @_;
+    my $okmax = $options{okmax} // 0;
+    my (@results, %index_of);
+    for my $index (0 .. $#$argvs) {
+        my $argv = $argvs->[$index];
+        my $step = ++$self->{step};
+        my $out = "$self->{work}/tool.$self->{job}.$step.out";
+        my $err = "$self->{work}/tool.$self->{job}.$step.err";
+        $self->{started}++;
+        $results[$index] = { ok => 0, status => -1, out => $out, err => $err, argv => $argv };
+        my $pid = fork;
+        if (!defined $pid) {
+            push @{ $self->{errors} }, ["cannot start $argv->[0]: $!", ''];
+            next;
+        }
+        if ($pid == 0) {
+            open(STDOUT, '>', $out) or POSIX::_exit(126);
+            open(STDERR, '>', $err) or POSIX::_exit(126);
+            { no warnings 'exec'; exec { $argv->[0] } @$argv; }
+            POSIX::_exit(127);
+        }
+        $index_of{$pid} = $index;
+    }
+    for my $pid (keys %index_of) {
+        waitpid($pid, 0);
+        my $result = $results[ $index_of{$pid} ];
+        my $status = ($? & 127) ? 128 + ($? & 127) : $? >> 8;
+        $result->{status} = $status;
+        if ($status > $okmax || !-f $result->{out} || !-f $result->{err}) {
+            push @{ $self->{errors} }, ["$result->{argv}[0] exited with status $status (limit $okmax)", Lint::slurp($result->{err}) // ''];
+            next;
+        }
+        $result->{ok} = 1;
+    }
+    delete $_->{argv} for @results;
+    return @results;
+}
+
 # ---------------------------------------------------------------------------------------------------------------
 package main;
 
@@ -252,6 +298,15 @@ if ($opt{rules} eq 'all') {
     my @unknown = sort grep { !$known{$_} } keys %wanted;
     usage_error("unknown rule " . join(', ', @unknown) . "; known rules: " . join(' ', map { $_->{id} } @all_rules)) if @unknown;
     @rules = grep { $wanted{ $_->{id} } } @all_rules;
+}
+# --skip-rules LIST: the selected rules but these; scripts/test.sh lints every rule but L6 before its build and L6 on
+# the build's symbol graphs after it. An unknown id is a usage error, as in --rules.
+if ($opt{skip_rules} ne '') {
+    my %skipped = map { $_ => 1 } grep { $_ ne '' } split /,/, $opt{skip_rules};
+    my %known = map { $_->{id} => 1 } @all_rules;
+    my @unknown = sort grep { !$known{$_} } keys %skipped;
+    usage_error("unknown rule " . join(', ', @unknown) . "; known rules: " . join(' ', map { $_->{id} } @all_rules)) if @unknown;
+    @rules = grep { !$skipped{ $_->{id} } } @rules;
 }
 
 # --debt-owner PACKAGE: lists the debt entries of the selected rules that the package owns (the first word of the
@@ -334,7 +389,8 @@ for my $index (0 .. $#files) { $files[$index]{key} = $index }
 
 my %context = (
     root => $ROOT, own_root => $opt{own_root} // $ROOT, work => $opt{work}, cache_path => $opt{cache_path},
-    scratch_path => $opt{scratch_path}, changed => $changed, files => \@files,
+    scratch_path => $opt{scratch_path}, changed => $changed, files => \@files, package_json => $opt{package_json},
+    symbol_graphs => $opt{symbol_graphs}, graph_build => $opt{graph_build}, build_args => $opt{build_args},
 );
 %Lint::CONTEXT = %context;
 

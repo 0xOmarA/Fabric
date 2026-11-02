@@ -313,6 +313,21 @@ struct AffectedFixtureTests {
         #expect(result.selection == ["FabricIntegrationTests/Host"])
     }
 
+    /// scripts/lib/swift-flags.sh holds the debug build options that scripts/test.sh and scripts/lint.sh share and
+    /// names the symbol graph folder L6 reads, so a change to it is wide and runs lint, although no lint input
+    /// pattern matches scripts/lib/.
+    @Test func sharedBuildOptionsChangeIsWideAndRunsLint() throws {
+        // Arrange
+        let fixture = try AffectedFixture.make()
+
+        // Act
+        let result = try fixture.map(["scripts/lib/swift-flags.sh"])
+
+        // Assert
+        #expect(result.wide == ["scripts/lib/swift-flags.sh"])
+        #expect(result.lint)
+    }
+
     /// A changed file inside a folder Package.swift excludes from an area-mapped target (a fixture shaped like a test
     /// file, never compiled) selects the whole target, as data its tests read, not the area it lies in; and what it
     /// declares routes the target to no suite of its own (a `CallsTests` suite there adds no `calls` run).
@@ -375,7 +390,8 @@ struct AffectedFixtureTests {
         #expect(try repository.lines(of: repository.lintLog).isEmpty)
     }
 
-    /// A docs-only change runs lint and nothing else: no build and no `swift test`.
+    /// A docs-only change runs lint and nothing else: one whole lint call (no rule skipped, so L6 runs its own build),
+    /// no build of the runner's and no `swift test`.
     @Test func runnerRunsLintAloneForADocsOnlyChange() throws {
         // Arrange
         let repository = try RunnerStandIns.make()
@@ -393,8 +409,42 @@ struct AffectedFixtureTests {
 
         // Assert
         #expect(result.status == 0, "\(result.standardError)")
-        #expect(try repository.lines(of: repository.lintLog).count == 1)
+        #expect(try repository.lines(of: repository.lintLog) == ["unset"])
         #expect(try repository.lines(of: repository.swiftLog).isEmpty)
+    }
+
+    /// A change that both lints (a doc) and selects a suite (a source file) lints in two halves around the suite's
+    /// build, as `all` does: every rule but L6 before it, L6 on the graphs it wrote into the package's
+    /// `.build/symbolgraphs` right after it, and only then `swift test`.
+    @Test func runnerLintsAllButL6BeforeTheBuildAndL6AfterItWhenTheChangeLintsAndSelectsASuite() throws {
+        // Arrange
+        let repository = try RunnerStandIns.make()
+        defer { try? FileManager.default.removeItem(at: repository.scratch) }
+        try AffectedFixture.populate(repository.repositoryRoot, scripts: true)
+        try repository.git(["add", "-A"])
+        try repository.git(["commit", "-q", "-m", "Fixture graph"])
+        try repository.git(["checkout", "-q", "-b", "change"])
+        let docs = repository.repositoryRoot.appending(path: "docs", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: docs, withIntermediateDirectories: true)
+        try "# Notes\n".write(to: docs.appending(path: "NOTES.md"), atomically: true, encoding: .utf8)
+        try "// changed\n".write(
+            to: repository.repositoryRoot.appending(path: "Sources/FabricSync/Engine/Engine.swift"), atomically: true, encoding: .utf8)
+        var root = repository.repositoryRoot.resolvingSymlinksInPath().path(percentEncoded: false)
+        if root.hasSuffix("/") { root.removeLast() }
+
+        // Act
+        let result = try Tooling.run(repository.runner, arguments: ["affected"], environment: repository.environment)
+        let order = try repository.lines(of: repository.environmentLog).map { String($0.split(separator: "\t").first ?? "") }
+        let calls = try repository.lines(of: repository.swiftLog)
+
+        // Assert
+        #expect(result.status == 0, "\(result.standardError)")
+        #expect(try repository.lines(of: repository.lintLog) == [
+            "unset\t--skip-rules L6",
+            "unset\t--rules L6 --symbol-graphs \(root)/.build/symbolgraphs",
+        ])
+        #expect(Array(order.prefix(4)) == ["lint", "swift", "swift", "lint"])
+        #expect(calls.filter { $0.hasPrefix("test ") }.count == 2)
     }
 }
 
@@ -703,7 +753,8 @@ enum RunnerSuites {
 /// A throwaway repository with a graph of its own, for the mapper's rules and the runner's `affected` suite:
 /// FabricAccount and FabricSync (which depends on it), each with an area-mapped own test target; FabricIntegrationTests
 /// with the areas SyncEngine, Login, Host and Fixtures (a folder the manifest excludes from it); FabricHost, which
-/// FabricIntegrationTests launches.
+/// FabricIntegrationTests launches; and FabricToolingTests, which a change under scripts/ or a wide file outside
+/// Sources selects.
 struct AffectedFixture {
     /// The repository root.
     let root: URL
@@ -720,7 +771,8 @@ struct AffectedFixture {
           {"name": "FabricAccountTests", "type": "test", "dependencies": [{"target": ["FabricAccount", null]}], "path": null},
           {"name": "FabricSyncTests", "type": "test", "dependencies": [{"target": ["FabricSync", null]}], "path": null},
           {"name": "FabricIntegrationTests", "type": "test", "dependencies": [{"target": ["FabricSync", null]}], "path": null,
-           "exclude": ["Fixtures"]}
+           "exclude": ["Fixtures"]},
+          {"name": "FabricToolingTests", "type": "test", "dependencies": [], "path": null}
         ]}
         """
 
@@ -749,6 +801,7 @@ struct AffectedFixture {
         "Tests/FabricIntegrationTests/SyncEngine/SyncEngineTests.swift": "@Test func syncs() {}\n",
         "Tests/FabricIntegrationTests/Login/LoginTests.swift": "@Test func logs() {}\n",
         "Tests/FabricIntegrationTests/Host/HostTests.swift": "@Test func launches() {}\n",
+        "Tests/FabricToolingTests/ScriptTests.swift": "@Test func lints() {}\n",
     ]
 
     /// A fixture in a new scratch folder.

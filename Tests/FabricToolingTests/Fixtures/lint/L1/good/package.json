@@ -1,0 +1,25 @@
+{
+  "name": "Fixture",
+  "toolsVersion": {
+    "_version": "6.2.0"
+  },
+  "targets": [
+    {
+      "name": "FabricJSON",
+      "type": "regular",
+      "dependencies": []
+    },
+    {
+      "name": "FabricCore",
+      "type": "regular",
+      "dependencies": [
+        {
+          "byName": [
+            "FabricJSON",
+            null
+          ]
+        }
+      ]
+    }
+  ]
+}

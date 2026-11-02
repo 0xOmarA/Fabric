@@ -1,13 +1,26 @@
 #!/usr/bin/env bash
 # Fabric lint rules (BB 1.7; docs/TESTING.md section 3). Any finding fails the run.
 #
-# Usage: scripts/lint.sh [--root DIR] [--rules L1,L5,...] [--changed] [--gate] [--base REV] [--rule-dir DIR]
+# Usage: scripts/lint.sh [--root DIR] [--rules L1,L5,...] [--skip-rules L6,...] [--changed] [--gate] [--base REV]
+#                        [--rule-dir DIR] [--symbol-graphs DIR] [--package-json FILE]
 #        scripts/lint.sh [--root DIR] [--rules ...] --debt-owner PACKAGE
 #        scripts/lint.sh --list-rules
 #
 #   --root DIR      repository root to check (default: the repository this script lives in); the tests of this
 #                   script point it at one fixture per rule
 #   --rules LIST    comma separated rule ids to run (default: all); an unknown id is a usage error
+#   --skip-rules LIST
+#                   comma separated rule ids not to run out of those selected; scripts/test.sh lints every rule but
+#                   L6 before its build and `--rules L6 --symbol-graphs` after it
+#   --symbol-graphs DIR
+#                   L6 reads the symbol graphs the debug build wrote into DIR (scripts/lib/swift-flags.sh) instead of
+#                   building first; a Sources target without its graph is an internal error. Without this option a
+#                   run that selects L6 first runs that incremental build (`swift build` with the options of
+#                   scripts/lib/swift-flags.sh, in FABRIC_SCRATCH_PATH or the root's `.build`) and reads the graphs
+#                   it writes into the root's `.build/symbolgraphs` (Package.swift)
+#   --package-json FILE
+#                   L1 judges imports against this package description (the output of `swift package dump-package`)
+#                   instead of dumping the root's manifest; lint's own tests hand in checked-in descriptions
 #   --changed       per-file rules examine only the files that differ from the merge base of --base (and untracked
 #                   files); whole-tree rules still read what they need
 #   --gate          also compare every rule's debt list (scripts/debt/<rule>.txt) with --base: an entry the base does
@@ -27,7 +40,8 @@
 # that declare allowlists or debt read scripts/allow/<rule>.txt and scripts/debt/<rule>.txt, one
 # `path[:symbol]  # reason` per line; an entry without a reason or that lifts no finding is itself a finding.
 #
-# Environment: FABRIC_SWIFTPM_CACHE (SwiftPM cache folder), FABRIC_SCRATCH_PATH (SwiftPM build folder).
+# Environment: FABRIC_SWIFTPM_CACHE (SwiftPM cache folder), FABRIC_SCRATCH_PATH (SwiftPM build folder, also of the
+# standalone L6 build).
 #
 # Exit status: 0 clean, 1 findings, 64 bad arguments, 70 internal error. A tool that fails (swift, jq, git, a
 # worker of the engine, an unreadable file) is an internal error and never reads as "nothing found". The engine
@@ -40,28 +54,49 @@ RULES="all"
 # Options the engine takes as they are.
 ENGINE_ARGS=()
 SWIFTPM_CACHE="${FABRIC_SWIFTPM_CACHE:-$SCRIPT_DIR/../.tools/swiftpm-cache}"
-# Build folder for the rules that run SwiftPM (L1 dumps the package, L6 builds symbol graphs); FABRIC_SCRATCH_PATH
-# keeps parallel
-# checkouts and verifiers from colliding on `.build`. It belongs to this repository only: a --root elsewhere
-# (a fixture, a copy) builds in its own `.build`, never in a folder another package or a running
-# `swift test` holds the lock of.
+# Build folder for the rules that run SwiftPM (L1 dumps the package, L6 without --symbol-graphs builds and reads the
+# symbol graphs the build writes); FABRIC_SCRATCH_PATH keeps parallel checkouts and verifiers from colliding on
+# `.build`. It belongs to this repository only: a --root elsewhere (a fixture, a copy) builds in its own `.build`,
+# never in a folder another package or a running `swift test` holds the lock of.
 SCRATCH_ARGS=()
 
 OWN_ROOT="$ROOT"
+GRAPHS_GIVEN=0
+SKIPPED=""
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --root) ROOT="$(cd "$2" 2>/dev/null && pwd -P)" || { echo "lint: --root $2 is not a folder" >&2; exit 64; }; shift 2 ;;
         --rules) [[ $# -ge 2 ]] || { echo "lint: --rules needs a list" >&2; exit 64; }; RULES="$2"; shift 2 ;;
-        --base | --rule-dir | --debt-owner)
+        --base | --rule-dir | --debt-owner | --skip-rules)
             [[ $# -ge 2 ]] || { echo "lint: $1 needs a value" >&2; exit 64; }
+            [[ "$1" == --skip-rules ]] && SKIPPED="$2"
             ENGINE_ARGS+=("$1" "$2"); shift 2 ;;
         --changed | --gate) ENGINE_ARGS+=("$1"); shift ;;
+        --symbol-graphs | --package-json)
+            [[ $# -ge 2 ]] || { echo "lint: $1 needs a value" >&2; exit 64; }
+            INPUT="$(cd "$(dirname "$2")" 2>/dev/null && pwd -P)/$(basename "$2")" \
+                || { echo "lint: $1 $2 is not in an existing folder" >&2; exit 64; }
+            ENGINE_ARGS+=("$1" "$INPUT"); [[ "$1" == --symbol-graphs ]] && GRAPHS_GIVEN=1; shift 2 ;;
         --list-rules) exec perl "$SCRIPT_DIR/lint/engine.pl" --list-rules ;;
         *) echo "lint: unknown argument $1" >&2; exit 64 ;;
     esac
 done
 
 [[ -n "${FABRIC_SCRATCH_PATH:-}" && "$ROOT" == "$OWN_ROOT" ]] && SCRATCH_ARGS=(--scratch-path "$FABRIC_SCRATCH_PATH")
+
+# L6 selected without --symbol-graphs: the engine runs the debug build of scripts/test.sh (same options, same build
+# folder, so neither invalidates the other) and reads the graphs it writes. Only the root's own build folder is used,
+# as above.
+if [[ $GRAPHS_GIVEN -eq 0 && ( "$RULES" == all || ",$RULES," == *,L6,* ) && ",$SKIPPED," != *,L6,* ]]; then
+    # shellcheck source=lib/swift-flags.sh
+    source "$SCRIPT_DIR/lib/swift-flags.sh" || { echo "lint: internal error: cannot read scripts/lib/swift-flags.sh" >&2; exit 70; }
+    BUILD_FOLDER=""
+    [[ ${#SCRATCH_ARGS[@]} -gt 0 ]] && BUILD_FOLDER="$FABRIC_SCRATCH_PATH"
+    GRAPH_FOLDER="$(fabric_symbol_graph_folder "$ROOT")"
+    fabric_debug_swift_flags "$SWIFTPM_CACHE" "$BUILD_FOLDER"
+    ENGINE_ARGS+=(--graph-build "$GRAPH_FOLDER")
+    for flag in "${FABRIC_DEBUG_SWIFT_FLAGS[@]}"; do ENGINE_ARGS+=(--build-arg "$flag"); done
+fi
 
 # Scratch files of the run stay in the repository this script belongs to, never in the per-user temporary folder
 # (which nothing empties): $WORK is a folder run-XXXXXXXX of .build/lint-tmp, deleted when the run ends, and TMPDIR

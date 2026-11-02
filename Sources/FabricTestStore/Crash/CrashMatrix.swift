@@ -85,10 +85,13 @@ package enum CrashSurvivingState: Sendable, Hashable {
 /// #expect(report.findings == [])
 /// ```
 package enum CrashMatrix {
-    /// Runs the matrix of `scenario` in a new folder of the test's scratch scope, judging every recovery with
-    /// `oracle`, which returns the violations it sees (none when the recovered state is right).
+    /// Runs the matrix of `scenario` in a new folder of the test's scratch scope, killing at the boundaries `killing`
+    /// selects (every one unless given) and judging every recovery with `oracle`, which returns the violations it sees
+    /// (none when the recovered state is right). The dry runs and the declared-point check cover every boundary
+    /// whatever the selection, so a test split by point family still fails on a lost scope or a nondeterministic run.
     package static func run<Scenario: CrashScenario>(
-        scenario: Scenario, oracle: @escaping @Sendable (CrashMatrixCase, Scenario.Observation) -> [String]
+        scenario: Scenario, killing selection: CrashBoundarySelection = .every,
+        oracle: @escaping @Sendable (CrashMatrixCase, Scenario.Observation) -> [String]
     ) async throws(CrashMatrixFailure<Scenario.Failure>) -> CrashMatrixReport {
         let matrix = try await MatrixFolders<Scenario.Failure>.seeded(by: scenario)
         var findings: [CrashMatrixFinding] = []
@@ -101,6 +104,7 @@ package enum CrashMatrix {
             findings += oracle(.uninterrupted, observation).map { .oracleViolated(.uninterrupted, $0) }
         }
         let reached = Set(first.map(\.point.name))
+        let killed = selection.selected(from: first)
         let images: ImageShelf?
         let second: [CrashBoundary]
         switch scenario.survivingState {
@@ -108,9 +112,10 @@ package enum CrashMatrix {
             images = nil
             second = try await dryRun(scenario, step: .dryRun(2), in: matrix, findings: &findings)
         case .underTheRoot:
-            let shelf = ImageShelf(folder: matrix.images)
+            let shelf = ImageShelf(folder: try matrix.shelf("dry-run"))
             images = shelf
-            second = try await dryRun(scenario, step: .dryRun(2), in: matrix, imaging: reached, on: shelf, findings: &findings)
+            second = try await dryRun(
+                scenario, step: .dryRun(2), in: matrix, imaging: Set(killed.map(\.point.name)), on: shelf, findings: &findings)
         }
         guard first == second else {
             findings.append(.dryRunsDiffer(first: first.map(\.text), second: second.map(\.text)))
@@ -118,11 +123,11 @@ package enum CrashMatrix {
         }
         findings += scenario.namedPoints.filter { !reached.contains($0) }.map(CrashMatrixFinding.namedPointNotReached)
         if let images {
-            cases += try await imagedCases(scenario, at: first, from: images, in: matrix, oracle: oracle, findings: &findings)
+            cases += try await imagedCases(scenario, at: killed, from: images, in: matrix, oracle: oracle, findings: &findings)
             return CrashMatrixReport(boundaries: first, cases: cases, findings: findings)
         }
 
-        for boundary in first {
+        for boundary in killed {
             let once = CrashMatrixCase.killed(boundary)
             guard try await killedOperation(scenario, at: boundary, in: matrix, findings: &findings) else {
                 continue
@@ -180,10 +185,10 @@ package enum CrashMatrix {
         oracle: @Sendable (CrashMatrixCase, Scenario.Observation) -> [String], findings: inout [CrashMatrixFinding]
     ) async throws(CrashMatrixFailure<Scenario.Failure>) -> [CrashMatrixCase] {
         var cases: [CrashMatrixCase] = []
-        for group in matrix.groups(boundaries, on: images, findings: &findings) {
+        for (index, group) in matrix.groups(boundaries, on: images, findings: &findings).enumerated() {
             let once = CrashMatrixCase.killed(group.boundaries[0])
             try matrix.restore(group.image)
-            let again = ImageShelf(folder: matrix.images)
+            let again = ImageShelf(folder: try matrix.shelf("successor-\(index + 1)"))
             let world = try matrix.currentWorld()
             let run = try await Self.run(world) { process throws(Scenario.Failure) in
                 again.arm(Set(group.boundaries.map(\.point.name)), match: .occurrence(1), in: process)
@@ -274,9 +279,39 @@ package enum CrashMatrix {
     }
 }
 
+/// Which boundaries of an operation a crash matrix kills at (CR-W13-76).
+///
+/// A matrix over a long operation kills at every boundary by default. A test that would run past its time target that
+/// way splits the matrix into cases, each selecting some boundaries, which together select every boundary the
+/// operation reaches (the test checks the union against `CrashMatrixReport.boundaries`, which always lists them all).
+/// The cost of a case is its successors and third incarnations, one per distinct root image among its boundaries and
+/// their successors' first boundaries of the same names; a case that selects one stretch between two commits by
+/// position images the root once, where a case per point name images every stretch again.
+package enum CrashBoundarySelection: Sendable, Hashable {
+    /// Every boundary the operation reaches.
+    case every
+    /// The boundaries whose point name is one of these.
+    case named(Set<String>)
+    /// The boundaries at these positions of the dry runs' list (0 for the first boundary reached).
+    case positions(Range<Int>)
+
+    /// The boundaries of `boundaries`, the dry runs' list, the matrix kills at.
+    func selected(from boundaries: [CrashBoundary]) -> [CrashBoundary] {
+        switch self {
+        case .every:
+            return boundaries
+        case .named(let names):
+            return boundaries.filter { names.contains($0.point.name) }
+        case .positions(let positions):
+            return Array(boundaries.indices.filter(positions.contains).map { boundaries[$0] })
+        }
+    }
+}
+
 /// What a crash matrix ran and found.
 package struct CrashMatrixReport: Sendable {
-    /// The boundaries of the operation, in the order the dry runs reached them.
+    /// The boundaries of the operation, in the order the dry runs reached them, the ones the matrix did not select
+    /// included.
     package let boundaries: [CrashBoundary]
     /// The cases whose recovery the oracle judged.
     package let cases: [CrashMatrixCase]
@@ -463,6 +498,14 @@ private struct MatrixFolders<Failure: Error> {
             groups.append(previous)
         }
         return groups
+    }
+
+    /// A new empty folder of its own under `images` for the shelf named `name`: a shelf numbers its images from 1, and
+    /// an image a selected matrix never restores stays where it was taken, so shelves never share a folder.
+    func shelf(_ name: String) throws(CrashMatrixFailure<Failure>) -> URL {
+        let folder = images.appending(path: name, directoryHint: .isDirectory)
+        try fileSystem { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false) }
+        return folder
     }
 
     /// Moves `image` into the world path, replacing what the last run left. Each image starts one successor, so it is
