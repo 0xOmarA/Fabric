@@ -74,7 +74,7 @@ final class RuntimeUnit: Sendable {
         let platform = RecordedPlatform()
         let signals = LoopbackSignals(platform: platform)
         let registry = try await AccountRegistry.open(paths, writer: .app, profile: .host, signals: signals)
-        let server = SilentHomeserver(facts: serverFacts, upgrade: upgrade, time: time)
+        let server = SilentHomeserver(role: role, facts: serverFacts, upgrade: upgrade, time: time)
         let presenter = CountingPresenter()
         let environmentPresenter: any NotificationPresenter =
             switch presenting {
@@ -125,15 +125,26 @@ final class RuntimeUnit: Sendable {
     }
 
     /// The environment of another process of `role` on the unit's data root: the same Keychain, registry, stores and
-    /// signals, with a custodian and a health board of its own, so no custody check of the unit's process has
-    /// published an account's sealing key there.
-    func otherProcess(role: RuntimeRole) -> RuntimeEnvironment {
+    /// server, with a custodian and a health board of its own, so no custody check of the unit's process has
+    /// published an account's sealing key there. Its requests reach the server as the process of `role`
+    /// (`ProcessSender`), so the server's sync record tells the two processes apart. Its signals are the unit's unless
+    /// `signals` cuts them off: then neither process hears the other's, as with an owner frozen by `SIGSTOP`, which
+    /// handles no `yieldRequested` (PN 1.3.3).
+    func otherProcess(role: RuntimeRole, signals link: UnitSignalLink = .shared) -> RuntimeEnvironment {
         let base = environment
         let board = HealthBoard()
+        let signals: any ProcessSignals =
+            switch link {
+            case .shared: base.signals
+            case .cutOff: LoopbackSignals(platform: RecordedPlatform())
+            }
+        let network = RuntimeNetwork(
+            sender: ProcessSender(server: server, role: role), transfers: base.network.transfers, bytes: base.network.bytes,
+            control: base.network.control)
         return RuntimeEnvironment(
-            role: role, paths: base.paths, network: base.network, registry: base.registry, credentials: CredentialStore(registry: base.registry),
+            role: role, paths: base.paths, network: network, registry: base.registry, credentials: CredentialStore(registry: base.registry),
             custodian: KeyCustodian(backend: keychain, namespace: namespace, time: base.time), host: base.host, bindings: base.bindings,
-            signals: base.signals, systemEvents: base.systemEvents, presenter: base.presenter,
+            signals: signals, systemEvents: base.systemEvents, presenter: base.presenter,
             authorization: AuthorizationMonitor(presenter: base.presenter, role: .interface, presence: RecentInput(), time: base.time, sink: board),
             board: board, attention: base.attention, time: base.time, build: base.build, renderer: base.renderer, vocabulary: base.vocabulary,
             temporary: base.temporary, deliveredList: base.deliveredList, probe: base.probe,
@@ -283,6 +294,14 @@ enum UnitPresenter: Sendable {
     case counting
     /// This one; the unit's `CountingPresenter` then sees nothing.
     case given(any NotificationPresenter)
+}
+
+/// Whether another process of a unit hears the unit's process signals.
+enum UnitSignalLink: Sendable {
+    /// Both processes post and hear the same signals, as two processes of one Mac do.
+    case shared
+    /// The other process has signals of its own: neither hears the other's (an owner frozen by `SIGSTOP`).
+    case cutOff
 }
 
 /// Where a unit's process runtime reads its account set.
