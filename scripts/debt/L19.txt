@@ -2,7 +2,6 @@
 # line, `path:<class>#<n>  # <OWNER>: what`, where <OWNER> is the run-17 package that makes the wait event-driven.
 # `scripts/lint.sh --gate` refuses any entry develop does not have, so the list only shrinks. Converting a site leaves
 # the highest number of its class in that file stale: delete that line.
-Sources/FabricTestHarness/Proxy/FaultProxy.swift:eventually-finds#1  # F-PROXY-MUX: eventuallyFinds poll
 Sources/FabricTestHarness/Support/Eventually.swift:eventually#1  # I-HARNESS: eventually poll
 Sources/FabricTestHarness/Support/Eventually.swift:eventually-finds#1  # I-HARNESS: eventuallyFinds poll
 Sources/FabricTestHarness/Support/Eventually.swift:eventually-finds#2  # I-HARNESS: eventuallyFinds poll
