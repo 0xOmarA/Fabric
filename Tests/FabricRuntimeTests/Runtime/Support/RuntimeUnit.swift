@@ -44,7 +44,8 @@ final class RuntimeUnit: Sendable {
     /// `safetyPasses` of each safety pass, registers `migrations`, reads its account set as `accountSet` says, and whose
     /// homeserver answers the server facts reads as `serverFacts` says and a guest's upgrade as `upgrade` says; requests
     /// go to `sender` instead when one is given. Its data root and Keychain are new unless `root` and `keychain` name the
-    /// ones an earlier process of the same Mac left.
+    /// ones an earlier process of the same Mac left. The custodian's Keychain deadlines and the authorization monitor run
+    /// on the runtime's two clocks: manual clocks nothing advances make every Keychain answer beat its deadline.
     static func make(
         role: RuntimeRole = .app, presenting: UnitPresenter = .counting, suspending: any Clock<Duration> = SuspendingClock(),
         continuous: any Clock<Duration> = ContinuousClock(), activity: any ActivityAssertions = NoActivityAssertions(),
@@ -67,7 +68,8 @@ final class RuntimeUnit: Sendable {
             keychain = given
             namespace = givenNamespace
         }
-        let custodian = KeyCustodian(backend: keychain, namespace: namespace, time: .system)
+        let time = TimeSource(continuous: continuous, suspending: suspending)
+        let custodian = KeyCustodian(backend: keychain, namespace: namespace, time: time)
         let platform = RecordedPlatform()
         let signals = LoopbackSignals(platform: platform)
         let registry = try await AccountRegistry.open(paths, writer: .app, profile: .host, signals: signals)
@@ -79,7 +81,6 @@ final class RuntimeUnit: Sendable {
             case .given(let given): given
             }
         let board = HealthBoard()
-        let time = TimeSource(continuous: continuous, suspending: suspending)
         let reading: AccountSetReading =
             switch accountSet {
             case .registry: .fromRegistry
@@ -90,7 +91,7 @@ final class RuntimeUnit: Sendable {
             role: role, paths: paths, network: RuntimeNetwork(sender: sender ?? server, transfers: server, bytes: server, control: server),
             registry: registry, credentials: CredentialStore(registry: registry), custodian: custodian, host: FixedHost(),
             bindings: StoreBindingReader(profile: .host), signals: signals, systemEvents: NoSystemEvents(), presenter: environmentPresenter,
-            authorization: AuthorizationMonitor(presenter: environmentPresenter, role: .interface, presence: RecentInput(), time: .system, sink: board),
+            authorization: AuthorizationMonitor(presenter: environmentPresenter, role: .interface, presence: RecentInput(), time: time, sink: board),
             board: board, attention: attention, time: time, build: BuildStamp(bytes: [9, 1]),
             renderer: NotificationTextRenderer(resolver: L10nResolver(translations: [:])),
             vocabulary: ProjectionVocabulary(spoiler: "spoiler", hiddenSpoiler: "hidden", quote: "quote", codeBlock: "code", listItem: "item"),

@@ -2,6 +2,7 @@ import FabricAPI
 import FabricCore
 import FabricE2EE
 import FabricStore
+import FabricTestTime
 import FabricWork
 import Foundation
 
@@ -23,7 +24,7 @@ struct CoreUnitStore {
 
     /// A fresh bound store for `@alice:fabric.test` on `ALICEDEVICE` whose kinds send through `sender`.
     static func make(sender: any RequestSender = UnreachableServer()) async throws -> CoreUnitStore {
-        let fixture = try CryptoStore.fresh()
+        let fixture = try await CryptoStore.fresh()
         let feed = ChangeFeed()
         let lease = try await FileLeaseAcquirer(modules: fixture.modules).acquire(fixture.store, as: .app, wait: .immediate)
         let writer = try FencedWriter(store: fixture.store, lease: lease, registry: .empty, sealing: fixture.keys, feed: feed)
@@ -44,15 +45,26 @@ struct CoreUnitStore {
             bound: bound, feed: feed, kinds: kinds, own: own, creator: creator, ingest: CryptoIngest(device: own, creator: creator, sources: .detached))
     }
 
-    /// Runs an intent engine over the store until the intent `id` settles, then stops it.
+    /// Runs an intent engine over the store on a manual clock that nothing advances until it is quiescent, then stops
+    /// it and returns the outcome of the intent `id`. Every request the kinds make is answered by `sender` without real
+    /// time, so a quiescent engine has settled `id` unless a retry or observation timer holds it; either case throws,
+    /// because a test here expects the intent to settle at once and no timer to be left armed.
     func runEngine(until id: IntentID) async throws -> IntentOutcome {
+        let time = ManualTimeSource()
         let engine = IntentEngine(
-            writer: bound.writer, readers: try bound.fixture.readers(), feed: feed, kinds: kinds, conditions: AlwaysOnline(), time: .system,
-            jitter: .none)
-        let task = Task { try await engine.run() }
-        let outcome = await engine.handle(for: id).outcome()
-        task.cancel()
-        _ = await task.result
+            writer: bound.writer, readers: try bound.fixture.readers(), feed: feed, kinds: kinds, conditions: AlwaysOnline(),
+            time: time.timeSource, jitter: .none)
+        let watch = await engine.watch(id)
+        _ = try await engine.runUntilQuiescent()
+        let settled = watch.settled
+        let armed = time.sleepers
+        await engine.stop()
+        guard let outcome = settled else {
+            throw CoreUnitError.unsettled(id, armed: armed)
+        }
+        guard armed.isEmpty else {
+            throw CoreUnitError.timerArmed(armed)
+        }
         return outcome
     }
 
@@ -62,7 +74,7 @@ struct CoreUnitStore {
         try await CryptoStore.write(bound.writer, body).value
     }
 
-    /// Runs `body` on a fresh snapshot.
+    /// Runs `body` on a fresh snapshot of the fixture's reader pool.
     func read<Value: Sendable>(_ body: @Sendable (borrowing ReadTransaction) throws(StoreFailure) -> Value) async throws -> Value {
         try await CryptoStore.read(try bound.fixture.readers(), body)
     }
@@ -71,6 +83,14 @@ struct CoreUnitStore {
     func intents(of kind: IntentKindID) async throws -> Int64 {
         try await read { txn throws(StoreFailure) in try txn.query(UnitIntentCount.ofKind, kind.rawValue).first ?? 0 }
     }
+}
+
+/// Why `CoreUnitStore.runEngine(until:)` refused an engine run.
+enum CoreUnitError: Error {
+    /// The engine was quiescent before the intent settled; the sleepers it left are listed.
+    case unsettled(IntentID, armed: [SleeperInfo])
+    /// The intent settled but the engine left a timer armed.
+    case timerArmed([SleeperInfo])
 }
 
 /// A request sender no test here reaches.

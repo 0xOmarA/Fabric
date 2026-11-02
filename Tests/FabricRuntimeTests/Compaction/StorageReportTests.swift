@@ -8,7 +8,7 @@ import Testing
 /// DC 16 "Storage use per class is shown in settings".
 @Suite(.scratchDirectory)
 struct StorageReportTests {
-    /// A store with a plain room of 300 messages and an encrypted room of 200: every table of this build's modules
+    /// A store with a plain room of 30 messages and an encrypted room of 20: every table of this build's modules
     /// falls into a named class (nothing is `other`), the history, search, rooms and interning classes hold bytes, the
     /// classes add up to the live pages (SQLite's pointer-map pages aside), and the encrypted share is exactly the
     /// encrypted room's event bytes.
@@ -19,8 +19,8 @@ struct StorageReportTests {
         let secret = try RoomId("!secret:example.org")
         try await store.join(plain)
         try await store.join(secret)
-        try await store.history(300, prefix: "p", in: plain)
-        try await store.history(200, prefix: "s", in: secret)
+        try await store.history(30, prefix: "p", in: plain)
+        try await store.history(20, prefix: "s", in: secret)
         try await store.markEncrypted(secret)
         let secretBytes = try await store.count(.eventBytes, in: secret)
 

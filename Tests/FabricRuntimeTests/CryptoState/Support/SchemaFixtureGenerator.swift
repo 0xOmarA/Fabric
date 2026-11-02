@@ -23,7 +23,7 @@ enum SchemaFixtureGenerator {
     static func generateE2EE() async throws {
         let oracle = try VodozemacOracle.start()
         defer { oracle.stop() }
-        let fixture = try CryptoStore.fresh()
+        let fixture = try CryptoStore.created()
         let writer = try await fixture.writer()
         let secrets = try OlmAccountSecrets.generate()
         let deviceKeys = "{\"fixture\":\"device keys\"}"
@@ -109,7 +109,7 @@ enum SchemaFixtureGenerator {
 
     /// Generates the `account` fixture into the fixtures folder.
     static func generateAccount() async throws {
-        let fixture = try CryptoStore.fresh()
+        let fixture = try CryptoStore.created()
         let writer = try await fixture.writer()
         let sidecar = AccountFixtureSidecar(
             sealingKeyLabel: FixtureSealingKey.label, accessToken: "syt_fixture_access_token",

@@ -1299,7 +1299,7 @@ pays for: one record of each kind per 800,000 bytes and one suppressed ring
 per 2,000,000 bytes, never more than the counts above. At the default 4 GB the
 two bounds agree (5,000 and 2,000, under 0.1% of the budget); a thousandth of
 the budget keeps a thousandth of the rows, so the store's residue scales with
-its budget as its events do (`simulatedYearStaysUnderTheStoreLimit`).
+its budget as its events do (DC 16, `storeGrowthPerDayIsZeroOnceEvictionSettles`).
 
 Every input of the prune is in the same power-safe store, so no prune can
 outrun a cursor kept elsewhere (round 2: R2-INTEGRITY-04). No row is needed to
