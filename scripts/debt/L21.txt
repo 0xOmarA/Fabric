@@ -407,12 +407,6 @@ Tests/FabricUITests/Auth/ReauthenticationModelTests.swift:everyFailureReturnsToT
 Tests/FabricUITests/Auth/ReauthenticationModelTests.swift:lateAnswerOfACancelledAttemptIsDiscarded  # U-UI-WAITS: per-test time limit; the watchdog is the hang guard
 Tests/FabricUITests/Auth/ReauthenticationModelTests.swift:passwordReauthenticationThatPassesContinuityResumesTheSession  # U-UI-WAITS: per-test time limit; the watchdog is the hang guard
 Tests/FabricUITests/Auth/ReauthenticationModelTests.swift:serverThatPrefersOAuthReauthenticatesOnlyThroughOAuth  # U-UI-WAITS: per-test time limit; the watchdog is the hang guard
-Tests/FabricUITests/Calls/CallRegistryWiringTests.swift:CallRegistryWiringTests  # U-UI-SURFACE: per-test time limit; the watchdog is the hang guard
-Tests/FabricUITests/Calls/CallSurfaceTests.swift:CallSurfaceTests  # U-UI-SURFACE: per-test time limit; the watchdog is the hang guard
-Tests/FabricUITests/Calls/CallWindowTests.swift:CallWindowTests  # U-UI-SURFACE: per-test time limit; the watchdog is the hang guard
-Tests/FabricUITests/Composer/ComposerControllerTests.swift:acceptedSuggestionAloneSavesTheDraft  # U-UI-SURFACE: per-test time limit; the watchdog is the hang guard
-Tests/FabricUITests/Composer/ComposerControllerTests.swift:failedSendSavesTheRestoredTextAsTheDraft  # U-UI-SURFACE: per-test time limit; the watchdog is the hang guard
-Tests/FabricUITests/Composer/ComposerControllerTests.swift:pasteAloneSavesTheDraft  # U-UI-SURFACE: per-test time limit; the watchdog is the hang guard
 Tests/FabricUITests/Forms/CreateRoomAndInviteTests.swift:silentCreationTimesOutAndCanBeReset  # U-UI-WAITS: per-test time limit; the watchdog is the hang guard
 Tests/FabricUITests/Forms/CreateRoomAndInviteTests.swift:silentInvitationIsReportedUnfinishedAndTheOthersStillRun  # U-UI-WAITS: per-test time limit; the watchdog is the hang guard
 Tests/FabricUITests/Forms/DamagedUIStateTests.swift:damagedUiDatabaseKeepsBackgroundDeliveryOffAndDrafts  # U-UI-WAITS: per-test time limit; the watchdog is the hang guard
