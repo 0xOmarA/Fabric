@@ -20,6 +20,10 @@ package struct StatementPlanProbe {
 
     /// Creates the database at `url` with the schema catalog and `ddl`; table creation runs before indexes, so
     /// the order of modules does not matter.
+    ///
+    /// The statements run in one transaction, so building the probe commits once: the connection is a power-safe
+    /// writer, on which every autocommitted statement would be a full sync of the log (about two hundred for the
+    /// whole schema). A failing statement rolls the transaction back.
     package init(at url: URL, creating ddl: [String]) throws(StatementPlanError) {
         do {
             connection = try ConnectionOpener(kind: .accountStore, profile: .host)
@@ -28,7 +32,18 @@ package struct StatementPlanProbe {
             throw .open(error)
         }
         let ordered = ddl.filter(Self.createsTable) + ddl.filter { !Self.createsTable($0) }
-        for statement in [SchemaCatalog.creation] + ordered {
+        do {
+            try Self.run(["BEGIN IMMEDIATE", SchemaCatalog.creation] + ordered + ["COMMIT"], on: connection)
+        } catch {
+            try? connection.execute("ROLLBACK")
+            connection.close()
+            throw error
+        }
+    }
+
+    /// Runs `statements` in order on `connection`, naming the first that fails.
+    private static func run(_ statements: [String], on connection: SQLiteConnection) throws(StatementPlanError) {
+        for statement in statements {
             do {
                 try connection.execute(statement)
             } catch {

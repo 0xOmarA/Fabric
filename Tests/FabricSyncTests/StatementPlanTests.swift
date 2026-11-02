@@ -19,7 +19,7 @@ struct StatementPlanTests {
     /// switches are really in force.
     @Test func everyStatementPreparesUnderDqsOffAndDefensive() throws {
         // Arrange
-        let sources = try SourceStatements.scan(root: Repository.root)
+        let sources = try SourceStatements.shared.get()
         let probe = try StatementPlanProbe(
             at: try TestScratch.newFolder(named: "sync").appending(path: "plans.sqlite"), creating: sources.definitions.map(\.sql))
         defer { probe.close() }
@@ -52,7 +52,7 @@ struct StatementPlanTests {
     /// check cannot be bypassed by an alias.
     @Test func hotStatementsNeverScanLargeTables() throws {
         // Arrange
-        let sources = try SourceStatements.scan(root: Repository.root)
+        let sources = try SourceStatements.shared.get()
         let largeTables = try LargeTables.read()
         let probe = try StatementPlanProbe(
             at: try TestScratch.newFolder(named: "sync").appending(path: "plans.sqlite"), creating: sources.definitions.map(\.sql))
@@ -78,7 +78,7 @@ struct StatementPlanTests {
     /// `room_member_by_name` once per name, with the names as the outer loop, so neither walks the room.
     @Test func memberNameReadsSeekTheirIndexes() throws {
         // Arrange
-        let sources = try SourceStatements.scan(root: Repository.root)
+        let sources = try SourceStatements.shared.get()
         let probe = try StatementPlanProbe(
             at: try TestScratch.newFolder(named: "sync").appending(path: "plans.sqlite"), creating: sources.definitions.map(\.sql))
         defer { probe.close() }
@@ -104,7 +104,7 @@ struct StatementPlanTests {
     /// room's rows.
     @Test func relationsTailStatementsSeekTheirRoomIndexes() throws {
         // Arrange
-        let sources = try SourceStatements.scan(root: Repository.root)
+        let sources = try SourceStatements.shared.get()
         let probe = try StatementPlanProbe(
             at: try TestScratch.newFolder(named: "sync").appending(path: "plans.sqlite"), creating: sources.definitions.map(\.sql))
         defer { probe.close() }
@@ -140,7 +140,7 @@ struct StatementPlanTests {
     /// the others reads the maintained `room_member_count` and the user's own row by primary key.
     @Test func heroAndMemberCountReadsAreBoundedSeeks() throws {
         // Arrange
-        let sources = try SourceStatements.scan(root: Repository.root)
+        let sources = try SourceStatements.shared.get()
         let probe = try StatementPlanProbe(
             at: try TestScratch.newFolder(named: "sync").appending(path: "plans.sqlite"), creating: sources.definitions.map(\.sql))
         defer { probe.close() }
@@ -177,7 +177,7 @@ struct StatementPlanTests {
     /// threads.
     @Test func eventReferenceProbesSeekTheirIndexes() throws {
         // Arrange
-        let sources = try SourceStatements.scan(root: Repository.root)
+        let sources = try SourceStatements.shared.get()
         let probe = try StatementPlanProbe(
             at: try TestScratch.newFolder(named: "sync").appending(path: "plans.sqlite"), creating: sources.definitions.map(\.sql))
         defer { probe.close() }
@@ -208,7 +208,7 @@ struct StatementPlanTests {
     /// builds no temporary b-tree: a `DISTINCT` over the phases opened and freed one per room.
     @Test func sendQueueReadProbesItsRoomIndexWithoutTemporaryTree() throws {
         // Arrange
-        let sources = try SourceStatements.scan(root: Repository.root)
+        let sources = try SourceStatements.shared.get()
         let probe = try StatementPlanProbe(
             at: try TestScratch.newFolder(named: "sync").appending(path: "plans.sqlite"), creating: sources.definitions.map(\.sql))
         defer { probe.close() }
@@ -231,7 +231,7 @@ struct StatementPlanTests {
     /// changes nothing reads the waiting candidates and rings, never every candidate the account has kept.
     @Test func ledgerDeadlineReadsSeekTheirIndexes() throws {
         // Arrange
-        let sources = try SourceStatements.scan(root: Repository.root)
+        let sources = try SourceStatements.shared.get()
         let probe = try StatementPlanProbe(
             at: try TestScratch.newFolder(named: "sync").appending(path: "plans.sqlite"), creating: sources.definitions.map(\.sql))
         defer { probe.close() }

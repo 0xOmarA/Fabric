@@ -4,12 +4,10 @@ package import FabricVoIP
 /// Decides whether an incoming call invite rings, waits or is shown otherwise (PN 1.9; pure, inside the ledger
 /// transaction after the room's whole delta is applied and decrypted).
 ///
-/// A live invite rings for min(lifetime, 120 s) − min(clamped age, 10 s) − time since receipt. The 10 s bound
-/// exists because tuwunel's age includes the sending server's clock skew (backbone F21): a live invite reached
-/// the homeserver within its observation window, so a larger age is skew, not delay, and a slow federated clock
-/// cannot turn a ringing call into a missed one (attacks R1-IC-08, R1-B5). The 120 s cap bounds a ghost ring
-/// when a hangup is lost. A live invite without an age rings for min(lifetime, 60 s) from receipt; a missing
-/// age is never read as zero. Catch-up invites never ring. Under 10 s remaining nothing rings.
+/// A live invite rings for the time `InviteLiveness.remaining(lifetime:age:sinceReceipt:)` leaves it, the rule the
+/// in-app ring mirror's registry applies too: min(lifetime, 120 s) − min(clamped age, 10 s) − time since receipt,
+/// or min(lifetime, 60 s) from receipt without an age. Catch-up invites never ring. Under 10 s remaining nothing
+/// rings.
 ///
 /// ```swift
 /// switch RingDecider.decide(inputs) {
@@ -19,14 +17,14 @@ package import FabricVoIP
 /// }
 /// ```
 package enum RingDecider {
-    /// The cap on a ring's duration whatever the invite's lifetime.
-    package static let ringCap: Duration = .seconds(120)
-    /// The most a live invite's age may shorten its ring (plausibility bound).
-    package static let plausibleAge: Duration = .seconds(10)
-    /// The ring duration of a live invite whose age the server did not report.
-    package static let unknownAgeRing: Duration = .seconds(60)
-    /// Below this remaining lifetime nothing rings.
-    package static let minimumRemaining: Duration = .seconds(10)
+    /// The cap on a ring's duration whatever the invite's lifetime (`InviteLiveness.ringCap`).
+    package static let ringCap = InviteLiveness.ringCap
+    /// The most a live invite's age may shorten its ring (`InviteLiveness.plausibleAge`).
+    package static let plausibleAge = InviteLiveness.plausibleAge
+    /// The ring duration of a live invite whose age the server did not report (`InviteLiveness.unknownAgeRing`).
+    package static let unknownAgeRing = InviteLiveness.unknownAgeRing
+    /// Below this remaining lifetime nothing rings (`InviteLiveness.minimumRemaining`).
+    package static let minimumRemaining = InviteLiveness.minimumRemaining
 
     /// The decision for an invite seen in this transaction.
     package static func decide(_ inputs: RingInputs) -> RingDecision {
@@ -61,15 +59,9 @@ package enum RingDecider {
         }
     }
 
-    /// The ring time left at commit for a live invite (PN 1.9 "Start" and "Unknown age").
+    /// The ring time left at commit for a live invite (PN 1.9 "Start" and "Unknown age"): the shared rule.
     package static func remainingRing(lifetime: Duration, age: Knowledge<EventAge>, sinceReceipt: Duration) -> Duration {
-        let elapsed = max(sinceReceipt, .zero)
-        switch age {
-        case .known(let known):
-            return min(lifetime, ringCap) - min(known.duration, plausibleAge) - elapsed
-        case .confirmedAbsent, .unknown, .unavailable:
-            return min(lifetime, unknownAgeRing) - elapsed
-        }
+        InviteLiveness.remaining(lifetime: lifetime, age: age, sinceReceipt: sinceReceipt)
     }
 
     /// How a ring of `record` ends now, if its call is settled; `nil` while the call is still open.
@@ -145,13 +137,8 @@ package struct RingInputs: Sendable, Equatable {
     }
 }
 
-/// Whether a room is public for ringing (an unknown join rule rings: missing a call is worse than a ring).
-package enum RingJoinRule: Sendable, Equatable {
-    /// `join_rule: public`.
-    case `public`
-    /// Any other join rule, or none known.
-    case notPublic
-}
+/// Whether a room is public for ringing: the join rule the in-app ring mirror reads too (`InviteJoinRule`).
+package typealias RingJoinRule = InviteJoinRule
 
 /// The push decision for an invite as ringing needs it.
 package enum RingPush: Sendable, Equatable {
