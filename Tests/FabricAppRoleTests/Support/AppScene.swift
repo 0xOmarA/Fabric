@@ -80,10 +80,12 @@ final class AppScene {
     /// on the clocks of `time` with the backoff jitter `syncJitter` of its sync and intent engines (the system's clocks
     /// and random jitter unless a test drives a delay, such as sync's backoff or a send's retries, on a test clock, where
     /// fixed jitter makes the delay exact), observing the operating system's events from `systemEvents` (none unless a
-    /// test changes the network path).
+    /// test changes the network path), reading positions for location messages from `location` (none unless a test sends
+    /// one).
     init(
         migrations: DataMigrationSet = .current, presenter: any NotificationPresenter = QuietPresenter(), time: TimeSource = .system,
-        syncJitter: SyncJitter = .random, systemEvents: any SystemEvents = NoSystemEvents()
+        syncJitter: SyncJitter = .random, systemEvents: any SystemEvents = NoSystemEvents(),
+        location: any LocationSource = FixedLocationSource(.refused(.restricted))
     ) throws {
         let root = try TestScratch.newFolder(named: "app-root")
         paths = FabricPaths(root: root, cachesRoot: root.appending(path: "Caches", directoryHint: .isDirectory))
@@ -93,7 +95,7 @@ final class AppScene {
         system = AppSystem(
             paths: paths, namespace: namespace, keychain: keychain, transport: transport, presenter: presenter, platformSignals: LocalOnlySignals(),
             systemEvents: systemEvents, inputIdle: RecentInput(), host: FixedHost(), build: BuildStamp(bytes: [1, 2, 1]), probe: NoHolderProbe(),
-            registration: .skipped, migrations: migrations, time: time, syncJitter: syncJitter)
+            registration: .skipped, migrations: migrations, time: time, syncJitter: syncJitter, location: location)
         parts = InterfaceParts(
             frames: frames, presentation: .offscreen(SurfaceRecorder()), exporter: exports, chooser: ChosenFile(url: exportFile), activator: activations,
             recording: milestones, clock: SystemInstantClock(), locale: Locale(identifier: "en_US_POSIX"), webSessions: browser,

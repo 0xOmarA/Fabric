@@ -87,6 +87,11 @@ nonisolated package struct AccountSurface: Sendable {
     package let identity: AccountIdentity
     /// Settings › Notifications' list of other clients' pushers and the removal of one (PN pusher removal, DC 12.1).
     package let pushers: PusherSettings
+    /// The process's clocks (backbone 3.7): what the window's composers measure keystrokes with and the account's
+    /// typing ledger times pauses on, so a test's manual clock moves them.
+    package let time: TimeSource
+    /// Where a one-off location message reads this Mac's position (`AppSystem.location`).
+    package let location: any LocationSource
 
     /// The account's key.
     package var key: AccountKey {
@@ -175,7 +180,8 @@ nonisolated package struct AccountSurface: Sendable {
                 imagePacks: ImagePackPreferences(readers: readers, commands: commands),
                 ignoredUsers: IgnoredUsersBackend(ownUser: account.userId, readers: readers, commands: commands),
                 packEditor: ImagePackEditorBackend(device: device, readers: readers, commands: commands, coordinator: process.runtime.coordinator),
-                identity: AccountIdentity(owner: owner, commands: commands), pushers: PusherSettings(directory: directory, commands: commands)))
+                identity: AccountIdentity(owner: owner, commands: commands), pushers: PusherSettings(directory: directory, commands: commands),
+                time: environment.time, location: process.system.location))
     }
 
     /// The account's stored server facts, read from the store the last owner wrote so the first media request already
