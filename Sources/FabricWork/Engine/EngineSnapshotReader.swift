@@ -7,10 +7,12 @@ enum EngineSnapshotReader {
     /// Live rows in start order (`StartOrdering`), dependencies, watches, and the stored state of waited-for
     /// intents that are not live. The rows are put in start order where they were read, and the live identifiers are
     /// collected only when a handle waits: a reconcile runs after every batch of commits, and with thousands of live
-    /// intents each extra copy of the rows was a block of hundreds of kilobytes (backbone 9.1).
-    static func read(waitingFor waited: Set<IntentID>, kinds: IntentKindRegistry, in snapshot: borrowing ReadTransaction)
-        throws(StoreFailure) -> EngineSnapshot
-    {
+    /// intents each extra copy of the rows was a block of hundreds of kilobytes (backbone 9.1). The snapshot counts in
+    /// `census` for as long as it lives (`SnapshotHolding`).
+    static func read(
+        waitingFor waited: Set<IntentID>, kinds: IntentKindRegistry, in snapshot: borrowing ReadTransaction,
+        census: ResourceCensus
+    ) throws(StoreFailure) -> EngineSnapshot {
         var headers = try snapshot.query(IntentHeaderQuery.live, NoBindings())
         try StartOrdering.apply(to: &headers, kinds: kinds, in: snapshot)
         let notLive = waited.isEmpty ? waited : waited.subtracting(headers.lazy.map(\.id))
@@ -27,7 +29,8 @@ enum EngineSnapshotReader {
         let watches = try snapshot.query(WatchAllQuery.all, NoBindings())
         return EngineSnapshot(
             headers: headers, dependencies: dependencies, watches: watches,
-            settledWaits: Dictionary(settled, uniquingKeysWith: { first, _ in first }), statementSteps: snapshot.statementSteps)
+            settledWaits: Dictionary(settled, uniquingKeysWith: { first, _ in first }), statementSteps: snapshot.statementSteps,
+            holding: SnapshotHolding(rows: headers.count, census: census))
     }
 
     /// The intents whose watches the changes can satisfy: same input kind at a covering scope (the account

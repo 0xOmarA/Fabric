@@ -274,6 +274,27 @@ struct EngineSnapshot: Sendable {
     let settledWaits: [IntentID: SettledWait]
     /// The SQLite steps the snapshot's statements ran (`EngineLoopStatistics.snapshotSteps`).
     let statementSteps: Int64
+    /// The snapshot's count in the engine's census, released when the last copy of the snapshot goes.
+    let holding: SnapshotHolding
+}
+
+/// One scheduling snapshot as the engine's census counts it (backbone 6.4, 9.1): one live `work.engineSnapshots` and its
+/// live rows in `work.engineSnapshotRows` (a count of rows, not bytes), from the read that made it until its last copy
+/// goes. A reconcile holds one snapshot and drops it before the next, so the rows meter peaks at one snapshot's rows
+/// and both read zero between reconciles; a snapshot kept past its reconcile, or a second copy of the rows kept with
+/// it, shows as an exact count instead of a footprint reading.
+final class SnapshotHolding: Sendable {
+    /// The snapshot's place in `work.engineSnapshots`.
+    private let live: LiveToken
+    /// The snapshot's rows in `work.engineSnapshotRows`.
+    private let rows: HeldAmount
+
+    /// Counts one snapshot of `count` live rows in `census` until this holding goes.
+    init(rows count: Int, census: ResourceCensus) {
+        live = census.counter(CensusName("work.engineSnapshots")).token()
+        rows = HeldAmount(in: census.heldBytes(CensusName("work.engineSnapshotRows")))
+        rows.holds(count)
+    }
 }
 
 /// The stored state of a waited-for intent that is not live.

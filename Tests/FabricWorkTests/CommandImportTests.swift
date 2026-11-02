@@ -13,7 +13,7 @@ import Testing
     @Test(arguments: OriginCase.allCases)
     func commandOriginRoundTripsThroughInboxAndImport(_ originCase: OriginCase) async throws {
         // Arrange
-        let fixture = try WorkFixture.fresh()
+        let fixture = try await WorkFixture.fresh()
         let origin = try originCase.origin()
         let submitter = InboxCommandSubmitter(
             inbox: try await fixture.inbox(role: .agent), account: fixture.account, role: .agent,
@@ -25,7 +25,7 @@ import Testing
         let ownerInbox = try await fixture.inbox()
         let importer = CommandImporter(
             inbox: ownerInbox, writer: owner.writer,
-            handlers: try TestRegistry.handlers(kinds: try TestRegistry.kinds(server: FakeServer())), time: .system)
+            handlers: try TestRegistry.handlers(kinds: try TestRegistry.kinds(server: FakeServer())), time: ManualTimeSource().timeSource)
 
         // Act
         let receipt = try await submitter.submit(command)
@@ -44,7 +44,7 @@ import Testing
     /// imports both R rows in their order (BB-A30 unit variant; the two-build system variant runs in W10.3).
     @Test func unknownCommandKindStaysInInboxInOrder() async throws {
         // Arrange
-        let fixture = try WorkFixture.fresh()
+        let fixture = try await WorkFixture.fresh()
         let roomR = try TestRooms.r()
         let roomS = try TestRooms.s()
         let inbox = try await fixture.inbox()
@@ -60,10 +60,10 @@ import Testing
         }
         let owner = try await fixture.owner()
         let kinds = try TestRegistry.kinds(server: FakeServer())
-        let older = CommandImporter(inbox: inbox, writer: owner.writer, handlers: try TestRegistry.handlers(kinds: kinds), time: .system)
+        let older = CommandImporter(inbox: inbox, writer: owner.writer, handlers: try TestRegistry.handlers(kinds: kinds), time: ManualTimeSource().timeSource)
         var newerHandlers = try TestRegistry.handlers(kinds: kinds)
         try newerHandlers.register(FutureHandler(creator: IntentCreator(kinds: kinds)))
-        let newer = CommandImporter(inbox: inbox, writer: owner.writer, handlers: newerHandlers, time: .system)
+        let newer = CommandImporter(inbox: inbox, writer: owner.writer, handlers: newerHandlers, time: ManualTimeSource().timeSource)
 
         // Act
         let olderReport = try await older.importPending()
@@ -90,7 +90,7 @@ import Testing
     /// finds the rows gone prunes the tombstones (BB-A25 with the fake server on a manual clock; attack R1-IC-10).
     @Test func reimportAfterSucceededIntentCreatesNothing() async throws {
         // Arrange
-        let fixture = try WorkFixture.fresh()
+        let fixture = try await WorkFixture.fresh()
         let server = FakeServer()
         let time = ManualTimeSource()
         let inbox = try await fixture.inbox()
@@ -146,18 +146,18 @@ import Testing
         #expect(time.sleeperCount == 0)
     }
 
-    /// With more than a page of commands in the inbox and every delete failing, one call pages past the
-    /// finished rows it cannot delete and imports all of them; a later call finds them already imported and
-    /// creates no second intent; once deletes work again the rows leave the inbox, and the next call prunes
-    /// their tombstones (backbone 4.2 "failed delete").
-    @Test(.timeLimit(.minutes(1)))
-    func failingDeletesArePagedPastWithoutDuplicateIntents() async throws {
+    /// With more than a page of commands in the inbox (a page of two rows here, `ImportPagingTests` pins the
+    /// production page) and every delete failing, one call pages past the finished rows it cannot delete and imports
+    /// all of them; a later call finds them already imported and creates no second intent; once deletes work again
+    /// the rows leave the inbox, and the next call prunes their tombstones (backbone 4.2 "failed delete").
+    @Test func failingDeletesArePagedPastWithoutDuplicateIntents() async throws {
         // Arrange
-        let fixture = try WorkFixture.fresh()
+        let fixture = try await WorkFixture.fresh()
+        let page = try ImportPageSize(2)
         let inbox = try await fixture.inbox()
         let submitter = InboxCommandSubmitter(
             inbox: inbox, account: fixture.account, role: .app, signals: SilentSignals(), localImports: ImportTrigger())
-        let commands = try (0...ImportPageSize.standard.rows).map { index in
+        let commands = try (0...page.rows).map { index in
             try Command(CreateRoomCommand(key: "room-\(index)"), lane: .independent, origin: .ui)
         }
         for command in commands {
@@ -167,7 +167,8 @@ import Testing
         let failing = FailingDeleteInbox(inbox, deletes: .fail)
         let importer = CommandImporter(
             inbox: failing, writer: owner.writer,
-            handlers: try TestRegistry.handlers(kinds: try TestRegistry.kinds(server: FakeServer())), time: .system)
+            handlers: try TestRegistry.handlers(kinds: try TestRegistry.kinds(server: FakeServer())),
+            time: ManualTimeSource().timeSource, pageSize: page)
         let ids = commands.map(\.id)
 
         // Act
@@ -182,7 +183,7 @@ import Testing
         let intents = try await owner.allIntents().map(\.id)
 
         // Assert
-        #expect(commands.count == 257)
+        #expect(commands.count == 3)
         #expect(first.imported == ids)
         #expect(first.alreadyImported.isEmpty)
         #expect(second.imported.isEmpty)
@@ -203,16 +204,17 @@ import Testing
     /// A full page of rows this build leaves in the inbox (a newer build's kind in room R) does not hide later
     /// rows: the older build pages past them and imports the send in room S, while the send in room R behind
     /// them keeps waiting in its lane; the first build that knows the kind imports room R in order (backbone
-    /// 4.2, DC 5.6: an unknown kind holds only its own lane).
+    /// 4.2, DC 5.6: an unknown kind holds only its own lane). The page holds two rows here.
     @Test func fullPageOfWaitingRowsDoesNotHideLaterLanes() async throws {
         // Arrange
-        let fixture = try WorkFixture.fresh()
+        let fixture = try await WorkFixture.fresh()
+        let page = try ImportPageSize(2)
         let roomR = try TestRooms.r()
         let roomS = try TestRooms.s()
         let inbox = try await fixture.inbox()
         let submitter = InboxCommandSubmitter(
             inbox: inbox, account: fixture.account, role: .app, signals: SilentSignals(), localImports: ImportTrigger())
-        let futures = try (1...ImportPageSize.standard.rows).map { index in
+        let futures = try (1...page.rows).map { index in
             try Command(FutureCommand(room: roomR, body: "future \(index)"), lane: .serial(.room(roomR)), origin: .ui)
         }
         let sendR = try Command(
@@ -225,10 +227,13 @@ import Testing
         }
         let owner = try await fixture.owner()
         let kinds = try TestRegistry.kinds(server: FakeServer())
-        let older = CommandImporter(inbox: inbox, writer: owner.writer, handlers: try TestRegistry.handlers(kinds: kinds), time: .system)
+        let older = CommandImporter(
+            inbox: inbox, writer: owner.writer, handlers: try TestRegistry.handlers(kinds: kinds),
+            time: ManualTimeSource().timeSource, pageSize: page)
         var newerHandlers = try TestRegistry.handlers(kinds: kinds)
         try newerHandlers.register(FutureHandler(creator: IntentCreator(kinds: kinds)))
-        let newer = CommandImporter(inbox: inbox, writer: owner.writer, handlers: newerHandlers, time: .system)
+        let newer = CommandImporter(
+            inbox: inbox, writer: owner.writer, handlers: newerHandlers, time: ManualTimeSource().timeSource, pageSize: page)
 
         // Act
         let olderReport = try await older.importPending()
@@ -239,6 +244,7 @@ import Testing
             .sorted { $0.lane.position < $1.lane.position }
 
         // Assert
+        #expect(futures.count == page.rows)
         #expect(olderReport.imported == [sendS.id])
         #expect(olderReport.waiting == futures.map(\.id) + [sendR.id])
         #expect(intentsAfterOlder == [IntentID(sendS.id)])
@@ -248,16 +254,17 @@ import Testing
         #expect(try await readableRows(inbox).isEmpty)
     }
 
-    /// Another process submits a command while the importer pages through a full page of imported rows: the
-    /// page's last row stays in the inbox until the next page is read, so the new row is appended after it and
-    /// the same call imports it (a reused `seq` before the cursor would be skipped).
+    /// Another process submits a command while the importer pages through a full page of imported rows (two rows
+    /// here): the page's last row stays in the inbox until the next page is read, so the new row is appended after it
+    /// and the same call imports it (a reused `seq` before the cursor would be skipped).
     @Test func commandSubmittedBetweenPagesIsImportedByTheSameCall() async throws {
         // Arrange
-        let fixture = try WorkFixture.fresh()
+        let fixture = try await WorkFixture.fresh()
+        let page = try ImportPageSize(2)
         let inbox = try await fixture.inbox()
         let submitter = InboxCommandSubmitter(
             inbox: inbox, account: fixture.account, role: .app, signals: SilentSignals(), localImports: ImportTrigger())
-        let commands = try (1...ImportPageSize.standard.rows).map { index in
+        let commands = try (1...page.rows).map { index in
             try Command(CreateRoomCommand(key: "room-\(index)"), lane: .independent, origin: .ui)
         }
         for command in commands {
@@ -268,13 +275,14 @@ import Testing
         let owner = try await fixture.owner()
         let importer = CommandImporter(
             inbox: submitting, writer: owner.writer,
-            handlers: try TestRegistry.handlers(kinds: try TestRegistry.kinds(server: FakeServer())), time: .system)
+            handlers: try TestRegistry.handlers(kinds: try TestRegistry.kinds(server: FakeServer())),
+            time: ManualTimeSource().timeSource, pageSize: page)
 
         // Act
         let report = try await importer.importPending()
 
         // Assert
-        let expectedPlacement = InboxAppend.appended(InboxSequence(value: Int64(ImportPageSize.standard.rows + 1)))
+        let expectedPlacement = InboxAppend.appended(InboxSequence(value: Int64(page.rows + 1)))
         #expect(submitting.submissions == [.success(CommandReceipt(id: late.id, placement: expectedPlacement))])
         #expect(report.imported == commands.map(\.id) + [late.id])
         #expect(try await owner.allIntents().count == commands.count + 1)

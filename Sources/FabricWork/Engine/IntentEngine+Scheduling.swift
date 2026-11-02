@@ -14,10 +14,11 @@ extension IntentEngine {
         statistics.reconciled()
         let waited = Set(waiters.keys)
         let kinds = kinds
+        let census = census
         let snapshot: EngineSnapshot
         do {
             snapshot = try await readers.read { snapshot throws(StoreFailure) in
-                try EngineSnapshotReader.read(waitingFor: waited, kinds: kinds, in: snapshot)
+                try EngineSnapshotReader.read(waitingFor: waited, kinds: kinds, in: snapshot, census: census)
             }.value
         } catch {
             Log.intents.error("intent engine could not read the store: \(String(describing: error), privacy: .public)")

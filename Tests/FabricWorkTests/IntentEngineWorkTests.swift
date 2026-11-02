@@ -103,7 +103,7 @@ struct IntentEngineWorkTests {
     /// until the queue is empty.
     @Test func sixtyFourIndependentIntentsAllSucceedThroughTheIndependentSlots() async throws {
         // Arrange
-        let fixture = try WorkFixture.fresh()
+        let fixture = try await WorkFixture.fresh()
         let server = FakeServer()
         let time = ManualTimeSource()
         let harness = try EngineHarness(owner: try await fixture.owner(), server: server, time: time.timeSource)
@@ -130,7 +130,7 @@ struct IntentEngineWorkTests {
     /// no room is created, every creation stays pending with no attempt, and every one of the writer's commits lands.
     @Test func engineCancelledDuringItsSnapshotStartsNoPlanAndAbsorbsNoQueuedEvent() async throws {
         // Arrange
-        let fixture = try WorkFixture.fresh()
+        let fixture = try await WorkFixture.fresh()
         let server = FakeServer()
         let stop = SnapshotStop()
         var kinds = IntentKindRegistry()
@@ -170,6 +170,42 @@ struct IntentEngineWorkTests {
         #expect(effects == Array(repeating: 1, count: 20))
     }
 
+    /// With 200 and then 2,000 room creations waiting for the path, the engine reads five scheduling snapshots (the
+    /// first and one per credential renewal) and holds one at a time: the rows its snapshots hold peak at exactly the
+    /// live rows of one snapshot, and once it is quiescent between reconciles no snapshot and no row is held, at either
+    /// size. A snapshot kept past its reconcile would leave one live with its rows and double the peak; this replaces a
+    /// footprint reading of the same property with exact counts (docs/TESTING.md rule 3).
+    @Test func reconcileHoldsOneSnapshotOfRowsAtTwoHundredAndTwoThousandIntents() async throws {
+        // Arrange
+        var held: [Int: SnapshotCensusReading] = [:]
+        var statistics: [Int: EngineLoopStatistics] = [:]
+        var engines: [Int: SnapshotCensusEngine] = [:]
+        for count in [200, 2_000] {
+            engines[count] = try await SnapshotCensusEngine.make(intents: count)
+        }
+
+        // Act
+        for count in [200, 2_000] {
+            let subject = try #require(engines[count])
+            _ = try await subject.engine.runUntilQuiescent()
+            for _ in 0..<4 {
+                subject.harness.conditions.renewCredentials()
+                await subject.time.settle()
+            }
+            held[count] = SnapshotCensusReading(subject.census.snapshot())
+            statistics[count] = await subject.engine.statistics
+            await subject.engine.stop()
+        }
+
+        // Assert
+        for count in [200, 2_000] {
+            #expect(statistics[count]?.reconciles == 5, "\(count) intents")
+            #expect(statistics[count]?.rowsRead == 5 * count, "\(count) intents")
+            #expect(statistics[count]?.plansStarted == 0, "\(count) intents")
+            #expect(held[count] == SnapshotCensusReading(snapshots: 0, rows: 0, peakRows: count, imbalances: 0), "\(count) intents")
+        }
+    }
+
     /// Inserts `count` independent room creations in one transaction.
     static func insertRoomCreations(_ count: Int, through harness: EngineHarness) async throws {
         let creator = IntentCreator(kinds: harness.kinds)
@@ -179,5 +215,58 @@ struct IntentEngineWorkTests {
                 _ = try creator.insert(intent, in: &txn)
             }
         }
+    }
+}
+
+/// An engine over `count` room creations that wait for the path, counting its scheduling snapshots in a census of its
+/// own.
+struct SnapshotCensusEngine {
+    /// The harness, offline.
+    let harness: EngineHarness
+    /// The test's clocks.
+    let time: ManualTimeSource
+    /// The census the engine's snapshots count in.
+    let census: ResourceCensus
+    /// The engine, not started.
+    let engine: IntentEngine
+
+    /// A fresh owner holding `count` room creations, with the path down.
+    static func make(intents count: Int) async throws -> SnapshotCensusEngine {
+        let time = ManualTimeSource()
+        let census = ResourceCensus(activity: time.activity)
+        let harness = try EngineHarness(
+            owner: try await WorkFixture.fresh().owner(), server: FakeServer(), conditions: TestConditions(path: .unsatisfied),
+            time: time.timeSource)
+        try await IntentEngineWorkTests.insertRoomCreations(count, through: harness)
+        return SnapshotCensusEngine(harness: harness, time: time, census: census, engine: harness.engine(census: census))
+    }
+}
+
+/// What a census says about the engine's scheduling snapshots (`work.engineSnapshots`, `work.engineSnapshotRows`).
+struct SnapshotCensusReading: Equatable {
+    /// Snapshots alive.
+    let snapshots: Int
+    /// Rows held by live snapshots.
+    let rows: Int
+    /// The most rows held at once.
+    let peakRows: Int
+    /// Imbalances of both counts.
+    let imbalances: Int
+
+    /// The values given.
+    init(snapshots: Int, rows: Int, peakRows: Int, imbalances: Int) {
+        self.snapshots = snapshots
+        self.rows = rows
+        self.peakRows = peakRows
+        self.imbalances = imbalances
+    }
+
+    /// The reading of `snapshot`.
+    init(_ snapshot: CensusSnapshot) {
+        let snapshots = CensusName("work.engineSnapshots")
+        let rows = CensusName("work.engineSnapshotRows")
+        self.init(
+            snapshots: snapshot[.live(snapshots)], rows: snapshot[.heldBytes(rows)], peakRows: snapshot.peak(of: rows),
+            imbalances: snapshot[.liveImbalances(snapshots)] + snapshot[.heldImbalances(rows)])
     }
 }
