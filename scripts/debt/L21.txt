@@ -49,7 +49,6 @@ Tests/FabricIntegrationTests/AccountLifecycle/AccountDepartureIntegrationTests.s
 Tests/FabricIntegrationTests/AccountLifecycle/AccountDepartureIntegrationTests.swift:signOutEverywhereRefusesEveryTokenAndEntersTheLogoutJournal  # I-QUIRKS: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/AccountLifecycle/AccountOperationIntegrationTests.swift:crossSigningResetKilledAfterUia401ResumesToCompletion  # I-QUIRKS: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/AccountLifecycle/AccountOperationIntegrationTests.swift:deviceReadShowsTheRenameAndAnUnknownDeviceIsNotFound  # I-QUIRKS: per-test time limit; the watchdog is the hang guard
-Tests/FabricIntegrationTests/AccountLifecycle/AccountOperationIntegrationTests.swift:passwordChangeKeepsOtherSessions  # I-QUIRKS: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/AccountLifecycle/AccountOperationIntegrationTests.swift:passwordResetTokenRequestsAnswerTypedErrorsFromTuwunel  # I-QUIRKS: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/AccountLifecycle/AccountOperationIntegrationTests.swift:profileEditsAndRenameApplyInOrder  # I-QUIRKS: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/AccountLifecycle/AccountOperationIntegrationTests.swift:wrongPasswordRepromptsThenDeviceDeletionIsReadBack  # I-QUIRKS: per-test time limit; the watchdog is the hang guard
@@ -119,7 +118,6 @@ Tests/FabricIntegrationTests/Harness/FootprintChildTests.swift:childReportsTheAl
 Tests/FabricIntegrationTests/Harness/FootprintChildTests.swift:workloadIsMeasuredInAProcessOfItsOwn  # I-HARNESS: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/Harness/ProcessFootprintTests.swift:lifetimeMaximumKeepsAPeakThatWasFreedAgain  # I-HARNESS: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/Harness/ProxyProfileTests.swift:FABRIC_PROXY_PROFILE  # I-HARNESS: proxy profile sweep
-Tests/FabricIntegrationTests/Harness/ProxyProfileTests.swift:profileScopedToFabricLeavesOtherClientsTheServerAsItIs  # I-HARNESS: proxy profile sweep gate
 Tests/FabricIntegrationTests/Harness/ScenarioAuditTests.swift:engineScenarioEndingWithAQueuedRecountLeavesThoseCountsToTheRecount  # I-HARNESS: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/Harness/ScenarioAuditTests.swift:engineScenarioEndingWithDriftedCountsReportsTheProjectionOfThatRoom  # I-HARNESS: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/Harness/SlotReservationTests.swift:callerHoldingASlotGetsASecondWhileAcquireAllWaits  # I-HARNESS: per-test time limit; the watchdog is the hang guard

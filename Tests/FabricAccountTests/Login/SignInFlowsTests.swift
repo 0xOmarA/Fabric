@@ -1,5 +1,4 @@
 import FabricAPI
-import FabricAccount
 import FabricCore
 import FabricJSON
 import FabricTestScratchTesting
@@ -7,6 +6,8 @@ import FabricTestTime
 import Foundation
 import Synchronization
 import Testing
+
+@testable import FabricAccount
 
 /// The sign-in executor over a scripted coordinator and browser (EI 1.9, ES 1.4.3). Weaker oracle: answers are
 /// scripted from the specification; the integration suite runs the same flows against tuwunel.
@@ -605,7 +606,7 @@ struct SignInFlowsTests {
         let flows = await Self.flows(sender: sender, browser: ScriptedBrowser { _, _ in .failure(.presentationUnavailable) })
 
         // Act
-        let signedIn = try await flows.register(username: "bob", password: Passphrase("secret"), on: Self.homeserver, responder: responder)
+        let signedIn = try await flows.register(username: "bob", password: Self.registrationPassword, on: Self.hosts, responder: responder)
 
         // Assert
         let stages = try sender.requests(.register).map { request -> String? in
@@ -647,6 +648,24 @@ struct SignInFlowsTests {
         #expect(missing.requests(.getVersions).map(\.scope) == [.anonymous(try HomeserverURL(validating: "https://example.org:8448"))])
     }
 
+    /// A registration the server refuses with `M_WEAK_PASSWORD`, before or after its UIA stages, ends as its own
+    /// typed failure rather than a generic network refusal, so the form can ask for another password.
+    @Test func serverWeakPasswordRefusalOfARegistrationIsWeakPassword() async throws {
+        // Arrange
+        let sender = ScriptedSender()
+        sender.script(.register, .failure(.rejected(.weakPassword, status: 400)))
+        let flows = await Self.flows(sender: sender, browser: ScriptedBrowser { _, _ in .failure(.presentationUnavailable) })
+        let password = try StrongPassword("Bob-secret-1")
+
+        // Act
+        let failure = await Self.failure { () async throws(SignInFailure) in
+            _ = try await flows.register(username: "bob", password: password, on: Self.hosts, responder: ScriptedResponder(answers: []))
+        }
+
+        // Assert
+        #expect(failure == .weakPassword)
+    }
+
     /// Registration whose terms policy has no version ends with the typed error before anything is asked: no
     /// request carries an `m.login.terms` answer, and no further `/register` is sent.
     @Test func registrationWithInvalidTermsStopsWithAnError() async throws {
@@ -660,7 +679,7 @@ struct SignInFlowsTests {
 
         // Act
         let failure = await Self.failure { () async throws(SignInFailure) in
-            _ = try await flows.register(username: "bob", password: Passphrase("secret"), on: Self.homeserver, responder: responder)
+            _ = try await flows.register(username: "bob", password: Self.registrationPassword, on: Self.hosts, responder: responder)
         }
 
         // Assert
@@ -692,10 +711,10 @@ struct SignInFlowsTests {
 
         // Act
         let signedIn = try await Self.flows(sender: sender, browser: browser).register(
-            username: "bob", password: Passphrase("secret"), on: Self.homeserver, responder: responder)
+            username: "bob", password: Self.registrationPassword, on: Self.hosts, responder: responder)
         let stopped = await Self.failure { () async throws(SignInFailure) in
             _ = try await Self.flows(sender: refusing, browser: browser).register(
-                username: "bob", password: Passphrase("secret"), on: Self.homeserver, responder: responder)
+                username: "bob", password: Self.registrationPassword, on: Self.hosts, responder: responder)
         }
 
         // Assert
@@ -723,11 +742,11 @@ struct SignInFlowsTests {
             .register,
             .value(RegisterResponse(userId: try UserId("@bob:example.org"), accessToken: AccessToken("access-1"), deviceId: try DeviceId("BOBDEVICE"))))
         let number = try PhoneNumber(country: "GB", number: "07700900123")
-        let responder = ScriptedResponder(answers: [.phoneNumber(number), .phoneCode("123456")])
+        let responder = ScriptedResponder(answers: [.phoneNumber(number), .phoneCode(try ValidationCode("123456"))])
         let flows = await Self.flows(sender: sender, browser: ScriptedBrowser { _, _ in .failure(.presentationUnavailable) })
 
         // Act
-        let signedIn = try await flows.register(username: "bob", password: Passphrase("secret"), on: Self.homeserver, responder: responder)
+        let signedIn = try await flows.register(username: "bob", password: Self.registrationPassword, on: Self.hosts, responder: responder)
 
         // Assert
         let tokenRequest = try Self.json(try #require(sender.requests(.requestTokenToRegisterMSISDN).first))
@@ -756,8 +775,9 @@ struct SignInFlowsTests {
         #expect(signedIn.userId == (try UserId("@bob:example.org")))
     }
 
-    /// A wrong code (`success: false` from a server before v1.18, `M_TOKEN_INCORRECT` from a later one) asks for the
-    /// code again with the refusal shown and keeps the session; the right code then completes the stage.
+    /// A wrong code (`success: false` from a server before v1.18, `M_TOKEN_INCORRECT` from a later one) is the typed
+    /// wrong-code outcome of every code submission: it asks for the code again with `M_THREEPID_AUTH_FAILED` attached
+    /// and keeps the session; the right code then completes the stage.
     @Test func registrationPhoneStageWrongCodeAsksAgain() async throws {
         // Arrange
         let sender = ScriptedSender()
@@ -772,17 +792,18 @@ struct SignInFlowsTests {
             .register,
             .value(RegisterResponse(userId: try UserId("@bob:example.org"), accessToken: AccessToken("access-1"), deviceId: try DeviceId("BOBDEVICE"))))
         let responder = ScriptedResponder(answers: [
-            .phoneNumber(try PhoneNumber(country: "GB", number: "07700900123")), .phoneCode("111111"), .phoneCode("222222"), .phoneCode("123456"),
+            .phoneNumber(try PhoneNumber(country: "GB", number: "07700900123")), .phoneCode(try ValidationCode("111111")),
+            .phoneCode(try ValidationCode("222222")), .phoneCode(try ValidationCode("123456")),
         ])
         let flows = await Self.flows(sender: sender, browser: ScriptedBrowser { _, _ in .failure(.presentationUnavailable) })
 
         // Act
-        _ = try await flows.register(username: "bob", password: Passphrase("secret"), on: Self.homeserver, responder: responder)
+        _ = try await flows.register(username: "bob", password: Self.registrationPassword, on: Self.hosts, responder: responder)
 
         // Assert
         let codes = try sender.requests(.submitValidationToken).map { try Self.json($0).decode(String.self, at: "token") }
         #expect(codes == ["111111", "222222", "123456"])
-        #expect(responder.asked.map(\.previousAttempt) == [.none, .none, .rejected(.forbidden), .rejected(incorrect)])
+        #expect(responder.asked.map(\.previousAttempt) == [.none, .none, .rejected(.threepidAuthFailed), .rejected(.threepidAuthFailed)])
         #expect(sender.requests(.requestTokenToRegisterMSISDN).count == 1)
         let lastRegistration = try #require(sender.requests(.register).last)
         let auth = try #require(try Self.json(lastRegistration)["auth"])
@@ -804,12 +825,12 @@ struct SignInFlowsTests {
             .register,
             .value(RegisterResponse(userId: try UserId("@bob:example.org"), accessToken: AccessToken("access-1"), deviceId: try DeviceId("BOBDEVICE"))))
         let responder = ScriptedResponder(answers: [
-            .phoneNumber(try PhoneNumber(country: "GB", number: "07700900123")), .resendPhoneCode, .phoneCode("123456"),
+            .phoneNumber(try PhoneNumber(country: "GB", number: "07700900123")), .resendPhoneCode, .phoneCode(try ValidationCode("123456")),
         ])
         let flows = await Self.flows(sender: sender, browser: ScriptedBrowser { _, _ in .failure(.presentationUnavailable) })
 
         // Act
-        _ = try await flows.register(username: "bob", password: Passphrase("secret"), on: Self.homeserver, responder: responder)
+        _ = try await flows.register(username: "bob", password: Self.registrationPassword, on: Self.hosts, responder: responder)
 
         // Assert
         let requests = try sender.requests(.requestTokenToRegisterMSISDN).map(Self.json)
@@ -838,13 +859,13 @@ struct SignInFlowsTests {
             .value(RegisterResponse(userId: try UserId("@bob:example.org"), accessToken: AccessToken("access-1"), deviceId: try DeviceId("BOBDEVICE"))))
         let responder = ScriptedResponder(answers: [
             .phoneNumber(try PhoneNumber(country: "GB", number: "07700900123")),
-            .phoneNumber(try PhoneNumber(country: "GB", number: "07700900456")), .phoneCode("123456"),
+            .phoneNumber(try PhoneNumber(country: "GB", number: "07700900456")), .phoneCode(try ValidationCode("123456")),
         ])
         let browser = await ScriptedBrowser { _, _ in .success(.dismissed) }
         let flows = await Self.flows(sender: sender, browser: browser)
 
         // Act
-        let signedIn = try await flows.register(username: "bob", password: Passphrase("secret"), on: Self.homeserver, responder: responder)
+        let signedIn = try await flows.register(username: "bob", password: Self.registrationPassword, on: Self.hosts, responder: responder)
 
         // Assert
         let presented = await browser.presented
@@ -856,6 +877,173 @@ struct SignInFlowsTests {
         let last = try Self.json(try #require(sender.requests(.register).last))
         #expect(try last["auth"]?.decode(String.self, at: "type") == "m.login.msisdn")
         #expect(signedIn.userId == (try UserId("@bob:example.org")))
+    }
+
+    /// A `submit_url` that names a host outside the homeserver, its declared identity server and its issuer, plain
+    /// `http` to a homeserver served over `https`, or a malformed one, is never sent a code: the phone stage moves to its
+    /// fallback page at once, without asking for a code, and the registration completes there.
+    @Test(arguments: [
+        "https://id.attacker.example/_matrix/identity/v2/validate/msisdn/submitToken",
+        "http://example.org/_matrix/client/unstable/add_threepid/msisdn/submit_token", "/relative/submit_token",
+    ])
+    func registrationPhoneCodeIsNeverSentOutsideTheServersHosts(submitURL: String) async throws {
+        // Arrange
+        let sender = ScriptedSender()
+        let challenge = UIAChallenge(session: try UIASessionID("uia-phone"), flows: [UIAFlow(stages: [.msisdn])])
+        sender.script(.register, .failure(.interactiveAuthRequired(challenge)))
+        sender.script(.requestTokenToRegisterMSISDN, .value(RequestTokenResponse(sid: "sid-1", submitUrl: submitURL)))
+        sender.script(
+            .register,
+            .value(RegisterResponse(userId: try UserId("@bob:example.org"), accessToken: AccessToken("access-1"), deviceId: try DeviceId("BOBDEVICE"))))
+        let responder = ScriptedResponder(answers: [.phoneNumber(try PhoneNumber(country: "GB", number: "07700900123"))])
+        let browser = await ScriptedBrowser { _, _ in .success(.dismissed) }
+        let flows = await Self.flows(sender: sender, browser: browser)
+
+        // Act
+        let signedIn = try await flows.register(username: "bob", password: Self.registrationPassword, on: Self.hosts, responder: responder)
+
+        // Assert
+        let presented = await browser.presented
+        #expect(presented.map(\.url.absoluteString) == ["https://example.org/_matrix/client/v3/auth/m.login.msisdn/fallback/web?session=uia-phone"])
+        #expect(sender.requests(.submitValidationToken).isEmpty)
+        #expect(responder.asked.map(\.step) == [.collectPhoneNumber])
+        let last = try Self.json(try #require(sender.requests(.register).last))
+        #expect(try last["auth"]?.value() as JSONValue? == ["session": "uia-phone"])
+        #expect(signedIn.userId == (try UserId("@bob:example.org")))
+    }
+
+    /// A `submit_url` on the identity server the homeserver's `.well-known` declares is admitted: the code goes there
+    /// as exactly `{sid, client_secret, token}`, the token as typed with its spaces, without an access token.
+    @Test func registrationPhoneCodeGoesToAnAdmittedHostExactlyAsTyped() async throws {
+        // Arrange
+        let sender = ScriptedSender()
+        let submitURL = "https://id.example.org/_matrix/identity/v2/validate/msisdn/submitToken"
+        let hosts = ValidationHosts(homeserver: Self.homeserver, identityServer: try IdentityServerURL(validating: "https://id.example.org"), issuer: nil)
+        let challenge = UIAChallenge(session: try UIASessionID("uia-phone"), flows: [UIAFlow(stages: [.msisdn])])
+        sender.script(.register, .failure(.interactiveAuthRequired(challenge)))
+        sender.script(.requestTokenToRegisterMSISDN, .value(RequestTokenResponse(sid: "sid-7", submitUrl: submitURL)))
+        sender.script(.submitValidationToken, .value(ValidationTokenResponse(success: true)))
+        sender.script(
+            .register,
+            .value(RegisterResponse(userId: try UserId("@bob:example.org"), accessToken: AccessToken("access-1"), deviceId: try DeviceId("BOBDEVICE"))))
+        let responder = ScriptedResponder(answers: [
+            .phoneNumber(try PhoneNumber(country: "GB", number: "07700900123")), .phoneCode(try ValidationCode(" 12 34 ")),
+        ])
+        let flows = await Self.flows(sender: sender, browser: ScriptedBrowser { _, _ in .failure(.presentationUnavailable) })
+
+        // Act
+        _ = try await flows.register(username: "bob", password: Self.registrationPassword, on: hosts, responder: responder)
+
+        // Assert
+        let secret = try Self.json(try #require(sender.requests(.requestTokenToRegisterMSISDN).first)).decode(String.self, at: "client_secret")
+        let submissions = sender.requests(.submitValidationToken)
+        #expect(submissions.map(\.location) == [.absolute(try EndpointURL(submitURL))])
+        #expect(submissions.map(\.scope) == [.anonymous(Self.homeserver)])
+        let body = try #require(submissions.first?.body)
+        #expect(String(decoding: body, as: UTF8.self) == #"{"sid":"sid-7","client_secret":"\#(secret)","token":" 12 34 "}"#)
+    }
+
+    /// Plain `http` is admitted only to the local insecure homeserver's own host and port: its own address takes the
+    /// code, while the same host on another port and another local host open the fallback page with nothing sent.
+    @Test func registrationPhoneCodeOverPlainHttpGoesOnlyToTheLocalHomeserverItself() async throws {
+        // Arrange
+        let local = try HomeserverURL(validating: "http://127.0.0.1:8008")
+        let hosts = ValidationHosts(homeserver: local, identityServer: nil, issuer: nil)
+        let addresses = [
+            "http://127.0.0.1:8008/_matrix/client/unstable/add_threepid/msisdn/submit_token",
+            "http://127.0.0.1:8009/_matrix/client/unstable/add_threepid/msisdn/submit_token",
+            "http://localhost:8008/_matrix/client/unstable/add_threepid/msisdn/submit_token",
+        ]
+        var senders: [ScriptedSender] = []
+        var browsers: [ScriptedBrowser] = []
+        for address in addresses {
+            let sender = ScriptedSender()
+            let challenge = UIAChallenge(session: try UIASessionID("uia-phone"), flows: [UIAFlow(stages: [.msisdn])])
+            sender.script(.register, .failure(.interactiveAuthRequired(challenge)))
+            sender.script(.requestTokenToRegisterMSISDN, .value(RequestTokenResponse(sid: "sid-1", submitUrl: address)))
+            sender.script(.submitValidationToken, .value(ValidationTokenResponse(success: true)))
+            sender.script(
+                .register,
+                .value(RegisterResponse(userId: try UserId("@bob:localhost"), accessToken: AccessToken("access-1"), deviceId: try DeviceId("BOBDEVICE"))))
+            senders.append(sender)
+            browsers.append(await ScriptedBrowser { _, _ in .success(.dismissed) })
+        }
+
+        // Act
+        for (sender, browser) in zip(senders, browsers) {
+            let responder = ScriptedResponder(answers: [
+                .phoneNumber(try PhoneNumber(country: "GB", number: "07700900123")), .phoneCode(try ValidationCode("123456")),
+            ])
+            _ = try await Self.flows(sender: sender, browser: browser).register(
+                username: "bob", password: Self.registrationPassword, on: hosts, responder: responder)
+        }
+
+        // Assert
+        let sent = senders.map { $0.requests(.submitValidationToken).map(\.location) }
+        #expect(sent == [[.absolute(try EndpointURL(addresses[0]))], [], []])
+        var pages: [[String]] = []
+        for browser in browsers {
+            pages.append(await browser.presented.map(\.url.absoluteString))
+        }
+        let fallback = "http://127.0.0.1:8008/_matrix/client/v3/auth/m.login.msisdn/fallback/web?session=uia-phone"
+        #expect(pages == [[], [fallback], [fallback]])
+    }
+
+    /// The registration's code submission checks the host again immediately before it sends: a validation whose
+    /// `submit_url` the hosts do not admit (one that reached the submission without the token answer's check) sends
+    /// nothing and is the typed `untrustedSubmitURL`, while an admitted one is sent.
+    @Test func registrationCodeSubmissionChecksTheHostAgainBeforeSending() async throws {
+        // Arrange
+        let sender = ScriptedSender()
+        sender.script(.submitValidationToken, .value(ValidationTokenResponse(success: true)))
+        let tokens = RegistrationPhoneTokens(sender: sender, hosts: Self.hosts, options: SendOptions(trace: .random()))
+        let outside = try EndpointURL("https://id.attacker.example/submit")
+        let inside = try EndpointURL("https://example.org/submit")
+        let code = try ValidationCode("123456")
+
+        // Act
+        let refused = try await tokens.submitCode(code, for: ThreePidValidation(sid: "sid-1", clientSecret: "secret", submitURL: outside))
+        let refusedRequests = sender.requests(.submitValidationToken).count
+        let accepted = try await tokens.submitCode(code, for: ThreePidValidation(sid: "sid-1", clientSecret: "secret", submitURL: inside))
+
+        // Assert
+        #expect(refused == .untrustedSubmitURL(outside))
+        #expect(refusedRequests == 0)
+        #expect(accepted == .validated)
+        #expect(sender.requests(.submitValidationToken).map(\.location) == [.absolute(inside)])
+    }
+
+    /// The guest upgrade has no phone token request of its own: its phone stage opens the fallback page at once,
+    /// asks for no number and posts no code anywhere, so no host ever receives one from it.
+    @Test func guestUpgradePhoneStageOpensTheFallbackPageAndPostsNoCode() async throws {
+        // Arrange
+        let sender = ScriptedSender()
+        sender.script(
+            .register,
+            .failure(.interactiveAuthRequired(UIAChallenge(session: try UIASessionID("uia-guest"), flows: [UIAFlow(stages: [.msisdn])]))))
+        sender.script(
+            .register,
+            .value(RegisterResponse(userId: try UserId("@guest1:example.org"), accessToken: AccessToken("access-1"), deviceId: try DeviceId("GUESTDEV"))))
+        let responder = ScriptedResponder(answers: [])
+        let browser = await ScriptedBrowser { _, _ in .success(.dismissed) }
+        let flows = await Self.flows(sender: sender, browser: browser)
+
+        // Act
+        let answer = await flows.upgradeGuest(
+            token: AccessToken("guest-token"), user: try UserId("@guest1:example.org"), device: try DeviceId("GUESTDEV"),
+            password: Passphrase("Guest-secret-1"), on: Self.homeserver, responder: responder)
+
+        // Assert
+        let presented = await browser.presented
+        #expect(presented.map(\.url.absoluteString) == ["https://example.org/_matrix/client/v3/auth/m.login.msisdn/fallback/web?session=uia-guest"])
+        #expect(responder.asked.isEmpty)
+        #expect(sender.requests(.requestTokenToRegisterMSISDN).isEmpty)
+        #expect(sender.requests(.submitValidationToken).isEmpty)
+        guard case .answered(let session) = answer else {
+            Issue.record("the upgrade did not complete through the fallback page: \(answer)")
+            return
+        }
+        #expect(session.userId == (try UserId("@guest1:example.org")))
     }
 
     /// Generating a login token has no phone token request of its own, so its phone stage opens the fallback page at
@@ -948,6 +1136,11 @@ struct SignInFlowsTests {
 
     /// The homeserver of the tests.
     private static let homeserver = try! HomeserverURL(validating: "https://example.org")
+    /// The hosts a validation code may go to on `homeserver`, which declares no identity server and delegates to no
+    /// authorisation server: `example.org` alone.
+    private static let hosts = ValidationHosts(homeserver: homeserver, identityServer: nil, issuer: nil)
+    /// A password the strength rule accepts, which every registration scenario registers with.
+    private static let registrationPassword = try! StrongPassword("Bob-secret-1")
 
     /// Authorisation server metadata with registration and the device grant.
     private static func metadata() throws -> AuthServerMetadata {
