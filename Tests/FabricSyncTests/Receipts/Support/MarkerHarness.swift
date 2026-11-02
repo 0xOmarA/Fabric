@@ -3,6 +3,7 @@ import FabricCore
 import FabricJSON
 import FabricStore
 import FabricSync
+import FabricTestTime
 import FabricWork
 import Foundation
 import Synchronization
@@ -10,6 +11,11 @@ import Synchronization
 /// The owner-side pieces that carry an own marker from a command to the server: the inbox and submitter, the
 /// importer with the marker handlers, and the intent engine with `sync.publishMarker` sending through a
 /// scripted server (backbone 4.2 to 4.4, DC 11.5).
+///
+/// Every clock of the importer and of the engines is the one manual time source `time`, which only a test moves, so
+/// no retry or backoff ever waits in real time. `publish()` runs an engine until everything it set in motion waits
+/// (`IntentEngine.runUntilQuiescent()`) and stops it: the requests and rows a test then reads are the engine's final
+/// word, with no polling and no deadline.
 struct MarkerHarness {
     /// The store with the counts registered.
     let fixture: UnreadFixture
@@ -21,6 +27,8 @@ struct MarkerHarness {
     let submitter: InboxCommandSubmitter
     /// Imports them as the owner does.
     let importer: CommandImporter
+    /// The clocks of the importer and of every engine the harness runs.
+    let time: ManualTimeSource
 
     /// A harness over a fresh store whose rooms `room` and `others` are joined, its markers published or held as
     /// `publication` says.
@@ -38,8 +46,9 @@ struct MarkerHarness {
             fixture.schema.store.paths, profile: ConnectionProfile(.app), sealing: fixture.schema.keys, modules: .inbox)
         let submitter = InboxCommandSubmitter(
             inbox: inbox, account: fixture.schema.store.account, role: .app, signals: NoSignals(), localImports: ImportTrigger())
-        let importer = CommandImporter(inbox: inbox, writer: fixture.writer, handlers: handlers, time: .system)
-        return MarkerHarness(fixture: fixture, server: server, kinds: kinds, submitter: submitter, importer: importer)
+        let time = ManualTimeSource()
+        let importer = CommandImporter(inbox: inbox, writer: fixture.writer, handlers: handlers, time: time.timeSource)
+        return MarkerHarness(fixture: fixture, server: server, kinds: kinds, submitter: submitter, importer: importer, time: time)
     }
 
     /// Submits a command and imports it.
@@ -56,16 +65,30 @@ struct MarkerHarness {
         return IntentID(command.id)
     }
 
-    /// Runs the intent engine until `intent` settles or parks, then stops it; waits on the engine's handle, not on
-    /// time.
+    /// Runs an intent engine until everything it set in motion waits, then stops it, and returns the outcome of
+    /// `intent`: the outcome it settled with, or `engineStopped` when it still waited (a retry timer, a held request).
+    /// The watch is registered before the engine starts, so the outcome never races the engine.
     func run(_ intent: IntentID) async throws -> IntentOutcome {
-        let engine = IntentEngine(
-            writer: fixture.writer, readers: fixture.readers, feed: fixture.feed, kinds: kinds, conditions: AlwaysOnline(), time: .system, jitter: .none)
-        let task = Task { try await engine.run() }
-        let outcome = await engine.handle(for: intent).outcome()
-        task.cancel()
-        _ = await task.result
-        return outcome
+        let engine = engine()
+        let watch = await engine.watch(intent)
+        _ = try await engine.runUntilQuiescent()
+        await engine.stop()
+        return await watch.outcome()
+    }
+
+    /// Runs an intent engine until everything it set in motion waits (`IntentEngine.runUntilQuiescent()`), then stops
+    /// it: every marker intent that could be published has been, and its rows are final until the next command.
+    func publish() async throws {
+        let engine = engine()
+        _ = try await engine.runUntilQuiescent()
+        await engine.stop()
+    }
+
+    /// A new intent engine over the store on the harness's clock.
+    private func engine() -> IntentEngine {
+        IntentEngine(
+            writer: fixture.writer, readers: fixture.readers, feed: fixture.feed, kinds: kinds, conditions: AlwaysOnline(), time: time.timeSource,
+            jitter: .none)
     }
 
     /// The room's stored `m.fully_read` marker events (zero or one).
@@ -73,33 +96,10 @@ struct MarkerHarness {
         try await fixture.read { txn throws(StoreFailure) in try txn.query(FullyReadProbe.ofRoom, room.rawValue).map(\.event) }
     }
 
-    /// Runs the intent engine until `condition` holds, then stops it.
-    func runEngine(until description: String, _ condition: @Sendable () async throws -> Bool) async throws {
-        let engine = IntentEngine(
-            writer: fixture.writer, readers: fixture.readers, feed: fixture.feed, kinds: kinds, conditions: AlwaysOnline(), time: .system, jitter: .none)
-        let task = Task { try await engine.run() }
-        defer { task.cancel() }
-        let deadline = ContinuousClock.now + .seconds(20)
-        while try await !condition() {
-            guard ContinuousClock.now < deadline else {
-                throw MarkerHarnessError.timedOut(description)
-            }
-            try await Task.sleep(for: .milliseconds(10))
-        }
-        task.cancel()
-        _ = await task.result
-    }
-
     /// Every live or terminal `sync.publishMarker` intent, with its state.
     func markerIntents() async throws -> [IntentState] {
         try await fixture.read { txn throws(StoreFailure) in try txn.query(MarkerIntentsProbe.all, NoBindings()).map(\.state) }
     }
-}
-
-/// Why the harness gave up.
-enum MarkerHarnessError: Error {
-    /// A condition never held.
-    case timedOut(String)
 }
 
 /// A homeserver that answers marker requests from a script and records every request it received.

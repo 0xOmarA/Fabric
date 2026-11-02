@@ -3,6 +3,7 @@ import FabricCore
 import FabricStore
 import FabricSync
 import FabricTestScratchTesting
+import FabricTestTime
 import FabricWork
 import Testing
 
@@ -120,6 +121,120 @@ struct OwnEphemeralTests {
 
         // Assert
         #expect(throws: expected) { try result.get() }
+    }
+
+    /// Three typing states queued for one room before the owner ran (typing, stopped, typing) coalesce into one intent
+    /// that sends one request, the latest: `typing: true` with the 10 s server timeout, and leaves no row.
+    @Test func threeQueuedTypingStatesOfOneRoomSendOneRequestWithTheLatest() async throws {
+        // Arrange
+        let harness = try await EphemeralHarness.make(room: Self.room)
+        try await harness.submitThenImport([
+            SetTypingCommand(room: Self.room, typing: .typing), SetTypingCommand(room: Self.room, typing: .stopped),
+            SetTypingCommand(room: Self.room, typing: .typing),
+        ])
+        let queued = try await harness.intents()
+
+        // Act
+        try await harness.publish()
+        let left = try await harness.intents()
+
+        // Assert
+        #expect(queued == [.pending])
+        #expect(harness.server.typing == [ServedTyping(room: Self.room, typing: true, timeout: 10_000)])
+        #expect(left.isEmpty)
+    }
+
+    /// A start and its stop queued together send only the stop, without a timeout, and leave no row.
+    @Test func queuedStartThenStopSendsOnlyTheStopWithoutATimeout() async throws {
+        // Arrange
+        let harness = try await EphemeralHarness.make(room: Self.room)
+        try await harness.submitThenImport([SetTypingCommand(room: Self.room, typing: .typing), SetTypingCommand(room: Self.room, typing: .stopped)])
+        let queued = try await harness.intents()
+
+        // Act
+        try await harness.publish()
+        let left = try await harness.intents()
+
+        // Assert
+        #expect(queued == [.pending])
+        #expect(harness.server.typing == [ServedTyping(room: Self.room, typing: false, timeout: nil)])
+        #expect(left.isEmpty)
+    }
+
+    /// The user stops while the start is at the server: the stop joins the one live intent, which sends it right after
+    /// the start's response, so the room never keeps showing a typer who stopped. The engine is quiescent only once the
+    /// start is held, so the stop is imported while the start is in flight.
+    @Test func stopImportedWhileTheStartIsHeldIsSentRightAfterIt() async throws {
+        // Arrange
+        let harness = try await EphemeralHarness.make(room: Self.room)
+        harness.server.holdFirstTyping()
+        try await harness.submitThenImport([SetTypingCommand(room: Self.room, typing: .typing)])
+        let engine = try await harness.startEngine()
+        let heldBeforeTheStop = harness.server.holding
+        let sentBeforeTheStop = harness.server.typing
+
+        // Act
+        try await harness.submitThenImport([SetTypingCommand(room: Self.room, typing: .stopped)])
+        await harness.time.settle()
+        let liveWhileHeld = try await harness.intents()
+        harness.server.release()
+        await harness.time.settle()
+        let left = try await harness.intents()
+        await engine.stop()
+
+        // Assert
+        #expect(heldBeforeTheStop)
+        #expect(sentBeforeTheStop == [ServedTyping(room: Self.room, typing: true, timeout: 10_000)])
+        #expect(liveWhileHeld == [.pending])
+        #expect(
+            harness.server.typing == [
+                ServedTyping(room: Self.room, typing: true, timeout: 10_000), ServedTyping(room: Self.room, typing: false, timeout: nil),
+            ])
+        #expect(left.isEmpty)
+    }
+
+    /// A typing request the server refuses for good (the user left the room) is dropped: no failed row stays behind to
+    /// wait for a Retry nobody is shown, and the next state queues a new intent that is sent.
+    @Test func typingRefusedForGoodLeavesNoRowAndTheNextStateIsSent() async throws {
+        // Arrange
+        let harness = try await EphemeralHarness.make(room: Self.room)
+        harness.server.refuseNextTyping(.forbidden, status: 403)
+        try await harness.submitThenImport([SetTypingCommand(room: Self.room, typing: .typing)])
+        try await harness.publish()
+        let afterRefusal = try await harness.intents()
+
+        // Act
+        try await harness.submitThenImport([SetTypingCommand(room: Self.room, typing: .stopped)])
+        try await harness.publish()
+        let left = try await harness.intents()
+
+        // Assert
+        #expect(afterRefusal.isEmpty)
+        #expect(harness.server.typing == [ServedTyping(room: Self.room, typing: true, timeout: 10_000), ServedTyping(room: Self.room, typing: false, timeout: nil)])
+        #expect(left.isEmpty)
+        #expect(harness.time.sleeperCount == 0)
+    }
+
+    /// Two presence choices queued together publish one request with the latest, and the snapshot the sync engine
+    /// plans from reads that choice.
+    @Test func twoQueuedPresenceChoicesSendOnlyTheLatest() async throws {
+        // Arrange
+        let harness = try await EphemeralHarness.make(room: Self.room)
+        let before = try await harness.fixture.read { snapshot throws(StoreFailure) in try PresenceOutbox.chosen(in: snapshot) }
+        try await harness.submitThenImport([SetPresenceCommand(presence: .unavailable), SetPresenceCommand(presence: .offline)])
+        let queued = try await harness.intents()
+
+        // Act
+        try await harness.publish()
+        let chosen = try await harness.fixture.read { snapshot throws(StoreFailure) in try PresenceOutbox.chosen(in: snapshot) }
+        let left = try await harness.intents()
+
+        // Assert
+        #expect(before == .online)
+        #expect(queued == [.pending])
+        #expect(harness.server.presence == ["offline"])
+        #expect(chosen == .offline)
+        #expect(left.isEmpty)
     }
 
     /// The joined room of every test.
