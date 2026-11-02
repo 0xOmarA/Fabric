@@ -56,6 +56,8 @@ struct HostController: Sendable {
     let start: @Sendable () -> Void
     /// The accounts `setAccessDemand` names, which an agent host's standing owns on demand (agent access 17.3).
     let demand: HostDemand
+    /// The agent host's standing, whose last plan the `servingPlan` probe reads; absent in an app host.
+    let standing: HostStanding?
 
     /// Handles one line: parses it, carries it out, writes its answer.
     func handle(line: String) async {

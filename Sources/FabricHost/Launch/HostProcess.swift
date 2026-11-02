@@ -76,7 +76,8 @@ enum HostProcess {
         let demand = HostDemand()
         let standing = standing(of: options, environment: environment, demand: demand, output: output)
         let controller = HostController(
-            environment: environment, runtime: runtime, output: output, surface: surface, quit: quit, start: { started.notify() }, demand: demand)
+            environment: environment, runtime: runtime, output: output, surface: surface, quit: quit, start: { started.notify() }, demand: demand,
+            standing: standing)
         let reporter = await HostReporter.open(coordinator: runtime.coordinator, board: environment.runtime.board, output: output)
         output.event(
             "ready",

@@ -24,6 +24,8 @@ internal import FabricSync
 /// | `bootstrapPlan` | `{"states": [code]}`: the bootstrap plan's rows by priority |
 /// | `deviceBootstrap` | `{"items": [{"item", "state"}]}`: EI 1.12's checklist, each item and its state by case name (`pending`, `done`, `declined`) |
 /// | `events` | `{"events": [{"event", "placements", "body"}]}`: for each listed event, how many main-sequence items hold it and EI's decrypted body (`null` when none), without reading the rest of its room |
+/// | `agentOperations` | `{"operations": [{"command", "kind", "tool", "status"}]}`: every live intent of agent-access origin, oldest first, `status` by `KindStatus` case name (`queued`, `running`, `waiting`, `needsUser`, `succeeded`, `failed`, `cancelled`) as the production kind table reads it |
+/// | `arrivalJournal` | `{"epoch", "oldest", "watermark", "rows": [{"seq", "source", "type", "room", "event", "sender", "stateKey", "settles", "flags"}]}`: the arrival journal (`epoch` hex, `null` while it is not written), its settled watermark and every row, `source` by name and `flags` the names of the flags set |
 /// | `guest` | `{"journal", "access", "gateBasis", "carriedFrom", "directHeld", "heldMarkers"}`: the `guest_upgrade` step (`none`, `requested`, `credentialsCommitted`, `answeredOnAnotherDevice`), `credentials.access` and `identity_binding.gate_basis` codes, the retired guest stores `sync.carryHeld` recorded, the `direct_held` rows and the receipt-outbox rows not yet sent (EI 1.36, DC 9.10) |
 enum HostProbes {
     /// The answer of probe `name` with `arguments`, read in `snapshot` of `own`'s account.
@@ -47,6 +49,10 @@ enum HostProbes {
         case .verificationFlows: try verificationFlows(of: own, snapshot)
         case .guest: try guest(snapshot)
         case .storage: try storage(snapshot)
+        case .agentOperations: try agentOperations(snapshot)
+        case .arrivalJournal: try arrivalJournal(snapshot)
+        case .parkedAgentWork, .servingPlan:
+            throw .constraint(ConstraintName(kind: .storeInvariant, detail: "the controller answers this probe"))
         case .devices:
             ["devices": .array(try snapshot.query(DeviceProbe.all, NoBindings()).map { ["user": .string($0.user), "device": .string($0.device)] })]
         case .ownSecrets:

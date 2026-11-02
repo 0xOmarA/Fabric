@@ -93,6 +93,11 @@ package actor ServingStanding {
         return .changed(plan)
     }
 
+    /// The plan reported last, for the agent host's `servingPlan` probe (agent access 17.3).
+    package var lastReported: ReportedPlan {
+        reported
+    }
+
     /// When the next lingering account stops being owned, for the caller's timer.
     package var releaseDeadline: ReleaseDeadline {
         guard let first = lingering.values.min() else {
@@ -193,8 +198,8 @@ private enum StandingKnowledge: Sendable {
     case read(WantedOutcome)
 }
 
-/// The plan last reported.
-private enum ReportedPlan: Sendable {
+/// The plan last reported (the agent host's `servingPlan` probe reads it, agent access 17.3).
+package enum ReportedPlan: Sendable, Hashable {
     /// None yet.
     case none
     /// This one.

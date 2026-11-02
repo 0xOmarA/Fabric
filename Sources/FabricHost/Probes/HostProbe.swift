@@ -46,6 +46,16 @@ enum HostProbe: Sendable {
     case guest
     /// The storage settings the owner imported (DC 16).
     case storage
+    /// The account's live agent-access operations with their registered status (agent access 17.3, 6.3).
+    case agentOperations
+    /// The account's arrival journal: its epoch, settled watermark and rows (agent access 17.3, 8.2).
+    case arrivalJournal
+    /// The account's agent-access operations that wait for the user, each with its attribution (agent access 17.3,
+    /// 4.7); answered by the controller, which reads them through `ParkedAgentWork`.
+    case parkedAgentWork
+    /// The agent host's serving plan, the one `ServingStanding` reported last (agent access 17.3, 2.3); answered by the
+    /// controller, needing no account.
+    case servingPlan
 
     /// The probe of a `probe` line's arguments: `{"probe": name, "room": id}`.
     init(arguments: JSONView) throws(ControlFailure) {
@@ -76,6 +86,10 @@ enum HostProbe: Sendable {
         case "devices": self = .devices
         case "guest": self = .guest
         case "storage": self = .storage
+        case "agentOperations": self = .agentOperations
+        case "arrivalJournal": self = .arrivalJournal
+        case "parkedAgentWork": self = .parkedAgentWork
+        case "servingPlan": self = .servingPlan
         case "events":
             do {
                 self = .events(try arguments.decode([EventId].self, at: "events"))
