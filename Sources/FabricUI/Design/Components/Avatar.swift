@@ -481,6 +481,22 @@ package final class MemberStackView: NSView {
     }
 }
 
+/// Which members a member stack shows (C28, kept from revision 2's composite): the two most recent speakers other than
+/// the user, then the earliest joined members, never the user and never a third.
+nonisolated package enum MemberStackMembers {
+    /// Up to two members, in the order the stack draws them (top leading first).
+    package static func pick<Member: Hashable>(recentSpeakers: [Member], joinedMembers: [Member], ownUser: Member) -> [Member] {
+        var picked: [Member] = []
+        for member in recentSpeakers + joinedMembers where member != ownUser && !picked.contains(member) {
+            picked.append(member)
+            if picked.count == 2 {
+                break
+            }
+        }
+        return picked
+    }
+}
+
 /// The count tile of compact rows (C28): a rounded square of the row's avatar size in `listTile` with its 1 pt edge,
 /// holding the number of other joined members in 11 pt Semibold tabular `listText`, "9+" above nine.
 package final class CountTileView: NSView {

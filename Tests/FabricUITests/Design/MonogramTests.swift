@@ -1,4 +1,7 @@
 import AppKit
+import FabricAPI
+import FabricCore
+import FabricMedia
 import FabricPresentation
 import FabricUI
 import Foundation
@@ -157,5 +160,86 @@ struct SplitMix {
         let alphabet = Array("abcdefghijklmnopqrstuvwxyz0123456789")
         let length = 3 + Int(next() % 10)
         return String((0..<length).map { _ in alphabet[Int(next() % UInt64(alphabet.count))] })
+    }
+}
+
+/// The initials and member rules C28 keeps from revision 2, and the avatar image request (CR-W14-9).
+@Suite
+struct AvatarRuleTests {
+    /// CJK names keep their initials whatever the user's locale: in Chinese, Japanese and Korean locales, as in
+    /// English, a Chinese name gives its family name, a Korean name its given name, a spaced Japanese name its family
+    /// name, an unspaced Japanese name its first letter and a spaced kana name the first letter of each word.
+    @Test func monogramInitialsOfCJKNamesHoldInCJKLocales() {
+        // Arrange
+        let locales = ["zh_Hans_CN", "zh_Hant_TW", "ja_JP", "ko_KR"].map { Locale(identifier: $0) }
+        let cases: [(String, MonogramFace)] = [
+            ("王 小明", .initials("王")), ("김 민준", .initials("민준")), ("남궁민수", .initials("민수")), ("山田 太郎", .initials("山田")),
+            ("山田太郎", .initials("山")), ("やまだ たろう", .initials("やた")),
+        ]
+
+        // Act
+        let results = locales.map { locale in cases.map { MonogramInitials.person(name: $0.0, userID: "@x:example.org", side: 36, locale: locale) } }
+
+        // Assert
+        for (locale, faces) in zip(locales, results) {
+            #expect(faces == cases.map(\.1), "\(locale.identifier): \(faces)")
+        }
+    }
+
+    /// Initials are uppercased in the user's locale: a bare user ID's dotless i becomes a dotted capital in Turkish.
+    @Test func monogramInitialsUppercaseInTheUsersLocale() {
+        // Arrange
+        let turkish = Locale(identifier: "tr_TR")
+
+        // Act
+        let initials = MonogramInitials.person(name: "@ilker:example.org", userID: "@ilker:example.org", side: 36, locale: turkish)
+
+        // Assert
+        #expect(initials == .initials("İ"))
+    }
+
+    /// The member stack shows the two most recent speakers other than the user, topped up from the earliest joined
+    /// members, never the user and never more than two; the second avatar lies over the first's bottom trailing corner,
+    /// each at 0.67 of the side.
+    @Test @MainActor func memberStackPicksRecentSpeakers() {
+        // Arrange
+        let me = "@me:x", alice = "@alice:x", bob = "@bob:x", sam = "@sam:x", priya = "@priya:x"
+
+        // Act
+        let two = MemberStackMembers.pick(recentSpeakers: [me, alice, alice, bob, sam], joinedMembers: [priya], ownUser: me)
+        let topUp = MemberStackMembers.pick(recentSpeakers: [me, sam], joinedMembers: [me, sam, priya, bob], ownUser: me)
+        let alone = MemberStackMembers.pick(recentSpeakers: [], joinedMembers: [me, alice], ownUser: me)
+        let stack = MemberStackView(side: 36, surface: .card, first: .personMonogram(userID: alice, name: "Alice"), second: .personMonogram(userID: bob, name: "Bob"))
+
+        // Assert
+        #expect(two == [alice, bob])
+        #expect(topUp == [sam, priya])
+        #expect(alone == [alice])
+        #expect(stack.first.side == 24 && stack.second.side == 24)
+        #expect(stack.first.frame.minX == 0 && stack.first.frame.maxY == 36 && stack.second.frame.maxX == 36 && stack.second.frame.minY == 0)
+    }
+
+    /// Avatars of 16 pt and smaller request the 32 px crop at 1x, up to 40 pt the 96 px crop, and from 48 pt the
+    /// 320 x 240 scaled thumbnail, centre-cropped to a square (ES 1.2.6, CR-W14-9).
+    @Test func largeAvatarsRequestTheScaledThumbnail() throws {
+        // Arrange
+        let uri = try MxcUri("mxc://example.org/avatar")
+        let sides: [CGFloat] = [16, 20, 24, 28, 32, 40, 48, 72, 96]
+
+        // Act
+        let buckets = try sides.map { side -> ThumbnailBucket? in
+            let request = try AvatarImageRequest.request(for: uri, diameter: side, backingScale: 2)
+            guard case .serverThumbnail(let bucket, _) = request.key.variant else {
+                return nil
+            }
+            return bucket
+        }
+        let oneX = AvatarImageRequest.bucket(diameter: 16, backingScale: 1)
+        let crop = AvatarImageRequest.centreSquare(of: CGSize(width: 320, height: 240))
+
+        // Assert
+        #expect(buckets == [.crop32, .crop96, .crop96, .crop96, .crop96, .crop96, .scale320x240, .scale320x240, .scale320x240])
+        #expect(oneX == .crop32)
+        #expect(crop == CGRect(x: 40, y: 0, width: 240, height: 240))
     }
 }

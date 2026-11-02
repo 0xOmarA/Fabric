@@ -268,6 +268,101 @@ struct ComponentTests {
         #expect(glyph.map { FabricColor.components(of: $0, in: .light) } == meta)
     }
 
+    /// The new-messages capsule holds its words and arrow inside the glass with the same padding on both sides, for one
+    /// and for twelve messages and right to left: nothing reaches the rim.
+    @Test func newMessagesCapsuleKeepsItsContentInsideEvenPadding() {
+        // Arrange
+        let capsules = [NewMessagesCapsule(count: 1), NewMessagesCapsule(count: 12), NewMessagesCapsule(count: 12)]
+        capsules[2].contentView?.userInterfaceLayoutDirection = .rightToLeft
+
+        // Act
+        for capsule in capsules {
+            capsule.layoutSubtreeIfNeeded()
+        }
+
+        // Assert
+        for (index, capsule) in capsules.enumerated() {
+            let ink = capsule.title.frame.insetBy(dx: TextFieldPadding.horizontal, dy: 0).union(capsule.arrow.frame)
+            let leading = ink.minX - capsule.bounds.minX, trailing = capsule.bounds.maxX - ink.maxX
+            #expect(capsule.title.frame.width >= capsule.title.fittingSize.width, "\(index)")
+            #expect(abs(leading - trailing) <= 1 && min(leading, trailing) >= NewMessagesCapsule.padding - 0.5, "\(index): \(leading) \(trailing)")
+            #expect(capsule.title.frame.intersection(capsule.arrow.frame).isEmpty, "\(index)")
+            #expect(capsule.button.frame == capsule.bounds, "\(index)")
+            #expect(capsule.frame.height == 28, "\(index)")
+        }
+        #expect(capsules[1].arrow.frame.minX > capsules[1].title.frame.maxX)
+        #expect(capsules[2].arrow.frame.maxX < capsules[2].title.frame.minX)
+    }
+
+    /// The capsule's arrow is 2.8's 12 pt semibold `arrow.down` beside the 13 pt semibold `jumpPill` label (C62), drawn
+    /// at its image size and tinted as the words.
+    @Test func newMessagesArrowMatchesItsWords() throws {
+        // Arrange
+        let capsule = NewMessagesCapsule(count: 12)
+
+        // Act
+        capsule.layoutSubtreeIfNeeded()
+        let image = try #require(capsule.arrow.image)
+        let font = try #require(capsule.title.font)
+
+        // Assert
+        #expect(font.pointSize == 13 && font == FabricFont.font(.jumpPill))
+        #expect(NewMessagesCapsule.arrowSymbol == SymbolUse(.arrowDown, 12, .semibold))
+        #expect(capsule.arrow.frame.size == image.size)
+        #expect(capsule.arrow.contentTintColor == capsule.title.textColor)
+    }
+
+    /// The process's shared source is the system source over `NSWorkspace.shared`: it reads the Mac's settings and
+    /// refuses injected values, which only a fixed source takes.
+    @Test func sharedDisplayOptionsFollowTheSystem() {
+        // Arrange
+        let shared = DisplayOptionsSource.shared
+
+        // Act
+        let reading = shared.options
+        shared.set(DisplayOptions(transparency: .reduced, contrast: .increased, motion: .reduced, differentiation: .withoutColour))
+
+        // Assert
+        #expect(reading == DisplayOptions.reading(NSWorkspace.shared))
+        #expect(shared.options == reading)
+    }
+
+    /// Renders draw label roles on glass at full opacity (DESIGN.md 5.4): the new-messages capsule's words, in
+    /// `glassLabel` (#DCDCDC at the role's alpha offscreen), draw white in dark, while the live label keeps the role.
+    @Test func glassLabelsDrawOpaqueInRenders() throws {
+        // Arrange
+        let backdrop = SurfaceHost(colour: SRGBValue(hex: 0x000000), size: CGSize(width: 200, height: 60))
+        let capsule = NewMessagesCapsule(count: 12)
+        capsule.frame.origin = CGPoint(x: 10, y: 16)
+        backdrop.addSubview(capsule)
+        let window = NSWindow(contentRect: backdrop.frame, styleMask: [.borderless], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        window.appearance = DesignAppearance.dark.appearance
+        window.contentView = backdrop
+        window.layoutIfNeeded()
+        backdrop.layoutSubtreeIfNeeded()
+        let liveColour = capsule.title.textColor
+
+        // Act
+        let grid = try PixelGrid(GalleryRenderer.bitmap(of: backdrop))
+        let title = capsule.convert(capsule.title.frame, to: backdrop)
+        var brightest = SRGBValue(red: 0, green: 0, blue: 0)
+        for y in stride(from: backdrop.bounds.height - title.maxY, to: backdrop.bounds.height - title.minY, by: 0.5) {
+            for x in stride(from: title.minX, to: title.maxX, by: 0.5) {
+                let colour = grid.colour(atPoint: CGPoint(x: x, y: y))
+                if colour.relativeLuminance > brightest.relativeLuminance {
+                    brightest = colour
+                }
+            }
+        }
+        window.contentView = nil
+        window.close()
+
+        // Assert
+        #expect(liveColour == FabricColor.color(.glassLabel))
+        #expect(min(brightest.red, brightest.green, brightest.blue) >= 0.98, "\(String(brightest.hex, radix: 16))")
+    }
+
     /// The foreground colour of the first run of `text`.
     static func foreground(of text: NSAttributedString) -> NSColor? {
         (try? AttributedString(text, including: \.appKit))?.runs.first?.appKit.foregroundColor
