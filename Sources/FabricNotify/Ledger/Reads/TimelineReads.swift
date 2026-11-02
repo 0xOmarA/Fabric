@@ -248,7 +248,7 @@ enum MainGapsQuery: StoreQuery {
     /// One gap.
     typealias Row = MainGap
 
-    /// The SQL; `timeline_gap` holds a handful of rows per room and is not a large table.
+    /// The SQL; it seeks `timeline_gap_sequence`, so it reads the sequence's own gaps and never a row per stored room.
     var sql: StaticString {
         """
         SELECT g.gap_id, ti.order_key, g.fill, ti.inserted_commit, g.created_commit FROM timeline_gap AS g JOIN timeline_item AS ti ON ti.gap_id = g.gap_id

@@ -38,12 +38,18 @@ struct RoomCounter: Sendable {
             room: room, roomId: roomId, account: account, own: walk.own, presence: try RoomMetaStore.presence(of: room, in: store),
             facts: facts, plaintext: plaintext, in: store)
         let gaps = try walk.main.map { sequence throws(StoreFailure) in try store.query(SequenceGapsQuery.all, sequence) } ?? []
-        let floor: ServerCountHint? =
-            switch try RoomEncryptionStore.encryption(of: room, in: store) {
-            case .unencrypted: try store.query(UnreadServerHintQuery.ofRoom, room).first?.floor
-            case .unknown, .encrypted: nil
-            }
-        return RoomCounter(room: room, walk: walk, rules: rules, gaps: gaps, bootstrap: bootstrap, floor: floor)
+        return RoomCounter(room: room, walk: walk, rules: rules, gaps: gaps, bootstrap: bootstrap, floor: try floor(of: room, in: store))
+    }
+
+    /// The server's counts of `room` when they may floor its main scope: the room is confirmed unencrypted and the
+    /// server sent them (U1, Law 17).
+    static func floor<Store: UnreadReading & ~Copyable>(of room: RoomNid, in store: borrowing Store) throws(StoreFailure)
+        -> ServerCountHint?
+    {
+        switch try RoomEncryptionStore.encryption(of: room, in: store) {
+        case .unencrypted: try store.query(UnreadServerHintQuery.ofRoom, room).first?.floor
+        case .unknown, .encrypted: nil
+        }
     }
 
     /// The row of `scope`, counted from primary data.
@@ -64,7 +70,8 @@ struct RoomCounter: Sendable {
             return .continue
         }
         var flags = Set<CertaintyFlag>()
-        if !gapsAfter(end.position).isEmpty {
+        let gapsAfterPosition = gapsAfter(end.position)
+        if !gapsAfterPosition.isEmpty {
             flags.insert(.gap)
         }
         if tally.undecryptable > 0 {
@@ -79,10 +86,10 @@ struct RoomCounter: Sendable {
                 tally = tally.floored(by: floor)
             }
         }
-        return UnreadRow(scope: .timeline(scope), tally: tally, flags: flags, markedUnread: marked)
+        return UnreadRow(scope: .timeline(scope), tally: tally, flags: flags, markedUnread: marked, firstGap: gapsAfterPosition.first)
     }
 
-    /// The gaps of main after `position`.
+    /// The gaps of main after `position`, oldest first.
     func gapsAfter(_ position: ReadPositionResult) -> [GapID] {
         switch position {
         case .beforeEverything: gaps.map(\.gap)
@@ -99,12 +106,13 @@ enum CapState: Sendable, Equatable {
     case overCap
 }
 
-/// The total row of a room: the sum of its timeline rows, with every uncertainty any of them has (U3).
+/// The total row of a room: the sum of its timeline rows, with every uncertainty any of them has (U3); it keeps no
+/// gap of its own, since nothing adds to it but its timeline rows.
 enum RoomTotal {
     /// The total of `rows`, which hold the main row and every thread row of a room.
     static func row(of rows: [UnreadRow], marked: MarkedUnread) -> UnreadRow {
         let tally = rows.reduce(ScopeTally.zero) { $0.adding($1.tally) }
         let flags = rows.reduce(into: Set<CertaintyFlag>()) { $0.formUnion($1.flags) }
-        return UnreadRow(scope: .roomTotal, tally: tally, flags: flags, markedUnread: marked)
+        return UnreadRow(scope: .roomTotal, tally: tally, flags: flags, markedUnread: marked, firstGap: nil)
     }
 }

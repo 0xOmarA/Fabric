@@ -98,6 +98,28 @@ struct StatementPlanTests {
         #expect(sharingPlans.first?.dropFirst().first?.hasPrefix("SEARCH m USING COVERING INDEX room_member_by_name") == true, "\(sharingPlans)")
     }
 
+    /// Law 11 for the own-join term (DC 11.3, 11.4): every read of the user's own member events, in the term's fallback
+    /// and in the adjacent and batch-start lookups, seeks `event_member_key`, and none walks the timeline sequence by its
+    /// primary key to skip a sort, which read every item of the room's history in each recount.
+    @Test func ownMemberReadsSeekTheOwnMemberIndex() throws {
+        // Arrange
+        let sources = try SourceStatements.shared.get()
+        let probe = try StatementPlanProbe(
+            at: try TestScratch.newFolder(named: "sync").appending(path: "plans.sqlite"), creating: sources.definitions.map(\.sql))
+        defer { probe.close() }
+        let own = sources.statements.filter { $0.file.contains("Unread/") && $0.sql.contains("e.type = 'm.room.member' AND e.state_key = ?2") }
+
+        // Act
+        let plans = try own.map { try probe.plan($0.sql).details }
+
+        // Assert
+        #expect(plans.count == 4, "\(plans)")
+        for plan in plans {
+            #expect(plan.contains { $0.hasPrefix("SEARCH e USING INDEX event_member_key (room_nid=? AND state_key=?)") }, "\(plan)")
+            #expect(!plan.contains { $0.hasPrefix("SEARCH ti USING PRIMARY KEY") || $0.hasPrefix("SCAN") }, "\(plan)")
+        }
+    }
+
     /// Law 11 for a room repair's relations tail (DC 6.9): the stray delete and the reads of the room's annotated
     /// targets, thread roots and aggregated targets seek `event_relation_room` or `reaction_aggregate_room`, as do
     /// the audit's read of the room's stored aggregates and the whole-room clear, so none of them reads another

@@ -45,7 +45,7 @@ struct AcceptedInviteTokenMigrationTests {
         }.value
 
         // Assert
-        #expect(try RawStore.integer("SELECT version FROM schema_module WHERE module = 'sync'", on: target.store) == 5)
+        #expect(try RawStore.integer("SELECT version FROM schema_module WHERE module = 'sync'", on: target.store) == SyncModule.currentVersion.value)
         #expect(beta == ["tok-join", "tok-left"])
         #expect(alpha.isEmpty)
     }

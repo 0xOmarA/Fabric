@@ -6,6 +6,18 @@ import Foundation
 
 /// Reads `FixtureContent`'s samples back through this build's readers, as lines that compare as text.
 enum FixtureSamples {
+    /// The lines the fixture of `module` at `version` must read back after migrating to head: `expected(_:)`, but
+    /// `sync-v5`'s `!alpha` lists the counts of its counted timeline (`FixtureContent.countedFixtures`).
+    static func expected(_ module: SchemaModuleID, _ version: SchemaVersion) -> [String] {
+        guard module == .sync, version == .fifth else {
+            return expected(module)
+        }
+        return expected(module).map { line in
+            line == "list !alpha:fixture.example rooms Alpha empty healthy 2/1/0 bits 0 no"
+                ? "list !alpha:fixture.example rooms Alpha empty healthy 1/1/0 bits 1 no" : line
+        }
+    }
+
     /// The lines every fixture of `module` must read back after migrating to head.
     static func expected(_ module: SchemaModuleID) -> [String] {
         switch module {
