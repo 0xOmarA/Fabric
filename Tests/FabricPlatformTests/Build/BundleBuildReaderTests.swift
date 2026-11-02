@@ -109,9 +109,10 @@ struct BundleBuildReaderTests {
         let clock = time.clock(of: .continuous)
         let bundle = try BuildFixture.bundle(build: BuildFixture.first)
         let reader = BundleBuildReader(bundle: try #require(Bundle(url: bundle)))
+        let watch = reader.diskChanges(time: time.timeSource)
         let pair = TrackedStream<DiskBuildChange>.makeStream()
         let forwarding = Task {
-            for await change in reader.diskChanges(time: time.timeSource) {
+            for await change in watch {
                 pair.continuation.yield(change)
             }
             pair.continuation.finish()
