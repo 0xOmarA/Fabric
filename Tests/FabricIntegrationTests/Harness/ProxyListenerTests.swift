@@ -236,19 +236,23 @@ struct ProxyListenerTests {
         }
     }
 
-    /// A request naming another authority than the listener's own address, as the probes some local processes send
-    /// every new loopback port (`GET /` for `localhost:<port>`), is answered 421 before anything counts, logs or
-    /// forwards it: the listener's counters, log and open count and the upstream's log show only the test's request.
+    /// A request naming another authority than the listener's own address, without Fetch metadata, as the probes some
+    /// local processes send every new loopback port (`GET /` for `localhost:<port>`), is answered 421 before anything
+    /// counts, logs or forwards it and counted apart as a stray: the listener's counters, log and open count and the
+    /// upstream's log show only the test's request. The probe asks for a path of its own, so a real probe of `GET /`
+    /// arriving meanwhile cannot change its count.
     @Test func listenerAnswersARequestForAnotherAuthorityWithoutCountingLoggingOrForwardingIt() async throws {
         try await ListenerFixture.with(clock: .virtual) { fixture in
             // Arrange
             let port = try #require(fixture.proxy.url.port)
 
             // Act
-            let stray = await StrayRequest.send(path: "/", authority: "localhost:\(port)", to: fixture.proxy.url)
+            let stray = await StrayRequest.send(
+                path: ListenerFixture.namedProbePath, authority: "localhost:\(port)", to: fixture.proxy.url)
             let own = try await fixture.client.send(ListenerFixture.versions)
             let settled = try await fixture.proxy.awaitParked(.everyOpenRequest)
             let counters = try await fixture.proxy.counters()
+            let strays = try await fixture.proxy.strays()
             let log = try await fixture.proxy.log()
 
             // Assert
@@ -256,13 +260,14 @@ struct ProxyListenerTests {
             #expect(own.status == 200)
             #expect(settled.inFlight == 0)
             #expect(counters.requests == ["GET \(ListenerFixture.versionsPath)": 1])
+            #expect(strays["GET \(ListenerFixture.namedProbePath)"] == 1)
             #expect(log.map(\.path) == [ListenerFixture.versionsPath])
             #expect(fixture.upstream.requests.map(\.path) == [ListenerFixture.versionsPath])
         }
     }
 
-    /// The canned upstream answers a request naming another authority than its own address 421 without logging or
-    /// routing it, so its log holds only what the proxy forwarded.
+    /// The canned upstream answers a request naming another authority than its own address, without Fetch metadata,
+    /// 421 and lists it apart without logging or routing it, so its log holds only what the proxy forwarded.
     @Test func cannedUpstreamAnswersARequestForAnotherAuthorityWithoutLoggingIt() async throws {
         // Arrange
         let upstream = try await CannedUpstream.start(routes: [ListenerFixture.versionsRoute])
@@ -273,12 +278,111 @@ struct ProxyListenerTests {
             path: ListenerFixture.versionsPath, authority: "localhost:\(port)", to: upstream.url)
         let own = try await HarnessHTTP(baseURL: upstream.url).send(ListenerFixture.versions)
         let logged = upstream.requests
+        let strays = upstream.strays
         upstream.stop()
 
         // Assert
         #expect(stray == .answered(status: 421))
         #expect(own.status == 200)
         #expect(logged.map(\.path) == [ListenerFixture.versionsPath])
+        #expect(strays.filter { $0.hasSuffix(ListenerFixture.versionsPath) } == ["GET \(ListenerFixture.versionsPath)"])
+    }
+
+    /// A probe from Node's `fetch` (as one reached a test's listener: `User-Agent: node`, `Sec-Fetch-Mode: cors`) is a
+    /// stray even when it names the listener's own address: it is answered 421 and counted apart, while the listener's
+    /// counters, log and open count and the upstream's log show only the test's request. The probe asks for a path of
+    /// its own, so a real probe of `GET /` arriving meanwhile cannot change its count.
+    @Test func listenerAnswersAFetchProbeOfItsOwnAddressWithoutCountingLoggingOrForwardingIt() async throws {
+        try await ListenerFixture.with(clock: .virtual) { fixture in
+            // Arrange
+            let port = try #require(fixture.proxy.url.port)
+
+            // Act
+            let stray = await StrayRequest.send(
+                path: ListenerFixture.probePath, authority: "127.0.0.1:\(port)", headers: StrayRequest.nodeFetch, to: fixture.proxy.url)
+            let own = try await fixture.client.send(ListenerFixture.versions)
+            let settled = try await fixture.proxy.awaitParked(.everyOpenRequest)
+            let counters = try await fixture.proxy.counters()
+            let strays = try await fixture.proxy.strays()
+            let log = try await fixture.proxy.log()
+
+            // Assert
+            #expect(stray == .answered(status: 421))
+            #expect(own.status == 200)
+            #expect(settled.inFlight == 0)
+            #expect(counters.requests == ["GET \(ListenerFixture.versionsPath)": 1])
+            #expect(strays["GET \(ListenerFixture.probePath)"] == 1)
+            #expect(log.map(\.path) == [ListenerFixture.versionsPath])
+            #expect(fixture.upstream.requests.map(\.path) == [ListenerFixture.versionsPath])
+        }
+    }
+
+    /// The canned upstream answers a probe of its own address from Node's `fetch` 421 and lists it apart, without
+    /// logging or routing it.
+    @Test func cannedUpstreamAnswersAFetchProbeOfItsOwnAddressWithoutLoggingIt() async throws {
+        // Arrange
+        let upstream = try await CannedUpstream.start(routes: [ListenerFixture.versionsRoute])
+        let port = try #require(upstream.url.port)
+
+        // Act
+        let stray = await StrayRequest.send(
+            path: ListenerFixture.probePath, authority: "127.0.0.1:\(port)", headers: StrayRequest.nodeFetch, to: upstream.url)
+        let own = try await HarnessHTTP(baseURL: upstream.url).send(ListenerFixture.versions)
+        let logged = upstream.requests
+        let strays = upstream.strays
+        upstream.stop()
+
+        // Assert
+        #expect(stray == .answered(status: 421))
+        #expect(own.status == 200)
+        #expect(logged.map(\.path) == [ListenerFixture.versionsPath])
+        #expect(strays.filter { $0.hasSuffix(ListenerFixture.probePath) } == ["GET \(ListenerFixture.probePath)"])
+    }
+
+    /// A counter reset clears what the test's requests counted and leaves the stray count, so a test that resets
+    /// between its steps still sees every stray its listener refused.
+    @Test func strayCountSurvivesACounterReset() async throws {
+        try await ListenerFixture.with(clock: .virtual) { fixture in
+            // Arrange
+            let port = try #require(fixture.proxy.url.port)
+            let stray = await StrayRequest.send(
+                path: ListenerFixture.namedProbePath, authority: "localhost:\(port)", to: fixture.proxy.url)
+            _ = try await fixture.client.send(ListenerFixture.versions)
+            _ = try await fixture.proxy.awaitParked(.everyOpenRequest)
+            let before = try await fixture.proxy.strays()
+
+            // Act
+            try await fixture.proxy.resetCounters()
+            let counters = try await fixture.proxy.counters()
+            let after = try await fixture.proxy.strays()
+
+            // Assert
+            #expect(stray == .answered(status: 421))
+            #expect(before["GET \(ListenerFixture.namedProbePath)"] == 1)
+            #expect(counters.requests.isEmpty)
+            #expect(after["GET \(ListenerFixture.namedProbePath)"] == 1)
+        }
+    }
+
+    /// A listener that forwards long polls to a shared server refuses its counters but still answers its stray count,
+    /// which no other tenant's activity can change.
+    @Test func listenerWhoseCountersAreRefusedStillAnswersItsStrayCount() async throws {
+        let reason = "its stray count is answered while its counters are refused, which is under test"
+        try await ListenerFixture.with(clock: .virtual, longPoll: .realLongPoll(reason: reason)) { fixture in
+            // Arrange
+            let port = try #require(fixture.proxy.url.port)
+            let stray = await StrayRequest.send(
+                path: ListenerFixture.namedProbePath, authority: "localhost:\(port)", to: fixture.proxy.url)
+
+            // Act
+            let counted = await CountsOutcome.of(fixture.proxy)
+            let strays = try await fixture.proxy.strays()
+
+            // Assert
+            #expect(stray == .answered(status: 421))
+            #expect(counted == .refused(.syncCountsRefused))
+            #expect(strays["GET \(ListenerFixture.namedProbePath)"] == 1)
+        }
     }
 
     /// Two tenants of one farm server each open their listener before registering a user: each registration is
@@ -412,6 +516,10 @@ struct ListenerFixture: Sendable {
     static let versionsRoute = CannedRoute(method: .get, path: versionsPath, response: .json(["versions": ["v1.11"]]))
     /// The request for it.
     static let versions = RawAdminRequest(method: .get, path: versionsPath)
+    /// The path the self-tests' stray probes from Node's `fetch` ask for, which no real probe does.
+    static let probePath = "/fetch-probe-of-a-self-test"
+    /// The path the self-tests' stray probes naming another authority ask for, which no real probe does.
+    static let namedProbePath = "/named-probe-of-a-self-test"
 
     /// The upstream.
     let upstream: CannedUpstream
@@ -420,12 +528,15 @@ struct ListenerFixture: Sendable {
     /// A client of the listener.
     let client: HarnessHTTP
 
-    /// Runs `body` with an upstream and a listener on `clock`, and stops both afterwards.
-    static func with(clock: ProxyClock, body: (ListenerFixture) async throws -> Void) async throws {
+    /// Runs `body` with an upstream and a listener on `clock` whose long polls end as `longPoll` says, and stops both
+    /// afterwards.
+    static func with(
+        clock: ProxyClock, longPoll: LongPollMode = .upstream, body: (ListenerFixture) async throws -> Void
+    ) async throws {
         let upstream = try await CannedUpstream.start(routes: [versionsRoute])
         let proxy: FaultProxy
         do {
-            proxy = try await ProxyHost.shared().open(upstream: upstream.url, clock: clock)
+            proxy = try await ProxyHost.shared().open(upstream: upstream.url, clock: clock, longPoll: longPoll)
         } catch {
             upstream.stop()
             throw error

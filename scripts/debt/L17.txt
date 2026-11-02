@@ -226,20 +226,12 @@ Tests/FabricRuntimeTests/Runtime/E2EEPruneJobTests.swift:clock-construction#1  #
 Tests/FabricRuntimeTests/Runtime/HeldVerificationsTests.swift:clock-now#1  # U-RT-UNIT: real clock read
 Tests/FabricRuntimeTests/Runtime/HeldVerificationsTests.swift:system-time#1  # U-RT-UNIT: TimeSource.system
 Tests/FabricRuntimeTests/Runtime/ReceiptGateTests.swift:clock-now#1  # U-RT-UNIT: real clock read
-Tests/FabricSearchTests/Support/SearchChild.swift:clock-now#1  # U-SEARCH-STORE: real clock read
-Tests/FabricSearchTests/Support/SearchChild.swift:clock-now#2  # U-SEARCH-STORE: real clock read
-Tests/FabricSearchTests/Support/SearchChild.swift:task-sleep#1  # U-SEARCH-STORE: Task.sleep
 Tests/FabricSearchTests/Support/SearchStore.swift:clock-now#1  # U-SEARCH-STORE: real clock read
 Tests/FabricStoreTests/ChangeFeedTests.swift:system-time#1  # U-SEARCH-STORE: TimeSource.system
 Tests/FabricStoreTests/Support/StoreFixture.swift:clock-now#1  # U-SEARCH-STORE: real clock read
-Tests/FabricSyncTests/MigrationResumeTests.swift:system-time#1  # CR-JOBS: TimeSource.system
 Tests/FabricSyncTests/Pagination/Support/ScriptedHomeserver.swift:clock-now#1  # U-SYNC-ENGINE: real clock read
 Tests/FabricSyncTests/RoomListRekeyMigrationTests.swift:system-time#1  # P-STORE-COUNTS: TimeSource.system
 Tests/FabricSyncTests/Support/SchemaFixture.swift:clock-now#1  # P-STORE-COUNTS: real clock read
-Tests/FabricSyncTests/Support/SyncChild.swift:clock-now#1  # CR-JOBS: real clock read
-Tests/FabricSyncTests/Support/SyncChild.swift:clock-now#2  # CR-JOBS: real clock read
-Tests/FabricSyncTests/Support/SyncChild.swift:system-time#1  # CR-JOBS: TimeSource.system
-Tests/FabricSyncTests/Support/SyncChild.swift:task-sleep#1  # CR-JOBS: Task.sleep
 Tests/FabricSystemTests/AgentRole/AgentBundleGuiTests.swift:clock-construction#1  # S-REAL-PROCESS: real clock constructed
 Tests/FabricSystemTests/AgentRole/AgentBundleGuiTests.swift:clock-now#1  # S-REAL-PROCESS: real clock read
 Tests/FabricSystemTests/AgentRole/AgentBundleGuiTests.swift:clock-now#2  # S-REAL-PROCESS: real clock read

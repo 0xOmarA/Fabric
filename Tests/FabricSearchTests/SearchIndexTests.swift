@@ -63,6 +63,20 @@ struct SearchIndexTests {
         await store.close()
     }
 
+    /// DC 14.4: the back-fill's chunk is 200 documents in production, and a chunk composed smaller than one document
+    /// takes one, so every chunk of a drain makes progress.
+    @Test func theBackFillChunkIsTwoHundredDocumentsAndNeverFewerThanOne() {
+        // Arrange
+        let requested = [0, -5, 1, 20]
+
+        // Act
+        let chunks = requested.map { SearchIndexChunk(documents: $0).documents }
+
+        // Assert
+        #expect(SearchIndexChunk.standard.documents == 200)
+        #expect(chunks == [1, 1, 1, 20])
+    }
+
     /// An edit replaces the original's indexed text (DC 14.2, SEARCH-04): after the edit only the new words find
     /// the original, under the original's event ID and document key, and the edit event itself is never a hit.
     @Test func editReplacesTheOriginalsTextAndKeepsItsKey() async throws {
