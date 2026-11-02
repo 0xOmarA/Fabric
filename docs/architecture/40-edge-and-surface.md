@@ -4603,10 +4603,12 @@ from one stream, answered on arrival so a write answers the parked `/sync` it
 concerns. Where tuwunel and the spec differ the model follows tuwunel (room
 version 12, `transaction_id` to every device of the sender, a room joined
 since the last `/sync` given only the events since, every `/sync` window
-at most a room's last ten events, `limited` with the state a skipped gap
-changed, a state read by a user who is neither a member nor, in a `shared`
-room, a former member 404 for a piece of state and 403 for the whole, an
-invite's stripped state tuwunel's list (create, join rules, canonical
+at most a room's last ten events (a left room's ending at the leave),
+`limited` with the state a skipped gap changed, state read by a member and
+by whom the room's history visibility admits (anyone in a `world_readable`
+room, an invitee in an `invited` one, a former member in a `shared` one,
+nobody else in a `joined` one), by anyone else 404 for a piece of state and
+403 for the whole, an invite's stripped state tuwunel's list (create, join rules, canonical
 alias, name, avatar, the inviter's membership, encryption and topic, as far as
 the room has them, and the invite), a join of a room the server does not hold
 500 `M_UNKNOWN` as tuwunel answers when it has no server to join through, a
