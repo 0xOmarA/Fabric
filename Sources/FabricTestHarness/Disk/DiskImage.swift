@@ -8,7 +8,7 @@ internal import Synchronization
 /// already committed (BB-A10), the composer must keep its text when the inbox cannot write (C54). The image
 /// is 64 MB by default, mounted `-nobrowse` so Finder never shows it, and `detach` unmounts it by force.
 ///
-/// Each size is formatted once per test process (`DiskImageTemplates`) and every image is a `clonefile(2)` copy of that
+/// Each size is formatted once per machine (`DiskImageTemplates`) and every image is a `clonefile(2)` copy of that
 /// template, so an image costs one `hdiutil` run to attach and one to detach. Formatting is the slowest step:
 /// `hdiutil create` never returned in less than a second (1.02 s, or 2.04 s, whatever the size or layout), and
 /// `diskutil image create blank`, which the templates use, took 0.46 to 0.99 s. Attaching and detaching took 0.2 to
@@ -34,7 +34,7 @@ package struct DiskImage: Sendable {
         mountPoint.appending(path: ".ballast", directoryHint: .notDirectory)
     }
 
-    /// Creates a `size`-byte APFS image under `directory`, a clone of the process's formatted template of that size,
+    /// Creates a `size`-byte APFS image under `directory`, a clone of the machine's formatted template of that size,
     /// and mounts it there.
     package static func create(in directory: URL, size: Int = defaultSize) throws(HarnessFailure) -> DiskImage {
         let image = directory.appending(path: "volume.dmg", directoryHint: .notDirectory)
@@ -119,38 +119,77 @@ package struct DiskImage: Sendable {
     }
 }
 
-/// The formatted, never attached APFS images of this test process, one per size, which `DiskImage.create` clones.
+/// The formatted, never attached APFS images of this machine, one per size, which `DiskImage.create` clones.
 ///
-/// The first request of a size formats it with `diskutil image create blank` (a raw image holding one APFS volume, which
-/// `hdiutil` attaches) in a folder of this process below the run folder; the lock is held meanwhile, so
-/// concurrent requests of a size wait for that one format instead of formatting again. A failed format is not
-/// remembered, so the next request tries again. The folder goes with the run folder.
+/// The first request of a size on this machine formats it with `diskutil image create blank` (a raw image holding one
+/// APFS volume, which `hdiutil` attaches) into the machine's cache (`HarnessEnvironment.cacheDirectory`,
+/// `disk-images/<digest>-<megabytes>m.dmg`), where the digest names the format's arguments and the macOS version, so
+/// every later run only clones it. The image is formatted under a name of its own and published by renaming it into
+/// place, so a reader never sees half an image; two processes that format at once both end with the published one
+/// (the second discards its own). Within a process the lock is held meanwhile, so concurrent requests of a size wait
+/// for that one format instead of formatting again; a failed format is not remembered, so the next request tries
+/// again. A published image is never attached or written again.
 enum DiskImageTemplates {
     /// The template of each size, in megabytes.
     private static let templates = Mutex<[Int: URL]>([:])
 
-    /// The template of `megabytes`, formatted now when this process has none yet.
+    /// The template of `megabytes`, formatted now when this machine has none yet.
     static func template(megabytes: Int) throws(HarnessFailure) -> URL {
         try templates.withLock { templates throws(HarnessFailure) -> URL in
             if let existing = templates[megabytes] {
                 return existing
             }
-            let folder = try HarnessEnvironment.current.runDirectory().appending(
-                path: "disk-templates-\(ProcessInfo.processInfo.processIdentifier)", directoryHint: .isDirectory)
-            do {
-                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            } catch {
-                /* FileManager throws Cocoa errors; their text is the reason. */
-                throw .fileSystem(operation: "create disk template folder", path: folder.path(), reason: "\(error)")
-            }
-            let template = folder.appending(path: "\(megabytes)m.dmg", directoryHint: .notDirectory)
-            try? FileManager.default.removeItem(at: template)
-            let bytes = megabytes << 20
-            try DiskImage.run(
-                "/usr/sbin/diskutil",
-                ["image", "create", "blank", "--fs", "APFS", "--size", "\(bytes)", "--volumeName", "FabricDisk", template.path()])
+            let template = try published(megabytes: megabytes, in: HarnessEnvironment.current.cacheDirectory, format: formatWithDiskutil)
             templates[megabytes] = template
             return template
         }
+    }
+
+    /// The published template of `megabytes` in the cache folder `cache`, formatted by `format` (which writes an image of
+    /// the options it is given to the file it is given) and published now when there is none.
+    static func published(
+        megabytes: Int, in cache: URL, format: (_ options: [String], _ file: URL) throws(HarnessFailure) -> Void
+    ) throws(HarnessFailure) -> URL {
+        let folder = cache.appending(path: "disk-images", directoryHint: .isDirectory)
+        do {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        } catch {
+            /* FileManager throws Cocoa errors; their text is the reason. */
+            throw .fileSystem(operation: "create disk template folder", path: folder.path(), reason: "\(error)")
+        }
+        let options = formatOptions(bytes: megabytes << 20)
+        let digest = MachineCache.digest(of: options + [ProcessInfo.processInfo.operatingSystemVersionString])
+        let template = folder.appending(path: "\(digest)-\(megabytes)m.dmg", directoryHint: .notDirectory)
+        if FileManager.default.fileExists(atPath: template.path(percentEncoded: false)) {
+            return template
+        }
+        let partial = folder.appending(
+            path: ".partial-\(UUID().uuidString.lowercased())-\(megabytes)m.dmg", directoryHint: .notDirectory)
+        do throws(HarnessFailure) {
+            try format(options, partial)
+        } catch {
+            try? FileManager.default.removeItem(at: partial)
+            throw error
+        }
+        do {
+            try FileManager.default.moveItem(at: partial, to: template)
+        } catch {
+            /* Another process published the template first: keep that one. */
+            try? FileManager.default.removeItem(at: partial)
+            guard FileManager.default.fileExists(atPath: template.path(percentEncoded: false)) else {
+                throw .fileSystem(operation: "publish the disk template", path: template.path(), reason: "\(error)")
+            }
+        }
+        return template
+    }
+
+    /// Formats `file` as a raw image of `options` with `diskutil image create blank`.
+    static func formatWithDiskutil(options: [String], file: URL) throws(HarnessFailure) {
+        try DiskImage.run("/usr/sbin/diskutil", ["image", "create", "blank"] + options + [file.path()])
+    }
+
+    /// The options of `diskutil image create blank` for a template of `bytes`: one APFS volume named `FabricDisk`.
+    private static func formatOptions(bytes: Int) -> [String] {
+        ["--fs", "APFS", "--size", "\(bytes)", "--volumeName", "FabricDisk"]
     }
 }

@@ -4458,13 +4458,19 @@ outcome depends on how long a run took. `media_rc_create_*` is per user and stay
 
 Lifecycle: `HarnessPool` caps concurrent exclusive instances (`TuwunelInstance.start`) at `FABRIC_MAX_SERVERS`
 (default 8); farm servers take no slot. Per (server name, admin room) a template database is created once
-per run and each server starts from an APFS clone (`clonefile(2)`, one call
-for the whole folder, no process spawned; CR-W13-22). The template server registers the operator account first
+per machine and tuwunel binary and each server starts from an APFS clone (`clonefile(2)`, one call
+for the whole folder, no process spawned; CR-W13-22). Templates live in the machine's cache
+(`HarnessEnvironment.cacheDirectory`: `.tools/cache`, or `FABRIC_CACHE_DIR`) as
+`server-templates/<key>-<digest>/`, the digest naming the tuwunel binary (device, inode, size and modification
+time) and the template's recipe (the building server's configuration, the operator's credentials, the manifest's
+fields), so a new binary or recipe builds new templates and no run pays a build another run already paid
+(CR-W13-67). The template server registers the operator account first
 (`@operator:<server>`), so it is the admin and, with the admin room, a member of it, and no test's user is ever a
-server's first user; its credentials go to `templates/<key>/operator.json`, written last and atomically, so the
-manifest marks a finished template. `TemplateStore` lets one caller per key build in a process and holds an exclusive
-`flock` on `templates/<key>.lock` while it checks and builds, so processes sharing a run folder build once; a folder
-without a manifest (a killed builder's) is removed and built again. `admin()` and `TestTenant.operatorAccount()`
+server's first user; its credentials go to `operator.json` in the template's folder, written last and atomically, so
+the manifest marks a finished template. `TemplateStore` lets one caller per key build in a process and holds an
+exclusive `flock` on `server-templates/<key>-<digest>.lock` while it checks and builds, so every process on the
+machine builds a template once; a folder without a manifest (a killed builder's) is removed and built again, and a
+finished one is never written again. `admin()` and `TestTenant.operatorAccount()`
 return the manifest's account; a prebuilt database names none (CR-W13-56). The operator is the only account a test holds
 that is an administrator and a member of the admin room, so a test of what needs an administrator (the `admin.yaml` lock, suspend and
 whois, `AccountOperationHarness.with(owner: .serverOperator)`) acts as the operator, and a test that reads what
@@ -4538,9 +4544,10 @@ program never runs), a program blocked before it installs its handlers, a
 stopped program, a peer at its input's end (CR-W13-67). Python
 counterparts run with `TMPDIR` set to their run folder, so a killed one leaves
 its scratch files (nio's stores) there and nowhere else, and with
-`PYTHONPYCACHEPREFIX` set to the run folder's `pycache`, so the run's
-interpreters share one bytecode cache and none writes `__pycache__` into the
-repository (CR-W13-61).
+`PYTHONPYCACHEPREFIX` set to the machine cache's `pycache`, so every run's
+interpreters share one bytecode cache (aiohttp and the proxy compile once per
+machine, not once per run) and none writes `__pycache__` into the repository
+(CR-W13-61, CR-W13-67).
 
 Process I/O is event-driven and has no deadline (CR-W13-22). A process's
 output arrives in its `LineBuffer` as lines the moment it is written: a pipe's
@@ -4878,9 +4885,11 @@ must be equal, and the killed store's successor must find what it expects. The
 child is awaited through its termination handler; nothing polls a marker or a
 deadline.
 `DiskImage` (64 MB APFS image, no root) for disk-full tests: each size is
-formatted once per test process with `diskutil image create blank`
+formatted once per machine with `diskutil image create blank`
 (`DiskImageTemplates`; about half a second, where `hdiutil create` never
-returns in under a second) and every image is a `clonefile(2)` copy of that
+returns in under a second) into the machine cache's `disk-images`, named by a
+digest of the format's options and the macOS version and published by a rename
+(CR-W13-67), and every image is a `clonefile(2)` copy of that
 template, attached and detached with `hdiutil` (a few tenths of a second each,
 more while other processes use the system's disk daemons);
 `FixtureHTTP` (Python) serving a folder on 127.0.0.1: OpenGraph pages for URL

@@ -293,7 +293,8 @@ package actor TuwunelInstance {
         }
     }
 
-    /// The database to clone for `variant` and its operator, the template built once per run for template databases.
+    /// The database to clone for `variant` and its operator: for a template database, the template built once per
+    /// machine and tuwunel binary (`TemplateStore`).
     private static func databaseSource(
         for variant: InstanceVariant, environment: HarnessEnvironment
     ) async throws(HarnessFailure) -> DatabaseStart {

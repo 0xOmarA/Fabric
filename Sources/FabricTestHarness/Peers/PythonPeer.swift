@@ -2,10 +2,13 @@ internal import Foundation
 
 /// Launches the Python counterparts under `Tests/Peers` as JSON-line processes.
 ///
-/// Python runs unbuffered (a line is on the pipe the moment it is printed), with its bytecode cache in the run
-/// folder (`PYTHONPYCACHEPREFIX`): the scripts live in the repository, so `__pycache__` folders beside them would
-/// dirty it, while a cache the run's interpreters share compiles each module once per run instead of at every
-/// launch. `TMPDIR` points at the counterpart's own run folder: its temporary files (nio's stores) go there, so one
+/// Python runs unbuffered (a line is on the pipe the moment it is printed), with its bytecode cache in the machine's
+/// cache (`PYTHONPYCACHEPREFIX`, `pycache` in `HarnessEnvironment.cacheDirectory`): the scripts live in the
+/// repository, so `__pycache__` folders beside them would dirty it, while a cache every run's interpreters share
+/// compiles each module once per machine instead of once per run (aiohttp alone took 0.4 to 0.85 s to import with an
+/// empty cache and 0.09 s with a filled one, which the first proxy or peer launch of every run paid). Python checks a
+/// cached module against its source's size and modification time and replaces cache files atomically, so concurrent
+/// runs and edited scripts are safe. `TMPDIR` points at the counterpart's own run folder: its temporary files (nio's stores) go there, so one
 /// that a test kills, and that never deletes them, leaves nothing outside the run folder. The counterpart exits when
 /// its standard input closes, which is the lifeline: if the test process dies, the pipe closes and so does the peer.
 enum PythonPeer {
@@ -31,7 +34,7 @@ enum PythonPeer {
             throw .toolMissing(name: script, path: scriptURL.path())
         }
         let directory = try await HarnessPool.shared.allocateDirectory(suite: name)
-        let bytecodeCache = try await bytecodeCacheDirectory()
+        let bytecodeCache = bytecodeCacheDirectory(in: environment)
         return try ManagedProcess.launch(
             ProcessSpec(
                 name: name, executable: environment.python, arguments: [scriptURL.path()] + arguments,
@@ -44,8 +47,9 @@ enum PythonPeer {
                 input: .commands, output: .lines))
     }
 
-    /// The bytecode cache every Python counterpart of the run shares: `pycache` in the run folder.
-    static func bytecodeCacheDirectory() async throws(HarnessFailure) -> URL {
-        try await HarnessPool.shared.runDirectory().appending(path: "pycache", directoryHint: .isDirectory)
+    /// The bytecode cache every Python counterpart on this machine shares: `pycache` in the machine's cache of
+    /// `environment`.
+    static func bytecodeCacheDirectory(in environment: HarnessEnvironment) -> URL {
+        environment.cacheDirectory.appending(path: "pycache", directoryHint: .isDirectory)
     }
 }
