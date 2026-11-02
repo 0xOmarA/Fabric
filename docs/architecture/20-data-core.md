@@ -3802,6 +3802,20 @@ Measured by `FabricBench` (release mode, seeded stores, into the non-gating rele
 and signposts in integration tests. Backbone budgets apply unchanged; these
 are DC's.
 
+What gates is counted work (docs/TESTING.md rule 4, CR-W13-69): the segment transaction's bookkeeping visits
+(`WriteTransaction.bookkeepingVisits`, one tally the transaction owns that every set built from its marks counts into)
+and projection steps grow at most linearly with its rooms and with the parts
+of an oversized room (`SummarySegmentWorkTests`, `SegmentBookkeepingWorkTests`); a catch-up unit costs at most 9 more steps per room already
+stored, and a catch-up stopped after each unit in turn and requested again each time resumes to the uninterrupted
+store (`SyncEngineCatchUpWorkTests`); the room list's first page costs the same steps at 100, 1,000 and 10,000 rooms
+(`RoomListVolumeTests`); a job chunk handles at most the policy's rows (`CompactionChunkWorkTests`); and a schema step's
+steps do not grow with the events, except the `sync` 4 to 5 step's one pass over `event`
+(`FixtureMigrationTests/everyFixtureMigratesInUnitsWhoseStepsDoNotGrowWithTheEvents`). Known issues the counts found:
+`RoomListOrder` and `UnreadCounts` read one row per stored room in every commit (no index on
+`room_summary.successor_nid`), so a catch-up unit's steps are not yet independent of the rooms already stored as
+Law 11 asks; the fix and its gating count belong to run-17 U-SYNC-MODEL. A new message's unread counts walk the
+room's unread run; the `UnreadCounts` row above has no gating count until that is fixed.
+
 | Operation | Budget | Signpost |
 |-----------|--------|----------|
 | Parse a 1 MB sync body | 5 ms (200 MB/s) | `sync.parse` |
@@ -3845,7 +3859,7 @@ mechanism is backbone-wide and DC's part is named.
 | C21 | Gap detection trusts `limited` | `ContinuityEvidence` (7.3): append only with stream continuity, `limited` false and fewer events than the limit, or overlap; own events are not in `main` before the server delivers them (12.6). | rust-sdk's "all duplicates" heuristic broke once own events were cached (#6190). Fabric never treats its own sends as timeline evidence, and a full batch is a suspected skip. | `limitedRewrittenFalseStillRecordsGapAndRecovers30` [T N P], `ownEventAfterGapDoesNotCloseGap` |
 | C22 | Account data clobbered | Shared-document editor (13): GET latest immediately before PUT, typed patch, verbatim unknown entries, park when the touched entry is undecodable, read-back with bounded re-merge, and no resend of frozen bytes after any failure, restart or handover (`resumption = .rebaseFrom(.fetchLatest)`, backbone 4.3). | A guard per call site (rust-sdk#3634) left other documents exposed. Every whole-value write in Fabric goes through one intent kind; there is no other code path that PUTs account data, and that path cannot replay a stale merge. | `directPutPreservesMalformedEntryOrWaits` [T N P], `concurrentDirectEditsAllSurvive` [T N], BB-A27 |
 | C23 | No self-healing | Anomaly detectors and the per-room repair intent (6.9); every projection rebuilds from primary data with the same per-key formulas (4.1); the production audit compares digests off the writer in the app (4.1). | Element repaired per symptom and kept no general recomputation; "clear cache" was the tool. Fabric's repair is a scoped snapshot replace plus projection rebuild that needs no new code per symptom. | BB-A14, `corruptedNameEncryptionCountRepairedWithinOneCycle` [T], `backPaginating500LeavesLiveStateHashUnchanged` [T N] |
-| C24 | Migrations slow, blocking, half-applied | Versioned module steps under 100 ms in fenced transactions, data transforms as resumable jobs after the first frame, newer schema read-only (2.6). | Heuristic migrations at launch on the main path. Fabric's steps cannot run before the lease and cannot be long by test budget. | `everyFixtureMigratesAndReadsBack` (`unit`), `everyFixtureMigratesUnderBudget` (the step timing, `bench`; CR-W13-16), `killMidMigrationResumes`, `newerSchemaOpensReadOnlyWithUnchangedHash` |
+| C24 | Migrations slow, blocking, half-applied | Versioned module steps under 100 ms in fenced transactions, data transforms as resumable jobs after the first frame, newer schema read-only (2.6). | Heuristic migrations at launch on the main path. Fabric's steps cannot run before the lease and cannot be long by test budget. | `everyFixtureMigratesAndReadsBack` (`unit`), `everyFixtureMigratesInUnitsWhoseStepsDoNotGrowWithTheEvents` (counted steps at 1,000 and 10,000 events, `unit`; CR-W13-69), `killMidMigrationResumes`, `newerSchemaOpensReadOnlyWithUnchangedHash` |
 | C25 | Token advances without data | Backbone 2.2; DC commit order (6.4); idempotent upserts by event ID. | Ordering patches per platform. One transaction holds all effects. | BB-A4 with `stateHashEqualsServerState` [T N V] |
 | C26 | Write failures silent or misread | Backbone 5.2; DC: absence only from rows (encryption unknown is a missing row, never "unencrypted"); no read after a failed write is interpreted. | Reads after failed writes returned "absent", read as legitimate. Fabric's encryption decision has no default case. | BB-A10, `diskFullNeverShowsUnencryptedForEncryptedRoom` [T D] |
 | C27 | Processes share a store | Backbone 3. | Backbone 9.2. | BB-A1, BB-A2, BB-A3, BB-A7 |
