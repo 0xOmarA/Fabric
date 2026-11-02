@@ -43,6 +43,11 @@ package struct DataCoreRoomFacts: RoomFactsSource {
         try facts.historyVisibility(of: room, in: txn)
     }
 
+    /// The refresh DC's room waits for after a lagging `state_after`.
+    package func pendingStateRefresh(of room: RoomId, in txn: borrowing WriteTransaction) throws(StoreFailure) -> IntentID? {
+        try facts.pendingStateRefresh(of: room, in: txn)
+    }
+
     /// The account's own membership.
     package func ownMembership(of room: RoomId, in txn: borrowing WriteTransaction) throws(StoreFailure) -> Knowledge<OwnRoomMembership> {
         switch try facts.ownMembership(of: room, in: txn) {

@@ -129,14 +129,18 @@ struct PartedDeltaScript {
         server.answer(since: "s1", with: .body(SyntheticSync.response(nextBatch: "s2", joined: [join])))
     }
 
-    /// The `s2` to `s3` response: `members` new joined members as a state delta, with one message.
-    func delta(members: Int) -> [UInt8] {
+    /// The `s2` to `s3` response: `members` new joined members as a state delta, with one message. `guest`'s join,
+    /// when given, precedes the message in the timeline and is missing from the state, as tuwunel's `state_after` that
+    /// lags its own timeline (DC 6.10); `joinedCount`, when given, is the room summary's `m.joined_member_count`.
+    func delta(members: Int, joinOnlyInTimeline guest: String? = nil, joinedCount: Int? = nil) -> [UInt8] {
         let me = LocalEngine.me.rawValue
         let joined = (0..<members).map { index in
             let user = "@new\(index):example.org"
             return SyntheticSync.state("$new_\(index)", type: "m.room.member", key: user, sender: user, content: #"{"membership":"join"}"#)
         }
-        let delta = SyntheticSync.room(room, state: joined, timeline: [SyntheticSync.message("$after_parted", sender: me, body: "after")])
+        let guestJoin = guest.map { SyntheticSync.state("$guest_parted", type: "m.room.member", key: $0, sender: $0, content: #"{"membership":"join"}"#) }
+        let timeline = (guestJoin.map { [$0] } ?? []) + [SyntheticSync.message("$after_parted", sender: me, body: "after")]
+        let delta = SyntheticSync.room(room, state: joined, timeline: timeline, joinedCount: joinedCount)
         return SyntheticSync.response(nextBatch: "s3", joined: [delta])
     }
 

@@ -21,9 +21,11 @@ enum SyntheticSync {
         #"{"type":"m.presence","sender":"\#(sender)","content":\#(content)}"#
     }
 
-    /// One joined room member of `rooms.join`.
-    static func room(_ id: String, state: [String], timeline: [String], limited: Bool = false) -> String {
-        #""\#(id)":{"state_after":{"events":[\#(state.joined(separator: ","))]},"timeline":{"events":[\#(timeline.joined(separator: ","))],"limited":\#(limited),"prev_batch":"p_\#(id)"}}"#
+    /// One joined room member of `rooms.join`; the `summary` section, with `joinedCount` as its `m.joined_member_count`,
+    /// is left out when there is no count, so other bodies stay as they were.
+    static func room(_ id: String, state: [String], timeline: [String], limited: Bool = false, joinedCount: Int? = nil) -> String {
+        let summary = joinedCount.map { #""summary":{"m.joined_member_count":\#($0)},"# } ?? ""
+        return #""\#(id)":{\#(summary)"state_after":{"events":[\#(state.joined(separator: ","))]},"timeline":{"events":[\#(timeline.joined(separator: ","))],"limited":\#(limited),"prev_batch":"p_\#(id)"}}"#
     }
 
     /// A state event.

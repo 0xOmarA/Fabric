@@ -83,6 +83,20 @@ package enum IntentRecords {
         return .found(loaded.source)
     }
 
+    /// The intent holding `key` inside a write transaction: the row with the key that is neither failed nor cancelled
+    /// (the `intent_live_key` index, so at most one), which `IntentCreator.insert` answers `alreadyLive` with; `nil` when
+    /// none holds it.
+    package static func liveHolder(of key: IdempotencyKey, in txn: borrowing WriteTransaction) throws(StoreFailure) -> IntentID? {
+        guard let bytes = try txn.query(IntentLiveKeyQuery.holder, key.bytes).first else {
+            return nil
+        }
+        do {
+            return try IntentID(bytes: bytes)
+        } catch {
+            throw .corruptRow(RowLocation(module: WorkModule.id, column: "intent_id", defect: .outOfRange))
+        }
+    }
+
     /// The record of an intent inside a write transaction, unsealed; `nil` when no row exists.
     static func load(_ id: IntentID, in txn: borrowing WriteTransaction) throws(StoreFailure) -> LoadedIntent? {
         guard let record = try txn.query(IntentRecordQuery.byID, id.bytes).first else {

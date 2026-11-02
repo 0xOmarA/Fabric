@@ -5,7 +5,12 @@ internal import FabricStore
 
 /// The prerequisites of a send (DC 12.4 `awaitPrerequisites`), read through `RoomFactsSource`, the functions EI
 /// reads (C35, C50): the own join observed, the encryption state known, and for an encrypted room a complete
-/// member list and a writable custody mirror (EI 1.7, attack R3-INTEGRITY-11).
+/// member list and a writable custody mirror (EI 1.7, attack R3-INTEGRITY-11). A room awaiting a state refresh, whose
+/// `state_after` lagged its own timeline (DC 6.10), waits for the refresh rather than reading the members: the refresh
+/// completes the list and corrects the history visibility, while a member read would leave the recipients unknown and
+/// plan the next read at once. So does a room whose stream delta is being applied in state parts
+/// (`PartsCoverageStore.holds`): a read planned then is answered at the position before the delta, older than the member
+/// keys its earlier parts wrote, and the final part's commit, which restores the coverage, ends the wait.
 ///
 /// The step evaluates it inside its transaction; the readiness wait evaluates the same order on a reader
 /// snapshot through DC's `RoomFacts`, so it returns as soon as the step can make progress.
@@ -34,7 +39,8 @@ struct SendGate {
         case .plaintext, .serverReadable: return .ready(.plaintext)
         case .encrypt:
             guard case .known = try context.facts.recipients(of: payload.room, in: txn) else {
-                return .fetchMembers
+                return try Self.membersComeFromTheStream(payload.room, facts: RoomFacts(account: context.account), in: txn)
+                    ? .wait(.completeMembership) : .fetchMembers
             }
             guard case .writable = context.custody.availability() else {
                 return .wait(.custodyMirrorWritable)
@@ -61,13 +67,27 @@ struct SendGate {
                 return .refuse(settings.algorithm.wireValue)
             }
             guard case .known = try facts.recipients(of: payload.room, in: snapshot) else {
-                return .fetchMembers
+                return try Self.membersComeFromTheStream(payload.room, facts: facts, in: snapshot) ? .wait(.completeMembership) : .fetchMembers
             }
             guard case .writable = context.custody.availability() else {
                 return .wait(.custodyMirrorWritable)
             }
             return .ready(.encrypted)
         }
+    }
+
+    /// Whether the room's incomplete member list waits for the stream's own work rather than a member read: the state
+    /// refresh a lagging `state_after` asked for, or the rest of a delta applied in state parts.
+    private static func membersComeFromTheStream<T: RoomStateQuerying & ~Copyable>(_ room: RoomId, facts: RoomFacts, in txn: borrowing T)
+        throws(StoreFailure) -> Bool
+    {
+        if try facts.awaitsStateRefresh(of: room, in: txn) {
+            return true
+        }
+        guard case .interned(let nid) = try txn.lookup(room) else {
+            return false
+        }
+        return try PartsCoverageStore.holds(nid: nid, in: txn)
     }
 }
 
