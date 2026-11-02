@@ -6,6 +6,7 @@ import FabricTestHarness
 import FabricTestScratch
 import FabricTestScratchTesting
 import FabricTestStore
+import FabricTestTime
 import Foundation
 import Testing
 
@@ -141,9 +142,9 @@ private struct ParityProbeStore {
         return ParityProbeReading(labels: labels, file: file)
     }
 
-    /// Inserts `labels` in one transaction.
+    /// Inserts `labels` in one transaction, dated by a manual clock nothing advances (no decision of the store reads it).
     private static func insert(_ labels: [String], writer: FencedWriter) async throws(StoreFailure) {
-        let now = ContinuousClock.now
+        let now = ManualTimeSource().timeSource.continuousNow
         _ = try await writer.write(.commandImport(TraceID.random()), context: CommitContext(attention: .none, now: now, receivedAt: now)) {
             txn throws(StoreFailure) in
             for label in labels {
