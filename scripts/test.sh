@@ -32,7 +32,8 @@
 #                offscreen: no window is shown, nothing reads the screen, nothing asks for a permission and no
 #                logged-in GUI session is needed beyond the one every AppKit test uses; not part of `all`, since
 #                its renders take minutes (DESIGN.md 4.4, 5.1; CR-W14-14)
-#   all          every suite above except design, after `scripts/lint.sh`; bench is not part of it
+#   all          every suite above except design, after `scripts/lint.sh` (every rule but L6 before the build, L6
+#                on the symbol graphs of the build right after it); bench is not part of it
 #   affected [--base REF]
 #                the tests the change affects (docs/TESTING.md section 6, run-17 package E-AFFECTED): scripts/affected.py
 #                maps every path that differs from the merge base of HEAD and REF (default develop; uncommitted and
@@ -42,8 +43,8 @@
 #                calls and locale for the selected targets that hold such suites); suites with nothing selected are
 #                skipped. A docs-only diff runs lint only; lint also runs when lint's own inputs changed (scripts/lint/,
 #                scripts/allow/, scripts/debt/, scripts/*.txt); a path no rule maps runs `all`. Wide paths (Package.swift,
-#                Package.resolved, scripts/test.sh, scripts/lint.sh, Sources/FabricTest*, Sources/FabricCore) run only
-#                their own tests and are listed as wide: the caller applies the tier rule. Targets that only opt-in runs
+#                Package.resolved, scripts/test.sh, scripts/lint.sh, scripts/lib/swift-flags.sh, Sources/FabricTest*,
+#                Sources/FabricCore) run only their own tests and are listed as wide: the caller applies the tier rule. Targets that only opt-in runs
 #                use are listed as not run. Takes no --filter: it selects its own tests
 #   admit [--base REF]
 #                admission of the change's new and changed tests (docs/TESTING.md section 5, run-17 package
@@ -64,8 +65,8 @@
 #                Takes no --filter: it selects its own tests. Nothing to admit exits 0 without building
 #   gate [--base REF]
 #                the merge gate, one exit status: `scripts/lint.sh --gate --base REF` (full lint, and no debt list
-#                grown against REF), then `admit`, then every suite of `all` (without a second lint); a failed step
-#                ends the run before the next
+#                grown against REF; L6 runs after the build, as in `all`), then `admit`, then every suite of `all`
+#                (without a second lint); a failed step ends the run before the next
 #   cost        each test's own duration (docs/TESTING.md rule 6): the named suite, or every suite of `all` but
 #                lint, each run serially (`--no-parallel`, so SwiftPM runs one bundle after another and one test at a
 #                time). Every test's (every parameterized case's) own duration is checked against its class in
@@ -112,7 +113,8 @@
 #   gui          the bundled app and app benchmarks; needs the owner at the machine
 # Dispatch-only subcommands (outside `swift test` and outside `all`, the scripts belong to later packages;
 # profile, gui-automation and gui-notify refuse a --filter after `--`, which only narrows a `swift test` run):
-#   lint           `scripts/lint.sh` alone, with the run's temporary folder and build folder and no build; extra
+#   lint           `scripts/lint.sh` alone, with the run's temporary folder and build folder; the runner builds
+#                  nothing (lint.sh's L6 runs the incremental debug build it reads the symbol graphs of); extra
 #                  arguments after `--` go to lint.sh (`-- --rules L15`). `all`, `lint`, `gate` and `affected` (when
 #                  its selection asks for lint) are the only runs that lint: a suite run (a one-test --filter run above
 #                  all) checks tests, not the sources' rules
@@ -158,9 +160,12 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd -P)"
 TOOLS="$REPO_ROOT/.tools"
 SWIFTPM_CACHE="$TOOLS/swiftpm-cache"
-TESTING_MACROS="/Library/Developer/CommandLineTools/usr/lib/swift/host/plugins/testing/libTestingMacros.dylib"
 
 fail() { echo "test.sh: $*" >&2; exit 1; }
+
+# The flags of the debug build, which lint's L6 reads the symbol graphs of (shared with scripts/lint.sh).
+# shellcheck source=lib/swift-flags.sh
+source "$SCRIPT_DIR/lib/swift-flags.sh" || fail "cannot read scripts/lib/swift-flags.sh"
 
 [[ -z "${FABRIC_PROXY_PROFILE+set}" ]] \
     || fail "FABRIC_PROXY_PROFILE is set; whole-suite profile runs no longer exist (profiles are cases of the tests that need them), so unset it"
@@ -399,8 +404,9 @@ if [[ "$SUITE" == tree ]]; then
     exit 0
 fi
 
-# 1. Preflight: a missing tool fails the run with its name, never a silent skip. Lint runs only for `all` and `lint`:
-# it checks every source file and takes minutes, so a suite run (a one-test --filter run above all) never waits for it.
+# 1. Preflight: a missing tool fails the run with its name, never a silent skip. Lint runs only for `all`, `lint`,
+# `gate` and `affected` when its selection asks for it: it checks every source file, so a suite run (a one-test
+# --filter run above all) never waits for it.
 FABRIC_TUWUNEL="${FABRIC_TUWUNEL:-$TOOLS/bin/tuwunel}"
 FABRIC_PYTHON="${FABRIC_PYTHON:-$TOOLS/venv/bin/python}"
 
@@ -442,12 +448,18 @@ if [[ "$SUITE" == affected ]]; then
     done <<< "$SELECTION"
 fi
 
+# A run that lints and then builds lints in two halves: every rule but L6 before the build (seconds, so a finding
+# stops the run before minutes of compiling), and L6 right after the build, on the symbol graphs that build wrote
+# (section 3). LINT_AFTER_BUILD says the second half is due.
+LINT_AFTER_BUILD=0
+
 # The gate lints first (see the header): the whole tree, and no debt list grown against the base.
 LINT_SECONDS=""
 if [[ "$SUITE" == gate ]]; then
     lint_started=$SECONDS
-    "$SCRIPT_DIR/lint.sh" --gate --base "$AFFECTED_BASE" || fail "lint --gate failed"
+    "$SCRIPT_DIR/lint.sh" --gate --base "$AFFECTED_BASE" --skip-rules L6 || fail "lint --gate failed"
     LINT_SECONDS=$((SECONDS - lint_started))
+    LINT_AFTER_BUILD=1
 fi
 
 # The admission's selection (see the header): scripts/affected.py --admit's shell lines. ADMIT_RUNS holds the
@@ -480,17 +492,23 @@ fi
 case "$SUITE" in
     all)
         lint_started=$SECONDS
-        "$SCRIPT_DIR/lint.sh" || fail "lint failed"
-        LINT_SECONDS=$((SECONDS - lint_started)) ;;
+        "$SCRIPT_DIR/lint.sh" --skip-rules L6 || fail "lint failed"
+        LINT_SECONDS=$((SECONDS - lint_started))
+        LINT_AFTER_BUILD=1 ;;
     affected)
-        if [[ $AFFECTED_LINT -eq 1 ]]; then
-            lint_started=$SECONDS
-            "$SCRIPT_DIR/lint.sh" || fail "lint failed"
-            LINT_SECONDS=$((SECONDS - lint_started))
-        fi
+        # Without a suite to build for, lint is the whole run: one lint.sh call, which builds for L6 itself.
         if [[ $AFFECTED_EVERYTHING -eq 0 && ${#AFFECTED_SUITES[@]} -eq 0 ]]; then
+            if [[ $AFFECTED_LINT -eq 1 ]]; then
+                "$SCRIPT_DIR/lint.sh" || fail "lint failed"
+            fi
             echo "test.sh: affected: no suite holds a selected test target; nothing more to run" >&2
             exit 0
+        fi
+        if [[ $AFFECTED_LINT -eq 1 ]]; then
+            lint_started=$SECONDS
+            "$SCRIPT_DIR/lint.sh" --skip-rules L6 || fail "lint failed"
+            LINT_SECONDS=$((SECONDS - lint_started))
+            LINT_AFTER_BUILD=1
         fi ;;
     lint)
         "$SCRIPT_DIR/lint.sh" ${EXTRA[@]+"${EXTRA[@]}"} || fail "lint failed"
@@ -890,12 +908,12 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# 3. Build. The Testing macros plugin flag is only needed with the Command Line Tools selected (BB F16).
-SWIFT_FLAGS=(--cache-path "$SWIFTPM_CACHE")
-case "$(xcode-select -p 2>/dev/null)" in
-    */CommandLineTools*) SWIFT_FLAGS+=(-Xswiftc -load-plugin-library -Xswiftc "$TESTING_MACROS") ;;
-esac
-[[ -n "$SCRATCH_PATH" ]] && SWIFT_FLAGS+=(--scratch-path "$SCRATCH_PATH")
+# 3. Build, with the flags of scripts/lib/swift-flags.sh: the Testing macros plugin with the Command Line Tools
+# selected (BB F16) and the build folder. The build writes the symbol graph of every Sources module into
+# SYMBOL_GRAPHS (Package.swift), which lint's L6 reads after it.
+SYMBOL_GRAPHS="$(fabric_symbol_graph_folder "$REPO_ROOT")"
+fabric_debug_swift_flags "$SWIFTPM_CACHE" "$SCRATCH_PATH"
+SWIFT_FLAGS=("${FABRIC_DEBUG_SWIFT_FLAGS[@]}")
 [[ $COVERAGE -eq 1 ]] && SWIFT_FLAGS+=(--enable-code-coverage)
 
 # The platform suite needs its interface driver before anything is built for the tests, so a missing
@@ -909,12 +927,19 @@ if [[ "$SUITE" != bench ]]; then
     export FABRIC_HOST_BIN="$BIN_PATH/FabricHost"
 fi
 
+# The second half of the run's lint (see section 1): L6 on the symbol graphs the build above just wrote.
+if [[ $LINT_AFTER_BUILD -eq 1 ]]; then
+    lint_started=$SECONDS
+    "$SCRIPT_DIR/lint.sh" --rules L6 --symbol-graphs "$SYMBOL_GRAPHS" || fail "lint failed (L6)"
+    LINT_SECONDS=$((${LINT_SECONDS:-0} + SECONDS - lint_started))
+fi
+
 # The Budget suites' build: release, as their budgets are, with testing enabled because some test targets use
 # `@testable import`; in a folder of its own, so the flag never invalidates bench.sh's release build.
 BUDGET_SCRATCH="${SCRATCH_PATH:-$REPO_ROOT/.build}/budget-release"
 BUDGET_FLAGS=(--cache-path "$SWIFTPM_CACHE")
 case "$(xcode-select -p 2>/dev/null)" in
-    */CommandLineTools*) BUDGET_FLAGS+=(-Xswiftc -load-plugin-library -Xswiftc "$TESTING_MACROS") ;;
+    */CommandLineTools*) BUDGET_FLAGS+=(-Xswiftc -load-plugin-library -Xswiftc "$FABRIC_TESTING_MACROS") ;;
 esac
 BUDGET_FLAGS+=(-c release -Xswiftc -enable-testing --scratch-path "$BUDGET_SCRATCH")
 

@@ -156,6 +156,8 @@ struct RunnerStandIns {
         for name in ["test.sh", "test-report.py", "test-classes.txt", "test-budgets.txt"] {
             try FileManager.default.copyItem(at: Tooling.script(name), to: scripts.appending(path: name))
         }
+        try FileManager.default.createDirectory(at: scripts.appending(path: "lib"), withIntermediateDirectories: true)
+        try FileManager.default.copyItem(at: Tooling.script("lib/swift-flags.sh"), to: scripts.appending(path: "lib/swift-flags.sh"))
         let verdicts = scripts.appending(path: "test-verdicts.txt")
         try "# Deleted test IDs of the throwaway repository.\n".write(to: verdicts, atomically: true, encoding: .utf8)
         let swiftLog = scratch.appending(path: "swift.log")
