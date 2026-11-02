@@ -281,6 +281,20 @@ struct CompactionStore: Sendable {
         }
     }
 
+    /// Applies the account's own `m.read` receipt at `event` with `thread_id` set to `thread` (`main` or a thread root's
+    /// ID) through `ReceiptIngest`, as a sync batch's receipts arrive.
+    func read(upTo event: EventId, in room: RoomId, threadID thread: String) async throws {
+        let json = #"{"\#(event.rawValue)":{"m.read":{"\#(Self.me.rawValue)":{"ts":1700000000000,"thread_id":"\#(thread)"}}}}"#
+        let entries = ReceiptEntry.entries(of: try EventContentView(try JSONDocument.parse(Array(json.utf8)).root)).compactMap {
+            decoded -> ReceiptEntry? in
+            guard case .valid(let entry, _) = decoded else {
+                return nil
+            }
+            return entry
+        }
+        try await write { txn throws(StoreFailure) in try ReceiptIngest(account: Self.me).apply(entries, room: room, in: &txn) }
+    }
+
     /// Records the unthreaded `m.read` receipts of `count` members (`@r<k>:example.org`) at `event` in one transaction,
     /// as a large room's receipts arrive.
     func receipts(ofMembers count: Int, at event: EventId, in room: RoomId) async throws {

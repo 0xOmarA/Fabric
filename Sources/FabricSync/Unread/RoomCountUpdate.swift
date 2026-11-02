@@ -11,6 +11,8 @@ internal import FabricStore
 /// - a placed event was decrypted or redacted, or moved into a thread: its scopes are counted again;
 /// - a row that cannot take a delta (`AddableRows`: its oldest gap after the position is gone, or its unloaded own
 ///   receipt's flag or the server's floor may change) sees a timeline change: that scope is counted again;
+/// - the timeline changed but no event was placed in main (an eviction's gap, a limited batch holding no event, a
+///   page's records): every scope with a row is counted again, since a gap may now lie after its position;
 /// - other events placed at the live end in this transaction are classified and added to their scope, a row with a
 ///   gap or an unloaded own receipt included; a gap appended with them (a limited batch) lies after every read
 ///   position, so every row not counted again gets the `gap` flag;

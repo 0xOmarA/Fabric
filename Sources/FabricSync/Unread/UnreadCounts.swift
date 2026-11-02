@@ -16,8 +16,9 @@ internal import FabricWork
 /// the room's unread count. A scope whose position may have moved (an own receipt, an own message, the own join),
 /// whose events changed (a late decryption, a redaction, a thread assignment that moved an event) or whose row
 /// cannot take a delta (its oldest gap closed, its bootstrap done, a main row the server's counts may floor) is
-/// counted again from its read position, walking down to it or to the 1,000th counted event; events placed anywhere
-/// but the live end, and a write of the room's
+/// counted again from its read position, walking down to it or to the 1,000th counted event. So is every scope of a
+/// room whose timeline changed with no event placed in main, since an eviction's gap or an empty limited batch's gap
+/// can lie after a position without any append. Events placed anywhere but the live end, and a write of the room's
 /// own member state key (where the own-join term starts), rebuild the room. A
 /// push-rule change recounts nothing in the delivering transaction: rooms with unread events get the
 /// `rulesChanged` flag and a `recount` job mark (DC 4.2, attack R1-P6). `rebuild` counts every scope from

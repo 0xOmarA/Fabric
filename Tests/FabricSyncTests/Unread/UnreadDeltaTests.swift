@@ -83,6 +83,30 @@ struct UnreadDeltaTests {
         #expect(try await fixture.auditMatches(Self.room))
     }
 
+    /// A limited batch that holds no event still records its gap after every read position, with nothing appended to
+    /// find it by: the timeline changed with no event placed in main, so every row is counted again and gets the gap.
+    @Test func limitedBatchHoldingNoEventFlagsTheMainAndTheThreadRowsWithItsGap() async throws {
+        // Arrange
+        let fixture = try await UnreadFixture.make()
+        try await fixture.join(Self.room)
+        let root = try EventId("$root")
+        try await fixture.sync(Self.room, [.message("$root"), .threadReply("$t1", root: root)], edges: try UnreadEdges.first())
+
+        // Act
+        let limited = try await fixture.sync(Self.room, [], edges: try UnreadEdges.next(since: 2, limit: 1, limited: .limited, prevBatch: 3))
+        let gap = try #require(limited.gapsPlaced.first?.gap)
+        let rootNid = try await fixture.nid(root)
+        guard case .counted(let counts) = try await fixture.counts(Self.room) else {
+            throw UnreadFixtureError.notCounted
+        }
+
+        // Assert
+        #expect(counts.main.unread == .atLeast(1, UnreadUncertainty(causes: [.gap(gap)])))
+        #expect(counts.threads[rootNid]?.unread == .atLeast(1, UnreadUncertainty(causes: [.gap(gap)])))
+        #expect(try await fixture.storedFirstGap(Self.room, scope: .thread(root: rootNid)) == gap)
+        #expect(try await fixture.auditMatches(Self.room))
+    }
+
     /// A row with a gap that a build before the gap bits wrote (no oldest gap recorded) is counted again on the next
     /// message, which records the gap.
     @Test func rowWithoutItsOldestGapRecordedIsCountedAgainByTheNextMessage() async throws {

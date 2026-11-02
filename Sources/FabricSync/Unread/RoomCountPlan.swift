@@ -10,6 +10,13 @@ internal import FabricStore
 ///
 /// Nothing here reads the room's run of unread events: a timeline change counts a row again only when the row
 /// cannot take the change as a delta (`AddableRows`), so a new event costs the same at 10 and at 10,000 unread.
+///
+/// A change of the room's timeline that placed no event in main counts every row again. `AddableRows` judges a row by
+/// its own oldest gap, which only appends at the live end leave in place, and such a change can put a gap after a
+/// position without placing anything: an eviction replaces pages before main's read position with a gap, which lies
+/// after the position of a thread whose own receipt is older (a `thread_id: main` receipt moves only main's), and a
+/// limited batch holding no event records its gap with nothing to add. These changes come from compaction, paging
+/// and empty limited batches, never from a new message, and each recount is bounded by its walk.
 struct RoomCountPlan {
     /// The room's marks.
     let marks: RoomMarks
@@ -47,6 +54,9 @@ struct RoomCountPlan {
         var appends: [TimelineScope: [ScopeEvent]] = [:]
         var appendedGap: GapID?
         let placed = try placedEvents(in: txn)
+        if marks.levels.contains(.timeline), placed.main == nil {
+            scopes.formUnion(rowedScopes)
+        }
         if let oldest = placed.events.min(by: { $0.key < $1.key }), let main = placed.main {
             guard case .atLiveEnd(let appended) = try LiveEndTail.check(main: main, from: oldest.key, pending: pending, in: txn) else {
                 return .rebuild
