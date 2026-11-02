@@ -401,7 +401,8 @@ FabricSystemTests.HandoverBudgetTests/yieldCancelsRequestWithoutBytesAndFinishes
 FabricSystemTests.HandoverCryptoSystemTests/newOwnerDecryptsWithoutRestartAfterHandover | wall-clock-wait | e15803ce | pending S-HANDOVER
 FabricSystemTests.HandoverNotificationSystemTests/concurrentHandoversEvery3sNoUtdNoDuplicatePost | wall-clock-wait | e15803ce | pending S-HANDOVER
 FabricSystemTests.HandoverNotificationSystemTests/handoversEveryThreeSecondsLoseAndDuplicateNothing | wall-clock-wait | e15803ce | pending S-HANDOVER
-FabricSystemTests.HandoverNotificationSystemTests/killAtEveryLedgerAndReconcilerCrashPointPostsEachMessageOnce | real-kill-loop | e15803ce | pending CR-NOTIFY
+FabricSystemTests.HandoverNotificationSystemTests/killAtEveryLedgerAndReconcilerCrashPointPostsEachMessageOnce | real-kill-loop | e15803ce | replaced-by FabricIntegrationTests.NotificationCrashMatrixTests/notificationMatrixPresentsEachMessageOnceAtEveryBoundary
+FabricSystemTests.HandoverNotificationSystemTests/limitedLiveBatchGapIsEvaluatedAfterCrash | real-kill-loop | e15803ce | replaced-by FabricNotifyTests.LedgerCrashPointTests/limitedLiveBatchGapIsNotifiedOnceWhereverItsFillIsKilled
 FabricSystemTests.HandoverNotificationSystemTests/yieldInTheMiddleOfACatchUpDoesNotDoubleTheEpisodeCap | wall-clock-wait | e15803ce | pending S-HANDOVER
 FabricSystemTests.HealthSystemTests/stalledSyncRaisesOneHealthNoticeAndWithdrawsIt | wall-clock-wait | e15803ce | pending S-PORT-PN
 FabricSystemTests.HealthSystemTests/storeFailuresBecomeHealthAndLoseNothing | wall-clock-wait | e15803ce | pending CR-STORAGE
