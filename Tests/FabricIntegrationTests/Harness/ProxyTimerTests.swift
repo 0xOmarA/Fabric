@@ -181,6 +181,43 @@ struct ProxyTimerTests {
         }
     }
 
+    /// With server time as served and no profile, a forwarded answer carries exactly the server's own `Date`, sent in
+    /// lowercase as tuwunel sends it, and only that one: the listener neither replaces it with its clock's date nor adds
+    /// one of its own. (The proxy's HTTP client hands the header on as `Date`; `test_timers.py`'s `AnswerDateTests` check
+    /// the rewrite against a lowercase name, the way aiohttp's pure-Python parser hands it on.)
+    @Test func asServedAnswerCarriesTheServersLowercaseDateAlone() async throws {
+        try await ListenerFixture.with(clock: .virtual) { fixture in
+            // Arrange
+            fixture.upstream.add(TimerRoutes.datedEventRoute)
+            try await fixture.proxy.setServerTime(age: .asServed, date: .asServed)
+
+            // Act
+            let answer = try await fixture.client.send(TimerRoutes.event)
+
+            // Assert
+            #expect(answer.status == 200)
+            #expect(answer.headers["date"] == TimerRoutes.serverDate)
+        }
+    }
+
+    /// A `skewed-age` profile shifting the date by 70 s moves the server's own `Date`, sent in lowercase as tuwunel
+    /// sends it, by exactly 70 s, and the client gets only the shifted one: the shift starts from the server's date,
+    /// not from the listener's clock, and replaces it rather than adding a second header.
+    @Test func skewedAgeDateShiftMovesTheServersLowercaseDateAndSendsItAlone() async throws {
+        try await ListenerFixture.with(clock: .virtual) { fixture in
+            // Arrange
+            fixture.upstream.add(TimerRoutes.datedEventRoute)
+            try await fixture.proxy.setProfiles([.skewedAge(age: .zero, timestamp: .zero, date: .seconds(70))])
+
+            // Act
+            let answer = try await fixture.client.send(TimerRoutes.event)
+
+            // Assert
+            #expect(answer.status == 200)
+            #expect(answer.headers["date"] == TimerRoutes.serverDatePlusSeventySeconds)
+        }
+    }
+
     /// A listener on the real clock refuses server time from a virtual clock it does not have.
     @Test func realClockListenerRefusesServerTimeFromTheVirtualClock() async throws {
         try await ListenerFixture.with(clock: .real) { fixture in
@@ -359,6 +396,17 @@ enum TimerRoutes {
     static let eventPath = "/_matrix/client/v3/rooms/!r:x/event/$e"
     /// A request for it.
     static let event = RawAdminRequest(method: .get, path: eventPath)
+
+    /// The `Date` the server of `datedEventRoute` sends, unlike `CannedResponse.fixedDate` and the listener's clock.
+    static let serverDate = "Fri, 02 Jan 2026 03:04:05 GMT"
+    /// `serverDate` 70 s later.
+    static let serverDatePlusSeventySeconds = "Fri, 02 Jan 2026 03:05:15 GMT"
+    /// The event, answered with `serverDate` under the lowercase name tuwunel sends.
+    static let datedEventRoute = CannedRoute(
+        method: .get, path: eventPath,
+        response: CannedResponse(
+            status: 200, headers: ["Content-Type": "application/json", "date": serverDate],
+            body: (["event_id": "$e"] as JSONValue).encoded()))
 
     /// A refresh naming `token`.
     static func refresh(token: String) -> RawAdminRequest {

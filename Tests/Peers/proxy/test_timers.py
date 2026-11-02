@@ -1,5 +1,5 @@
 """Unit checks of the listener's server timers: what a sync answer counts as news, token expiry, the rate-limit
-bucket and virtual ages.
+bucket, virtual ages and a forwarded answer's ``Date``.
 
 Run by FabricToolingTests (``ProxyUnitCheckTests``) with the shared venv's Python. Nothing here reads or waits on real
 time (lint L28): instants are whole milliseconds the test gives.
@@ -267,6 +267,47 @@ class VirtualAgeTests(unittest.TestCase):
         # Assert
         self.assertEqual(shifted, "Thu, 01 Jan 2026 00:05:00 GMT")
         self.assertIsNone(unchanged)
+
+
+class AnswerDateTests(unittest.TestCase):
+    """The ``Date`` of a forwarded answer named in lowercase, as aiohttp's pure-Python parser hands on tuwunel's."""
+
+    SERVED = "Fri, 02 Jan 2026 03:04:05 GMT"
+
+    def test_served_lowercase_date_stays_alone_and_unchanged_without_profiles(self):
+        # Arrange
+        clock = VirtualClock(wall=FixedWall(1_767_225_600_000))
+        headers = {"Content-Type": "application/json", "date": self.SERVED}
+
+        # Act
+        profiles.rewrite_answer_date(headers, [], "server", clock)
+
+        # Assert
+        self.assertEqual(headers, {"Content-Type": "application/json", "date": self.SERVED})
+
+    def test_skewed_age_shifts_the_served_lowercase_date_and_replaces_it(self):
+        # Arrange
+        clock = VirtualClock(wall=FixedWall(1_767_225_600_000))
+        headers = {"Content-Type": "application/json", "date": self.SERVED}
+        profile = [{"name": "skewed-age", "date_shift_seconds": 70}]
+
+        # Act
+        profiles.rewrite_answer_date(headers, profile, "server", clock)
+
+        # Assert
+        self.assertEqual(headers, {"Content-Type": "application/json", "Date": "Fri, 02 Jan 2026 03:05:15 GMT"})
+
+    def test_virtual_clock_date_replaces_the_served_lowercase_date(self):
+        # Arrange
+        clock = VirtualClock(wall=FixedWall(1_767_225_600_000))
+        clock.advance(20)
+        headers = {"Content-Type": "application/json", "date": self.SERVED}
+
+        # Act
+        profiles.rewrite_answer_date(headers, [], "virtual_clock", clock)
+
+        # Assert
+        self.assertEqual(headers, {"Content-Type": "application/json", "Date": "Thu, 01 Jan 2026 00:00:20 GMT"})
 
 
 class _Context:

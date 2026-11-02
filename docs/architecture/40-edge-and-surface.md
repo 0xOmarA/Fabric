@@ -4642,7 +4642,11 @@ time**: `setServerTime(age:date:)` with `ServerTimeSource.fromVirtualClock`
 rewrites every `unsigned.age` of an event with `origin_server_ts` to the
 virtual time since it was sent and sets the `Date` of every answer, forwarded
 or made up, to the second the listener opened at plus the virtual seconds
-since; profiles apply on top. The virtual clock keeps a checkpoint table: every
+since; profiles apply on top. With `.asServed` a forwarded answer keeps the
+server's own `Date`, found whatever the case of its name (tuwunel sends
+`date`; aiohttp's C parser hands it on as `Date`, its pure-Python parser as
+sent), and a `skewed-age` date shift starts from it and replaces it, so the
+client gets one `Date` (`profiles.rewrite_answer_date`). The virtual clock keeps a checkpoint table: every
 advance waits for the wall clock to enter its next millisecond (at most one
 millisecond) and records that millisecond with the virtual time it reached, so
 an event the server stamped before the advance began counts the advance and
@@ -4656,7 +4660,8 @@ Swift API, the acceptance on a farm server among them.
 
 The proxy's own tests run against `CannedUpstream` (FabricTestHarness): an
 in-process HTTP/1.1 server on loopback (Network framework) answering canned
-routes by method, path and query with a fixed `Date`, closing each connection
+routes by method, path and query with a fixed `Date` (or the one a route
+names, in the letter case it names it), closing each connection
 after its answer, 404 `M_UNRECOGNIZED` for anything else, and logging every
 request it got for its own address (any other `Host` is answered 421 and not
 logged; `StrayRequest` sends one), so "the server never saw it" is an exact

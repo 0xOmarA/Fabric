@@ -3,10 +3,10 @@ import Foundation
 import Testing
 
 /// The fault proxy's Python unit checks (`Tests/Peers/proxy/test_*.py`, ES 1.13.3): its virtual clock's checkpoint
-/// table and `Date`, what a sync answer counts as news, token expiry, the rate-limit bucket, virtual ages and the
-/// virtual long poll against a scripted server. Each module runs in the shared venv's Python (which has aiohttp),
-/// isolated and without writing bytecode into the repository, and must run exactly its number of checks, so a module
-/// whose checks stopped being discovered fails too.
+/// table and `Date`, what a sync answer counts as news, token expiry, the rate-limit bucket, virtual ages, a forwarded
+/// answer's `Date` and the virtual long poll against a scripted server. Each module runs in the shared venv's Python
+/// (which has aiohttp), isolated and without writing bytecode into the repository, and must run exactly its number of
+/// checks, so a module whose checks stopped being discovered fails too.
 @Suite(.scratchDirectory)
 struct ProxyUnitCheckTests {
     /// The proxy's folder, where the checks import its modules from.
@@ -33,7 +33,8 @@ struct ProxyUnitCheckTests {
 enum ProxyCheckModule: String, CaseIterable, Sendable {
     /// `test_clock.py`: the checkpoint table and the virtual `Date`.
     case clock = "test_clock"
-    /// `test_timers.py`: news in a sync answer, token expiry, the rate-limit bucket and virtual ages.
+    /// `test_timers.py`: news in a sync answer, token expiry, the rate-limit bucket, virtual ages and a forwarded
+    /// answer's `Date`.
     case timers = "test_timers"
     /// `test_virtual_long_poll.py`: the listener's virtual long poll against a scripted server.
     case virtualLongPoll = "test_virtual_long_poll"
@@ -42,7 +43,7 @@ enum ProxyCheckModule: String, CaseIterable, Sendable {
     var checks: Int {
         switch self {
         case .clock: 6
-        case .timers: 13
+        case .timers: 16
         case .virtualLongPoll: 6
         }
     }

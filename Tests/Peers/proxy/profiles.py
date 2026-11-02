@@ -94,6 +94,25 @@ def rewrite_date_header(profiles, date):
     return email.utils.formatdate(email.utils.parsedate_to_datetime(date).timestamp() + shift, usegmt=True)
 
 
+def rewrite_answer_date(headers, profiles, date_source, clock):
+    """Sets the ``Date`` of a forwarded answer in ``headers``, a plain dictionary, after the listener's server time
+    (``date_source``: ``server`` or ``virtual_clock``) and ``profiles``. The server's own ``Date`` is found whatever
+    the case of its name: aiohttp's C parser names it ``Date``, its pure-Python parser keeps the server's spelling
+    (tuwunel sends ``date``), and a missed one would be replaced by ``clock``'s. A ``skewed-age`` date shift starts
+    from the server's ``Date`` (``clock``'s when the server sent none or the listener answers server time from it),
+    and the result replaces the server's header rather than standing beside it. An answer the profiles and the
+    server time leave unchanged keeps its header as it came."""
+    names = [name for name in headers if name.lower() == "date"]
+    served = headers[names[0]] if names else None
+    date = clock.http_date() if date_source == "virtual_clock" or served is None else served
+    shifted = rewrite_date_header(profiles, date)
+    if shifted is None and date == served:
+        return
+    for name in names:
+        del headers[name]
+    headers["Date"] = shifted or date
+
+
 def virtual_ages(document, clock):
     """``document`` with every ``unsigned.age`` of an event that carries ``origin_server_ts`` replaced by the virtual
     time since the event was sent (``VirtualClock.age_milliseconds``); an event without an age keeps having none."""

@@ -563,11 +563,7 @@ class Listener:
                 document = profile_module.rewrite_document(profiles, context, document)
                 document = apply_rules(document, rewrite_rules)
                 payload = json.dumps(document, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
-        served = _header(headers, "Date", None)
-        date = self.clock.http_date() if self.date_source == "virtual_clock" or served is None else served
-        shifted = profile_module.rewrite_date_header(profiles, date)
-        if shifted is not None or date != served:
-            _set_header(headers, "Date", shifted or date)
+        profile_module.rewrite_answer_date(headers, profiles, self.date_source, self.clock)
         return payload
 
     async def _hold(self, fault, context):
@@ -715,13 +711,6 @@ def _header(headers, name, default):
     """The value of header ``name`` in a plain dictionary, whatever the case of its key."""
     wanted = name.lower()
     return next((value for key, value in headers.items() if key.lower() == wanted), default)
-
-
-def _set_header(headers, name, value):
-    """Sets header ``name`` in a plain dictionary, replacing it in any case."""
-    for key in [key for key in headers if key.lower() == name.lower()]:
-        del headers[key]
-    headers[name] = value
 
 
 def _token(request):
