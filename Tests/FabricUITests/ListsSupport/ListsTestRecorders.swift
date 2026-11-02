@@ -20,45 +20,22 @@ final class RecordingPoster: AccessibilityPosting {
     /// Reads the test's clock when an announcement is made, so a test sees when the announcer spoke rather than when
     /// the test next looked.
     var stamp: (@MainActor () -> ContinuousClock.Instant)?
-    /// Tests waiting for a number of announcements.
-    private var waiters: [AnnouncementWaiter] = []
 
     /// A recorder with nothing posted.
     init() {}
-
-    /// Suspends until at least `count` announcements were made.
-    func untilAnnouncements(_ count: Int) async {
-        guard announcements.count < count else {
-            return
-        }
-        await withCheckedContinuation { waiters.append(AnnouncementWaiter(count: count, continuation: $0)) }
-    }
 
     /// Records a notification.
     func post(_ notification: NSAccessibility.Notification, for element: any NSAccessibilityElementProtocol) {
         posts.append(PostedNotification(notification: notification, element: element))
     }
 
-    /// Records an announcement and wakes tests waiting for it.
+    /// Records an announcement.
     func announce(_ text: String, from element: any NSAccessibilityElementProtocol) {
         announcements.append(text)
         if let stamp {
             announcedAt.append(stamp())
         }
-        let due = waiters.filter { $0.count <= announcements.count }
-        waiters.removeAll { $0.count <= announcements.count }
-        for waiter in due {
-            waiter.continuation.resume()
-        }
     }
-}
-
-/// A test waiting for announcements.
-struct AnnouncementWaiter {
-    /// How many it waits for.
-    let count: Int
-    /// What wakes it.
-    let continuation: CheckedContinuation<Void, Never>
 }
 
 /// One recorded notification.

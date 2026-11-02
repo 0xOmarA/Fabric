@@ -8,8 +8,9 @@ import Testing
 
 /// `NewMessageAnnouncer` on a manual clock (ES 1.8.9, C102): the first message after a quiet period is announced at
 /// once, messages within 5 s of an announcement are counted and announced together exactly when the 5 s have passed,
-/// and every message is in exactly one announcement. A test waits for a deferred announcement only once its sleeper
-/// woke, so an announcer that schedules it later fails at once instead of waiting.
+/// and every message is in exactly one announcement. A test reads a deferred announcement once its sleeper woke and the
+/// announcer's timer task has returned (`settled()`), so an announcer that schedules it later, or wakes and announces
+/// nothing, fails at once instead of waiting.
 @MainActor
 struct NewMessageAnnouncerTests {
     /// Alice as the timeline names her.
@@ -31,14 +32,14 @@ struct NewMessageAnnouncerTests {
             await fixture.time.advance(by: .milliseconds(100))
             if index == 50 {
                 try #require(fixture.time.sleeperCount == 0, "the deferred announcement woke at the end of its interval")
-                await fixture.poster.untilAnnouncements(2)
+                await fixture.announcer.settled()
             }
             fixture.announcer.messagesArrived([NewMessage(sender: Self.alice)], from: fixture.source)
         }
         let beforeTheLastFlush = fixture.poster.announcements.count
         await fixture.time.advance(by: .milliseconds(100))
         try #require(fixture.time.sleeperCount == 0, "the last deferred announcement woke at the end of its interval")
-        await fixture.poster.untilAnnouncements(beforeTheLastFlush + 1)
+        await fixture.announcer.settled()
 
         // Assert
         #expect(beforeTheLastFlush == 2)
@@ -81,7 +82,7 @@ struct NewMessageAnnouncerTests {
         let announcedWhileDeferred = fixture.poster.announcements.count
         await fixture.time.advance(by: .seconds(4))
         try #require(fixture.time.sleeperCount == 0, "the deferred announcement woke at the end of its interval")
-        await fixture.poster.untilAnnouncements(2)
+        await fixture.announcer.settled()
 
         // Assert
         #expect(sleepersWhileDeferred == 1)

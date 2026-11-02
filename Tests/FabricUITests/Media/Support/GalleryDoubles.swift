@@ -12,6 +12,7 @@ import Synchronization
 
 /// A frame scheduler the test drives by hand: clients ask for frames, `tick()` runs one frame for every client
 /// that asked, and `nextRequest()` suspends until some client asks, so tests count frames instead of timing them.
+/// `GalleryDriver` runs frames until a condition holds and fails once the gallery's work has stopped without it.
 @MainActor
 final class GalleryFrames: FrameScheduling {
     /// The clients that asked for the next frame, in order.
@@ -43,16 +44,14 @@ final class GalleryFrames: FrameScheduling {
         }
     }
 
-    /// Runs frames as clients ask for them until `done` holds after a frame, or the test is cancelled.
-    func run(until done: () -> Bool) async {
-        while !done(), !Task.isCancelled {
-            await nextRequest()
-            tick()
-        }
+    /// Whether some client asked for a frame that has not run yet.
+    var hasRequests: Bool {
+        !pending.isEmpty
     }
 
-    /// Suspends until some client asks for a frame (at once when one already has) or the test is cancelled.
-    private func nextRequest() async {
+    /// Suspends until some client asks for a frame (at once when one already has) or the test is cancelled. Only a
+    /// caller that knows a request is coming waits here (`GalleryDriver`): nothing else ends the wait.
+    func nextRequest() async {
         guard pending.isEmpty, !Task.isCancelled else {
             return
         }

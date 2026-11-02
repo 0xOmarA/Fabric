@@ -54,9 +54,11 @@ struct GalleryTests {
         let pagination = FillingPagination(store: store, room: Self.room, pages: history.olderPages)
         try await GalleryMediaHarness.with { media in
             let frames = GalleryFrames()
-            let model = GalleryModel(
-                context: context(store, frames: frames, pagination: pagination, eviction: media.repository), room: Self.room)
-            await frames.run { model.content.entries.count == history.files.count }
+            let gallery = GalleryDriver(frames: frames, feed: store.feed) {
+                GalleryModel(context: context(store, frames: frames, pagination: pagination, eviction: media.repository), room: Self.room)
+            }
+            let model = gallery.model
+            await gallery.run("every file is listed") { model.content.entries.count == history.files.count }
             let opener = MediaOpener(files: media.repository)
             for entry in model.content.entries {
                 try await opener.open(entry).close()
@@ -74,8 +76,8 @@ struct GalleryTests {
 
             // Act
             try await store.sync(redactions, in: Self.room)
-            await frames.run { model.content.entries.count == history.files.count - redacted.count }
-            await waitUntil(model) { !model.evictions.isEmpty }
+            await gallery.run("the redacted files left the list") { model.content.entries.count == history.files.count - redacted.count }
+            await gallery.run("the redacted files' eviction ended") { !model.evictions.isEmpty }
             let listedAfter = model.content.entries.map(\.id)
             var cachedRedacted = 0
             var cachedKept = 0
