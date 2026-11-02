@@ -7,6 +7,7 @@ import FabricStore
 import FabricSync
 import FabricTestScratch
 import FabricTestScratchTesting
+import FabricTestTime
 import Foundation
 import Synchronization
 import Testing
@@ -20,7 +21,7 @@ struct AgentRuntimesTests {
     /// observer, not the do-nothing defaults every other role runs with.
     @Test func episodeEnvironmentHoldsProcessActivitiesAndReportsToTheLifecycleFeed() async throws {
         // Arrange
-        let parts = try await AgentEpisodeFixture.parts(named: "environment", timing: .production)
+        let parts = try await AgentEpisodeFixture.parts(named: "environment", time: ManualTimeSource().timeSource)
         let feed = AgentEventFeed()
 
         // Act
@@ -34,24 +35,38 @@ struct AgentRuntimesTests {
         #expect(environment.role == .agent)
     }
 
-    /// A runtime `AgentRuntimes` starts runs its safety pass (every 300 ms under accelerated timing) and the pass reaches
-    /// the lifecycle's stream as `safetyPassRan`, the wakeup the disk-build check rides on.
-    @Test(.timeLimit(.minutes(1)))
-    func safetyPassOfAStartedEpisodeReachesTheLifecycleFeed() async throws {
+    /// A runtime `AgentRuntimes` starts runs its safety pass on the role's clocks (`AgentLaunchOptions.time`) once 5
+    /// minutes of awake time have passed, and the pass reaches the lifecycle's stream as `safetyPassRan`, the wakeup the
+    /// disk-build check rides on: nothing a nanosecond before the interval, exactly one event at it.
+    @Test func safetyPassOfAStartedEpisodeReachesTheLifecycleFeed() async throws {
         // Arrange
-        let parts = try await AgentEpisodeFixture.parts(named: "episode", timing: .accelerated)
+        let time = ManualTimeSource()
+        let parts = try await AgentEpisodeFixture.parts(named: "episode", time: time.timeSource)
         let feed = AgentEventFeed()
+        let heard = HeardEvents()
         let runtimes = try AgentRuntimes(parts: parts, safetyPasses: feed)
+        let handle = try await runtimes.start()
+        let running = time.activity.root("test.episode") { await handle.run() }
+        let reading = time.activity.root("test.lifecycleFeed") {
+            for await event in feed.events {
+                heard.append(event)
+            }
+        }
+        await time.settle()
 
         // Act
-        let handle = try await runtimes.start()
-        let running = Task { await handle.run() }
-        let first = await feed.events.first { _ in true }
+        await time.advance(by: ProcessRuntime.safetyInterval - .nanoseconds(1))
+        let beforeInterval = heard.events
+        await time.advance(by: .nanoseconds(1))
+        let atInterval = heard.events
         await handle.stop()
         await running.value
+        reading.cancel()
+        await reading.value
 
         // Assert
-        #expect(first == .safetyPassRan)
+        #expect(beforeInterval.isEmpty)
+        #expect(atInterval == [.safetyPassRan])
     }
 
     /// Each activity begins with `.userInitiatedAllowingIdleSystemSleep` and the work's reason, and ends exactly once
@@ -81,15 +96,10 @@ struct AgentRuntimesTests {
 /// Opens the stores of an empty agent root and the parts of one episode over them, with test adapters for the signals,
 /// the system events and the presenter (a test process has no application bundle for UserNotifications).
 enum AgentEpisodeFixture {
-    /// Parts over a fresh root named `name`, with clocks running at `timing`.
-    static func parts(named name: String, timing: AgentEpisodeTiming) async throws -> AgentEpisodeParts {
+    /// Parts over a fresh root named `name` (its own data root and Keychain namespace), with every clock on `time`.
+    static func parts(named name: String, time: TimeSource) async throws -> AgentEpisodeParts {
         let root = try TestScratch.newFolder(named: name)
-        let bundle = try SuiteBundle.make(named: "Episode\(name.capitalized)")
-        var environment = ["FABRIC_DATA_ROOT": root.path(percentEncoded: false), "FABRIC_KEYCHAIN_RUN": "agent-runtimes-\(name)"]
-        if case .accelerated = timing {
-            environment["FABRIC_TIMING"] = "accelerated"
-        }
-        let options = AgentLaunchOptions.read(bundle: bundle, environment: environment)
+        let options = AgentLaunchOptions(time: time, root: .folder(root), keychain: .testRun("agent-runtimes-\(name)"), dataJob: .released)
         let paths = try options.paths()
         let signals = SilentSignals()
         let registry = try await AccountRegistry.open(
@@ -101,25 +111,19 @@ enum AgentEpisodeFixture {
     }
 }
 
-/// The clocks of a fixture's episode.
-enum AgentEpisodeTiming {
-    /// The system clocks.
-    case production
-    /// The suite's accelerated clocks (`FABRIC_TIMING=accelerated`).
-    case accelerated
-}
+/// The lifecycle events a reader of the feed heard, in order.
+final class HeardEvents: Sendable {
+    /// The events so far.
+    private let heard = Mutex<[AgentEvent]>([])
 
-/// A bundle folder whose `Info.plist` carries `FabricTestSuite`, so `AgentLaunchOptions` honours the suite environment.
-enum SuiteBundle {
-    /// The bundle named `name` in a fresh scratch folder.
-    static func make(named name: String) throws -> Bundle {
-        let folder = try TestScratch.newFolder(named: name).appending(path: "\(name).app", directoryHint: .isDirectory)
-        let contents = folder.appending(path: "Contents", directoryHint: .isDirectory)
-        try FileManager.default.createDirectory(at: contents, withIntermediateDirectories: true)
-        let info = ["CFBundleIdentifier": "app.fabric.test.\(name.lowercased())", "CFBundlePackageType": "APPL", AgentLaunchOptions.suiteKey: "unit"]
-        let data = try PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0)
-        try data.write(to: contents.appending(path: "Info.plist"))
-        return try #require(Bundle(url: folder))
+    /// The events heard so far, in order.
+    var events: [AgentEvent] {
+        heard.withLock { $0 }
+    }
+
+    /// Records `event`.
+    func append(_ event: AgentEvent) {
+        heard.withLock { $0.append(event) }
     }
 }
 

@@ -3,7 +3,6 @@
 # is the run-17 package that moves the test onto a ManualTimeSource it advances. `scripts/lint.sh --gate` refuses any
 # entry develop does not have, so the list only shrinks. Converting a site leaves the highest number of its class in
 # that file stale: delete that line.
-Tests/FabricAgentRoleTests/Support/LifecycleFakes.swift:clock-construction#1  # C-AGENT: real clock constructed
 Tests/FabricAppRoleTests/Accounts/AccountFeedRelayTests.swift:system-time#1  # U-APP-SCENE: TimeSource.system
 Tests/FabricAppRoleTests/Calls/CallWiringTests.swift:system-time#1  # U-APP-SCENE: TimeSource.system
 Tests/FabricAppRoleTests/Calls/CallWiringTests.swift:system-time#2  # U-APP-SCENE: TimeSource.system
@@ -214,14 +213,6 @@ Tests/FabricNotifyTests/Support/ReductionWorkload.swift:clock-now#2  # U-NOTIFY:
 Tests/FabricPlatformTests/Logs/LogExportTests.swift:clock-now#1  # U-MISC: real clock read
 Tests/FabricPlatformTests/Logs/LogExportTests.swift:clock-now#2  # U-MISC: real clock read
 Tests/FabricPlatformTests/Logs/LogExportTests.swift:task-sleep#1  # U-MISC: Task.sleep
-Tests/FabricPlatformTests/Support/PlatformChild.swift:clock-now#1  # C-AGENT: real clock read
-Tests/FabricPlatformTests/Support/PlatformChild.swift:clock-now#2  # C-AGENT: real clock read
-Tests/FabricPlatformTests/Support/PlatformChild.swift:clock-now#3  # C-AGENT: real clock read
-Tests/FabricPlatformTests/Support/PlatformChild.swift:clock-now#4  # C-AGENT: real clock read
-Tests/FabricPlatformTests/Support/PlatformChild.swift:task-sleep#1  # C-AGENT: Task.sleep
-Tests/FabricPlatformTests/Support/PlatformChild.swift:task-sleep#2  # C-AGENT: Task.sleep
-Tests/FabricPlatformTests/Support/PlatformChildProcess.swift:date#1  # C-AGENT: Date()
-Tests/FabricPlatformTests/Support/StreamCollection.swift:task-sleep#1  # C-AGENT: Task.sleep
 Tests/FabricPushTests/GlobMatcherBudgetTests.swift:clock-construction#1  # P-STORE-COUNTS: real clock constructed
 Tests/FabricRichTextTests/LinkScannerTests.swift:clock-construction#1  # U-MISC: real clock constructed
 Tests/FabricRuntimeTests/Backup/BackupVersionChangeBudgetTests.swift:clock-construction#1  # U-RT-STORE: real clock constructed
@@ -254,13 +245,9 @@ Tests/FabricSystemTests/AgentRole/AgentBundleGuiTests.swift:clock-now#5  # S-REA
 Tests/FabricSystemTests/AgentRole/AgentBundleGuiTests.swift:clock-now#6  # S-REAL-PROCESS: real clock read
 Tests/FabricSystemTests/AgentRole/AgentBundleGuiTests.swift:task-sleep#1  # S-REAL-PROCESS: Task.sleep
 Tests/FabricSystemTests/AgentRole/AgentBundleGuiTests.swift:task-sleep#2  # S-REAL-PROCESS: Task.sleep
-Tests/FabricSystemTests/AgentRole/AgentSoakGuiTests.swift:clock-now#1  # C-AGENT: real clock read
-Tests/FabricSystemTests/AgentRole/AgentSoakGuiTests.swift:clock-now#2  # C-AGENT: real clock read
-Tests/FabricSystemTests/AgentRole/AgentSoakGuiTests.swift:task-sleep#1  # C-AGENT: Task.sleep
 Tests/FabricSystemTests/AgentRole/Support/AgentBundleProbes.swift:task-sleep#1  # S-REAL-PROCESS: Task.sleep
 Tests/FabricSystemTests/AgentRole/Support/AgentSoak.swift:clock-construction#1  # S-REAL-PROCESS: real clock constructed
 Tests/FabricSystemTests/AgentRole/Support/AgentSoak.swift:task-sleep#1  # S-REAL-PROCESS: Task.sleep
-Tests/FabricSystemTests/AgentRole/Support/BundledAgentScenario.swift:task-sleep#1  # C-AGENT: Task.sleep
 Tests/FabricSystemTests/AppRole/Support/AppBundleRig.swift:clock-now#1  # I-QUIRKS: real clock read
 Tests/FabricSystemTests/AppRole/Support/AppBundleRig.swift:system-time#1  # I-QUIRKS: TimeSource.system
 Tests/FabricSystemTests/Backbone/HandoverBudgetTests.swift:clock-now#1  # P-LATENCY-UI: real clock read
