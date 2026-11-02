@@ -25,7 +25,7 @@ enum DisplaySettingsUI {
     static func set(_ setting: DisplaySetting, deadline: Deadline, journal: SettingsJournal?) -> DriverResult {
         // A System Settings still quitting from the last command can swallow the pane's URL: start from none.
         SystemSettingsUI.quit()
-        switch setting {
+        return switch setting {
         case .increaseContrast(let state):
             setSwitch(identifier: "AX_INCREASE_CONTRAST", label: "Increase contrast", to: state, as: DisplaySetting.increaseContrast, deadline: deadline, journal: journal)
         case .reduceTransparency(let state):
