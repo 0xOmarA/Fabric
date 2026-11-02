@@ -100,7 +100,7 @@ struct UIAStageModelTests {
         let terms = UIAStageRequest(session: nil, step: .acceptTerms(policies), previousAttempt: .none)
         let email = UIAStageRequest(session: nil, step: .collectEmailAddress, previousAttempt: .none)
         let validation = UIAStageRequest(
-            session: nil, step: .awaitEmailValidation(ThreePidValidation(sid: "sid", clientSecret: "secret")), previousAttempt: .none)
+            session: nil, step: .awaitEmailValidation(ThreePidValidation(sid: "sid", clientSecret: "secret", submitURL: nil)), previousAttempt: .none)
         var shown: [UIAStageState] = []
 
         // Act
@@ -214,16 +214,18 @@ struct UIAStageModelTests {
     }
 
     /// The phone stage is answered with the typed number (country upper-cased, spaces trimmed), the code of the text
-    /// message, the confirmation that the user followed it, or Resend Code.
+    /// message exactly as typed (a validation code is never modified), the confirmation that the user followed it, or
+    /// Resend Code.
     @Test func phoneNumberCodeConfirmationAndResendAreAnsweredAsTheUserDidThem() async throws {
         // Arrange
         let activity = Activity.tracked()
         let model = UIAStageModel()
         let number = UIAStageRequest(session: nil, step: .collectPhoneNumber, previousAttempt: .none)
         let pending = PhoneValidation(
-            number: try PhoneNumber(country: "GB", number: "07700900123"), session: ThreePidValidation(sid: "sid", clientSecret: "secret"),
-            sendAttempt: 1, code: .submitURL(try EndpointURL("https://example.org/submit")))
+            number: try PhoneNumber(country: "GB", number: "07700900123"),
+            session: ThreePidValidation(sid: "sid", clientSecret: "secret", submitURL: try EndpointURL("https://example.org/submit")), sendAttempt: 1)
         let code = UIAStageRequest(session: nil, step: .awaitPhoneValidation(pending), previousAttempt: .none)
+        let typed = try ValidationCode(" 123456 ")
         var shown: [UIAStageState] = []
 
         // Act
@@ -236,7 +238,7 @@ struct UIAStageModelTests {
         let codeAnswer = Self.ask(model, code, in: activity)
         await activity.quiescent()
         shown.append(model.state)
-        model.submitPhoneCode(" 123456\n")
+        try model.submitPhoneCode(" 123456 ")
         await activity.quiescent()
         let typedCode = codeAnswer.answer
         let resendAnswer = Self.ask(model, code, in: activity)
@@ -255,7 +257,7 @@ struct UIAStageModelTests {
         // Assert
         #expect(shown == [.asking(number), .asking(code), .asking(code), .asking(code)])
         #expect(typedNumber == .phoneNumber(try PhoneNumber(country: "GB", number: "07700900123")))
-        #expect(typedCode == .phoneCode("123456"))
+        #expect(typedCode == .phoneCode(typed))
         #expect(resend == .resendPhoneCode)
         #expect(confirmed == .phoneConfirmed)
     }
@@ -283,6 +285,38 @@ struct UIAStageModelTests {
         #expect(stillAsking == .asking(number))
         #expect(unanswered == nil)
         #expect(answer.answer == .cancel)
+    }
+
+    /// A code that cannot be sent, empty or longer than the 255 code points a validation code may have, is refused
+    /// before it reaches the exchange, which keeps waiting on the same stage; a code of exactly 255 code points answers.
+    @Test func phoneCodeThatCannotBeSentKeepsTheStageWaiting() async throws {
+        // Arrange
+        let activity = Activity.tracked()
+        let model = UIAStageModel()
+        let pending = PhoneValidation(
+            number: try PhoneNumber(country: "GB", number: "07700900123"),
+            session: ThreePidValidation(sid: "sid", clientSecret: "secret", submitURL: try EndpointURL("https://example.org/submit")), sendAttempt: 1)
+        let code = UIAStageRequest(session: nil, step: .awaitPhoneValidation(pending), previousAttempt: .none)
+        let longest = String(repeating: "é", count: ValidationCode.maximumLength)
+        let longestCode = try ValidationCode(longest)
+        let answer = Self.ask(model, code, in: activity)
+        await activity.quiescent()
+
+        // Act
+        let empty = Result { () throws(ValidationCodeError) in try model.submitPhoneCode("") }
+        let tooLong = Result { () throws(ValidationCodeError) in try model.submitPhoneCode(longest + "1") }
+        await activity.quiescent()
+        let stillAsking = model.state
+        let unanswered = answer.answer
+        try model.submitPhoneCode(longest)
+        await activity.quiescent()
+
+        // Assert
+        #expect(empty.failure == .empty)
+        #expect(tooLong.failure == .tooLong)
+        #expect(stillAsking == .asking(code))
+        #expect(unanswered == nil)
+        #expect(answer.answer == .phoneCode(longestCode))
     }
 
     /// A browser step is shown as asked; Continue in Browser answers it with the request to open its page, and once

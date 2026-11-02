@@ -132,7 +132,7 @@ package final class AccountSession {
         serverNotices = AccountServerNotices(readers: surface.readers, feed: surface.feed, events: surface.events)
         verifications = AccountVerifications(
             device: OwnDevice(user: surface.account.userId, device: surface.account.deviceId, account: surface.key), readers: surface.readers,
-            feed: surface.feed, commands: surface.commands)
+            feed: surface.feed, commands: surface.commands, time: surface.time)
         let flows = verifications
         let settings = AccountSettings(surface: surface, context: context.settings, capabilities: capabilities) { target in await flows.request(target) }
         self.settings = settings

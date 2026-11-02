@@ -7,9 +7,11 @@ internal import FabricCore
 /// It sends the request without `auth`, feeds each challenge to a `UIAExchange` and carries out the engine's
 /// actions: automatic stages are submitted at once, user stages go to the `UIAResponder`, browser stages open
 /// the `WebAuthenticator` with `.userDismissal` and resubmit with the session once the sheet closes, email
-/// stages request their token through `emailTokens`, and phone stages request theirs and post the code through
-/// `phone` (an operation without a phone source completes the phone stage in its fallback page). Any failure
-/// other than a challenge abandons the exchange with that failure.
+/// stages request their token through `emailTokens`, and phone stages request theirs and submit the code through
+/// `phone` (an operation without a phone source completes the phone stage in its fallback page). A phone source
+/// names the `ValidationHosts` its codes may go to: a `submit_url` they do not admit moves the stage to its fallback
+/// page when the token answer arrives, and the submission checks again before it sends. Any failure other than a
+/// challenge abandons the exchange with that failure.
 ///
 /// ```swift
 /// let driver = UIADriver(
@@ -89,8 +91,7 @@ struct UIADriver: Sendable {
             let secret = ClientSecret.random()
             let next: UIAAction
             do throws(NetworkFailure) {
-                let sid = try await emailTokens.requestToken(address: address, clientSecret: secret)
-                next = exchange.emailValidationStarted(ThreePidValidation(sid: sid, clientSecret: secret))
+                next = exchange.emailValidationStarted(try await emailTokens.requestToken(address: address, clientSecret: secret))
             } catch {
                 next = exchange.abandon(.failed(error))
             }
@@ -98,8 +99,13 @@ struct UIADriver: Sendable {
         case .requestPhoneToken(let request):
             let next = exchange.phoneTokenRequested(await requestPhoneToken(request))
             return try await follow(next, exchange: &exchange, attempt)
-        case .submitPhoneCode(let submission):
-            let next = exchange.phoneCodeChecked(await submitPhoneCode(submission))
+        case .submitPhoneCode(let code, let validation):
+            let next: UIAAction
+            do throws(NetworkFailure) {
+                next = exchange.phoneCodeChecked(try await submitPhoneCode(code, for: validation))
+            } catch {
+                next = exchange.abandon(.failed(error))
+            }
             return try await follow(next, exchange: &exchange, attempt)
         case .stop(let reason):
             throw .abandoned(reason)
@@ -107,9 +113,12 @@ struct UIADriver: Sendable {
     }
 
     /// Sends the text `request` asks for: the first with a fresh client secret and `send_attempt` 1, a resend with
-    /// the validation's secret and its next attempt, so the server sends another text for the same session.
-    /// Without a phone source (never asked: the exchange then plans the fallback page) it answers as a server
-    /// refusing the medium would, which leads to the same page.
+    /// the validation's secret and its next attempt, so the server sends another text for the same session. The
+    /// answer becomes the session (`ThreePidValidation(clientSecret:answer:)`, the one holder of its `submit_url`); a
+    /// `submit_url` that is malformed or on a host the source's `ValidationHosts` does not admit is
+    /// `.unusableSubmitURL`, which leads to the stage's fallback page. Without a phone source (never asked: the
+    /// exchange then plans the fallback page) it answers as a server refusing the medium would, which leads to the
+    /// same page.
     private func requestPhoneToken(_ request: PhoneTokenRequest) async -> PhoneTokenOutcome {
         guard case .native(let tokens) = phone else {
             return .failed(.rejected(.threepidMediumNotSupported, status: 400))
@@ -133,31 +142,27 @@ struct UIADriver: Sendable {
         } catch {
             return .failed(error)
         }
-        guard let code = PhoneCodeDestination(submitURL: answer.submitUrl) else {
+        let session: ThreePidValidation
+        do throws(NetworkFailure) {
+            session = try ThreePidValidation(clientSecret: secret, answer: answer)
+        } catch {
             return .unusableSubmitURL
         }
-        let session = ThreePidValidation(sid: answer.sid, clientSecret: secret)
-        return .sent(PhoneValidation(number: number, session: session, sendAttempt: sendAttempt, code: code))
+        if let url = session.submitURL, !tokens.hosts.admits(url) {
+            return .unusableSubmitURL
+        }
+        return .sent(PhoneValidation(number: number, session: session, sendAttempt: sendAttempt))
     }
 
-    /// Posts the code to its `submit_url`: `success: true` accepts it; `success: false` (servers before v1.18) and a
-    /// definitive 4xx (`M_TOKEN_INCORRECT` and the session errors) refuse it, so the user types it again or asks
-    /// for another text.
-    private func submitPhoneCode(_ submission: SubmitValidationToken) async -> PhoneCodeVerdict {
+    /// Submits the code for `validation` through the phone source, which goes through
+    /// `ValidationTokens.submit(token:for:hosts:trace:)` and so admits the host again immediately before it sends.
+    /// Without a phone source (never asked: the exchange then plans the fallback page) it fails as a server refusing
+    /// the medium would.
+    private func submitPhoneCode(_ code: ValidationCode, for validation: ThreePidValidation) async throws(NetworkFailure) -> TokenSubmission {
         guard case .native(let tokens) = phone else {
-            return .failed(.rejected(.threepidMediumNotSupported, status: 400))
+            throw .rejected(.threepidMediumNotSupported, status: 400)
         }
-        do throws(NetworkFailure) {
-            return try await tokens.submitCode(submission) ? .accepted : .incorrect(.forbidden)
-        } catch {
-            switch error {
-            case .rejected(let kind, _):
-                return .incorrect(kind)
-            case .connectivity, .outcomeUnknown, .rateLimited, .serverUnavailable, .authentication, .interactiveAuthRequired,
-                .protocolViolation, .cancelled, .localFault:
-                return .failed(error)
-            }
-        }
+        return try await tokens.submitCode(code, for: validation)
     }
 }
 
@@ -169,22 +174,27 @@ enum UIAPhoneSource: Sendable {
     case fallbackPage
 }
 
-/// Requests the text message of an operation's `m.login.msisdn` stage and posts its code to the `submit_url` the
-/// server named.
+/// Requests the text message of an operation's `m.login.msisdn` stage and submits its code to the `submit_url` the
+/// server named, on the hosts it admits.
 protocol UIAPhoneTokens: Sendable {
+    /// The hosts a code of this operation may go to: the homeserver, its declared identity server and its issuer
+    /// (`ValidationHosts(profile)` of the discovered or stored profile).
+    var hosts: ValidationHosts { get }
     /// Asks the server to text a token to `number` and returns its answer (the session ID and the optional
     /// `submit_url`).
     func requestToken(number: PhoneNumber, clientSecret: String, sendAttempt: Int64) async throws(NetworkFailure)
         -> RequestTokenResponse
-    /// Posts the code at the submission's `submit_url` and returns whether it validated the number.
-    func submitCode(_ submission: SubmitValidationToken) async throws(NetworkFailure) -> Bool
+    /// Submits `code` for `validation` through `ValidationTokens.submit(token:for:hosts:trace:)` on `hosts`: typed
+    /// outcomes for the server's answers, nothing sent to a host `hosts` does not admit, other failures thrown.
+    func submitCode(_ code: ValidationCode, for validation: ThreePidValidation) async throws(NetworkFailure) -> TokenSubmission
 }
 
 /// Requests the email validation token of an operation's `m.login.email.identity` stage
 /// (`/register/email/requestToken` for registration).
 protocol UIAEmailTokens: Sendable {
-    /// Asks the server to mail a validation link to `address` and returns the validation session ID.
-    func requestToken(address: String, clientSecret: String) async throws(NetworkFailure) -> String
+    /// Asks the server to mail a validation link to `address` and returns the validation session it opened, with
+    /// the answer's `submit_url` when it named one.
+    func requestToken(address: String, clientSecret: String) async throws(NetworkFailure) -> ThreePidValidation
 }
 
 /// The `client_secret` of a third-party validation: 32 characters from `[0-9a-zA-Z]`, within the spec's

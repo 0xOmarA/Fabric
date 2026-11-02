@@ -100,14 +100,15 @@ final class DesignScene {
             case .quiet: QuietPresenter()
             case .denied: DeniedPresenter()
             }
+        let time = TimeSource.system
         system = AppSystem(
             paths: paths, namespace: namespace, keychain: keychain, transport: systemTransport(appVersion: "design"), presenter: notifications,
             platformSignals: LocalOnlySignals(), systemEvents: NoSystemEvents(), inputIdle: RecentInput(), host: FixedHost(),
-            build: BuildStamp(bytes: [1, 4, 2]), probe: NoHolderProbe(), registration: .skipped, migrations: .current, time: .system,
+            build: BuildStamp(bytes: [1, 4, 2]), probe: NoHolderProbe(), registration: .skipped, migrations: .current, time: time,
             syncJitter: .random)
         parts = InterfaceParts(
             frames: frames, presentation: .offscreen(SurfaceRecorder()), exporter: RecordedExports(), chooser: ChosenFile(url: exportFile), activator: RecordedActivations(),
-            recording: milestones, clock: SystemInstantClock(), locale: Locale(identifier: "en_US_POSIX"), webSessions: browser, prompts: prompts,
+            recording: milestones, time: time, clock: TimeSourceInstantClock(time), locale: Locale(identifier: "en_US_POSIX"), webSessions: browser, prompts: prompts,
             preferences: MemoryWindowPreferences(), calls: ScriptedCallMedia(), systemSettings: RecordedSettingsPanes(),
             timeZone: SystemTimeZone(center: NotificationCenter(), current: { .gmt }))
         composition = AppComposition(parts: parts, interval: Signposts.begin(.launchFirstFrame), signIn: .none)

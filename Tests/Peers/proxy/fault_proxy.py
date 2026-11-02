@@ -15,9 +15,10 @@ process exits when standard input closes, so a crashed test process leaves no pr
 Host commands: open_listener, close_listener, claim_tokens, shutdown. Listener commands (each takes ``listener``):
 add_rule, remove_rule, clear_rules, set_profiles, counters, reset_counters, log, log_mark, pending, await_pending,
 await_parked, await_finished, release, advance_clock, freeze, thaw, refuse, accept, recorded, guest_strict,
-guest_upgrade, clear_guest_upgrade, guest_state, expire_access_token, expire_refresh_token, set_server_time. Commands
-run concurrently, so one test's ``await_*`` never delays another test's commands. See ``rules.py`` for rule matching
-and faults and ``guest_rules.py`` for the guest rules.
+guest_upgrade, clear_guest_upgrade, guest_state, expire_access_token, expire_refresh_token, set_server_time,
+emulate_threepid, threepid_follow_link, threepid_state. Commands run concurrently, so one test's ``await_*`` never
+delays another test's commands. See ``rules.py`` for rule matching and faults, ``guest_rules.py`` for the guest rules
+and ``threepid.py`` for the emulated password reset.
 
 **Server timers on the listener's clock.** No test waits for a timer of the server (docs/TESTING.md 2): a listener
 emulates them on its clock. ``long_poll`` (an ``open_listener`` argument) says how ``/sync`` long polls end:
@@ -39,10 +40,15 @@ until the test moves the clock or releases something (the settle condition of Pr
 carrying an access token another tenant claimed (``claim_tokens``, or learned from a login, registration or refresh
 answer through that tenant's listener), so a test that leaks another test's credentials fails itself.
 
-**Misdirected requests.** A listener serves only requests whose ``Host`` is its own address, ``127.0.0.1:<port>``.
-Any local process can reach a loopback port, and some probe new ones (``GET /`` for ``localhost:<port>``); the
-listener answers such a request 421 at once, without logging, counting, matching, parking or forwarding it, so a
-stray never shows in what a test asserts.
+**Stray requests.** A listener serves only the test's own requests: those whose ``Host`` is its own address,
+``127.0.0.1:<port>``, and that carry no Fetch-metadata header (``Sec-Fetch-*``). Any local process can reach a loopback
+port, and some probe new ones (Node's ``fetch`` of ``GET /`` for ``localhost:<port>``). The ``Host`` rule refuses
+every probe that names another address; the header rule adds those that name the listener's own address from a client
+that sends the headers on every request, browsers and Node's ``fetch`` (Electron's included), but not one from Deno's
+or Bun's ``fetch``, which send none, or from curl. No client of a test sends them (URLSession, aiohttp, tuwunel's
+reqwest, Python's ``http.client``). The listener answers a stray 421 at once, without logging, counting, matching,
+parking or forwarding it, and counts it apart per ``METHOD path`` (the ``strays`` command, which no reset clears and
+every listener answers), so a stray never shows in what a test asserts.
 
 **Stopping.** Closing a listener, or the process, cancels every request it still handles (black holes, holds and
 sleeps included) and closes their connections at once: nothing waits for a shutdown grace.
@@ -68,6 +74,7 @@ from guest_rules import GuestRuleError, GuestRules, load_guest_list
 from jsonrewrite import apply_rules
 from rules import RuleError, RuleSet
 from spec_schema import SpecIndex
+from threepid import ThreepidReset
 from tokens import TokenExpiries
 
 HOP_BY_HOP = {"connection", "keep-alive", "transfer-encoding", "te", "trailer", "upgrade", "proxy-authenticate"}
@@ -81,7 +88,7 @@ THROTTLE_STEP_SECONDS = 0.1
 TOKEN_ISSUING_PATH = re.compile(r"^/_matrix/client/(r0|v3)/(login|register|refresh)$")
 FOREIGN_TOKEN = {"errcode": "M_UNKNOWN", "error": "fault proxy: the access token belongs to another tenant"}
 PENDING_MEASURES = ("holds", "waiting", "black_holes", "open", "parked", "finishing")
-# A request for another authority than the listener's own address is answered 421 and its connection closed.
+# A stray request (not the test's own) is answered 421 and its connection closed.
 MISDIRECTED_HEADERS = {"Connection": "close"}
 # How a listener's /sync long polls end (see the module documentation).
 LONG_POLL_MODES = ("upstream", "virtual", "real")
@@ -191,6 +198,7 @@ class Listener:
         self.holds = {}
         self.recorded = []
         self.guests = GuestRules(host.catalog)
+        self.threepid = None
         self.black_holes = 0
         # Requests received and not yet fully written back; kept apart from the counters, which a test may reset.
         self.open = 0
@@ -200,6 +208,8 @@ class Listener:
         # proxy waits for it, which proves the command waits instead of answering with the entry in flight.
         self.finishing = 0
         self.foreign_token = 0
+        # Stray requests answered 421 per ``METHOD path``; kept apart from the counters, which a test may reset.
+        self.strays = {}
         self.previous = {}
         # The handler tasks of the requests this listener handles now, cancelled when it closes.
         self.tasks = set()
@@ -353,11 +363,14 @@ class Listener:
         return []
 
     def addressed(self, request):
-        """Whether ``request`` names this listener's own address, ``127.0.0.1:<port>``: the only one its clients are
-        given (``FaultProxy.url``) and the authority every HTTP/1.1 client sends for it. Any local process can reach a
-        loopback port, and some probe each new one (one asked ``GET /`` for ``localhost:<port>``); such a request is
-        not the test's and must not show in its log, counters, rules or open and parked counts."""
-        return request.headers.get("Host") == f"127.0.0.1:{self.port}"
+        """Whether ``request`` is the test's own: it names this listener's own address, ``127.0.0.1:<port>`` (the only
+        one its clients are given, ``FaultProxy.url``, and the authority every HTTP/1.1 client sends for it), and it
+        carries no Fetch-metadata header, which no client of a test sends. Any local process can reach a loopback port,
+        and some probe each new one (one asked ``GET /`` for ``localhost:<port>`` with Node's ``fetch``); such a request
+        is not the test's and must not show in its log, counters, rules or open and parked counts."""
+        if request.headers.get("Host") != f"127.0.0.1:{self.port}":
+            return False
+        return not any(name.lower().startswith("sec-fetch-") for name in request.headers)
 
     async def handle(self, request):
         if self.closed:
@@ -365,6 +378,8 @@ class Listener:
             return web.Response(status=503)
         if not self.addressed(request):
             # Answered before anything counts, logs, matches a rule or parks it, and never forwarded.
+            stray = f"{request.method} {request.rel_url.raw_path}"
+            self.strays[stray] = self.strays.get(stray, 0) + 1
             return web.Response(status=421, text="fault proxy: not addressed to this listener", headers=MISDIRECTED_HEADERS)
         task = asyncio.current_task()
         self.tasks.add(task)
@@ -376,6 +391,10 @@ class Listener:
             self.open += 1
             self.changes.notify()
             await self._gate()
+            if self.threepid is not None:
+                emulated = await self.threepid.handle(self, request, context, body)
+                if emulated is not None:
+                    return await self._write(request, entry, WritePlan(), *emulated)
             return await self._pipeline(request, context, body, entry)
         finally:
             if entry is not None:
@@ -936,6 +955,9 @@ class ControlLoop:
     async def cmd_log_mark(self, listener, args):
         return {"mark": listener.counters.next_index()}
 
+    async def cmd_strays(self, listener, args):
+        return dict(listener.strays)
+
     async def cmd_pending(self, listener, args):
         return listener.pending()
 
@@ -1001,6 +1023,20 @@ class ControlLoop:
     async def cmd_thaw(self, listener, args):
         listener.thaw()
         return {}
+
+    async def cmd_emulate_threepid(self, listener, args):
+        listener.threepid = ThreepidReset(args)
+        return {}
+
+    async def cmd_threepid_follow_link(self, listener, args):
+        if listener.threepid is None:
+            raise RuleError("no threepid emulation")
+        return listener.threepid.follow_link()
+
+    async def cmd_threepid_state(self, listener, args):
+        if listener.threepid is None:
+            raise RuleError("no threepid emulation")
+        return listener.threepid.state()
 
     async def cmd_refuse(self, listener, args):
         await listener.refuse()
