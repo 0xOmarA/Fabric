@@ -1,6 +1,6 @@
 package import FabricJSON
 package import Foundation
-internal import Network
+package import Network
 internal import Synchronization
 
 /// An in-process HTTP/1.1 server on `127.0.0.1` that answers canned responses by route and logs every request it got:
@@ -455,22 +455,23 @@ private enum CannedParser {
 /// their listeners keep such a request out of what a test counts, which URLSession cannot show because it always
 /// names the URL's own host.
 ///
-/// It ends only on events: the other side closing after its answer, or the connection failing or closing first. No
-/// deadline gives up on it, so an answer that comes late under load still arrives, and one that never comes is a hang
-/// the runner's watchdog reports with this wait (`PendingWaits`). A connect that finds its source address pair still
-/// in use (`EADDRINUSE`, which heavy loopback traffic causes now and then) leaves the connection waiting before
-/// anything was sent: the other side never saw the request, so the connect is restarted at once.
+/// It ends only on events: the other side closing after its answer, or the connection failing, waiting or closing
+/// first. No deadline gives up on it, so an answer that comes late under load still arrives, and one that never comes
+/// is a hang the runner's watchdog reports with this wait (`PendingWaits`). A connect that waits is restarted only when
+/// it found its source address pair still in use before anything was sent (`WaitingConnect`); any other wait, such as
+/// the one a refused connect reports, ends the stray without an answer.
 package enum StrayRequest {
     /// The headers Node's `fetch` adds to a probe, as one reached a test's listener.
     package static let nodeFetch = ["User-Agent": "node", "Sec-Fetch-Mode": "cors", "Accept": "*/*", "Accept-Language": "*"]
 
     /// Sends `GET path` with `Host: authority` and `headers` to the loopback port of `url` on a connection of its own,
     /// and returns once the other side closed it. With `sourcePort` the connection leaves from that port of
-    /// `127.0.0.1`, so a test that holds the port makes the connect wait; `restarting` runs before each restart of a
-    /// waiting connect.
+    /// `127.0.0.1`, so a test that holds the port makes the connect wait. Before each restart `WaitingConnect` asks
+    /// for, `restarting` gets the connect's error and returns whether to go on: `false` ends the stray without an
+    /// answer, so a test that sees a restart it does not expect stops the stray instead of letting it repeat.
     package static func send(
         path: String, authority: String, headers: [String: String] = [:], from sourcePort: UInt16? = nil, to url: URL,
-        restarting: @escaping @Sendable () -> Void = {}
+        restarting: @escaping @Sendable (NWError) -> Bool = { _ in true }
     ) async -> StrayOutcome {
         guard let port = url.port.flatMap({ UInt16(exactly: $0) }).flatMap({ NWEndpoint.Port(rawValue: $0) }) else {
             return .noAnswer
@@ -493,8 +494,8 @@ package enum StrayRequest {
                     switch state {
                     case .ready:
                         exchange.send(Array(head.utf8))
-                    case .waiting:
-                        exchange.restartUnlessSent(after: restarting)
+                    case .waiting(let error):
+                        exchange.waited(with: error, restarting: restarting)
                     case .failed:
                         exchange.finish()
                     case .setup, .preparing, .cancelled:
@@ -528,8 +529,29 @@ package enum StrayOutcome: Sendable, Equatable {
     }
 }
 
-/// One stray request's connection: it restarts a connect that waits before the request went out, sends the request,
-/// reads until the other side closes, and resumes its waiter once.
+/// What a raw loopback client of the harness (`StrayRequest`, the integration tests' `RawUpload`) does when its
+/// connection reports `.waiting`.
+///
+/// Network.framework reports a connect that did not complete as waiting, not failed: a refused one too. A connect that
+/// found its source address pair still in use (`EADDRINUSE`, which heavy loopback traffic causes now and then) ended
+/// before anything was sent, so the other side never saw the request and connecting again sends it for the first
+/// time. Every other wait ends the request: a refused connect (`ECONNREFUSED`, nothing listens on the port) is refused
+/// again, and restarting it would loop for as long as nothing listens. A connection that already sent its request is
+/// never restarted, so the other side never gets it twice.
+package enum WaitingConnect: Sendable, Equatable {
+    /// Connect again at once.
+    case restart
+    /// End the request without an answer.
+    case end
+
+    /// The step for a connection waiting with `error`, after its request went out when `sent`.
+    package init(_ error: NWError, sent: Bool) {
+        self = if !sent, case .posix(.EADDRINUSE) = error { .restart } else { .end }
+    }
+}
+
+/// One stray request's connection: it restarts a connect that waits before the request went out with its source
+/// address pair in use, sends the request, reads until the other side closes, and resumes its waiter once.
 private final class StrayExchange: Sendable {
     /// The connection.
     private let connection: NWConnection
@@ -570,15 +592,15 @@ private final class StrayExchange: Sendable {
         }
     }
 
-    /// Runs `restarting` and connects again while nothing was sent; a connection that already sent the request ends
-    /// instead, so the other side never gets it twice.
-    func restartUnlessSent(after restarting: @Sendable () -> Void) {
-        guard !state.withLock({ $0.sent }) else {
+    /// Connects again when `WaitingConnect` restarts a connection waiting with `error` and `restarting` agrees, and
+    /// ends the exchange otherwise.
+    func waited(with error: NWError, restarting: @Sendable (NWError) -> Bool) {
+        switch WaitingConnect(error, sent: state.withLock { $0.sent }) {
+        case .restart where restarting(error):
+            connection.restart()
+        case .restart, .end:
             finish()
-            return
         }
-        restarting()
-        connection.restart()
     }
 
     /// Closes the connection and resumes the waiter with what arrived, unless an earlier end did.
@@ -595,7 +617,7 @@ private final class StrayExchange: Sendable {
 private struct StrayState {
     /// The waiter until it was resumed.
     var continuation: CheckedContinuation<StrayOutcome, Never>?
-    /// Whether the request went out, after which a waiting connection is not restarted.
+    /// Whether the request went out, after which a waiting connection ends.
     var sent = false
     /// The bytes received so far.
     var received: [UInt8] = []
