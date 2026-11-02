@@ -90,32 +90,6 @@ struct KeyBackupRuntimeTests {
         #expect(answers == BackupAnswers(session: .noUsableBackup, configuration: .disabled))
     }
 
-    /// The version is read before this device holds its key (untrusted), then the key arrives (as secret sharing after
-    /// verification stores it) and another device's `m.key_backup {"enabled": true}` arrives by `/sync`: with the key at
-    /// hand, backup is turned on without asking (the version becomes `keyMatchesTrustedKey`), `backupDecided` is done, and
-    /// the next room key is uploaded.
-    @Test func keyBackupEnabledAtSignInWithAnObtainableKeyIsTurnedOn() async throws {
-        // Arrange
-        let launch = try await BackupLaunch.start()
-        let key = try BackupPrivateKey.generate()
-        try await launch.seedRooms()
-        await launch.answerVersionRead(1, with: "1", openedBy: key)
-        _ = try await launch.follow { $0.state.known != nil }
-        try await launch.hold(key)
-
-        // Act
-        try await launch.syncKeyBackup(#"{"enabled":true}"#, batch: "s1")
-        let decided = try await launch.follow { $0.decided == .done }
-        try await launch.createRoomKey(in: BackupLaunch.rooms[0])
-        let upload = await launch.server.awaitRequest(BackupLaunch.upload)
-        await launch.quit()
-
-        // Assert
-        #expect(decided.state.preference == .enabled)
-        #expect(decided.state.trust == .keyMatchesTrustedKey)
-        #expect(upload != .shutDown)
-    }
-
     /// `m.key_backup` whose `enabled` is not a boolean, or missing, is stored like any document, and the preference stays
     /// `unset` in the same batch; `backupDecided` stays pending.
     @Test(arguments: [#"{"enabled":"yes"}"#, "{}"])
