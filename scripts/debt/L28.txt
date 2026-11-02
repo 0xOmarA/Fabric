@@ -8,7 +8,6 @@ Tests/Peers/EI/ext_ei_verify.py:loop-time#1  # I-VERIFICATION: loop.time() deadl
 Tests/Peers/EI/ext_ei_verify.py:loop-time#2  # I-VERIFICATION: loop.time() deadline
 Tests/Peers/EI/ext_ei_verify.py:loop-time#3  # I-VERIFICATION: loop.time() deadline
 Tests/Peers/EI/ext_ei_verify.py:loop-time#4  # I-VERIFICATION: loop.time() deadline
-Tests/Peers/nio/peer.py:asyncio-sleep#1  # F-PEER-HOST: asyncio.sleep
 Tests/Peers/proxy/fault_proxy.py:asyncio-sleep#1  # F-PROXY-MUX: asyncio.sleep
 Tests/Peers/proxy/fault_proxy.py:asyncio-sleep#2  # F-PROXY-MUX: asyncio.sleep
 Tests/Peers/proxy/fault_proxy.py:asyncio-sleep#3  # F-PROXY-MUX: asyncio.sleep
