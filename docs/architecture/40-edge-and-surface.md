@@ -342,14 +342,17 @@ revocation, device authorisation) conform to `Endpoint` with
 `oauthDeviceAuthorization` (generated as additional cases, flagged
 `specOperation == false` in the manifest test) and an absolute `EndpointURL`
 taken from the persisted authorisation-server metadata instead of an
-`EndpointPath`. `SubmitValidationToken` (`OperationID.submitValidationToken`,
-CR-W5-13) is the same kind of case: the code submission to the absolute
-`submit_url` a `requestToken` answer names (`request_token_response.yaml`), with
-the identity service's submitToken body `{sid, client_secret, token}`, answer
-`{success}` and Matrix error bodies, no token, `idempotentWrite` (the same
-code for the same session validates it again). Their error bodies decode into `OAuthErrorCode`
+`EndpointPath`. Their error bodies decode into `OAuthErrorCode`
 (`invalid_grant`, `invalid_client`, `authorization_pending`, `slow_down`,
-`expired_token`, `access_denied`, `unknown(String)`).
+`expired_token`, `access_denied`, `unknown(String)`). The `submit_url` of a
+third-party token request (`request_token_response.yaml`) is the fifth such
+endpoint: `SubmitValidationToken` (`OperationID.submitValidationToken`,
+CR-W5-13; `idempotentWrite`, since the same code for the same session validates
+it again; `authentication`; no token) posts the Identity Service API's
+`{sid, client_secret, token}` to the absolute address the homeserver named and
+decodes `{success}`; its errors are Matrix bodies (`M_TOKEN_INCORRECT` and the
+session errors). Only `ValidationTokens.submit(token:for:hosts:trace:)` builds
+one, after `ValidationHosts` admitted the address (EI 1.34).
 
 Module layout: `Sources/FabricAPI/Endpoints/<SpecFile>/<OperationType>.swift`,
 `Sources/FabricAPI/Models/` (response models, spec-optional fields optional,
@@ -472,16 +475,35 @@ package enum UIANextStep: Sendable, Hashable {
     case collectRegistrationToken
     /// Complete in the system browser, then resubmit with the session only.
     case completeInBrowser(URL, BrowserStage)
+    /// Ask for the email address to validate, then request a token for it.
+    case collectEmailAddress
     /// An email validation is pending; poll by resubmitting after the user confirms.
     case awaitEmailValidation(ThreePidValidation)
+    /// Ask for the phone number (and its country) to validate, then request a token for it.
+    case collectPhoneNumber
+    /// A text message went to the number: take its code (posted to the `submit_url`) or the user's word that
+    /// they followed it (no `submit_url`), or send it again.
+    case awaitPhoneValidation(PhoneValidation)
     /// Submit `m.login.dummy` without asking.
     case submitDummy
+    /// Submit `m.login.terms` without asking: its `policies` object lists no policy, so there is nothing to show or
+    /// accept and no page appears (CR-W2-16).
+    case submitTerms
     /// No offered flow can be completed by Fabric; the operation parks with this reason visible.
     case unsupported([UIAFlow])
+    /// The chosen flow needs a stage whose parameters are invalid; the exchange stops (CR-W2-13).
+    case invalidParameters(UIAParametersProblem)
+}
+
+/// Which stage's parameters made a challenge unusable, and why.
+package enum UIAParametersProblem: Sendable, Hashable {
+    /// The `m.login.terms` parameters (`TermsParametersProblem`).
+    case terms(TermsParametersProblem)
 }
 
 /// Why a browser stage opens: the `m.oauth` URL from params, or the spec fallback page
-/// `/_matrix/client/v3/auth/{type}/fallback/web?session=` for `sso`, `recaptcha` and unknown stages.
+/// `/_matrix/client/v3/auth/{type}/fallback/web?session=` for `sso`, `recaptcha`, unknown stages and an
+/// `m.login.msisdn` stage the operation cannot complete natively.
 package enum BrowserStage: Sendable, Hashable {
     /// `m.oauth` account-management page.
     case accountManagement
@@ -490,8 +512,49 @@ package enum BrowserStage: Sendable, Hashable {
 }
 ```
 
-`UIAPlanner.next` chooses the first flow (server order) all of whose remaining
-stages Fabric supports, preferring a flow that extends `completed`. Browser
+`UIAPlanner.next(for:supported:context:)` chooses the first flow (server order) all of whose remaining
+stages Fabric supports, preferring a flow that extends `completed`. Its
+`UIAContext` names the homeserver, the user, a pending email validation and
+`phone: PhoneStage` (`.native`, `.validating(PhoneValidation)` or
+`.fallbackPage`, the default): only an operation that can request a phone
+token (registration) answers `m.login.msisdn` natively; every other one, and a
+registration whose server refuses the medium (`M_THREEPID_MEDIUM_NOT_SUPPORTED`)
+or answers with a `submit_url` that is malformed or names a host outside the
+homeserver, its declared identity server and its issuer (`http` only to the
+local insecure homeserver itself; `ValidationHosts`, built from the discovered
+`HomeserverProfile`), opens the stage's fallback page. The answer's
+`submit_url` lives only in the `ThreePidValidation` the token request opened
+(`PhoneValidation.session`; `PhoneValidation.code` is read from it), and the
+code goes there only through `ValidationTokens.submit(token:for:hosts:trace:)`,
+which checks the host again before it sends. A number the server refuses
+(`M_THREEPID_IN_USE`, `M_THREEPID_DENIED`) asks for a number again with the
+refusal shown (EI 1.9, CR-W4-13).
+`m.login.terms` parameters are read whole by `UIAParams.termsPolicies()`, which
+throws a typed `TermsParametersProblem` instead of dropping anything: the stage's
+parameters or `policies` missing or not an object, a policy that is
+not an object or has no string `version` or no translation, a translation that
+is not an object, has no string `name` or `url`, or whose `url` is not an
+absolute `https` or `http` URL with a host (`m.login.terms_params.yaml`). When
+the chosen flow still needs the terms stage and they are invalid, the step is
+`invalidParameters(.terms(problem))` before any stage of the flow is answered
+and no other flow is tried, since the spec says registration stops with an
+error presented to the user; `UIAExchange` ends with
+`UIAAbandonment.invalidParameters`. A `TermsPolicy` keeps every translation
+(never empty), and `translation(preferring:)` picks the one the sheet shows from
+the user's languages (`Locale.preferredLanguages`) as DESIGN 3.22.12 orders it:
+per language, the exact tag, then the bare language subtag (`en-GB` reads
+`en`), then another tag of that language (`en-GB` reads `en_US`, the first in
+sorted order of several); then English by the same rule; then the first code
+in sorted order, so the choice never depends on the server's member order
+(tags compare case-insensitively with `_` as `-`). An empty `policies` object is valid (the schema requires only the
+object): the step is `submitTerms`, which `UIAExchange` answers at once with
+`{"type": "m.login.terms", "session": …}` like `m.login.dummy`, with no page,
+and stops with `noProgress(.terms)` if the server asks for it again without
+completing anything since (CR-W2-16). A parked account operation plans with
+`SupportedAuthStages.parkedOperation`, `fabric` without
+`m.login.email.identity` (only registration can request an email token), so
+the planner takes a password, SSO or fallback flow the server also lists, and
+an email-only challenge is `unsupported` (CR-W12-87). Browser
 stages cannot signal completion to a native app (the fallback page posts a
 message to a web opener), so after the browser sheet closes Fabric resubmits
 with `auth: {session}`; the server's answer (success, or a 401 whose
@@ -1507,7 +1570,7 @@ re-authentication sheet (1.4.5) uses the same options.
 | OAuth device grant ("Sign in with another device") | `POST device_authorization_endpoint` with the same scope; show `user_code` and `verification_uri_complete` as text and a QR image (CoreImage `CIQRCodeGenerator`); poll the token endpoint every `interval` seconds (default 5) on ContinuousClock, adding 5 s on `slow_down`, stopping on `expired_token` or `access_denied`. |
 | Legacy SSO | `ASWebAuthenticationSession` on `/login/sso/redirect[/{idpId}]?redirectUrl=<bundle id>:/sso/callback?attempt=<id>` (the same single scheme as OAuth, which EI 1.9 uses too; 6.1 O3), where `<id>` is a fresh single-use `SSOAttemptIdentifier` (32 URL-safe random characters) of each attempt (sign-in, sign-up, SSO re-authentication; `sso_login.md` security considerations 1 and 2). `SSOCallback.loginToken` takes a callback only on exactly the SSO callback path with exactly one `attempt` equal to the waiting attempt's and exactly one non-empty `loginToken`; any other callback (an unsolicited URL another process or page opens, a replay of an earlier attempt's) is ignored and the sheet opens again, at most three times in all, like a `state` mismatch of the code grant, then the attempt ends as `callbackInvalid`. Only the accepted callback's `loginToken` goes to `POST /login {type: m.login.token}` (CR-W4-11). |
 | Sign-in code (a token from another signed-in device) | Offered only when `GET /login` lists `m.login.token` with `get_login_token: true` and no flow carries `oauth_aware_preferred: true` (an OAuth 2.0 aware client then takes only the OAuth path, EI S14) (`SignInOptions.acceptsSignInCode`, `login.yaml`; without it no code is ever sent). `SignInModel.signIn(code:)` trims the pasted code and runs `POST /login {type: m.login.token, token}` (`SignInBackend.signIn(loginToken:on:deviceName:)`, which `SignInFlows` already has) as `SignInWork.signInCode`, ending in `signedIn` like any method; a refused code (`M_FORBIDDEN`: mistyped, used or expired) is `SignInNotice.signInCodeRejected`. The code comes from Settings › Accounts' "Sign in another device" on a signed-in device (1.8.11). The headless parts are W12.1's (CR-W11-23); the page is W14.11's. |
-| Registration | One way per server (`SignInOptions.accountCreation`, CR-W12-45): OAuth when the metadata supports `prompt=create`, otherwise legacy beside the password method, never legacy where `m.login.sso` sets `oauth_aware_preferred`. OAuth: authorisation code with `prompt=create`. Legacy: `POST /register` with `refresh_token: true` (EI 1.9) driven by the UIA planner (registration token, terms, email, dummy, fallback pages); the sign-up form checks each registration token the user types with `GET /register/m.login.registration_token/validity` first and asks again at once for one the server calls invalid, sending it anyway when the check itself fails (the stage decides). Before any request the form judges the password with the one strength rule, `PasswordStrength` (FabricAccount; the spec's SHOULD: a lowercase letter, an uppercase letter, a number and a symbol, at least 8 characters, judged by Unicode properties and counted in characters), after an empty name and an empty password and before a differing confirmation: a weak password is `RegistrationProblem.passwordWeak` naming exactly the unmet requirements, and nothing is sent. Only a `StrongPassword` can be registered (`SignInFlows.register`, `SignInBackend.register`). A server whose own policy still refuses it answers `M_WEAK_PASSWORD`, which ends as `SignInFailure.weakPassword` and returns the form to `filling(.failed(.weakPassword))` with its own sentence, not the generic refusal (CR-W11-22). |
+| Registration | One way per server (`SignInOptions.accountCreation`, CR-W12-45): OAuth when the metadata supports `prompt=create`, otherwise legacy beside the password method, never legacy where `m.login.sso` sets `oauth_aware_preferred`. OAuth: authorisation code with `prompt=create`. Legacy: `POST /register` with `refresh_token: true` (EI 1.9) driven by the UIA planner (registration token, terms, email, phone number with the code of its text message and Resend Code, dummy, fallback pages; terms are accepted policy by policy, and invalid terms parameters end the registration with `SignInNotice.registrationAbandoned(.invalidParameters(.terms(_)))`, 1.2.3, 1.4.5); the sign-up form checks each registration token the user types with `GET /register/m.login.registration_token/validity` first and asks again at once for one the server calls invalid, sending it anyway when the check itself fails (the stage decides). The form registers on the `ValidationHosts` of the discovered profile (`SignInOptions.validationHosts`: the homeserver, its declared identity server and its issuer), the only hosts its phone code may go to: a `submit_url` that is malformed or names another host (plain `http` is admitted only to the local insecure homeserver itself) opens the phone stage's fallback page and nothing is sent there, and the code, a `ValidationCode` sent exactly as typed, goes through `ValidationTokens.submit(token:for:hosts:trace:)`, which checks the host again before it sends (EI 1.9, CR-W4-13). Before any request the form judges the password with the one strength rule, `PasswordStrength` (FabricAccount; the spec's SHOULD: a lowercase letter, an uppercase letter, a number and a symbol, at least 8 characters, judged by Unicode properties and counted in characters), after an empty name and an empty password and before a differing confirmation: a weak password is `RegistrationProblem.passwordWeak` naming exactly the unmet requirements, and nothing is sent. Only a `StrongPassword` can be registered (`SignInFlows.register`, `SignInBackend.register`). A server whose own policy still refuses it answers `M_WEAK_PASSWORD`, which ends as `SignInFailure.weakPassword` and returns the form to `filling(.failed(.weakPassword))` with its own sentence, not the generic refusal (CR-W11-22). |
 | Guest | Offered on the method page beside registration when the server's legacy registration may be used (no `m.login.sso` with `oauth_aware_preferred`, EI S14) and the server advertises v1.2 or later (EI 1.36). `POST /register?kind=guest` with only `initial_device_display_name` (`SignInFlows.signInAsGuest`, CR-W12-16); a refusal (`M_GUEST_ACCESS_FORBIDDEN`, `M_FORBIDDEN`) is `methodNotOffered` and the page says the server does not allow guests. The `GuestSession` becomes a stored guest account (`AccountGrant.guest`, EI 1.36); an optional name typed on the page is queued in the store's creation transaction as an `edge.profileEdit` intent (`set` of `displayname`, the account-security lane's existing profile writer, 3.2) and set as the display name once the account's owner runs. The headless parts are W12.4's and the pages W14.11's: `SignInOptions.guest` (from the discovery profile's versions and flows) decides whether the method page offers it, `SignInModel.continueAsGuest(name:)` runs it as `SignInWork.guest` and ends in `signedIn` like any method, `SignInBackend` gains `signInAsGuest(on:deviceName:)` (`SignInFlows` conforms already) and `AccountCompleting` takes an `AccountGrant`; a member sign-in whose user and homeserver are those of a stored `active` or `softLoggedOut` guest completes as `replacingGuest`, which retires that guest when the new row becomes `active` (EI 1.9). |
 | Forgot password (legacy) | Offered on the method page exactly when the reset probe finds it (`SignInOptions.passwordReset`, decision 15, DESIGN 3.22, CR-W5-15). A page that shows the password method (`SignInOptions.password`) sends the probe once discovery has answered: `POST /account/password` with only a fresh 32-character random `new_password` (the schema requires the member; upper and lower case, a digit and a symbol), no `auth` and no access token (`PasswordReset.probe`). A 401 whose flows hold `m.login.email.identity` or `m.login.msisdn` as a flow of its own offers the reset by those media (`ResetMedia`, which the reset page's field follows); a 401 without them or without flows, a 403, a 2xx or any other 4xx offers none, and a 400 refusing the body (`M_BAD_JSON`, `M_NOT_JSON`, `M_MISSING_PARAM`, `M_WEAK_PASSWORD`) offers none and is logged as a fault. Step 1 waits for the probe, at most 5 s; a temporary answer (429, 5xx, a lost connection, the 5 s timeout, offline) shows the link disabled (`checking`) and `SignInModel` sends the probe again after the server's delay (5 s without one) for a 429, after 5, 15 and 45 s otherwise, and offline as soon as the network returns (`waitForPath`); after three temporary retries the link stays disabled (`didNotAnswer`) until the server is looked up again. A definitive answer is kept per server while the sheet is open, so Back and Continue send no second probe, and a later answer updates the page the user is on, even during a sign-in attempt. An OAuth-only page has no password method and is never probed; tuwunel answers the probe 401 `M_MISSING_TOKEN` without flows, so it offers no reset. `SignInModel.makePasswordReset()` gives the sheet's `PasswordResetModel` over the same `SignInBackend` (`SignInFlows` runs EI's `PasswordReset`, CR-W5-14): 1. `POST /account/password/{email,msisdn}/requestToken` without a token (`M_THREEPID_NOT_FOUND`, `M_THREEPID_DENIED` and an unserved medium are typed answers). 2. When the answer names a `submit_url` (always for a phone) the user types the code and Fabric POSTs `{sid, client_secret, token}` there, the code unmodified and at most 255 code points, without an access token, and only to an `https` URL on the homeserver, its declared identity server or its authorisation server, or to a local insecure homeserver's own `http` address (`ValidationTokens.submit(token:for:hosts:trace:)`, CR-W5-13); any other host is refused without a request; without `submit_url` the user follows the link. 3. The unauthenticated `POST /account/password` with `new_password` (a `StrongPassword`: the reset page judges it with the registration's `PasswordStrength` rule first and names a shortfall without sending, CR-W11-22) and `logout_devices` (the user's choice, the spec default `true`) learns the UIA session, then answers `m.login.email.identity` or `m.login.msisdn` alone with `threepid_creds {sid, client_secret}`; a server still wanting the stage (`M_UNAUTHORIZED`) means "follow the link, then try again" with the same session and no new token; `M_WEAK_PASSWORD`, `M_THREEPID_NOT_FOUND` and a server without that flow or refusing a signed-out change (`M_MISSING_TOKEN`, `M_FORBIDDEN`; tuwunel answers 403 `M_FORBIDDEN`) are typed outcomes. The reset stores no credential and never signs in: the user signs in with the new password. |
 | Guest upgrade | From the guest account (1.4.7): `POST /register` with `guest_access_token`, `username` = the guest's localpart, the new password and `device_id` = the guest's device, through the same UIA planner as registration; EI's `GuestUpgrade` runs it as its journal and returns a `GuestUpgradeOutcome` (EI 1.36). The upgrade sheet (W14.11) judges the new password with `PasswordStrength` before anything is sent and maps `M_WEAK_PASSWORD` to its weak-password notice, as registration does (CR-W11-22); `GuestUpgrade.attempt` itself takes the `Passphrase` the sheet passed. |
@@ -1623,8 +1686,33 @@ hold; the session and the device ID are unchanged (C58 test).
   resumes when the restriction lifts.
 - UIA in operations (device deletion, password change, deactivation, 3PID
   changes, cross-signing upload): the parked intent's `UIAProgress` drives a
-  sheet from `UIANextStep`; `m.oauth` opens the account-management URL; the
-  sheet never spins without a typed outcome (A10, Law 15).
+  sheet from `UIANextStep` (`InteractiveAuthPrompt`, planning with
+  `SupportedAuthStages.parkedOperation`); the sheet never spins without a typed
+  outcome (A10, Law 15). A browser step (`m.oauth`, `m.login.sso`,
+  `m.login.recaptcha`, the phone stage's and any unknown type's fallback page)
+  is answered in two steps (DESIGN 3.22.12): Continue in Browser
+  (`UIAAnswer.openBrowserPage`) makes `OwnerOperations` open the `m.oauth` `url`
+  or `/_matrix/client/v3/auth/<type>/fallback/web?session=` through its
+  `BrowserPageOpener` (the window's default-browser opener, which an off-screen
+  window records in its `SurfaceRecorder`) and ask again with the request's
+  `browser` at `.opened`; Done (`.browserFinished`) replies with `auth:
+  {session}` alone. If the server answers with the same stage still to do, the
+  step is asked again as `.unconfirmed` ("The server hasn't confirmed yet.").
+  `follow` asks every challenge the intent parks with after a submitted
+  answer, an identical one included, so a second wrong password or an
+  unconfirmed browser step is asked again instead of waited on. A challenge
+  the sheet can never finish (`InteractiveAuthPrompt.impasse`: `unsupported`,
+  `invalidParameters`, or an automatic stage the server asks for again without
+  progress) is not asked: the intent is cancelled and the run ends
+  `OperationIntentEnd.authenticationUnavailable(UIAImpasse)`, which the panes
+  show as `ConnectionNotice.authenticationUnavailable` (CR-W12-87).
+- The terms stage (`m.login.terms`, CR-W2-13): `UIAStageModel` shows it as
+  `UIAStageState.acceptingTerms(TermsAcceptance)`, a checkbox per policy
+  labelled with a link to the policy's translation in the user's languages
+  (`setAccepted(_:_:)`, `acceptedPolicies`); `acceptTerms()` answers only when
+  `canAcceptTerms` (every listed policy ticked), and the ticks start empty for
+  each request, a re-ask after a rejection included. The answer is the `auth`
+  object of the stage type and the session alone.
 - Account management on OAuth servers: menu items open
   `account_management_uri?action=<AccountManagementAction>[&device_id=]` in the
   default browser (`NSWorkspace.open`); Fabric's own device-management actions
@@ -4670,6 +4758,16 @@ acts on a model awaits its settle hook (`StateModel.settled()`,
 `untilRunning(atMost:)`, the composer's `sendsSettled()` and
 `autocompleteSettled()`) before it asserts; a waiter started as a tracked task
 of the source is read after `settle()`, which returns only once it has run.
+A scripted call the test holds at a `Gate` is awaited on the gate's own arrival
+count, raced against the model's `settled()` (`awaitHeld(at:)`, `awaitAsking(_:)`
+for the stage sheet, CR-W13-64): a model that settles without making the call
+fails the test at once, so no wait ends at a time limit and no UI test has one
+but the timeline budget suite (`TimelineBudgetTests`, `.timeLimit(.minutes(30))`),
+which P-LATENCY-UI turns into work counts and which lint's L21 debt list names
+until then. The store fixtures `ListsStore` and `GalleryStore` clone the account
+store template and run on the global executor; `UIStateFiles` builds its raw
+SQLite files in one unsynced transaction on the global executor. None of them
+runs on the main actor that every UI test shares.
 
 The memory homeserver (`MemoryHomeserver` in FabricTestServer, docs/TESTING.md
 2 "Servers", CR-W13-43) is the in-process server: it runs on a manual clock of
@@ -4898,7 +4996,7 @@ in section 4.
 | C99 | OS secret-store failures read as no secret | Same mechanism as C56; the agent backs off on `denied`. | As C56. | U `keychainDeniedInAgentBacksOffWithoutPrompting` |
 | C100 | Single-instance and ownership locks hang or race | ES renders `OwnershipState`; a second UI-role instance stays `.accessory`, yields activation to the running UI, posts `activationRequested` and exits without a window, forwarding no URL (backbone 3.3, PN 1.8.7). | Element used wall-clock leases. Here the kernel lock and fence are the backbone's. | S BB-A2, A3; S `secondAppLaunchYieldsActivationToFirstAndExitsWithoutWindow` |
 | C101 | Credentials and crypto split | EI binds them; ES's sign-in flow offers a new login without reusing the old device ID when EI reports an orphan. | As EI. | EI's tests; U `orphanedStoreOffersFreshSignIn` |
-| C102 | Screen readers cannot use the timeline | AppKit row elements with labels, link children, custom actions and rotors; summarised receipts; rate-limited announcements; list reorders frozen while the list has keyboard focus (reached only by the keyboard, since a click never focuses the list) or accessibility focus; accessibility focus re-posted to the same item after window shifts; SwiftUI limited to standard controls with labels (lint ES4); in-process audit (E8) that also mutates data while focus is set. | Element fixed views after reports and regressed on refactors. Here the audit runs on every test run over real views, including under live updates. | U `accessibilityAuditFindsLabelsAndActionsOnEveryRow`; U `messageFloodStaysWithinAnnouncementLimit`; U `focusedRowSurvivesReorderAndWindowShift`; U `mouseSelectedRoomKeepsListUnfrozenAndReorders`; optional gui-automation `swiftUIFormsPassAccessibilityAudit` |
+| C102 | Screen readers cannot use the timeline | AppKit row elements with labels, link children, custom actions and rotors; summarised receipts; rate-limited announcements; list reorders frozen while the list has keyboard focus (reached only by the keyboard, since a click never focuses the list) or accessibility focus; accessibility focus re-posted to the same item after window shifts; SwiftUI limited to standard controls with labels (lint ES4); in-process audit (E8) that also mutates data while focus is set. | Element fixed views after reports and regressed on refactors. Here the audit runs on every test run over real views, including under live updates. | U `accessibilityAuditFindsLabelsAndActionsOnEveryRow`; U `messageFloodStaysWithinAnnouncementLimit`; U `focusedRowSurvivesReorderAndWindowShift`; U `keyboardFocusedRoomRowHoldsItsPlaceUntilTheListIsUpdated`; U `mouseSelectedRoomKeepsListUnfrozenAndReorders`; optional gui-automation `swiftUIFormsPassAccessibilityAudit` |
 | C103 | IME composition broken | Composer rule 1: while text is marked, no command is interpreted and no text mutated; reactions run after commit. | Every Element composer rewrite reintroduced IME bugs because the editor owned the document. Here `NSTextStorage` is the document. | U `imeCompositionIsNeverSentOrTransformed` (Japanese, Korean jamo ending with Return, pinyin candidates, dead-key acute plus e, accent-picker replacement range) |
 | C104 | Broken translations crash features | Typed `L10n` per key, base fallback, a formatter that cannot throw, placeholder checks for every locale, the same strings in the agent through `FabricStrings`. | Element accepted translations without validation. Here a bad translation degrades to the base string, never to a missing notification. | U `everyLocaleFormatsEveryKeyWithMatchingPlaceholders`; U `notificationStringsAreNonEmptyInEveryLocale` |
 | C105 | Locale-sensitive operations on protocol data | Endpoint paths and queries are built by FabricAPI with FabricJSON number formatting; locale APIs are forbidden outside Presentation and UI (L4). | Element fixed per bug. Here wire bytes cannot depend on the locale. | X BB-A18 under `tr_TR`, `ar_EG`, `fa_IR` |
@@ -5071,7 +5169,7 @@ tests and typed-error tests (weaker oracle, 4.2).
 | `receipts.yaml` | 1 | idempotentWrite (send) | Same |
 | `redaction.yaml` | 1 | idempotentWrite (send) | Send intents (DC); remove action (ES); a guest redacts through `room_send.yaml` instead (DC 9.10, EI S13) |
 | `refresh.yaml` | 1 | nonIdempotent (authentication) | `TokenRefresher` (EI) under 1.4.4 |
-| `registration.yaml` | 4 | `register` nonIdempotent + UIA, token requests nonIdempotent, availability read (authentication) | Sign-up (ES design, EI executor); guest sign-in (`kind=guest`, `SignInFlows.signInAsGuest`) stored as a guest account; the guest upgrade with `guest_access_token`, which the YAML's schema lacks and FabricAPI's `RegisterRequest.guestAccessToken` adds (EI 1.36, 1.4.3); tuwunel ✗ MSISDN token, ✗ in-place upgrade (`M_USER_IN_USE`, EI T7; tested through the proxy's emulation, 4.2) |
+| `registration.yaml` | 4 | `register` nonIdempotent + UIA, token requests nonIdempotent, availability read (authentication) | Sign-up (ES design, EI executor); guest sign-in (`kind=guest`, `SignInFlows.signInAsGuest`) stored as a guest account; the guest upgrade with `guest_access_token`, which the YAML's schema lacks and FabricAPI's `RegisterRequest.guestAccessToken` adds (EI 1.36, 1.4.3); tuwunel ✗ MSISDN token (no SMS sender: the native phone stage, its `submit_url` on the hosts `ValidationHosts` admits, a `submit_url` that is malformed or on another host opening the fallback page with nothing sent there, and the fallback page are tested with scripted answers, `SignInFlowsTests`), ✗ in-place upgrade (`M_USER_IN_USE`, EI T7; tested through the proxy's emulation, 4.2) |
 | `registration_tokens.yaml` | 1 | read (authentication) | Sign-up form validation (ES): `RegistrationModel` checks each token typed into the `m.login.registration_token` stage before it is sent (1.4.3 "Registration") |
 | `relations.yaml` | 3 | read (pagination) | Relations back-fill (DC): a thread gap is filled with `GET /relations/{root}?dir=b&recurse=true`, without `rel_type`, so the relations to back-filled replies come with them (DC 8.5 "Filling", CR-W5-17) |
 | `report_content.yaml` | 3 | nonIdempotent (send) | The `sync.roomAdmin` actions `reportEvent`, `reportRoom` and `reportUser` (DC 12.1), which the report sheets' `Reporting` backend submits and follows to the server's answer (ES, CR-W12-68) |
@@ -5101,7 +5199,8 @@ tests and typed-error tests (weaker oracle, 4.2).
 
 The four OAuth server endpoints (registration, token, revocation, device
 authorisation) are additional `Endpoint` types with absolute URLs from the
-persisted metadata (1.2.1).
+persisted metadata (1.2.1), and so is the `submit_url` of a token request
+(`SubmitValidationToken`, 1.2.1).
 
 Identity Service API files (`data/api/identity`, 11 files, PLAN 2.3): every
 operation is an `IdentityServiceEndpoint` (1.2.8), sent to an identity server

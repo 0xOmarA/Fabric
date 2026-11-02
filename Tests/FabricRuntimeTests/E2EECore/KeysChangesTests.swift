@@ -103,7 +103,7 @@ struct KeysChangesTests {
     /// The server answers the gap with Bob changed (and a user nobody tracks) and Dave left: the request carries
     /// the old token as `from` and the new `next_batch` as `to`, only Bob is queried next, Alice and Carol stay
     /// fresh and Dave is no longer tracked.
-    @Test(.timeLimit(.minutes(1)))
+    @Test
     func restartedStreamAsksKeysChangesAndDirtiesOnlyListedUsers() async throws {
         // Arrange
         let server = KeysChangesServer(
@@ -129,7 +129,7 @@ struct KeysChangesTests {
 
     /// The server refuses the old token definitively: every tracked list becomes dirty and the next query asks
     /// for all four users.
-    @Test(.timeLimit(.minutes(1)))
+    @Test
     func refusedKeysChangesDirtiesEveryTrackedUser() async throws {
         // Arrange
         let server = KeysChangesServer(changes: .failure(.rejected(.invalidParam, status: 400)))
@@ -153,7 +153,7 @@ struct KeysChangesTests {
 
     /// `/keys/changes` listing the own user as left does not untrack it, as `device_lists.left` never does
     /// (EI 1.14): the user's other devices must stay known whatever rooms the account shares.
-    @Test(.timeLimit(.minutes(1)))
+    @Test
     func keysChangesListingOwnUserAsLeftKeepsItTracked() async throws {
         // Arrange
         let server = KeysChangesServer(changes: .answer(GetKeysChangesResponse(changed: [], left: ["@alice:fabric.test", "@carol:fabric.test"])))

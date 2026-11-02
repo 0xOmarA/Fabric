@@ -136,8 +136,8 @@ extension SignInIntegrationTests {
 
             // Act
             let session = try await env.flows.register(
-                username: "carol\(UUID().uuidString.prefix(8).lowercased())", password: try StrongPassword("Carol-secret-1"), on: env.homeserver,
-                responder: responder)
+                username: "carol\(UUID().uuidString.prefix(8).lowercased())", password: try StrongPassword("Carol-secret-1"),
+                on: ValidationHosts(homeserver: env.homeserver, identityServer: nil, issuer: nil), responder: responder)
             let owner = try await env.rawWhoami(session.tokens.access)
 
             // Assert

@@ -152,11 +152,12 @@ struct ValidationTokensTests {
         let sender = ScriptedSender()
         sender.script(.requestTokenTo3PIDMSISDN, .value(RequestTokenResponse(sid: "sid-3", submitUrl: "/relative/submit")))
         let tokens = ValidationTokens(sender: sender)
+        let number = try PhoneNumber(country: "GB", number: "07700900000")
 
         // Act
         let failure: NetworkFailure?
         do throws(NetworkFailure) {
-            _ = try await tokens.contactPhone(PhoneNumber(country: "GB", number: "07700900000"), at: Self.homeserver, trace: .random())
+            _ = try await tokens.contactPhone(number, at: Self.homeserver, trace: .random())
             failure = nil
         } catch {
             failure = error

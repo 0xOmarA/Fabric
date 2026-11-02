@@ -33,7 +33,8 @@ struct PasswordFormIntegrationTests {
                     ReplacementResponse(status: 400, body: .json(["errcode": "M_WEAK_PASSWORD", "error": "Password too weak"])), forward: .never),
                 times: 1)
             let form = RegistrationModel(
-                backend: env.flows, accounts: NoAccountCompletion(), homeserver: env.homeserver, stages: UIAStageModel(), deviceName: nil)
+                backend: env.flows, accounts: NoAccountCompletion(), hosts: ValidationHosts(homeserver: env.homeserver, identityServer: nil, issuer: nil),
+                stages: UIAStageModel(), deviceName: nil)
             let name = "dave\(UUID().uuidString.prefix(8).lowercased())"
             let missing = try #require(PasswordShortfall([.uppercaseLetter, .digit]))
 

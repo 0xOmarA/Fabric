@@ -40,8 +40,10 @@ nonisolated package struct SignInOptions: Sendable, Equatable {
     /// password method has none (an OAuth-only server resets at its authorisation server), and is never probed; a
     /// page with it waits for the probe (`checking`) until `SignInModel` applies the answer.
     package let passwordReset: PasswordResetAvailability
-    /// The hosts a reset code may be submitted to, for the offer the probe's answer makes.
-    private let resetHosts: ValidationHosts
+    /// The hosts a validation code may go to (EI 1.34): the homeserver, the identity server its `.well-known`
+    /// declares and its authorisation server. The reset offer the probe's answer makes and the registration form's
+    /// phone stage both submit codes only to these.
+    package let validationHosts: ValidationHosts
 
     /// The methods `profile` offers.
     package init(_ profile: HomeserverProfile) {
@@ -61,7 +63,7 @@ nonisolated package struct SignInOptions: Sendable, Equatable {
         acceptsSignInCode = methods.signInCode
         accountCreation = AccountCreationRoute(oauth: oauth, password: methods.password)
         passwordReset = password ? .checking : .notOffered
-        resetHosts = ValidationHosts(profile)
+        validationHosts = ValidationHosts(profile)
     }
 
     /// The same methods with the reset as `availability` says.
@@ -73,7 +75,7 @@ nonisolated package struct SignInOptions: Sendable, Equatable {
         oauth = options.oauth
         accountCreation = options.accountCreation
         guest = options.guest
-        resetHosts = options.resetHosts
+        validationHosts = options.validationHosts
         passwordReset = availability
     }
 
@@ -91,7 +93,7 @@ nonisolated package struct SignInOptions: Sendable, Equatable {
         }
         let availability: PasswordResetAvailability =
             switch answer {
-            case .offered(let media): .offered(PasswordResetOffer(hosts: resetHosts, media: media))
+            case .offered(let media): .offered(PasswordResetOffer(hosts: validationHosts, media: media))
             case .notOffered: .notOffered
             case .temporary: gaveUp ? .didNotAnswer : .checking
             }

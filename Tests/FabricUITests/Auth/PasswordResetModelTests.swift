@@ -41,7 +41,7 @@ struct PasswordResetModelTests {
         let backend = ScriptedSignInBackend(script)
         let model = SignInModel(backend: backend, accounts: ScriptedAccountCompletion(.success(account)), deviceName: nil, time: ManualTimeSource().timeSource)
         model.submitServer("example.org")
-        _ = await awaitState(of: model) { if case .choosing = $0 { true } else { false } }
+        await model.settled()
         return ResetHarness(signIn: model, backend: backend)
     }
 
@@ -88,6 +88,7 @@ struct PasswordResetModelTests {
         let phoneOnly = await Self.signIn(script, profile: Self.passwordServer, probe: .offered(.phone))
         let byEmail = try #require(emailOnly.signIn.makePasswordReset())
         let byPhone = try #require(phoneOnly.signIn.makePasswordReset())
+        let number = try PhoneNumber(country: "GB", number: "07700900000")
 
         // Act
         byEmail.request(phone: "07700900000", country: "GB")
@@ -95,13 +96,13 @@ struct PasswordResetModelTests {
         let untouched = [byEmail.state, byPhone.state]
         byEmail.request(email: "alice@example.org")
         byPhone.request(phone: "07700900000", country: "GB")
-        _ = await awaitState(of: byEmail) { if case .choosingPassword = $0 { true } else { false } }
-        _ = await awaitState(of: byPhone) { if case .choosingPassword = $0 { true } else { false } }
+        await byEmail.settled()
+        await byPhone.settled()
 
         // Assert
         #expect(untouched == [.askingContact(nil), .askingContact(nil)])
         #expect(emailOnly.backend.calls.dropFirst(2) == [.resetRequest(.email("alice@example.org"))])
-        #expect(phoneOnly.backend.calls.dropFirst(2) == [.resetRequest(.phone(PhoneNumber(country: "GB", number: "07700900000")))])
+        #expect(phoneOnly.backend.calls.dropFirst(2) == [.resetRequest(.phone(number))])
     }
 
     /// Without a `submit_url` the sheet goes from the address straight to the new password (the user follows the
@@ -120,9 +121,11 @@ struct PasswordResetModelTests {
 
         // Act
         reset.request(email: "alice@example.org")
-        let choosing = await awaitState(of: reset) { if case .choosingPassword = $0 { true } else { false } }
+        await reset.settled()
+        let choosing = reset.state
         reset.reset(newPassword: "New-secret-1")
-        let finished = await awaitState(of: reset) { $0 == .changed }
+        await reset.settled()
+        let finished = reset.state
 
         // Assert
         #expect(choosing == .choosingPassword(Self.session(Self.linkValidation), nil))
@@ -146,16 +149,18 @@ struct PasswordResetModelTests {
         let backend = harness.backend
         let reset = try #require(signIn.makePasswordReset())
         reset.request(phone: "07700900000", country: "GB")
-        _ = await awaitState(of: reset) { if case .enteringCode = $0 { true } else { false } }
+        await reset.settled()
 
         // Act
         reset.submit(code: "1234")
-        let wrong = await awaitState(of: reset) { if case .enteringCode(_, .some) = $0 { true } else { false } }
+        await reset.settled()
+        let wrong = reset.state
         reset.submit(code: " 12 34 ")
-        let accepted = await awaitState(of: reset) { if case .choosingPassword = $0 { true } else { false } }
+        await reset.settled()
+        let accepted = reset.state
 
         // Assert
-        let session = PasswordResetSession(
+        let session = try PasswordResetSession(
             contact: .phone(PhoneNumber(country: "GB", number: "07700900000")), validation: Self.codeValidation,
             hosts: ValidationHosts(Self.passwordServer), interactiveSession: nil)
         #expect(wrong == .enteringCode(session, .wrongCode))
@@ -180,13 +185,15 @@ struct PasswordResetModelTests {
         let backend = harness.backend
         let reset = try #require(signIn.makePasswordReset())
         reset.request(email: "alice@example.org")
-        _ = await awaitState(of: reset) { if case .choosingPassword = $0 { true } else { false } }
+        await reset.settled()
 
         // Act
         reset.reset(newPassword: "New-secret-1")
-        let early = await awaitState(of: reset) { if case .choosingPassword(_, .some) = $0 { true } else { false } }
+        await reset.settled()
+        let early = reset.state
         reset.reset(newPassword: "New-secret-1", otherSessions: .keep)
-        let finished = await awaitState(of: reset) { $0 == .changed }
+        await reset.settled()
+        let finished = reset.state
 
         // Assert
         #expect(early == .choosingPassword(kept, .followTheLinkFirst))
@@ -216,15 +223,17 @@ struct PasswordResetModelTests {
         reset.request(email: "")
         let empty = reset.state
         reset.request(email: "nobody@example.org")
-        let unknown = await awaitState(of: reset) { $0 == .askingContact(.contactNotFound) }
+        await reset.settled()
+        let unknown = reset.state
         reset.request(email: "alice@example.org")
-        _ = await awaitState(of: reset) { if case .choosingPassword = $0 { true } else { false } }
+        await reset.settled()
         reset.reset(newPassword: "")
         let noPassword = reset.state
         reset.reset(newPassword: "1")
         let tooWeak = reset.state
         reset.reset(newPassword: "Server-says-weak-1")
-        let weak = await awaitState(of: reset) { if case .choosingPassword(_, .weakPassword) = $0 { true } else { false } }
+        await reset.settled()
+        let weak = reset.state
 
         // Assert
         #expect(empty == .askingContact(.contactEmpty))
@@ -233,6 +242,38 @@ struct PasswordResetModelTests {
         #expect(tooWeak == .choosingPassword(Self.session(Self.linkValidation), .passwordWeak(missing)))
         #expect(weak == .choosingPassword(Self.session(Self.linkValidation), .weakPassword))
         #expect(backend.calls.dropFirst(2).count == 3)
+    }
+
+    /// A phone number is read by the one `PhoneNumber` rule: an empty number is the empty field, a country that is not
+    /// two letters is named, and neither sends a request; a number with a lower-case country and spaces around it is
+    /// sent as `PhoneNumber` reads it (the country upper-cased, the spaces trimmed).
+    @Test func resetPhoneNumberIsCheckedBeforeAnyRequest() async throws {
+        // Arrange
+        var script = ScriptedSignInBackend.Script()
+        script.resetRequest = { contact, hosts in
+            .sent(PasswordResetSession(contact: contact, validation: Self.codeValidation, hosts: hosts, interactiveSession: nil))
+        }
+        let harness = await Self.signIn(script, profile: Self.passwordServer, probe: .offered(.phone))
+        let reset = try #require(harness.signIn.makePasswordReset())
+        let number = try PhoneNumber(country: "GB", number: "07700900000")
+
+        // Act
+        reset.request(phone: "  ", country: "GB")
+        let empty = reset.state
+        reset.request(phone: "07700900000", country: "United Kingdom")
+        let country = reset.state
+        let callsBefore = harness.backend.calls.count
+        reset.request(phone: " 07700900000 ", country: "gb")
+        await reset.settled()
+
+        // Assert
+        #expect(empty == .askingContact(.contactEmpty))
+        #expect(country == .askingContact(.countryUnusable))
+        #expect(callsBefore == 2)
+        #expect(harness.backend.calls.dropFirst(2) == [.resetRequest(.phone(number))])
+        let session = PasswordResetSession(
+            contact: .phone(number), validation: Self.codeValidation, hosts: ValidationHosts(Self.passwordServer), interactiveSession: nil)
+        #expect(reset.state == .enteringCode(session, nil))
     }
 }
 

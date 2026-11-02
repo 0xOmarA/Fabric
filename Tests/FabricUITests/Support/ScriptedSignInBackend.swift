@@ -5,32 +5,6 @@ import Synchronization
 
 @testable import FabricUI
 
-/// A gate a scripted call waits at until the test opens it, so a test controls when a request ends.
-actor Gate {
-    /// Whether the gate was opened.
-    private var isOpen = false
-    /// The callers waiting for it.
-    private var waiters: [CheckedContinuation<Void, Never>] = []
-
-    /// Returns once the gate is open.
-    func wait() async {
-        if isOpen {
-            return
-        }
-        await withCheckedContinuation { waiters.append($0) }
-    }
-
-    /// Opens the gate and releases every waiter.
-    func open() {
-        isOpen = true
-        let released = waiters
-        waiters = []
-        for waiter in released {
-            waiter.resume()
-        }
-    }
-}
-
 /// What a scripted backend was asked.
 enum BackendCall: Equatable {
     /// Discovery of this input.
@@ -104,8 +78,10 @@ final class ScriptedSignInBackend: SignInBackend, Sendable {
 
     /// The scripted answers.
     private let script: Script
-    /// The calls so far and the tests waiting for a number of them.
-    private let log = Mutex(CallLog())
+    /// The calls so far.
+    private let log = Mutex<[BackendCall]>([])
+    /// The count of the calls, which a test waits on (`untilCalls(_:)`).
+    private let arrivals = Arrivals()
 
     /// A backend answering by `script`.
     init(_ script: Script) {
@@ -114,37 +90,19 @@ final class ScriptedSignInBackend: SignInBackend, Sendable {
 
     /// The calls so far, in order.
     var calls: [BackendCall] {
-        log.withLock { $0.calls }
+        log.withLock { $0 }
     }
 
-    /// Returns once the backend received at least `count` calls, so a test waits for the call itself (an event, never
-    /// a poll) before it reads `calls` or moves the clock.
+    /// Returns once the backend received at least `count` calls (an event, never a poll), or when the calling task is
+    /// cancelled, so a test races it against the model settling (`StateModel.awaitArrival(_:_:sourceLocation:)`).
     func untilCalls(_ count: Int) async {
-        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-            let reached = log.withLock { log -> Bool in
-                guard log.calls.count < count else {
-                    return true
-                }
-                log.waiters.append(CallWaiter(count: count, continuation: continuation))
-                return false
-            }
-            if reached {
-                continuation.resume()
-            }
-        }
+        await arrivals.until(count)
     }
 
-    /// Records `call` and releases the tests waiting for this many calls.
+    /// Records `call` and counts it.
     private func record(_ call: BackendCall) {
-        let released = log.withLock { log -> [CheckedContinuation<Void, Never>] in
-            log.calls.append(call)
-            let reached = log.waiters.filter { $0.count <= log.calls.count }
-            log.waiters.removeAll { $0.count <= log.calls.count }
-            return reached.map(\.continuation)
-        }
-        for continuation in released {
-            continuation.resume()
-        }
+        log.withLock { $0.append(call) }
+        arrivals.record()
     }
 
     /// Records and answers discovery.
@@ -192,7 +150,7 @@ final class ScriptedSignInBackend: SignInBackend, Sendable {
     }
 
     /// Records and answers a registration.
-    func register(username: String, password: StrongPassword, on homeserver: HomeserverURL, deviceName: String?, responder: any UIAResponder)
+    func register(username: String, password: StrongPassword, on hosts: ValidationHosts, deviceName: String?, responder: any UIAResponder)
         async throws(SignInFailure) -> SignedInSession
     {
         record(.register(username))
@@ -283,20 +241,4 @@ final class ScriptedAccountCompletion: AccountCompleting, Sendable {
         await gate?.wait()
         return try result.get()
     }
-}
-
-/// The calls a scripted backend received and the tests waiting for a number of them.
-private struct CallLog {
-    /// The calls, in order.
-    var calls: [BackendCall] = []
-    /// The tests waiting until the log holds a number of calls.
-    var waiters: [CallWaiter] = []
-}
-
-/// A test waiting until a scripted backend received `count` calls.
-private struct CallWaiter {
-    /// The number of calls it waits for.
-    let count: Int
-    /// How to wake it.
-    let continuation: CheckedContinuation<Void, Never>
 }

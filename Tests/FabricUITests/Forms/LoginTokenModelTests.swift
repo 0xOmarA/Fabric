@@ -17,6 +17,8 @@ final class ScriptedLoginTokenIssuer: LoginTokenIssuing, Sendable {
     private let answer: @Sendable (any UIAResponder) async -> LoginTokenIssue
     /// The number of requests made.
     private let requests = Mutex(0)
+    /// The availabilities the follower handed to the model.
+    private let delivered = Arrivals()
 
     /// An issuer reporting `initial` first, answering requests with `answer`.
     init(initial: LoginTokenAvailability, answer: @escaping @Sendable (any UIAResponder) async -> LoginTokenIssue = { _ in .cancelled }) {
@@ -40,11 +42,18 @@ final class ScriptedLoginTokenIssuer: LoginTokenIssuing, Sendable {
         .unavailable(.notYetKnown)
     }
 
-    /// Reports every availability the test added.
+    /// Reports every availability the test added, counting each once the model received it.
     func followAvailability(_ report: @escaping @MainActor @Sendable (LoginTokenAvailability) -> Void) async {
         for await availability in reports {
             await report(availability)
+            delivered.record()
         }
+    }
+
+    /// Returns once the model received `count` availabilities, an event of the follower (which runs for the model's
+    /// life, so no settle hook covers it), or when the calling task is cancelled.
+    func untilDelivered(_ count: Int) async {
+        await delivered.until(count)
     }
 
     /// Counts the request and answers it.
@@ -61,12 +70,13 @@ struct LoginTokenModelTests {
     /// The token every issuing scenario receives.
     nonisolated private static let token = LoginTokenText("syt_login_token_ABC")
 
-    /// A model over `issuer`, following its availability, with the countdown on `time`'s continuous clock as tracked
-    /// tasks, so after `settle()` a countdown has parked and after `advance(by:)` it has counted the passed time.
+    /// A model over `issuer`, following its availability once the first one arrived, with the countdown on `time`'s
+    /// continuous clock as tracked tasks, so after `settle()` a countdown has parked and after `advance(by:)` it has
+    /// counted the passed time.
     private static func model(_ issuer: ScriptedLoginTokenIssuer, time: ManualTimeSource = ManualTimeSource()) async -> LoginTokenModel {
         let model = LoginTokenModel(issuer: issuer, stages: UIAStageModel(), time: time.timeSource)
         model.start()
-        _ = await awaitState(of: model) { $0.availability != .unavailable(.notYetKnown) }
+        await issuer.untilDelivered(1)
         return model
     }
 
@@ -92,7 +102,7 @@ struct LoginTokenModelTests {
             model.generate()
         }
         let issued = try #require(models.last)
-        _ = await awaitState(of: issued) { $0.activity != .authenticating }
+        await issued.settled()
 
         // Assert
         #expect(models.map(\.state.availability) == [.unavailable(.notAdvertised), .unavailable(.disabled), .available])
@@ -160,7 +170,8 @@ struct LoginTokenModelTests {
         let issuer = ScriptedLoginTokenIssuer(initial: .available) { _ in answers.withLock { $0.removeFirst() } }
         let model = await Self.model(issuer, time: time)
         model.generate()
-        let limited = await awaitState(of: model) { $0.activity != .authenticating }
+        await model.settled()
+        let limited = model.state
         await time.settle()
 
         // Act
@@ -173,7 +184,8 @@ struct LoginTokenModelTests {
         await time.advance(by: .seconds(1))
         let waited = model.state
         model.generate()
-        let shown = await awaitState(of: model) { $0.activity != .authenticating }
+        await model.settled()
+        let shown = model.state
 
         // Assert
         #expect(limited.activity == .rateLimited(remaining: .seconds(30)))
@@ -192,7 +204,8 @@ struct LoginTokenModelTests {
         let issuer = ScriptedLoginTokenIssuer(initial: .available) { _ in .issued(Self.token, lifetime: .milliseconds(120_000)) }
         let model = await Self.model(issuer, time: time)
         model.generate()
-        let shown = await awaitState(of: model) { $0.activity != .authenticating }
+        await model.settled()
+        let shown = model.state
         await time.settle()
 
         // Act
@@ -223,11 +236,13 @@ struct LoginTokenModelTests {
         }
         let model = await Self.model(issuer)
         model.generate()
-        let asked = await awaitState(of: model.stages) { $0 != .idle }
+        await model.awaitAsking(model.stages)
+        let asked = model.stages.state
 
         // Act
         model.stages.submitPassword("correct horse")
-        let shown = await awaitState(of: model) { $0.activity != .authenticating }
+        await model.settled()
+        let shown = model.state
 
         // Assert
         #expect(asked == .asking(stage))
@@ -252,7 +267,8 @@ struct LoginTokenModelTests {
         var states: [LoginTokenState] = []
         for model in models {
             model.generate()
-            states.append(await awaitState(of: model) { $0.activity != .authenticating })
+            await model.settled()
+            states.append(model.state)
         }
 
         // Assert
@@ -295,7 +311,7 @@ struct LoginTokenModelTests {
         let issuer = ScriptedLoginTokenIssuer(initial: .available) { _ in .issued(Self.token, lifetime: .seconds(120)) }
         let model = await Self.model(issuer, time: time)
         model.generate()
-        _ = await awaitState(of: model) { $0.activity != .authenticating }
+        await model.settled()
         await time.settle()
 
         // Act
@@ -303,19 +319,12 @@ struct LoginTokenModelTests {
         await time.settle()
         let running = model.runningTasks
         issuer.report(.unavailable(.disabled))
-        let followed = await awaitState(of: model) { !$0.availability.isAvailable }
+        await issuer.untilDelivered(2)
+        let followed = model.state
 
         // Assert
         #expect(followed == LoginTokenState(availability: .unavailable(.disabled), activity: .idle))
         #expect(running == 1)
         #expect(time.sleeperCount == 0)
-    }
-}
-
-/// Whether an availability offers the action, for readable predicates.
-extension LoginTokenAvailability {
-    /// Whether it is `available`.
-    fileprivate var isAvailable: Bool {
-        self == .available
     }
 }

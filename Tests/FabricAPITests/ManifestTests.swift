@@ -7,8 +7,8 @@ import Testing
 struct ManifestTests {
     /// The generated endpoint types are exactly the operations of the specification, with the method and
     /// path the OpenAPI files give them (read by a second implementation, Python's `yaml`), plus the four
-    /// OAuth endpoints and the `submit_url` token submission, which are not Client-Server operations; the metadata
-    /// of every type equals the checked-in manifest. `OperationID` also holds the 23 Identity Service API operations
+    /// OAuth endpoints and the `submit_url` token submission, which are not spec operations; the metadata of
+    /// every type equals the checked-in manifest. `OperationID` also holds the 23 Identity Service API operations
     /// (`IdentityManifestTests`).
     @Test func manifestMatchesSpecOperations() throws {
         // Arrange

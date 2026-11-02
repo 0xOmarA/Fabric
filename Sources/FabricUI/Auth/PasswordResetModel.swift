@@ -27,6 +27,8 @@ nonisolated package enum PasswordResetState: Sendable, Equatable {
 nonisolated package enum PasswordResetNotice: Sendable, Equatable {
     /// The address or number field is empty.
     case contactEmpty
+    /// The number's country is not a two-letter code (ISO 3166-1 alpha-2); nothing was sent.
+    case countryUnusable
     /// No account has this address or number.
     case contactNotFound
     /// The server refuses to send to it.
@@ -85,6 +87,7 @@ package final class PasswordResetModel: StateModel<PasswordResetState> {
         self.backend = backend
         self.offer = offer
         super.init(.askingContact(nil))
+        settles(on: tasks)
     }
 
     /// The number of tasks still running (tests and diagnostics).
@@ -104,16 +107,32 @@ package final class PasswordResetModel: StateModel<PasswordResetState> {
         guard offer.media.acceptsEmail else {
             return
         }
-        request(address.isEmpty ? nil : .email(address))
+        guard !address.isEmpty else {
+            refuse(.contactEmpty)
+            return
+        }
+        request(.email(address))
     }
 
-    /// Asks the server to text a reset code to `number`, read as dialled from `country` (ISO 3166-1 alpha-2);
-    /// nothing happens on a server that does not reset by phone.
+    /// Asks the server to text a reset code to `number`, read as dialled from `country` (ISO 3166-1 alpha-2, the one
+    /// `PhoneNumber` rule registration's phone stage uses too); nothing happens on a server that does not reset by
+    /// phone. A number that cannot be sent (nothing typed, a country that is not two letters) names its problem and
+    /// sends nothing.
     package func request(phone number: String, country: String) {
         guard offer.media.acceptsPhone else {
             return
         }
-        request(number.isEmpty ? nil : .phone(PhoneNumber(country: country, number: number)))
+        let phone: PhoneNumber
+        do throws(PhoneNumberError) {
+            phone = try PhoneNumber(country: country, number: number)
+        } catch {
+            switch error {
+            case .numberEmpty: refuse(.contactEmpty)
+            case .countryNotTwoLetters: refuse(.countryUnusable)
+            }
+            return
+        }
+        request(.phone(phone))
     }
 
     /// Submits the code the user typed, exactly as typed.
@@ -187,13 +206,17 @@ package final class PasswordResetModel: StateModel<PasswordResetState> {
         move(to: .askingContact(nil))
     }
 
-    /// Requests a link or code for `contact`, or reports the empty field.
-    private func request(_ contact: ResetContact?) {
+    /// Shows why the typed address or number was not sent, while the contact is asked for.
+    private func refuse(_ notice: PasswordResetNotice) {
         guard case .askingContact = state else {
             return
         }
-        guard let contact else {
-            move(to: .askingContact(.contactEmpty))
+        move(to: .askingContact(notice))
+    }
+
+    /// Requests a link or code for `contact`.
+    private func request(_ contact: ResetContact) {
+        guard case .askingContact = state else {
             return
         }
         let backend = backend

@@ -192,6 +192,7 @@ package final class LoginTokenModel: StateModel<LoginTokenState> {
         clock = .continuous(of: time)
         activity = time.activity
         super.init(LoginTokenState(availability: .unavailable(.notYetKnown), activity: .idle))
+        settles(on: request)
     }
 
     /// Whether "Sign in another device" is offered.

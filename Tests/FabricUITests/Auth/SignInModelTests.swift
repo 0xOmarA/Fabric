@@ -24,7 +24,7 @@ struct SignInModelTests {
         let accounts = completion ?? ScriptedAccountCompletion(.success(account))
         let model = SignInModel(backend: backend, accounts: accounts, deviceName: "Fabric on this Mac", time: ManualTimeSource().timeSource)
         model.submitServer("example.org")
-        _ = await awaitState(of: model) { if case .choosing = $0 { true } else { false } }
+        await model.settled()
         return SignInHarness(model: model, backend: backend, accounts: accounts)
     }
 
@@ -50,7 +50,8 @@ struct SignInModelTests {
 
         // Act
         model.submitServer("  example.org ")
-        let state = await awaitState(of: model) { if case .choosing = $0 { true } else { false } }
+        await model.settled()
+        let state = model.state
 
         // Assert
         let expected = Self.shown(Self.passwordAndSSO)
@@ -84,11 +85,13 @@ struct SignInModelTests {
         let backend = ScriptedSignInBackend(script)
         let model = SignInModel(backend: backend, accounts: ScriptedAccountCompletion(.success(Self.account)), deviceName: nil, time: ManualTimeSource().timeSource)
         model.submitServer("example.org")
-        let prompted = await awaitState(of: model) { if case .confirmingServer = $0 { true } else { false } }
+        await model.settled()
+        let prompted = model.state
 
         // Act
         model.submitServer("https://matrix.example.org")
-        let ready = await awaitState(of: model) { if case .choosing = $0 { true } else { false } }
+        await model.settled()
+        let ready = model.state
 
         // Assert
         #expect(prompted == .confirmingServer(.wellKnownInvalid))
@@ -107,7 +110,8 @@ struct SignInModelTests {
 
         // Act
         model.submitServer("example.org")
-        let state = await awaitState(of: model) { if case .askingServer = $0 { true } else { false } }
+        await model.settled()
+        let state = model.state
 
         // Assert
         #expect(state == .askingServer(.discovery(.unsupportedVersions(AuthFixtures.versions))))
@@ -124,7 +128,8 @@ struct SignInModelTests {
 
         // Act
         model.submitServer("example.org")
-        let state = await awaitState(of: model) { if case .askingServer = $0 { true } else { false } }
+        await model.settled()
+        let state = model.state
 
         // Assert
         #expect(state == .askingServer(.discovery(.noSignInMethods)))
@@ -143,7 +148,8 @@ struct SignInModelTests {
 
         // Act
         model.signIn(user: "ada", password: "correct horse")
-        let state = await awaitState(of: model) { if case .signedIn = $0 { true } else { false } }
+        await model.settled()
+        let state = model.state
 
         // Assert
         #expect(state == .signedIn(Self.account))
@@ -204,7 +210,7 @@ struct SignInModelTests {
         var sent: [UserIdentifier] = []
         for entry in entries {
             harness.model.signIn(user: entry, password: "secret")
-            _ = await awaitState(of: harness.model) { if case .choosing(_, .some) = $0 { true } else { false } }
+            await harness.model.settled()
             if case .password(let identifier) = harness.backend.calls.last {
                 sent.append(identifier)
             }
@@ -222,7 +228,8 @@ struct SignInModelTests {
 
         // Act
         model.signIn(user: "ada", password: "wrong")
-        let state = await awaitState(of: model) { if case .choosing(_, let notice) = $0 { notice != nil } else { false } }
+        await model.settled()
+        let state = model.state
 
         // Assert
         #expect(state == .choosing(Self.shown(Self.passwordAndSSO), .wrongCredentials))
@@ -239,7 +246,8 @@ struct SignInModelTests {
 
         // Act
         model.signIn(singleSignOn: .provider(id: "github", name: UserText("GitHub")))
-        let state = await awaitState(of: model) { if case .working = $0 { false } else { true } }
+        await model.settled()
+        let state = model.state
 
         // Assert
         #expect(state == .choosing(Self.shown(Self.passwordAndSSO), nil))
@@ -258,7 +266,8 @@ struct SignInModelTests {
 
         // Act
         model.signIn(user: "ada", password: "pw")
-        let state = await awaitState(of: model) { if case .choosing(_, let notice) = $0 { notice != nil } else { false } }
+        await model.settled()
+        let state = model.state
 
         // Assert
         #expect(state == .choosing(Self.shown(Self.passwordAndSSO), .accountNotCreated(.identifiers)))
@@ -278,7 +287,8 @@ struct SignInModelTests {
 
         // Act
         model.signInWithOAuth(.signUp)
-        let state = await awaitState(of: model) { if case .signedIn = $0 { true } else { false } }
+        await model.settled()
+        let state = model.state
 
         // Assert
         #expect(state == .signedIn(Self.account))
@@ -323,9 +333,11 @@ struct SignInModelTests {
 
         // Act
         model.signInWithAnotherDevice()
-        let showing = await awaitState(of: model) { if case .showingDeviceGrant = $0 { true } else { false } }
-        await approved.open()
-        let done = await awaitState(of: model) { if case .signedIn = $0 { true } else { false } }
+        await model.awaitHeld(at: approved)
+        let showing = model.state
+        approved.open()
+        await model.settled()
+        let done = model.state
 
         // Assert
         #expect(showing == .showingDeviceGrant(SignInOptions(profile), prompt))
@@ -345,12 +357,13 @@ struct SignInModelTests {
         let harness = await Self.harness(script, profile: Self.passwordAndSSO)
         let model = harness.model
         model.signIn(user: "ada", password: "pw")
-        _ = await awaitState(of: model) { if case .working = $0 { true } else { false } }
+        await model.awaitHeld(at: release)
         model.cancel()
 
         // Act
-        await release.open()
-        let state = await awaitState(of: model) { if case .signedIn = $0 { true } else { false } }
+        release.open()
+        await model.settled()
+        let state = model.state
 
         // Assert
         #expect(state == .signedIn(Self.account))
@@ -369,15 +382,16 @@ struct SignInModelTests {
         let harness = await Self.harness(script, profile: Self.passwordAndSSO)
         let model = harness.model
         model.signIn(user: "ada", password: "pw")
-        _ = await awaitState(of: model) { if case .working = $0 { true } else { false } }
+        await model.awaitHeld(at: release)
         model.cancel()
 
         // Act
-        await release.open()
-        await yieldUntil { model.discardedResults >= 1 }
+        release.open()
+        await model.settled()
 
         // Assert
         #expect(model.state == .choosing(Self.shown(Self.passwordAndSSO), nil))
+        #expect(model.discardedResults == 1)
         #expect(harness.accounts.sessions.isEmpty)
     }
 
@@ -393,14 +407,14 @@ struct SignInModelTests {
         let model = harness.model
         let options = Self.shown(Self.passwordAndSSO)
         model.signIn(user: "ada", password: "pw")
-        _ = await awaitState(of: model) { $0 == .working(options, .creatingAccount) }
-        await yieldUntil { harness.accounts.sessions.count == 1 }
+        await model.awaitHeld(at: hold)
 
         // Act
         model.cancel()
         let duringCreation = model.state
-        await hold.open()
-        let state = await awaitState(of: model) { if case .signedIn = $0 { true } else { false } }
+        hold.open()
+        await model.settled()
+        let state = model.state
 
         // Assert
         #expect(duringCreation == .working(options, .creatingAccount))
@@ -421,14 +435,16 @@ struct SignInModelTests {
             backend: ScriptedSignInBackend(script), accounts: ScriptedAccountCompletion(.success(Self.account)), deviceName: nil,
             time: ManualTimeSource().timeSource)
         model.submitServer("example.org")
+        await model.awaitHeld(at: release)
 
         // Act
         model.cancel()
-        await release.open()
-        await yieldUntil { model.discardedResults >= 1 }
+        release.open()
+        await model.settled()
 
         // Assert
         #expect(model.state == .askingServer(nil))
+        #expect(model.discardedResults == 1)
     }
 
     /// Plain http on the local network is offered, with the warning flag the sheet shows.
@@ -532,7 +548,8 @@ struct SignInModelTests {
         let afterLegacy = model.state
         let legacyCalls = harness.backend.calls.count
         model.signInWithOAuth(.signUp)
-        let state = await awaitState(of: model) { if case .signedIn = $0 { true } else { false } }
+        await model.settled()
+        let state = model.state
 
         // Assert
         #expect(afterLegacy == methods)
@@ -632,7 +649,8 @@ struct SignInModelTests {
             harness.model.signIn(code: "  syt_code_1234 \n")
         }
         let offering = try #require(harnesses.last)
-        let ended = await awaitState(of: offering.model) { if case .signedIn = $0 { true } else { false } }
+        await offering.model.settled()
+        let ended = offering.model.state
 
         // Assert
         #expect(flows.map { SignInOptions(AuthFixtures.legacyProfile($0)).acceptsSignInCode } == [false, false, false, true])
@@ -676,7 +694,8 @@ struct SignInModelTests {
 
         // Act
         harness.model.signIn(code: "used-code")
-        let state = await awaitState(of: harness.model) { if case .choosing(_, .some) = $0 { true } else { false } }
+        await harness.model.settled()
+        let state = harness.model.state
 
         // Assert
         #expect(state == .choosing(SignInOptions(profile), .signInCodeRejected))

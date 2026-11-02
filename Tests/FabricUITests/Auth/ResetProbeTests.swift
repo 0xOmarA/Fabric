@@ -90,12 +90,15 @@ struct ResetProbeTests {
         _ = await arrived.wait()
         let waiting = model.state
         answer.open()
-        let first = await awaitState(of: model) { if case .choosing = $0 { true } else { false } }
+        await model.settled()
+        let first = model.state
         model.chooseAnotherServer()
         model.submitServer("example.org")
-        let second = await awaitState(of: model) { if case .choosing = $0 { true } else { false } }
+        await model.settled()
+        let second = model.state
         ssoOnly.model.submitServer("example.org")
-        let withoutPassword = await awaitState(of: ssoOnly.model) { if case .choosing = $0 { true } else { false } }
+        await ssoOnly.model.settled()
+        let withoutPassword = ssoOnly.model.state
 
         // Assert
         #expect(waiting == .discovering)
@@ -121,7 +124,7 @@ struct ResetProbeTests {
         }
         let model = harness.model
         model.submitServer("example.org")
-        await harness.backend.untilCalls(2)
+        await model.awaitArrival({ await harness.backend.untilCalls(2) }, "the reset probe")
         await time.settle()
         let limit = Self.pending(on: time)
 
@@ -151,7 +154,7 @@ struct ResetProbeTests {
         let harness = Self.sheet(profile: Self.passwordServer, time: time) { _ in .temporary(.unavailable) }
         let model = harness.model
         model.submitServer("example.org")
-        _ = await awaitState(of: model) { if case .choosing = $0 { true } else { false } }
+        await model.settled()
         await time.settle()
 
         // Act
@@ -166,7 +169,7 @@ struct ResetProbeTests {
         let pendingAfterGivingUp = Self.pending(on: time)
         model.chooseAnotherServer()
         model.submitServer("example.org")
-        await harness.backend.untilCalls(7)
+        await model.settled()
 
         // Assert
         #expect(delays == [[.seconds(5)], [.seconds(15)], [.seconds(45)]])
@@ -194,11 +197,11 @@ struct ResetProbeTests {
             probe: { _ in answers.next() })
         let model = harness.model
         model.submitServer("example.org")
-        _ = await awaitState(of: model) { if case .choosing = $0 { true } else { false } }
+        await model.settled()
         await time.settle()
         let scheduled = Self.pending(on: time)
         model.signIn(user: "ada", password: "pw")
-        await harness.backend.untilCalls(3)
+        await model.awaitArrival({ await harness.backend.untilCalls(3) }, "the password sign-in")
 
         // Act
         await time.advance(by: (scheduled.first ?? .zero) - .seconds(1))
@@ -206,7 +209,8 @@ struct ResetProbeTests {
         await time.advance(by: .seconds(1))
         let enabledWhileWorking = model.state
         refusal.open()
-        let refused = await awaitState(of: model) { if case .choosing(_, .some) = $0 { true } else { false } }
+        await model.settled()
+        let refused = model.state
 
         // Assert
         #expect(scheduled == [.seconds(30)])

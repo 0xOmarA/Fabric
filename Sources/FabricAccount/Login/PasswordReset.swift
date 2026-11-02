@@ -134,8 +134,10 @@ package struct PasswordReset: Sendable {
         offers(challenge, stage: contact.stage)
     }
 
-    /// Whether `challenge` has a flow Fabric can finish with `stage` alone: the stage set of this flow is that one
-    /// stage, which is how the msisdn stage the general UIA engine leaves out is supported here.
+    /// Whether `challenge` has a flow Fabric can finish with `stage` alone. The set is that one stage rather than
+    /// `SupportedAuthStages.fabric`, which holds both identity stages and the password: the reset can answer only the
+    /// stage of the medium it validated, and the general set would accept the first flow it supports, an email flow
+    /// for a phone reset or one that also needs the password the user forgot.
     static func offers(_ challenge: UIAChallenge, stage: AuthStageType) -> Bool {
         let supported = SupportedAuthStages(types: [stage], unknownStages: .unsupported)
         return UIAPlanner.chosenFlow(of: challenge, supported: supported) != nil

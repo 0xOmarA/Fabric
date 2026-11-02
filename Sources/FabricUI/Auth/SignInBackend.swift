@@ -33,9 +33,10 @@ nonisolated package protocol SignInBackend: Sendable {
     /// Registers a guest (`POST /register?kind=guest` with only the device's display name, EI 1.36).
     func signInAsGuest(on homeserver: HomeserverURL, deviceName: String?) async throws(SignInFailure) -> GuestSession
 
-    /// Registers a legacy account through the UIA engine, answering its user stages through `responder`; the
-    /// password passed the strength rule.
-    func register(username: String, password: StrongPassword, on homeserver: HomeserverURL, deviceName: String?, responder: any UIAResponder)
+    /// Registers a legacy account on the homeserver of `hosts` through the UIA engine, answering its user stages
+    /// through `responder`; the password passed the strength rule, and a phone stage's code goes only to a host
+    /// `hosts` admits.
+    func register(username: String, password: StrongPassword, on hosts: ValidationHosts, deviceName: String?, responder: any UIAResponder)
         async throws(SignInFailure) -> SignedInSession
 
     /// Whether `username` is free on `homeserver`.
