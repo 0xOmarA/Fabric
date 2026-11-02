@@ -10,9 +10,10 @@ internal import os
 /// member, timeline and room-state rows of the account's store: no index of its own.
 ///
 /// - `@` offers the shown room's joined members, the account's own user left out (a self-mention notifies no one,
-///   `mentions.md` 34 to 36). A member matches when its room name (DC's disambiguated name) or its user ID starts with
-///   the typed text, or one of their words does, ignoring case and diacritics. Members who spoke most recently come
-///   first, then the rest by name; at most `limit`.
+///   `mentions.md` 34 to 36). A member matches when its room name (DC's disambiguated name), its user ID or its user
+///   ID's localpart starts with the typed text, or a word of its name or localpart does, ignoring case and
+///   diacritics; the server name's words never match alone, or every member of a server would match its first
+///   letters. Members who spoke most recently come first, then the rest by name; at most `limit`.
 /// - `@room` is offered for a typed prefix of "room" only when the account's power reaches `notifications.room`
 ///   (`RoomCapabilities.mentionRoom` known `allowed`): a mention the server would not let notify is never offered.
 /// - `#` offers joined rooms by their canonical and alternative aliases; a room's pill names its canonical alias, else
@@ -97,8 +98,9 @@ nonisolated package struct MentionCandidates: Sendable {
                 return nil
             }
             let name = row.name ?? row.displayName ?? row.user.rawValue
-            let words = [name, String(row.user.rawValue.dropFirst())]
-            guard typed.isEmpty || words.contains(where: { matches(typed, in: $0) }) else {
+            let address = String(row.user.rawValue.dropFirst())
+            let localpart = String(address.prefix { $0 != ":" })
+            guard typed.isEmpty || matches(typed, in: name) || matches(typed, in: localpart) || fold(address).hasPrefix(typed) else {
                 return nil
             }
             return MemberCandidate(user: row.user, name: name)
