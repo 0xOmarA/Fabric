@@ -69,7 +69,9 @@ package enum ParkReason: Sendable, Hashable, JSONCodable {
 /// logged at `fault`), which the frozen sketch has no case for. `concurrentEditing` and `preconditionFailed`
 /// are DC 13.2's two typed ends of a shared-document edit, added under backbone 10.5 (W4.2): the frozen
 /// sketch had no case for either, and folding them into `rejected` or `gaveUp` would show the user a server
-/// rejection or a give-up where another device's edit is the cause.
+/// rejection or a give-up where another device's edit is the cause. `notPermittedByServer` is added under backbone
+/// 10.5 (CR-W5-12): an account operation the account's server does not allow (owner decision 15) ends without
+/// sending anything, which neither the server's rejection nor a Fabric bug describes.
 package enum TerminalReason: Sendable, Hashable, JSONCodable {
     /// The server rejected it with this code.
     case rejected(ErrorCode)
@@ -85,6 +87,9 @@ package enum TerminalReason: Sendable, Hashable, JSONCodable {
     /// A shared-document patch's precondition does not hold against the latest server copy (DC 13.2, 13.3):
     /// the edit ended without a write, and the calling kind decides what that means.
     case preconditionFailed
+    /// The account's server does not allow the request (its capabilities, its advertised versions, or OAuth 2.0
+    /// account management), so it ended before anything was sent; the account-management policy names the fact.
+    case notPermittedByServer
 
     /// The JSON array form stored in `terminal_reason`.
     package func jsonValue() -> JSONValue {
@@ -95,6 +100,7 @@ package enum TerminalReason: Sendable, Hashable, JSONCodable {
         case .localFault: ["localFault"]
         case .concurrentEditing: ["concurrentEditing"]
         case .preconditionFailed: ["preconditionFailed"]
+        case .notPermittedByServer: ["notPermittedByServer"]
         }
     }
 
@@ -112,6 +118,7 @@ package enum TerminalReason: Sendable, Hashable, JSONCodable {
         case ("localFault", 0): self = .localFault
         case ("concurrentEditing", 0): self = .concurrentEditing
         case ("preconditionFailed", 0): self = .preconditionFailed
+        case ("notPermittedByServer", 0): self = .notPermittedByServer
         default: throw StoredReasonText.violation("work.terminalReason.unknown")
         }
     }

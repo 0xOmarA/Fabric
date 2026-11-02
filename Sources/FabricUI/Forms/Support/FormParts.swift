@@ -76,7 +76,7 @@ struct TextButton: View {
 }
 
 /// A Settings row an account may not use is drawn disabled with the reason as its help text (ES 1.4.7: a guest's rows
-/// that need a full account).
+/// that need a full account); a row the account's server does not allow is not drawn at all (owner decision 15).
 struct FullAccountGate: ViewModifier {
     /// Whether the row's action is offered.
     let availability: ActionAvailability
@@ -88,6 +88,7 @@ struct FullAccountGate: ViewModifier {
         switch availability {
         case .offered: content
         case .needsFullAccount: content.disabled(true).help(GuestCopy.needsFullAccount(action))
+        case .notOfferedByServer: EmptyView()
         }
     }
 }

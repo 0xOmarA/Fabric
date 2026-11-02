@@ -1,0 +1,197 @@
+import FabricAPI
+import FabricAccount
+import FabricAppRole
+import FabricCore
+import FabricJSON
+import FabricRuntime
+import FabricStore
+import FabricTestScratch
+import FabricTestScratchTesting
+import FabricUI
+import FabricWork
+import Foundation
+import Testing
+
+/// The own profile photo's staged picture through the composed window (EI 1.34, CR-W5-18; R163): Settings' `setPhoto`
+/// copies the picture into the account's `staging/profile-photo/` folder before its `edge.profilePhoto` intent, and the
+/// copy goes when the intent ends, never while the intent can still run. A run whose task is cancelled leaves the
+/// intent in the owner, so the picture stays for its upload; an intent that failed is removed with its picture.
+@MainActor
+@Suite(.serialized, .scratchDirectory)
+struct ProfilePhotoStagingCompositionTests {
+    /// The photo is queued in `.serial(.accountSecurity)` behind a session sign-out waiting for its password when the
+    /// view's task is cancelled: the run answers cancelled, yet the intent stays and so does its staged picture. Once the
+    /// sign-out is cancelled the photo goes out by itself, `avatar_url` is set, and only then is the picture deleted.
+    @Test func photoCancelledWhileQueuedKeepsItsPictureUntilTheIntentEnds() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        await open.waitUntilOwned()
+        let parts = try PhotoParts(open)
+        let transport = open.scene.transport
+        AccountPolicyCompositionTests.answerLegacyFacts(transport, capabilities: "{}")
+        transport.answer(.post, "/_matrix/client/v3/delete_devices", status: 401, body: SettingsCompositionTests.passwordChallenge)
+        transport.answer(.post, "/_matrix/media/v1/create", status: 200, body: Self.created)
+        transport.answer(.put, pathPrefix: "/_matrix/media/v3/upload/", status: 200, body: Self.created)
+        transport.answer(.put, Self.avatarPath, status: 200, body: "{}")
+        let head = HeldSheet()
+        let operations = parts.operations
+        let old = try DeviceId("OLDLAPTOP")
+        let headRun = Task { await operations.run(DeleteDevicesOperation(devices: [old]), responder: head) }
+        await head.asked()
+        let picture = try Self.picture()
+        let profile = parts.profile
+
+        // Act
+        let photoRun = Task { await profile.setPhoto(picture) }
+        _ = await CommitWait.until(feed: parts.feed) { () async -> Bool? in
+            await AccountDepartureCompositionTests.liveIntents(of: ProfilePhotoKind.id, in: parts.readers) > 0 ? true : nil
+        }
+        photoRun.cancel()
+        let cancelled = await photoRun.value
+        let stagedWhileQueued = parts.staging.names()
+        head.answer()
+        let headEnd = await headRun.value
+        _ = await CommitWait.until(feed: parts.feed) { () async -> Bool? in
+            await AccountDepartureCompositionTests.liveIntents(of: ProfilePhotoKind.id, in: parts.readers) == 0 ? true : nil
+        }
+        let avatarWrites = transport.requests(.put, Self.avatarPath).compactMap(\.json)
+        let stagedAfterwards = parts.staging.names()
+        await open.close()
+
+        // Assert
+        #expect(cancelled == .failed(.cancelled))
+        #expect(stagedWhileQueued.count == 1)
+        #expect(headEnd == .ended(.cancelled))
+        #expect(avatarWrites == [["avatar_url": "mxc://fabric.test/photo1"]])
+        #expect(stagedAfterwards.isEmpty)
+    }
+
+    /// The server refuses the upload as too large: the intent fails, the owner run removes it, and its staged picture is
+    /// deleted with it, so nothing is left in the folder.
+    @Test func photoWhoseUploadIsRefusedLeavesNoStagedPicture() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        await open.waitUntilOwned()
+        let parts = try PhotoParts(open)
+        let transport = open.scene.transport
+        AccountPolicyCompositionTests.answerLegacyFacts(transport, capabilities: "{}")
+        transport.answer(.post, "/_matrix/media/v1/create", status: 200, body: Self.created)
+        transport.answer(.put, pathPrefix: "/_matrix/media/v3/upload/", status: 413, body: #"{"errcode":"M_TOO_LARGE","error":"Too large"}"#)
+        let picture = try Self.picture()
+
+        // Act
+        let outcome = await parts.profile.setPhoto(picture)
+        let staged = parts.staging.names()
+        let live = await AccountDepartureCompositionTests.liveIntents(of: ProfilePhotoKind.id, in: parts.readers)
+        let avatarWrites = transport.count(.put, Self.avatarPath)
+        await open.close()
+
+        // Assert
+        #expect(outcome == .tooLarge)
+        #expect(staged.isEmpty)
+        #expect(live == 0)
+        #expect(avatarWrites == 0)
+    }
+
+    /// The server's answer to the media ID creation and the upload.
+    static let created = #"{"content_uri":"mxc://fabric.test/photo1"}"#
+
+    /// The account's own `avatar_url`.
+    static let avatarPath = AccountPolicyCompositionTests.profilePath + "/avatar_url"
+
+    /// An 8 × 8 BMP in the test's scratch folder, as a user picks it.
+    nonisolated static func picture() throws -> URL {
+        let side = 8
+        let rowBytes = side * 3
+        var file: [UInt8] = Array("BM".utf8)
+        for value in [UInt32(54 + rowBytes * side), 0, 54, 40, UInt32(side), UInt32(side)] {
+            file += little(value)
+        }
+        file += [1, 0, 24, 0]
+        for value in [UInt32(0), UInt32(rowBytes * side), 2_835, 2_835, 0, 0] {
+            file += little(value)
+        }
+        for index in 0..<(rowBytes * side) {
+            file.append(UInt8(truncatingIfNeeded: index &* 37))
+        }
+        let url = try TestScratch.newFolder(named: "picked").appending(path: "picked.bmp")
+        try Data(file).write(to: url)
+        return url
+    }
+
+    /// `value` as four little-endian bytes.
+    nonisolated static func little(_ value: UInt32) -> [UInt8] {
+        [UInt8(truncatingIfNeeded: value), UInt8(truncatingIfNeeded: value >> 8), UInt8(truncatingIfNeeded: value >> 16), UInt8(truncatingIfNeeded: value >> 24)]
+    }
+}
+
+/// The photo's parts over a launched window: Settings' profile backend as `AccountSettings.profile` composes it, without
+/// the background refresh, the owner's runner and the account's staging folder.
+@MainActor
+struct PhotoParts {
+    /// The own profile backend.
+    let profile: ProfileSettings
+    /// The production runner over the account's owner.
+    let operations: OwnerOperations
+    /// The account's `staging/profile-photo/` folder.
+    let staging: ProfilePhotoStaging
+    /// The account's readers.
+    let readers: ReaderPool
+    /// The account's feed.
+    let feed: ChangeFeed
+
+    /// The parts of `open`'s shown account.
+    init(_ open: OpenWindow) throws {
+        let process = try #require(open.composition.process)
+        let surface = open.session.surface
+        let staging = process.environment.paths.account(surface.key).staging
+        profile = ProfileSettings.composed(
+            owner: surface.owner, readers: surface.readers, feed: surface.feed, sender: process.environment.network.sender, account: surface.key,
+            access: .member, user: surface.account.userId, homeserver: surface.account.homeserver, staging: staging, zone: { TimeZone.gmt })
+        operations = OwnerOperations(
+            owner: surface.owner, readers: surface.readers, feed: surface.feed,
+            context: UIAContext(homeserver: surface.account.homeserver, user: .user(surface.account.userId.rawValue)))
+        self.staging = ProfilePhotoStaging(staging: staging)
+        readers = surface.readers
+        feed = surface.feed
+    }
+}
+
+/// A sheet that waits until the test answers it, then cancels: the intent it was asked for holds its lane until then.
+final class HeldSheet: UIAResponder {
+    /// Yields once when the sheet is first asked.
+    private let asks: AsyncStream<Void>
+    /// The continuation of `asks`.
+    private let ask: AsyncStream<Void>.Continuation
+    /// Yields when the test answers.
+    private let answers: AsyncStream<Void>
+    /// The continuation of `answers`.
+    private let answering: AsyncStream<Void>.Continuation
+
+    /// A sheet not yet asked.
+    init() {
+        (asks, ask) = AsyncStream.makeStream(of: Void.self, bufferingPolicy: .bufferingNewest(1))
+        (answers, answering) = AsyncStream.makeStream(of: Void.self, bufferingPolicy: .bufferingNewest(1))
+    }
+
+    /// Returns once the sheet was asked.
+    func asked() async {
+        for await _ in asks {
+            return
+        }
+    }
+
+    /// The user cancels the sheet.
+    func answer() {
+        answering.yield()
+    }
+
+    /// Waits for the test's answer, then cancels.
+    func respond(to request: UIAStageRequest) async -> UIAAnswer {
+        ask.yield()
+        for await _ in answers {
+            break
+        }
+        return .cancel
+    }
+}

@@ -40,6 +40,8 @@ final class AppScene {
     /// The access token the signed-in account's credentials hold, so a test can tell the account's requests from
     /// unauthenticated ones.
     nonisolated static let accessToken = AccessToken("app-role-token")
+    /// The zone the scene's Mac starts in.
+    nonisolated static let berlin = TimeZone(identifier: "Europe/Berlin")!
 
     /// The data root.
     let paths: FabricPaths
@@ -71,6 +73,8 @@ final class AppScene {
     let callMedia = ScriptedCallMedia()
     /// The System Settings panes the window asked for.
     let systemSettings = RecordedSettingsPanes()
+    /// The Mac's time zone as the scene sets it (Berlin until a test moves it) and the center its changes are posted to.
+    let macZone = HandTimeZone(AppScene.berlin)
     /// The operating-system parts.
     let system: AppSystem
     /// The AppKit parts.
@@ -99,7 +103,8 @@ final class AppScene {
         parts = InterfaceParts(
             frames: frames, presentation: .offscreen(SurfaceRecorder()), exporter: exports, chooser: ChosenFile(url: exportFile), activator: activations,
             recording: milestones, clock: SystemInstantClock(), locale: Locale(identifier: "en_US_POSIX"), webSessions: browser,
-            prompts: prompts, preferences: preferences, calls: callMedia, systemSettings: systemSettings)
+            prompts: prompts, preferences: preferences, calls: callMedia, systemSettings: systemSettings,
+            timeZone: macZone.parts)
     }
 
     /// A composition of the scene, starting `signIn` by itself when no account exists.
@@ -112,7 +117,8 @@ final class AppScene {
         let parts = InterfaceParts(
             frames: frames, presentation: .offscreen(SurfaceRecorder()), exporter: exports, chooser: ChosenFile(url: exportFile), activator: activations,
             recording: recording, clock: SystemInstantClock(), locale: Locale(identifier: "en_US_POSIX"), webSessions: browser,
-            prompts: prompts, preferences: preferences, calls: callMedia, systemSettings: systemSettings)
+            prompts: prompts, preferences: preferences, calls: callMedia, systemSettings: systemSettings,
+            timeZone: macZone.parts)
         return AppComposition(parts: parts, interval: Signposts.begin(.launchFirstFrame), signIn: signIn)
     }
 
@@ -123,7 +129,8 @@ final class AppScene {
         let parts = InterfaceParts(
             frames: meter, presentation: .offscreen(SurfaceRecorder()), exporter: exports, chooser: ChosenFile(url: exportFile), activator: activations,
             recording: milestones, clock: SystemInstantClock(), locale: Locale(identifier: "en_US_POSIX"), webSessions: browser,
-            prompts: prompts, preferences: preferences, calls: callMedia, systemSettings: systemSettings)
+            prompts: prompts, preferences: preferences, calls: callMedia, systemSettings: systemSettings,
+            timeZone: macZone.parts)
         let recording = PerfScenarioRecording(base: milestones, name: scenario.rawValue, root: root) {}
         let composition = AppComposition(
             parts: parts, interval: Signposts.begin(.launchFirstFrame), signIn: .none,

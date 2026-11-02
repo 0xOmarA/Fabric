@@ -36,7 +36,7 @@ struct RoomSettingsView: View {
                     fields(current: settings)
                         .onAppear { copy(settings) }
                         .onChange(of: settings) { _, newer in copy(newer) }
-                case .needsFullAccount:
+                case .needsFullAccount, .notOfferedByServer:
                     readOnly(settings)
                 }
             case .confirmingEncryption:
