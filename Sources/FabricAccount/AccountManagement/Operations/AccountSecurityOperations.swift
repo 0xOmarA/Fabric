@@ -10,10 +10,12 @@ internal import FabricProtocol
 /// Other sessions are kept unless the user asks otherwise (`logout_devices` false by default, EI 3.1): secret
 /// storage and backup do not depend on the password, so nothing else changes. The new password lives only in the
 /// sealed intent payload until the request succeeds and the row is deleted; it is encoded by FabricAPI's request
-/// model, so no file here reads its text.
+/// model, so no file here reads its text. The new password is a `StrongPassword`, so the settings form (and any later
+/// caller) judges the typed text with `PasswordStrength` and shows its shortfall before an operation can exist; a
+/// server whose own policy refuses it ends the intent with `M_WEAK_PASSWORD`, which `PasswordChangeFailure` names.
 ///
 /// ```swift
-/// let operation = ChangePasswordOperation(newPassword: Passphrase(typed), otherSessions: .keep)
+/// let operation = ChangePasswordOperation(newPassword: try StrongPassword(typed), otherSessions: .keep)
 /// ```
 package struct ChangePasswordOperation: AccountOperation {
     /// `account.changePassword`.
@@ -25,8 +27,8 @@ package struct ChangePasswordOperation: AccountOperation {
     private let request: ChangePasswordRequest
 
     /// Changes the password to `newPassword`, keeping or signing out the other sessions.
-    package init(newPassword: Passphrase, otherSessions: OtherSessions) {
-        request = ChangePasswordRequest(newPassword: newPassword, logoutDevices: otherSessions.logoutDevices)
+    package init(newPassword: StrongPassword, otherSessions: OtherSessions) {
+        request = ChangePasswordRequest(newPassword: newPassword.passphrase, logoutDevices: otherSessions.logoutDevices)
     }
 
     /// What happens to the other sessions.
@@ -53,6 +55,25 @@ package struct ChangePasswordOperation: AccountOperation {
     /// Encodes the JSON form.
     package func jsonValue() -> JSONValue {
         ["request": request.jsonValue()]
+    }
+}
+
+/// Why a password change failed for good, as the settings form tells the user: the server's weak-password refusal has
+/// its own case, because the user can fix it by choosing another password, while every other end keeps the intent's
+/// terminal reason.
+package enum PasswordChangeFailure: Sendable, Equatable {
+    /// `M_WEAK_PASSWORD`: the server's own policy refused the new password.
+    case weakPassword
+    /// Any other end, as the intent recorded it.
+    case ended(TerminalReason)
+
+    /// The failure a failed `account.changePassword` intent's terminal reason stands for.
+    package init(_ reason: TerminalReason) {
+        switch reason {
+        case .rejected(let code) where MatrixErrorKind.payloadFree(code: code.rawValue) == .weakPassword: self = .weakPassword
+        case .rejected, .gaveUp, .cancelled, .localFault, .concurrentEditing, .preconditionFailed, .notPermittedByServer:
+            self = .ended(reason)
+        }
     }
 }
 
@@ -181,8 +202,10 @@ package enum ContentErasure: Sendable, Equatable {
 /// phone number to the account (`POST /account/3pid/add`, behind user-interactive authentication) or removes one
 /// (`POST /account/3pid/delete`), and binds one at the account's identity server (`POST /account/3pid/bind`) or
 /// unbinds it (`POST /account/3pid/unbind`). The validation itself (`ValidationTokens` for the homeserver,
-/// `IdentityValidation` for the identity server) happens in the settings sheet before the operation is submitted; the
-/// deprecated `POST /account/3pid` is never sent.
+/// `IdentityValidation` for the identity server) happens in the settings sheet before the operation is submitted:
+/// the user follows the link, or Fabric submits the texted or mailed code to the token answer's `submit_url`
+/// (`ValidationTokens.submit`), so an add carries only a validated contact; the deprecated `POST /account/3pid` is
+/// never sent.
 ///
 /// A bind names the identity server whose validation session it presents, and nothing else: the `id_server` and the
 /// `id_access_token` come from the account's identity session when the request is made (EI 1.37), so no identity
@@ -395,5 +418,12 @@ package struct ValidatedContact: Sendable, Equatable {
     package init(sid: String, clientSecret: String) {
         self.sid = sid
         self.clientSecret = clientSecret
+    }
+
+    /// The contact of `validation`, once it is validated: the user followed the link of a session without a
+    /// `submit_url`, or `ValidationTokens.submit(token:for:hosts:trace:)` answered `.validated`. The submit URL is
+    /// not kept: an add presents only the session and its secret.
+    package init(_ validation: ThreePidValidation) {
+        self.init(sid: validation.sid, clientSecret: validation.clientSecret)
     }
 }

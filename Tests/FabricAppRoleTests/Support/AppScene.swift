@@ -179,9 +179,9 @@ final class AppScene {
         try await SelectionStore(database: state.database).select(room, of: account)
     }
 
-    /// A signed-in account as login leaves it; a guest's (ES 1.4.7, EI 1.36) when `access` says so, its registry row and
-    /// its credentials both of that access, as `AccountCreation` writes a guest.
-    func signIn(access: TokenAccess = .member) async throws -> RegisteredAccount {
+    /// A signed-in account as login leaves it, its tokens issued through `api`; a guest's (ES 1.4.7, EI 1.36) when
+    /// `access` says so, its registry row and its credentials both of that access, as `AccountCreation` writes a guest.
+    func signIn(access: TokenAccess = .member, api: CredentialAPI = .legacy) async throws -> RegisteredAccount {
         let account = try AccountKey(UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased())
         let device = try DeviceId("APPROLEDEV")
         let store = StoreLocation(root: paths, account: account)
@@ -208,7 +208,7 @@ final class AppScene {
         }
         try await writeAsOwner(of: account, projections: false) { txn throws(StoreFailure) in
             _ = try keys.createAccount(for: own, in: &txn)
-            try CredentialsRecord.create(NewCredentials(api: .legacy, tokens: tokens, access: access), in: &txn)
+            try CredentialsRecord.create(NewCredentials(api: api, tokens: tokens, access: access), in: &txn)
             try txn.setLifecycle(.initialized)
         }
         let registry = try await AccountRegistry.open(paths, writer: .app, profile: .host, signals: LocalOnlySignals())
