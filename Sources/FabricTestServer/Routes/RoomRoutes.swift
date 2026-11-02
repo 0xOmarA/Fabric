@@ -8,8 +8,9 @@ import FabricJSON
 ///   `m.room.power_levels`, `m.room.join_rules` (`invite` unless the preset is `public_chat`),
 ///   `m.room.history_visibility` `shared`, `m.room.guest_access` `can_join` (not for `public_chat`), then
 ///   `initial_state`, the name, the topic and the invites.
-/// - A join needs an invite or the `public` join rule, and a guest needs `can_join` guest access; joining again
-///   changes nothing. Only a joined user sends, invites or writes state, and only a user who is not joined or banned is
+/// - A join needs an invite or the `public` join rule, and a guest needs `can_join` guest access even when invited;
+///   joining again changes nothing; joining a room the server does not hold is 500 `M_UNKNOWN`, tuwunel's answer when
+///   it has no server to join through. A leave needs a join or an invite (rejecting it). Only a joined user sends, invites or writes state, and only a user who is not joined or banned is
 ///   invited. Only a joined user reads state; anyone else, invited or not, gets 404 `M_NOT_FOUND`, as from tuwunel.
 /// - `PUT /send/{type}/{txnId}` is idempotent per device: the same transaction ID from the same device answers the
 ///   event it made; another device of the same user makes a new event.
@@ -77,7 +78,7 @@ extension ModelState {
     mutating func join(_ room: String, by device: DeviceRef, now: ServerInstant) throws(ModelRefusal) -> ServerResponse
     {
         guard let record = rooms[room] else {
-            throw .notFound("M_NOT_FOUND: No server available to assist in joining.")
+            throw .noServerToJoinThrough
         }
         let user = device.user
         let answer = ServerResponse.ok(.members([ModelMember("room_id", .string(room))]))

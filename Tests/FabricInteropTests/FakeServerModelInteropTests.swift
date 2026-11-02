@@ -58,9 +58,10 @@ struct FakeServerModelInteropTests {
     }
 
     /// Membership: a non-member's send and an uninvited join of an invite-only room are refused, a public room is
-    /// joined, an invite shows the invitee the room's stripped state, a joined user cannot be invited, joining again
-    /// changes nothing, and joins and leaves move the room between the sync sections with the user's own membership
-    /// event.
+    /// joined, an invite shows the invitee the room's stripped state (also the avatar, canonical alias, encryption,
+    /// name and topic of a room that has them), a joined user cannot be invited, joining again changes nothing, joins
+    /// and leaves move the room between the sync sections with the user's own membership event, and a rejected invite
+    /// moves its room from the invite section to the leave section with the invitee's own leave.
     @Test func membershipFollowsTheJoinRulesAndMovesBetweenSyncSections() async throws {
         // Arrange
         let tuwunel = try await TuwunelRuleServer.make(guests: false)
@@ -73,9 +74,31 @@ struct FakeServerModelInteropTests {
         let expected = [
             "non-member send: 403 M_FORBIDDEN", "join without invite: 403 M_FORBIDDEN", "join public room: 200",
             "invite: 200", "invite state: m.room.create -,m.room.join_rules -,m.room.member invitee,m.room.member inviter",
+            "invite state of a described room: m.room.avatar -,m.room.canonical_alias -,m.room.create -,m.room.encryption -,"
+                + "m.room.join_rules -,m.room.member invitee,m.room.member inviter,m.room.name -,m.room.topic -",
             "invite a joined user: 403 M_FORBIDDEN", "join: 200", "join again: 200",
             "after join: joined true, invited false, own joins 1",
             "leave: 200", "after leave: left true, last event own leave",
+            "reject: 200", "after reject: left true, invited false, last event own leave",
+        ]
+        #expect(model == expected)
+        #expect(real == expected)
+    }
+
+    /// Joining a room the server does not hold, by room ID or through `/join`, with an ID naming the server itself or
+    /// a room-version-12 ID naming none, is 500 `M_UNKNOWN`: the server has no other server to join through.
+    @Test func joiningAnUnknownRoomFindsNoServerToJoinThrough() async throws {
+        // Arrange
+        let tuwunel = try await TuwunelRuleServer.make(guests: false)
+
+        // Act
+        let model = try await Self.unknownRoomFacts(on: ModelRuleServer())
+        let real = try await Self.unknownRoomFacts(on: tuwunel)
+
+        // Assert
+        let expected = [
+            "rooms/{id}/join, own server: 500 M_UNKNOWN", "rooms/{id}/join, version 12: 500 M_UNKNOWN",
+            "join/{id}, own server: 500 M_UNKNOWN", "join/{id}, version 12: 500 M_UNKNOWN",
         ]
         #expect(model == expected)
         #expect(real == expected)
@@ -101,7 +124,8 @@ struct FakeServerModelInteropTests {
     }
 
     /// Keys: uploads count one-time keys per algorithm and ignore an ID uploaded again; a query answers the uploaded
-    /// device keys (besides the `unsigned` a server may add, such as tuwunel's device display name); claims hand out
+    /// device keys (besides the `unsigned` a server may add, such as tuwunel's device display name), only those of the
+    /// devices it names, and those of every device when it names none; claims hand out
     /// one-time keys in key-ID order, then the fallback key, which stays and is marked used; an unknown device gets
     /// nothing.
     @Test func keysAreCountedClaimedInKeyOrderThenFromTheFallback() async throws {
@@ -115,6 +139,7 @@ struct FakeServerModelInteropTests {
         // Assert
         let expected = [
             "uploads: 3,3,3", "sync: 3 left, unused fallback signed_curve25519", "query answers the uploaded keys: true",
+            "query naming the first device: first", "query naming none: first,second",
             "claim: signed_curve25519:K0, 2 left, unused fallback signed_curve25519",
             "claim: signed_curve25519:K1, 1 left, unused fallback signed_curve25519",
             "claim: signed_curve25519:K2, 0 left, unused fallback signed_curve25519",
@@ -185,7 +210,8 @@ struct FakeServerModelInteropTests {
     }
 
     /// Guests: a guest registers and says so in `whoami`; it may join an invite-only room with `can_join` guest access
-    /// it was invited to, and not a public room without guest access.
+    /// it was invited to, and not a public room without guest access, nor, though invited, a room whose guest access
+    /// is `forbidden` or a public room without guest access.
     @Test func guestsRegisterAndJoinOnlyRoomsThatAdmitGuests() async throws {
         // Arrange
         let tuwunel = try await TuwunelRuleServer.make(guests: true)
@@ -198,6 +224,7 @@ struct FakeServerModelInteropTests {
         let expected = [
             "register: access_token,device_id,user_id", "whoami: device_id,is_guest,user_id",
             "join public room: 403 M_FORBIDDEN", "join invited room: 200",
+            "join invited room without guest access: 403 M_FORBIDDEN", "join invited public room: 403 M_FORBIDDEN",
         ]
         #expect(model == expected)
         #expect(real == expected)
@@ -408,7 +435,8 @@ struct FakeServerModelInteropTests {
         return facts
     }
 
-    /// Walks Bob through a refused send and join, an invite, a join and a leave.
+    /// Walks Bob through a refused send and join, an invite, a join and a leave, and an invite to a room with a name,
+    /// topic, avatar, canonical alias and encryption that he rejects.
     static func membershipFacts(on server: some RuleServer) async throws -> [String] {
         let alice = try await server.user("alice")
         let bob = try await server.user("bob")
@@ -426,14 +454,28 @@ struct FakeServerModelInteropTests {
             "join public room: " + (try await server.call(.post, "rooms/\(RulePath.segment(open))/join", body: [:], as: carol)).outcome)
         facts.append(
             "invite: " + (try await server.call(.post, "\(roomPath)/invite", body: ["user_id": .string(bob.userId)], as: alice)).outcome)
+        let described = try await server.createRoom(
+            alice,
+            [
+                "name": "n", "topic": "t", "invite": [.string(bob.userId)],
+                "initial_state": [
+                    ["type": "m.room.avatar", "state_key": "", "content": ["url": "mxc://fabric.test/avatar"]],
+                    ["type": "m.room.canonical_alias", "state_key": "", "content": ["alt_aliases": []]],
+                    ["type": "m.room.encryption", "state_key": "", "content": ["algorithm": "m.megolm.v1.aes-sha2"]],
+                ],
+            ])
         let invited = try await server.sync(bob, since: since)
-        let stripped = invited.json.field("rooms")?.field("invite")?.field(room)?.field("invite_state")?.field("events")?.arrayElements ?? []
-        let labels = stripped.map { event -> String in
-            let key = event.field("state_key")?.textValue ?? ""
-            let label = key.isEmpty ? "-" : key == alice.userId ? "inviter" : key == bob.userId ? "invitee" : "other"
-            return "\(event.field("type")?.textValue ?? "?") \(label)"
+        func inviteState(_ id: String) -> String {
+            let stripped = invited.json.field("rooms")?.field("invite")?.field(id)?.field("invite_state")?.field("events")?.arrayElements ?? []
+            let labels = stripped.map { event -> String in
+                let key = event.field("state_key")?.textValue ?? ""
+                let label = key.isEmpty ? "-" : key == alice.userId ? "inviter" : key == bob.userId ? "invitee" : "other"
+                return "\(event.field("type")?.textValue ?? "?") \(label)"
+            }
+            return labels.sorted().joined(separator: ",")
         }
-        facts.append("invite state: " + labels.sorted().joined(separator: ","))
+        facts.append("invite state: " + inviteState(room))
+        facts.append("invite state of a described room: " + inviteState(described))
         facts.append(
             "invite a joined user: "
                 + (try await server.call(.post, "\(roomPath)/invite", body: ["user_id": .string(alice.userId)], as: alice)).outcome)
@@ -455,6 +497,32 @@ struct FakeServerModelInteropTests {
         facts.append(
             "after leave: left \(left.json.field("rooms")?.field("leave")?.field(room) != nil), "
                 + "last event \(ownLeave ? "own leave" : "other")")
+        facts.append("reject: " + (try await server.call(.post, "rooms/\(RulePath.segment(described))/leave", body: [:], as: bob)).outcome)
+        let rejected = try await server.sync(bob, since: left.json.field("next_batch")?.textValue)
+        let rejection = Self.timeline(rejected, room: described, section: "leave").last
+        let ownRejection =
+            rejection?.field("state_key")?.textValue == bob.userId
+            && rejection?.field("content")?.field("membership")?.textValue == "leave"
+        facts.append(
+            "after reject: left \(rejected.json.field("rooms")?.field("leave")?.field(described) != nil), "
+                + "invited \(rejected.json.field("rooms")?.field("invite")?.field(described) != nil), "
+                + "last event \(ownRejection ? "own leave" : "other")")
+        return facts
+    }
+
+    /// Joins a room the server does not hold through both join endpoints, with an ID naming the server's own name and
+    /// a version-12 ID (`!` and 43 unpadded base64url characters) naming none.
+    static func unknownRoomFacts(on server: some RuleServer) async throws -> [String] {
+        let bob = try await server.user("bob")
+        let serverName = String(bob.userId.drop(while: { $0 != ":" }).dropFirst())
+        let rooms = [("own server", "!nosuchroom:\(serverName)"), ("version 12", "!" + String(repeating: "A", count: 43))]
+        var facts: [String] = []
+        for path in ["rooms/{id}/join", "join/{id}"] {
+            for (label, room) in rooms {
+                let endpoint = path.replacingOccurrences(of: "{id}", with: RulePath.segment(room))
+                facts.append("\(path), \(label): " + (try await server.call(.post, endpoint, body: [:], as: bob)).outcome)
+            }
+        }
         return facts
     }
 
@@ -488,7 +556,7 @@ struct FakeServerModelInteropTests {
         ]
     }
 
-    /// Uploads keys out of order, queries them and claims five times.
+    /// Uploads keys out of order, queries them, then one of two devices and both, and claims five times.
     static func keyFacts(on server: some RuleServer) async throws -> [String] {
         let alice = try await server.user("alice")
         let bob = try await server.user("bob")
@@ -525,6 +593,22 @@ struct FakeServerModelInteropTests {
         let query = try await server.call(.post, "keys/query", body: ["device_keys": .object(JSONObject(members: [.init(key: JSONKey(bob.userId), value: [])]))], as: alice)
         let answered = query.json.field("device_keys")?.field(bob.userId)?.field(device)
         facts.append("query answers the uploaded keys: \(Self.canonical(answered?.removing(["unsigned"])) == Self.canonical(deviceKeys))")
+        let second = try await server.login(bob)
+        let secondKeys: JSONValue = [
+            "device_keys": [
+                "user_id": .string(bob.userId), "device_id": .string(second.deviceId),
+                "algorithms": ["m.olm.v1.curve25519-aes-sha2"], "keys": [:], "signatures": [:],
+            ]
+        ]
+        _ = try await server.call(.post, "keys/upload", body: secondKeys, as: second)
+        func queried(naming wanted: [JSONValue]) async throws -> String {
+            let body: JSONValue = ["device_keys": .object(JSONObject(members: [.init(key: JSONKey(bob.userId), value: .array(wanted))]))]
+            let devices = try await server.call(.post, "keys/query", body: body, as: alice).json.field("device_keys")?.field(bob.userId)?
+                .objectMembers?.map(\.key.rawValue) ?? []
+            return devices.map { $0 == device ? "first" : $0 == second.deviceId ? "second" : "other" }.sorted().joined(separator: ",")
+        }
+        facts.append("query naming the first device: " + (try await queried(naming: [.string(device)])))
+        facts.append("query naming none: " + (try await queried(naming: [])))
         let claim: JSONValue = [
             "one_time_keys": .object(
                 JSONObject(members: [
@@ -637,7 +721,7 @@ struct FakeServerModelInteropTests {
         ]
     }
 
-    /// A guest registers and joins.
+    /// A guest registers and joins, and is refused rooms without `can_join` guest access it was invited to.
     static func guestFacts(on server: some RuleServer) async throws -> [String] {
         let alice = try await server.user("alice")
         let registered = try await server.call(.post, "register", query: ["kind": "guest"], body: [:], as: nil)
@@ -645,10 +729,21 @@ struct FakeServerModelInteropTests {
         let whoami = try await server.call(.get, "account/whoami", as: guest)
         let open = try await server.createRoom(alice, ["preset": "public_chat"])
         let invited = try await server.createRoom(alice, ["invite": [.string(guest.userId)]])
+        let closed = try await server.createRoom(
+            alice,
+            [
+                "invite": [.string(guest.userId)],
+                "initial_state": [["type": "m.room.guest_access", "state_key": "", "content": ["guest_access": "forbidden"]]],
+            ])
+        let invitedOpen = try await server.createRoom(alice, ["preset": "public_chat", "invite": [.string(guest.userId)]])
+        func join(_ room: String) async throws -> String {
+            (try await server.call(.post, "rooms/\(RulePath.segment(room))/join", body: [:], as: guest)).outcome
+        }
         return [
             "register: " + Self.keys(registered.json), "whoami: " + Self.keys(whoami.json),
-            "join public room: " + (try await server.call(.post, "rooms/\(RulePath.segment(open))/join", body: [:], as: guest)).outcome,
-            "join invited room: " + (try await server.call(.post, "rooms/\(RulePath.segment(invited))/join", body: [:], as: guest)).outcome,
+            "join public room: " + (try await join(open)), "join invited room: " + (try await join(invited)),
+            "join invited room without guest access: " + (try await join(closed)),
+            "join invited public room: " + (try await join(invitedOpen)),
         ]
     }
 

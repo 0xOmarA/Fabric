@@ -11,8 +11,9 @@ import FabricJSON
 ///   events after `since` (at most the last `timelineLimit`), always `limited`, as tuwunel does; every joined room of
 ///   an initial sync gives the last `timelineLimit` events, `limited` when older ones exist; the last two with the
 ///   state before their events;
-/// - `rooms.invite`: a room the user was invited to since, with stripped `create`, `join_rules`, `name`, the inviter's
-///   membership and the invite;
+/// - `rooms.invite`: a room the user was invited to since, with the stripped state tuwunel gives (those of `create`,
+///   `join_rules`, `canonical_alias`, `name`, `avatar`, the inviter's membership, `encryption` and `topic` the room
+///   has) and the invite;
 /// - `rooms.leave`: a room the user left since, with the events up to the leave (an initial sync lists none);
 /// - `account_data` and each joined room's `account_data`: the latest write of each type;
 /// - `to_device`: the device's queued messages (`content`, `sender`, `type`); a `/sync` from a position acknowledges and
@@ -171,14 +172,17 @@ extension ModelState {
         ]
     }
 
-    /// An invited room's section: the stripped state an invitee sees.
+    /// An invited room's section: the stripped state an invitee sees, tuwunel's list in tuwunel's order, so a client
+    /// learns from it whether the room is encrypted and what it is called and about, as it does from tuwunel.
     private func invitedSection(_ room: RoomRecord, user: String) -> JSONValue {
         let invite = room.state[StateKey(type: "m.room.member", key: user)].map { room.events[$0] }
-        var keys = [StateKey(type: "m.room.create", key: ""), StateKey(type: "m.room.join_rules", key: "")]
-        keys.append(StateKey(type: "m.room.name", key: ""))
+        var keys = ["m.room.create", "m.room.join_rules", "m.room.canonical_alias", "m.room.name", "m.room.avatar"].map {
+            StateKey(type: $0, key: "")
+        }
         if let inviter = invite?.sender {
             keys.append(StateKey(type: "m.room.member", key: inviter))
         }
+        keys.append(contentsOf: ["m.room.encryption", "m.room.topic"].map { StateKey(type: $0, key: "") })
         keys.append(StateKey(type: "m.room.member", key: user))
         let events = keys.compactMap { room.state[$0] }.map { room.events[$0].stripped }
         return .members([ModelMember("invite_state", .members([ModelMember("events", .array(events))]))])

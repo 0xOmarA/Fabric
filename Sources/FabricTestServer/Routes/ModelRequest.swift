@@ -95,6 +95,9 @@ enum ModelRefusal: Error, Equatable {
     case guestAccessForbidden
     /// 400 `M_UNKNOWN` for an argument the model does not serve (an unknown preset).
     case unsupported(String)
+    /// 500 `M_UNKNOWN`: a join of a room the server does not hold, which tuwunel answers so because it has no other
+    /// server to join through (none is named, and the room's own server, if its ID names one, is itself).
+    case noServerToJoinThrough
 
     /// The answer a homeserver gives.
     var response: ServerResponse {
@@ -119,6 +122,8 @@ enum ModelRefusal: Error, Equatable {
                 message: "Guest access is not allowed for this operation")
         case .unsupported(let reason):
             .matrixError(status: 400, errcode: "M_UNKNOWN", message: reason)
+        case .noServerToJoinThrough:
+            .matrixError(status: 500, errcode: "M_UNKNOWN", message: "No server available to assist in joining.")
         }
     }
 }
