@@ -20,9 +20,11 @@
 #             Tests removed; both scripts also run with their island files and target exemptions blanked, so L2,
 #             L4, L5, L8, L9, L12, L14, L16 and the design-token rule fire hundreds of times across real code
 #   synthetic seeded token soup in the folders the rules look at, for state-machine combinations no real file has
-#   fx-*      every fixture root of Tests/FabricToolingTests/Fixtures/lint of a rule the old script had (L1 to L16,
+#   fx-*      every fixture root of Tests/FabricToolingTests/Fixtures/lint of a rule the old script had (L2 to L16 but L6,
 #             L29), each run with its own rule
-# L6 runs only on its fixtures (on a whole tree it builds the package; L-TOOLS replaces it). The old script's
+# L1 and L6 are not in the fx corpus: their fixtures hold checked-in SwiftPM output (`package.json`, `symbolgraphs/`)
+# and no manifest since CR-W13-77, which the old script cannot read, and LintFixtureTests judge them; L6 is not in the
+# tree corpora either (the old script built the package for it). The old script's
 # design-token rule L17 is the engine's L29 (docs/TESTING.md section 3): every run of that rule, on a tree or on the
 # fixtures of Fixtures/lint/L29, passes L17 to the old script and L29 to the engine and is recorded under one name,
 # and the old output is compared with the rule id renamed. The old script takes an id it does not know for a rule
@@ -67,7 +69,7 @@ unset FABRIC_SCRATCH_PATH
 
 TREE_RULES="L1 L2 L3 L4 L5 L7 L8 L9 L10 L11 L12 L13 L14 L15 L16 L17"
 # The fixture folders of rules the old script had (L29 is its L17); new rules' fixtures are not part of the fx corpus.
-OLD_FIXTURE_RULES="L1 L2 L3 L4 L5 L6 L7 L8 L9 L10 L11 L12 L13 L14 L15 L16 L29"
+OLD_FIXTURE_RULES="L2 L3 L4 L5 L7 L8 L9 L10 L11 L12 L13 L14 L15 L16 L29"
 
 die() { echo "parity: $*" >&2; exit 70; }
 

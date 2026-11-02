@@ -16,7 +16,8 @@ Inputs:
   of, so a change narrows those targets to the areas it concerns.
 
 Path to selection, first rule that applies:
-- wide: Package.swift, Package.resolved, scripts/test.sh, scripts/lint.sh, Sources/FabricTest*/ and Sources/FabricCore/
+- wide: Package.swift, Package.resolved, scripts/test.sh, scripts/lint.sh, scripts/lib/swift-flags.sh, Sources/FabricTest*/
+  and Sources/FabricCore/
   change what every test runs on. They are reported as wide, never expanded through the graph: the caller applies the
   tier rule (docs/TESTING.md section 6). Only their own tests are selected (the module's own test target, the areas and
   edges that name the path; FabricToolingTests for the scripts and the manifest).
@@ -71,7 +72,8 @@ SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_REPO = os.path.dirname(SCRIPT_DIR)
 
 # Paths that change what every test runs on (docs/TESTING.md section 6).
-WIDE_FILES = {'Package.swift', 'Package.resolved', 'scripts/test.sh', 'scripts/lint.sh'}
+# scripts/lib/swift-flags.sh holds the debug build flags that scripts/test.sh and scripts/lint.sh share.
+WIDE_FILES = {'Package.swift', 'Package.resolved', 'scripts/test.sh', 'scripts/lint.sh', 'scripts/lib/swift-flags.sh'}
 WIDE_MODULE = re.compile(r'^(FabricTest[^/]*|FabricCore)$')
 
 # scripts/lint.sh and what it reads: a change to them runs lint.
@@ -504,7 +506,7 @@ class Mapper:
         if self.is_wide(path, module):
             kind = 'wide'
             flags['wide'] = True
-            flags['lint'] = path == 'scripts/lint.sh'
+            flags['lint'] = path in ('scripts/lint.sh', 'scripts/lib/swift-flags.sh')
             self.own_tests(selection, path, module, 'own tests of the wide path %s' % path)
         elif path.startswith('docs/') or (path.endswith('.md') and not path.startswith(('Sources/', 'Tests/', 'scripts/'))):
             kind = 'docs'
