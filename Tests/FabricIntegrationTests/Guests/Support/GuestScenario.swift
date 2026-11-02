@@ -45,17 +45,19 @@ final class GuestScenario: Sendable {
     /// The runtime's environment.
     let environment: RuntimeEnvironment
 
-    /// Runs `body` against a fresh server of `variant`, a proxy whose `guest_strict` rule is on, and an environment whose
-    /// Mac is `host`, and tears everything down. A timed test without `reservedServerSlots` fails at once
-    /// (`ServerSlotFailure`) instead of waiting for a server slot inside its limit (ES 1.13.1).
+    /// Runs `body` against a fresh server of `variant`, a proxy whose `guest_strict` rule is on and whose `/sync` long
+    /// polls end as `longPolls` says, and an environment whose Mac is `host`, and tears everything down. A timed test
+    /// without `reservedServerSlots` fails at once (`ServerSlotFailure`) instead of waiting for a server slot inside its
+    /// limit (ES 1.13.1).
     static func with<Result: Sendable>(
-        _ variant: InstanceVariant, host: any HostIdentitySource = LogoutHost(), _ body: @Sendable (GuestScenario) async throws -> Result
+        _ variant: InstanceVariant, host: any HostIdentitySource = LogoutHost(), longPolls: GuestLongPolls = .server,
+        _ body: @Sendable (GuestScenario) async throws -> Result
     ) async throws -> Result {
         try ReservedServerSlots.requireReservationWhenTimed()
         let instance = try await TuwunelInstance.start(variant)
         let proxy: FaultProxy
         do {
-            proxy = try await FaultProxy.start(upstream: instance.baseURL)
+            proxy = try await FaultProxy.start(upstream: instance.baseURL, clock: longPolls.clock, longPoll: longPolls.mode)
             try await proxy.enableGuestStrict()
         } catch {
             await instance.stop(retaining: .keep)
@@ -263,6 +265,31 @@ struct GuestSignIn: Sendable {
             return nil
         }
         return options
+    }
+}
+
+/// How a scenario's proxy ends `/sync` long polls.
+enum GuestLongPolls: Sendable {
+    /// tuwunel ends them at their server timeout, on its own clock; the proxy runs on real time.
+    case server
+    /// The proxy ends them on its virtual clock (`LongPollMode.virtual`): a long poll the server has no news for stays
+    /// in flight, parked, until the test advances the clock past its timeout.
+    case proxyClock
+
+    /// The proxy's clock.
+    var clock: ProxyClock {
+        switch self {
+        case .server: .real
+        case .proxyClock: .virtual
+        }
+    }
+
+    /// How the proxy's long polls end.
+    var mode: LongPollMode {
+        switch self {
+        case .server: .upstream
+        case .proxyClock: .virtual
+        }
     }
 }
 
