@@ -82,9 +82,7 @@ struct RoomUpgradeCapabilityTests {
 
             // Act
             let first = await upgrades.goToSuccessor(from: old, access: .member)
-            try await UpgradeSteps.untilStored(scenario, "the favourite carried to the successor") { snapshot throws(StoreFailure) in
-                try UpgradeSteps.isFavourite(successor, in: snapshot) ? true : nil
-            }
+            let carried = try await UpgradeSteps.favouriteCarried(to: successor, after: first, in: scenario)
             let joins = try await UpgradeSteps.joinQueries(since: mark, in: scenario)
             let secondMark = try await scenario.proxy.logMark()
             let second = await upgrades.goToSuccessor(from: old, access: .member)
@@ -93,6 +91,7 @@ struct RoomUpgradeCapabilityTests {
 
             // Assert
             #expect(first == .joined(.successor(successor)))
+            #expect(carried)
             #expect(joins == [[routing.parameter: bob.userID.server.rawValue]])
             #expect(second == .open(.successor(successor)))
             #expect(back == .open(.predecessor(old, at: expectedTarget)))
@@ -262,6 +261,21 @@ enum UpgradeSteps {
         }
     }
 
+    /// Whether Go to New Room's settings migration carried the old room's favourite to `successor`: false at once when
+    /// the navigation `outcome` did not join it or no migration was queued (`sync.migrateRoomSettings`, recorded before
+    /// Go to New Room answers), so a missing migration fails instead of waiting; otherwise true once the store holds the
+    /// successor's `m.tag` with `m.favourite`, which the server sends back after the migration's tag edit.
+    static func favouriteCarried(to successor: RoomId, after outcome: UpgradeNavigation, in scenario: AppSurfaceScenario) async throws -> Bool {
+        let kinds = try await scenario.surface.readers.read { snapshot throws(StoreFailure) in try snapshot.query(IntentKindsProbe.all, NoBindings()) }.value
+        guard outcome == .joined(.successor(successor)), kinds.contains("sync.migrateRoomSettings") else {
+            return false
+        }
+        try await untilStored(scenario, "the favourite carried to the successor") { snapshot throws(StoreFailure) in
+            try isFavourite(successor, in: snapshot) ? true : nil
+        }
+        return true
+    }
+
     /// Whether the store's `m.tag` of `room` holds `m.favourite`.
     nonisolated static func isFavourite(_ room: RoomId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Bool {
         guard case .interned(let nid) = try snapshot.lookup(room), let bytes = try snapshot.query(RoomTagsProbe.content, Parameters(nid, "m.tag")).first,
@@ -287,6 +301,22 @@ private enum RoomTagsProbe: StoreQuery {
     var sql: StaticString { "SELECT content FROM account_data WHERE scope = 2 AND room_nid = ? AND type = ?" }
     /// `sync`.
     var module: SchemaModuleID { .sync }
+}
+
+/// The kinds of the store's intents.
+private enum IntentKindsProbe: StoreQuery {
+    /// Every intent.
+    case all
+
+    /// No parameters.
+    typealias Bindings = NoBindings
+    /// The kind.
+    typealias Row = String
+
+    /// The SQL.
+    var sql: StaticString { "SELECT kind FROM intent ORDER BY created_commit" }
+    /// `work`.
+    var module: SchemaModuleID { SchemaModuleID("work") }
 }
 
 /// Why an upgrade step could not be taken.
