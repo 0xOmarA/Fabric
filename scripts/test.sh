@@ -163,10 +163,6 @@ SWIFTPM_CACHE="$TOOLS/swiftpm-cache"
 
 fail() { echo "test.sh: $*" >&2; exit 1; }
 
-# The flags of the debug build, which lint's L6 reads the symbol graphs of (shared with scripts/lint.sh).
-# shellcheck source=lib/swift-flags.sh
-source "$SCRIPT_DIR/lib/swift-flags.sh" || fail "cannot read scripts/lib/swift-flags.sh"
-
 [[ -z "${FABRIC_PROXY_PROFILE+set}" ]] \
     || fail "FABRIC_PROXY_PROFILE is set; whole-suite profile runs no longer exist (profiles are cases of the tests that need them), so unset it"
 
@@ -911,6 +907,8 @@ trap cleanup EXIT
 # 3. Build, with the flags of scripts/lib/swift-flags.sh: the Testing macros plugin with the Command Line Tools
 # selected (BB F16) and the build folder. The build writes the symbol graph of every Sources module into
 # SYMBOL_GRAPHS (Package.swift), which lint's L6 reads after it.
+# shellcheck source=lib/swift-flags.sh
+source "$SCRIPT_DIR/lib/swift-flags.sh" || fail "cannot read scripts/lib/swift-flags.sh"
 SYMBOL_GRAPHS="$(fabric_symbol_graph_folder "$REPO_ROOT")"
 fabric_debug_swift_flags "$SWIFTPM_CACHE" "$SCRATCH_PATH"
 SWIFT_FLAGS=("${FABRIC_DEBUG_SWIFT_FLAGS[@]}")

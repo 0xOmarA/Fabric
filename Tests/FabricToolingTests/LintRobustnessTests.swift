@@ -189,10 +189,27 @@ struct LintRobustnessTests {
         #expect(largeRun.standardError.contains("lint: read 301 files once, started 6 tools\n"))
     }
 
+    /// A fixture root copied into the test's scratch scope, with the lint options that hand in its checked-in
+    /// SwiftPM output.
+    private struct FixtureCopy {
+        /// The copied root.
+        let root: URL
+        /// ``LintFixture/inputArguments(root:)`` of the copy.
+        let inputs: [String]
+    }
+
+    /// One method of a `String` extension graph: its name as a path component and the file of `Sources/Lib` it lies in.
+    private struct GraphMethod {
+        /// The method's path component, such as `shout()`.
+        let name: String
+        /// The file name in `Sources/Lib`.
+        let file: String
+    }
+
     /// Copies a fixture root into the test's scratch scope and hands in its checked-in SwiftPM output.
-    private func fixtureWithInputs(_ name: String) throws -> (root: URL, inputs: [String]) {
+    private func fixtureWithInputs(_ name: String) throws -> FixtureCopy {
         let root = try Tooling.copyToScratch(Tooling.lintFixtures.appending(path: name, directoryHint: .isDirectory))
-        return (root, try LintFixture.inputArguments(root: root))
+        return FixtureCopy(root: root, inputs: try LintFixture.inputArguments(root: root))
     }
 
     /// The path of a folder as `scripts/lint.sh` names it (`pwd -P`): symbolic links resolved, no trailing slash.
@@ -200,6 +217,23 @@ struct LintRobustnessTests {
         var path = folder.resolvingSymlinksInPath().path(percentEncoded: false)
         if path.hasSuffix("/") { path.removeLast() }
         return path
+    }
+
+    /// An extension graph of target Lib for `String`: each method undocumented, at the second line (index 1) of its
+    /// file in `Sources/Lib` of `root`, as the compiler writes `Lib@Swift.symbols.json`.
+    private func stringExtensionGraph(root: URL, methods: [GraphMethod]) throws -> String {
+        let symbols: [[String: Any]] = methods.map { method in
+            [
+                "kind": ["identifier": "swift.method"],
+                "pathComponents": ["String", method.name],
+                "location": [
+                    "uri": "file://\(resolvedPath(root))/Sources/Lib/\(method.file)",
+                    "position": ["line": 1, "character": 9],
+                ],
+            ]
+        }
+        let data = try JSONSerialization.data(withJSONObject: ["symbols": symbols], options: [.sortedKeys])
+        return String(decoding: data, as: UTF8.self)
     }
 
     /// Runs `scripts/lint.sh` on `root` with the given arguments after `--root`.
@@ -287,14 +321,9 @@ struct LintRobustnessTests {
     @Test func lintReportsACurrentExtensionGraphSymbolAndIgnoresOneWhoseDeclarationIsGone() throws {
         // Arrange
         let fixture = try fixtureWithInputs("L6/good")
-        let rootPath = resolvedPath(fixture.root)
         try "extension String {\n    func shout() -> String { uppercased() }\n}\n"
             .write(to: fixture.root.appending(path: "Sources/Lib/Shout.swift"), atomically: true, encoding: .utf8)
-        let symbol = { (name: String, file: String, line: Int) in
-            #"{"kind":{"identifier":"swift.method"},"pathComponents":["String","\#(name)"],"#
-                + #""location":{"uri":"file://\#(rootPath)/Sources/Lib/\#(file)","position":{"line":\#(line),"character":9}}}"#
-        }
-        try #"{"symbols":[\#(symbol("shout()", "Shout.swift", 1)),\#(symbol("whisper()", "Gone.swift", 1))]}"#
+        try stringExtensionGraph(root: fixture.root, methods: [GraphMethod(name: "shout()", file: "Shout.swift"), GraphMethod(name: "whisper()", file: "Gone.swift")])
             .write(to: fixture.root.appending(path: "symbolgraphs/Lib@Swift.symbols.json"), atomically: true, encoding: .utf8)
 
         // Act
