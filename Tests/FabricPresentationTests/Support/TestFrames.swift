@@ -47,8 +47,8 @@ final class TestFrames: FrameScheduling {
         return clients.count
     }
 
-    /// Suspends until some client asks for a frame (at once when one already has) or the test is cancelled (its
-    /// time limit ran out).
+    /// Suspends until some client asks for a frame (at once when one already has) or the test is cancelled. A client
+    /// that never asks leaves the test parked for the runner's no-progress watchdog, which names it.
     func nextRequest() async {
         guard pending.isEmpty, !Task.isCancelled else {
             return
