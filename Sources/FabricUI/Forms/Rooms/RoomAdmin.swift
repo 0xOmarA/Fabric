@@ -10,10 +10,12 @@ nonisolated package enum RoomAdminFailure: Sendable, Equatable {
     /// The account's store could not take the queued work.
     case storage
 
-    /// What a queued command's terminal reason tells the user: the server's refusal keeps its code.
+    /// What a queued command's terminal reason tells the user: the server's refusal keeps its code, and a request the
+    /// server's facts withheld before it was sent reads as the refusal the server would have given (`M_FORBIDDEN`).
     package init(_ reason: TerminalReason) {
         switch reason {
         case .rejected(let code): self = .connection(.refused(MatrixErrorKind.payloadFree(code: code.rawValue) ?? .unrecognizedCode(code)))
+        case .notPermittedByServer: self = .connection(.refused(.forbidden))
         case .gaveUp: self = .connection(.noAnswer)
         case .cancelled: self = .connection(.cancelled)
         case .localFault, .concurrentEditing, .preconditionFailed: self = .connection(.internalFault)

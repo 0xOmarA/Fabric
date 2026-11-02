@@ -2635,6 +2635,56 @@ for the old room ID, through 13) and the `m.direct` entry. Unread counts of a
 predecessor with unread activity fold into the successor's row until the
 predecessor is read (rooms M8, unread U11).
 
+Both directions are read from the room's current state, not the summary rows
+(`RoomUpgradeLinks.read`, CR-W14-43): the successor is the valid tombstone's
+`replacement_room` with the tombstone's sender, body and event ID; the
+predecessor is `m.room.create`'s `predecessor.room_id` with the create
+event's sender; a link naming the room itself, or a tombstone whose
+`replacement_room` is not a room ID, gives none. Each carries
+`via = [server of its sender]` (`room_upgrades.md`: "clients SHOULD parse
+the event `sender` and use the resulting server name as a `via`
+parameter") and the account's membership of the other room. The
+predecessor opens at `predecessor.event_id` when the create event names it;
+otherwise at the old room's `m.room.tombstone` when the store holds the old
+room's state (`m.room.create`: "If not set, clients SHOULD search for the
+`m.room.tombstone` state event to navigate to"); failing both, at the old
+room's live end. A room the user is joined to opens with no request, also an
+old room `RoomListOrder` hides behind its joined successor.
+FabricAppRole's `RoomUpgradeNavigation` (on the account surface) runs
+`goToSuccessor` (the join of `SuccessorJoinCommands` on the successor's
+lane, then its migration) and `goToPredecessor` (a `sync.membership` join
+with the create sender's server, sent only because the user asked), each
+followed until the store records the join or the server refuses it; both
+joins go through the shared membership path, so 12.1's `server_name` or
+`via` rule applies to them. Go to New Room's gate is `SuccessorGate`
+(`RoomUpgradeNavigation.offer(for:access:)`, DESIGN [C60]): no valid
+successor gives nothing; a joined successor opens; a full account's offer
+follows the successor's summary (`DirectoryReader.summary(of:via:)` with
+the tombstone sender's server, under its summary gate) through the join
+conditions (the room-version row against `m.room_versions`, then the join
+rule under the advertised versions and the version's feature matrix); a
+guest's follows the successor's `m.room.guest_access` from a state read
+(`DirectoryReader.guestAccess(of:)`); anything not known offers the join.
+The summary keeps no omitted `allowed_room_ids` apart from an empty one, so
+an empty list there reads as not known.
+
+Upgrading (`POST /rooms/{roomId}/upgrade`, CR-W14-43) goes through
+`RoomUpgradePlan`, read with the stored capabilities: `RoomVersionAdvice`
+judges the room's version against `m.room_versions` (a version not labelled
+`stable` is unstable; a server without the capability, or without
+`/capabilities`, offers version `"1"` as the default and only stable
+version), recommends an upgrade when the version is unstable and the
+server's default differs, and suggests it only to a user who may send the
+room's `m.room.tombstone`. The plan proposes the server's default, carries
+the room's creators other than the upgrader as `additional_creators` when
+the room's version has them (12 on) and the target may (a known version
+with the feature, or one this build does not know, which a server ignores
+the field for when it lacks it), lets the caller choose them instead, and
+refuses before queueing a target the server does not list, the room's own
+version or a known older one, and a user below the tombstone's level.
+FabricAppRole's `RoomUpgrader` (`RoomAdminBackends.upgrader`) submits the
+plan's `sync.roomAdmin` upgrade and answers with the replacement room.
+
 ### 9.9 Other room features
 
 | Feature | Design |
@@ -3095,7 +3145,7 @@ send never delays a receipt. The agent never originates receipts on its own
 | retry, cancel send | engine operations on the intent | | | |
 | set state (name, topic, avatar, join rules, history visibility, guest access, enable encryption; pinned events, power levels and server ACLs are shared documents, 13); removing the room photo is `m.room.avatar` with content `{}` | `sync.setState` | same | `userVisible` | `observation(10 s)`, then `readBack` (`GET /state/...`) |
 | set the room photo (command `sync.setRoomPhoto` `{room, image, w?, h?}`: one image staged as 12.5 stages an attachment) | `sync.setRoomPhoto`: `checkLimits` (`m.upload.size`, C91), `createMedia`, `uploadImage` (always the plaintext: room state is never encrypted, so the staged ciphertext is decrypted into the 0600 temporary file even in an encrypted room), sharing the attachment's upload code (`MediaTransfer`: the `M_UNRECOGNIZED` fallback, expired media IDs replaced once); the upload's recording queues `sync.setState` of `m.room.avatar` `{url, info: {mimetype, size, w, h}}` and the staged image's `sync.stagedMedia` hold in the same transaction, so a relaunch between the upload and the write neither loses the write nor uploads again; a definitive failure leaves the lane (`failing` = `handledByOwner`) and the sweep deletes the staged image (CR-W7-27) | same | `userVisible` | `response`; the queued write as `sync.setState` |
-| join, leave, invite, kick, ban, unban, knock, forget (a guest's invite, kick, ban and unban go through `PUT /state/m.room.member/{user}`, 9.10) | `sync.membership` | same | `userVisible` | `observation(30 s)`, then `readBack` (`GET /state/m.room.member/{user}`); both count a membership that can only follow the accepted change (an invited user already joined) and, after a refusal, only the requested membership or one that satisfies it (CR-W7-17). An invite to a room the store knows is encrypted depends (`mustAttemptFirst`) on the `e2ee.shareHistory` its import creates, unless the room's history visibility is known to keep history from new members; a guest's creates none (`DataCoreProfile.inviteHistory`, EI 1.30, D7). |
+| join, leave, invite, kick, ban, unban, knock, forget (a guest's invite, kick, ban and unban go through `PUT /state/m.room.member/{user}`, 9.10) | `sync.membership` | same | `userVisible` | `observation(30 s)`, then `readBack` (`GET /state/m.room.member/{user}`); both count a membership that can only follow the accepted change (an invited user already joined) and, after a refusal, only the requested membership or one that satisfies it (CR-W7-17). An invite to a room the store knows is encrypted depends (`mustAttemptFirst`) on the `e2ee.shareHistory` its import creates, unless the room's history visibility is known to keep history from new members; a guest's creates none (`DataCoreProfile.inviteHistory`, EI 1.30, D7). A member's join or knock by room ID sends its servers under one query parameter (`JoinRouting`, CR-W14-24, CR-W14-43): `via` when the versions the store last recorded for the server (`SendContext.versions`, the owner's facts refresh) include v1.12 or later, `server_name` otherwise and while they are not known (`joining.yaml` and `knocking.yaml` add `via` in v1.12; v1.12 deprecates `server_name`, MSC4156, and v1.14 removes it, MSC4213), never both. |
 | create room | `sync.createRoom` | `.independent` | `userVisible` | `response`, then a settle step that observes the own join placed by sync (CR-W7-7); unknown outcome: `verify` finds a joined room whose `m.room.create` carries the key (D11) |
 | open DM | `sync.openDM` (9.5; payload version 2 adds the purpose `verificationRequest`) | `.independent` | `userVisible` | as create room, plus 13; a definitive failure of the purpose `verificationRequest` never waits for the user: `failing` hands it to EI as an unsent request (CR-W7-10) |
 | edit account data, tags, ignore, unignore, power levels, space children, push rules, secret-storage documents (EI) | `sync.sharedDocumentEdit` (13) | `.serial(.sharedDocument(key))` | `userVisible` (`mustSucceed` for EI's documents) | `readBack`; `resumption` = `.rebaseFrom(.fetchLatest)` (inside EI's identity-operation kind, that kind's own `resumption`, 13.2) |
@@ -3103,6 +3153,7 @@ send never delays a receipt. The agent never originates receipts on its own
 | typing | `sync.typing` (coalesced per room, latest state wins, 10 s server timeout): command `sync.setTyping` `{room, typing}` overwrites the room's `typing_outbox` row one revision later and ensures one live intent per room; `prepare` freezes the newest state with its revision, `send` is `PUT /rooms/{roomId}/typing/{userId}` (`timeout` 10,000 ms while typing; ES 1.8.6 rule 11 refreshes a continuing typer 6 s after the last start, before this timeout runs out, and sends the stop at once on send or clear, CR-W10-13), recording acknowledges the revision and prepares again when a newer one exists, so a stop typed while the start is in flight goes out right after it; a definitive failure is dropped (`failing` answers `.handledByOwner(discarding: [])`, no failed row waits for a Retry nobody sees); a command for a room the store has never seen is ignored. ES's `ComposingCommands` submits the composer's typing signals in order (CR-W6-10) | `.independent` | `bestEffort` | `response` |
 | presence | `sync.presence` (coalesced): command `sync.setPresence` `{presence, status?}` (`online`, `unavailable`, `offline`; `status` absent leaves the status message, `""` clears it, other text of 1 to 256 characters (`PresenceStatusText.maximumCharacters`; the spec sets no limit) sets it) overwrites `presence_outbox` the same way, keeping the stored `status` when the choice leaves it, so every publish sends the message the user last set (CR-W6-17); `send` is `PUT /presence/{userId}/status` with `status_msg` from the stored status (none while it is absent); the app's `/sync` requests, bootstrap chunks included, send the same choice as `set_presence` (6.3 step 2, 6.5, CR-W6-12); a definitive failure is dropped like typing's (CR-W6-10) | `.independent` | `bestEffort` | `response` |
 | set or remove a profile field | not a DC kind: ES's `edge.profileEdit` (FabricAccount `ProfileEditOperation`, ES 3.2), on the account-security lane; a guest's is limited to `displayname`, and the name typed on the guest page is queued as one at creation (EI 1.36) | `.serial(.accountSecurity)` | `userVisible` | `response` |
+| set or remove the own profile photo | not a DC kind: ES's `edge.profilePhoto` (FabricAccount `ProfilePhotoKind`, EI 1.34, CR-W5-18): the policy and the stored `m.upload.size` checked before any request, then `createContent`, the unencrypted upload of the picture staged under `staging/profile-photo/` (outside 12.5's sweep), and `avatar_url`; removal is `edge.profileEdit` | `.serial(.accountSecurity)` | `userVisible` | `response` |
 | repair room | `sync.repairRoom` (6.9) | `.independent` | `maintenance` | local |
 | (internal) refresh state after rejoin or unignore | `sync.refreshRoomState` (9.1) | `.independent` | `maintenance` | local (snapshot apply) |
 | (internal) resolve unknown senders of a partially loaded room | `sync.resolveSenders` (9.3) | `.independent` | `userVisible` | local (state apply with the stream-wins rule) |
@@ -3971,8 +4022,8 @@ FabricAPI (ES) consumed through `RequestSender`.
 | `appservice_room_directory.yaml` | appservice directory visibility | none | Application-service API. |
 | `authed-content-repo.yaml` | media download, thumbnail, preview, config | ES | DC reads `m.upload.size` through ES's cache (12.5). |
 | `banning.yaml` | ban, unban | DC | `sync.membership` (12.1). |
-| `capabilities.yaml` | capabilities | ES | DC consumes `m.room_versions`, `m.set_displayname`, `m.set_avatar_url`, `m.profile_fields`, `m.forget_forced_upon_leave`. |
-| `content-repo.yaml` | upload, create, upload to mxc; deprecated v3 downloads | ES (DC calls create and upload) | Media steps (12.5) use `createContent` and `uploadContentToMXC`; deprecated downloads unused. |
+| `capabilities.yaml` | capabilities | ES | DC consumes `m.room_versions` (`RoomVersionAdvice`, `RoomUpgradePlan` and Go to New Room's `SuccessorGate`, 9.8) and `m.forget_forced_upon_leave` (held-room commands). EI's `AccountManagementPolicy` (EI 1.34, CR-W5-12) consumes `m.set_displayname`, `m.set_avatar_url` and `m.profile_fields` (gating `edge.profileEdit` per field), `m.change_password` (`account.changePassword`), `m.3pid_changes` (adding and removing contacts in `account.administrativeContact`) and `m.account_moderation` (`edge.adminModeration`). |
+| `content-repo.yaml` | upload, create, upload to mxc; deprecated v3 downloads | ES (DC calls create and upload) | Media steps (12.5) use `createContent` and `uploadContentToMXC`; so does ES's own profile photo (`edge.profilePhoto`, unencrypted, CR-W5-18); deprecated downloads unused. |
 | `create_room.yaml` | createRoom | DC | `sync.createRoom`, `sync.openDM` (9.5). |
 | `cross_signing.yaml` | device signing, signatures | EI | |
 | `device_management.yaml` | devices (5) | EI | |
@@ -3980,11 +4031,11 @@ FabricAPI (ES) consumed through `RequestSender`.
 | `event_context.yaml` | context | DC | Islands (7.5). |
 | `filter.yaml` | define, get | DC (implemented in FabricAPI, not called) | Filters are inline (6.2). |
 | `inviting.yaml` | invite | DC | `sync.membership`. |
-| `joining.yaml` | join by ID, join by ID or alias | DC | `sync.membership`. |
+| `joining.yaml` | join by ID, join by ID or alias | DC | `sync.membership`; the servers go as `via` to a server advertising v1.12 or later and as `server_name` otherwise (12.1, CR-W14-43). |
 | `key_backup.yaml` | backup (14) | EI | |
 | `keys.yaml` | upload, query, claim, changes | EI | |
 | `kicking.yaml` | kick | DC | `sync.membership`. |
-| `knocking.yaml` | knock | DC | `sync.membership`; stripped knock state (9.2). |
+| `knocking.yaml` | knock | DC | `sync.membership`, servers as for a join; stripped knock state (9.2). |
 | `leaving.yaml` | leave, forget | DC | `sync.membership`; forget plus local deletion with consent (16). |
 | `list_joined_rooms.yaml` | joined rooms | DC | Membership reconciliation after a skeleton (6.8). |
 | `list_public_rooms.yaml` | directory visibility get/set, public rooms get/post | DC | Directory reads; visibility via `sync.roomAdmin`. |
@@ -3997,7 +4048,7 @@ FabricAPI (ES) consumed through `RequestSender`.
 | `peeking_events.yaml` | events (peek) | DC | Room previews of world-readable rooms, in memory (9.9). |
 | `policy_server.yaml` | policy server well-known | none | Server-to-server discovery; DC parses `m.room.policy` state only. |
 | `presence.yaml` | set, get | DC | `sync.presence` sets the choice and its status message (`status_msg`, CR-W6-17); the presence map from sync (1.2, 6.4) and the on-demand `GET /presence/{userId}/status` of `PresenceReads` (single-flight per user, merged into the map only when asked after its entry arrived, never written) read it (CR-W6-13). |
-| `profile.yaml` | profile field set/get/delete, profile | DC (reads), ES (edits) | ES's `edge.profileEdit` sets and deletes fields (ES 3.2); lookups for user IDs (14.6). |
+| `profile.yaml` | profile field set/get/delete, profile | DC (reads), ES (edits) | ES's `edge.profileEdit` sets and deletes fields and `edge.profilePhoto` sets `avatar_url` after its upload (ES 3.2, CR-W5-18); lookups for user IDs (14.6). |
 | `pusher.yaml` | pushers get, set | ES | |
 | `pushrules.yaml` | push rules (9) | DC (edits), PN (evaluation) | Per-rule shared-document edits (13.3); rules from sync account data. |
 | `read_markers.yaml` | read markers | DC | `sync.publishMarker` (11.5). |
