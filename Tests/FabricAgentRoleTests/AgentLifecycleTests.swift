@@ -225,8 +225,8 @@ struct AgentLifecycleTests {
         #expect(rig.registration.recorded.isEmpty)
     }
 
-    /// An account stays owned 120 s of the lifecycle's clock after its demand ends, then the runtime stops; nothing
-    /// changes a moment before.
+    /// An account stays owned 120 s of the lifecycle's clock after its demand ends, then the runtime stops; a moment
+    /// before, the linger timer is still parked and the runtime still runs.
     @Test func endedDemandKeepsTheAccountForItsLingerThenStopsTheRuntime() async throws {
         // Arrange
         let alice = try AccountKey("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
@@ -241,6 +241,7 @@ struct AgentLifecycleTests {
         await clock.sleepers(atLeast: 1)
         await clock.advance(by: .seconds(119))
         let before = rig.runtimes.events
+        let timerBefore = clock.sleeperCount
 
         // Act
         await clock.advance(by: .seconds(1))
@@ -251,6 +252,7 @@ struct AgentLifecycleTests {
         // Assert
         #expect(await exit == .terminated)
         #expect(before == ["started"])
+        #expect(timerBefore == 1)
         #expect(rig.runtimes.events == ["started", "stopped", "ran"])
         #expect(await rig.recorder.phases == ["launching", "serving(onDemand)", "stopping"])
     }
