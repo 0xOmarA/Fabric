@@ -49,7 +49,7 @@ struct AccountPolicyRun: Sendable {
     func profile(zone: @escaping @Sendable () -> TimeZone) -> ProfileSettings {
         ProfileSettings.composed(
             owner: access, readers: owner.readers, feed: owner.feed, sender: scenario.coordinator, account: account, access: .member, user: user.userID,
-            homeserver: scenario.homeserver, staging: scenario.paths.account(account).staging, zone: zone, opener: UnopenedPages())
+            homeserver: scenario.homeserver, staging: scenario.paths.account(account).stagingFolder, zone: zone, opener: UnopenedPages())
     }
 
     /// The people directory the window's profile views read.

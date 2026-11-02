@@ -166,10 +166,36 @@ struct ResponseCollectorTests {
         #expect(lengths == [.exact(42), .exact(42), .encoded(42), .unknown, .unknown, .unknown])
     }
 
-    /// A spill plan in a fresh scratch folder.
+    /// A `/sync` body that arrives after the logout journal's wipe moved the account directory to its tombstone (EI 1.11)
+    /// cannot be spilled: the response fails as an unwritable destination, and neither `accounts/<key>/` nor its
+    /// `staging/spill/` comes back, since only the store's creation makes the account directory (backbone 3.1).
+    @Test func spillAfterTheWipeRetiredTheAccountDirectoryFailsAndCreatesNothing() throws {
+        // Arrange
+        let accounts = try TestScratch.newFolder(named: "accounts")
+        let directory = accounts.appending(path: "0123456789abcdef0123456789abcdef", directoryHint: .isDirectory)
+        let plan = SpillPlan(threshold: 1_024, folder: AccountFolder(["staging", "spill"], in: directory), name: .sync)
+        let observer = RecordingObserver()
+        let collector = ResponseCollector(observer: observer, destination: .spill(plan))
+
+        // Act
+        collector.received(head: try CollectorWorkload.response(fields: ["Content-Length": "4096"]))
+        Self.chunks(count: 8, size: 512).forEach { collector.received(data: $0) }
+        collector.finished(error: nil)
+        let failure: TransportErrorCode? =
+            switch observer.completion {
+            case .some(.failed(let code, _)): code
+            case .some(.response), .some(.cancelled), .none: nil
+            }
+
+        // Assert
+        #expect(failure == .destinationUnwritable)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: accounts.path(percentEncoded: false)) == [])
+    }
+
+    /// A spill plan into `staging/spill/` of a fresh account directory that has no `staging/` yet, so every spill
+    /// also makes the plan's folder.
     private static func plan(threshold: Int) throws -> SpillPlan {
-        let folder = try TestScratch.newFolder(named: "spill")
-        return SpillPlan(threshold: threshold, partial: folder.appending(path: "sync.json.partial"), complete: folder.appending(path: "sync.json"))
+        SpillPlan(threshold: threshold, folder: AccountFolder(["staging", "spill"], in: try TestScratch.newFolder(named: "account")), name: .sync)
     }
 
     /// `count` chunks of `size` bytes, each filled with its own byte value.

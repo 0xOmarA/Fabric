@@ -4,7 +4,8 @@ package import Foundation
 ///
 /// One type names the files so that the app, the agent, the host and tests agree on them; tests pass a
 /// temporary root, production uses `standard(for:)`. Creating directories, marking `accounts/` excluded
-/// from backup and opening files is the store layer's work; this type only computes URLs.
+/// from backup and opening files is the store layer's work; this type only computes URLs, and the folders
+/// inside an account directory are `AccountFolder`s, which never create the account directory.
 ///
 /// ```swift
 /// let paths = try FabricPaths.standard(for: BuildIdentity.channel)
@@ -79,9 +80,13 @@ package struct AccountPaths: Sendable, Equatable {
     /// `inbox.sqlite`, the multi-writer command inbox.
     package var inbox: URL { directory.appending(path: "inbox.sqlite", directoryHint: .notDirectory) }
     /// `staging/`, write-once files of command producers.
-    package var staging: URL { directory.appending(path: "staging", directoryHint: .isDirectory) }
+    package var staging: URL { stagingFolder.url }
     /// `staging/spill/`, large response bodies; emptied at every acquisition (backbone 2.1).
-    package var spill: URL { staging.appending(path: "spill", directoryHint: .isDirectory) }
+    package var spill: URL { spillFolder.url }
+    /// `staging/` as its writers create it: never with the account directory (backbone 3.1).
+    package var stagingFolder: AccountFolder { AccountFolder(["staging"], in: directory) }
+    /// `staging/spill/` as its writers create it: never with the account directory (backbone 3.1).
+    package var spillFolder: AccountFolder { stagingFolder.appending("spill") }
 
     /// The complete spill file of one reader.
     package func spillFile(_ name: SpillFileName) -> URL {
@@ -90,7 +95,7 @@ package struct AccountPaths: Sendable, Equatable {
 
     /// The file a spill is written to before it is renamed complete (`<name>.partial`).
     package func partialSpillFile(_ name: SpillFileName) -> URL {
-        spill.appending(path: name.fileName + ".partial", directoryHint: .notDirectory)
+        spill.appending(path: name.partialFileName, directoryHint: .notDirectory)
     }
 }
 
@@ -111,6 +116,9 @@ package enum SpillFileName: Sendable, Hashable {
         case .intent(let idBytes): "intent-\(Hex.encode(idBytes)).json"
         }
     }
+
+    /// The name of the file written before it is renamed complete (`<name>.partial`).
+    package var partialFileName: String { fileName + ".partial" }
 }
 
 /// Why the standard paths could not be computed.

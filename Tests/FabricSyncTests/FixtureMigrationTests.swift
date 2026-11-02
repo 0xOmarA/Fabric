@@ -28,8 +28,10 @@ struct FixtureMigrationTests {
     /// Every module of this build has a fixture for each of its versions; each account-store fixture, grown to
     /// 10,000 events, migrates to the current versions from the version its catalog records, passes the projection
     /// audit and reads back its samples through this build's readers; the inbox fixture opens and reads back its
-    /// command. Weaker oracle for the content (the samples were written by Fabric itself) and for the audit (no DC
-    /// projection is registered before W2.5 to W3.4), labelled as DC 20.2 requires.
+    /// command. The audit counts unread for `FixtureContent.countedFixtures`: `sync-v5`'s two rows with the `gap` flag
+    /// and no oldest gap, as a version-5 build stores them, still equal a rebuild after the upgrade, so no room whose
+    /// counts are right is reported or repaired. Weaker oracle for the content (the samples were written by Fabric
+    /// itself) and for the audit (it registers no other projection), labelled as DC 20.2 requires.
     @Test func everyFixtureMigratesAndReadsBack() async throws {
         // Arrange
         let missing = FixtureContent.modules.flatMap { module in
@@ -52,16 +54,20 @@ struct FixtureMigrationTests {
             #expect(result.state == .readable(.current), "\(result.fixture)")
             #expect(result.auditMismatches == 0, "\(result.fixture)")
             #expect(result.events == Self.correctnessGrowth.events, "\(result.fixture)")
-            #expect(result.samples == FixtureSamples.expected(result.fixture.module), "\(result.fixture)")
+            #expect(result.samples == FixtureSamples.expected(result.fixture.module, result.fixture.version), "\(result.fixture)")
+            #expect(
+                result.rowsWithoutKeptGap == (FixtureContent.countedFixtures.contains(result.fixture.description) ? 2 : 0),
+                "\(result.fixture)")
         }
         #expect(inboxLines == FixtureSamples.expectedInbox)
     }
 
-    /// Each account-store fixture, grown to 1,000 and then to 10,000 events, migrates in the same units, and at most
-    /// one unit's SQLite steps grow with the events, by at most 12 steps per added event: the `sync` 4 to 5 step's one
-    /// pass over `event` (`SyncModule.steps`), about 8 steps per row. Every other unit runs the same steps at both sizes
-    /// within one for a deeper index, as a schema step or a module creation leaves row work to chunked data jobs (backbone
-    /// 3.8; DC 2.6). A unit that walked the events twice, or a second unit that walked them at all, fails.
+    /// Each account-store fixture, grown to 1,000 and then to 10,000 events, migrates in the same units, and only the
+    /// units `growingUnits` names have SQLite steps that grow with the events, each by at most its steps per added
+    /// event: the `sync` 4 to 5 step's one pass over `event` and the `sync` 6 to 7 step's build of `event_member_key`
+    /// (`SyncModule.steps`, DC 17). Every other unit runs the same steps at both sizes within one for a deeper index, as
+    /// a schema step or a module creation leaves row work to chunked data jobs (backbone 3.8; DC 2.6). A named unit that
+    /// walked the events twice, or any other unit that walked them at all, fails.
     @Test func everyFixtureMigratesInUnitsWhoseStepsDoNotGrowWithTheEvents() async throws {
         // Arrange
         let accountFixtures = Self.accountFixtures()
@@ -76,14 +82,26 @@ struct FixtureMigrationTests {
         for (smaller, larger) in zip(small, large) {
             #expect(smaller.events == Self.smallGrowth.events, "\(smaller.fixture)")
             #expect(larger.events == Self.correctnessGrowth.events, "\(larger.fixture)")
-            #expect(smaller.unitSteps.count == larger.unitSteps.count, "\(larger.fixture)")
-            let growing = zip(smaller.unitSteps, larger.unitSteps).filter { abs($0 - $1) > 1 }
-            #expect(growing.count <= 1, "\(larger.fixture): \(smaller.unitSteps) \(larger.unitSteps)")
-            #expect(
-                growing.allSatisfy { $1 - $0 <= 12 * (Self.correctnessGrowth.events - Self.smallGrowth.events) },
-                "\(larger.fixture): \(smaller.unitSteps) \(larger.unitSteps)")
+            #expect(smaller.units.map(\.work) == larger.units.map(\.work), "\(larger.fixture)")
+            for (small, large) in zip(smaller.units, larger.units) {
+                let added = Self.correctnessGrowth.events - Self.smallGrowth.events
+                let allowed = Self.growingUnits.first { $0.work == small.work }.map { $0.stepsPerEvent * added } ?? 1
+                #expect(
+                    abs(large.steps - small.steps) <= allowed,
+                    "\(larger.fixture): \(small.work) \(small.steps) at \(Self.smallGrowth.events) events, \(large.steps) at \(Self.correctnessGrowth.events)")
+            }
         }
     }
+
+    /// The units of schema work whose steps may grow with the store's events, each a single statement SQLite runs over
+    /// every row of `event` and that cannot be cut into chunks, run once per store at its upgrade (DC 17), with the
+    /// steps per added event it may take: the `sync` 4 to 5 step fills `accepted_invite_token` in one pass that parses
+    /// only member events naming an invitation (about 8 steps per event), and the `sync` 6 to 7 step builds
+    /// `event_member_key` and nothing else (3 steps per event).
+    static let growingUnits = [
+        GrowingUnit(work: FixtureUnitWork(module: .sync, kind: .stepped(from: .fourth, .schemaOnly)), stepsPerEvent: 12),
+        GrowingUnit(work: FixtureUnitWork(module: .sync, kind: .stepped(from: .sixth, .schemaOnly)), stepsPerEvent: 4),
+    ]
 
     /// Every checked-in fixture holds exactly the objects its modules create at the versions its catalog
     /// records (`sqlite_schema` DDL, normalised), so a module's `creation` cannot change under an unchanged
@@ -169,15 +187,20 @@ struct FixtureMigrationTests {
             writer: writer, context: SchemaFixture.context, trace: TraceID.random())
         await writer.release()
         let readers = try target.readers()
-        let audit = try await ProjectionAudit(registry: .empty, readers: readers).audit(
+        let registry =
+            FixtureContent.countedFixtures.contains(fixture.description)
+            ? try ProjectionRegistry([UnreadCounts(account: FixtureContent.account, plaintext: NoDecryptedPayloads())]) : .empty
+        let audit = try await ProjectionAudit(registry: registry, readers: readers).audit(
             try FixtureContent.rooms.map { .room(try RoomId($0)) })
         let outcome = try StoreOpening.openReaders(
             target.store, modules: target.modules, connections: try ReaderCount(1), profile: .host, sealing: target.keys)
         return FixtureResult(
             fixture: fixture, recordedVersion: recorded,
-            unitSteps: report.applied.map(\.statementSteps),
+            units: report.applied.map { FixtureUnit(work: FixtureUnitWork(module: $0.module, kind: $0.kind), steps: $0.statementSteps) },
             state: OpenedStore.summary(outcome), auditMismatches: audit.mismatches.count,
             events: try RawStore.integer("SELECT count(*) FROM event", on: target.store),
+            rowsWithoutKeptGap: try RawStore.integer(
+                "SELECT count(*) FROM room_unread WHERE certainty & 1 = 1 AND certainty >> 32 = 0", on: target.store),
             samples: try await FixtureSamples.read(fixture.module, readers: readers))
     }
 
@@ -227,16 +250,50 @@ struct FixtureResult: Sendable {
     let fixture: FixtureCase
     /// The module's version in the fixture's catalog before migration.
     let recordedVersion: Int64
-    /// The SQLite steps of each unit of schema work the migration applied, in order.
-    let unitSteps: [Int64]
+    /// Each unit of schema work the migration applied, in order, with its SQLite steps.
+    let units: [FixtureUnit]
     /// The store's state for this build afterwards.
     let state: OpenedStore.Summary
     /// Projection audit mismatches.
     let auditMismatches: Int
     /// Events in the store after growth.
     let events: Int64
+    /// `room_unread` rows with the `gap` flag and no oldest gap recorded, after migration.
+    let rowsWithoutKeptGap: Int64
     /// The sample lines read back.
     let samples: [String]
+}
+
+/// What one unit of schema work did: the module and whether it was created or stepped from which version.
+struct FixtureUnitWork: Sendable, Equatable, CustomStringConvertible {
+    /// The module.
+    let module: SchemaModuleID
+    /// What was done to it.
+    let kind: AppliedSchemaWorkKind
+
+    /// `<module> created v<n>` or `<module> from v<n>`.
+    var description: String {
+        switch kind {
+        case .created(let version): "\(module.rawValue) created v\(version.value)"
+        case .stepped(let from, _): "\(module.rawValue) from v\(from.value)"
+        }
+    }
+}
+
+/// One unit of schema work a fixture's migration applied, with the SQLite steps its transaction ran.
+struct FixtureUnit: Sendable {
+    /// The work.
+    let work: FixtureUnitWork
+    /// The steps.
+    let steps: Int64
+}
+
+/// A unit of schema work allowed to grow with the store's events, by at most `stepsPerEvent` per added event.
+struct GrowingUnit: Sendable {
+    /// The work.
+    let work: FixtureUnitWork
+    /// The steps it may take per added event.
+    let stepsPerEvent: Int64
 }
 
 /// How a fixture is grown before it migrates: the events it holds afterwards and the payload of each synthetic event.
@@ -247,16 +304,17 @@ struct FixtureGrowth: Sendable {
     let payloadBytes: Int64
 
     /// Adds synthetic events until the store holds `events`; the statements are those of `sync` version 1, which
-    /// versions 2 to 5 keep for `event` (they add guest, held-room, user-tag, rekey and accepted-token tables, change
-    /// only the room list's sort key and add the presence choice's status), and a fixture of a later `sync` version
-    /// needs its own growth statements here.
+    /// versions 2 to 7 keep for `event` (they add guest, held-room, user-tag, rekey and accepted-token tables, change
+    /// only the room list's sort key, add the presence choice's status, index tombstone successors and gaps by
+    /// sequence, and index member events by room and state key), and a fixture of a later `sync` version needs its own
+    /// growth statements here.
     ///
     /// The rows take the event numbers after the store's highest and IDs that sort in that order, so every insert
     /// appends to its indexes; the connection commits without syncing (`synchronous = OFF`), since the growth is the
     /// test's setup and the store's writer, opened afterwards, applies its own durability.
     func grow(_ store: StoreLocation) throws {
         let syncVersion = try RawStore.integer("SELECT version FROM schema_module WHERE module = 'sync'", on: store)
-        guard (1...5).contains(syncVersion) else {
+        guard (1...7).contains(syncVersion) else {
             throw FixtureGrowthError.unknownSyncVersion(syncVersion)
         }
         let missing = events - (try RawStore.integer("SELECT count(*) FROM event", on: store))

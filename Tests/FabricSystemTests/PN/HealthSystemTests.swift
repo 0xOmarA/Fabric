@@ -301,48 +301,6 @@ struct PermissionOutcome: Sendable {
     let caseCheck: Bool
 }
 
-/// What PN-S42 needs for the account store's writes to fail on the full image: the space `DiskImage.exhaustSpace` leaves
-/// (its 256 KB writes stop at the first one that does not fit) filled too, and more message bytes than the store's
-/// files already hold allocated, since SQLite rewrites its write-ahead log and free pages in place without asking the
-/// volume for space.
-enum DiskRemainder {
-    /// The messages sent while the disk is full.
-    static let messages = 24
-    /// Characters of incompressible padding per message: 24 of them carry about 1.1 MB, more than the store's
-    /// write-ahead log and free pages.
-    static let paddingLength = 48_000
-
-    /// Random letters and digits, so neither the server nor the store can compress them away.
-    static func padding() -> String {
-        let alphabet = Array("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789")
-        return String((0..<paddingLength).compactMap { _ in alphabet.randomElement() })
-    }
-
-    /// Fills what is left of the volume at `volume` with 4 KB writes until one fails with no space left.
-    static func fill(_ volume: URL) throws {
-        let file = volume.appending(path: ".ballast-remainder", directoryHint: .notDirectory)
-        guard FileManager.default.createFile(atPath: file.path(percentEncoded: false), contents: nil) else {
-            throw HarnessFailure.diskImage(command: "create remainder ballast", reason: file.path(percentEncoded: false))
-        }
-        let handle = try FileHandle(forWritingTo: file)
-        defer { try? handle.close() }
-        let chunk = Data(count: 4_096)
-        while (try? handle.write(contentsOf: chunk)) != nil {}
-    }
-}
-
-/// An account directory moved onto another volume and linked back by a symbolic link, while no host runs (PN-S42).
-enum MovedAccount {
-    /// Moves `account`'s directory to `volume` and links it back.
-    static func move(_ account: SystemAccount, in scenario: SystemScenario, to volume: URL) throws {
-        let original = scenario.root.appending(path: "accounts/\(account.key.rawValue)", directoryHint: .isDirectory)
-        let moved = volume.appending(path: account.key.rawValue, directoryHint: .isDirectory)
-        try FileManager.default.copyItem(at: original, to: moved)
-        try FileManager.default.removeItem(at: original)
-        try FileManager.default.createSymbolicLink(at: original, withDestinationURL: moved)
-    }
-}
-
 extension Array where Element == HealthNoticeAdd {
     /// The notices among these adds that alerted.
     var alertingCount: Int {

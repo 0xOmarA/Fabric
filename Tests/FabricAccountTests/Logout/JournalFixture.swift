@@ -194,9 +194,19 @@ final class RecordingLeases: WipeLeaseProvider {
         state.withLock { $0.refusal = failure }
     }
 
+    /// Every later acquisition finds the account already wiped until `grant()`: `retire` runs first, as another
+    /// process's journal moving the directory to its tombstone after this journal found it present, then the
+    /// acquisition fails `alreadyWiped`, as PN's coordinator does when the directory is gone.
+    func findWiped(after retire: @escaping @Sendable () throws -> Void) {
+        state.withLock { $0.retire = retire }
+    }
+
     /// Acquisitions succeed again.
     func grant() {
-        state.withLock { $0.refusal = nil }
+        state.withLock { state in
+            state.refusal = nil
+            state.retire = nil
+        }
     }
 
     /// Whether a lease is out now.
@@ -206,6 +216,15 @@ final class RecordingLeases: WipeLeaseProvider {
 
     /// Hands out a lease or refuses.
     func acquireForWipe(_ account: AccountKey) async throws(WipeLeaseFailure) -> any WipeLease {
+        if let retire = state.withLock({ $0.retire }) {
+            do {
+                try retire()
+            } catch {
+                throw .store(.constraint(ConstraintName(kind: .storeInvariant, detail: "the test's retirement failed: \(error)")))
+            }
+            events.record(.leaseRefused)
+            throw .alreadyWiped
+        }
         if let refusal = state.withLock({ $0.refusal }) {
             events.record(.leaseRefused)
             throw refusal
@@ -223,6 +242,8 @@ final class RecordingLeases: WipeLeaseProvider {
 private struct LeaseState {
     /// The armed refusal.
     var refusal: WipeLeaseFailure?
+    /// The armed retirement that comes before an `alreadyWiped`.
+    var retire: (@Sendable () throws -> Void)?
     /// Whether a lease is out.
     var out = false
 }

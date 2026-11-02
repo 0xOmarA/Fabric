@@ -117,7 +117,7 @@ package final class AccountSettings {
         }
         let model = ProfileSettings.composed(
             owner: surface.owner, readers: surface.readers, feed: surface.feed, sender: context.environment.network.sender, account: surface.key,
-            access: surface.account.access, user: surface.account.userId, homeserver: surface.account.homeserver, staging: context.environment.paths.account(surface.key).staging,
+            access: surface.account.access, user: surface.account.userId, homeserver: surface.account.homeserver, staging: context.environment.paths.account(surface.key).stagingFolder,
             zone: context.timeZone.current, opener: SettingsPageOpener(settings: self))
         profileModel = model
         model.startFollowing()

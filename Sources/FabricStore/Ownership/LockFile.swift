@@ -7,32 +7,40 @@ internal import os
 /// The lock binds to the open file description: it holds across `SIGSTOP`, is released by `unlock` or by the
 /// death of the process, and a second open of the same file in the same process conflicts with the first.
 /// `flock` takes integers only, so no `unsafe` code is needed (backbone 3.2).
+///
+/// The folder that holds the file is never created here: an account's folder exists from its store's creation
+/// until the logout journal moves it to its tombstone (EI 1.11), and a lock taken after that must not bring the
+/// folder back. A missing folder, before the file is opened or once the lock is held, is `folderMissing`.
 enum LockFile {
-    /// Opens (creating if needed) and locks `url` exclusively.
+    /// Opens (creating the file if needed) and locks `url` exclusively.
     static func lock(_ url: URL, wait: LockWait) -> LockAttempt {
         do throws(FileSystemFailure) {
-            return try lock(open(url), path: url.path(percentEncoded: false), wait: wait)
+            guard let handle = try open(url) else {
+                return .folderMissing
+            }
+            return try lock(handle, at: url, wait: wait)
         } catch {
             return .failed(StoreFailure(error))
         }
     }
 
-    /// Opens `url` for reading and writing, creating its folder and the file itself (mode 0600) when missing.
+    /// Opens `url` for reading and writing, creating the file itself (mode 0600) when missing; `nil` when its folder
+    /// is not there.
     ///
     /// The file is created with an exclusive create, so a second process creating it at the same moment is not
-    /// a failure: whichever creation loses finds the file and opens it.
-    private static func open(_ url: URL) throws(FileSystemFailure) -> FileHandle {
-        let manager = FileManager.default
-        do {
-            try manager.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        } catch {
-            throw FileSystemFailure(.createDirectory, error: error)
-        }
+    /// a failure: whichever creation loses finds the file and opens it. A creation or open that fails while the
+    /// folder is absent (it never existed, or it left its place before or between the two calls) is the missing
+    /// folder, not a failure of the file.
+    static func open(_ url: URL) throws(FileSystemFailure) -> FileHandle? {
+        let folder = url.deletingLastPathComponent()
         do {
             try Data().write(to: url, options: .withoutOverwriting)
-            try manager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path(percentEncoded: false))
+            try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path(percentEncoded: false))
         } catch CocoaError.fileWriteFileExists {
         } catch {
+            guard FilePresence.of(folder) != .absent else {
+                return nil
+            }
             throw FileSystemFailure(.createFile, error: error)
         }
         do {
@@ -40,7 +48,36 @@ enum LockFile {
             closeOnExec(handle)
             return handle
         } catch {
+            guard FilePresence.of(folder) != .absent else {
+                return nil
+            }
             throw FileSystemFailure(.openFile, error: error)
+        }
+    }
+
+    /// Takes the exclusive `flock` on `handle`, the open file at `url`, retrying calls interrupted by a signal, and
+    /// then checks that `url`'s folder is still there; the handle is closed unless the lock is taken.
+    ///
+    /// A wait for the lock can outlast the folder: the holder may be the logout journal's wipe, which moves the
+    /// folder to its tombstone under the lock (EI 1.11). The lock then taken is the tombstone's, which guards
+    /// nothing, so it is given back and the attempt is `folderMissing`.
+    static func lock(_ handle: FileHandle, at url: URL, wait: LockWait) throws(FileSystemFailure) -> LockAttempt {
+        let path = url.path(percentEncoded: false)
+        switch try lock(handle, path: path, wait: wait) {
+        case .locked:
+            break
+        case let attempt:
+            return attempt
+        }
+        switch FilePresence.of(url.deletingLastPathComponent()) {
+        case .present:
+            return .locked(handle)
+        case .absent:
+            unlock(handle)
+            return .folderMissing
+        case .unknown(let failure):
+            unlock(handle)
+            return .failed(failure)
         }
     }
 
@@ -128,6 +165,8 @@ enum LockAttempt {
     case locked(FileHandle)
     /// Another open file description holds the lock.
     case held(HolderRecord)
+    /// The file's folder is not there (any more): nothing was created and no lock is held.
+    case folderMissing
     /// The file could not be opened or locked.
     case failed(StoreFailure)
 }

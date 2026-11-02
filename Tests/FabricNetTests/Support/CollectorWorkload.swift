@@ -25,8 +25,7 @@ enum CollectorWorkload {
     static func deliver(folder: String) throws -> CollectorFootprintReport {
         let probe = NetChildFootprint()
         let root = URL(filePath: folder)
-        let plan = SpillPlan(
-            threshold: SpillLocation.threshold, partial: root.appending(path: "sync.json.partial"), complete: root.appending(path: "sync.json"))
+        let plan = SpillPlan(threshold: SpillLocation.threshold, folder: AccountFolder([], in: root), name: .sync)
         let observer = RecordingObserver()
         let collector = ResponseCollector(observer: observer, destination: .spill(plan))
         let baseline = try probe.current()
