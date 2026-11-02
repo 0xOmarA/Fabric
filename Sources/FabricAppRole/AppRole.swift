@@ -45,8 +45,8 @@ package enum AppRole {
         let arguments = CommandLine.arguments
         let options = AppLaunchOptions.read(bundle: .main, arguments: arguments, environment: ProcessInfo.processInfo.environment)
         let recording = recording(of: options)
-        if case .webrtc = options.selfTest {
-            exit(BlockingWait.value(within: .seconds(30), on: bound, orElse: EXIT_FAILURE) { await SelfTest.webrtc(recording: recording, time: time) })
+        if let selfTest = SelfTest(options.selfTest) {
+            runAndExit(selfTest, recording: recording, time: time, bound: bound)
         }
         let paths: FabricPaths
         do {
@@ -74,6 +74,20 @@ package enum AppRole {
                 application: application, options: options, arguments: arguments, recording: recording, interval: interval, lock: launch.lock,
                 time: time, bound: bound)
         }
+    }
+
+    /// Runs `selfTest` on the role's clocks `time` and exits with its status. The wait, bounded by `SelfTest.bound` as
+    /// `bound` measures it, runs on a thread of its own while the main thread serves the main queue, because the call
+    /// engine the self-tests drive is main-actor isolated and blocking the main thread for it deadlocked; the exit
+    /// itself runs on the main actor, where the process's frameworks expect their teardown.
+    private static func runAndExit(_ selfTest: SelfTest, recording: any LaunchRecording, time: TimeSource, bound: any LaunchBound) -> Never {
+        Thread.detachNewThread {
+            let status = BlockingWait.value(within: SelfTest.bound, on: bound, orElse: EXIT_FAILURE) {
+                await selfTest.run(recording: recording, time: time)
+            }
+            Task { @MainActor in exit(status) }
+        }
+        dispatchMain()
     }
 
     /// Runs the UI of the process that holds `lock`, on the role's clocks `time`, bounding the delegate's installation with
@@ -234,8 +248,9 @@ enum AppMain {
 /// detached task (it never needs the main actor) and the main thread waits for it, up to `within` as `bound` measures
 /// it; a wait that runs out ends with `orElse`, a value naming that outcome, never with a guess. The bound is the
 /// system's real-time semaphore wait in the running app (`SemaphoreLaunchBound`) and one the test decides in tests, so
-/// both outcomes are checked without waiting on real time.
-enum BlockingWait {
+/// both outcomes are checked without waiting on real time. Nonisolated, because a self-test waits on a thread of its
+/// own while the main thread serves the main actor its work needs (`AppRole.runAndExit`).
+nonisolated enum BlockingWait {
     /// The value of `work`, or `fallback` when `bound` says it did not finish within `limit`.
     @discardableResult
     static func value<Value: Sendable>(

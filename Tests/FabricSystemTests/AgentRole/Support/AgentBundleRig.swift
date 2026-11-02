@@ -36,13 +36,12 @@ struct GuiAgentBundle: Sendable {
     /// Its `FabricBuildID`.
     let build: BuildStamp
 
-    /// Assembles the `gui` suite bundle into a folder of the running test's scratch scope.
-    static func assemble() throws -> GuiAgentBundle {
+    /// Assembles the `gui` suite bundle, signed as `signing` says, into a folder of the running test's scratch scope.
+    static func assemble(_ signing: GuiBundleSigning = .production) throws -> GuiAgentBundle {
         let output = try TestScratch.newFolder(named: "gui-bundle")
         let script = HarnessEnvironment.current.repositoryRoot.appending(path: "scripts/bundle.sh")
-        let outcome = try ToolRun.run(
-            script.path(percentEncoded: false),
-            ["--suite", "gui", "--output", output.path(percentEncoded: false), "--scratch-path", GuiSuite.buildFolder.path(percentEncoded: false)])
+        let arguments = ["--suite", "gui", "--output", output.path(percentEncoded: false), "--scratch-path", GuiSuite.buildFolder.path(percentEncoded: false)]
+        let outcome = try ToolRun.run(script.path(percentEncoded: false), arguments + signing.arguments)
         guard outcome.status == 0 else {
             throw AgentRigError.tool("bundle.sh --suite gui exited \(outcome.status): \(outcome.standardError)")
         }
@@ -77,6 +76,23 @@ struct GuiAgentBundle: Sendable {
         let script = HarnessEnvironment.current.repositoryRoot.appending(path: "scripts/bundle.sh").path(percentEncoded: false)
         _ = try ToolRun.require(script, ["sign", app.path(percentEncoded: false)])
         return try Self.build(of: app)
+    }
+}
+
+/// How `scripts/bundle.sh` signs a `gui` suite bundle (backbone 1.4, CR-W12-88).
+enum GuiBundleSigning: Sendable {
+    /// As a production bundle: the hardened runtime and exactly `Packaging/Fabric.entitlements`.
+    case production
+    /// `--debuggable`: the same plus `get-task-allow`, so `heap` and `sample` can read the hardened agent's writable
+    /// memory (BB-A28's bundle variant); a production signature lets them read only its readonly memory.
+    case debuggable
+
+    /// The arguments `bundle.sh` takes for it.
+    var arguments: [String] {
+        switch self {
+        case .production: []
+        case .debuggable: ["--debuggable"]
+        }
     }
 }
 

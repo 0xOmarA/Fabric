@@ -1,6 +1,8 @@
 internal import FabricCallMedia
 internal import FabricCore
+internal import FabricUI
 internal import FabricVoIP
+internal import Foundation
 internal import os
 
 /// The suite self-tests the app role runs instead of the UI (backbone 1.4.1 "Test-suite arguments"), only in a bundle
@@ -9,12 +11,46 @@ internal import os
 /// `webrtc` is ES-S2 of ES 4.3: it creates the `RTCPeerConnectionFactory` and a peer connection with receive-only
 /// audio, makes an offer and ends the session, which proves that `Contents/Frameworks/WebRTC.framework` is found
 /// through the executable's rpath and loads under the bundle's signature. It never opens a capture device
-/// (`CaptureAccessPolicy.neverRequest`), so it shows no permission prompt.
+/// (`CaptureAccessPolicy.neverRequest`), so it shows no permission prompt. `media` (CR-W12-88) decodes the bundled ring
+/// sound through AVFoundation and plays it in an `AVPlayer` at volume zero until the item is ready and the player's
+/// time control reads playing, which proves that the decoders and the audio output load under the hardened runtime;
+/// a player that never gets there runs into `bound`. AA-P5's main-executable leg and
+/// `bundledAppIsHardenedAndCallsStillWork` run both.
+///
+/// The call engine is main-actor isolated, so `AppRole` waits for a self-test on a thread of its own, bounded by
+/// `bound`, while the main thread serves the main queue; blocking the main thread for it, as the role once did,
+/// deadlocked every run.
 ///
 /// ```swift
-/// if case .webrtc = options.selfTest { exit(await SelfTest.webrtc(recording: recording, time: time)) }
+/// let status = await SelfTest.media.run(recording: recording, time: time)
 /// ```
-enum SelfTest {
+enum SelfTest: Sendable {
+    /// ES-S2.
+    case webrtc
+    /// Media playback.
+    case media
+
+    /// How long a self-test may take before the process exits with `EXIT_FAILURE`. Nonisolated, because `AppRole` reads
+    /// it on the thread that waits for the self-test, off the main actor.
+    nonisolated static let bound: Duration = .seconds(30)
+
+    /// The self-test `choice` names, if any.
+    nonisolated init?(_ choice: SelfTestChoice) {
+        switch choice {
+        case .none: return nil
+        case .webrtc: self = .webrtc
+        case .media: self = .media
+        }
+    }
+
+    /// Runs the self-test on the role's clocks `time`; returns the process's exit status.
+    func run(recording: any LaunchRecording, time: TimeSource) async -> Int32 {
+        switch self {
+        case .webrtc: await Self.webrtc(recording: recording, time: time)
+        case .media: await Self.media(recording: recording, sound: Bundle.main.url(forResource: "fabric-ring", withExtension: "caf", subdirectory: "Sounds"))
+        }
+    }
+
     /// Runs the WebRTC self-test on the role's clocks `time`; returns the process's exit status.
     static func webrtc(recording: any LaunchRecording, time: TimeSource) async -> Int32 {
         let engine = WebRTCCallEngine(configuration: CallMediaConfiguration(captureAccess: .neverRequest), time: time)
@@ -23,11 +59,35 @@ enum SelfTest {
             _ = try await engine.makeOffer(session, .none)
             await engine.end(session)
         } catch {
-            Log.voip.error("the WebRTC self-test failed: \(String(describing: error), privacy: .public)")
-            recording.record(.selfTest(.failed(String(describing: error))))
-            return EXIT_FAILURE
+            return failed("the WebRTC self-test failed", String(describing: error), recording: recording)
         }
         recording.record(.selfTest(.passed))
         return EXIT_SUCCESS
+    }
+
+    /// Runs the media self-test on `sound`, the bundle's ring sound, decoding it and then playing it with `player`;
+    /// returns the process's exit status. `player` is `MediaPlaybackCheck.startPlaying` in the app; a test passes its
+    /// own, so a sound that decodes but that the player refuses can be shown to fail the self-test without a bundle.
+    static func media(
+        recording: any LaunchRecording, sound: URL?, player: @Sendable (URL) async -> MediaPlaybackStart = MediaPlaybackCheck.startPlaying
+    ) async -> Int32 {
+        guard let sound else {
+            return failed("the media self-test failed", "the bundle has no Sounds/fabric-ring.caf", recording: recording)
+        }
+        if case .failed(let failure) = await MediaPlaybackCheck.decode(sound) {
+            return failed("the media self-test could not decode the ring sound", String(describing: failure), recording: recording)
+        }
+        if case .refused(let reason) = await player(sound) {
+            return failed("the media self-test could not start the ring sound", reason, recording: recording)
+        }
+        recording.record(.selfTest(.passed))
+        return EXIT_SUCCESS
+    }
+
+    /// Logs and records a failure; returns `EXIT_FAILURE`.
+    private static func failed(_ message: String, _ reason: String, recording: any LaunchRecording) -> Int32 {
+        Log.voip.error("\(message, privacy: .public): \(reason, privacy: .public)")
+        recording.record(.selfTest(.failed(reason)))
+        return EXIT_FAILURE
     }
 }
