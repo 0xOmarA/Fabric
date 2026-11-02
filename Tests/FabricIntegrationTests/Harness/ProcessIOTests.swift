@@ -172,9 +172,11 @@ import Testing
         #expect(running.baseURL.port.map { $0 > 0 } == true)
     }
 
-    /// A probe of the stand-in's port from Node's `fetch` (as local processes send each new loopback port) is answered
-    /// 421 and logged as a stray, never as a request the harness made.
-    @Test func standInAnswersAFetchProbeApartFromTheHarnessRequests() async throws {
+    /// Probes of the stand-in's port as local processes send each new loopback port, one from Node's `fetch` naming the
+    /// stand-in's own address and one naming `localhost` without Fetch metadata, are answered 421 and logged as strays,
+    /// never as requests the harness made. The probes ask for paths of their own, so a real probe of `GET /` cannot
+    /// change them.
+    @Test func standInAnswersStrayProbesApartFromTheHarnessRequests() async throws {
         // Arrange
         let folder = try TestScratch.newFolder(named: "stray")
         let standIn = try StandInServer.write(named: "fake-probed", in: folder, script: StandInServer.answering(status: 200))
@@ -184,15 +186,17 @@ import Testing
         let port = try #require(running.baseURL.port)
 
         // Act
-        let stray = await StrayRequest.send(
+        let fetched = await StrayRequest.send(
             path: "/fetch-probe", authority: "127.0.0.1:\(port)", headers: StrayRequest.nodeFetch, to: running.baseURL)
+        let named = await StrayRequest.send(path: "/named-probe", authority: "localhost:\(port)", to: running.baseURL)
         await TuwunelLauncher.terminate(running.process)
         let lines = running.process.logTail(lines: 50).split(separator: "\n")
 
         // Assert
-        #expect(stray == .answered(status: 421))
+        #expect(fetched == .answered(status: 421))
+        #expect(named == .answered(status: 421))
         #expect(lines.filter { $0.hasPrefix("REQUEST ") } == ["REQUEST GET /_matrix/client/versions"])
-        #expect(lines.filter { $0.hasSuffix("/fetch-probe") } == ["STRAY GET /fetch-probe"])
+        #expect(lines.filter { $0.hasSuffix("-probe") } == ["STRAY GET /fetch-probe", "STRAY GET /named-probe"])
     }
 
     /// A `/versions` answer other than 200 after the listening line fails the start at once, after that one request:

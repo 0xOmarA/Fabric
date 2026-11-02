@@ -125,7 +125,8 @@ package struct FaultProxy: Sendable {
 
     /// The stray requests the listener refused so far, per `METHOD path`: those naming another address than its own or
     /// carrying a Fetch-metadata header (`Sec-Fetch-*`), which local processes probing new loopback ports send. The
-    /// listener answered them 421 without counting, logging or forwarding them; a reset leaves this count.
+    /// listener answered them 421 without counting, logging or forwarding them. A reset leaves this count, and every
+    /// listener answers it, one whose `counters()` are refused (`LongPollMode.realLongPoll(reason:)`) included.
     package func strays() async throws(HarnessFailure) -> [String: Int] {
         let result = try await host.send("strays", to: listener)
         return try ProxyHost.decoded("strays") { () throws(JSONDecodingError) in

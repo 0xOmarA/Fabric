@@ -4694,7 +4694,8 @@ request, but not those from Deno's or Bun's `fetch` or curl, which send no such
 header; no client of a test sends one (URLSession, aiohttp, tuwunel's reqwest,
 Python's `http.client`). A stray is answered 421 at once and never logged,
 counted, matched, parked or forwarded; `FaultProxy.strays()` counts them apart
-per `METHOD path`, outside the counters, so a reset leaves them. A per-listener
+per `METHOD path`, outside the counters, so a reset leaves them and a listener
+whose counters are refused (`.realLongPoll`) still answers them. A per-listener
 secret would also stop a client naming `127.0.0.1` without those headers, but
 every client would have to carry it, FabricHost's transport included, which
 would put a test secret on a production path; a path prefix cannot cover
