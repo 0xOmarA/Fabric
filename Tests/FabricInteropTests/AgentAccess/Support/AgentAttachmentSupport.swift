@@ -3,11 +3,13 @@ import FabricAPI
 import FabricCore
 import FabricNet
 import FabricTestHarness
+import FabricTestTime
 import Foundation
 import ImageIO
 
 /// The production request coordinator of one account straight at a tuwunel instance, for interop tests that read
-/// through `RequestSender` (the agent's `AttachmentReads`).
+/// through `RequestSender` (the agent's `AttachmentReads`). Its clock is a manual one nobody advances: the reads take no
+/// retry and wait for no timer, so nothing in them depends on real time (TESTING rule 2).
 enum InteropCoordinator {
     /// Runs `body` with a coordinator for `account` on `instance` and the account key it is registered under, and stops
     /// following the network when `body` returns.
@@ -19,7 +21,7 @@ enum InteropCoordinator {
         let coordinator = RequestCoordinator(
             configuration: CoordinatorConfiguration(
                 accounts: OneInteropAccount(account: key, homeserver: homeserver), credentials: FixedInteropToken(token: AccessToken(account.accessToken)),
-                transport: URLSessionTransport(appVersion: "test"), time: .system, spill: .memoryOnly))
+                transport: URLSessionTransport(appVersion: "test"), time: ManualTimeSource().timeSource, spill: .memoryOnly))
         let (observations, network) = AsyncStream.makeStream(of: NetworkObservation.self)
         let result: Swift.Result<Result, any Error> = await withTaskGroup(of: Void.self) { group in
             group.addTask { await coordinator.follow(observations) }
