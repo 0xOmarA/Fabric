@@ -449,6 +449,8 @@ extension DesignCorpus {
         _ = try await play([.them("Hi! Quick question about the details panel"), .mine("Sure, go ahead")], in: room, them: .priya, row: .priyaDirect)
         _ = try await verify(.priya)
         try await resetIdentity(of: .priya)
+        /* The send below fails only once Fabric knows of the reset; sent earlier, it would go out to the old identity. */
+        try await fabric.waitForChangedIdentity(of: priya.userID)
         expect(.verifiedThenChanged(priya.userID), for: .priyaDirect)
         try await fabric.send(type: "m.room.message", content: JSONObject(members: [.init(key: "msgtype", value: "m.text"), .init(key: "body", value: "Did you get a new phone?")]), in: room)
         expect(.failedSend(room), for: .priyaDirect)

@@ -115,21 +115,12 @@ struct RunnerStandIns {
         repositoryRoot.appending(path: ".tools/test-history/history.sqlite")
     }
 
-    /// The environment of every git call a test makes: no user or system configuration (no hooks, no signing, no
-    /// template), a fixed identity and no prompt.
-    static let gitEnvironment = [
-        "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1", "GIT_TERMINAL_PROMPT": "0",
-        "GIT_AUTHOR_NAME": "Fabric Tests", "GIT_AUTHOR_EMAIL": "tests@fabric.invalid",
-        "GIT_COMMITTER_NAME": "Fabric Tests", "GIT_COMMITTER_EMAIL": "tests@fabric.invalid",
-    ]
-
     /// Runs git in the throwaway repository, or in `directory` (another worktree of it), and returns its output;
-    /// a git failure throws, naming the call.
+    /// a git failure throws, naming the call. Git reads no user or system configuration (``Tooling/gitIsolation``).
     @discardableResult
     func git(_ arguments: [String], in directory: URL? = nil) throws -> ProcessResult {
         let folder = (directory ?? repositoryRoot).path(percentEncoded: false)
-        let result = try Tooling.run(
-            URL(filePath: "/usr/bin/git"), arguments: ["-C", folder] + arguments, environment: Self.gitEnvironment)
+        let result = try Tooling.run(URL(filePath: "/usr/bin/git"), arguments: ["-C", folder] + arguments)
         guard result.status == 0 else {
             throw ToolingError.scratchSetupFailed("git \(arguments.joined(separator: " ")): \(result.standardError)")
         }
