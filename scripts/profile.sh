@@ -6,8 +6,8 @@
 #   scripts/profile.sh [--dry-run] [--scratch-path DIR]
 #       The default run: Leaks traces (the Leaks template records the Allocations instrument too) of
 #         1. the ledger and reconciler benches: the Budget suites whose names contain Ledger or Reconciler
-#            (today LedgerReductionBudgetTests), in a release build with testing enabled, as `scripts/test.sh bench`
-#            builds them; the trace attaches to the test process;
+#            (none today: their budgets are counted work in `unit` and `integration`), in a release build with
+#            testing enabled, as `scripts/test.sh bench` builds them; the trace attaches to the test process;
 #         2. PN-S28b's idle soak `bundledAgentIdleFootprintOverTwoHoursReport`: the bundled agent role started by launchd
 #            in the gui report suite (`FABRIC_REPORT=1 scripts/test.sh gui --opt-in`, the owner at the Mac); the trace
 #            attaches to the agent process.

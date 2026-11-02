@@ -71,13 +71,26 @@ final class ScriptedSignInBackend: SignInBackend, Sendable {
         var reset: @Sendable (PasswordResetSession) async throws(NetworkFailure) -> PasswordResetOutcome = { _ in .notOffered }
         /// The sign-in with a login token, given the token.
         var loginToken: @Sendable (String) async throws(SignInFailure) -> SignedInSession = { _ in throw .wrongCredentials }
+        /// The registration probe's answer, given how it behaves offline; registration open with a dummy stage by default,
+        /// so a legacy page offers Create Account… as before the probe existed.
+        var registrationProbe: @Sendable (OfflineBehavior) async -> RegistrationProbeAnswer = { _ in .offered(ScriptedSignInBackend.openRegistration) }
+        /// The identity provider picture fetch, given the icon; nothing to draw by default.
+        var providerIcon: @Sendable (MxcUri) async -> IdentityProviderIconFetch = { _ in .unavailable }
 
         /// A script that answers every call with a failure.
         init() {}
     }
 
+    /// The offer of the default registration probe answer: one flow of `m.login.dummy`.
+    static let openRegistration = RegistrationOffer(flows: [UIAFlow(stages: [.dummy])])
+
     /// The scripted answers.
     private let script: Script
+    /// The registration probes so far, by how each behaves offline; kept apart from `calls`, whose order the sign-in
+    /// tests read, because the registration probe goes out beside the reset probe in no fixed order.
+    private let registrationProbeLog = Mutex<[OfflineBehavior]>([])
+    /// The icons whose pictures were fetched, in call order.
+    private let iconLog = Mutex<[MxcUri]>([])
     /// The calls so far.
     private let log = Mutex<[BackendCall]>([])
     /// The hosts each registration was asked on, in call order, so a test can say exactly which homeserver, identity
@@ -94,6 +107,16 @@ final class ScriptedSignInBackend: SignInBackend, Sendable {
     /// The calls so far, in order.
     var calls: [BackendCall] {
         log.withLock { $0 }
+    }
+
+    /// The registration probes so far, by how each behaves offline, in order.
+    var registrationProbes: [OfflineBehavior] {
+        registrationProbeLog.withLock { $0 }
+    }
+
+    /// The icons fetched so far, in order.
+    var iconFetches: [MxcUri] {
+        iconLog.withLock { $0 }
     }
 
     /// The hosts of each registration so far, in order.
@@ -182,6 +205,18 @@ final class ScriptedSignInBackend: SignInBackend, Sendable {
     func probePasswordReset(on homeserver: HomeserverURL, whenOffline: OfflineBehavior) async -> ResetProbeAnswer {
         record(.resetProbe(whenOffline))
         return await script.resetProbe(whenOffline)
+    }
+
+    /// Records and answers a registration probe.
+    func probeRegistration(on homeserver: HomeserverURL, whenOffline: OfflineBehavior) async -> RegistrationProbeAnswer {
+        registrationProbeLog.withLock { $0.append(whenOffline) }
+        return await script.registrationProbe(whenOffline)
+    }
+
+    /// Records and answers an identity provider picture fetch.
+    func identityProviderIcon(_ icon: MxcUri, on homeserver: HomeserverURL) async -> IdentityProviderIconFetch {
+        iconLog.withLock { $0.append(icon) }
+        return await script.providerIcon(icon)
     }
 
     /// Records and answers a reset link or code request.
