@@ -314,9 +314,6 @@ Tests/FabricRuntimeTests/Runtime/HeldVerificationsTests.swift:HeldVerificationsT
 Tests/FabricRuntimeTests/Runtime/ServerFactsLoopTests.swift:ServerFactsLoopTests  # U-RT-UNIT: per-test time limit; the watchdog is the hang guard
 Tests/FabricRuntimeTests/Runtime/StartupMachineTests.swift:startupFaultMatrixReachesUiOrErrorWithin5s  # U-RT-UNIT: per-test time limit; the watchdog is the hang guard
 Tests/FabricRuntimeTests/Runtime/WatchdogTests.swift:fullDiskShowsStorageUnavailableUntilASegmentCommits  # U-RT-UNIT: per-test time limit; the watchdog is the hang guard
-Tests/FabricSyncTests/Rooms/Admin/MigrateRoomSettingsTests.swift:MigrateRoomSettingsTests  # U-SYNC-RECEIPTS-ADMIN: per-test time limit; the watchdog is the hang guard
-Tests/FabricSyncTests/Rooms/Admin/RoomAdminKindTests.swift:RoomAdminKindTests  # U-SYNC-RECEIPTS-ADMIN: per-test time limit; the watchdog is the hang guard
-Tests/FabricSyncTests/Rooms/Admin/RoomSettingsTests.swift:RoomSettingsTests  # U-SYNC-RECEIPTS-ADMIN: per-test time limit; the watchdog is the hang guard
 Tests/FabricSystemTests/AgentRole/AgentAllocatorModeTests.swift:MallocSpaceEfficient  # S-REAL-PROCESS: allocator mode of a footprint reading
 Tests/FabricSystemTests/AgentRole/AgentAllocatorModeTests.swift:freedMemoryLeavesTheFootprintOnlyInTheSpaceEfficientMode  # S-REAL-PROCESS: per-test time limit; the watchdog is the hang guard
 Tests/FabricSystemTests/Backbone/CommandKindsSystemTests.swift:unknownCommandKindWaitsInInboxAndRunsAfterUpdate  # S-PORT-REST: per-test time limit; the watchdog is the hang guard
