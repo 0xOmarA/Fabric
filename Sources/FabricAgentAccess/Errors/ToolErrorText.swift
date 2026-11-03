@@ -78,6 +78,22 @@ extension ToolError {
             "This client_request_id was already used for a different request. Use a new client_request_id for a new request."
         case .notCancellable:
             "This operation can no longer be cancelled. Call get_operation for its state."
+        case .confirmationRequired:
+            "This needs a confirmation the client could not ask for. Ask the user the prompt; if they agree, call again with the same arguments and confirmation set to the token."
+        case .confirmationDeclined:
+            "The confirmation was declined, so nothing was done."
+        case .tooLarge(let bytes):
+            "The file is larger than Fabric can send (\(bytes) bytes at most)."
+        case .fileNotAllowed(let rule):
+            "Fabric does not send files from this location (\(rule.rawValue)). Choose a file in an ordinary folder of the home folder."
+        case .fileUnreadable(.changed):
+            "The file changed after it was allowed. Call again to ask again."
+        case .fileUnreadable(.clientGone):
+            "The client went away while the file was read. Call again."
+        case .fileUnreadable(let reason):
+            "The file could not be read (\(reason.rawValue))."
+        case .fileNotPrepared(let reason):
+            "The file could not be prepared for sending (\(reason.rawValue))."
         case .resultTooLarge:
             "The result is larger than Fabric sends in one answer. Ask for less with the tool's limit argument."
         case .fabricRestarted:
@@ -106,6 +122,24 @@ extension ToolError {
         }
         if case .serverRefused(let kind) = self {
             object["errcode"] = .string(Self.errcodeText(kind))
+        }
+        if case .confirmationRequired(let request) = self {
+            object["prompt"] = .string(request.prompt.text)
+            if case .issued(_, let token) = request {
+                object["confirmation"] = .string(token.text)
+            }
+        }
+        if case .tooLarge(let bytes) = self {
+            object["limit_bytes"] = .number(JSONNumber(bytes))
+        }
+        if case .fileNotAllowed(let rule) = self {
+            object["rule"] = .string(rule.rawValue)
+        }
+        if case .fileUnreadable(let reason) = self {
+            object["reason"] = .string(reason.rawValue)
+        }
+        if case .fileNotPrepared(let reason) = self {
+            object["reason"] = .string(reason.rawValue)
         }
         return .object(object)
     }
@@ -150,9 +184,9 @@ extension ToolError {
         case .accountUnavailable, .waitingForOwner, .serverUnreachable, .factsUnknown:
             .unavailable
         case .scopeInsufficient, .notSupported, .needsFullAccount, .notPermittedInConversation, .notInConversation, .serverRefused,
-            .notCancellable, .noPendingInvite:
+            .notCancellable, .noPendingInvite, .confirmationRequired, .confirmationDeclined, .fileNotAllowed, .fileUnreadable, .fileNotPrepared:
             .refused
-        case .resultTooLarge:
+        case .resultTooLarge, .tooLarge:
             .tooLarge
         case .cursorExpired:
             .cursorExpired

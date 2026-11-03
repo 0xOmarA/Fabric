@@ -20,8 +20,12 @@ struct ToolErrorTests {
         .clientDenied, .clientUnidentifiable, .rateLimited(retryAfter: .seconds(2)), .busy(retryAfter: .milliseconds(1)), .tooManyWaits,
         .cursorInvalid, .cursorExpired, .waitingForOwner, .serverUnreachable(try! ServerName("example.org")), .resultTooLarge,
         .fabricRestarted, .internalFault(FaultReference(random: 0xDEAD_BEEF)), .noPendingInvite, .serverRefused(.forbidden),
-        .requestIdConflict, .notCancellable,
+        .requestIdConflict, .notCancellable, .confirmationRequired(.issued(Self.prompt, token: SealedToken(text: "s1.token"))),
+        .confirmationDeclined, .tooLarge(bytes: 100), .fileNotAllowed(.library), .fileUnreadable(.changed), .fileNotPrepared(.unreadableImage),
     ]
+
+    /// A confirmation prompt.
+    private static let prompt = ConfirmationPrompt(key: "go", text: "Send it?")
 
     /// Every message starts with its code and a colon, every common code is in `commonCodes` (so no domain failure can
     /// take one), and no two cases share a code.
