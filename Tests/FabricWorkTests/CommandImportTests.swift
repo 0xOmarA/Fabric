@@ -333,6 +333,8 @@ enum OriginCase: CaseIterable, Sendable {
     case notificationResponse
     /// `.agent`.
     case agent
+    /// `.agentAccess` (agent access 6.3).
+    case agentAccess
 
     /// The origin.
     func origin() throws -> CommandOrigin {
@@ -340,6 +342,11 @@ enum OriginCase: CaseIterable, Sendable {
         case .ui: .ui
         case .notificationResponse: .notificationResponse(try NotificationIdentifier("fab1.acct.store.reply.42"))
         case .agent: .agent
+        case .agentAccess:
+            .agentAccess(
+                AgentAccessOrigin(
+                    client: try ClientKey(bytes: Array(repeating: 1, count: 16)), tool: try CommandTag("send_message"),
+                    arguments: try ArgumentDigest(bytes: Array(repeating: 2, count: 32))))
         }
     }
 }

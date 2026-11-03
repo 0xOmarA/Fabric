@@ -1,5 +1,6 @@
 internal import FabricMedia
 internal import FabricProtocol
+internal import FabricSync
 internal import Foundation
 
 /// The FabricMedia scenario of ES-B9 (`media.decode`): a 4000 × 3000 JPEG decoded to 400 px (ES 1.10).
@@ -40,7 +41,7 @@ package struct MediaDecode: BenchScenario {
     /// Generates the photo: a bitmap re-encoded as a JPEG of quality 0.85.
     package func prepare() async throws(BenchFailure) {
         do {
-            photo.set(try ImageRewriter.jpeg(.data(Self.bitmap(width: Self.width, height: Self.height)), quality: 0.85))
+            photo.set(try ImageRewriter.jpeg(Self.bitmap(width: Self.width, height: Self.height), quality: 0.85))
         } catch {
             throw .preparation(.inputUnavailable)
         }

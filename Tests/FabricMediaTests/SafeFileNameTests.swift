@@ -1,4 +1,5 @@
 import FabricMedia
+import FabricProtocol
 import Testing
 
 /// Safe leaf names from untrusted text (ES 1.5.9, C61).

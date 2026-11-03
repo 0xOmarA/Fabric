@@ -49,6 +49,9 @@ package actor HealthNoticer {
     private var passing = PassTurn.idle
     /// Passes waiting for the running one, oldest first.
     private var passWaiters: [TrackedResumer<Void, Never>] = []
+    /// How the process's owners post (agent access 2.4): a `silent` process wants no health notice, so its passes
+    /// withdraw any it showed and add none until the plan posts as usual again.
+    private var posting = PostingProfile.standard
 
     /// A noticer reconciling through `notices` from `inputs`.
     package init(notices: HealthNotices, inputs: HealthNoticerInputs) {
@@ -58,6 +61,17 @@ package actor HealthNoticer {
 
     /// Asks for a pass: something the wanted notices depend on may have changed.
     package nonisolated func poke() {
+        triggers.notify()
+    }
+
+    /// Follows the process's posting profile (agent access 2.4, `OwnershipPlan.posting`): under `silent` no health
+    /// notice is wanted; a change asks for a pass.
+    package func post(as profile: PostingProfile) {
+        guard profile != posting else {
+            return
+        }
+        posting = profile
+        lastPass = .other
         triggers.notify()
     }
 
@@ -174,11 +188,15 @@ package actor HealthNoticer {
         }
     }
 
-    /// The notices wanted now: one per registered account whose own sources report a problem. An account no source
+    /// The notices wanted now: none while the process posts silently (agent access 2.4); otherwise one per registered
+    /// account whose own sources report a problem. An account no source
     /// has reported on since this process started is held: its health is not known yet, so a notice an earlier
     /// instance showed is neither withdrawn nor re-alerted before the account's first check (the custody check or the
     /// acquisition) reports.
     private func wantedNotices() async -> WantedNotices {
+        if case .silent = posting {
+            return .read(NoticeWants())
+        }
         let rows: [RegisteredAccount]
         do {
             rows = try await inputs.registry.accounts()

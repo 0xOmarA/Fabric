@@ -8,13 +8,13 @@ internal import os
 ///
 /// | Step | Action |
 /// |------|--------|
-/// | 1 | Not wanted (no ownable account, or the preference is not `on`): unregister an `enabled` or `requiresApproval` item; `notWanted`. |
+/// | 1 | Not wanted (agent access off, and no ownable account or background delivery not `on`, agent access 2.3): unregister an `enabled` or `requiresApproval` item; `notWanted`. |
 /// | 2 | Read the stamp and the item's status. |
 /// | 3 | `notRegistered` or `notFound`: write the stamp (own build, own path), then `register()`. |
 /// | 4 | `enabled` with a stamp of another build or path: write the stamp, then `unregister()` and `register()`. |
 /// | 5 | `requiresApproval`: `needsApproval`. |
-/// | 6 | Verify, at every launch: within 10 s of awake time `agent.sqlite` shows this build, phase `running` (never a dormant agent), an instance other than the one read before this reconcile's `register()`, and a pid the process probe confirms as this bundle's headless role; otherwise one more unregister-register pair, then `notRunning(.noLiveAgent)`. |
-/// | 7 | `running`; nothing is written, so the next launch verifies again. |
+/// | 6 | Verify, at every launch: within 10 s of awake time `agent.sqlite` shows this build, phase `running`, `servingNoAccounts` or `servingOnDemand` (never a dormant agent), an instance other than the one read before this reconcile's `register()`, and a pid the process probe confirms as this bundle's headless role; otherwise one more unregister-register pair, then `notRunning(.noLiveAgent)`. |
+/// | 7 | `running`, or `serving` when only agent access wants the agent; nothing is written, so the next launch verifies again. |
 ///
 /// The stamp is written before `register()`, so the agent launchd starts reads its own path and runs; an agent of
 /// another copy that reads the new stamp idles and never unregisters, so it cannot race this registration (round 3:
@@ -79,41 +79,55 @@ package actor AgentRegistrar {
         return try await reconcile()
     }
 
+    /// Writes the agent access preference (which posts `agentStatusChanged`) and reconciles (agent access 2.3).
+    package func setAgentAccess(_ preference: AgentAccessPreference) async throws(RegistrarFailure) -> RegistrationState {
+        do {
+            try await preferences.setAgentAccess(preference)
+        } catch {
+            throw .store(error)
+        }
+        return try await reconcile()
+    }
+
     /// Runs steps 1 to 7 once and returns the state reached.
     package func reconcile() async throws(RegistrarFailure) -> RegistrationState {
-        if case .notWanted(let reason) = try await wanted() {
-            return await stopWanting(reason)
+        let live: LiveStanding
+        switch try await wanted() {
+        case .notWanted(let reason): return await stopWanting(reason)
+        case .wanted(let standing): live = standing
         }
         let stamp = try await read { () throws(StoreFailure) in try await self.preferences.stamp() }
         switch await registration.status() {
         case .notRegistered, .notFound:
             let before = try await registerAfterStamp(replacing: .nothing)
-            return try await verifyAndRetry(freshAfter: before)
+            return try await verifyAndRetry(freshAfter: before, as: live)
         case .enabled where stamp != .present(own):
             let before = try await registerAfterStamp(replacing: .previousItem)
-            return try await verifyAndRetry(freshAfter: before)
+            return try await verifyAndRetry(freshAfter: before, as: live)
         case .enabled:
-            return try await verifyAndRetry(freshAfter: .noRegistration)
+            return try await verifyAndRetry(freshAfter: .noRegistration, as: live)
         case .requiresApproval:
             return publish(.needsApproval)
         }
     }
 
-    /// Step 1's decision: wanted, or not wanted for a reason.
+    /// Step 1's decision: `AgentStanding`'s table without the stamp (agent access 2.3), so the app wants exactly the
+    /// agent its own copy would run.
     private func wanted() async throws(RegistrarFailure) -> Wanting {
-        let preference = try await read { () throws(StoreFailure) in try await self.preferences.backgroundDelivery() }
-        guard case .known(.on) = preference else {
-            return .notWanted(.userTurnedOff)
-        }
+        let delivery = try await read { () throws(StoreFailure) in try await self.preferences.backgroundDelivery() }
+        let access = try await read { () throws(StoreFailure) in try await self.preferences.agentAccess() }
         let presence: AccountPresence
         do {
             presence = try await accounts.presence()
         } catch {
             throw .registry(error)
         }
-        switch presence {
-        case .none: return .notWanted(.noAccounts)
-        case .some: return .wanted
+        switch AgentStanding.unstamped(delivery: delivery, access: access, accounts: presence) {
+        case .wanted: return .wanted(.delivering)
+        case .serving(.noAccounts): return .wanted(.serving(.noAccounts))
+        case .serving(.onDemand): return .wanted(.serving(.deliveryOff))
+        case .dormant(.noAccounts): return .notWanted(.noAccounts)
+        case .dormant(.userTurnedOff), .dormant(.notTheRegisteredCopy): return .notWanted(.userTurnedOff)
         }
     }
 
@@ -147,14 +161,14 @@ package actor AgentRegistrar {
         return before
     }
 
-    /// Step 6 with its one retry, and step 7.
-    private func verifyAndRetry(freshAfter before: InstanceBaseline) async throws(RegistrarFailure) -> RegistrationState {
+    /// Step 6 with its one retry, and step 7: the verified agent is published as `live` says.
+    private func verifyAndRetry(freshAfter before: InstanceBaseline, as live: LiveStanding) async throws(RegistrarFailure) -> RegistrationState {
         if case .registerFailed(let code) = before {
             return publish(.notRunning(.registerFailed(code: code)))
         }
         _ = publish(.verifying(attempt: .first))
         if case .verified(let instance) = try await verify(freshAfter: before) {
-            return publish(.running(instance))
+            return publish(live.state(of: instance))
         }
         let retryBaseline = try await baseline()
         _ = publish(.registering)
@@ -168,7 +182,7 @@ package actor AgentRegistrar {
         }
         _ = publish(.verifying(attempt: .second))
         if case .verified(let instance) = try await verify(freshAfter: retryBaseline) {
-            return publish(.running(instance))
+            return publish(live.state(of: instance))
         }
         return publish(.notRunning(.noLiveAgent))
     }
@@ -192,15 +206,25 @@ package actor AgentRegistrar {
         }
     }
 
-    /// Whether `row` is a live agent of this build, running, of a new instance, with a pid the probe confirms.
+    /// Whether `row` is a live agent of this build, running or serving, of a new instance, with a pid the probe
+    /// confirms. A serving agent is accepted (agent access 2.3), so one that owns nothing does not cost every launch an
+    /// unregister-register pair and a false `notRunning(.noLiveAgent)`; a dormant one never is.
     private func accepts(_ row: AgentStatusRow, freshAfter before: InstanceBaseline) async -> Bool {
-        guard row.build == own.build, case .known(.running) = row.phase else {
+        guard row.build == own.build, case .known(let phase) = row.phase, Self.isLive(phase) else {
             return false
         }
         if case .instance(let old) = before, old == row.instance {
             return false
         }
         return await probe.identify(pid: row.pid) == .headlessRole
+    }
+
+    /// Whether `phase` is one a live agent of this build reports: running or serving.
+    private static func isLive(_ phase: AgentPhaseCode) -> Bool {
+        switch phase {
+        case .running, .servingNoAccounts, .servingOnDemand: true
+        case .launching, .dormantUserTurnedOff, .dormantNoAccounts, .dormantNotTheRegisteredCopy, .stopping: false
+        }
     }
 
     /// The instance in `agent.sqlite` now, which a verification after a registration must not accept.
@@ -241,12 +265,28 @@ package actor AgentRegistrar {
     }
 }
 
-/// Whether background delivery is wanted.
+/// Whether the agent is wanted (agent access 2.3).
 private enum Wanting {
-    /// Wanted.
-    case wanted
+    /// Wanted, delivering or serving.
+    case wanted(LiveStanding)
     /// Not wanted, for a reason.
     case notWanted(NotWantedReason)
+}
+
+/// What a wanted agent does once verified.
+private enum LiveStanding {
+    /// Delivers notifications (`running`).
+    case delivering
+    /// Serves agent access only (`serving`).
+    case serving(ServingReason)
+
+    /// The state a verified `instance` is published as.
+    func state(of instance: AgentInstance) -> RegistrationState {
+        switch self {
+        case .delivering: .running(instance)
+        case .serving(let reason): .serving(instance, reason)
+        }
+    }
 }
 
 /// What exists before step 3 or 4 registers.

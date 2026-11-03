@@ -71,7 +71,7 @@ extension OwnershipCoordinator {
             return nil
         }
         switch block {
-        case .stageNotOwnable: return nil
+        case .stageNotOwnable, .outOfScope: return nil
         case .acquisition, .custody, .catchUpKeepsFailing, .composition: return Self.ownershipUnavailableAfter
         }
     }

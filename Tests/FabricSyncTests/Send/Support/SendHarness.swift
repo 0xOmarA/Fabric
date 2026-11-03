@@ -14,7 +14,8 @@ import Synchronization
 
 /// The send pipeline over a fresh store and a scripted homeserver (DC 12): DC's modules and EI's `e2ee` module (a sent
 /// in-room verification request becomes a flow) with the relations index, EI's history share (an invite to an encrypted
-/// room creates one, EI 1.30), the send kinds and their handlers, the inbox with its submitter and importer, and an intent engine run on demand.
+/// room creates one, EI 1.30), the send kinds and their handlers, `sync.fillHistory` over a pagination controller of the
+/// scripted server (the agent-access status tests read it), the inbox with its submitter and importer, and an intent engine run on demand.
 /// The room `room` is joined from a complete snapshot, so its encryption is confirmed unencrypted.
 ///
 /// The store is cloned from the process's template (`StoreTemplates`), and the pipeline, the importer and every engine
@@ -65,13 +66,18 @@ struct SendHarness {
 
     /// A harness whose room is joined, its writer maintaining `projections`, its pipeline composed for `profile`, reading
     /// the homeserver's time from `homeserverClock`, the server's upload limit from `uploadLimit` and its advertised
-    /// versions from `versions`, its send context counting in `census`.
+    /// versions from `versions`, its store bound to `me` when `binding` says so, its send context counting in `census`.
     static func make(
         projections: SendProjections = .relations, profile: DataCoreProfile = .member, homeserverClock: any HomeserverClock = FixedHomeserverClock(),
         uploadLimit: any UploadLimitSource = UnknownUploadLimit(), versions: any SupportedVersionsReading = AdvertisedVersions.unknown,
-        census: ResourceCensus = .standalone()
+        binding: HarnessBinding = .unbound, census: ResourceCensus = .standalone()
     ) async throws -> SendHarness {
-        let modules = try SchemaModuleSet.accountStore(AccountSchema.dataCoreModules + [E2EEModule.self])
+        let bindingModules: [any SchemaModule.Type] =
+            switch binding {
+            case .unbound: []
+            case .bound: [BindingFixtureModule.self]
+            }
+        let modules = try SchemaModuleSet.accountStore(AccountSchema.dataCoreModules + [E2EEModule.self] + bindingModules)
         let schema = try SchemaFixture(rootURL: try TestScratch.newFolder(named: "send"), modules: modules, creation: .useExisting)
         _ = try await StoreTemplates.createAccountStore(schema.store, modules: modules, creator: .app)
         let time = ManualTimeSource()
@@ -120,14 +126,28 @@ struct SendHarness {
             versions: versions, homeserverClock: homeserverClock, time: time.timeSource, census: census)
         let pipeline = SendPipeline(context: context, profile: profile)
         try pipeline.register(into: &kinds)
+        let settlement = FetchedEventSettlement(account: me, payloads: NoStoredPayloads())
+        let exchange = PageExchange(
+            sender: server, account: schema.store.account, writer: writer, settlement: settlement, anomalies: RoomAnomalies(kinds: kinds), time: time.timeSource)
+        let pagination = PaginationController(
+            exchange: exchange, readers: readers,
+            focus: ContextLoader(sender: server, account: schema.store.account, readers: readers, writer: writer, settlement: settlement, time: time.timeSource),
+            threads: ThreadLoader(sender: server, account: schema.store.account, readers: readers, writer: writer, settlement: settlement, time: time.timeSource))
+        try HistoryFills(controller: pagination, readers: readers).register(into: &kinds)
         var handlers = CommandHandlerRegistry()
         try pipeline.register(into: &handlers, kinds: kinds)
+        try HistoryFills.register(into: &handlers, kinds: kinds)
         let inbox = try await InboxWriter.open(schema.store.paths, profile: ConnectionProfile(.app), sealing: schema.keys, modules: .inbox)
         let submitter = InboxCommandSubmitter(inbox: inbox, account: schema.store.account, role: .app, signals: NoSignals(), localImports: ImportTrigger())
         let harness = SendHarness(
             schema: schema, writer: writer, readers: readers, feed: feed, kinds: kinds, server: server, submitter: submitter,
             importer: CommandImporter(inbox: inbox, writer: writer, handlers: handlers, time: time.timeSource), inbox: inbox, submissions: OutgoingSubmissions(),
             staging: staging, time: time, history: history, context: context)
+        if case .bound = binding {
+            try await harness.write { txn throws(StoreFailure) in
+                try txn.execute(BindingFixtureStatement.insert, try txn.intern(me), effect: .bookkeeping)
+            }
+        }
         try await harness.join(room)
         return harness
     }

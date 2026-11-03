@@ -97,6 +97,12 @@ package enum AgentPhaseCode: Int64, Sendable, Equatable, CaseIterable {
     case running = 5
     /// `SIGTERM` received: stopping.
     case stopping = 6
+    /// Serving agent access with no ownable account (agent access 2.3): registered, listening, owning nothing.
+    /// Appended, so stored codes keep their meaning; an older build reads it as unrecognised.
+    case servingNoAccounts = 7
+    /// Serving agent access on demand with background delivery off (agent access 2.3, 2.4): an account is owned only
+    /// while agent work demands it, and nothing is posted for the ledger.
+    case servingOnDemand = 8
 }
 
 /// A phase as read: a newer build may write a code this build does not know.

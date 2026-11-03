@@ -76,6 +76,16 @@ package struct InboxWriter: Sendable {
         }
     }
 
+    /// Every row of `kind`, in arrival order, each readable or reported as unreadable (the importer reads the
+    /// withdrawals before it imports anything, agent access 7.3).
+    package func entries(ofKind kind: InboxCommandKind) async throws(StoreFailure) -> [InboxEntry] {
+        try await database.read { transaction throws(StoreFailure) in
+            try transaction.query(InboxSelectKindQuery.ofKind, kind.rawValue).map { row throws(StoreFailure) in
+                try row.entry(unsealingWith: transaction)
+            }
+        }
+    }
+
     /// Deletes imported rows (the owner, after the import transaction committed, backbone 4.2).
     package func deleteImported(_ ids: [CommandID]) async throws(StoreFailure) {
         try await database.write { transaction throws(StoreFailure) in
@@ -202,6 +212,24 @@ private enum InboxSelectAfterQuery: StoreQuery {
         SELECT seq, command_id, kind, payload_version, lane, payload, origin, trace FROM command
         WHERE seq > ? ORDER BY seq LIMIT ?
         """
+    }
+    /// The inbox module.
+    var module: SchemaModuleID { .inbox }
+}
+
+/// Reads the rows of one kind.
+private enum InboxSelectKindQuery: StoreQuery {
+    /// Rows of the kind, in `seq` order.
+    case ofKind
+
+    /// The kind.
+    typealias Bindings = String
+    /// One stored row.
+    typealias Row = InboxStoredRow
+
+    /// The SQL.
+    var sql: StaticString {
+        "SELECT seq, command_id, kind, payload_version, lane, payload, origin, trace FROM command WHERE kind = ? ORDER BY seq"
     }
     /// The inbox module.
     var module: SchemaModuleID { .inbox }
