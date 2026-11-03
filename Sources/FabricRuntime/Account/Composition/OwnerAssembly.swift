@@ -134,7 +134,7 @@ package struct OwnerAssembly: Sendable {
             try kinds.register(SharedDocumentEditKind<UserDocuments>(editor: editor))
             try kinds.register(SharedDocumentEditKind<IdentityDocuments>(editor: editor))
             try kinds.register(UploadKeysKind(device: own, sender: sender, custody: custody))
-            try kinds.register(QueryKeysKind(device: own, sender: sender, changes: context.access.keyChanges))
+            try kinds.register(QueryKeysKind(device: own, sender: sender, changes: context.access.keyChanges, answers: services.verification))
             try kinds.register(ClaimKeysKind(device: own, sender: sender, custody: custody))
             try kinds.register(SendToDeviceKind(device: own, sender: sender, custody: custody))
             try kinds.register(RequestKeyKind(device: own, sender: sender, custody: custody))

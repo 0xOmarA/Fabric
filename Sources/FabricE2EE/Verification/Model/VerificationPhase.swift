@@ -18,6 +18,9 @@ package enum VerificationPhase: Sendable, Equatable {
     case sasConfirmed(SasConfirmation)
     /// QR shown and scanned by the peer; the user's confirmation of the scan is pending.
     case qrExchanging(QRExchange)
+    /// A QR step that fixes the peer device's keys came before this device listed that device, while a `/keys/query`
+    /// due for the peer user may list it: the step is applied once that query is answered (EI 1.24).
+    case qrHeld(HeldQR)
     /// MACs or the QR check passed; signature uploads are being confirmed by read-back.
     case confirmingSignatures(PendingSignatures)
     /// Self-verification: secrets were requested from the verified device.
@@ -103,7 +106,7 @@ package enum RequestOrigin: Sendable, Equatable {
     case awaitingOwnRequest
 }
 
-/// A received SAS start that still waits for the user.
+/// A received SAS start that still waits for the user, or for the starting device's keys.
 package struct ReceivedStart: Sendable, Equatable {
     /// The device that sent it.
     package let fromDevice: DeviceId
@@ -148,6 +151,13 @@ package enum SasNegotiation: Sendable, Equatable {
     case startSent(SentStart)
     /// This device accepted the peer's start and waits for the starter's key.
     case acceptSent(SasAgreement)
+    /// This device accepts the peer's start (a request-less start the user accepted, or a start received in a ready
+    /// flow) but has not listed the starting device's keys, which a `/keys/query` due for the peer user may list: the
+    /// accept goes out once that query is answered (EI 1.24).
+    case acceptHeld(ReceivedStart)
+    /// The user started SAS in a ready flow before this device listed the peer device's keys, which a `/keys/query`
+    /// due for the peer user may list: the start goes out once that query is answered (EI 1.24).
+    case startHeld
     /// This device started, received the accept (holding its commitment) and sent its key; it waits for the
     /// accepter's key.
     case keySent(SasAgreement)
@@ -277,6 +287,16 @@ package struct QRExchange: Sendable, Equatable {
     package init(shownCode: VerificationQRCode) {
         self.shownCode = shownCode
     }
+}
+
+/// A QR step held for the peer device's keys (`qrHeld`).
+package enum HeldQR: Sendable, Equatable {
+    /// The user scanned the peer's code, a code of this flow: its keys are checked against the stored ones once the query
+    /// is answered, and on a match the reciprocating start goes out.
+    case scan(VerificationQRCode)
+    /// The peer scanned the code this device shows and its `m.reciprocate.v1` carried the code's secret: the user is asked
+    /// to confirm the scan once the query lists the peer device.
+    case reciprocate(QRExchange)
 }
 
 /// Signature uploads waiting for their read-back.

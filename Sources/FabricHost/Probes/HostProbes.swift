@@ -151,6 +151,7 @@ enum HostProbes {
                         codes = .string(String(describing: display.codes))
                     case .sasConfirmed: phase = "sasConfirmed"
                     case .qrExchanging: phase = "qrExchanging"
+                    case .qrHeld: phase = "qrHeld"
                     case .confirmingSignatures: phase = "confirmingSignatures"
                     case .awaitingSecrets: phase = "awaitingSecrets"
                     case .done(.verified): phase = "done.verified"
