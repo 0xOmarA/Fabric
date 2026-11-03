@@ -34,6 +34,8 @@ enum ProbeProcess {
                 recorder: recorder, bundleIdentifier: bundleIdentifier,
                 operations: operations(in: recorder.folder, bundleIdentifier: bundleIdentifier), activation: activation
             ).run()
+        case .glassShell:
+            await GlassShellRole(recorder: ProbeRecorder(bundleURL: bundle.bundleURL, role: .app), bundleIdentifier: bundleIdentifier).run()
         case .oneShot(let probe):
             OneShotRunner(
                 recorder: ProbeRecorder(bundleURL: bundle.bundleURL, role: .oneShot), bundleIdentifier: bundleIdentifier

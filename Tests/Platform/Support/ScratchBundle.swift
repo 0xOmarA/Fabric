@@ -293,6 +293,13 @@ struct ScratchBundle {
         removeFromLaunchServices()
     }
 
+    /// Unregisters the bundle from LaunchServices and deletes it, keeping its results folder, for a check whose probe
+    /// touched nothing else (the glass shell), so none of `tearDown()`'s steps for notifications, jobs and the Keychain
+    /// is needed.
+    func discard() {
+        removeFromLaunchServices()
+    }
+
     /// Unregisters the bundle from LaunchServices (`lsregister -u`) and deletes it, keeping its results folder. The
     /// tool's status is not checked: it is non-zero for a bundle LaunchServices never registered, and a deleted bundle
     /// has nothing left to launch.

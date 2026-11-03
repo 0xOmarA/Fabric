@@ -21,6 +21,11 @@ enum ProbeChannel {
     static func activation(of bundleIdentifier: String) -> Notification.Name {
         Notification.Name("\(bundleIdentifier).probe.activation")
     }
+
+    /// Commands to the glass probe shell (`GlassShellRole`): `command`, an optional `argument` and a `token`.
+    static func glass(of bundleIdentifier: String) -> Notification.Name {
+        Notification.Name("\(bundleIdentifier).probe.glass")
+    }
 }
 
 /// Observes one distributed notification on the main thread and hands its string `userInfo` to a handler.

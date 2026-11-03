@@ -65,19 +65,30 @@ enum ScratchNesting: Sendable {
 }
 
 /// The process's folder, claimed once on first use.
-enum ProcessScratch {
+package enum ProcessScratch {
     /// The claim made on first use; Swift runs a static initialiser exactly once, whichever thread gets there
     /// first.
     static let claimed: Result<ProcessScratchFolder, ScratchFailure> = claimForThisProcess()
+
+    /// A process's first use of the facility in `root`: claims the process's own folder there, then sweeps `root`,
+    /// so whatever processes that are gone left in it (`ScratchSweep`) goes before this process's tests run.
+    ///
+    /// The process's real first use runs this once on its resolved root (`claimed`); the facility's own tests run it
+    /// on a private root no other process uses, so no sweep but this one can decide what is left there.
+    package static func firstUse(of root: URL) throws(ScratchFailure) -> ProcessScratchFolder {
+        let folder = try ProcessScratchFolder.claim(in: root)
+        _ = ScratchSweep.run(in: root)
+        return folder
+    }
 }
 
-/// Claims this process's folder in its root, registers its deletion at exit and sweeps the root.
+/// Claims this process's folder in its root and sweeps the root (`ProcessScratch.firstUse(of:)`), then registers the
+/// folder's deletion at exit.
 private func claimForThisProcess() -> Result<ProcessScratchFolder, ScratchFailure> {
     do throws(ScratchFailure) {
         let root = try ScratchRoot.resolve(environment: ProcessInfo.processInfo.environment)
-        let folder = try ProcessScratchFolder.claim(in: root)
+        let folder = try ProcessScratch.firstUse(of: root)
         atexit(releaseProcessFolderAtExit)
-        _ = ScratchSweep.run(in: root)
         return .success(folder)
     } catch {
         return .failure(error)

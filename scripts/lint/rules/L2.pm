@@ -20,12 +20,14 @@ our @ISLAND_FILES = (
     'Sources/FabricCallMedia/Capture/SyntheticFrameSource.swift',
     'Sources/FabricCallMedia/Engine/TransceiverDirectionIsland.swift',
     'Sources/FabricTestDriver/Accessibility/AccessibilityCalls.swift',
+    'Sources/FabricTestDriver/Capture/CaptureColourIsland.swift',
     'Sources/FabricUI/Accessibility/AccessibilityNotificationIsland.swift',
     'Sources/FabricHost/Environment/OwnFootprintIsland.swift',
     'Sources/FabricAppRole/Launch/OwnFootprintIsland.swift',
     'Sources/FabricTestHarness/Process/OwnFootprintIsland.swift',
     'Sources/FabricTestHarness/Process/KernelCallsIsland.swift',
     'Tests/FabricDesignTests/Support/ViewTreeIsland.swift',
+    'Tests/FabricTestScratchTests/EnvironmentIsland.swift',
 );
 
 my $UNSAFE = Lint::pattern('(^|[^A-Za-z0-9_])unsafe([^A-Za-z0-9_]|$)');
