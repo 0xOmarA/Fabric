@@ -223,6 +223,8 @@ enum SettingsCommands {
             setNotificationSetting(app: app, setting: setting, deadline: deadline, journal: nil)
         case .focus(let state):
             setFocus(state, deadline: deadline, journal: nil)
+        case .display(let setting):
+            DisplaySettingsUI.set(setting, deadline: deadline, journal: nil)
         }
     }
 
@@ -241,7 +243,7 @@ enum SettingsCommands {
 
     /// Records `previous` in `journal` (nothing without one, as when restoring); the failure to answer when the journal
     /// cannot be written, so nothing changes unjournaled.
-    private static func record(_ previous: SettingValue, in journal: SettingsJournal?) -> DriverResult? {
+    static func record(_ previous: SettingValue, in journal: SettingsJournal?) -> DriverResult? {
         do {
             try journal?.record(previous)
             return nil

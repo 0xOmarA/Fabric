@@ -44,6 +44,7 @@
         "Support": [],
         "SyncEngine": ["FabricSync"],
         "TimelineUI": ["FabricPresentation/Timeline", "FabricUI/Timeline", "FabricTextLayout"],
+        "Tooling": [],
         "Verification": ["FabricE2EE", "FabricCrypto"],
         "ViewModels": ["FabricPresentation/Timeline", "FabricPresentation/Frame"],
         "VoIP": ["FabricVoIP"],

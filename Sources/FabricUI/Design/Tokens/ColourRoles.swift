@@ -1,0 +1,272 @@
+internal import QuartzCore
+
+// The values of DESIGN.md 2.6.6 to 2.6.10 (the roles that are not the theme's), generated from the tables by the
+// W14.16 token generator and reviewed; `designTokensMatchTheSpecTables` reads the tables again and fails on any
+// difference.
+
+/// The colour roles of DESIGN.md 2.6 that are the same under every theme: the cards, their text and marks, actions,
+/// status, banners, glass and calls. The raw value is the role's name in the tables.
+nonisolated package enum ColourRole: String, CaseIterable, Sendable {
+    /// 2.6.6; used by C30; every card: C35, C42, C44, C45, C47, C53, C56, C64, C67, C69
+    case cardBackground
+    /// 2.6.6; used by C30
+    case cardRim
+    /// 2.6.6; used by C30
+    case cardHighlight
+    /// 2.6.6; used by C30, 2.9.9
+    case cardEdge
+    /// 2.6.6; used by C35, C37, C38; part 2's `labelColor` on cards (C40, C41, C45, C46, C52, C53, C59, C64, C67, C69); 2.2 `messageBody` and the other body roles
+    case bodyText
+    /// 2.6.6; used by C35 title, C40 sender names, C54 title, C64 result names; 2.2 `senderName`, `headerTitle`, `introTitle`, `searchTitle`, `searchRowName`
+    case nameText
+    /// 2.6.6; used by 28 components, C35 to C69; 2.2 times, context lines, receipts, `typingLine`, unselected tabs
+    case metaText
+    /// 2.6.6; used by C35, C37, C40, C42 to C45, C47, C50, C51, C53 to C58, C62, C64, C67 to C70
+    case hairline
+    /// 2.6.6; used by C35, C40, C50, C57, C61, C67
+    case rowHover
+    /// 2.6.6; used by C46 removal tile, C58 "@room" tile, C63, C64 room tiles and the "On server" chip
+    case tileFill
+    /// 2.6.6; used by C67 outlined buttons and sheet fields, C69
+    case controlEdge
+    /// 2.6.6; used by C67
+    case onPrimary
+    /// 2.6.6; used by C38, C41, C42
+    case skeleton
+    /// 2.6.6; used by C35; 2.2 `notEncryptedBadge`; 3.14.3
+    case notEncryptedBadge
+    /// 2.6.6; used by The 1 pt edge the "Not encrypted" badge gains under Increase Contrast (2.6.6: "with a 1 pt `hairline` IC edge").
+    case notEncryptedBadgeEdge
+    /// 2.6.6; used by C64 message cards (new role, 2.6.15)
+    case resultCard
+    /// 2.6.6; used by C64 message cards (new role, 2.6.15)
+    case resultCardEdge
+    /// 2.6.6; used by C64
+    case selectedCardTint
+    /// 2.6.6; used by C47
+    case localNoticeFill
+    /// 2.6.6; used by The 1 pt edge a local notice band gains under Increase Contrast (2.6.6).
+    case localNoticeEdge
+    /// 2.6.6; used by the 32 pt and 36 pt glyph tiles in choice rows and device rows, 3.14 (`states/014`); new role, 2.6.15. It starts equal to `tileFill` and is its own role so these tiles can change alone
+    case glyphTileFill
+    /// 2.6.6; used by The 1 pt edge a glyph tile gains under Increase Contrast (2.6.6).
+    case glyphTileEdge
+    /// 2.6.7; used by focus and keyboard selection, the caret, the Threads dot, poll marks, the selected result's edge, the verified seal: C28, C29, C35, C40, C42, C44, C53, C54, C56, C58, C64, C69
+    case accent
+    /// 2.6.7; used by C40, C41, C42, C46, C48, C53, C54, C56, C63, C64, C65, C67, C70; 2.2 `linkPreviewTitle`, `replyCount`
+    case link
+    /// 2.6.7; used by C40 row focus. System controls, the search field included, draw their own ring
+    case focusRing
+    /// 2.6.7; used by C35
+    case tabUnderlineNotKey
+    /// 2.6.7; used by C35 `star.fill`
+    case favouriteStar
+    /// 2.6.7; used by C45; 2.2 `newLabel`
+    case newLine
+    /// 2.6.7; used by 3.24 the chosen pane's row in Settings: fill, symbol, label, its count pill and dot, the IC inner edge (new roles, 2.6.15)
+    case prefsNavSelected
+    /// 2.6.7; used by 3.24 the chosen pane's row in Settings: fill, symbol, label, its count pill and dot, the IC inner edge (new roles, 2.6.15)
+    case prefsNavSelectedText
+    /// 2.6.8; used by C40
+    case mentionRowTint
+    /// 2.6.8; used by C40
+    case mentionBar
+    /// 2.6.8; used by C40; C54 `openThreadRootIsTinted`
+    case threadRootTint
+    /// 2.6.8; used by C40; C54 `openThreadRootIsTinted`
+    case threadRootBar
+    /// 2.6.8; used by C40
+    case pinnedTint
+    /// 2.6.8; used by C40
+    case pinnedGlyph
+    /// 2.6.9; used by C41; 2.2 `mentionSelf`
+    case mentionSelfFill
+    /// 2.6.9; used by C41; 2.2 `mentionSelf`
+    case mentionSelfText
+    /// 2.6.9; used by C41; 2.2 `mentionOther`
+    case mentionOtherFill
+    /// 2.6.9; used by C41; 2.2 `mentionOther`
+    case mentionOtherText
+    /// 2.6.9; used by C63, C64; 2.2 `searchMatch`
+    case searchMatchFill
+    /// 2.6.9; used by C63, C64; 2.2 `searchMatch`
+    case searchMatchText
+    /// 2.6.9; used by C49, C50 Add Reaction pill, C69
+    case reactionFill
+    /// 2.6.9; used by C49, C50 Add Reaction pill, C69
+    case reactionEdge
+    /// 2.6.9; used by C49, C50 Add Reaction pill, C69
+    case reactionCountOther
+    /// 2.6.9; used by C49, C50
+    case ownReactionFill
+    /// 2.6.9; used by C49, C50
+    case ownReactionEdge
+    /// 2.6.9; used by C49, C50
+    case reactionCountOwn
+    /// 2.6.9; used by C41; 2.2 `codeBlock`
+    case codeBlockFill
+    /// 2.6.9; used by C41; 2.2 `codeBlock`
+    case codeBlockEdge
+    /// 2.6.9; used by C41; 2.2 `codeBlock`
+    case codeText
+    /// 2.6.9; used by C41
+    case syntaxKeyword
+    /// 2.6.9; used by C41
+    case syntaxType
+    /// 2.6.9; used by C41
+    case syntaxNumber
+    /// 2.6.9; used by C41
+    case syntaxComment
+    /// 2.6.9; used by C41; 2.2 `inlineCode`
+    case inlineCodeFill
+    /// 2.6.9; used by C41; 2.2 `inlineCode`
+    case inlineCodeEdge
+    /// 2.6.9; used by C41; 2.2 `inlineCode`
+    case inlineCodeText
+    /// 2.6.9; used by C41, C52, C61
+    case quoteBar
+    /// 2.6.9; used by C44
+    case pollShareFill
+    /// 2.6.10; used by C38, C55 Send, C60, C61 Save, C67; [D44]. C28 keeps monograms clear of it
+    case primaryGreen
+    /// 2.6.10; used by red titles: C38, C65 destructive menu items
+    case destructive
+    /// 2.6.10; used by C67 destructive button (new role, 2.6.15)
+    case destructiveFill
+    /// 2.6.10; used by C40, C48; 2.2 `failureLine`; C28 and C31 audit against it
+    case failure
+    /// 2.6.10; used by refusals of input only: 3.22's notice slot and field lines, 3.23, and the 3.30 and 3.31 lines that point to 3.22; `inputErrorsOnlyForWhatWasTyped` (new role, 2.6.15)
+    case inputError
+    /// 2.6.10; used by C28 and C29 presence on avatars in cards (message rows, the details pane's member list), 3.13 profile card and pane; `presenceAway` has the same values and is drawn as a 1.6 pt ring, so the shape, not the hue, tells them apart. List rows take `listPresence`; the own avatar on the rail (3.3) and marks on the pill take `presenceOnTheme`
+    case presenceOnline
+    /// 2.6.10; used by C28 and C29 presence on avatars in cards (message rows, the details pane's member list), 3.13 profile card and pane; `presenceAway` has the same values and is drawn as a 1.6 pt ring, so the shape, not the hue, tells them apart. List rows take `listPresence`; the own avatar on the rail (3.3) and marks on the pill take `presenceOnTheme`
+    case presenceAway
+    /// 2.6.10; used by C56
+    case warningGlyph
+    /// 2.6.10; used by C37
+    case bannerWarningFill
+    /// 2.6.10; used by C37
+    case bannerWarningGlyph
+    /// 2.6.10; used by C37
+    case bannerInfoFill
+    /// 2.6.10; used by C37
+    case bannerInfoGlyph
+    /// 2.6.10; used by C42, C43, C56; 3.25
+    case mediaDim
+    /// 2.6.10; used by C43, C45, C51, C62, C70; the "Unread mentions" capsule (3.4.8)
+    case floatingPillOpaque
+    /// 2.6.10; used by C55 composer text, C56, C62; the hover bar's symbols (C51)
+    case glassLabel
+    /// 2.6.10; used by C55 tools and + symbol, C56
+    case glassSecondary
+    /// 2.6.10; used by C55; 2.2 `composerText` placeholder
+    case placeholder
+    /// 2.6.10; used by C55 Send without content, C56
+    case disabledGlyph
+    /// 2.6.10; used by C55 + circle, C56 fill rows
+    case glassFill
+    /// 2.6.10; used by 3.25 video area, the margins of a shared screen, the audio window
+    case callStage
+    /// 2.6.10; used by 3.25 call controls that are on: microphone, camera, screen share
+    case callControlOn
+    /// 2.6.10; used by 3.25 `mic.fill`, `video.fill`, `rectangle.on.rectangle` on the disc
+    case callControlOnGlyph
+    /// 2.6.10; used by 3.25 [Call tile]
+    case callTileEdge
+    /// 2.6.10; used by 3.25 header Join and in-call glyphs, the in-call item (2.9.2)
+    case callActive
+    /// 2.6.11: monogram initials, white in all four appearances so a person's tile reads the same everywhere.
+    case monogramText
+
+    /// The role's light, dark, light Increase Contrast and dark Increase Contrast values; nil where the table says
+    /// "none".
+    package var definition: ColourDefinition {
+        switch self {
+        case .cardBackground: ColourDefinition(.hex(0xFFFFFF), .hex(0x1A1D21), .hex(0xFFFFFF), .hex(0x1A1D21))
+        case .cardRim: ColourDefinition(.hex(0x1E0028, alpha: 0.1), .white(0.1), nil, nil)
+        case .cardHighlight: ColourDefinition(nil, .white(0.05), nil, nil)
+        case .cardEdge: ColourDefinition(nil, nil, .hex(0x6E6874), .white(0.42))
+        case .bodyText: ColourDefinition(.hex(0x1D1A20), .hex(0xD1D2D3), .hex(0x000000), .hex(0xE3E4E5))
+        case .nameText: ColourDefinition(.hex(0x1D1A20), .hex(0xF8F9FA), .hex(0x000000), .hex(0xFFFFFF))
+        case .metaText: ColourDefinition(.hex(0x625C67), .hex(0xABABAD), .hex(0x47424C), .hex(0xC4C5C7))
+        case .hairline: ColourDefinition(.hex(0x2D1437, alpha: 0.11), .white(0.11), .hex(0x2D1437, alpha: 0.3), .white(0.26))
+        case .rowHover: ColourDefinition(.hex(0x4A154B, alpha: 0.055), .white(0.035), .hex(0x4A154B, alpha: 0.08), .white(0.06))
+        case .tileFill: ColourDefinition(.hex(0x2D1437, alpha: 0.06), .white(0.08), .hex(0x2D1437, alpha: 0.09), .white(0.12))
+        case .controlEdge: ColourDefinition(.hex(0x1D1A20, alpha: 0.3), .white(0.28), .hex(0x6E6874), .white(0.55))
+        case .onPrimary: ColourDefinition(.hex(0xFFFFFF), .hex(0xFFFFFF), .hex(0xFFFFFF), .hex(0xFFFFFF))
+        case .skeleton: ColourDefinition(.hex(0x2D1437, alpha: 0.06), .white(0.06), .hex(0x2D1437, alpha: 0.1), .white(0.1))
+        case .notEncryptedBadge: ColourDefinition(.hex(0x2D1437, alpha: 0.07), .white(0.09), .hex(0x2D1437, alpha: 0.07), .white(0.09))
+        case .notEncryptedBadgeEdge: ColourDefinition(nil, nil, .role(.hairline), .role(.hairline))
+        case .resultCard: ColourDefinition(.hex(0xFFFFFF), .hex(0x2A2D31), .hex(0xFFFFFF), .hex(0x2A2D31))
+        case .resultCardEdge: ColourDefinition(.role(.hairline), .white(0.14), .hex(0x6E6874), .white(0.42))
+        case .selectedCardTint: ColourDefinition(.accent(alpha: 0.07), .accent(alpha: 0.09), .accent(alpha: 0.12), .accent(alpha: 0.14))
+        case .localNoticeFill: ColourDefinition(.hex(0x1D1A20, alpha: 0.04), .white(0.05), .hex(0x1D1A20, alpha: 0.04), .white(0.05))
+        case .localNoticeEdge: ColourDefinition(nil, nil, .role(.hairline), .role(.hairline))
+        case .glyphTileFill: ColourDefinition(.hex(0x2D1437, alpha: 0.06), .white(0.08), .hex(0x2D1437, alpha: 0.09), .white(0.12))
+        case .glyphTileEdge: ColourDefinition(nil, nil, .role(.hairline), .role(.hairline))
+        case .accent: ColourDefinition(.system(.controlAccent), .system(.controlAccent), .system(.controlAccent), .system(.controlAccent))
+        case .link: ColourDefinition(.hex(0x1264A3), .hex(0x2BA5CE), .hex(0x0B4F84), .hex(0x5CC0E6))
+        case .focusRing: ColourDefinition(.role(.accent), .role(.accent), .role(.accent), .role(.accent))
+        case .tabUnderlineNotKey: ColourDefinition(.hex(0x8F8796), .hex(0x8A8B8E), .hex(0x6E6874), .hex(0xA9AAAD))
+        case .favouriteStar: ColourDefinition(.hex(0x9A6A00), .hex(0xF2C94C), .hex(0x7A5400), .hex(0xFFD866))
+        case .newLine: ColourDefinition(.hex(0xD3175A), .hex(0xEC5A4E), .hex(0xB01048), .hex(0xFF7A6E))
+        case .prefsNavSelected: ColourDefinition(.system(.selectedContentBackground), .system(.selectedContentBackground), .system(.selectedContentBackground), .system(.selectedContentBackground))
+        case .prefsNavSelectedText: ColourDefinition(.system(.alternateSelectedControlText), .system(.alternateSelectedControlText), .system(.alternateSelectedControlText), .system(.alternateSelectedControlText))
+        case .mentionRowTint: ColourDefinition(.hex(0xFDF6DE), .hex(0xF2B634, alpha: 0.07), .hex(0xFBEFC6), .hex(0xF2B634, alpha: 0.1))
+        case .mentionBar: ColourDefinition(.hex(0xE2B93B), .hex(0xD6A72E), .hex(0xA87B00), .hex(0xF2C15A))
+        case .threadRootTint: ColourDefinition(.hex(0x1264A3, alpha: 0.065), .hex(0x1D9BD1, alpha: 0.1), .hex(0x1264A3, alpha: 0.1), .hex(0x1D9BD1, alpha: 0.14))
+        case .threadRootBar: ColourDefinition(.hex(0x1264A3, alpha: 0.55), .hex(0x1D9BD1, alpha: 0.8), .hex(0x1264A3), .hex(0x1D9BD1))
+        case .pinnedTint: ColourDefinition(.hex(0xFCFAEF), .hex(0xE28F20, alpha: 0.08), .hex(0xFAF3DA), .hex(0xE28F20, alpha: 0.12))
+        case .pinnedGlyph: ColourDefinition(.hex(0x946510), .hex(0xE8A23A), .hex(0x7A5300), .hex(0xF0B04C))
+        case .mentionSelfFill: ColourDefinition(.hex(0xFBE7A6), .hex(0xF2B634, alpha: 0.22), .hex(0xF5D46B), .hex(0xF2B634, alpha: 0.28))
+        case .mentionSelfText: ColourDefinition(.hex(0x5A4300), .hex(0xF2C94C), .hex(0x3D2D00), .hex(0xFFE6A6))
+        case .mentionOtherFill: ColourDefinition(.hex(0xE5F0FA), .hex(0x1D9BD1, alpha: 0.16), .hex(0xD2E5F6), .hex(0x1D9BD1, alpha: 0.2))
+        case .mentionOtherText: ColourDefinition(.hex(0x0F5C99), .hex(0x4CB4DE), .hex(0x0A4778), .hex(0x9AD6F2))
+        case .searchMatchFill: ColourDefinition(.hex(0xFBE3A0), .hex(0xE7AC30, alpha: 0.2), .hex(0xF5D46B), .hex(0xE7AC30, alpha: 0.24))
+        case .searchMatchText: ColourDefinition(.hex(0x3B2A00), .hex(0xF0B93E), .hex(0x3B2A00), .hex(0xFFDA85))
+        case .reactionFill: ColourDefinition(.hex(0x4A154B, alpha: 0.05), .white(0.07), .hex(0x4A154B, alpha: 0.05), .white(0.07))
+        case .reactionEdge: ColourDefinition(.hex(0x4A154B, alpha: 0.08), nil, .hex(0x8E8794), .white(0.42))
+        case .reactionCountOther: ColourDefinition(.hex(0x4E4753), .hex(0xD1D2D3), .hex(0x3A343F), .hex(0xE3E4E5))
+        case .ownReactionFill: ColourDefinition(.hex(0xE3F0FB), .hex(0x0B6A96), .hex(0xE3F0FB), .hex(0x0B5C83))
+        case .ownReactionEdge: ColourDefinition(.hex(0x1D6FB3), .hex(0x1D9BD1), .hex(0x0B4F84), .hex(0x5CC0E6))
+        case .reactionCountOwn: ColourDefinition(.hex(0x135C98), .hex(0xDDF4FF), .hex(0x0B4F84), .hex(0xFFFFFF))
+        case .codeBlockFill: ColourDefinition(.hex(0xF7F5F8), .white(0.04), .hex(0xF7F5F8), .white(0.04))
+        case .codeBlockEdge: ColourDefinition(.hex(0xE6E1E8), .white(0.12), .hex(0x8E8794), .white(0.42))
+        case .codeText: ColourDefinition(.hex(0x2A2330), .hex(0xE2E3E4), .hex(0x1D1A20), .hex(0xF0F1F2))
+        case .syntaxKeyword: ColourDefinition(.hex(0x9B2393), .hex(0xFD8F3F), .hex(0x7A1C74), .hex(0xFFAE70))
+        case .syntaxType: ColourDefinition(.hex(0x3900A0), .hex(0xDABAFF), .hex(0x3900A0), .hex(0xE5CCFF))
+        case .syntaxNumber: ColourDefinition(.hex(0x1C00CF), .hex(0xD9C97C), .hex(0x1C00CF), .hex(0xE6D894))
+        case .syntaxComment: ColourDefinition(.hex(0x5D6C79), .hex(0x8C98A4), .hex(0x46525C), .hex(0xAAB4BE))
+        case .inlineCodeFill: ColourDefinition(.hex(0xF3EEF4), .white(0.07), .hex(0xF3EEF4), .white(0.07))
+        case .inlineCodeEdge: ColourDefinition(.hex(0xE6E0E8), .white(0.12), .hex(0x8E8794), .white(0.42))
+        case .inlineCodeText: ColourDefinition(.hex(0xB4124B), .hex(0xE8912D), .hex(0x8E0E3B), .hex(0xFFB878))
+        case .quoteBar: ColourDefinition(.hex(0xD9D3DC), .white(0.22), .hex(0x8E8794), .white(0.5))
+        case .pollShareFill: ColourDefinition(.hex(0x1264A3, alpha: 0.12), .hex(0x1D9BD1, alpha: 0.18), .hex(0x1264A3, alpha: 0.16), .hex(0x1D9BD1, alpha: 0.22))
+        case .primaryGreen: ColourDefinition(.hex(0x007A5A), .hex(0x007A5A), .hex(0x006249), .hex(0x006249))
+        case .destructive: ColourDefinition(.hex(0xBE1E2B), .hex(0xFF6961), .hex(0xA3121F), .hex(0xFF8A80))
+        case .destructiveFill: ColourDefinition(.hex(0xBE1E2B), .hex(0xC4363B), .hex(0xA3121F), .hex(0xB0141F))
+        case .failure: ColourDefinition(.hex(0xBE1E2B), .hex(0xFF6961), .hex(0xA3121F), .hex(0xFF8A80))
+        case .inputError: ColourDefinition(.hex(0xBE1E2B), .hex(0xFF6961), .hex(0xA3121F), .hex(0xFF8A80))
+        case .presenceOnline: ColourDefinition(.hex(0x0A6E42), .hex(0x3DBB83), .hex(0x075A36), .hex(0x5FD39F))
+        case .presenceAway: ColourDefinition(.role(.presenceOnline), .role(.presenceOnline), .role(.presenceOnline), .role(.presenceOnline))
+        case .warningGlyph: ColourDefinition(.hex(0x8A6200), .hex(0xF2C15A), .hex(0x6B4C00), .hex(0xFFD27A))
+        case .bannerWarningFill: ColourDefinition(.hex(0xFDF3D6), .hex(0xF2B634, alpha: 0.14), .hex(0xFBEBC0), .hex(0xF2B634, alpha: 0.18))
+        case .bannerWarningGlyph: ColourDefinition(.hex(0x8A6200), .hex(0xF2C15A), .hex(0x6B4C00), .hex(0xFFD27A))
+        case .bannerInfoFill: ColourDefinition(.hex(0xE8F2FC), .hex(0x1D9BD1, alpha: 0.14), .hex(0xDCEBFA), .hex(0x1D9BD1, alpha: 0.18))
+        case .bannerInfoGlyph: ColourDefinition(.hex(0x0F5C99), .hex(0x4CB4DE), .hex(0x0A4778), .hex(0x9AD6F2))
+        case .mediaDim: ColourDefinition(.black(0.35), .black(0.35), .black(0.5), .black(0.5))
+        case .floatingPillOpaque: ColourDefinition(.hex(0xF4F2F6), .hex(0x2A2D31), .hex(0xF4F2F6), .hex(0x2A2D31))
+        case .glassLabel: ColourDefinition(.system(.label), .system(.label), .system(.label), .system(.label))
+        case .glassSecondary: ColourDefinition(.system(.secondaryLabel), .system(.secondaryLabel), .system(.secondaryLabel), .system(.secondaryLabel))
+        case .placeholder: ColourDefinition(.system(.secondaryLabel), .system(.secondaryLabel), .system(.secondaryLabel), .system(.secondaryLabel))
+        case .disabledGlyph: ColourDefinition(.system(.tertiaryLabel), .system(.tertiaryLabel), .system(.tertiaryLabel), .system(.tertiaryLabel))
+        case .glassFill: ColourDefinition(.system(.quaternarySystemFill), .system(.quaternarySystemFill), .system(.tertiarySystemFill), .system(.tertiarySystemFill))
+        case .callStage: ColourDefinition(.hex(0x1A1D21), .hex(0x1A1D21), .hex(0x1A1D21), .hex(0x1A1D21))
+        case .callControlOn: ColourDefinition(.hex(0xFFFFFF), .hex(0xFFFFFF), .hex(0xFFFFFF), .hex(0xFFFFFF))
+        case .callControlOnGlyph: ColourDefinition(.hex(0x1A1D21), .hex(0x1A1D21), .hex(0x000000), .hex(0x000000))
+        case .callTileEdge: ColourDefinition(.white(0.18), .white(0.18), .white(0.5), .white(0.5))
+        case .monogramText: ColourDefinition(.hex(0xFFFFFF), .hex(0xFFFFFF), .hex(0xFFFFFF), .hex(0xFFFFFF))
+        case .callActive: ColourDefinition(.system(.systemGreen), .system(.systemGreen), .system(.systemGreen), .system(.systemGreen))
+        }
+    }
+}
