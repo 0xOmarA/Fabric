@@ -230,6 +230,49 @@ import Testing
         #expect(cancelled == .cancelled)
         #expect(after == .head)
     }
+
+    /// A snapshot names the live holder of an idempotency key as the write transaction does: the pending intent while it
+    /// holds the key, nobody once it is cancelled, and nobody for a key no intent was created with (EI 1.12's device
+    /// signature reads `e2ee.uploadKeys` this way).
+    @Test func snapshotNamesTheLiveHolderOfAKey() async throws {
+        // Arrange
+        let fixture = try await WorkFixture.fresh()
+        let harness = try EngineHarness(
+            owner: try await fixture.owner(), server: FakeServer(), time: ManualTimeSource().timeSource)
+        let held = newIntent(SendKind.self, SendPayload(room: try TestRooms.r(), body: "held", txnId: .generate()))
+        let unused = IdempotencyKey(kind: SendKind.id, naturalText: "nobody")
+        _ = try await harness.insert(held)
+        let control = IntentControl(kinds: harness.kinds)
+
+        // Act
+        let whileLive = try await harness.owner.holders(of: held.key)
+        let nobody = try await harness.owner.holders(of: unused)
+        _ = try await harness.owner.write { txn throws(StoreFailure) in try control.cancel(held.id, in: &txn) }
+        let afterCancel = try await harness.owner.holders(of: held.key)
+
+        // Assert
+        #expect(whileLive == KeyHolders(snapshot: held.id, transaction: held.id))
+        #expect(nobody == KeyHolders(snapshot: nil, transaction: nil))
+        #expect(afterCancel == KeyHolders(snapshot: nil, transaction: nil))
+    }
+}
+
+/// The live holder of a key as a snapshot and as a write transaction read it.
+private struct KeyHolders: Sendable, Equatable {
+    /// `IntentRecords.liveHolder(of:in:)` on a reader snapshot.
+    let snapshot: IntentID?
+    /// `IntentRecords.liveHolder(of:in:)` inside a write transaction.
+    let transaction: IntentID?
+}
+
+/// The live holder of a key, read both ways.
+extension Owner {
+    /// Who holds `key`, on a snapshot and in a write.
+    fileprivate func holders(of key: IdempotencyKey) async throws -> KeyHolders {
+        let snapshot = try await readers.read { snapshot throws(StoreFailure) in try IntentRecords.liveHolder(of: key, in: snapshot) }.value
+        let transaction = try await write { txn throws(StoreFailure) in try IntentRecords.liveHolder(of: key, in: txn) }
+        return KeyHolders(snapshot: snapshot, transaction: transaction)
+    }
 }
 
 /// The lane place of an intent, read with its header in one snapshot.
