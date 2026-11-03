@@ -497,6 +497,7 @@ FabricSystemTests.HostSoakOracleTests/steadyGrowthUnderRecurringPeaksIsGrowth | 
 FabricSystemTests.HostSoakOracleTests/tooFewSamplesForTwoWindowsHaveNoGrowth | dead-support | e15803ce | pending S-IDLE-RESIDUE
 FabricSystemTests.HostSoakSystemTests/hostIdleSoakHasNoTimeDrivenGrowth | footprint-reading | e15803ce | pending S-IDLE-RESIDUE
 FabricSystemTests.IdentityOperationSystemTests/identityResetConvergesAfterKillAtEveryStep | real-kill-loop | bc9dae19 | replaced-by FabricIntegrationTests.IdentityOperationTests/identityResetConvergesAfterCrashAtEveryStepInOneProcess
+FabricIntegrationTests.IdentityOperationTests/identityResetConvergesAfterCrashAtEveryStepInOneProcess | moved-lower | 0df8369d | replaced-by FabricRuntimeTests.IdentityResetCrashMatrixTests/resetIdentityEndsAsTheJournalSaysAfterAHaltAtEveryStepOnTheKeyServer, FabricIntegrationTests.IdentityOperationTests/identityResetConvergesOnTuwunelAfterAHaltAtStepNineOrCompensationStepTwo
 FabricSystemTests.IdentityOperationSystemTests/resetBackupKeepsOldKeyInSecretStorageUntilNewVersionHoldsEveryKey | wall-clock-wait | e15803ce | pending S-PORT-REST
 FabricSystemTests.IdleRequestsSystemTests/idleProcessesMakeOnlyLongPolls | stopwatch-budget | e15803ce | pending S-IDLE-RESIDUE
 FabricSystemTests.InRoomVerificationSystemTests/startingVerificationWithAUserSendsTheRequestIntoTheirNewChat | wall-clock-wait | e15803ce | pending S-PORT-REST
