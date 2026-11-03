@@ -10,6 +10,8 @@ import Synchronization
 /// abandoned it) fails every wait with that end, as a `FabricHost` process's closed output fails its peer's waits.
 ///
 /// A member that was abandoned writes nothing more: its later lines are dropped, as a dead process's are never read.
+/// The events among them are kept apart (`droppedEvents(named:)`), so a test can show what the dead member still tried
+/// to say, which no wait and no `events(named:)` ever sees.
 ///
 /// ```swift
 /// let lines = MemberLines(name: "app-1")
@@ -28,18 +30,24 @@ final class MemberLines: OutputSink {
     }
 
     /// Keeps `line`: an event goes to the waiters for its name, an answer is kept for its command. Dropped once the
-    /// member ended by abandonment.
+    /// member ended by abandonment; a dropped event is kept apart, for `droppedEvents(named:)` only.
     func write(line: JSONValue) {
         guard let document = try? JSONDocument.parse(line.encoded()) else {
             return
         }
         let root = document.root
         let wakes: [EventWake] = state.withLock { state in
+            let event = root[JSONKey("event")].flatMap { try? $0.string() }.flatMap { name in
+                root[JSONKey("data")].map { PeerEvent(name: name, data: $0) }
+            }
             guard state.end != .abandoned else {
+                if let event {
+                    state.dropped.append(event)
+                }
                 return []
             }
-            if let name = root[JSONKey("event")].flatMap({ try? $0.string() }), let data = root[JSONKey("data")] {
-                let event = PeerEvent(name: name, data: data)
+            if let event {
+                let name = event.name
                 let index = state.events.count
                 state.events.append(event)
                 let due = state.waiters.filter { $0.value.name == name && $0.value.from <= index }
@@ -74,6 +82,12 @@ final class MemberLines: OutputSink {
     /// Every event named `name` so far, oldest first.
     func events(named name: String) -> [PeerEvent] {
         state.withLock { state in state.events.filter { $0.name == name } }
+    }
+
+    /// Every event named `name` the member wrote after it was abandoned, oldest first: dropped, as a dead process's
+    /// output is never read, and kept only so a test can show the dead member never claimed what it must not.
+    func droppedEvents(named name: String) -> [PeerEvent] {
+        state.withLock { state in state.dropped.filter { $0.name == name } }
     }
 
     /// The first event named `name` at or after position `from` of every event the member wrote, waiting for it: it
@@ -178,6 +192,8 @@ private struct EventWake {
 private struct LinesState {
     /// Every event, in order.
     var events: [PeerEvent] = []
+    /// Every event written after the member was abandoned, in order; no wait sees them.
+    var dropped: [PeerEvent] = []
     /// Answer lines by command id.
     var answers: [Int64: JSONDocument] = [:]
     /// The last command id handed out.

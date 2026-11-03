@@ -215,9 +215,10 @@ final class RigHost: HostEndpoint {
     /// commits again; the homeserver drops its calls and never delivers an answer to it; the shared keychain and
     /// notification-center files refuse its calls; a point parked at a pause fails once let go), its lock files are
     /// released (`files.heldLocks` is 0, so another member takes `app.lock`, `agent.lock` and `owner.lock` at once),
-    /// its signals reach no one and nothing reaches it, and its later lines are dropped. A keychain read held for the
-    /// user (`awaitingUser`), the dialog of a process that is gone, answers "not available" and its lane ends. Its tasks
-    /// are still there until `bringToEnd(_:)`.
+    /// its signals reach no one and nothing reaches it, and its later lines are dropped (its events kept apart for
+    /// `lines.droppedEvents(named:)`). A keychain read held for the user (`awaitingUser`), the dialog of a process that
+    /// is gone, answers "not available" and its lane ends. Its tasks are still there, running on in the dead world,
+    /// until `bringToEnd(_:)`.
     func sever() {
         life.withLock { $0.phase = .abandoned }
         lines.end(.abandoned)

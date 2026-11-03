@@ -101,9 +101,12 @@ struct HostRigTests {
         }
     }
 
-    /// A member parked at a point in its own crash world (`lease.afterBump`, its acquisition's bump committed) and then
-    /// abandoned never owns: the abandon lets the pause go and the point fails in the dead world. The point fired once,
-    /// in that member's world only, and the next member owns the account with the generation after the dead one's bump.
+    /// A member parked at a point in its own crash world (`lease.afterBump`, its acquisition's bump committed) that dies
+    /// there never owns: its death lets the pause go and the point fails in the dead world, so the acquisition is refused
+    /// with the point's injected failure and the dead member, left to run in its dead world until it settles, only ever
+    /// says it observes, blocked by that refusal (its dropped lines; had the point proceeded, it would have held the
+    /// lease and been blocked later, building its owner). The point fired once, in that member's world only, and once
+    /// its run is brought to its end the next member owns the account with the generation after the dead one's bump.
     @Test func memberAbandonedWhileParkedAtAPointNeverOwnsAndTheNextOneDoes() async throws {
         try await HostRig.with(named: "rig-paused-abandon") { rig in
             // Arrange
@@ -116,15 +119,23 @@ struct HostRigTests {
             parked.scope.arm(CrashScopeRule(name: "lease.afterBump", match: .every, action: .pause(pause)))
             try await parked.command("start")
             let boundary = await pause.arrival()
+            let injected = ConstraintName(kind: .storeInvariant, detail: "injected failure at lease.afterBump")
+            let refused = ObservingReason.blocked(.acquisition(.store(.constraint(injected))))
 
             // Act
-            try await parked.abandon()
+            parked.sever()
+            try await parked.settle()
+            let attempted = parked.lines.droppedEvents(named: "ownership").compactMap { OwnershipEvent($0) }
+            try await parked.bringToEnd(.leave)
             let app = try await rig.launch(.app)
             let next = try await app.waitForOwning(account.key, after: owned)
 
             // Assert
             #expect(boundary.text == "lease.afterBump#1")
             #expect(parked.ownership(of: account.key).allSatisfy { $0.state != "owning" })
+            #expect(attempted.map(\.account) == [account.key])
+            #expect(attempted.map(\.state) == ["observing"])
+            #expect(attempted.map(\.reason) == [String(describing: refused)])
             #expect(parked.scope.occurrences(of: "lease.afterBump") == 1)
             #expect(app.scope.occurrences(of: "lease.afterBump") == 1)
             #expect(next == owned + 2)
