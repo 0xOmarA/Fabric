@@ -366,10 +366,7 @@ struct CredentialRefreshIntegrationTests {
     /// A poll loop through the coordinator (the sync engine's role until W6.1) keeps its position across an access
     /// token the server stops accepting: every message the other user sent arrives exactly once and in order (C48).
     /// Weaker oracle for the engine itself: the loop is the test's own; tuwunel decides the order.
-    @Test(
-        .disabled(
-            if: HarnessEnvironment.current.profileSweep.runs(.hostile),
-            "its own poll loop is the client and counts the raw timeline items, which the hostile profile duplicates and splices"))
+    @Test
     func tokenExpiryDuringSyncResumesWithoutLossOrDuplicate() async throws {
         try await SessionFixture.with(tokens: .shortLived(access: .seconds(3_600), refresh: .seconds(3_600), grace: .seconds(86_400), expiredRefresh: .softLogout)) {
             fixture in
