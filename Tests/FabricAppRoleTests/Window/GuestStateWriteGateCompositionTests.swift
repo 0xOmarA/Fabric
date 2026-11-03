@@ -45,7 +45,9 @@ struct GuestStateWriteGateCompositionTests {
         let availability = model.changeAvailability
         model.save(renamed)
         let afterSave = model.state
-        let states = afterSave == .saving(done: [], remaining: 1) ? try await open.payloads(of: SetStateKind.self, count: 1).count : 0
+        let states =
+            afterSave == .saving(done: [], remaining: 1)
+            ? try await open.payloads(of: SetStateKind.self, count: 1, orOnceEnded: { await model.settled() }).count : 0
         let kinds = try await open.scene.intentKinds(of: open.account.key)
         await open.close()
 

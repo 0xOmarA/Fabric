@@ -129,7 +129,12 @@ struct TimelineActionsTests {
 
         // Act
         try await open.session.actions.redact(target, in: open.rooms[0], reason: .stated("Spam"))
-        let queued = try await open.payloads(of: RedactKind.self, count: 1)
+        let queued = try await open.payloads(of: RedactKind.self, count: 1, orOnceEnded: {})
+        guard !queued.isEmpty else {
+            Issue.record("the removal queued no sync.redact")
+            await open.close()
+            return
+        }
         await open.scene.settle { !transport.requests(.put, under: prefix).isEmpty }
         let sent = transport.requests(.put, under: prefix).first.flatMap { try? JSONDocument.parse($0.body).root.decode(String.self, at: "reason") }
         await open.close()

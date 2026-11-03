@@ -200,7 +200,8 @@ struct WindowCommandsTests {
 
     /// Declining an invite the server refuses (the server notices room: 403 `M_CANNOT_LEAVE_SERVER_NOTICE_ROOM`, the
     /// member event read back still `invite`) keeps the invite and its bar, and a sheet says why; the refused decline no
-    /// longer holds the room's lane.
+    /// longer holds the room's lane. The wait for the sheet has no other end yet (docs/TESTING.md 2, known waits without
+    /// an end).
     @Test func refusedDeclineKeepsTheInviteAndExplains() async throws {
         // Arrange
         let invited = try RoomId("!notices:fabric.test")
@@ -261,11 +262,12 @@ struct WindowCommandsTests {
 
         // Act
         open.window.perform(.newMessage)
-        try await open.scene.waitForIntent("sync.openDM", of: open.account.key, feed: open.session.surface.feed)
+        let kinds = try await open.intentKinds(holding: "sync.openDM", orOnceEnded: { await open.commandsSettled() })
         await open.close()
 
         // Assert
         #expect(open.scene.prompts.personPrompts == 1)
+        #expect(kinds.contains("sync.openDM"))
     }
 
     /// File › Join Room shows the directory; joining a room from it queues the join on the room's lane.
@@ -281,11 +283,12 @@ struct WindowCommandsTests {
 
         // Act
         model.join(room)
-        try await open.scene.waitForIntent("sync.membership", of: open.account.key, feed: open.session.surface.feed)
+        let kinds = try await open.intentKinds(holding: "sync.membership", orOnceEnded: { await model.settled() })
         await open.close()
 
         // Assert
         #expect(open.window.statistics.formsPresented == 1)
+        #expect(kinds.contains("sync.membership"))
     }
 
     /// Room › Room Info reads the shown room's settings from the store into the inspector, and a change made in the form
@@ -302,7 +305,7 @@ struct WindowCommandsTests {
         let content = open.window.inspector.content
         let reading = await forms.currentSettings(of: open.rooms[0])
         let outcome = await forms.settings.apply(.topic("Plans for the week"), in: open.rooms[0])
-        try await open.scene.waitForIntent("sync.setState", of: open.account.key, feed: open.session.surface.feed)
+        let kinds = try await open.intentKinds(holding: "sync.setState", orOnceEnded: {})
         let collapsed = open.window.inspectorItem.isCollapsed
         await open.close()
 
@@ -310,6 +313,7 @@ struct WindowCommandsTests {
         #expect(content == .roomInfo(open.rooms[0]))
         #expect(reading == .settings(RoomSettings(name: "Room 0", topic: "", joinRule: .invite, history: .shared, encrypted: false, guests: .notAllowed)))
         #expect(outcome == .applied)
+        #expect(kinds.contains("sync.setState"))
         #expect(collapsed == false)
     }
 
@@ -530,6 +534,15 @@ struct OpenWindow {
     /// stimulus; one that follows a request the scene never answers never settles.
     func commandsSettled() async {
         await window.tasks.settled()
+    }
+
+    /// Returns once the window's command work ended: every task its commands started (`commandsSettled()`) and every
+    /// moderation the composer handed it (`moderations`, which runs them in the order they were typed). Only for a
+    /// race with the commit that answers (`recorded(_:until:orOnceEnded:)`): a command that follows a request the scene
+    /// never answers never ends.
+    func commandWorkEnded() async {
+        await commandsSettled()
+        await scene.settle { window.moderations.isIdle }
     }
 
     /// Shows `room` and runs frames until its timeline shows rows.

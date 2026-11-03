@@ -23,11 +23,13 @@ import Testing
 @Suite(.serialized, .scratchDirectory, .timeLimit(.minutes(2)))
 struct RoomFormsCompositionTests {
     /// Room Info's Invite People opens the invite form; inviting someone queues their invitation on the room's lane and
-    /// reads "invited" once the server took it, and someone already joined is answered as a member at once.
+    /// reads "invited" once the server took it, and someone already joined is answered as a member at once. The kind
+    /// deletes its succeeded row, so the one request the server got is what shows the invitation was sent.
     @Test func inviteFormQueuesTheInvitationAndKnowsMembers() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
-        open.scene.transport.answer(.post, "/_matrix/client/v3/rooms/!room0:fabric.test/invite", status: 200, body: "{}")
+        let invitePath = "/_matrix/client/v3/rooms/!room0:fabric.test/invite"
+        open.scene.transport.answer(.post, invitePath, status: 200, body: "{}")
         open.session.open(open.rooms[0], origin: .keyboard)
         open.window.perform(.roomInfo)
         await open.commandsSettled()
@@ -39,9 +41,9 @@ struct RoomFormsCompositionTests {
 
         // Act
         model.invite("@bob:fabric.test, @alice:fabric.test")
-        try await open.scene.waitForIntent("sync.membership", of: open.account.key, feed: open.session.surface.feed)
         await model.settled()
         let state = model.state
+        let invitations = open.scene.transport.requests(.post, invitePath).map(\.json)
         await open.close()
 
         // Assert
@@ -51,6 +53,7 @@ struct RoomFormsCompositionTests {
         }
         #expect(results.map(\.user) == [try UserId("@bob:fabric.test"), AppScene.alice])
         #expect(results.map(\.outcome) == [.invited, .alreadyMember])
+        #expect(invitations == [["user_id": "@bob:fabric.test"]])
     }
 
     /// Inviting someone who blocks invitations (`invite_permission.md`): the server answers 403 `M_INVITE_BLOCKED`, the
@@ -168,8 +171,13 @@ struct RoomFormsCompositionTests {
         let transport = open.scene.transport
         let path = "/_matrix/client/v3/users/@alice:fabric.test/report"
         let reporter = open.session.surface.admin.reporter
-        let offline = Task { await reporter.report(.user(AppScene.alice), reason: "Spam") }
-        await open.scene.settle { transport.count(.post, path) >= 1 }
+        let reported = TaskReturned()
+        let offline = Task {
+            let end = await reporter.report(.user(AppScene.alice), reason: "Spam")
+            reported.mark()
+            return end
+        }
+        await open.scene.settle { transport.count(.post, path) >= 1 || reported.reached }
         offline.cancel()
         let waited = await offline.value
         await open.close()
@@ -183,7 +191,9 @@ struct RoomFormsCompositionTests {
         await open.scene.settle { milestones.index(of: "firstFrame") != nil }
         await milestones.waitFor("runtimeStarted")
         let feed = try #require(relaunched.window?.session?.surface.feed)
-        let states = try await open.scene.waitForIntentStates("sync.roomAdmin", of: open.account.key, feed: feed) { $0 == [IntentState.succeeded.rawValue] }
+        let states = try await open.scene.waitForIntentStates("sync.roomAdmin", of: open.account.key, feed: feed) { states in
+            !states.contains(IntentState.pending.rawValue) && !states.contains(IntentState.awaitingObservation.rawValue)
+        }
         let body = transport.requests(.post, path).last?.json
         _ = await open.scene.quit(relaunched, run: run)
 
@@ -283,7 +293,7 @@ struct RoomFormsCompositionTests {
         let allowingRoom = await forms.currentSettings(of: guestRoom)
         let closedRoom = await forms.currentSettings(of: open.rooms[0])
         let outcome = await forms.settings.apply(.guests(.notAllowed), in: guestRoom)
-        try await open.scene.waitForIntent("sync.setState", of: open.account.key, feed: open.session.surface.feed)
+        try await open.untilEveryRecordedCommandIsImported()
         let commands = try await open.scene.read(open.account.key) { snapshot throws(StoreFailure) -> [SetStateCommand] in
             var found: [SetStateCommand] = []
             for id in try snapshot.query(SetStateIntents.all, NoBindings()).compactMap({ try? IntentID(bytes: $0) }) {

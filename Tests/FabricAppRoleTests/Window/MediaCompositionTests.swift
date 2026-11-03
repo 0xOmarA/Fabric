@@ -114,12 +114,13 @@ struct MediaCompositionTests {
 
         // Act
         composer.send()
-        try await open.scene.waitForIntent("sync.sendRoomEvent", of: open.account.key, feed: open.session.surface.feed)
+        let kinds = try await open.intentKinds(holding: "sync.sendRoomEvent", orOnceEnded: { await open.commandsSettled() })
         await open.commandsSettled()
         let staged = try Self.stagedFiles(of: open)
         await open.close()
 
         // Assert
+        #expect(kinds.contains("sync.sendRoomEvent"))
         #expect(open.window.statistics.filesSent == 1)
         #expect(composer.attachments.isEmpty)
         #expect(staged.isEmpty == false)
@@ -135,11 +136,12 @@ struct MediaCompositionTests {
 
         // Act
         open.window.pane.composer(composer, sendAsFile: String(repeating: "a long line of text\n", count: 4_000))
-        try await open.scene.waitForIntent("sync.sendRoomEvent", of: open.account.key, feed: open.session.surface.feed)
+        let kinds = try await open.intentKinds(holding: "sync.sendRoomEvent", orOnceEnded: { await open.commandsSettled() })
         await open.commandsSettled()
         await open.close()
 
         // Assert
+        #expect(kinds.contains("sync.sendRoomEvent"))
         #expect(open.window.statistics.filesSent == 1)
     }
 

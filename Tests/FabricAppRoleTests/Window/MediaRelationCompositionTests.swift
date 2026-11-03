@@ -15,7 +15,8 @@ import Testing
 /// `rich_replies.md`, `instant_messaging.md` 355 to 360, `mentions.md` 51 to 54): a file pasted in a thread's view is a
 /// thread message, one pasted while replying answers the message, the reply ends with an attachment-only send, every
 /// media message carries `filename` and `m.mentions`, and a caption is its `body`. The oracle is the send the account
-/// recorded (its outgoing item's content, as the owner sends it).
+/// recorded (its outgoing item's content, as the owner sends it), read once the room holds as many outgoing items as
+/// the test handed sends over, or once every command recorded by then was imported (`sentItems(in:room:count:)`).
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct MediaRelationCompositionTests {
@@ -33,7 +34,7 @@ struct MediaRelationCompositionTests {
         composer.send()
         await open.commandsSettled()
         let sentFiles = open.window.statistics.filesSent
-        let sent = await ThreadComposerCompositionTests.outgoing(in: open, room: room) { $0.content["msgtype"] == "m.image" }
+        let sent = try await Self.sentItems(in: open, room: room, count: 1).first { $0.content["msgtype"] == "m.image" }
         await open.close()
 
         // Assert
@@ -60,7 +61,7 @@ struct MediaRelationCompositionTests {
         composer.send()
         await open.commandsSettled()
         let sentFiles = open.window.statistics.filesSent
-        let sent = await ThreadComposerCompositionTests.outgoing(in: open, room: room) { $0.content["msgtype"] == "m.image" }
+        let sent = try await Self.sentItems(in: open, room: room, count: 1).first { $0.content["msgtype"] == "m.image" }
         await open.close()
 
         // Assert
@@ -101,7 +102,7 @@ struct MediaRelationCompositionTests {
 
         // Act
         let outcome = await open.session.mediaSends.send(.bytes(MediaCompositionTests.png, name: "dot.png"), in: room, placement: .main, caption: .none)
-        let sent = await ThreadComposerCompositionTests.outgoing(in: open, room: room) { $0.content["msgtype"] == "m.image" }
+        let sent = try await Self.sentItems(in: open, room: room, count: 1).first { $0.content["msgtype"] == "m.image" }
         await open.close()
 
         // Assert
@@ -124,16 +125,19 @@ struct MediaRelationCompositionTests {
         let plain = RichDocument(blocks: [.paragraph([.text("just a dot")])])
 
         // Act
-        _ = await open.session.mediaSends.send(
+        let richOutcome = await open.session.mediaSends.send(
             .bytes(MediaCompositionTests.png, name: "look.png"), in: room, placement: .main,
             caption: .text(OutgoingText(draft: formatted, names: NoMentionNames())))
-        _ = await open.session.mediaSends.send(
+        let simpleOutcome = await open.session.mediaSends.send(
             .bytes(MediaCompositionTests.png, name: "plain.png"), in: room, placement: .main, caption: .text(OutgoingText(draft: plain, names: NoMentionNames())))
-        let rich = await ThreadComposerCompositionTests.outgoing(in: open, room: room) { $0.content["filename"] == "look.png" }
-        let simple = await ThreadComposerCompositionTests.outgoing(in: open, room: room) { $0.content["filename"] == "plain.png" }
+        let items = try await Self.sentItems(in: open, room: room, count: 2)
+        let rich = items.first { $0.content["filename"] == "look.png" }
+        let simple = items.first { $0.content["filename"] == "plain.png" }
         await open.close()
 
         // Assert
+        #expect(richOutcome == .sent)
+        #expect(simpleOutcome == .sent)
         #expect(rich?.content["body"] == "look Alice me")
         #expect(rich?.content["format"] == "org.matrix.custom.html")
         guard case .string(let html)? = rich?.content["formatted_body"] else {
@@ -145,5 +149,14 @@ struct MediaRelationCompositionTests {
         #expect(simple?.content["body"] == "just a dot")
         #expect(simple?.content["formatted_body"] == nil)
         #expect(simple?.content["filename"] == "plain.png")
+    }
+
+    /// The outgoing items of `room` once there are at least `count` of them, read now and at every commit of the
+    /// window's feed, or as the store holds them once every command recorded so far was imported: call it once the
+    /// sends were handed over (their call returned, or the window's commands settled), so a send that recorded nothing
+    /// or was imported without its item ends the wait with fewer instead of leaving it waiting.
+    static func sentItems(in open: OpenWindow, room: RoomId, count: Int) async throws -> [OutgoingItem] {
+        let echoes = open.session.surface.echoes
+        return try await open.recorded({ try await echoes.echoes(in: room) }, until: { $0.count >= count }, orOnceEnded: {})
     }
 }

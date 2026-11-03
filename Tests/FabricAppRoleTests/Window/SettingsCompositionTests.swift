@@ -26,17 +26,19 @@ import Testing
 @Suite(.serialized, .scratchDirectory, .timeLimit(.minutes(2)))
 struct SettingsCompositionTests {
     /// No pane of an account's Settings says that it is not available: every pane shows its form (the notification pane
-    /// once the account's facts were read).
+    /// once the account's facts were read, as `notificationsRead(_:)` waits for them).
     @Test func everySettingsPaneShowsItsFormForTheShownAccount() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
+        await open.waitUntilOwned()
 
         // Act
         open.window.openSettings(.notifications)
         let panes = try #require(open.window.settings?.panes)
         let controllers = SettingsPane.allCases.map { panes.controller(for: $0) }
         let slot = try #require(controllers[SettingsPane.allCases.firstIndex(of: .notifications) ?? 0] as? PaneSlotController)
-        await open.scene.settle { slot.form != nil }
+        let settings = open.session.settings
+        await open.scene.settle { Self.notificationsRead(settings.notifications) }
         await open.close()
 
         // Assert
@@ -73,18 +75,19 @@ struct SettingsCompositionTests {
     @Test func turningCallNotificationsOffRecordsThePushRuleEdit() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
+        await open.waitUntilOwned()
         open.window.openSettings(.notifications)
         let settings = open.session.settings
-        await open.scene.settle { if case .ready = settings.notifications { true } else { false } }
+        await open.scene.settle { Self.notificationsRead(settings.notifications) }
         guard case .ready(let model) = settings.notifications else {
-            Issue.record("the notification pane did not load")
+            Issue.record("the notification pane did not load: \(settings.notifications)")
+            await open.close()
             return
         }
 
         // Act
         model.apply(.rule(.calls(.off)))
-        try await open.scene.waitForIntent("sync.sharedDocumentEdit", of: open.account.key, feed: open.session.surface.feed)
-        let kinds = try await open.scene.intentKinds(of: open.account.key)
+        let kinds = try await open.intentKinds(holding: "sync.sharedDocumentEdit", orOnceEnded: { await model.settled() })
         await open.close()
 
         // Assert
@@ -327,6 +330,16 @@ struct SettingsCompositionTests {
         #""response_modes_supported":["query","fragment"],"code_challenge_methods_supported":["S256"],"#,
         #""account_management_uri":"https://offline.invalid/manage","account_management_actions_supported":["org.matrix.devices_list"]}"#,
     ].joined()
+
+    /// Whether the notification pane has read the account's facts: ready, or unreadable. A test opens the pane once this
+    /// process owns the account (`waitUntilOwned()`), whose custody check published the store's sealing key, so the
+    /// pane's first read fails only on the store itself and an unreadable pane is an end, not a wait for the key.
+    static func notificationsRead(_ pane: NotificationsPane) -> Bool {
+        switch pane {
+        case .ready, .unreadable: true
+        case .notStarted, .loading: false
+        }
+    }
 
     /// The server's interactive-authentication challenge for the password stage.
     static let passwordChallenge = #"{"flows":[{"stages":["m.login.password"]}],"params":{},"session":"uia-session"}"#

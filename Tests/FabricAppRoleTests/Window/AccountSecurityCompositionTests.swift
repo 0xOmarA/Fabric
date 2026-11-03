@@ -258,8 +258,14 @@ struct AccountSecurityCompositionTests {
         let old = try DeviceId("OLDLAPTOP")
         let headRun = Task { await parts.operations.run(DeleteDevicesOperation(devices: [old]), responder: head) }
         await head.asked()
-        let departure = Task { await security.signOutEverywhere(consent: consent) }
-        await open.scene.settle { security.departure == .running(.queued) }
+        let departureEnd = TaskReturned()
+        let departure = Task {
+            let outcome = await security.signOutEverywhere(consent: consent)
+            departureEnd.mark()
+            return outcome
+        }
+        await open.scene.settle { departureEnd.reached || ![.idle, .running(.notWritten)].contains(security.departure) }
+        let progress = security.departure
 
         // Act
         let cancelled = await security.cancelDeparture()
@@ -271,6 +277,7 @@ struct AccountSecurityCompositionTests {
         await open.close()
 
         // Assert
+        #expect(progress == .running(.queued))
         #expect(cancelled == .removed)
         #expect(outcome == .departed(.stayed(.ended(.cancelled))))
         #expect(headEnd == .ended(.cancelled))
@@ -290,8 +297,14 @@ struct AccountSecurityCompositionTests {
         let settings = open.session.settings
         let security = settings.accountSecurity
         let consent = DestructiveConsent(confirming: .account(open.session.surface.key))
-        let departure = Task { await security.deactivate(erasure: .keepContent, consent: consent) }
-        await open.scene.settle { if case .asking = settings.stages.state { true } else { false } }
+        let departureEnd = TaskReturned()
+        let departure = Task {
+            let outcome = await security.deactivate(erasure: .keepContent, consent: consent)
+            departureEnd.mark()
+            return outcome
+        }
+        await open.scene.settle { departureEnd.reached || settings.stages.state != .idle }
+        let asked = if case .asking = settings.stages.state { true } else { false }
         let progress = security.departure
 
         // Act
@@ -303,6 +316,7 @@ struct AccountSecurityCompositionTests {
         await open.close()
 
         // Assert
+        #expect(asked)
         #expect(progress == .running(.awaitingUser))
         #expect(cancelled == .removed)
         #expect(outcome == .departed(.stayed(.ended(.cancelled))))
@@ -411,5 +425,18 @@ extension SessionsListing {
             return []
         }
         return sessions.map { $0.name?.revealForDisplay() ?? $0.id.rawValue }
+    }
+}
+
+/// Whether a task the test started has returned, read without awaiting it, so a wait for what the task does first also
+/// ends when the task returns without doing it.
+@MainActor
+final class TaskReturned {
+    /// Whether it returned.
+    private(set) var reached = false
+
+    /// Marks it returned.
+    func mark() {
+        reached = true
     }
 }
