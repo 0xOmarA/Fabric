@@ -23,6 +23,9 @@ Sources/FabricTestHarness/Proxy/ProxyHost.swift
 # FabricTestHarness: the nio peer host of a test process; its launch runs in a task of the launcher, not of the first
 # caller, so a cancelled first caller does not fail the peers that wait for the same launch (ES 1.13.2).
 Sources/FabricTestHarness/Peers/PeerHost.swift
+# FabricTestHarness: the seeded pagination-history server of a test process; its start runs in a task of its own, not
+# of the first contract test that asks, so a cancelled first caller does not fail the others (run-17 I-PAGINATION-REPAIR).
+Sources/FabricTestHarness/Seeded/PaginationHistory.swift
 # FabricCore: Activity.root, the tracked wrapper every task root of the process starts through; it counts the task for
 # the test clock's quiescence (BB 3.7, CR-W13-19).
 Sources/FabricCore/Time/ActivityRoot.swift

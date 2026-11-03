@@ -4,10 +4,11 @@ import FabricStore
 import FabricSync
 import FabricTestScratchTesting
 import FabricTestTime
+import Foundation
 import Testing
 
 /// The fetch-by-ID loader and focused views against a scripted homeserver (DC 7.5, 8.8). The scripted server is
-/// a weaker oracle; `FetchIntegrationTests` runs the same loads against tuwunel through the fault proxy.
+/// a weaker oracle; `PaginationContractTests` loads reply targets and unknown IDs from tuwunel through the fault proxy.
 @Suite(.serialized, .scratchDirectory)
 struct EventLoaderTests {
     /// Three loads of one ID while its request is held share that request: the first leads it, the two that arrive
@@ -55,6 +56,59 @@ struct EventLoaderTests {
         #expect(notFound == .notFound)
         #expect(remembered == .notFound)
         #expect(requests.count == 2)
+    }
+
+    /// Law 13 (DC 8.8), a cold start: five loads of each of ten events the store lacks and of three the server does
+    /// not know, all made while the server holds the room's first two `/event` requests: those two are all that is out
+    /// (two per room at once), the other loads wait for a slot or join the flight of their ID, and once the two are
+    /// answered every ID is asked for exactly once, thirteen requests in all; the ten answer stored and unplaced, the
+    /// three not found. A loader built afresh over the same store, as a relaunched owner builds it, answers all
+    /// thirteen from the store without a request: the events are stored, the not-found answers remembered there.
+    @Test func coldStartLoadsShareOneRequestPerIdAndARelaunchedLoaderAsksNothing() async throws {
+        // Arrange
+        let fixture = try await PaginationFixture.make(try ServerRoom(tag: "cs", head: 21))
+        try await fixture.createRoom()
+        let settlement = FetchedEventSettlement(account: PaginationFixture.me, payloads: NoStoredPayloads())
+        let loader = EventLoader(
+            sender: fixture.server, account: fixture.schema.store.account, readers: fixture.readers, writer: fixture.writer,
+            settlement: settlement, time: fixture.time)
+        let room = fixture.room.room
+        let targets = try (0..<10).map { try fixture.room.eventID($0 + 5) }
+        let unknown = try (0..<3).map { try EventId("$csunknown\($0)") }
+        let ids = targets + unknown
+        await fixture.server.hold(.event, count: 2)
+
+        // Act
+        let loads = ids.flatMap { id in
+            (0..<5).map { copy in fixture.clock.activity.root("load.\(id.rawValue).\(copy)") { await loader.load(id, in: room, trace: .random()) } }
+        }
+        await fixture.server.awaitHeld(.event, count: 2)
+        await fixture.clock.settle()
+        let outWhileHeld = await fixture.server.requests(.event).count
+        await fixture.server.release(.event)
+        var results: [EventLoad] = []
+        for load in loads {
+            results.append(await load.value)
+        }
+        let requests = await fixture.server.requests(.event).map(\.target)
+        let relaunched = EventLoader(
+            sender: fixture.server, account: fixture.schema.store.account, readers: fixture.readers, writer: fixture.writer,
+            settlement: settlement, time: fixture.time)
+        var again: [EventLoad] = []
+        for id in ids {
+            again.append(await relaunched.load(id, in: room, trace: .random()))
+        }
+        let requestsAfterTheRelaunch = await fixture.server.requests(.event).count
+
+        // Assert
+        #expect(outWhileHeld == 2)
+        #expect(requests.count == ids.count)
+        #expect(Set(requests.compactMap { $0.removingPercentEncoding?.split(separator: "/").last.map(String.init) }) == Set(ids.map(\.rawValue)))
+        #expect(results.prefix(50).allSatisfy { if case .stored(let loaded) = $0 { loaded.placement == .unplaced } else { false } })
+        #expect(Array(results.suffix(15)) == Array(repeating: .notFound, count: 15))
+        #expect(requestsAfterTheRelaunch == ids.count)
+        #expect(again.prefix(10).allSatisfy { if case .stored(let loaded) = $0 { loaded.placement == .unplaced } else { false } })
+        #expect(Array(again.suffix(3)) == [.notFound, .notFound, .notFound])
     }
 
     /// DC 7.5: a permalink to an event the store lacks becomes an island around it, bounded by gaps; opening it
