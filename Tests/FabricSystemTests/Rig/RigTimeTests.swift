@@ -268,6 +268,26 @@ struct RigTimeTests {
         }
     }
 
+    /// Work after the last settle with nothing after it (no stimulus, settle or advance) is found by the rig's teardown
+    /// on its own: the body returns with no violation recorded, and `HostRig.with` fails with that work.
+    @Test(arguments: StrayWork.allCases)
+    func strayWorkAfterTheLastSettleFailsTheTeardown(_ work: StrayWork) async throws {
+        let expected = work.violation(member: "agent-1")
+        await #expect(throws: RigFailure.activityAfterSettle([expected])) {
+            try await HostRig.with(named: "rig-time-teardown") { rig in
+                // Arrange
+                let agent = try await rig.launch(.agent)
+                try await rig.time.settle()
+
+                // Act
+                await work.run(in: rig, member: agent)
+
+                // Assert
+                #expect(rig.time.violations.isEmpty)
+            }
+        }
+    }
+
     /// The same work after a stimulus the test declares (`stimulus()`, for a call the rig does not see) is no
     /// violation: the next settle returns and the rig ends clean.
     @Test(arguments: StrayWork.allCases)
@@ -287,9 +307,10 @@ struct RigTimeTests {
         }
     }
 
-    /// Every stimulus the rig sees without a declaration (a member's control line, a signal the test injects, and the
-    /// server's: the test's answer, failure, standing answer or update, a peer's request) ends the self-check's watch:
-    /// work after it is no violation, the next settle returns and the rig ends clean.
+    /// Every stimulus the rig sees without a declaration (a launch, a member's control line, its quit, its `SIGTERM`, its
+    /// severing, a signal the test injects, and the server's: the test's answer, failure, standing answer or update, a
+    /// peer's request) ends the self-check's watch: work after it is no violation, the next settle returns and the rig
+    /// ends clean.
     @Test(arguments: RigStimulus.allCases)
     func workAfterAStimulusTheRigSeesIsNoViolation(_ stimulus: RigStimulus) async throws {
         try await HostRig.with(named: "rig-time-seen") { rig in
@@ -399,13 +420,13 @@ struct RigTimeTests {
     }
 
     /// A member launched after the rig's machine ran and slept starts its clocks at the machine's elapsed time
-    /// (`--clock-epoch`), so its receipts and those of a member launched at the start read one machine clock; the first
-    /// member's epoch is the machine's start.
+    /// (`--clock-epoch`), its fraction of a second included, so its receipts and those of a member launched at the start
+    /// read one machine clock; the first member's epoch is the machine's start.
     @Test func aMemberLaunchedLaterStartsItsClocksAtTheRigMachinesElapsedTime() async throws {
         try await HostRig.with(named: "rig-time-epoch") { rig in
             // Arrange
             let app = try await rig.launch(.app)
-            try await rig.time.advance(by: .seconds(30))
+            try await rig.time.advance(by: .milliseconds(30_250))
             try await rig.time.sleepMachine(for: .seconds(15))
 
             // Act
@@ -414,9 +435,9 @@ struct RigTimeTests {
             // Assert
             let appClock = try #require(MachineReading(app))
             let agentClock = try #require(MachineReading(agent))
-            #expect(rig.time.machineElapsed == .seconds(45))
+            #expect(rig.time.machineElapsed == .milliseconds(45_250))
             #expect(appClock.epochNanoseconds == 0)
-            #expect(agentClock.epochNanoseconds == 45_000_000_000)
+            #expect(agentClock.epochNanoseconds == 45_250_000_000)
             #expect(appClock.machineNanoseconds == agentClock.machineNanoseconds)
         }
     }
@@ -453,8 +474,16 @@ struct RigTimeTests {
 
 /// A stimulus a test gives a rig that the rig sees without a declaration.
 enum RigStimulus: String, Sendable, CaseIterable, CustomTestStringConvertible {
+    /// The app launched while the member owns its account, so the member yields it to the app.
+    case launch
     /// A control line to the member (`status`).
     case controlLine
+    /// The member asked to quit, given until its run ended.
+    case quit
+    /// The rig's `SIGTERM` to the member, given until its run ended.
+    case signalTerminate
+    /// The member severed, as a process that died: its tasks run on in its dead world.
+    case sever
     /// A signal the test injects to the member (`accountsChanged`).
     case injectedSignal
     /// The test answers the member's parked long poll empty.
@@ -471,8 +500,17 @@ enum RigStimulus: String, Sendable, CaseIterable, CustomTestStringConvertible {
     /// Gives it in `rig` to `member`.
     func give(in rig: HostRig, to member: RigHost) async throws {
         switch self {
+        case .launch:
+            _ = try await rig.launch(.app)
         case .controlLine:
             try await member.command("status")
+        case .quit:
+            try await member.quit()
+        case .signalTerminate:
+            member.signalTerminate()
+            _ = await member.runEnd()
+        case .sever:
+            member.sever()
         case .injectedSignal:
             rig.signals.inject(.accountsChanged, to: member.identity.pid)
         case .testAnswer:
