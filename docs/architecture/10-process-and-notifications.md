@@ -3346,23 +3346,65 @@ Optional Xcode layer (Xcode is installed; the core suites stay runnable with
 ```
 FabricHost --host-role=app|agent --root <dir> --build-id <hex> --presenter record
            --notification-center <file> --presenter-authorization authorized|denied|alertsOff|notDetermined
-           --response-routing ui|headless --timing production|accelerated
-           --health-thresholds production|fast --homeserver <url>
+           --response-routing ui|headless --clock manual|system --clock-epoch <nanoseconds>
+           --signals relay|platform --homeserver <url>
            --ignore-yields true|false --machine-slept <milliseconds>
 ```
+
+`--clock manual` puts every clock of the host on one `ManualTimeSource`
+(backbone 3.7, docs/TESTING.md 2): the coordinator's request deadlines, the
+custodian, the idle source, the receipts, every commit context, the receipt
+gate, the reconciler, the role lock's retries and the agent's stop bound move
+only when a control line advances them, and the coordinator's real-time
+backstops are off, so a request a server holds ends only when an advance
+reaches its deadline. Receipts are stamped with `MachineClock.manual` from
+`--clock-epoch` (the machine clock's reading at the source's start, 0 unless
+given) plus the continuous clock's offset, so the hosts of one test, which share
+the epoch, compare receipts as processes of one machine do (CR-W13-37).
+`--clock system` (the default) is the system clocks, which nothing moves: the
+one real-time smoke test per role; it refuses `--clock-epoch`,
+`--machine-slept`, `advanceClock`, `clock` and `settle`. Every task of the host
+but the control reader and the `SIGTERM` wait is a tracked task, so the host's
+quiescence covers the runtime, the reporter, the receipt gate, the standing and
+the relay. `--signals relay` writes each signal the host posts as an event
+`{"event": "signal", "data": {"signal": code, "account": key}}` and takes the
+other hosts' signals as `signal` lines, which the harness carries between the
+hosts of a root, so a signal reaches a host when the test's timeline delivers it;
+`--signals platform` (the default) is `DistributedNotificationCenter`, for the
+one test of the real channel. `--health-thresholds` and `--timing` are gone: the
+thresholds are constants that an advance reaches (CR-W13-87).
 
 Control lines on stdin (JSON): `attention` (a full `AttentionFacts` value whose
 instants are offsets from the host's clock; that clock also stamps the
 coordinator's receipts, every commit context and the receipt gate's readings,
 so `advanceClock` with `asleep` opens an observation window over 120 s without
-a real outage, while request deadlines stay on the system clock because the
-server is real, backbone 3.7, CR-W6-4; the answer numbers the publication,
+a real outage, backbone 3.7, CR-W6-4; the answer numbers the publication,
 `{"publication": n}`, which the gate's `gate` event names once it has judged
 those facts, CR-W11-16), `idle` (system input idle in
-seconds, or `growWithClock`), `advanceClock` (test time source), `sleep`,
+seconds, or `growWithClock`), `advanceClock` (`milliseconds`, `asleep`: moves
+the manual clocks, waking each due sleeper in deadline order, and answers once
+the host is settled with the reading below; every event the advance caused is
+written before the answer), `clock` (the reading, moving nothing), `settle`
+(answers once the host is settled after an outside stimulus; with
+`untilExchanges: n`, once the coordinator also has exactly `n` exchanges on the
+wire, so a response a real server delivered in between is consumed before any
+clock moves, and refused when the host is settled with fewer), `signal` (a
+relayed signal: `signal`, `account`), `census` (the host's `ResourceCensus`:
+every count by measure, every meter's peak), `sleep`,
 `wake`, `displaysAsleep`, `displaysAwake`, `lock`, `unlock`, `quit`,
 `crashAt`, `setAuthorization`, `dismiss` (an identifier), `respond` (a typed
 `NotificationResponse`, delivered to the host the routing flag names), `status`.
+A host is settled when no tracked task is busy and every external wait it is
+parked at is a request on the wire (`Activity.quiescent(waitingOnlyOn:)`): a
+local external wait (a Keychain lane, a child process) answers on its own and
+would make the host busy after it had answered. The reading of `advanceClock`,
+`clock` and `settle` is `{"continuous", "suspending"}` in milliseconds,
+`nextDeadline` (the awake advance, rounded up to a millisecond, that wakes the
+first sleeper, or `null`) with `nextDeadlineClock`, `sleepers`, `running` (the
+busy tracked tasks) and `exchangesInFlight`; every answer, refusals included,
+states `exchangesInFlight`, which a timeline sums across hosts. Events carry
+`at`, real milliseconds since the host started (a `Stopwatch` reading), for the
+transcript only.
 Each line runs in its own child task of a discarding task group, so a slow line
 never holds back the next and an answered line leaves nothing behind in the
 host: a plain task group keeps every ended child until it is awaited, about
@@ -3394,7 +3436,7 @@ while it runs:
 | `reconciler` (`account`; *owner*) | nothing a user does: whether the owner's reconciler has nothing to do until a new trigger (`ReconcilerSettlement`): `settled` with `timedPassInMilliseconds`, the awake time to its timed pass (the safety pass or a waiting row's staleness), when its loop waits for a signal, no pass runs, no trigger arrived since the last pass read the signal and the change feed holds no ledger commit for it; `working` otherwise. A test that changes what the next pass would do (PN-S4's `midLastPass` gives the permission back so only the yield's last pass adds) waits for `settled` with the timed pass beyond its next clock jump, since the end of one pass does not show that a trigger landing during it scheduled no other (CR-W13-9) |
 | `logCanary` (`text`) | nothing a user does: one `debug` entry with the text as `.private` data, the control canary of backbone 7.6's secrets audit (BB-A17), which the audit must find to show its run persisted debug entries and private data (BB CR-W13-3) |
 | `--ignore-yields true\|false` | an owner whose loop never handles `yieldRequested`: the host drops those signals, and its owner never yields at its own boundaries either (the `app.lock` check at every commit and before every sync request, backbone 3.3's stand-in for a lost signal; `RuntimeEnvironment.boundaryYield` `never`, CR-W9-11), so only the requester's escalation ends its ownership however much the owner still commits (1.3.3; PN-S34) |
-| `--machine-slept <milliseconds>` | a machine that slept that long before this host started: its continuous clock starts that far ahead, as a night moves the continuous clock of every process, so a host launched after a simulated night sees a window from the receipt the previous owner stored (DC 6.3 step 4) that spans the night (CR-W13-4; PN-S43, PN-S55) |
+| `--machine-slept <milliseconds>` (`--clock manual`) | a machine that slept that long before this host started: its continuous clock starts that far ahead, as a night moves the continuous clock of every process, so a host launched after a simulated night sees a window from the receipt the previous owner stored (DC 6.3 step 4) that spans the night (CR-W13-4; PN-S43, PN-S55) |
 | `footprint` | the host's own physical footprint (`phys_footprint` and its lifetime maximum from `proc_pid_rusage` on its own pid, read in the host's BB 1.6 island `OwnFootprintIsland.swift`; the kernel moves the lifetime maximum after the footprint it tracks, so one reading can show the current figure above it by a page or a few hundred KB, and the host answers as the maximum the largest of the kernel's mark and every footprint it has read (`FootprintHighWater`), never below `bytes` and never falling between two answers; the app's `AppFootprint` and the test harness's `ProcessFootprint` fold the same way, CR-W13-6), and `heapInUse`, the bytes in use in every malloc zone (`malloc_zone_statistics`, `OwnHeap` in the same island), which follows what the host still references where the footprint absorbs growth in the allocator's free space (CR-W13-14), which PN-S28's 10,000-event `system` variant and PN-S28c sample instead of inspecting the host from outside (CR-W11-13, CR-W11-15; PN-S28's long `gui` run measures the bundled agent, not a host) |
 | `leases` (W11.1) | the runtime's lease census (`LeaseCensus`): every watched lease's generation, whether it ended, and the names of its owner components still allocated, held through weak references; PN-S28 checks after each handover that nothing of the previous lease is left (MP14). The same census logs a fault at each safety pass for a lease that ended before the previous pass and still has a live component, which is how the bundled agent's run of PN-S28 sees it |
 
@@ -3406,7 +3448,8 @@ re-read on `agentStatusChanged` or `accountsChanged` finds it on; switched off
 while its runtime runs, it quits, as the agent whose job the app unregisters
 ends (F-PN4). Like the agent role on launchd's `SIGTERM` (1.2.4, backbone 3.3),
 an agent host that receives `SIGTERM` or is switched off ends at most 5 s
-after it began to quit, even when a lease has not ended by then (an account
+of its continuous clock after it began to quit (on a manual clock, once an
+advance reaches it), even when a lease has not ended by then (an account
 standing by on `app.lock` waits in a lock call only the app's quit ends); its
 `exited` event then carries `bounded: true`. The app host confirms a lock holder
 before escalating with `HostHolderProbe`, the host's `RunningProcessProbe`: from
