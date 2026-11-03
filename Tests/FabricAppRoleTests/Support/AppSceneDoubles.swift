@@ -101,7 +101,12 @@ final class MemoryKeychain: KeychainBackend {
 /// requests are all held is at rest and a wait whose condition does not hold fails there. An answer scripted later
 /// answers the held requests it applies to, oldest first, as a server answers a request it held. A standing answer is
 /// served to every request of its path, as a server that answers at once does (a standing `/sync` answer that names the
-/// position the poll came from is a poll with nothing new, which sync's non-advancing guard spaces on the clock).
+/// position the poll came from and carries nothing else is a poll with nothing new, which sync's non-advancing guard
+/// spaces on the clock), except a poll from the position a standing answer with data leads to: that answer is the
+/// batch the client already has, so the wire holds the poll, as a server holds a long poll with nothing new, until a
+/// later script answers it. A standing answer with data is therefore served once per position, never in a loop the
+/// client cannot leave (sync applying the same batch again and again, busy without a tracked wait, so the scene never
+/// rests and a wait lasts as long as the machine takes to find a gap between two batches).
 ///
 /// An answer is handed to the process on the wire's own serial queue after `start` returns, in the order the wire
 /// decided the answers; until then it counts as in flight (`answersInFlight`), and the scene is not at rest.
@@ -233,7 +238,7 @@ final class HeldTransport: HTTPTransport {
         let seen = SeenRequest(query: query, authorization: request.authorization, body: body)
         let key = "\(request.method) \(path)"
         started.withLock { $0.append(StartedRequest(method: request.method, url: request.url.absoluteString, path: path, seen: seen)) }
-        let waiting = HeldRequest(key: key, observer: observer)
+        let waiting = HeldRequest(key: key, since: query.first { $0.name == "since" }?.value, observer: observer)
         let start = state.withLock { $0.start(waiting) }
         arrived.notify()
         deliver(start.deliveries)
@@ -381,6 +386,18 @@ private struct ScriptedAnswer: Sendable {
         self.status = status
         self.body = body
     }
+
+    /// Whether this answer repeats, to a poll from `since`, data the client already has: its body's `next_batch` is that
+    /// position and it carries more than the position, so it is the batch that led there, which a server never sends
+    /// again and would hold the poll instead. A poll without `since` (the first), an answer without `next_batch` (an
+    /// error, any other endpoint) and an empty poll's answer (only `next_batch`, which sync's non-advancing guard spaces
+    /// on the clock) never repeat.
+    func repeatsData(to since: String?) -> Bool {
+        guard let since, let value = try? JSONDocument.parse(body).root.value(), case .object(let object) = value else {
+            return false
+        }
+        return object["next_batch"] == .string(since) && object.keys.contains { $0 != "next_batch" }
+    }
 }
 
 /// The scripts of a held wire: what it answers, once or always, and which answers it loses.
@@ -429,7 +446,10 @@ private struct WireScripts {
             return answer
         }
         let byPrefix = prefixed.filter { request.key.hasPrefix($0.key) }.max { $0.key.count < $1.key.count }?.value
-        return standing[request.key] ?? byPrefix
+        guard let standing = standing[request.key] ?? byPrefix, !standing.repeatsData(to: request.since) else {
+            return nil
+        }
+        return standing
     }
 }
 
@@ -510,6 +530,8 @@ private struct Delivery {
 private struct HeldRequest {
     /// Its method and path.
     let key: String
+    /// Its `since` query item: the stream position a `/sync` poll came from; none for any other request.
+    let since: String?
     /// Its exchange's observer.
     let observer: any TransportObserver
 }

@@ -149,6 +149,63 @@ struct AppSceneRestTests {
         #expect(transport.heldCount == 0)
     }
 
+    /// A standing `/sync` answer with data is the batch that leads to its `next_batch`: a poll from an earlier position
+    /// gets it, a poll from that position is held, as a server holds a long poll with nothing new, and a later answer
+    /// with newer data answers the held poll. A wire that served the same batch again would keep sync applying it in a
+    /// loop that never parks, so the scene would not rest.
+    @Test func standingSyncAnswerWithDataIsHeldForAPollFromItsOwnPosition() async throws {
+        // Arrange
+        let wake = WakeSignal()
+        let transport = HeldTransport(wake: wake, waiter: SceneWaiter())
+        let earlier = RecordedExchange(wake: wake)
+        let fromItsOwn = RecordedExchange(wake: wake)
+        transport.answer(.get, Self.syncPath, status: 200, body: Self.batch(next: "s2"))
+        _ = transport.start(Self.request("\(Self.syncPath)?since=s1"), observer: earlier)
+        await earlier.untilFinished()
+
+        // Act
+        _ = transport.start(Self.request("\(Self.syncPath)?since=s2"), observer: fromItsOwn)
+        let heldFromItsOwn = transport.heldCount
+        let finishedFromItsOwn = fromItsOwn.completions
+        transport.answer(.get, Self.syncPath, status: 200, body: Self.batch(next: "s3"))
+        await fromItsOwn.untilFinished()
+
+        // Assert
+        #expect(earlier.completions == ["response"])
+        #expect(heldFromItsOwn == 1)
+        #expect(finishedFromItsOwn.isEmpty)
+        #expect(fromItsOwn.completions == ["response"])
+        #expect(transport.heldCount == 0)
+    }
+
+    /// A standing `/sync` answer that carries only the position the poll came from is a poll with nothing new, which
+    /// sync's non-advancing guard spaces on the clock: the wire answers it, holding nothing (a poll it held would end
+    /// failed as not connected when the test takes the network away).
+    @Test func standingEmptySyncAnswerIsServedToAPollFromItsOwnPosition() async throws {
+        // Arrange
+        let wake = WakeSignal()
+        let transport = HeldTransport(wake: wake, waiter: SceneWaiter())
+        let poll = RecordedExchange(wake: wake)
+        transport.answer(.get, Self.syncPath, status: 200, body: #"{"next_batch":"s1"}"#)
+
+        // Act
+        _ = transport.start(Self.request("\(Self.syncPath)?since=s1"), observer: poll)
+        let failedAsHeld = transport.failHeld()
+        await poll.untilFinished()
+
+        // Assert
+        #expect(failedAsHeld == 0)
+        #expect(poll.completions == ["response"])
+    }
+
+    /// The client API's `/sync` path.
+    static let syncPath = "/_matrix/client/v3/sync"
+
+    /// A `/sync` answer leading to `next` with one joined room's message.
+    static func batch(next: String) -> String {
+        #"{"next_batch":"\#(next)","rooms":{"join":{"!room:fabric.test":{"timeline":{"events":[{"event_id":"$\#(next):fabric.test","type":"m.room.message","sender":"@alice:fabric.test","origin_server_ts":1700000000000,"content":{"msgtype":"m.text","body":"hi"}}]}}}}}"#
+    }
+
     /// A `GET` of the scene's homeserver to `path` (with its query, if any), with no credential.
     static func request(_ path: String) -> TransportRequest {
         TransportRequest(
