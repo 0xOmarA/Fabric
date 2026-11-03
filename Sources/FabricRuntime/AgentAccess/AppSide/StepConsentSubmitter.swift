@@ -68,7 +68,7 @@ package struct StepConsentSubmitter: Sendable {
         } catch {
             throw .storage
         }
-        guard body.submitter == .app else {
+        guard case .submit(let submission) = body.action, submission.submitter == .app else {
             return .answerRecorded
         }
         let checked = AllowCheckedStep(client: opened.row.client, account: account, body: body)
@@ -76,16 +76,16 @@ package struct StepConsentSubmitter: Sendable {
         if case .withdraw(let reason) = await StepAllowCheck.verdict(for: checked, state: state, grants: grants) {
             return .withdrawn(reason)
         }
-        guard let subject = consents.subject(for: body.command, on: account) else {
-            throw .noConsentRule(body.command.kind)
+        guard let subject = consents.subject(for: submission.command, on: account) else {
+            throw .noConsentRule(submission.command.kind)
         }
         let consent = DestructiveConsent(confirming: subject)
         do {
-            _ = try await inbox.submit(body.command.command, consent: consent, on: account)
+            _ = try await inbox.submit(submission.command.command, consent: consent, on: account)
         } catch {
             throw .submission(error)
         }
-        return .submitted(body.command.id)
+        return .submitted(submission.command.id)
     }
 }
 

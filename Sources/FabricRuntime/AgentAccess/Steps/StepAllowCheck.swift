@@ -60,7 +60,7 @@ package struct AllowCheckedStep: Sendable, Hashable {
 
     /// The checked parts of a step whose body is `body`, made by `client` on `account`.
     package init(client: ClientKey, account: AccountKey, body: StepBody) {
-        self.init(client: client, account: account, actionClass: body.actionClass, room: body.room)
+        self.init(client: client, account: account, actionClass: body.action.actionClass, room: body.action.room)
     }
 }
 

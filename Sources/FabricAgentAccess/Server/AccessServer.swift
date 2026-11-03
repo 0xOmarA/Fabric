@@ -32,18 +32,20 @@ package actor AccessServer: MCPHandler {
     /// Calls in flight in the process.
     private var inFlightTotal = 0
 
-    /// A server; `activity` holds the process awake for each call (`AssertedWork.agentAccessCall`, never during a wait)
-    /// and `demand` learns the accounts each call is for (2.4).
+    /// A server; `activity` holds the process awake for each call (`AssertedWork.agentAccessCall`, never during a wait),
+    /// `demand` learns the accounts each call is for (2.4) and `confirmations` holds this agent start's epoch and used
+    /// set (4.7), and `files` serves step 11 (7.7).
     package init(
         catalog: AccessCatalog, grants: any GrantDirectory, facts: any AccountFactsSource, limiter: AccessRateLimiter, info: ServerInfo,
-        commands: CommandGateway, activity: any ActivityAssertions, demand: AccessDemand
+        commands: CommandGateway, activity: any ActivityAssertions, demand: AccessDemand, confirmations: ConfirmationLedger, files: FileServices
     ) {
         self.catalog = catalog
         self.grants = grants
         self.facts = facts
         self.limiter = limiter
         self.info = info
-        services = CallServices(gateway: commands, activity: activity, reporters: catalog.reporters, demand: demand)
+        services = CallServices(
+            gateway: commands, activity: activity, reporters: catalog.reporters, demand: demand, confirmations: confirmations, files: files)
     }
 
     /// Server info and the constant instructions.
@@ -113,8 +115,15 @@ package actor AccessServer: MCPHandler {
         // Steps 6 to 15; step 8 reads the facts that choose among exactly the accounts the listing names.
         let invocation = ToolInvocation(
             arguments: call.arguments, client: client, holding: holding, facts: facts, progress: call.progress, peer: call.peer,
-            line: .line(call.lineIdentity(on: peer)), services: services)
-        return .complete(await tool.invoke(invocation))
+            line: .line(call.lineIdentity(on: peer)), inputResponses: call.inputResponses, requestState: call.requestState,
+            connection: peer.connection, services: services)
+        return await tool.invoke(invocation)
+    }
+
+    /// A change of agent access (4.6, `agentAccessChanged`): every open Fabric-side step the allow check now refuses
+    /// is withdrawn, so a later Allow submits nothing.
+    package func accessChanged() async throws(ToolError) {
+        try await services.gateway.withdrawStepsAfterAccessChange()
     }
 
     /// No resources yet.
@@ -142,9 +151,10 @@ package actor AccessServer: MCPHandler {
         throw MCPFault(code: .invalidParams, message: "Unknown prompt.")
     }
 
-    /// No change is announced yet: a stream that ends only when its reader is cancelled.
+    /// The changes announced so far: the completion of each legacy URL elicitation this connection received, once its
+    /// step is answered (4.7). List and resource changes join with events and resources (W12.7d).
     package func changes(for peer: PeerContext, interest: ChangeInterest) async -> TrackedStream<ServerChange> {
-        TrackedStream<ServerChange>.makeStream().stream
+        await services.gateway.steps.elicitations.feed(for: peer.connection)
     }
 
     /// The grants that hold `tool`'s base scope and every class listing requires (5.5).
