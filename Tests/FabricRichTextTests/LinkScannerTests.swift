@@ -71,20 +71,19 @@ struct LinkScannerTests {
         #expect(DocumentDump.inlines(inlines) == entry.golden)
     }
 
-    /// Scanning 100 KB of brackets and dots finishes quickly and finds nothing: the scanner is linear and has
-    /// no backtracking (C98).
-    @Test func hundredKilobytesOfPunctuationScanInLinearTime() {
+    /// Scanning 100 KB of brackets and dots after a URL finds the one URL and reads each scalar at most three times,
+    /// as it does for a tenth of the text: the scanner is linear and has no backtracking (C98), where a rescan from
+    /// every bracket would read the text once per bracket.
+    @Test(arguments: [3_400, 34_000]) func hundredKilobytesOfPunctuationScanInLinearTime(groups: Int) {
         // Arrange
-        let text = "https://a.org/" + String(repeating: "(.)", count: 34_000)
-        let clock = ContinuousClock()
+        let text = "https://a.org/" + String(repeating: "(.)", count: groups)
 
         // Act
-        let start = clock.now
-        let matches = LinkScanner.matches(in: text)
-        let elapsed = clock.now - start
+        let outcome = LinkScanner.scan(text)
 
         // Assert
-        #expect(matches.count == 1)
-        #expect(elapsed < .seconds(2))
+        #expect(outcome.matches.map(\.range) == [text.startIndex..<text.endIndex])
+        #expect(outcome.scalarReads <= 3 * text.unicodeScalars.count)
+        #expect(outcome.scalarReads >= text.unicodeScalars.count)
     }
 }

@@ -23,22 +23,38 @@ struct GlobMatcherTests {
         #expect(disagreements.isEmpty, "\(disagreements.prefix(5))")
     }
 
-    /// Word-bounded matching agrees with ruma's construction, a regex `(^|\W|\b)pattern(\b|\W|$)` with ASCII
-    /// word characters, for patterns over `a`, `*`, `?`, `-` and values over `a`, `_`, `-` and space.
-    @Test func wordBoundedMatchingAgreesWithRumasConstruction() throws {
+    /// The word-bounded corpus's patterns: every non-empty string over `a`, `*`, `?` and `-` up to length 3.
+    static let wordPatterns = GlobCorpus.strings(over: ["a", "*", "?", "-"], upTo: 3).filter { !$0.isEmpty }
+
+    /// The word-bounded corpus holds all 84 patterns, so the per-pattern cases below cover every one.
+    @Test func wordBoundedCorpusHoldsEightyFourPatterns() {
         // Arrange
-        let patterns = GlobCorpus.strings(over: ["a", "*", "?", "-"], upTo: 3).filter { !$0.isEmpty }
-        let values = GlobCorpus.strings(over: ["a", "_", "-", " "], upTo: 5)
+        let alphabet = ["a", "*", "?", "-"]
 
         // Act
-        let disagreements = try patterns.flatMap { pattern in
-            let regex = try Regex(GlobCorpus.wordRegex(pattern)).wordBoundaryKind(.simple).asciiOnlyWordCharacters()
-            let glob = GlobPattern(pattern)
-            return values.filter { value in glob.matches(value, mode: .wordBounded) != (value.firstMatch(of: regex) != nil) }.map { value in "\(pattern) [\(value)]" }
-        }
+        let patterns = Self.wordPatterns
 
         // Assert
         #expect(patterns.count == 84)
+        #expect(Set(patterns).count == 84)
+        #expect(patterns.allSatisfy { pattern in (1...3).contains(pattern.count) && pattern.allSatisfy { alphabet.contains(String($0)) } })
+    }
+
+    /// Word-bounded matching agrees with ruma's construction, a regex `(^|\W|\b)pattern(\b|\W|$)` with ASCII
+    /// word characters, for each pattern over `a`, `*`, `?`, `-` (one case per pattern) and every value over `a`,
+    /// `_`, `-` and space up to length 5.
+    @Test(arguments: GlobMatcherTests.wordPatterns) func wordBoundedMatchingAgreesWithRumasConstruction(pattern: String) throws {
+        // Arrange
+        let values = GlobCorpus.strings(over: ["a", "_", "-", " "], upTo: 5)
+        let regex = try Regex(GlobCorpus.wordRegex(pattern)).wordBoundaryKind(.simple).asciiOnlyWordCharacters()
+        let glob = GlobPattern(pattern)
+
+        // Act
+        let disagreements = values.filter { value in glob.matches(value, mode: .wordBounded) != (value.firstMatch(of: regex) != nil) }
+            .map { value in "\(pattern) [\(value)]" }
+
+        // Assert
+        #expect(values.count == 1_365)
         #expect(disagreements.isEmpty, "\(disagreements.prefix(5))")
     }
 

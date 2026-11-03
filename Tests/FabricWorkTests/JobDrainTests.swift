@@ -1,6 +1,7 @@
 import FabricCore
 import FabricStore
 import FabricTestScratchTesting
+import FabricTestTime
 import FabricWork
 import Testing
 
@@ -10,14 +11,14 @@ import Testing
     /// marks remain.
     @Test func jobsDrainInPriorityOrderUntilNoMarksRemain() async throws {
         // Arrange
-        let fixture = try WorkFixture.fresh()
+        let fixture = try await WorkFixture.fresh()
         let owner = try await fixture.owner()
         var jobs = DeferredJobRegistry()
         try jobs.register(MarkDrainJob<LowJob>(beforeCommit: .nothing))
         try jobs.register(MarkDrainJob<UrgentJob>(beforeCommit: .nothing))
         try await addMarks(LowJob.name, count: 3, owner: owner)
         try await addMarks(UrgentJob.name, count: 3, owner: owner)
-        let drain = JobDrain(writer: owner.writer, readers: owner.readers, jobs: jobs, role: .agent, time: .system)
+        let drain = JobDrain(writer: owner.writer, readers: owner.readers, jobs: jobs, role: .agent, time: ManualTimeSource().timeSource)
 
         // Act
         let report = try await drain.drainAvailable()
@@ -32,13 +33,13 @@ import Testing
     /// (backbone 10.3: the agent stays light).
     @Test func appOnlyJobIsNeverDrainedByTheAgentRole() async throws {
         // Arrange
-        let fixture = try WorkFixture.fresh()
+        let fixture = try await WorkFixture.fresh()
         let owner = try await fixture.owner()
         var jobs = DeferredJobRegistry()
         try jobs.register(MarkDrainJob<AppOnlyJob>(beforeCommit: .nothing))
         try await addMarks(AppOnlyJob.name, count: 3, owner: owner)
-        let agent = JobDrain(writer: owner.writer, readers: owner.readers, jobs: jobs, role: .agent, time: .system)
-        let app = JobDrain(writer: owner.writer, readers: owner.readers, jobs: jobs, role: .app, time: .system)
+        let agent = JobDrain(writer: owner.writer, readers: owner.readers, jobs: jobs, role: .agent, time: ManualTimeSource().timeSource)
+        let app = JobDrain(writer: owner.writer, readers: owner.readers, jobs: jobs, role: .app, time: ManualTimeSource().timeSource)
 
         // Act
         let agentReport = try await agent.drainAvailable()
@@ -56,7 +57,7 @@ import Testing
     /// drain prepares again over the current marks (backbone 6.3).
     @Test func staleChunkIsDiscardedAndItsInputsDrainedAgain() async throws {
         // Arrange
-        let fixture = try WorkFixture.fresh()
+        let fixture = try await WorkFixture.fresh()
         let owner = try await fixture.owner()
         let lateMark = OneShot {
             _ = try? await owner.write { txn throws(StoreFailure) in
@@ -66,7 +67,7 @@ import Testing
         var jobs = DeferredJobRegistry()
         try jobs.register(MarkDrainJob<UrgentJob>(beforeCommit: lateMark))
         try await addMarks(UrgentJob.name, count: 2, owner: owner)
-        let drain = JobDrain(writer: owner.writer, readers: owner.readers, jobs: jobs, role: .agent, time: .system)
+        let drain = JobDrain(writer: owner.writer, readers: owner.readers, jobs: jobs, role: .agent, time: ManualTimeSource().timeSource)
 
         // Act
         let report = try await drain.drainAvailable()
@@ -83,13 +84,13 @@ import Testing
     /// chunks of the twenty marks.
     @Test func cancelledDrainStopsAfterTheChunkInHand() async throws {
         // Arrange
-        let fixture = try WorkFixture.fresh()
+        let fixture = try await WorkFixture.fresh()
         let owner = try await fixture.owner()
         let hold = ChunkHold()
         var jobs = DeferredJobRegistry()
         try jobs.register(MarkDrainJob<UrgentJob>(beforeCommit: OneShot { await hold.holdUntilReleased() }))
         try await addMarks(UrgentJob.name, count: 20, owner: owner)
-        let drain = JobDrain(writer: owner.writer, readers: owner.readers, jobs: jobs, role: .agent, time: .system)
+        let drain = JobDrain(writer: owner.writer, readers: owner.readers, jobs: jobs, role: .agent, time: ManualTimeSource().timeSource)
 
         // Act
         let draining = Task { try await drain.drainAvailable() }
@@ -110,7 +111,7 @@ import Testing
     /// store describe writes that never happened.
     @Test func committedRunsOnlyAfterTheChunksTransactionCommitted() async throws {
         // Arrange
-        let fixture = try WorkFixture.fresh()
+        let fixture = try await WorkFixture.fresh()
         let owner = try await fixture.owner()
         let watch = CommitWatch()
         var jobs = DeferredJobRegistry()
@@ -118,10 +119,10 @@ import Testing
         try await addMarks(UrgentJob.name, count: 2, owner: owner)
 
         // Act
-        let failed = try await JobDrain(writer: owner.writer, readers: owner.readers, jobs: jobs, role: .agent, time: .system, jitter: .none).drainAvailable()
+        let failed = try await JobDrain(writer: owner.writer, readers: owner.readers, jobs: jobs, role: .agent, time: ManualTimeSource().timeSource, jitter: .none).drainAvailable()
         let commitsAfterFailure = watch.commits
         let marksAfterFailure = try await markCount(UrgentJob.name, owner: owner)
-        let retried = try await JobDrain(writer: owner.writer, readers: owner.readers, jobs: jobs, role: .agent, time: .system, jitter: .none).drainAvailable()
+        let retried = try await JobDrain(writer: owner.writer, readers: owner.readers, jobs: jobs, role: .agent, time: ManualTimeSource().timeSource, jitter: .none).drainAvailable()
 
         // Assert
         #expect(failed.chunks.isEmpty)

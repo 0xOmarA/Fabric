@@ -41,6 +41,14 @@ enum HeldBody {
         }
     }
 
+    /// The size of each separate buffer holding the bytes: the one reserved buffer, or every delivered chunk.
+    var bufferSizes: [Int] {
+        switch self {
+        case .reserved(let bytes): bytes.isEmpty ? [] : [bytes.count]
+        case .chunks(let chunks, _): chunks.map(\.count)
+        }
+    }
+
     /// Appends `data`. The payload is taken out of `self` before it changes, so it is the only reference and grows
     /// in place rather than being copied; the count saturates rather than trapping.
     mutating func append(_ data: Data) {

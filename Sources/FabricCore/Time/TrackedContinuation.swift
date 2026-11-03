@@ -89,6 +89,46 @@ package struct TrackedResumer<Value: Sendable, Failure: Error>: Sendable {
     package func resume(with result: Result<Value, Failure>) -> Bool {
         box.resume(result)
     }
+
+    /// Ends the wait with `value` in two steps: when this returns the waiting task counts busy again, and it runs once
+    /// the returned resumption's `run()` is called.
+    ///
+    /// For a waker that publishes the end of what the task waited on in between: the coordinator's exchange makes its
+    /// callers busy, then leaves the in-flight table (the count `settle` awaits falls), then resumes them, so a caller
+    /// never reads a count that still includes its exchange and `settle` never sees the count fall while the caller is
+    /// still parked (backbone 3.7). A resumption is run exactly once; a later resumption of this resumer does nothing.
+    package func claim(returning value: Value) -> ClaimedResumption<Value, Failure> {
+        box.claim(.success(value))
+    }
+}
+
+/// A resumption `TrackedResumer.claim(returning:)` decided: the waiting task already counts busy, and `run()` lets it
+/// go on.
+package struct ClaimedResumption<Value: Sendable, Failure: Error>: Sendable {
+    /// What `run()` does.
+    private let pending: ClaimedResume<Value, Failure>
+
+    /// A resumption doing `pending`.
+    fileprivate init(_ pending: ClaimedResume<Value, Failure>) {
+        self.pending = pending
+    }
+
+    /// Resumes the parked task; nothing when the task had not parked yet (it goes on with the value when it arms) or
+    /// the wait had ended already.
+    package func run() {
+        switch pending {
+        case .resume(let continuation, let result): continuation.resume(returning: result)
+        case .nothing: break
+        }
+    }
+}
+
+/// What a claimed resumption still has to do.
+private enum ClaimedResume<Value: Sendable, Failure: Error>: Sendable {
+    /// Resume this continuation, parked and already counted busy, with the result.
+    case resume(CheckedContinuation<Result<Value, Failure>, Never>, Result<Value, Failure>)
+    /// Nothing: the result was stored for a task that has not parked, or the wait had ended.
+    case nothing
 }
 
 /// One wait's state, shared by the waiting task and its resumer.
@@ -125,9 +165,32 @@ final class ResumerBox<Value: Sendable, Failure: Error>: Sendable {
         }
     }
 
+    /// Ends the wait with `result` unless it has ended: unparks the waiting task now and leaves its resumption to the
+    /// caller (`TrackedResumer.claim(returning:)`).
+    fileprivate func claim(_ result: Result<Value, Failure>) -> ClaimedResumption<Value, Failure> {
+        switch decide(result) {
+        case .resume(let continuation): ClaimedResumption(.resume(continuation, result))
+        case .recorded, .alreadyEnded: ClaimedResumption(.nothing)
+        }
+    }
+
     /// Ends the wait with `result` unless it has ended; unparks the waiting task before resuming it.
     func resume(_ result: Result<Value, Failure>) -> Bool {
-        let outcome = state.withLock { state -> ResumeOutcome<Value, Failure> in
+        switch decide(result) {
+        case .recorded:
+            return true
+        case .resume(let continuation):
+            continuation.resume(returning: result)
+            return true
+        case .alreadyEnded:
+            return false
+        }
+    }
+
+    /// Ends the wait with `result` under the lock: stored when the task has not parked, the parked task unparked and its
+    /// continuation handed back, nothing when the wait had ended.
+    private func decide(_ result: Result<Value, Failure>) -> ResumeOutcome<Value, Failure> {
+        state.withLock { state -> ResumeOutcome<Value, Failure> in
             switch state {
             case .idle:
                 state = .resumedEarly(result)
@@ -139,15 +202,6 @@ final class ResumerBox<Value: Sendable, Failure: Error>: Sendable {
             case .resumedEarly, .ended:
                 return .alreadyEnded
             }
-        }
-        switch outcome {
-        case .recorded:
-            return true
-        case .resume(let continuation):
-            continuation.resume(returning: result)
-            return true
-        case .alreadyEnded:
-            return false
         }
     }
 }

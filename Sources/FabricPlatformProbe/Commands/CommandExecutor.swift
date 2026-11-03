@@ -49,6 +49,7 @@ struct CommandExecutor {
         case .unregister: report(await operations.unregister())
         case .registrationStatus: report(await operations.registrationStatus())
         case .resolveApplication(let pid): report(await operations.resolveApplication(pid: pid))
+        case .readElectronFuses(let path): report(ElectronFuseProbe.read(path: path))
         case .openFreshInstance(let sequence): report(await operations.openFreshInstance(sequence: sequence))
         case .postSignal: report(operations.postSignal())
         case .quit:

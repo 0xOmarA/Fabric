@@ -4,32 +4,3 @@
 # it external (ExternalWait), or moves it to scripts/allow/L23.txt with a reason. `scripts/lint.sh --debt-owner
 # <OWNER>` lists a package's entries; `scripts/lint.sh --gate` refuses any entry develop does not have, so the list
 # only shrinks. Converting a site leaves the highest number of its kind in that file stale: delete that line.
-Sources/FabricHost/AgentAccess/Listener/HostAccessListener.swift:async-stream#1  # H-CLOCK: plain AsyncStream
-Sources/FabricHost/AgentAccess/Listener/HostAccessListener.swift:async-stream#2  # H-CLOCK: plain AsyncStream
-Sources/FabricHost/AgentAccess/Listener/HostAccessListener.swift:async-stream#3  # H-CLOCK: plain AsyncStream
-Sources/FabricHost/AgentAccess/Listener/HostAccessListener.swift:async-stream#4  # H-CLOCK: plain AsyncStream
-Sources/FabricHost/AgentAccess/Listener/HostAccessListener.swift:async-stream#5  # H-CLOCK: plain AsyncStream
-Sources/FabricHost/AgentAccess/Listener/HostAccessListener.swift:async-stream#6  # H-CLOCK: plain AsyncStream
-Sources/FabricHost/AgentAccess/Listener/HostAccessListener.swift:async-stream#7  # H-CLOCK: plain AsyncStream
-Sources/FabricHost/AgentAccess/Listener/HostAccessListener.swift:async-stream#8  # H-CLOCK: plain AsyncStream
-Sources/FabricHost/AgentAccess/Listener/HostAccessListener.swift:async-stream#9  # H-CLOCK: plain AsyncStream
-Sources/FabricHost/AgentAccess/Listener/HostAccessListener.swift:async-stream#10  # H-CLOCK: plain AsyncStream
-Sources/FabricHost/AgentAccess/Listener/HostAccessListener.swift:async-stream#11  # H-CLOCK: plain AsyncStream
-Sources/FabricHost/AgentAccess/Listener/ProtocolOnlyHost.swift:task-group#1  # H-CLOCK: raw task group
-Sources/FabricHost/AgentAccess/Listener/ProtocolOnlyHost.swift:continuation#1  # H-CLOCK: raw continuation
-Sources/FabricHost/AgentAccess/Relay/LoopbackRelayUpstream.swift:async-stream#1  # H-CLOCK: plain AsyncStream
-Sources/FabricHost/AgentAccess/Relay/LoopbackRelayUpstream.swift:async-stream#2  # H-CLOCK: plain AsyncStream
-Sources/FabricHost/AgentAccess/Relay/LoopbackRelayUpstream.swift:async-stream#3  # H-CLOCK: plain AsyncStream
-Sources/FabricHost/AgentAccess/Relay/LoopbackRelayUpstream.swift:async-stream#4  # H-CLOCK: plain AsyncStream
-Sources/FabricHost/AgentAccess/Relay/LoopbackRelayUpstream.swift:async-stream#5  # H-CLOCK: plain AsyncStream
-Sources/FabricHost/AgentAccess/Relay/LoopbackRelayUpstream.swift:async-stream#6  # H-CLOCK: plain AsyncStream
-Sources/FabricHost/AgentAccess/Relay/LoopbackRelayUpstream.swift:async-stream#7  # H-CLOCK: plain AsyncStream
-Sources/FabricHost/Control/HostController+Identity.swift:task-group#1  # H-CLOCK: raw task group
-Sources/FabricHost/Control/HostController+Identity.swift:task-group#2  # H-CLOCK: raw task group
-Sources/FabricHost/Environment/HostClock.swift:task-group#1  # H-CLOCK: raw task group
-Sources/FabricHost/Environment/HostHolderProbe.swift:async-stream#1  # H-CLOCK: plain AsyncStream
-Sources/FabricHost/Environment/HostSignals.swift:callback#1  # H-CLOCK: system callback outside ExternalWait
-Sources/FabricHost/Launch/HostProcess.swift:task-group#1  # H-CLOCK: raw task group
-Sources/FabricHost/Launch/HostProcess.swift:async-stream#1  # H-CLOCK: plain AsyncStream
-Sources/FabricHost/Launch/HostProcess.swift:callback#1  # H-CLOCK: system callback outside ExternalWait
-Sources/FabricHost/Launch/HostStanding.swift:task-group#1  # H-CLOCK: raw task group

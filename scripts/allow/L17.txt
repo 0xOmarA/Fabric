@@ -5,11 +5,13 @@ Tests/FabricCoreTests/OpenedClockTests.swift:system-time#2  # test of the system
 Tests/FabricCoreTests/TimeSourceTests.swift:clock-now#1  # test of the system clock adapter itself (TimeSource.system); it reads that clock but never waits on it
 Tests/FabricCoreTests/TimeSourceTests.swift:clock-now#2  # test of the system clock adapter itself (TimeSource.system); it reads that clock but never waits on it
 Tests/FabricCoreTests/TimeSourceTests.swift:system-time#1  # test of the system clock adapter itself (TimeSource.system); it reads that clock but never waits on it
+Tests/FabricIntegrationTests/Media/MediaTransferReportTests.swift  # report suite (scripts/test.sh report): wall-clock figures that never gate (docs/TESTING.md rule 4)
 Tests/FabricNetTests/SystemSleepTests.swift:system-time#1  # test of the system sleep adapter itself (SystemSleep on TimeSource.system): it arms hour-long sleeps and ends each by cancellation, never waiting on the clock
 Tests/FabricNetTests/SystemSleepTests.swift:system-time#2  # test of the system sleep adapter itself (SystemSleep on TimeSource.system): it arms hour-long sleeps and ends each by cancellation, never waiting on the clock
 Tests/FabricNetTests/SystemSleepTests.swift:system-time#3  # test of the system sleep adapter itself (SystemSleep on TimeSource.system): it arms hour-long sleeps and ends each by cancellation, never waiting on the clock
 Tests/FabricNetTests/TrackedWaitTests.swift:system-time#1  # checks the backstops RequestCoordinator chooses on the system clocks through a scripted transport that answers at once; it never waits on them
 Tests/FabricSearchTests/SearchFirstPageReportTests.swift  # report suite (scripts/test.sh report): wall-clock figures that never gate (docs/TESTING.md rule 4)
+Tests/FabricSystemTests/AgentRole/AgentBundleGuiTests.swift:system-time#1  # opt-in gui suite (scripts/test.sh gui): takes app.lock beside the bundled agent launchd started, retrying on the system clock as RoleLock.acquireApp(_:retryFor:) did before H-CLOCK removed that overload; no manual clock reaches a launchd job
 Tests/FabricSystemTests/AgentRole/AgentSoakGuiReportTests.swift  # report suite (scripts/test.sh report with gui --opt-in): wall-clock figures of the bundled agent that never gate (docs/TESTING.md rule 4)
 Tests/FabricSystemTests/AgentRole/Support/BundledAgentScenario.swift  # opt-in gui suite support (scripts/test.sh gui --opt-in, the owner at the Mac): waits on the bundled agent launchd started and on tuwunel, both on the system clock; no manual clock reaches a launchd job
 Tests/FabricSystemTests/AppRole/AppGuiReportTests.swift  # report suite (scripts/test.sh report): wall-clock figures that never gate (docs/TESTING.md rule 4)
@@ -20,6 +22,7 @@ Tests/Platform/ActivationChecks.swift  # opt-in platform check (scripts/test.sh 
 Tests/Platform/AgentAccess/Probes/AccessProbePrograms.swift  # opt-in platform check (scripts/test.sh platform --opt-in, ES 1.13): drives the real OS (launchd, TCC, the window server), whose answers arrive on the system clock
 Tests/Platform/AgentAccess/Probes/AgentAccessBridgeBudget.swift  # opt-in platform check (scripts/test.sh platform --opt-in, ES 1.13): drives the real OS (launchd, TCC, the window server), whose answers arrive on the system clock
 Tests/Platform/AgentAccess/Probes/AgentAccessPlatformChecks.swift  # opt-in platform check (scripts/test.sh platform --opt-in, ES 1.13): drives the real OS (launchd, TCC, the window server), whose answers arrive on the system clock
+Tests/Platform/AgentAccess/Probes/HostKindLegs.swift  # opt-in platform check (scripts/test.sh platform --opt-in, ES 1.13): drives the real OS (launchd, TCC, the window server), whose answers arrive on the system clock
 Tests/Platform/AgentJobChecks.swift  # opt-in platform check (scripts/test.sh platform --opt-in, ES 1.13): drives the real OS (launchd, TCC, the window server), whose answers arrive on the system clock
 Tests/Platform/CustodyChecks.swift  # opt-in platform check (scripts/test.sh platform --opt-in, ES 1.13): drives the real OS (launchd, TCC, the window server), whose answers arrive on the system clock
 Tests/Platform/DeliveredListChecks.swift  # opt-in platform check (scripts/test.sh platform --opt-in, ES 1.13): drives the real OS (launchd, TCC, the window server), whose answers arrive on the system clock

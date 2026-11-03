@@ -66,8 +66,16 @@ package enum MarkdownShortcuts {
     /// The document that typing `text` into an empty composer produces, shortcuts applied as typed; also
     /// "Paste as Formatted Markdown" (ES 1.7.7), which converts with the same subset.
     package static func document(typing text: String, settings: ShortcutSettings) -> RichDocument {
+        var work = TypingWork()
+        return document(typing: text, settings: settings, work: &work)
+    }
+
+    /// The document of typing `text`, as `document(typing:settings:)`, adding the work the inline shortcut rules did
+    /// to `work`, so a test can show each keystroke costs at most a window (C98).
+    package static func document(typing text: String, settings: ShortcutSettings, work: inout TypingWork) -> RichDocument {
         var typist = ShortcutTypist(settings: settings)
         typist.type(text)
+        work.add(typist.work)
         return typist.document()
     }
 

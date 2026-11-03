@@ -47,7 +47,7 @@ extension HostController {
         let owner = try await owned(account, for: "identity")
         let device = try await identityDevice(of: account)
         let notes = RecoveryKeyNotes(file: environment.paths.root.appending(path: "host-recovery-keys.jsonl", directoryHint: .notDirectory))
-        let run = IdentityRun(owner: owner, device: device, context: commitContext)
+        let run = IdentityRun(owner: owner, device: device, context: commitContext, clock: OpenedClock.continuous(of: environment.time.source))
         switch request {
         case .status:
             guard let noted = try notes.last(of: account) else {
@@ -175,6 +175,8 @@ private struct IdentityRun: Sendable {
     let device: OwnDevice
     /// The commit context of the line's writes.
     let context: CommitContext
+    /// The host's continuous clock, which the wait for the default key runs on.
+    let clock: OpenedClock
 
     /// The most times one operation's challenges are answered: a wrong password is answered by a new challenge.
     private static let answerLimit = 3
@@ -199,8 +201,8 @@ private struct IdentityRun: Sendable {
     func awaitEnd(_ id: IntentID, password: Passphrase?) async throws(ControlFailure) -> OperationEndReading {
         let commits = owner.feed.subscribeToEveryCommit()
         let wake = WakeSignal()
-        return try await withTaskGroup(of: Void.self, returning: Result<OperationEndReading, ControlFailure>.self) { group in
-            group.addTask {
+        return try await withTrackedTaskGroup(in: Activity.current, of: Void.self, returning: Result<OperationEndReading, ControlFailure>.self) { group in
+            group.addTask("host.identity.commits") {
                 for await _ in commits.wakeups {
                     wake.notify()
                 }
@@ -248,17 +250,14 @@ private struct IdentityRun: Sendable {
             return nil
         }
         let commits = owner.feed.subscribeToEveryCommit()
-        let deadline = ContinuousClock.now + Self.defaultKeyWait
+        let deadline = clock.now.advanced(by: Self.defaultKeyWait)
         let wake = WakeSignal()
-        return try await withTaskGroup(of: Void.self, returning: Result<UnlockedSecretStorageKey, ControlFailure>.self) { group in
-            group.addTask {
+        let clock = clock
+        return try await withTrackedTaskGroup(in: Activity.current, of: Void.self, returning: Result<UnlockedSecretStorageKey, ControlFailure>.self) { group in
+            group.addTask("host.identity.commits") {
                 for await _ in commits.wakeups {
                     wake.notify()
                 }
-            }
-            group.addTask {
-                try? await Task.sleep(until: deadline, clock: .continuous)
-                wake.notify()
             }
             defer { group.cancelAll() }
             while true {
@@ -266,10 +265,12 @@ private struct IdentityRun: Sendable {
                 if let unlocked = await unlockDefault(with: keys) {
                     return .success(unlocked)
                 }
-                guard ContinuousClock.now < deadline else {
+                guard clock.now < deadline else {
                     return .failure(.hostFailure("no noted recovery key opens the default key of secret storage"))
                 }
-                await wake.wait(since: generation)
+                if case .cancelled = await clock.wait(until: deadline, or: wake, since: generation) {
+                    return .failure(.hostFailure("the wait for the default key of secret storage was cancelled"))
+                }
             }
         }.get()
     }

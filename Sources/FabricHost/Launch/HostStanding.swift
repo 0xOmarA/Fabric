@@ -36,31 +36,32 @@ struct HostStanding: Sendable {
     /// Where events go.
     let output: HostOutput
 
-    /// A standing over the host's preferences and registry.
-    init(preferences: DevicePreferences, registry: AccountRegistry, platform: HostSignals, demand: HostDemand, clock: any Clock<Duration>, output: HostOutput) {
-        serving = ServingStanding(source: HostStandingSource(preferences: preferences, registry: registry), clock: clock)
+    /// A standing over the host's preferences and registry, measuring the linger on `time` (the host's one clock, so a
+    /// manual host's linger ends only on an advance) and parking its timer in `time`'s activity.
+    init(preferences: DevicePreferences, registry: AccountRegistry, platform: HostSignals, demand: HostDemand, time: TimeSource, output: HostOutput) {
+        serving = ServingStanding(source: HostStandingSource(preferences: preferences, registry: registry), time: time)
         self.platform = platform
         self.demand = demand
         self.output = output
     }
 
     /// Waits until the standing serves (`started` with the plan the runtime starts under), or until `quit` is notified
-    /// first (`quitting`).
+    /// first (`quitting`). The watchers are tracked children of the caller's activity.
     func waitUntilServing(quit: WakeSignal) async -> StandingWait {
         let changes = platform.incoming()
         let wake = WakeSignal()
         let demanded = demand.generation
-        return await withTaskGroup(of: Void.self) { group in
-            group.addTask {
+        return await withTrackedTaskGroup(in: Activity.current, of: Void.self) { group in
+            group.addTask("host.standing.signals") {
                 for await signal in changes where Self.mayChangeStanding(signal) {
                     wake.notify()
                 }
             }
-            group.addTask {
+            group.addTask("host.standing.quit") {
                 await quit.wait(since: 0)
                 wake.notify()
             }
-            group.addTask {
+            group.addTask("host.standing.demand") {
                 await demand.changes(waking: wake, since: demanded)
             }
             defer { group.cancelAll() }

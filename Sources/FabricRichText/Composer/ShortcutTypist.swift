@@ -18,6 +18,8 @@ struct ShortcutTypist {
     private var line = TypedLine()
     /// Whether typing is inside a code fence.
     private var mode = TypingMode.lines
+    /// The work the inline shortcut rules did so far.
+    private(set) var work = TypingWork()
 
     /// The longest block marker with its space (`999999999. `); only lines this short are checked for one.
     private static let longestBlockMarker = 11
@@ -69,6 +71,7 @@ struct ShortcutTypist {
                 return
             }
             let window = line.window(lookahead: lookahead)
+            work.record(units: window.text.utf16.count)
             let result = MarkdownShortcuts.inlineShortcut(
                 in: window.text, caret: window.caret, opaque: window.opaque, settings: settings)
             if case .format(let shortcut) = result {
@@ -152,6 +155,35 @@ struct ShortcutTypist {
     private static func item(_ typed: TypedLine) -> [RichBlock] {
         let inlines = typed.inlines()
         return inlines.isEmpty ? [] : [.paragraph(inlines)]
+    }
+}
+
+/// The work typing did: how much text the inline shortcut rules were handed (C98, ES-B5). Each keystroke that can
+/// close a shortcut hands the rules the end of its line, at most a window plus the delimiter and the lookahead, so
+/// typing costs the same per keystroke however long the line grows.
+package struct TypingWork: Sendable, Equatable {
+    /// The keystrokes that ran the inline shortcut rules.
+    package private(set) var ruleRuns = 0
+    /// The UTF-16 units the rules were handed over all those keystrokes.
+    package private(set) var unitsHanded = 0
+    /// The most UTF-16 units the rules were handed for one keystroke.
+    package private(set) var largestKeystroke = 0
+
+    /// No work yet.
+    package init() {}
+
+    /// Adds the work of another typing.
+    mutating func add(_ other: TypingWork) {
+        ruleRuns &+= other.ruleRuns
+        unitsHanded &+= other.unitsHanded
+        largestKeystroke = max(largestKeystroke, other.largestKeystroke)
+    }
+
+    /// Counts one run of the rules over `units` UTF-16 units.
+    mutating func record(units: Int) {
+        ruleRuns &+= 1
+        unitsHanded &+= units
+        largestKeystroke = max(largestKeystroke, units)
     }
 }
 

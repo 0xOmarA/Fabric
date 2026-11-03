@@ -1,3 +1,4 @@
+internal import FabricCore
 internal import FabricJSON
 internal import Foundation
 internal import Synchronization
@@ -6,33 +7,56 @@ internal import Synchronization
 /// 1.13.2), so a test drives a host with `JSONLinePeer` like any peer.
 ///
 /// ```
-/// ← {"id": 3, "ok": true, "result": {...}}
-/// ← {"id": 4, "ok": false, "error": {"kind": "bad_request", "message": "..."}}
+/// ← {"id": 3, "ok": true, "result": {..., "exchangesInFlight": 1}}
+/// ← {"id": 4, "ok": false, "error": {"kind": "bad_request", "message": "...", "exchangesInFlight": 0}}
 /// ← {"event": "ownership", "data": {"account": "...", "state": "owning", "generation": 7, "at": 1234}}
 /// ```
 ///
-/// Lines are written whole under one lock, so events from concurrent tasks never interleave. Every event carries
-/// `at`, the milliseconds since the host started on its own continuous clock, which orders events of one host. Each
+/// Lines are written whole under one lock, so events from concurrent tasks never interleave. Every answer carries
+/// `exchangesInFlight`, the coordinator's exchanges on the wire when it was written, which a timeline sums across the
+/// hosts of a test (PN 4.4). Every event carries `at`, the real milliseconds since the host started (a `Stopwatch`
+/// reading): it orders the events of one host in a transcript and is never an input to a decision or an assertion,
+/// which read the host's clocks through `clock` and `advanceClock` instead (owner decision 18). Each
 /// line is also written to standard error, which the harness keeps in the host's log file, so a failed test's
 /// transcript survives the test process's memory.
 final class HostOutput: Sendable {
     /// Serializes writes.
     private let lock = Mutex(())
-    /// When the host started.
-    private let start = ContinuousClock.now
+    /// Real time since the host started, for the transcript's `at`.
+    private let start = Stopwatch.start()
+    /// Where the lines go.
+    private let sink: any OutputSink
 
-    /// An output on standard output.
-    init() {}
-
-    /// Writes a successful answer to command `id`.
-    func answer(_ id: Int64, _ result: JSONValue) {
-        write(["id": .number(JSONNumber(id)), "ok": true, "result": result])
+    /// An output on standard output and standard error, the process's.
+    init() {
+        sink = StandardStreams()
     }
 
-    /// Writes a failed answer to command `id`.
-    func failure(_ id: Int64?, _ failure: ControlFailure) {
+    /// An output into `sink`: FabricHostTests read a composed host's answers and events from one.
+    init(sink: any OutputSink) {
+        self.sink = sink
+    }
+
+    /// Writes a successful answer to command `id`, stating `exchangesInFlight` in an object result.
+    func answer(_ id: Int64, _ result: JSONValue, exchangesInFlight: Int) {
+        var stated = result
+        if case .object(var members) = result {
+            members["exchangesInFlight"] = .number(JSONNumber(Int64(exchangesInFlight)))
+            stated = .object(members)
+        }
+        write(["id": .number(JSONNumber(id)), "ok": true, "result": stated])
+    }
+
+    /// Writes a failed answer to command `id`, stating `exchangesInFlight` in the error.
+    func failure(_ id: Int64?, _ failure: ControlFailure, exchangesInFlight: Int) {
         let identifier: JSONValue = id.map { .number(JSONNumber($0)) } ?? .null
-        write(["id": identifier, "ok": false, "error": ["kind": .string(failure.kind), "message": .string(failure.message)]])
+        write([
+            "id": identifier, "ok": false,
+            "error": [
+                "kind": .string(failure.kind), "message": .string(failure.message),
+                "exchangesInFlight": .number(JSONNumber(Int64(exchangesInFlight))),
+            ],
+        ])
     }
 
     /// Writes an event named `name` with `data`, stamped with the host's clock.
@@ -42,18 +66,32 @@ final class HostOutput: Sendable {
         write(["event": .string(name), "data": .object(stamped)])
     }
 
-    /// Milliseconds since the host started.
+    /// Real milliseconds since the host started, for the transcript only.
     var elapsedMilliseconds: Int64 {
-        HostDurations.milliseconds(of: start.duration(to: ContinuousClock.now))
+        HostDurations.milliseconds(of: start.elapsed().reported)
     }
 
     /// Writes one line.
     private func write(_ value: JSONValue) {
-        let line = Data(value.encoded() + [UInt8(ascii: "\n")])
         lock.withLock { _ in
-            try? FileHandle.standardOutput.write(contentsOf: line)
-            try? FileHandle.standardError.write(contentsOf: line)
+            sink.write(line: value)
         }
+    }
+}
+
+/// Where a host's output lines go, one JSON document per call, under the output's lock.
+protocol OutputSink: Sendable {
+    /// Writes one line.
+    func write(line: JSONValue)
+}
+
+/// The process's standard output, each line also on standard error for the harness's log file.
+private struct StandardStreams: OutputSink {
+    /// Writes `line` with its newline to both streams.
+    func write(line: JSONValue) {
+        let bytes = Data(line.encoded() + [UInt8(ascii: "\n")])
+        try? FileHandle.standardOutput.write(contentsOf: bytes)
+        try? FileHandle.standardError.write(contentsOf: bytes)
     }
 }
 
@@ -85,5 +123,14 @@ enum HostDurations {
     /// The whole milliseconds of `duration`, truncated toward zero and clamped to the `Int64` range.
     static func milliseconds(of duration: Duration) -> Int64 {
         Int64(clamping: duration.attoseconds / 1_000_000_000_000_000)
+    }
+
+    /// The whole milliseconds of a non-negative `duration`, rounded up: an advance of that many milliseconds reaches a
+    /// deadline `duration` away, which a truncated count would stop short of.
+    static func millisecondsReaching(_ duration: Duration) -> Int64 {
+        let attoseconds = duration.attoseconds
+        let whole = attoseconds / 1_000_000_000_000_000
+        let rest = attoseconds % 1_000_000_000_000_000
+        return Int64(clamping: rest > 0 ? whole + 1 : whole)
     }
 }

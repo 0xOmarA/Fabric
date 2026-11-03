@@ -22,9 +22,12 @@ struct UnloggableScriptTests {
         let environment: [String: String]
     }
 
-    /// Writes the stand-in `swiftc`: it logs its arguments; compiles the control snippet; answers `no such module` for
-    /// a module outside `FAKE_SWIFTC_MODULES`; `requires that '<Type>' conform to` for a type of
-    /// `FAKE_SWIFTC_UNLOGGABLE`; succeeds for one of `FAKE_SWIFTC_LOGGABLE`; `cannot find type` for any other.
+    /// Writes the stand-in `swiftc`, which answers one `-typecheck` run over several files the way the compiler does: it
+    /// logs its arguments; when a file imports (on its second line) a module outside `FAKE_SWIFTC_MODULES` it answers
+    /// `no such module` for each such file and stops before checking anything else; otherwise, for each
+    /// `func log<N>(_ value: <Type>) {` line, it answers `requires that '<Type>' conform to` on the line after it for a
+    /// type of `FAKE_SWIFTC_UNLOGGABLE`, nothing for one of `FAKE_SWIFTC_LOGGABLE`, and `cannot find type` on that line
+    /// for any other. Every diagnostic starts with the file name as passed, as the compiler's do.
     private func makeCompiler(unloggable: String, loggable: String) throws -> Compiler {
         let scratch = try Tooling.makeScratchDirectory()
         let bin = scratch.appending(path: "bin", directoryHint: .isDirectory)
@@ -36,22 +39,39 @@ struct UnloggableScriptTests {
         try #"""
             #!/bin/bash
             echo "$*" >> "$SWIFTC_LOG"
-            for snippet; do :; done
-            grep -q 'category: "control"' "$snippet" && exit 0
-            module="$(sed -n '2s/^import //p' "$snippet")"
-            type="$(sed -n 's/^func log(_ value: \(.*\)) {$/\1/p' "$snippet")"
-            case " $FAKE_SWIFTC_MODULES " in
-                *" $module "*) ;;
-                *) echo "$snippet:2:8: error: no such module '$module'"; exit 1 ;;
-            esac
-            case " $FAKE_SWIFTC_LOGGABLE " in *" $type "*) exit 0 ;; esac
-            case " $FAKE_SWIFTC_UNLOGGABLE " in
-                *" $type "*)
-                    echo "$snippet:5:61: error: instance method 'appendInterpolation(_:align:privacy:)' requires that '$type' conform to 'CustomStringConvertible'"
-                    exit 1 ;;
-            esac
-            echo "$snippet:4:20: error: cannot find type '$type' in scope"
-            exit 1
+            files=()
+            for argument; do
+                case "$argument" in *.swift) files+=("$argument") ;; esac
+            done
+            missing=0
+            for file in "${files[@]}"; do
+                module="$(sed -n '2s/^import //p' "$file")"
+                [[ -z "$module" ]] && continue
+                case " $FAKE_SWIFTC_MODULES " in
+                    *" $module "*) ;;
+                    *) echo "$file:2:8: error: no such module '$module'"; missing=1 ;;
+                esac
+            done
+            [[ $missing == 1 ]] && exit 1
+            status=0
+            for file in "${files[@]}"; do
+                number=0
+                while IFS= read -r text; do
+                    number=$((number + 1))
+                    type="$(echo "$text" | sed -n 's/^func log[0-9]*(_ value: \(.*\)) {$/\1/p')"
+                    [[ -z "$type" ]] && continue
+                    case " $FAKE_SWIFTC_LOGGABLE " in *" $type "*) continue ;; esac
+                    case " $FAKE_SWIFTC_UNLOGGABLE " in
+                        *" $type "*)
+                            echo "$file:$((number + 1)):61: error: instance method 'appendInterpolation(_:align:privacy:)' requires that '$type' conform to 'CustomStringConvertible'"
+                            status=1
+                            continue ;;
+                    esac
+                    echo "$file:$number:20: error: cannot find type '$type' in scope"
+                    status=1
+                done < "$file"
+            done
+            exit $status
 
             """#.write(to: swiftc, atomically: true, encoding: .utf8)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: swiftc.path(percentEncoded: false))
@@ -83,11 +103,12 @@ struct UnloggableScriptTests {
     }
 
     /// A wrapper without a string conversion is rejected inside a logger interpolation, which is what the check
-    /// requires; the control snippet is type-checked first, with the script's flags.
+    /// requires; one compiler run with the script's flags type-checks the control snippet and the module's file.
     @Test func checkPassesWhenTheWrapperFailsToCompileInALogger() async throws {
         // Arrange
         let compiler = try makeCompiler(unloggable: "Safe", loggable: "")
-        let flags = "-typecheck -swift-version 6 -package-name fixture -I \(compiler.modules.path(percentEncoded: false))"
+        let modules = compiler.modules.resolvingSymlinksInPath().path(percentEncoded: false)
+        let flags = "-typecheck -swift-version 6 -package-name fixture -I \(modules.hasSuffix("/") ? String(modules.dropLast()) : modules) "
 
         // Act
         let result = try await check(compiler, table: "Wrap Safe\n")
@@ -96,23 +117,25 @@ struct UnloggableScriptTests {
         // Assert
         #expect(result.status == 0)
         #expect(result.standardError.contains("check-unloggable: Wrap.Safe is unloggable"))
-        #expect(calls.count == 2)
+        #expect(calls.count == 1)
         #expect(calls.first?.hasPrefix(flags) == true)
-        #expect(calls.first?.hasSuffix("/control.swift") == true)
-        #expect(calls.last?.hasSuffix("/Wrap-Safe.swift") == true)
+        #expect(calls.first?.hasSuffix(" control.swift module-Wrap.swift") == true)
     }
 
     /// A wrapper that gained `CustomStringConvertible` compiles inside a logger and fails the check, while its
-    /// neighbour on the same row is still judged unloggable.
+    /// neighbours on the same row, checked in the same compiler run, are still judged unloggable.
     @Test func checkFailsWhenAWrapperCompilesInALogger() async throws {
         // Arrange
-        let compiler = try makeCompiler(unloggable: "Safe", loggable: "Leaky")
+        let compiler = try makeCompiler(unloggable: "Safe Sealed", loggable: "Leaky")
 
         // Act
-        let result = try await check(compiler, table: "Wrap Safe Leaky\n")
+        let result = try await check(compiler, table: "Wrap Safe Leaky Sealed\n")
+        let calls = try calls(of: compiler)
 
         // Assert
         #expect(result.status == 1)
+        #expect(result.standardError.contains("check-unloggable: Wrap.Sealed is unloggable"))
+        #expect(calls.count == 1)
         #expect(result.standardError.contains("check-unloggable: Wrap.Safe is unloggable"))
         #expect(result.standardError.contains("check-unloggable: Wrap.Leaky compiles inside a logger"))
     }
@@ -133,18 +156,24 @@ struct UnloggableScriptTests {
     }
 
     /// A table row naming a module that does not exist fails the check instead of counting as unloggable, even when
-    /// another row passes.
+    /// another row passes: the compiler stops at the missing import, so the script checks the other modules again in
+    /// a second run without that module's file.
     @Test func checkFailsWhenTheModuleCannotBeImported() async throws {
         // Arrange
         let compiler = try makeCompiler(unloggable: "Safe", loggable: "")
 
         // Act
         let result = try await check(compiler, table: "Wrap Safe\nNoSuchModule Safe\n")
+        let calls = try calls(of: compiler)
 
         // Assert
         #expect(result.status == 1)
         #expect(result.standardError.contains("check-unloggable: Wrap.Safe is unloggable"))
         #expect(result.standardError.contains("check-unloggable: NoSuchModule.Safe failed for an unexpected reason"))
+        #expect(result.standardError.contains("no such module 'NoSuchModule'"))
+        #expect(calls.count == 2)
+        #expect(calls.first?.hasSuffix(" control.swift module-Wrap.swift module-NoSuchModule.swift") == true)
+        #expect(calls.last?.hasSuffix(" control.swift module-Wrap.swift") == true)
     }
 
     /// Runs the script from a checkout folder named like a worktree or a dotted clone, with no `--package-name`.
@@ -176,7 +205,7 @@ struct UnloggableScriptTests {
         // Assert
         #expect(result.status == 0)
         #expect(result.standardError.contains("check-unloggable: Wrap.Safe is unloggable"))
-        #expect(calls.count == 2)
+        #expect(calls.count == 1)
         #expect(calls.allSatisfy { $0.contains(" -package-name \(folder.packageName) ") })
     }
 }
