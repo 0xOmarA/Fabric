@@ -161,7 +161,6 @@ Tests/FabricIntegrationTests/Send/SendDurabilityTests.swift:offlineThreeSendsSur
 Tests/FabricIntegrationTests/Send/SendDurabilityTests.swift:sendResumesWithSameTransactionId  # I-SEND-DOCS: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/Send/SendEchoBudgetTests.swift:echoWithin100msDuring300RoomCatchUp  # P-LATENCY-UI: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/Send/TypingTests.swift:typingBehavesAgainstTuwunel  # I-SEND-DOCS: per-test time limit; the watchdog is the hang guard
-Tests/FabricIntegrationTests/SharedDocuments/PerEntryEndpointEditTests.swift:PerEntryEndpointEditTests  # I-SEND-DOCS: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/Spaces/SpaceHierarchyIntegrationTests.swift:SpaceHierarchyIntegrationTests  # I-QUIRKS: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/SyncEngine/GuestThreadFillIntegrationTests.swift:roomMessagesRouteClosesThreadGapsFromStoredRowsOrFillsThroughMessages  # I-SYNC-ENGINE: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/SyncEngine/SyncEngineBootstrapResumeTests.swift:chunkCancelledAtTheServerMoreTimesThanTheAttemptLimitStillCompletes  # I-SYNC-ENGINE: per-test time limit; the watchdog is the hang guard
