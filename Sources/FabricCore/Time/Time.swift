@@ -25,12 +25,6 @@ package struct TimeSource: Sendable {
         continuousReading = ContinuousReading(continuous)
     }
 
-    /// A source over the given clocks that counts nothing: the shape every caller used before `activity` existed,
-    /// kept while the clock packages migrate to the manual test clock (C-DONE removes it).
-    package init(continuous: any Clock<Duration>, suspending: any Clock<Duration>) {
-        self.init(continuous: continuous, suspending: suspending, activity: .untracked)
-    }
-
     /// The system clocks; nothing is tracked.
     package static let system = TimeSource(
         continuous: ContinuousClock(), suspending: SuspendingClock(), activity: .untracked)
