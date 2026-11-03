@@ -214,7 +214,7 @@ struct RoomSettingsFollowCompositionTests {
         }
         let runtime = try #require(await open.session.surface.owner.runtime())
         runtime.commandsSubmitted()
-        try await Self.untilAwaitingObservation(change.intent, in: open)
+        try await Self.untilAwaitingObservation(change.intent, writtenAt: Self.policyPath(of: room), in: open)
         await clock.waitForSleeper(ahead: Self.observationDeadline)
         clock.advance(by: Self.observationDeadline)
         try await Self.untilSettled(change.intent, writtenAt: Self.policyPath(of: room), in: open)
@@ -262,7 +262,7 @@ struct RoomSettingsFollowCompositionTests {
             await open.close()
             return
         }
-        try await Self.untilAwaitingObservation(change.intent, in: open)
+        try await Self.untilAwaitingObservation(change.intent, writtenAt: Self.policyPath(of: guarded), in: open)
         let pollsWhileAsleep = transport.requests(.get, Self.syncPath).count
         clock.advance(by: Self.nonAdvancingGuard)
         try await Self.untilSettled(change.intent, writtenAt: Self.policyPath(of: guarded), in: open)
@@ -427,79 +427,138 @@ struct RoomSettingsFollowCompositionTests {
             follower: settings.follower, directory: settings.directory, sender: settings.sender)
     }
 
-    /// Returns once the lease's own import passes ran, read now and after each commit of the window's feed: `probe`,
-    /// recorded before the launch, was imported by the lease's first pass (its row is stored), and its tombstone was
-    /// pruned by the second, which found the inbox without its row. With nothing else recorded since, the importer then
-    /// waits for its next wakeup.
+    /// Returns once the lease's own import passes ran (`AccountRuntime.importPassEnds` counts both): `probe`, recorded
+    /// before the launch, was imported by the first, and the second, which found the inbox without its row, pruned its
+    /// tombstone. With nothing else recorded since, the importer then waits for its next wakeup. The store is read once
+    /// both passes ended, so an import that left no row of the probe, or a second pass that left its tombstone, fails the
+    /// test at once. The probe's row is the one `RoomAdminKind` keeps once it succeeded (`keepForDisplay`), so whatever
+    /// the probe's request did meanwhile, its row is there.
     static func untilTheLeasesImportPassesRan(probe: Command, in open: OpenWindow) async throws {
-        let readers = try open.scene.readers(of: open.account.key)
-        let intent = IntentID(probe.id)
-        let ran = await CommitWait.until(feed: open.session.surface.feed) { () async -> Bool? in
-            let read = try? await readers.read { snapshot throws(StoreFailure) -> Bool in
-                guard case .found = try IntentRecords.header(of: intent, in: snapshot) else {
-                    return false
-                }
-                return try (snapshot.query(CommandTombstones.ofCommand, intent.bytes).first ?? 0) == 0
-            }.value
-            return read == true ? true : nil
+        let runtime = try #require(await open.session.surface.owner.runtime())
+        let passes = runtime.importPassEnds
+        var ended = passes.generation
+        while ended < 2, !Task.isCancelled {
+            await passes.wait(since: ended)
+            ended = passes.generation
         }
-        try #require(ran != nil)
+        let intent = IntentID(probe.id)
+        let (stored, tombstones) = try await open.scene.read(open.account.key) { snapshot throws(StoreFailure) -> (Bool, Int64) in
+            let header = try IntentRecords.header(of: intent, in: snapshot)
+            let tombstones = try snapshot.query(CommandTombstones.ofCommand, intent.bytes).first ?? 0
+            guard case .found = header else {
+                return (false, tombstones)
+            }
+            return (true, tombstones)
+        }
+        try #require(stored, "the lease's first import pass left no row of the probe")
+        try #require(tombstones == 0, "the lease's second import pass left the probe's tombstone")
     }
 
     /// Returns once the write `intent` settled: its request to `path` was sent, and neither its row nor an echo row of it
     /// is stored (which before the request would also hold before its import), read now and after each commit of the
-    /// window's feed. A row that ends failed or cancelled fails the test at once instead of leaving it waiting for a
-    /// settlement that cannot come.
+    /// window's feed. Every other end fails the test at once instead of leaving it waiting for a settlement that cannot
+    /// come: a row that parked, was kept succeeded, failed or was cancelled, no row while its echo row stays (the write
+    /// was withdrawn), and no row of an imported command whose request never left.
     static func untilSettled(_ intent: IntentID, writtenAt path: String, in open: OpenWindow) async throws {
-        let readers = try open.scene.readers(of: open.account.key)
-        let transport = open.scene.transport
-        let settled = await CommitWait.until(feed: open.session.surface.feed) { () async -> WriteStanding? in
-            guard !transport.requests(.put, path).isEmpty else {
-                return nil
-            }
-            return try? await readers.read { snapshot throws(StoreFailure) -> WriteStanding? in
-                switch try IntentRecords.header(of: intent, in: snapshot) {
-                case .found(let header):
-                    return [.failed, .cancelled].contains(header.state) ? .ended(header.state) : nil
-                case .noRow:
-                    return try SharedDocumentPending.holdsEcho(of: intent, in: snapshot) ? nil : .settled
-                }
-            }.value
-        }
-        try #require(settled == .settled)
+        let standing = try await Self.standing(of: intent, writtenAt: path, in: open, waitingIn: [.pending, .awaitingObservation])
+        try #require(standing == .settled)
     }
 
-    /// Returns once the write `intent` waits for its observation (the server took its `PUT`), read now and after each
-    /// commit of the window's feed; a row that ends failed or cancelled first fails the test at once.
-    static func untilAwaitingObservation(_ intent: IntentID, in open: OpenWindow) async throws {
+    /// Returns once the write `intent` waits for its observation (the server took its `PUT` to `path`), read now and
+    /// after each commit of the window's feed. Every other end fails the test at once instead of leaving it waiting for
+    /// a state that cannot come: a row that parked, succeeded, failed or was cancelled, no row once the `PUT` was sent
+    /// (the kind settled the write, or it was withdrawn, without waiting for its observation), and no row of an imported
+    /// command whose `PUT` never left.
+    static func untilAwaitingObservation(_ intent: IntentID, writtenAt path: String, in open: OpenWindow) async throws {
+        let standing = try await Self.standing(of: intent, writtenAt: path, in: open, waitingIn: [.pending])
+        try #require(standing == .row(.awaitingObservation))
+    }
+
+    /// The first standing of the write `intent` outside `waiting`, read now and after each commit of the window's feed:
+    /// its row in another state; once its request to `path` was sent, no row, with or without its echo row; and before
+    /// that request, no row once the owner imported the command without storing one or ended its row without sending
+    /// (`importStanding(of:readers:inbox:)`, the request checked again after it). No row while the command waits in the
+    /// inbox ends nothing.
+    static func standing(of intent: IntentID, writtenAt path: String, in open: OpenWindow, waitingIn waiting: Set<IntentState>) async throws
+        -> WriteStanding?
+    {
         let readers = try open.scene.readers(of: open.account.key)
-        let state = await CommitWait.until(feed: open.session.surface.feed) { () async -> IntentState? in
-            try? await readers.read { snapshot throws(StoreFailure) -> IntentState? in
-                guard case .found(let header) = try IntentRecords.header(of: intent, in: snapshot),
-                    [.awaitingObservation, .failed, .cancelled].contains(header.state)
-                else {
-                    return nil
+        let inbox = try await Self.inbox(of: open)
+        let transport = open.scene.transport
+        return await CommitWait.until(feed: open.session.surface.feed) { () async -> WriteStanding? in
+            let sent = !transport.requests(.put, path).isEmpty
+            let read = try? await readers.read { snapshot throws(StoreFailure) -> WriteStanding? in
+                switch try IntentRecords.header(of: intent, in: snapshot) {
+                case .found(let header):
+                    return waiting.contains(header.state) ? nil : .row(header.state)
+                case .noRow:
+                    guard sent else {
+                        return .unsent
+                    }
+                    return try SharedDocumentPending.holdsEcho(of: intent, in: snapshot) ? .withdrawn : .settled
                 }
-                return header.state
             }.value
+            guard read == .unsent else {
+                return read
+            }
+            guard await Self.importStanding(of: intent, readers: readers, inbox: inbox) == false, transport.requests(.put, path).isEmpty else {
+                return nil
+            }
+            return .unsent
         }
-        try #require(state == .awaitingObservation)
     }
 
     /// Returns once the store holds `intent`, read now and after each commit of the window's feed: the command is in the
-    /// inbox once its producer returned, so the owner's import always comes.
+    /// inbox once its producer returned, so the owner's import always comes. An import that left no row of it fails the
+    /// test at once instead of leaving it waiting for a row that cannot come (`importStanding(of:readers:inbox:)`).
     static func untilImported(_ intent: IntentID, in open: OpenWindow) async throws {
         let readers = try open.scene.readers(of: open.account.key)
+        let inbox = try await Self.inbox(of: open)
         let imported = await CommitWait.until(feed: open.session.surface.feed) { () async -> Bool? in
-            let found = try? await readers.read { snapshot throws(StoreFailure) -> Bool in
-                guard case .found = try IntentRecords.header(of: intent, in: snapshot) else {
-                    return false
-                }
-                return true
-            }.value
-            return found == true ? true : nil
+            await Self.importStanding(of: intent, readers: readers, inbox: inbox)
         }
-        try #require(imported != nil)
+        try #require(imported == true)
+    }
+
+    /// Where the import of the command `intent` was recorded by stands, its producer having left it in the account's
+    /// inbox: `true` once the store holds its intent; `false` once the store shows it imported without one, by its
+    /// tombstone without its row, or by the inbox no longer holding it (the importer deletes a row only after the
+    /// commit that imported it, and prunes the tombstone only on a later pass that found the inbox without it) while a
+    /// read of the store after the inbox's still finds no row; `nil` while it waits in the inbox.
+    static func importStanding(of intent: IntentID, readers: ReaderPool, inbox: InboxWriter) async -> Bool? {
+        let stored = try? await readers.read { snapshot throws(StoreFailure) -> Bool? in
+            guard case .found = try IntentRecords.header(of: intent, in: snapshot) else {
+                return try (snapshot.query(CommandTombstones.ofCommand, intent.bytes).first ?? 0) > 0 ? false : nil
+            }
+            return true
+        }.value
+        if let stored {
+            return stored
+        }
+        guard let entries = try? await inbox.entries(limit: 10_000), !entries.contains(where: { Self.command(of: $0) == intent.bytes }) else {
+            return nil
+        }
+        return try? await readers.read { snapshot throws(StoreFailure) -> Bool in
+            guard case .found = try IntentRecords.header(of: intent, in: snapshot) else {
+                return false
+            }
+            return true
+        }.value
+    }
+
+    /// The command ID of an inbox row, readable or not.
+    static func command(of entry: InboxEntry) -> [UInt8] {
+        switch entry {
+        case .readable(let row): row.id.bytes
+        case .unreadable(_, let id, _): id.bytes
+        }
+    }
+
+    /// The account's inbox, opened as a process that does not own the account opens it.
+    static func inbox(of open: OpenWindow) async throws -> InboxWriter {
+        try await InboxWriter.open(
+            StoreLocation(root: open.scene.paths, account: open.account.key).paths, profile: .host,
+            sealing: open.scene.custodian.sealingKey(for: open.account.key), modules: try SchemaModuleSet.inbox)
     }
 
     /// Returns once the store holds the event `event`, read now and after each commit of the window's feed.
@@ -533,12 +592,17 @@ struct RoomSettingsFollowCompositionTests {
     }
 }
 
-/// How a wait for a write's settlement ended.
+/// Where a write stood when a wait for it ended.
 enum WriteStanding: Sendable, Equatable {
     /// Its request was sent and neither its row nor an echo row of it is stored.
     case settled
-    /// Its row ended in this state instead.
-    case ended(IntentState)
+    /// Its request was sent and its row is gone, but its echo row stays: it was withdrawn.
+    case withdrawn
+    /// Its row is in this state.
+    case row(IntentState)
+    /// Its command was imported, but no row of it is stored and its request was never sent: the import stored none, or
+    /// the row ended without the request.
+    case unsent
 }
 
 /// The `imported_command` tombstones of one command.

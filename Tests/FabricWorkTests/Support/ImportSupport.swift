@@ -82,6 +82,45 @@ final class SubmittingBetweenPagesInbox: CommandInbox {
     }
 }
 
+/// An inbox that records, at each delete, the generation of the signal it watches: the importer's `passEnds`, so a test
+/// sees whether a call counted its own end before its deletes ran.
+final class PassWatchingInbox: CommandInbox {
+    /// The real inbox.
+    private let inbox: InboxWriter
+    /// The signal it reads at each delete, once set.
+    private let watched = Mutex<WakeSignal?>(nil)
+    /// The generations read, one per delete, in order.
+    private let read = Mutex<[Int]>([])
+
+    /// Wraps an inbox.
+    init(_ inbox: InboxWriter) {
+        self.inbox = inbox
+    }
+
+    /// Reads `signal`'s generation at each later delete.
+    func watch(_ signal: WakeSignal) {
+        watched.withLock { $0 = signal }
+    }
+
+    /// The generations read at the deletes so far.
+    var generationsAtDeletes: [Int] {
+        read.withLock { $0 }
+    }
+
+    /// The real rows.
+    func entries(from position: InboxPosition, limit: Int) async throws(StoreFailure) -> [InboxEntry] {
+        try await inbox.entries(from: position, limit: limit)
+    }
+
+    /// Reads the watched generation, then deletes.
+    func deleteImported(_ ids: [CommandID]) async throws(StoreFailure) {
+        if let generation = watched.withLock({ $0?.generation }) {
+            read.withLock { $0.append(generation) }
+        }
+        try await inbox.deleteImported(ids)
+    }
+}
+
 /// How `FailingDeleteInbox` deletes.
 enum DeleteBehaviour: Sendable {
     /// Every delete fails.
