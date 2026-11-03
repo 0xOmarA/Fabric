@@ -8,6 +8,7 @@ import FabricSQLite
 import FabricStore
 import FabricSync
 import FabricTestDoubles
+import FabricTestScratch
 import FabricTestScratchTesting
 import FabricTestServer
 import FabricTestStore
@@ -118,6 +119,29 @@ struct AccountLifecycleCrashMatrixTests {
         #expect(round.onceReadable == ["finished"])
         #expect(round.rowsAtEnd == ["active"])
         #expect(round.ownedAtEnd)
+        #expect(round.ledgerViolations == [])
+    }
+
+    /// A new device replacing a guest is killed right after its creation transaction committed (EI 1.9, 1.36), and the
+    /// guest's account directory is gone before the next launch. The agent launches first: it never resolves
+    /// creations, so the new device's row stays `creating`, and its acquisition of the guest finds the store missing and
+    /// retires it `storeMissing`. The app launches next: its creation recovery finishes the new device from its committed
+    /// rows (the only resolution), its row is `active`, the guest stays `retired(storeMissing)`, no row is left
+    /// `creating`, and the app never owns the guest.
+    @Test func newDeviceReplacingAGuestTheAgentRetiredIsFinishedByTheNextAppLaunch() async throws {
+        // Arrange
+        let mac = try LifecycleMac(upgrade: .anotherDevice(.kept))
+        let guest = try await GuestSeed.signIn(on: mac)
+
+        // Act
+        let round = try await RetiredGuestRound.run(guest: guest, on: mac)
+
+        // Assert
+        #expect(round.killedAt == "creation.afterCreationTransaction")
+        #expect(round.afterAgent == ["guest retired(storeMissing)", "new creating"])
+        #expect(round.resolutions == ["new finished"])
+        #expect(round.atEnd == ["guest retired(storeMissing)", "new active"])
+        #expect(!round.appOwnedGuest)
         #expect(round.ledgerViolations == [])
     }
 
@@ -846,6 +870,92 @@ struct CreationRound: Sendable {
             logins: after.filter { $0.request.method == .post && $0.request.path == "/_matrix/client/v3/login" }.count,
             requestsWhenNothingRemains: launch.rows.isEmpty ? after.count : nil)
     }
+}
+
+/// A new device's creation killed after its commit, its guest's directory gone, an agent launch and an app launch.
+struct RetiredGuestRound: Sendable {
+    /// Where the app died.
+    let killedAt: String?
+    /// The guest's and the new device's stages once the agent settled, as `guest <stage>` and `new <stage>`.
+    let afterAgent: [String]
+    /// The app launch's creation resolutions, as `new <outcome>` or `<key> <outcome>`.
+    let resolutions: [String]
+    /// The stages once the app settled.
+    let atEnd: [String]
+    /// Whether the app ever owned the guest.
+    let appOwnedGuest: Bool
+    /// The registry ledger's violations.
+    let ledgerViolations: [String]
+
+    /// The upgrade onto another device killed after the new device's creation transaction, the guest's directory moved
+    /// out of the data root, then the agent's launch and the app's.
+    static func run(guest: GuestSeed, on mac: LifecycleMac) async throws -> RetiredGuestRound {
+        let killed = try await mac.incarnation(rules: [CreationKillPoint.afterCreationTransaction.rule]) { life in
+            let app = try await life.launch(.app)
+            try await app.settle(owning: guest.key)
+            _ = await app.upgrade.attempt(guest.key, password: LifecycleMac.password, responder: ModelTokenAnswer())
+            try? await app.settle { !life.isAlive }
+        }
+        _ = try killed.outcome.get()
+        let killedAt: String? =
+            switch killed.end {
+            case .survived: nil
+            case .killed(let boundary): boundary.point.name
+            }
+        let directory = StoreLocation(root: mac.paths, account: guest.key).paths.directory
+        try FileManager.default.moveItem(at: directory, to: try TestScratch.newFolder(named: "aside").appending(path: "guest", directoryHint: .isDirectory))
+        let agent = try await mac.incarnation { life in
+            let agent = try await life.launch(.agent)
+            try await agent.settle()
+            return try await Self.stages(of: guest, in: agent.registry)
+        }
+        let afterAgent = try agent.outcome.get()
+        let app = try await mac.incarnation { life -> RetiredGuestEnd in
+            let app = try await life.launch(.app)
+            try await app.settle()
+            let resolutions = try app.recoveries.resolutions()
+            let rows = try await app.registry.accounts()
+            let named = resolutions.map { resolution in
+                let name = rows.first { $0.key == resolution.account }?.replaces == .replacing(guest.key) ? "new" : resolution.account.rawValue
+                return "\(name) \(resolution.outcome == .finished ? "finished" : "\(resolution.outcome)")"
+            }
+            return RetiredGuestEnd(
+                resolutions: named, stages: try await Self.stages(of: guest, in: app.registry),
+                ownedGuest: app.log.history(of: guest.key).contains(where: OwningWatch.isOwning))
+        }
+        let end = try app.outcome.get()
+        return RetiredGuestRound(
+            killedAt: killedAt, afterAgent: afterAgent, resolutions: end.resolutions, atEnd: end.stages, appOwnedGuest: end.ownedGuest,
+            ledgerViolations: mac.ledger.violations)
+    }
+
+    /// The guest's stage and the stage of each row replacing it, as `guest <stage>` and `new <stage>`.
+    private static func stages(of guest: GuestSeed, in registry: AccountRegistry) async throws -> [String] {
+        let rows = try await registry.accounts()
+        let guestRows = rows.filter { $0.key == guest.key }.map { "guest \(Self.describe($0.stage))" }
+        let newRows = rows.filter { $0.replaces == .replacing(guest.key) }.map { "new \(Self.describe($0.stage))" }
+        return guestRows + newRows
+    }
+
+    /// `stage` as the test names it.
+    private static func describe(_ stage: AccountStage) -> String {
+        switch stage {
+        case .creating: "creating"
+        case .active: "active"
+        case .retired(.storeMissing): "retired(storeMissing)"
+        case .retired, .softLoggedOut, .loggingOut, .unknown: "\(stage)"
+        }
+    }
+}
+
+/// What the app launch resolved and left.
+private struct RetiredGuestEnd: Sendable {
+    /// Its creation resolutions.
+    let resolutions: [String]
+    /// The guest's and the new device's stages.
+    let stages: [String]
+    /// Whether it owned the guest.
+    let ownedGuest: Bool
 }
 
 /// How a test makes a store unreadable without removing it.
