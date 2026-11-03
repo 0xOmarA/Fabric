@@ -3001,9 +3001,20 @@ command's lane orders import only; the intent's lane is its kind's). The `Comman
 HMAC-SHA256 under the account's command key over the client, the account, the tool and either `request|<id>` or
 `line|<relay hex>|<sequence>`, so a request id reused on another tool or account names another command; the argument
 digest is SHA-256 over the decoded input in schema order. A command whose name already exists is answered with its
-report when its origin (client, tool and digest) is the call's own, else `request_id_conflict`. The `access_operation`
-row is written before the submission. The follow-up stops at a final status or one that needs the user, or when
-`wait_seconds`, capped by the tool's deadline, pass on the injected clock. The cancel route builds an imported
+report when its origin (client, tool and digest) is the call's own, else `request_id_conflict`. Two calls that race on
+one name both read it as unknown; the inbox keeps the first and answers the second's submission `alreadyPresent`,
+and the gateway then checks the second against the record committed data shows, as a lookup that had found it would
+have, so the second is `request_id_conflict` when its digest differs and joins the first when it matches. A name the
+inbox holds that committed data does not show yet (the row imported, its intent not yet committed) cannot be checked,
+so that call is `busy` and its retry, under the same name, is checked then. The `access_operation` row is written
+before the submission. Step 12's assertion covers the plan and the submission, ends before the follow-up waits on
+the change feed and is taken again while the report's outcome is rebuilt (5.9 step 12, 12.2). The follow-up stops at
+a final status or one that needs the user, or when `wait_seconds`, capped by the tool's deadline, pass on the
+injected clock. `get_operation` and `cancel_operation` look for an operation on the index's account first, then on
+each granted account in turn (the index is a hint a recreated `agent.sqlite` loses, so an unreadable index only
+widens the search); an account that does not hold it (`operation_not_found`, or `account_not_found` for one removed
+since) moves the search on, and when no account holds it the first other failure is the answer, so an account whose
+store or keys cannot be read is `account_unavailable`, never `operation_not_found` (10.3, BB 5.5). The cancel route builds an imported
 command's cancel value from its own payload through `CancelValues`, one typed builder per kind whose `CancelRule` names
 the cancel kind (production: `sync.sendRoomEvent` to `sync.cancelOutgoing`); a builder whose target's rule names
 another kind is left out. A query body submits through `local.submit(_:in:)` and `raised?.submit(_:in:)`, which take a
