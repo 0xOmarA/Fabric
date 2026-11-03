@@ -317,20 +317,19 @@ struct AccountLifecycleCrashMatrixTests {
     }
 
     /// A revoked device's history salvaged into the user's new device, killed before each chunk's commit (EI 1.11;
-    /// `salvage.beforeCommit(k)`, chunks of two sessions): the old device received five rooms' Megolm sessions from Bob,
+    /// `salvage.beforeCommit(k)`, chunks of one session): the old device received two rooms' Megolm sessions from Bob,
     /// then was retired `deviceRevoked`; the user signs in again on a new device, whose first owner salvages the retired
-    /// store and is killed before its `chunk`-th commit. The next launch resumes from the cursor: its salvage commits
-    /// only the chunks after the killed chunk's start (three, two, one; a salvage that started from the first session
-    /// again would commit three every time), the new store holds exactly the old store's five sessions, each once and
-    /// imported from the retired store, records the salvage done with five merged, decrypts Bob's five messages, and the
-    /// retired store's files are byte for byte as they were. Then the old device is offered (EI 1.12): the new account's
-    /// `retiredSessionsOffered` waits, its sessions list the old device as an old session of this Mac, and answering the
-    /// offer `removed` records the item done; the launch after offers no old session and runs no salvage chunk.
+    /// store in three commits (one session each, then an empty last chunk that records the source done) and is killed
+    /// before its `chunk`-th commit. The next launch resumes from the cursor: its salvage commits only the chunks from
+    /// the killed one on (three, two, one; a salvage that started from the first session again would commit three every
+    /// time), the new store holds exactly the old store's two sessions, each once and imported from the retired store,
+    /// records the salvage done with two merged, decrypts Bob's two messages, and the retired store's files are byte for
+    /// byte as they were. How chunks of several sessions split is `SalvageRetiredJobTests`' part.
     @Test(arguments: [1, 2, 3])
     func revokedDeviceSalvageResumesAtEveryChunkCommit(chunk: Int) async throws {
         // Arrange
-        let mac = try LifecycleMac(upgrade: .asTuwunel, salvageChunk: SalvageChunkSize(sessions: 2))
-        let old = try await SalvageSeed.make(on: mac, rooms: 5)
+        let mac = try LifecycleMac(upgrade: .asTuwunel, salvageChunk: SalvageChunkSize(sessions: 1))
+        let old = try await SalvageSeed.make(on: mac, rooms: 2)
 
         // Act
         let round = try await SalvageRound.run(killedBefore: chunk, from: old, on: mac)
@@ -338,17 +337,35 @@ struct AccountLifecycleCrashMatrixTests {
         // Assert
         #expect(round.killedAt == "salvage.beforeCommit")
         #expect(round.successorCommits == [3, 2, 1][chunk - 1])
-        #expect(round.progress == .finished(.done, merged: 5))
+        #expect(round.progress == .finished(.done, merged: 2))
         #expect(round.sessions == old.sessions)
         #expect(round.importedFromRetiredStore == old.sessions.count)
         #expect(round.bodies == old.bodies)
         #expect(round.retiredStoreUnchanged)
-        #expect(round.offer.before == .pending)
-        #expect(round.offer.listed == ["\(old.user.deviceId.rawValue) listed"])
-        #expect(round.offer.after == .done)
-        #expect(round.offer.listedAfterRelaunch == [])
-        #expect(round.offer.salvageCommitsAfterRelaunch == 0)
         #expect(round.ledgerViolations == [])
+    }
+
+    /// The revoked device of a salvaged store is offered for removal once the salvage finished (EI 1.11, 1.12): the old
+    /// device received one room's Megolm session from Bob and was retired `deviceRevoked`; the user signs in again on a
+    /// new device, whose first owner salvages the retired store to its end. The next launch's `retiredSessionsOffered`
+    /// waits, its sessions list the old device as an old session of this Mac, and answering the offer `removed` records
+    /// the item done; the launch after that offers no old session and runs no salvage chunk.
+    @Test func salvagedRevokedDeviceIsOfferedAsAnOldSessionUntilTheOfferIsAnswered() async throws {
+        // Arrange
+        let mac = try LifecycleMac(upgrade: .asTuwunel)
+        let old = try await SalvageSeed.make(on: mac, rooms: 1)
+        let account = try await SalvageSeed.salvaged(old, on: mac)
+
+        // Act
+        let offer = try await OldSessionsOfferRound.run(old: old, account: account, on: mac)
+
+        // Assert
+        #expect(offer.before == .pending)
+        #expect(offer.listed == ["\(old.user.deviceId.rawValue) listed"])
+        #expect(offer.after == .done)
+        #expect(offer.listedAfterRelaunch == [])
+        #expect(offer.salvageCommitsAfterRelaunch == 0)
+        #expect(mac.ledger.violations == [])
     }
 
     /// A token refresh killed in flight (EI 1.10 steps 2 to 4; the defect re-addressed to this package: the owner never
@@ -465,8 +482,9 @@ struct SalvageSeed: Sendable {
     /// The retired store's files and their bytes, by relative path.
     let files: [String: Data]
 
-    /// Signs the user in on a device, lets Bob share one Megolm session per room of `rooms` with it, retires it
-    /// `deviceRevoked`, and reads what it left.
+    /// Signs the user in on a device, lets Bob share one Megolm session per room of `rooms` with it (Bob invites it to
+    /// every room, it joins them all, and Bob sends one message in each), retires it `deviceRevoked`, and reads what it
+    /// left.
     static func make(on mac: LifecycleMac, rooms count: Int) async throws -> SalvageSeed {
         let user = try mac.model.registerUser("alice")
         let bob = try InProcessPeer(connection: mac.server, account: try mac.model.registerUser("bob"))
@@ -478,16 +496,21 @@ struct SalvageSeed: Sendable {
             let account = try await creation.create(for: .member(session))
             let app = try await life.launch(.app)
             try await app.settle(owning: account)
-            var events: [EventId] = []
-            for index in 0..<count {
-                let room = try await bob.createRoom(inviting: [user.userId], encrypted: true)
-                try await app.settle()
-                try await RemovalRound.submit(MembershipCommand(room: room, action: .join(via: [])), lane: .serial(.room(room)), as: account, in: app)
-                try await app.settle()
-                _ = try await bob.sync()
-                events.append(try await bob.send(text: "history \(index)", in: room))
-                try await app.settle()
+            var rooms: [RoomId] = []
+            for _ in 0..<count {
+                rooms.append(try await bob.createRoom(inviting: [user.userId], encrypted: true))
             }
+            try await app.settle()
+            for room in rooms {
+                try await RemovalRound.submit(MembershipCommand(room: room, action: .join(via: [])), lane: .serial(.room(room)), as: account, in: app)
+            }
+            try await app.settle()
+            _ = try await bob.sync()
+            var events: [EventId] = []
+            for (index, room) in rooms.enumerated() {
+                events.append(try await bob.send(text: "history \(index)", in: room))
+            }
+            try await app.settle()
             _ = try await AccountRetirement(registry: app.registry).retire(account, reason: .deviceRevoked(.hardLogout))
             try await app.settle()
             return SeededRooms(account: account, events: events)
@@ -499,6 +522,29 @@ struct SalvageSeed: Sendable {
             user: user, account: rooms.account, events: rooms.events, bodies: (0..<count).map { "history \($0)" },
             sessions: try StoreFiles.sessionIds(in: StoreLocation(root: mac.paths, account: rooms.account).paths.store, readOnlyCopyOf: files, at: folder),
             files: files)
+    }
+
+    /// Signs the user in again on a new device in one launch of the app and settles until the new device's salvage of
+    /// `old` finished; returns the new device's account.
+    static func salvaged(_ old: SalvageSeed, on mac: LifecycleMac) async throws -> AccountKey {
+        let session = try LifecycleMac.memberSession(of: try mac.model.addDevice(for: old.user))
+        let run = try await mac.incarnation { life -> AccountKey in
+            let parts = try await life.heldApp()
+            let creation = AccountCreation(stores: AppStoreCreation(environment: parts.environment), recovery: parts.environment.creationRecovery)
+            let account = try await creation.create(for: .member(session))
+            let app = try await life.launch(.app)
+            try await app.settle {
+                let progress = try await app.owner(of: account).readers.read { snapshot throws(StoreFailure) in
+                    try RetiredSalvageRecords.progress(of: old.account, in: snapshot)
+                }.value
+                if case .finished = progress {
+                    return true
+                }
+                return false
+            }
+            return account
+        }
+        return try run.outcome.get()
     }
 }
 
@@ -526,8 +572,6 @@ struct SalvageRound: Sendable {
     let bodies: [String?]
     /// Whether the retired store's files are as they were.
     let retiredStoreUnchanged: Bool
-    /// The old-sessions offer and its answer.
-    let offer: OldSessionsOfferRound
     /// The registry ledger's violations.
     let ledgerViolations: [String]
 
@@ -583,11 +627,10 @@ struct SalvageRound: Sendable {
         let end = try next.outcome.get()
         let folder = StoreLocation(root: mac.paths, account: old.account).paths.directory
         let unchanged = try StoreFiles.read(folder) == old.files
-        let offer = try await OldSessionsOfferRound.run(old: old, account: account, on: mac)
         return SalvageRound(
             killedAt: killedAt, successorCommits: end.commits, progress: end.progress, sessions: end.sessions.map(\.sessionId).sorted(),
             importedFromRetiredStore: end.sessions.filter { $0.provenance.contains("retiredStore") }.count, bodies: end.bodies,
-            retiredStoreUnchanged: unchanged, offer: offer, ledgerViolations: mac.ledger.violations)
+            retiredStoreUnchanged: unchanged, ledgerViolations: mac.ledger.violations)
     }
 }
 
