@@ -16,9 +16,10 @@ import Testing
 /// not ended, since nothing advances the clock.
 @Suite(.scratchDirectory)
 struct TeardownRefreshSettleTests {
-    /// The store holds `refresh_state = inFlight` from an earlier owner and no refresh runs in this lease: the quit's
-    /// teardown ends at once, without the clock passing the 5 s bound.
-    @Test func quitWithAStoredInFlightMarkerButNoRunningRefreshEndsWithoutWaitingOutTheBound() async throws {
+    /// The store holds `refresh_state = inFlight` from an earlier owner: the lease replays that refresh as its first
+    /// request (EI 1.10 step 4), which the silent server never answers, so a quit meanwhile waits for it until the clock
+    /// passes the 5 s bound and then aborts it, leaving the marker for the next owner; the run ends then and not before.
+    @Test func quitWhileTheOwnersReplayOfAStoredInFlightMarkerRunsWaitsForItUntilTheBound() async throws {
         // Arrange
         let time = ManualTimeSource()
         let unit = try await RuntimeUnit.make(role: .agent, time: time.timeSource)
@@ -32,11 +33,14 @@ struct TeardownRefreshSettleTests {
         // Act
         await run.agent.quit(.terminating)
         await time.settle()
-        let endedWithoutTheBound = run.ended.isSet
-        await run.finish(after: AccountRuntime.refreshSettleBound)
+        let endedBeforeTheBound = run.ended.isSet
+        await time.advance(by: AccountRuntime.refreshSettleBound)
+        let endedAtTheBound = run.ended.isSet
+        await run.finish(after: .zero)
 
         // Assert
-        #expect(endedWithoutTheBound)
+        #expect(!endedBeforeTheBound)
+        #expect(endedAtTheBound)
     }
 
     /// A refresh whose `POST /refresh` the server holds runs when the agent quits: the teardown waits for it until the
