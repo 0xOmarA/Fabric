@@ -4922,12 +4922,16 @@ client's own token is sure to hold it (CR-W13-86). Every `/sync` answer of a
 virtual listener (long polls, catch-ups and initial syncs alike) is also checked
 for a *torn* answer before it goes on: tuwunel 1.9.3 wakes the long polls of a
 new event in `append_pdu` and sets the room's current state only afterwards, so
-an answer built in between lists the new state event in its timeline and, in
-`state_after`, the event it replaced (`unsigned.replaces_state`), and a client
-that follows MSC4222 keeps the replaced state for good (seen 2026-11-03 for an
-unban and a kick under the load of many tenants). Such an answer is asked again
-with the client's own query and `timeout=0`, at most eight times, and the first
-answer that is not torn is passed on (CR-W13-86). While it waits for the timeout the request is parked. So a
+an answer built in between lists the new state event in its timeline while its
+`state_after` still ends at the room's state from before it (the event it
+replaced, or no change at all), and a client that follows MSC4222 keeps that
+state for good (seen 2026-11-03 for an unban, a ban and a kick under the load of
+many tenants). An answer is torn when a room's `state_after` lists, under the
+type and state key of the last state event of its timeline, another event, or,
+for an `m.room.member` event, none (a changed member is always in the delta; a
+type filter may leave other types out). Such an answer is asked again with the
+client's own query and `timeout=0`, at most eight times, and the first answer
+that is not torn is passed on (CR-W13-86). While it waits for the timeout the request is parked. So a
 client's `/sync` count depends only on its own events and the test's advances,
 whatever other tenants of the server do (tuwunel 1.9.3 ended no long poll early
 for them in the probe of 1.13.1, but nothing holds it to that). A

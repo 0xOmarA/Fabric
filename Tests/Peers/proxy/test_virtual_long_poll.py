@@ -330,6 +330,55 @@ class TornAnswerTests(unittest.TestCase):
         # Assert
         self.assertTrue(verdict)
 
+    def test_left_room_whose_state_after_lists_no_change_for_the_ban_is_torn(self):
+        # Arrange
+        ban = member_event("$ban", "@me:x", "ban", replaces="$join")
+        answer = {"next_batch": "s2", "rooms": {"leave": {"!r:x": {
+            "timeline": {"events": [ban]}, "state_after": {"events": []}}}}}
+
+        # Act
+        verdict = longpoll.torn(answer)
+
+        # Assert
+        self.assertTrue(verdict)
+
+    def test_new_room_whose_state_after_lacks_a_member_of_its_timeline_is_torn(self):
+        # Arrange
+        create = {"type": "m.room.create", "state_key": "", "event_id": "$create", "content": {}}
+        join = member_event("$join", "@me:x", "join")
+        answer = {"next_batch": "s2", "rooms": {"join": {"!r:x": {
+            "timeline": {"events": [create, join]}, "state_after": {"events": [create]}}}}}
+
+        # Act
+        verdict = longpoll.torn(answer)
+
+        # Assert
+        self.assertTrue(verdict)
+
+    def test_state_type_a_filter_left_out_of_state_after_is_whole(self):
+        # Arrange
+        topic = {"type": "org.example.custom", "state_key": "", "event_id": "$custom", "content": {}}
+        answer = {"next_batch": "s2", "rooms": {"join": {"!r:x": {
+            "timeline": {"events": [topic]}, "state_after": {"events": []}}}}}
+
+        # Act
+        verdict = longpoll.torn(answer)
+
+        # Assert
+        self.assertFalse(verdict)
+
+    def test_answer_without_state_after_is_whole(self):
+        # Arrange
+        answer = {"next_batch": "s2", "rooms": {"join": {"!r:x": {
+            "timeline": {"events": [member_event("$unban", "@bob:x", "leave", replaces="$ban")]},
+            "state": {"events": [member_event("$ban", "@bob:x", "ban")]}}}}}
+
+        # Act
+        verdict = longpoll.torn(answer)
+
+        # Assert
+        self.assertFalse(verdict)
+
     def test_replaced_state_of_another_state_key_is_whole(self):
         # Arrange
         unban = member_event("$unban", "@bob:x", "leave", replaces="$ban")

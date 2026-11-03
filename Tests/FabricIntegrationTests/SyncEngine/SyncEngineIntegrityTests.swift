@@ -64,7 +64,8 @@ struct SyncEngineIntegrityTests {
 
     /// BB-A13: one response carries a 300-byte user ID, an event without `type`, a lone surrogate, power levels with
     /// `users: "nope"` and an unknown join rule: every other event commits, the room's summary exists, and the position
-    /// advances to the response's `next_batch` (a token tuwunel issued, so the stream continues).
+    /// advances to the response's `next_batch` (a token tuwunel issued, so the stream continues). The proxy holds the
+    /// continuation from that token, so no later answer moves the position on before the test reads it.
     @Test(.engineGate(.shared), .timeLimit(.minutes(3)))
     func poisonItemsDoNotBlockBatchOrRoom() async throws {
         try await EngineFixture.with { fixture in
@@ -76,6 +77,8 @@ struct SyncEngineIntegrityTests {
             try await fixture.send("moves the server's stream", to: room)
             let next = try await fixture.nextToken(after: since)
             let body = PoisonBody.text(room: room, alice: fixture.alice, nextBatch: next)
+            try await fixture.net.proxy.addRule(
+                ProxyMatch(path: "^/_matrix/client/v3/sync$", query: ["since": next.rawValue]), .hold(name: "after the poison", until: .release))
             try await fixture.net.proxy.addRule(
                 ProxyMatch(path: "^/_matrix/client/v3/sync$", since: .present), .replace(ReplacementResponse(status: 200, body: .text(body)), forward: .never), times: 1)
 
