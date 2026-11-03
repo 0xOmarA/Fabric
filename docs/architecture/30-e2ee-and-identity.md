@@ -1490,7 +1490,8 @@ Refresh sequence (single flight per account inside the owner):
    process after a restart, or the other process after a handover) finds
    `refresh_state = inFlight` and replays the same refresh token as its very
    first request, before sync or any intent (`TokenRefresher.prepareForRequests`,
-   which the owner's start calls once its refresher is attached, CR-W13-103), so a kill, yield or `SIGTERM`
+   which the owner's run calls before it starts its loops; a teardown requested
+   meanwhile settles it as below, CR-W13-103), so a kill, yield or `SIGTERM`
    between the server's rotation and Fabric's commit is repaired within
    seconds, inside the grace window (attack R1-P12). A yield waits up to 5 s for
    an in-flight refresh to commit before closing the writer (backbone 3.3):
