@@ -95,9 +95,7 @@ struct CountsAgreementTests {
         try await fixture.write(.commandImport(.random())) { txn throws(StoreFailure) in
             try txn.execute(TestRulesWrite.global, rules.encoded(), effect: .changes([.pushRules: [.account]]))
         }
-        for item in cases {
-            try await fixture.createRoom(item.room, members: item.direct ? [Self.alice] : [Self.alice, Self.bob])
-        }
+        try await fixture.createRooms(cases.map { RoomMembers(room: $0.room, members: $0.direct ? [Self.alice] : [Self.alice, Self.bob]) })
 
         // Act
         for item in cases {
@@ -111,20 +109,28 @@ struct CountsAgreementTests {
         try await fixture.write(.job(NotificationLedger.deadlinesJob, .random())) { txn throws(StoreFailure) in
             try fixture.ledger.deadlinesDue(deadlines, in: &txn)
         }
+        let rooms = cases.map(\.room)
+        let ids = cases.map(\.event.id)
+        let read = try await fixture.read { snapshot throws(StoreFailure) in
+            CountedView(
+                view: try LedgerView(rooms: rooms, events: ids, in: snapshot),
+                counts: try rooms.map { room throws(StoreFailure) in try UnreadRead.counts(of: room, account: LedgerFixture.me, in: snapshot) })
+        }
+        let view = read.view
+        let counts = read.counts
         var disagreements: [String] = []
-        for item in cases {
-            let counts = try await fixture.read { snapshot throws(StoreFailure) in try UnreadRead.counts(of: item.room, account: LedgerFixture.me, in: snapshot) }
-            guard case .counted(let room) = counts else {
+        for (item, reading) in zip(cases, counts) {
+            guard case .counted(let room) = reading else {
                 disagreements.append("\(item.event.id): no counts")
                 continue
             }
-            let candidate = try await fixture.candidate(item.room, item.event.id)
+            let candidate = view.candidate(item.room, item.event.id)
             let notified = candidate.map { $0.state.isVisible } ?? false
             if (room.total.notify.value > 0) != notified {
                 disagreements.append("\(item.event.id): counts notify \(room.total.notify.value), ledger \(String(describing: candidate?.state))")
             }
-            if candidate?.state == .shown(.individual), let nid = try await fixture.eventNid(item.event.id) {
-                let presented = try await fixture.presented().first { (try? $0.row.identifier.parts.subject) == .event(room: candidate!.room, event: nid) }
+            if candidate?.state == .shown(.individual) {
+                let presented = view.presented(of: item.event.id).first
                 if (room.total.highlight.value > 0) != (presented?.request?.relevance == .highlight) {
                     disagreements.append("\(item.event.id): counts highlight \(room.total.highlight.value), ledger relevance \(String(describing: presented?.request?.relevance))")
                 }

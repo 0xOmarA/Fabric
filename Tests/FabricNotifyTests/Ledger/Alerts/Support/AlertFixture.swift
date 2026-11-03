@@ -7,6 +7,8 @@ import FabricRichText
 import FabricStore
 import FabricSync
 import FabricTestScratch
+import FabricTestStore
+import FabricTestTime
 import FabricVoIP
 import FabricWork
 import Foundation
@@ -14,6 +16,10 @@ import Foundation
 /// An account store with DC's modules, EI's `e2ee`, ES's `voip` and PN's `notify`, its writer with DC's projections,
 /// the call state and the notification ledger, optionally followed by the alert sources, and the intent engine with
 /// `ReplyKind` registered.
+///
+/// The store is cloned from the process's template of these modules (`StoreTemplates`) by a `@concurrent` constructor,
+/// and every transaction commits at an instant of `instants`, never read from the system clock; the intent engine runs
+/// on a manual time source no test advances, since `ReplyKind`'s steps are all local and none waits.
 ///
 /// The alert sources' inputs are written as their owners write them: replies are intents whose state the engine
 /// records (with FabricWork's `outgoing` mark), verification flows go through EI's `VerificationFlowStore.save`
@@ -42,13 +48,18 @@ struct AlertFixture: Sendable {
     let alerts: NotificationAlertSources
     /// The homeserver clock the test sets.
     let homeserver: ControlledHomeserverClock
+    /// The instants transactions commit at.
+    let instants: CommitInstants
+    /// The time the intent engine runs on.
+    let time: ManualTimeSource
 
     /// A fresh store whose writer runs the alert sources when `sources` registers them.
-    static func make(_ sources: AlertRegistration = .registered) async throws -> AlertFixture {
+    @concurrent static func make(_ sources: AlertRegistration = .registered) async throws -> AlertFixture {
         let root = try TestScratch.newFolder(named: "alerts")
         let store = StoreLocation(root: FabricPaths(root: root), account: account)
         let modules = try SchemaModuleSet.accountStore(AccountSchema.dataCoreModules + [E2EEModule.self, VoIPModule.self, NotifyModule.self])
-        _ = try AccountStoreFile.create(store, modules: modules, creator: .app)
+        _ = try await StoreTemplates.createAccountStore(store, modules: modules, creator: .app)
+        let time = ManualTimeSource()
         let plaintext = ControlledPlaintext()
         let homeserver = ControlledHomeserverClock()
         let words = ProjectionVocabulary(spoiler: "spoiler", hiddenSpoiler: "spoiler, hidden", quote: "quote", codeBlock: "code block", listItem: "list item")
@@ -74,16 +85,18 @@ struct AlertFixture: Sendable {
         var kinds = IntentKindRegistry()
         try kinds.register(ReplyKind())
         return AlertFixture(
-            writer: writer, readers: readers, feed: feed, kinds: kinds, registry: registry, ledger: ledger, alerts: alerts, homeserver: homeserver)
+            writer: writer, readers: readers, feed: feed, kinds: kinds, registry: registry, ledger: ledger, alerts: alerts, homeserver: homeserver,
+            instants: CommitInstants(of: time.continuous), time: time)
     }
 
-    /// Runs `body` in one fenced write.
+    /// Runs `body` in one fenced write committing and received at `now` (`instants.now` when not named).
     @discardableResult
     func write<Value: Sendable>(
-        _ origin: CommitOrigin = .commandImport(.random()), _ body: @Sendable (inout WriteTransaction) throws(StoreFailure) -> Value
+        _ origin: CommitOrigin = .commandImport(.random()), now: ContinuousClock.Instant? = nil,
+        _ body: @Sendable (inout WriteTransaction) throws(StoreFailure) -> Value
     ) async throws -> Value {
-        let now = ContinuousClock.now
-        return try await writer.write(origin, context: CommitContext(attention: .none, now: now, receivedAt: now), body).value
+        let current = now ?? instants.now
+        return try await writer.write(origin, context: CommitContext(attention: .none, now: current, receivedAt: current), body).value
     }
 
     /// Runs `body` on a reader snapshot.
@@ -131,7 +144,7 @@ struct AlertFixture: Sendable {
 
     /// Runs the intent engine until `id` settles, then stops it.
     func settle(_ id: IntentID) async throws {
-        let engine = IntentEngine(writer: writer, readers: readers, feed: feed, kinds: kinds, conditions: AlwaysOnline(), time: .system, jitter: .none)
+        let engine = IntentEngine(writer: writer, readers: readers, feed: feed, kinds: kinds, conditions: AlwaysOnline(), time: time.timeSource, jitter: .none)
         let task = Task { try await engine.run() }
         _ = await engine.handle(for: id).outcome()
         task.cancel()
