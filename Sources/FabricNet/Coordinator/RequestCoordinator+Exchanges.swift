@@ -51,10 +51,12 @@ extension RequestCoordinator {
         let table = inFlight
         let slots = slots
         let signpost = Signposts.begin(request.transfer == nil ? .netRequest : .netTransfer)
+        /* The slot is returned before the exchange leaves the table: a task waiting for the slot counts busy before
+           the in-flight count falls, so a manual host's `settle` never answers between the two (backbone 3.7). */
         let exchange = Exchange(id: inFlight.nextID(), facts: facts, clock: clock, board: progress) { finished in
             signpost.end()
-            table.remove(finished)
             slots.release(grant)
+            table.remove(finished)
         }
         let key: SingleFlightKey? =
             switch request.sharing {
