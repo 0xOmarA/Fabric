@@ -2,8 +2,8 @@ internal import FabricJSON
 
 /// A whole-server behaviour the proxy applies to every JSON response (DC 6.10, DC 20.3).
 ///
-/// Profiles run the integration suite against servers that differ from tuwunel in ways the spec allows, so
-/// Fabric is shown to depend on the spec and not on what one server happens to do (C46).
+/// Profiles show Fabric servers that differ from tuwunel in ways the spec allows, so Fabric is shown to depend on the
+/// spec and not on what one server happens to do (C46); a server-quirk test applies them as its `ServerFace` cases.
 package enum ProxyProfile: Sendable, Equatable {
     /// Every optional field the spec lets a server omit is omitted: no `unsigned.age` or `transaction_id`,
     /// empty arrays and zero counts absent, zero one-time-key counts absent (a non-zero count and the unused
@@ -23,7 +23,7 @@ package enum ProxyProfile: Sendable, Equatable {
 
     /// The event IDs of the malformed items `hostile` splices into every timeline (`MALFORMED_ITEMS` in
     /// `Tests/Peers/proxy/profiles.py`): Fabric keeps those whose identity reads inert in the room that first received
-    /// them, so an oracle comparing stored order with the server's leaves them out under the sweep's `hostile` profile.
+    /// them, so an oracle comparing stored order with the server's leaves them out under `ServerFace.hostile`.
     package static let hostileSplicedEventIDs: Set<String> = ["$malformed-content", "$long-sender"]
 
     /// The wire form.
@@ -50,9 +50,9 @@ package enum ProxyProfile: Sendable, Equatable {
     }
 }
 
-/// Whose requests a proxy's profiles change (DC 6.10, the fault-matrix sweep of PLAN W13.1).
+/// Whose requests a proxy's profiles change (DC 6.10, ES 1.13.3).
 ///
-/// A sweep runs whole suites with Fabric seeing a lazy, hostile, skewed or minimal server while nio, the other
+/// A server-quirk case (`ServerFace`) shows Fabric a lazy, hostile, skewed or minimal server while nio, the other
 /// counterparts and the test's own oracle requests keep seeing tuwunel as it is, so a failure is Fabric's and never
 /// a counterpart's reaction to a server the spec allows but the counterpart does not handle.
 package enum ProfileClients: Sendable, Equatable {
