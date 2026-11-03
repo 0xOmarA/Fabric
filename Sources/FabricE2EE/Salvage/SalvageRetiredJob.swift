@@ -10,8 +10,8 @@ internal import os
 ///
 /// Each source runs once through `retired_salvage`: `prepareChunk` plans the first source that is not `done` or
 /// `unreadable`, from its cursor; `compute` opens the source with its own key (`RetiredSalvageSources.open`) and reads
-/// the next 500 sessions after the cursor; `commit` merges them by EI 1.21's single upsert with provenance
-/// `imported(.retiredStore)` (waiting events decrypt within EI 1.20's cap, the rest as `redecrypt_mark`;
+/// the next chunk of sessions after the cursor (500, `SalvageChunkSize.standard`); `commit` merges them by EI 1.21's
+/// single upsert with provenance `imported(.retiredStore)` (waiting events decrypt within EI 1.20's cap, the rest as `redecrypt_mark`;
 /// `backed_up_gen` stays NULL, so the backup takes them), and writes the cursor in the same transaction. A kill, a yield
 /// or a failed chunk repeats from the cursor; a merge of a copy the store already holds changes nothing, so a repeated
 /// chunk imports nothing twice.
@@ -29,7 +29,7 @@ internal import os
 /// fails the chunk with an injected store failure). App only, member owners only, priority 3.
 ///
 /// ```swift
-/// try jobs.register(SalvageRetiredJob(own: own, sources: sources, decryption: decryption, creator: creator, chunk: .standard))
+/// try jobs.register(SalvageRetiredJob(own: own, sources: sources, decryption: decryption, creator: creator, chunk: context.salvageChunk))
 /// ```
 package struct SalvageRetiredJob: DeferredJob {
     /// `e2ee.salvageRetired`.
@@ -48,12 +48,14 @@ package struct SalvageRetiredJob: DeferredJob {
     private let creator: IntentCreator
     /// The commits of this lease, numbering the crash point.
     private let commits = CommitCount()
-    /// Sessions merged per transaction.
-    private let chunk: SalvageChunkSize
+    /// Sessions merged per transaction: `standard` unless a test passes fewer, read by the tests that pin the default.
+    package let chunk: SalvageChunkSize
 
-    /// A job salvaging `sources` into `own`'s store through `decryption` in transactions of `chunk`, querying keys
-    /// through `creator`.
-    package init(own: OwnDevice, sources: any RetiredSalvageSources, decryption: DecryptionService, creator: IntentCreator, chunk: SalvageChunkSize) {
+    /// A job salvaging `sources` into `own`'s store through `decryption` in transactions of `chunk` (production's 500
+    /// when none is given), querying keys through `creator`.
+    package init(
+        own: OwnDevice, sources: any RetiredSalvageSources, decryption: DecryptionService, creator: IntentCreator, chunk: SalvageChunkSize = .standard
+    ) {
         self.own = own
         self.sources = sources
         self.decryption = decryption

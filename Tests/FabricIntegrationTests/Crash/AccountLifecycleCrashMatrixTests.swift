@@ -141,9 +141,11 @@ struct AccountLifecycleCrashMatrixTests {
     /// A revoked device's history salvaged into the user's new device, killed before each chunk's commit (EI 1.11;
     /// `salvage.beforeCommit(k)`, chunks of two sessions): the old device received five rooms' Megolm sessions from Bob,
     /// then was retired `deviceRevoked`; the user signs in again on a new device, whose first owner salvages the retired
-    /// store and is killed before its `chunk`-th commit. The next launch resumes from the cursor: the new store holds
-    /// exactly the old store's five sessions, each once and imported from the retired store, records the salvage done
-    /// with five merged, decrypts Bob's five messages, and the retired store's files are byte for byte as they were.
+    /// store and is killed before its `chunk`-th commit. The next launch resumes from the cursor: its salvage commits
+    /// only the chunks after the killed chunk's start (three, two, one; a salvage that started from the first session
+    /// again would commit three every time), the new store holds exactly the old store's five sessions, each once and
+    /// imported from the retired store, records the salvage done with five merged, decrypts Bob's five messages, and the
+    /// retired store's files are byte for byte as they were.
     @Test(arguments: [1, 2, 3])
     func revokedDeviceSalvageResumesAtEveryChunkCommit(chunk: Int) async throws {
         // Arrange
@@ -155,6 +157,7 @@ struct AccountLifecycleCrashMatrixTests {
 
         // Assert
         #expect(round.killedAt == "salvage.beforeCommit")
+        #expect(round.successorCommits == [3, 2, 1][chunk - 1])
         #expect(round.progress == .finished(.done, merged: 5))
         #expect(round.sessions == old.sessions)
         #expect(round.importedFromRetiredStore == old.sessions.count)
@@ -326,6 +329,8 @@ private struct SeededRooms: Sendable {
 struct SalvageRound: Sendable {
     /// Where the app died.
     let killedAt: String?
+    /// The salvage commits of the next launch's lease (`salvage.beforeCommit` reaches).
+    let successorCommits: Int
     /// The new store's salvage progress of the retired store.
     let progress: SalvageProgress
     /// The new store's inbound session IDs, sorted.
@@ -385,13 +390,13 @@ struct SalvageRound: Sendable {
                     }
                     bodies.append(try? contents.content.document().root.decode(String.self, at: "body"))
                 }
-                return SalvageEnd(progress: progress, sessions: rows, bodies: bodies)
-            }.value
+                return SalvageEnd(progress: progress, sessions: rows, bodies: bodies, commits: 0)
+            }.value.counting(commits: life.reaches(of: "salvage.beforeCommit"))
         }
         let end = try next.outcome.get()
         let folder = StoreLocation(root: mac.paths, account: old.account).paths.directory
         return SalvageRound(
-            killedAt: killedAt, progress: end.progress, sessions: end.sessions.map(\.sessionId).sorted(),
+            killedAt: killedAt, successorCommits: end.commits, progress: end.progress, sessions: end.sessions.map(\.sessionId).sorted(),
             importedFromRetiredStore: end.sessions.filter { $0.provenance.contains("retiredStore") }.count, bodies: end.bodies,
             retiredStoreUnchanged: try StoreFiles.read(folder) == old.files, ledgerViolations: mac.ledger.violations)
     }
@@ -405,6 +410,13 @@ private struct SalvageEnd: Sendable {
     let sessions: [InboundSessionRow]
     /// Bob's messages, decrypted.
     let bodies: [String?]
+    /// The salvage commits of the lease.
+    let commits: Int
+
+    /// The same reading with the lease's salvage commits.
+    func counting(commits count: Int) -> SalvageEnd {
+        SalvageEnd(progress: progress, sessions: sessions, bodies: bodies, commits: count)
+    }
 }
 
 /// One inbound Megolm session of a store: its ID and its encoded provenance.
