@@ -100,11 +100,6 @@ Tests/FabricIntegrationTests/Notify/Alerts/Support/ReplyOwner.swift:system-time#
 Tests/FabricIntegrationTests/Notify/Support/LedgerHistoryFixture.swift:clock-now#1  # I-QUIRKS: real clock read
 Tests/FabricIntegrationTests/Notify/Support/LedgerHistoryFixture.swift:system-time#1  # I-QUIRKS: TimeSource.system
 Tests/FabricIntegrationTests/Notify/Support/LedgerHistoryReads.swift:system-time#1  # I-QUIRKS: TimeSource.system
-Tests/FabricIntegrationTests/Pagination/Support/HistoryFixture.swift:clock-now#1  # I-PAGINATION-REPAIR: real clock read
-Tests/FabricIntegrationTests/Pagination/Support/HistoryFixture.swift:clock-now#2  # I-PAGINATION-REPAIR: real clock read
-Tests/FabricIntegrationTests/Pagination/Support/HistoryFixture.swift:system-time#1  # I-PAGINATION-REPAIR: TimeSource.system
-Tests/FabricIntegrationTests/Pagination/Support/SyncDriver.swift:clock-now#1  # I-PAGINATION-REPAIR: real clock read
-Tests/FabricIntegrationTests/Presentation/Support/PosterFixture.swift:clock-now#1  # I-PAGINATION-REPAIR: real clock read
 Tests/FabricIntegrationTests/Search/LocalSearchStore.swift:clock-now#1  # I-QUIRKS: real clock read
 Tests/FabricIntegrationTests/Send/SendEchoBudgetTests.swift:clock-now#1  # P-LATENCY-UI: real clock read
 Tests/FabricIntegrationTests/Send/SendEchoBudgetTests.swift:clock-now#2  # P-LATENCY-UI: real clock read

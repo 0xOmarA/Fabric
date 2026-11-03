@@ -1,3 +1,4 @@
+import FabricAPI
 import FabricCore
 import FabricJSON
 import FabricStore
@@ -101,6 +102,57 @@ struct RoomRepairTests {
         #expect(quarantined == .clear)
         #expect(name == "$rqname")
         #expect(driver.transactions.map(\.step) == [.capture, .fetchState, .applyState, .replay, .rebuild, .verify])
+    }
+
+    /// DC 18 "terminal intents block successors" (backbone 4.2): the first repair's `GET /state` is refused for good
+    /// (403 `M_FORBIDDEN`), so it fails with that rejection and leaves the room degraded after one repair; the next
+    /// report queues a new repair under the same key, which reads the snapshot, succeeds and leaves the room healthy
+    /// with the snapshot's state. The server is asked for the state twice in all.
+    @Test func refusedSnapshotFailsTheRepairAndTheNextReportQueuesOneThatRestoresTheState() async throws {
+        // Arrange
+        let room = try ServerRoom(tag: "rf", head: 11)
+        let fixture = try await PaginationFixture.make(room)
+        try await fixture.createRoom()
+        try await fixture.applySync(try room.sync(since: nil, limit: 20, epoch: 1))
+        await fixture.server.setState(ScriptedState.room(room, members: 3, name: "Restored"))
+        await fixture.server.script(.state, .failure(.rejected(.forbidden, status: 403)))
+        let anomalies = fixture.anomalies
+        let roomID = room.room
+
+        // Act
+        let firstReport = try await fixture.write { txn throws(StoreFailure) in
+            try anomalies.report(.userRequested, room: roomID, trace: .random(), in: &txn)
+        }
+        guard case .repairQueued(let firstRepair) = firstReport else {
+            Issue.record("no repair queued: \(firstReport)")
+            return
+        }
+        let first = try await fixture.run(firstRepair)
+        let degraded = try await fixture.read { snapshot throws(StoreFailure) in try RoomHealthStore.health(of: roomID, in: snapshot) }
+        let secondReport = try await fixture.write { txn throws(StoreFailure) in
+            try anomalies.report(.userRequested, room: roomID, trace: .random(), in: &txn)
+        }
+        guard case .repairQueued(let secondRepair) = secondReport else {
+            Issue.record("the failed repair blocked the next one: \(secondReport)")
+            return
+        }
+        let second = try await fixture.run(secondRepair)
+        let health = try await fixture.read { snapshot throws(StoreFailure) in try RoomHealthStore.health(of: roomID, in: snapshot) }
+        let name = try await fixture.read { snapshot throws(StoreFailure) in try snapshot.query(StateEventQuery.ofType, "m.room.name").first }
+        let snapshotReads = await fixture.server.requests(.state).count
+
+        // Assert
+        #expect(first == .failed(.rejected(try ErrorCode("M_FORBIDDEN"))))
+        guard case .degraded(let record) = degraded else {
+            Issue.record("the failed repair left the room \(degraded)")
+            return
+        }
+        #expect(record.repairs == 1)
+        #expect(secondRepair != firstRepair)
+        #expect(second == .succeeded)
+        #expect(health == .healthy)
+        #expect(name == "$rfname")
+        #expect(snapshotReads == 2)
     }
 
     /// DC 6.9 "no repair loop": an anomaly no snapshot cures (a redacted `m.room.encryption`) degrades the room

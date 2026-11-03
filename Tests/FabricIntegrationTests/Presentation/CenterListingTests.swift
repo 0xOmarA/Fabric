@@ -68,8 +68,9 @@ struct CenterListingTests {
     /// A listing never waits for the journal's lock, which only appends take: while another process holds it in the
     /// middle of an add, a presenter lists the center and gets every complete line. When reads took the lock too, the
     /// app's first listing at launch parsed the whole journal of a large catch-up under it, and the yielding agent's
-    /// last adds waited behind it (backbone 9.1 handover, BB-A22); this listing waited until the time limit.
-    @Test(.timeLimit(.minutes(1))) func listingDoesNotWaitForAnAppendHoldingTheJournalLock() async throws {
+    /// last adds waited behind it (backbone 9.1 handover, BB-A22); this listing then hung until the runner's no-progress
+    /// watchdog named it.
+    @Test func listingDoesNotWaitForAnAppendHoldingTheJournalLock() async throws {
         // Arrange
         let file = try TestScratch.newFolder(named: "center").appending(path: "notification-center.jsonl")
         let adder = RecordingPresenter(center: SharedNotificationCenter(file: file), build: BuildStamp(bytes: [1]), label: "agent")

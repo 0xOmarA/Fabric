@@ -29,8 +29,6 @@ Tests/FabricIntegrationTests/Harness/ProcessFootprintHighWaterTests.swift:readin
 Tests/FabricIntegrationTests/Harness/ProcessFootprintTests.swift:FootprintPeakReport  # I-HARNESS: footprint, heap or rusage reading
 Tests/FabricIntegrationTests/Harness/ProcessFootprintTests.swift:ProcessFootprint  # I-HARNESS: footprint, heap or rusage reading
 Tests/FabricIntegrationTests/Harness/ProcessFootprintTests.swift:ProcessFootprintTests  # I-HARNESS: measurement suite name
-Tests/FabricIntegrationTests/Presentation/Support/BacklogWorkload.swift:ProcessFootprint  # I-PAGINATION-REPAIR: footprint, heap or rusage reading
-Tests/FabricIntegrationTests/Presentation/Support/BacklogWorkload.swift:ProcessFootprintFailure  # I-PAGINATION-REPAIR: footprint, heap or rusage reading
 Tests/FabricIntegrationTests/Send/SendEchoBudgetTests.swift:SendEchoBudgetTests  # P-LATENCY-UI: measurement suite name
 Tests/FabricIntegrationTests/ViewModels/CatchUpPresentationBudgetTests.swift:CatchUpPresentationBudgetTests  # I-QUIRKS: measurement suite name
 Tests/FabricSystemTests/AgentRole/AgentAllocatorModeTests.swift:freedMemoryLeavesTheFootprintOnlyInTheSpaceEfficientMode  # S-REAL-PROCESS: footprint, heap or rusage reading
