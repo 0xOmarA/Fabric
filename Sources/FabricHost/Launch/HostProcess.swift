@@ -37,7 +37,7 @@ enum HostProcess {
         let runtime: ProcessRuntime
         do throws(HostStartFailure) {
             environment = try await HostEnvironment.build(options, output: output)
-            roleLock = try await takeRoleLock(options.role, paths: options.paths, time: environment.time.source)
+            roleLock = try await takeRoleLock(options.role, paths: options.paths, time: environment.time)
             do {
                 runtime = try ProcessRuntime(environment: environment.runtime, agentStatus: environment.agentStatus, logouts: environment.logouts)
             } catch {
@@ -189,11 +189,12 @@ enum HostProcess {
     }
 
     /// Takes the role's lock: `app.lock` for the app (another app host is refused once its retries on the host's clocks
-    /// `time` are spent), `agent.lock` for the agent.
-    private static func takeRoleLock(_ role: HostRole, paths: FabricPaths, time: TimeSource) async throws(HostStartFailure) -> HeldRoleLock {
+    /// `time` are spent, `HostTime.appLockRetry`: at once on a manual clock, whose retries no control line could move
+    /// yet), `agent.lock` for the agent.
+    static func takeRoleLock(_ role: HostRole, paths: FabricPaths, time: HostTime) async throws(HostStartFailure) -> HeldRoleLock {
         let attempt =
             switch role {
-            case .app: await RoleLock.acquireApp(paths, retryFor: .seconds(5), time: time)
+            case .app: await RoleLock.acquireApp(paths, retryFor: time.appLockRetry, time: time.source)
             case .agent: await RoleLock.acquireAgent(paths)
             }
         switch attempt {

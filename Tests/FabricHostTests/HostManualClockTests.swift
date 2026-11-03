@@ -117,6 +117,43 @@ struct HostManualClockTests {
         #expect(host.environment.quiescence == nil)
     }
 
+    /// A manual app host takes `app.lock` before its control reader starts, so no line could advance a retry: one whose
+    /// lock another instance holds is refused at its first attempt with nothing sleeping on its clock, where retries on
+    /// that clock would wait forever (the attempt runs in a task the test cancels once the host settled, which ends
+    /// such a retry instead of leaving the test waiting).
+    @Test func manualAppHostWhoseAppLockAnotherInstanceHoldsIsRefusedAtOnce() async throws {
+        // Arrange
+        let host = try await ComposedHost.build(named: "manual-app-lock", HostSettleTests.manualApp)
+        let manual = try host.manual
+        let paths = host.environment.options.paths
+        let time = host.environment.time
+        guard case .acquired(let other) = await RoleLock.acquireApp(paths, retryFor: .zero, time: ManualTimeSource().timeSource) else {
+            throw SettleTestFailure.lockNotTaken
+        }
+
+        // Act
+        let taking = manual.activity.root("test.roleLock") { () -> RoleLockStart in
+            do throws(HostStartFailure) {
+                try await HostProcess.takeRoleLock(.app, paths: paths, time: time).release()
+                return .taken
+            } catch .roleLockHeld {
+                return .refusedAsHeld
+            } catch {
+                return .failed
+            }
+        }
+        await manual.settle()
+        let sleepers = manual.sleeperCount
+        taking.cancel()
+        let start = await taking.value
+        other.release()
+
+        // Assert
+        #expect(sleepers == 0)
+        #expect(start == .refusedAsHeld)
+        #expect(manual.continuous.now.offset == .zero)
+    }
+
     /// The continuous and the suspending clock of a reading, in milliseconds.
     static func clocks(_ reading: JSONValue) -> [JSONValue] {
         [reading[member: "continuous"], reading[member: "suspending"]]
@@ -131,4 +168,14 @@ struct HostManualClockTests {
             return error
         }
     }
+}
+
+/// How an app host's attempt to take its role lock ended.
+enum RoleLockStart: Equatable {
+    /// It took the lock.
+    case taken
+    /// Another instance holds it.
+    case refusedAsHeld
+    /// The lock file could not be opened or locked.
+    case failed
 }

@@ -47,6 +47,18 @@ enum HostTime: Sendable {
         }
     }
 
+    /// How long an app host retries `app.lock` while another instance holds it. On the system clocks 5 s, so a second
+    /// copy whose first quits within that window still starts and one beside a running copy is refused after it
+    /// (PN-S33). On a manual clock none: the lock is taken before the control reader starts, so no line could advance a
+    /// retry's sleep and the host would wait forever, writing neither `ready` nor `failed`; a held lock is refused at
+    /// the first attempt instead, and a test that wants the second copy to wait launches it after the first quit.
+    var appLockRetry: Duration {
+        switch self {
+        case .manual: .zero
+        case .system: .seconds(5)
+        }
+    }
+
     /// How the runtime stamps its receipts: from the epoch on a manual clock (in the boot session `host` reports, none
     /// when it cannot be read), from the machine's clock otherwise.
     func stamping(host: any HostIdentitySource) -> MachineStamping {
