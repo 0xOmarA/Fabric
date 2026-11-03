@@ -5185,6 +5185,11 @@ omitted fields, lazy members). Components that take a `RequestSender` use
 `sender(time:)` with their own time source, which stamps their receipts (the
 server clock only dates the answers); runtime and app compositions reach it
 through FabricNet's real coordinator over `MemoryTransport` (FabricTestDoubles).
+It tells an observer (`observeStimuli`) of every stimulus the test gives it, an
+answer, a failure, a standing answer, an update, the shutdown or the request of
+an in-process peer, before the stimulus acts; a request through `MemoryTransport`
+and what the server does on its own are not stimuli. A `HostRig`'s self-check is
+that observer (CR-W13-107).
 
 Its stateful routes are the server model (`ServerModel`, CR-W13-59): accounts,
 guests and the guest upgrade, rooms and membership, sends idempotent per
