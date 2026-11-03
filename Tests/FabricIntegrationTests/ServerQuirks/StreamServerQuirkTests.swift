@@ -29,7 +29,7 @@ struct StreamServerQuirkTests {
             let room = try await fixture.createRoom(name: "Faces")
             let opening = try await fixture.send("opening", to: room)
             let owner = try await fixture.acquire()
-            try await owner.syncUntilCommitted { snapshot throws(StoreFailure) in
+            try await owner.syncUntilCommitted("the stream starts with the opening message placed") { snapshot throws(StoreFailure) in
                 guard try EngineProbes.streaming(snapshot) else {
                     return false
                 }
@@ -42,7 +42,9 @@ struct StreamServerQuirkTests {
             let last = sent[2]
 
             // Act
-            try await owner.syncUntilCommitted { snapshot throws(StoreFailure) in try EngineProbes.placed(last, in: room, snapshot) }
+            try await owner.syncUntilCommitted("the last of the three messages is placed") { snapshot throws(StoreFailure) in
+                try EngineProbes.placed(last, in: room, snapshot)
+            }
             let rows = try await owner.read { snapshot throws(StoreFailure) in try snapshot.query(StoredItemsQuery.ofRoom, room.rawValue) }
             let membership = try await owner.read { snapshot throws(StoreFailure) in try EngineProbes.ownMembership(of: room, snapshot) }
             await owner.release()
@@ -68,10 +70,12 @@ struct StreamServerQuirkTests {
         try await EngineFixture.with(proxyClock: .virtual, face: face) { fixture in
             // Arrange
             let owner = try await fixture.acquire()
-            try await owner.syncUntilCommitted { snapshot throws(StoreFailure) in try EngineProbes.streaming(snapshot) }
+            try await owner.syncUntilCommitted("the stream starts") { snapshot throws(StoreFailure) in try EngineProbes.streaming(snapshot) }
             let room = try await fixture.createRoom(name: "Joiners")
             let opening = try await fixture.send("opening", to: room)
-            try await owner.syncUntilCommitted { snapshot throws(StoreFailure) in try EngineProbes.placed(opening, in: room, snapshot) }
+            try await owner.syncUntilCommitted("the new room's opening message is placed") { snapshot throws(StoreFailure) in
+                try EngineProbes.placed(opening, in: room, snapshot)
+            }
             let before = try await owner.read { snapshot throws(StoreFailure) in try EngineProbes.coverage(of: room, snapshot) }
             let bob = try await fixture.net.server.registerUser(prefix: "bob")
             try await fixture.invite(bob.userID, to: room)
@@ -85,7 +89,9 @@ struct StreamServerQuirkTests {
             let newest = last
 
             // Act
-            try await owner.syncUntilCommitted { snapshot throws(StoreFailure) in try EngineProbes.placed(newest, in: room, snapshot) }
+            try await owner.syncUntilCommitted("the newest message after the join is placed") { snapshot throws(StoreFailure) in
+                try EngineProbes.placed(newest, in: room, snapshot)
+            }
             let joined = try await owner.read { snapshot throws(StoreFailure) in try EngineProbes.joinedMembers(of: room, snapshot) }
             let after = try await owner.read { snapshot throws(StoreFailure) in try EngineProbes.coverage(of: room, snapshot) }
             await owner.release()
