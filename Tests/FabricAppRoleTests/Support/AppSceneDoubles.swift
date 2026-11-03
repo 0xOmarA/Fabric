@@ -297,6 +297,17 @@ final class CountingTransport: HTTPTransport {
     /// Nothing is open.
     func flushConnections() async {}
 
+    /// Forgets every scripted answer, loss and deferred answer: from now on every request is unscripted, as the scene
+    /// makes it when it quits, so a loop the quit has not stopped yet (a sync that a scripted answer would answer at
+    /// once, again and again) is held like any repeated unscripted request and the teardown's deadlines can pass.
+    func forgetScripts() {
+        answers.withLock { $0.removeAll() }
+        deferred.withLock { $0.removeAll() }
+        prefixAnswers.withLock { $0.removeAll() }
+        losses.withLock { $0.removeAll() }
+        queued.withLock { $0.removeAll() }
+    }
+
     /// The number of unscripted requests parked now.
     var parkedCount: Int {
         parked.withLock { $0.count }

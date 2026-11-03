@@ -97,7 +97,8 @@ final class AppScene {
     /// The AppKit parts.
     let parts: InterfaceParts
     /// The external waits that only the test ends (`Activity.idle(exceptWaitsOn:)`): while the composition waits on
-    /// nothing else, it is at rest. A lock a test's foreign holder keeps (`ForeignLeaseHolder`) adds its wait.
+    /// nothing else, it is at rest. Requests a wire holds (`net.exchange`) are among them, and so is the Keychain lane while
+    /// the test holds the sealing reads (`holdSealingReads(of:)`).
     private(set) var testEndedWaits: Set<String>
     /// What `settle` does when the scene comes to rest with its condition false.
     let restPolicy: SceneRestPolicy
@@ -480,9 +481,13 @@ final class AppScene {
     /// Quits `composition` and waits for its run to end.
     ///
     /// The quit runs as a tracked task of the scene's clock and the scene settles until the run ended, passing the clock's
-    /// deadlines at rest whatever its wire and whoever moves its clock (a teardown's bounded final pass ends on the clock),
-    /// so a quit never waits for time the test does not move.
+    /// deadlines at rest whatever its wire and whoever moves its clock (a loop the teardown waits for may be sleeping on
+    /// the clock), so a quit never waits for time the test does not move. A counting wire forgets its scripts first, so no
+    /// loop is answered at once again and again while the teardown's deadlines pass.
     func quit(_ composition: AppComposition, run: Task<AppRunEnd, Never>, sourceLocation: SourceLocation = #_sourceLocation) async -> AppRunEnd {
+        if case .counting(let transport) = wire {
+            transport.forgetScripts()
+        }
         let quitting: @MainActor () async -> QuitProgress = { await composition.quit() }
         let asked = time.activity.root("scene.quit", operation: quitting)
         let ended: () -> Bool = { composition.phase == .ended || composition.phase == .failed }
