@@ -15,7 +15,8 @@ import Testing
 /// legs): a step plan stores its step and submits nothing; a step over a step-class payload is stored shown; a repeated
 /// call joins the pending step; an allowed step is submitted once under its step-derived command, after the allow
 /// check; a refused or withdrawn one submits nothing; a step's `requestState` re-reads the stored answer without
-/// planning again; a legacy URL elicitation gets a fresh id mapped to its step.
+/// planning again; a legacy URL elicitation gets a fresh id mapped to its step and completes on its own session however
+/// the step ends.
 @Suite(.scratchDirectory)
 struct StepPlanTests {
     /// Alice's grant under Read and Send, every class consented.
@@ -441,12 +442,63 @@ struct StepPlanTests {
         return await reader.value
     }
 
+    /// How a step with legacy URL elicitations ends, each a way the `StepElicitations` contract calls answered or
+    /// closed.
+    enum StepEnding: CaseIterable, Sendable {
+        /// The user chose Allow, and `get_operation` settles the step and submits its command.
+        case allowedThenRead
+        /// The user chose Don't Allow, and `get_operation` settles the step.
+        case refusedThenRead
+        /// The caller cancelled the operation through `cancel_operation`.
+        case cancelled
+        /// The client was revoked and the agent was told its access changed.
+        case accessRevoked
+
+        /// The step's state once it ended this way.
+        var finalState: StepState {
+            switch self {
+            case .allowedThenRead: .done
+            case .refusedThenRead: .refused
+            case .cancelled, .accessRevoked: .withdrawn
+            }
+        }
+
+        /// The commands the agent submitted once the step `row` ended this way: its own command for Allow, none
+        /// otherwise.
+        func submitted(for row: AccessStepRow) -> [CommandID] {
+            switch self {
+            case .allowedThenRead: [row.command]
+            case .refusedThenRead, .cancelled, .accessRevoked: []
+            }
+        }
+    }
+
+    /// Ends the step `row` as `ending` says, through the server's routes.
+    private static func end(_ ending: StepEnding, _ row: AccessStepRow, on server: AccessServer, in world: CommandWorld) async throws {
+        let handle = OperationHandle(row.command).text
+        switch ending {
+        case .allowedThenRead:
+            world.steps.answers.answer(row.id, .allowed)
+            _ = await server.callTool(try AccessWorld.call("get_operation", #"{"operation":"\#(handle)"}"#), for: AccessWorld.peer())
+        case .refusedThenRead:
+            world.steps.answers.answer(row.id, .refused)
+            _ = await server.callTool(try AccessWorld.call("get_operation", #"{"operation":"\#(handle)"}"#), for: AccessWorld.peer())
+        case .cancelled:
+            _ = await server.callTool(try AccessWorld.call("cancel_operation", #"{"operation":"\#(handle)"}"#), for: AccessWorld.peer())
+        case .accessRevoked:
+            world.steps.grants.set(.notGranted, client: AccessWorld.client, account: AccessWorld.aliceKey)
+            try await server.accessChanged()
+        }
+    }
+
     /// Three identical calls over 2025-11-25 sessions that declared URL elicitation, two on connection 1 and one on
     /// connection 2, all join one step, and each `elicitation/create` gets its own fresh `elicitationId`, the repeat on
     /// the same connection included; each id maps to the step on the connection that received it and on no other.
-    /// Once the step is answered and read, each connection's change feed carries `elicitationCompleted` for exactly
-    /// its own ids, each once, and no id stays mapped.
-    @Test func legacyURLElicitationsGetFreshIdsMappedToTheirStep() async throws {
+    /// However the step ends (allowed and read, refused and read, cancelled, or withdrawn by a change of access), each
+    /// connection's change feed carries `elicitationCompleted` for exactly its own ids, each once, no id stays mapped,
+    /// and only the allowed step submits its command, once.
+    @Test(arguments: StepEnding.allCases)
+    func legacyURLElicitationsGetFreshIdsMappedToTheirStep(ending: StepEnding) async throws {
         // Arrange
         let world = CommandWorld()
         let server = try Self.server(world, urls: .opensCustomSchemes)
@@ -472,11 +524,11 @@ struct StepPlanTests {
             stepsOnOne.append(await elicitations.step(of: id, on: 1))
             stepsOnTwo.append(await elicitations.step(of: id, on: 2))
         }
-        world.steps.answers.answer(row.id, .refused)
-        _ = await server.callTool(try AccessWorld.call("get_operation", #"{"operation":"\#(OperationHandle(row.command).text)"}"#), for: AccessWorld.peer())
+        try await Self.end(ending, row, on: server, in: world)
         let completedOnOne = await Self.drained(feedOne)
         let completedOnTwo = await Self.drained(feedTwo)
         let mappedAfter = await elicitations.mappedCount
+        let statesAfter = await world.steps.store.all.map(\.state)
 
         // Assert
         #expect(rows.count == 1)
@@ -489,6 +541,44 @@ struct StepPlanTests {
         #expect(Set(completedOnOne) == Set(idsOnOne.map { ServerChange.elicitationCompleted(elicitationId: $0) }))
         #expect(completedOnTwo == idsOnTwo.map { ServerChange.elicitationCompleted(elicitationId: $0) })
         #expect(mappedAfter == 0)
+        #expect(statesAfter == [ending.finalState])
+        #expect(world.alice.submitted.map(\.id) == ending.submitted(for: row))
+        await world.finish()
+    }
+
+    /// The gateway's withdrawal of a step completes the step's legacy URL elicitations itself, before anything reads
+    /// the step again: the cancel route reads its report back (and settles) only after the withdrawal, so the sessions
+    /// are told at the withdrawal whatever that read does. Each connection's feed holds exactly its own id, once, and
+    /// no id stays mapped.
+    @Test func withdrawingAStepCompletesItsLegacyElicitationsBeforeAnyRead() async throws {
+        // Arrange
+        let world = CommandWorld()
+        let server = try Self.server(world, urls: .opensCustomSchemes)
+        let interest = ChangeInterest(lists: [], resources: .every)
+        let feedOne = await server.changes(for: AccessWorld.peer(connection: 1), interest: interest)
+        let feedTwo = await server.changes(for: AccessWorld.peer(connection: 2), interest: interest)
+        let onOne = await server.callTool(
+            try AccessWorld.call("step_probe", Self.arguments("converse"), peer: AccessWorld.legacyEliciting, line: 1), for: AccessWorld.peer(connection: 1))
+        let onTwo = await server.callTool(
+            try AccessWorld.call("step_probe", Self.arguments("converse"), peer: AccessWorld.legacyEliciting, line: 2), for: AccessWorld.peer(connection: 2))
+        let idOnOne = try #require(Self.elicitationID(of: onOne))
+        let idOnTwo = try #require(Self.elicitationID(of: onTwo))
+        let row = try #require(await world.steps.store.all.first)
+
+        // Act
+        let named = try await world.gateway.withdrawStep(row.command, client: AccessWorld.client)
+        let completedOnOne = await Self.drained(feedOne)
+        let completedOnTwo = await Self.drained(feedTwo)
+        let mappedAfter = await world.steps.elicitations.mappedCount
+        let statesAfter = await world.steps.store.all.map(\.state)
+
+        // Assert
+        #expect(named)
+        #expect(statesAfter == [.withdrawn])
+        #expect(completedOnOne == [.elicitationCompleted(elicitationId: idOnOne)])
+        #expect(completedOnTwo == [.elicitationCompleted(elicitationId: idOnTwo)])
+        #expect(mappedAfter == 0)
+        #expect(world.alice.submitted.isEmpty)
         await world.finish()
     }
 }
