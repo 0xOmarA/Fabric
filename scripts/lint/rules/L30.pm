@@ -6,8 +6,8 @@
 # and POSIX `mkdir(` or `mkdirat(`) is a finding outside the functions scripts/allow/L30.txt lists: `AccountFolder.create`
 # (FabricCore), which makes the folders inside an account directory one level at a time and never the directory itself,
 # the store's creation, and the functions that create folders outside the account directories (the data root, the
-# caches, the temporary folder). The test-code targets (FabricTest*, FabricBench, FabricHost, FabricTestDriver,
-# FabricPlatformProbe, as L19 names them) make scratch folders as they like. Each finding carries the function it sits
+# caches, the temporary folder). The test-code targets (FabricTest*, FabricBench, FabricHost, FabricHostKit,
+# FabricTestDriver, FabricPlatformProbe, as L19 names them) make scratch folders as they like. Each finding carries the function it sits
 # in as its symbol, so an allowlist entry names one function. Patterns match the code view of Lint::SwiftText (comments
 # removed, string contents blanked).
 package Lint::Rule::L30;
@@ -19,7 +19,7 @@ use Lint::SwiftText;
 # A folder creation: Foundation's `createDirectory(at:...)` and `createDirectory(atPath:...)`, POSIX `mkdir` and `mkdirat`.
 my $CREATION = qr/(?<![A-Za-z0-9_])(?:createDirectory|mkdir|mkdirat)\s*\(/a;
 # The test-code targets of Sources/ (L19's set).
-my $TEST_CODE = qr{^Sources/(?:FabricTest[A-Za-z]*|FabricBench|FabricHost|FabricTestDriver|FabricPlatformProbe)/};
+my $TEST_CODE = qr{^Sources/(?:FabricTest[A-Za-z]*|FabricBench|FabricHost|FabricHostKit|FabricTestDriver|FabricPlatformProbe)/};
 # The message after the function's name.
 my $MESSAGE = 'can bring a retired accounts/<AccountKey>/ back after the logout wipe; create folders inside an account directory '
     . 'with AccountFolder.create, or list a function that creates folders elsewhere in scripts/allow/L30.txt (BB 3.1)';

@@ -2,7 +2,7 @@ import FabricAPI
 import FabricAccount
 import FabricCore
 import FabricJSON
-@testable import FabricHost
+@testable import FabricHostKit
 import Testing
 
 /// The `signOutSessions` line's answers to the sign-out's interactive authentication (PN's control lines, EI 1.9). The
