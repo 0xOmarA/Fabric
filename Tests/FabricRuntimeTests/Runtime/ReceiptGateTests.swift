@@ -14,7 +14,7 @@ struct ReceiptGateTests {
     /// `seen`, and the receipt names the newest seen row not sent by the user, in the timeline it was shown in.
     @Test func receiptGateRequiresAttentionAndVisibility() {
         // Arrange
-        let scene = AttentionScene(now: ContinuousClock.now)
+        let scene = AttentionScene(now: ManualClock().continuousInstant)
         let dwelled = [scene.row("$older", visibleFor: 3), scene.row("$newer", visibleFor: 2)]
         let cases: [(String, AttentionFacts)] = [
             ("attentive", scene.facts(rows: dwelled)),

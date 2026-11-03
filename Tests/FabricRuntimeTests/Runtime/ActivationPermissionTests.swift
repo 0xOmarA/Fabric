@@ -2,6 +2,7 @@ import FabricCore
 import FabricNotify
 import FabricRuntime
 import FabricTestScratchTesting
+import FabricTestTime
 import Testing
 
 /// The UI role's activation (PN 1.8.1): the process runtime reads the permission for it, and the interface role asks
@@ -9,13 +10,14 @@ import Testing
 @Suite(.scratchDirectory)
 struct ActivationPermissionTests {
     /// An app process whose permission was never decided asks for it when it is activated, and not before.
-    @Test(.timeLimit(.minutes(1)))
+    @Test
     func activationOfTheUIRoleRequestsAnUndecidedPermission() async throws {
         // Arrange
         let presenter = UndecidedPresenter()
-        let unit = try await RuntimeUnit.make(presenting: .given(presenter))
+        let time = ManualTimeSource()
+        let unit = try await RuntimeUnit.make(presenting: .given(presenter), time: time.timeSource)
         let runtime = try unit.processRuntime()
-        let running = Task { await runtime.run() }
+        let running = time.activity.root("test.runtime") { await runtime.run() }
         await presenter.waitForFirstRead()
         let requestsBeforeActivation = await presenter.requests
 
@@ -32,8 +34,8 @@ struct ActivationPermissionTests {
 }
 
 /// A presenter whose permission is `notDetermined` until asked, and that tells waiters about its first read and about
-/// each request. Its waits end when the waiting task is cancelled (the test's time limit), so a runtime that never reads
-/// or never asks fails the test instead of hanging it.
+/// each request. Its waits end when the waiting task is cancelled; a runtime that never reads or never asks leaves the
+/// test waiting, which the runner's no-progress watchdog reports with this wait.
 private actor UndecidedPresenter: NotificationPresenter {
     /// Requests made so far.
     private(set) var requests = 0

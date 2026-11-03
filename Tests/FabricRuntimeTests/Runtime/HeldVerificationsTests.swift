@@ -19,7 +19,7 @@ import Testing
 /// user-signing key has not signed, waits while the device does not hold that key, and counts a refused signature as
 /// handled until one of its two keys changes; and `CrossSigningReadinessLoop` returns a done item to `pending` and starts
 /// its upload once a verified pin lacks the signature.
-@Suite(.serialized, .scratchDirectory, .timeLimit(.minutes(1)))
+@Suite(.scratchDirectory)
 struct HeldVerificationsTests {
     /// The checked-in `account` fixture of the first release holds a checklist without the item; production's evaluation
     /// over it (after the schema steps) adds the item as pending and leaves the items the fixture recorded as they were.
@@ -208,6 +208,8 @@ struct HeldVerificationsTests {
 private struct HeldUnit {
     /// The store and its writer.
     let bound: BoundStore
+    /// The clocks and tracked activity of the verification service and the intent engine.
+    let time: ManualTimeSource
     /// The writer's feed.
     let feed: ChangeFeed
     /// The registered kinds.
@@ -246,7 +248,7 @@ private struct HeldUnit {
                 kinds: kinds))
         try kinds.register(UploadSignaturesKind(device: own, sender: sender, flows: flows, creator: creator))
         return HeldUnit(
-            bound: BoundStore(fixture: fixture, writer: writer), feed: feed, kinds: kinds, own: own, master: try Ed25519PrivateKey.generate(),
+            bound: BoundStore(fixture: fixture, writer: writer), time: time, feed: feed, kinds: kinds, own: own, master: try Ed25519PrivateKey.generate(),
             userSigning: try Ed25519PrivateKey.generate(), peer: PeerIdentity(user: try UserId("@bob:fabric.test"), master: try Ed25519PrivateKey.generate()),
             other: PeerIdentity(user: try UserId("@carol:fabric.test"), master: try Ed25519PrivateKey.generate()))
     }
@@ -341,8 +343,12 @@ private struct HeldUnit {
     /// deleted when it records, so a handle that finds no row reports it as succeeded.
     func outcomes(of uploads: [IntentID]) async throws -> [IntentOutcome] {
         let engine = IntentEngine(
-            writer: bound.writer, readers: try bound.fixture.readers(), feed: feed, kinds: kinds, conditions: AlwaysOnline(), time: .system, jitter: .none)
-        let running = Task { try await engine.run() }
+            writer: bound.writer, readers: try bound.fixture.readers(), feed: feed, kinds: kinds, conditions: AlwaysOnline(), time: time.timeSource,
+            jitter: .none)
+        let running = time.activity.root("test.engine") { () async -> Void in
+            // The engine ends by its cancellation below; what it threw then is not this helper's outcome.
+            _ = try? await engine.run()
+        }
         var outcomes: [IntentOutcome] = []
         for upload in uploads {
             let outcome = await engine.handle(for: upload).outcome()
@@ -352,7 +358,7 @@ private struct HeldUnit {
             }
         }
         running.cancel()
-        _ = await running.result
+        _ = await running.value
         return outcomes
     }
 
@@ -389,7 +395,7 @@ private struct HeldUnit {
     func runLoopOnce() async throws {
         let loop = CrossSigningReadinessLoop(
             writer: bound.writer, readers: try bound.fixture.readers(), feed: feed, own: own, kinds: kinds,
-            context: { CommitContext(attention: .none, now: ContinuousClock.now, receivedAt: ContinuousClock.now) })
+            context: { RuntimeUnit.context })
         let liveness = LivenessReporter(loop: CrossSigningReadinessLoop.name)
         let running = Task { try await loop.run(liveness: liveness) }
         await liveness.waitForProgress(beyond: 0)
