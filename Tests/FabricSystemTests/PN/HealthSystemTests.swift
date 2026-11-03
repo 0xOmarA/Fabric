@@ -94,8 +94,9 @@ struct HealthSystemTests {
     /// account and a crash point after its first room segment fires in every agent instance (each relaunched at once, as
     /// launchd would): after the third death at that position the next agent
     /// stays observing, shows one `catchUpKeepsFailing` notice, and the proxy saw exactly three `/sync` requests from
-    /// that position; an app (without the crash point) then syncs past it, and after it quits the agent owns again. Ten
-    /// quick app launches and quits with no new events never block the agent.
+    /// that position; an app (without the crash point) then syncs past it, and after it quits the agent owns again (its
+    /// crash point disarmed while the app still owns, so the catch-up it starts on acquiring never reaches it, whatever
+    /// moment the app's release wakes it). Ten quick app launches and quits with no new events never block the agent.
     @Test(.reservedServerSlots(1), .timeLimit(.minutes(10)))
     func agentDyingOnOneCatchUpStopsAfterThreeAttemptsAndSaysSo() async throws {
         try await SystemScenario.with { scenario in
@@ -124,8 +125,8 @@ struct HealthSystemTests {
             let app = try await scenario.launch(.app)
             try await app.waitForOwning(account.key)
             try await scenario.waitForPlaced(night.events.flatMap { $0 }, account: account, through: app, timeout: .seconds(180))
-            try await app.quit()
             try await blocked.command("disarm", ["name": "sync.afterSegment"])
+            try await app.quit()
             try await blocked.waitForOwning(account.key)
             for _ in 0..<10 {
                 let quick = try await scenario.launch(.app)

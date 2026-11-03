@@ -113,6 +113,51 @@ struct HostSettleTests {
         #expect(settled[member: "running"] == [])
     }
 
+    /// A timer an advance wakes starts a local external wait (a Keychain lane, whose answer comes without any stimulus):
+    /// `advanceClock` does not answer while the lane runs, where the manual source's own advance has already returned
+    /// at quiescence. Cancelled while the lane is pending, the advance fails as still settling; once the lane answers
+    /// and its task ends, the host settles with nothing running.
+    @Test func advanceAnswersOnlyAfterALocalExternalWaitItsTimerStartedHasEnded() async throws {
+        // Arrange
+        let manual = ManualTimeSource()
+        let lanes = Mutex<[TrackedResumer<Void, Never>]>([])
+        let (registered, registering) = AsyncStream<Void>.makeStream()
+        let timer = manual.activity.root("test.timer") {
+            try? await OpenedClock.continuous(of: manual.timeSource).sleep(for: .seconds(1))
+            await ExternalWait.wait(on: "keychain.lane") { (resumer: TrackedResumer<Void, Never>) in
+                lanes.withLock { $0.append(resumer) }
+                registering.yield()
+            }
+        }
+        await manual.settle()
+        let quiescence = HostQuiescence(time: manual, exchanges: NoExchanges())
+
+        // Act
+        let advancing = Task { () async -> ControlFailure? in
+            do throws(ControlFailure) {
+                try await quiescence.advance(by: .seconds(1), asleep: false)
+                return nil
+            } catch {
+                return error
+            }
+        }
+        for await _ in registered {
+            break
+        }
+        advancing.cancel()
+        let failure = await advancing.value
+        lanes.withLock { $0 }.forEach { _ = $0.resume(returning: ()) }
+        await timer.value
+        try await quiescence.settle(untilExchanges: nil)
+        let settled = quiescence.reading
+
+        // Assert
+        #expect(failure == .hostFailure("settle was cancelled"))
+        #expect(settled[member: "continuous"] == 1_000)
+        #expect(settled[member: "running"] == [])
+        #expect(manual.activity.snapshot?.external == [])
+    }
+
     /// The homeserver's `/versions`.
     static let versions = RequestPattern(.get, "/_matrix/client/versions")
 
@@ -164,5 +209,18 @@ private final class DeliveringExchanges: ExchangeCount {
             deliver()
         }
         return await exchanges.untilLive(atMost: limit)
+    }
+}
+
+/// A coordinator with nothing on the wire, for the quiescence of a source no host composed.
+private struct NoExchanges: ExchangeCount {
+    /// Nothing is on the wire.
+    var current: Int {
+        0
+    }
+
+    /// Nothing is on the wire, so any limit holds at once.
+    func untilLive(atMost limit: Int) async -> ActivityWaitEnd {
+        .reached
     }
 }
