@@ -220,7 +220,6 @@ Tests/FabricSystemTests/Backbone/HostControlLineSystemTests.swift:paginateLineFi
 Tests/FabricSystemTests/Backbone/HostControlLineSystemTests.swift:provisionWithRefreshTokenSchedulesTheRefreshAtHalfLife  # S-PORT-REST: per-test time limit; the watchdog is the hang guard
 Tests/FabricSystemTests/Backbone/HostControlLineSystemTests.swift:pruneLineDeletesTerminalRowsAtLoweredRetention  # S-PORT-REST: per-test time limit; the watchdog is the hang guard
 Tests/FabricSystemTests/Backbone/HostControlLineSystemTests.swift:repairLineRunsTheRoomRepair  # S-PORT-REST: per-test time limit; the watchdog is the hang guard
-Tests/FabricSystemTests/Backbone/HostControlLoopSystemTests.swift:answeredControlLinesLeaveNoHeapBehind  # S-IDLE-RESIDUE: per-test time limit; the watchdog is the hang guard
 Tests/FabricSystemTests/Backbone/IdentityCustodySystemTests.swift:deletedStoreNeverReusesDeviceIdentity  # S-PORT-REST: per-test time limit; the watchdog is the hang guard
 Tests/FabricSystemTests/Backbone/IdentityCustodySystemTests.swift:sameBootDirectoryRestoreIsRetiredBeforeAnyOutboundUseSystem  # S-PORT-REST: per-test time limit; the watchdog is the hang guard
 Tests/FabricSystemTests/Backbone/KeyDeliverySystemTests.swift:handoverDuringHeldClaimSendsDecryptableEvent  # CR-CRYPTO: per-test time limit; the watchdog is the hang guard

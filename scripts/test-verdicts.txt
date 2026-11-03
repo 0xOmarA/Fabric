@@ -475,6 +475,7 @@ FabricSystemTests.HostControlLineSystemTests/ignoredYieldRequestsEndOnlyAtTheEsc
 FabricSystemTests.HostControlLineSystemTests/paginateLineLeavesNothingOfItsLeaseAfterAHandover | wall-clock-wait | e15803ce | pending S-PORT-REST
 FabricSystemTests.HostControlLineSystemTests/presenterFailureFailsEveryAddUntilCleared | wall-clock-wait | 1fb1abcb | pending S-PORT-REST
 FabricSystemTests.HostControlLineSystemTests/reconcilerLineIsWorkingWhileAPassRetriesAndSettledOnceItPosted | wall-clock-wait | 1fb1abcb | pending S-PORT-REST
+FabricSystemTests.HostControlLoopSystemTests/answeredControlLinesLeaveNoHeapBehind | footprint-reading | e15803ce | replaced-by FabricHostTests.ControlLoopTests/answeredControlLinesLeaveNoLiveLineTask
 FabricSystemTests.HostFootprintSystemTests/agentHostReportsItsOwnFootprintWithinItsLifetimeMaximumAcrossASignIn | footprint-reading | e15803ce | pending S-IDLE-RESIDUE
 FabricSystemTests.HostSoakLongTests/hostIdleSoakHasNoTimeDrivenGrowth | footprint-reading | e15803ce | pending S-IDLE-RESIDUE
 FabricSystemTests.HostSoakOracleTests/fallingFloorIsNegativeGrowth | dead-support | e15803ce | pending S-IDLE-RESIDUE
