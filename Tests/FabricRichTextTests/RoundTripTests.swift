@@ -12,7 +12,7 @@ struct RoundTripTests {
     /// The number of random documents.
     static let documentCount = 2_000
     /// The shards the documents run in, each a case of its own, so every case stays well under a second.
-    static let documentShards = 8
+    static let documentShards = 16
 
     /// For every one of 2,000 random canonical documents (the shard's slice of them, each generated from the corpus
     /// seed and its own index), parsing the serialised HTML gives back the same document.

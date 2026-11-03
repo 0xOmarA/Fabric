@@ -9,15 +9,15 @@ import Testing
 @Suite struct RandomCallSequenceTests {
     /// The number of random sequences.
     static let sequenceCount = 1_000
-    /// The shards the sequences run in, each a case of its own of 100 sequences.
-    static let sequenceShards = 10
+    /// The shards the sequences run in, each a case of its own of 50 sequences.
+    static let sequenceShards = 20
     /// The seed of sequence `index`.
     static func seed(_ index: Int) -> UInt64 {
         UInt64(index) &* 0x2545_F491_4F6C_DD1D &+ 7
     }
 
     /// 1,000 random sequences of up to 60 steps over two rooms with the fake engine, holds, resumes, upgrades, shares,
-    /// hold and video offers and selected rejects among them, a hundred per case: after every step the engine's live
+    /// hold and video offers and selected rejects among them, fifty per case: after every step the engine's live
     /// media sessions are exactly those the live sessions hold and at most one session is active; after hanging up
     /// whatever is left and collecting every change's outcome, the registry holds nothing, every media session the
     /// engine prepared was ended and its event stream finished.

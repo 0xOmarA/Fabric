@@ -8,33 +8,48 @@ import Testing
 struct FuzzTests {
     /// The corpus size of ES 1.7.9.
     static let corpusSize = 10_000
-    /// The shards the corpus runs in, each a case of its own of about 244 inputs dealt round-robin, so every case stays
-    /// well under a second: 41 shares no factor with the corpus's period of 500, so no shard holds two 64 KiB bodies or
-    /// two 1,000-deep nests of one period.
+    /// The shards the corpus's ordinary inputs run in, about 244 each dealt round-robin: 41 shares no factor with the
+    /// corpus's period of 500, so the 1,000-deep nests at the start of each period spread over different shards.
     static let corpusShards = 41
+    /// The corpus's period: each period starts with a 64 KiB body.
+    static let corpusPeriod = 500
 
-    /// The shards hold every index of the corpus exactly once, so the sharded test below lays out every input the
-    /// whole-corpus run laid out, and no shard holds two of the corpus's 64 KiB bodies.
+    /// Every case of the corpus: the 41 shards of ordinary inputs, then each 64 KiB body on its own, the one input
+    /// whose two layouts take a large part of a second in a debug build, so every case stays well under a second.
+    static let corpusParts =
+        (0..<corpusShards).map(LayoutCorpusPart.shard) + stride(from: 0, to: corpusSize, by: corpusPeriod).map(LayoutCorpusPart.body)
+
+    /// The corpus indices of `part`.
+    static func indices(of part: LayoutCorpusPart) -> [Int] {
+        switch part {
+        case .shard(let shard): LayoutCorpus.dealt(shard, of: corpusShards, size: corpusSize).filter { !$0.isMultiple(of: corpusPeriod) }
+        case .body(let index): [index]
+        }
+    }
+
+    /// The parts hold every index of the corpus exactly once, so the test below lays out every input the whole-corpus
+    /// run laid out, and no part holds a 64 KiB body beside other inputs.
     @Test func corpusShardsCoverEveryInputOnce() {
         // Arrange
-        let shards = 0..<Self.corpusShards
+        let parts = Self.corpusParts
 
         // Act
-        let dealt = shards.map { LayoutCorpus.dealt($0, of: Self.corpusShards, size: Self.corpusSize) }
-        let covered = dealt.flatMap { $0 }
+        let indices = parts.map(Self.indices(of:))
+        let covered = indices.flatMap { $0 }
 
         // Assert
         #expect(covered.sorted() == Array(0..<Self.corpusSize))
         #expect(covered.count == Self.corpusSize)
-        #expect(shards.allSatisfy { shard in dealt[shard].filter { $0 % 500 == 0 }.count <= 1 })
+        #expect(indices.allSatisfy { part in part.count == 1 || !part.contains { $0.isMultiple(of: Self.corpusPeriod) } })
+        #expect(parts.count == 61)
     }
 
-    /// Every input of the shard yields finite geometry, lines that tile the text without gaps or overlaps (only a
+    /// Every input of the part yields finite geometry, lines that tile the text without gaps or overlaps (only a
     /// rule's separator lies outside every line), regions inside the text, and a batch measurement equal to the
     /// prepared text's.
-    @Test(arguments: 0..<FuzzTests.corpusShards) func fuzzCorpusLaysOutWithConsistentGeometry(shard: Int) async throws {
+    @Test(arguments: FuzzTests.corpusParts) func fuzzCorpusLaysOutWithConsistentGeometry(part: LayoutCorpusPart) async throws {
         // Arrange
-        let indices = LayoutCorpus.dealt(shard, of: Self.corpusShards, size: Self.corpusSize)
+        let indices = Self.indices(of: part)
         let requests = try LayoutCorpus.inputs(seed: 0xF022_7E57, indices: indices).map { try LayoutFixtures.request(html: $0, width: 320) }
 
         // Act
@@ -69,5 +84,21 @@ struct FuzzTests {
             (uncovered.allSatisfy { units[$0] == 0x0A }, "text outside every line other than a rule's separator"),
         ]
         return checks.filter { !$0.0 }.map(\.1)
+    }
+}
+
+/// One case of the layout corpus.
+enum LayoutCorpusPart: Sendable, CustomTestStringConvertible {
+    /// A shard of the ordinary inputs, by number.
+    case shard(Int)
+    /// One 64 KiB body, by its corpus index.
+    case body(Int)
+
+    /// `shard 3` or `body 1500`, naming the case in the test report.
+    var testDescription: String {
+        switch self {
+        case .shard(let shard): "shard \(shard)"
+        case .body(let index): "body \(index)"
+        }
     }
 }
