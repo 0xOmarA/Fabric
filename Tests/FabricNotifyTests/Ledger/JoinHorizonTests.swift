@@ -37,22 +37,13 @@ struct JoinHorizonTests {
         }
     }
 
-    /// Whether every post-join event has exactly one candidate and no pre-join event has any.
+    /// Whether every post-join event has exactly one candidate and no pre-join event has any, read in one snapshot.
     static func check(_ fixture: LedgerFixture, _ timeline: Timeline) async throws -> JoinOutcome {
-        let candidates = try await fixture.candidates(room)
-        var post = 0
-        for event in timeline.post {
-            let nid = try await fixture.eventNid(event.id)
-            post += candidates.filter { $0.event == nid }.count == 1 ? 1 : 0
-        }
-        var pre = 0
-        for event in timeline.pre {
-            let nid = try await fixture.eventNid(event.id)
-            pre += candidates.contains { $0.event == nid } ? 1 : 0
-        }
-        let horizon = try await fixture.read { snapshot throws(StoreFailure) in try LedgerInspection.horizon(of: room, in: snapshot) }
-        let work = try await fixture.read { snapshot throws(StoreFailure) in try LedgerInspection.gapWork(in: snapshot) }
-        return JoinOutcome(postWithOneCandidate: post, preWithCandidate: pre, cause: horizon?.cause, gapWork: work.count)
+        let view = try await fixture.inspect(room, events: timeline.all.map(\.id))
+        let candidates = view.candidates[room] ?? []
+        let post = timeline.post.filter { event in candidates.filter { $0.event == view.nids[event.id] }.count == 1 }.count
+        let pre = timeline.pre.filter { event in candidates.contains { $0.event == view.nids[event.id] } }.count
+        return JoinOutcome(postWithOneCandidate: post, preWithCandidate: pre, cause: view.horizons[room]?.cause, gapWork: view.gapWork.count)
     }
 
     /// The join arrives in an incremental segment with pre-join history in the same timeline: the horizon is raised
