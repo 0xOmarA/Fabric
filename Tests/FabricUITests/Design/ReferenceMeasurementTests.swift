@@ -9,7 +9,8 @@ import Testing
 struct ReferenceMeasurementTests {
     /// Each SM check: the code's value equals the Fabric column; an `equal` row lies within its tolerance of Slack's
     /// range; an `xHeight` row's SF Pro x-height lies within 4 percent of Slack's Lato x-height at 0.5065 em; a
-    /// `deviation` row is checked against the Fabric column alone. Each CR row the drift limits cover lies inside them.
+    /// `system` row (the system draws it, as SM4's search field and SM52's window corner) and a `deviation` row are
+    /// checked against the Fabric column alone. Each CR row the drift limits cover lies inside them.
     @Test @MainActor func tokensMatchReferenceMeasurements() throws {
         // Arrange
         let data = try Data(contentsOf: SpecTables.repositoryRoot.appending(path: "Tests/FabricDesignTests/Fixtures/ReferenceMeasurements.json"))
