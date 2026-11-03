@@ -50,15 +50,28 @@ package struct ApprovedClient: Sendable, Hashable {
     package let key: ClientKey
     /// Its grants, one per account, never empty.
     package let grants: [AccessGrant]
+    /// Whether the measured client renders the elicitation it declares (`InteractionQuirks`, 7.4), which picks the
+    /// interaction route and grants nothing.
+    package let elicitation: ElicitationRendering
 
-    /// A client with `grants`; `nil` when there are none, since a client with no grant is not approved.
-    package init?(key: ClientKey, grants: [AccessGrant]) {
+    /// A client with `grants`; `nil` when there are none, since a client with no grant is not approved. The grant
+    /// directory reads `elicitation` from `InteractionQuirks.rendersElicitation(_:)` over the measured client.
+    package init?(key: ClientKey, grants: [AccessGrant], elicitation: ElicitationRendering = .rendersWhatItDeclares) {
         guard !grants.isEmpty, grants.allSatisfy({ $0.client == key }) else {
             return nil
         }
         self.key = key
         self.grants = grants
+        self.elicitation = elicitation
     }
+}
+
+/// Whether a measured client renders the elicitation it declares (agent access 7.4).
+package enum ElicitationRendering: Sendable, Hashable {
+    /// It renders what it declares.
+    case rendersWhatItDeclares
+    /// It declares elicitation without rendering it (Claude Desktop and Cowork today): it gets the token fallback.
+    case ignoresElicitation
 }
 
 /// Where a connection's client stands, decided from the measured principal at each use, so a revocation reaches the

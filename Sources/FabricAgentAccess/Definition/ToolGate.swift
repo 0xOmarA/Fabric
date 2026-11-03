@@ -32,6 +32,19 @@ package indirect enum ToolGate<Input: ToolInput>: Sendable {
         }
     }
 
+    /// Whether listing reads an account fact for this gate (5.6): only the account gates `holdsForListing` consults,
+    /// those outside `.when` and `.room`, with a choice's cases. A tool whose only account gates sit under `.when` is
+    /// offered without reading facts, like an ungated tool, so it stays listed on an account whose facts cannot be
+    /// read, as a call with the condition false runs there; with the condition true the call reads the fact at step 9.
+    package var listingReadsAccountFacts: Bool {
+        switch self {
+        case .always, .room, .when: false
+        case .account: true
+        case .choice(let choice): choice.cases.contains { $0.listingReadsAccountFacts }
+        case .all(let gates): gates.contains { $0.listingReadsAccountFacts }
+        }
+    }
+
     /// The gates that apply to `input`: `.when` parts whose argument is false and the cases of a choice the input did
     /// not choose drop out, so the call is checked against exactly what it asks for.
     package func applying(to input: Input) -> [AppliedGate<Input>] {

@@ -1,4 +1,5 @@
-internal import FabricCore
+package import FabricAPI
+package import FabricCore
 package import FabricMCP
 package import FabricRuntime
 internal import os
@@ -25,6 +26,8 @@ package enum ToolError: Error, Sendable, Hashable {
     case eventNotFound
     /// `person_not_found`.
     case personNotFound
+    /// `no_pending_invite`: the account has no invitation to the conversation (`respond_to_invite`, 15.11).
+    case noPendingInvite
     /// `operation_not_found`: no such operation, or another client's.
     case operationNotFound
     /// `not_supported`: the server or account lacks the fact.
@@ -55,8 +58,14 @@ package enum ToolError: Error, Sendable, Hashable {
     case cursorExpired
     /// `waiting_for_owner`: retryable.
     case waitingForOwner
-    /// `server_unreachable`: retryable.
-    case serverUnreachable
+    /// `server_unreachable`: the account's own server could not be reached; retryable.
+    case serverUnreachable(ServerName)
+    /// `server_refused`: the server answered with this error code, carried typed and never with its text.
+    case serverRefused(MatrixErrorKind)
+    /// `request_id_conflict`: the `client_request_id` was already used with other arguments (6.3).
+    case requestIdConflict
+    /// `not_cancellable`: the operation's kind has no cancel rule and it is already past the inbox (7.3).
+    case notCancellable
     /// `result_too_large`.
     case resultTooLarge
     /// `fabric_restarted`: retryable; written by the bridge.
@@ -77,6 +86,7 @@ package enum ToolError: Error, Sendable, Hashable {
         case .notInConversation: "not_in_conversation"
         case .eventNotFound: "event_not_found"
         case .personNotFound: "person_not_found"
+        case .noPendingInvite: "no_pending_invite"
         case .operationNotFound: "operation_not_found"
         case .notSupported: "not_supported"
         case .needsFullAccount: "needs_full_account"
@@ -93,6 +103,9 @@ package enum ToolError: Error, Sendable, Hashable {
         case .cursorExpired: "cursor_expired"
         case .waitingForOwner: "waiting_for_owner"
         case .serverUnreachable: "server_unreachable"
+        case .serverRefused: "server_refused"
+        case .requestIdConflict: "request_id_conflict"
+        case .notCancellable: "not_cancellable"
         case .resultTooLarge: "result_too_large"
         case .fabricRestarted: "fabric_restarted"
         case .internalFault: "internal_fault"
@@ -107,8 +120,9 @@ package enum ToolError: Error, Sendable, Hashable {
             .fabricRestarted, .clientNotApproved:
             true
         case .invalidArgument, .accountRequired, .accountNotFound, .conversationNotFound, .notInConversation, .eventNotFound,
-            .personNotFound, .operationNotFound, .notSupported, .needsFullAccount, .notPermittedInConversation, .scopeInsufficient,
-            .clientDenied, .clientUnidentifiable, .cursorInvalid, .cursorExpired, .resultTooLarge, .internalFault:
+            .personNotFound, .noPendingInvite, .operationNotFound, .notSupported, .needsFullAccount, .notPermittedInConversation,
+            .scopeInsufficient, .clientDenied, .clientUnidentifiable, .cursorInvalid, .cursorExpired, .resultTooLarge, .internalFault,
+            .serverRefused, .requestIdConflict, .notCancellable:
             false
         case .domain(let failure):
             failure.registration.retryable

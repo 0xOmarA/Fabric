@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Writes Sources/FabricAgentAccess/Catalog/Generated/ProductionCatalogIndex.swift from the tool, event-kind and resource
 # files (agent access 5.8): every `enum` or `struct` in Sources/FabricAgentAccess/Tools/*.swift that conforms to
-# QueryTool, PagedTool or CommandTool, every AccessEventKind in Events/Kinds/*.swift and every AccessResource in
+# QueryTool, PagedTool, CommandTool or the framework's OperationTool, every AccessEventKind in Events/Kinds/*.swift and every AccessResource in
 # Resources/Production/*.swift, each group sorted by type name. A tool's file is its whole registration: nobody edits
 # the index by hand, and lint AA-L8 fails when the checked-in index differs from what this script writes.
 #
@@ -36,7 +36,7 @@ declared() {
         | LC_ALL=C sort -u
 }
 
-TOOLS="$(declared "$SOURCE/Tools" 'QueryTool|PagedTool|CommandTool')"
+TOOLS="$(declared "$SOURCE/Tools" 'QueryTool|PagedTool|CommandTool|OperationTool')"
 KINDS="$(declared "$SOURCE/Events/Kinds" 'AccessEventKind')"
 RESOURCES="$(declared "$SOURCE/Resources/Production" 'AccessResource')"
 

@@ -29,12 +29,15 @@ package enum AssertedWork: Sendable, Equatable, CaseIterable {
     case syncBatch
     /// One pass of the presentation reconciler.
     case reconcilerPass
+    /// One agent-access tool call, from its begin step to its answer, never during a wait (agent access 5.9 step 12).
+    case agentAccessCall
 
     /// The reason the operating system shows for the assertion.
     package var reason: String {
         switch self {
         case .syncBatch: "Applying a sync batch"
         case .reconcilerPass: "Updating delivered notifications"
+        case .agentAccessCall: "Answering an agent-access call"
         }
     }
 }

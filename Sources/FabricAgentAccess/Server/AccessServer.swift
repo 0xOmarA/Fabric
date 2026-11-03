@@ -1,10 +1,13 @@
 package import FabricCore
 package import FabricMCP
 internal import FabricRuntime
+package import FabricSync
 
 /// The agent-access server (agent access 2.1, 5.9): implements `MCPHandler` over a catalog, the grant directory, the
-/// gate facts and the rate limiter. It looks a connection's grants up from its measured principal at every request, so
-/// a revocation reaches the next request without the protocol layer knowing grants exist. No composition builds one
+/// gate facts, the rate limiter and the command gateway. It looks a connection's grants up from its measured principal
+/// at every request, so a revocation reaches the next request without the protocol layer knowing grants exist. Steps 1
+/// to 5 run here; steps 6 to 15 in the tool's typed pipeline (`CallPipeline`), which reads the facts that choose the
+/// offered accounts only at step 8. No composition builds one
 /// yet: only the framework tests do, until `AgentAccess.compose` lands in W12.7e (CR-W12-102 (4)).
 package actor AccessServer: MCPHandler {
     /// The most requests in flight per connection, waits not counted (12.2).
@@ -22,20 +25,24 @@ package actor AccessServer: MCPHandler {
     private let limiter: AccessRateLimiter
     /// What `describe` sends.
     private let info: ServerInfo
+    /// The services a call's steps use.
+    private let services: CallServices
     /// Calls in flight per connection.
     private var inFlight: [Int: Int] = [:]
     /// Calls in flight in the process.
     private var inFlightTotal = 0
 
-    /// A server.
+    /// A server; `activity` holds the process awake for each call (`AssertedWork.agentAccessCall`, never during a wait).
     package init(
-        catalog: AccessCatalog, grants: any GrantDirectory, facts: any AccountFactsSource, limiter: AccessRateLimiter, info: ServerInfo
+        catalog: AccessCatalog, grants: any GrantDirectory, facts: any AccountFactsSource, limiter: AccessRateLimiter, info: ServerInfo,
+        commands: CommandGateway, activity: any ActivityAssertions
     ) {
         self.catalog = catalog
         self.grants = grants
         self.facts = facts
         self.limiter = limiter
         self.info = info
+        services = CallServices(gateway: commands, activity: activity, reporters: catalog.reporters)
     }
 
     /// Server info and the constant instructions.
@@ -55,7 +62,9 @@ package actor AccessServer: MCPHandler {
         }
         var listed: [ToolDescriptor] = []
         for tool in catalog.tools {
-            let offering = await Self.offering(tool, among: Self.holding(tool.descriptor, among: client.grants), facts: facts)
+            let offering = await CallGrants.offering(
+                readsFacts: tool.descriptor.listingReadsAccountFacts, among: Self.holding(tool.descriptor, among: client.grants), facts: facts,
+                gate: tool.listingGate)
             if !offering.isEmpty {
                 listed.append(tool.descriptor.listed(narrowingAccountTo: offering.map(\.user.rawValue)))
             }
@@ -100,11 +109,10 @@ package actor AccessServer: MCPHandler {
         if case .refused(let delay) = await limiter.take(tool.descriptor.rate, for: client.key) {
             return .complete(ToolError.rateLimited(retryAfter: delay).resultBody)
         }
-        // The grants step 8 chooses among: exactly the accounts the listing names for this client.
-        let offering = await Self.offering(tool, among: holding, facts: facts)
+        // Steps 6 to 15; step 8 reads the facts that choose among exactly the accounts the listing names.
         let invocation = ToolInvocation(
-            arguments: call.arguments, client: client, grants: CallGrants(holding: holding, offering: offering), facts: facts,
-            progress: call.progress)
+            arguments: call.arguments, client: client, holding: holding, facts: facts, progress: call.progress, peer: call.peer,
+            line: .line(peer.relay, call.line), services: services)
         return .complete(await tool.invoke(invocation))
     }
 
@@ -141,25 +149,5 @@ package actor AccessServer: MCPHandler {
     /// The grants that hold `tool`'s base scope and every class listing requires (5.5).
     private static func holding(_ tool: AccessToolDescriptor, among grants: [AccessGrant]) -> [AccessGrant] {
         grants.filter { grant in grant.scope >= tool.baseScope && tool.listedClasses.allSatisfy(grant.admits) }
-    }
-
-    /// The grants among `holding` on whose account `tool`'s account-level gate holds as listing reads it (5.6), in
-    /// account order. Listing and dispatch both call this one function, so a call never resolves to, offers as a
-    /// choice or acts under an account the listing left out. A tool with no account gate needs no account fact, so
-    /// its grants are not read; an account whose facts cannot be read does not offer a gated tool (unknown is not
-    /// offered).
-    private static func offering(
-        _ tool: AnyAccessTool, among holding: [AccessGrant], facts: any AccountFactsSource
-    ) async -> [AccessGrant] {
-        guard !tool.descriptor.accountGates.isEmpty else {
-            return holding
-        }
-        var offering: [AccessGrant] = []
-        for grant in holding {
-            if let capabilities = try? await facts.capabilities(of: grant), tool.listingGate(capabilities) {
-                offering.append(grant)
-            }
-        }
-        return offering
     }
 }

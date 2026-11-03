@@ -13,6 +13,8 @@ package struct AccessToolDescriptor: Sendable, Hashable {
     package let title: String
     /// The description.
     package let description: String
+    /// Which protocol the tool conforms to.
+    package let kind: ToolKind
     /// The base scope.
     package let baseScope: AccessScope
     /// The arguments that raise the scope, with the scope and class each raises to.
@@ -31,6 +33,9 @@ package struct AccessToolDescriptor: Sendable, Hashable {
     package let deadline: ToolDeadline
     /// The account gates anywhere in its gate.
     package let accountGates: [AccountGate]
+    /// Whether listing reads an account fact for it (5.6): false for a tool with no account gate or only gates under
+    /// `.when`, which is offered on every holding grant without a read.
+    package let listingReadsAccountFacts: Bool
     /// The room gates with the argument each names.
     package let roomGates: [RoomGateDescriptor]
     /// The input schema.
@@ -39,6 +44,9 @@ package struct AccessToolDescriptor: Sendable, Hashable {
     package let outputSchema: JSONValue
     /// The fields of the input, for argument synthesis and the account field's narrowing.
     package let inputFields: [FieldDescriptor]
+    /// The arguments the framework adds by the tool's kind (`cursor`, `limit`, `client_request_id`, `wait_seconds`),
+    /// listed in `inputSchema` and stripped before the input is decoded.
+    package let frameworkFields: [FieldDescriptor]
     /// Codes beyond the common set: its domain failures and the type declaring them.
     package let domainFailures: DomainFailureDeclaration
     /// The MCP hints.
@@ -53,6 +61,15 @@ package struct AccessToolDescriptor: Sendable, Hashable {
     /// The classes listing requires the grant to have consented to.
     package var listedClasses: Set<ActionClass> {
         Set([actionClass]).union(alsoActsIn)
+    }
+
+    /// The same descriptor with `schema` as its output schema.
+    func withOutputSchema(_ schema: JSONValue) -> AccessToolDescriptor {
+        AccessToolDescriptor(
+            name: name, title: title, description: description, kind: kind, baseScope: baseScope, raises: raises, actionClass: actionClass,
+            alsoActsIn: alsoActsIn, effect: effect, rate: rate, latency: latency, deadline: deadline, accountGates: accountGates,
+            listingReadsAccountFacts: listingReadsAccountFacts, roomGates: roomGates, inputSchema: inputSchema, outputSchema: schema,
+            inputFields: inputFields, frameworkFields: frameworkFields, domainFailures: domainFailures, hints: hints)
     }
 
     /// Whether the input has the shared `account` field.
@@ -91,6 +108,18 @@ package struct AccessToolDescriptor: Sendable, Hashable {
         }
         return .object(root)
     }
+}
+
+/// Which protocol a tool conforms to, with what the catalog checks of each.
+package enum ToolKind: Sendable, Hashable {
+    /// A `QueryTool`.
+    case query
+    /// A `PagedTool` with its page size.
+    case paged(PageSize)
+    /// A `CommandTool` with its outcome's schema, which `get_operation`'s union lists.
+    case command(outcome: JSONValue)
+    /// A framework `OperationTool` (`get_operation`, `cancel_operation`).
+    case operation
 }
 
 /// One raising rule as data.
