@@ -461,13 +461,15 @@ struct CommandWorld {
         server(catalog, standings: standings, facts: facts, confirmations: confirmations)
     }
 
-    /// A server as `server(_:standings:facts:)` makes it, with the confirmations of `confirmations`' agent start: a
-    /// second ledger stands for an agent restart.
-    func server(_ catalog: AccessCatalog, standings: [String: ClientStanding], facts: FixedFacts, confirmations: ConfirmationLedger) -> AccessServer {
+    /// A server as `server(_:standings:facts:)` makes it, with the confirmations of `confirmations`' agent start (a
+    /// second ledger stands for an agent restart) and step 11's services `files`, the world's doubles when `nil`.
+    func server(
+        _ catalog: AccessCatalog, standings: [String: ClientStanding], facts: FixedFacts, confirmations: ConfirmationLedger, files: FileServices? = nil
+    ) -> AccessServer {
         AccessServer(
             catalog: catalog, grants: FixedGrants(standings: standings), facts: TracingFacts(facts: facts, trace: trace), limiter: limiter,
             info: ServerInfo(name: "fabric", title: "Fabric", version: "test"), commands: gateway, activity: RecordingActivity(trace: trace),
-            demand: demand, confirmations: confirmations, files: files.services)
+            demand: demand, confirmations: confirmations, files: files ?? self.files.services)
     }
 
     /// Stops the demand's tasks.

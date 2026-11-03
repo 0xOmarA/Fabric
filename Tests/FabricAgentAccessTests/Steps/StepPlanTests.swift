@@ -27,7 +27,11 @@ struct StepPlanTests {
         world.steps.grants.grant(grant)
         let client = try #require(ApprovedClient(key: AccessWorld.client, grants: [grant], stepURLs: urls))
         return world.server(
-            try AccessCatalog.production().adding(try AccessCatalog { StepProbe.self }), standings: ["approved": .approved(client)],
+            try AccessCatalog.production().adding(
+                try AccessCatalog {
+                    StepProbe.self
+                    StepProbeTwin.self
+                }), standings: ["approved": .approved(client)],
             facts: FixedFacts(accounts: [:], rooms: [:]))
     }
 
@@ -327,6 +331,73 @@ struct StepPlanTests {
         #expect(world.trace.entries(startingWith: "body").count == 1)
         #expect(world.alice.submitted.isEmpty)
         await world.finish()
+    }
+
+    /// A step's `requestState` replayed with other arguments does not re-read that step: the call plans again, stores
+    /// its own step and answers with a URL naming that new step.
+    @Test func stepRequestStateWithOtherArgumentsDoesNotReReadTheStep() async throws {
+        // Arrange
+        let world = CommandWorld()
+        let server = try Self.server(world, urls: .opensCustomSchemes)
+        let asked = try await StepTrace.$current.withValue(world.trace) {
+            await server.callTool(try AccessWorld.call("step_probe", Self.arguments("converse"), peer: AccessWorld.modernEliciting), for: AccessWorld.peer())
+        }
+        let state = try #require(asked.requestState)
+        let first = try #require(await world.steps.store.all.first)
+
+        // Act
+        let replayed = try await StepTrace.$current.withValue(world.trace) {
+            await server.callTool(
+                try AccessWorld.call(
+                    "step_probe", Self.arguments("converse", label: "b"), peer: AccessWorld.modernEliciting, line: 2, requestState: state,
+                    responses: ["step": #"{"action":"accept"}"#]), for: AccessWorld.peer())
+        }
+
+        // Assert
+        let rows = await world.steps.store.all
+        #expect(world.trace.entries(startingWith: "body").count == 2)
+        #expect(rows.count == 2)
+        #expect(rows.last?.id != first.id)
+        #expect(Self.stepURL(of: replayed)?.contains(first.id.hex) == false)
+        #expect(world.alice.submitted.isEmpty)
+        await world.finish()
+    }
+
+    /// A step's `requestState` presented to another tool with the same arguments does not re-read that step: the other
+    /// tool plans, stores its own step and answers with a URL naming that new step.
+    @Test func stepRequestStateOnAnotherToolDoesNotReReadTheStep() async throws {
+        // Arrange
+        let world = CommandWorld()
+        let server = try Self.server(world, urls: .opensCustomSchemes)
+        let asked = try await StepTrace.$current.withValue(world.trace) {
+            await server.callTool(try AccessWorld.call("step_probe", Self.arguments("converse"), peer: AccessWorld.modernEliciting), for: AccessWorld.peer())
+        }
+        let state = try #require(asked.requestState)
+        let first = try #require(await world.steps.store.all.first)
+
+        // Act
+        let otherTool = try await StepTrace.$current.withValue(world.trace) {
+            await server.callTool(
+                try AccessWorld.call(
+                    "step_probe_twin", Self.arguments("converse"), peer: AccessWorld.modernEliciting, line: 2, requestState: state,
+                    responses: ["step": #"{"action":"accept"}"#]), for: AccessWorld.peer())
+        }
+
+        // Assert
+        let rows = await world.steps.store.all
+        #expect(world.trace.entries(startingWith: "body").count == 2)
+        #expect(rows.map(\.tool.rawValue) == ["step_probe", "step_probe_twin"])
+        #expect(Self.stepURL(of: otherTool)?.contains(first.id.hex) == false)
+        #expect(world.alice.submitted.isEmpty)
+        await world.finish()
+    }
+
+    /// The URL of an outcome's step request, or `nil` when it asked none.
+    private static func stepURL(of outcome: CallOutcome) -> String? {
+        guard case .url(_, let url, _)? = outcome.inputRequests.first?.request else {
+            return nil
+        }
+        return url
     }
 
     /// A client not recorded as opening custom-scheme URLs gets the complete waiting report even when its request

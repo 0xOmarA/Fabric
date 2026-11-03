@@ -1,4 +1,5 @@
 @testable import FabricAgentAccess
+import FabricMCP
 import FabricTestScratchTesting
 import FabricWork
 import Testing

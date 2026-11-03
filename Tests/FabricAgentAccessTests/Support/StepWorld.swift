@@ -266,7 +266,7 @@ final class MemoryBridgeFiles: BridgeFileTransfers, FileTransferSource {
     func stat(_ path: String) async -> BridgeStatAnswer {
         trace.record("statFile")
         guard let file = files.withLock({ $0[path] }) else {
-            return .refused(.notFound)
+            return .refused(.unreadable(.notFound))
         }
         return .found(file.stat)
     }
@@ -350,8 +350,13 @@ struct FileDoubles {
 
     /// The services over the doubles.
     var services: FileServices {
+        services(transfers: bridge)
+    }
+
+    /// The services over the doubles with the bridge transfers of `transfers`.
+    func services(transfers: any FileTransferSource) -> FileServices {
         FileServices(
             policy: FileReadPolicy(home: Self.home, dataRoot: "/Users/alice/Library/Application Support/Fabric", bootDevices: [1]), quota: quota,
-            transfers: bridge, staging: staging)
+            transfers: transfers, staging: staging)
     }
 }

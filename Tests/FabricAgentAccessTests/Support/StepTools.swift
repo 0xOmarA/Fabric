@@ -47,6 +47,30 @@ enum ConfirmProbe: CommandTool {
     }
 }
 
+/// The confirm probe under another name with the same arguments, so a test presents one tool's confirmation token or
+/// `requestState` to another tool (AA-T6's tool binding).
+enum ConfirmProbeTwin: CommandTool {
+    typealias Input = ConfirmProbe.Input
+    typealias Outcome = ProbeOutcome
+
+    static let name: ToolName = "confirm_probe_twin"
+    static let title: StaticString = "Confirm Probe Twin"
+    static let description: ToolDescription = "Asks the confirm probe's confirmation under another name, for the framework tests."
+    static let scope = ScopeRule<Input>.readAndSend
+    static let actionClass = ActionClass.converse
+    static let effect = ToolEffect.command(.adds)
+
+    /// The confirm probe's plan.
+    static func plan(_ input: Input, _ context: CommandContext) async throws(ToolError) -> CommandPlan<ProbeOutcome> {
+        try await ConfirmProbe.plan(input, context)
+    }
+
+    /// The confirm probe's outcome.
+    static func outcome(of operation: FinishedOperation, _ context: OutcomeContext) async throws(ToolError) -> ProbeOutcome {
+        try await ConfirmProbe.outcome(of: operation, context)
+    }
+}
+
 /// Which payload a step probe prepares behind its step.
 enum StepPayload: String, SchemaEnum, Hashable {
     /// A probe acting in `converse`, a class with no step of its own.
@@ -109,6 +133,31 @@ enum StepProbe: CommandTool {
     /// The kind that succeeded.
     static func outcome(of operation: FinishedOperation, _ context: OutcomeContext) async throws(ToolError) -> ProbeOutcome {
         ProbeOutcome(kind: OperationCode("test_probe"), label: nil)
+    }
+}
+
+/// The step probe under another name with the same arguments, so a test presents one tool's step `requestState` to
+/// another tool (AA-T6's tool binding).
+enum StepProbeTwin: CommandTool {
+    typealias Input = StepProbe.Input
+    typealias Outcome = ProbeOutcome
+
+    static let name: ToolName = "step_probe_twin"
+    static let title: StaticString = "Step Probe Twin"
+    static let description: ToolDescription = "Asks the step probe's Fabric-side step under another name, for the framework tests."
+    static let scope = ScopeRule<Input>.readAndSend
+    static let actionClass = ActionClass.converse
+    static let alsoActsIn: Set<ActionClass> = [.moderation, .security]
+    static let effect = ToolEffect.command(.adds)
+
+    /// The step probe's plan.
+    static func plan(_ input: Input, _ context: CommandContext) async throws(ToolError) -> CommandPlan<ProbeOutcome> {
+        try await StepProbe.plan(input, context)
+    }
+
+    /// The step probe's outcome.
+    static func outcome(of operation: FinishedOperation, _ context: OutcomeContext) async throws(ToolError) -> ProbeOutcome {
+        try await StepProbe.outcome(of: operation, context)
     }
 }
 

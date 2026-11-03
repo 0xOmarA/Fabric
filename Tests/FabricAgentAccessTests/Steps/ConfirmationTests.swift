@@ -25,7 +25,10 @@ struct ConfirmationTests {
             "approved": AccessWorld.sender, "other": .approved(try #require(ApprovedClient(key: other, grants: [otherGrant]))),
         ]
         return world.server(
-            try AccessCatalog { ConfirmProbe.self }, standings: standings, facts: FixedFacts(accounts: [:], rooms: [:]),
+            try AccessCatalog {
+                ConfirmProbe.self
+                ConfirmProbeTwin.self
+            }, standings: standings, facts: FixedFacts(accounts: [:], rooms: [:]),
             confirmations: confirmations ?? world.confirmations)
     }
 
@@ -75,6 +78,49 @@ struct ConfirmationTests {
         // Assert
         #expect(otherArguments.errorCode == "confirmation_required")
         #expect(otherClient.errorCode == "confirmation_required")
+        #expect(world.alice.submitted.isEmpty)
+        await world.finish()
+    }
+
+    /// A token issued by one tool, presented to another tool with the same arguments, confirms nothing: the other tool
+    /// asks again and nothing is submitted.
+    @Test func tokenIsBoundToItsTool() async throws {
+        // Arrange
+        let world = CommandWorld()
+        let server = try Self.server(world)
+        let first = await server.callTool(try AccessWorld.call("confirm_probe", Self.arguments("a"), line: 1), for: AccessWorld.peer())
+        let token = try #require(first.confirmationToken)
+
+        // Act
+        let otherTool = await server.callTool(try AccessWorld.call("confirm_probe_twin", Self.arguments("a", token: token), line: 2), for: AccessWorld.peer())
+
+        // Assert
+        #expect(otherTool.errorCode == "confirmation_required")
+        #expect(otherTool.confirmationToken != token)
+        #expect(world.alice.submitted.isEmpty)
+        await world.finish()
+    }
+
+    /// A confirmation's `requestState` issued by one tool, presented with an accepting answer to another tool with the
+    /// same arguments, confirms nothing: the other tool asks again with its own state and nothing is submitted.
+    @Test func confirmationRequestStateIsBoundToItsTool() async throws {
+        // Arrange
+        let world = CommandWorld()
+        let server = try Self.server(world)
+        let asked = await server.callTool(
+            try AccessWorld.call("confirm_probe", Self.arguments("a"), peer: AccessWorld.modernEliciting), for: AccessWorld.peer())
+        let state = try #require(asked.requestState)
+        let answer = [ConfirmProbe.prompt.key: #"{"action":"accept","content":{"confirm":true}}"#]
+
+        // Act
+        let otherTool = await server.callTool(
+            try AccessWorld.call(
+                "confirm_probe_twin", Self.arguments("a"), peer: AccessWorld.modernEliciting, line: 2, requestState: state, responses: answer),
+            for: AccessWorld.peer())
+
+        // Assert
+        #expect(otherTool.inputRequests.map(\.key) == ["go"])
+        #expect(otherTool.requestState != state)
         #expect(world.alice.submitted.isEmpty)
         await world.finish()
     }

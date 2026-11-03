@@ -55,7 +55,8 @@ enum FileIntakeStep {
                 let stat: BridgeFileStat
                 switch await transfers.stat(path) {
                 case .found(let found): stat = found
-                case .refused(let reason): throw .fileUnreadable(reason)
+                case .refused(.tooLarge): throw .tooLarge(bytes: maximumBytes)
+                case .refused(.unreadable(let reason)): throw .fileUnreadable(reason)
                 }
                 if case .refused(let rule) = services.policy.verdict(resolvedPath: stat.resolvedPath, device: stat.device) {
                     throw .fileNotAllowed(rule)
@@ -301,8 +302,8 @@ package protocol UploadQuota: Sendable {
 }
 
 /// Where the framework finds a connection's bridge transfers (agent access 3.2, 7.7): the `statFile` and `readFile`
-/// frames of the connection's relay, which the agent's composition adapts (W12.7e). `nil` for a connection whose bridge
-/// offers none.
+/// frames of the connection's relay, which `RelayFileTransfers` adapts in production. `nil` for a connection that is
+/// no longer served.
 package protocol FileTransferSource: Sendable {
     /// The transfers of `connection`.
     func transfers(for connection: Int) -> (any BridgeFileTransfers)?
@@ -320,34 +321,8 @@ package protocol BridgeFileTransfers: Sendable {
 package enum BridgeStatAnswer: Sendable, Hashable {
     /// A regular file.
     case found(BridgeFileStat)
-    /// Refused with a closed reason.
-    case refused(FileReadRefusal)
-}
-
-/// A file's identity as the bridge's stat returned it (agent access 3.2, CR-W12-66).
-package struct BridgeFileStat: Sendable, Hashable {
-    /// The path with its folders' symbolic links resolved.
-    package let resolvedPath: String
-    /// The device.
-    package let device: Int64
-    /// The inode.
-    package let inode: UInt64
-    /// The size in bytes.
-    package let size: Int64
-    /// The modification time's whole seconds.
-    package let modifiedSeconds: Int64
-    /// The nanoseconds within that second.
-    package let modifiedNanoseconds: Int64
-
-    /// A stat from its parts.
-    package init(resolvedPath: String, device: Int64, inode: UInt64, size: Int64, modifiedSeconds: Int64, modifiedNanoseconds: Int64) {
-        self.resolvedPath = resolvedPath
-        self.device = device
-        self.inode = inode
-        self.size = size
-        self.modifiedSeconds = modifiedSeconds
-        self.modifiedNanoseconds = modifiedNanoseconds
-    }
+    /// Refused with a closed reason, as a read is.
+    case refused(BridgeReadRefusal)
 }
 
 /// One part of a bridge read.
@@ -356,11 +331,11 @@ package enum BridgeReadPart: Sendable, Hashable {
     case chunk(Data)
     /// The read finished after this many bytes.
     case end(size: Int64)
-    /// The file was over the bound.
+    /// The read stopped, with why.
     case refused(BridgeReadRefusal)
 }
 
-/// Why a bridge read stopped.
+/// Why a bridge stat or read stopped.
 package enum BridgeReadRefusal: Sendable, Hashable {
     /// Over the bound the agent named.
     case tooLarge
