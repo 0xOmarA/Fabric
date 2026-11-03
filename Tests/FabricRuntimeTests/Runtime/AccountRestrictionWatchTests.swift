@@ -249,7 +249,7 @@ private final class ScriptedCoordinator: RequestSender, Sendable {
         }
         do throws(ResponseDecodingError) {
             let value = try E.decode(HTTPResponse(status: 200, body: .memory(Array(body.utf8))))
-            return Received(value: value, receivedAt: ContinuousClock.now, serverDate: .unknown(.notReportedByServer), trace: RequestTrace(id: options.trace, attempt: 1))
+            return Received(value: value, receivedAt: ManualClock().continuousInstant, serverDate: .unknown(.notReportedByServer), trace: RequestTrace(id: options.trace, attempt: 1))
         } catch {
             throw .protocolViolation(error)
         }
