@@ -1,45 +1,59 @@
 package import FabricAccount
 
-/// Whether the headless role should run (PN 1.2.4), decided from the preference, the account set and the registration
-/// stamp; pure, so the agent and the registrar's tests share one rule.
+/// Whether the headless role should run, and how (PN 1.2.4, agent access 2.3), decided from the two preferences, the
+/// account set and the registration stamp; pure, so the agent, the registrar and `ServingStanding` share one rule.
 ///
 /// The stamp is compared first and by path only: an agent whose bundle path is not the stamp's is
-/// `dormant(.notTheRegisteredCopy)` whatever the preference says, because the job's label is shared by every copy of
+/// `dormant(.notTheRegisteredCopy)` whatever the preferences say, because the job's label is shared by every copy of
 /// the channel and only the registered copy's app may replace or remove the job (PN 1.2.3 step 4). The build is never
 /// compared: an in-place update keeps the path, and an agent of an older build is `agentOutdated` (PN 1.4), never
-/// dormant. Only then does "not wanted" apply: the preference `off` (or a code this build does not know) is
-/// `userTurnedOff`, no ownable account is `noAccounts`; in those two cases the agent unregisters its own job.
+/// dormant. Then background delivery with an ownable account is `wanted`; otherwise agent access on keeps the agent
+/// registered as `serving`, and only with both preferences saying not wanted is it dormant and unregisters its own job.
+/// A preference code this build does not know reads as `off`, so an unknown choice never makes the agent sync or serve.
 ///
-/// | Stamp | Preference | Accounts | Standing |
-/// |-------|------------|----------|----------|
-/// | absent or another path | any | any | `dormant(.notTheRegisteredCopy)` |
-/// | own path | `off` or unknown | any | `dormant(.userTurnedOff)` |
-/// | own path | `on` | none | `dormant(.noAccounts)` |
-/// | own path | `on` | some | `wanted` |
+/// | Stamp | Delivery | Agent access | Accounts | Standing |
+/// |-------|----------|--------------|----------|----------|
+/// | absent or another path | any | any | any | `dormant(.notTheRegisteredCopy)` |
+/// | own path | `on` | any | some | `wanted` |
+/// | own path | any | `on` | none | `serving(.noAccounts)` |
+/// | own path | `off` or unknown | `on` | some | `serving(.onDemand)` |
+/// | own path | `off` or unknown | `off` or unknown | any | `dormant(.userTurnedOff)` |
+/// | own path | `on` | `off` or unknown | none | `dormant(.noAccounts)` |
 ///
 /// ```swift
-/// switch AgentStanding.evaluate(preference: preference, accounts: presence, stamp: stamp, own: BundlePath(bundle)) {
+/// switch AgentStanding.evaluate(delivery: delivery, access: access, accounts: presence, stamp: stamp, own: BundlePath(bundle)) {
 /// case .wanted: run()
+/// case .serving(let mode): serve(mode)
 /// case .dormant(let reason): idle(reason)
 /// }
 /// ```
 package enum AgentStanding {
     /// The standing of an agent running from `own`.
-    package static func evaluate(preference: PreferenceReading, accounts: AccountPresence, stamp: StampReading, own: BundlePath) -> WantedOutcome {
+    package static func evaluate(
+        delivery: PreferenceReading, access: AgentAccessReading, accounts: AccountPresence, stamp: StampReading, own: BundlePath
+    ) -> WantedOutcome {
         guard case .present(let registered) = stamp, registered.path == own else {
             return .dormant(.notTheRegisteredCopy)
         }
-        guard case .known(.on) = preference else {
-            return .dormant(.userTurnedOff)
-        }
-        switch accounts {
-        case .none: return .dormant(.noAccounts)
-        case .some: return .wanted
+        return unstamped(delivery: delivery, access: access, accounts: accounts)
+    }
+
+    /// The standing without the stamp's column: the agent host, which has no bundle and no launchd job, and the stamp's
+    /// own-path rows of the table above.
+    package static func unstamped(delivery: PreferenceReading, access: AgentAccessReading, accounts: AccountPresence) -> WantedOutcome {
+        let delivers = delivery == .known(.on)
+        switch (delivers, access.serves, accounts) {
+        case (true, _, .some): return .wanted
+        case (_, true, .none): return .serving(.noAccounts)
+        case (false, true, .some): return .serving(.onDemand)
+        case (false, false, _): return .dormant(.userTurnedOff)
+        case (true, false, .none): return .dormant(.noAccounts)
         }
     }
 
-    /// Whether a dormancy means background delivery is not wanted, the only dormancy in which the agent unregisters its
-    /// own job (PN 1.2.4); an agent that is not the registered copy idles and never unregisters.
+    /// Whether a dormancy means neither background delivery nor agent access is wanted, the only dormancy in which the
+    /// agent unregisters its own job (PN 1.2.4, agent access 2.3); an agent that is not the registered copy idles and
+    /// never unregisters, and a serving agent is not dormant at all.
     package static func unregisters(_ dormancy: AgentDormancy) -> SelfUnregistration {
         switch dormancy {
         case .userTurnedOff, .noAccounts: .unregister
@@ -70,21 +84,21 @@ package enum SelfUnregistration: Sendable, Equatable {
 
 /// The agent's standing as read from the stores, or why it could not be read.
 package enum StandingRead: Sendable, Equatable {
-    /// Read: wanted, or dormant for a reason.
+    /// Read: wanted, serving, or dormant for a reason.
     case read(WantedOutcome)
     /// `registry.sqlite` could not be read; the agent owns nothing and changes nothing until a later read succeeds.
     case unreadable
 }
 
-/// Reads the standing of the agent running from one bundle path (PN 1.2.4): at launch and on `accountsChanged` or
-/// `agentStatusChanged`.
+/// Reads the standing of the agent running from one bundle path (PN 1.2.4, agent access 2.3): at launch and on
+/// `accountsChanged` or `agentStatusChanged`.
 ///
 /// ```swift
 /// let source = AgentStandingReader(preferences: preferences, registry: registry, own: BundlePath(Bundle.main.bundleURL))
 /// if case .read(.wanted) = await source.read() { startOwning() }
 /// ```
 package struct AgentStandingReader: Sendable {
-    /// The preference and the stamp.
+    /// The preferences and the stamp.
     private let preferences: DevicePreferences
     /// The account rows.
     private let registry: AccountRegistry
@@ -101,10 +115,12 @@ package struct AgentStandingReader: Sendable {
     /// The standing now.
     package func read() async -> StandingRead {
         do {
-            let preference = try await preferences.backgroundDelivery()
+            let delivery = try await preferences.backgroundDelivery()
+            let access = try await preferences.agentAccess()
             let stamp = try await preferences.stamp()
             let accounts = try await registry.accounts()
-            return .read(AgentStanding.evaluate(preference: preference, accounts: AgentStanding.presence(of: accounts), stamp: stamp, own: own))
+            return .read(
+                AgentStanding.evaluate(delivery: delivery, access: access, accounts: AgentStanding.presence(of: accounts), stamp: stamp, own: own))
         } catch {
             return .unreadable
         }

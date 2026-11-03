@@ -6,7 +6,8 @@ package import FabricJSON
 /// intent payload envelope (`IntentSource.command`), and DC and PN read it from the intent (a parked or failed
 /// intent with `.notificationResponse` raises PN's `responseNotSent` alert, PN 1.7.3, 1.8.7).
 ///
-/// JSON form: `{"type":"ui"}`, `{"type":"notificationResponse","identifier":"fab1...."}`, `{"type":"agent"}`.
+/// JSON form: `{"type":"ui"}`, `{"type":"notificationResponse","identifier":"fab1...."}`, `{"type":"agent"}`,
+/// `{"type":"agentAccess",...}` (`AgentAccessOrigin`; an older build refuses the envelope and leaves the row).
 package enum CommandOrigin: Sendable, Hashable, JSONCodable {
     /// A user action in the app's UI.
     case ui
@@ -15,6 +16,8 @@ package enum CommandOrigin: Sendable, Hashable, JSONCodable {
     case notificationResponse(NotificationIdentifier)
     /// Work the agent role submits on its own behalf.
     case agent
+    /// A call of an approved agent-access client (agent access 6.3): its client, tool and argument digest.
+    case agentAccess(AgentAccessOrigin)
 
     /// The JSON object form.
     package func jsonValue() -> JSONValue {
@@ -23,6 +26,8 @@ package enum CommandOrigin: Sendable, Hashable, JSONCodable {
         case .notificationResponse(let identifier):
             ["type": "notificationResponse", "identifier": identifier.jsonValue()]
         case .agent: ["type": "agent"]
+        case .agentAccess(let origin):
+            .object(JSONObject(members: [JSONObject.Member(key: "type", value: "agentAccess")] + origin.members))
         }
     }
 
@@ -33,6 +38,7 @@ package enum CommandOrigin: Sendable, Hashable, JSONCodable {
         case "notificationResponse":
             self = .notificationResponse(try json.decode(NotificationIdentifier.self, at: "identifier"))
         case "agent": self = .agent
+        case "agentAccess": self = .agentAccess(try AgentAccessOrigin(json: json))
         default:
             throw JSONDecodingError(
                 path: [.key("type")], failure: .constraint(JSONConstraintViolation(rule: "work.commandOrigin.type")))

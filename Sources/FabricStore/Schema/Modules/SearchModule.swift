@@ -22,8 +22,8 @@ package enum SearchModule: SchemaModule {
     ///
     /// A `sync` migration must bump this value together with a review of those statements; a test fails while
     /// it differs from `SyncModule.currentVersion`, and `StatementPlanTests` re-prepares the statements against
-    /// the migrated schema.
-    package static let syncVersion = SchemaVersion.seventh
+    /// the migrated schema. Version 8 adds only the arrival journal's tables, which FabricSearch never reads.
+    package static let syncVersion = SchemaVersion.eighth
     /// The tables of DC 3.6.
     package static let creation: [StaticString] = [
         """

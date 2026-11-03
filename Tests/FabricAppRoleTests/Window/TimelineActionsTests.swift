@@ -10,6 +10,7 @@ import FabricStore
 import FabricSync
 import FabricTestScratchTesting
 import FabricUI
+import FabricWork
 import Foundation
 import Testing
 
@@ -116,7 +117,9 @@ struct TimelineActionsTests {
 
     /// A moderator (power 50, the default `redact` level) may remove another member's message: the room's capabilities
     /// say so, `RoomActions.redact` with a reason queues `sync.redact` carrying it, and the request the owner sends is
-    /// `PUT /rooms/{roomId}/redact/{eventId}/{txnId}` with that `reason` in its body (`redaction.yaml`).
+    /// `PUT /rooms/{roomId}/redact/{eventId}/{txnId}` with that `reason` in its body (`redaction.yaml`). The wait for the
+    /// request also ends once the redaction left pending without it (a failed one's row is removed), so a redaction that
+    /// fails before its request fails the test at once.
     @Test func aModeratorsRemovalOfAnotherMembersMessageSendsItsReason() async throws {
         // Arrange
         let moderator = SceneState(type: "m.room.power_levels", content: #"{"users":{"@me:fabric.test":50,"@alice:fabric.test":100}}"#)
@@ -129,8 +132,22 @@ struct TimelineActionsTests {
 
         // Act
         try await open.session.actions.redact(target, in: open.rooms[0], reason: .stated("Spam"))
-        let queued = try await open.payloads(of: RedactKind.self, count: 1)
-        await open.scene.settle { !transport.requests(.put, under: prefix).isEmpty }
+        let queued = try await open.payloads(of: RedactKind.self, count: 1, orOnceEnded: {})
+        guard !queued.isEmpty else {
+            Issue.record("the removal queued no sync.redact")
+            await open.close()
+            return
+        }
+        await withTaskGroup(of: Void.self) { group in
+            group.addTask { await open.scene.settle { !transport.requests(.put, under: prefix).isEmpty } }
+            group.addTask {
+                _ = try? await open.scene.waitForIntentStates(RedactKind.id.rawValue, of: open.account.key, feed: open.session.surface.feed) { states in
+                    !states.contains(IntentState.pending.rawValue)
+                }
+            }
+            await group.next()
+            group.cancelAll()
+        }
         let sent = transport.requests(.put, under: prefix).first.flatMap { try? JSONDocument.parse($0.body).root.decode(String.self, at: "reason") }
         await open.close()
 
@@ -150,7 +167,7 @@ struct TimelineActionsTests {
 
         // Act
         open.window.pane.perform(.viewSource, on: row, in: open.timelineKey)
-        await open.scene.settle { !open.window.sources.isEmpty }
+        await open.commandsSettled()
         let text = open.window.sources.first?.text ?? ""
         await open.close()
 
@@ -170,7 +187,7 @@ struct TimelineActionsTests {
 
         // Act
         open.window.navigate(to: .room(open.account.key, .alias(alias), via: []))
-        await open.scene.settle { open.session.shownRoom == open.rooms[1] }
+        await open.commandsSettled()
         let shown = open.session.shownRoom
         await open.close()
 
@@ -209,10 +226,11 @@ struct TimelineActionsTests {
 
         // Act
         open.window.navigate(to: .room(open.account.key, .alias(try RoomAlias("#gone:fabric.test")), via: []))
-        await open.scene.settle { open.window.statistics.unresolvedLinks == 1 }
+        await open.commandsSettled()
         await open.close()
 
         // Assert
+        #expect(open.window.statistics.unresolvedLinks == 1)
         #expect(open.scene.prompts.informations == [AppCopy.aliasUnknown])
     }
 
