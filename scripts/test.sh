@@ -271,6 +271,15 @@ case "$SUITE" in
     *) fail "unknown suite $SUITE" ;;
 esac
 
+# --print-calls is a dry run: it is refused here, before a dispatch-only subcommand execs its script and before any
+# suite that runs more than `swift test` locks, builds or starts anything, so the flag can never start a real run.
+if [[ $PRINT_CALLS -eq 1 ]]; then
+    case "$SUITE" in
+        unit | integration | interop | calls | system | ui | locale | design | all | cost | keychain | gui) ;;
+        *) fail "--print-calls prints the swift test calls of a suite; $SUITE selects or starts more than that" ;;
+    esac
+fi
+
 # Dispatch-only subcommands never reach swift test. A --filter narrows a swift test suite; these scripts select
 # their own runs, so a filter given to one of them is refused rather than dropped (the run it would have narrowed
 # would run everything).
@@ -298,13 +307,6 @@ case "$SUITE" in
     platform)
         [[ $OPT_IN -eq 1 ]] || fail "the platform suite is opt-in: it changes settings of this Mac and restores them; pass --opt-in" ;;
 esac
-
-if [[ $PRINT_CALLS -eq 1 ]]; then
-    case "$SUITE" in
-        unit | integration | interop | calls | system | ui | locale | design | all | cost | keychain | gui) ;;
-        *) fail "--print-calls prints the swift test calls of a suite; $SUITE selects or starts more than that" ;;
-    esac
-fi
 
 # narrow ARGS...: sets NARROWED to ARGS with the suite's own --filter patterns ANDed with the caller's (USER_FILTERS,
 # see the header): one lookahead pattern per pair, so a test runs only when its ID matches both. A suite selected by

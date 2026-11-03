@@ -5327,7 +5327,11 @@ the run-folder sweep (`FABRIC_MOUNT`, `FABRIC_HDIUTIL`) and `lsof`, so none
 waits on a clock, attaches a disk image or scans the Mac's open files.
 `--print-calls` prints a suite's `swift test` calls (label and selection
 arguments, tab-separated) and exits before anything is written, locked or
-started; the selection tests read it instead of running the runner.
+started; the selection tests read it instead of running the runner. A
+subcommand that runs more than `swift test` (bench, platform, admit, gate,
+affected, lint, tree and the dispatch-only profile, gui-automation and
+gui-notify) refuses it before it locks, builds or starts anything, so the dry
+run never starts a real one.
 
 Conventions: no polling and no real time (`docs/TESTING.md` 2): tests wait
 on events and drive time through a `ManualTimeSource`; lint L17, L19 and L28

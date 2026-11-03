@@ -136,6 +136,36 @@ struct TestRunnerScriptTests {
         #expect(!result.standardOutput.contains("dispatched with"))
     }
 
+    /// `--print-calls` is a dry run: a subcommand that runs more than `swift test` refuses it before anything
+    /// starts. A dispatch-only subcommand's script (a stand-in that records every start) never runs, and bench, the
+    /// opted-in platform suite and admit neither lint, build, test, bench nor assemble a driver.
+    @Test(arguments: [["gui-notify"], ["profile"], ["bench"], ["platform", "--opt-in"], ["admit"]])
+    func runnerScriptRefusesPrintCallsForASubcommandThatRunsMoreThanSwiftTest(invocation: [String]) async throws {
+        // Arrange
+        let repository = try await RunnerStandIns.make()
+        let dispatchLog = repository.scratch.appending(path: "dispatch.log")
+        let scripts = repository.runner.deletingLastPathComponent()
+        for name in ["profile.sh", "gui-automation.sh"] {
+            let standURL = scripts.appending(path: name)
+            try "#!/bin/sh\necho \"\(name) $*\" >> \"$DISPATCH_LOG\"\n".write(to: standURL, atomically: true, encoding: .utf8)
+            try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: standURL.path())
+        }
+        let environment = repository.environment.merging(["DISPATCH_LOG": dispatchLog.path(percentEncoded: false)]) { _, new in new }
+
+        // Act
+        let result = try await Tooling.run(repository.runner, arguments: invocation + ["--print-calls"], environment: environment)
+
+        // Assert
+        #expect(result.status == 1)
+        #expect(result.standardError.contains(
+            "--print-calls prints the swift test calls of a suite; \(invocation[0]) selects or starts more than that"))
+        #expect(try repository.lines(of: dispatchLog).isEmpty)
+        #expect(try repository.lines(of: repository.swiftLog).isEmpty)
+        #expect(try repository.lines(of: repository.lintLog).isEmpty)
+        #expect(try repository.lines(of: repository.benchLog).isEmpty)
+        #expect(try repository.lines(of: repository.bundleLog).isEmpty)
+    }
+
     /// A dispatch target that a later package has not delivered yet fails with the script's name.
     @Test func runnerScriptReportsADispatchTargetThatDoesNotExistYet() async throws {
         // Arrange
