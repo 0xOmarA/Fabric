@@ -243,7 +243,7 @@ import Testing
 
         // Act
         let cancel = try await engine.cancel(item.id)
-        let outcome = await watch.outcome()
+        let outcome = watch.settled
         conditions.setPath(.satisfied)
         await time.settle()
         let reactionOutcome = reactionWatch.settled

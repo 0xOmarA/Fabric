@@ -37,6 +37,30 @@ struct CompositionCensusTests {
         #expect(try after.difference(from: before).isEmpty)
     }
 
+    /// The owner's intent engine counts its scheduling snapshots in the environment's census (CR-W13-82): once the
+    /// owning process settled after its engine's first reconcile, `work.engineSnapshots` and `work.engineSnapshotRows`
+    /// are listed there, a measure that exists only when the composition gave the engine its census, and both read 0
+    /// because a reconcile drops its snapshot; after the quit nothing moved.
+    @Test func owningProcessCountsItsIntentEngineSnapshotsInTheEnvironmentCensus() async throws {
+        // Arrange
+        let launch = try await CensusLaunch.prepared()
+        let before = launch.census.snapshot()
+        let snapshots = CensusMeasure.live(CensusName("work.engineSnapshots"))
+        let rows = CensusMeasure.heldBytes(CensusName("work.engineSnapshotRows"))
+
+        // Act
+        let running = await launch.startOwning()
+        let owning = launch.census.snapshot()
+        await launch.quit(running)
+        let after = launch.census.snapshot()
+
+        // Assert
+        #expect(before.counts[snapshots] == nil)
+        #expect(owning.counts[snapshots] == 0)
+        #expect(owning.counts[rows] == 0)
+        #expect(try after.difference(from: before).isEmpty)
+    }
+
     /// The owner's ledger timer keeps its schedule in the environment's census and sleeps on clocks counted there, and the
     /// reconciler's scan at the owner's start meters its page there: each of these measures exists in the census only
     /// when its choke point was given it. Nothing is scheduled or held once the process settled, and nothing after it quit.
