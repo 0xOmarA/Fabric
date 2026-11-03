@@ -14,9 +14,8 @@ internal import FabricTestScratch
 /// folder (`FabricTestScratch`), so what servers and peers write stays in this checkout's `.build` and goes when
 /// the process exits (or at the next sweep after a crash), never in `.tools/run` where nothing removes it.
 ///
-/// `FABRIC_PROXY_PROFILE` (`spec-minimum`, `lazy-everywhere`, `hostile` or `skewed-age`) runs the process's tests
-/// under the fault-matrix sweep of PLAN W13.1: every server the harness starts sits behind a fault proxy that
-/// applies that profile to Fabric's requests (`ProfileSweep`).
+/// No variable puts a whole run behind a proxy profile: a test that depends on a server quirk takes a `ServerFace`
+/// case and applies it to its own proxy listener (docs/TESTING.md rule 7).
 package struct HarnessEnvironment: Sendable, Equatable {
     /// The repository root (the folder holding `Package.swift`).
     package let repositoryRoot: URL
@@ -33,8 +32,6 @@ package struct HarnessEnvironment: Sendable, Equatable {
     /// What runs on this machine reuse: the server templates (`TemplateStore`), the formatted disk images
     /// (`DiskImageTemplates`) and the Python bytecode (`PythonPeer`), each named by the inputs that made it.
     package let cacheDirectory: URL
-    /// Whether the servers of this process run under a profile of the fault-matrix sweep.
-    package let profileSweep: ProfileSweep
 
     /// The environment of the running process.
     package static let current = HarnessEnvironment(variables: ProcessInfo.processInfo.environment)
@@ -64,7 +61,6 @@ package struct HarnessEnvironment: Sendable, Equatable {
         cacheDirectory =
             variables["FABRIC_CACHE_DIR"].map { URL(filePath: $0, directoryHint: .isDirectory) }
             ?? tools.appending(path: "cache", directoryHint: .isDirectory)
-        profileSweep = ProfileSweep(variable: variables["FABRIC_PROXY_PROFILE"])
     }
 
     /// The folder of this run: the runner's `FABRIC_RUN_DIR`, or `harness` in this process's test scratch folder.
@@ -110,86 +106,4 @@ package struct HarnessEnvironment: Sendable, Equatable {
         let found = candidates.first { manager.isExecutableFile(atPath: $0.appending(path: "bin/tuwunel").path()) }
         return found ?? root.appending(path: ".tools", directoryHint: .isDirectory)
     }
-}
-
-/// The fault-matrix sweep's profile for this process (PLAN W13.1; DC 6.10; ES 4.4 "spec-minimum run").
-///
-/// Under a sweep every `TuwunelInstance` starts a `FaultProxy` in front of its server and hands out the proxy's
-/// address as `baseURL`; the proxy applies the profile only to requests whose `User-Agent` names Fabric
-/// (`ProfileClients.userAgentPrefix`), so the counterparts and the harness's own requests see the server as it is.
-package enum ProfileSweep: Sendable, Equatable {
-    /// No sweep: servers are reached directly.
-    case off
-    /// Servers sit behind a proxy with this profile.
-    case on(ProxyProfile)
-    /// `FABRIC_PROXY_PROFILE` names no profile; every server start fails with the value, so a mistyped sweep never
-    /// passes as a plain run.
-    case refused(String)
-
-    /// How Fabric's requests start their `User-Agent` (FabricNet's `URLSessionTransport`).
-    package static let fabricUserAgentPrefix = "Fabric/"
-
-    /// Whether this sweep runs a profile of `kind`: a test whose oracle reads what that profile changes on purpose
-    /// (tuwunel's complete member events, its timeline as sent) is disabled for it with the reason, so the sweep's
-    /// remaining failures are findings.
-    package func runs(_ kind: ProfileKind) -> Bool {
-        switch (self, kind) {
-        case (.on(.specMinimum), .specMinimum), (.on(.lazyEverywhere), .lazyEverywhere), (.on(.hostile), .hostile),
-            (.on(.skewedAge), .skewedAge):
-            true
-        case (.on, _), (.off, _), (.refused, _):
-            false
-        }
-    }
-
-    /// What the sweep does to the `unsigned.age` of the events Fabric receives, for oracles that classify events by
-    /// their age (PN 1.3.4): `spec-minimum` leaves it out (bookkeeping a server may skip), `skewed-age` shifts it.
-    package var age: SweptAge {
-        switch self {
-        case .on(.specMinimum): .omitted
-        case .on(.skewedAge(let age, _, _)): .shifted(age)
-        case .on(.lazyEverywhere), .on(.hostile), .off, .refused: .unchanged
-        }
-    }
-
-    /// The sweep `variable` asks for: `off` when it is absent or empty.
-    init(variable: String?) {
-        switch variable {
-        case .none, "":
-            self = .off
-        case "spec-minimum":
-            self = .on(.specMinimum)
-        case "lazy-everywhere":
-            self = .on(.lazyEverywhere)
-        case "hostile":
-            self = .on(.hostile)
-        case "skewed-age":
-            // PN-S17's skew: a federated sender's clock 70 s behind in `age` and 300 s behind in timestamps.
-            self = .on(.skewedAge(age: .seconds(70), timestamp: .seconds(-300), date: nil))
-        case .some(let other):
-            self = .refused(other)
-        }
-    }
-}
-
-/// What a sweep does to the `unsigned.age` Fabric reads (`ProfileSweep.age`).
-package enum SweptAge: Sendable, Equatable {
-    /// The server's age, as sent.
-    case unchanged
-    /// The server's age plus this shift.
-    case shifted(Duration)
-    /// No age at all.
-    case omitted
-}
-
-/// The four profiles of the sweep by name, without their parameters.
-package enum ProfileKind: Sendable, Equatable {
-    /// `spec-minimum`.
-    case specMinimum
-    /// `lazy-everywhere`.
-    case lazyEverywhere
-    /// `hostile`.
-    case hostile
-    /// `skewed-age`.
-    case skewedAge
 }

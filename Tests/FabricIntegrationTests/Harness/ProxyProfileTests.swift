@@ -64,20 +64,6 @@ struct ProxyProfileTests {
         }
     }
 
-    /// The age a sweep hands Fabric, which age-classifying oracles read (`ProfileSweep.age`): `spec-minimum` sends none
-    /// (the profile strips `unsigned.age`, above), `skewed-age` shifts it by the sweep's own shift, and the other
-    /// profiles and a run without a sweep leave it alone.
-    @Test func sweptAgeFollowsTheSweepProfile() {
-        // Arrange
-        let sweeps: [ProfileSweep] = [.off, .on(.specMinimum), .on(.skewedAge(age: .seconds(70), timestamp: .seconds(-300), date: nil)), .on(.hostile), .on(.lazyEverywhere)]
-
-        // Act
-        let ages = sweeps.map(\.age)
-
-        // Assert
-        #expect(ages == [.unchanged, .omitted, .shifted(.seconds(70)), .unchanged, .unchanged])
-    }
-
     /// The oracle itself is not vacuous: a sync response without its required `next_batch` is invalid.
     @Test func specOracleRejectsASyncResponseMissingItsRequiredField() async throws {
         // Arrange
@@ -178,7 +164,7 @@ struct ProxyProfileTests {
         }
     }
 
-    /// The fault-matrix sweep's scope (PLAN W13.1): a `skewed-age` profile scoped to the `Fabric/` user agent shifts
+    /// The scope of a server-quirk case (`ServerFace`): a `skewed-age` profile scoped to the `Fabric/` user agent shifts
     /// the timestamps a client calling itself Fabric reads, while the same request from another client (nio, the
     /// harness's oracle requests) gets the server's own timestamps through the same proxy.
     @Test func profileScopedToFabricLeavesOtherClientsTheServerAsItIs() async throws {
@@ -188,7 +174,7 @@ struct ProxyProfileTests {
             // Arrange
             let asFabric = HarnessHTTP(baseURL: fixture.proxy.url, userAgent: "Fabric/0.0 (macOS 27.0.0)")
             try await fixture.proxy.setProfiles(
-                [.skewedAge(age: .seconds(0), timestamp: .seconds(-300), date: nil)], for: .userAgentPrefix(ProfileSweep.fabricUserAgentPrefix))
+                [.skewedAge(age: .seconds(0), timestamp: .seconds(-300), date: nil)], for: .userAgentPrefix(ServerFace.fabricUserAgentPrefix))
 
             // Act
             let fabricView = try await asFabric.send(ProxyFixture.syncRequest())
@@ -202,23 +188,79 @@ struct ProxyProfileTests {
         }
     }
 
-    /// `FABRIC_PROXY_PROFILE` picks the sweep's profile: the four profile names map to their profiles (`skewed-age`
-    /// with PN-S17's +70 s age and -300 s timestamps), absence or an empty value is no sweep, and any other value is
-    /// refused rather than read as no sweep.
-    @Test func sweepVariableNamesTheFourProfilesAndRefusesAnythingElse() {
-        // Arrange
-        let values: [String?] = [nil, "", "spec-minimum", "lazy-everywhere", "hostile", "skewed-age", "Hostile"]
+    /// Each face, applied as a server-quirk fixture applies it, rewrites the answers a client calling itself Fabric
+    /// reads exactly as its profile says, and leaves another client's answer through the same listener byte for byte
+    /// the server's: `asIs` changes nothing, `specMinimum` drops the optional `unsigned.age`, `lazyEverywhere` drops the
+    /// member event of the user who sent nothing, `hostile` doubles the event with its timestamp ten years ahead, and
+    /// `skewedAge` adds PN-S17's 70 s to the age and moves the timestamp 300 s back.
+    @Test(arguments: ServerFace.allCases)
+    func serverFaceRewritesOnlyWhatFabricReads(face: ServerFace) async throws {
+        let timestamp: Int64 = 1_700_000_000_000
+        let alice = "@alice:fabric.test"
+        let bob = "@bob:fabric.test"
+        let sync = ProxyFixture.syncBody(
+            room: Self.room, state: [ProxyFixture.member(alice, id: "$alice", timestamp: 1), ProxyFixture.member(bob, id: "$bob", timestamp: 2)],
+            timeline: [ProxyFixture.message(id: "$faced", body: "faced", sender: alice, timestamp: Int(timestamp), age: 4_000)])
+        try await ProxyFixture.with(routes: [ProxyFixture.syncRoute(sync)]) { fixture in
+            // Arrange
+            let asFabric = HarnessHTTP(baseURL: fixture.proxy.url, userAgent: "Fabric/0.0 (macOS 27.0.0)")
+            let served = try await fixture.direct.send(ProxyFixture.syncRequest())
+            try await face.apply(to: fixture.proxy)
 
-        // Act
-        let sweeps = values.map { value in
-            HarnessEnvironment(variables: value.map { ["FABRIC_PROXY_PROFILE": $0] } ?? [:]).profileSweep
+            // Act
+            let fabricView = try await asFabric.send(ProxyFixture.syncRequest())
+            let otherView = try await fixture.viaProxy.send(ProxyFixture.syncRequest())
+
+            // Assert
+            let fabric = SyncInspection(response: fabricView)
+            let events = try fabric.events(of: Self.room, withBody: "faced")
+            let members = try fabric.memberStateKeys(of: Self.room)
+            let tenYears: Int64 = 10 * 365 * 24 * 3600 * 1000
+            let original = ObservedEvent(eventID: "$faced", age: 4_000, originServerTimestamp: timestamp)
+            switch face {
+            case .asIs:
+                #expect(fabricView.body == served.body)
+            case .specMinimum:
+                #expect(events == [ObservedEvent(eventID: "$faced", age: nil, originServerTimestamp: timestamp)])
+                #expect(members == [alice, bob])
+            case .lazyEverywhere:
+                #expect(events == [original])
+                #expect(members == [alice])
+            case .hostile:
+                #expect(events == Array(repeating: ObservedEvent(eventID: "$faced", age: 4_000, originServerTimestamp: timestamp + tenYears), count: 2))
+            case .skewedAge:
+                #expect(events == [ObservedEvent(eventID: "$faced", age: 74_000, originServerTimestamp: timestamp - 300_000)])
+                #expect(members == [alice, bob])
+            }
+            #expect(otherView.body == served.body)
         }
+    }
 
-        // Assert
-        #expect(
-            sweeps == [
-                .off, .off, .on(.specMinimum), .on(.lazyEverywhere), .on(.hostile),
-                .on(.skewedAge(age: .seconds(70), timestamp: .seconds(-300), date: nil)), .refused("Hostile"),
-            ])
+    /// `skewedAge` on a listener that answers server time from its virtual clock: after 90 virtual seconds Fabric reads
+    /// an age of exactly 90 s plus PN-S17's 70 s and a timestamp 300 s earlier, another client reads the clock's 90 s
+    /// and the server's timestamp, and both read the same `Date`, which the face leaves as the homeserver's own.
+    @Test func skewedAgeFaceShiftsAgeAndOriginOnTheVirtualClock() async throws {
+        let timestamp: Int64 = 1_700_000_000_000
+        let sync = ProxyFixture.syncBody(
+            room: Self.room, timeline: [ProxyFixture.message(id: "$aged", body: "aged", timestamp: Int(timestamp), age: 1_000)])
+        try await ProxyFixture.with(routes: [ProxyFixture.syncRoute(sync)]) { fixture in
+            // Arrange
+            let asFabric = HarnessHTTP(baseURL: fixture.proxy.url, userAgent: "Fabric/0.0 (macOS 27.0.0)")
+            try await fixture.proxy.setServerTime(age: .fromVirtualClock, date: .fromVirtualClock)
+            try await ServerFace.skewedAge.apply(to: fixture.proxy)
+            try await fixture.proxy.advanceClock(by: .seconds(90))
+
+            // Act
+            let fabricView = try await asFabric.send(ProxyFixture.syncRequest())
+            let otherView = try await fixture.viaProxy.send(ProxyFixture.syncRequest())
+
+            // Assert
+            let fabricEvents = try SyncInspection(response: fabricView).events(of: Self.room, withBody: "aged")
+            let otherEvents = try SyncInspection(response: otherView).events(of: Self.room, withBody: "aged")
+            #expect(fabricEvents == [ObservedEvent(eventID: "$aged", age: 160_000, originServerTimestamp: timestamp - 300_000)])
+            #expect(otherEvents == [ObservedEvent(eventID: "$aged", age: 90_000, originServerTimestamp: timestamp)])
+            #expect(fabricView.headers["date"] != nil)
+            #expect(fabricView.headers["date"] == otherView.headers["date"])
+        }
     }
 }
