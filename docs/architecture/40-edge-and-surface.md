@@ -4929,7 +4929,8 @@ state for good (seen 2026-11-03 for an unban, a ban and a kick under the load of
 many tenants, and for a guest's join on a server of the test's own). An answer is torn when a room's `state_after` lists, under the
 type and state key of the last state event of its timeline, another event, or,
 for an `m.room.member` event, none (a changed member is always in the delta; a
-type filter may leave other types out). Such an answer is asked again with the
+type filter may leave other types out; tuwunel writes an empty `state_after` as
+`{}`, as it did for an unban the held-room scenario then waited on for good). Such an answer is asked again with the
 client's own query and `timeout=0`, at most eight times, and the first answer
 that is not torn is passed on (CR-W13-86). A `rewrite` rule the test removes
 (`removeRule`, `clearRules`) rewrites no answer from then on, also not one of a

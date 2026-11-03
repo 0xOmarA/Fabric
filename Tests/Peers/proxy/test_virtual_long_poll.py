@@ -372,6 +372,17 @@ class TornAnswerTests(unittest.TestCase):
         # Assert
         self.assertTrue(verdict)
 
+    def test_left_room_whose_state_after_is_an_empty_object_under_an_unban_is_torn(self):
+        # Arrange
+        unban = member_event("$unban", "@me:x", "leave", replaces="$ban")
+        answer = {"next_batch": "s2", "rooms": {"leave": {"!r:x": {"timeline": {"events": [unban]}, "state_after": {}}}}}
+
+        # Act
+        verdict = longpoll.torn(answer)
+
+        # Assert
+        self.assertTrue(verdict)
+
     def test_new_room_whose_state_after_lacks_a_member_of_its_timeline_is_torn(self):
         # Arrange
         create = {"type": "m.room.create", "state_key": "", "event_id": "$create", "content": {}}

@@ -165,10 +165,11 @@ def _room_is_torn(room):
 
 
 def _state_after(room):
-    """The room's ``state_after`` as a map from type and state key to event ID, or ``None`` when it has none."""
+    """The room's ``state_after`` as a map from type and state key to event ID, or ``None`` when it has none. A
+    ``state_after`` without ``events`` lists no change (tuwunel leaves an empty list out: ``"state_after": {}``)."""
     for member in STATE_AFTER_MEMBERS:
         state = room.get(member)
-        events = state.get("events") if isinstance(state, dict) else None
+        events = state.get("events", []) if isinstance(state, dict) else None
         if isinstance(events, list):
             return {
                 (event.get("type"), event.get("state_key")): event.get("event_id")
