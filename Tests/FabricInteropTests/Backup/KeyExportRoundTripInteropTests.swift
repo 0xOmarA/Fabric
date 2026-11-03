@@ -19,16 +19,18 @@ struct KeyExportRoundTripInteropTests {
     /// The passphrase of every file.
     private static let passphrase = "export passphrase 42"
 
-    /// Fabric's store holds 120 sessions in five rooms, created by this device, received directly from two other users'
-    /// devices or forwarded, with first known index 0, 1 or 2: every combination twice. `e2ee.exportKeys` writes them in
-    /// pages of 32 (wrapped, padded Base64). nio imports exactly those sessions and decrypts with them exactly the 240
-    /// messages sent from each session's first known index on, refusing the 90 sent before it. nio's exporter writes them
-    /// again, and Fabric's two-pass import, decoding each element as `e2ee.importKeys` does, reads back the same sessions,
-    /// which decrypt the same messages. nio's own export of 240 sessions of three devices in five rooms, half of them
-    /// forwarded through a chain of one or two devices (one unwrapped, unpadded line), is read by Fabric the same way:
-    /// every element decodes to the session it names, and Fabric decrypts exactly the messages nio's copies decrypt. A
-    /// wrong passphrase and an altered byte are refused before any session is read. Every file uses 1,000 PBKDF2 rounds:
-    /// the round count is a header field, and nio's pure-Python derivation of the production 500,000 alone takes seconds.
+    /// Fabric's store holds 120 sessions in five rooms: this device's own, and Bob's and Carol's received directly or
+    /// forwarded by another device, each kind with first known index 0, 1 and 2. `e2ee.exportKeys` writes them in pages
+    /// of 32 (wrapped, padded Base64) with 100,000 PBKDF2 rounds, a count above 16 bits like the production 500,000
+    /// (header bytes 00 01 86 A0 and 00 07 A1 20), so the keys nio derives depend on every byte of the field. nio imports
+    /// exactly those sessions and decrypts with them exactly the 240 messages sent from each session's first known index
+    /// on, refusing the 114 sent before it. nio's exporter writes them again, and Fabric's two-pass import, decoding each
+    /// element as `e2ee.importKeys` does, reads back the same sessions, which decrypt the same messages. nio's own export
+    /// of 240 sessions of three devices in five rooms, half of them forwarded through a chain of one or two devices (one
+    /// unwrapped, unpadded line), is read by Fabric the same way: every element decodes to the session it names, and
+    /// Fabric decrypts exactly the messages nio's copies decrypt. A wrong passphrase and an altered byte are refused
+    /// before any session is read. nio's files use 1,000 rounds: nio derives its keys in pure Python, where the
+    /// production 500,000 alone take seconds.
     @Test func keyExportsCrossBetweenFabricAndNioAndEachSideDecryptsTheSameMessages() async throws {
         // Arrange
         var generator = SeededGenerator(seed: 0xE4B_0002)
@@ -38,7 +40,7 @@ struct KeyExportRoundTripInteropTests {
         try SentMessage.write(fabric.messages, to: files.fabricMessages)
         let exports = KeyTransfers<KeyExportRequest, KeyExportOutcome>()
         var jobs = DeferredJobRegistry()
-        try jobs.register(ExportKeysJob(exports: exports, rounds: 1_000, limits: KeyExportLimits(sessionsPerChunk: 32)))
+        try jobs.register(ExportKeysJob(exports: exports, rounds: 100_000, limits: KeyExportLimits(sessionsPerChunk: 32)))
         let drain = JobDrain(
             writer: core.writer, readers: core.readers, jobs: jobs, role: .app, time: ManualTimeSource().timeSource, jitter: .none)
         let ticket = exports.submit(KeyExportRequest(destination: files.fabricExport, passphrase: Passphrase(Self.passphrase)))
@@ -73,7 +75,7 @@ struct KeyExportRoundTripInteropTests {
 
         // Assert
         #expect(Self.outcome(exports.status(of: ticket)) == .exported(sessions: 120, skipped: 0))
-        #expect(fabric.expected.decrypted == 240 && fabric.expected.undecryptable == 90)
+        #expect(fabric.expected.decrypted == 240 && fabric.expected.undecryptable == 114)
         #expect(nio.imported.sessions == SessionsRead(count: 120, digest: fabric.digest))
         #expect(nio.imported.decryptions == fabric.expected)
         #expect(roundTrip.sessions == SessionsRead(count: 120, digest: fabric.digest))
@@ -290,7 +292,8 @@ private struct FabricSessions: Sendable {
 
     /// Plants `count` sessions. Session `n` is in room `n % rooms` and was created by this device (`n % 3 == 0`, its own
     /// outbound session) or by Bob's or Carol's device, received directly (odd `n`) or forwarded by another device (even
-    /// `n`); it encrypted `n % 4 % 3` messages before the copy the store holds (its first known index) and two after.
+    /// `n`), so how it was received repeats every six sessions; it encrypted `n / 6 % 3` messages before the copy the
+    /// store holds (its first known index) and two after, so every kind starts at index 0, 1 and 2.
     static func plant(_ count: Int, rooms: Int, on core: CoreDevice, generator: inout SeededGenerator) async throws -> FabricSessions {
         let own = try await core.keys()
         let bob = try SenderKeys.generate(using: &generator)
@@ -309,8 +312,8 @@ private struct FabricSessions: Sendable {
                 }
             planted.append(
                 try PlantedSession.create(
-                    index: index, room: try RoomId("!room\(index % rooms):fabric.test"), sender: senders[sender], user: users[sender],
-                    provenance: provenance, generator: &generator))
+                    index: index, firstKnownIndex: index / 6 % 3, room: try RoomId("!room\(index % rooms):fabric.test"),
+                    sender: senders[sender], user: users[sender], provenance: provenance, generator: &generator))
         }
         let decryption = core.ingest.decryption
         try await core.write { [planted] txn throws(StoreFailure) in
@@ -356,13 +359,13 @@ private struct PlantedSession: Sendable {
     /// The `session_id|index|plaintext` lines of the messages from the held copy's index on.
     let decryptable: [String]
 
-    /// A new session of session number `index` that encrypts `index % 4 % 3` messages, gives the store its copy at the
+    /// A new session of session number `index` that encrypts `firstKnownIndex` messages, gives the store its copy at the
     /// next index, and encrypts two more.
     static func create(
-        index: Int, room: RoomId, sender: SenderKeys, user: UserId, provenance: SessionProvenance, generator: inout SeededGenerator
+        index: Int, firstKnownIndex first: Int, room: RoomId, sender: SenderKeys, user: UserId, provenance: SessionProvenance,
+        generator: inout SeededGenerator
     ) throws -> PlantedSession {
         var outbound = try Megolm.newOutbound(using: &generator)
-        let first = index % 4 % 3
         let session = outbound.sessionId.value
         var held: MegolmInboundState?
         var messages: [SentMessage] = []
