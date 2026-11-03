@@ -9,20 +9,24 @@ import Testing
 @Suite(.scratchDirectory)
 struct ToolingSupportTests {
     /// A child that is not told a temporary folder gets one inside the test's scratch scope, where the scope
-    /// deletes it when the test ends, and not the test process's own folder.
+    /// deletes it when the test ends, and not the test process's own folder; the run folders of the lint and bench
+    /// runs it starts go below that folder too, so no two tests share a runs lock.
     @Test func childTemporaryFolderIsInsideTheTestScratchScope() async throws {
         // Arrange
         let scope = try TestScratch.folder().path(percentEncoded: false)
 
         // Act
-        let result = try await Tooling.run(URL(filePath: "/bin/sh"), arguments: ["-c", "printf %s \"$TMPDIR\""])
-        let folder = result.standardOutput.trimmingCharacters(in: .whitespacesAndNewlines)
+        let result = try await Tooling.run(
+            URL(filePath: "/bin/sh"), arguments: ["-c", "printf '%s\\n' \"$TMPDIR\" \"$FABRIC_LINT_TMP_ROOT\" \"$FABRIC_BENCH_TMP_ROOT\""])
+        let folders = result.standardOutput.split(separator: "\n").map(String.init)
+        let folder = folders.first ?? ""
         let isFolder = try URL(filePath: folder).resourceValues(forKeys: [.isDirectoryKey]).isDirectory
 
         // Assert
         #expect(result.status == 0)
         #expect(folder.hasPrefix(scope))
         #expect(isFolder == true)
+        #expect(folders == [folder, folder + "lint-tmp", folder + "bench-tmp"])
     }
 
     /// A caller that names `TMPDIR` itself (a run of the runner script under test) keeps its own value.
