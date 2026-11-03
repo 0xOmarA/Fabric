@@ -4722,14 +4722,13 @@ more (`ReservedServerSlots`, `SlotReservation`, `HarnessPool.withEverySlot`
 and `FABRIC_MAX_SERVERS` are gone, CR-W13-86): the integration scenario
 fixtures run on tenants of the farm's servers (`ScenarioServer`, below), so a
 test's server costs its registrations and never a wait for another test's
-server. A shared wait a scenario makes is still taken outside the limit: the
-integration suite's engine gate (crash tests arm process-wide crash points and
-hold it exclusively for minutes, every other sync-engine scenario holds it
-shared) is taken by the `.engineGate(mode)` trait, and `EngineFixture.with`
-(and its ledger and media variants) and `RuntimeScenario.with` (whose
-production runtime runs sync engines) only check that the test holds it in a
-covering mode, failing at once with `EngineGateFailure` otherwise (CR-W0-15,
-CR-W13-7).
+server. No scenario waits for another test either: the integration suite's
+engine gate is gone (`EngineTestGate`, the `.engineGate(mode)` trait and
+`EngineGateFailure`, CR-W13-111). Crash tests arm their points only for
+the tasks of their own scope (`CrashPoints.withRules`, DC 20.3), so no other
+test's engine reaches them, and every sync-engine scenario (`EngineFixture`
+with its ledger and media variants, `RuntimeScenario`) runs beside every other
+test of the process.
 
 Integration scenarios on tenants (`ScenarioServer`, CR-W13-86). Every scenario
 fixture of the integration suite but the guest suites' `GuestScenario`

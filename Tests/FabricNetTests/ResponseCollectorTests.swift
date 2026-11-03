@@ -101,7 +101,7 @@ struct ResponseCollectorTests {
     /// declared byte arrives.
     @Test func declaredBodyIsHeldInItsReservedBufferWithoutRegrowth() {
         // Arrange
-        var held = HeldBody(declared: .exact(3_000), limit: SpillLocation.threshold)
+        var held = HeldBody(declared: .exact(3_000), limit: SpillThreshold.standard.bytes)
         let reserved = Self.capacity(of: held)
         let chunks = Self.chunks(count: 10, size: 300)
 
@@ -118,7 +118,7 @@ struct ResponseCollectorTests {
     /// joined.
     @Test func undeclaredBodyIsHeldAsDeliveredChunks() {
         // Arrange
-        var held = HeldBody(declared: .unknown, limit: SpillLocation.threshold)
+        var held = HeldBody(declared: .unknown, limit: SpillThreshold.standard.bytes)
         let chunks = Self.chunks(count: 10, size: 300)
 
         // Act
@@ -136,10 +136,10 @@ struct ResponseCollectorTests {
 
     /// A declared length too large to reserve before any byte arrived, or one URLSession decodes into another size,
     /// is held as chunks.
-    @Test(arguments: [DeclaredLength.exact(SpillLocation.threshold + 1), .encoded(100), .unknown])
+    @Test(arguments: [DeclaredLength.exact(SpillThreshold.standard.bytes + 1), .encoded(100), .unknown])
     func lengthThatCannotBeReservedIsHeldAsChunks(declared: DeclaredLength) {
         // Arrange
-        let limit = SpillLocation.threshold
+        let limit = SpillThreshold.standard.bytes
 
         // Act
         let held = HeldBody(declared: declared, limit: limit)

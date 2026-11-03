@@ -5,6 +5,7 @@ import FabricStore
 import FabricSync
 import FabricTestHarness
 import FabricTestScratchTesting
+import FabricTestTime
 import Foundation
 import Testing
 
@@ -16,7 +17,7 @@ struct SyncEngineBootstrapTests {
     /// C19: bootstrap chunks carry no `since`, so they acknowledge nothing: Bob's room key, queued for Alice's device
     /// while the chunks run, is ignored by them and reaches the store through the stream, which then decrypts Bob's
     /// message; no request with `since` is issued while the chunks run.
-    @Test(.engineGate(.shared), .timeLimit(.minutes(4)))
+    @Test
     func bootstrapChunksNeverConsumeToDevice() async throws {
         try await EngineFixture.with { fixture in
             // Arrange
@@ -52,19 +53,22 @@ struct SyncEngineBootstrapTests {
         }
     }
 
-    /// C82: the bootstrap of twelve rooms is interrupted at twenty points (four rounds of five: before the job's first
+    /// C82: the bootstrap of six rooms is interrupted at twenty points (four rounds of five: before the job's first
     /// commit, while its chunk request is at the server, and after each of the first three units of its chunk
     /// committed; each a fresh job, cancelled as a killed process stops), then completes; every room's state equals
     /// tuwunel's `GET /state` for its non-member keys, every room has full state coverage, and every plan row is done.
-    /// Each room carries 600 KB of state, so the chunk is applied one room per unit and spills to `bootstrap.json`;
-    /// every round after the first starts with a continuity loss whose skeleton plans every room again (DC 6.8), so
+    /// The job runs on a lowered unit budget and spill threshold (`BootstrapBulk`): each room carries about 5 KB of
+    /// bulk state, which the snapshot carries in its state and its timeline, more than half a unit's 16 KiB, so the
+    /// chunk is applied one room per unit, and the chunk's body is larger than the 8 KiB threshold, so it spills to
+    /// `bootstrap.json`, as rooms of hundreds of kilobytes do in production.
+    /// Every round after the first starts with a continuity loss whose skeleton plans every room again (DC 6.8), so
     /// every point lands inside a chunk with units left, and the final job resumes what the last round left.
-    @Test(.engineGate(.shared), .timeLimit(.minutes(6)))
+    @Test
     func bootstrapKilledAt20PointsResumesAndEqualsReference() async throws {
-        try await EngineFixture.with { fixture in
+        try await EngineFixture.with(proxyClock: .virtual) { fixture in
             // Arrange
             var rooms: [RoomId] = []
-            for index in 0..<12 {
+            for index in 0..<BootstrapBulk.rooms {
                 let room = try await fixture.createRoom(name: "Kill \(index)")
                 try await fixture.sendState("m.room.topic", content: ["topic": .string("topic \(index)")], to: room)
                 for key in 0..<BootstrapBulk.eventsPerRoom {
@@ -76,6 +80,7 @@ struct SyncEngineBootstrapTests {
             let owner = try await fixture.acquire()
             try await owner.syncOnce { snapshot throws(StoreFailure) in try EngineProbes.streaming(snapshot) }
             let crypto = owner.crypto
+            let tuning = BootstrapTuning(budget: try BootstrapBulk.budget(), spill: try BootstrapBulk.spill())
 
             // Act
             var interruptions: [Interruption] = []
@@ -85,10 +90,13 @@ struct SyncEngineBootstrapTests {
                     try await owner.syncOnce { snapshot throws(StoreFailure) in try EngineProbes.streaming(snapshot) }
                 }
                 for point in BootstrapInterruption.Point.allCases {
-                    interruptions.append(try await BootstrapInterruption.run(owner, at: point, fixture: fixture))
+                    interruptions.append(try await BootstrapInterruption.run(owner, at: point, fixture: fixture, tuning: tuning))
                 }
             }
-            let report = try await BootstrapJob(parts: owner.parts(), stop: SyncStopSwitch()).drain()
+            let observer = RecordingSyncObserver()
+            let report = try await BootstrapJob(
+                parts: owner.parts(observer: observer, budget: tuning.budget, bootstrapSpill: tuning.spill), stop: SyncStopSwitch()
+            ).drain()
             let plan = try await owner.read { snapshot throws(StoreFailure) in try EngineProbes.planStates(snapshot) }
             var mismatches: [String] = []
             for room in rooms {
@@ -104,9 +112,81 @@ struct SyncEngineBootstrapTests {
             #expect(interruptions == Array(repeating: BootstrapInterruption.Point.allCases.map(\.expected), count: 4).flatMap { $0 })
             #expect(report.rooms > 0)
             #expect(report.failedChunks == 0)
+            #expect(observer.unitCount >= report.rooms)
             #expect(mismatches.isEmpty)
-            #expect(plan.count >= 12)
+            #expect(plan.count >= BootstrapBulk.rooms)
             #expect(plan.allSatisfy { $0 == 3 })
+            await owner.release()
+        }
+    }
+
+    /// C82 (ES 4.4; PLAN's `throttled20KBsBootstrapCompletes`): the proxy throttles every `/sync` without `since` on
+    /// its virtual clock, and the bootstrap of four rooms (one of them carrying about 6 KB of bulk state) completes
+    /// with no request cut by Fabric while bytes flow. The body reaches the coordinator one throttle step at a time,
+    /// 20 s of the coordinator's clock apart (`ThrottledBootstrap`), so the chunk flows for far longer than its
+    /// computed request's first-byte and idle deadlines together, while no 60 s silence ever passes: the proxy logs
+    /// exactly one throttled request per chunk the job applied (a cut chunk asked for again would show as one more),
+    /// each finished with status 200 and together carrying the whole bulk state; no chunk failed or restarted, the
+    /// chunk was applied in several units of a lowered budget and spilled above a lowered threshold, every plan row is
+    /// done and every room is at full state coverage.
+    @Test
+    func virtualThrottleInitialSyncCompletesWithNoAbortedRequest() async throws {
+        try await EngineFixture.with(proxyClock: .virtual) { fixture in
+            // Arrange
+            var rooms: [RoomId] = []
+            for index in 0..<3 {
+                let room = try await fixture.createRoom(name: "Throttle \(index)")
+                try await fixture.sendState("m.room.topic", content: ["topic": .string(String(repeating: "t", count: 400))], to: room)
+                rooms.append(room)
+            }
+            let heavy = try await fixture.createRoom(name: "Throttle heavy")
+            for key in 0..<BootstrapBulk.eventsPerRoom {
+                try await fixture.sendState(BootstrapBulk.type, key: "\(key)", content: BootstrapBulk.content(key), to: heavy)
+            }
+            rooms.append(heavy)
+            let owner = try await fixture.acquire()
+            try await owner.syncOnce { snapshot throws(StoreFailure) in try EngineProbes.streaming(snapshot) }
+            let logStart = try await fixture.net.proxy.logMark()
+            try await fixture.net.proxy.addRule(ProxyMatch(path: "^/_matrix/client/v3/sync$", since: .absent), .throttle(bytesPerSecond: 2_000))
+            let observer = RecordingSyncObserver()
+            let traces = ChunkTraceRecorder(fixture.net.coordinator)
+            let job = BootstrapJob(
+                parts: owner.parts(sender: traces, observer: observer, budget: try BootstrapBulk.budget(), bootstrapSpill: try BootstrapBulk.spill()),
+                stop: SyncStopSwitch())
+            let startedAt = fixture.net.clocks.continuous.now
+            let throttle = ThrottledBootstrap(fixture: fixture, observer: observer, traces: traces, gap: .seconds(20))
+
+            // Act
+            let drained = try await throttle.drain(job)
+            let flowed = startedAt.duration(to: fixture.net.clocks.continuous.now)
+            let throttled = try await fixture.net.proxy.finishedLog(since: logStart) {
+                $0.path == "/_matrix/client/v3/sync" && $0.faults.contains("throttle")
+            }
+            let plan = try await owner.read { snapshot throws(StoreFailure) in try EngineProbes.planStates(snapshot) }
+            let bootstrapped = rooms
+            let coverages = try await owner.read { snapshot throws(StoreFailure) in
+                var coverages: [String?] = []
+                for room in bootstrapped {
+                    coverages.append(try EngineProbes.coverage(of: room, snapshot))
+                }
+                return coverages
+            }
+
+            // Assert
+            let deadlines = TimeoutProfile.computed(attempt: 0)
+            #expect(drained.report.rooms >= 4)
+            #expect(drained.report.failedChunks == 0)
+            #expect(drained.report.restarts == 0)
+            #expect(drained.report.chunks > 0)
+            #expect(traces.traces.count == drained.report.chunks)
+            #expect(throttled.count == drained.report.chunks)
+            #expect(throttled.allSatisfy { $0.progress == .finished && $0.status == 200 })
+            #expect(throttled.map(\.bytesOut).reduce(0, +) > BootstrapBulk.eventsPerRoom * BootstrapBulk.fill)
+            #expect(flowed > deadlines.firstByteDeadline + deadlines.idleDeadline + .seconds(60))
+            #expect(drained.steps > 1)
+            #expect(observer.unitCount > drained.report.chunks)
+            #expect(plan.allSatisfy { $0 == 3 })
+            #expect(coverages.allSatisfy { $0?.hasSuffix("|2") == true })
             await owner.release()
         }
     }
@@ -115,7 +195,7 @@ struct SyncEngineBootstrapTests {
     /// before the skeleton, then speaks, and the incremental response (never lazy, so it repeats no unchanged member
     /// event) names her only as a sender. One `sync.resolveSenders` fetches the member list once, and her display
     /// name renders.
-    @Test(.engineGate(.shared), .timeLimit(.minutes(4)))
+    @Test
     func unencryptedLazySkeletonRoomNamesSendersOnDemand() async throws {
         try await EngineFixture.with { fixture in
             // Arrange
@@ -157,17 +237,36 @@ struct SyncEngineBootstrapTests {
     }
 }
 
-/// The bulk state that makes each room of the kill test larger than half a unit's 2 MiB budget, so its chunk is
-/// applied one room per unit (backbone 2.1) and its body spills to `bootstrap.json`.
+/// The bulk state of the bootstrap kill and throttle tests, and the lowered budget and spill threshold its rooms are
+/// sized against: each room's bulk state is larger than half a unit's event bytes, so a chunk is applied one room per
+/// unit (backbone 2.1), and a chunk of a few such rooms is larger than the spill threshold, so its body spills to
+/// `bootstrap.json`, as rooms of hundreds of kilobytes do against the production values.
 enum BootstrapBulk {
     /// A custom state type outside the skeleton's summary types, so the skeleton stays small.
     static let type = "org.fabric.test.bulk"
-    /// Bulk events per room: ten of 60 KB, which the snapshot carries twice (state and timeline).
-    static let eventsPerRoom = 10
+    /// Rooms of the kill test.
+    static let rooms = 6
+    /// Bulk events per room: six of 800 bytes, which the snapshot carries twice (state and timeline).
+    static let eventsPerRoom = 6
+    /// Characters of filler in each bulk event.
+    static let fill = 800
 
     /// The content of bulk key `key`.
     static func content(_ key: Int) -> JSONValue {
-        ["key": .number(JSONNumber(key)), "fill": .string(String(repeating: "f", count: 60_000))]
+        ["key": .number(JSONNumber(key)), "fill": .string(String(repeating: "f", count: fill))]
+    }
+
+    /// The production budget with a room segment's event bytes lowered to 16 KiB.
+    static func budget() throws -> SegmentBudget {
+        let standard = SegmentBudget.standard
+        return try SegmentBudget(
+            toDeviceEvents: standard.toDeviceEvents, rooms: standard.rooms, events: standard.events, bytes: 16 * 1_024, partEvents: standard.partEvents,
+            partBytes: standard.partBytes, receiptGroup: standard.receiptGroup)
+    }
+
+    /// A bootstrap spill threshold of 8 KiB.
+    static func spill() throws -> SpillThreshold {
+        try SpillThreshold(bytes: 8 * 1_024)
     }
 }
 

@@ -21,7 +21,7 @@ struct PeopleSearchIntegrationTests {
     /// server failure, after exactly one `POST /user_directory/search` the server answered. The directory is the shared
     /// server's, so both display names start with the tenant's own name for "Pat" and the query asks for it: no other
     /// test's user can match.
-    @Test(.engineGate(.shared), .timeLimit(.minutes(3)))
+    @Test(.timeLimit(.minutes(3)))
     func localMemberAndDirectoryOnlyUserAreMergedAndLabelled() async throws {
         try await RuntimeScenario.with { scenario in
             // Arrange

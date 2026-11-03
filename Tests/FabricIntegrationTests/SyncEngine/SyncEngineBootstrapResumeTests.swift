@@ -18,11 +18,12 @@ import Testing
 struct SyncEngineBootstrapResumeTests {
     /// Four jobs in a row are cancelled while their chunk request is at the server (more than
     /// `BootstrapPlanStore.attemptLimit`), then a fifth runs unhindered: every room is still pending for it, so it
-    /// applies all of them, every plan row is done and every room reaches full state coverage. A job that finds no
-    /// pending room (its rooms spent their attempts) returns at once, and the final job then applies nothing.
-    @Test(.engineGate(.shared), .timeLimit(.minutes(4)))
+    /// applies all of them, every plan row is done and every room reaches full state coverage. Each job is cancelled
+    /// once the proxy swallowed its chunk request; a job started when no room is pending (its rooms spent their
+    /// attempts) sends none and returns at once, and the final job then applies nothing.
+    @Test
     func chunkCancelledAtTheServerMoreTimesThanTheAttemptLimitStillCompletes() async throws {
-        try await EngineFixture.with { fixture in
+        try await EngineFixture.with(proxyClock: .virtual) { fixture in
             // Arrange
             var rooms: [RoomId] = []
             for index in 0..<4 {
@@ -34,16 +35,14 @@ struct SyncEngineBootstrapResumeTests {
             try await owner.syncOnce { snapshot throws(StoreFailure) in try EngineProbes.streaming(snapshot) }
             let interruptions = Int(BootstrapPlanStore.attemptLimit) + 1
             try await fixture.net.proxy.addRule(ProxyMatch(path: "^/_matrix/client/v3/sync$", since: .absent), .blackHole, times: interruptions)
-            for interruption in 1...interruptions {
+            var swallowed = 0
+            for _ in 1...interruptions {
+                let pending = try await owner.read { snapshot throws(StoreFailure) in try EngineProbes.planStates(snapshot) }.contains(1)
                 let job = BootstrapJob(parts: owner.parts(), stop: SyncStopSwitch())
-                let finished = JobCompletion()
-                let task = Task {
-                    let report = try await job.drain()
-                    finished.markFinished()
-                    return report
-                }
-                try await eventually("chunk request \(interruption) is swallowed or the job finds nothing pending") {
-                    try await fixture.net.proxy.pending().blackHoles == interruption || finished.isFinished
+                let task = Task { try await job.drain() }
+                if pending {
+                    swallowed += 1
+                    try await fixture.net.proxy.awaitPending(.blackHoles, .exactly(swallowed))
                 }
                 task.cancel()
                 _ = await task.result
@@ -73,11 +72,11 @@ struct SyncEngineBootstrapResumeTests {
 
     /// A 503 says the server is unavailable, not that the chunk is wrong, so it spends no attempt: the proxy answers
     /// one more chunk request than `BootstrapPlanStore.attemptLimit` with 503, each failure followed by a backoff on
-    /// the job's own test clock, and the next request, forwarded to tuwunel, still finds every room pending and
-    /// applies all of them.
-    @Test(.engineGate(.shared), .timeLimit(.minutes(4)))
+    /// the job's own test clock (awaited as the clock's sleeper, then advanced past), and the next request, forwarded
+    /// to tuwunel, still finds every room pending and applies all of them.
+    @Test
     func unavailableServerSpendsNoAttemptAndTheChunkCompletesAfterward() async throws {
-        try await EngineFixture.with { fixture in
+        try await EngineFixture.with(proxyClock: .virtual) { fixture in
             // Arrange
             for index in 0..<2 {
                 _ = try await fixture.createRoom(name: "Unavailable \(index)")
@@ -95,10 +94,10 @@ struct SyncEngineBootstrapResumeTests {
 
             // Act
             let task = Task { try await job.drain() }
-            for outage in 1...outages {
-                try await eventually("chunk request \(outage) answers 503 and the job backs off") {
-                    try await fixture.initialRequests() - requestsBefore == outage && jobClocks.continuous.sleeperCount == 1
-                }
+            var requestsAtBackoff: [Int] = []
+            for _ in 1...outages {
+                await jobClocks.continuous.sleepers(atLeast: 1)
+                requestsAtBackoff.append(try await fixture.initialRequests() - requestsBefore)
                 await jobClocks.advance(by: .seconds(3_600))
             }
             let report = try await task.value
@@ -106,12 +105,80 @@ struct SyncEngineBootstrapResumeTests {
             let plan = try await owner.read { snapshot throws(StoreFailure) in try EngineProbes.planStates(snapshot) }
 
             // Assert
+            #expect(requestsAtBackoff == Array(1...outages))
             #expect(report.failedChunks == outages)
             #expect(report.rooms == plan.count)
             #expect(requests == outages + 1)
             #expect(plan.count >= 2)
             #expect(plan.allSatisfy { $0 == 3 })
             await owner.release()
+        }
+    }
+
+    /// A chunk the server answers with a failure (a body that never parses, a definitive 400, a 500 for a snapshot it
+    /// cannot build) spends its rooms' attempts: the job requests it `BootstrapPlanStore.attemptLimit` times, each
+    /// failure followed by a backoff on the job's own test clock (awaited as the clock's sleeper, then advanced past),
+    /// then finds nothing pending and returns, leaving the rooms pending for the stream and repair instead of retrying
+    /// them for ever.
+    @Test(arguments: ChunkAnswer.allCases)
+    func chunkAnsweredWithAFailureSpendsAnAttemptEachTimeAndStopsAtTheLimit(answer: ChunkAnswer) async throws {
+        try await EngineFixture.with(proxyClock: .virtual) { fixture in
+            // Arrange
+            for index in 0..<2 {
+                _ = try await fixture.createRoom(name: "Failing \(index)")
+            }
+            let owner = try await fixture.acquire()
+            try await owner.syncOnce { snapshot throws(StoreFailure) in try EngineProbes.streaming(snapshot) }
+            let planned = try await owner.read { snapshot throws(StoreFailure) in try EngineProbes.planStates(snapshot) }
+            try await fixture.net.proxy.addRule(ProxyMatch(path: "^/_matrix/client/v3/sync$", since: .absent), .replace(answer.response, forward: .never))
+            let requestsBefore = try await fixture.initialRequests()
+            let limit = Int(BootstrapPlanStore.attemptLimit)
+            let jobClocks = TestTimeSource()
+            let job = BootstrapJob(parts: owner.parts(time: jobClocks.timeSource), stop: SyncStopSwitch())
+
+            // Act
+            let task = Task { try await job.drain() }
+            var requestsAtBackoff: [Int] = []
+            for _ in 1...limit {
+                await jobClocks.continuous.sleepers(atLeast: 1)
+                requestsAtBackoff.append(try await fixture.initialRequests() - requestsBefore)
+                await jobClocks.advance(by: .seconds(3_600))
+            }
+            let report = try await task.value
+            let requests = try await fixture.initialRequests() - requestsBefore
+            let plan = try await owner.read { snapshot throws(StoreFailure) in try EngineProbes.planStates(snapshot) }
+
+            // Assert
+            #expect(requestsAtBackoff == Array(1...limit))
+            #expect(report.failedChunks == limit)
+            #expect(report.rooms == 0)
+            #expect(requests == limit)
+            #expect(plan == planned)
+            #expect(plan.allSatisfy { $0 == 1 })
+            await owner.release()
+        }
+    }
+
+}
+
+/// How the proxy answers every chunk request in `chunkAnsweredWithAFailureSpendsAnAttemptEachTimeAndStopsAtTheLimit`.
+enum ChunkAnswer: String, CaseIterable, Sendable {
+    /// A 200 whose JSON is cut off.
+    case unreadable
+    /// A definitive 400 `M_INVALID_PARAM`.
+    case rejected
+    /// A 500 `M_UNKNOWN`, as for one room's snapshot the server cannot build.
+    case internalError
+
+    /// The replacement response.
+    var response: ReplacementResponse {
+        switch self {
+        case .unreadable:
+            ReplacementResponse(status: 200, body: .text("{\"rooms\": {\"join\": "))
+        case .rejected:
+            ReplacementResponse(status: 400, body: .json(["errcode": "M_INVALID_PARAM", "error": "bad filter"]))
+        case .internalError:
+            ReplacementResponse(status: 500, body: .json(["errcode": "M_UNKNOWN", "error": "snapshot failed"]))
         }
     }
 }

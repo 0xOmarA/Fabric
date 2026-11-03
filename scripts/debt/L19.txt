@@ -76,8 +76,6 @@ Tests/FabricIntegrationTests/Harness/HarnessSupportTests.swift:eventually-finds#
 Tests/FabricIntegrationTests/Harness/HarnessSupportTests.swift:within-deadline#1  # I-HARNESS: withinDeadline
 Tests/FabricIntegrationTests/Harness/HarnessSupportTests.swift:within-deadline#2  # I-HARNESS: withinDeadline
 Tests/FabricIntegrationTests/Harness/HarnessSupportTests.swift:within-deadline#3  # I-HARNESS: withinDeadline
-Tests/FabricIntegrationTests/Harness/TimeLimitScopeTests.swift:eventually#1  # I-HARNESS: eventually poll
-Tests/FabricIntegrationTests/Harness/TimeLimitScopeTests.swift:eventually#2  # I-HARNESS: eventually poll
 Tests/FabricIntegrationTests/Harness/TuwunelInstanceTests.swift:eventually#1  # I-HARNESS: eventually poll
 Tests/FabricIntegrationTests/Login/SignInIntegrationTests.swift:eventually#1  # I-QUIRKS: eventually poll
 Tests/FabricIntegrationTests/Media/MediaFixture.swift:eventually-finds#1  # I-QUIRKS: eventuallyFinds poll

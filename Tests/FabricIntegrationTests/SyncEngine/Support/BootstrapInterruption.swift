@@ -1,3 +1,4 @@
+import FabricAPI
 import FabricCore
 import FabricStore
 import FabricSync
@@ -45,10 +46,10 @@ enum BootstrapInterruption {
         }
     }
 
-    /// Runs a fresh job and cancels its task at `point`, returning what the interruption left.
-    static func run(_ owner: EngineOwner, at point: Point, fixture: EngineFixture) async throws -> Interruption {
+    /// Runs a fresh job on `tuning` and cancels its task at `point`, returning what the interruption left.
+    static func run(_ owner: EngineOwner, at point: Point, fixture: EngineFixture, tuning: BootstrapTuning) async throws -> Interruption {
         let cancel = CancelAfterUnits(point.unitLimit)
-        let job = BootstrapJob(parts: owner.parts(observer: cancel), stop: SyncStopSwitch())
+        let job = BootstrapJob(parts: owner.parts(observer: cancel, budget: tuning.budget, bootstrapSpill: tuning.spill), stop: SyncStopSwitch())
         let gate = AsyncStream.makeStream(of: Void.self)
         let commitBefore = try await owner.readers.read { _ throws(StoreFailure) in () }.version.commitSeq
         let task = Task { () async throws -> BootstrapReport in
@@ -65,9 +66,7 @@ enum BootstrapInterruption {
             let swallowed = try await fixture.net.proxy.pending().blackHoles
             try await fixture.net.proxy.addRule(ProxyMatch(path: "^/_matrix/client/v3/sync$", since: .absent), .blackHole, times: 1)
             gate.continuation.finish()
-            try await eventually("the chunk request is swallowed at the server", timeout: .seconds(60)) {
-                try await fixture.net.proxy.pending().blackHoles == swallowed + 1
-            }
+            try await fixture.net.proxy.awaitPending(.blackHoles, .exactly(swallowed + 1))
             task.cancel()
         case .afterFirstUnit, .afterSecondUnit, .afterThirdUnit:
             gate.continuation.finish()
@@ -76,6 +75,15 @@ enum BootstrapInterruption {
         let commitAfter = try await owner.readers.read { _ throws(StoreFailure) in () }.version.commitSeq
         return Interruption(ending: JobEnding(result), units: cancel.units, wrote: commitAfter == commitBefore ? .nothing : .something)
     }
+}
+
+/// The lowered bounds a bootstrap job of a test runs on, so kilobytes of state take the paths megabytes take in
+/// production.
+struct BootstrapTuning: Sendable {
+    /// The unit budget.
+    let budget: SegmentBudget
+    /// The spill threshold of the chunk's body.
+    let spill: SpillThreshold
 }
 
 /// What one interrupted job left.
@@ -184,23 +192,4 @@ private struct CancelState {
     var units = 0
     /// The job's task, once armed.
     var task: Task<BootstrapReport, any Error>?
-}
-
-/// Whether a bootstrap job's drain returned, for tests that stop waiting once it did.
-final class JobCompletion: Sendable {
-    /// Whether the drain returned.
-    private let done = Mutex(false)
-
-    /// Not yet returned.
-    init() {}
-
-    /// Records that the drain returned.
-    func markFinished() {
-        done.withLock { $0 = true }
-    }
-
-    /// Whether the drain returned.
-    var isFinished: Bool {
-        done.withLock { $0 }
-    }
 }

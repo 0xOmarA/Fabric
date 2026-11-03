@@ -22,7 +22,7 @@ struct SyncEngineKeyDeliveryTests {
     /// decrypts the mention, highlights the room once with no undecryptable event left in its counts, and shows the
     /// mention's text, with no later message: the room list, summary and counts are projections recomputed in the
     /// key's transaction. (Only Alice's two rooms are compared: tuwunel also puts her in its server-notices room.)
-    @Test(.engineGate(.shared), .timeLimit(.minutes(5)))
+    @Test
     func lateKeyReordersAndHighlightsWithoutAnotherMessage() async throws {
         try await EngineFixture.with { fixture in
             // Arrange
@@ -73,7 +73,7 @@ struct SyncEngineKeyDeliveryTests {
     /// holds at most 100 to-device events, `SegmentBudget`): exactly 200 of the 400 waiting events they unlock decrypt
     /// in that transaction, the 100 notification candidates among them first, every session with events left over
     /// becomes `redecrypt_mark` work, and `e2ee.redecrypt` drains the other 200 events in two chunks of 100.
-    @Test(.engineGate(.shared), .timeLimit(.minutes(15)))
+    @Test
     func fourHundredEventsUnlockedByOneResponseDecryptAtMostTwoHundredInline() async throws {
         try await EngineFixture.with { fixture in
             // Arrange
@@ -103,11 +103,11 @@ struct SyncEngineKeyDeliveryTests {
             let events = sent.map(\.event)
             let candidates = events.enumerated().filter { ForwardedKeyScenario.isCandidate($0.offset) }.map(\.element)
             try await second.syncOnce()
-            try await owner.settleIntents(prefix: "e2ee.requestKey", timeout: .seconds(300))
+            try await owner.settleIntents(prefix: "e2ee.requestKey")
             let answered = try await second.answerKeyRequests(expecting: 50, timeout: .seconds(180))
 
             // Act
-            try await owner.syncOnce(timeout: .seconds(120)) { snapshot throws(StoreFailure) in
+            try await owner.syncOnce { snapshot throws(StoreFailure) in
                 try EngineProbes.keyRequestStates(snapshot).allSatisfy { $0 == 3 }
             }
             let inline = try await owner.read { snapshot throws(StoreFailure) in try EngineProbes.decrypted(events, snapshot) }
@@ -137,7 +137,7 @@ struct SyncEngineKeyDeliveryTests {
     /// members reordered). The head applies first: the encrypted message decrypts while its room is applied, so no
     /// key request is ever opened, and the muted room's message is counted under the new rule, exactly zero
     /// notifications with no recount pending, while an unmuted room's message counts one.
-    @Test(.engineGate(.shared), .timeLimit(.minutes(5)))
+    @Test
     func roomsBeforeHeadBodyAppliesHeadFirst() async throws {
         try await EngineFixture.with { fixture in
             // Arrange

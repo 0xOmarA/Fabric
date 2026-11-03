@@ -19,7 +19,7 @@ struct RoomStateSendTests {
     /// C86: Alice only knows the room from its invite's stripped state, which never decides encryption; she joins and
     /// sends before any sync delivers the room's state, so the send reads `m.room.encryption` from the state endpoint
     /// and goes out encrypted, never in clear.
-    @Test(.engineGate(.shared), .timeLimit(.minutes(5)))
+    @Test(.timeLimit(.minutes(5)))
     func strippedEncryptionStillSendsEncryptedAfterStateGet() async throws {
         try await EngineFixture.with { fixture in
             // Arrange
@@ -63,7 +63,7 @@ struct RoomStateSendTests {
     /// during the gap; incremental deltas carried every membership change, so the next send needs no `GET /members`
     /// and the member who joined during the gap decrypts it.
     @Test(
-        .engineGate(.shared), .timeLimit(.minutes(6)),
+        .timeLimit(.minutes(6)),
         .disabled(
             if: HarnessEnvironment.current.profileSweep.runs(.lazyEverywhere),
             "it asserts that no member fetch is needed, which a lazy server makes necessary"))

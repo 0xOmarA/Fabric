@@ -15,7 +15,7 @@ struct SyncEngineThreadTests {
     /// C89: Alice joins after Bob posted a thread root behind 25 messages; Bob's next reply reaches her through the
     /// stream, is assigned to the thread of the root she never stored, and the thread's summary exists without it (the
     /// root renders as a placeholder fetched by ID).
-    @Test(.engineGate(.shared), .timeLimit(.minutes(4)))
+    @Test
     func lateJoinerSeesReplyUnderPlaceholderRoot() async throws {
         try await EngineFixture.with { fixture in
             // Arrange
@@ -48,7 +48,7 @@ struct SyncEngineThreadTests {
 
     /// C89: forty thread replies interleaved with main messages arrive over four sessions of the engine; the thread's
     /// order holds each reply exactly once, in the order tuwunel accepted them.
-    @Test(.engineGate(.shared), .timeLimit(.minutes(5)))
+    @Test
     func fortyInterleavedRepliesOnceInOrder() async throws {
         try await EngineFixture.with { fixture in
             // Arrange

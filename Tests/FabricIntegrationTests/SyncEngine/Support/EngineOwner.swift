@@ -13,6 +13,7 @@ import FabricTestHarness
 import FabricTestTime
 import FabricWork
 import Foundation
+import Synchronization
 
 /// One ownership of Alice's store: the writer (proof of ownership), readers, change feed, intent kinds, EI's ingest
 /// and DC's projections, and the sync engines built over them.
@@ -35,9 +36,11 @@ struct EngineOwner: Sendable {
     let projections: [any Projection]
 
     /// Builds the owner's parts over `lease`, with EI asking `relevance` which waiting events would notify and
-    /// `membership` whether Alice could see an event when it was sent.
+    /// `membership` whether Alice could see an event when it was sent, and decrypting at most `inline` waiting events
+    /// inline per transaction.
     static func make(
-        fixture: EngineFixture, lease: consuming OwnershipLease, relevance: any NotificationRelevance, membership: any EventMembershipSource
+        fixture: EngineFixture, lease: consuming OwnershipLease, relevance: any NotificationRelevance, membership: any EventMembershipSource,
+        inline: DecryptionBudget = .standard
     ) throws -> EngineOwner {
         let net = fixture.net
         let me = net.alice.userID
@@ -70,7 +73,8 @@ struct EngineOwner: Sendable {
             events: StoredEncryptedEvents(), membership: membership, relevance: relevance, backup: NoKeyBackup())
         return EngineOwner(
             fixture: fixture, writer: writer, readers: readers, feed: feed, kinds: kinds,
-            crypto: CryptoIngest(device: own, creator: IntentCreator(kinds: kinds), sources: sources), own: own, projections: projections)
+            crypto: CryptoIngest(device: own, creator: IntentCreator(kinds: kinds), sources: sources, consumers: [], keyBackup: .ignored, inlineBudget: inline),
+            own: own, projections: projections)
     }
 
     /// Writes the identity binding and Alice's Olm account the first time the store is owned.
@@ -96,10 +100,11 @@ struct EngineOwner: Sendable {
     }
 
     /// The engine's parts over this owner, sending through `sender` (the coordinator unless given), its sends and byte
-    /// counts external waits (`CoordinatorWait`).
+    /// counts external waits (`CoordinatorWait`), applying in units of `budget` and spilling a bootstrap chunk's body
+    /// above `bootstrapSpill` (the production values unless a test lowers them to work with kilobytes of state).
     func parts(
         sender: (any RequestSender)? = nil, role: SyncRole = .app, observer: any SyncObserver = SilentSyncObserver(), ephemeral: EphemeralState = EphemeralState(),
-        time: TimeSource? = nil
+        time: TimeSource? = nil, budget: SegmentBudget = .standard, bootstrapSpill: SpillThreshold = .standard
     ) -> SyncEngineParts {
         SyncEngineParts(
             store: fixture.store, writer: writer, readers: readers, sender: CoordinatorSends(base: sender ?? fixture.net.coordinator),
@@ -107,58 +112,54 @@ struct EngineOwner: Sendable {
             verification: VerificationService(
                 device: own, creator: IntentCreator(kinds: kinds), clock: LocalHomeserverClock(), room: UnavailableRoomTransport(),
                 release: BlockedSendRelease(
-                    context: EncryptionContext(device: own, facts: DCRoomFacts(account: fixture.alice), policy: FixedSharingPolicy(.crossSignedOrIdentityless), homeserverClock: LocalHomeserverClock(), time: .system), kinds: kinds)),
+                    context: EncryptionContext(device: own, facts: DCRoomFacts(account: fixture.alice), policy: FixedSharingPolicy(.crossSignedOrIdentityless), homeserverClock: LocalHomeserverClock(),
+                        time: fixture.net.clocks.timeSource), kinds: kinds)),
             kinds: kinds, user: fixture.alice, role: role,
-            time: time ?? fixture.net.clocks.timeSource, observer: observer, ephemeral: ephemeral, jitter: .none)
+            time: time ?? fixture.net.clocks.timeSource, observer: observer, ephemeral: ephemeral, jitter: .none, budget: budget,
+            bootstrapSpill: bootstrapSpill)
     }
 
-    /// Starts an engine over these parts in a task the caller stops through `stop`.
-    func start(_ parts: SyncEngineParts, stop: SyncStopSwitch) -> Task<SyncStopReason, any Error> {
-        let engine = SyncEngine(parts: parts, stop: stop)
-        return Task { () async throws -> SyncStopReason in try await engine.run() }
-    }
-
-    /// Runs `engine` until `condition` holds on a snapshot (or `timeout` passes), then stops it as a terminating
-    /// process would and returns the stop's reason.
-    @discardableResult
-    func sync(
-        _ engine: SyncEngine, stop: SyncStopSwitch, timeout: Duration = .seconds(60),
-        until condition: @escaping @Sendable (borrowing ReadTransaction) throws(StoreFailure) -> Bool
-    ) async throws -> SyncStopReason {
-        let task = Task { () async throws -> SyncStopReason in try await engine.run() }
-        do {
-            try await eventually("the store reaches the awaited state", timeout: timeout) {
-                try await readers.read(condition).value
-            }
-        } catch {
-            stop.request(.terminating)
-            _ = try? await task.value
-            throw error
-        }
-        stop.request(.terminating)
-        return try await task.value
-    }
-
-    /// Runs one engine on a fresh stop until `condition` holds.
+    /// Runs one engine on a fresh stop until a snapshot satisfies `condition`, then returns the reason it stopped for.
+    ///
+    /// The engine stops itself at the first request it would send after the condition holds: its sender reads the
+    /// store before each `/sync` (`StopOnceHeld`) and, once the condition holds, requests a terminating stop and sends
+    /// nothing. So when this returns no request of the engine is on the wire, and no late long poll of it can reach the
+    /// proxy after the test added a rule meant for the next engine; the wait for the state is the engine's own
+    /// requests, never a timer or a deadline. An engine that stops before the condition holds fails the call.
     @discardableResult
     func syncOnce(
-        observer: any SyncObserver = SilentSyncObserver(), time: TimeSource? = nil, timeout: Duration = .seconds(60),
+        observer: any SyncObserver = SilentSyncObserver(), time: TimeSource? = nil,
         until condition: @escaping @Sendable (borrowing ReadTransaction) throws(StoreFailure) -> Bool
     ) async throws -> SyncStopReason {
         let stop = SyncStopSwitch()
-        return try await sync(SyncEngine(parts: parts(observer: observer, time: time), stop: stop), stop: stop, timeout: timeout, until: condition)
+        let gate = StopOnceHeld(base: fixture.net.coordinator, readers: readers, condition: condition, stop: stop)
+        let reason = try await SyncEngine(parts: parts(sender: gate, observer: observer, time: time), stop: stop).run()
+        guard gate.held else {
+            throw HarnessFailure.malformed(what: "the store reaching the awaited state", reason: "the engine stopped first: \(reason)")
+        }
+        return reason
     }
 
-    /// Runs the intent engine until no live intent of `prefix` is left.
-    func settleIntents(prefix: String, timeout: Duration = .seconds(90)) async throws {
-        let engine = IntentEngine(writer: writer, readers: readers, feed: feed, kinds: kinds, conditions: AlwaysOnline(), time: .system, jitter: .none)
-        let task = Task { try await engine.run() }
-        defer { task.cancel() }
-        try await eventually("every \(prefix) intent settles", timeout: timeout) {
-            try await readers.read { snapshot throws(StoreFailure) in try snapshot.query(LiveIntentsOfKind.live, prefix + "%") }.value.isEmpty
+    /// Runs an intent engine on the fixture's clocks until no live intent of `prefix` is left.
+    ///
+    /// The engine runs as tracked work of the clocks (`IntentEngine.runUntilQuiescent`), and the wait reads the store
+    /// now and after each commit (`untilCommitted`): it ends when the last such intent settles, and fails at once when
+    /// the clocks' work goes idle (no request on the wire, nothing busy) while one is still live, since nothing can
+    /// settle it then without a new stimulus. Nothing is polled and no wall-clock deadline bounds it.
+    func settleIntents(prefix: String) async throws {
+        let engine = IntentEngine(
+            writer: writer, readers: readers, feed: feed, kinds: kinds, conditions: AlwaysOnline(), time: fixture.net.clocks.timeSource, jitter: .none)
+        do {
+            _ = try await engine.runUntilQuiescent()
+            let pattern = prefix + "%"
+            _ = try await untilCommitted("every \(prefix) intent settles") { snapshot throws(StoreFailure) -> Bool? in
+                try snapshot.query(LiveIntentsOfKind.live, pattern).isEmpty ? true : nil
+            }
+        } catch {
+            await engine.stop()
+            throw error
         }
-        task.cancel()
-        _ = await task.result
+        await engine.stop()
     }
 
     /// Releases ownership (the writer closes and the lock goes).
@@ -169,13 +170,70 @@ struct EngineOwner: Sendable {
     /// Runs `body` in one fenced write.
     @discardableResult
     func write<Value: Sendable>(_ body: @Sendable (inout WriteTransaction) throws(StoreFailure) -> Value) async throws -> Value {
-        let now = ContinuousClock.now
+        let now = fixture.net.clocks.timeSource.continuousNow
         return try await writer.write(.commandImport(.random()), context: CommitContext(attention: .none, now: now, receivedAt: now), body).value
     }
 
     /// Runs `body` on a reader snapshot.
     func read<Value: Sendable>(_ body: @Sendable (borrowing ReadTransaction) throws(StoreFailure) -> Value) async throws -> Value {
         try await readers.read(body).value
+    }
+}
+
+/// The sender of `EngineOwner.syncOnce`: before each `/sync` it reads the store, and once `condition` holds it stops
+/// the engine (a terminating stop) and fails the request as cancelled without sending it, so the engine returns at the
+/// top of its loop with nothing on the wire. Other requests pass through.
+final class StopOnceHeld: RequestSender {
+    /// The sender that answers.
+    private let base: any RequestSender
+    /// The owner's readers.
+    private let readers: ReaderPool
+    /// The awaited state.
+    private let condition: @Sendable (borrowing ReadTransaction) throws(StoreFailure) -> Bool
+    /// The engine's stop.
+    private let stop: SyncStopSwitch
+    /// Whether the condition held when the engine was stopped.
+    private let reached = Mutex(false)
+
+    /// A gate in front of `base` stopping `stop`'s engine once `condition` holds on a snapshot of `readers`.
+    init(
+        base: any RequestSender, readers: ReaderPool, condition: @escaping @Sendable (borrowing ReadTransaction) throws(StoreFailure) -> Bool,
+        stop: SyncStopSwitch
+    ) {
+        self.base = base
+        self.readers = readers
+        self.condition = condition
+        self.stop = stop
+    }
+
+    /// Whether the engine was stopped because the condition held.
+    var held: Bool {
+        reached.withLock { $0 }
+    }
+
+    /// Stops the engine instead of sending a `/sync` once the condition holds; forwards everything else.
+    func send<E: Endpoint>(_ endpoint: E, scope: RequestScope, options: SendOptions) async throws(NetworkFailure) -> Received<E.Response> {
+        if endpoint is Sync, await holds() {
+            reached.withLock { $0 = true }
+            stop.request(.terminating)
+            throw .cancelled
+        }
+        return try await base.send(endpoint, scope: scope, options: options)
+    }
+
+    /// Forwards a read.
+    func read<E: ReadEndpoint>(_ endpoint: E, scope: RequestScope, options: ReadOptions) async throws(NetworkFailure) -> Received<E.Response> {
+        try await base.read(endpoint, scope: scope, options: options)
+    }
+
+    /// Whether the condition holds now; a snapshot that cannot be read counts as not holding, and the engine's own
+    /// reads then report the store's failure.
+    private func holds() async -> Bool {
+        do {
+            return try await readers.read(condition).value
+        } catch {
+            return false
+        }
     }
 }
 

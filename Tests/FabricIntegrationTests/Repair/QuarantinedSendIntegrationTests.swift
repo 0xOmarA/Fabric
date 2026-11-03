@@ -24,7 +24,7 @@ struct QuarantinedSendIntegrationTests {
     /// `PUT` ever reaches the proxy. Once the fault ends and the repair runs, the room is encrypted, healthy and its
     /// quarantine rows are gone. Before the quarantine recorded the first membership, the send failed as
     /// `notJoined`.
-    @Test(.engineGate(.shared), .timeLimit(.minutes(5)))
+    @Test(.timeLimit(.minutes(5)))
     func faultInOneRoomQuarantinesItAndBlocksPlaintextUntilRepair() async throws {
         try await EngineFixture.with { fixture in
             // Arrange

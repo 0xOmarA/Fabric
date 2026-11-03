@@ -51,7 +51,7 @@ struct NetFixture: Sendable {
         server: ScenarioServer, proxy: FaultProxy, spill: SpillLocation, body: @Sendable (NetFixture) async throws -> Result
     ) async throws -> Result {
         let account = try AccountKey("00112233445566778899aabbccddeeff")
-        if case .accounts(let paths) = spill {
+        if case .accounts(let paths, _) = spill {
             // The account directory with its `staging/spill/`, as the store's creation makes them (backbone 3.1): a
             // spill never creates the account directory.
             try FileManager.default.createDirectory(at: paths.account(account).spill, withIntermediateDirectories: true)
