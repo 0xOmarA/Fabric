@@ -61,15 +61,6 @@ extension SystemScenario {
         return try response.document().root.decode(EventId.self, at: "event_id")
     }
 
-    /// `count` plain group rooms named `<prefix> <index>`, each created by `creator` with `members` joined.
-    func groupRooms(_ count: Int, named prefix: String, by creator: TestAccount, members: [TestAccount]) async throws -> [RoomId] {
-        var rooms: [RoomId] = []
-        for index in 0..<count {
-            rooms.append(try await groupRoom(named: "\(prefix) \(index)", by: creator, members: members))
-        }
-        return rooms
-    }
-
     /// A plain group room `creator` creates with `members` invited and joined at the server.
     func groupRoom(named name: String, by creator: TestAccount, members: [TestAccount]) async throws -> RoomId {
         let created = try await instance.request(

@@ -21,6 +21,7 @@ class platform 10 60
 
 FabricAPITests                           unit
 FabricAccountTests                       unit
+FabricAgentAccessTests                   unit
 FabricAgentRoleTests                     unit
 FabricAppRoleTests                       ui
 FabricBenchTests                         unit
@@ -60,3 +61,4 @@ FabricWorkTests                          unit
 FabricPlatformChecks                     platform
 FabricCallMediaTests.AiortcMediaCallsTests calls
 FabricCallMediaTests.AiortcNegotiationCallsTests calls
+FabricCoreTests.WrapperCompilerTests     process

@@ -204,7 +204,8 @@ struct AccountPolicyCompositionTests {
         Self.answerLegacyFacts(transport, capabilities: "{}")
         transport.answer(.get, Self.profilePath, status: 200, body: #"{"displayname":"Before"}"#)
         let profile = open.session.settings.profile
-        await open.scene.settle { profile.profile == Self.named("Before") }
+        await open.scene.settle { profile.profile != .notLoaded }
+        let before = profile.profile
         let readsBefore = transport.count(.get, Self.profilePath)
         transport.answer(.get, Self.profilePath, status: 200, body: #"{"displayname":"Renamed elsewhere"}"#)
 
@@ -216,6 +217,7 @@ struct AccountPolicyCompositionTests {
         await open.close()
 
         // Assert
+        #expect(before == Self.named("Before"))
         #expect(readsBefore == 1)
         #expect(readsAfter == 2)
         #expect(shown == Self.named("Renamed elsewhere"))

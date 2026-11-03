@@ -4,7 +4,8 @@ package import FabricStore
 
 /// The app's view of the agent registration (PN 1.2.3; published by `AgentRegistrar`, logged at notice).
 package enum RegistrationState: Sendable, Equatable {
-    /// No initialised account exists or the preference is off; the agent is unregistered.
+    /// Neither preference wants the agent (background delivery off or no account, and agent access off); the agent is
+    /// unregistered.
     case notWanted(NotWantedReason)
     /// `register()` or the unregister-register pair is in progress.
     case registering
@@ -12,19 +13,24 @@ package enum RegistrationState: Sendable, Equatable {
     case verifying(attempt: RegistrationAttempt)
     /// A live agent of this build runs from this bundle.
     case running(AgentInstance)
+    /// A live agent of this build serves agent access without delivering notifications (agent access 2.3): no account
+    /// exists, or background delivery is off.
+    case serving(AgentInstance, ServingReason)
     /// The user must enable the item in System Settings (`.requiresApproval`).
     case needsApproval
     /// Registered but no live agent of this build after two attempts.
     case notRunning(RegistrationFailure)
 
     /// What the settings form and `EffectiveNotificationState` show for this state (PN 1.10.1): the agent is available
-    /// only while running; a state on its way there is not yet a problem.
+    /// only while running; a state on its way there is not yet a problem. A serving agent delivers no notifications and
+    /// serves only when delivery is off or no account exists, so notifications read it exactly as `notWanted` (agent
+    /// access 2.3); the Agents pane reads the `serving` case itself.
     package var availability: AgentAvailability {
         switch self {
         case .running: .available
         case .needsApproval: .unavailable(.loginItemNeedsApproval)
         case .notRunning(let failure): .unavailable(.agentNotRunning(failure))
-        case .notWanted, .registering, .verifying: .unavailable(.agentNotRunning(.noLiveAgent))
+        case .notWanted, .serving, .registering, .verifying: .unavailable(.agentNotRunning(.noLiveAgent))
         }
     }
 
@@ -37,6 +43,8 @@ package enum RegistrationState: Sendable, Equatable {
         case .verifying(.first): "verifying(first)"
         case .verifying(.second): "verifying(second)"
         case .running: "running"
+        case .serving(_, .noAccounts): "serving(noAccounts)"
+        case .serving(_, .deliveryOff): "serving(deliveryOff)"
         case .needsApproval: "needsApproval"
         case .notRunning(.noLiveAgent): "notRunning(noLiveAgent)"
         case .notRunning(.registerFailed): "notRunning(registerFailed)"
@@ -44,12 +52,20 @@ package enum RegistrationState: Sendable, Equatable {
     }
 }
 
-/// Why registration is not wanted.
+/// Why registration is not wanted (agent access off in both cases).
 package enum NotWantedReason: Sendable, Equatable {
     /// No account store is initialised.
     case noAccounts
     /// `BackgroundDeliveryPreference.off`.
     case userTurnedOff
+}
+
+/// Why a registered agent serves agent access without delivering notifications (agent access 2.3).
+package enum ServingReason: Sendable, Equatable {
+    /// No account store is initialised (`serving(.noAccounts)`).
+    case noAccounts
+    /// Background delivery is off (`serving(.onDemand)`).
+    case deliveryOff
 }
 
 /// Which verification attempt is running.

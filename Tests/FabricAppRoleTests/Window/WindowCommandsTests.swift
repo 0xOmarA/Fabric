@@ -1,7 +1,7 @@
 import AppKit
 import FabricAPI
 import FabricAccount
-import FabricAppRole
+@testable import FabricAppRole
 import FabricCore
 import FabricPresentation
 import FabricRuntime
@@ -178,7 +178,7 @@ struct WindowCommandsTests {
 
         // Act
         open.window.perform(.leaveRoom)
-        await open.scene.settle { !open.scene.prompts.informations.isEmpty }
+        await open.commandsSettled()
         let told = open.scene.prompts.informations
         let shown = open.session.shownRoom
         let listed = open.session.list.displayed.map(\.id)
@@ -201,7 +201,8 @@ struct WindowCommandsTests {
 
     /// Declining an invite the server refuses (the server notices room: 403 `M_CANNOT_LEAVE_SERVER_NOTICE_ROOM`, the
     /// member event read back still `invite`) keeps the invite and its bar, and a sheet says why; the refused decline no
-    /// longer holds the room's lane.
+    /// longer holds the room's lane. The wait for the sheet has no other end yet (docs/TESTING.md 2, known waits without
+    /// an end).
     @Test func refusedDeclineKeepsTheInviteAndExplains() async throws {
         // Arrange
         let invited = try RoomId("!notices:fabric.test")
@@ -262,11 +263,12 @@ struct WindowCommandsTests {
 
         // Act
         open.window.perform(.newMessage)
-        try await open.scene.waitForIntent("sync.openDM", of: open.account.key, feed: open.session.surface.feed)
+        let kinds = try await open.intentKinds(holding: "sync.openDM", orOnceEnded: { await open.commandsSettled() })
         await open.close()
 
         // Assert
         #expect(open.scene.prompts.personPrompts == 1)
+        #expect(kinds.contains("sync.openDM"))
     }
 
     /// File › Join Room shows the directory; joining a room from it queues the join on the room's lane.
@@ -282,11 +284,12 @@ struct WindowCommandsTests {
 
         // Act
         model.join(room)
-        try await open.scene.waitForIntent("sync.membership", of: open.account.key, feed: open.session.surface.feed)
+        let kinds = try await open.intentKinds(holding: "sync.membership", orOnceEnded: { await model.settled() })
         await open.close()
 
         // Assert
         #expect(open.window.statistics.formsPresented == 1)
+        #expect(kinds.contains("sync.membership"))
     }
 
     /// Room › Room Info reads the shown room's settings from the store into the inspector, and a change made in the form
@@ -299,16 +302,19 @@ struct WindowCommandsTests {
 
         // Act
         open.window.perform(.roomInfo)
-        await open.scene.settle { open.window.inspector.content == .roomInfo(open.rooms[0]) }
+        await open.commandsSettled()
+        let content = open.window.inspector.content
         let reading = await forms.currentSettings(of: open.rooms[0])
         let outcome = await forms.settings.apply(.topic("Plans for the week"), in: open.rooms[0])
-        try await open.scene.waitForIntent("sync.setState", of: open.account.key, feed: open.session.surface.feed)
+        let kinds = try await open.intentKinds(holding: "sync.setState", orOnceEnded: {})
         let collapsed = open.window.inspectorItem.isCollapsed
         await open.close()
 
         // Assert
+        #expect(content == .roomInfo(open.rooms[0]))
         #expect(reading == .settings(RoomSettings(name: "Room 0", topic: "", joinRule: .invite, history: .shared, encrypted: false, guests: .notAllowed)))
         #expect(outcome == .applied)
+        #expect(kinds.contains("sync.setState"))
         #expect(collapsed == false)
     }
 
@@ -379,7 +385,7 @@ struct WindowCommandsTests {
 
         // Act
         open.window.perform(.jumpToFirstUnread)
-        await open.scene.settle { open.scene.milestones.milestones.contains(.navigated(.event(open.account.key, open.rooms[0], first))) }
+        await open.commandsSettled()
         await open.close()
 
         // Assert
@@ -521,6 +527,23 @@ struct OpenWindow {
                 return
             }
         }
+    }
+
+    /// Returns once every task the window's commands started has returned (`ModelTasks.settled()`, the ones they start
+    /// meanwhile included): the commands' outcomes, whichever they were, so a test reads what the window did once
+    /// instead of waiting for the one effect it expects. Only for a test whose commands all end without a further
+    /// stimulus; one that follows a request the scene never answers never settles.
+    func commandsSettled() async {
+        await window.tasks.settled()
+    }
+
+    /// Returns once the window's command work ended: every task its commands started (`commandsSettled()`) and every
+    /// moderation the composer handed it (`moderations`, which runs them in the order they were typed). Only for a
+    /// race with the commit that answers (`recorded(_:until:orOnceEnded:)`): a command that follows a request the scene
+    /// never answers never ends.
+    func commandWorkEnded() async {
+        await commandsSettled()
+        await scene.settle { window.moderations.isIdle }
     }
 
     /// Shows `room` and runs frames until its timeline shows rows.

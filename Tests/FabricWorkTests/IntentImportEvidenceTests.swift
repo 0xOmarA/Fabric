@@ -14,7 +14,7 @@ import Testing
     /// command's tombstone never answers for it.
     @Test func tombstoneShowsTheImportFromItsPassUntilTheNextPassPrunesIt() async throws {
         // Arrange
-        let fixture = try WorkFixture.fresh()
+        let fixture = try await WorkFixture.fresh()
         let inbox = try await fixture.inbox()
         let submitter = InboxCommandSubmitter(
             inbox: inbox, account: fixture.account, role: .app, signals: SilentSignals(), localImports: ImportTrigger())

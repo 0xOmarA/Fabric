@@ -49,6 +49,9 @@ package actor AccountRuntime {
     /// The profile this lease's owner was composed for (PN 1.3.7), compared with the registry's access on every
     /// `accountsChanged`.
     package nonisolated let composedAccess: AccessProfile
+    /// How the owner was composed to post (agent access 2.4); a plan that changes it yields the account with
+    /// `planChanged`.
+    package nonisolated let composedPosting: PostingProfile
     /// The process's environment.
     let environment: RuntimeEnvironment
     /// The composition.
@@ -102,6 +105,7 @@ package actor AccountRuntime {
         account = context.key
         self.context = context
         composedAccess = context.access
+        composedPosting = context.posting
         self.environment = environment
         self.composition = composition
         self.owner = owner
@@ -171,6 +175,13 @@ package actor AccountRuntime {
     /// Asks the importer to run (another process submitted a command).
     package nonisolated func commandsSubmitted() {
         owner.importWakeups.publish(())
+    }
+
+    /// Notified as each pass of the lease's importer ends (`CommandImporter.passEnds`): the lease's own two passes (the
+    /// one `ImportLoop` runs at once and the run loop's first) bring its generation to 2, and each later pass adds one
+    /// (tests; CR-W13-82).
+    package nonisolated var importPassEnds: WakeSignal {
+        owner.importer.passEnds
     }
 
     /// Wakes the drain and the importer (the 5-minute safety pass, backbone 2.5).
@@ -347,7 +358,7 @@ package actor AccountRuntime {
             await notice(.yielding(request.reason))
             await announce(.yielding(request.reason))
             switch request.reason {
-            case .requested, .retired, .accessChanged: _ = await environment.network.control.cancelByteLessSync(of: account)
+            case .requested, .retired, .accessChanged, .planChanged: _ = await environment.network.control.cancelByteLessSync(of: account)
             case .terminating, .fenced, .loggingOut: break
             }
             while !syncEnded, let end = await group.next() {

@@ -5,15 +5,22 @@ internal import FabricStore
 /// changes of commits (DC 5.2, 5.4).
 enum EngineSnapshotReader {
     /// Live rows in start order (`StartOrdering`), dependencies, watches, and the stored state of waited-for
-    /// intents that are not live. The rows are put in start order where they were read, and the live identifiers are
-    /// collected only when a handle waits: a reconcile runs after every batch of commits, and with thousands of live
-    /// intents each extra copy of the rows was a block of hundreds of kilobytes (backbone 9.1).
-    static func read(waitingFor waited: Set<IntentID>, kinds: IntentKindRegistry, in snapshot: borrowing ReadTransaction)
-        throws(StoreFailure) -> EngineSnapshot
-    {
-        var headers = try snapshot.query(IntentHeaderQuery.live, NoBindings())
-        try StartOrdering.apply(to: &headers, kinds: kinds, in: snapshot)
-        let notLive = waited.isEmpty ? waited : waited.subtracting(headers.lazy.map(\.id))
+    /// intents that are not live. `rows` holds the live rows as the store's query returned them (a `LiveRowBuffer`; a
+    /// test wraps one in a collection that counts its reads, writes and swaps); they are put in start order where they
+    /// are and become the snapshot's rows in the same buffer. Being consumed, `rows` admits no implicit copy of the
+    /// buffer value here, but nothing stops an explicit array built from its rows: the census never counts one, and in
+    /// the counted test it shows as extra reads only when it adds a pass, with or without a waiting handle, not when it
+    /// takes the place of a pass this reader already makes (one of the ordering's, or the pass over the identifiers
+    /// when a handle waits); review keeps it out. The live identifiers are read only when a handle waits: a reconcile
+    /// runs after every batch of commits, and with thousands of live intents each extra copy of the rows was a block of
+    /// hundreds of kilobytes (backbone 9.1). The snapshot counts in `census` for as long as it lives
+    /// (`SnapshotHolding`), its rows for as long as their buffer does.
+    static func read<Rows: LiveRowCollection>(
+        _ rows: consuming Rows, waitingFor waited: Set<IntentID>, kinds: IntentKindRegistry,
+        in snapshot: borrowing ReadTransaction, census: ResourceCensus
+    ) throws(StoreFailure) -> EngineSnapshot {
+        try StartOrdering.apply(to: &rows, kinds: kinds, in: snapshot)
+        let notLive = waited.isEmpty ? waited : waited.subtracting(rows.lazy.map(\.id))
         let settled = try notLive.map { id throws(StoreFailure) -> (IntentID, SettledWait) in
             switch try IntentRecords.header(of: id, in: snapshot) {
             case .found(let header):
@@ -26,8 +33,9 @@ enum EngineSnapshotReader {
         let dependencies = try snapshot.query(DependencyAllQuery.all, NoBindings())
         let watches = try snapshot.query(WatchAllQuery.all, NoBindings())
         return EngineSnapshot(
-            headers: headers, dependencies: dependencies, watches: watches,
-            settledWaits: Dictionary(settled, uniquingKeysWith: { first, _ in first }), statementSteps: snapshot.statementSteps)
+            headers: rows.frozen(), dependencies: dependencies, watches: watches,
+            settledWaits: Dictionary(settled, uniquingKeysWith: { first, _ in first }), statementSteps: snapshot.statementSteps,
+            holding: SnapshotHolding(census: census))
     }
 
     /// The intents whose watches the changes can satisfy: same input kind at a covering scope (the account
@@ -64,15 +72,22 @@ enum EngineSnapshotReader {
 /// Puts each kind's live intents in the order the kind ranks them (`IntentKind.startOrder(in:)`, DC 5.2,
 /// CR-W0-12), so a reconcile, which starts due intents in list order until the slots are full, starts the most
 /// urgent first. Each kind's intents keep the places they hold in creation order, so no kind moves ahead of
-/// another; a kind with `.creation` order costs nothing. The rows are reordered in place, through the positions and
-/// ranks of a ranking kind's rows: a reconcile follows every batch of commits, and copying the live rows to reorder
-/// them made a block of hundreds of kilobytes each time (backbone 9.1).
+/// another; a kind with `.creation` order costs nothing. The rows are reordered in place, by swaps along the positions
+/// and ranks of a ranking kind's rows: a reconcile follows every batch of commits, and copying the live rows to reorder
+/// them made a block of hundreds of kilobytes each time (backbone 9.1). The ordering works on any mutable collection of
+/// rows, so a test hands it one that counts its reads, writes and swaps around the production `LiveRowBuffer`: the
+/// ordering reads each row a fixed number of times, writes none and only swaps, so a pass it adds over the rows shows as
+/// extra reads, and a copy of their buffer that one side then changes shows in the census as a second storage. A plain
+/// array of the rows built in place of one of its passes reads each row just as that pass did and is seen by neither
+/// count; review keeps it out.
 enum StartOrdering {
     /// Reorders `headers` (creation order): every ranking kind's intents within their own places, those the ranking
-    /// leaves out first in creation order, then the ranked ones in rank order.
-    static func apply(to headers: inout [IntentHeader], kinds: IntentKindRegistry, in snapshot: borrowing ReadTransaction)
-        throws(StoreFailure)
-    {
+    /// leaves out first in creation order, then the ranked ones in rank order. It reads every row once to list the
+    /// kinds present and, per ranking kind, every row once more to find the kind's places and each of the kind's rows
+    /// once for its rank; then it swaps, one swap fewer than the rows of each cycle of the kind's permutation.
+    static func apply<Rows: MutableCollection & RandomAccessCollection>(
+        to headers: inout Rows, kinds: IntentKindRegistry, in snapshot: borrowing ReadTransaction
+    ) throws(StoreFailure) where Rows.Element == IntentHeader, Rows.Index == Int {
         var present: [IntentKindID] = []
         for header in headers where !present.contains(header.kind) {
             present.append(header.kind)
@@ -89,21 +104,18 @@ enum StartOrdering {
         }
     }
 
-    /// Moves the row at `places[order[i]]` to `places[i]` for every `i`, following each cycle of the permutation so
-    /// that one row at a time is held aside instead of a copy of the kind's rows.
-    private static func permute(_ headers: inout [IntentHeader], at places: [Int], taking order: [Int]) {
+    /// Moves the row at `places[order[i]]` to `places[i]` for every `i` by swapping along each cycle of the
+    /// permutation: each swap puts one row in its final place, so no row is held aside and none is copied.
+    private static func permute<Rows: MutableCollection>(_ headers: inout Rows, at places: [Int], taking order: [Int])
+    where Rows.Element == IntentHeader, Rows.Index == Int {
         var moved = [Bool](repeating: false, count: order.count)
         for start in order.indices where !moved[start] {
-            let held = headers[places[start]]
+            moved[start] = true
             var current = start
-            while true {
-                moved[current] = true
+            while order[current] != start {
                 let source = order[current]
-                guard source != start else {
-                    headers[places[current]] = held
-                    break
-                }
-                headers[places[current]] = headers[places[source]]
+                headers.swapAt(places[current], places[source])
+                moved[source] = true
                 current = source
             }
         }

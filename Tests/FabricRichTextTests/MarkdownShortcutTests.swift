@@ -112,4 +112,21 @@ struct MarkdownShortcutTests {
         #expect(result == .convert(BlockShortcut(marker: 0..<4, block: .numberedItem(try! ListStart(12)))))
     }
 
+    /// Typing 2,000 of one delimiter, about four times the rules' window, converts nothing, and no keystroke hands
+    /// the inline rules more than one window plus the delimiter and the lookahead, so a line of any length costs the
+    /// same per keystroke (C98): a search from the line's start would hand the rules the whole line.
+    @Test(arguments: ["*", "_", "~", "`", ")"]) func typingDelimitersHandsTheRulesAtMostOneWindowPerKeystroke(_ character: String) {
+        // Arrange
+        let typed = String(repeating: character, count: 2_000)
+        var work = TypingWork()
+
+        // Act
+        let document = MarkdownShortcuts.document(typing: typed, settings: .standard, work: &work)
+
+        // Assert
+        #expect(VisibleText.of(document) == typed)
+        #expect(work.ruleRuns == 2_000)
+        #expect(work.largestKeystroke == InlineShortcutRules.window + 3)
+        #expect(work.unitsHanded <= 2_000 * (InlineShortcutRules.window + 3))
+    }
 }

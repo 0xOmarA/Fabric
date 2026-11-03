@@ -10,7 +10,7 @@ package protocol MCPHandler: Sendable {
     func describe(for peer: PeerContext) async -> ServerDescription
     /// One page of the tool listing.
     func listTools(for peer: PeerContext, page: ListPage) async throws(MCPFault) -> ToolListing
-    /// A call; never throws, because every outcome is typed.
+    /// A call; never throws, because every outcome is typed (a protocol fault is `CallOutcome.fault`).
     func callTool(_ call: ToolCall, for peer: PeerContext) async -> CallOutcome
     /// One page of the resource listing.
     func listResources(for peer: PeerContext, page: ListPage) async throws(MCPFault) -> ResourceListing
@@ -330,6 +330,8 @@ package enum CallOutcome: Sendable {
     case complete(ToolResultBody)
     /// The call needs answers: modern sends `InputRequiredResult`; legacy sends `elicitation/create` and calls again.
     case inputRequired(InputRequests, state: SealedToken)
+    /// A protocol fault rather than a result: an unknown tool name is `-32602` (agent access 10.1, 5.9 step 1).
+    case fault(MCPFault)
 }
 
 /// A finished call's result.

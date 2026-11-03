@@ -205,13 +205,17 @@ struct ImportHarness: Sendable {
     }
 
     /// The registry holding one `ImportKeysJob` behind `MergeCountingImportJob`; every drain of the test uses it,
-    /// so the job keeps its import between drains as one owner's job does. The job meters what it holds in `census`.
-    func jobs(interference: ImportInterference = ImportInterference(), census: ResourceCensus = .standalone()) throws -> DeferredJobRegistry {
+    /// so the job keeps its import between drains as one owner's job does. The job reads and merges within `limits`
+    /// and meters what it holds in `census`.
+    func jobs(
+        interference: ImportInterference = ImportInterference(), limits: KeyImportLimits = .standard, census: ResourceCensus = .standalone()
+    ) throws -> DeferredJobRegistry {
         let decryption = DecryptionService(device: own, creator: IntentCreator(kinds: IntentKindRegistry()), sources: .detached)
         var jobs = DeferredJobRegistry()
         try jobs.register(
             MergeCountingImportJob(
-                job: ImportKeysJob(imports: imports, decryption: decryption, census: census), merges: merges, interference: interference))
+                job: ImportKeysJob(imports: imports, decryption: decryption, limits: limits, census: census), merges: merges,
+                interference: interference))
         return jobs
     }
 

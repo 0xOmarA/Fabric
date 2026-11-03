@@ -234,11 +234,11 @@ struct LeaseFocusCompositionTests {
         #expect(sent.isEmpty)
     }
 
-    /// Settles the scene with the app's acquisition, blocked on the lock the other holder keeps, counted as rest (the
-    /// only acquisition while the holder keeps it), so the scene passes its clock's deadlines (the app's escalation of
-    /// its yield request) and runs frames until `done` holds, or fails at rest.
+    /// Settles the scene while the app's acquisition is blocked on the lock the other holder keeps (a wait only the test
+    /// ends, so the scene rests), passing its clock's deadlines (the app's escalation of its yield request) and running
+    /// frames until `done` holds.
     static func passDeadlines(of open: OpenWindow, sourceLocation: SourceLocation = #_sourceLocation, until done: () -> Bool) async {
-        await open.scene.settle(restingOn: [AppScene.storeLock], sourceLocation: sourceLocation, until: done)
+        await open.scene.settle(until: done, sourceLocation: sourceLocation)
     }
 
     /// Runs `demand` as a tracked task of the scene's clock and settles as `passDeadlines` does until it answered; its

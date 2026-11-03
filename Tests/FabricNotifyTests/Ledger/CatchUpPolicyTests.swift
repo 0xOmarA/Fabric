@@ -28,9 +28,7 @@ struct CatchUpPolicyTests {
         var generator = SeededGenerator(seed: seed)
         let fixture = try await LedgerFixture.make()
         let scenario = EpisodeScenario(seed: seed, generator: &generator)
-        for room in scenario.rooms {
-            try await fixture.createRoom(room.id, members: room.direct ? [Self.alice] : [Self.alice, Self.bob])
-        }
+        try await fixture.createRooms(scenario.rooms.map { RoomMembers(room: $0.id, members: $0.direct ? [Self.alice] : [Self.alice, Self.bob]) })
 
         // Act
         try await scenario.apply(to: fixture, generator: &generator)
@@ -240,9 +238,8 @@ struct EpisodeScenario {
         for room in rooms where room.limited {
             let pages = Array(room.hidden.randomChunks(using: &generator, maximum: 3).reversed())
             for (index, page) in pages.enumerated() {
-                let nid = try await fixture.roomNid(room.id)
-                let working = try await fixture.read { snapshot throws(StoreFailure) in try LedgerInspection.gapWork(in: snapshot) }.contains { $0.room == nid }
-                guard working, let gap = try await fixture.gaps(room.id).first else {
+                let view = try await fixture.inspect(room.id, events: [], presented: .rowsOnly)
+                guard !view.gapWork(of: room.id).isEmpty, let gap = view.gaps[room.id]?.first else {
                     break
                 }
                 try await fixture.page(room.id, gap: gap, page, closing: index == pages.count - 1, origin: LedgerOrigins.gapFill)
@@ -252,14 +249,15 @@ struct EpisodeScenario {
 
     /// The individual grants of ranking the whole response's catch-up candidates at once.
     func wholeResponseRanking(_ fixture: LedgerFixture, liveSounded: Bool) async throws -> Set<EventId> {
+        let view = try await fixture.inspect(rooms.map(\.id), events: rooms.flatMap { $0.events.map(\.id) }, presented: .rowsOnly)
         var candidates: [CatchUpCandidate] = []
         var byKey: [Int64: EventId] = [:]
         for room in rooms {
-            guard let nid = try await fixture.roomNid(room.id) else {
+            guard let nid = view.rooms[room.id] else {
                 continue
             }
             for event in room.events where !tooOld.contains(event.id) && !live.contains(event.id) {
-                guard let eventNid = try await fixture.eventNid(event.id), let key = try await fixture.itemKey(event.id) else {
+                guard let eventNid = view.nids[event.id], let key = view.keys[event.id] else {
                     continue
                 }
                 byKey[eventNid.value] = event.id
@@ -301,7 +299,8 @@ struct LedgerSnapshot {
 
     /// Reads the ledger after a step of `scenario`.
     static func read(_ fixture: LedgerFixture, scenario: EpisodeScenario) async throws -> LedgerSnapshot {
-        let presented = try await fixture.presented()
+        let view = try await fixture.inspect(scenario.rooms.map(\.id), events: scenario.rooms.flatMap { ($0.events + $0.hidden).map(\.id) })
+        let presented = view.presented
         var soundByEvent: [Int64: NotificationSound] = [:]
         for row in presented {
             if case .event(_, let event)? = try? row.row.identifier.parts.subject, let request = row.request {
@@ -318,9 +317,9 @@ struct LedgerSnapshot {
         var undecided = 0
         var responseIndividuals = Set<EventId>()
         for room in scenario.rooms {
-            let candidates = try await fixture.candidates(room.id)
+            let candidates = view.candidates[room.id] ?? []
             for event in room.events + room.hidden {
-                guard let nid = try await fixture.eventNid(event.id), let candidate = candidates.first(where: { $0.event == nid }) else {
+                guard let nid = view.nids[event.id], let candidate = candidates.first(where: { $0.event == nid }) else {
                     continue
                 }
                 let individual = candidate.state == .shown(.individual) || candidate.state == .placeholderShown
@@ -351,7 +350,7 @@ struct LedgerSnapshot {
                 }
             }
         }
-        let episodes = try await fixture.read { snapshot throws(StoreFailure) in try LedgerInspection.episodes(in: snapshot) }.count
+        let episodes = view.episodes.count
         return LedgerSnapshot(
             individualByRoom: byRoom, individualTotal: total, gapIndividualsNotHighlight: gapNotHighlight, notifiedTooOld: notifiedTooOld,
             catchUpSounds: catchUpSounds, liveSounded: liveSounded, pending: pending, undecided: undecided, responseIndividuals: responseIndividuals,

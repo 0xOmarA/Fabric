@@ -16,7 +16,11 @@ internal import Foundation
 /// | `respond` | `identifier`, `category`, `action`, `text`, `activation` | a notification response, through the router |
 /// | `attention` | `window`, `session`, `lastInputMilliseconds`, `timeline` | publishes attention facts (instants are offsets from now) |
 /// | `idle` | `seconds`, `growWithClock` | the system-wide input idle time |
-/// | `advanceClock` | `milliseconds`, `asleep` | a jump of the host's clocks (awake time, or machine sleep) |
+/// | `advanceClock` | `milliseconds`, `asleep` | moves the manual clocks (awake time, or machine sleep) and answers once the host is quiescent, with the clock reading (`HostQuiescence.reading`) |
+/// | `clock` | | the clock reading, without moving anything |
+/// | `settle` | `untilExchanges` | answers once the host is quiescent (with exactly `untilExchanges` exchanges on the wire), with the clock reading |
+/// | `signal` | `signal`, `account` | delivers a signal another host posted (`--signals relay`) |
+/// | `census` | | the host's resource census: every count by measure, and every meter's peak |
 /// | `reconciler` | `account` | whether the owner's reconciler has nothing to do until a new trigger, and when its timed pass falls (owner) |
 /// | `sleep`, `wake`, `displaysAsleep`, `displaysAwake`, `lock`, `unlock`, `path` | | an operating-system event |
 /// | `setAuthorization` | `value` | the shared permission |
@@ -31,7 +35,8 @@ internal import Foundation
 /// | `quit` | | yields every account and exits once every lease ended |
 /// | `start` | | starts a runtime held by `--runtime held` |
 /// | `logout` | `account` | the user confirms "Sign out": the account enters the logout journal |
-/// | `notificationSettings` | `account` and `deviceDelivery`, or `backgroundDelivery` | "Notifications on this Mac" (owner), or background delivery (app) |
+/// | `notificationSettings` | `account` and `deviceDelivery`, or `backgroundDelivery`, or `agentAccess` | "Notifications on this Mac" (owner), or background delivery or agent access (app) |
+/// | `setAccessDemand` | `accounts` | test-only: the accounts agent work demands, which an agent host serving on demand owns (agent access 2.4, 17.3) |
 /// | `presenterFailure` | `adds` | this host's notification center fails every later add (`unavailable`, `refused`) or none |
 /// | `identity` | `account`, `operation`, `password` | an identity operation of EI 1.28, answered when it ended (owner) |
 /// | `repair` | `account`, `room` | the user's "Repair room" (DC's `sync.repairRoom` command) |
@@ -39,7 +44,8 @@ internal import Foundation
 /// | `prune` | `account`, `retainedDecisions`, `retainedCommits` | runs `notify.prune` at lowered retention until drained (owner) |
 ///
 /// Lines marked "owner" write the account's store and need this host to own the account, as the app does while it
-/// runs; the others work in any host.
+/// runs; the others work in any host. `advanceClock`, `clock` and `settle` need `--clock manual`, `signal` needs
+/// `--signals relay`. Every answer states the coordinator's exchanges on the wire as `exchangesInFlight`.
 struct HostController: Sendable {
     /// The environment.
     let environment: HostEnvironment
@@ -53,6 +59,10 @@ struct HostController: Sendable {
     let quit: @Sendable () async -> Void
     /// Starts a held runtime.
     let start: @Sendable () -> Void
+    /// The accounts `setAccessDemand` names, which an agent host's standing owns on demand (agent access 17.3).
+    let demand: HostDemand
+    /// The agent host's standing, whose last plan the `servingPlan` probe reads; absent in an app host.
+    let standing: HostStanding?
 
     /// Handles one line: parses it, carries it out, writes its answer.
     func handle(line: String) async {
@@ -60,13 +70,14 @@ struct HostController: Sendable {
         do {
             request = try ControlRequest.parse(line)
         } catch {
-            output.failure(error.id, error.failure)
+            output.failure(error.id, error.failure, exchangesInFlight: environment.exchanges.current)
             return
         }
         do {
-            output.answer(request.id, try await carryOut(request))
+            let result = try await carryOut(request)
+            output.answer(request.id, result, exchangesInFlight: environment.exchanges.current)
         } catch {
-            output.failure(request.id, error)
+            output.failure(request.id, error, exchangesInFlight: environment.exchanges.current)
         }
     }
 
@@ -82,7 +93,11 @@ struct HostController: Sendable {
         case "respond": return try await respond(arguments)
         case "attention": return try await attention(arguments)
         case "idle": return try idle(arguments)
-        case "advanceClock": return try advanceClock(arguments)
+        case "advanceClock": return try await advanceClock(arguments)
+        case "clock": return try clock()
+        case "settle": return try await settle(arguments)
+        case "signal": return try signal(arguments)
+        case "census": return census()
         case "reconciler": return try await reconciler(arguments)
         case "sleep": return deliver(.willSleep)
         case "wake": return deliver(.didWake)
@@ -133,6 +148,7 @@ struct HostController: Sendable {
         case "exportKeys": return try await exportKeys(arguments)
         case "importKeys": return try await importKeys(arguments)
         case "logCanary": return try logCanary(arguments)
+        case "setAccessDemand": return try setAccessDemand(arguments)
         default: throw .unknownCommand(request.command)
         }
     }

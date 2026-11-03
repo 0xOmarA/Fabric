@@ -433,6 +433,28 @@ CREATE TABLE accepted_invite_token (     -- a room's accepted third-party invita
   PRIMARY KEY (room_nid, token)
 ) STRICT, WITHOUT ROWID;  -- never deleted while the room is kept; the forgotten room's deletion drops its rows (16)
 
+CREATE TABLE access_arrival (           -- agent access's arrival journal (AA 8.2, CR-W12-53 (1), CR-W12-93; sync v8)
+  seq           INTEGER PRIMARY KEY,      -- one sequence for every source, monotonic within an epoch
+  source        INTEGER NOT NULL,         -- ArrivalSource: room_event, own_membership, settle, gap, to_device, account_data
+  type          TEXT    NOT NULL,         -- the event, account-data or to-device type ('' for a gap)
+  room_nid      INTEGER,                  -- absent for to-device and global account data
+  event_nid     INTEGER,                  -- absent for an invitation from stripped state, a gap, to-device, account data
+  sender_nid    INTEGER,
+  state_key     TEXT,
+  ref_nid       INTEGER,                  -- to-device: the record its content went to (written by the kind that adds it)
+  settles_seq   INTEGER,                  -- present iff source = settle
+  flags         INTEGER NOT NULL,         -- ArrivalFlag bits: mentions_me, from_me, direct, first_contact, decryption_pending, highlight_pending, encrypted
+  arrived_ms    INTEGER NOT NULL,         -- the homeserver's time as known (the 14-day bound)
+  commit_seq    INTEGER NOT NULL,
+  CHECK ((source = 3) = (settles_seq IS NOT NULL))
+) STRICT;  -- written only while the account has a grant; at most 20,000 rows or 14 days, pruned at every 512th sequence;
+           -- an evicted event's rows go in compaction's chunk (16)
+CREATE INDEX access_arrival_event ON access_arrival (event_nid) WHERE event_nid IS NOT NULL;
+CREATE INDEX access_arrival_pending ON access_arrival (seq) WHERE (flags & 32) != 0;  -- the settled watermark
+CREATE TABLE access_arrival_epoch (     -- one row while the journal is written: 16 random bytes and the oldest sequence kept
+  id INTEGER PRIMARY KEY CHECK (id = 1), epoch BLOB NOT NULL, oldest_seq INTEGER NOT NULL
+) STRICT;
+
 CREATE TABLE room_state (
   room_nid        INTEGER NOT NULL,
   type            TEXT    NOT NULL,
@@ -1070,6 +1092,7 @@ registry.run(stages: [.crossRoom, .deferredMarks])  // ledger (PN), list order, 
 | `RoomListOrder` | crossRoom | summary, unreadCounts, membership, accountData | roomListOrder | `room_list_entry`, `room_user_tag` | Section 10.5. `accountData` at a room carries a change of the ignore list or of the invite permission to an invite whose summary it leaves unchanged; `membership` at a room carries a change of its hold (`held_room`). |
 | `SpaceGraph` | crossRoom | roomState, accountData, summary | spaceGraph | `space_edge`, `space_closure` | Section 9.6. |
 | `SearchIndex` | deferredMarks | timeline, decryption, relations, redactions, summary, membership | searchCoverage | `search_doc`, `search_fts`, `search_pending`, `search_coverage`, room and people FTS | Section 14.4. |
+| `ArrivalProjection` | deferredMarks | accountData, timeline | arrivalJournal | `access_arrival`, `access_arrival_epoch` | AA 8.2: an `account_data` row for each document the commit wrote, and, while the account has no grant, the journal and its epoch deleted. The room events, gaps, settle rows and late highlight decisions are written by PN's ledger pass with its own eligibility (PN 1.7.3), the to-device rows by EI's ingest (CR-W12-93). Not recomputed from primary data: `rebuild` writes nothing. |
 
 Account-scope changes:
 
@@ -3247,6 +3270,7 @@ send never delays a receipt. The agent never originates receipts on its own
 | (internal) verify the own membership after a mismatch | `sync.verifyOwnMembership` (9.1; idempotency key `ownMembership:<room>`) | `.independent` | `mustSucceed` | local (the definitive own membership, while the stored one is still the one the mismatch saw) |
 | (internal) carry settings to an upgraded room | `sync.migrateRoomSettings` (9.8) | `.independent` | `userVisible` | creates shared-document edits (13); a guest's copies its held direct flags instead (9.10) |
 | (internal) notification gap fill | `sync.notificationGapFill` (7.4) | `.independent` | `mustSucceed` | local |
+| fill older history at a stored gap (agent access 6.4: `read_messages` going older submits it through `QueryContext.local`, once per gap; command `sync.fillHistory` `{room, before: GapID, limit: 1...100}`, registered `.localOnly`, every value `read`, CR-W12-53 (2)) | `sync.fillHistory`: one step that hands the gap to the owner's `PaginationController` as a `visibleGap` demand of the command's limit (`PaginationPurpose.visibleGap`, so its pages follow 7.4's rules and the ledger's placement rule as a scroll's do; a fill of a post-horizon gap places its events once, AA 8.2); the controller is the lease's own, built in the owner assembly over the lease's page exchange (`HistoryFills`), so whichever process owns fills; a gap that is gone or not the command's room's, and an `unavailable` one, end it successfully with nothing sent; a fill that gives up is handed back (`failing` = `handledByOwner`), never kept failed for a Retry nobody sees (CR-W12-93) | `.independent` | `userVisible` | local (the commits) |
 | report, alias, directory visibility, upgrade room | `sync.roomAdmin` | `.independent` | `userVisible` | `response` |
 | invite by email address or phone number (EI 1.37 `AddressInvitations`: each address looked up first at the identity server) | a bound address: `sync.membership` invite of its Matrix user; an unbound email address: `sync.roomAdmin` `inviteByThirdParty(room, ThirdPartyInvitee)`, whose payload holds the identity server URL, medium and address and whose `invite_3pid` gets `id_server` and `id_access_token` from the identity session when the request is made (a refusal ends it before any request with `IdentityRefusal`'s code); in a new room, `sync.createRoom` with `CreateRoomCommand.thirdParty`, its `invite_3pid` built the same way and never stored (CR-W12-84) | as the kinds named | `userVisible` | `response` |
 | remove a pusher (Settings › Notifications, `pusher.yaml` `"kind": null`) | `sync.removePusher` (`RemovePusherCommand(PusherIdentity)`: the app ID and the opaque `PusherKey` the list gave): one `POST /pushers/set` `{"app_id", "pushkey", "kind": null}`, idempotent, `M_NOT_FOUND` is already done (CR-W12-85) | `.independent` | `userVisible` | `response` |
@@ -4045,7 +4069,7 @@ mechanism is backbone-wide and DC's part is named.
 | Sync: limited sync clears timeline | 7.3 never deletes; one gap. | `limitedSyncKeepsAnchorEchoesAndAddsOneGap` [T N P] |
 | Sync: summaries drift | 10.1. | `previewFollowsEditRedactAndOfflineSend` [T N P] |
 | Sync: retry storms | 6.3 guard, item isolation. | `immediateEmptyResponsesAreRateLimited` [P], `invalidMxidInDeviceListsIgnored` [P] |
-| Sync: body order | 6.4, backbone 2.1 (two-pass reader). | `roomsBeforeHeadBodyAppliesHeadFirst` [P: rooms precede `to_device` and `account_data`; a push rule muting a room and the keys of the batch's encrypted events apply first], `streamReaderYieldsRoomsWithinFixedMemory` |
+| Sync: body order | 6.4, backbone 2.1 (two-pass reader). | `roomsBeforeHeadBodyAppliesHeadFirst` [P: rooms precede `to_device` and `account_data`; a push rule muting a room and the keys of the batch's encrypted events apply first], `streamReaderReadsAtMostOneChunkPerRoom` |
 | Sync: inline re-decryption | backbone 2.3. | `fourHundredForwardedKeysDecryptAtMostTwoHundredInline` [T N V] (with EI) |
 | Sync: membership lifecycle leftovers | 9.1 epochs, section precedence. | `kickAndReinviteWhileOfflineShowsInvite` [T N], `declineReinviteAcceptPaginates` [T N] |
 | Sync: initial or catch-up never completes | Computed-request first-byte deadlines, idle deadlines, byte liveness, chunks, bounded segments. | `throttled5MBInitialSyncCompletes` [T P], `three504ThenSuccessCommitsOnce` [T P], `slowFirstByteSkeletonCompletes` [T P: first byte after 90 s], BB-A22, BB-A24 |

@@ -13,13 +13,19 @@ internal import Foundation
 /// the crash-safe files opened (`agent.sqlite`, and `ui.sqlite` in the app), and with `--runtime held` the runtime
 /// starts only at the `start` line; a quit releases the hold too, so a held host that is asked to quit (or loses its
 /// lifeline) runs its already-quitting runtime to its immediate end and exits. An agent host's runtime starts only
-/// while background delivery is wanted, and the host quits when the preference is switched off while it runs
-/// (`HostStanding`); a quit during that dormancy exits without running the runtime. An agent host stops as the agent
+/// while its standing serves (background delivery wanted, or agent access on), under the plan of `ServingStanding`,
+/// and the host quits when a plan says stop while it runs (`HostStanding`); a quit during that dormancy exits without
+/// running the runtime. An agent host stops as the agent
 /// role does on launchd's `SIGTERM` (PN 1.2.4, backbone 3.3): on `SIGTERM` or a switch-off it quits and ends at most
-/// `agentStopBound` later even when a lease has not ended by then (an account standing by on `app.lock` waits in a
-/// lock call that only the app's quit ends), with the `exited` event's `bounded: true`. An app host is activated once
+/// `agentStopBound` later on the host's continuous clock (on a manual clock, once a test advances it that far) even
+/// when a lease has not ended by then (an account standing by on `app.lock` waits in a
+/// lock call that only the app's quit ends), with the `exited` event's `bounded: true`. Responses and receipts reach the
+/// accounts through the host's `ProcessAccess` (agent access 2.6), the object the agent role builds: idle over a runtime
+/// that is never run until the host's runtime starts, then switched to it. An app host is activated once
 /// its runtime starts, as the UI role is when it launches (PN 1.8.1: the permission is read, and asked for while
-/// `notDetermined`).
+/// `notDetermined`). Every task of the host but the control reader and the `SIGTERM` wait is a tracked task of the
+/// host's activity (backbone 3.7), so on a manual clock the host's quiescence covers the runtime, the reporter, the
+/// receipt gate, the standing and the relay.
 enum HostProcess {
     /// How long an agent host's launchd-style stop may take before the process ends (backbone 3.3: at most 5 s).
     static let agentStopBound = Duration.seconds(5)
@@ -31,7 +37,7 @@ enum HostProcess {
         let runtime: ProcessRuntime
         do throws(HostStartFailure) {
             environment = try await HostEnvironment.build(options, output: output)
-            roleLock = try await takeRoleLock(options.role, paths: options.paths)
+            roleLock = try await takeRoleLock(options.role, paths: options.paths, time: environment.time)
             do {
                 runtime = try ProcessRuntime(environment: environment.runtime, agentStatus: environment.agentStatus, logouts: environment.logouts)
             } catch {
@@ -43,8 +49,17 @@ enum HostProcess {
             return EX_SOFTWARE
         }
         let relay = relay(of: options, environment: environment, output: output)
+        let spare: ProcessRuntime
+        do {
+            spare = try ProcessRuntime(environment: environment.runtime, agentStatus: environment.agentStatus, logouts: environment.logouts)
+        } catch {
+            roleLock.release()
+            output.event("failed", JSONObject(members: [JSONObject.Member(key: "reason", value: .string(String(describing: HostStartFailure.composition(error))))]))
+            return EX_SOFTWARE
+        }
+        let access = ProcessAccess(initial: spare)
         let surface = await HostSurface(
-            routing: routing(of: options, relay: relay, output: output), accounts: runtime.accounts, role: options.role, idle: environment.idle,
+            routing: routing(of: options, relay: relay, output: output), accounts: access, role: options.role, idle: environment.idle,
             time: environment.time.source, output: output)
         let started = WakeSignal()
         let quitRequested = WakeSignal()
@@ -61,9 +76,11 @@ enum HostProcess {
             }
             await quit()
         }
-        let standing = standing(of: options, environment: environment, output: output)
+        let demand = HostDemand()
+        let standing = standing(of: options, environment: environment, demand: demand, output: output)
         let controller = HostController(
-            environment: environment, runtime: runtime, output: output, surface: surface, quit: quit, start: { started.notify() })
+            environment: environment, runtime: runtime, output: output, surface: surface, quit: quit, start: { started.notify() }, demand: demand,
+            standing: standing)
         let reporter = await HostReporter.open(coordinator: runtime.coordinator, board: environment.runtime.board, output: output)
         output.event(
             "ready",
@@ -73,99 +90,111 @@ enum HostProcess {
                 JSONObject.Member(key: "agentStatus", value: .string(environment.agentStatusOpening.name)),
                 JSONObject.Member(key: "uiState", value: .string(environment.uiState?.opening.name ?? "none")),
             ]))
-        await withTaskGroup(of: HostTask.self) { group in
-            group.addTask {
-                if case .held = options.start {
-                    await started.wait(since: 0)
-                }
-                if let standing, case .quitting = await standing.waitUntilWanted(quit: quitRequested) {
-                    return .runtime
-                }
-                running.notify()
-                await runtime.run()
-                return .runtime
-            }
-            if let standing {
-                let signals = environment.signals.incoming()
-                group.addTask {
-                    await running.wait(since: 0)
-                    if case .switchedOff = await standing.watchWhileRunning(signals) {
-                        await stop()
-                    }
-                    return .helper
-                }
-                group.addTask {
-                    await stopRequested.wait(since: 0)
-                    do {
-                        try await Task.sleep(for: agentStopBound)
-                    } catch {
-                        return .helper
-                    }
-                    environment.events.finish()
-                    roleLock.release()
-                    output.event("exited", JSONObject(members: [JSONObject.Member(key: "bounded", value: true)]))
-                    exit(EXIT_SUCCESS)
-                }
-            }
-            if case .app = options.role {
-                group.addTask {
-                    await running.wait(since: 0)
-                    await runtime.activated()
-                    return .helper
-                }
-            }
-            group.addTask {
-                await reporter.run()
-                return .helper
-            }
-            group.addTask {
+        let time = environment.time.source
+        let ending = HostExit(environment: environment, roleLock: roleLock, output: output)
+        /* The control lines and SIGTERM are the outside world, read in untracked tasks as a test drives a manual clock
+           from one: a line's handler may advance the clocks or await quiescence, which a tracked task cannot. Everything
+           else is a tracked task of the host's activity, so on a manual clock `advanceClock` and `settle` see it reach
+           its next wait (backbone 3.7). */
+        await withTrackedTaskGroup(in: .untracked, of: Void.self) { outside in
+            outside.addTask("host.control") {
                 await readControl(controller, census: environment.runtime.resources)
                 await quit()
-                return .helper
             }
-            group.addTask {
+            outside.addTask("host.termination") {
                 await terminationRequested()
                 await stop()
-                return .helper
             }
-            group.addTask {
-                await surface.runReceipts()
-                return .helper
-            }
-            if let relay {
-                group.addTask {
-                    await relay.run()
-                    return .helper
+            outside.addTask("host.tasks") {
+                await withTrackedTaskGroup(in: time.activity, of: HostTask.self) { group in
+                    group.addTask("host.runtime") {
+                        if case .held = options.start {
+                            await started.wait(since: 0)
+                        }
+                        if let standing {
+                            switch await standing.waitUntilServing(quit: quitRequested) {
+                            case .quitting: return .runtime
+                            case .started(let plan): await runtime.apply(plan)
+                            }
+                        }
+                        await access.switchTo(ProcessAccess.Episode(runtime: runtime))
+                        running.notify()
+                        await runtime.run()
+                        await access.episodeEnded()
+                        return .runtime
+                    }
+                    if let standing {
+                        let signals = environment.signals.incoming()
+                        group.addTask("host.standing") {
+                            await running.wait(since: 0)
+                            if case .switchedOff = await standing.followWhileRunning(signals, runtime: runtime) {
+                                await stop()
+                            }
+                            return .helper
+                        }
+                        group.addTask("host.stopBound") {
+                            await stopRequested.wait(since: 0)
+                            do throws(CancellationError) {
+                                try await OpenedClock.continuous(of: time).sleep(for: agentStopBound)
+                            } catch {
+                                return .helper
+                            }
+                            ending.now(bounded: true)
+                        }
+                    }
+                    if case .app = options.role {
+                        group.addTask("host.activation") {
+                            await running.wait(since: 0)
+                            await runtime.activated()
+                            return .helper
+                        }
+                    }
+                    group.addTask("host.reporter") {
+                        await reporter.run()
+                        return .helper
+                    }
+                    group.addTask("host.receipts") {
+                        await surface.runReceipts()
+                        return .helper
+                    }
+                    if let relay {
+                        group.addTask("host.activationRelay") {
+                            await relay.run()
+                            return .helper
+                        }
+                    }
+                    while let finished = await group.next() {
+                        if case .runtime = finished {
+                            break
+                        }
+                    }
+                    /* The control reader may sit in a blocking read of standard input that cancellation cannot
+                       interrupt, so the process ends here rather than waiting for the groups to drain. */
+                    ending.now(bounded: false)
                 }
             }
-            while let finished = await group.next() {
-                if case .runtime = finished {
-                    break
-                }
-            }
-            environment.events.finish()
-            roleLock.release()
-            output.event("exited")
-            /* The control reader may sit in a blocking read of standard input that cancellation cannot interrupt, so
-               the process ends here rather than waiting for the group to drain. */
-            exit(EXIT_SUCCESS)
         }
         return EXIT_SUCCESS
     }
 
-    /// The background-delivery standing of an agent host (PN 1.2.4); an app host runs whatever the preference says.
-    private static func standing(of options: HostOptions, environment: HostEnvironment, output: HostOutput) -> HostStanding? {
+    /// The standing of an agent host (PN 1.2.4, agent access 2.3); an app host runs whatever the preferences say.
+    private static func standing(of options: HostOptions, environment: HostEnvironment, demand: HostDemand, output: HostOutput) -> HostStanding? {
         switch options.role {
         case .app: nil
-        case .agent: HostStanding(preferences: environment.preferences, platform: environment.platformSignals, output: output)
+        case .agent:
+            HostStanding(
+                preferences: environment.preferences, registry: environment.registry, platform: environment.platformSignals, demand: demand,
+                time: environment.time.source, output: output)
         }
     }
 
-    /// Takes the role's lock: `app.lock` for the app (another app host is refused), `agent.lock` for the agent.
-    private static func takeRoleLock(_ role: HostRole, paths: FabricPaths) async throws(HostStartFailure) -> HeldRoleLock {
+    /// Takes the role's lock: `app.lock` for the app (another app host is refused once its retries on the host's clocks
+    /// `time` are spent, `HostTime.appLockRetry`: at once on a manual clock, whose retries no control line could move
+    /// yet), `agent.lock` for the agent.
+    static func takeRoleLock(_ role: HostRole, paths: FabricPaths, time: HostTime) async throws(HostStartFailure) -> HeldRoleLock {
         let attempt =
             switch role {
-            case .app: await RoleLock.acquireApp(paths, retryFor: .seconds(5))
+            case .app: await RoleLock.acquireApp(paths, retryFor: time.appLockRetry, time: time.source)
             case .agent: await RoleLock.acquireAgent(paths)
             }
         switch attempt {
@@ -181,7 +210,8 @@ enum HostProcess {
             return nil
         }
         return ActivationRelay(
-            store: environment.agentStore, signals: environment.signals, launcher: HostLauncher(output: output), awake: environment.time.suspending)
+            store: environment.agentStore, signals: environment.signals, launcher: HostLauncher(output: output),
+            awake: environment.time.source.suspending)
     }
 
     /// The router's routing: navigation in process, or the relay.
@@ -209,21 +239,42 @@ enum HostProcess {
         }
     }
 
-    /// Returns when the process receives `SIGTERM`.
+    /// Returns when the process receives `SIGTERM`: an external wait, which the signal source's handler ends.
     private static func terminationRequested() async {
-        let (requests, continuation) = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
         signal(SIGTERM, SIG_IGN)
         let source = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .global())
-        source.setEventHandler { continuation.yield() }
-        source.resume()
-        for await _ in requests {
-            break
+        await ExternalWait.wait(on: "host.sigterm") { (resumer: TrackedResumer<Void, Never>) in
+            source.setEventHandler { _ = resumer.resume(returning: ()) }
+            source.resume()
         }
         source.cancel()
     }
 }
 
-/// How a child of the host's task group ended.
+/// How the host process ends once its runtime has ended or its stop bound has passed: the system events finish, the
+/// role's lock is released, the `exited` event is written and the process exits.
+private struct HostExit: Sendable {
+    /// The environment whose system events finish.
+    let environment: HostEnvironment
+    /// The role's lock.
+    let roleLock: HeldRoleLock
+    /// Where the `exited` event goes.
+    let output: HostOutput
+
+    /// Ends the process; `bounded` when the agent's stop bound ended it before every lease had ended.
+    func now(bounded: Bool) -> Never {
+        environment.events.finish()
+        roleLock.release()
+        if bounded {
+            output.event("exited", JSONObject(members: [JSONObject.Member(key: "bounded", value: true)]))
+        } else {
+            output.event("exited")
+        }
+        exit(EXIT_SUCCESS)
+    }
+}
+
+/// How a child of the host's tracked task group ended.
 private enum HostTask: Sendable {
     /// The runtime: every lease ended after a quit.
     case runtime

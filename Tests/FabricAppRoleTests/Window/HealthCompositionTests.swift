@@ -188,7 +188,7 @@ struct HealthCompositionTests {
 
         // Act
         actions.perform(.reauthenticate)
-        await open.scene.settle { open.window.form != nil || !open.scene.prompts.informations.isEmpty }
+        await open.commandsSettled()
         let kind = open.window.form?.kind
         let informations = open.scene.prompts.informations
         await open.close()

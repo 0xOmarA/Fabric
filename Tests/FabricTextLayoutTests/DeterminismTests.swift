@@ -34,6 +34,29 @@ struct DeterminismTests {
         #expect(serial.allSatisfy { $0.height > 0 && $0.lineCount > 0 })
     }
 
+    /// A body over a thousand lines long measures in a batch exactly as its prepared text does: the property the
+    /// layout corpus's 64 KiB bodies leave to this test, so each of them is laid out once. Few spans keep its two
+    /// layouts a fraction of a corpus body's work, which grows with the pieces of line its thousand spans cover.
+    @Test func batchMeasurementOfABodyOverAThousandLinesEqualsItsPreparedText() async throws {
+        // Arrange
+        let words = String(repeating: "word ", count: 60)
+        let paragraphs = (0..<200).map { paragraph in
+            paragraph.isMultiple(of: 20)
+                ? "<p>\(words)<a href=\"https://x.org/\(paragraph)\">link</a> <span data-mx-spoiler>hidden</span> <code>code</code></p>"
+                : "<p>\(words)</p>"
+        }
+        let request = try LayoutFixtures.request(html: paragraphs.joined(), width: 320)
+
+        // Act
+        let batch = await TextLayoutEngine.measure([request])
+        let prepared = TextLayoutEngine.preparedText(for: request)
+
+        // Assert
+        #expect(batch == [prepared.measurement])
+        #expect(prepared.lines.count > 1_000)
+        #expect(prepared.interactiveRegions.count == 20)
+    }
+
     /// A batch larger than the processor count is split into chunks and reassembled in request order: the i-th
     /// measurement belongs to the i-th request.
     @Test func parallelBatchKeepsRequestOrder() async throws {

@@ -26,7 +26,7 @@ final class HostSurface {
 
     /// The surface of a host with `routing`, whose attention facts drive a receipt gate when it is an app, judged on the
     /// host's continuous clock (the clock of its commit contexts and attention facts, CR-W6-4).
-    init(routing: ResponseRouting, accounts: ProcessAccounts, role: HostRole, idle: HostInputIdle, time: TimeSource, output: HostOutput) {
+    init(routing: ResponseRouting, accounts: ProcessAccess, role: HostRole, idle: HostInputIdle, time: TimeSource, output: HostOutput) {
         router = NotificationResponseRouter(routing: routing, resolver: StoreDestinationResolver(readers: accounts), submitters: accounts)
         let publications = GatePublications()
         self.publications = publications
@@ -107,7 +107,7 @@ struct HostLauncher: FreshInstanceLauncher {
 /// ```
 struct HostReceipts: ReceiptSink {
     /// Each account's inbox and readers.
-    let accounts: ProcessAccounts
+    let accounts: ProcessAccess
     /// Where events go.
     let output: HostOutput
     /// The publications of facts so far.

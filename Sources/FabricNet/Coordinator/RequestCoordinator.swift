@@ -88,6 +88,10 @@ package actor RequestCoordinator {
         epochUpdates.subscribe()
     }
 
+    /// The source every caller of an exchange on the wire waits on (`ExternalWait`, backbone 3.7): a test host's `settle`
+    /// lets the host settle while its requests wait at the server, and not while any other external wait runs.
+    package static let exchangeWaitSource = Exchange.waitSource
+
     /// The number of exchanges on the wire, for tests and the idle budget (ES 1.3.9).
     package nonisolated var exchangesInFlight: Int {
         inFlight.all.count

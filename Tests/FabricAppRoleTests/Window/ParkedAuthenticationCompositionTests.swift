@@ -517,7 +517,10 @@ struct ParkedAuthenticationCompositionTests {
             .get, devicesPath, status: 200, body: SettingsCompositionTests.devices(["APPROLEDEV"]), onceStarted: .post, deleteDevicesPath)
         open.window.openSettings(.accounts)
         let sessions = open.session.settings.sessions
-        await open.scene.settle { if case .listed = sessions.state.listing { true } else { false } }
+        await open.scene.settle { sessions.state.listing != .loading }
+        guard case .listed = sessions.state.listing else {
+            throw ParkedAuthenticationSceneError.notListed(sessions.state.listing)
+        }
         return sessions
     }
 
@@ -555,4 +558,6 @@ struct ParkedAuthenticationCompositionTests {
 enum ParkedAuthenticationSceneError: Error {
     /// The scene's windows are on screen, so nothing records what they would open.
     case onScreen
+    /// The sessions pane's first list ended so instead of listing the sessions.
+    case notListed(SessionsListing)
 }

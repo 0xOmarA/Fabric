@@ -14,10 +14,13 @@ extension IntentEngine {
         statistics.reconciled()
         let waited = Set(waiters.keys)
         let kinds = kinds
+        let census = census
         let snapshot: EngineSnapshot
         do {
             snapshot = try await readers.read { snapshot throws(StoreFailure) in
-                try EngineSnapshotReader.read(waitingFor: waited, kinds: kinds, in: snapshot)
+                try EngineSnapshotReader.read(
+                    LiveRowBuffer(reading: snapshot, census: census), waitingFor: waited, kinds: kinds, in: snapshot,
+                    census: census)
             }.value
         } catch {
             Log.intents.error("intent engine could not read the store: \(String(describing: error), privacy: .public)")
@@ -54,16 +57,16 @@ extension IntentEngine {
     }
 
     /// Records a snapshot's live set and resolves handles of intents that settled. It keeps the identifiers of the
-    /// live rows, the headers of the waited-for ones only, and forgets the tracking of rows no longer live in place:
-    /// a dictionary of every live header and a rebuilt tracking table were blocks of hundreds of kilobytes on every
-    /// reconcile of a large catch-up (backbone 9.1).
+    /// live rows, the headers of the waited-for ones only (`WaitedHeaders`, counted with the snapshot's rows), and
+    /// forgets the tracking of rows no longer live in place: a dictionary of every live header and a rebuilt tracking
+    /// table were blocks of hundreds of kilobytes on every reconcile of a large catch-up (backbone 9.1).
     func absorbSnapshot(_ snapshot: EngineSnapshot) {
         var live = Set<IntentID>(minimumCapacity: snapshot.headers.count)
-        var waitedLive: [IntentID: IntentHeader] = [:]
+        var waitedLive = WaitedHeaders(census: census)
         for header in snapshot.headers {
             live.insert(header.id)
-            if waiters[header.id] != nil, waitedLive[header.id] == nil {
-                waitedLive[header.id] = header
+            if waiters[header.id] != nil {
+                waitedLive.keep(header)
             }
         }
         seen.formUnion(live)

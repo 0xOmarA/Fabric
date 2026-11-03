@@ -59,20 +59,19 @@ package enum Activity: Sendable {
         }
     }
 
-    /// Returns at once when no tracked task is busy and every pending external wait is on one of `sources`, otherwise
-    /// when that next holds (`reached`) or the calling task is cancelled (`cancelled`); an untracked activity is reached
-    /// at once.
+    /// Returns at once when no tracked task is busy and every task parked at an external wait waits on one of `sources`,
+    /// otherwise when that next holds (`reached`) or the calling task is cancelled (`cancelled`); an untracked activity
+    /// counts nothing and is reached at once. Called from an untracked task.
     ///
-    /// The caller names the external waits that only it ends: a test whose in-process server parks requests until the
-    /// test answers them (`net.exchange` of a request the server holds) is still at rest while they wait, whereas a wait
-    /// that ends by itself (a Keychain call on its lane's thread, a checkpoint) means more work is coming. `idle()` is
-    /// this wait with no source named. Called from an untracked task.
-    package func idle(exceptWaitsOn sources: Set<String>) async -> ActivityWaitEnd {
+    /// Between `quiescent()` and `idle()`: a test host settles while its requests are on the wire (`net.exchange`, the
+    /// server's to answer) but not while a local external wait runs (a Keychain lane, a child process), whose answer comes
+    /// without any stimulus and would make the host busy again after it had answered (PN 4.4 `settle`).
+    package func quiescent(waitingOnlyOn sources: Set<String>) async -> ActivityWaitEnd {
         switch self {
         case .untracked:
             .reached
         case .tracked(let ledger):
-            await ledger.idle(exceptWaitsOn: sources)
+            await ledger.quiescent(waitingOnlyOn: sources)
         }
     }
 
@@ -208,9 +207,9 @@ package final class ActivityLedger: Sendable {
         await wait(for: .idle)
     }
 
-    /// Waits until the busy count is zero and every task parked at an external wait waits on one of `sources`.
-    func idle(exceptWaitsOn sources: Set<String>) async -> ActivityWaitEnd {
-        await wait(for: .idleExcept(sources))
+    /// Waits until the busy count is zero and every external wait is on one of `sources`.
+    func quiescent(waitingOnlyOn sources: Set<String>) async -> ActivityWaitEnd {
+        await wait(for: .externalOnlyOn(sources))
     }
 
     /// Registers a waiter for `condition` unless it holds already or the calling task is cancelled, and parks it
@@ -277,7 +276,7 @@ private struct LedgerState {
         switch condition {
         case .quiescent: busy == 0
         case .idle: busy == 0 && !slots.values.contains { $0.external != nil }
-        case .idleExcept(let sources): busy == 0 && slots.values.allSatisfy { $0.external.map(sources.contains) ?? true }
+        case .externalOnlyOn(let sources): busy == 0 && slots.values.allSatisfy { $0.external.map(sources.contains) ?? true }
         }
     }
 
@@ -289,19 +288,17 @@ private struct LedgerState {
             return []
         }
         quiescences += 1
-        let state = self
-        return taken { state.holds($0) }
+        return takenHolding()
     }
 
-    /// The idleness waiters to resume after a parked task ended (an imbalance) and took its external wait with it.
+    /// The waiters to resume after a parked task ended (an imbalance) and took its external wait with it.
     mutating func idleWaitersIfIdle() -> [CheckedContinuation<ActivityWaitEnd, Never>] {
-        let state = self
-        return taken { $0 != .quiescent && state.holds($0) }
+        takenHolding()
     }
 
-    /// Removes and returns the waiters whose condition `selected` picks.
-    private mutating func taken(_ selected: (LedgerCondition) -> Bool) -> [CheckedContinuation<ActivityWaitEnd, Never>] {
-        let tickets = waiters.filter { selected($0.value.condition) }.keys
+    /// Removes and returns the waiters whose condition holds now.
+    private mutating func takenHolding() -> [CheckedContinuation<ActivityWaitEnd, Never>] {
+        let tickets = waiters.filter { holds($0.value.condition) }.keys
         return tickets.compactMap { waiters.removeValue(forKey: $0)?.continuation }
     }
 }
@@ -312,12 +309,12 @@ private enum LedgerCondition: Equatable {
     case quiescent
     /// No tracked task is busy and none is parked at an external wait (`Activity.idle()`).
     case idle
-    /// No tracked task is busy and every task parked at an external wait waits on one of these sources
-    /// (`Activity.idle(exceptWaitsOn:)`).
-    case idleExcept(Set<String>)
+    /// No tracked task is busy and every external wait is on one of these sources
+    /// (`Activity.quiescent(waitingOnlyOn:)`).
+    case externalOnlyOn(Set<String>)
 }
 
-/// One task waiting in `Activity.quiescent()`, `Activity.idle()` or `Activity.idle(exceptWaitsOn:)`.
+/// One task waiting in `Activity.quiescent()` or `Activity.idle()`.
 private struct LedgerWaiter {
     /// What it waits for.
     let condition: LedgerCondition

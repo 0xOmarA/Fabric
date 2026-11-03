@@ -55,4 +55,6 @@ package enum UserReadAction: Sendable, Equatable {
     case notificationAction
     /// Mark room as read in the room list.
     case markRoomRead
+    /// An approved agent-access client marked the room read (`mark_as_read`, agent access 6.6, CR-W12-50).
+    case agentAccess(ClientKey)
 }

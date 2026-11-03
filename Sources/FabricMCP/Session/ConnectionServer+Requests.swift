@@ -191,6 +191,8 @@ extension ConnectionServer {
             switch await handler.callTool(call, for: context) {
             case .complete(let body):
                 return Wire.result(id: request.id, Self.callToolResult(body, era: peer.era, info: info))
+            case .fault(let fault):
+                return Wire.error(id: request.id, fault)
             case .inputRequired(let requests, let sealed):
                 guard requests.modes.isSubset(of: Self.modes(of: peer)) else {
                     return Wire.error(id: request.id, Self.missingCapability(requests))

@@ -96,9 +96,10 @@ final class AppScene {
     let system: AppSystem
     /// The AppKit parts.
     let parts: InterfaceParts
-    /// The external waits that only the test ends (`Activity.idle(exceptWaitsOn:)`): while the composition waits on
-    /// nothing else, it is at rest. Requests a wire holds (`net.exchange`) are among them, and so is the Keychain lane while
-    /// the test holds the sealing reads (`holdSealingReads(of:)`).
+    /// The external waits that only the test ends (`Activity.quiescent(waitingOnlyOn:)`): while the composition waits on
+    /// nothing else, it is at rest. Requests a wire holds (`net.exchange`) and a lease acquisition blocked on another
+    /// holder (`store.lockHolder`, which only a test's foreign holder can keep) are among them, and so is the Keychain lane
+    /// while the test holds the sealing reads (`holdSealingReads(of:)`).
     private(set) var testEndedWaits: Set<String>
     /// What `settle` does when the scene comes to rest with its condition false.
     let restPolicy: SceneRestPolicy
@@ -140,7 +141,7 @@ final class AppScene {
             let counting = CountingTransport(wake: wake) { clock.now.offset }
             self.wire = .counting(counting)
             transport = counting
-            testEndedWaits = Self.answeredByScriptedDoubles.union([SceneHomeserverWire.parkedExchange])
+            testEndedWaits = Self.answeredByScriptedDoubles.union([SceneHomeserverWire.parkedExchange, FileLeaseAcquirer.holderWaitSource])
             restPolicy =
                 switch driver {
                 case .scene: .passesDeadlinesAtRest
@@ -150,7 +151,7 @@ final class AppScene {
             let server = MemoryHomeserver(time: ManualTimeSource())
             self.wire = .homeserver(server)
             transport = SceneHomeserverWire(server: server, wake: wake)
-            testEndedWaits = Self.answeredByScriptedDoubles.union([SceneHomeserverWire.parkedExchange])
+            testEndedWaits = Self.answeredByScriptedDoubles.union([SceneHomeserverWire.parkedExchange, FileLeaseAcquirer.holderWaitSource])
             restPolicy = .failsAtRest
         }
         system = AppSystem(
@@ -246,12 +247,6 @@ final class AppScene {
     /// while nothing else can happen, in deadline order, as it would on a machine that waits.
     func settle(until done: () -> Bool, sourceLocation: SourceLocation = #_sourceLocation) async {
         await settle(observing: { observing(done) }, plain: { done() }, restingOn: [], policy: restPolicy, sourceLocation: sourceLocation)
-    }
-
-    /// `settle(until:)` that also counts the external waits `extra` as rest: waits the test knows only it ends now (an
-    /// acquisition blocked on a lock a foreign holder keeps, `storeLock`), although they end by themselves in general.
-    func settle(restingOn extra: Set<String>, sourceLocation: SourceLocation = #_sourceLocation, until done: () -> Bool) async {
-        await settle(observing: { observing(done) }, plain: { done() }, restingOn: extra, policy: restPolicy, sourceLocation: sourceLocation)
     }
 
     /// `settle(until:)` for a condition that reads actor state (an ownership state, a store row): the same events wake
@@ -446,7 +441,7 @@ final class AppScene {
                 return .woken
             }
             group.addTask {
-                switch await activity.idle(exceptWaitsOn: quiet) {
+                switch await activity.quiescent(waitingOnlyOn: quiet) {
                 case .reached: .resting
                 case .cancelled: .cancelled
                 }
@@ -458,10 +453,8 @@ final class AppScene {
     }
 
     /// Places a foreign process's lease on `account`'s store: the lock held as `role` holds it (the agent unless the test
-    /// names another), never yielded until the test lets it go (`release(_:)`). The app's blocked acquisition waits on
-    /// the lock at the same external wait as any acquisition (`store.lock`, which also covers the acquisition's own
-    /// SQLite work and so ends by itself in general), so while the holder keeps it the scene is never at rest: a test
-    /// moves the clock past the app's waits itself and waits for ownership states through the coordinator's changes.
+    /// names another), never yielded until the test lets it go (`release(_:)`). The app's acquisition, blocked on the
+    /// holder (`store.lockHolder`), is then a wait only the test ends, so the scene rests while it waits.
     func holdLeaseAsForeignProcess(of account: AccountKey, as role: ProcessRole = .agent) async throws -> ForeignLeaseHolder {
         try await ForeignLeaseHolder.hold(StoreLocation(root: paths, account: account), as: role)
     }
@@ -471,9 +464,6 @@ final class AppScene {
         holder.release()
     }
 
-    /// The external wait of a lease acquisition (`store.lock`): its `flock` and its SQLite work. A test whose foreign
-    /// holder keeps the lock may count it as rest (`settle(restingOn:until:)`) while no other acquisition runs.
-    nonisolated static let storeLock = "store.lock"
 
     /// The probe the process asks before it escalates a yield: it confirms no process, so nothing is ever signalled.
     let probe: RecordedHolderProbe
