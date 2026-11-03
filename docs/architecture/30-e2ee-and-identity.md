@@ -1771,6 +1771,29 @@ query that reads the identity back). A recorded bootstrap that ended otherwise
 or whose journal row is gone is not restarted by the loop; the next
 acquisition's evaluation is its retry (CR-W9-15).
 
+The bootstrap's device signature comes after `deviceKeysPublished`. A server
+holds no keys of a device before the upload that carries them and refuses a
+signature over them (a `failures` entry, or a 400), while a new account starts
+`e2ee.uploadKeys` (independent lane) and, once its own query read no master
+key, the bootstrap (`.serial(.accountSecurity)`) with nothing ordering the two.
+So the device signature of every identity operation (the bootstrap's step 4,
+`resetIdentity`'s step 4 and `adoptIdentity`'s step 2 of 1.28) is planned only
+once `olm_account.device_keys_state` is `published`; until then the phase waits
+(`drain`, woken by the commit that records the upload) and is planned again.
+The steps before it need no device keys and do not wait, so the identity is
+published and confirmed while the upload is in flight. A signature the server
+refuses while this device's keys are not published (one an earlier build sent
+before they were, since it planned the signature without waiting) is a wait
+too: the phase waits for the publication and signs again. Only a refusal of a
+device whose keys the server confirmed ends the operation
+`deviceSignatureNotVisible`. Before, that refusal ended the bootstrap, which
+the rule above does not restart before the next acquisition, so a new account
+stayed without cross-signing: other users saw its device unverified and its
+other devices could not be cross-signed (CR-W13-106). The wait has no bound
+and holds `.serial(.accountSecurity)` as any running operation does: a device
+whose keys never publish cannot be signed, and its failed `e2ee.uploadKeys` is
+what the health view shows.
+
 `heldVerificationsSigned` can become unmet again after it is done. A
 verification completed on a device that does not hold the user-signing key
 pins the peer's master key locally without a signature: a guest's always
@@ -2986,7 +3009,7 @@ R3-NOTIFICATIONS-06):
 | 1 | Generate master, self-signing and user-signing keys and a new secret-storage key N (no backup key: the backup is carried forward, step 12); record the current default key ID O (or none) as seen; seal into `identity_operation.material` | local | nothing | rerun only if step 2 never started |
 | 2 | `POST /keys/device_signing/upload` with the new public keys | remote, parks `interactiveAuthRequired` (UIA or `m.oauth` with `org.matrix.cross_signing_reset`) | replaces published keys | identical bytes on retry; identical re-upload needs no UIA (T4) |
 | 3 | `/keys/query`: published master equals generated | readBack | | mismatch: typed failure `resetSuperseded`, operation parks with diagnostics |
-| 4 | Sign this device with the new self-signing key, `POST /keys/signatures/upload`, read back | remote, readBack | | idempotent |
+| 4 | Sign this device with the new self-signing key, `POST /keys/signatures/upload`, read back | remote, readBack | | idempotent; planned only once this device's keys are published, and a refusal while they are not waits for them (1.12) |
 | 5 | Check: the published master (`/keys/query`) still equals the generated one | readBack | | otherwise compensation, then terminal `concurrentReset` (steps 6 and 7 resume from this check, so a write of theirs whose response was lost may have landed; with nothing planned yet it ends at once) |
 | 6 | `m.secret_storage.key.N`: `describeKey(N)` | remote, shared-document lane | nothing (new ID) | `.rebaseFrom(5)`; a latest copy that already holds the description succeeds without a PUT |
 | 7 | Each cross-signing secret: `addEncryption(N)` with the new private key; nothing is written under O or any other key ID, and every existing entry is kept | remote, shared-document lane | nothing | `.rebaseFrom(5)` |

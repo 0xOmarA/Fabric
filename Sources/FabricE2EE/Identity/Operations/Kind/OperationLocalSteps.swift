@@ -6,7 +6,8 @@ internal import FabricWork
 internal import os
 
 /// The local steps of `e2ee.identityOperation`: entering a phase (`plan`), the UIA park, the patch merge, the
-/// wait on the backup jobs, the rebase target of a possibly sent write (`resume`) and the end.
+/// waits on the backup jobs and on this device's key upload, the rebase target of a possibly sent write (`resume`)
+/// and the end.
 struct OperationLocalSteps {
     /// The kind's context.
     let context: IdentityOperationContext
@@ -114,7 +115,9 @@ struct OperationLocalSteps {
     }
 
     /// Signs this device with the self-signing key the operation generated or adopted; without one there is
-    /// nothing to sign.
+    /// nothing to sign. The signature is never planned before the server confirmed this device's keys (EI 1.12:
+    /// `deviceKeysPublished` comes first): a server that holds no keys for the device refuses it, so until then the
+    /// phase waits (`drain`, woken by the upload's record) and is planned again once they are published.
     private func signDevice(_ payload: IdentityOperationPayload, in txn: inout WriteTransaction) throws(StoreFailure)
         -> StepResult<IdentityOperationStep, IdentityOperationPayload>
     {
@@ -128,9 +131,14 @@ struct OperationLocalSteps {
             }
             seed = held.material
         }
-        guard case .found(let account) = try OlmAccountStore.account(in: txn),
-            let signature = try? IdentitySigning.deviceSignature(of: context.device, deviceKeys: account.deviceKeys, selfSigning: seed)
-        else {
+        guard case .found(let account) = try OlmAccountStore.account(in: txn) else {
+            return .failed(.localFault)
+        }
+        guard case .published = account.deviceKeysState else {
+            Log.identity.info("this device's signature waits until its device keys are published")
+            return .next(.drain, payload.at(.waiting))
+        }
+        guard let signature = try? IdentitySigning.deviceSignature(of: context.device, deviceKeys: account.deviceKeys, selfSigning: seed) else {
             return .failed(.localFault)
         }
         return .next(.sign, payload.at(.signing(signature)))
@@ -186,7 +194,8 @@ struct OperationLocalSteps {
     }
 
     /// After the readiness wait: on once the rows show the condition, otherwise wait again; after the pause of
-    /// `enableBackup`'s step 6, its check reads `m.megolm_backup.v1` again.
+    /// `enableBackup`'s step 6, its check reads `m.megolm_backup.v1` again; the device signature is planned again once
+    /// this device's keys are published.
     private func drain(_ payload: IdentityOperationPayload, in txn: inout WriteTransaction) throws(StoreFailure)
         -> StepResult<IdentityOperationStep, IdentityOperationPayload>
     {
@@ -194,6 +203,13 @@ struct OperationLocalSteps {
             return .failed(.localFault)
         }
         switch step.phase {
+        case .signDevice:
+            switch try OlmAccountStore.deviceKeysState(in: txn) {
+            case .found(.unpublished), .found(.uploading):
+                return .next(.drain, payload)
+            case .found(.published), .confirmedAbsent:
+                return .next(.plan, payload.entering(payload.position))
+            }
         case .awaitRestore:
             guard case .some(.version(let old)) = payload.facts.backup.before else {
                 return .failed(.localFault)
@@ -209,8 +225,8 @@ struct OperationLocalSteps {
             return try OperationFlow(context: context).advance(payload, in: &txn)
         case .check(.winnerKey):
             return .next(.plan, payload.entering(payload.position))
-        case .prepareIdentity, .prepareSecretStorage, .prepareBackup, .publishIdentity, .check, .patches, .signDevice, .signBackup,
-            .createBackup, .deleteBackup, .adoptBackup, .finish:
+        case .prepareIdentity, .prepareSecretStorage, .prepareBackup, .publishIdentity, .check, .patches, .signBackup, .createBackup,
+            .deleteBackup, .adoptBackup, .finish:
             return .failed(.localFault)
         }
     }

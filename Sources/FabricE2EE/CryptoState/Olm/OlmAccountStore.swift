@@ -31,6 +31,16 @@ package enum OlmAccountStore {
                 deviceKeysState: row.deviceKeysState))
     }
 
+    /// How far the signed device keys got towards the server, read without opening the sealed secrets.
+    package static func deviceKeysState<Source: CryptoStateSource & ~Copyable>(
+        in source: borrowing Source
+    ) throws(StoreFailure) -> DeviceKeysStateRead {
+        guard let row = try source.query(DeviceKeysStateQuery.read, NoBindings()).first else {
+            return .confirmedAbsent
+        }
+        return .found(row.state)
+    }
+
     /// Creates the account row at device creation; a second account is a constraint failure.
     package static func create(_ account: NewOlmAccount, in txn: inout WriteTransaction) throws(StoreFailure) {
         let sealed = try CryptoStateCodec.seal(account.secrets, at: secretsLocation, in: txn)
@@ -105,6 +115,14 @@ package enum OlmAccountStore {
 package enum OlmAccountRead: Sendable {
     /// The account exists.
     case found(StoredOlmAccount)
+    /// The store holds no account yet (before device creation).
+    case confirmedAbsent
+}
+
+/// What a transaction knows about the device keys' publication.
+package enum DeviceKeysStateRead: Sendable, Equatable {
+    /// The account exists and its device keys got this far.
+    case found(Publication)
     /// The store holds no account yet (before device creation).
     case confirmedAbsent
 }
@@ -194,6 +212,34 @@ private enum AccountQuery: StoreQuery {
     var sql: StaticString {
         "SELECT curve25519, ed25519, secrets, next_key_counter, device_keys, device_keys_state FROM olm_account WHERE id = 1"
     }
+
+    /// `e2ee`.
+    var module: SchemaModuleID { .e2ee }
+}
+
+/// The publication state of the account row.
+private struct DeviceKeysStateRow: SQLRowDecodable, Sendable {
+    /// `device_keys_state`.
+    let state: Publication
+
+    /// Decodes the row; an unknown code is `corruptRow`.
+    init(row: borrowing RowCursor) throws(StoreFailure) {
+        state = try row.code(Publication.self, 0)
+    }
+}
+
+/// Reads the device keys' publication state alone.
+private enum DeviceKeysStateQuery: StoreQuery {
+    /// The state.
+    case read
+
+    /// No parameters.
+    typealias Bindings = NoBindings
+    /// The state.
+    typealias Row = DeviceKeysStateRow
+
+    /// The SQL.
+    var sql: StaticString { "SELECT device_keys_state FROM olm_account WHERE id = 1" }
 
     /// `e2ee`.
     var module: SchemaModuleID { .e2ee }

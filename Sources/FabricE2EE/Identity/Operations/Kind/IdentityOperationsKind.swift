@@ -132,8 +132,9 @@ package struct IdentityOperationsKind: IntentKind {
         }
     }
 
-    /// `drain` waits on the backup jobs' rows (EI 1.27 `resetBackup` steps 1 and 3), or pauses before `enableBackup`
-    /// reads `m.megolm_backup.v1` again for a concurrent winner's key (step 6).
+    /// `drain` waits on the backup jobs' rows (EI 1.27 `resetBackup` steps 1 and 3), pauses before `enableBackup`
+    /// reads `m.megolm_backup.v1` again for a concurrent winner's key (step 6), or waits until this device's keys are
+    /// published before its signature is planned (EI 1.12).
     package func awaitReadiness(for step: IdentityOperationStep, _ payload: IdentityOperationPayload) async {
         guard case .drain = step, case .main(let index) = payload.position else {
             return
@@ -151,8 +152,10 @@ package struct IdentityOperationsKind: IntentKind {
             await context.progress.awaitUploadDrained()
         case .check(.winnerKey):
             await context.progress.awaitSyncedBackupKeyChange(within: context.winnerKeyWait.pause)
-        case .prepareIdentity, .prepareSecretStorage, .prepareBackup, .publishIdentity, .check, .patches, .signDevice, .signBackup,
-            .createBackup, .deleteBackup, .adoptBackup, .finish:
+        case .signDevice:
+            await context.progress.awaitDeviceKeysPublished()
+        case .prepareIdentity, .prepareSecretStorage, .prepareBackup, .publishIdentity, .check, .patches, .signBackup, .createBackup,
+            .deleteBackup, .adoptBackup, .finish:
             return
         }
     }
@@ -178,7 +181,7 @@ package struct IdentityOperationContext: Sendable {
     package let editing: any SecretStorageEditing
     /// W8.3's version record and restore starter.
     package let backupJobs: any BackupVersionRecording
-    /// The waits on W8.3's rows.
+    /// The waits on W8.3's rows, the synced backup key and this device's key upload.
     package let progress: any BackupProgressWaiting
     /// Creates the own device-list query after the identity changed (its registry holds `QueryKeysKind`).
     package let creator: IntentCreator
@@ -249,7 +252,7 @@ package enum IdentityOperationStep: String, IntentStep {
     case backupRead
     /// Remote: create, update or delete a backup version.
     case backupWrite
-    /// Local: wait for the backup jobs, then continue.
+    /// Local: wait for the backup jobs or this device's key upload, then continue.
     case drain
     /// Local: where a possibly sent write resumes.
     case resume
