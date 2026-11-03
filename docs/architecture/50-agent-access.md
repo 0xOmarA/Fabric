@@ -547,7 +547,8 @@ handover is not acquired. AA-S7 covers it. A merely connected client demands not
 Code keeps a server connected for hours, and an idle connection must not keep sync running (AA-B2).
 
 As built by W12.7b (CR-W12-106), `AccessDemand` takes the accounts each call resolves at step 8 (`called`, a
-120-second window whose end is the only timer, on the injected clock), holds (`hold` and `release`, for W12.7d's
+120-second window whose end is the only timer, on the injected clock; the timer sleeps until the window's end
+instant, so a sleep that registers late still wakes when the window ends), holds (`hold` and `release`, for W12.7d's
 waits, subscriptions and channel connections), and the operation rule of the accounts it follows (`follow`, the
 granted accounts), read through a `DemandOperationsSource` at each coalesced change of the account; it publishes each
 changed set to an `AccessDemandSink`, which W12.7e's lifecycle feeds to `ServingStanding.apply(.demand(_:))`. An
@@ -3010,7 +3011,11 @@ so that call is `busy` and its retry, under the same name, is checked then. The 
 before the submission. Step 12's assertion covers the plan and the submission, ends before the follow-up waits on
 the change feed and is taken again while the report's outcome is rebuilt (5.9 step 12, 12.2). The follow-up stops at
 a final status or one that needs the user, or when `wait_seconds`, capped by the tool's deadline, pass on the
-injected clock. `get_operation` and `cancel_operation` look for an operation on the index's account first, then on
+injected clock. Every status it reads on the way that is `running(.measured(done:total:))` is offered to the call's
+progress (7.3): a request that carried `_meta.progressToken` gets `notifications/progress` with `done` and `total`,
+strictly increasing and at most every 500 ms on the injected clock (`ProgressPacing`, which drops a reading inside the
+interval: the next commit or the final report carries it on), and a request without a token gets nothing.
+`get_operation` and `cancel_operation` look for an operation on the index's account first, then on
 each granted account in turn (the index is a hint a recreated `agent.sqlite` loses, so an unreadable index only
 widens the search); an account that does not hold it (`operation_not_found`, or `account_not_found` for one removed
 since) moves the search on, and when no account holds it the first other failure is the answer, so an account whose
@@ -3155,7 +3160,9 @@ status.
   fine it is depends on who owns the account: when the agent owns, it reads the owner's in-memory transfer board and
   reports live progress; when the app owns, the agent sees only what the kind commits (DC records upload progress
   coarsely in `outgoing.progress`), so a report moves in those steps. Both are honest; neither needs tool code.
-  The fixture's payload covers both.
+  The fixture's payload covers both. As built (W12.7b), the follow-up reads the status at each coalesced change of
+  the account and sends each measured `running` reading through the call's `ProgressReporter`, paced as the first
+  item says (6.3); how often the owner's board wakes that feed is the composition's (W12.7e).
 - A pending `wait_for_events` sends a progress notification every 25 seconds when it has a token, which resets idle
   timers (Claude Code's 30-minute stdio and 5-minute HTTP idle limits).
 - Cancelling a call cancels the body's task; bodies are ordinary async code, so cancellation is structural.

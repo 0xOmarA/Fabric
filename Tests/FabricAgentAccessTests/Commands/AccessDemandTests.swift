@@ -18,8 +18,9 @@ import Testing
 /// arrives as a commit updates the set without a timer; a hold demands until released.
 @Suite(.scratchDirectory)
 struct AccessDemandTests {
-    /// A call demands its account until its 120 seconds end on the clock, and not a moment longer.
-    @Test func callDemandsItsAccountForTwoMinutes() async throws {
+    /// A call demands its account until its 120 seconds end on the clock, and not a moment longer: the window's timer
+    /// publishes the empty set when the window ends, so serving drops the account without another call or commit.
+    @Test func callWindowEndsWithAPublishedEmptySetAtTwoMinutes() async throws {
         // Arrange
         let time = ManualTimeSource()
         let sink = RecordingDemandSink()
@@ -27,6 +28,7 @@ struct AccessDemandTests {
 
         // Act
         await demand.called([AccessWorld.aliceKey])
+        await time.continuous.sleepers(atLeast: 1)
         await time.advance(by: .seconds(119))
         let justBefore = await demand.demanded
         await time.advance(by: .seconds(1))

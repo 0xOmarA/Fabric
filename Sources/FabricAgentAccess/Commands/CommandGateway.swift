@@ -16,7 +16,8 @@ internal import os
 /// command of that name with its report when its digest matches, else `request_id_conflict`; write the
 /// `access_operation` row, then submit with the `.agentAccess` origin (a name the inbox already holds is checked
 /// against the record there, as a lookup would have); then, once the call's activity assertion has ended, follow the
-/// status on the account's change feed up to `wait_seconds`.
+/// status on the account's change feed up to `wait_seconds`, turning each measured `running` status into the call's
+/// progress (7.3) with no tool code.
 ///
 /// The cancel route (4.2 rule 5) runs none of the class checks and needs no step: for the caller's own operation it
 /// submits `work.withdrawCommand` while the command is only in the inbox, the kind's cancel value once it is imported,
@@ -71,7 +72,7 @@ package struct CommandGateway: Sendable {
         let origin = try origin(of: call)
         switch try await lookup(id, on: account) {
         case .found(let existing):
-            return try Self.joining(existing, origin: origin, on: account, wait: call.wait)
+            return try Self.joining(existing, origin: origin, on: account, follow: call.followUp)
         case .unknown:
             break
         }
@@ -88,26 +89,27 @@ package struct CommandGateway: Sendable {
         switch receipt.placement {
         case .appended:
             let submitted = OperationRecord(command: id, kind: prepared.kind, origin: .agentAccess(origin), payload: prepared.payload, status: .queued)
-            return StartedCommand(record: submitted, account: account, wait: call.wait)
+            return StartedCommand(record: submitted, account: account, followUp: call.followUp)
         case .alreadyPresent:
-            return try await raced(id, origin: origin, on: account, wait: call.wait)
+            return try await raced(id, origin: origin, on: account, follow: call.followUp)
         }
     }
 
     /// Follows `started` on its account's change feed until its status is final or needs the user, or its wait passes
-    /// on the injected clock; never polls (6.3). It holds no activity assertion: it is a wait.
+    /// on the injected clock; never polls (6.3). Each measured `running` status it reads goes to the call's progress
+    /// (7.3). It holds no activity assertion: it is a wait.
     func follow(_ started: StartedCommand) async throws(ToolError) -> OperationRecord {
-        try await follow(started.record, on: started.account, for: started.wait)
+        try await follow(started.record, on: started.account, as: started.followUp)
     }
 
     /// A command another call submitted under this call's name between this call's lookup and its submission: the
     /// record that call wrote decides, as a lookup that had found it would have. A name the inbox holds but committed
     /// data does not show yet (the row imported and its intent not yet committed) cannot be checked now, so it is
     /// `busy`; the retry, under the same name, finds the record and is checked then.
-    private func raced(_ id: CommandID, origin: AgentAccessOrigin, on account: any AccountOperations, wait: Duration) async throws(ToolError) -> StartedCommand {
+    private func raced(_ id: CommandID, origin: AgentAccessOrigin, on account: any AccountOperations, follow: FollowUp) async throws(ToolError) -> StartedCommand {
         switch try await lookup(id, on: account) {
         case .found(let existing):
-            return try Self.joining(existing, origin: origin, on: account, wait: wait)
+            return try Self.joining(existing, origin: origin, on: account, follow: follow)
         case .unknown:
             throw .busy(retryAfter: .seconds(1))
         }
@@ -115,12 +117,12 @@ package struct CommandGateway: Sendable {
 
     /// The existing operation `existing` when its origin is the call's own, else `request_id_conflict` (6.3).
     private static func joining(
-        _ existing: OperationRecord, origin: AgentAccessOrigin, on account: any AccountOperations, wait: Duration
+        _ existing: OperationRecord, origin: AgentAccessOrigin, on account: any AccountOperations, follow: FollowUp
     ) throws(ToolError) -> StartedCommand {
         guard existing.origin == .agentAccess(origin) else {
             throw .requestIdConflict
         }
-        return StartedCommand(record: existing, account: account, wait: wait)
+        return StartedCommand(record: existing, account: account, followUp: follow)
     }
 
     /// A query body's submission (4.2 rule 6, step 13): a `local` value must be of a kind registered `.localOnly` and
@@ -186,7 +188,7 @@ package struct CommandGateway: Sendable {
         } catch {
             throw ToolError(submitting: error)
         }
-        return try await follow(record, on: account, for: .zero)
+        return try await follow(record, on: account, as: FollowUp(wait: .zero, progress: CallProgress(reporter: nil)))
     }
 
     /// The caller's own operation `id` on `account`, as committed data shows it now; another client's, or one nothing
@@ -235,17 +237,21 @@ package struct CommandGateway: Sendable {
         }
     }
 
-    /// Follows `record` on the account's change feed until its status is final or needs the user, or `wait` passes on
-    /// the injected clock; never polls (6.3).
-    private func follow(_ record: OperationRecord, on account: any AccountOperations, for wait: Duration) async throws(ToolError) -> OperationRecord {
+    /// Follows `record` on the account's change feed until its status is final or needs the user, or the follow-up's
+    /// wait passes on the injected clock; never polls (6.3). Every status read on the way that is a measured `running`
+    /// one is offered to the call's progress, paced by `ProgressPacing` (7.3).
+    private func follow(_ record: OperationRecord, on account: any AccountOperations, as followUp: FollowUp) async throws(ToolError) -> OperationRecord {
+        let wait = followUp.wait
         guard wait > .zero else {
             return try await current(record, on: account)
         }
         let time = time
+        let progress = followUp.progress
         let followed = await withTrackedTaskGroup(in: time.activity, of: FollowResult.self) { group in
             group.addTask("access.follow.changes") {
                 var changes = account.changes().makeAsyncIterator()
                 var latest = record
+                var pacing = ProgressPacing()
                 while true {
                     switch await Self.read(latest, on: account) {
                     case .failure(let error): return .failed(error)
@@ -253,6 +259,9 @@ package struct CommandGateway: Sendable {
                         latest = read
                         if read.status.settles {
                             return .settled(read)
+                        }
+                        if let step = pacing.admit(read.status, at: time.continuousNow) {
+                            await progress.report(progress: step.done, total: step.total, message: nil)
                         }
                     }
                     guard await changes.next() != nil else {
@@ -346,8 +355,16 @@ struct CommandCall: Sendable {
     let digest: ArgumentDigest
     /// What names the command.
     let identity: CallIdentity
-    /// How long the follow-up may wait.
+    /// How the follow-up waits and where its progress goes.
+    let followUp: FollowUp
+}
+
+/// How a command's follow-up runs: how long it may wait, and where the progress it reads goes (6.3, 7.3).
+struct FollowUp: Sendable {
+    /// How long the follow-up may wait (`wait_seconds`, bounded by the tool's deadline).
     let wait: Duration
+    /// The call's progress: the request's reporter when it carried `_meta.progressToken`, otherwise nothing.
+    let progress: CallProgress
 }
 
 /// A command the gateway submitted, or the operation a retry joined, not yet followed: the follow-up runs after the
@@ -357,8 +374,51 @@ struct StartedCommand: Sendable {
     let record: OperationRecord
     /// Its account's command side, whose change feed the follow-up waits on.
     let account: any AccountOperations
-    /// How long the follow-up may wait.
-    let wait: Duration
+    /// How the follow-up waits and where its progress goes.
+    let followUp: FollowUp
+}
+
+/// Which measured statuses a follow-up sends as progress (agent access 7.3): `progress` strictly increases, and one
+/// request gets at most one notification per `interval` on the injected continuous clock. A status read inside the
+/// interval is dropped rather than held, because the next commit's reading or the final report carries it on.
+struct ProgressPacing: Sendable {
+    /// The shortest gap between two progress notifications of one request (7.3).
+    static let interval: Duration = .milliseconds(500)
+
+    /// The last progress sent and when, absent before the first.
+    private var last: SentProgress?
+
+    /// The progress to send for `status`, read at `now`: a measured `running` status whose `done` is beyond the last
+    /// sent and at least `interval` after it; `nil` for any other status or reading.
+    mutating func admit(_ status: KindStatus, at now: ContinuousClock.Instant) -> MeasuredProgress? {
+        guard case .running(.measured(let done, let total)) = status else {
+            return nil
+        }
+        if let last {
+            guard done > last.progress.done, last.at.duration(to: now) >= Self.interval else {
+                return nil
+            }
+        }
+        let step = MeasuredProgress(done: done, total: total)
+        last = SentProgress(progress: step, at: now)
+        return step
+    }
+}
+
+/// A measured `running` status's figures, as a progress notification carries them.
+struct MeasuredProgress: Sendable, Hashable {
+    /// The units done.
+    let done: Int64
+    /// The units in all.
+    let total: Int64
+}
+
+/// A progress notification a follow-up sent.
+private struct SentProgress: Sendable {
+    /// What it said.
+    let progress: MeasuredProgress
+    /// When, on the injected continuous clock.
+    let at: ContinuousClock.Instant
 }
 
 /// What the gateway needs of a query body's submission.

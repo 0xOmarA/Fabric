@@ -26,14 +26,17 @@ package actor AccessDemand {
     /// How long a call demands its account (2.4).
     package static let callWindow: Duration = .seconds(120)
 
-    /// The clock the call window runs on.
+    /// The clocks: the tracked activity the watches and the timer run in.
     private let time: TimeSource
+    /// The continuous clock the call windows run on, opened once so a window's end is an instant the timer sleeps
+    /// until: a timer that registers its sleep late still wakes when the window ends, not a window's length later.
+    private let clock: OpenedClock
     /// Where the operation rule reads statuses and wakeups.
     private let operations: any DemandOperationsSource
     /// Where the demanded set goes.
     private let sink: any AccessDemandSink
     /// The end of each account's call window.
-    private var calls: [AccountKey: ContinuousClock.Instant] = [:]
+    private var calls: [AccountKey: ClockReading] = [:]
     /// The holds per account.
     private var holds: [AccountKey: Set<DemandHold>] = [:]
     /// The accounts whose agent operations demand them now.
@@ -48,13 +51,14 @@ package actor AccessDemand {
     /// Demand on `time`, reading operations from `operations` and publishing to `sink`.
     package init(time: TimeSource, operations: any DemandOperationsSource, sink: any AccessDemandSink) {
         self.time = time
+        clock = OpenedClock.continuous(of: time)
         self.operations = operations
         self.sink = sink
     }
 
     /// The accounts demanded now.
     package var demanded: Set<AccountKey> {
-        let now = time.continuousNow
+        let now = clock.now
         let calling = Set(calls.filter { $0.value > now }.keys)
         let holding = Set(holds.filter { !$0.value.isEmpty }.keys)
         return calling.union(holding).union(operating)
@@ -85,7 +89,7 @@ package actor AccessDemand {
 
     /// A call made for `accounts`: each is demanded for the next 120 seconds.
     package func called(_ accounts: [AccountKey]) async {
-        let end = time.continuousNow.advanced(by: Self.callWindow)
+        let end = clock.now.advanced(by: Self.callWindow)
         for account in accounts {
             calls[account] = end
         }
@@ -141,11 +145,11 @@ package actor AccessDemand {
         guard timer == nil else {
             return
         }
-        let time = time
+        let clock = clock
         timer = time.activity.root("access.demand.calls") { [weak self] in
-            while let wait = await self?.untilNextCallEnds() {
+            while let end = await self?.nextCallEnd() {
                 do {
-                    try await time.continuous.sleep(for: wait)
+                    try await clock.sleep(until: end)
                 } catch {
                     return
                 }
@@ -155,14 +159,13 @@ package actor AccessDemand {
         }
     }
 
-    /// How long until the next call window ends, or `nil` when none is open.
-    private func untilNextCallEnds() -> Duration? {
-        let now = time.continuousNow
+    /// When the next open call window ends, or `nil` when none is open. The timer sleeps until that instant rather than
+    /// for the distance to it, so the clock moving between this read and the sleep's registration cannot push the
+    /// wake past the window's end.
+    private func nextCallEnd() -> ClockReading? {
+        let now = clock.now
         calls = calls.filter { $0.value > now }
-        guard let next = calls.values.min() else {
-            return nil
-        }
-        return next - now
+        return calls.values.min()
     }
 
     /// Records that the timer ended, so the next call starts one.

@@ -85,7 +85,8 @@ enum CallPipeline {
                     let wait = min(Duration.seconds(call.framework.waitSeconds), Tool.deadline.duration)
                     let commandCall = CommandCall(
                         client: invocation.client.key, grant: grant, tool: Tool.name, classes: Set([Tool.actionClass]).union(Tool.alsoActsIn),
-                        digest: try CommandIdentity.digest(of: Tool.Input.shape.encode(call.input)), identity: identity, wait: wait)
+                        digest: try CommandIdentity.digest(of: Tool.Input.shape.encode(call.input)), identity: identity,
+                        followUp: FollowUp(wait: wait, progress: CallProgress(reporter: invocation.progress)))
                     return .started(try await invocation.services.gateway.submit(prepared, charges: charges, call: commandCall))
                 }
             }
