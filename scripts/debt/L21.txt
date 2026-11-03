@@ -1,8 +1,6 @@
 # Migration debt of lint L21 (run markers, time limits and environment gates; docs/TESTING.md section 3), seeded by run-17 L-RULES-MEASURE
 # from the findings on develop. One `path:symbol  # OWNER: why` per line; the owning package converts or deletes
 # the code and deletes the entry. `scripts/lint.sh --gate` refuses an entry develop does not have.
-Sources/FabricTestHarness/Environment/HarnessEnvironment.swift:FABRIC_PROXY_PROFILE  # I-QUIRKS: proxy profile sweep
-Sources/FabricTestHarness/Instance/TuwunelInstance.swift:FABRIC_PROXY_PROFILE  # I-QUIRKS: proxy profile sweep
 Tests/FabricAppRoleTests/Launch/AppLaunchBudgetTests.swift:AppLaunchBudgetTests  # P-LATENCY-UI: per-test time limit; the watchdog is the hang guard
 Tests/FabricAppRoleTests/Window/AccountDepartureCompositionTests.swift:AccountDepartureCompositionTests  # U-APP-WINDOW: per-test time limit; the watchdog is the hang guard
 Tests/FabricAppRoleTests/Window/ComposingCommandsTests.swift:ComposingCommandsTests  # U-APP-WINDOW: per-test time limit; the watchdog is the hang guard
@@ -32,7 +30,6 @@ Tests/FabricIntegrationTests/Backup/HistoryBundleReceiveIntegrationTests.swift:b
 Tests/FabricIntegrationTests/Backup/HistoryBundleReceiveIntegrationTests.swift:bundleImportWaitsForTheInvitersDeviceList  # I-E2EE: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/Backup/HistorySharingIntegrationTests.swift:inviteeGetsSharedHistoryOnly  # I-E2EE: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/Backup/KeyBackupEndpointIntegrationTests.swift:keyBackupBehavesAgainstTuwunel  # I-E2EE: per-test time limit; the watchdog is the hang guard
-Tests/FabricIntegrationTests/Credentials/CredentialRefreshIntegrationTests.swift:tokenExpiryDuringSyncResumesWithoutLossOrDuplicate  # I-QUIRKS: proxy profile sweep gate
 Tests/FabricIntegrationTests/Directory/AliasAndDirectoryTests.swift:directoryBehavesAgainstTuwunel  # I-QUIRKS: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/Directory/AliasAndDirectoryTests.swift:listPublicRoomsBehavesAgainstTuwunel  # I-QUIRKS: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/Directory/AliasJoinIntegrationTests.swift:aliasJoinNoDuplicateAndJoin504StillJoins  # I-QUIRKS: per-test time limit; the watchdog is the hang guard
@@ -62,7 +59,6 @@ Tests/FabricIntegrationTests/Encryption/SharingPolicyIntegrationTests.swift:serv
 Tests/FabricIntegrationTests/Encryption/SharingPolicyIntegrationTests.swift:uncrossSignedDeviceOfVerifiedUserWithheld  # I-E2EE: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/Encryption/SharingWaitsIntegrationTests.swift:tenMessagesInFirstTwoSecondsAfterLoginAllDeliver  # I-E2EE: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/Harness/ProcessFootprintTests.swift:lifetimeMaximumKeepsAPeakThatWasFreedAgain  # I-HARNESS: per-test time limit; the watchdog is the hang guard
-Tests/FabricIntegrationTests/Harness/ProxyProfileTests.swift:FABRIC_PROXY_PROFILE  # I-HARNESS: proxy profile sweep
 Tests/FabricIntegrationTests/Harness/ScenarioAuditTests.swift:engineScenarioEndingWithAQueuedRecountLeavesThoseCountsToTheRecount  # I-HARNESS: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/Harness/ScenarioAuditTests.swift:engineScenarioEndingWithDriftedCountsReportsTheProjectionOfThatRoom  # I-HARNESS: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/IdentityGate/IdentityGateIntegrationTests.swift:bootChangeJumpsKeyCounterPastAnyDiscardedId  # I-QUIRKS: per-test time limit; the watchdog is the hang guard

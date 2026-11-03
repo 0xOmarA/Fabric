@@ -8,3 +8,5 @@ Tests/FabricAppRoleTests/Launch/AppFootprintHighWaterTests.swift:aKernelMaximumA
 Tests/FabricAppRoleTests/Launch/AppFootprintHighWaterTests.swift:aKernelMaximumAboveTheCurrentFootprintIsAnsweredAsItIs  # the high-water fold over figures the test gives; no footprint is read
 Tests/FabricAppRoleTests/Launch/AppFootprintHighWaterTests.swift:aLaterReadingKeepsAFootprintAnEarlierReadingSaw  # the high-water fold over figures the test gives; no footprint is read
 Tests/FabricToolingTests/LintMeasurementRuleTests.swift:/usr/bin/footprint  # lint's own test of L20 names the tool in the finding it expects
+Tests/FabricSystemTests/Rig/Support/ProcessRig.swift:Stopwatch  # ProcessRig's launch-phase report (ES 1.13.8): spawn-to-ready times written to the run's reports folder, never asserted or compared
+Tests/FabricSystemTests/Rig/Support/ProcessRigHost.swift:Stopwatch  # ProcessRig's launch-phase report (ES 1.13.8): ready-to-owning times written to the run's reports folder, never asserted or compared

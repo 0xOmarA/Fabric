@@ -39,6 +39,7 @@
         "Runtime": ["FabricRuntime"],
         "Search": ["FabricSearch"],
         "Send": ["FabricSync", "FabricWork"],
+        "ServerQuirks": ["FabricSync"],
         "SharedDocuments": ["FabricSync", "FabricWork"],
         "Spaces": ["FabricSync"],
         "Support": [],

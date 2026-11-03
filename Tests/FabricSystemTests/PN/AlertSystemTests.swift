@@ -17,7 +17,7 @@ struct AlertSystemTests {
     /// and the notification is withdrawn. `expired`: the same request, then the proxy shifts the `Date` header eleven
     /// minutes ahead: the notification is withdrawn by its homeserver-clock deadline. `inRoom`: bob sends an in-room
     /// request addressed to the user in a DM: exactly one notification, the alert, and none for the request event.
-    @Test(.timeLimit(.minutes(5)), arguments: VerificationCase.casesOfThisRun)
+    @Test(.timeLimit(.minutes(5)), arguments: VerificationCase.allCases)
     func verificationRequestWhileAppClosedIsNotified(request: VerificationCase) async throws {
         try await SystemScenario.with { scenario in
             // Arrange
@@ -135,13 +135,6 @@ enum VerificationCase: String, Sendable, CaseIterable, CustomTestStringConvertib
     /// The name in test results.
     var testDescription: String {
         rawValue
-    }
-
-    /// The cases this run checks: all of them, but `inRoom` under the sweep's `hostile` profile, which moves every
-    /// timeline event's timestamp ten years ahead, so EI rightly ignores the in-room request as one from the future
-    /// (EI S9: more than 5 minutes ahead).
-    static var casesOfThisRun: [VerificationCase] {
-        allCases.filter { $0 != .inRoom || !HarnessEnvironment.current.profileSweep.runs(.hostile) }
     }
 
     /// Whether Verify is pressed (and an activation expected).

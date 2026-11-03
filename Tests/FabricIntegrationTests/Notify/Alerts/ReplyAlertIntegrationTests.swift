@@ -29,10 +29,7 @@ struct ReplyAlertIntegrationTests {
     /// `blockedByPolicy`; after the acknowledgement the reply is sent, nio decrypts it, and that one
     /// notification is withdrawn with no other presented.
     @Test(
-        .engineGate(.shared), .timeLimit(.minutes(5)),
-        .disabled(
-            if: HarnessEnvironment.current.profileSweep.runs(.lazyEverywhere),
-            "its setup waits for Bob's identity to be pinned from the member events a lazy server withholds"))
+        .engineGate(.shared), .timeLimit(.minutes(5)))
     func notificationReplyThatParksRaisesOneNotSentAlert() async throws {
         try await LedgerEngine.with { fixture in
             // Arrange
