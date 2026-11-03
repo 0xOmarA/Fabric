@@ -397,7 +397,7 @@ final class IntegrationClock: ContinuousInstantClock, Sendable {
 
     /// Both clocks of a time source are this clock.
     var timeSource: TimeSource {
-        TimeSource(continuous: self, suspending: self)
+        TimeSource(continuous: self, suspending: self, activity: .untracked)
     }
 
     /// Moves the reading forward.

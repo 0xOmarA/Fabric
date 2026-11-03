@@ -86,6 +86,22 @@ struct CrashMatrixTests {
         ])
     }
 
+    /// An imaged matrix that selects the first commit's two boundaries and the probe point after it images the root at
+    /// those three boundaries alone, not at every reach of their names (the second commit's two and its probe point too):
+    /// each image costs a file-by-file comparison of the root and often a copy, so a case selecting a few boundaries of
+    /// a long operation pays for those only (CR-CRYPTO).
+    @Test func imagedMatrixImagesTheRootOnlyAtTheSelectedBoundaries() async throws {
+        // Arrange
+        let scenario = ProbeWrites(labels: ["a", "b"], recovery: .writesWhatIsMissing, surviving: .underTheRoot)
+
+        // Act
+        let report = try await CrashMatrix.run(scenario: scenario, killing: .positions(1..<4)) { _, labels in Self.exactlyOnce(["a", "b"], labels) }
+
+        // Assert
+        #expect(report.findings.map(\.description) == [])
+        #expect(report.imaged.map(\.text) == ["store.beforeCommit#1", "store.afterCommit#1", "probe.afterWrite(1)#1"])
+    }
+
     /// A recovery that writes every label again duplicates whatever the operation committed: the oracle's violation
     /// is reported for exactly the cases whose operation committed something before it died.
     @Test func recoveryThatRepeatsCommittedWritesFailsWhereSomethingWasCommitted() async throws {

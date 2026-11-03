@@ -23,6 +23,9 @@ package enum VerificationInput: Sendable, Equatable {
     /// The peer device started another verification attempt while this flow is open (spec: every attempt with that
     /// device is cancelled).
     case repeatedAttempt
+    /// A `/keys/query` answer for the peer user was applied, or its server could not answer: the stored list is as
+    /// current as this device can make it now.
+    case deviceListAnswered
 }
 
 /// A verification event as the flow sees it.
