@@ -12,17 +12,19 @@ import FabricStore
 import FabricStrings
 import FabricSync
 import FabricTestDoubles
+import FabricTestHarness
 import FabricTestScratch
 import FabricTestServer
 import FabricTestStore
 import FabricTestTime
 import Foundation
 import Synchronization
+import Testing
 
 /// One Mac of the account-lifecycle crash matrices (docs/TESTING.md "Crash injection", run-17 CR-LIFECYCLE): a data
 /// root under a `CrashWorld`, and what outlives every process of the Mac, shared by all its incarnations: the Keychain
 /// (`MemoryKeychain`), the homeserver (`MemoryHomeserver` with `ServerModel`'s accounts, rooms, keys and guest upgrade)
-/// and the clock. Each incarnation builds the production `RuntimeEnvironment` and `ProcessRuntime` of its role over the
+/// and the clock, whose tracked activity counts every task of every process. Each incarnation builds the production `RuntimeEnvironment` and `ProcessRuntime` of its role over the
 /// root, as a process launch does; a `halt` rule kills it in process, and the next incarnation opens what the kill
 /// left. Every registry of every incarnation reports its commits to the Mac's `RegistryLedger`, which judges EI 1.8's
 /// invariants at each commit.
@@ -65,9 +67,12 @@ final class LifecycleMac: Sendable {
     let ledger: RegistryLedger
     /// Sessions per salvage transaction in every process of the Mac.
     let salvageChunk: SalvageChunkSize
-    /// Woken by every registry commit and every ownership change of every process: what a settle waits for while a step
-    /// runs outside the clock's tracked work.
-    let progress: WakeSignal
+
+    /// The external waits only something outside a process ends, as the test host's settle counts them (PN 4.4): a
+    /// request on the wire (the server answers it when its clock or a stimulus says so), the app's standby behind the
+    /// agent's `app.lock` and a lease acquisition waiting for another holder. Every other external wait (a Keychain
+    /// lane, a lock or a wipe on a thread of its own) ends by itself, so a settle waits for it.
+    static let outsideWaits: Set<String> = [RequestCoordinator.exchangeWaitSource, RoleLock.appStandbyWaitSource, FileLeaseAcquirer.holderWaitSource]
 
     /// A Mac with an empty data root whose server answers a guest's upgrade as `upgrade` says.
     init(upgrade: FabricTestServer.GuestUpgrade, salvageChunk: SalvageChunkSize = .standard) throws {
@@ -88,8 +93,7 @@ final class LifecycleMac: Sendable {
             RequestPattern(.get, "/.well-known/matrix/client"), with: .response(.matrixError(status: 404, errcode: "M_NOT_FOUND", message: "none")))
         keychain = MemoryKeychain()
         namespace = KeychainNamespace.testRun("cr-life-\(UUID().uuidString.prefix(8))")
-        progress = WakeSignal()
-        ledger = RegistryLedger(paths: paths, progress: progress)
+        ledger = RegistryLedger(paths: paths)
     }
 
     /// Runs one incarnation of the Mac arming `rules`: `body` gets a launcher of the incarnation's processes.
@@ -199,11 +203,15 @@ struct LifecycleIncarnation: Sendable {
         let recoveries = ResolutionLog()
         let parts = try await mac.environment(role: role, signals: LoopbackSignals(platform: CountingSignals()), recoveries: recoveries)
         let runtime = try ProcessRuntime(environment: parts.environment, agentStatus: .none, logouts: parts.logouts)
-        let log = OwningWatch(runtime.coordinator, progress: mac.progress)
-        let running = parts.environment.time.activity.root("test.process") { await runtime.run() }
+        let log = OwningWatch(runtime.coordinator, activity: mac.time.activity)
+        let finished = RunFinished()
+        let running = mac.time.activity.root("test.process") {
+            await runtime.run()
+            finished.mark()
+        }
         let launched = LifecycleProcess(
-            environment: parts.environment, runtime: runtime, running: running, recoveries: recoveries, log: log, time: mac.time,
-            progress: mac.progress)
+            environment: parts.environment, runtime: runtime, running: running, finished: finished, recoveries: recoveries, log: log,
+            time: mac.time)
         process.onEnd { await launched.quit() }
         return launched
     }
@@ -223,24 +231,24 @@ final class LifecycleProcess: Sendable {
     let runtime: ProcessRuntime
     /// The runtime's run.
     let running: Task<Void, Never>
+    /// Marked by the run's own tracked task as its last step, so a quiescent activity tells whether it ended.
+    private let finished: RunFinished
     /// What its launch's creation recovery resolved.
     let recoveries: ResolutionLog
     /// Every account's ownership states in this process.
     let log: OwningWatch
     /// The Mac's clock.
     let time: ManualTimeSource
-    /// The Mac's registry commits and ownership changes.
-    let progress: WakeSignal
     /// Whether it quit.
     private let ended = Mutex(false)
 
     /// A process of its parts.
     init(
-        environment: RuntimeEnvironment, runtime: ProcessRuntime, running: Task<Void, Never>, recoveries: ResolutionLog, log: OwningWatch,
-        time: ManualTimeSource, progress: WakeSignal
+        environment: RuntimeEnvironment, runtime: ProcessRuntime, running: Task<Void, Never>, finished: RunFinished, recoveries: ResolutionLog,
+        log: OwningWatch, time: ManualTimeSource
     ) {
         self.time = time
-        self.progress = progress
+        self.finished = finished
         self.environment = environment
         self.runtime = runtime
         self.running = running
@@ -259,22 +267,23 @@ final class LifecycleProcess: Sendable {
     }
 
     /// Returns once every ownable account of the registry is decided (owned or observing) and nothing more happens
-    /// without a new stimulus. While a step of an acquisition waits outside (a Keychain answer, a lock taken on a thread
-    /// of its own), which ends in an ownership change, it waits for that change; once the process waits only for the
-    /// server (a parked request) or the clock with an account still undecided, only time can move it (a backoff, a
-    /// restart delay, a long poll's end), so the clock advances to the next deadline, exactly, and the loop reads again.
-    /// The clock never moves more than `LifecycleMac.timeBound` in one call: past it the process is stuck, which fails.
+    /// without a new stimulus. Each round waits until the Mac's activity is quiescent with only outside waits left
+    /// (`quiet()`): every local wait (a Keychain answer, a lock or a wipe on a thread of its own) has ended and the work
+    /// it started has parked, whatever it led to. Ownership changes are recorded by a tracked task, so the state read
+    /// then is the state the process reached. With an account still undecided, or `condition` false, only time can move
+    /// the process (a backoff, a restart delay, a long poll's end), so the clock advances to the next deadline, exactly,
+    /// and the round repeats. The clock never moves more than `LifecycleMac.timeBound` in one call: past it, or with no
+    /// deadline left, the process is stuck, which throws with the clock's report.
     func settle() async throws {
         try await settle { true }
     }
 
     /// `settle()`, and then until `condition` holds too (a journal that ends with a row's removal), read again after each
-    /// wait.
+    /// round.
     func settle(until condition: () async throws -> Bool) async throws {
         var advanced = Duration.zero
         while true {
-            let generation = progress.generation
-            await time.settle()
+            await quiet("the settle of \(environment.role)")
             let ownable = try await registry.accounts().filter(\.stage.isOwnable).map(\.key)
             let undecided = ownable.filter { account in
                 switch log.history(of: account).last {
@@ -285,32 +294,38 @@ final class LifecycleProcess: Sendable {
             if undecided.isEmpty, try await condition() {
                 return
             }
-            advanced = try await step(since: generation, advanced: advanced, undecided: undecided.map(\.rawValue))
+            guard let moved = await advance(after: advanced) else {
+                throw LifecycleFailure.unexpected("stuck with \(undecided.map(\.rawValue)) after \(advanced): \(time.report)")
+            }
+            advanced = moved
         }
     }
 
-    /// One wait of `settle` or `quit` once the clock's tracked work was quiescent: none when a tracked task runs again
-    /// already (an outside answer came meanwhile; the next settle waits for it), for the next registry commit or
-    /// ownership change while a step runs outside (a Keychain call, a lock or a wipe on a thread of its own, each of which
-    /// ends in one), otherwise an advance to the next deadline; returns how far the clock has moved in all.
-    private func step(since generation: Int, advanced: Duration, undecided: [String]) async throws -> Duration {
-        let report = time.report
-        if !report.running.isEmpty {
-            return advanced
+    /// `settle(until:)` until `account` was owned `count` times since the launch (each `owning` state counts once).
+    func settle(owning account: AccountKey, times count: Int = 1) async throws {
+        try await settle { log.history(of: account).filter(OwningWatch.isOwning).count >= count }
+    }
+
+    /// Waits until no tracked task of the Mac is busy and every external wait is one only something outside ends
+    /// (`LifecycleMac.outsideWaits`), registered as a pending wait for `purpose` so a hang names it.
+    private func quiet(_ purpose: String) async {
+        let activity = time.activity
+        _ = await PendingWaits.shared.awaiting(
+            "\(purpose): every tracked task parked with only \(LifecycleMac.outsideWaits.sorted()) waits left (at the start: \(time.report))"
+        ) {
+            await activity.quiescent(waitingOnlyOn: LifecycleMac.outsideWaits)
         }
-        if report.external.contains(where: { $0 != Self.serverExchange }) {
-            await progress.wait(since: generation)
-            return advanced
-        }
+    }
+
+    /// Advances the clock to its next deadline when that keeps the total within `LifecycleMac.timeBound`; returns the
+    /// total moved, or `nil` when nothing sleeps or the bound would be passed.
+    private func advance(after advanced: Duration) async -> Duration? {
         guard let next = time.nextDeadline, advanced + next.after <= LifecycleMac.timeBound else {
-            throw LifecycleFailure.unexpected("stuck with \(undecided) after \(advanced): \(time.report)")
+            return nil
         }
         await time.advance(by: next.after)
         return advanced + next.after
     }
-
-    /// The external wait of a request to the in-memory server: a parked request waits for the server clock or a stimulus.
-    private static let serverExchange = "net.exchange"
 
     /// The account's runtime of the current lease.
     func owner(of account: AccountKey) async throws -> AccountRuntime {
@@ -320,7 +335,11 @@ final class LifecycleProcess: Sendable {
         return owner
     }
 
-    /// Quits the runtime and waits for its run to end, once.
+    /// Quits the runtime and drives the clock until its run ended, once: each round waits for quiescence with only outside
+    /// waits left, then reads the mark the run's own task sets as its last step, and otherwise advances to the next
+    /// deadline (a refresh settled within its bound, a request's cancellation). A run that has not ended once nothing
+    /// sleeps or the bound is reached is stuck: the test records an issue with the clock's report and the run is not
+    /// awaited, so the test fails instead of hanging.
     func quit() async {
         let first = ended.withLock { ended in
             defer { ended = true }
@@ -330,26 +349,19 @@ final class LifecycleProcess: Sendable {
             return
         }
         await runtime.quit(.terminating)
-        let finished = RunFinished()
-        let progress = progress
-        let watcher = Task { [running] in
-            await running.value
-            finished.mark()
-            progress.notify()
-        }
         var advanced = Duration.zero
-        while !finished.isMarked {
-            let generation = progress.generation
-            await time.settle()
-            guard !finished.isMarked else {
+        while true {
+            await quiet("the quit of \(environment.role)")
+            if finished.isMarked {
                 break
             }
-            guard let moved = try? await step(since: generation, advanced: advanced, undecided: ["the quit"]) else {
-                break
+            guard let moved = await advance(after: advanced) else {
+                Issue.record("the \(environment.role) process did not end its run after its quit and \(advanced): \(time.report)")
+                return
             }
             advanced = moved
         }
-        await watcher.value
+        await running.value
     }
 }
 
@@ -357,8 +369,6 @@ final class LifecycleProcess: Sendable {
 final class ResolutionLog: CreationRecoveryObserver {
     /// The resolutions, once heard.
     private let heard = Mutex<[CreationResolution]?>(nil)
-    /// Woken when they are heard.
-    private let signal = WakeSignal()
 
     /// An empty log.
     init() {}
@@ -366,18 +376,15 @@ final class ResolutionLog: CreationRecoveryObserver {
     /// Records the launch's resolutions.
     func recovered(_ resolutions: [CreationResolution]) async {
         heard.withLock { $0 = resolutions }
-        signal.notify()
     }
 
-    /// The launch's resolutions, once its recovery ran.
-    func resolutions() async -> [CreationResolution] {
-        while true {
-            let generation = signal.generation
-            if let resolutions = heard.withLock({ $0 }) {
-                return resolutions
-            }
-            await signal.wait(since: generation)
+    /// The launch's resolutions; read once the process settled, when the launch's recovery has run (it runs before the
+    /// runtime acquires anything). Throws when it has not.
+    func resolutions() throws -> [CreationResolution] {
+        guard let resolutions = heard.withLock({ $0 }) else {
+            throw LifecycleFailure.unexpected("the launch's creation recovery reported nothing")
         }
+        return resolutions
     }
 }
 
@@ -392,13 +399,9 @@ final class RegistryLedger: Sendable {
     /// What the commits showed.
     private let state = Mutex(LedgerState())
 
-    /// Woken after each commit.
-    private let progress: WakeSignal
-
-    /// A ledger of the Mac at `paths` that wakes `progress` after each commit.
-    init(paths: FabricPaths, progress: WakeSignal) {
+    /// A ledger of the Mac at `paths`.
+    init(paths: FabricPaths) {
         self.paths = paths
-        self.progress = progress
     }
 
     #if DEBUG
@@ -425,7 +428,6 @@ final class RegistryLedger: Sendable {
                     state.stages[row.key, default: []].append(row.stage)
                 }
             }
-            progress.notify()
         }
     #endif
 
@@ -499,25 +501,21 @@ enum LifecycleFailure: Error {
 }
 
 /// Every ownership state of every account in one process, from a coordinator's change stream, from the moment the watch
-/// was made: a scenario waits for an account to be owned, or for every ownable account to be decided, without polling.
+/// was made. The stream is read by a tracked task of the Mac's activity, so once the activity is quiescent every change
+/// the coordinator emitted is recorded: a settle reads the states the process reached, never an older list.
 final class OwningWatch: Sendable {
     /// The changes, in order.
     private let states = WatchedStates()
-    /// Woken by each change.
-    private let changed = WakeSignal()
     /// The task reading the stream.
     private let reading: Task<Void, Never>
 
-    /// Starts recording the states of every account on `coordinator`, waking `progress` too at each change.
-    init(_ coordinator: OwnershipCoordinator, progress: WakeSignal) {
+    /// Starts recording the states of every account on `coordinator` in a task tracked by `activity`.
+    init(_ coordinator: OwnershipCoordinator, activity: Activity) {
         let changes = coordinator.stateChanges()
         let states = states
-        let changed = changed
-        reading = Task {
+        reading = activity.root("test.ownershipWatch") {
             for await change in changes {
                 states.list.withLock { $0.append(change) }
-                changed.notify()
-                progress.notify()
             }
         }
     }
@@ -530,37 +528,6 @@ final class OwningWatch: Sendable {
     /// `account`'s states so far.
     func history(of account: AccountKey) -> [OwnershipState] {
         states.list.withLock { $0.filter { $0.account == account }.map(\.state) }
-    }
-
-    /// Returns once `account` was owned `count` times since the watch began (each `owning` state counts once).
-    func waitForOwning(_ account: AccountKey, times count: Int = 1) async {
-        await waitUntil { history(of: account).filter(Self.isOwning).count >= count }
-    }
-
-    /// Returns once every account of `accounts` is decided: its latest state is `owning` or `observing`.
-    func waitUntilDecided(_ accounts: [AccountKey]) async {
-        await waitUntil {
-            accounts.allSatisfy { account in
-                switch history(of: account).last {
-                case .owning, .observing: true
-                case .acquiring, .yielding, .none: false
-                }
-            }
-        }
-    }
-
-    /// Returns once `condition` holds, read again at each change.
-    private func waitUntil(_ condition: () -> Bool) async {
-        while true {
-            let generation = changed.generation
-            if condition() {
-                return
-            }
-            await changed.wait(since: generation)
-            if Task.isCancelled {
-                return
-            }
-        }
     }
 
     /// Whether `state` is `owning`.
@@ -595,7 +562,7 @@ struct ModelTokenAnswer: UIAResponder {
 }
 
 /// Whether a process's run ended, marked by the task that awaits it.
-private final class RunFinished: Sendable {
+final class RunFinished: Sendable {
     /// The mark.
     private let marked = Mutex(false)
 

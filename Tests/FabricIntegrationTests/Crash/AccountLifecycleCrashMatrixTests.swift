@@ -238,8 +238,7 @@ struct RefreshRound: Sendable {
         let before = mac.server.exchanges.count
         let next = try await mac.incarnation { life -> AccountStage? in
             let app = try await life.launch(.app)
-            await app.log.waitForOwning(account)
-            try await app.settle()
+            try await app.settle(owning: account)
             guard case .found(let row) = try await app.registry.account(account) else {
                 return nil
             }
@@ -290,8 +289,7 @@ struct SalvageSeed: Sendable {
             let creation = AccountCreation(stores: AppStoreCreation(environment: parts.environment), recovery: parts.environment.creationRecovery)
             let account = try await creation.create(for: .member(session))
             let app = try await life.launch(.app)
-            await app.log.waitForOwning(account)
-            try await app.settle()
+            try await app.settle(owning: account)
             var events: [EventId] = []
             for index in 0..<count {
                 let room = try await bob.createRoom(inviting: [user.userId], encrypted: true)
@@ -504,8 +502,7 @@ struct CarryRound: Sendable {
         let rule = CrashScopeRule(name: "carryHeld.afterRead", match: .occurrence(1), action: .halt)
         let killed = try await mac.incarnation(rules: [rule]) { life -> CarriedRead in
             let app = try await life.launch(.app)
-            await app.log.waitForOwning(guest.key)
-            try await app.settle()
+            try await app.settle(owning: guest.key)
             let room = try await bob.createRoom(inviting: [guest.model.userId], encrypted: false)
             try await app.settle()
             try await RemovalRound.submit(MembershipCommand(room: room, action: .join(via: [])), lane: .serial(.room(room)), as: guest.key, in: app)
@@ -597,8 +594,7 @@ struct RemovalRound: Sendable {
         let rule = CrashScopeRule(name: "logout.afterSealingKeyDeleted", match: .occurrence(1), action: .halt)
         let killed = try await mac.incarnation(rules: [rule]) { life -> [RoomId] in
             let app = try await life.launch(.app)
-            await app.log.waitForOwning(guest.key)
-            try await app.settle()
+            try await app.settle(owning: guest.key)
             var rooms: [RoomId] = []
             for _ in 0..<3 {
                 rooms.append(try await bob.createRoom(inviting: [guest.model.userId], encrypted: false))
@@ -782,8 +778,8 @@ struct CreationRound: Sendable {
         let created = mac.ledger.created.first
         let next = try await mac.incarnation { life in
             let app = try await life.launch(.app)
-            let resolutions = await app.recoveries.resolutions()
             try await app.settle()
+            let resolutions = try app.recoveries.resolutions()
             let rows = try await app.registry.accounts()
             var owned: Set<AccountKey> = []
             for row in rows where await app.runtime.coordinator.runtime(of: row.key) != nil {
@@ -1032,8 +1028,7 @@ struct UpgradeRound: Sendable {
     static func run(_ point: UpgradeKillPoint, guest: GuestSeed, on mac: LifecycleMac) async throws -> UpgradeRound {
         let killed = try await mac.incarnation(rules: [point.rule]) { life in
             let app = try await life.launch(.app)
-            await app.log.waitForOwning(guest.key)
-            try await app.settle()
+            try await app.settle(owning: guest.key)
             _ = await app.upgrade.attempt(guest.key, password: LifecycleMac.password, responder: ModelTokenAnswer())
             if life.isAlive {
                 try await app.settle()
@@ -1066,8 +1061,8 @@ struct UpgradeRound: Sendable {
         let creatingAtLaunch = Set(found.filter { if case .creating = $0.stage { true } else { false } }.map(\.key))
         let replacing = found.filter { $0.replaces == .replacing(guest.key) }.map(\.key)
         let app = try await life.launch(.app)
-        let resolved = Set(await app.recoveries.resolutions().map(\.account))
         try await app.settle()
+        let resolved = Set(try app.recoveries.resolutions().map(\.account))
         var finished = false
         if case .found(let row) = try await app.registry.account(guest.key), row.stage == .softLoggedOut(.upgradeInterrupted) {
             mac.answerNextLogin(with: try mac.model.signInAgain(guest.model))
