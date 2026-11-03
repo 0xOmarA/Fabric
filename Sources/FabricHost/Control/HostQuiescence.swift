@@ -1,20 +1,23 @@
 internal import FabricCore
 internal import FabricJSON
+internal import FabricNet
 internal import FabricTestTime
 
 /// How a manual host tells a test that it has done everything a stimulus set in motion (backbone 3.7; PN 4.4 `settle`
 /// and `advanceClock`).
 ///
-/// A host is quiescent when every tracked task has reached a tracked wait or finished (`Activity.quiescent()`). A
-/// request on the wire is an external wait, so a host is quiescent while a server holds its request; `settle` with a
-/// number of exchanges also waits until the coordinator has exactly that many on the wire, so a response the server
-/// delivered in between is consumed (the exchange leaves the table before its caller resumes, and the caller's work
-/// makes the host busy until it parks again) before the test moves any clock. It loops:
+/// A host is settled when every tracked task has reached a tracked wait or finished and every external wait it is
+/// parked at is a request on the wire (`Activity.quiescent(waitingOnlyOn:)` with the coordinator's exchange source): a
+/// host settles while a server holds its request, which only the server's answer ends, and not while a local external
+/// wait runs (a Keychain lane, a child process), whose answer would come on its own and make the host busy after it
+/// had answered. `settle` with a number of exchanges also waits until the coordinator has exactly that many on the
+/// wire, so a response the server delivered in between is consumed (the exchange leaves the table before its caller
+/// resumes, and the caller's work makes the host busy until it parks again) before the test moves any clock. It loops:
 ///
 /// ```
-/// quiescent; exchanges == n → answer
-///            exchanges > n  → wait until at most n are on the wire, then again
-///            exchanges < n  → refuse: nothing that runs can start another without a stimulus
+/// settled; exchanges == n → answer
+///          exchanges > n  → wait until at most n are on the wire, then again
+///          exchanges < n  → refuse: nothing that runs can start another without a stimulus
 /// ```
 ///
 /// Every wait is event-driven: quiescence is resumed by the task whose park makes it, the exchange count by the
@@ -28,10 +31,7 @@ struct HostQuiescence: Sendable {
     /// Returns once the host is quiescent, and when `target` is given, has exactly `target` exchanges on the wire.
     func settle(untilExchanges target: Int?) async throws(ControlFailure) {
         while true {
-            await time.settle()
-            guard !Task.isCancelled else {
-                throw .hostFailure("settle was cancelled")
-            }
+            try await settled()
             let count = exchanges.current
             guard let target, count != target else {
                 return
@@ -45,12 +45,21 @@ struct HostQuiescence: Sendable {
         }
     }
 
-    /// Moves the clocks by `duration` (`asleep`: the continuous clock only) and returns once the host is quiescent.
-    func advance(by duration: Duration, asleep: Bool) async {
+    /// Moves the clocks by `duration` (`asleep`: the continuous clock only), waking each due sleeper in turn, and returns
+    /// once the host is settled.
+    func advance(by duration: Duration, asleep: Bool) async throws(ControlFailure) {
         if asleep {
             await time.sleepMachine(for: duration)
         } else {
             await time.advance(by: duration)
+        }
+        try await settled()
+    }
+
+    /// Returns once no tracked task is busy and every external wait is a request on the wire.
+    private func settled() async throws(ControlFailure) {
+        guard case .reached = await time.activity.quiescent(waitingOnlyOn: [RequestCoordinator.exchangeWaitSource]) else {
+            throw .hostFailure("settle was cancelled")
         }
     }
 

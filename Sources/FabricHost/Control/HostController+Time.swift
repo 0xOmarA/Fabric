@@ -25,7 +25,7 @@ extension HostController {
         }
         let asleep = try arguments.optional(Bool.self, "asleep", of: "advanceClock") == true
         let quiescence = try manualClock(for: "advanceClock")
-        await quiescence.advance(by: .milliseconds(milliseconds), asleep: asleep)
+        try await quiescence.advance(by: .milliseconds(milliseconds), asleep: asleep)
         return quiescence.reading
     }
 

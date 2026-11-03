@@ -24,9 +24,18 @@ final class HostOutput: Sendable {
     private let lock = Mutex(())
     /// Real time since the host started, for the transcript's `at`.
     private let start = Stopwatch.start()
+    /// Where the lines go.
+    private let sink: any OutputSink
 
-    /// An output on standard output.
-    init() {}
+    /// An output on standard output and standard error, the process's.
+    init() {
+        sink = StandardStreams()
+    }
+
+    /// An output into `sink`: FabricHostTests read a composed host's answers and events from one.
+    init(sink: any OutputSink) {
+        self.sink = sink
+    }
 
     /// Writes a successful answer to command `id`, stating `exchangesInFlight` in an object result.
     func answer(_ id: Int64, _ result: JSONValue, exchangesInFlight: Int) {
@@ -64,11 +73,25 @@ final class HostOutput: Sendable {
 
     /// Writes one line.
     private func write(_ value: JSONValue) {
-        let line = Data(value.encoded() + [UInt8(ascii: "\n")])
         lock.withLock { _ in
-            try? FileHandle.standardOutput.write(contentsOf: line)
-            try? FileHandle.standardError.write(contentsOf: line)
+            sink.write(line: value)
         }
+    }
+}
+
+/// Where a host's output lines go, one JSON document per call, under the output's lock.
+protocol OutputSink: Sendable {
+    /// Writes one line.
+    func write(line: JSONValue)
+}
+
+/// The process's standard output, each line also on standard error for the harness's log file.
+private struct StandardStreams: OutputSink {
+    /// Writes `line` with its newline to both streams.
+    func write(line: JSONValue) {
+        let bytes = Data(line.encoded() + [UInt8(ascii: "\n")])
+        try? FileHandle.standardOutput.write(contentsOf: bytes)
+        try? FileHandle.standardError.write(contentsOf: bytes)
     }
 }
 
