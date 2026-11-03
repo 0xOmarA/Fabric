@@ -11,6 +11,7 @@ package protocol GrantedAccountUsers: Sendable {
     func user(of account: AccountKey) async -> UserId?
 }
 
+/// Reading a connection's measurement in agent access's server (3.5, 5.9 step 2).
 extension ClientMeasurement {
     /// The measured client a connection's principal carries (agent access 3.5); `nil` for an unidentifiable client or a
     /// principal that is no measurement. FabricPlatform's listener makes `ClientMeasurement` a `PeerPrincipal`, a

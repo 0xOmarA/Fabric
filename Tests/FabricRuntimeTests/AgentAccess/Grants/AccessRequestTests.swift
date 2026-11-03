@@ -34,7 +34,7 @@ struct AccessRequestTests {
                 identity: identity, teamName: fields.teamName, declaredName: "my-agent", code: fields.code, activationHash: fields.activationHash)
         case .iconPath:
             return AccessRequestFields(
-                identity: ClientIdentity(code: identity.code, kind: identity.kind, displayName: identity.displayName, iconPath: "/tmp/icon.icns"),
+                identity: ClientIdentity(code: identity.code, kind: identity.kind, displayName: identity.displayName, iconPath: "/Users/me/Pictures/icon.icns"),
                 teamName: fields.teamName, declaredName: fields.declaredName, code: fields.code, activationHash: fields.activationHash)
         case .requestCode:
             return AccessRequestFields(

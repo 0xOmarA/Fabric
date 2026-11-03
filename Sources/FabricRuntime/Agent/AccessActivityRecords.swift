@@ -243,6 +243,7 @@ package struct ActivityAggregate: Sendable, Hashable {
     /// The key of `record` in hour `hour` (the record's `at` / 3,600,000, or `nil` when unknown) for the conversation
     /// digest `conversation` (hex of a keyed digest, or `nil` for none).
     package init(_ record: ActivityRecord, conversation: String?) {
+        /// The hour on the homeserver's clock, or `-` when unknown.
         let hour = record.at.map { String($0.milliseconds / 3_600_000) } ?? "-"
         text = [record.client.hex, record.account?.rawValue ?? "-", record.tool ?? "-", record.outcome.text, hour, conversation ?? "-"]
             .joined(separator: "|")
