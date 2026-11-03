@@ -13,8 +13,10 @@ protocol LiveRowCollection: MutableCollection, RandomAccessCollection where Elem
 /// `work.engineSnapshotRows` (a count of rows, not bytes) while that buffer lives (backbone 6.4, 9.1). A reconcile follows
 /// every batch of commits, and each copy of thousands of live rows was a block of hundreds of kilobytes, so the rows are
 /// reordered where they are, by `swapAt`. Like an array, a buffer shared with another copy of this value is copied before
-/// it changes; that copy is a buffer of its own and counts its rows too, so a second buffer of the rows held at any time
-/// shows as a doubled peak of the meter rather than as a footprint reading.
+/// it changes; that copy is a second `LiveRowStorage` and counts its rows too, so a second storage of the rows held
+/// beside the first shows as a doubled peak of the meter rather than as a footprint reading. Only this type's storages
+/// count: a plain array built from the rows (`rows.map { $0 }`, a loop that appends them) and any array built later from
+/// the snapshot's `LiveRows` are not counted, and review keeps them out, not a count.
 struct LiveRowBuffer: LiveRowCollection {
     /// The buffer, shared by copies of this value until one of them changes it.
     private var storage: LiveRowStorage
@@ -93,8 +95,10 @@ private final class LiveRowStorage {
 }
 
 /// The live rows of a scheduling snapshot in start order, read-only, in the buffer `LiveRowBuffer` read them into and
-/// still counted in `work.engineSnapshotRows` until the last copy of the snapshot goes. Only a `LiveRowBuffer` makes one,
-/// so the snapshot cannot hold rows the census does not count.
+/// still counted in `work.engineSnapshotRows` until the last copy of the snapshot, or of this value, goes. Only a
+/// `LiveRowBuffer` makes one, so the snapshot's own field holds no rows the census does not count. Copies made from it
+/// are another matter: an array built from these rows once the snapshot is built (`Array(snapshot.headers)`, a `map`
+/// over them) is not counted anywhere, and review keeps it out, not a count.
 struct LiveRows: RandomAccessCollection, Sendable {
     /// The rows.
     private let rows: [IntentHeader]
