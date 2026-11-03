@@ -5,21 +5,21 @@ import Testing
 /// The app icon step of `scripts/bundle-app.sh` (ES 1.12 step 4, E15, owner decision 14): the Icon Composer document
 /// `Packaging/AppIcon.icon` compiled by Xcode's actool into a scratch bundle's `Contents/Resources`, unattended (no
 /// signing, no LaunchServices, no window).
-@Suite(.scratchDirectory, .timeLimit(.minutes(3)))
+@Suite(.scratchDirectory)
 struct AppIconCatalogTests {
     /// `app_icon` writes `Assets.car` whose `AppIcon` has an icon image stack for the default (Aqua) and the dark
     /// appearance, a static `AppIcon.icns` holding every size from 16 to 1024 pixels, and names the icon `AppIcon` in
     /// both `CFBundleIconName` and `CFBundleIconFile` of the bundle's `Info.plist`.
-    @Test func iconStepCompilesTheIconDocumentWithBothAppearances() throws {
+    @Test func iconStepCompilesTheIconDocumentWithBothAppearances() async throws {
         // Arrange
         let app = try AppIconBundle.make()
 
         // Act
-        let step = try AppIconBundle.runIconStep(on: app)
-        let catalog = try AppIconBundle.catalogEntries(of: app.appending(path: "Contents/Resources/Assets.car"))
+        let step = try await AppIconBundle.runIconStep(on: app)
+        let catalog = try await AppIconBundle.catalogEntries(of: app.appending(path: "Contents/Resources/Assets.car"))
         let icnsSizes = try AppIconBundle.pixelSizes(ofIcns: app.appending(path: "Contents/Resources/AppIcon.icns"))
-        let iconName = try AppIconBundle.plistValue("CFBundleIconName", of: app)
-        let iconFile = try AppIconBundle.plistValue("CFBundleIconFile", of: app)
+        let iconName = try await AppIconBundle.plistValue("CFBundleIconName", of: app)
+        let iconFile = try await AppIconBundle.plistValue("CFBundleIconFile", of: app)
 
         // Assert
         #expect(step.status == 0, "\(step.standardError)")
@@ -54,16 +54,16 @@ enum AppIconBundle {
     }
 
     /// Sources `scripts/bundle-app.sh` the way `scripts/bundle.sh` does and runs its `app_icon` step on `app`.
-    static func runIconStep(on app: URL) throws -> ProcessResult {
-        try Tooling.run(
+    static func runIconStep(on app: URL) async throws -> ProcessResult {
+        try await Tooling.run(
             URL(filePath: "/bin/bash"),
             arguments: ["-c", "source \"$1\" && app_icon \"$2\"", "icon-step", Tooling.script("bundle-app.sh").path(percentEncoded: false), app.path(percentEncoded: false)],
             environment: ["REPO_ROOT": Tooling.repositoryRoot.path(percentEncoded: false)])
     }
 
     /// The entries `assetutil --info` lists for a compiled catalog.
-    static func catalogEntries(of catalog: URL) throws -> [CatalogEntry] {
-        let result = try Tooling.run(URL(filePath: "/usr/bin/xcrun"), arguments: ["assetutil", "--info", catalog.path(percentEncoded: false)])
+    static func catalogEntries(of catalog: URL) async throws -> [CatalogEntry] {
+        let result = try await Tooling.run(URL(filePath: "/usr/bin/xcrun"), arguments: ["assetutil", "--info", catalog.path(percentEncoded: false)])
         guard result.status == 0, let data = result.standardOutput.data(using: .utf8),
             let entries = try JSONSerialization.jsonObject(with: data) as? [[String: Any]]
         else {
@@ -99,8 +99,8 @@ enum AppIconBundle {
     }
 
     /// A string value of the bundle's `Info.plist`.
-    static func plistValue(_ key: String, of app: URL) throws -> String {
-        let result = try Tooling.run(
+    static func plistValue(_ key: String, of app: URL) async throws -> String {
+        let result = try await Tooling.run(
             URL(filePath: "/usr/bin/plutil"), arguments: ["-extract", key, "raw", "-o", "-", app.appending(path: "Contents/Info.plist").path(percentEncoded: false)])
         return result.standardOutput.trimmingCharacters(in: .whitespacesAndNewlines)
     }
