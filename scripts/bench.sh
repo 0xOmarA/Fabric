@@ -31,7 +31,8 @@
 # milestone is the report of this host with the latest recordedAt.
 #
 # Environment: FABRIC_BENCH_HOST names the host folder, FABRIC_BENCH_BIN uses an existing FabricBench binary instead of
-# building one, FABRIC_BENCH_RECORDED_AT replaces the recording time (the script's tests use it).
+# building one, FABRIC_BENCH_RECORDED_AT replaces the recording time and FABRIC_BENCH_TMP_ROOT the folder of the run
+# folders (.build/bench-tmp) (the script's tests use both).
 # Exit status: 0 the report was printed (and written), 64 bad arguments, 70 a scenario's functional check failed (its
 # run exited non-zero), a figure file was malformed or a tool failed. Never 1: no figure fails a run.
 set -uo pipefail
@@ -107,7 +108,9 @@ fi
 # happen under .build/bench-tmp/.runs.lock (descriptor 4, released once this run's folder is locked), so a sweep
 # never sees a folder whose run.lock is not locked yet. Descriptors 6 to 9 are left alone: scripts/lint.sh and
 # scripts/test.sh hold their locks there, and a bench run started by the runner inherits them.
-BENCH_TMP_ROOT="$REPO_ROOT/.build/bench-tmp"
+# FABRIC_BENCH_TMP_ROOT replaces .build/bench-tmp (the script's own tests give each run a folder of its test, so no two
+# of them queue on one .runs.lock or sweep each other's folders).
+BENCH_TMP_ROOT="${FABRIC_BENCH_TMP_ROOT:-$REPO_ROOT/.build/bench-tmp}"
 command -v perl >/dev/null 2>&1 || internal_error "required tool perl is missing from PATH (it takes the run folder's locks)"
 
 # bench_lock_descriptor FD wait|now: an exclusive flock on the open file of descriptor FD, which this shell and
