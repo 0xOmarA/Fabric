@@ -52,6 +52,181 @@ struct AccountLifecycleCrashMatrixTests {
         #expect(round.carried == (point.end == .newDevice ? [guest.key] : []))
         #expect(round.undoneLeftovers == [])
     }
+
+    /// A member sign-in's account creation killed at one of its points (EI 1.9; replaces the system suite's real kills at
+    /// each point): the next app launch's creation recovery, before anything acquires, resolves the row the kill left
+    /// from the creation transaction's own rows. Killed before that transaction, the creation is undone: no row, no
+    /// Keychain item and no store files remain, and the launch sends no request at all. Killed after it, the creation is
+    /// finished: the row is `active`, the launch owns the account and syncs with the stored token, and nobody signs in
+    /// again. A creation that fails without a kill is resolved at once, by the same rule, and the launch finds nothing to
+    /// resolve. No commit shows a member row whose store holds no member token.
+    @Test(arguments: CreationKillPoint.allCases)
+    func halfCreatedAccountIsFinishedOrUndoneByTheNextLaunchAtEveryCreationPoint(_ point: CreationKillPoint) async throws {
+        // Arrange
+        let mac = try LifecycleMac(upgrade: .asTuwunel)
+        let device = try mac.model.addDevice(for: try mac.model.registerUser("alice"))
+
+        // Act
+        let round = try await CreationRound.run(point, device: device, on: mac)
+
+        // Assert
+        #expect(round.killedAt == point.killsAt)
+        #expect(round.ledgerViolations == [])
+        #expect(round.resolutions == point.expectedResolutions(of: round.created))
+        #expect(round.rows == point.expectedRows(of: round.created))
+        #expect(round.keychainItems == point.expectedItems(of: round.created))
+        #expect(round.storeFolders == point.expectedItems(of: round.created))
+        #expect(round.owned == point.expectedItems(of: round.created))
+        #expect(round.syncsWithStoredToken == point.finishes)
+        #expect(round.logins == 0)
+        #expect(round.requestsWhenNothingRemains == (point.finishes ? nil : 0))
+    }
+}
+
+/// One point of a member account's creation and whether the next launch finishes or undoes it (EI 1.9).
+enum CreationKillPoint: String, CaseIterable, Sendable, CustomTestStringConvertible {
+    /// After the row (`creating(creatingKey)`).
+    case afterRow
+    /// After the sealing key.
+    case afterKey
+    /// After the store file was renamed into place.
+    case afterStoreFile
+    /// After the binding transaction.
+    case afterBinding
+    /// After the creation transaction, the commit point.
+    case afterCreationTransaction
+    /// A failure without a kill after the binding, resolved at once.
+    case failAfterBinding
+
+    /// The rule armed in the creating process.
+    var rule: CrashScopeRule {
+        switch self {
+        case .afterRow: CrashScopeRule(name: "creation.afterRow", match: .occurrence(1), action: .halt)
+        case .afterKey: CrashScopeRule(name: "creation.afterKey", match: .occurrence(1), action: .halt)
+        case .afterStoreFile: CrashScopeRule(name: "creation.afterStoreFile", match: .occurrence(1), action: .halt)
+        case .afterBinding: CrashScopeRule(name: "creation.afterBinding", match: .occurrence(1), action: .halt)
+        case .afterCreationTransaction: CrashScopeRule(name: "creation.afterCreationTransaction", match: .occurrence(1), action: .halt)
+        case .failAfterBinding: CrashScopeRule(name: "creation.afterBinding", match: .occurrence(1), action: .fail)
+        }
+    }
+
+    /// Where the creating process dies.
+    var killsAt: String? {
+        switch self {
+        case .failAfterBinding: nil
+        case .afterRow, .afterKey, .afterStoreFile, .afterBinding, .afterCreationTransaction: rule.name
+        }
+    }
+
+    /// Whether the creation transaction committed, so the account is finished.
+    var finishes: Bool {
+        self == .afterCreationTransaction
+    }
+
+    /// The launch's resolutions: the killed creation's, finished or undone; none after a failure resolved at once.
+    func expectedResolutions(of created: AccountKey?) -> [CreationResolution] {
+        guard let created, killsAt != nil else {
+            return []
+        }
+        return [CreationResolution(account: created, outcome: finishes ? .finished : .undone)]
+    }
+
+    /// The rows once the launch settled: the finished account, `active`; none otherwise.
+    func expectedRows(of created: AccountKey?) -> [String] {
+        guard let created, finishes else {
+            return []
+        }
+        return ["\(created.rawValue) active"]
+    }
+
+    /// The accounts with a Keychain item, a store folder and an owner once the launch settled.
+    func expectedItems(of created: AccountKey?) -> Set<AccountKey> {
+        guard let created, finishes else {
+            return []
+        }
+        return [created]
+    }
+
+    /// The name in test results.
+    var testDescription: String {
+        rawValue
+    }
+}
+
+/// What one killed creation left and how the next launch resolved it.
+struct CreationRound: Sendable {
+    /// Where the creating process died.
+    let killedAt: String?
+    /// The registry ledger's violations.
+    let ledgerViolations: [String]
+    /// The account the creation made a row for, if it got that far.
+    let created: AccountKey?
+    /// What the launch's creation recovery resolved.
+    let resolutions: [CreationResolution]
+    /// The rows once the launch settled, as `key stage`.
+    let rows: [String]
+    /// The created accounts whose sealing-key item the Keychain holds.
+    let keychainItems: Set<AccountKey>
+    /// The created accounts whose store folder exists.
+    let storeFolders: Set<AccountKey>
+    /// The created accounts the launch owns.
+    let owned: Set<AccountKey>
+    /// Whether a `/sync` carried the device's token after the kill.
+    let syncsWithStoredToken: Bool
+    /// `POST /login` requests after the kill.
+    let logins: Int
+    /// When no account remains, the requests the launch sent; `nil` when one does.
+    let requestsWhenNothingRemains: Int?
+
+    /// Runs the creation of `device`'s account killed at `point`, then the next launch to quiescence.
+    static func run(_ point: CreationKillPoint, device: ModelAccount, on mac: LifecycleMac) async throws -> CreationRound {
+        let session = try LifecycleMac.memberSession(of: device)
+        let killed = try await mac.incarnation(rules: [point.rule]) { life in
+            let parts = try await life.heldApp()
+            let creation = AccountCreation(stores: AppStoreCreation(environment: parts.environment), recovery: parts.environment.creationRecovery)
+            _ = try? await creation.create(for: .member(session))
+        }
+        _ = try killed.outcome.get()
+        let killedAt: String? =
+            switch killed.end {
+            case .survived: nil
+            case .killed(let boundary): boundary.point.name
+            }
+        let requestsAtKill = mac.server.exchanges.count
+        let created = mac.ledger.created.first
+        let next = try await mac.incarnation { life in
+            let app = try await life.launch(.app)
+            let resolutions = await app.recoveries.resolutions()
+            try await app.settle()
+            let rows = try await app.registry.accounts()
+            var owned: Set<AccountKey> = []
+            for row in rows where await app.runtime.coordinator.runtime(of: row.key) != nil {
+                owned.insert(row.key)
+            }
+            return LaunchReading(resolutions: resolutions, rows: rows.map { "\($0.key.rawValue) \($0.stage)" }, owned: owned)
+        }
+        let launch = try next.outcome.get()
+        let after = Array(mac.server.exchanges.dropFirst(requestsAtKill))
+        let accounts = created.map { [$0] } ?? []
+        return CreationRound(
+            killedAt: killedAt, ledgerViolations: mac.ledger.violations, created: created, resolutions: launch.resolutions, rows: launch.rows,
+            keychainItems: Set(accounts.filter { mac.keychain.value(of: MemoryKeychainItem(mac.namespace.sealingKeyItem($0))) != nil }),
+            storeFolders: Set(accounts.filter { FilePresenceProbe.exists(StoreLocation(root: mac.paths, account: $0).paths.directory) }),
+            owned: launch.owned,
+            syncsWithStoredToken: after.contains { $0.request.path == "/_matrix/client/v3/sync" && $0.request.caller == .bearer(device.accessToken) },
+            logins: after.filter { $0.request.method == .post && $0.request.path == "/_matrix/client/v3/login" }.count,
+            requestsWhenNothingRemains: launch.rows.isEmpty ? after.count : nil)
+    }
+}
+
+/// What a launch resolved and left.
+private struct LaunchReading: Sendable {
+    /// The creation recovery's resolutions.
+    let resolutions: [CreationResolution]
+    /// The rows, as `key stage`.
+    let rows: [String]
+    /// The accounts owned.
+    let owned: Set<AccountKey>
 }
 
 /// Which upgrade path a run kills, with which treatment of the guest's token (the server's answer, `ServerModel`'s port of

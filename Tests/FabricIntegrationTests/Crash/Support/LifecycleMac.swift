@@ -389,6 +389,9 @@ final class RegistryLedger: Sendable {
                 state.commits += 1
                 state.violations += found
                 for row in commit.rows where state.stages[row.key]?.last != row.stage {
+                    if state.stages[row.key] == nil {
+                        state.order.append(row.key)
+                    }
                     state.stages[row.key, default: []].append(row.stage)
                 }
             }
@@ -398,6 +401,11 @@ final class RegistryLedger: Sendable {
     /// The violations seen so far.
     var violations: [String] {
         state.withLock { $0.violations }
+    }
+
+    /// Every account a commit showed, in the order a row first appeared.
+    var created: [AccountKey] {
+        state.withLock { $0.order }
     }
 
     /// How many commits were judged.
@@ -435,6 +443,8 @@ private struct LedgerState: Sendable {
     var violations: [String] = []
     /// Each row's stage changes.
     var stages: [AccountKey: [AccountStage]] = [:]
+    /// Each account in the order its row first appeared.
+    var order: [AccountKey] = []
 }
 
 extension AccountStage {
