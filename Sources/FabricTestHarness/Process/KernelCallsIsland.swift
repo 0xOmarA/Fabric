@@ -131,12 +131,13 @@ extension KernelCalls {
 
 extension KernelCalls {
     /// Connects a new TCP socket to `127.0.0.1:port` from a port the kernel picks, without `SIGPIPE` and
-    /// non-blocking: the socket and its local port, or `nil` with the socket closed when the connect was refused or
-    /// failed. The connect itself blocks the calling thread until the kernel decided it.
-    static func connectLoopback(to port: UInt16) -> LoopbackSocket? {
+    /// non-blocking, in one connect that is never retried: the socket and its local port, or, with the socket closed,
+    /// `refused` when nothing listens on the port and `failed` for any other failure. The connect itself blocks the
+    /// calling thread until the kernel decided it.
+    static func connectLoopback(to port: UInt16) -> LoopbackConnectOutcome {
         let descriptor = socket(AF_INET, SOCK_STREAM, 0)
         guard descriptor >= 0 else {
-            return nil
+            return .failed
         }
         var noSignal: Int32 = 1
         var address = sockaddr_in()
@@ -149,31 +150,31 @@ extension KernelCalls {
             fcntl(descriptor, F_SETFL, fcntl(descriptor, F_GETFL) | O_NONBLOCK) == 0
         else {
             close(descriptor)
-            return nil
+            return .failed
         }
         let started = withUnsafePointer(to: &address) {
             unsafe $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { unsafe connect(descriptor, $0, length) }
         }
-        guard started == 0 || errno == EINPROGRESS || errno == EINTR, connectSucceeded(descriptor),
-            let local = localPort(of: descriptor)
-        else {
+        let failure = started == 0 ? 0 : errno == EINPROGRESS || errno == EINTR ? connectFailure(descriptor) : errno
+        guard failure == 0, let local = localPort(of: descriptor) else {
             close(descriptor)
-            return nil
+            return failure == ECONNREFUSED ? .refused : .failed
         }
-        return LoopbackSocket(descriptor: descriptor, localPort: local)
+        return .connected(LoopbackSocket(descriptor: descriptor, localPort: local))
     }
 
-    /// Blocks the calling thread until the connect `socket` started is decided, and answers whether it succeeded.
-    private static func connectSucceeded(_ socket: Int32) -> Bool {
+    /// Blocks the calling thread until the connect `socket` started is decided, and returns its error: 0 when it
+    /// succeeded.
+    private static func connectFailure(_ socket: Int32) -> Int32 {
         var watched = pollfd(fd: socket, events: Int16(POLLOUT), revents: 0)
         while unsafe poll(&watched, 1, -1) < 0 {
             guard errno == EINTR else {
-                return false
+                return errno
             }
         }
         var failure: Int32 = 0
         var length = socklen_t(MemoryLayout<Int32>.size)
-        return unsafe getsockopt(socket, SOL_SOCKET, SO_ERROR, &failure, &length) == 0 && failure == 0
+        return unsafe getsockopt(socket, SOL_SOCKET, SO_ERROR, &failure, &length) == 0 ? failure : errno
     }
 
     /// The port of `127.0.0.1` that `socket` is bound to.
@@ -261,6 +262,16 @@ enum ChildStateOutcome: Sendable, Equatable {
     case reached(ChildStateChange)
     /// The child exited (or was already reaped) instead.
     case gone
+}
+
+/// How a connect to a loopback port ended (`KernelCalls.connectLoopback(to:)`).
+enum LoopbackConnectOutcome: Sendable, Equatable {
+    /// The socket is connected.
+    case connected(LoopbackSocket)
+    /// Nothing listens on the port: the kernel refused the connect (`ECONNREFUSED`).
+    case refused
+    /// The socket could not be made, or the connect failed for another reason.
+    case failed
 }
 
 /// A connected loopback socket (`KernelCalls.connectLoopback(to:)`).

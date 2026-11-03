@@ -7,7 +7,7 @@
 /// ports within seconds, so the port the kernel gives a server is often such a former peer port, and a raw client on
 /// Network.framework then never reached it (the canned upstream's stray tests flaked so). The kernel's own connect
 /// (`KernelCalls.connectLoopback(to:)`) picks a source port no socket holds and reaches P, or is refused at once when
-/// nothing listens there.
+/// nothing listens there; it is made once and never retried.
 ///
 /// Every call blocks its thread until the kernel answers, with no deadline: a client runs the connection on a queue of
 /// its own, never on the cooperative pool.
@@ -19,13 +19,19 @@ package final class LoopbackConnection {
     /// Whether the socket is still open.
     private var open = true
 
-    /// Connects to `127.0.0.1:port`; `nil` when the connect was refused or failed.
-    package init?(port: UInt16) {
-        guard let connected = KernelCalls.connectLoopback(to: port) else {
-            return nil
-        }
+    /// The connection on `connected`.
+    private init(_ connected: LoopbackSocket) {
         socket = connected.descriptor
         localPort = connected.localPort
+    }
+
+    /// Connects to `127.0.0.1:port` with one connect of the kernel: the open connection, or why there is none.
+    package static func connect(to port: UInt16) -> LoopbackConnecting {
+        switch KernelCalls.connectLoopback(to: port) {
+        case .connected(let connected): .open(LoopbackConnection(connected))
+        case .refused: .refused
+        case .failed: .failed
+        }
     }
 
     deinit {
@@ -73,4 +79,14 @@ package final class LoopbackConnection {
         KernelCalls.closeSocket(socket, resetting: true)
         open = false
     }
+}
+
+/// How a connect to a loopback port ended (`LoopbackConnection.connect(to:)`).
+package enum LoopbackConnecting {
+    /// The connection is open.
+    case open(LoopbackConnection)
+    /// Nothing listens on the port: the kernel refused the connect at once (`ECONNREFUSED`).
+    case refused
+    /// The socket could not be made, or the connect failed for another reason.
+    case failed
 }

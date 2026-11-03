@@ -1,3 +1,4 @@
+import FabricTestScratchTesting
 import Foundation
 import Testing
 
@@ -8,7 +9,7 @@ import FabricTestHarness
 /// `CannedUpstream` whose request log is the server's view, and every wait is an answer of the proxy (`await_pending`,
 /// `await_parked`, `await_finished`) or of the client, never a sleep: what the proxy has not answered yet is read from
 /// its own state on the virtual clock.
-struct FaultProxyFaultTests {
+@Suite(.scratchDirectory) struct FaultProxyFaultTests {
     /// A replaced answer carries the made-up status, body and headers, and with `never` the server is not asked: the
     /// upstream received only the second request.
     @Test func replacedAnswerIsHtmlRateLimitAndTheServerNeverSeesTheRequest() async throws {

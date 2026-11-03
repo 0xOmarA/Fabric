@@ -1,4 +1,5 @@
 import FabricJSON
+import FabricTestScratchTesting
 import Foundation
 import Testing
 
@@ -9,7 +10,7 @@ import FabricTestHarness
 /// its open and parked requests, and stopping cancels what is in flight at once. No real-time wait: every wait is a
 /// proxy answer to `await_pending`, `await_parked` or `await_finished`, or a client's own answer. Only the tenant test
 /// uses tuwunel (a farm server), since the tokens it guards are the ones the tenant's registrations issue.
-struct ProxyListenerTests {
+@Suite(.scratchDirectory) struct ProxyListenerTests {
     /// A held request is open and parked while it waits for its release; once released and written back, the listener
     /// reports nothing open and the log shows the forwarded answer, finished.
     @Test func heldRequestIsOpenAndParkedUntilReleasedAndWrittenBack() async throws {
@@ -267,14 +268,12 @@ struct ProxyListenerTests {
     }
 
     /// The canned upstream answers a request naming another authority than its own address, without Fetch metadata,
-    /// 421 and lists it apart without logging or routing it, so its log holds only what the proxy forwarded. It listens
-    /// on a former peer port (`FormerPeerPort`), as the kernel's recycled ports often make it, to which
-    /// Network.framework refuses this process every connection: the stray still reaches it and is listed exactly once,
-    /// and the test's own request is answered and the only one logged.
-    @Test func cannedUpstreamAnswersAStrayForAnotherAuthority421AndListsItOnceOnAFormerPeerPort() async throws {
+    /// 421 and lists it apart exactly once without logging or routing it, so its log holds only the test's own
+    /// request, answered. The stray reaches the upstream on whatever port the kernel gave it, also a former peer port
+    /// that Network.framework refuses this process (`LoopbackConnection`; RawLoopbackClientTests prove the transport).
+    @Test func cannedUpstreamAnswersAStrayForAnotherAuthority421AndListsItOnce() async throws {
         // Arrange
-        let former = try await FormerPeerPort.make()
-        let upstream = try await CannedUpstream.start(routes: [ListenerFixture.versionsRoute], on: former.port)
+        let upstream = try await CannedUpstream.start(routes: [ListenerFixture.versionsRoute])
         let port = try #require(upstream.url.port)
 
         // Act
@@ -284,10 +283,8 @@ struct ProxyListenerTests {
         let logged = upstream.requests
         let strays = upstream.strays
         upstream.stop()
-        former.listener.stop()
 
         // Assert
-        #expect(port == Int(former.port))
         #expect(stray == .answered(status: 421))
         #expect(own.status == 200)
         #expect(logged.map(\.path) == [ListenerFixture.versionsPath])
@@ -323,14 +320,13 @@ struct ProxyListenerTests {
         }
     }
 
-    /// The canned upstream answers a probe of its own address from Node's `fetch` 421 and lists it apart, without
-    /// logging or routing it. It listens on a former peer port (`FormerPeerPort`), to which Network.framework refuses
-    /// this process every connection: the probe still reaches it and is listed exactly once, and the test's own
-    /// request is answered and the only one logged.
-    @Test func cannedUpstreamAnswersAFetchProbeOfItsOwnAddress421AndListsItOnceOnAFormerPeerPort() async throws {
+    /// The canned upstream answers a probe of its own address from Node's `fetch` 421 and lists it apart exactly once,
+    /// without logging or routing it, so its log holds only the test's own request, answered. The probe reaches the
+    /// upstream on whatever port the kernel gave it, also a former peer port that Network.framework refuses this
+    /// process (`LoopbackConnection`; RawLoopbackClientTests prove the transport).
+    @Test func cannedUpstreamAnswersAFetchProbeOfItsOwnAddress421AndListsItOnce() async throws {
         // Arrange
-        let former = try await FormerPeerPort.make()
-        let upstream = try await CannedUpstream.start(routes: [ListenerFixture.versionsRoute], on: former.port)
+        let upstream = try await CannedUpstream.start(routes: [ListenerFixture.versionsRoute])
         let port = try #require(upstream.url.port)
 
         // Act
@@ -340,10 +336,8 @@ struct ProxyListenerTests {
         let logged = upstream.requests
         let strays = upstream.strays
         upstream.stop()
-        former.listener.stop()
 
         // Assert
-        #expect(port == Int(former.port))
         #expect(stray == .answered(status: 421))
         #expect(own.status == 200)
         #expect(logged.map(\.path) == [ListenerFixture.versionsPath])

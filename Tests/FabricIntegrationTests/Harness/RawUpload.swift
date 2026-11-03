@@ -9,11 +9,13 @@ import FabricTestHarness
 /// answer. Reading from the start makes the status line the outcome, whether or not the last bytes could be written.
 ///
 /// It goes over a `LoopbackConnection`, which reaches a port that Network.framework would refuse this process, and
-/// ends only on events: the status line arriving, or the connect being refused or the connection ending first. An
-/// answer that never comes is a hang the runner's watchdog reports with this wait (`PendingWaits`).
+/// ends only on events: the status line arriving, the kernel refusing its one connect because nothing listens, or the
+/// connection ending first. An answer that never comes is a hang the runner's watchdog reports with this wait
+/// (`PendingWaits`).
 enum RawUpload {
     /// Sends `POST path` with a body of `bodyBytes` zero bytes, authenticated with `token`, to the loopback port of
-    /// `url`, and returns the status line's outcome once it arrived or the connection ended.
+    /// `url`, and returns the status line's outcome once it arrived or the connection ended, or at once when the
+    /// connect was refused.
     static func send(path: String, bodyBytes: Int, token: String, to url: URL) async -> UploadOutcome {
         guard let port = url.port.flatMap({ UInt16(exactly: $0) }) else {
             return .noAnswer
@@ -33,9 +35,14 @@ enum RawUpload {
         return await PendingWaits.shared.awaiting("127.0.0.1:\(port) to answer the upload POST \(path)") {
             await withCheckedContinuation { (continuation: CheckedContinuation<UploadOutcome, Never>) in
                 queue.async {
-                    let received =
-                        LoopbackConnection(port: port)?.exchange(sending: request) { $0.contains(UInt8(ascii: "\r")) } ?? []
-                    continuation.resume(returning: UploadOutcome(received: received))
+                    let outcome: UploadOutcome =
+                        switch LoopbackConnection.connect(to: port) {
+                        case .open(let connection):
+                            UploadOutcome(received: connection.exchange(sending: request) { $0.contains(UInt8(ascii: "\r")) })
+                        case .refused: .refused
+                        case .failed: .noAnswer
+                        }
+                    continuation.resume(returning: outcome)
                 }
             }
         }
@@ -46,7 +53,9 @@ enum RawUpload {
 enum UploadOutcome: Sendable, Equatable {
     /// The server answered with this status.
     case answered(status: Int)
-    /// The connection ended before a status line arrived.
+    /// Nothing listens on the port: the kernel refused the connect at once.
+    case refused
+    /// The connection failed or ended before a status line arrived.
     case noAnswer
 
     /// The outcome the status line among `received` shows.
