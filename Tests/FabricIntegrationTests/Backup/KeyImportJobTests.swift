@@ -44,6 +44,34 @@ struct KeyImportJobTests {
         #expect(harness.merges.all == [4, 1])
     }
 
+    /// An export of eight or nine sessions, merged four per transaction and read in pieces of about three sessions,
+    /// so the second piece read takes the held sessions past the batch: every transaction but the last merges exactly
+    /// four, the last the remainder (none for eight, which is two whole batches), and together they merge every
+    /// session once. The import finishes with every session imported and none refused, and the store holds each one
+    /// with provenance `imported(.keyExport)` (EI 1.21, 1.31). A job that merged every session of the pieces it read,
+    /// or one more than the batch, fails the batch shape; `BatchLimitTests` pins the production batch of 500.
+    @Test(arguments: [ImportBatchShape(sessions: 8, merges: [4, 4]), ImportBatchShape(sessions: 9, merges: [4, 4, 1])])
+    func importMergesInTransactionsOfExactlyTheInjectedChunk(shape: ImportBatchShape) async throws {
+        // Arrange
+        let harness = try await ImportHarness.create()
+        let written = try harness.writeExport(sessions: shape.sessions)
+        let limits = KeyImportLimits(sessionsPerChunk: 4, pieceBytes: Int(written.bytes) * 3 / written.sessions)
+        let jobs = try harness.jobs(limits: limits)
+
+        // Act
+        let ticket = harness.submit()
+        try await harness.drain(jobs)
+        let outcome = harness.outcome(of: ticket)
+        let held = try await ImportFixture.heldCount(in: harness.store)
+        let fromKeyExport = try await ImportFixture.keyExportCopies(in: harness.store)
+
+        // Assert
+        #expect(outcome.map(ImportResult.init) == .imported(sessions: shape.sessions, refused: 0))
+        #expect(held == Int64(shape.sessions))
+        #expect(fromKeyExport == shape.sessions)
+        #expect(harness.merges.all == shape.merges)
+    }
+
     /// The right file opened with the wrong passphrase fails the HMAC check of the first pass, before a single
     /// session is decrypted: the import ends with `notAnIntactExport(badMac)` and nothing merged, the store holds no
     /// session, and no transaction of the job added one (the abandoned chunk commits an empty one).
@@ -258,6 +286,18 @@ struct ImportHarness: Sendable {
         case .waiting, .unknown: nil
         }
     }
+}
+
+/// One batch case of `importMergesInTransactionsOfExactlyTheInjectedChunk`: the sessions exported and what each
+/// committed transaction of the import must merge.
+struct ImportBatchShape: Sendable, CustomTestStringConvertible {
+    /// Sessions in the export.
+    let sessions: Int
+    /// Sessions each committed transaction adds, in order.
+    let merges: [Int64]
+
+    /// The case's name in the test report.
+    var testDescription: String { "\(sessions) sessions" }
 }
 
 /// A key import's outcome in the terms the tests compare: sessions imported and refused, or the failure and what
