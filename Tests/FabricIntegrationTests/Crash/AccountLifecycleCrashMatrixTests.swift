@@ -111,6 +111,111 @@ struct AccountLifecycleCrashMatrixTests {
         #expect(round.owedLeaves == [])
         #expect(round.ledgerViolations == [])
     }
+
+    /// A guest's held read position carried to its new device, killed right after `sync.carryHeld` read it from the
+    /// retired guest store (DC 9.10; `carryHeld.afterRead`): the guest joined Bob's room and marked it read, which a guest
+    /// keeps on the Mac; the upgrade lands on another device, whose first owner retires the guest and starts carrying. At
+    /// the kill no receipt was sent. The next launch carries again from the retired store, which nothing changed: the
+    /// server gets exactly one read receipt for the room, at the event the guest read, and the new store records the
+    /// guest store as carried, once.
+    @Test func carryHeldKilledAfterItsReadPublishesTheGuestsReadPositionOnce() async throws {
+        // Arrange
+        let mac = try LifecycleMac(upgrade: .anotherDevice(.kept))
+        let guest = try await GuestSeed.signIn(on: mac)
+        let bob = try InProcessPeer(connection: mac.server, account: try mac.model.registerUser("bob"))
+        mac.server.addRoute(LifecycleMac.receipts)
+
+        // Act
+        let round = try await CarryRound.run(guest: guest, bob: bob, on: mac)
+
+        // Assert
+        #expect(round.killedAt == "carryHeld.afterRead")
+        #expect(round.receiptsAtKill == [])
+        #expect(round.receipts == [round.readReceipt])
+        #expect(round.carried == [guest.key])
+        #expect(round.ledgerViolations == [])
+    }
+}
+
+/// A carry of a retired guest's held values killed after its read, and the next launch's carry.
+struct CarryRound: Sendable {
+    /// Where the app died.
+    let killedAt: String?
+    /// The receipt requests when the app died, as `room event`.
+    let receiptsAtKill: [String]
+    /// The receipt requests in all, as `room event`.
+    let receipts: [String]
+    /// The receipt the guest's read position stands for, as `room event`.
+    let readReceipt: String
+    /// The sources the new store recorded as carried.
+    let carried: [AccountKey]
+    /// The registry ledger's violations.
+    let ledgerViolations: [String]
+
+    /// The guest reads Bob's message, upgrades onto another device and is killed while the new device carries; the next
+    /// launch settles.
+    static func run(guest: GuestSeed, bob: InProcessPeer, on mac: LifecycleMac) async throws -> CarryRound {
+        let rule = CrashScopeRule(name: "carryHeld.afterRead", match: .occurrence(1), action: .halt)
+        let killed = try await mac.incarnation(rules: [rule]) { life -> CarriedRead in
+            let app = try await life.launch(.app)
+            await app.log.waitForOwning(guest.key)
+            try await app.settle()
+            let room = try await bob.createRoom(inviting: [guest.model.userId], encrypted: false)
+            try await app.settle()
+            try await RemovalRound.submit(MembershipCommand(room: room, action: .join(via: [])), lane: .serial(.room(room)), as: guest.key, in: app)
+            try await app.settle()
+            let event = try await bob.send(text: "read me", in: room)
+            try await app.settle()
+            try await RemovalRound.submit(
+                MarkRoomReadCommand(room: room, receipt: .read, evidence: ReadEvidence(userAction: .markRoomRead)), lane: .serial(.room(room)),
+                as: guest.key, in: app)
+            try await app.settle()
+            _ = await app.upgrade.attempt(guest.key, password: LifecycleMac.password, responder: ModelTokenAnswer())
+            try? await app.settle { !life.isAlive }
+            return CarriedRead(room: room, event: event)
+        }
+        let read = try killed.outcome.get()
+        let killedAt: String? =
+            switch killed.end {
+            case .survived: nil
+            case .killed(let boundary): boundary.point.name
+            }
+        let receiptsAtKill = Self.receipts(in: mac.server.exchanges)
+        let next = try await mac.incarnation { life -> [AccountKey] in
+            let app = try await life.launch(.app)
+            try await app.settle()
+            guard let newDevice = try await app.registry.accounts().first(where: { $0.replaces == .replacing(guest.key) }) else {
+                throw LifecycleFailure.noRow(guest.key)
+            }
+            let carried = try await app.owner(of: newDevice.key).readers.read { snapshot throws(StoreFailure) in
+                try snapshot.query(CarriedSourcesQuery.all, NoBindings())
+            }.value
+            return try carried.map { try AccountKey($0) }
+        }
+        let carried = try next.outcome.get()
+        return CarryRound(
+            killedAt: killedAt, receiptsAtKill: receiptsAtKill, receipts: Self.receipts(in: mac.server.exchanges),
+            readReceipt: "\(read.room.rawValue) \(read.event.rawValue)", carried: carried, ledgerViolations: mac.ledger.violations)
+    }
+
+    /// The read-receipt requests among `exchanges`, as `room event` (decoded from the path).
+    private static func receipts(in exchanges: [ServerExchange]) -> [String] {
+        exchanges.compactMap { exchange -> String? in
+            let parts = exchange.request.path.split(separator: "/").map { String($0).removingPercentEncoding ?? String($0) }
+            guard exchange.request.method == .post, parts.count == 8, parts[3] == "rooms", parts[5] == "receipt", parts[6] == "m.read" else {
+                return nil
+            }
+            return "\(parts[4]) \(parts[7])"
+        }
+    }
+}
+
+/// The room and event the guest read.
+private struct CarriedRead: Sendable {
+    /// The room.
+    let room: RoomId
+    /// The event read up to.
+    let event: EventId
 }
 
 /// A guest's removal killed after its wipe, and the next launch's resumption of its journal.
@@ -191,9 +296,13 @@ struct RemovalRound: Sendable {
 
     /// The guest's runtime joins `room`, as the window's Join does.
     private static func join(_ room: RoomId, as guest: AccountKey, in app: LifecycleProcess) async throws {
-        let owner = try await app.owner(of: guest)
-        let command = try Command(MembershipCommand(room: room, action: .join(via: [])), lane: .serial(.room(room)), origin: .ui)
-        _ = try await owner.submitter.submit(command)
+        try await submit(MembershipCommand(room: room, action: .join(via: [])), lane: .serial(.room(room)), as: guest, in: app)
+    }
+
+    /// Submits `payload` on `lane` into `account`'s inbox as the window does, and tells the owner.
+    static func submit<Payload: CommandPayload>(_ payload: Payload, lane: Lane, as account: AccountKey, in app: LifecycleProcess) async throws {
+        let owner = try await app.owner(of: account)
+        _ = try await owner.submitter.submit(try Command(payload, lane: lane, origin: .ui))
         owner.commandsSubmitted()
     }
 

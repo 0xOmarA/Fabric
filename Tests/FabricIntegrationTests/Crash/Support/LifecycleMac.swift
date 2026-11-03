@@ -34,6 +34,10 @@ final class LifecycleMac: Sendable {
     static let authMetadata = RequestPattern(.get, "/_matrix/client/v1/auth_metadata")
     /// `POST /login`, which the model does not serve: a test scripts each answer.
     static let login = RequestPattern(.post, "/_matrix/client/v3/login")
+    /// Read receipts and read markers, which the model does not serve: accepted with an empty answer, as a server does.
+    static let receipts = MemoryRoute("test.receipts", serving: RequestPattern(.post, pathPrefix: "/_matrix/client/v3/rooms/")) { request, _ in
+        request.path.contains("/receipt/") || request.path.hasSuffix("/read_markers") ? .answer(.response(.ok([:]))) : .pass
+    }
     /// The most a scenario's settle or quit moves the clock to get a process past its time-driven waits: past it the
     /// process is stuck.
     static let timeBound = Duration.seconds(120)
