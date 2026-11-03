@@ -78,6 +78,22 @@ struct BatchLimitTests {
         #expect(DecryptionBudget.standard == parts.decryption.inlineBudget)
     }
 
+    /// A backup upload built without limits sends and records 100 sessions per chunk, and a chunk size below one is
+    /// raised to one, so a lowered upload still makes progress.
+    @Test func backupUploadDefaultsToOneHundredSessionsPerChunk() {
+        // Arrange
+        let parts = Self.parts()
+
+        // Act
+        let job = BackupUploadJob(device: parts.device, sender: RefusingSender(), creator: parts.creator)
+        let lowered = [0, -3].map { BackupUploadLimits(sessionsPerChunk: $0).sessionsPerChunk }
+
+        // Assert
+        #expect(job.limits == BackupUploadLimits(sessionsPerChunk: 100))
+        #expect(BackupUploadLimits.standard == job.limits)
+        #expect(lowered == [1, 1])
+    }
+
     /// A limit below one is raised to one, so a chunk built from a lowered limit always makes progress.
     @Test func limitsBelowOneAreRaisedToOne() {
         // Arrange

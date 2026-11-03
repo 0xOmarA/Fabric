@@ -25,9 +25,11 @@ struct BackupScenario: Sendable {
     /// Fabric's device.
     let device: BackupDevice
 
-    /// Runs `body` against a fresh server, proxy, coordinator and device, with the device's keys published, and
-    /// tears everything down.
-    static func with<Result: Sendable>(_ body: @Sendable (BackupScenario) async throws -> Result) async throws -> Result {
+    /// Runs `body` against a fresh server, proxy, coordinator and device whose backup upload sends
+    /// `uploadLimits.sessionsPerChunk` sessions per chunk, with the device's keys published, and tears everything down.
+    static func with<Result: Sendable>(
+        uploadLimits: BackupUploadLimits = .standard, _ body: @Sendable (BackupScenario) async throws -> Result
+    ) async throws -> Result {
         let server = try await ScenarioServer.open(.standard)
         let proxy: FaultProxy
         let alice: TestAccount
@@ -52,7 +54,8 @@ struct BackupScenario: Sendable {
             let result: Swift.Result<Result, any Error>
             do {
                 let sender = ChunkHoldingSender(upstream: coordinator)
-                let device = try await BackupDevice.create(user: alice.userID, device: alice.deviceID, account: account, sender: sender, time: time)
+                let device = try await BackupDevice.create(
+                    user: alice.userID, device: alice.deviceID, account: account, sender: sender, time: time, uploadLimits: uploadLimits)
                 try await device.settle()
                 result = .success(try await body(BackupScenario(server: server, proxy: proxy, alice: alice, sender: sender, device: device)))
             } catch {

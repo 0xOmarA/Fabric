@@ -62,11 +62,12 @@ final class BackupDevice: Sendable {
         time = parts.time
     }
 
-    /// A device of `account` sending through `sender` on `time`, reading history visibility from `facts`, with its
-    /// Olm account created and its first key upload queued.
+    /// A device of `account` sending through `sender` on `time`, reading history visibility from `facts` and uploading
+    /// `uploadLimits.sessionsPerChunk` sessions per backup chunk, with its Olm account created and its first key upload
+    /// queued.
     static func create(
         user: UserId, device: DeviceId, account: AccountKey, sender: any RequestSender, time: ManualTimeSource,
-        facts: any RoomFactsSource = SharedHistoryFacts()
+        facts: any RoomFactsSource = SharedHistoryFacts(), uploadLimits: BackupUploadLimits = .standard
     ) async throws -> BackupDevice {
         let own = OwnDevice(user: user, device: device, account: account)
         let store = try await E2EEStore.create(account: account)
@@ -98,7 +99,7 @@ final class BackupDevice: Sendable {
         let exports = KeyTransfers<KeyExportRequest, KeyExportOutcome>()
         let imports = KeyTransfers<KeyImportRequest, KeyImportOutcome>()
         var jobs = DeferredJobRegistry()
-        try jobs.register(BackupUploadJob(device: own, sender: sender, creator: creator))
+        try jobs.register(BackupUploadJob(device: own, sender: sender, creator: creator, limits: uploadLimits))
         try jobs.register(BackupRestoreJob(device: own, sender: sender, decryption: ingest.decryption, creator: creator))
         try jobs.register(
             ImportBundleJob(
