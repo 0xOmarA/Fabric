@@ -192,7 +192,7 @@ or acceptance tests named in that document, written with the document's prefix (
 | C14 Stale caches across processes | Lease-scoped and version-keyed caches; no crypto cache (BB 3.5) | BB-A7, EI `agentReceivedOlmSessionUsedByAppAfterHandover` |
 | C15 Broken store kept running | `StoreFailure` with fixed policies; shares block sends visibly (BB 5.2; EI 1.18) | BB-A10, EI `corruptStoreStopsEncryptedSends` |
 | C16 Sync loop dies silently | Typed exits, no terminal state, non-advancing guard, byte liveness (DC 6.3; BB 6.4) | DC `loopOutlastsAWakeAnHtml500AndASilentServerAndPlacesEachNextMessage`, `fullDiskAtEveryOrdinalNeverShowsAnEncryptedRoomUnencrypted`, BB-A21 |
-| C17 Lazy members stale after gaps | Non-lazy incremental deltas; coverage enum; encrypt waits for complete members (DC 6.2, 6.7, 9.3) | DC `carolJoinedDuringGapDecryptsFirstMessageAfterReconnect`, `gapInLargeEncryptedRoomNeedsNoMembersRefetch` |
+| C17 Lazy members stale after gaps | Non-lazy incremental deltas; coverage enum; encrypt waits for complete members (DC 6.2, 6.7, 9.3) | DC `carolJoinedDuringGapDecryptsFirstMessageAfterReconnect`, `memberWhoJoinedInAGapGetsTheKeyWhetherOrNotTheServerLazyLoadsMembers` |
 | C18 Position persisted apart from data | Only the final segment writes the position (BB 2.2; DC 6.4) | BB-A4, BB-A22 |
 | C19 Two consumers acknowledge one stream | Only `since` acknowledges; chunks carry none; no sliding sync (DC 6.1, 6.5) | BB-A6, DC `bootstrapChunksNeverConsumeToDevice` |
 | C20 Non-atomic or main-thread application | Segment transactions with room savepoints off-main; publish after commit (BB 2.2, 2.7) | BB-A8, BB-A22, DC `faultInOneRoomQuarantinesItAndBlocksPlaintextUntilRepair` |
@@ -261,7 +261,7 @@ or acceptance tests named in that document, written with the document's prefix (
 | C83 Cold launch O(account) | First frame from one indexed query of summaries (BB 6.2; DC 2.7; ES 1.9) | ES-B1 `app.coldLaunch`, DC `firstFrameWith2000RoomsMakesNoRequestOrDecryption` |
 | C84 Blocking migrations | Data transforms as jobs after the first frame (DC 2.6) | DC `dataMigrationHaltedInAndAfterEveryChunkEqualsUninterrupted`, ES `uiStaysInteractiveDuringDeferredMigrationJob` |
 | C85 Room state diverges | Snapshot replacement, coverage, chunked per-room repair (DC 6.6, 6.7, 6.9) | DC `kickReinviteRejoinMatchesJoinedMembersAndBobDecrypts` |
-| C86 Missing state sends plaintext | Sticky `RoomEncryption`; `unknown` fetches first; DM created encrypted (DC 9.4, 9.5; EI 1.17) | DC `strippedEncryptionStillSendsEncryptedAfterStateGet`, EI `strippedEncryptionStateNeverSendsPlaintext` |
+| C86 Missing state sends plaintext | Sticky `RoomEncryption`; `unknown` fetches first; DM created encrypted (DC 9.4, 9.5; EI 1.17) | DC `messagesSentWhileSyncIsHeldWaitForTheJoinAndDecryptForTheInteropPeer`, EI `strippedEncryptionStateNeverSendsPlaintext` |
 | C87 List misses triggers | Summary and list order as projections with declared inputs (DC 4.2, 10) | DC `lateKeyReordersAndHighlightsWithoutAnotherMessage` |
 | C88 One bad room empties the list | Room savepoints, degraded summary rows, total sort key (DC 10.1, 10.5; BB 2.7) | BB-A14, DC `customJoinRuleInvalidMxidMissingContentNoCreateKeepList` |
 | C89 Thread messages dropped | Thread assignment projection, per-thread order with gaps (DC 8.5) | DC `lateJoinerSeesReplyUnderPlaceholderRoot`, `fortyInterleavedRepliesOnceInOrder` |

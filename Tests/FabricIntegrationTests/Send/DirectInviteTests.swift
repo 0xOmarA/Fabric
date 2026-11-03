@@ -137,3 +137,18 @@ extension NioPeer {
         return try result.decode(RoomId.self, at: "room_id")
     }
 }
+
+/// Alice's account data read straight from the server.
+extension EngineFixture {
+    /// Alice's global account data of `type` as the server holds it.
+    func accountData(_ type: String) async throws -> [String: [JSONValue]] {
+        let response = try await net.server.request(
+            RawAdminRequest(method: .get, path: "/_matrix/client/v3/user/\(alice.rawValue)/account_data/\(type)"), as: net.alice
+        ).requiring(status: 200..<300, path: "account_data")
+        var entries: [String: [JSONValue]] = [:]
+        for member in try response.document().root.members() {
+            entries[member.key.rawValue] = try member.value.elements().map { try $0.value() }
+        }
+        return entries
+    }
+}

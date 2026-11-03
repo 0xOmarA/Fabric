@@ -181,6 +181,14 @@ struct EventRecord {
     }
 }
 
+/// A room's joined and invited member counts, as a `/sync` summary gives them.
+struct MemberCounts: Equatable {
+    /// Users whose membership is `join`.
+    var joined = 0
+    /// Users whose membership is `invite`.
+    var invited = 0
+}
+
 /// The key of a piece of room state.
 struct StateKey: Hashable {
     /// The event type.
@@ -212,6 +220,19 @@ struct RoomRecord {
     /// `user`'s membership in `state`.
     func membership(of user: String, in state: [StateKey: Int]) -> String? {
         state[StateKey(type: "m.room.member", key: user)].flatMap { events[$0].content.field("membership")?.textValue }
+    }
+
+    /// How many users `state` lists as joined and as invited.
+    func memberCounts(in state: [StateKey: Int]) -> MemberCounts {
+        var counts = MemberCounts()
+        for (key, index) in state where key.type == "m.room.member" {
+            switch events[index].content.field("membership")?.textValue {
+            case "join": counts.joined &+= 1
+            case "invite": counts.invited &+= 1
+            default: break
+            }
+        }
+        return counts
     }
 
     /// `user`'s current membership.

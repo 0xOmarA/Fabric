@@ -156,8 +156,6 @@ Tests/FabricIntegrationTests/Send/PresenceRuntimeTests.swift:chosenPresenceSubmi
 Tests/FabricIntegrationTests/Send/PresenceTests.swift:chosenPresenceIsPublishedAndReadBackFromTuwunel  # I-SEND-DOCS: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/Send/QueueEditingTests.swift:editAfterFrozenBytesBecomesReplacement  # I-SEND-DOCS: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/Send/QueueEditingTests.swift:redactionOfSentMessageRedactsItOnTheServer  # I-SEND-DOCS: per-test time limit; the watchdog is the hang guard
-Tests/FabricIntegrationTests/Send/RoomStateSendTests.swift:gapInLargeEncryptedRoomNeedsNoMembersRefetch  # I-SEND-DOCS: per-test time limit; the watchdog is the hang guard
-Tests/FabricIntegrationTests/Send/RoomStateSendTests.swift:strippedEncryptionStillSendsEncryptedAfterStateGet  # I-SEND-DOCS: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/Send/SendDurabilityTests.swift:firstOfFiveFailsThenSucceedsOrderPreserved  # I-SEND-DOCS: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/Send/SendDurabilityTests.swift:offlineThreeSendsSurviveNavigationAndKill  # I-SEND-DOCS: per-test time limit; the watchdog is the hang guard
 Tests/FabricIntegrationTests/Send/SendDurabilityTests.swift:sendResumesWithSameTransactionId  # I-SEND-DOCS: per-test time limit; the watchdog is the hang guard

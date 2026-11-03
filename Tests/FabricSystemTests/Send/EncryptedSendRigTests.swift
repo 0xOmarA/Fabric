@@ -3,6 +3,7 @@ import FabricCore
 import FabricE2EE
 import FabricJSON
 import FabricSync
+import FabricTestHarness
 import FabricTestScratchTesting
 import FabricTestServer
 import Testing
@@ -258,6 +259,66 @@ struct EncryptedSendRigTests {
             #expect(Set(sessions).count == 2)
             #expect(opened.filter { $0.session == sessions.last }.map(\.body) == ["after the rejoin"])
             #expect(opened.filter { $0.session == sessions.last }.map(\.decrypted) == [true])
+        }
+    }
+
+    /// C17, R1-P10, DC 6.7 and 6.10's first row: while the server holds Alice's `/sync`s back, Carol joins an encrypted
+    /// room of Bob's and Alice's and more messages than one `/sync` timeline holds follow, none of them Carol's, so the
+    /// next `/sync` is limited and its summary counts three joined members. A server that gives every member event
+    /// (`asIs`) puts Carol's join in that sync's state: the member list stays complete and the next send needs no `GET
+    /// /members`. A lazy-loading server (`lazyEverywhere`, `ResponseShaping.lazyMembers`) gives only the senders' member
+    /// events, so the counts exceed the list Alice holds, the list reads partial, and exactly one `GET /members` comes
+    /// before the send. Either way the send's key reaches Carol's device: nio, as that device, opens it (Alice's message
+    /// from before Carol joined is no concern here).
+    @Test(.tags(.serverQuirks), arguments: [ServerFace.asIs, .lazyEverywhere])
+    func memberWhoJoinedInAGapGetsTheKeyWhetherOrNotTheServerLazyLoadsMembers(_ face: ServerFace) async throws {
+        try await SendRig.with(named: "gap-joiner-\(face)") { rig in
+            // Arrange
+            if face == .lazyEverywhere {
+                rig.server.shape(RequestPattern(.get, "/_matrix/client/v3/sync", caller: .only(.bearer(rig.alice.user.accessToken))), .lazyMembers)
+            }
+            let bob = try InProcessPeer(connection: rig.server, account: try rig.model.registerUser("bob"))
+            let carolAccount = try rig.model.registerUser("carol")
+            let carol = try await InteropDevice(carolAccount, on: rig)
+            try await bob.uploadKeys(oneTimeKeys: 5)
+            let room = try await bob.createRoom(inviting: [rig.alice.user.userId], encrypted: true)
+            try await rig.settle()
+            try await rig.membership("join", in: room)
+            try await rig.settle()
+            try await rig.send("before the gap", in: room)
+            try await rig.settle()
+            let membersPath = "/_matrix/client/v3/rooms/\(RigPath.segment(room.rawValue))/members"
+            let readsBeforeTheGap = rig.requests(.get, under: membersPath, ending: "/members")
+            rig.model.holdSyncs(of: rig.alice.user)
+            _ = try await bob.sync()
+            try await bob.invite(carolAccount.userId, to: room)
+            try await rig.call(.post, "rooms/\(RigPath.segment(room.rawValue))/join", as: carolAccount)
+            _ = try await bob.sync()
+            for index in 0..<12 {
+                _ = try await bob.send(text: "gap \(index)", in: room)
+            }
+
+            // Act
+            rig.model.releaseSyncs(of: rig.alice.user)
+            try await rig.settle()
+            try await rig.send("after the gap", in: room)
+            try await rig.settle()
+            let afterTheGap = Array(
+                rig.server.exchanges.filter { $0.request.caller == .bearer(rig.alice.user.accessToken) }.map(\.request).drop { request in
+                    !(request.method == .get && request.path == membersPath) && !request.path.contains("/send/m.room.encrypted/")
+                }.prefix(2))
+            let reads = rig.requests(.get, under: membersPath, ending: "/members") - readsBeforeTheGap
+            let members = try await rig.probe("room", room: room)
+            let sessions = rig.puts(in: room).compactMap(\.session)
+            let lastOpened = try await carol.open(room, on: rig).last { $0.session == sessions.last }
+            await carol.stop()
+
+            // Assert
+            #expect(reads == (face == .lazyEverywhere ? 1 : 0))
+            #expect(afterTheGap.first.map { $0.method == .get && $0.path == membersPath } == (face == .lazyEverywhere))
+            #expect(try members.decode(Int.self, at: "joined") == 3)
+            #expect(lastOpened?.body == "after the gap")
+            #expect(lastOpened?.decrypted == true)
         }
     }
 }
