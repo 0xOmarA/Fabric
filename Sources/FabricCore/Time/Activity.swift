@@ -116,6 +116,10 @@ package struct ActivitySnapshot: Sendable, Equatable {
     package let busy: Int
     /// Tracked tasks that exist, busy or parked.
     package let live: Int
+    /// Ended children of tracked non-discarding task groups whose result no `next()` has taken yet. The group still
+    /// holds each one, so a loop that adds children and never awaits them shows here as a count that grows with every
+    /// child, where `live` (operations not yet returned) stays flat (BB CR-W13-14).
+    package let retained: Int
     /// How many times the busy count has fallen to zero: a parker that lets go before it registers, or a waker that
     /// resumes before it counts the task, shows as an extra or a missing quiescence.
     package let quiescences: Int
@@ -197,6 +201,17 @@ package final class ActivityLedger: Sendable {
         }
     }
 
+    /// A child of a tracked non-discarding group ended with no `next()` waiting for it: the group holds it until one
+    /// takes it.
+    func childRetained() {
+        state.withLock { $0.retained += 1 }
+    }
+
+    /// A `next()` took a child that had ended unconsumed.
+    func retainedChildTaken() {
+        state.withLock { $0.retained -= 1 }
+    }
+
     /// Waits for the busy count to reach zero.
     func quiescent() async {
         _ = await wait(for: .quiescent)
@@ -246,7 +261,8 @@ package final class ActivityLedger: Sendable {
         state.withLock { state in
             let ordered = state.slots.sorted { $0.key < $1.key }.map(\.value)
             return ActivitySnapshot(
-                busy: state.busy, live: state.slots.count, quiescences: state.quiescences, imbalances: state.imbalances,
+                busy: state.busy, live: state.slots.count, retained: state.retained, quiescences: state.quiescences,
+                imbalances: state.imbalances,
                 running: ordered.filter { $0.parks <= 0 }.map(\.label),
                 parked: ordered.filter { $0.parks > 0 }.map(\.label),
                 external: ordered.compactMap(\.external))
@@ -262,6 +278,8 @@ private struct LedgerState {
     var nextSlot = 0
     /// Tasks whose `parks` is zero or less.
     var busy = 0
+    /// Ended group children that no `next()` has taken.
+    var retained = 0
     /// Times `busy` fell to zero.
     var quiescences = 0
     /// Bookkeeping faults seen.
